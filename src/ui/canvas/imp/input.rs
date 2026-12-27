@@ -554,7 +554,7 @@ impl Canvas {
             let bounds = gdk::Rectangle::new(left, top, width, height);
             return Some((detail.into_owned(), bounds));
         }
-        let text = grid.text(position);
+        let text = grid.shown(position);
         let layout = self.text_layout();
         layout.set_text(&text);
         let clipped = layout.pixel_size().0 > width - 2 * super::PADDING;

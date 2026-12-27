@@ -12,7 +12,8 @@ use std::{mem, path::PathBuf, sync::mpsc::Sender, thread, time::Duration};
 use libmpv2::Error;
 
 use super::{
-    BUFFER, Core, Engine, Event, FADE, MARGIN, Message, Output, ReplayGain, Stage, reason,
+    BUFFER, Core, Engine, Event, FADE, Kind, MARGIN, Message, Output, ReplayGain, Stage, contents,
+    reason,
 };
 use crate::folder::is_video;
 
@@ -339,6 +340,22 @@ impl Decks {
             .map_or(Ok(()), |current| current.queue(send))
     }
 
+    pub fn choose(
+        &self,
+        number: u64,
+        kind: Kind,
+        track: Option<i64>,
+        send: &impl Fn(u64, Event),
+    ) -> Result<(), Error> {
+        let current = self.current.as_ref();
+        let current = current.filter(|current| current.number == number);
+        if let Some(current) = current.filter(|current| current.stage == Stage::Playing) {
+            current.choose(kind, track)?;
+            send(number, Event::Opened(contents::read(&current.mpv)));
+        }
+        Ok(())
+    }
+
     pub fn set_volume(&mut self, volume: f64) -> Result<(), Error> {
         self.volume = volume;
         self.engines()
@@ -538,7 +555,7 @@ impl Decks {
         send(current.number, Event::Follows);
         current.set_paused(self.paused)?;
         // There were news about these before it was the current one.
-        send(current.number, Event::Opened(false));
+        send(current.number, Event::Opened(contents::read(&current.mpv)));
         current.tell("duration", send);
         current.tell("time-pos", send);
         Ok(())

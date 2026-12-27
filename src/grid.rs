@@ -122,6 +122,12 @@ pub trait Source: Any {
         None
     }
 
+    /// What a list shows subdued in a valid cell without a text, such as the name of a file that has
+    /// no title. It is not a value of the cell.
+    fn stand_in(&self, _record: RecordId, _field: FieldId) -> Option<Cow<'_, str>> {
+        None
+    }
+
     /// What to know about the value of a valid cell, such as that it is not in the file. `edits`
     /// gives the pending value of any field of the record that has one. The cell gets a mark in its
     /// corner.
@@ -874,6 +880,21 @@ impl Grid {
     #[must_use]
     pub fn text(&self, position: Position) -> Cow<'_, str> {
         self.value(self.cell(position))
+    }
+
+    /// What to show in a valid cell instead of its text, if that is empty.
+    #[must_use]
+    pub fn stand_in(&self, cell: CellId) -> Option<Cow<'_, str>> {
+        let empty = self.value(cell).is_empty();
+        let of_source = || self.source.stand_in(cell.record, cell.field);
+        empty.then(of_source).flatten()
+    }
+
+    /// The text of a valid display position, or [what stands in](Self::stand_in) for it.
+    #[must_use]
+    pub fn shown(&self, position: Position) -> Cow<'_, str> {
+        let stand_in = self.stand_in(self.cell(position));
+        stand_in.unwrap_or_else(|| self.text(position))
     }
 
     /// Return the source's longer explanation of a valid cell's text, if it has one.

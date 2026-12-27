@@ -4,6 +4,9 @@
 //! It is one widget over the rest of the window, which only gets another size and place. In another
 //! part of the window, it would lose its OpenGL context, and with that the picture.
 
+mod languages;
+mod menu;
+
 use std::{
     cell::{Cell, OnceCell, RefCell},
     ffi::{CStr, c_int, c_void},
@@ -14,10 +17,11 @@ use std::{
 
 use futures_channel::mpsc;
 use gtk::{accessible::Property, gdk, glib, prelude::*};
-use slop_media_organizer::player::{Output, Player, Screen};
+use slop_media_organizer::player::{Contents, Kind, Output, Player, Screen};
 
 use super::panels::{close_button, heading};
-use crate::ui::{appearance::Panel, icons::Icon, show_hand};
+use crate::ui::{appearance::Panel, context_menu, icons::Icon, show_hand};
+use menu::Choices;
 
 /// How long after a click to wait for a second one, which makes it one for the whole screen.
 const CLICK: Duration = Duration::from_millis(250);
@@ -36,6 +40,16 @@ pub(super) enum View {
     /// Above the player, instead of all panels.
     Theater,
     Fullscreen,
+}
+
+/// What the user wants of the player.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Wish {
+    /// Go this far from the current position, forward or back.
+    GoBy(Duration, bool),
+    GoTo(Duration),
+    /// Play this track, or none of its kind.
+    Choose(Kind, Option<i64>),
 }
 
 /// The widgets around the picture.
@@ -81,9 +95,13 @@ pub(super) struct Video {
     pointer: Cell<(f64, f64)>,
     /// Keeps the screen on.
     inhibits: Cell<Option<u32>>,
-    /// Goes this far from the current position, forward or back.
-    jump: OnceCell<Box<dyn Fn(Duration, bool)>>,
+    choices: Rc<Choices>,
+    /// Does what the user wants of the player.
+    ask: Rc<OnceCell<Ask>>,
+    position: Cell<Duration>,
 }
+
+type Ask = Box<dyn Fn(Wish)>;
 
 /// A black area for the picture, or for the reason why there is none.
 pub(super) struct Place {
@@ -145,6 +163,21 @@ fn framebuffer() -> c_int {
     number
 }
 
+/// The button in a heading that opens the menu.
+fn choices_button(choices: &Choices) -> gtk::MenuButton {
+    let label = "Chapters and tracks";
+    let button = gtk::MenuButton::builder()
+        .child(&Icon::Choices.image())
+        .tooltip_text(label)
+        .menu_model(&choices.model)
+        .focus_on_click(false)
+        .valign(gtk::Align::Center)
+        .build();
+    show_hand(&button);
+    button.update_property(&[Property::Label(label)]);
+    button
+}
+
 impl Video {
     pub(super) fn new(output: Output) -> Rc<Self> {
         let places = [Place::new(), Place::new()];
@@ -156,7 +189,7 @@ impl Video {
                 .build()
         };
         let (panel, theater) = (column(), column());
-        let title = || gtk::Label::new(Some("Video"));
+        let new_title = || gtk::Label::new(Some("Video"));
         let to_theater = gtk::Button::builder()
             .child(&Icon::Theater.image())
             .tooltip_text("Theater mode")
@@ -166,11 +199,24 @@ impl Video {
             .build();
         show_hand(&to_theater);
         to_theater.update_property(&[Property::Label("Theater mode")]);
+        let ask: Rc<OnceCell<Ask>> = Rc::default();
+        let asked = Rc::clone(&ask);
+        let choices = Choices::new(move |wish| {
+            if let Some(ask) = asked.get() {
+                ask(wish);
+            }
+        });
         let close = close_button("Video", &panel);
-        panel.append(&heading(&title(), &[&to_theater, &close]));
+        let (to_choices, title) = (choices_button(&choices), new_title());
+        let head = heading(&title, &[&to_theater, &close]);
+        head.insert_child_after(&to_choices, Some(&title));
+        panel.append(&head);
         panel.append(&places[0].widget);
         let leave = close_button("theater mode", &theater);
-        theater.append(&heading(&title(), &[&leave]));
+        let (to_choices, title) = (choices_button(&choices), new_title());
+        let head = heading(&title, &[&leave]);
+        head.insert_child_after(&to_choices, Some(&title));
+        theater.append(&head);
         theater.append(&places[1].widget);
         let toggle = gtk::ToggleButton::builder()
             .child(&Icon::Video.image())
@@ -209,7 +255,9 @@ impl Video {
             rest: RefCell::default(),
             pointer: Cell::default(),
             inhibits: Cell::default(),
-            jump: OnceCell::new(),
+            choices,
+            ask,
+            position: Cell::default(),
         });
         video.connect_closing(&close, &leave);
         video.connect_area();
@@ -217,10 +265,27 @@ impl Video {
         video
     }
 
-    /// Have `jump` called to go this far from the current position, forward or back.
-    pub(super) fn connect_jump(&self, jump: impl Fn(Duration, bool) + 'static) {
-        let set = self.jump.set(Box::new(jump));
+    /// Have `ask` called with what the user wants of the player.
+    pub(super) fn connect_asked(&self, ask: impl Fn(Wish) + 'static) {
+        let set = self.ask.set(Box::new(ask));
         assert!(set.is_ok(), "there is one player");
+    }
+
+    fn ask(&self, wish: Wish) {
+        if let Some(ask) = self.ask.get() {
+            ask(wish);
+        }
+    }
+
+    /// Offer what a video has to choose from.
+    pub(super) fn set_contents(&self, contents: &Contents) {
+        self.choices.show(contents);
+    }
+
+    /// Follow the position in the video.
+    pub(super) fn set_position(&self, position: Duration) {
+        self.position.set(position);
+        self.choices.follow(position);
     }
 
     fn connect_closing(self: &Rc<Self>, close: &gtk::Button, leave: &gtk::Button) {
@@ -306,6 +371,33 @@ impl Video {
             }
         });
         self.area.add_controller(click);
+        self.connect_menu();
+    }
+
+    /// The same menu as in the heading, where the pointer is.
+    fn connect_menu(&self) {
+        let menu = gtk::PopoverMenu::builder()
+            .menu_model(&self.choices.model)
+            .has_arrow(false)
+            .halign(gtk::Align::Start)
+            .css_classes(["menu"])
+            .build();
+        menu.set_parent(&self.area);
+        self.area.connect_destroy(glib::clone!(
+            #[weak]
+            menu,
+            move |_| menu.unparent()
+        ));
+        let click = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_SECONDARY)
+            .build();
+        let area = self.area.downgrade();
+        click.connect_pressed(move |_, _, x, y| {
+            if let Some(area) = area.upgrade() {
+                context_menu::open(&menu, &area, x, y);
+            }
+        });
+        self.area.add_controller(click);
     }
 
     fn activate(&self, action: &str) {
@@ -355,6 +447,7 @@ impl Video {
                 }
             });
         }
+        self.choices.install(&whole);
         self.connect_keys(&whole);
         self.connect_pointer(&whole);
         let around = Around {
@@ -382,8 +475,12 @@ impl Video {
                 gdk::Key::Escape => video.go_back(),
                 gdk::Key::space => video.activate("win.play-pause"),
                 gdk::Key::Left | gdk::Key::Right => {
-                    if let Some(jump) = video.jump.get() {
-                        jump(STEP, key == gdk::Key::Right);
+                    video.ask(Wish::GoBy(STEP, key == gdk::Key::Right));
+                }
+                gdk::Key::Page_Up | gdk::Key::Page_Down => {
+                    let forward = key == gdk::Key::Page_Down;
+                    if let Some(start) = video.choices.beside(video.position.get(), forward) {
+                        video.ask(Wish::GoTo(start));
                     }
                 }
                 _ => return glib::Propagation::Proceed,

@@ -2,7 +2,7 @@ use std::{path::Path, sync::mpsc::Receiver, time::Instant};
 
 use super::{
     super::{
-        Player, core,
+        Contents, Player, Track, core,
         tests::{TIMEOUT, at, fixture, over, player, wait, write_samples},
     },
     *,
@@ -128,7 +128,7 @@ fn songs_go_over_into_each_other() {
     }
     // It is told its length and place at once, as they were known before.
     let news = events.recv_timeout(TIMEOUT).unwrap();
-    assert_eq!(news, (second, Event::Opened(false)));
+    assert_eq!(news, (second, Event::Opened(Contents::default())));
     let news = events.recv_timeout(TIMEOUT).unwrap();
     assert_eq!(
         news,
@@ -272,6 +272,12 @@ fn video(name: &str) -> PathBuf {
     fixture(&format!("../playback/{name}.mp4"))
 }
 
+/// Whether this says that the file is open, and whether it is a video.
+fn opened(news: &(u64, Event), number: u64, picture: bool) -> bool {
+    let (about, event) = news;
+    *about == number && matches!(event, Event::Opened(contents) if contents.picture == picture)
+}
+
 /// Play a video twice between two short songs. Nothing goes over into something else.
 fn play_between_songs((player, events): (Player, Receiver<(u64, Event)>)) {
     let start = Instant::now();
@@ -285,7 +291,10 @@ fn play_between_songs((player, events): (Player, Receiver<(u64, Event)>)) {
         let before = number;
         number = player.set_next(number, Some(path), CROSSFADE);
         let mut seen = Vec::new();
-        while !seen.contains(&(number, Event::Opened(picture))) {
+        while !seen
+            .last()
+            .is_some_and(|news| opened(news, number, picture))
+        {
             seen.push(events.recv_timeout(TIMEOUT).unwrap());
         }
         assert!(seen.contains(&(number, Event::Follows)), "{seen:?}");
@@ -315,13 +324,8 @@ fn a_video_is_paused_and_goes_on_from_another_place() {
     // It has no sound to go by.
     let number = player.play(video("silent"));
     let seen = wait(&events, number, |event| at(event, 1));
-    assert_eq!(
-        seen[..2],
-        [
-            Event::Opened(true),
-            Event::Length(Duration::from_secs(3), true)
-        ]
-    );
+    assert!(opened(&(number, seen[0].clone()), number, true));
+    assert_eq!(seen[1], Event::Length(Duration::from_secs(3), true));
     player.pause(true);
     player.seek(number, Duration::from_secs(2));
     let sought = Event::Sought(Duration::from_secs(2));
@@ -344,13 +348,63 @@ fn a_video_that_was_stopped_or_replaced_is_not_heard_of_again() {
     player.set_next(number, Some(fixture("tone.flac")), None);
     wait(&events, number, |event| at(event, 1));
     let song = player.play(fixture("../playback/silence.flac"));
-    while events.recv_timeout(TIMEOUT).unwrap() != (song, Event::Opened(false)) {}
+    while !opened(&events.recv_timeout(TIMEOUT).unwrap(), song, false) {}
     let number = player.play(video("video"));
-    while events.recv_timeout(TIMEOUT).unwrap() != (number, Event::Opened(true)) {}
+    while !opened(&events.recv_timeout(TIMEOUT).unwrap(), number, true) {}
     player.stop();
     while events
         .recv_timeout(Duration::from_millis(1500))
         .is_ok_and(|(about, _)| about == number)
     {}
+    is_quiet(&events);
+}
+
+#[test]
+fn the_tracks_of_a_video_can_be_chosen() {
+    let (player, events) = cinema();
+    let concert = fixture("../playback/concert.mkv");
+    let contents = |number, chosen: [Option<i64>; 2]| {
+        let mut news = wait(&events, number, |event| matches!(event, Event::Opened(_)));
+        let Some(Event::Opened(contents)) = news.pop() else {
+            unreachable!("it was waited for");
+        };
+        let tracks = [&contents.audio, &contents.subtitles];
+        let playing = tracks.map(|tracks| {
+            let mut tracks = tracks.iter();
+            tracks.find(|track| track.chosen).map(|track| track.number)
+        });
+        assert_eq!(playing, chosen);
+        contents
+    };
+    let number = player.play(concert.clone());
+    let found = contents(number, [Some(1), None]);
+    let chapters = found.chapters.iter();
+    let chapters = chapters.map(|chapter| (chapter.title.as_str(), chapter.start.as_millis()));
+    let expected = [("First_song", 0), ("Second song", 1000), ("", 2500)];
+    assert!(chapters.eq(expected), "{:?}", found.chapters);
+    let describe = |track: &Track| {
+        let channels = track.channels.unwrap_or_default();
+        let parts = (&track.title, &track.language, &track.codec);
+        format!("{parts:?} {channels}")
+    };
+    let audio: Vec<_> = found.audio.iter().map(describe).collect();
+    let expected = [r#"("", "eng", "flac") 2"#, r#"("Hall", "jpn", "ac3") 6"#];
+    assert_eq!(audio, expected);
+    let languages = found.subtitles.iter().map(|track| &track.language);
+    assert!(languages.eq(["eng", "ger"]));
+
+    player.choose(number, Kind::Audio, Some(2));
+    contents(number, [Some(2), None]);
+    player.choose(number, Kind::Subtitles, Some(1));
+    contents(number, [Some(2), Some(1)]);
+    player.choose(number, Kind::Subtitles, None);
+    contents(number, [Some(2), None]);
+    // The next video starts with its own.
+    player.choose(number, Kind::Subtitles, Some(2));
+    contents(number, [Some(2), Some(2)]);
+    let next = player.play(concert);
+    player.choose(number, Kind::Audio, Some(2));
+    contents(next, [Some(1), None]);
+    player.stop();
     is_quiet(&events);
 }

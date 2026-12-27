@@ -63,6 +63,9 @@ const ROW_PADDING: i32 = 6;
 /// The space on either side of a cell's text.
 const PADDING: i32 = 8;
 
+/// How much of the color of a text is left for what stands in for one, as in a dimmed label.
+const SUBDUED: f32 = 0.55;
+
 /// The least width of the cell editor, which extends over the neighbours of a narrower cell.
 const EDITOR_WIDTH: i32 = 150;
 
@@ -845,7 +848,12 @@ impl Canvas {
             let split = grid.split(cell);
             let joiners = split.as_deref().and_then(Split::new).map(split::joiners);
             layout.set_attributes(joiners.as_ref());
-            label(snapshot, layout, &foreground, &text, bounds);
+            if let Some(stand_in) = grid.stand_in(cell) {
+                let subdued = foreground.with_alpha(foreground.alpha() * SUBDUED);
+                label(snapshot, layout, &subdued, &stand_in, bounds);
+            } else {
+                label(snapshot, layout, &foreground, &text, bounds);
+            }
             layout.set_attributes(None);
         }
         if grid.remark(cell).is_some() {

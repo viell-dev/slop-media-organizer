@@ -1648,6 +1648,12 @@ fn files_show_index_states_and_values() {
     assert_eq!(text(0, Column::FileName), "01.flac");
     assert_eq!(text(0, Column::Folder), "Music/Artist/Album");
     assert_eq!(text(0, Column::Tag(Field::Artist)), "A; B\u{2400}C");
+    // Without a title, its column still tells which file it is.
+    let title = field(Column::Tag(Field::Title));
+    assert_eq!(files.text(RecordId(0), title), "");
+    assert_eq!(files.stand_in(RecordId(0), title).unwrap(), "01.flac");
+    let artist = field(Column::Tag(Field::Artist));
+    assert_eq!(files.stand_in(RecordId(0), artist), None);
     assert_eq!(text(0, Column::Format), "FLAC");
     assert_eq!(text(0, Column::Bitrate), "999 kbps");
     assert_eq!(
