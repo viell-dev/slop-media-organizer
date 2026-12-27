@@ -20,7 +20,7 @@ class ThirdPartyLicensesTest(unittest.TestCase):
             "name": name,
             "version": "1.0.0",
             "license": "MIT",
-            "repository": f"https://example.org/{name}",
+            "source": "registry+https://github.com/rust-lang/crates.io-index",
             "manifest_path": str(self.root / name / "Cargo.toml"),
         }
 
@@ -34,7 +34,8 @@ class ThirdPartyLicensesTest(unittest.TestCase):
                 ),
             ]
         )
-        self.assertIn("alpha 1.0.0: MIT\n    https://example.org/alpha\nbeta", text)
+        address = "https://crates.io/crates/alpha/1.0.0"
+        self.assertIn(f"alpha 1.0.0: MIT\n    {address}\nbeta", text)
         rule = licenses.RULE
         self.assertIn(
             f"{rule}\nalpha 1.0.0\nbeta 1.0.0\n{rule}\n\nShared\n\ntext\n", text

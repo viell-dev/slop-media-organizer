@@ -2,7 +2,7 @@
 
 Use an x86-64 Linux checkout with the development dependencies in the
 [README](./README.md#development), Python 3.11 or newer, and an authenticated GitHub
-CLI with permission to push tags. GitHub Actions publishes the assets.
+CLI with permission to push tags. GitHub Actions publishes the assets for Linux and Windows.
 
 ## Prepare the release
 
@@ -26,7 +26,8 @@ CLI with permission to push tags. GitHub Actions publishes the assets.
    input for gestures and shortcuts. Group the questions at the end and say which
    picture each is about. Let the tester use their own files and setup.
 4. Open a release preparation PR. Run formatting, Clippy, tests, Rustdoc and the GTK
-   smoke test from the README and wait for PR CI. On Ubuntu 24.04, run
+   smoke test from the README and wait for PR CI, which also makes a Windows package
+   and starts the app from it. On Ubuntu 24.04, run
    `packaging/package-linux.sh` with an output directory, check the checksum,
    extract into a temporary directory, and start the packaged binary. Run
    `packaging/package-appimage.sh` with an output directory where Docker is available,
@@ -67,10 +68,10 @@ git push origin "refs/tags/$version"
 ```
 
 Check the **Release** workflow in GitHub Actions. It verifies the tag, notes, main
-ancestry and push CI, then builds the tarball on Ubuntu 24.04 and the AppImage in a
-container, in jobs without write permissions. A separate job attests the files and uploads
-them to a draft before publishing. Versions with a prerelease component publish as
-GitHub prereleases.
+ancestry and push CI, then builds the tarball on Ubuntu 24.04, the AppImage in a
+container and the Windows package on Windows, in jobs without write permissions. A
+separate job attests the files and uploads them to a draft before publishing. Versions
+with a prerelease component publish as GitHub prereleases.
 
 AppImages that are in use rely on what every release so far has had, so keep these as they are:
 
@@ -86,6 +87,17 @@ shows the notes of all versions in between, as far as they are among the newest 
 
 Do not replace a published file. If a release turns out to be bad, publish a newer one: an
 AppImage never goes back by itself.
+
+These are the assets, each with a `.sha256` file:
+
+- `slop-media-organizer-VERSION-x86_64-linux.tar.gz`: the app for Linux.
+- `Media_Organizer-x86_64.AppImage`: the app for Linux with [its
+  libraries](#what-is-in-the-appimage).
+- `Media_Organizer-VERSION-x86_64-windows.zip`: the app for Windows with [its
+  libraries](#the-windows-package).
+- `slop-media-organizer-VERSION-appimage-sources.tar` and
+  `Media_Organizer-VERSION-x86_64-windows-sources.zip`: the sources of those libraries. They have to
+  stay for as long as the packages do.
 
 ## Verify the published build
 
@@ -155,6 +167,33 @@ chmod +x "$file" && "./$file" --version
 A security fix in one of the libraries only reaches users with a new release. Check Debian's
 [security announcements](https://www.debian.org/security/) for FFmpeg, mpv and GTK during
 maintenance, and publish a build when one of them affects playing or reading a file.
+
+The commands for the Windows package are in the
+[README](./README.md#windows). `gh attestation verify` takes its name in the same way. Start the
+app on a computer without development tools, as it is to find all libraries in its own folder.
+
+## The Windows package
+
+`packaging/package_windows.py` makes it on Windows. Besides what the README names, it needs the
+MSYS2 packages in `.github/actions/windows/action.yml`:
+
+```powershell
+python packaging/package_windows.py OUTPUT_DIRECTORY
+```
+
+With the path of a program after the directory, it packages that one instead of building a release,
+and leaves the sources out.
+
+- **Libraries** come from the installed version of MSYS2, which the workflow updates first. The
+  script follows what the program needs, and stops if a library is neither there nor part of
+  Windows.
+- **License texts** are in the package. A few packages of MSYS2 have none. The script stops at
+  each new one: add the text to `packaging/licenses` and the library to `LEFT_OUT`.
+- **Sources** of all libraries whose license can ask for them go into an archive of their own.
+  MSYS2 deletes old ones in less than two years, so a link to them would not be enough. A license
+  that needs no source belongs in `PERMISSIVE`.
+- **libdvdcss** is left out, as it breaks the copy protection of DVDs, which some countries forbid
+  to distribute. The script builds libdvdread without it.
 
 ## Recover from failure
 

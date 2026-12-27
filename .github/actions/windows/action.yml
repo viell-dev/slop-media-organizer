@@ -1,0 +1,30 @@
+name: Set up Windows
+description: Install what the app is built, tested and packaged with on Windows
+
+runs:
+  using: composite
+  steps:
+    # GTK and mpv come from MSYS2, whose programs are linked in the same way as this toolchain's.
+    - name: Install GTK4, mpv's library, the linker and media tools
+      id: msys2
+      uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+      with:
+        msystem: CLANG64
+        update: true
+        pacboy: >-
+          clang:p lld:p llvm-tools:p librsvg:p pkgconf:p gtk4:p mpv:p ffmpeg:p opus-tools:p
+          webp-pixbuf-loader:p meson:p ninja:p
+    # The shell of MSYS2 gives the programs in it the rights of a backup program, which can change
+    # every folder. So the workflows use PowerShell, as an app that a user starts has no such rights.
+    - name: Add them to the PATH
+      shell: pwsh
+      run: Add-Content $env:GITHUB_PATH "$env:MSYS2\clang64\bin"
+      env:
+        MSYS2: ${{ steps.msys2.outputs.msys2-location }}
+    - name: Install pinned toolchain
+      shell: pwsh
+      run: |
+        $version = (Select-String '^channel = "(.*)"$' rust-toolchain.toml).Matches[0].Groups[1].Value
+        $toolchain = "$version-x86_64-pc-windows-gnullvm"
+        rustup toolchain install $toolchain --profile minimal --component clippy --force-non-host
+        Add-Content $env:GITHUB_ENV "RUSTUP_TOOLCHAIN=$toolchain"

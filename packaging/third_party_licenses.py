@@ -1,4 +1,4 @@
-"""Write the license notices of the crates that the Linux release binary contains."""
+"""Write the license notices of the crates that a release binary contains."""
 
 import json
 import re
@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = "x86_64-unknown-linux-gnu"
 NOTICE = re.compile(r"licen[cs]e|copying|copyright|notice|unlicense", re.IGNORECASE)
 RULE = "=" * 80
 # The packages of these crates leave out the license text, which their repository has:
@@ -19,9 +18,11 @@ LEFT_OUT = {
 INTRODUCTION = """\
 Third-party licenses
 
-The slop-media-organizer binary contains the crates listed below. Their license
+The program of Media Organizer contains the crates listed below. Their license
 and copyright texts follow, each after the crates that ship it. Where a crate
 offers a choice of licenses, every text it ships is included.
+
+The source of each version is at the address after it.
 
 SQLite, which libsqlite3-sys contains, is in the public domain.
 RUST-LIBRARY-COPYRIGHT.html has the notices of the Rust standard library."""
@@ -32,15 +33,15 @@ def cargo(arguments):
     return subprocess.check_output(command, cwd=ROOT, text=True)
 
 
-def linked_packages():
+def linked_packages(target):
     """Return the metadata of each crate in the binary, without the application itself."""
     tree = cargo(
-        f"tree --target {TARGET} --edges normal,no-proc-macro"
+        f"tree --target {target} --edges normal,no-proc-macro"
         " --prefix none --no-dedupe --format {p}"
     )
     linked = {tuple(line.split()[:2]) for line in tree.splitlines()}
     metadata = json.loads(
-        cargo(f"metadata --format-version 1 --filter-platform {TARGET}")
+        cargo(f"metadata --format-version 1 --filter-platform {target}")
     )
     packages = [
         package
@@ -81,7 +82,10 @@ def document(packages):
     users = {}
     for package in sorted(packages, key=lambda package: package["name"]):
         crate = f"{package['name']} {package['version']}"
-        source = package["repository"] or "source in this project's repository"
+        if package["source"]:
+            source = f"https://crates.io/crates/{package['name']}/{package['version']}"
+        else:
+            source = "source in this project's repository"
         crates.append(f"{crate}: {package['license']}\n    {source}")
         for text in dict.fromkeys(notices(package)):
             users.setdefault(text, []).append(crate)
@@ -92,9 +96,10 @@ def document(packages):
 
 
 def main():
-    if len(sys.argv) != 2:
-        raise ValueError("Usage: third_party_licenses.py OUTPUT_FILE")
-    Path(sys.argv[1]).write_text(document(linked_packages()), encoding="utf-8")
+    if len(sys.argv) != 3:
+        raise ValueError("Usage: third_party_licenses.py TARGET OUTPUT_FILE")
+    text = document(linked_packages(sys.argv[1]))
+    Path(sys.argv[2]).write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":
