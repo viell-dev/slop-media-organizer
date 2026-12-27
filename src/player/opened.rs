@@ -42,9 +42,12 @@ pub(super) fn wait(mpv: &Mpv) -> Result<(), Error> {
     Ok(())
 }
 
-/// The next of a player's news, if there is any.
-pub(super) fn next(mpv: &Mpv) -> Option<News<'_>> {
-    let event = mpv.wait_event(0.0)?;
+/// Wait for as long as it takes.
+pub(super) const FOREVER: f64 = -1.0;
+
+/// The next of a player's news, if there is any within this many seconds.
+pub(super) fn next(mpv: &Mpv, wait: f64) -> Option<News<'_>> {
+    let event = mpv.wait_event(wait)?;
     if let Ok(Event::Deprecated(raw)) = &event
         && raw.event_id == mpv_event_id::Hook
     {

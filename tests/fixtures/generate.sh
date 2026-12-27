@@ -31,3 +31,23 @@ video() {
 }
 video -f lavfi -i anullsrc=r=44100:cl=mono -shortest "$directory/../playback/video.mp4"
 video "$directory/../playback/silent.mp4"
+# A video of each kind, as short as possible.
+mkdir -p "$directory/../videos"
+kind() {
+    ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=size=64x48:rate=25:duration=0.4 \
+        -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=0.4" -map_metadata -1 \
+        -metadata title="A title" -metadata artist="An artist" -pix_fmt yuv420p \
+        -c:v "$2" -c:a "$3" -b:v 60k -b:a 64k "${@:4}" \
+        -fflags +bitexact -flags:v +bitexact -flags:a +bitexact "$directory/../videos/$1"
+}
+kind video.m4v libx264 aac
+kind video.mov libx264 aac
+kind video.mkv libx264 aac
+kind video.webm libvpx libopus -ar 48000
+kind video.avi mpeg4 libmp3lame
+kind video.ts mpeg2video mp2
+kind video.m2ts mpeg2video mp2 -f mpegts -mpegts_m2ts_mode 1
+kind video.mpg mpeg1video mp2
+kind video.wmv wmv2 wmav2
+kind video.flv flv libmp3lame
+kind video.ogv libtheora libvorbis

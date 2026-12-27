@@ -16,7 +16,7 @@ use super::{
 use crate::{
     folder::{
         Column, Columns, SEPARATOR, duration, folder_text, megabytes, path_key, printable,
-        root_name,
+        resolution, root_name,
     },
     grid::{CellId, FieldId, Mark, MarkKind, Part, RecordId, Source, Symbols},
     tags::Custom,
@@ -371,6 +371,7 @@ fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
         Column::Channels => info
             .channels
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
+        Column::Resolution => resolution(info.resolution).into(),
         Column::Size => megabytes(info.size).into(),
         Column::FileName
         | Column::Folder

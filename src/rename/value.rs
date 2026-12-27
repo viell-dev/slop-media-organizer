@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use crate::{
-    folder::Column,
+    folder::{Column, resolution},
     library::Entry,
     tags::{Custom, DatePart, Field, Format, SEPARATOR},
 };
@@ -27,6 +27,8 @@ pub enum Value {
     SampleRate,
     /// The number of channels.
     Channels,
+    /// The width and height of a video in pixels.
+    Resolution,
 }
 
 /// What the options of a value depend on.
@@ -41,13 +43,14 @@ pub enum Kind {
 }
 
 /// What of a file no tag says.
-const ABOUT: [Value; 6] = [
+const ABOUT: [Value; 7] = [
     Value::FileName,
     Value::Format,
     Value::Quality,
     Value::Bitrate,
     Value::SampleRate,
     Value::Channels,
+    Value::Resolution,
 ];
 
 impl Value {
@@ -79,6 +82,7 @@ impl Value {
             Self::Bitrate => Column::Bitrate,
             Self::SampleRate => Column::SampleRate,
             Self::Channels => Column::Channels,
+            Self::Resolution => Column::Resolution,
             Self::Quality => return None,
         })
     }
@@ -116,6 +120,7 @@ impl Value {
             Self::Bitrate => "Bitrate".into(),
             Self::SampleRate => "Sample rate".into(),
             Self::Channels => "Channels".into(),
+            Self::Resolution => "Resolution".into(),
         }
     }
 
@@ -138,7 +143,9 @@ impl Value {
             | Self::Bitrate
             | Self::SampleRate
             | Self::Channels => Kind::Number,
-            Self::Tag(_) | Self::FileName | Self::Format | Self::Quality => Kind::Text,
+            Self::Tag(_) | Self::FileName | Self::Format | Self::Quality | Self::Resolution => {
+                Kind::Text
+            }
         }
     }
 
@@ -196,6 +203,7 @@ impl Value {
             Self::Bitrate => number(info.and_then(|info| info.bitrate_kbps)),
             Self::SampleRate => number(info.and_then(|info| info.sample_rate)),
             Self::Channels => number(info.and_then(|info| info.channels).map(u32::from)),
+            Self::Resolution => resolution(info.and_then(|info| info.resolution)),
         }
     }
 }
@@ -206,7 +214,7 @@ pub const fn is_lossless(format: Format) -> Option<bool> {
     match format {
         Format::Flac | Format::MonkeysAudio | Format::Wav | Format::Aiff => Some(true),
         Format::Mp3 | Format::Mp2 | Format::OggVorbis | Format::Opus => Some(false),
-        Format::M4a | Format::WavPack => None,
+        Format::M4a | Format::WavPack | Format::Video(_) => None,
     }
 }
 

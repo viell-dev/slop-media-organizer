@@ -2,7 +2,9 @@
 
 use lofty::file::FileType;
 
-/// A format of audio files that the app can read and write.
+use super::Container;
+
+/// A format of files that the app can read, and write unless it is a video.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Format {
     /// MPEG audio, layer III.
@@ -25,6 +27,8 @@ pub enum Format {
     Wav,
     /// AIFF.
     Aiff,
+    /// A video. It has no settings, as a save changes nothing in such files.
+    Video(Container),
 }
 
 impl Format {
@@ -54,6 +58,7 @@ impl Format {
             Self::MonkeysAudio => "Monkey's Audio",
             Self::Wav => "WAV",
             Self::Aiff => "AIFF",
+            Self::Video(container) => container.title(),
         }
     }
 
@@ -62,6 +67,7 @@ impl Format {
     #[must_use]
     pub const fn extension(self) -> &'static str {
         match self {
+            Self::Video(container) => container.extensions()[0],
             Self::Mp3 => "MP3",
             Self::Mp2 => "MP2",
             Self::Flac => "FLAC",
@@ -89,13 +95,30 @@ impl Format {
             Self::MonkeysAudio => "monkeys-audio",
             Self::Wav => "wav",
             Self::Aiff => "aiff",
+            Self::Video(container) => container.code(),
         }
+    }
+
+    /// Whether players know such files by this extension as well as by the [usual
+    /// one](Self::extension), so that a new name keeps it.
+    #[must_use]
+    pub fn goes_by(self, extension: &str) -> bool {
+        let known = match self {
+            // An audiobook.
+            Self::M4a => &["M4A", "M4B"],
+            Self::Video(container) => container.extensions(),
+            _ => return false,
+        };
+        known
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(extension))
     }
 
     /// The format with this [`code`](Self::code).
     #[must_use]
     pub fn from_code(code: &str) -> Option<Self> {
-        let mut formats = Self::ALL.into_iter().chain([Self::Mp2]);
+        let videos = Container::ALL.map(Self::Video);
+        let mut formats = Self::ALL.into_iter().chain([Self::Mp2]).chain(videos);
         formats.find(|format| format.code() == code)
     }
 
@@ -130,11 +153,12 @@ impl Format {
             Self::Flac => FileType::Flac,
             Self::OggVorbis => FileType::Vorbis,
             Self::Opus => FileType::Opus,
-            Self::M4a => FileType::Mp4,
+            Self::M4a | Self::Video(Container::Mp4) => FileType::Mp4,
             Self::WavPack => FileType::WavPack,
             Self::MonkeysAudio => FileType::Ape,
             Self::Wav => FileType::Wav,
             Self::Aiff => FileType::Aiff,
+            Self::Video(_) => FileType::Custom("video"),
         }
     }
 
@@ -159,6 +183,8 @@ impl Format {
             }
             Self::Wav => &[(Location::Id3, Use::Write), (Location::Riff, Use::Write)],
             Self::Aiff => &[(Location::Id3, Use::Write), (Location::Aiff, Use::Update)],
+            Self::Video(Container::Mp4) => &[(Location::Mp4, Use::Read)],
+            Self::Video(_) => &[],
         }
     }
 
@@ -172,6 +198,7 @@ impl Format {
     #[must_use]
     pub fn writes(self, location: Location) -> bool {
         match location {
+            _ if matches!(self, Self::Video(_)) => false,
             Location::Lyrics3 => false,
             Location::Id3v1 => self.settings() == Self::Mp3,
             _ => self.has(location),

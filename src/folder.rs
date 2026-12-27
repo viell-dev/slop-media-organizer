@@ -24,8 +24,8 @@ pub use self::{
 };
 
 pub(crate) use self::{
-    records::{duration, folder_text, megabytes, printable, root_name},
-    scan::{file_key, is_audio, is_song, is_trash, is_video, path_key},
+    records::{duration, folder_text, megabytes, printable, resolution, root_name},
+    scan::{file_key, is_media, is_trash, is_video, path_key},
 };
 
 #[cfg(test)]

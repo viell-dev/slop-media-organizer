@@ -10,7 +10,7 @@ use std::{
 
 use super::sheet;
 use crate::{
-    folder::{is_audio, is_song, is_trash},
+    folder::{is_media, is_trash},
     issues::access_reason,
 };
 
@@ -162,7 +162,7 @@ fn list(folder: &Path) -> io::Result<Vec<Item>> {
             } else {
                 Kind::Foreign
             }
-        } else if file && is_audio(&name) && is_song(&path).unwrap_or(true) {
+        } else if file && is_media(&path) {
             Kind::Song
         } else if file && sheet::is_sheet(&name) {
             let small = fs::metadata(&path).is_ok_and(|sheet| sheet.len() <= sheet::LARGEST);
