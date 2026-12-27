@@ -200,7 +200,7 @@ fn flac_preferred_padding_keeps_a_larger_shrink_gap() {
 }
 
 #[test_log::test]
-fn flac_preferred_padding_grows_when_shrink_gap_is_smaller() {
+fn flac_uses_a_shrink_gap_that_is_smaller_than_the_preferred_padding() {
 	let mut file = flac_with_large_tag();
 	let original_len = file.metadata().unwrap().len();
 	file.rewind().unwrap();
@@ -213,8 +213,8 @@ fn flac_preferred_padding_grows_when_shrink_gap_is_smaller() {
 		.unwrap();
 
 	let (_, padding) = flac_metadata_end(&mut file);
-	assert!(file.metadata().unwrap().len() > original_len);
-	assert!(padding.iter().sum::<usize>() >= 100_000);
+	assert_eq!(file.metadata().unwrap().len(), original_len);
+	assert!(padding.iter().sum::<usize>() < 100_000);
 
 	file.rewind().unwrap();
 	FlacFile::read_from(&mut file, ParseOptions::new()).unwrap();
