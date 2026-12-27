@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Start the AppImage on this system, on a virtual display, and have it play a file. This is for a
-# container of a distribution, in which it installs only what every desktop has. The song has to be
-# longer than a few seconds.
+# container of a distribution, in which it installs only what every desktop has.
 set -euo pipefail
 
 # Wait until a command prints this.
@@ -26,11 +25,11 @@ try() {
     local name=string:org.mpris.MediaPlayer2.Player get=freedesktop.DBus.Properties.Get
     until_prints '"Media Organizer"' xwininfo -root -tree
     until_prints 'boolean true' player "$get" "$name" string:CanPlay
+    # The silent device takes a whole song at once. Each time that it is played again it has the next
+    # number, and it is not after an error.
+    player freedesktop.DBus.Properties.Set "$name" string:LoopStatus variant:string:Track >/dev/null
     player mpris.MediaPlayer2.Player.Play >/dev/null
-    # The player knows this once it has opened the song. It then goes on, second by second.
-    until_prints 'boolean true' player "$get" "$name" string:CanSeek
-    until_prints 'int64 2......$' player "$get" "$name" string:Position
-    until_prints 'int64 4......$' player "$get" "$name" string:Position
+    until_prints '/played/.*/[1-9][0-9]"' player "$get" "$name" string:Metadata
     player mpris.MediaPlayer2.Quit >/dev/null
     wait $!
 }
@@ -47,9 +46,11 @@ fi
 if command -v apt-get >/dev/null; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    apt-get install -qq --no-install-recommends dbus-bin dbus-daemon fontconfig-config \
-        fonts-dejavu-core libasound2t64 libegl1 libfontconfig1 libfreetype6 libgl1 libgles2 \
-        libpipewire-0.3-0t64 libwayland-client0 libx11-xcb1 x11-utils xauth xvfb >/dev/null
+    # Without waiting for the disk, as the container goes afterwards.
+    apt-get install -qq --no-install-recommends -o DPkg::Options::=--force-unsafe-io \
+        dbus-bin dbus-daemon fontconfig-config fonts-dejavu-core libasound2t64 libegl1 \
+        libfontconfig1 libfreetype6 libgl1 libgles2 libpipewire-0.3-0t64 libwayland-client0 \
+        libx11-xcb1 x11-utils xauth xvfb >/dev/null
 elif command -v dnf >/dev/null; then
     dnf install -q -y --setopt=install_weak_deps=False alsa-lib dbus-daemon dbus-tools \
         dejavu-sans-fonts fontconfig freetype libX11-xcb libglvnd-egl libglvnd-gles \
@@ -68,7 +69,7 @@ export HOME=$folder ALSA_CONFIG_PATH=$folder/asound.conf
 # A sound device that takes everything and is silent.
 printf 'pcm.!default { type null }\nctl.!default { type null }\n' > "$ALSA_CONFIG_PATH"
 mkdir -p "$HOME/.local/share/slop-media-organizer"
-printf '%s\n' "$song" > "$HOME/.local/share/slop-media-organizer/playlist.m3u8"
+printf 'file://%s\n' "$song" > "$HOME/.local/share/slop-media-organizer/playlist.m3u8"
 "$program" --appimage-extract-and-run --version
 if ! dbus-run-session -- xvfb-run -a "$0" --on-display "$program"; then
     echo "It does not work here. This is what it printed:" >&2
