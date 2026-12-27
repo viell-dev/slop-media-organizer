@@ -6,6 +6,7 @@ use gtk::{gio, glib, prelude::*};
 use media_organizer::mounts;
 
 use super::{Locations, Target};
+use crate::ui::soon;
 
 /// How long a drive has to stay chosen before it is opened, so that going past it with the
 /// arrow keys does not mount it.
@@ -132,7 +133,7 @@ impl Locations {
     pub(super) fn unopened(self: &Rc<Self>, number: u32) -> gio::ListModel {
         let rows = gio::ListStore::new::<glib::BoxedAnyObject>();
         let (this, wanted) = (Rc::downgrade(self), rows.downgrade());
-        glib::idle_add_local_once(move || {
+        soon(move || {
             let (Some(this), Some(_)) = (this.upgrade(), wanted.upgrade()) else {
                 return;
             };

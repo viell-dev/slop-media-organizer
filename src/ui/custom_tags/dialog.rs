@@ -26,7 +26,7 @@ use media_organizer::{
 use super::{
     super::{
         announce, close_on_escape, context_menu, dialog, icons::Icon, library::printable,
-        remove_rows, reorder::Reorder,
+        remove_rows, reorder::Reorder, soon,
     },
     CustomTags, Next, Refused,
     sample::{Other, Sample},
@@ -562,7 +562,7 @@ impl Form {
         find.connect_activate(move |_, _| {
             let weak = weak.clone();
             // The menu gives the focus back to the row first, which is replaced then.
-            glib::idle_add_local_once(move || {
+            soon(move || {
                 if let Some(form) = weak.upgrade() {
                     form.show_next(&form.panels[index]);
                 }
@@ -979,7 +979,7 @@ impl Form {
             let usage = uses.get(choice.selected() as usize).copied();
             let key = key.clone();
             let form = form.clone();
-            glib::idle_add_local_once(move || {
+            soon(move || {
                 if let Some((form, usage)) = form.upgrade().zip(usage) {
                     form.use_key(&form.panels[index], &key, usage);
                 }
@@ -1110,7 +1110,7 @@ impl Form {
                     add.connect_clicked(move |_| {
                         let key = key.clone();
                         let form = form.clone();
-                        glib::idle_add_local_once(move || {
+                        soon(move || {
                             if let Some(form) = form.upgrade() {
                                 form.add(&key);
                             }

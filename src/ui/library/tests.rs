@@ -112,6 +112,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     assert!(!enabled(&library, "edit-tags"), "nothing is selected yet");
 
     crate::ui::canvas::assert_column_states(&library.canvas, "Files", true);
+    select_while_drawing(&library.canvas, || enabled(&library, "edit-tags"));
     select_with_input(&library);
     sort_and_move_columns(&library);
     edit_round_trip(&library, &music, &paths.database);
@@ -226,6 +227,21 @@ pub(in crate::ui) fn rename_files(app: &gtk::Application) {
 
 pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {
     playlist::round_trip(app);
+}
+
+/// A slow computer can draw without a pause while a song plays. The commands follow the selection
+/// anyway.
+fn select_while_drawing(canvas: &Canvas, can_edit: impl Fn() -> bool) {
+    let drawing = canvas.add_tick_callback(|canvas, _| {
+        canvas.queue_draw();
+        std::thread::sleep(Duration::from_millis(40));
+        glib::ControlFlow::Continue
+    });
+    input::click_row(canvas, 0);
+    wait_for(&can_edit);
+    drawing.remove();
+    canvas.with_grid(Grid::select_none);
+    wait_for(|| !can_edit());
 }
 
 /// Select a file with a click, move past a control row with Ctrl+Down and add another file

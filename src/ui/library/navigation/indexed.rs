@@ -21,6 +21,7 @@ use media_organizer::{
 };
 
 use super::{Icon, Node, Target, layout::Group, printable};
+use crate::ui::soon;
 
 /// A way to browse files by their tags. Each is a row of its own, which lists no files itself, apart
 /// from the favorites.
@@ -397,13 +398,12 @@ impl Indexed {
             // learn whether a row can be expanded, and then drops them at once. Rows that are
             // still wanted a moment later arrive before the next frame is drawn.
             let (this, wanted) = (Rc::downgrade(self), list.downgrade());
-            glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
+            soon(move || {
                 if let (Some(this), Some(list)) = (this.upgrade(), wanted.upgrade())
                     && list.n_items() == 0
                 {
                     this.fill(&list, &target);
                 }
-                glib::ControlFlow::Break
             });
         } else {
             self.fill(&list, &target);
