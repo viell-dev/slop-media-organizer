@@ -42,6 +42,7 @@ pub mod release;
 pub mod save;
 mod split;
 mod text;
+mod tta;
 mod values;
 mod video;
 pub use cd::is_cd;
@@ -364,9 +365,12 @@ pub fn write(path: &Path, edits: &Fields, custom: &Custom) -> Result<()> {
 
 /// How to read a file of this format.
 fn options(format: FileType, read_art: bool) -> ParseOptions {
-    // Show what is readable in an imperfect tag of MPEG, AAC or DSD files. Saving keeps the other
-    // frames, and Strict would also reject a blank year in a secondary ID3v1 tag.
-    let mode = if matches!(format, FileType::Mpeg | aac::AAC | dsd::DSF | dsd::DSDIFF) {
+    // Show what is readable in an imperfect tag of MPEG, AAC, TTA or DSD files. A save keeps the
+    // other frames, and Strict would also reject a blank year in a secondary ID3v1 tag.
+    let mode = if matches!(
+        format,
+        FileType::Mpeg | aac::AAC | tta::TTA | dsd::DSF | dsd::DSDIFF
+    ) {
         ParsingMode::Relaxed
     } else {
         ParsingMode::Strict
@@ -402,6 +406,9 @@ fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
     let mut start = [0; 4];
     let short = reader.read_exact(&mut start).is_err();
     reader.rewind()?;
+    if &start == b"TTA1" {
+        return Ok(Format::Tta);
+    }
     if musepack::starts(start) {
         return Ok(Format::Musepack);
     }
@@ -430,6 +437,15 @@ fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
     };
     reader.rewind()?;
     Ok(format)
+}
+
+/// The CRC-32 used by Matroska and True Audio.
+fn crc32(bytes: &[u8]) -> u32 {
+    !bytes.iter().fold(u32::MAX, |sum, byte| {
+        (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+            sum >> 1 ^ (0xedb8_8320 & (sum & 1).wrapping_neg())
+        })
+    })
 }
 
 /// The average bitrate in kbit/s of a file with so many bytes.
@@ -671,16 +687,16 @@ fn natives(
             let natives = id3.into_iter().chain(ape).collect();
             (file.properties().clone().into(), natives)
         }
-        Format::Aac | Format::Musepack => {
+        Format::Aac | Format::Musepack | Format::Tta => {
             let (id3, start) = id3::read_front(reader, options)?;
             let (ape, end) = ApeTag::read_at_end(reader, options)?;
             reader.seek(SeekFrom::Start(start))?;
             let size = end.saturating_sub(start);
             let sound = reader.take(size);
-            let properties = if *format == Format::Aac {
-                aac::properties(sound)?
-            } else {
-                musepack::properties(sound, size)?
+            let properties = match format {
+                Format::Aac => aac::properties(sound)?,
+                Format::Tta => tta::properties(sound, size)?,
+                _ => musepack::properties(sound, size)?,
             };
             let id3 = id3.map(Native::Id3);
             let natives = id3.into_iter().chain(ape.map(Native::Ape)).collect();

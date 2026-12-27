@@ -210,7 +210,7 @@ fn fixture_folder() -> tempfile::TempDir {
     for entry in fs::read_dir(&fixtures).unwrap() {
         let path = entry.unwrap().path();
         // The checks know the files by their places in the list, which has none of these.
-        let others = ["sh", "py", "aac", "dff", "dsf", "mpc", "spx"].map(Some);
+        let others = ["sh", "py", "aac", "dff", "dsf", "mpc", "spx", "tta"].map(Some);
         if !others.contains(&path.extension().and_then(|extension| extension.to_str())) {
             fs::copy(&path, album.join(path.file_name().unwrap())).unwrap();
         }

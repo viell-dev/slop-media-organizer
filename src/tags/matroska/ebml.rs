@@ -247,12 +247,7 @@ pub(super) fn number_bytes(number: u64, width: usize) -> Vec<u8> {
 
 /// The element with the checksum of the elements that follow it.
 pub(super) fn checksum(rest: &[u8]) -> Vec<u8> {
-    let sum = rest.iter().fold(u32::MAX, |sum, byte| {
-        (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
-            sum >> 1 ^ (0xedb8_8320 & (sum & 1).wrapping_neg())
-        })
-    });
-    build(id::CRC, &(!sum).to_le_bytes())
+    build(id::CRC, &crate::tags::crc32(rest).to_le_bytes())
 }
 
 #[cfg(test)]

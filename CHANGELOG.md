@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The library lists and plays True Audio (`.tta`) files. You can edit their tags and calculate
+  ReplayGain. **True Audio** has its own choices in **Metadata in Files**
+  ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
+
 ## [0.1.0-alpha.29] - 2026-12-27
 
 This build fixes saves that failed on a network share, and keeps your edits if another program has
