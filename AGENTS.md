@@ -4,9 +4,9 @@ Read [README.md](./README.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) before ch
 changes within the assigned issue.
 
 Keep `main` protected with pull requests, passing CI, and no administrator bypass.
-Use task branches from `main`. CI runs formatting, Clippy, tests, and documentation
-on Linux with the pinned toolchain; macOS and Windows checks return only when those
-platforms become targets. Review the complete diff after checks pass and record
+Use task branches from `main`. CI runs Clippy and tests on Linux and Windows, and formatting
+and documentation on Linux, with the pinned toolchain. macOS checks return only when that
+platform becomes a target. Review the complete diff after checks pass and record
 evidence and any remaining limits in the pull request.
 
 Before requesting a human test, verify observable behavior yourself and record the results and

@@ -1,6 +1,6 @@
 # Media Organizer
 
-Media Organizer is planned as a library manager and tag editor for the Linux desktop that also plays
+Media Organizer is planned as a library manager and tag editor for Linux and Windows that also plays
 what it manages. Organizing and tagging files is its main purpose; playback is secondary.
 
 Music comes first, but the goal is all audio and video that makes sense in a collection. That starts
@@ -18,7 +18,8 @@ changes](#saving-edits) before you save. It can also [name files after their
 tags](#renaming-files) and sort them into folders, [play videos](#playing-videos), and
 [update itself](#updates) if you use the AppImage. No stable release exists yet. This
 README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased). Each build
-installs its own README in `~/.local/share/doc/slop-media-organizer`.
+comes with its own README: in `~/.local/share/doc/slop-media-organizer` on Linux, and in
+`share\doc\media-organizer` in the unpacked folder on Windows.
 
 Agents write and maintain this project. No person reviews the code.
 
@@ -40,6 +41,24 @@ cargo run --locked
 
 The root package is the GTK application. The Cargo workspace includes the tag library
 and its companion crates under [`crates/`](./crates/README.md).
+
+On Windows, GTK, mpv and the linker come from [MSYS2](https://www.msys2.org/). Install it, and then
+these packages in its shell:
+
+```sh
+pacman -S --needed mingw-w64-clang-x86_64-{clang,lld,llvm-tools,librsvg,pkgconf,gtk4,mpv}
+```
+
+Rust needs the toolchain that links programs in the same way as MSYS2's CLANG64 environment. Do the
+rest in PowerShell, not in the shell of MSYS2, which gives programs rights that an app does not have
+otherwise:
+
+```powershell
+$env:PATH = "C:\msys64\clang64\bin;$env:PATH"
+$env:RUSTUP_TOOLCHAIN = "1.100.1-x86_64-pc-windows-gnullvm"
+rustup toolchain install $env:RUSTUP_TOOLCHAIN --component clippy,rustfmt --force-non-host
+cargo run --locked
+```
 
 ### The window
 
@@ -86,8 +105,9 @@ plays, marks above the track in the player show where they start. MP2 files have
 as MP3 files. What this page says about MP3 files is also true for them, and they follow the same
 settings.
 
-The scan skips macOS AppleDouble files (names starting with `._`) and folders named `.Trash` or
-starting with `.Trash-`. Other names starting with a dot are included. The scan follows links to
+The scan skips macOS AppleDouble files (names starting with `._`), folders with deleted files (named
+`.Trash` or `$RECYCLE.BIN`, or starting with `.Trash-`), and `System Volume Information`, which
+Windows has on each drive. Other names starting with a dot are included. The scan follows links to
 files and skips links to folders.
 
 Library folders cannot overlap, in one library or across libraries. Adding a folder that is already
@@ -96,8 +116,10 @@ starting the app again brings its window forward and shows the folder given on t
 
 The library keeps an index of its files, their tags and file properties in
 `$XDG_DATA_HOME/slop-media-organizer/library.sqlite3`
-(`~/.local/share/slop-media-organizer/library.sqlite3` by default). It shows the stored
-index at once when it opens, then refreshes in the background. A refresh lists new files
+(`~/.local/share/slop-media-organizer/library.sqlite3` by default). On Windows, this and all other
+files of the app are in `%LOCALAPPDATA%\media-organizer`, also those for which this page only
+names the place on Linux. The library shows the stored index at once when it opens, then refreshes
+in the background. A refresh lists new files
 immediately, reads new and changed files, tries again to read those it could not, and
 marks files that are no longer there. Building the index never writes to audio files.
 Only **Save** in the tag editor, **Calculate and Save** for
@@ -140,7 +162,13 @@ see what is known about it:
 - It is **not reachable** when its folder could not be read, as with a disconnected drive
   or a network share while you are away from home. No refresh removes such a file. While a
   drive in `/etc/fstab` is not mounted, this goes for everything in its folder, whatever
-  else is there. An empty library folder counts as one whose drive is not mounted.
+  else is there. An empty library folder counts as one whose drive is not mounted. On Windows, the
+  files are also not reachable while another drive has the letter of theirs.
+
+If you replace a drive on Windows and give the new one the same letter, the library knows the files
+that you have copied to it by their name, size and time. The others stay not reachable, as the app
+cannot tell whether the old drive will be back. To forget them, remove the library folder and add
+it again. Other files on the new drive can be renamed once the library was refreshed.
 
 Either returns to normal when a refresh finds it again. **Remove Folder from Library…**,
 in the same context menu, forgets a library folder with all its files and leaves them on
@@ -251,6 +279,11 @@ the list says why, and F5 tries again. The desktop tells drives without a device
 apart only by name. If several have the same name, open those that the system mounts on
 demand through **File System**, or name them with `x-gvfs-name` in `/etc/fstab`.
 
+On Windows, **This device** has **Home** and each drive with a letter, under the name that it has in
+the Explorer. Drives without a disc or card are left out. Folders that Windows hides are not shown
+in **Home**, and those that it keeps for itself are not shown anywhere. For music on a network share
+without a letter, choose **Add Folder** and open the share there.
+
 A folder shows its subfolders once you expand it, and the rows follow changes on disk.
 On a network drive they do not: collapse and expand a folder there to see its subfolders
 as they are now. Links to folders are shown and open like folders. Names starting with a
@@ -345,7 +378,8 @@ calculate](#calculate-replaygain). It is off until you choose it in [**Settings*
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. The
 speaker beside it (Ctrl+M) mutes the sound and keeps the volume, and moving the slider
 ends that. The volume belongs to the app, beside the volume of your desktop. The volume, what is repeated and whether **Crossfade** is on
-are kept for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/player.ini`.
+are kept for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/player.ini`
+(`~/.config/slop-media-organizer/player.ini` by default).
 
 Playing goes on while you browse, search, refresh or edit tags. You can save new tags to
 the file that plays: it keeps playing, and the bar shows the new values once the library
@@ -433,15 +467,17 @@ as they are stored in the file, and are only there if it has some.
 The play, pause, stop, previous and next keys of keyboards and headsets control the app, as
 do the player controls that desktops show in their panel or on the lock screen. They see
 the title, artists, album, length and cover, and can move within a song or change the volume,
-shuffle and repeat. Use them as well while the tag editor is open, or with a tool such as
+shuffle and repeat. Use them as well while the tag editor is open, or on Linux with a tool such as
 [`playerctl`](https://github.com/altdesktop/playerctl).
 
 The previous and next keys start a song even if the player was paused, as its buttons do.
 
-This works through the
-[MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/) D-Bus interface, for as
-long as the window is open. GNOME, KDE Plasma and other desktops pass the keys to players
-that have it. If several players are open, the desktop chooses which one gets them. The player
+This works for as long as the window is open. On Linux, it goes through the
+[MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/) D-Bus interface. GNOME, KDE
+Plasma and other desktops pass the keys to players that have it. On Windows, the app has a place in
+the media controls that the system shows with its quick settings and on the lock screen. They do not
+change the volume in the app, as Windows has a volume of its own for each app. If several players
+are open, the desktop chooses which one gets the keys. The player
 shows an embedded cover when it can read one. Otherwise, it looks in the song's folder for
 `cover.jpg`, `cover.jpeg`, `cover.png`, `folder.jpg`, `folder.jpeg` or `folder.png`, with or
 without capital letters.
@@ -541,10 +577,11 @@ cannot read, the settings below it have their defaults, and a copy of the file i
 
 - **Theme** is **Media Organizer** with the app's own colors, **GTK (built-in)** with the
   look that comes with GTK, or **System (desktop theme)** with the theme and style sheet that
-  your desktop has for GTK apps. The app's icons are the same in all of them.
+  your desktop has for GTK apps. Windows has none, so that is the look of GTK there, unless you put
+  a style sheet in `%LOCALAPPDATA%\gtk-4.0`. The app's icons are the same in all of them.
 - **Color mode** is **Light**, **Dark** or **System default**, which follows your desktop, also
-  when that changes by itself in the evening. It asks the desktop's settings portal; without
-  one, the app is light.
+  when that changes by itself in the evening. On Linux, it asks the desktop's settings portal;
+  without one, the app is light. On Windows, it follows the mode for apps in the system's settings.
 - **Show window controls** is about the buttons at the end of the title bar, such as Close. They
   are off on Hyprland and on elsewhere until you choose.
 - **Panel colors** gives each panel one of five colors for the **Media Organizer** theme. A color
@@ -552,8 +589,8 @@ cannot read, the settings below it have their defaults, and a copy of the file i
   a panel have them too, such as the tag editor those of the files. Several panels can have the same
   one. **Example** shows them together.
 
-If the desktop asks for high contrast, the **Media Organizer** theme uses the high contrast colors
-of GTK instead.
+If the desktop asks for high contrast, as Windows does with a contrast theme, the **Media Organizer**
+theme uses the high contrast colors of GTK instead.
 
 **Navigation** arranges the [navigation pane](#the-library):
 
@@ -1294,7 +1331,7 @@ A tag can have characters that a file name cannot have. **Renaming Files** in
 [**Settings**](#settings) lists what is replaced when you rename files, at first always with `_`.
 The list covers what Windows, macOS and Linux do not allow, so that you can copy your files
 anywhere. Turn off what your systems allow, change what takes its place, or add texts of your own.
-Only `/` is always replaced.
+On Linux, only `/` is always replaced. On Windows, that goes for everything that it does not allow.
 
 #### How files are moved
 
@@ -1307,7 +1344,18 @@ Either all files get their new names or none. If something goes wrong halfway, t
 everything back. After a crash or a power cut, it does so when it starts again. If it cannot, for
 example because a drive is not connected, this is in the list of [issues](#issues), and the app
 tries again at the next start and when you rename files. Then the window also offers **Leave the
-Files as They Are**. After that, some of them can have hidden names that start with `.rename-`.
+Files as They Are**. After that, some of them can have names that start with `.rename-`, which are
+hidden on Linux.
+
+On Windows, a file cannot be renamed while another program uses it and does not allow that. The app
+says so. The song that it plays itself can be renamed. If only the capital letters of a folder are
+to change, it keeps the old ones while a file in it is used, also by the app.
+
+A copy on another drive keeps the permission bits and the `user.*` attributes of the file on Linux.
+On Windows, it keeps the attributes, the other streams and the time when the file was made. A drive
+that cannot store these things, such as one with exFAT, only gets the file. Who may open a copy on
+Windows, and whether it is compressed there, is up to its new folder, as with the Explorer. A file
+that Windows encrypts does not go to a place where it would not be encrypted.
 
 The files stay the same ones for the library, with the [values that only the library
 has](#values-that-only-the-library-has), and their songs stay in the playlist. Copies get those
@@ -1424,15 +1472,21 @@ written is left alone by the next **Save**, unless you edit it.
 Writing tags needs space for a temporary copy beside the original. The editor checks the
 selected tag’s fields on the copy, then replaces the target, following symbolic links.
 If several rows lead to one file, edit only one of them. The others get what was written. Tag
-writes refuse read-only files, hard links, special mode bits and replacements that would change
-owner or group. The editor preserves Unix permission bits, POSIX access control lists and
-`user.*` extended attributes. It does not copy NFSv4 or SMB access control lists or
-other extended attributes.
+writes refuse read-only files and files with several hard links.
 
-Atomic replacement has been verified on local filesystems only. Network shares are
-unverified. Avoid concurrent writers. File identity checks require stable inode
-numbers. On vfat, exFAT, CIFS mounted with `noserverino` and some FUSE filesystems,
-the editor may report “File replaced” even when the file has not changed.
+- **On Linux**, they also refuse special mode bits and replacements that would change owner or
+  group. The editor preserves Unix permission bits, POSIX access control lists and `user.*`
+  extended attributes. It does not copy NFSv4 or SMB access control lists or other extended
+  attributes.
+- **On Windows**, the editor preserves the access control list, the attributes, the time when the
+  file was made and its other streams, and whether Windows compresses or encrypts it. The file
+  belongs to whoever saves it. A file that another program could write to at that moment is
+  refused, and no other can write to it until right before the replacement.
+
+Atomic replacement has been verified on local filesystems only: on Linux, and on NTFS on Windows.
+Network shares are unverified. Avoid concurrent writers. File identity checks require stable
+numbers of files. On Linux with vfat, exFAT, CIFS mounted with `noserverino` and some FUSE
+filesystems, the editor may report “File replaced” even when the file has not changed.
 
 While you edit, the warning button lights up if a file would lose something that you cannot see in
 the grid. The **Tag editor issues** window then has these entries:
@@ -1619,10 +1673,12 @@ the app and copy `library.sqlite3` with any files beside it whose names start wi
 
 ### Verification
 
-Install `acl` for `setfacl` and use storage with POSIX ACL and user attribute
+On Linux, install `acl` for `setfacl` and use storage with POSIX ACL and user attribute
 support. Tests play files without a sound. The tag library's tests check written files
 with `ffmpeg` and `ffprobe` (the `ffmpeg` package), and with `opusinfo` (`opus-tools`)
-when it is installed. Run the same checks as CI:
+when it is installed. MSYS2 has these for Windows as `mingw-w64-clang-x86_64-ffmpeg` and
+`mingw-w64-clang-x86_64-opus-tools`. Some tests make symbolic links, for which Windows needs its
+Developer Mode turned on. Run the same checks as CI:
 
 ```sh
 cargo fmt --all --check
@@ -1642,14 +1698,23 @@ GTK_A11Y=test G_DEBUG=fatal-criticals dbus-run-session -- xvfb-run -a \
 `dbus-run-session` (the `dbus-daemon` package) gives the test a session bus of its own, so
 that your media keys and the desktop's player controls do not see it.
 
+On Windows, it needs a session with a screen that is not too small, such as one with 1920 × 1080
+pixels:
+
+```powershell
+$env:G_DEBUG = "fatal-criticals"
+cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
+```
+
 The test has several parts. To run one alone, or all of them at the same time, each on a
 display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`,
 `arranging`, `defining`, `tagging`, `looking`, `playing`, `rating`, `playlist`,
-`renaming`, `updating` or `watching`.
+`renaming`, `watching` or, on Linux only, `updating`.
 
-CI checks the workspace on Linux, the only target platform for now, with Rust and
+CI checks the workspace on Linux and Windows, the target platforms for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest
-supported GTK, and on GitHub's latest Ubuntu image. A third job builds the
+supported GTK, and on GitHub's latest Ubuntu and Windows images. On Windows, it also makes the
+package, and tests the window with only the libraries in there. A job of its own builds the
 [AppImage](./RELEASING.md#what-is-in-the-appimage), runs the tests with the libraries in it, and
 starts it on several distributions. The application enables Clippy's default and pedantic groups and
 leaves the nursery and restriction groups disabled. The imported crates use their upstream lint
@@ -1660,8 +1725,9 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.26`. Stable
-versions omit the suffix. Each one comes in two forms:
+Test builds use prerelease versions such as `0.1.0-alpha.26`. Stable versions omit the suffix. After
+that version, there are builds for [Windows](#windows) as well. For x86-64 Linux, each one comes in
+two forms:
 
 - The [AppImage](#the-appimage) is one file that has everything in it, and it can update itself. Use
   this one unless you have a reason not to.
@@ -1718,9 +1784,8 @@ From `0.1.0-alpha.6` on, you also need mpv's library, `libmpv.so.2`. The app doe
 without it. It is in the package `libmpv2` on Ubuntu, `mpv-libs` on Fedora and `mpv` on
 Arch Linux.
 
-Download the tarball and matching `.sha256` file from the [Releases
-page](https://github.com/viell-dev/slop-media-organizer/releases). In your download
-directory, substitute the version you downloaded and run:
+Download the tarball and matching `.sha256` file. In your download directory, substitute the
+version you downloaded and run:
 
 ```sh
 version=0.1.0-alpha.26
@@ -1803,12 +1868,48 @@ To also forget the library, the playlist, the column layouts and the volume, del
 `~/.local/share/slop-media-organizer` and `~/.config/slop-media-organizer`, or their
 `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` equivalents. This leaves audio files alone.
 
+### Windows
+
+You need Windows 11, or the last version of Windows 10 (22H2), on an x86-64 processor. The builds are
+tested on Windows 11 and Windows Server 2025. They have all libraries that the app needs.
+
+Download `Media_Organizer-<version>-x86_64-windows.zip` and the matching `.sha256` file from the
+[Releases page](https://github.com/viell-dev/slop-media-organizer/releases). To check the download,
+substitute the version in PowerShell. The last line says `True` if it is intact:
+
+```powershell
+$archive = "Media_Organizer-0.1.0-alpha.27-x86_64-windows.zip"
+(Get-FileHash $archive).Hash -eq (Get-Content "$archive.sha256").Split()[0]
+```
+
+Unpack the whole file to a folder that is to stay, such as `%LOCALAPPDATA%\Programs`, and start
+`bin\media-organizer.exe` in the folder that comes out of it. The app needs the other files beside
+it, so pin it to the Start menu or make a shortcut instead of moving it. The builds are not signed. If
+Windows warns at the first start, **More info** has **Run anyway**. Windows 11 with **Smart App
+Control** turned on does not start them.
+
+To update, close the app, unpack the newer build and delete the folder of the old one. A pinned app
+or a shortcut has to be made anew, as the folder has the version in its name. Do not unpack one
+build over another, as old libraries would stay. The library, the playlist and all settings are in
+`%LOCALAPPDATA%\media-organizer` and stay there. The notes above about what the first start of a newer
+build converts are true for Windows as well.
+
+To remove the app, delete its folder. To also forget the library, the playlist, the column layouts
+and the volume, delete `%LOCALAPPDATA%\media-organizer`. This leaves audio files alone. [An
+installer](https://github.com/viell-dev/slop-media-organizer/issues/336) is planned.
+
+Screen readers cannot read the app on Windows, as the GTK in the package was built without that.
+
 ## Contributing and reporting problems
 
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) for verification and contribution rules.
+Read [CONTRIBUTING.md] for verification and contribution rules.
 Report build problems through [GitHub issues](https://github.com/viell-dev/slop-media-organizer/issues),
 including the revision, operating system, `rustc --version`, command, and output.
-Use the [security policy](./SECURITY.md) for security-sensitive reports.
+Use the [security policy] for security-sensitive reports.
+
+<!-- The test builds have this file without those two. -->
+[CONTRIBUTING.md]: https://github.com/viell-dev/slop-media-organizer/blob/main/CONTRIBUTING.md
+[security policy]: https://github.com/viell-dev/slop-media-organizer/blob/main/SECURITY.md
 
 ## License
 
@@ -1824,3 +1925,7 @@ library. The tarball installs them in `~/.local/share/doc/slop-media-organizer`.
 them in `usr/share/doc/slop-media-organizer`, with those of each library inside in `libraries`, and
 `--appimage-extract` unpacks it into a folder. The archive whose name ends in `-appimage-sources.tar`
 beside it on the Releases page has the source code of those libraries whose licenses ask for it.
+
+On Windows, the texts are beside the README, with `LIBRARIES.txt`, which lists the libraries in the
+package, and their licenses in the folder `licenses`. The file ending in `-windows-sources.zip` in
+the same release has the sources.

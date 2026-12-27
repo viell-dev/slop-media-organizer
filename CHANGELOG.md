@@ -5,6 +5,26 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Windows**: the app also runs on 64-bit Windows 11, and on the last version of Windows 10
+  (22H2). It is a `.zip` to unpack that has all libraries in it. It does not update itself there,
+  and screen readers cannot read it. The README explains [installing
+  it](https://github.com/viell-dev/slop-media-organizer#windows), and says where else Windows
+  differs ([#326](https://github.com/viell-dev/slop-media-organizer/issues/326)).
+
+### Changed
+
+- Only one copy of the app can have the library open. It says so if another one does, also where
+  the desktop has no message bus that would bring the open window forward.
+- A refresh skips the folders `$RECYCLE.BIN` and `System Volume Information`, which Windows has on
+  each drive.
+
+### Fixed
+
+- If a drive went away while its files were being renamed, some of them could keep hidden names. The
+  app now puts them back, or finishes the rename, once the drive is there again.
+
 ## [0.1.0-alpha.26] - 2026-12-27
 
 This build lists and plays videos, such as music videos, recordings and concerts.
