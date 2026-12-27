@@ -90,6 +90,11 @@ Local changes to Lofty include the following.
 - Several ID3v1 tags in a row are found as one range, with the values of the last. The tags before
   them are read, and writing an ID3v1 tag leaves one.
 - A WavPack file can have an ID3v2 tag in front, like an APE or FLAC file.
+- For chained Ogg Vorbis, Opus or Speex, the reader adds the durations of the streams and measures
+  the bitrate over the whole chain. Upstream takes the last sample position as if it belonged to the
+  first stream. Saving edits only the first stream, where upstream renumbers the pages of later
+  streams too. The local `ogg_pager` exposes the segment lengths to count audio bytes and stops at a
+  stream boundary when reading a given number of packets.
 - Saving an Ogg file keeps what follows its last page, such as an ID3v1 tag. Upstream drops it, and
   the rest of the stream after a damaged page.
 - Saving a FLAC file uses the space of all `PADDING` blocks for tags that grow, and leaves what they

@@ -43,6 +43,10 @@ uses [Semantic Versioning](https://semver.org/).
   settings, and in the window for several artists ([#391](https://github.com/viell-dev/slop-media-organizer/issues/391)).
 - The window for a part of a file name can be resized, and the text for a file that has neither a tag
   nor the one in its place has a line of its own ([#392](https://github.com/viell-dev/slop-media-organizer/issues/392)).
+- Ogg Vorbis, Opus and Speex recordings with several streams in a row now show the full duration and
+  average bitrate. A save changes only the first stream. For files already in the library, use
+  **Refresh** with **Force refresh** to update the numbers
+  ([#264](https://github.com/viell-dev/slop-media-organizer/issues/264)).
 
 ## [0.1.0-alpha.28] - 2026-12-27
 

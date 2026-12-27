@@ -30,6 +30,7 @@ mod id3;
 mod kept;
 mod mp4;
 mod musepack;
+mod ogg;
 mod others;
 mod ratings;
 mod split;
