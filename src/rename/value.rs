@@ -213,6 +213,7 @@ impl Value {
 pub const fn is_lossless(format: Format) -> Option<bool> {
     match format {
         Format::Flac
+        | Format::Tta
         | Format::MonkeysAudio
         | Format::Wav
         | Format::Aiff

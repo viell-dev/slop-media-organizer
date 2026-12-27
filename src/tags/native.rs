@@ -24,6 +24,7 @@ use super::{
     matroska::Matroska,
     plan::Edits,
     text::{CREDIT, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
+    tta,
 };
 
 /// How much space a FLAC file gets for later edits if it has too little, as the `flac` encoder does.
@@ -116,8 +117,8 @@ impl Native {
             Self::Mp4(tag) => tag.save_to_path(path, options)?,
             Self::Ape(tag) => {
                 let mut file = File::options().read(true).write(true).open(path)?;
-                // Lofty does not know the format, but it is the same for both.
-                let format = if format == aac::AAC {
+                // AAC and TTA keep APE tags in the same place as MPEG audio.
+                let format = if matches!(format, aac::AAC | tta::TTA) {
                     FileType::Mpeg
                 } else {
                     format

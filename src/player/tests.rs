@@ -62,7 +62,7 @@ fn every_kind_of_file_plays_to_its_end() {
     let (player, events) = player();
     for kind in [
         "aac", "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "mpc", "ogg", "opus",
-        "spx", "wav", "webm", "wv",
+        "spx", "tta", "wav", "webm", "wv",
     ] {
         let number = player.play(fixture(&format!("tone.{kind}")));
         // They are so short that they can be over before their length and position are asked for.
@@ -353,7 +353,7 @@ fn the_stored_gain_is_used_in_every_kind_of_file() {
     let dir = tempfile::tempdir().unwrap();
     // AIFF and WAV files need an ID3 tag for it, which the editor does not add.
     let tones = [
-        "aac", "flac", "m4a", "mp2", "mp3", "mpc", "ogg", "opus", "spx", "wv",
+        "aac", "flac", "m4a", "mp2", "mp3", "mpc", "ogg", "opus", "spx", "tta", "wv",
     ];
     let mut files: Vec<_> = tones.map(|kind| fixture(&format!("tone.{kind}"))).into();
     files.push(fixture("../../crates/lofty/tests/taglib/data/mac-399.ape"));

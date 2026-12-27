@@ -144,7 +144,11 @@ fn page(library: &Library) {
     let dialog = open(library);
     let usual = all(&dialog);
     let row = |location| choice(&dialog, Format::Mp3, location);
-    assert_eq!(usual.len(), 32);
+    let rows = Format::ALL.map(|format| format.metadata().len());
+    assert_eq!(usual.len(), rows.iter().sum::<usize>() + 2);
+    let tta = |location| chosen(&choice(&dialog, Format::Tta, location));
+    assert_eq!(tta(Location::Id3), "Read and write");
+    assert_eq!(tta(Location::Ape), "Read and update");
     assert_eq!(chosen(&row(Location::Id3)), "Read and write");
     assert_eq!(chosen(&row(Location::Id3v1)), "Read and update");
     let written = options(&row(Location::Id3v1));
