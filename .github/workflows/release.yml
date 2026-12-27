@@ -89,7 +89,7 @@ jobs:
       - name: Tests with the libraries that go into the AppImage
         run: |
           docker buildx build --progress plain -f packaging/appimage/Dockerfile \
-            --target tests .
+            --target tests --output type=cacheonly .
       - name: Build the AppImage and verify checksums
         run: |
           packaging/package-appimage.sh "$RUNNER_TEMP/dist"

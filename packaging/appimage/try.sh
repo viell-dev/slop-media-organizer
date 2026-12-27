@@ -19,7 +19,7 @@ player() {
     dbus-send --session --print-reply --dest="$app" /org/mpris/MediaPlayer2 "org.$1" "${@:2}"
 }
 
-# On a display and a session bus: open the window, play what is in the playlist, and quit.
+# On a display and a session bus: open the window, and play what is in the playlist.
 try() {
     "$1" --appimage-extract-and-run > "$HOME/log" 2>&1 &
     local name=string:org.mpris.MediaPlayer2.Player get=freedesktop.DBus.Properties.Get
@@ -29,9 +29,9 @@ try() {
     # number, and it is not after an error.
     player freedesktop.DBus.Properties.Set "$name" string:LoopStatus variant:string:Track >/dev/null
     player mpris.MediaPlayer2.Player.Play >/dev/null
-    until_prints '/played/.*/[1-9][0-9]"' player "$get" "$name" string:Metadata
-    player mpris.MediaPlayer2.Quit >/dev/null
-    wait $!
+    until_prints '/played/.*/[0-9][0-9][0-9]*"' player "$get" "$name" string:Metadata
+    # The app does not let others close it. This fails if it has ended by itself.
+    kill $!
 }
 
 if [[ $# == 2 && $1 == --on-display ]]; then
@@ -64,7 +64,6 @@ fi
 program=$(realpath -- "$1")
 song=$(realpath -- "$2")
 folder=$(mktemp -d)
-trap 'rm -rf -- "$folder"' EXIT
 export HOME=$folder ALSA_CONFIG_PATH=$folder/asound.conf
 # A sound device that takes everything and is silent.
 printf 'pcm.!default { type null }\nctl.!default { type null }\n' > "$ALSA_CONFIG_PATH"
