@@ -22,6 +22,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Saving FLAC files, and files with an APE tag such as WavPack, is several times faster on a network
+  share. The audio is usually not written again if there is space for the tags. FLAC files often have
+  some, and get more for later if it is not enough
+  ([#362](https://github.com/viell-dev/slop-media-organizer/issues/362)).
 - **Chapters and tracks** has the names of all languages with a code of two letters, such as
   Vietnamese, and no longer only of the most common ones.
 - Dates without separators, such as `20171018`, show as `2017-10-18`, and a save writes them like

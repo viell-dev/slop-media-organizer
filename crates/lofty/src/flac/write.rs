@@ -7,7 +7,7 @@ use crate::io::VerifiedFile;
 use crate::macros::try_vec;
 use crate::ogg::tag::VorbisCommentsRef;
 use crate::picture::{Picture, PictureInformation};
-use crate::util::io::FileLike;
+use crate::util::io::{FileLike, Length};
 
 use std::borrow::Cow;
 use std::io::{Read, Seek};
@@ -36,7 +36,7 @@ where
 
 	let mut is_last_block = stream_info.last;
 	let mut has_blocks_to_remove = false;
-	let mut has_padding = false;
+	let mut old_padding = 0;
 
 	stream_info.last = false; // Determined later
 
@@ -49,10 +49,6 @@ where
 				has_blocks_to_remove = true;
 				skip = true;
 				false
-			},
-			BLOCK_ID_PADDING => {
-				has_padding = true;
-				true
 			},
 			_ => true,
 		})
@@ -83,6 +79,13 @@ where
 			skip = true;
 		}
 
+		// Anything else in a `PADDING` block is not space. Its size can be wrong, so that it has the
+		// start of the audio.
+		if block.ty == BLOCK_ID_PADDING && block.content.iter().all(|byte| *byte == 0) {
+			old_padding += block.content.len() as u64;
+			skip = true;
+		}
+
 		is_last_block = block.last;
 		metadata_range.end = block.end;
 
@@ -105,31 +108,21 @@ where
 		return Ok(());
 	}
 
-	// TODO: We need to actually use padding (https://github.com/Serial-ATA/lofty-rs/issues/445)
-	let will_write_padding = !has_padding && write_options.preferred_padding.is_some();
+	blocks.extend(encode_tag(&tag.vendor, comments_peek, pictures_peek)?);
 
-	let metadata_blocks = encode_tag(&tag.vendor, comments_peek, pictures_peek)?;
-
-	blocks.extend(metadata_blocks);
-
-	if will_write_padding && let Some(preferred_padding) = write_options.preferred_padding {
-		log::warn!("File is missing a PADDING block. Adding one");
-
-		let metadata_len = blocks
-			.iter()
-			.map(|block| u64::from(block.len()))
-			.sum::<u64>();
-		let old_metadata_len = metadata_range.end - metadata_range.start;
-		let available_padding = old_metadata_len
-			.saturating_sub(metadata_len)
-			.saturating_sub(Block::BLOCK_HEADER_SIZE as u64);
-		let padding_len = available_padding
-			.max(u64::from(preferred_padding.get()))
-			.min(u64::from(Block::MAX_CONTENT_SIZE));
-		let padding_len = usize::try_from(padding_len).map_err(|_| SizeMismatchError)?;
+	let padding = padding_size(
+		blocks.iter().map(|block| u64::from(block.len())).sum(),
+		metadata_range.end - metadata_range.start,
+		write_options
+			.preferred_padding
+			.map(|size| old_padding.max(size.get().into())),
+		file.len()?,
+	);
+	if let Some(padding) = padding {
+		let padding = usize::try_from(padding).map_err(|_| SizeMismatchError)?;
 
 		// `PADDING` always goes last
-		blocks.push(Block::new_padding(padding_len)?);
+		blocks.push(Block::new_padding(padding)?);
 	}
 
 	if let Some(block) = blocks.last_mut() {
@@ -149,6 +142,28 @@ where
 	file.splice(metadata_range, &encoded_metadata)?;
 
 	Ok(())
+}
+
+/// How large a `PADDING` block has to be after `len` bytes of other blocks, if there is to be one
+///
+/// If possible, all blocks together are as long as before, so that the audio can stay where it is.
+/// Otherwise, there is as much padding as `wanted`. This is also so if the metadata has become so
+/// much shorter that the space is worth moving the audio.
+fn padding_size(len: u64, old_len: u64, wanted: Option<u64>, file_len: u64) -> Option<u64> {
+	const LEAST_TO_FREE: u64 = 64 << 10;
+	const MOST_TO_KEEP: u64 = 1 << 20;
+
+	let wanted = wanted?;
+	if len == old_len {
+		return None;
+	}
+
+	let kept = wanted + (file_len / 100).clamp(LEAST_TO_FREE, MOST_TO_KEEP);
+	let left = old_len
+		.checked_sub(len + Block::BLOCK_HEADER_SIZE as u64)
+		.filter(|left| *left <= kept);
+
+	Some(left.unwrap_or(wanted).min(Block::MAX_CONTENT_SIZE.into()))
 }
 
 fn encode_tag<'a, II, IP>(

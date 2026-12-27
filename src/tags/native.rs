@@ -26,6 +26,10 @@ use super::{
     text::{CREDIT, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
 };
 
+/// How much space a FLAC file gets for later edits if it has too little, as the `flac` encoder does.
+/// Its audio is after the tags, and often has 20 MB or more to be moved.
+const FLAC_PADDING: u32 = 8192;
+
 pub(super) enum Native {
     Id3(Id3v2Tag),
     Vorbis(VorbisComments),
@@ -102,6 +106,9 @@ impl Native {
             .implicit_truncation(false)
             .lossy_text_encoding(false);
         match self {
+            Self::Vorbis(tag) if format == FileType::Flac => {
+                tag.save_to_path(path, options.preferred_padding(FLAC_PADDING))?;
+            }
             Self::Vorbis(tag) => tag.save_to_path(path, options)?,
             Self::Mp4(tag) => tag.save_to_path(path, options)?,
             Self::Ape(tag) => {
