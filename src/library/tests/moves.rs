@@ -237,6 +237,51 @@ fn files_that_trade_places_keep_their_identity() {
     assert_eq!(music.files(), after);
 }
 
+/// Linux makes up the inode numbers of some network shares, and can give the number of one file to
+/// another one.
+#[test]
+fn files_that_only_got_other_numbers_are_not_read_again() {
+    let names = ["A/1.flac", "A/2.flac", "A/3.flac", "B/4.flac"];
+    let places = found([(1, names[0]), (2, names[1]), (3, names[2]), (4, names[3])]);
+    let mut music = Moving::new(&names);
+    let stamps = |music: &Moving| {
+        let entries = music.store.entries().unwrap();
+        let stamps = entries.iter();
+        let mut stamps: Vec<_> = stamps
+            .map(|entry| (entry.id, entry.stamp.unwrap()))
+            .collect();
+        stamps.sort_unstable_by_key(|(id, _)| *id);
+        stamps
+    };
+    // The index then has each file with the number of the next one.
+    let shift = |music: &Moving| {
+        let mut others = stamps(music);
+        others.rotate_left(1);
+        let db = Connection::open(music.path("library.db")).unwrap();
+        for ((id, _), (_, other)) in stamps(music).iter().zip(others) {
+            let inode = other.inode.cast_signed();
+            db.execute("UPDATE files SET inode = ?2 WHERE id = ?1", [id.0, inode])
+                .unwrap();
+        }
+    };
+    let before = stamps(&music);
+    shift(&music);
+    assert_ne!(stamps(&music), before);
+    assert_eq!(music.refresh(true), 0);
+    assert_eq!(music.files(), places);
+    assert_eq!(stamps(&music), before);
+
+    // Nothing tells then that two files have traded names, but their tags are not mixed up.
+    for (from, to) in [("1", "held"), ("2", "1"), ("held", "2")] {
+        let path = |name| format!("A/{name}.flac");
+        music.rename(&path(from), &path(to));
+    }
+    shift(&music);
+    assert_eq!(music.refresh(true), 2);
+    assert_eq!(music.files(), places);
+    assert_eq!(music.refresh(true), 0);
+}
+
 /// What another folder has can be decisive.
 #[test]
 fn a_refresh_of_one_folder_looks_through_the_others_before_it_decides() {
@@ -510,7 +555,7 @@ fn a_file_and_its_copy_elsewhere_are_not_guessed_at() {
     music.copy("A/1.flac", "B/1.flac");
     music.copy("A/1.flac", "held");
     music.rename("held", "A/1.flac");
-    music.refresh(false);
+    assert_eq!(music.refresh(false), 1, "only the copy is new");
     let after = found([(1, "A/1.flac"), (2, "B/1.flac")]);
     assert_eq!(music.files(), after);
 }

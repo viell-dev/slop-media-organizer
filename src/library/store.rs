@@ -529,6 +529,7 @@ impl Store {
         &mut self,
         moved: &[Moved],
         presences: &[(FileId, Presence)],
+        renumbered: &[(FileId, Stamp)],
         new: impl Iterator<Item = (RootId, &'a [PathBuf])>,
     ) -> Result<Vec<Vec<FileId>>> {
         let tx = self
@@ -551,6 +552,14 @@ impl Store {
         }
         for (file, presence) in presences {
             set_presence(&tx, *file, *presence)?;
+        }
+        for (file, stamp) in renumbered {
+            tx.prepare_cached("UPDATE files SET device = ?2, inode = ?3 WHERE id = ?1")?
+                .execute(params![
+                    file.0,
+                    encode_u64(stamp.device),
+                    encode_u64(stamp.inode)
+                ])?;
         }
         let ids = new.map(|(root, paths)| insert_files(&tx, root, paths));
         let ids = ids.collect::<Result<_>>()?;
