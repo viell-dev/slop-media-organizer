@@ -1,4 +1,5 @@
 use std::{
+    fs,
     path::{Path, PathBuf},
     sync::mpsc::Receiver,
     time::Instant,
@@ -6,7 +7,7 @@ use std::{
 
 use super::{
     super::{
-        Contents, DiscTitle, Player, Track, core,
+        Contents, DiscTitle, Player, Track, core, probe,
         tests::{TIMEOUT, at, fixture, over, player, wait, write_samples},
     },
     *,
@@ -546,6 +547,30 @@ fn a_disc_has_titles_to_choose_from() {
     }
     player.pause(false);
     while events.recv_timeout(TIMEOUT).unwrap() != (next, Event::Follows) {}
+}
+
+/// What is missing depends on the libraries that are here. None has a key for this one.
+#[test]
+fn a_protected_blu_ray_disc_says_what_it_needs() {
+    let folder = tempfile::tempdir().unwrap();
+    let index = folder.path().join("BDMV/index.bdmv");
+    let keys = folder.path().join("AACS/Unit_Key_RO.inf");
+    for path in [&index, &keys] {
+        fs::create_dir(path.parent().unwrap()).unwrap();
+    }
+    fs::copy(blu_ray(), &index).unwrap();
+    fs::write(keys, "none").unwrap();
+    let reason = probe(&index).unwrap_err();
+    assert!(reason.starts_with("it is copy-protected, and"), "{reason}");
+    let (player, events) = cinema();
+    let number = player.play(index);
+    let news = wait(&events, number, |event| {
+        matches!(event, Event::Unplayable(_))
+    });
+    assert_eq!(news, [Event::Unplayable(reason)]);
+    // The next one has nothing to do with that.
+    let number = player.play(disc("bluray.iso"));
+    assert!(contents(&events, number).picture);
 }
 
 #[test]

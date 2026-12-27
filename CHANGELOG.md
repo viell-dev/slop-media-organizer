@@ -26,6 +26,9 @@ uses [Semantic Versioning](https://semver.org/).
   Vietnamese, and no longer only of the most common ones.
 - Dates without separators, such as `20171018`, show as `2017-10-18`, and a save writes them like
   that. yt-dlp writes such dates into the files that it downloads.
+- If a copy-protected Blu-ray disc cannot be opened, the player says what is missing: the library
+  `libaacs`, the file with keys, a key for this disc, or `libbdplus` for discs with BD+
+  ([#366](https://github.com/viell-dev/slop-media-organizer/issues/366)).
 
 ## [0.1.0-alpha.27] - 2026-12-27
 

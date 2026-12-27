@@ -22,7 +22,12 @@ use libmpv2::{
     mpv_end_file_reason, mpv_error,
 };
 
-use crate::{disc::Disc, issues::access_reason, paths::for_player, tags::Container};
+use crate::{
+    disc::{self, Disc},
+    issues::access_reason,
+    paths::for_player,
+    tags::Container,
+};
 
 mod contents;
 mod decks;
@@ -392,6 +397,8 @@ struct Engine {
     /// The disc that the file to play is or the current one is, and its title once that is open.
     disc: Option<Disc>,
     title: Option<Title>,
+    /// Why the disc cannot be opened, as far as libmpv has said.
+    cause: Cell<Option<&'static str>>,
     stage: Stage,
     /// The number of the file to play after the current one, and that file.
     next: Option<(u64, Playable)>,
@@ -459,6 +466,7 @@ impl Engine {
         mpv.observe_property("duration", Property::Double, 0)?;
         if video {
             mpv.observe_property("current-edition", Property::Int64, 0)?;
+            opened::listen(&mpv)?;
         }
         mpv.set_wakeup_callback(move || {
             let _ = wake.send(Message::Wake);
@@ -471,6 +479,7 @@ impl Engine {
             number: 0,
             disc: None,
             title: None,
+            cause: Cell::default(),
             stage: Stage::Over,
             next: None,
             queued: false,
@@ -600,6 +609,7 @@ impl Engine {
     fn start_file(&mut self, title: Option<i64>) -> Result<(), Error> {
         self.stage = Stage::Waiting;
         self.title = None;
+        self.cause.set(None);
         let address = if self.video {
             // libmpv would look for the tracks that were chosen of the file before.
             for kind in Kind::ALL {
@@ -747,6 +757,10 @@ impl Engine {
         loop {
             match opened::next(&self.mpv, 0.0)? {
                 News::Event(event) => return Some(event),
+                News::Said(text) => {
+                    self.cause
+                        .set(self.cause.get().or_else(|| disc::cause(text)));
+                }
                 News::Opened(opened) => {
                     // Without it, the file plays with that of the file before.
                     let _ = self.start_level(&self.opened_track());
@@ -816,10 +830,9 @@ impl Engine {
                 }
                 // Nothing else that is asked of libmpv answers with an error event.
                 Err(error) if self.stage.current() => {
-                    let failure = self.failure(&error);
-                    // libmpv would go on with the next file.
+                    // libmpv would go on with the next file. It says the cause until then.
                     self.give_up()?;
-                    send(self.number, failure);
+                    send(self.number, self.failure(&error));
                 }
                 Ok(_) | Err(_) => {}
             }
@@ -880,14 +893,15 @@ impl Engine {
         }
     }
 
-    /// Why the file could not be played. libmpv does not say why it could not open a file.
+    /// Why the file could not be played. An error of libmpv does not say why it could not open a
+    /// file.
     fn failure(&self, error: &Error) -> Event {
         match (File::open(&self.file.path), error) {
             (Err(error), _) => Event::Unplayable(access_reason(&error)),
             (Ok(_), Error::Raw(mpv_error::LoadingFailed | mpv_error::UnknownFormat))
                 if let Some(disc) = &self.disc =>
             {
-                Event::Unplayable(disc.failure())
+                Event::Unplayable(disc.failure(self.cause.get()))
             }
             (Ok(_), Error::Raw(mpv_error::NothingToPlay))
                 if self.video && self.running.is_none() =>

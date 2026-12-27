@@ -455,11 +455,11 @@ them.
 - **Blu-ray discs** need `libaacs` and a file with keys, `KEYDB.cfg`, in the folder
   `~/.config/aacs`. Both cost nothing, and most Linux distributions have the library. This plays the
   discs whose keys are in the file. Some discs have a second protection, BD+, and need `libbdplus`
-  with its own data as well.
+  with its own data as well. If a disc cannot be opened, the player says what is missing.
 - **MakeMKV** is the other way for Blu-ray discs, also for those whose keys are in no file. It is a
-  program that you have to buy, or that needs a free key which expires. If it is there and `libaacs`
-  is not, the app uses it. It takes about a quarter of a minute to open a disc, or longer while the
-  app still reads how long its videos are.
+  program that you have to buy, or that needs a free key which expires. If it is there, the app uses
+  it for the discs that `libaacs` cannot open. It takes about a quarter of a minute to open a disc,
+  or longer while the app still reads how long its videos are.
 
 So far, only MakeMKV on Linux has been tried with the app, and no UHD discs (4K), which also need a
 drive that can read them. On Windows, the folder for the keys is `%APPDATA%\aacs`, and
@@ -486,7 +486,8 @@ what is on it. The player says **Opening…** while it waits for the drive:
   files in its folders.
 - **A music CD** has each song as a row, with **CD** as the file format. Some CDs have the names of
   the album, the artists and the songs on them. The others only have numbers, such as `Track 1.wav`.
-  The app does not look names up on the internet.
+  The app does not look names up on the internet. A CD that has files as well shows as two discs,
+  one with the songs and one with the files.
 
 Nothing can be saved on a disc, but **Rename Files** can copy its songs with a
 [template](#renaming-files) that copies files. The copies of a CD are WAV files without tags.
