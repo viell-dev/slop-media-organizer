@@ -193,7 +193,9 @@ fn going_to_another_place_in_a_crossfade_is_about_the_song_that_comes_up() {
     player.seek(second, Duration::from_secs(1));
     wait(&events, second, |event| matches!(event, Event::Sought(_)));
     let seen = wait(&events, second, |event| *event == Event::Ended);
-    assert!(!seen.iter().any(|event| at(event, 0)), "{seen:?}");
+    // The place can be a sample before the one that was asked for.
+    let before = |event: &Event| matches!(event, Event::Position(position) if *position < Duration::from_millis(999));
+    assert!(!seen.iter().any(before), "{seen:?}");
     assert!(seen.iter().any(|event| at(event, 2)), "{seen:?}");
 }
 
