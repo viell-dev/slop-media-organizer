@@ -37,6 +37,7 @@ pub mod save;
 mod split;
 mod text;
 mod values;
+mod video;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;
 pub(crate) use date::{iso as iso_date, replace as replace_date, shown as shown_date};
@@ -48,7 +49,6 @@ pub use items::{Items, Tags};
 pub(crate) use kept::remark_on_edit;
 pub use kept::{Kept, KeptChanges, KeptValue};
 pub(crate) use keys::{barred, release_key};
-pub(crate) use mp4::has_only_sound;
 use native::Native;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};
@@ -58,6 +58,8 @@ pub use rating::{half_stars, of_half_stars};
 pub use split::{Split, locate, split_of};
 pub(crate) use text::{decibels, r128_gain};
 pub use values::{InFile, Stored};
+pub use video::Container;
+pub(crate) use video::{container, is_media};
 
 use lofty::{
     ape::ApeFile,
@@ -81,6 +83,8 @@ use std::{
     path::Path,
 };
 
+use crate::player;
+
 /// The value of [`Field::Favorite`] for a favorite. Other songs have none.
 pub const FAVORITE: &str = "1";
 
@@ -97,6 +101,8 @@ pub struct Metadata {
     pub format: Format,
     /// Duration, bitrate, sample rate and channel count where available.
     pub properties: FileProperties,
+    /// The width and height of a video in pixels.
+    pub resolution: Option<(u32, u32)>,
     /// The file as it was then.
     pub version: Version,
     /// The values of the standard fields and of the custom tags in `custom`.
@@ -217,6 +223,7 @@ pub(crate) fn has_lossless_sound(path: &Path, format: Format) -> Result<Option<b
 pub(crate) struct Summary {
     pub(crate) format: Format,
     pub(crate) properties: FileProperties,
+    pub(crate) resolution: Option<(u32, u32)>,
     pub(crate) size: u64,
     pub(crate) tags: Tags,
 }
@@ -229,12 +236,14 @@ pub(crate) fn summary(path: &Path) -> Result<Summary> {
         size: opened.stat.len(),
         tags: opened.tags(),
         properties: opened.properties,
+        resolution: opened.resolution,
     })
 }
 
 struct Opened {
     format: Format,
     properties: FileProperties,
+    resolution: Option<(u32, u32)>,
     stat: std::fs::Metadata,
     natives: Vec<Native>,
 }
@@ -249,6 +258,7 @@ impl Opened {
         let mut metadata = Metadata {
             format: self.format,
             properties: self.properties.clone(),
+            resolution: self.resolution,
             version: Version::of(&self.stat),
             fields: Fields::new(),
             tags: self.tags(),
@@ -338,7 +348,40 @@ fn probe(reader: &mut BufReader<File>) -> Result<FileType> {
     Ok(format)
 }
 
+/// Open a video. The player knows all kinds of them, and MP4 has the same tags as for a song.
+fn open_video(path: &Path, container: Container, read_art: bool) -> Result<Opened> {
+    let stat = path.metadata()?;
+    let absolute = std::path::absolute(path)?;
+    let video = player::probe(&absolute).map_err(Error::NotPlayable)?;
+    let length = video.length.unwrap_or_default();
+    let bits = length.as_secs_f64() * 1000.0;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss,
+        reason = "it is rounded, and never less than zero"
+    )]
+    let rate = (bits > 0.0).then(|| (stat.len() as f64 * 8.0 / bits).round() as u32);
+    let mut format = Format::Video(container);
+    let mut natives = Vec::new();
+    if container == Container::Mp4 {
+        let mut reader = BufReader::new(File::open(path)?);
+        let options = options(FileType::Mp4, read_art).read_properties(false);
+        (_, natives) = self::natives(&mut reader, &mut format, options)?;
+    }
+    Ok(Opened {
+        format,
+        properties: FileProperties::new(length, rate, None, video.rate, None, video.channels, None),
+        resolution: video.resolution,
+        stat,
+        natives,
+    })
+}
+
 fn open(path: &Path, read_art: bool) -> Result<Opened> {
+    if let Some(container) = video::container(path)? {
+        return open_video(path, container, read_art);
+    }
     let file = File::open(path)?;
     let stat = file.metadata()?;
     let mut reader = BufReader::new(file);
@@ -358,6 +401,7 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     Ok(Opened {
         format,
         properties,
+        resolution: None,
         stat,
         natives,
     })
@@ -408,7 +452,7 @@ fn natives(
             let comments = Native::Vorbis(file.vorbis_comments().clone());
             ((*file.properties()).into(), vec![comments])
         }
-        Format::M4a => {
+        Format::M4a | Format::Video(_) => {
             let mut file = Mp4File::read_from(reader, options)?;
             let items = file.remove_ilst().map(Native::Mp4);
             let natives = items.into_iter().collect();

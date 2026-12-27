@@ -63,7 +63,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // must reopen with the same songs, position and columns through that refresh.
     rusqlite::Connection::open(&paths.database)
         .unwrap()
-        .pragma_update(None, "user_version", 5)
+        .execute_batch(
+            "ALTER TABLE files DROP COLUMN width;
+             ALTER TABLE files DROP COLUMN height;
+             PRAGMA user_version = 5;",
+        )
         .unwrap();
     start_again(app, &paths, &music);
     start_again_shuffled(app, &paths);

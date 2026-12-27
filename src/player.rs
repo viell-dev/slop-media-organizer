@@ -28,20 +28,23 @@ use crate::issues::access_reason;
 mod decks;
 mod decode;
 mod opened;
+mod probe;
 mod screen;
 
 use decks::{Decks, Next};
 pub(crate) use decode::{Format, decode};
 use opened::News;
+pub(crate) use probe::probe;
 use screen::Core;
 pub use screen::{Address, Screen};
 
 /// How long dropping a [`Player`] waits for the sound device to be closed.
 const CLOSE_TIME: Duration = Duration::from_secs(1);
 
-/// The containers that are played, by `FFmpeg`'s names: those of the files that
-/// [`EXTENSIONS`](crate::folder::EXTENSIONS) lists. Others can name files and addresses to play.
-const CONTAINERS: &str = r#"format_whitelist="aiff,ape,flac,mov,mp3,ogg,wav,wv""#;
+/// The containers that are played, by `FFmpeg`'s names: those of the files that a scan lists. Others
+/// can name files and addresses to play.
+const CONTAINERS: &str = "format_whitelist=\"aiff,ape,asf,avi,flac,flv,matroska,mov,mp3,mpeg,\
+                          mpegts,ogg,wav,wv\"";
 
 /// How much sound libmpv has ready for the sound system, which is heard before any change to it is.
 /// Its own choice is twice that.
@@ -694,7 +697,7 @@ impl Engine {
     /// The next event, if there is one. Before that, a file that was opened gets its gain.
     fn event(&self) -> Option<Result<MpvEvent<'_>, Error>> {
         loop {
-            match opened::next(&self.mpv)? {
+            match opened::next(&self.mpv, 0.0)? {
                 News::Event(event) => return Some(event),
                 News::Opened(opened) => {
                     // Without it, the file plays with that of the file before.
@@ -708,25 +711,12 @@ impl Engine {
     /// The track that libmpv is going to choose of a file that it has opened: the first one with
     /// sound.
     fn opened_track(&self) -> String {
-        self.tracks("audio").next().unwrap_or_default()
+        tracks(&self.mpv, "audio").next().unwrap_or_default()
     }
 
-    /// The tracks of this type, among libmpv's properties.
-    fn tracks(&self, kind: &str) -> impl Iterator<Item = String> {
-        let count = self.mpv.get_property("track-list/count").unwrap_or(0_i64);
-        let tracks = (0..count).map(|index| format!("track-list/{index}"));
-        tracks.filter(move |track| {
-            let found = self.mpv.get_property::<String>(&format!("{track}/type"));
-            found.is_ok_and(|found| found == kind)
-        })
-    }
-
-    /// Whether the file is a video. The cover of a song is a track with a picture as well.
+    /// Whether the file is a video.
     fn has_picture(&self) -> bool {
-        self.tracks("video").any(|track| {
-            let cover = self.mpv.get_property(&format!("{track}/albumart"));
-            !cover.unwrap_or(false)
-        })
+        video_tracks(&self.mpv).next().is_some()
     }
 
     fn take_events(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
@@ -882,6 +872,24 @@ fn only_sound(options: &MpvInitializer) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// The tracks of this type in the file that is open, among libmpv's properties.
+fn tracks(mpv: &Mpv, kind: &str) -> impl Iterator<Item = String> {
+    let count = mpv.get_property("track-list/count").unwrap_or(0_i64);
+    let tracks = (0..count).map(|index| format!("track-list/{index}"));
+    tracks.filter(move |track| {
+        let found = mpv.get_property::<String>(&format!("{track}/type"));
+        found.is_ok_and(|found| found == kind)
+    })
+}
+
+/// The tracks with a video. The cover of a song is a track with a picture as well.
+fn video_tracks(mpv: &Mpv) -> impl Iterator<Item = String> {
+    tracks(mpv, "video").filter(|track| {
+        let cover = mpv.get_property(&format!("{track}/albumart"));
+        !cover.unwrap_or(false)
+    })
 }
 
 /// What an error of libmpv means for playing a file.

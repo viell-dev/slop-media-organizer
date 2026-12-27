@@ -176,6 +176,8 @@ pub struct Info {
     pub sample_rate: Option<u32>,
     /// Audio channel count, when known.
     pub channels: Option<u8>,
+    /// The width and height of a video in pixels.
+    pub resolution: Option<(u32, u32)>,
     /// File size in bytes when the metadata was read.
     pub size: u64,
     /// Every text item of the metadata in the file, from the same read. Field values derive from
@@ -211,6 +213,7 @@ impl From<&Metadata> for Info {
         Summary {
             format: data.format,
             properties: data.properties.clone(),
+            resolution: data.resolution,
             size: data.version.size,
             tags: data.tags.clone(),
         }
@@ -227,6 +230,7 @@ impl From<Summary> for Info {
             bitrate_kbps: properties.audio_bitrate().or(properties.overall_bitrate()),
             sample_rate: properties.sample_rate(),
             channels: properties.channels(),
+            resolution: summary.resolution,
             size: summary.size,
             tags: summary.tags,
         }

@@ -337,9 +337,9 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
         .unwrap();
     drop(store);
     let conn = Connection::open(&db).unwrap();
+    go_back(&conn, 5);
     conn.execute_batch(
-        "PRAGMA user_version = 5;
-    INSERT INTO tag_fields VALUES ('r128-track-gain',0,'vorbis','R128_TRACK_GAIN','update');
+        "INSERT INTO tag_fields VALUES ('r128-track-gain',0,'vorbis','R128_TRACK_GAIN','update');
     INSERT INTO tag_order VALUES (1,'r128-track-gain');
     INSERT INTO tag_fields VALUES ('artist-names',0,'vorbis','H2_MULTIPLE_ARTISTS','ignore');
     INSERT INTO tag_fields VALUES ('release-type',0,'id3','TXXX:ReleaseType','write');
@@ -406,8 +406,8 @@ fn a_value_of_the_library_stays_where_an_earlier_list_lacked_the_shared_field() 
     }
     drop(store);
     let conn = Connection::open(&db).unwrap();
-    let old = "PRAGMA user_version = 7;
-        INSERT INTO tag_fields VALUES ('release-type',0,'id3','TXXX:RELEASETYPE','update');
+    go_back(&conn, 7);
+    let old = "INSERT INTO tag_fields VALUES ('release-type',0,'id3','TXXX:RELEASETYPE','update');
         INSERT INTO kept VALUES (1,'release-type',0,0,'studio');";
     conn.execute_batch(old).unwrap();
     drop(conn);
@@ -428,8 +428,8 @@ fn upgraded_choices(sql: &str) -> Custom {
     let db = dir.path().join("library.db");
     drop(Store::open(&db).unwrap());
     let conn = Connection::open(&db).unwrap();
-    conn.execute_batch(&format!("PRAGMA user_version = 5; {sql}"))
-        .unwrap();
+    go_back(&conn, 5);
+    conn.execute_batch(sql).unwrap();
     drop(conn);
     Store::open(&db).unwrap().custom_tags().unwrap()
 }
@@ -551,9 +551,9 @@ fn upgrade_rereads_once_and_preserves_choices_for_whole_frames() {
     keep(&mut store, id, Field::PlayCount, "47", "");
     drop(store);
     let conn = Connection::open(&db).unwrap();
+    go_back(&conn, 5);
     conn.execute_batch(
-        "PRAGMA user_version=5;
-    UPDATE items SET value = '(data)' WHERE key = 'PCNT';
+        "UPDATE items SET value = '(data)' WHERE key = 'PCNT';
     INSERT INTO tag_fields VALUES
     ('private-frames',0,'id3','PRIV','remove'),
     ('unique-file-ids',0,'id3','UFID','remove'),
@@ -636,9 +636,9 @@ fn library_dates_move_to_the_release_date_on_upgrade() {
     let conn = Connection::open(&db).unwrap();
     let [plain, other, both, part, newer, removed, slash] =
         [0, 1, 2, 3, 4, 5, 6].map(|index| files[index].0);
+    go_back(&conn, 6);
     conn.execute_batch(&format!(
-        "PRAGMA user_version = 6;
-         INSERT INTO kept VALUES
+        "INSERT INTO kept VALUES
          ({plain},'date',0,0,'2004-06'), ({plain},'date',1,0,'2004'),
          ({other},'date',0,0,'2004-06'), ({other},'date',1,0,'2004'),
          ({both},'date',0,0,'2004-06'), ({both},'date',1,0,'2004'),
@@ -715,9 +715,9 @@ fn library_ratings_become_stars_on_upgrade() {
     let conn = Connection::open(&db).unwrap();
     let [none, percent, cleared, text, replaced, both, removed] =
         [0, 1, 2, 3, 4, 5, 6].map(|index| files[index].0);
+    go_back(&conn, 6);
     conn.execute_batch(&format!(
-        "PRAGMA user_version = 6;
-         INSERT INTO kept VALUES
+        "INSERT INTO kept VALUES
          ({none},'rating',0,0,'4'),
          ({percent},'rating',0,0,'70'), ({percent},'rating',1,0,'0.4'),
          ({cleared},'rating',1,0,'0.4'),

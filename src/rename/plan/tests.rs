@@ -87,6 +87,7 @@ impl Scene {
             bitrate_kbps: Some(877),
             sample_rate: Some(44_100),
             channels: Some(2),
+            resolution: None,
             size: 1,
             tags: Tags::from_iter([(TagKind::Vorbis, items.collect())]),
         };

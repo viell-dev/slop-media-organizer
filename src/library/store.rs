@@ -29,7 +29,7 @@ use crate::{
     },
 };
 
-const VERSION: i64 = 8;
+const VERSION: i64 = 9;
 
 /// The free pages, of 4 KiB each, from which on compacting an index can be worth it.
 const MANY_FREE: i64 = 1024;
@@ -591,7 +591,7 @@ fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> 
     let mut stmt = conn.prepare(&format!(
         "SELECT id, root, path, missing, size, modified_ns, device, inode,
                 state, error, format, duration_ms, bitrate_kbps, sample_rate, channels, info_size,
-                COALESCE(reason, error), metadata
+                COALESCE(reason, error), metadata, width, height
          FROM files {only} ORDER BY id",
     ))?;
     stmt.query_map([], |row| {
@@ -603,6 +603,7 @@ fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> 
                 bitrate_kbps: row.get(12)?,
                 sample_rate: row.get(13)?,
                 channels: row.get(14)?,
+                resolution: row.get(18).ok().zip(row.get(19).ok()),
                 size: decode_u64(row.get(15)?),
                 tags: read_kinds(row, 17)?,
             })),
@@ -823,7 +824,7 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
             "UPDATE files SET missing = 0, size = ?2, modified_ns = ?3, device = ?4, inode = ?5,
                           state = ?6, error = ?7, format = ?8, duration_ms = ?9, bitrate_kbps = ?10,
                           sample_rate = ?11, channels = ?12, info_size = ?13, metadata = ?14,
-                          reason = ?15, outdated = 0
+                          reason = ?15, width = ?16, height = ?17, outdated = 0
          WHERE id = ?1",
         )?
         .execute(params![
@@ -842,6 +843,10 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
             info.map(|info| encode_u64(info.size)),
             info.map(|info| store_kinds(&info.tags)),
             problem.map(|(reason, _)| reason),
+            info.and_then(|info| info.resolution)
+                .map(|(width, _)| width),
+            info.and_then(|info| info.resolution)
+                .map(|(_, height)| height),
         ])?;
     if changed == 0 {
         return Ok(());

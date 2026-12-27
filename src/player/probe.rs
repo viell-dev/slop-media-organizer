@@ -1,0 +1,69 @@
+//! What can be known of a video without playing it.
+
+use std::{path::Path, time::Duration};
+
+use libmpv2::{Mpv, events::Event};
+
+use super::{
+    address, only_sound,
+    opened::{self, News},
+    reason, tracks, video_tracks,
+};
+
+/// The length, the picture and the sound of a video, as far as they are known.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Video {
+    pub length: Option<Duration>,
+    /// The width and the height of the stored picture, in pixels.
+    pub resolution: Option<(u32, u32)>,
+    /// The samples per second of the first track with sound.
+    pub rate: Option<u32>,
+    pub channels: Option<u8>,
+}
+
+/// Look into the file at `path`, an absolute path. The error says why it cannot be played.
+pub(crate) fn probe(path: &Path) -> Result<Video, String> {
+    let mpv = Mpv::with_initializer(|options| {
+        only_sound(&options)?;
+        options.set_option("aid", "no")?;
+        options.set_option("ao", "null")
+    });
+    let mpv = mpv.map_err(|error| reason(&error))?;
+    let failed = |error| reason(&error);
+    opened::wait(&mpv).map_err(failed)?;
+    mpv.command("loadfile", &[&address(path)]).map_err(failed)?;
+    loop {
+        match opened::next(&mpv, opened::FOREVER) {
+            Some(News::Opened(opened)) => {
+                let video = read(&mpv);
+                opened.go_on(&mpv);
+                return Ok(video);
+            }
+            Some(News::Event(Err(error))) => return Err(reason(&error)),
+            Some(News::Event(Ok(Event::EndFile(_)))) => {
+                return Err("it ended while it was opened".to_owned());
+            }
+            Some(News::Event(Ok(_))) | None => {}
+        }
+    }
+}
+
+fn read(mpv: &Mpv) -> Video {
+    let number = |property: &str| {
+        let number = mpv.get_property::<i64>(property).ok()?;
+        u32::try_from(number).ok().filter(|number| *number > 0)
+    };
+    let picture = video_tracks(mpv).next();
+    let sound = tracks(mpv, "audio").next();
+    let of_sound = |property| number(&format!("{}/{property}", sound.as_ref()?));
+    let length = mpv.get_property("duration").ok();
+    Video {
+        length: length.and_then(|length| Duration::try_from_secs_f64(length).ok()),
+        resolution: picture.and_then(|track| {
+            let width = number(&format!("{track}/demux-w"))?;
+            Some((width, number(&format!("{track}/demux-h"))?))
+        }),
+        rate: of_sound("demux-samplerate"),
+        channels: of_sound("demux-channel-count").and_then(|count| count.try_into().ok()),
+    }
+}

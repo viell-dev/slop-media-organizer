@@ -377,11 +377,12 @@ impl Naming<'_> {
     }
 }
 
-/// The extension that a file gets, with its full stop. Players know an audiobook by its own one.
+/// The extension that a file gets, with its full stop.
 fn extension(song: &Song, template: &Template) -> String {
     let own = song.path.extension().unwrap_or_default().to_string_lossy();
-    let info = song.entry.content.info();
-    match info.filter(|_| template.extensions && !own.eq_ignore_ascii_case("m4b")) {
+    let info = song.entry.content.info().filter(|_| template.extensions);
+    match info {
+        Some(info) if info.format.goes_by(&own) => format!(".{}", own.to_lowercase()),
         Some(info) => format!(".{}", info.format.extension().to_lowercase()),
         None => format!(".{own}"),
     }

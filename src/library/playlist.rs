@@ -683,6 +683,7 @@ mod tests {
                 bitrate_kbps: None,
                 sample_rate: None,
                 channels: None,
+                resolution: None,
                 size: 0,
                 tags: Tags::default(),
             }))

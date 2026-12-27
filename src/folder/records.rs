@@ -762,7 +762,12 @@ fn losses(path: &Path, data: &Metadata, plan: &Plan) -> Vec<Issue> {
     issues
 }
 
-/// What a column of audio properties shows of a file.
+/// How the width and height of a video are shown.
+pub(crate) fn resolution(size: Option<(u32, u32)>) -> String {
+    size.map_or_else(String::new, |(width, height)| format!("{width}×{height}"))
+}
+
+/// What a column of properties shows of a file.
 fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
     let properties = &metadata.properties;
     match column {
@@ -778,6 +783,7 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
         Column::Channels => properties
             .channels()
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
+        Column::Resolution => resolution(metadata.resolution).into(),
         Column::Size => megabytes(metadata.version.size).into(),
         Column::FileName
         | Column::Folder

@@ -231,6 +231,7 @@ pub(super) fn tagged(tag: TagKind, fields: Fields) -> Metadata {
             Some(2),
             None,
         ),
+        resolution: None,
         version: Version {
             file_id: (0, 0),
             size: 12_345_678,
@@ -461,9 +462,9 @@ fn sizes_and_durations_sort_by_magnitude_as_text() {
     );
 }
 
-/// Audiobooks and old broadcasts are audio by their name. An `.mp4` file is a song or a film.
+/// An `.mp4` file is a song or a film, and one that cannot be told apart is taken for a film.
 #[test]
-fn an_mp4_file_is_listed_if_it_has_only_sound() {
+fn an_mp4_file_is_a_song_if_it_has_only_sound() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let audiobook = include_bytes!("../tags/tests/chapters.m4b");
@@ -498,16 +499,48 @@ fn an_mp4_file_is_listed_if_it_has_only_sound() {
     }
     let found = scan(root, true).unwrap();
     assert!(found.errors.is_empty(), "{:?}", found.errors);
-    let songs = ["Book.m4b", "Broadcast.MP2", "Song 2.MP4", "Song.mp4"];
-    assert_eq!(found.files, paths(&songs));
+    assert_eq!(found.files.len(), 10);
+    let songs = found
+        .files
+        .iter()
+        .filter(|path| !is_video(&root.join(path)));
+    let expected = paths(&["Book.m4b", "Broadcast.MP2", "Song 2.MP4", "Song.mp4"]);
+    assert_eq!(songs.cloned().collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn videos_are_listed_without_the_streams_of_discs_and_source_code() {
+    let videos = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/videos");
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("Concert/BDMV/STREAM")).unwrap();
+    for (name, video) in [
+        ("Concert/BDMV/STREAM/00001.m2ts", "video.m2ts"),
+        ("Concert/Trailer.M2TS", "video.m2ts"),
+        ("Recording.ts", "video.ts"),
+        ("Clip.mkv", "video.mkv"),
+        ("._Clip.mkv", "video.mkv"),
+    ] {
+        fs::copy(videos.join(video), root.join(name)).unwrap();
+    }
+    fs::write(
+        root.join("code.ts"),
+        "export const greeting = \"Hi\";\n".repeat(50),
+    )
+    .unwrap();
+    let found = scan(root, true).unwrap();
+    assert_eq!(
+        found.files,
+        paths(&["Clip.mkv", "Recording.ts", "Concert/Trailer.M2TS"])
+    );
 
     // It is not left out in silence if it cannot be looked at, which root always can.
     let locked = fs::Permissions::from_mode(0o000);
-    fs::set_permissions(root.join("Song.mp4"), locked).unwrap();
-    if fs::File::open(root.join("Song.mp4")).is_err() {
+    fs::set_permissions(root.join("Recording.ts"), locked).unwrap();
+    if fs::File::open(root.join("Recording.ts")).is_err() {
         let found = scan(root, true).unwrap();
-        assert_eq!(found.files, paths(&songs[..3]));
-        assert_eq!(found.errors[0].0, Path::new("Song.mp4"));
+        assert_eq!(found.files, paths(&["Clip.mkv", "Concert/Trailer.M2TS"]));
+        assert_eq!(found.errors[0].0, Path::new("Recording.ts"));
     }
 }
 

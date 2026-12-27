@@ -12,6 +12,8 @@ pub enum Error {
     Io(Cause),
     /// The decoder could not identify or parse the stream or tag.
     Unreadable(Cause),
+    /// The player cannot open the video, with the reason.
+    NotPlayable(String),
     /// A recognized format that cannot be read, by the name the message calls it.
     UnsupportedFormat(&'static str),
     /// The field cannot accept the requested edit.
@@ -124,6 +126,7 @@ impl Error {
             Self::Io(_) => write!(f, "Cannot access audio file")?,
             Self::Unreadable(_) => write!(f, "Cannot read audio metadata")?,
             Self::Write(_) => write!(f, "Cannot save audio metadata")?,
+            Self::NotPlayable(reason) => write!(f, "The video cannot be played: {reason}")?,
             Self::UnsupportedFormat(format) => write!(f, "{format} is not supported")?,
             Self::InvalidValue { field, reason } => {
                 write!(f, "{}: {reason}", name(field))?;

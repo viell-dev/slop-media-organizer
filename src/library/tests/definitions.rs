@@ -514,9 +514,10 @@ fn visibility_migrates_once_and_follows_the_tag() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     drop(Store::open(&db).unwrap());
-    Connection::open(&db).unwrap().execute_batch(
-        "PRAGMA user_version = 5;
-         INSERT INTO tag_order(tag) VALUES ('replay-gain-track-gain'),('title'),('replay-gain-album-gain');"
+    let conn = Connection::open(&db).unwrap();
+    go_back(&conn, 5);
+    conn.execute_batch(
+        "INSERT INTO tag_order(tag) VALUES ('replay-gain-track-gain'),('title'),('replay-gain-album-gain');"
     ).unwrap();
     let gain = Field::ReplayGainTrackGain;
     let work = Field::MbWorkId;
@@ -575,8 +576,8 @@ fn upgraded_from_six(sql: &str) -> Custom {
     let db = dir.path().join("library.db");
     drop(Store::open(&db).unwrap());
     let conn = Connection::open(&db).unwrap();
-    conn.execute_batch(&format!("PRAGMA user_version = 6; {sql}"))
-        .unwrap();
+    go_back(&conn, 6);
+    conn.execute_batch(sql).unwrap();
     drop(conn);
     Store::open(&db).unwrap().custom_tags().unwrap()
 }
@@ -667,7 +668,7 @@ fn uses(custom: &Custom, field: Field) -> Vec<(&str, Use, bool)> {
 #[test]
 fn lists_of_an_earlier_version_follow_the_defaults_where_they_are_the_same() {
     let label = Field::Label;
-    let mut list = String::from("PRAGMA user_version = 7;");
+    let mut list = String::new();
     let defaults = Custom::default();
     for (position, key) in defaults.keys(label).enumerate() {
         let (kind, name, usage) = (key.location.code(), &key.name, key.usage.code());
@@ -679,6 +680,7 @@ fn lists_of_an_earlier_version_follow_the_defaults_where_they_are_the_same() {
         let db = dir.path().join("library.db");
         drop(Store::open(&db).unwrap());
         let conn = Connection::open(&db).unwrap();
+        go_back(&conn, 7);
         conn.execute_batch(&format!("{list}{change}")).unwrap();
         drop(conn);
         let custom = Store::open(&db).unwrap().custom_tags().unwrap();

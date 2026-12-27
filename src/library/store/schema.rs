@@ -216,6 +216,12 @@ const SCHEMA_5: &str = "
     ) WITHOUT ROWID;
 ";
 
+/// Version 9 has the size of the picture of videos.
+const SCHEMA_9: &str = "
+    ALTER TABLE files ADD COLUMN width INTEGER;
+    ALTER TABLE files ADD COLUMN height INTEGER;
+";
+
 fn schema_version(conn: &Connection) -> Result<i64> {
     let version = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version > VERSION {
@@ -251,6 +257,8 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         if version < 5 {
             tx.execute_batch(SCHEMA_5)?;
         }
+        // The upgrades below read files.
+        tx.execute_batch(SCHEMA_9)?;
         if version < 7 {
             kept::hyphenate_dates(&tx)?;
             // Before anything stores the order and the hidden tags without the former tag.

@@ -26,6 +26,8 @@ pub enum Column {
     SampleRate,
     /// The number of channels.
     Channels,
+    /// The width and height of a video in pixels.
+    Resolution,
     /// The file size in megabytes.
     Size,
     /// The containing folder, relative to the opened folder.
@@ -46,6 +48,7 @@ impl Column {
             Self::Bitrate => "bitrate",
             Self::SampleRate => "sample-rate",
             Self::Channels => "channels",
+            Self::Resolution => "resolution",
             Self::Size => "size",
             Self::Folder => "folder",
             Self::Kept => "only-in-library",
@@ -89,6 +92,7 @@ pub static COLUMNS: std::sync::LazyLock<Vec<Column>> = std::sync::LazyLock::new(
         Column::Bitrate,
         Column::SampleRate,
         Column::Channels,
+        Column::Resolution,
         Column::Size,
         Column::Folder,
         Column::Kept,
@@ -262,6 +266,7 @@ const fn column_title(column: Column) -> &'static str {
         Column::Bitrate => "Bitrate",
         Column::SampleRate => "Sample rate",
         Column::Channels => "Channels",
+        Column::Resolution => "Resolution",
         Column::Size => "Size",
         Column::Folder => "Folder",
         Column::Kept => "Only in the library",

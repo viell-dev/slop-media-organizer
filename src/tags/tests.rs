@@ -30,6 +30,7 @@ mod mp4;
 mod others;
 mod ratings;
 mod split;
+mod video;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
