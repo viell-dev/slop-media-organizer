@@ -1419,8 +1419,8 @@ Either all files get their new names or none. If something goes wrong halfway, t
 everything back. After a crash or a power cut, it does so when it starts again. If it cannot, for
 example because a drive is not connected, this is in the list of [issues](#issues), and the app
 tries again at the next start and when you rename files. Then the window also offers **Leave the
-Files as They Are**. After that, some of them can have names that start with `.rename-`, which are
-hidden on Linux.
+Files as They Are**. After that, some of them can have names that start with `~rename-`, or with
+`.rename-` from an earlier version, which are hidden on Linux.
 
 On Windows, a file cannot be renamed while another program uses it and does not allow that. The app
 says so. The file that it plays itself can be renamed. If only the capital letters of a folder are

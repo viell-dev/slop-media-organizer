@@ -801,7 +801,8 @@ fn nothing_is_deleted_if_an_original_or_its_copy_changes_meanwhile() {
     let old = |place: &Place| place.here("Old/1.flac");
     let copy = |place: &Place| {
         let mut files = fs::read_dir(place.there("New")).unwrap().flatten();
-        let written = |path: &PathBuf| fs::read(path).unwrap() == b"one";
+        // There is a folder too.
+        let written = |path: &PathBuf| fs::read(path).is_ok_and(|text| text == b"one");
         files.find_map(|file| Some(file.path()).filter(written))
     };
     // There is progress once a file is written, and again once it is compared. Some programs keep
@@ -1051,11 +1052,28 @@ fn only_the_same_file_is_put_back_after_a_crash() {
 }
 
 #[test]
-fn no_file_stays_under_a_hidden_name() {
+fn only_a_name_of_ours_is_taken_for_one() {
+    assert!(is_own_name(Path::new(&own_name(u64::MAX, 12))));
+    assert!(is_own_name(Path::new("x/.rename-0123456789abcdef-1")));
+    for name in [
+        "~rename-B.flac",
+        "~rename-0123456789abcdef-1.flac",
+        "~rename-0123456789abcdef-",
+        "~rename-012-1",
+        "rename-0123456789abcdef-1",
+    ] {
+        assert!(!is_own_name(Path::new(name)), "{name}");
+    }
+}
+
+#[test]
+fn no_file_stays_under_a_name_of_ours() {
     let place = Place::new();
     let old = place.here("Old/1.flac");
     // The app has crashed after it moved a file out of the way, and another program saves it then.
-    let [first, second] = [1, 2].map(|count| place.here("Old").join(own_name(7, count)));
+    let first = place.here("Old").join(own_name(7, 1));
+    // Earlier versions used such names.
+    let second = place.here("Old/.rename-0000000000000007-2");
     let step = Rename {
         from: old.clone(),
         to: first.clone(),

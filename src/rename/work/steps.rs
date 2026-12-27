@@ -120,7 +120,7 @@ impl Rename {
         let found = look(&self.to)?;
         if look(&self.from)?.is_some() {
             if ours && found.is_some() {
-                // Another program has written this file anew. The old one is not to stay hidden.
+                // Another program has written this file anew. The old one is to be found.
                 put_beside(&self.to, &self.from)?;
             }
             return Ok(true);
@@ -151,17 +151,28 @@ pub(super) fn is_spelled(path: &Path) -> io::Result<bool> {
     Ok(items.any(|item| item.is_ok_and(|item| Some(&*item.file_name()) == name)))
 }
 
-/// How the names start that nothing else has. They are hidden on Linux.
-const OWN: &str = ".rename-";
+/// How the names start that nothing else has. If they had a dot, a Samba server would hide the files
+/// from Windows, and they would stay hidden under their next name.
+const OWN: &str = "~rename-";
+
+/// How they started in earlier versions, which can have left a rename that is to be put back.
+const OLD: &str = ".rename-";
 
 /// A name that nothing else has, by a random number and one that counts them.
 pub(super) fn own_name(random: u64, count: usize) -> String {
     format!("{OWN}{random:016x}-{count}")
 }
 
+/// Whether a name was made by [`own_name`], and not by the user.
 pub(super) fn is_own_name(path: &Path) -> bool {
-    let name = path.file_name().map(OsStr::as_encoded_bytes);
-    name.is_some_and(|name| name.starts_with(OWN.as_bytes()))
+    let name = path.file_name().and_then(OsStr::to_str);
+    let own = name.and_then(|name| name.strip_prefix(OWN).or_else(|| name.strip_prefix(OLD)));
+    let Some((random, count)) = own.and_then(|own| own.split_once('-')) else {
+        return false;
+    };
+    random.len() == 16
+        && random.bytes().all(|digit| digit.is_ascii_hexdigit())
+        && count.parse::<usize>().is_ok()
 }
 
 /// Give a file the name of another one with a number after it.

@@ -561,7 +561,7 @@ impl RenameFiles {
                 .label("Leave the Files as They Are")
                 .tooltip_text(
                     "Forget the earlier rename. Its files stay where they are now, and some can \
-                     have hidden names that start with .rename-",
+                     have names that start with ~rename-",
                 )
                 .halign(gtk::Align::Start)
                 .margin_top(4)

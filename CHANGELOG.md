@@ -79,6 +79,9 @@ and asks how it looks and feels.
   lines for it.
 - If a drive went away while its files were being renamed, some of them could keep hidden names. The
   app now puts them back, or finishes the rename, once the drive is there again.
+- On a Samba share, Windows no longer hides files and folders that swapped names in a rename, or only
+  got other capitals. To show those that it hides already, turn off **Hidden** in their
+  **Properties** ([#368](https://github.com/viell-dev/slop-media-organizer/issues/368)).
 - The AppImage only knew the drives that another program had opened. It now shows and opens the
   others as well, if the desktop has gvfs.
 - Files that **Rename Files** copied from a disc could not be edited, as the disc says so of all its
