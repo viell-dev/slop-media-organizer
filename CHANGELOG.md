@@ -55,6 +55,9 @@ uses [Semantic Versioning](https://semver.org/).
 - A save of an M4A file wrote some small numbers longer than other programs do, such as the type of
   the file that iTunes stores. FFmpeg, and players that use it, then took them for zero. The next
   save of such a file puts them right.
+- Songs in fragmented MP4 files, which some downloads are, had no duration, or only that of their
+  first part. **Force refresh** corrects it for files that the library already has
+  ([#324](https://github.com/viell-dev/slop-media-organizer/issues/324)).
 - If a drive went away while its files were being renamed, some of them could keep hidden names. The
   app now puts them back, or finishes the rename, once the drive is there again.
 - The AppImage only knew the drives that another program had opened. It now shows and opens the
