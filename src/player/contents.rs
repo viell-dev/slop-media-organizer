@@ -119,7 +119,7 @@ pub(super) fn read(mpv: &Mpv, path: &Path) -> Contents {
     }
 }
 
-/// The titles that have a length. The menu of the disc has none.
+/// The titles that somebody would choose. The menu of the disc has no length.
 fn titles(mpv: &Mpv) -> Vec<DiscTitle> {
     if !is_disc(mpv) {
         return Vec::new();
@@ -134,7 +134,16 @@ fn titles(mpv: &Mpv) -> Vec<DiscTitle> {
             chosen: Some(number) == chosen,
         })
     });
-    titles.collect()
+    without_short(titles.collect())
+}
+
+/// Leave out short titles, unless there are no others. Discs have many that are empty, or a logo or a
+/// warning.
+fn without_short(mut titles: Vec<DiscTitle>) -> Vec<DiscTitle> {
+    const SHORT: Duration = Duration::from_secs(10);
+    let long = titles.iter().any(|title| title.length >= SHORT);
+    titles.retain(|title| !long || title.chosen || title.length >= SHORT);
+    titles
 }
 
 fn is_disc(mpv: &Mpv) -> bool {
@@ -192,4 +201,30 @@ fn name_beside(file: &str, video: &Path) -> String {
     let name = |path: &Path| path.file_name().unwrap_or_default().display().to_string();
     let (name, video) = (name(Path::new(file)), name(&video.with_extension("")));
     name.strip_prefix(&video).unwrap_or(&name).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_titles_are_left_out_if_there_are_others() {
+        let titles = |lengths: &[u64], chosen| -> Vec<_> {
+            let lengths = (0..).zip(lengths);
+            let titles = lengths.map(|(number, length)| DiscTitle {
+                number,
+                length: Duration::from_millis(*length),
+                chosen: number == chosen,
+            });
+            titles.collect()
+        };
+        let left = |lengths, chosen| -> Vec<_> {
+            let titles = without_short(titles(lengths, chosen));
+            titles.iter().map(|title| title.number).collect()
+        };
+        let lengths = [40, 9999, 7_200_000, 5000, 10_000, 95_000];
+        assert_eq!(left(&lengths, 2), [2, 4, 5]);
+        assert_eq!(left(&lengths, 1), [1, 2, 4, 5]);
+        assert_eq!(left(&[40, 5000], 1), [0, 1]);
+    }
 }

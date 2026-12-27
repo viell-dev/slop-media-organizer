@@ -440,7 +440,8 @@ be:
 
 A disc can have several videos, which are called titles, such as a concert and an interview. It
 plays the main one, which is the longest, and that is also the one whose duration and resolution the
-columns show. **Titles** in the menu [**Chapters and tracks**](#playing-videos) has the others. It
+columns show. **Titles** in the menu [**Chapters and tracks**](#playing-videos) has the others, but
+for those of less than 10 seconds, which are empty, or a logo or a warning. The menu
 needs a newer mpv than 0.37, which Ubuntu 24.04 has. The menus of discs are not shown. The column
 **Size** has the size of the whole disc.
 
