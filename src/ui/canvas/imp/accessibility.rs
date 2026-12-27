@@ -14,6 +14,7 @@ use slop_media_organizer::{
 };
 
 use super::{Canvas, Viewport, column_heading, row_number, row_y, translation, visible_rows};
+use crate::ui::announce;
 
 pub(super) struct Row {
     pub(super) widget: gtk::Box,
@@ -195,12 +196,8 @@ impl Canvas {
             rows.clear();
             rows.extend((0..capacity + 2).map(|i| Row::new(&canvas, grid.columns(), i == 0)));
         }
-        // GTK 4.24.1 calls a null announce vfunc on its test backend.
-        // Keep computing navigation changes there and skip only delivery.
-        if let Some(text) = self.navigation.borrow_mut().update(&grid)
-            && std::env::var_os("GTK_A11Y").as_deref() != Some(std::ffi::OsStr::new("test"))
-        {
-            canvas.announce(&text, gtk::AccessibleAnnouncementPriority::Medium);
+        if let Some(text) = self.navigation.borrow_mut().update(&grid) {
+            announce(&*canvas, &text);
         }
         if grid.cursor().is_none() {
             canvas.reset_relation(gtk::AccessibleRelation::ActiveDescendant);

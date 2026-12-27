@@ -12,7 +12,7 @@ use std::{
 };
 
 use gtk::{
-    AccessibleAnnouncementPriority, AccessibleInvalidState, AccessibleState,
+    AccessibleInvalidState, AccessibleState,
     accessible::{Relation, State},
     gdk, gio, glib, pango,
     prelude::*,
@@ -25,8 +25,8 @@ use slop_media_organizer::{
 
 use super::{
     super::{
-        close_on_escape, context_menu, dialog, icons::Icon, library::printable, remove_rows,
-        reorder::Reorder,
+        announce, close_on_escape, context_menu, dialog, icons::Icon, library::printable,
+        remove_rows, reorder::Reorder,
     },
     CustomTags, Next, Refused,
     sample::{Other, Sample},
@@ -1208,7 +1208,7 @@ impl Form {
         };
         let widget = &self.widgets.place;
         widget.set_text(&place);
-        widget.announce(&place, AccessibleAnnouncementPriority::Medium);
+        announce(widget, &place);
     }
 
     fn find_next(
@@ -1318,7 +1318,7 @@ impl Form {
         let message = &self.widgets.message;
         message.set_text(text);
         message.set_visible(true);
-        message.announce(text, AccessibleAnnouncementPriority::Medium);
+        announce(message, text);
         if let Some(entry) = wrong {
             entry.add_css_class("error");
             entry.update_state(&[State::Invalid(AccessibleInvalidState::True)]);

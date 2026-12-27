@@ -6,7 +6,7 @@ use std::{
 };
 
 use gtk::{
-    AccessibleAnnouncementPriority, AccessibleInvalidState,
+    AccessibleInvalidState,
     accessible::{Property, Relation, State},
     glib, pango,
     prelude::*,
@@ -25,7 +25,7 @@ use super::{
     super::{Canvas, Widget, bulk::changed},
     joiners,
 };
-use crate::ui::{TRAILING, close_on_escape, dialog, editor::count, icons::Icon, spaces};
+use crate::ui::{TRAILING, announce, close_on_escape, dialog, editor::count, icons::Icon, spaces};
 
 /// The most that the list of names takes before it scrolls.
 const LIST_HEIGHT: i32 = 320;
@@ -699,7 +699,7 @@ impl Dialog {
         let reason = reason.unwrap_or_default();
         if message.text() != reason {
             message.set_text(reason);
-            message.announce(reason, AccessibleAnnouncementPriority::Medium);
+            announce(message, reason);
         }
     }
 
