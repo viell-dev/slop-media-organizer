@@ -5,7 +5,7 @@
 //! plays the sound.
 
 use std::{
-    ffi::{CStr, c_char, c_int, c_void},
+    ffi::{CStr, c_char, c_int, c_uint, c_void},
     fmt, mem, ptr,
     sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     thread,
@@ -100,6 +100,34 @@ const fn end() -> mpv_render_param {
     }
 }
 
+/// Whether the OpenGL context of this thread belongs to Mesa's drivers for computers without a
+/// usable graphics card.
+///
+/// # Safety
+///
+/// The addresses have to be those of the functions, and a context has to be current.
+#[expect(unsafe_code, reason = "the bindings have no OpenGL")]
+unsafe fn is_drawn_by_processor(find: Address) -> bool {
+    const RENDERER: c_uint = 0x1F01;
+    let get = find(c"glGetString");
+    if get.is_null() {
+        return false;
+    }
+    // SAFETY: This is the type of the function with that name. What it returns is null or a text
+    // that ends in NUL and stays as long as the context.
+    let name = unsafe {
+        let get: unsafe extern "C" fn(c_uint) -> *const c_char = mem::transmute(get);
+        let name = get(RENDERER);
+        if name.is_null() {
+            return false;
+        }
+        CStr::from_ptr(name).to_string_lossy()
+    };
+    ["llvmpipe", "softpipe"]
+        .iter()
+        .any(|driver| name.starts_with(driver))
+}
+
 impl Screen {
     /// A screen for the OpenGL context of this thread, which finds its functions with `find`. After
     /// each change of the picture, `then` is called on any thread.
@@ -120,6 +148,12 @@ impl Screen {
     ) -> Result<Self, String> {
         let failed = |error: Error| reason(&error);
         let mpv = core(output, true).map_err(failed)?;
+        // SAFETY: The caller is responsible for this.
+        if unsafe { is_drawn_by_processor(find) } {
+            // This is libmpv's choice for slow computers. What it does otherwise makes some
+            // versions of Mesa draw black. Before mpv 0.37, there was no other choice to undo.
+            let _ = mpv.command("apply-profile", &["fast"]);
+        }
         let own = mpv.create_client(None).map_err(failed)?;
         let mut functions = mpv_opengl_init_params {
             get_proc_address: Some(address),

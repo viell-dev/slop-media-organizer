@@ -5,7 +5,7 @@ use std::{fs, path::Path, rc::Rc};
 use gtk::{gdk, prelude::*};
 
 use super::{
-    super::{live::unread_song, video::View},
+    super::{live::unread_song, player::State, video::View},
     Library, activate, build, enabled, names, paths, refresh, settled, wait_for,
 };
 use crate::ui::testing::{press_key, widgets};
@@ -68,8 +68,8 @@ pub(super) fn round_trip(app: &gtk::Application) {
     };
     let has_picture = drawn(4);
     assert_eq!(has_picture, video.places[0].reason.text().is_empty());
+    wait_for(|| video.panel.height() > 200 && now_playing.height() > video.panel.height());
     let height = video.panel.height();
-    assert!(height > 200 && now_playing.height() > height);
     now_playing.set_visible(false);
     wait_for(|| video.panel.height() > height * 2);
     now_playing.set_visible(true);
@@ -82,14 +82,18 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| video.panel.height() == height);
     assert_eq!(drawn(4), has_picture);
 
-    views(&window, &library);
+    if has_picture {
+        views(&window, &library);
+    }
     choices(&library);
 
     // It goes away with the video. A song has none.
     activate(&library, "play-pause");
     wait_for(|| !video.panel.is_visible() && !enabled(&library, "fullscreen"));
-    play(&library, "playback/silent.mp4");
-    wait_for(|| video.panel.is_mapped());
+    if has_picture {
+        play(&library, "playback/silent.mp4");
+        wait_for(|| video.panel.is_mapped());
+    }
     play(&library, "playback/silence.flac");
     wait_for(|| !video.panel.is_visible());
 
@@ -107,7 +111,39 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert!(library.player.now_playing.widget.is_visible());
     window.close();
     wait_for(|| !window.is_visible());
+    without_picture(app);
     navigation(app);
+}
+
+/// Where OpenGL cannot be used, videos are heard, and the panel says why there is no picture.
+fn without_picture(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, library) = build(app, &paths(dir.path()), None);
+    window.present();
+    wait_for(|| settled(&library, 0, 0));
+    let video = &library.player.video;
+    video.go_without_picture("it is not there");
+    play(&library, "playback/silent.mp4");
+    let failure = || match &library.player.played.borrow().as_ref()?.state {
+        State::Failed(reason) => Some(reason.clone()),
+        _ => None,
+    };
+    wait_for(|| failure().is_some());
+    let expected = "it has no sound, and its picture cannot be shown";
+    assert_eq!(failure().as_deref(), Some(expected));
+
+    play(&library, "playback/concert.mkv");
+    wait_for(|| video.panel.is_mapped() && video.places[0].reason.is_mapped());
+    assert!(!video.area.get_visible());
+    video.change_theater();
+    wait_for(|| video.places[1].reason.is_mapped());
+    assert_eq!(
+        video.places[1].reason.text(),
+        "There is no picture, as OpenGL cannot be used: it is not there"
+    );
+    video.change_theater();
+    window.close();
+    wait_for(|| !window.is_visible());
 }
 
 /// The menu goes to a chapter and changes the sound and the subtitles.

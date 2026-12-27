@@ -546,13 +546,17 @@ impl Video {
                 player.set_screen(&mut screen);
                 self.screen.replace(Some(screen));
             }
-            Err(reason) => {
-                let text = format!("There is no picture, as OpenGL cannot be used: {reason}");
-                for place in &self.places {
-                    place.reason.set_text(&text);
-                    place.reason.set_visible(true);
-                }
-            }
+            Err(reason) => self.go_without_picture(&reason),
+        }
+    }
+
+    /// Say in place of the picture that there is none for this reason. The sound is still heard.
+    pub(super) fn go_without_picture(&self, reason: &str) {
+        self.prepared.set(true);
+        let text = format!("There is no picture, as OpenGL cannot be used: {reason}");
+        for place in &self.places {
+            place.reason.set_text(&text);
+            place.reason.set_visible(true);
         }
     }
 
@@ -589,7 +593,9 @@ impl Video {
             return;
         };
         self.area.make_current();
-        if !screen.is_due() {
+        // libmpv does not wait long for a picture to be drawn. While a video is paused, no other
+        // one follows it.
+        if !screen.is_due() && !self.paused.get() {
             return;
         }
         if self.area.is_mapped() {
