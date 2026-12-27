@@ -20,7 +20,7 @@ use super::{
     Content, Edited, Entry, Error, FileId, Presence, Result, Root, RootId, Stamp, Store, Update,
     absence::{Absences, is_gone},
     moves::{Familiar, Fate, File, Scanned, recognize},
-    store::Tracked,
+    store::{Tracked, let_others_write},
 };
 use crate::{
     folder::{self, Errors, file_key, path_key},
@@ -175,8 +175,12 @@ pub(super) fn refresh_at(
     what: &Refresh,
     threads: NonZeroUsize,
     stop: &AtomicBool,
-    emit: impl FnMut(Event) -> bool,
+    mut emit: impl FnMut(Event) -> bool,
 ) -> Result<()> {
+    let emit = |event| {
+        let_others_write();
+        emit(event)
+    };
     let roots = store.roots()?;
     let known = store.tracked()?;
     let asked = match &what.folders {
@@ -590,6 +594,10 @@ pub fn reread(
     stop: &AtomicBool,
     mut emit: impl FnMut(Event) -> bool,
 ) -> Result<()> {
+    let mut emit = |event| {
+        let_others_write();
+        emit(event)
+    };
     let ids: Vec<_> = files.iter().map(|edited| edited.file).collect();
     if !emit(Event::Kept(store.kept(&ids)?)) {
         return Ok(());

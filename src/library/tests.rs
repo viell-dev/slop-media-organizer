@@ -1527,6 +1527,36 @@ fn new_files_are_listed_and_read_before_the_scan_ends() {
     assert_listing(&run_refresh(&mut store), entries[0].root, 0);
 }
 
+/// A refresh of files that are read quickly writes again as soon as it has written.
+#[test]
+fn others_can_write_between_two_transactions() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let mut other = Store::open(&db).unwrap();
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let (begun, writes) = std::sync::mpsc::channel();
+        let stop = &stop;
+        scope.spawn(move || {
+            let custom = Custom::default();
+            while !stop.load(Ordering::Relaxed) {
+                let writing = store.stage_custom_tags(&custom, &custom).unwrap();
+                let _ = begun.send(());
+                std::thread::sleep(Duration::from_millis(30));
+                writing.commit().unwrap();
+                store::let_others_write();
+            }
+        });
+        writes.recv().unwrap();
+        let start = Instant::now();
+        let added = other.add_root(MY_LIBRARY, dir.path());
+        stop.store(true, Ordering::Relaxed);
+        added.unwrap();
+        assert!(start.elapsed() < Duration::from_secs(5));
+    });
+}
+
 /// The app adds a folder and changes tags through connections of their own.
 #[test]
 fn a_refresh_waits_for_what_others_write() {

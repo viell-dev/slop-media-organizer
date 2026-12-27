@@ -8,7 +8,9 @@ mod upgrade;
 use std::{
     fmt, io,
     path::{Path, PathBuf},
-    time::Duration,
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant},
 };
 
 use rusqlite::{
@@ -165,8 +167,7 @@ impl Store {
     }
 
     fn initialize(mut conn: Connection, in_use: impl FnOnce() -> Vec<Field>) -> Result<Self> {
-        // Saving a file holds the lock while it is replaced, which a slow drive can take long for.
-        conn.busy_timeout(Duration::from_secs(30))?;
+        conn.busy_handler(Some(wait_to_write))?;
         // A rejected connection must neither change journal mode nor merge a newer index's
         // WAL into the database when SQLite closes it.
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
@@ -813,6 +814,29 @@ fn forget(conn: &Connection, files: &[FileId]) -> rusqlite::Result<Vec<FileId>> 
         }
     }
     Ok(forgotten)
+}
+
+/// When a connection last found out that it has to wait for another one, which writes.
+static WAITED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// How long a connection waits before it tries again.
+const RETRY: Duration = Duration::from_millis(5);
+
+/// Wait before another try to write. Returns whether to try again.
+fn wait_to_write(tries: i32) -> bool {
+    *WAITED.lock().expect("nothing panics with it") = Some(Instant::now());
+    thread::sleep(RETRY);
+    // Saving a file holds the lock while it is replaced, which a slow drive can take long for.
+    tries < 6000
+}
+
+/// Let those write that wait for it. Without this, one that writes again and again keeps them from
+/// it, as they rarely try in the short time between two transactions.
+pub(super) fn let_others_write() {
+    let waited = *WAITED.lock().expect("nothing panics with it");
+    if waited.is_some_and(|at| at.elapsed() < 4 * RETRY) {
+        thread::sleep(4 * RETRY);
+    }
 }
 
 fn apply(conn: &Connection, updates: &[Update<'_>]) -> Result<()> {
