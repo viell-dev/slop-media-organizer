@@ -102,6 +102,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
                 .application_id(APP_ID)
                 .flags(gio::ApplicationFlags::NON_UNIQUE)
                 .build();
+            app.connect_startup(|_| keep_inspector_closed());
             app.connect_activate(move |app| synthetic(app, rows).present());
             return app.run_with_args(&ARGS);
         }
@@ -115,6 +116,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         .build();
     let instance = Rc::new(library::Instance::default());
     let next = instance.next();
+    app.connect_startup(|_| keep_inspector_closed());
     app.connect_activate({
         let instance = Rc::clone(&instance);
         move |app| instance.present(app, library::Paths::user, None)
@@ -141,6 +143,21 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
     code
+}
+
+/// Keep Ctrl+Shift+D and Ctrl+Shift+I from opening GTK's inspector, in every window from now on. The
+/// first is too close to **Fill Down**. `GTK_DEBUG=interactive` still opens the inspector.
+fn keep_inspector_closed() {
+    gtk::Window::toplevels().connect_items_changed(|windows, first, _, added| {
+        let added = (first..first + added).filter_map(|index| windows.item(index));
+        for window in added.filter_map(|window| window.downcast::<gtk::Window>().ok()) {
+            window.connect_enable_debugging(|window, _| {
+                // GTK would open it whatever this returns.
+                window.stop_signal_emission_by_name("enable-debugging");
+                true
+            });
+        }
+    });
 }
 
 /// The grid editor on generated rows, without files.

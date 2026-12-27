@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - On a slow or busy computer, **Edit Tags** and the other commands for the selection could stay
   disabled after a click on a file while a song played
   ([#403](https://github.com/viell-dev/slop-media-organizer/issues/403)).
+- Ctrl+Shift+D, which is easily pressed instead of Ctrl+D for **Fill Down**, no longer offers GTK's
+  inspector, a tool for developers. Neither does Ctrl+Shift+I
+  ([#405](https://github.com/viell-dev/slop-media-organizer/issues/405)).
 
 ## [0.1.0-alpha.29] - 2026-12-27
 

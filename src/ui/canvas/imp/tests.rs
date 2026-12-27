@@ -24,6 +24,7 @@ fn gtk_smoke() {
     crate::ui::library::tests::smtc::identify();
     crate::ui::set_locale();
     gtk::init().expect("display for GTK smoke test");
+    crate::ui::keep_inspector_closed();
     // The tests try read-only cells on purpose. Keep the error bell off the host's speakers.
     gtk::Settings::default()
         .expect("GTK settings")
@@ -60,7 +61,19 @@ fn gtk_smoke() {
     assert!(ran, "no part is called {only:?}");
 }
 
+/// The keys for GTK's inspector open nothing.
+fn press_inspector_keys() {
+    let window = gtk::Window::new();
+    let before = gtk::Window::list_toplevels();
+    for show in [false, true] {
+        assert!(window.emit_enable_debugging(show));
+        assert_eq!(gtk::Window::list_toplevels(), before);
+    }
+    window.destroy();
+}
+
 fn edit_a_grid() {
+    press_inspector_keys();
     cancel_first_edit();
     empty_grid();
     accessible_grid();
