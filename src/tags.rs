@@ -42,6 +42,7 @@ pub mod release;
 mod rf64;
 pub mod save;
 mod split;
+mod tak;
 mod text;
 mod tta;
 mod values;
@@ -208,9 +209,13 @@ pub(crate) fn stated_length(path: &Path, container: &str) -> Option<Duration> {
 }
 
 /// Where the sound of a file starts, if `FFmpeg` does not find it behind the tags at the start.
-/// That is so in a Musepack file.
+/// That is so in Musepack and TAK files.
 pub(crate) fn hidden_start(path: &Path) -> Option<u64> {
-    if !musepack::is_named(path) {
+    if !musepack::is_named(path)
+        && !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("tak"))
+    {
         return None;
     }
     let mut file = File::open(path).ok()?;
@@ -404,6 +409,9 @@ fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
     let mut start = [0; 4];
     let short = reader.read_exact(&mut start).is_err();
     reader.rewind()?;
+    if &start == b"tBaK" {
+        return Ok(Format::Tak);
+    }
     if &start == b"TTA1" {
         return Ok(Format::Tta);
     }
@@ -695,7 +703,7 @@ fn natives(
             let natives = id3.into_iter().chain(ape).collect();
             (file.properties().clone().into(), natives)
         }
-        Format::Aac | Format::Musepack | Format::Tta => {
+        Format::Aac | Format::Musepack | Format::Tak | Format::Tta => {
             let (id3, start) = id3::read_front(reader, options)?;
             let (ape, end) = ApeTag::read_at_end(reader, options)?;
             reader.seek(SeekFrom::Start(start))?;
@@ -703,6 +711,7 @@ fn natives(
             let sound = reader.take(size);
             let properties = match format {
                 Format::Aac => aac::properties(sound)?,
+                Format::Tak => tak::properties(sound, size)?,
                 Format::Tta => tta::properties(sound, size)?,
                 _ => musepack::properties(sound, size)?,
             };

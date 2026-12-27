@@ -150,6 +150,9 @@ fn page(library: &Library) {
         chosen(&choice(&dialog, Format::OggFlac, Location::Vorbis)),
         "Read and write"
     );
+    let tak = |location| chosen(&choice(&dialog, Format::Tak, location));
+    assert_eq!(tak(Location::Ape), "Read and write");
+    assert_eq!(tak(Location::Id3v1), "Read only");
     let tta = |location| chosen(&choice(&dialog, Format::Tta, location));
     assert_eq!(tta(Location::Id3), "Read and write");
     assert_eq!(tta(Location::Ape), "Read and update");

@@ -83,9 +83,9 @@ The library lists the audio and video files in the folder and its subfolders:
 
 - **Audio files** ending in `.aac`, `.aif`, `.aifc`, `.aiff`, `.ape`, `.bw64`, `.dff`, `.dsf`,
   `.flac`, `.m4a`, `.m4b`, `.mka`, `.mp+`, `.mp2`, `.mp3`, `.mp4`, `.mpc`, `.mpp`, `.oga`, `.ogg`,
-  `.opus`, `.rf64`, `.spx`, `.tta`, `.wav`, `.webm` or `.wv`. It reads FLAC, Vorbis, Opus and Speex
-  audio in `.oga` and `.ogg` files. `.dsf` and `.dff` files have [DSD](#dsd-files). Some `.wav`
-  files are [long recordings](#long-wav-recordings). Some other formats have [notes of their
+  `.opus`, `.rf64`, `.spx`, `.tak`, `.tta`, `.wav`, `.webm` or `.wv`. It reads FLAC, Vorbis, Opus
+  and Speex audio in `.oga` and `.ogg` files. `.dsf` and `.dff` files have [DSD](#dsd-files). Some
+  `.wav` files are [long recordings](#long-wav-recordings). Some other formats have [notes of their
   own](#aac-musepack-and-speex-files) too.
 - **Video files** ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`, `.mp4`,
   `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.vob`, `.webm` or `.wmv`.
@@ -569,6 +569,15 @@ These play, get tags and are renamed like all other songs. What to know about th
   them in [**Metadata in Files**](#advanced-settings) and save the file.
 - **`.spx` files** are Speex, which was for recordings of speech before Opus. They have Vorbis
   comments, as Ogg Vorbis files do.
+
+### TAK files
+
+The app reads TAK 2 recordings (`.tak`) with up to six channels and 8, 16 or 24 bits per sample. It
+lists files made with the older TAK 1 codec under **Issues**.
+
+A save writes an APEv2 tag at the end of the file. Some players miss this tag if an ID3v1 tag comes
+after it. To take that tag out, choose **Remove** for ID3v1 under **TAK** in [**Metadata in
+Files**](#the-metadata-of-a-file) and save the file.
 
 ### True Audio files
 
@@ -1750,11 +1759,11 @@ choice of their own, and so do **Matroska audio**, for `.mka` files and `.webm` 
 picture, and the videos in **Matroska** and **WebM** files. Each kind has the same six choices as [a
 single field](#where-files-store-a-tag):
 
-| Choice          | At first for                                                                                                                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read and write  | ID3v2 in MP3, AAC, TTA, AIFF, WAV and DSD files, RIFF INFO in WAV files, Vorbis comments, MP4 and Matroska in songs and videos, APEv2 in WavPack, Monkey's Audio and Musepack files   |
-| Read and update | APEv2 and ID3v1 in MP3, AAC and TTA files, the text chunks of AIFF files, and the text of DSDIFF files                                                                                |
-| Read only       | Lyrics3 in MP3, AAC and TTA files, ID3v1 in WavPack, Monkey's Audio and Musepack files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file |
+| Choice          | At first for                                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Read and write  | ID3v2 in MP3, AAC, TTA, AIFF, WAV and DSD files, RIFF INFO in WAV files, Vorbis comments, MP4 and Matroska in songs and videos, APEv2 in WavPack, Monkey's Audio, Musepack and TAK files   |
+| Read and update | APEv2 and ID3v1 in MP3, AAC and TTA files, the text chunks of AIFF files, and the text of DSDIFF files                                                                                     |
+| Read only       | Lyrics3 in MP3, AAC and TTA files, ID3v1 in WavPack, Monkey's Audio, Musepack and TAK files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file |
 
 - **Read and write** adds the metadata to files without it, with every tag that it has a field
   for.
@@ -2063,10 +2072,10 @@ From `0.1.0-alpha.29` on, the refresh after the first start adds the `.aac`, `.m
 and `.spx` files in your library folders. Back up the index as above before updating if you may want
 to go back, as older builds cannot open it anymore.
 
-From `0.1.0-alpha.30` on, the refresh after the first start adds the `.tta`, `.rf64` and `.bw64`
-files in your library folders and tries again to read long WAV recordings and FLAC in Ogg files.
-Back up the index as above before updating if you may want to go back, as older builds cannot open
-it anymore.
+From `0.1.0-alpha.30` on, the refresh after the first start adds the `.tta`, `.tak`, `.rf64` and
+`.bw64` files in your library folders and tries again to read long WAV recordings and FLAC in Ogg
+files. Back up the index as above before updating if you may want to go back, as older builds cannot
+open it anymore.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from
