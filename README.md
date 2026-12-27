@@ -81,10 +81,12 @@ named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder as in
 
 The library lists the audio and video files in the folder and its subfolders:
 
-- **Audio files** ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.dff`, `.dsf`, `.flac`, `.m4a`,
-  `.m4b`, `.mka`, `.mp2`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, `.webm` or `.wv`. It
-  reads Vorbis and Opus audio in `.oga` and `.ogg` files. Others, such as those with FLAC, are
-  listed as files it cannot read. `.dsf` and `.dff` files have [DSD](#dsd-files).
+- **Audio files** ending in `.aac`, `.aif`, `.aifc`, `.aiff`, `.ape`, `.dff`, `.dsf`, `.flac`,
+  `.m4a`, `.m4b`, `.mka`, `.mp+`, `.mp2`, `.mp3`, `.mp4`, `.mpc`, `.mpp`, `.oga`, `.ogg`, `.opus`,
+  `.spx`, `.wav`, `.webm` or `.wv`. It reads Vorbis, Opus and Speex audio in `.oga` and `.ogg`
+  files. Others, such as those with FLAC, are listed as files it cannot read. `.dsf` and `.dff`
+  files have [DSD](#dsd-files), and some others have [notes of their
+  own](#aac-musepack-and-speex-files) too.
 - **Video files** ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`, `.mp4`,
   `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.vob`, `.webm` or `.wmv`.
 - **DVDs and Blu-ray discs** that are copied to a folder or an `.iso` file. Each is [listed as one
@@ -524,6 +526,24 @@ called DSDIFF. They play, get tags and are renamed like all other songs. What di
 - **A damaged or incomplete file** plays as far as possible, but without a tag that is cut off. A
   save leaves it as it is and says so. So does a save that would have to move compressed sound
   (DST), if the file has an index of it.
+
+### AAC, Musepack and Speex files
+
+These play, get tags and are renamed like all other songs. What to know about them:
+
+- **`.aac` files** have the sound alone, without the MP4 file around it that `.m4a` files have. Many
+  are recordings of radio stations. They have the same metadata as MP3 files, and a save adds an
+  ID3v2 tag. Such a file does not say how long it is, and many players show a wrong length. The app
+  goes through the whole file once to find out, which takes a moment for long recordings on a slow
+  network share. What a station has sent between the sound, such as the time, stays as it is, and
+  the app does not show it.
+- **`.mpc`, `.mp+` and `.mpp` files** are Musepack, with an APE tag. Those from before version 7,
+  which came out in 2001, are listed as files that the app cannot read. For ReplayGain, the app only
+  looks at tags, not at the values that programs for Musepack store in front of the sound.
+  **Calculate ReplayGain** adds the tags. After a jump into the first 7 seconds of a version 8 file,
+  the sound can be up to 2 seconds ahead of what the position shows.
+- **`.spx` files** are Speex, which was for recordings of speech before Opus. They have Vorbis
+  comments, as Ogg Vorbis files do.
 
 ### Favorites and ratings
 
@@ -1107,9 +1127,9 @@ the fields for a new tag:
 
 | Kind of file                      | Field                              | For the name `Occasion`          |
 | --------------------------------- | ---------------------------------- | -------------------------------- |
-| ID3 in MP3, WAV, AIFF and DSD     | `TXXX:` and a frame description    | `TXXX:Occasion`                  |
+| ID3 in MP3, AAC, WAV, AIFF, DSD   | `TXXX:` and a frame description    | `TXXX:Occasion`                  |
 | Vorbis comment in FLAC, Ogg, Opus | A field name, stored in upper case | `OCCASION`                       |
-| APE in WavPack and Monkey's Audio | An item key                        | `Occasion`                       |
+| APE in WavPack, Musepack and more | An item key                        | `Occasion`                       |
 | MP4 in M4A                        | `----:`, a namespace and a name    | `----:com.apple.iTunes:Occasion` |
 | RIFF INFO in WAV                  | Four letters or digits             | Empty at first                   |
 
@@ -1262,7 +1282,7 @@ You cannot remove a standard tag, but you can set all its fields to **Ignore** o
 app no longer looks at them, and only the library keeps the tag's values. With **Ignore**, files
 keep what they have there. With **Remove**, the next save takes it out.
 
-In FLAC, Ogg Vorbis and Opus files, the field of a track or disc number can hold the total
+In FLAC, Ogg Vorbis, Opus and Speex files, the field of a track or disc number can hold the total
 too, as in `3/12`. A save puts each in its own field.
 
 **Save** in this dialog refuses a name another tag has, a field that its kind of metadata cannot
@@ -1521,9 +1541,10 @@ While files are measured, the status line counts them and nothing else can be do
 
 A file that is silent or shorter than 0.4 seconds has no loudness, so it only gets values together
 with others. A file that ends too early, as damaged ones do, is not measured. This is noticed in
-formats that store the length at the start, such as FLAC and DSD, but not in MP3, Ogg and WAV files.
-If one of the files that count as one cannot be read or measured, they get no values for what they
-have in common. The warning button opens a list of the files that were skipped, and why.
+formats that store the length at the start, such as FLAC, Musepack and DSD, but not in MP3, AAC, Ogg
+and WAV files. If one of the files that count as one cannot be read or measured, they get no values
+for what they have in common. The warning button opens a list of the files that were skipped, and
+why.
 
 [**Settings**](#settings) has which gain the player uses.
 
@@ -1625,14 +1646,14 @@ An edit goes into every field of the tag that a save [writes](#where-files-store
 [metadata of the file](#the-metadata-of-a-file). The other tags of the file are stored in the
 same way, so that each has its value in all its fields.
 
-In the ID3v2 tag of an MP3, WAV, AIFF or DSD file, a save replaces only the frames that get another
-value, including the `TXXX` frame of a custom tag. The default fields for pictures, lyrics and the
-ratings of other programs stay as stored until you choose otherwise. ID3v2.3 dates are a year or a
-full date, and sort fields use the ID3v2.4 frames that other taggers also put in ID3v2.3 tags.
-Genres stored as a number, such as `(17)`, show their name. The editor refuses to change read-only
-frames or save a tag it could only keep in part. Only a conversion to ID3v2.3 shortens a read-only
-date, such as an original date with a month. [**Save removes values**](#saving-edits) lists that,
-unless the library keeps the whole date.
+In the ID3v2 tag of an MP3, AAC, WAV, AIFF or DSD file, a save replaces only the frames that get
+another value, including the `TXXX` frame of a custom tag. The default fields for pictures, lyrics
+and the ratings of other programs stay as stored until you choose otherwise. ID3v2.3 dates are a
+year or a full date, and sort fields use the ID3v2.4 frames that other taggers also put in ID3v2.3
+tags. Genres stored as a number, such as `(17)`, show their name. The editor refuses to change
+read-only frames or save a tag it could only keep in part. Only a conversion to ID3v2.3 shortens a
+read-only date, such as an original date with a month. [**Save removes values**](#saving-edits)
+lists that, unless the library keeps the whole date.
 
 An MP3 with a readable ID3v2 tag can still open when a trailing APE item has an invalid size.
 Saving leaves the APE tag alone.
@@ -1663,23 +1684,23 @@ A description such as “Binary data, 1,308 bytes” is only for display. It nev
 
 ### The metadata of a file
 
-A file can have several kinds of metadata. MP3 files often end in an old ID3v1 tag, and some have
-an APE tag as well. WAV files can have RIFF INFO, AIFF files text chunks, and DSDIFF files a title
-and an artist, beside their ID3v2 tag. The app reads them all, and each tag shows the first of [its
-fields](#where-files-store-a-tag) with a value, whichever kind it is in.
+A file can have several kinds of metadata. MP3 and AAC files often end in an old ID3v1 tag, and some
+have an APE tag as well. WAV files can have RIFF INFO, AIFF files text chunks, and DSDIFF files a
+title and an artist, beside their ID3v2 tag. The app reads them all, and each tag shows the first of
+[its fields](#where-files-store-a-tag) with a value, whichever kind it is in.
 
 The **Metadata in Files** page of the [advanced settings](#advanced-settings) chooses for each kind
 of metadata in each file format what the app reads, and what a save does with it. **MPEG audio** is
-for MP3 and MP2 files. **MP4 audio** and **MP4 video** each have a choice of their own, and so do
-**Matroska audio**, for `.mka` files and `.webm` files without a picture, and the videos in
-**Matroska** and **WebM** files. Each kind has the same six choices as [a single
-field](#where-files-store-a-tag):
+for MP3 and MP2 files, and **Raw AAC** for `.aac` files. **MP4 audio** and **MP4 video** each have a
+choice of their own, and so do **Matroska audio**, for `.mka` files and `.webm` files without a
+picture, and the videos in **Matroska** and **WebM** files. Each kind has the same six choices as [a
+single field](#where-files-store-a-tag):
 
-| Choice          | At first for                                                                                                                                                    |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read and write  | ID3v2 in MP3, AIFF, WAV and DSD files, RIFF INFO in WAV files, Vorbis comments, MP4 and Matroska in songs and videos, APEv2 in WavPack and Monkey's Audio files |
-| Read and update | APEv2 and ID3v1 in MP3 files, the text chunks of AIFF files, and the text of DSDIFF files                                                                       |
-| Read only       | Lyrics3 in MP3 files, ID3v1 in WavPack and Monkey's Audio files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file  |
+| Choice          | At first for                                                                                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read and write  | ID3v2 in MP3, AAC, AIFF, WAV and DSD files, RIFF INFO in WAV files, Vorbis comments, MP4 and Matroska in songs and videos, APEv2 in WavPack, Monkey's Audio and Musepack files   |
+| Read and update | APEv2 and ID3v1 in MP3 and AAC files, the text chunks of AIFF files, and the text of DSDIFF files                                                                                |
+| Read only       | Lyrics3 in MP3 and AAC files, ID3v1 in WavPack, Monkey's Audio and Musepack files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file |
 
 - **Read and write** adds the metadata to files without it, with every tag that it has a field
   for.
@@ -1691,7 +1712,7 @@ field](#where-files-store-a-tag):
   remove**, the tags keep the values that were there. Outside the library, if a value has
   nowhere else to go, the whole kind of metadata stays. **Save leaves values** lists why.
   Choose **Remove** to take it out anyway.
-- Lyrics3, ID3v1 outside of MP3 files, and metadata that does not belong can only be read,
+- Lyrics3, ID3v1 outside of MP3 and AAC files, and metadata that does not belong can only be read,
   removed or ignored. One choice is for all metadata that does not belong in its format.
 
 Choose **Remove** for everything but one kind to have a single tag in each file, or **Read and
@@ -1743,16 +1764,16 @@ wrong number of comments.
 **Read only** for that kind of metadata lets you save the other tags of such a file. An APE tag
 in which the app cannot read a single item counts as none, and stays.
 
-Some programs add a tag without taking out the one that is there. An MP3 file can then have two
-ID3v2 tags, or several ID3v1 tags, and a WAV, AIFF or DSDIFF file several ID3 chunks. The app shows
-them as one, with the values that other programs show: those of the first ID3v2 tag and of the last
-ID3v1 tag, and from the others only what that one lacks. A save that writes that kind of metadata
-leaves only one of them, and one that removes it takes them all out.
+Some programs add a tag without taking out the one that is there. An MP3 or AAC file can then have
+two ID3v2 tags, or several ID3v1 tags, and a WAV, AIFF or DSDIFF file several ID3 chunks. The app
+shows them as one, with the values that other programs show: those of the first ID3v2 tag and of the
+last ID3v1 tag, and from the others only what that one lacks. A save that writes that kind of
+metadata leaves only one of them, and one that removes it takes them all out.
 
-If the ID3v2 tag of an MP3 or DSD file is damaged, the app shows the fields that it can read, and a
-save leaves the others as they are in the file. Some old programs did not say how a text in an ID3v2
-tag is stored. The app reads such a text as Latin-1, the encoding for Western European languages,
-and a save adds what is missing, so that other programs can read it too.
+If the ID3v2 tag of an MP3, AAC or DSD file is damaged, the app shows the fields that it can read,
+and a save leaves the others as they are in the file. Some old programs did not say how a text in an
+ID3v2 tag is stored. The app reads such a text as Latin-1, the encoding for Western European
+languages, and a save adds what is missing, so that other programs can read it too.
 
 A Lyrics3 tag is only found in front of an ID3v1 tag, so it goes when that is removed. Where several
 follow each other, they go together, and the app shows the values of the last one and from the
@@ -1982,6 +2003,9 @@ From `0.1.0-alpha.28` on, the refresh after the first start reads `.mkv` and `.w
 their tags, and adds `.mka`, `.dsf` and `.dff` files. What you had entered for these videos stays in
 the library, and goes into a file when you save its tags the next time. Back up the index as above
 before updating if you may want to go back, as older builds cannot open it anymore.
+
+From `0.1.0-alpha.29` on, the refresh after the first start adds the `.aac`, `.mpc`, `.mp+`, `.mpp`
+and `.spx` files in your library folders.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from
