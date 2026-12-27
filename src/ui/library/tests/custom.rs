@@ -308,7 +308,7 @@ fn define(library: &Library) {
         [0, 1, 2].map(|record| value(&library.canvas, record)),
         ["Party", "Dinner", ""]
     );
-    assert!(library.state.borrow().pending.is_empty());
+    assert!(library.state.borrow().is_idle());
 }
 
 /// Fields that are refused as they are added, and a tag without any. Starts and ends with the

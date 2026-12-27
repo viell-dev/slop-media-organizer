@@ -21,6 +21,7 @@ mod advanced;
 mod appearance;
 mod artists;
 mod browse;
+mod busy;
 mod custom;
 mod date_parts;
 mod file_names;
@@ -154,7 +155,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
 }
 
 /// Show a long list of issues, define, use and remove a custom tag, search, and browse by artist
-/// and album, each in a library of its own.
+/// and album, each in a library of its own. Add folders while others are refreshed.
 pub(in crate::ui) fn find_files(app: &gtk::Application) {
     long_list::show_far_file(app);
     custom::round_trip(app);
@@ -162,6 +163,7 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     search::round_trip(app);
     browse::round_trip(app);
     new_files::round_trip(app);
+    busy::round_trip(app);
 }
 
 /// Browse This device, and arrange the Navigation panel in Settings.
@@ -369,7 +371,7 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
     dialog.close();
     respond("Discard Edits");
     wait_for(|| !dialog.is_visible());
-    wait_for(|| enabled(library, "refresh") && library.state.borrow().pending.is_empty());
+    wait_for(|| enabled(library, "refresh") && library.state.borrow().is_idle());
     assert_eq!(
         fs::read(&control).unwrap(),
         control_bytes,
@@ -649,7 +651,7 @@ fn queued_addition(library: &Rc<Library>, extra: &Path, new: &Path, present: imp
     let (dialog, view) = editor_dialog("Edit Tags of 1 File");
     wait_for(|| view.status.text().is_empty());
     present(new.to_owned());
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     assert_eq!(
         library.state.borrow().roots.len(),
         2,
@@ -1150,7 +1152,7 @@ fn detail(library: &Library, name: &str, column: Column) -> Option<String> {
 /// number of `files` and the window this number of `issues`.
 fn settled(library: &Library, files: usize, issues: usize) -> bool {
     let state = library.state.borrow();
-    state.pending.is_empty()
+    state.is_idle()
         && library.status.text().is_empty()
         && state.entries.len() == files
         && library.issues.count() == issues

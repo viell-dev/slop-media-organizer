@@ -135,7 +135,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
     wait_for(|| library.summary.text() == "Music · 2 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     assert!(desktop.session().is_none(), "there is nothing to play");
 
     for name in ["a.flac", "ü c.flac"] {

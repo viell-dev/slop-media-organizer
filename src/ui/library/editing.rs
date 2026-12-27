@@ -167,9 +167,6 @@ impl Library {
         self.update_actions();
         self.canvas.grab_focus();
         // A folder asked for while the editor was open, such as from the command line.
-        let deferred = self.state.borrow_mut().deferred.take();
-        if let Some(folder) = deferred {
-            self.show_folder(folder);
-        }
+        self.show_deferred();
     }
 }

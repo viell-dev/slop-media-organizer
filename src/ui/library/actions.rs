@@ -5,7 +5,7 @@ use std::{path::PathBuf, rc::Rc};
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{folder::Calculation, grid::Grid};
 
-use super::{Library, Pending, Target};
+use super::{Library, Target};
 use crate::ui::replaygain;
 
 /// The calculations for the list. For those that take all files as one, the tag editor shows which
@@ -157,10 +157,6 @@ impl Library {
         // A folder or drive under This device needs no index.
         let place = matches!(target, Some(Target::Place(_) | Target::Drive(_)));
         let editable = (idle || place && free) && selected;
-        let remove_queued = state
-            .pending
-            .iter()
-            .any(|(kind, _)| *kind == Pending::Remove);
         let refreshable = idle && !state.roots.is_empty();
         // Before the stored playlist is there, songs would end up in front of it.
         let addable = selected && (state.ready || state.unavailable);
@@ -177,7 +173,7 @@ impl Library {
             // Without the index, nothing would do it.
             ("rename-files", idle && selected),
             ("add-to-library", idle),
-            ("remove-from-library", idle && !remove_queued),
+            ("remove-from-library", idle && !state.is_removing()),
             ("add-to-playlist", addable),
             ("play-next", addable),
             ("play-pause", playable),

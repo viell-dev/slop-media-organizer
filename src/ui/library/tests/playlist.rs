@@ -45,7 +45,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| library.summary.text() == "Music · 7 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
 
     add_and_play(&library);
     follow_moves(&library, &music);
@@ -162,7 +162,7 @@ fn follow_moves(library: &Library, music: &Path) {
         assert!(offers(library, "Pause"));
         let files = "Music · 1 of 7 files selected";
         assert_eq!(library.summary.text(), files, "none is new or missing");
-        wait_for(|| library.state.borrow().pending.is_empty());
+        wait_for(|| library.state.borrow().is_idle());
     }
     fs::remove_dir(music.join("Moved")).unwrap();
 
@@ -176,7 +176,7 @@ fn follow_moves(library: &Library, music: &Path) {
         wait_for(|| listed(library) == names);
         assert_eq!(mark(library, 0), "current song");
         assert!(shows(library, "Björk · long1 · Homogenic"));
-        wait_for(|| library.state.borrow().pending.is_empty());
+        wait_for(|| library.state.borrow().is_idle());
     }
 }
 

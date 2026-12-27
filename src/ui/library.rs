@@ -19,6 +19,7 @@ mod now_playing;
 mod panels;
 mod player;
 mod playlist;
+mod progress;
 mod refresh;
 mod remote;
 mod renaming;
@@ -50,9 +51,9 @@ use media_organizer::{
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
-        self as index, Change, Entry, Event, FileId, Files, ListState, Listing, Moved, Playing,
-        Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song, SortOrder, Step, Texts,
-        choices, folders, unavailable_folders,
+        self as index, Change, Entry, Event, FileId, Files, LibraryId, ListState, Listing, Moved,
+        Playing, Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song, SortOrder,
+        Step, Store, Texts, choices, folders, unavailable_folders,
     },
     player::Output,
     tags::is_cd,
@@ -72,6 +73,7 @@ use self::{
     panels::Panels,
     player::PlayerBar,
     playlist::PlaylistPanel,
+    progress::Progress,
     renaming::Renames,
     updates::{App, Updates},
     worker::{Job, Message},
@@ -288,8 +290,11 @@ struct State {
     /// A folder to show once a refresh has found it, until the user navigates or opens the
     /// editor.
     requested: Option<PathBuf>,
-    /// A folder to show once the index has opened and the editor has closed.
+    /// A folder to show once the index has opened, the editor has closed and no library folder is
+    /// being removed, as that one can be in its way.
     deferred: Option<PathBuf>,
+    /// How many folders are being added to a library.
+    adding: usize,
     /// What the search field asks for, and the searched text of the indexed files.
     query: Query,
     texts: Texts,
@@ -301,11 +306,7 @@ struct State {
     values_due: Option<Instant>,
     /// The most files the list shows, [`MAX_ROWS`] outside tests.
     max_rows: usize,
-    /// Files to read and read in the current run of refreshes.
-    to_read: usize,
-    read: usize,
-    /// Whether these are only the files that a refresh has found so far.
-    looking: bool,
+    progress: Progress,
     /// What went wrong other than reading one file: with a library folder in its last refresh,
     /// or with the index itself.
     failures: Vec<(Option<RootId>, Issue)>,
@@ -325,7 +326,6 @@ struct State {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Pending {
     Open,
-    /// A refresh, which may first add a folder.
     Refresh(Refresh),
     Remove,
     Forget,
@@ -338,9 +338,6 @@ impl Pending {
     fn of(job: &Job) -> Self {
         match job {
             Job::Refresh(what) => Self::Refresh(what.clone()),
-            // The folder has no identity yet. Should its refresh be interrupted, then all
-            // folders are refreshed.
-            Job::Add(..) => Self::Refresh(Refresh::default()),
             Job::Remove(..) => Self::Remove,
             Job::Forget(_) => Self::Forget,
             Job::Reread(_) => Self::Reread,
@@ -549,9 +546,7 @@ impl Library {
             }
             // A new run of refreshes starts counting afresh.
             if kind.is_refresh() && !state.pending.iter().any(|(kind, _)| kind.is_refresh()) {
-                state.to_read = 0;
-                state.read = 0;
-                state.looking = false;
+                state.progress.restart();
                 state.failures.retain(|(root, _)| root.is_some());
             }
             state.pending.push_back((kind, stop));
@@ -593,6 +588,7 @@ impl Library {
             self.update_status();
             self.update_actions();
         }
+        self.show_work();
         let listing = self.poll_live();
         let mut state = self.state.borrow_mut();
         if state.pending.is_empty() && !listing {
@@ -623,14 +619,6 @@ impl Library {
                 self.update_summary();
             }
             Message::Event(event) => self.apply(event),
-            Message::Added(root) => {
-                // The list in view, such as its library's, may show the folder's files once found.
-                self.canvas
-                    .update_source(|files: &mut Files| files.add_root(&root));
-                self.state.borrow_mut().roots.push(root);
-                self.show_folders();
-                self.show_requested();
-            }
             Message::Removed(root) => {
                 {
                     let mut state = self.state.borrow_mut();
@@ -655,24 +643,15 @@ impl Library {
             }
             Message::Following(files) => self.follow_renamed(&files),
             Message::Renamed(renamed, last) => self.renamed(&renamed, last),
-            Message::Failed { adding, error } => {
-                if !adding {
-                    self.index_failed("Failed to update the library index", &error);
-                } else if let Some(window) = self.window.upgrade() {
-                    gtk::AlertDialog::builder()
-                        .modal(true)
-                        .message("Could not add the folder")
-                        .detail(error)
-                        .build()
-                        .show(Some(&window));
-                }
+            Message::Failed(error) => {
+                self.index_failed("Failed to update the library index", &error);
             }
             Message::Done => {
                 let (finished, idle) = {
                     let mut state = self.state.borrow_mut();
-                    state.looking = false;
+                    state.progress.end();
                     let finished = state.pending.pop_front().map(|(kind, _)| kind);
-                    (finished, state.pending.is_empty())
+                    (finished, state.is_idle())
                 };
                 self.refresh_values(true);
                 self.order_files();
@@ -684,6 +663,9 @@ impl Library {
                 if idle {
                     // A requested folder that nothing found stays at its library folder.
                     self.state.borrow_mut().requested = None;
+                }
+                if finished == Some(Pending::Remove) {
+                    self.show_deferred();
                 }
             }
         }
@@ -711,27 +693,20 @@ impl Library {
         self.restore_playlist(index.renamed.unwrap_or_default());
         self.show_folders();
         self.show_scope();
-        let deferred = self.state.borrow_mut().deferred.take();
-        if let Some(folder) = deferred {
-            self.show_folder(folder);
-        }
+        self.show_deferred();
     }
 
     fn apply(&self, event: Event) {
         {
+            // Reading the files of a closed editor again is not part of it.
             let mut state = self.state.borrow_mut();
-            state.looking = match event {
-                Event::Found(_) => true,
-                Event::Read(_) => state.looking,
-                _ => false,
-            };
+            if state.is_refreshing() {
+                state.progress.follow(&event);
+            }
         }
         match event {
             Event::Moved(moved) => self.apply_moves(moved),
-            Event::Found(files) => {
-                self.state.borrow_mut().to_read += files.len();
-                self.add_files(Vec::new(), files);
-            }
+            Event::Found(files) => self.add_files(Vec::new(), files),
             Event::Listed(listing) => self.apply_listing(listing),
             Event::Forgotten(files) => {
                 let files: HashSet<_> = files.into_iter().collect();
@@ -763,24 +738,23 @@ impl Library {
                 self.update_rows(changed, Vec::new());
             }
             Event::Read(batch) => {
-                let changed = {
+                let changed: Vec<_> = {
                     let mut state = self.state.borrow_mut();
-                    // Reading the files of a closed editor is not part of a refresh's progress.
-                    let front = state.pending.front();
-                    if front.is_some_and(|(kind, _)| kind.is_refresh()) {
-                        state.read += batch.len();
-                    }
                     state.values_changed = true;
-                    batch
-                        .into_iter()
-                        .filter_map(|(id, stamp, content)| {
-                            state.replace(id, |entry| {
-                                entry.stamp = Some(stamp);
-                                entry.content = content;
-                                entry.presence = Presence::Found;
-                            })
+                    let batch = batch.into_iter();
+                    let changed = batch.filter_map(|(id, stamp, content)| {
+                        state.replace(id, |entry| {
+                            entry.stamp = Some(stamp);
+                            entry.content = content;
+                            entry.presence = Presence::Found;
                         })
-                        .collect()
+                    });
+                    let changed: Vec<_> = changed.collect();
+                    if state.is_refreshing() {
+                        let files = changed.iter().map(|change| change.new.root);
+                        state.progress.read(files);
+                    }
+                    changed
                 };
                 self.update_rows(changed, Vec::new());
             }
@@ -817,7 +791,7 @@ impl Library {
                     }));
                 }
             }
-            Event::Finished => {}
+            Event::Looking(_) | Event::Finished => {}
         }
     }
 
@@ -825,7 +799,6 @@ impl Library {
     fn apply_listing(&self, listing: Listing) {
         let changed = {
             let mut state = self.state.borrow_mut();
-            state.to_read += listing.to_read;
             if let Some(root) = state.root(listing.root).cloned() {
                 let unlisted = listing.unlisted.iter();
                 let issues = unlisted.map(|item| unlisted_issue(&root.path, item));
@@ -1134,9 +1107,13 @@ impl Library {
     ///
     /// A folder the index does not list yet, such as one created since the last refresh, is shown
     /// once a refresh finds it. Until then its library folder is shown. A folder requested while
-    /// the index opens or the editor is open waits for them.
+    /// the index opens, the editor is open or a library folder is being removed waits for them.
     fn show_folder(self: &Rc<Self>, folder: PathBuf) {
-        if !self.state.borrow().ready || self.editor().is_some() {
+        let ready = {
+            let state = self.state.borrow();
+            state.ready && !state.is_removing()
+        };
+        if !ready || self.editor().is_some() {
             self.state.borrow_mut().deferred = Some(folder);
             return;
         }
@@ -1150,7 +1127,7 @@ impl Library {
                 .or_else(|| Some(self.state.borrow().libraries.first()?.id));
             if let Some(library) = library {
                 self.state.borrow_mut().requested = Some(folder.clone());
-                self.send(Job::Add(library, folder));
+                self.add_folder(library, folder);
             }
             return;
         };
@@ -1167,6 +1144,61 @@ impl Library {
             folders: Some(vec![(root, PathBuf::new())]),
             ..Refresh::default()
         }));
+    }
+
+    /// Show the folder that had to wait, if there is one.
+    fn show_deferred(self: &Rc<Self>) {
+        let deferred = self.state.borrow_mut().deferred.take();
+        if let Some(folder) = deferred {
+            self.show_folder(folder);
+        }
+    }
+
+    /// Add a folder to a library, then have it refreshed.
+    ///
+    /// Only the refresh waits for the index thread. The folder is added through a connection of its
+    /// own, so that it is in the library at once, or refused at once.
+    fn add_folder(self: &Rc<Self>, library: LibraryId, folder: PathBuf) {
+        self.state.borrow_mut().adding += 1;
+        let database = self.paths.database.clone();
+        let adding = gio::spawn_blocking(move || {
+            let mut store = Store::open(&database)?;
+            store.add_root(library, &folder)
+        });
+        let library = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let added = adding.await.expect("adding a folder does not panic");
+            library.state.borrow_mut().adding -= 1;
+            match added {
+                Ok(root) => library.added_folder(root),
+                Err(error) => {
+                    library.state.borrow_mut().requested = None;
+                    if let Some(window) = library.window.upgrade() {
+                        gtk::AlertDialog::builder()
+                            .modal(true)
+                            .message("Could not add the folder")
+                            .detail(error.to_string())
+                            .build()
+                            .show(Some(&window));
+                    }
+                }
+            }
+        });
+    }
+
+    fn added_folder(self: &Rc<Self>, root: Root) {
+        let what = Refresh {
+            folders: Some(vec![(root.id, PathBuf::new())]),
+            ..Refresh::default()
+        };
+        // The list in view, such as its library's, may show the folder's files once found.
+        self.canvas
+            .update_source(|files: &mut Files| files.add_root(&root));
+        self.state.borrow_mut().roots.push(root);
+        self.show_folders();
+        self.show_requested();
+        self.send(Job::Refresh(what));
+        self.update_summary();
     }
 
     /// Show the requested folder if the navigation tree lists it by now.
@@ -1592,15 +1624,8 @@ impl Library {
             let refreshing = has(Pending::is_refresh);
             if !state.ready && !state.pending.is_empty() {
                 "Opening the library index".to_owned()
-            } else if refreshing && state.to_read > 0 {
-                let so_far = if state.looking { " found so far" } else { "" };
-                format!(
-                    "Refreshing · Reading tags: {} of {}{so_far}",
-                    state.read,
-                    count(state.to_read, "file", "files")
-                )
             } else if refreshing {
-                "Refreshing · Looking for files".to_owned()
+                state.progress.text()
             } else if has(|kind| *kind == Pending::Reread) {
                 "Reading the edited files".to_owned()
             } else if has(|kind| *kind == Pending::Rename) {
@@ -1636,6 +1661,17 @@ impl Library {
 }
 
 impl State {
+    /// Whether nothing is being done with the index.
+    fn is_idle(&self) -> bool {
+        self.pending.is_empty() && self.adding == 0
+    }
+
+    /// Whether a library folder is to be removed.
+    fn is_removing(&self) -> bool {
+        let mut pending = self.pending.iter();
+        pending.any(|(kind, _)| *kind == Pending::Remove)
+    }
+
     fn index_positions(&mut self) {
         self.positions = (0..)
             .zip(&self.entries)

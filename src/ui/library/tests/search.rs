@@ -46,7 +46,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| library.summary.text() == "Music · 4 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     assert_eq!(app.accels_for_action("win.find"), ["<Control>f"]);
 
     narrow(&library);
@@ -160,7 +160,7 @@ fn changed_tags(library: &std::rc::Rc<Library>, music: &Path, retitle: &impl Fn(
     retitle(&music.join("Other/c.flac"), "Original");
     retitle(&music.join("Other/d.flac"), "Another Cover");
     refresh(library);
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     let mut listed = names(library);
     listed.sort();
     assert_eq!(listed, ["c.flac", "d.flac"]);
@@ -253,7 +253,7 @@ fn targets(library: &Library, music: &Path, home: &Path) {
         tags::write(&path, &jazz, &Custom::default()).unwrap();
     }
     refresh(library);
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     activate(library, "refresh");
     wait_for(|| library.summary.text() == "Stuff · 3 files");
     library.search.set_text("jazz");

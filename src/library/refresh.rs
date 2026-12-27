@@ -99,6 +99,9 @@ pub enum Event {
     /// Files of any library folder have other paths now, all at once, as they can have traded
     /// places.
     Moved(Vec<Moved>),
+    /// The refresh is looking through this library folder now, or a folder in it. This comes only if
+    /// looking takes long, and not for a folder that is done before the next look.
+    Looking(RootId),
     /// These files are new. This comes while the refresh still looks for others, if that takes long.
     /// It only reads the first few before that has ended.
     Found(Vec<Entry>),
@@ -188,10 +191,11 @@ pub(super) fn refresh_at(
         let scan = || {
             // The other end hears of the end of the scan when this is gone.
             let sender = sender;
-            scan_all(&asked, &known, &stopped, |root, path, stamp| {
+            // Nobody takes these after a refresh that was stopped.
+            let entered = |root| drop(sender.send(Seen::Folder(root)));
+            scan_all(&asked, &known, &stopped, entered, |root, path, stamp| {
                 if familiar.is_new(root, path, &stamp) {
-                    // Nobody takes it after a refresh that was stopped.
-                    let _ = sender.send((root, path.to_owned(), stamp));
+                    let _ = sender.send(Seen::New(root, path.to_owned(), stamp));
                 }
             })
         };
@@ -199,6 +203,7 @@ pub(super) fn refresh_at(
             .name("library scan".into())
             .spawn_scoped(scope, scan)
             .expect("start the scan thread");
+        let start = Instant::now();
         let mut running = Running {
             store,
             emit,
@@ -209,11 +214,13 @@ pub(super) fn refresh_at(
             stopped: &stopped,
             scanner: Some(scanner),
             found,
+            start,
+            entered: None,
             waiting: Vec::new(),
             listed: HashSet::new(),
             unread: Vec::new(),
             pace,
-            due: Instant::now().checked_add(pace.first),
+            due: start.checked_add(pace.first),
             missing: Vec::new(),
         };
         let result = match reading::read(&mut running, threads, stop) {
@@ -224,6 +231,14 @@ pub(super) fn refresh_at(
         ended.store(true, Ordering::Relaxed);
         result
     })
+}
+
+/// What the thread that looks through the folders tells while it does.
+enum Seen<'a> {
+    /// It goes on with this library folder, or a folder in it.
+    Folder(&'a Root),
+    /// This file can only be new.
+    New(&'a Root, PathBuf, Stamp),
 }
 
 /// A refresh while folders are looked through and files are read.
@@ -238,9 +253,11 @@ struct Running<'a, 'scope, Emit, Stopped> {
     stopped: &'a Stopped,
     /// The thread that looks through the folders, until its result was taken.
     scanner: Option<ScopedJoinHandle<'scope, Option<Vec<Scanned<'a>>>>>,
-    /// The files that it has found so far and that can only be new.
-    found: Receiver<(&'a Root, PathBuf, Stamp)>,
-    /// Those of them that are still to be listed.
+    found: Receiver<Seen<'a>>,
+    start: Instant,
+    /// The library folder that it is at, until that was told.
+    entered: Option<RootId>,
+    /// The files that it has found so far and that can only be new, and that are still to be listed.
     waiting: Vec<(&'a Root, PathBuf, Stamp)>,
     listed: HashSet<(RootId, PathBuf)>,
     /// Those of the listed files that are to be read once the scan has ended.
@@ -265,6 +282,12 @@ where
             return Ok(More::End);
         }
         let complete = self.hear(idle);
+        if self.start.elapsed() >= self.pace.first
+            && let Some(root) = self.entered.take()
+            && !(self.emit)(Event::Looking(root))
+        {
+            return Ok(More::Stop);
+        }
         if !self.waiting.is_empty() && self.due.is_some_and(|due| due <= Instant::now()) {
             return self.list();
         }
@@ -294,7 +317,7 @@ where
         let end = Instant::now() + BATCH_TIME;
         loop {
             let left = end.saturating_duration_since(Instant::now());
-            let file = if wait {
+            let seen = if wait {
                 self.found.recv_timeout(left)
             } else {
                 self.found.try_recv().map_err(|error| match error {
@@ -302,8 +325,9 @@ where
                     TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
                 })
             };
-            match file {
-                Ok(file) => self.waiting.push(file),
+            match seen {
+                Ok(Seen::Folder(root)) => self.entered = Some(root.id),
+                Ok(Seen::New(root, path, stamp)) => self.waiting.push((root, path, stamp)),
                 Err(RecvTimeoutError::Timeout) => return false,
                 Err(RecvTimeoutError::Disconnected) => return true,
             }
@@ -357,7 +381,13 @@ where
             what.remove_missing && forgets
         };
         if what.folders.is_some() && (uncertain || forgets()) {
-            let every = scan_all(&whole(self.roots), known, self.stopped, |_, _, _| {});
+            let every = scan_all(
+                &whole(self.roots),
+                known,
+                self.stopped,
+                |_| {},
+                |_, _, _| {},
+            );
             let Some(every) = every else {
                 return Ok(More::Stop);
             };
@@ -449,18 +479,20 @@ fn chosen<'a>(roots: &'a [Root], folders: &'a [(RootId, PathBuf)]) -> Vec<(&'a R
     chosen
 }
 
-/// Look through folders, and pass each file with its stamp to `found` as soon as that is known.
-/// Returns `None` if that was `stopped`.
+/// Look through folders. Pass the library folder of each to `entered` before that, and each file with
+/// its stamp to `found` as soon as that is known. Returns `None` if that was `stopped`.
 fn scan_all<'a>(
     folders: &[(&'a Root, &'a Path)],
     known: &[Tracked],
     stopped: &(impl Fn() -> bool + Sync),
+    entered: impl Fn(&'a Root),
     mut found: impl FnMut(&'a Root, &Path, Stamp),
 ) -> Option<Vec<Scanned<'a>>> {
     let stamps = known.iter().filter(|file| tags::is_unclear(&file.path));
     let stamps = stamps.filter_map(|file| Some(((file.root, file.path.as_path()), file.stamp?)));
     let stamps: HashMap<_, _> = stamps.collect();
     let scan = |&(root, folder): &(&'a Root, &'a Path)| {
+        entered(root);
         let mut scanned = Scanned {
             root,
             folder,
