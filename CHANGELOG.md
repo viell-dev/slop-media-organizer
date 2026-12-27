@@ -25,6 +25,8 @@ uses [Semantic Versioning](https://semver.org/).
 - Ctrl+Shift+D, which is easily pressed instead of Ctrl+D for **Fill Down**, no longer offers GTK's
   inspector, a tool for developers. Neither does Ctrl+Shift+I
   ([#405](https://github.com/viell-dev/slop-media-organizer/issues/405)).
+- A refresh no longer ends with "database is locked" if you save a tag or change the settings while
+  it reads files.
 
 ## [0.1.0-alpha.29] - 2026-12-27
 
