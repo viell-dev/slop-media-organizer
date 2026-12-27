@@ -267,7 +267,7 @@ even when its new tags no longer match. Adding a folder or showing a file from t
 **Home**, **File System** and the drives the desktop knows, under the names it gives
 them: connected drives, network shares and other drives in `/etc/fstab`. Mounted ones
 need a local path to be listed. A mount the desktop does not announce is found through
-**File System**.
+**File System**. [Discs](#discs-in-a-drive) are among the drives.
 
 A drive that is not mounted is dimmed. Choose or expand it to open it. The desktop asks
 for a password if the drive needs one, and a network share that the system mounts on
@@ -455,6 +455,31 @@ like any other file, but leaves the folders of discs and the files in them as th
 there are songs beside them that go to another folder. ReplayGain cannot be calculated for discs
 yet. A refresh reads a folder with a disc again when its file `VIDEO_TS.IFO` or `index.bdmv` has
 changed. Use **Force refresh** if only others have.
+
+### Discs in a drive
+
+A disc in a drive of this computer is under [**This device**](#the-library), with the name that it
+has or that the desktop gives it. Choose it to open it, which can take some seconds, and to list
+what is on it:
+
+- **A DVD or Blu-ray disc** is one row, and plays like [one in a folder](#dvds-and-blu-ray-discs).
+  If it is copy-protected, it needs the same libraries.
+- **A disc with files** works like any other drive. Switch on **Include Subfolders** to list the
+  files in its folders.
+- **A music CD** has each song as a row, with **CD** as the file format. Some CDs have the names of
+  the album, the artists and the songs on them. The others only have numbers, such as `Track 1.wav`.
+  The app does not look names up on the internet.
+
+Nothing can be saved on a disc, but **Rename Files** can copy its songs with a
+[template](#renaming-files) that copies files. The copies of a CD are WAV files without tags.
+
+The app knows a song of a CD only by its number. That is why a CD cannot be added to the library,
+and why the playlist plays the song of another CD once you have changed them.
+
+This needs the program gvfs, which GNOME and many other desktops have. Music CDs need two parts of
+it that some distributions have in packages of their own, such as `gvfs-backends` and `gvfs-fuse` in
+Debian and Ubuntu. Without gvfs, the app only knows the discs that another program has opened, and
+no music CDs. On Windows it does not list music CDs either.
 
 ### Favorites and ratings
 
@@ -1387,7 +1412,8 @@ says so. The song that it plays itself can be renamed. If only the capital lette
 to change, it keeps the old ones while a file in it is used, also by the app.
 
 A copy on another drive keeps the permission bits and the `user.*` attributes of the file on Linux.
-On Windows, it keeps the attributes, the other streams and the time when the file was made. A drive
+If the file is on a disc or another drive that can only be read, you can still change the copy. On
+Windows, it keeps the attributes, the other streams and the time when the file was made. A drive
 that cannot store these things, such as one with exFAT, only gets the file. Who may open a copy on
 Windows, and whether it is compressed there, is up to its new folder, as with the Explorer. A file
 that Windows encrypts does not go to a place where it would not be encrypted.

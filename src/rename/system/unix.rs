@@ -9,14 +9,14 @@ use std::{
 
 use rustix::{
     fs::{
-        Access, Advice, AtFlags, CWD, FallocateFlags, RenameFlags, StatxFlags, access, fadvise,
-        fallocate, renameat_with, statvfs, statx, syncfs,
+        Access, Advice, AtFlags, CWD, FallocateFlags, RenameFlags, StatVfs, StatVfsMountFlags,
+        StatxFlags, access, fadvise, fallocate, fstatvfs, renameat_with, statvfs, statx, syncfs,
     },
     io::Errno,
 };
 
 use super::LONGEST_NAME;
-use crate::tags::save::user_attributes;
+use crate::tags::{is_cd, save::user_attributes};
 
 /// Give something another path on its drive, where nothing is yet.
 pub(in crate::rename) fn rename(from: &Path, to: &Path) -> io::Result<()> {
@@ -86,14 +86,22 @@ pub(in crate::rename) fn reopen(path: &Path) -> io::Result<File> {
 /// the file is as good without it.
 #[expect(clippy::unnecessary_wraps, reason = "it can fail on Windows")]
 pub(in crate::rename) fn keep_attributes(
-    (source, _): (&File, &Path),
+    (source, path): (&File, &Path),
     (copy, _): (&File, &Path),
 ) -> io::Result<()> {
     let _ = user_attributes(source, copy);
     if let Ok(data) = source.metadata() {
-        let _ = copy.set_permissions(Permissions::from_mode(data.mode() & 0o777));
+        let own = if is_on_disc(source, path) { 0o200 } else { 0 };
+        let _ = copy.set_permissions(Permissions::from_mode(data.mode() & 0o777 | own));
     }
     Ok(())
+}
+
+/// Whether a file is on a disc, or on another drive that can only be read. Nobody chose that its owner
+/// cannot change it then, and the user can want to change the tags of a copy.
+fn is_on_disc(file: &File, path: &Path) -> bool {
+    let is_read_only = |drive: StatVfs| drive.f_flag.contains(StatVfsMountFlags::RDONLY);
+    fstatvfs(file).is_ok_and(is_read_only) || path.parent().is_some_and(is_cd)
 }
 
 /// Make a link with the same target as another one.

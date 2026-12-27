@@ -21,6 +21,10 @@ uses [Semantic Versioning](https://semver.org/).
   explains [what they
   need](https://github.com/viell-dev/slop-media-organizer#dvds-and-blu-ray-discs)
   ([#348](https://github.com/viell-dev/slop-media-organizer/issues/348)).
+- Discs in a drive are listed under **This device** and play: DVDs, Blu-ray discs, discs with files,
+  and music CDs, with the names of the songs if the CD has them. The README explains [what they
+  need](https://github.com/viell-dev/slop-media-organizer#discs-in-a-drive)
+  ([#353](https://github.com/viell-dev/slop-media-organizer/issues/353)).
 - The library lists videos ending in `.vob`, and the recordings of cameras that are in a folder
   named `BDMV`.
 
@@ -36,6 +40,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 - If a drive went away while its files were being renamed, some of them could keep hidden names. The
   app now puts them back, or finishes the rename, once the drive is there again.
+- The AppImage only knew the drives that another program had opened. It now shows and opens the
+  others as well, if the desktop has gvfs.
+- Files that **Rename Files** copied from a disc could not be edited, as the disc says so of all its
+  files.
+- **Calculate ReplayGain** measured files that have no place for the values, and only then said so.
 - The window with the notes of a new version cut off the end of long lists of file name extensions.
 
 ## [0.1.0-alpha.26] - 2026-12-27

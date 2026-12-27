@@ -24,6 +24,7 @@ const NOT_ADDED: &str = "A save only updates the fields of this tag, and the fil
 const COMMENT_STAYS: &str = "The comment is in its place, and the settings leave that alone";
 const IS_DATA: &str = "This field cannot store text";
 const IS_VIDEO: &str = "The app does not write tags to videos yet";
+const IS_CD: &str = "Nothing can be saved on a CD";
 
 /// New texts of items by their key. An item without any goes.
 pub(super) type Edits = Vec<(String, Vec<String>)>;
@@ -356,8 +357,10 @@ impl<'a> Planner<'a> {
 
     /// Why the file does not have the wanted values of a tag afterwards.
     fn reason(&self, field: Field, wanted: &[String]) -> &'static str {
-        if matches!(self.file.format, Format::Video(_)) {
-            return IS_VIDEO;
+        match self.file.format {
+            Format::Video(_) => return IS_VIDEO,
+            Format::Cd => return IS_CD,
+            _ => {}
         }
         if wanted.is_empty() {
             return READ_ONLY;

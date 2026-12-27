@@ -156,7 +156,8 @@ chmod +x "$file" && "./$file" --version
   the build if the app needs a library that is in neither list, so decide on each new one: it
   can stay out only if every desktop has it, in a version that is new enough. It also collects
   the license texts, and the names of the source packages.
-- `AppRun` starts the app with the modules and settings of GTK that are inside.
+- `AppRun` starts the app with the modules and settings of GTK that are inside, and with the modules
+  that ask the gvfs of the system for drives.
 - `pack.sh` puts it all together with the
   [runtime](https://github.com/AppImage/type2-runtime) that mounts it. It also puts the source
   code of the libraries into `slop-media-organizer-VERSION-appimage-sources.tar`, with these

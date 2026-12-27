@@ -12,7 +12,7 @@ use crate::{
     disc,
     natural::Natural,
     paths,
-    tags::{Container, is_unclear, is_video},
+    tags::{Container, is_cd, is_unclear, is_video},
 };
 
 /// File name extensions, in lower case, of songs. Those of videos are in [`Container`]. An `.mp4`
@@ -46,8 +46,9 @@ impl Scan {
 /// Files are recognized by their extension, in any case. `.ts` is also one for source code, and `.iso`
 /// for anything that a disc can have, so what such a file has decides. `AppleDouble` files, trash
 /// folders and the folder that Windows keeps for itself on each drive are skipped. Symbolic links to
-/// files are listed, but links to folders are not followed, which keeps the scan finite. Unreadable
-/// subfolders and entries are reported in [`Scan::errors`] while the scan continues.
+/// files are listed, but links to folders are not followed, which keeps the scan finite. A music CD is
+/// only listed by itself, as its songs are other ones with the next CD. Unreadable subfolders and
+/// entries are reported in [`Scan::errors`] while the scan continues.
 ///
 /// Of a disc, only the [index](disc::folder) is listed. That belongs to the folder that the disc goes
 /// by, so it is also found there without subfolders.
@@ -127,7 +128,8 @@ pub(super) fn walk(
             let wanted = match &kind {
                 Ok(Kind::Disc(_)) | Err(_) => true,
                 Ok(Kind::Folder) => {
-                    subfolders && !is_trash(&name) && !skip.contains(&path.as_path())
+                    let passed = skip.contains(&path.as_path()) || is_cd(&root.join(&path));
+                    subfolders && !is_trash(&name) && !passed
                 }
                 Ok(Kind::File) => is_media_name(&name),
                 Ok(Kind::Other) => false,

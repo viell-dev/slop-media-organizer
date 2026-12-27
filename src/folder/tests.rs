@@ -111,6 +111,21 @@ fn scanning_includes_dot_names_except_appledouble_files_and_trash_folders() {
     assert_eq!(found.files.len(), audio.len());
 }
 
+/// The next CD in the drive has other songs at the same paths.
+#[cfg(unix)]
+#[test]
+fn scanning_only_lists_a_music_cd_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    touch(root, "gvfs/cdda:host=sr0/Track 1.wav");
+    touch(root, "gvfs/smb-share:server=nas,share=music/Song.wav");
+    let found = scan(root, true).unwrap();
+    let share = "gvfs/smb-share:server=nas,share=music/Song.wav";
+    assert_eq!(found.files, paths(&[share]));
+    let found = scan(&root.join("gvfs/cdda:host=sr0"), false).unwrap();
+    assert_eq!(found.files, paths(&["Track 1.wav"]));
+}
+
 #[test]
 fn scanning_lists_file_links_but_not_folder_links() {
     let dir = tempfile::tempdir().unwrap();

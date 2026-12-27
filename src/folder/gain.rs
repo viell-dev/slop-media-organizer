@@ -146,6 +146,14 @@ impl Kind {
         [gain, peak]
     }
 
+    /// Whether the cells for the gain and the peak of a file can be edited. It needs both, as a gain
+    /// without its peak can distort.
+    fn fits(self, grid: &Grid, record: RecordId) -> bool {
+        self.filled()
+            .into_iter()
+            .all(|tag| cell(grid, record, tag).is_some_and(|cell| grid.editable(cell)))
+    }
+
     /// The new texts of a file's cells, unless they cannot be edited.
     fn cells(
         self,
@@ -158,10 +166,6 @@ impl Kind {
         let there = |cell: Option<CellId>| cell.filter(|&cell| !grid.value(cell).is_empty());
         let level = there(level);
         let reference = level.map(|cell| reference(&grid.value(cell)));
-        let filled = [gain, peak].into_iter().all(|cell| {
-            // Both or none, as a gain without its peak can distort.
-            cell.is_some_and(|cell| grid.editable(cell))
-        });
         let texts = [
             Some(values.gain.clone()),
             Some(values.peak.clone()),
@@ -169,7 +173,8 @@ impl Kind {
             reference,
         ];
         let cells = [gain, peak, there(range), level].into_iter().zip(texts);
-        filled.then(|| cells.filter_map(|(cell, text)| Some((cell?, text?))))
+        let fits = self.fits(grid, record);
+        fits.then(|| cells.filter_map(|(cell, text)| Some((cell?, text?))))
     }
 }
 
@@ -296,6 +301,30 @@ impl Measured {
             self.places.insert(record, group);
             self.files.push(record);
         }
+        self.leave_out(grid);
+    }
+
+    /// Leave out files that have no place for the values, such as those of a CD, unless one that is
+    /// measured with them has.
+    fn leave_out(&mut self, grid: &Grid) {
+        let each = self.calculation.each().then_some(Kind::Track);
+        let mut fits = vec![false; self.groups.len()];
+        for &record in &self.files {
+            let place = self.places[&record];
+            let mut kinds = each.into_iter().chain(self.groups[place].shares);
+            fits[place] = fits[place] || kinds.any(|kind| kind.fits(grid, record));
+        }
+        for (group, _) in self.groups.iter().zip(&fits).filter(|(_, fits)| !**fits) {
+            self.albums -= usize::from(group.shares == Some(Kind::Album));
+        }
+        self.files.retain(|record| {
+            let fits = fits[self.places[record]];
+            if !fits {
+                self.places.remove(record);
+                self.skipped.insert(*record, NO_PLACE.into());
+            }
+            fits
+        });
     }
 
     /// The files to measure.
