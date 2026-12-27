@@ -37,8 +37,12 @@ jobs:
         run: |
           python3 -B packaging/test_release_version.py
           python3 -B packaging/test_third_party_licenses.py
+          python3 -B packaging/test_package_windows.py
       - name: Check that every crate in the binary ships its license text
-        run: python3 -B packaging/third_party_licenses.py "$RUNNER_TEMP/licenses.txt"
+        run: |
+          for target in x86_64-unknown-linux-gnu x86_64-pc-windows-gnullvm; do
+            python3 -B packaging/third_party_licenses.py "$target" "$RUNNER_TEMP/licenses.txt"
+          done
       - name: Check formatting
         run: cargo fmt --all --check
       - name: Clippy
@@ -64,39 +68,34 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install GTK4, mpv's library, the linker and media tools
-        id: msys2
-        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
-        with:
-          msystem: CLANG64
-          update: true
-          pacboy: clang:p lld:p pkgconf:p gtk4:p mpv:p ffmpeg:p opus-tools:p
-      # The shell of MSYS2 gives the programs in it the rights of a backup program, which can change
-      # every folder. So the steps below run in PowerShell, as an app that a user starts.
-      - name: Add them to the PATH
-        run: Add-Content $env:GITHUB_PATH "$env:MSYS2\clang64\bin"
-        env:
-          MSYS2: ${{ steps.msys2.outputs.msys2-location }}
+      - uses: ./.github/actions/windows
       # The windows in the tests do not fit on the small screen that there is.
       - name: Make the screen larger
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      # GTK and mpv come from MSYS2, whose programs are linked in the same way as this toolchain's.
-      - name: Install pinned toolchain
-        shell: bash
-        run: |
-          version=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
-          toolchain="$version-x86_64-pc-windows-gnullvm"
-          rustup toolchain install "$toolchain" --profile minimal --component clippy --force-non-host
-          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --all-targets --all-features --locked
+      # From here on, the app only has what a user has: the libraries in the package and those of
+      # Windows, in a folder of any name.
+      - name: Package the app and start it
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --locked
+          python -B packaging/package_windows.py "$env:RUNNER_TEMP/dist" target/debug/slop-media-organizer.exe
+          $bin = ./packaging/start_windows_package.ps1 "$env:RUNNER_TEMP/dist/*.zip" "$env:RUNNER_TEMP/Neue Öffnung"
+          Add-Content $env:GITHUB_ENV "PACKAGED=$bin"
       - name: Grid smoke test
         env:
           G_DEBUG: fatal-criticals
-        run: cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $test = cargo test --locked --bin slop-media-organizer --no-run --message-format json |
+            ConvertFrom-Json | Where-Object executable
+          Copy-Item $test.executable "$env:PACKAGED/test.exe"
+          $env:PATH = "$env:SystemRoot\System32"
+          & "$env:PACKAGED/test.exe" gtk_smoke --ignored
 
   appimage:
     name: AppImage

@@ -36,10 +36,16 @@ def release_notes(changelog, version):
     raise ValueError(f"Expected dated, nonempty changelog notes for {version}")
 
 
-def main():
+def current():
+    """Return the version of the package."""
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
+    validate_tag(version, version)
+    return version
+
+
+def main():
+    version = current()
     if len(sys.argv) == 1:
-        validate_tag(version, version)
         print(version)
     elif len(sys.argv) == 3:
         match = validate_tag(sys.argv[1], version)

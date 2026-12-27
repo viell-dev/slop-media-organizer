@@ -45,7 +45,8 @@ pixbuf=/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0
     sed 's|^"/.*/|"|' > "$root/usr/lib/loaders.cache"
 
 install -m644 -t "$doc" README.md LICENSE CHANGELOG.md
-python3 packaging/third_party_licenses.py "$doc/THIRD-PARTY-LICENSES.txt"
+python3 packaging/third_party_licenses.py x86_64-unknown-linux-gnu \
+    "$doc/THIRD-PARTY-LICENSES.txt"
 install -m644 "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
     "$doc/RUST-LIBRARY-COPYRIGHT.html"
 for crate in lofty lofty_attr ogg_pager; do
