@@ -22,6 +22,17 @@ pub(crate) fn symlink(to: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Resul
     std::os::unix::fs::symlink(to, link)
 }
 
+/// The path that a file or folder on this computer has on a network share, if it can be used.
+/// Windows shares each drive with administrators.
+#[cfg(windows)]
+pub(crate) fn shared(path: &Path) -> Option<PathBuf> {
+    let mut parts = path.components();
+    let drive = parts.next()?.as_os_str().to_str()?.strip_suffix(':')?;
+    let share = PathBuf::from(format!(r"\\localhost\{drive}$\"));
+    let rest = parts.as_path().strip_prefix(r"\").ok()?;
+    Some(share.join(rest)).filter(|path| path.exists())
+}
+
 /// A path as text with a slash between its names, also on Windows.
 pub(crate) fn slashes(path: impl AsRef<Path>) -> String {
     let text = path.as_ref().to_str().unwrap();

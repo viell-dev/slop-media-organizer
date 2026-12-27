@@ -19,9 +19,9 @@ use super::{
     store::Tracked,
 };
 use crate::{
-    folder::{self, Loaded, Scan, file_key, path_key},
+    folder::{self, Errors, Loaded, file_key, path_key},
     paths,
-    tags::{self, Kept},
+    tags::{self, Kept, Version},
 };
 
 const BATCH_SIZE: usize = 256;
@@ -235,19 +235,12 @@ fn scan_all<'a>(
                 Stamp::of(&root.path.join(path)).is_ok_and(|stamp| stamp.continues(known))
             })
         };
-        let scan = match scan(root, folder, unchanged, stop) {
-            Ok(scan) => scan?,
-            Err(error) => {
-                scanned.failure = Some(error);
-                return Some(scanned);
-            }
-        };
-        scanned.errors = scan.errors;
-        for path in scan.files {
+        let take = |path: PathBuf, version: Option<Version>| {
             if stop.load(Ordering::Relaxed) {
-                return None;
+                return;
             }
-            let stamp = match Stamp::of(&root.path.join(&path)) {
+            let version = version.map_or_else(|| Version::at(&root.path.join(&path)), Ok);
+            let stamp = match version.and_then(|version| Stamp::of_version(&version)) {
                 Ok(stamp) => Some(stamp),
                 Err(error) => {
                     scanned.errors.push((path.clone(), error));
@@ -259,6 +252,14 @@ fn scan_all<'a>(
                 stamp,
                 known: None,
             });
+        };
+        let errors = scan(root, folder, unchanged, stop, take);
+        if stop.load(Ordering::Relaxed) {
+            return None;
+        }
+        match errors {
+            Ok(errors) => scanned.errors.extend(errors?),
+            Err(error) => scanned.failure = Some(error),
         }
         scanned
             .errors
@@ -268,31 +269,31 @@ fn scan_all<'a>(
     folders.iter().map(scan).collect()
 }
 
-/// Scan a folder within a library folder, with its paths relative to the latter. A subfolder that
-/// is gone has no files.
+/// Scan a folder within a library folder as [`folder::walk`] does, with its paths relative to the
+/// latter. A subfolder that is gone has no files.
 fn scan(
     root: &Root,
     folder: &Path,
     unchanged: impl Fn(&Path) -> bool,
     stop: &AtomicBool,
-) -> io::Result<Option<Scan>> {
-    let unchanged = |path: &Path| unchanged(&folder.join(path));
-    let found = folder::scan_until(&root.folder(folder), true, &[], unchanged, stop);
-    if folder.as_os_str().is_empty() {
-        return found;
-    }
-    match found {
-        Ok(Some(mut scan)) => {
-            for path in &mut scan.files {
-                *path = folder.join(&*path);
-            }
-            for (path, _) in &mut scan.errors {
-                *path = folder.join(&*path);
-            }
-            Ok(Some(scan))
-        }
-        Err(error) if is_gone(&error) => Ok(Some(Scan::default())),
-        found => found,
+    mut take: impl FnMut(PathBuf, Option<Version>),
+) -> io::Result<Option<Errors>> {
+    let whole = folder.as_os_str().is_empty();
+    let within = |path: PathBuf| if whole { path } else { folder.join(path) };
+    let errors = folder::walk(
+        &root.folder(folder),
+        true,
+        &[],
+        |path| unchanged(&folder.join(path)),
+        || stop.load(Ordering::Relaxed),
+        |path, version| take(within(path), version),
+    );
+    match errors {
+        Err(error) if !whole && is_gone(&error) => Ok(Some(Errors::new())),
+        errors => Ok(errors?.map(|errors| {
+            let errors = errors.into_iter();
+            errors.map(|(path, error)| (within(path), error)).collect()
+        })),
     }
 }
 

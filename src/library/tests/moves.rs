@@ -145,6 +145,49 @@ fn moved_and_renamed_files_keep_their_identity() {
     }
 }
 
+/// The listing of a folder tells the versions of its files there.
+#[cfg(windows)]
+#[test]
+fn files_on_a_network_share_keep_their_identity() {
+    let dir = tempdir().unwrap();
+    let Some(share) = crate::testing::shared(dir.path()) else {
+        return;
+    };
+    let mut store = Store::open(&dir.path().join("library.db")).unwrap();
+    let music = share.join("Music");
+    let [old, other, new] = ["Song.flac", "Album/1.flac", "Album/2.flac"].map(|f| music.join(f));
+    fs::create_dir_all(music.join("Album")).unwrap();
+    for file in [&old, &other] {
+        fixture("tone.flac", file);
+    }
+    store.add_root(MY_LIBRARY, &music).unwrap();
+    let files = |store: &Store| {
+        let entries = store.entries().unwrap().into_iter();
+        let mut files: Vec<_> = entries
+            .map(|entry| (entry.id, music.join(entry.path), entry.stamp))
+            .collect();
+        files.sort_unstable_by_key(|(id, ..)| *id);
+        files
+    };
+    let reads = |events: &[Event]| events.iter().any(|event| matches!(event, Event::Read(_)));
+    assert!(reads(&run_refresh(&mut store)));
+    let before = files(&store);
+    for (_, path, stamp) in &before {
+        assert_eq!(*stamp, Some(Stamp::of(path).unwrap()));
+    }
+
+    fs::rename(&old, &new).unwrap();
+    assert!(!reads(&run_refresh(&mut store)), "nothing has changed");
+    let after = before.into_iter().map(|(id, path, stamp)| {
+        let path = if path == old { new.clone() } else { path };
+        (id, path, stamp)
+    });
+    assert_eq!(files(&store), after.collect::<Vec<_>>());
+
+    fs::write(&other, b"damaged").unwrap();
+    assert!(reads(&run_refresh(&mut store)));
+}
+
 #[test]
 fn files_that_trade_places_keep_their_identity() {
     let names = ["A/1.flac", "A/2.flac", "A/3.flac", "B/4.flac"];

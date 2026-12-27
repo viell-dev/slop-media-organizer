@@ -15,8 +15,9 @@ use windows::Win32::{
     Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
         FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES, FILE_ID_INFO,
-        FILE_INFO_BY_HANDLE_CLASS, FILE_NAME_NORMALIZED, FileBasicInfo, FileIdInfo,
-        GetFileInformationByHandle, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
+        FILE_INFO_BY_HANDLE_CLASS, FILE_NAME_NORMALIZED, FILE_REMOTE_PROTOCOL_INFO, FileBasicInfo,
+        FileIdInfo, FileRemoteProtocolInfo, GetFileInformationByHandle,
+        GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
     },
 };
 
@@ -76,6 +77,11 @@ pub(super) fn of(file: &File) -> io::Result<Stat> {
     })
 }
 
+/// Whether an open file or folder is on a network share.
+pub(super) fn is_remote(file: &File) -> bool {
+    more::<FILE_REMOTE_PROTOCOL_INFO>(file).is_ok()
+}
+
 /// Fit the long number of a file in 64 bits. Only the file system `ReFS` has numbers that need more.
 /// Their upper half counts folders and the lower one the files that were made in each, so neither
 /// gets large enough to run into the other.
@@ -99,7 +105,7 @@ fn join(high: u32, low: u32) -> u64 {
     u64::from(high) << 32 | u64::from(low)
 }
 
-fn since_epoch(units: i64) -> (i64, i64) {
+pub(super) fn since_epoch(units: i64) -> (i64, i64) {
     (
         units.div_euclid(UNITS) - EPOCH,
         units.rem_euclid(UNITS) * (1_000_000_000 / UNITS),
@@ -127,9 +133,17 @@ impl Information for FILE_BASIC_INFO {
     const CLASS: FILE_INFO_BY_HANDLE_CLASS = FileBasicInfo;
 }
 
+impl Information for FILE_REMOTE_PROTOCOL_INFO {
+    const CLASS: FILE_INFO_BY_HANDLE_CLASS = FileRemoteProtocolInfo;
+}
+
 #[expect(unsafe_code, reason = "the standard library keeps this to itself")]
 fn more<T: Information>(file: &File) -> io::Result<T> {
-    let mut information = T::default();
+    /// Windows refuses to write to other addresses, also for a structure without such long numbers.
+    #[repr(align(8))]
+    struct Aligned<T>(T);
+
+    let mut information = Aligned(T::default());
     let size = u32::try_from(size_of::<T>()).expect("these structures are small");
     // SAFETY: The handle is open while `file` is borrowed. The call writes at most `size` bytes,
     // which `information` has. It is the structure of this class, and any bytes are valid in it.
@@ -137,11 +151,11 @@ fn more<T: Information>(file: &File) -> io::Result<T> {
         GetFileInformationByHandleEx(
             HANDLE(file.as_raw_handle()),
             T::CLASS,
-            (&raw mut information).cast(),
+            (&raw mut information.0).cast(),
             size,
         )
     }?;
-    Ok(information)
+    Ok(information.0)
 }
 
 /// The path of an open file without links.
