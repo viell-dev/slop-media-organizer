@@ -1040,6 +1040,41 @@ fn assert_listing(events: &[Event], root: RootId, to_read: usize) -> &Listing {
     listing
 }
 
+/// Versions before the ninth had videos that are named like songs as songs.
+#[test]
+fn an_upgrade_finds_the_videos_among_the_songs() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    fixture("../videos/video.mp4", &music.join("clip.m4a"));
+    fixture("tone.m4a", &music.join("song.m4a"));
+    fixture("tone.flac", &music.join("tone.flac"));
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 3);
+    let expected = store.entries().unwrap();
+    assert_eq!(
+        expected.iter().map(Entry::is_video).collect::<Vec<_>>(),
+        [true, false, false]
+    );
+    drop(store);
+
+    let conn = Connection::open(&db).unwrap();
+    conn.execute(
+        "UPDATE files SET format = 'm4a' WHERE format = 'mp4-video'",
+        [],
+    )
+    .unwrap();
+    go_back(&conn, 8);
+    drop(conn);
+    let mut store = Store::open(&db).unwrap();
+    assert!(!store.entries().unwrap().iter().any(Entry::is_video));
+    assert_listing(&run_refresh(&mut store), root.id, 2);
+    assert_eq!(store.entries().unwrap(), expected);
+    assert_listing(&run_refresh(&mut store), root.id, 0);
+}
+
 /// What is in a file tells whether it is a recording or source code, but only once.
 #[test]
 fn a_refresh_does_not_open_recordings_that_have_not_changed() {

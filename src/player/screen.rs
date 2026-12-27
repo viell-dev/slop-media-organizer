@@ -151,8 +151,8 @@ impl Screen {
         // SAFETY: The caller is responsible for this.
         if unsafe { is_drawn_by_processor(find) } {
             // This is libmpv's choice for slow computers. What it does otherwise makes some
-            // versions of Mesa draw black. Before mpv 0.37, there was no other choice to undo.
-            let _ = mpv.command("apply-profile", &["fast"]);
+            // versions of Mesa draw black.
+            mpv.command("apply-profile", &["fast"]).map_err(failed)?;
         }
         let own = mpv.create_client(None).map_err(failed)?;
         let mut functions = mpv_opengl_init_params {
