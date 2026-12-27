@@ -392,7 +392,8 @@ fn the_plain_date_can_be_that_of_another_tag() -> Result<()> {
         let mut custom = first.clone();
         let plain = first.keys(Field::ReleaseDate).cloned();
         let plain: Vec<_> = plain.filter(is_plain).collect();
-        assert_eq!(plain.len(), 6, "ID3v1 and APE both have the key Year");
+        let kinds = "ID3v1 and APE both have the key Year, and two kinds of Matroska files DATE";
+        assert_eq!(plain.len(), 8, "{kinds}");
         let plain = plain.into_iter().map(|key| key.with(Use::Write));
         let keys = plain.chain(first.keys(other).cloned()).collect();
         custom.choose(other, Some(keys));

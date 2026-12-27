@@ -222,6 +222,7 @@ fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
         ("wv", &[]),
         ("flac", &[]),
         ("m4a", &[]),
+        ("mka", &[]),
     ] {
         let (_dir, path) = fixture(ext)?;
         let audio = payload(ext, &fs::read(&path)?).to_vec();

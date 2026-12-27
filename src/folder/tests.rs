@@ -26,8 +26,8 @@ use crate::{
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
     issues::Issue,
     tags::{
-        self, Custom, DatePart, Field, Fields, Format, Items, Kept, KeptChanges, Location,
-        Metadata, TagKind, Tags, Version,
+        self, Container, Custom, DatePart, Field, Fields, Format, Items, Kept, KeptChanges,
+        Location, Metadata, TagKind, Tags, Version,
     },
     testing::{Locked, symlink},
 };
@@ -276,6 +276,8 @@ pub(super) fn tagged(tag: TagKind, fields: Fields) -> Metadata {
         Location::Vorbis => Format::Flac,
         Location::Id3 => Format::Mp3,
         Location::Mp4 => Format::M4a,
+        Location::MatroskaAudio => Format::MatroskaAudio,
+        Location::MatroskaVideo => Format::Video(Container::Matroska),
         Location::Ape => Format::MonkeysAudio,
         Location::Riff => Format::Wav,
         Location::Aiff => Format::Aiff,
@@ -568,11 +570,13 @@ fn a_file_is_what_it_has_inside() {
         ("aiff", "AIFF"),
         ("flac", "FLAC"),
         ("m4a", "M4A"),
+        ("mka", "MKA"),
         ("mp2", "MP2"),
         ("mp3", "MP3"),
         ("ogg", "Ogg"),
         ("opus", "Opus"),
         ("wav", "WAV"),
+        ("webm", "MKA"),
         ("wv", "WV"),
     ] {
         for wrong in ["flac", "mp3", "ogg", "m4a", "ape"] {
@@ -597,9 +601,9 @@ fn loading_reads_every_file_and_reports_failures() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
     let mut files = scan(&fixtures, false).unwrap().files;
-    assert_eq!(files.len(), 9);
+    assert_eq!(files.len(), 11);
     files.push(PathBuf::from("broken.mp3"));
-    let mut full: Vec<_> = files[..9].iter().map(|path| fixtures.join(path)).collect();
+    let mut full: Vec<_> = files[..11].iter().map(|path| fixtures.join(path)).collect();
     full.push(dir.path().join("broken.mp3"));
 
     let (sender, receiver) = mpsc::channel();
@@ -610,29 +614,29 @@ fn loading_reads_every_file_and_reports_failures() {
         move |loaded| sender.send(loaded).is_ok(),
     );
     let mut records = Records::new(PathBuf::new(), files, Custom::default());
-    for loaded in receiver.iter().take(10) {
+    for loaded in receiver.iter().take(12) {
         records.set(loaded.record, loaded.result);
     }
     loading.wait();
     assert_eq!(
         records.progress(),
         Progress {
-            loaded: 9,
+            loaded: 11,
             failed: 1,
-            total: 10,
+            total: 12,
         }
     );
-    let formats: Vec<_> = (0..9)
+    let formats: Vec<_> = (0..11)
         .map(|record| text(&records, record, Column::Format))
         .collect();
     assert_eq!(
         formats,
         [
-            "AIFF", "FLAC", "M4A", "MP2", "MP3", "Ogg", "Opus", "WAV", "WV"
+            "AIFF", "FLAC", "M4A", "MKA", "MP2", "MP3", "Ogg", "Opus", "WAV", "MKA", "WV"
         ]
     );
     let issues = records.issues().into_iter().map(|(_, record)| record);
-    assert_eq!(issues.collect::<Vec<_>>(), [RecordId(9)]);
+    assert_eq!(issues.collect::<Vec<_>>(), [RecordId(11)]);
     assert!(text(&records, 1, Column::Duration).starts_with("0:00"));
 }
 

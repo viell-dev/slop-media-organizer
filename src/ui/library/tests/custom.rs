@@ -259,6 +259,8 @@ fn define(library: &Library) {
         "ID3v2 | TXXX:Occasion",
         "Vorbis comment | OCCASION | Party",
         "MP4 | ----:com.apple.iTunes:Occasion",
+        "Matroska audio | OCCASION",
+        "Matroska video | OCCASION",
         "APEv2 | Occasion",
     ];
     assert_eq!(dialog.rows(), usual);

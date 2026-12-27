@@ -263,7 +263,7 @@ fn silence_and_very_short_files_have_no_values() {
 #[test]
 fn every_kind_of_file_can_be_measured() {
     for kind in [
-        "aiff", "flac", "m4a", "mp2", "mp3", "ogg", "opus", "wav", "wv",
+        "aiff", "flac", "m4a", "mka", "mp2", "mp3", "ogg", "opus", "wav", "webm", "wv",
     ] {
         let path = fixture(&format!("tone.{kind}"));
         let loudness = measure(&path);

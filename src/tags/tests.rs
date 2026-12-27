@@ -121,6 +121,11 @@ pub(super) fn seed(path: &Path) -> Result<()> {
             tag.insert(Atom::new(freeform(), AtomData::UTF8("keep".into())));
             tag.save_to_path(path, options)?;
         }
+        "mka" | "webm" => {
+            let mut tag = super::Matroska::new(TagKind::MatroskaAudio);
+            tag.replace("30:EXTRA", &["keep".into()])?;
+            tag.save(path)?;
+        }
         "wav" => fields::seed_info(path, &[(b"IXYZ", "keep")])?,
         "aiff" => append_chunk(path, *b"(c) ", b"keep")?,
         _ => unreachable!(),
@@ -134,6 +139,7 @@ pub(super) fn assert_extra(path: &Path) -> Result<()> {
         "wv" => (Location::Ape, "Extra"),
         "flac" | "ogg" | "opus" => (Location::Vorbis, "EXTRA"),
         "m4a" => (Location::Mp4, "----:org.example:EXTRA"),
+        "mka" | "webm" => (Location::MatroskaAudio, "30:EXTRA"),
         "wav" => (Location::Riff, "IXYZ"),
         "aiff" => (Location::Aiff, "(c) "),
         _ => unreachable!(),
@@ -175,6 +181,11 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
             let pos = find(b"mdat") - 4;
             &data[pos + 8..pos + u32::from_be_bytes(word(pos)) as usize]
         }
+        "mka" | "webm" => {
+            let pos = find(b"\x1f\x43\xb6\x75");
+            let end = data.windows(4).rposition(|w| w == b"\x1c\x53\xbb\x6b");
+            &data[pos..end.unwrap()]
+        }
         "wav" => {
             let pos = find(b"data") + 4;
             &data[pos + 4..pos + 4 + u32::from_le_bytes(word(pos)) as usize]
@@ -202,7 +213,10 @@ fn round_trip(ext: &str) -> Result<()> {
     assert!(initial.properties.duration().as_millis() > 0);
     assert_eq!(initial.properties.channels(), Some(1));
     assert!(initial.properties.sample_rate().is_some());
-    assert!(initial.properties.audio_bitrate().is_some());
+    // The player only tells how much space each second of a Matroska file takes.
+    let properties = &initial.properties;
+    let bitrate = properties.audio_bitrate().or(properties.overall_bitrate());
+    assert!(bitrate.is_some());
     seed(&path)?;
     let mut edits = Fields::from([(Title, vec!["New".into()]), (Comment, vec!["Note".into()])]);
     if ext != "aiff" {

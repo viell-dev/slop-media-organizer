@@ -28,6 +28,7 @@ mod items;
 mod kept;
 mod keys;
 mod lyrics3;
+mod matroska;
 mod mp4;
 mod native;
 mod plan;
@@ -52,6 +53,7 @@ pub use items::{Items, Tags};
 pub(crate) use kept::remark_on_edit;
 pub use kept::{Kept, KeptChanges, KeptValue};
 pub(crate) use keys::{barred, release_key};
+use matroska::Matroska;
 use native::Native;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};
@@ -206,12 +208,15 @@ pub fn picture(path: &Path) -> Result<Option<Vec<u8>>> {
     Ok(picture.map(|picture| picture.data().to_vec()))
 }
 
-/// Whether the sound of a file is lossless, where its format alone does not tell: MP4 and `WavPack`
-/// files can be either. `None` if the file does not say.
+/// Whether the sound of a file is lossless, where its format alone does not tell: MP4, Matroska and
+/// `WavPack` files can be either. `None` if the file does not say.
 ///
 /// # Errors
 /// Returns an error if the file cannot be read.
 pub(crate) fn has_lossless_sound(path: &Path, format: Format) -> Result<Option<bool>> {
+    if let Format::MatroskaAudio | Format::Video(Container::Matroska | Container::WebM) = format {
+        return Ok(matroska::has_lossless_sound(path)?);
+    }
     let mut reader = BufReader::new(File::open(path)?);
     let options = options(format.file_type(), false).read_tags(false);
     Ok(match format {
@@ -388,21 +393,30 @@ fn fragmented(path: &Path, size: u64, known: &FileProperties) -> Result<FileProp
     ))
 }
 
-/// Open a video. The player knows all kinds of them, and MP4 has the same tags as for a song.
-fn open_video(path: &Path, container: Container, read_art: bool) -> Result<Opened> {
+/// Open a video, or a song in a Matroska file. The player knows all kinds of them, and MP4 has the
+/// same tags as for a song.
+fn open_video(path: &Path, mut format: Format, read_art: bool) -> Result<Opened> {
     let stat = Stat::at(path)?;
     let absolute = std::path::absolute(path)?;
     let video = player::probe(&absolute).map_err(Error::NotPlayable)?;
     let length = video.length.unwrap_or_default();
     // A disc has more than the video whose length this is.
-    let rate = (!length.is_zero() && !container.is_disc()).then(|| bitrate(stat.size, length));
-    let mut format = Format::Video(container);
-    let mut natives = Vec::new();
-    if container == Container::Mp4 {
-        let mut reader = BufReader::new(File::open(path)?);
-        let options = options(FileType::Mp4, read_art).read_properties(false);
-        (_, natives) = self::natives(&mut reader, &mut format, options)?;
-    }
+    let disc = matches!(format, Format::Video(container) if container.is_disc());
+    let rate = (!length.is_zero() && !disc).then(|| bitrate(stat.size, length));
+    let matroska =
+        |kind| Matroska::read(path, kind, read_art).map(|tags| tags.map(Native::Matroska));
+    let natives = match format {
+        Format::Video(Container::Mp4) => {
+            let mut reader = BufReader::new(File::open(path)?);
+            let options = options(FileType::Mp4, read_art).read_properties(false);
+            self::natives(&mut reader, &mut format, options)?.1
+        }
+        Format::MatroskaAudio => matroska(TagKind::MatroskaAudio)?.into_iter().collect(),
+        Format::Video(Container::Matroska | Container::WebM) => {
+            matroska(TagKind::MatroskaVideo)?.into_iter().collect()
+        }
+        _ => Vec::new(),
+    };
     Ok(Opened {
         format,
         properties: FileProperties::new(length, rate, None, video.rate, None, video.channels, None),
@@ -431,8 +445,8 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     if let Some(tag) = cd::tag(path) {
         return open_cd(path, tag);
     }
-    if let Some(container) = video::container(path)? {
-        return open_video(path, container, read_art);
+    if let Some(format) = video::format(path)? {
+        return open_video(path, format, read_art);
     }
     let file = File::open(path)?;
     let stat = Stat::of(&file)?;
@@ -542,6 +556,7 @@ fn natives(
             let natives = id3.into_iter().chain(text).collect();
             (file.properties().clone().into(), natives)
         }
+        Format::MatroskaAudio => unreachable!("the player opens these"),
     })
 }
 

@@ -242,7 +242,7 @@ fn loaded_cells(canvas: &Canvas) {
             })
             .into_owned(),
             grid.editable(CellId {
-                record: RecordId(9),
+                record: RecordId(11),
                 field: title,
             }),
         )
@@ -260,7 +260,7 @@ fn loaded_cells(canvas: &Canvas) {
     }));
 
     let nul_title = Position {
-        row: 10,
+        row: 12,
         column: title.0,
     };
     canvas.with_grid(|grid| grid.select(nul_title, Select::Replace));
