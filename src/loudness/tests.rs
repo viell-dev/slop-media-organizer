@@ -275,6 +275,26 @@ fn every_kind_of_file_can_be_measured() {
     }
 }
 
+/// The sound of a video is measured like a song.
+#[test]
+fn every_kind_of_video_is_measured() {
+    let videos = fs::read_dir(fixture("../videos")).unwrap();
+    for video in videos {
+        let path = video.unwrap().path();
+        let loudness = measure(&path);
+        let peak = 0.1..0.2;
+        assert!(
+            peak.contains(&loudness.peak),
+            "{}: {}",
+            path.display(),
+            loudness.peak
+        );
+    }
+    let silent = fixture("../playback/silent.mp4");
+    let error = Loudness::measure(&silent, &AtomicBool::new(false)).unwrap_err();
+    assert_eq!(error, "it has no sound that can be played");
+}
+
 fn fixture(name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     folder.join(name)

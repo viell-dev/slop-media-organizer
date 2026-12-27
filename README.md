@@ -5,9 +5,9 @@ what it manages. Organizing and tagging files is its main purpose; playback is s
 
 Music comes first, but the goal is all audio and video that makes sense in a collection. That starts
 with the video around music: a tour on DVD or Blu-ray, a recorded live stream, or the music video
-from the data track of an album. For now, the app lists [some kinds of audio files](#the-library).
-More of them and [video](https://github.com/viell-dev/slop-media-organizer/issues/234) are to follow
-over time.
+from the data track of an album. For now, the app lists and plays [many kinds of audio and video
+files](#the-library). [Discs](https://github.com/viell-dev/slop-media-organizer/issues/320), tags
+inside video files, and more kinds of audio files are to follow over time.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
@@ -44,13 +44,14 @@ and its companion crates under [`crates/`](./crates/README.md).
 ### The window
 
 The navigation pane is on the left, the files are beside it with the playlist below them, [Now
-Playing](#now-playing) is on the right, and the player is at the bottom. The three buttons at the end
-of the toolbar above the files show and hide the navigation pane, the playlist and Now Playing, as
-does the × of each. Drag the edge between two panels to resize them. In a window with too little room
-for all, the files get smaller first, and each panel has the size that you chose again as soon as
-there is room for it. A toolbar that is too narrow for its buttons goes on in a second line. The app
-remembers which panels are shown and how large they are. **Edit Tags (wizard)** is not available
-yet.
+Playing](#now-playing) is on the right, and the player is at the bottom. The three buttons at the
+end of the toolbar above the files show and hide the navigation pane, the playlist and Now Playing,
+as does the × of each. While a [video](#playing-videos) plays, its panel is below Now Playing, and
+there is a fourth button for it. Drag the edge between two panels to resize them. In a window with
+too little room for all, the files get smaller first, and each panel has the size that you chose
+again as soon as there is room for it. A toolbar that is too narrow for its buttons goes on in a
+second line. The app remembers which panels are shown and how large they are. **Edit Tags (wizard)**
+is not available yet.
 
 ### The library
 
@@ -58,22 +59,35 @@ The window opens on the library. Music folders belong to a library, and every in
 named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder as in
 `cargo run --locked -- ~/Music`, to add a music folder to it. Creating further libraries is planned.
 
-The library lists the audio files in the folder and its subfolders: files ending in `.aif`, `.aifc`,
-`.aiff`, `.ape`, `.flac`, `.m4a`, `.m4b`, `.mp2`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, or
-`.wv`. It reads Vorbis and Opus audio in `.oga` and `.ogg` files. Others, such as those with FLAC,
-are listed as files it cannot read. An `.mp4` file is only listed if it has sound and no video, as
-the library [does not list video yet](https://github.com/viell-dev/slop-media-organizer/issues/320).
+The library lists the songs and videos in the folder and its subfolders:
+
+- **Audio files** ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.m4b`, `.mp2`,
+  `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav` or `.wv`. It reads Vorbis and Opus audio in `.oga`
+  and `.ogg` files. Others, such as those with FLAC, are listed as files it cannot read.
+- **Video files** ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`, `.mp4`,
+  `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.webm` or `.wmv`.
+
+DVDs and Blu-ray discs, as an image or as a folder, are [not listed
+yet](https://github.com/viell-dev/slop-media-organizer/issues/320). The files inside such a folder
+are left out as well.
+
+The app does not write into video files yet. What you enter for them in the tag editor, their
+ratings and ReplayGain values stay in the library, as [values that only the library
+has](#values-that-only-the-library-has). Of the tags that are in video files already, it only reads
+those of `.mp4` and `.m4v` files. Many videos have none, and as long as a file has no title, the
+column **Title** shows its file name in a lighter color.
 
 The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
 file named `song.flac` plays and is saved as the Ogg file that it is. The column **File format**
 shows the extension that a file should have, such as `Ogg`, or `M4A` for an `.mp4` file with only
-sound. An audiobook ending in `.m4b` is an M4A file too, and a save keeps its chapters. The app does
-not show them yet. MP2 files have the same metadata as MP3 files. What this page says about MP3
-files is also true for them, and they follow the same settings.
+sound. An audiobook ending in `.m4b` is an M4A file too, and a save keeps its chapters. While it
+plays, marks above the track in the player show where they start. MP2 files have the same metadata
+as MP3 files. What this page says about MP3 files is also true for them, and they follow the same
+settings.
 
 The scan skips macOS AppleDouble files (names starting with `._`) and folders named `.Trash` or
 starting with `.Trash-`. Other names starting with a dot are included. The scan follows links to
-audio files and skips links to folders.
+files and skips links to folders.
 
 Library folders cannot overlap, in one library or across libraries. Adding a folder that is already
 inside one shows it instead, once a refresh has found its files. The library runs once per session:
@@ -158,7 +172,8 @@ The navigation pane leads to the files in several ways. From the top:
 
 - **Entire collection** lists every file of every library.
 - **My Library** lists every file of that library. Below it are its library folders, and
-  under each of those its subfolders that contain audio files.
+  under each of those its subfolders that contain songs or videos.
+- **Videos** lists the videos of every library, and is there only while there are any.
 - **This device** reaches folders outside the library, as described below.
 - **Unavailable files** lists the files that are missing or not reachable, and is there
   only while there are any. Below it are the folders they are in. A file leaves it when a
@@ -243,7 +258,7 @@ Nothing on disk is read until you expand **This device**, and refreshing the lib
 its rows as they are. A row whose folder changes its permissions or other properties on
 disk may collapse.
 
-Choose a folder under **This device** to list its audio files at once, with the tags filled
+Choose a folder under **This device** to list its songs and videos at once, with the tags filled
 in as they are read. Nothing is added to the index. The columns, sorting, selection and
 custom tags are the library's. **Include Subfolders** starts off for each folder here,
 whatever it is for library folders, so that choosing a drive never searches all of it.
@@ -343,6 +358,33 @@ If a file cannot be played, the bar says why, such as that it was not found or t
 there is no sound device. Files are played with mpv's library, without the settings you
 may have for mpv. A playlist that has the name of an audio file is not played, so that
 playing a file never opens another file or an address.
+
+### Playing videos
+
+A video is played like a song, also from the playlist and between songs. Its picture is in a panel
+of its own below [Now Playing](#now-playing). The panel comes and goes with the video, and its size,
+like that of the others, is yours to choose. Close it to only hear the sound, and open it again with
+the button at the end of the toolbar.
+
+- **Theater mode**, the button in the heading of the panel, shows the picture in the whole window
+  above the player.
+- **Fullscreen** (F11, or a double-click on the picture) shows it on the whole screen. The player
+  appears there while you move the pointer.
+- Escape goes back by one step, from the whole screen to where you were, and from the theater to the
+  panel.
+- A click on the picture pauses the video, and another one goes on.
+- In the theater and on the whole screen, Space pauses, Left and Right go back and forward by 5
+  seconds, and Page Up and Page Down go to the chapter before and the next one.
+
+**Chapters and tracks**, the button beside **Theater mode**, has a menu with what the video offers:
+its chapters, its sound tracks if there are several, and its subtitles, which can also be switched
+off. A right-click on the picture opens the same menu. Marks above the track in the player show
+where chapters start. Each video starts with the sound track and the subtitles that the file has as
+its default. Subtitles that are in a file of their own beside the video are not found yet.
+
+The screen stays on while a video plays and its picture is shown. The picture needs OpenGL. Without
+it, the panel says so, and the sound still plays. Nothing goes over into a video or out of one by
+**Crossfade**.
 
 ### Favorites and ratings
 
@@ -1225,7 +1267,7 @@ buttons. A tag has these options:
 
 A folder in which nothing is written is skipped for that file. A slash in a tag or a text is
 replaced, and never starts a new folder. Besides tags, a name can have the name of the file, its
-format, its bitrate, sample rate and channels, and `Lossless` or `Lossy`.
+format, its bitrate, sample rate, channels and resolution, and `Lossless` or `Lossy`.
 
 **Correct file extensions** gives a file the usual extension for what it is, such as `.flac` for a
 FLAC file that is named `.mp3`. An audiobook keeps `.m4b`. It is off until you choose it.
@@ -1555,6 +1597,7 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   none, the file loses the old value that you have replaced. No file stores a [custom
   tag](#more-tags-and-custom-tags) without any field, or a tag without a [field that is
   written](#where-files-store-a-tag) in its format.
+- For video files, all values stay in the library, as the app does not write into these files yet.
 - A mistake is still refused, such as `2004-13` as a date.
 - If another program gives the file a value of its own for the tag, that one counts.
 - If the file can hold the value by now, for example because you gave the tag
@@ -1601,7 +1644,7 @@ that your media keys and the desktop's player controls do not see it.
 The test has several parts. To run one alone, or all of them at the same time, each on a
 display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`,
 `arranging`, `defining`, `tagging`, `looking`, `playing`, `rating`, `playlist`,
-`renaming` or `updating`.
+`renaming`, `updating` or `watching`.
 
 CI checks the workspace on Linux, the only target platform for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest
