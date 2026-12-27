@@ -2,13 +2,15 @@
 # runs the tests with them. package-appimage.sh uses this, and RELEASING.md explains it.
 FROM debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c AS packages
 
+# Another value installs the current packages, where Docker would use what it has built before.
+ARG PACKAGES=
 RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         acl build-essential ca-certificates curl dbus-daemon dconf-gsettings-backend \
         desktop-file-utils dpkg-dev ffmpeg git glslc libasound2-dev libass-dev libbluray-dev \
-        libbz2-dev libdav1d-dev libdvdnav-dev libdvdread-dev libgtk-4-dev liblcms2-dev \
+        libbz2-dev libdav1d-dev libdrm-dev libdvdnav-dev libdvdread-dev libgtk-4-dev liblcms2-dev \
         liblzma-dev libpipewire-0.3-dev libplacebo-dev libpulse-dev libuchardet-dev \
         libvulkan-dev libxml2-utils libzimg-dev meson nasm ninja-build opus-tools patchelf \
         pkg-config python3 rustup sassc squashfs-tools wayland-protocols webp-pixbuf-loader \
@@ -25,8 +27,8 @@ RUN /build/build-media.sh /opt/libraries
 FROM packages AS tools
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo CARGO_TARGET_DIR=/target
 COPY rust-toolchain.toml /opt/
-# This installs the toolchain that the file names, without the documentation.
-RUN cd /opt && rustup set profile minimal && cargo --version
+# This installs the toolchain that the file names.
+RUN cd /opt && cargo --version
 COPY --from=gtk /opt/libraries /opt/libraries
 COPY --from=media /opt/libraries /opt/libraries
 ENV PKG_CONFIG_PATH=/opt/libraries/lib/pkgconfig LIBRARY_PATH=/opt/libraries/lib

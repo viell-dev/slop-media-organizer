@@ -1649,7 +1649,8 @@ newer version. If there is one, the title bar has an **Update** button, which sh
 **Update** in that window downloads the new version, checks that it is complete and that it starts on
 your system, and puts it in the place of the old file. If any of that fails, the old version stays.
 The new one starts the next time you open the app, or at once with **Restart Now**. Test builds
-update to the newest build of any kind, and stable versions only to stable ones.
+update to the newest build of any kind, and stable versions only to stable ones. If a new version
+ever has to be installed in another way, the window says where to download it.
 
 **Updates** in **Settings** says which version you have, and has a check box to stop looking. The
 app reads the list of releases from GitHub, which sees your IP address and the version of the app,
@@ -1773,4 +1774,4 @@ Test builds come with the license texts of all third-party code in the program:
 library. The tarball installs them in `~/.local/share/doc/slop-media-organizer`. The AppImage has
 them in `usr/share/doc/slop-media-organizer`, with those of each library inside in `libraries`, and
 `--appimage-extract` unpacks it into a folder. The archive whose name ends in `-appimage-sources.tar`
-beside it on the Releases page has the source code of these libraries.
+beside it on the Releases page has the source code of those libraries whose licenses ask for it.

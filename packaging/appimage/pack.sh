@@ -53,10 +53,12 @@ for crate in lofty lofty_attr ogg_pager; do
         "crates/$crate/LICENSE-APACHE" "crates/$crate/LICENSE-MIT"
 done
 
-# The sources of everything inside that is not from crates.io, as the licenses ask for.
+# The sources of the libraries inside, as the licenses ask for, with the scripts that build them. The
+# licenses of musl, mimalloc, zstd and zlib, which are in the runtime, only ask for their notices.
 sources=$stage/slop-media-organizer-$version-appimage-sources
 mkdir -p -- "$sources"/{debian,runtime}
 cp -- /opt/libraries/sources/* "$sources/debian/"
+cp -R -- "$here" "$sources/scripts"
 (cd -- "$sources/debian" && xargs apt-get source --download-only --only-source) < "$stage/sources.txt"
 runtime=20251108
 cd -- "$sources/runtime"
@@ -70,7 +72,10 @@ fetch 70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0 \
     fuse-3.15.0.tar.xz
 fetch db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3 \
     https://github.com/vasi/squashfuse/archive/0.5.2.tar.gz squashfuse-0.5.2.tar.gz
-mkdir -- "$doc/libraries/runtime"
+install -Dm644 -t "$doc/libraries/runtime" "$here"/licenses/*
+for package in libzstd1 zlib1g; do
+    install -m644 "/usr/share/doc/$package/copyright" "$doc/libraries/runtime/$package"
+done
 tar -xOf "type2-runtime-$runtime.tar.gz" "type2-runtime-$runtime/LICENSE" > "$doc/libraries/runtime/LICENSE"
 tar -xOf fuse-3.15.0.tar.xz fuse-3.15.0/LGPL2.txt > "$doc/libraries/runtime/LICENSE-libfuse"
 tar -xOf squashfuse-0.5.2.tar.gz squashfuse-0.5.2/LICENSE > "$doc/libraries/runtime/LICENSE-squashfuse"

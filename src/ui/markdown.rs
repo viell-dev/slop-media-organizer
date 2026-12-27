@@ -7,7 +7,8 @@ const MARKS: [(&str, &str); 3] = [("`", "tt"), ("**", "b"), ("_", "i")];
 
 /// Turn text into markup. Links only keep their text, as nothing opens them.
 pub(super) fn markup(text: &str) -> String {
-    let mut blocks: Vec<String> = Vec::new();
+    // Headings and paragraphs, whose lines are put together before their marks are looked for.
+    let mut blocks: Vec<(bool, String)> = Vec::new();
     // Whether the next line goes on with the last block.
     let mut open = false;
     for line in text.lines() {
@@ -15,24 +16,25 @@ pub(super) fn markup(text: &str) -> String {
         if rest.is_empty() {
             open = false;
         } else if let Some(title) = heading(rest) {
-            blocks.push(format!("<b>{}</b>", inline(title)));
+            blocks.push((true, title.to_owned()));
             open = false;
         } else if let Some(item) = rest.strip_prefix("- ") {
-            blocks.push(format!("• {item}"));
+            blocks.push((false, format!("• {item}")));
             open = true;
-        } else if let Some(block) = blocks.last_mut().filter(|_| open) {
+        } else if let Some((_, block)) = blocks.last_mut().filter(|_| open) {
             block.push(' ');
             block.push_str(rest);
         } else {
-            blocks.push(rest.to_owned());
+            blocks.push((false, rest.to_owned()));
             open = true;
         }
     }
-    let blocks = blocks.into_iter().map(|block| {
-        if block.starts_with("<b>") {
-            block
+    let blocks = blocks.into_iter().map(|(is_heading, block)| {
+        let block = inline(&block);
+        if is_heading {
+            format!("<b>{block}</b>")
         } else {
-            inline(&block)
+            block
         }
     });
     blocks.collect::<Vec<_>>().join("\n\n")
@@ -103,6 +105,11 @@ mod tests {
         );
         assert_eq!(markup(""), "");
         assert_eq!(markup("[not a link] `open"), "[not a link] `open");
+        let html = "<b>Not</b> & <i>markup\n\n# <u>Here</a>\n\n**`<`**";
+        let expected = "&lt;b&gt;Not&lt;/b&gt; &amp; &lt;i&gt;markup\n\n\
+                        <b>&lt;u&gt;Here&lt;/a&gt;</b>\n\n<b><tt>&lt;</tt></b>";
+        assert_eq!(markup(html), expected);
+        gtk::pango::parse_markup(expected, '\0').unwrap();
     }
 
     #[test]

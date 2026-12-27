@@ -11,7 +11,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::update::{AppImage, Control, Failure, Update, VERSION};
+use slop_media_organizer::update::{AppImage, Control, Failure, RELEASES_PAGE, Update, VERSION};
 
 use super::Library;
 use crate::ui::{appearance::Panel, dialog, icons::Icon, markdown, show_hand};
@@ -88,8 +88,11 @@ impl Updates {
         let updates = Rc::downgrade(self);
         let app = self.installed.borrow().clone();
         glib::spawn_future_local(async move {
-            let looked = gio::spawn_blocking(move || app.look()).await;
-            let Some(updates) = updates.upgrade() else {
+            let asked = app.clone();
+            let looked = gio::spawn_blocking(move || asked.look()).await;
+            // An update that came meanwhile makes the answer an old one.
+            let updates = updates.upgrade();
+            let Some(updates) = updates.filter(|updates| *updates.installed.borrow() == app) else {
                 return;
             };
             let said = match looked.expect("looking does not panic") {
@@ -118,8 +121,14 @@ impl Updates {
 
     /// The newer version to be offered, if the file does not have it yet.
     fn newer(&self) -> Option<Update> {
-        let found = self.found.borrow().clone().filter(|_| self.wanted.get())?;
-        (found.version != *self.installed.borrow().version()).then_some(found)
+        let found = self.found.borrow().clone().filter(|_| self.wanted.get());
+        found.filter(|found| !self.has(found))
+    }
+
+    /// Whether the file has this version, or a newer one.
+    fn has(&self, update: &Update) -> bool {
+        let installed = self.installed.borrow();
+        installed.version().cmp_precedence(&update.version).is_ge()
     }
 
     fn show(&self) {
@@ -157,6 +166,8 @@ impl Updates {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Stage {
     Offered,
+    /// The new version is only on the page with the releases.
+    ByHand,
     Running,
     Installed,
 }
@@ -217,11 +228,6 @@ fn open(parent: &gtk::ApplicationWindow, updates: Rc<Updates>, update: Update) -
     content.append(&error);
     let commit = gtk::Button::new();
     let cancel = dialog::button_row(&window, &content, &commit);
-    let stage = if updates.newer().is_some() {
-        Stage::Offered
-    } else {
-        Stage::Installed
-    };
     let offer = Rc::new(Offer {
         updates,
         update,
@@ -233,9 +239,9 @@ fn open(parent: &gtk::ApplicationWindow, updates: Rc<Updates>, update: Update) -
         cancel,
         commit,
         stop: Arc::default(),
-        stage: Cell::new(stage),
+        stage: Cell::new(Stage::Offered),
     });
-    offer.show(None);
+    offer.show_offer(None);
     let weak = Rc::downgrade(&offer);
     offer.commit.connect_clicked(move |_| {
         let Some(offer) = weak.upgrade() else { return };
@@ -265,11 +271,28 @@ fn open(parent: &gtk::ApplicationWindow, updates: Rc<Updates>, update: Update) -
 }
 
 impl Offer {
-    /// Show the stage, and why the last try has failed.
+    /// Show what there is to do, and why the last try has failed.
+    fn show_offer(&self, error: Option<&str>) {
+        // An earlier try can have been too late to stop, whatever this one says.
+        let there = self.updates.has(&self.update);
+        self.stage.set(if there {
+            Stage::Installed
+        } else if self.update.download.is_some() {
+            Stage::Offered
+        } else {
+            Stage::ByHand
+        });
+        self.show(error.filter(|_| !there));
+    }
+
     fn show(&self, error: Option<&str>) {
         let (stage, version) = (self.stage.get(), &self.update.version);
         self.text.set_text(&match stage {
             Stage::Offered => format!("Version {version} is available. You have {VERSION}."),
+            Stage::ByHand => format!(
+                "Version {version} is available. You have {VERSION}, which cannot install it by \
+                 itself. Download it from {RELEASES_PAGE}"
+            ),
             Stage::Running => format!("Downloading version {version}…"),
             Stage::Installed => {
                 let version = self.updates.installed.borrow().version().clone();
@@ -279,18 +302,21 @@ impl Offer {
                 )
             }
         });
+        // The address is there to be copied.
+        self.text.set_selectable(stage == Stage::ByHand);
         self.error.set_text(error.unwrap_or_default());
         self.error.set_visible(error.is_some());
         self.bar.set_visible(stage == Stage::Running);
         let (cancel, commit) = match stage {
             Stage::Offered if error.is_some() => ("Later", "Try Again"),
-            Stage::Offered => ("Later", "Update"),
+            Stage::Offered | Stage::ByHand => ("Later", "Update"),
             Stage::Running => ("Cancel", "Update"),
             Stage::Installed => ("Later", "Restart Now"),
         };
         self.cancel.set_label(cancel);
         self.cancel.set_sensitive(true);
         self.commit.set_label(commit);
+        self.commit.set_visible(stage != Stage::ByHand);
         self.commit.set_sensitive(stage != Stage::Running);
     }
 
@@ -329,22 +355,20 @@ impl Offer {
             Ok(app) => {
                 self.updates.installed.replace(app);
                 self.updates.show();
-                self.stage.set(Stage::Installed);
                 None
             }
-            Err(failure) => {
-                self.stage.set(Stage::Offered);
-                match failure {
-                    Failure::Stopped => None,
-                    Failure::Failed(reason) => Some(reason),
-                }
-            }
+            Err(Failure::Stopped) => None,
+            Err(Failure::Failed(reason)) => Some(reason),
         };
-        self.show(error.as_deref());
+        self.show_offer(error.as_deref());
     }
 
     fn progress(&self, bytes: u64) {
-        let size = self.update.size;
+        let size = self
+            .update
+            .download
+            .as_ref()
+            .map_or(0, |download| download.size);
         #[expect(clippy::cast_precision_loss, reason = "no bar shows the difference")]
         self.bar.set_fraction(bytes as f64 / size.max(1) as f64);
         let [done, all] = [bytes, size].map(|bytes| bytes.div_ceil(1_000_000));
@@ -353,6 +377,12 @@ impl Offer {
 
     /// Close the app, which then starts again as the new version.
     fn restart(&self) {
+        let installed = self.updates.installed.borrow().clone();
+        // The user can have moved or replaced it since.
+        if let Err(Failure::Failed(reason)) = installed.check() {
+            self.show(Some(&reason));
+            return;
+        }
         if let Some(window) = self.window.upgrade() {
             window.close();
         }
@@ -364,7 +394,7 @@ impl Offer {
         if !parent.is_visible()
             && let Some(restart) = self.updates.restart.get()
         {
-            restart(self.updates.installed.borrow().clone());
+            restart(installed);
         }
     }
 }

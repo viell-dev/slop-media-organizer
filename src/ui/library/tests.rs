@@ -189,6 +189,7 @@ pub(in crate::ui) fn look(app: &gtk::Application) {
 /// Update the app.
 pub(in crate::ui) fn update(app: &gtk::Application) {
     updates::round_trip(app);
+    updates::by_hand(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {

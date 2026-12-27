@@ -72,10 +72,20 @@ container, in jobs without write permissions. A separate job attests the files a
 them to a draft before publishing. Versions with a prerelease component publish as
 GitHub prereleases.
 
-AppImages that are in use find the release by its tag, `Media_Organizer-x86_64.AppImage`,
-the digest that GitHub states for that file, and the prerelease flag. Do not change these
-names, and do not replace a published file. If a release turns out to be bad, publish a newer
-one: an AppImage never goes back by itself.
+AppImages that are in use rely on what every release so far has had, so keep these as they are:
+
+- The tag is the bare version, and the file is called `Media_Organizer-x86_64.AppImage`. GitHub
+  states its size and SHA-256 digest.
+- `--version` prints `slop-media-organizer`, a space and the version, without a display. An update
+  starts the new file with it, and only installs it if that is the version of the release.
+- A stable version only looks at GitHub's latest release, so a prerelease has to have that flag.
+
+If a later version cannot be installed that way, leave the file with that name out. The app then
+offers the newest release that has it, and otherwise says where to download the new version. It
+shows the notes of all versions in between, as far as they are among the newest 30 releases.
+
+Do not replace a published file. If a release turns out to be bad, publish a newer one: an
+AppImage never goes back by itself.
 
 ## Verify the published build
 
@@ -136,9 +146,10 @@ chmod +x "$file" && "./$file" --version
   the license texts, and the names of the source packages.
 - `AppRun` starts the app with the modules and settings of GTK that are inside.
 - `pack.sh` puts it all together with the
-  [runtime](https://github.com/AppImage/type2-runtime) that mounts it, and downloads the
-  source code of everything inside into `slop-media-organizer-VERSION-appimage-sources.tar`. The
-  licenses of FFmpeg, mpv, GTK and others ask for that, so publish it with every AppImage.
+  [runtime](https://github.com/AppImage/type2-runtime) that mounts it. It also puts the source
+  code of the libraries into `slop-media-organizer-VERSION-appimage-sources.tar`, with these
+  scripts. The licenses of FFmpeg, mpv, GTK and others ask for that, so publish it with every
+  AppImage. `licenses` has the notices of what is in the runtime and not in Debian.
 - `try-all.sh` starts the AppImage on several distributions, each in a new container.
 
 A security fix in one of the libraries only reaches users with a new release. Check Debian's
@@ -147,10 +158,10 @@ maintenance, and publish a build when one of them affects playing or reading a f
 
 ## Recover from failure
 
-Inspect the workflow log and the Releases page, including drafts. If a run failed,
-abandon that version and prepare the next prerelease number through a new PR and a
-new tag. Keep the existing tag at its original commit and keep all published bytes
-intact. An incomplete draft can remain unpublished for diagnosis. Reruns refuse an
-existing release or draft for that version. If a run reports failure after
-publishing, verify the release and record the outcome before directing testers to
-any build.
+Inspect the workflow log and the Releases page, including drafts. If a job failed before there is a
+draft or a release, and the reason was not in the commit, such as a download that did not work,
+rerun the failed jobs. Otherwise, abandon that version and prepare the next prerelease number
+through a new PR and a new tag. Keep the existing tag at its original commit and keep all published
+bytes intact. An incomplete draft can remain unpublished for diagnosis. Reruns refuse an existing
+release or draft for that version. If a run reports failure after publishing, verify the release and
+record the outcome before directing testers to any build.

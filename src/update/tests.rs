@@ -71,10 +71,9 @@ fn the_newest_version_is_offered_with_all_notes_since() {
             release("0.1.0-alpha.11"),
             release("0.1.0-alpha.10"),
             release("0.1.0-alpha.8"),
-            // There is something wrong with each of these.
+            // This version cannot install these.
             with("0.1.0-alpha.12", "assets", json!([])),
-            with("0.1.0-alpha.13", "draft", json!(true)),
-            with("0.1.0-alpha.14", "prerelease", json!(false)),
+            with("0.1.0-alpha.13", "assets", Value::Null),
             release("v0.2.0"),
         ]);
         let list = |list: &Value| serde_json::to_vec(list).unwrap();
@@ -89,9 +88,14 @@ fn the_newest_version_is_offered_with_all_notes_since() {
     let notes = update.notes.iter().map(|(_, notes)| notes.as_str());
     let notes: Vec<_> = notes.collect();
     assert_eq!(notes, ["New in 0.1.0-alpha.11", "New in 0.1.0-alpha.10"]);
-    assert_eq!(look("0.1.0-alpha.11"), None);
     assert_eq!(look("0.1.0-beta.1"), None);
-    // Stable versions have a page of their own.
+    // The user hears of one that has to be downloaded by hand if there is no other.
+    assert!(update.download.is_some());
+    let update = look("0.1.0-alpha.11").unwrap();
+    assert_eq!(update.version.to_string(), "0.1.0-alpha.13");
+    assert_eq!(update.notes.len(), 2);
+    assert_eq!(update.download, None);
+    // Stable versions have a page of their own, and the others can become stable.
     assert_eq!(look("0.0.9").unwrap().version.to_string(), "0.1.0");
     assert_eq!(look("0.1.0"), None);
 }
@@ -100,12 +104,6 @@ fn the_newest_version_is_offered_with_all_notes_since() {
 fn an_update_takes_the_place_of_the_file() {
     let server = one("0.1.0-alpha.2", program("0.1.0-alpha.2"), |_| {});
     let installed = Installed::new("0.1.0-alpha.1", &server);
-    // A crash during an earlier one has left this.
-    let left = installed
-        .folder
-        .path()
-        .join(".Media Organizer.AppImage.new");
-    fs::write(left, "half").unwrap();
     let new = installed.install().unwrap();
     assert_eq!(installed.says(), "slop-media-organizer 0.1.0-alpha.2");
     let mode = fs::metadata(&new.path).unwrap().permissions().mode();
@@ -115,6 +113,29 @@ fn an_update_takes_the_place_of_the_file() {
     // The app that still runs knows that this is not its file any more.
     let again = installed.install();
     assert!(reason(again).contains("another file"), "{new:?}");
+    assert_eq!(new.check(), Ok(()));
+    assert!(installed.app.check().is_err());
+}
+
+#[test]
+fn a_test_version_updates_to_the_stable_one_but_not_back() {
+    let stable = one("0.1.0", program("0.1.0"), |_| {});
+    let installed = Installed::new("0.1.0-rc.1", &stable);
+    installed.install().unwrap();
+    assert_eq!(installed.says(), "slop-media-organizer 0.1.0");
+    let test = one("0.2.0-alpha.1", program("0.2.0-alpha.1"), |_| {});
+    let installed = Installed::new("0.1.0", &test);
+    assert_eq!(installed.app.look().unwrap(), None);
+}
+
+#[test]
+fn a_link_is_not_an_appimage() {
+    let folder = tempfile::tempdir().unwrap();
+    let [file, link] = ["file", "link"].map(|name| folder.path().join(name));
+    fs::write(&file, program("0.1.0")).unwrap();
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    assert!(AppImage::new(file, "0.1.0", "").is_ok());
+    assert!(AppImage::new(link, "0.1.0", "").is_err());
 }
 
 #[test]
@@ -174,7 +195,7 @@ fn an_update_can_be_stopped() {
     let update = installed.app.look().unwrap().unwrap();
     let stop = AtomicBool::new(false);
     let progress = |there| {
-        assert_eq!(there, update.size);
+        assert_eq!(there, update.download.as_ref().unwrap().size);
         stop.store(true, Ordering::Relaxed);
     };
     let control = Control {

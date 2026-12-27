@@ -66,16 +66,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build FFmpeg and mpv's library, or take them from the cache
+      # The cache has what was built with the packages of Debian that were current then.
+      - name: Install Debian's current packages once a week
+        run: echo "PACKAGES=$(date +%G-%V)" >> "$GITHUB_ENV"
+      - name: Build GTK, FFmpeg and mpv's library, or take them from the cache
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ${{ env.DOCKERFILE }}
           target: tools
+          build-args: PACKAGES=${{ env.PACKAGES }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Tests with the libraries that go into the AppImage
-        run: docker buildx build --progress plain -f "$DOCKERFILE" --target tests .
+        run: |
+          docker buildx build --progress plain --build-arg PACKAGES -f "$DOCKERFILE" \
+            --target tests .
       - name: Build the AppImage
         run: packaging/package-appimage.sh "$RUNNER_TEMP/dist"
       - name: Start it on several distributions

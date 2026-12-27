@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Start the AppImage on this system, on a virtual display, and have it play a file. This is for a
-# container of a distribution, in which it installs only what every desktop has.
+# container of a distribution, in which it installs only what every desktop has. The song has to be
+# longer than a few seconds.
 set -euo pipefail
 
 # Wait until a command prints this.
 until_prints() {
     for _ in {1..30}; do
-        if "${@:2}" 2>&1 | grep -q -- "$1"; then return; fi
+        if grep -q -- "$1" <<<"$("${@:2}" 2>&1)"; then return; fi
         sleep 1
     done
     echo "This never printed $1: ${*:2}" >&2
@@ -21,16 +22,15 @@ player() {
 
 # On a display and a session bus: open the window, play what is in the playlist, and quit.
 try() {
-    "$1" > "$HOME/log" 2>&1 &
+    "$1" --appimage-extract-and-run > "$HOME/log" 2>&1 &
     local name=string:org.mpris.MediaPlayer2.Player get=freedesktop.DBus.Properties.Get
     until_prints '"Media Organizer"' xwininfo -root -tree
     until_prints 'boolean true' player "$get" "$name" string:CanPlay
-    # The song is short.
-    player freedesktop.DBus.Properties.Set "$name" string:LoopStatus variant:string:Track >/dev/null
     player mpris.MediaPlayer2.Player.Play >/dev/null
-    until_prints Playing player "$get" "$name" string:PlaybackStatus
-    sleep 2
-    until_prints Playing player "$get" "$name" string:PlaybackStatus
+    # The player knows this once it has opened the song. It then goes on, second by second.
+    until_prints 'boolean true' player "$get" "$name" string:CanSeek
+    until_prints 'int64 2......$' player "$get" "$name" string:Position
+    until_prints 'int64 4......$' player "$get" "$name" string:Position
     player mpris.MediaPlayer2.Quit >/dev/null
     wait $!
 }
@@ -64,12 +64,12 @@ program=$(realpath -- "$1")
 song=$(realpath -- "$2")
 folder=$(mktemp -d)
 trap 'rm -rf -- "$folder"' EXIT
-export HOME=$folder APPIMAGE_EXTRACT_AND_RUN=1 ALSA_CONFIG_PATH=$folder/asound.conf
+export HOME=$folder ALSA_CONFIG_PATH=$folder/asound.conf
 # A sound device that takes everything and is silent.
 printf 'pcm.!default { type null }\nctl.!default { type null }\n' > "$ALSA_CONFIG_PATH"
 mkdir -p "$HOME/.local/share/slop-media-organizer"
 printf '%s\n' "$song" > "$HOME/.local/share/slop-media-organizer/playlist.m3u8"
-"$program" --version
+"$program" --appimage-extract-and-run --version
 if ! dbus-run-session -- xvfb-run -a "$0" --on-display "$program"; then
     echo "It does not work here. This is what it printed:" >&2
     cat "$HOME/log" >&2

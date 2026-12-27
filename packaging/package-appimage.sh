@@ -10,4 +10,5 @@ fi
 mkdir -p -- "$1"
 output=$(realpath -- "$1")
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-docker buildx build -f packaging/appimage/Dockerfile --target appimage --output "$output" .
+docker buildx build --build-arg PACKAGES -f packaging/appimage/Dockerfile --target appimage \
+    --output "$output" .

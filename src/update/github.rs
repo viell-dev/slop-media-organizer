@@ -4,11 +4,15 @@ use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Write},
     net::{SocketAddr, TcpListener},
+    sync::Mutex,
     thread,
 };
 
 use aws_lc_rs::digest::{SHA256, digest};
 use serde_json::{Value, json};
+
+/// No server answers while this is locked.
+pub(crate) static BUSY: Mutex<()> = Mutex::new(());
 
 /// The server, which has an answer for each path.
 pub(crate) struct Server {
@@ -35,6 +39,7 @@ impl Server {
                         .into_iter()
                         .any(|line| line.starts_with("user-agent: slop-"))
                 );
+                drop(BUSY.lock().unwrap());
                 let path = request.split(' ').nth(1).unwrap();
                 let (state, answer) = answers
                     .get(path)
@@ -87,7 +92,11 @@ pub(crate) fn one(version: &'static str, file: Vec<u8>, change: impl FnOnce(&mut
     Server::new(|server| {
         let mut release = release(server, version, "/file", &file);
         change(&mut release);
-        let list = serde_json::to_vec(&json!([release])).unwrap();
-        HashMap::from([("/releases?per_page=30", list), ("/file", file)])
+        let text = |value: &Value| serde_json::to_vec(value).unwrap();
+        HashMap::from([
+            ("/releases?per_page=30", text(&json!([release]))),
+            ("/releases/latest", text(&release)),
+            ("/file", file),
+        ])
     })
 }
