@@ -20,7 +20,7 @@ pub use self::{
     gain::{Calculated, Calculation, Measured},
     load::{Loaded, Loading, load},
     records::{Progress, Records, SEPARATOR, clock, printable_string},
-    scan::{EXTENSIONS, Scan, scan, scan_until},
+    scan::{EXTENSIONS, Scan, can_be_video, scan, scan_until},
 };
 
 pub(crate) use self::{

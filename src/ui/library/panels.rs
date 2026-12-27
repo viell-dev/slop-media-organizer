@@ -93,18 +93,31 @@ impl Side {
         first: impl Fn(i32) -> i32 + 'static,
         file: &Path,
     ) -> Self {
+        Self::within(key, panel, panel, split, first, file)
+    }
+
+    /// The same for a panel that is in a `part` of the window with others.
+    pub(super) fn within(
+        key: &'static str,
+        panel: &gtk::Box,
+        part: &impl IsA<gtk::Widget>,
+        split: gtk::Paned,
+        first: impl Fn(i32) -> i32 + 'static,
+        file: &Path,
+    ) -> Self {
         let stored = key_file::read(file);
         let chosen = stored.integer(GROUP, &size_key(key)).ok();
         panel.set_visible(stored.boolean(GROUP, key).unwrap_or(true));
         Self {
             key,
             panel: panel.clone(),
-            pair: Pair::new(split, panel, chosen.filter(|size| *size > 0), first),
+            pair: Pair::new(split, part, chosen.filter(|size| *size > 0), first),
         }
     }
 
     fn store(&self, file: &glib::KeyFile) {
-        file.set_boolean(GROUP, self.key, self.panel.is_visible());
+        // It can be in a part of the window that is not there.
+        file.set_boolean(GROUP, self.key, self.panel.get_visible());
         if let Some(size) = self.pair.chosen() {
             file.set_integer(GROUP, &size_key(self.key), size);
         }

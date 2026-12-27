@@ -22,6 +22,7 @@ mod renaming;
 mod samples;
 mod search;
 mod updates;
+mod video;
 mod window;
 mod worker;
 

@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use gtk::{accessible::Property, prelude::*};
+use gtk::{accessible::Property, glib, prelude::*};
 
 use super::{
     Library,
@@ -69,7 +69,7 @@ impl Library {
         }
     }
 
-    pub(super) fn layout(&self) -> gtk::Box {
+    pub(super) fn layout(&self) -> gtk::Overlay {
         let navigation = self.navigation_panel();
         let playlist = &self.player.playlist.widget;
         let now_playing = &self.player.now_playing.widget;
@@ -77,6 +77,7 @@ impl Library {
             toggle("Navigation", "navigation", Icon::LeftPanel, &navigation),
             toggle("Playlist", "playlist", Icon::BottomPanel, playlist),
             toggle("Now Playing", "now_playing", Icon::RightPanel, now_playing),
+            self.player.video.toggle.clone(),
         ]);
         let file = &self.paths.panels;
         let (across, down) = (gtk::Orientation::Horizontal, gtk::Orientation::Vertical);
@@ -84,23 +85,45 @@ impl Library {
         let height = move |width| songs.first_height(width);
         let lists = split(down, &files, playlist);
         let lists = Side::new("playlist", playlist, lists, height, file);
-        let right = split(across, &lists.pair, now_playing);
-        let right = Side::new("now-playing", now_playing, right, |_| WIDTH, file);
+        let video = self.video_panel();
+        let right = split(across, &lists.pair, &video.pair);
+        let playing = "now-playing";
+        let right = Side::within(playing, now_playing, &video.pair, right, |_| WIDTH, file);
         let columns = split(across, &navigation, &right.pair);
         let columns = Side::new("navigation", &navigation, columns, |_| WIDTH, file);
-        let window = gtk::Box::new(down, 0);
-        window.append(&columns.pair);
-        window.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        window.append(&self.player.widget);
+        let window = self.player.video.cover(&columns.pair, &self.player.widget);
         let panels = Panels {
             file: file.clone(),
-            sides: vec![columns, lists, right],
+            sides: vec![columns, lists, right, video],
         };
         assert!(self.panels.set(panels).is_ok(), "the window is built once");
         self.canvas.connect_map(|canvas| {
             canvas.grab_focus();
         });
         window
+    }
+
+    /// The panel with the video below the one about the song. Together they are the part at the right,
+    /// which is there while either of them is.
+    fn video_panel(&self) -> Side {
+        let panels = [&self.player.now_playing.widget, &self.player.video.panel];
+        let split = split(gtk::Orientation::Vertical, panels[0], panels[1]);
+        let file = &self.paths.panels;
+        // As high as most videos are, with the heading.
+        let side = Side::new("video", panels[1], split, |width| width * 9 / 16 + 30, file);
+        // It opens with a video.
+        panels[1].set_visible(false);
+        for panel in panels {
+            let pair = side.pair.downgrade();
+            let others = panels.map(|panel| panel.downgrade());
+            panel.connect_visible_notify(move |_| {
+                if let Some(pair) = pair.upgrade() {
+                    let mut panels = others.iter().filter_map(glib::WeakRef::upgrade);
+                    pair.set_visible(panels.any(|panel| panel.get_visible()));
+                }
+            });
+        }
+        side
     }
 
     fn navigation_panel(&self) -> gtk::Box {

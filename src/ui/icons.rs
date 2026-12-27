@@ -76,6 +76,9 @@ pub(super) enum Icon {
     Crossfade,
     Equalizer,
     Visualizer,
+    Video,
+    /// A picture that fills the window.
+    Theater,
     /// A heart, filled or as an outline.
     Heart(bool),
     /// A star with this many of its halves filled, from 0 to 2.
@@ -263,6 +266,8 @@ impl Icon {
             Self::Visualizer => &[Solid(
                 "M0 10H2V18H0ZM4 4H6V18H4ZM8 7H10V18H8ZM12 1H14V18H12ZM16 8H18V18H16Z",
             )],
+            Self::Video => &[Holed("M0 2H18V16H0ZM2 4V14H16V4ZM7 6L13 9L7 12Z")],
+            Self::Theater => &[Holed("M0 3H18V15H0ZM2 5V13H16V5Z")],
             Self::Heart(false) => &[Line(
                 1.7,
                 "M9 15.8L2.3 9C-1.9 4.6 4.1 -1.4 9 4.4C13.9 -1.4 19.9 4.6 15.7 9Z",

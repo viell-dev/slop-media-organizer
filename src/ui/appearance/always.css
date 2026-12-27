@@ -65,6 +65,8 @@ stars:focus-visible { outline: 1px solid; outline-offset: 0; }
 .field-value { margin-left: 10px; }
 .lyrics { line-height: 1.4; }
 
+.video-place { background: black; color: white; }
+
 .status-line { padding: 4px 8px; }
 headerbar.app-title { min-height: 32px; padding: 0 8px; }
 headerbar.app-title .title { margin: 0; padding: 0; }

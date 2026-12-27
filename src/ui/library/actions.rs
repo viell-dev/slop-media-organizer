@@ -92,6 +92,20 @@ impl Library {
         add("mute", &["<Control>m"], |library| {
             library.player.change_mute();
         });
+        add("theater", &[], |library| {
+            library.player.video.change_theater();
+        });
+        add("fullscreen", &["F11"], |library| {
+            library.player.video.change_fullscreen();
+        });
+        let video = Rc::downgrade(&self.player.video);
+        window.connect_fullscreened_notify(move |window| {
+            if !window.is_fullscreen()
+                && let Some(video) = video.upgrade()
+            {
+                video.unfullscreened();
+            }
+        });
         add("settings", &["<Control>comma"], |library| {
             library.open_settings();
         });
@@ -168,6 +182,8 @@ impl Library {
             ("previous", previous),
             ("next", next),
             ("favorite", markable),
+            ("theater", self.player.video.shows()),
+            ("fullscreen", self.player.video.shows()),
             // The libraries are among what there is to choose about, so they have to be known.
             ("settings", idle),
         ] {
