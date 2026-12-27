@@ -1,6 +1,7 @@
 //! Finding songs and videos under a folder.
 
 use std::{
+    cmp::Reverse,
     ffi::{OsStr, OsString},
     fs, io,
     path::{Path, PathBuf},
@@ -110,8 +111,9 @@ pub(crate) type Errors = Vec<(PathBuf, io::Error)>;
 ///
 /// Each file goes to `take` as soon as its folder was listed, with its version if the listing tells
 /// it. To find that out right away is much faster on a network share than to do so once all folders
-/// were listed. Of a file with a name that tells too little, `known` is asked whether it was looked at
-/// before and has not changed since. That saves opening it.
+/// were listed. Folders and the files in them come in natural order, except for discs. Of a file with a
+/// name that tells too little, `known` is asked whether it was looked at before and has not changed
+/// since. That saves opening it.
 pub(crate) fn walk(
     root: &Path,
     subfolders: bool,
@@ -139,6 +141,7 @@ pub(crate) fn walk(
             }
         };
         let mut files = Vec::new();
+        let mut folders = Vec::new();
         for entry in entries {
             let Entry {
                 name,
@@ -166,7 +169,7 @@ pub(crate) fn walk(
                 continue;
             }
             match kind.and_then(|kind| paths::check(&path).map(|()| kind)) {
-                Ok(Kind::Folder(drive)) => pending.push((path, drive)),
+                Ok(Kind::Folder(drive)) => folders.push((path, drive)),
                 Ok(Kind::Disc(index)) => take(path.join(index), None),
                 Ok(_) if !is_unclear(&path) || known(&path) => files.push((path, version)),
                 Ok(_) if stopped() => return Ok(None),
@@ -181,9 +184,13 @@ pub(crate) fn walk(
         if files.iter().any(|(path, _)| disc::index(path).is_some()) {
             files.retain(|(path, _)| !disc::is_part(path));
         }
+        files.sort_by_cached_key(|(path, _)| path.file_name().map(name_key));
         for (path, version) in files {
             take(path, version);
         }
+        // The last one is the next.
+        folders.sort_by_cached_key(|(path, _)| Reverse(path.file_name().map(name_key)));
+        pending.append(&mut folders);
     }
     Ok(Some(errors))
 }

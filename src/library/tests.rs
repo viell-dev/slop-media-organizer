@@ -4,7 +4,7 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
-    time::{Instant, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use rusqlite::{Connection, config::DbConfig, params};
@@ -981,6 +981,22 @@ fn threads() -> NonZeroUsize {
     NonZeroUsize::new(2).unwrap()
 }
 
+/// Refresh, and list no file before the end of the scan, however long that takes.
+fn refresh(
+    store: &mut Store,
+    what: &Refresh,
+    threads: NonZeroUsize,
+    stop: &AtomicBool,
+    emit: impl FnMut(Event) -> bool,
+) -> Result<()> {
+    let never = refresh::Pace {
+        first: Duration::MAX,
+        next: Duration::MAX,
+        early: 0,
+    };
+    refresh::refresh_at(never, store, what, threads, stop, emit)
+}
+
 fn run_refresh(store: &mut Store) -> Vec<Event> {
     refresh_as(store, &Refresh::default())
 }
@@ -1426,6 +1442,78 @@ fn refresh_honors_stop_before_start_and_callback_cancel_after_listing() {
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].content, Content::Unread);
     assert_listing(&run_refresh(&mut store), roots[0].id, 1);
+}
+
+/// List the new files that were found each time that the refresh asks for some.
+const AT_ONCE: refresh::Pace = refresh::Pace {
+    first: Duration::ZERO,
+    next: Duration::ZERO,
+    early: 2,
+};
+
+#[test]
+fn new_files_are_listed_and_read_before_the_scan_ends() {
+    let dir = tempdir().unwrap();
+    let names = [
+        "1.flac",
+        "2.flac",
+        "10.flac",
+        "Disc 2/a.flac",
+        "Disc 10/a.flac",
+    ];
+    for name in names {
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fixture("tone.flac", &path);
+    }
+    let mut store = Store::open_in_memory().unwrap();
+    store.add_root(MY_LIBRARY, dir.path()).unwrap();
+    // The window goes away as soon as it has the first files.
+    let run = |store: &mut Store, go_on: bool| {
+        let mut events = Vec::new();
+        let (what, stop) = (Refresh::default(), AtomicBool::new(false));
+        refresh::refresh_at(AT_ONCE, store, &what, threads(), &stop, |event| {
+            events.push(event);
+            go_on
+        })
+        .unwrap();
+        events
+    };
+    let events = run(&mut store, false);
+    let [Event::Found(first)] = &events[..] else {
+        panic!("expected only new files, got {events:?}");
+    };
+    let entries = store.entries().unwrap();
+    assert_eq!(&entries, first);
+    assert!(entries.iter().all(|entry| entry.content == Content::Unread));
+
+    let events = run(&mut store, true);
+    let mut found: Vec<_> = first.iter().map(|entry| slashes(&entry.path)).collect();
+    let (mut read, mut read_early) = (0, 0);
+    let mut listed = false;
+    for event in &events {
+        match event {
+            Event::Found(files) => {
+                assert!(!listed, "only the scan finds files like that");
+                found.extend(files.iter().map(|entry| slashes(&entry.path)));
+            }
+            Event::Listed(listing) => {
+                assert!(listing.added.is_empty() && listing.unlisted.is_empty());
+                assert_eq!(listing.to_read, first.len(), "those of the refresh before");
+                listed = true;
+                read_early = read;
+            }
+            Event::Read(batch) => read += batch.len(),
+            event => assert!(matches!(event, Event::Finished), "{event:?}"),
+        }
+    }
+    assert!(listed && matches!(events.last(), Some(Event::Finished)));
+    assert_eq!(found, names, "in the order of the list");
+    assert_eq!(read, names.len(), "each file once");
+    assert!(read_early <= AT_ONCE.early, "the others wait");
+    let entries = store.entries().unwrap();
+    assert!(entries.iter().all(|entry| entry.content.info().is_some()));
+    assert_listing(&run_refresh(&mut store), entries[0].root, 0);
 }
 
 #[test]

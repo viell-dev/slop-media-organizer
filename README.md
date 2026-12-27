@@ -120,9 +120,10 @@ The library keeps an index of its files, their tags and file properties in
 (`~/.local/share/media-organizer/library.sqlite3` by default). On Windows, this and all other
 files of the app are in `%LOCALAPPDATA%\media-organizer`, also those for which this page only
 names the place on Linux. The library shows the stored index at once when it opens, then refreshes
-in the background. A refresh lists new files
-immediately, reads new and changed files, tries again to read those it could not, and
-marks files that are no longer there. Building the index never writes to audio files.
+in the background. A refresh lists new files while it still looks for others, and reads the tags of
+the first ones. After that, it reads the other files that are new or have changed, tries again to
+read those it could not, and marks files that are no longer there. Building the index never writes to
+audio files.
 Only **Save** in the tag editor, **Calculate and Save** for
 [ReplayGain](#calculate-replaygain) and the [heart and the stars](#favorites-and-ratings) of the
 player do. The index holds every text value of a file's metadata,

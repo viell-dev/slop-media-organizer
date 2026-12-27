@@ -1,31 +1,53 @@
 //! Reconcile scans with the index and read changed files in batches.
 
+mod reading;
+
 use std::{
     collections::{HashMap, HashSet},
     io,
     num::NonZeroUsize,
+    panic,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc::{Receiver, RecvTimeoutError, sync_channel},
+        mpsc::{Receiver, RecvTimeoutError, TryRecvError, channel},
     },
+    thread::{self, ScopedJoinHandle},
     time::{Duration, Instant},
 };
 
 use super::{
-    Content, Edited, Entry, FileId, Info, Presence, Result, Root, RootId, Stamp, Store, Update,
+    Content, Edited, Entry, Error, FileId, Presence, Result, Root, RootId, Stamp, Store, Update,
     absence::{Absences, is_gone},
-    moves::{Fate, File, Scanned, recognize},
+    moves::{Familiar, Fate, File, Scanned, recognize},
     store::Tracked,
 };
 use crate::{
-    folder::{self, Errors, Loaded, file_key, path_key},
+    folder::{self, Errors, file_key, path_key},
     paths,
     tags::{self, Kept, Version},
 };
 
-const BATCH_SIZE: usize = 256;
-const BATCH_TIME: Duration = Duration::from_millis(50);
+pub(super) use reading::read_batches;
+use reading::{BATCH_TIME, More, Reader};
+
+/// When to list new files while others are still being looked for, and which ones to read then.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Pace {
+    /// How long a scan takes at least before that. After a shorter one, all files are listed at once.
+    pub first: Duration,
+    /// How much time there is between two times, as each costs the window some work.
+    pub next: Duration,
+    /// How many of the files are read before the scan has ended, to fill the first pages of the list.
+    /// Reading all of them would make the scan take several times as long on a network share.
+    pub early: usize,
+}
+
+const PACE: Pace = Pace {
+    first: Duration::from_millis(250),
+    next: Duration::from_secs(1),
+    early: 256,
+};
 
 /// What to refresh, and how.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -40,14 +62,14 @@ pub struct Refresh {
     pub reread: bool,
 }
 
-/// Changes found by scanning one folder, before metadata reads begin.
+/// Changes found by scanning one folder.
 #[derive(Debug)]
 pub struct Listing {
     /// Library folder that was scanned or that contains the scanned folder.
     pub root: RootId,
     /// The scanned folder, relative to the library folder.
     pub folder: PathBuf,
-    /// Newly indexed files, still unread.
+    /// Newly indexed files, still unread. Those of an [`Event::Found`] are not among them.
     pub added: Vec<Entry>,
     /// Files that went away or came back.
     pub changed: Vec<(FileId, Presence)>,
@@ -77,7 +99,10 @@ pub enum Event {
     /// Files of any library folder have other paths now, all at once, as they can have traded
     /// places.
     Moved(Vec<Moved>),
-    /// What was found in one folder has been committed.
+    /// These files are new. This comes while the refresh still looks for others, if that takes long.
+    /// It only reads the first few before that has ended.
+    Found(Vec<Entry>),
+    /// A folder has been looked through, and what was found there has been committed.
     Listed(Listing),
     /// The results of these reads have been committed.
     Read(Vec<(FileId, Stamp, Content)>),
@@ -108,8 +133,12 @@ pub enum Event {
     Finished,
 }
 
-/// Look through all folders, commit what was found, and then read files and commit the results.
-/// New and changed files are read, and those whose last read failed.
+/// Look through all folders, read files and commit what was found. New and changed files are read,
+/// and those whose last read failed.
+///
+/// If looking takes long, files that can only be new are listed meanwhile, and the first of them are
+/// read. All others wait for the end of that, as only then it is certain what became of the known
+/// files.
 ///
 /// A file that was not found is missing if its folder could be read, and not reachable otherwise,
 /// as [`Presence`] describes. A file that is a known one under another path keeps its identity. To
@@ -131,65 +160,270 @@ pub fn refresh(
     what: &Refresh,
     threads: NonZeroUsize,
     stop: &AtomicBool,
-    mut emit: impl FnMut(Event) -> bool,
+    emit: impl FnMut(Event) -> bool,
+) -> Result<()> {
+    refresh_at(PACE, store, what, threads, stop, emit)
+}
+
+/// Refresh as [`refresh`] does, and list files at this pace while looking for others.
+pub(super) fn refresh_at(
+    pace: Pace,
+    store: &mut Store,
+    what: &Refresh,
+    threads: NonZeroUsize,
+    stop: &AtomicBool,
+    emit: impl FnMut(Event) -> bool,
 ) -> Result<()> {
     let roots = store.roots()?;
     let known = store.tracked()?;
-    let all = || roots.iter().map(|root| (root, Path::new(""))).collect();
     let asked = match &what.folders {
-        None => all(),
+        None => whole(&roots),
         Some(folders) => chosen(&roots, folders),
     };
-    let Some(mut scans) = scan_all(&asked, &known, stop) else {
-        return Ok(());
-    };
-    let (mut fates, uncertain) = recognize(&roots, &mut scans, &known);
-    // A file that is not in its folder may have moved to one that was not asked for.
-    let forgets = || {
-        let mut absent = known.iter().zip(&fates);
-        let forgets = absent
-            .any(|(file, fate)| *fate == Fate::Absent && is_in(&asked, file.root, &file.path));
-        what.remove_missing && forgets
-    };
-    if what.folders.is_some() && (uncertain || forgets()) {
-        let Some(every) = scan_all(&all(), &known, stop) else {
-            return Ok(());
+    let familiar = Familiar::new(&roots, &known);
+    let ended = AtomicBool::new(false);
+    let stopped = || stop.load(Ordering::Relaxed) || ended.load(Ordering::Relaxed);
+    let (sender, found) = channel();
+    thread::scope(|scope| {
+        let scan = || {
+            // The other end hears of the end of the scan when this is gone.
+            let sender = sender;
+            scan_all(&asked, &known, &stopped, |root, path, stamp| {
+                if familiar.is_new(root, path, &stamp) {
+                    // Nobody takes it after a refresh that was stopped.
+                    let _ = sender.send((root, path.to_owned(), stamp));
+                }
+            })
         };
-        scans = every;
-        (fates, _) = recognize(&roots, &mut scans, &known);
-    }
-    let mut found = Found {
-        known: &known,
-        fates: &fates,
-        what,
-        asked: &asked,
-        stop,
-        moved: Vec::new(),
-        presences: Vec::new(),
-        renumbered: Vec::new(),
-        reads: Vec::new(),
-        missing: Vec::new(),
-    };
-    let folders = scans.into_iter().map(|scan| found.list(scan));
-    let Some(folders) = folders.collect::<Option<Vec<_>>>() else {
-        return Ok(());
-    };
-    if !found.commit(store, folders, &mut emit)? {
-        return Ok(());
-    }
-    let Found { reads, missing, .. } = found;
-    if !read_files(store, reads, threads, stop, &mut emit)? || stop.load(Ordering::Relaxed) {
-        return Ok(());
-    }
-    if what.remove_missing && !missing.is_empty() {
-        let (forgotten, spared) = store.forget_unless_kept(&missing)?;
-        if !emit(Event::Forgotten(forgotten)) || !spared.is_empty() && !emit(Event::Spared(spared))
-        {
-            return Ok(());
+        let scanner = thread::Builder::new()
+            .name("library scan".into())
+            .spawn_scoped(scope, scan)
+            .expect("start the scan thread");
+        let mut running = Running {
+            store,
+            emit,
+            what,
+            roots: &roots,
+            known: &known,
+            asked: &asked,
+            stopped: &stopped,
+            scanner: Some(scanner),
+            found,
+            waiting: Vec::new(),
+            listed: HashSet::new(),
+            unread: Vec::new(),
+            pace,
+            due: Instant::now().checked_add(pace.first),
+            missing: Vec::new(),
+        };
+        let result = match reading::read(&mut running, threads, stop) {
+            Ok(true) => running.finish(),
+            result => result.map(|_| ()),
+        };
+        // The scan may still go on.
+        ended.store(true, Ordering::Relaxed);
+        result
+    })
+}
+
+/// A refresh while folders are looked through and files are read.
+struct Running<'a, 'scope, Emit, Stopped> {
+    store: &'a mut Store,
+    emit: Emit,
+    what: &'a Refresh,
+    roots: &'a [Root],
+    /// The files that were known at the start.
+    known: &'a [Tracked],
+    asked: &'a [(&'a Root, &'a Path)],
+    stopped: &'a Stopped,
+    /// The thread that looks through the folders, until its result was taken.
+    scanner: Option<ScopedJoinHandle<'scope, Option<Vec<Scanned<'a>>>>>,
+    /// The files that it has found so far and that can only be new.
+    found: Receiver<(&'a Root, PathBuf, Stamp)>,
+    /// Those of them that are still to be listed.
+    waiting: Vec<(&'a Root, PathBuf, Stamp)>,
+    listed: HashSet<(RootId, PathBuf)>,
+    /// Those of the listed files that are to be read once the scan has ended.
+    unread: Vec<(PathBuf, (FileId, Stamp))>,
+    pace: Pace,
+    /// When to list files the next time, if that is ever.
+    due: Option<Instant>,
+    /// The missing files of the folders to refresh.
+    missing: Vec<FileId>,
+}
+
+impl<Emit, Stopped> Reader for Running<'_, '_, Emit, Stopped>
+where
+    Emit: FnMut(Event) -> bool,
+    Stopped: Fn() -> bool + Sync,
+{
+    type File = (FileId, Stamp);
+    type Error = Error;
+
+    fn more(&mut self, idle: bool) -> Result<More<Self::File>> {
+        if self.scanner.is_none() {
+            return Ok(More::End);
+        }
+        let complete = self.hear(idle);
+        if !self.waiting.is_empty() && self.due.is_some_and(|due| due <= Instant::now()) {
+            return self.list();
+        }
+        if !complete {
+            return Ok(More::Files(Vec::new()));
+        }
+        let scans = self.scanner.take().map(ScopedJoinHandle::join);
+        match scans.transpose() {
+            Ok(Some(Some(scans))) => self.settle(scans),
+            Ok(_) => Ok(More::Stop),
+            Err(reason) => panic::resume_unwind(reason),
         }
     }
-    emit(Event::Finished);
-    Ok(())
+
+    fn take(&mut self, batch: Vec<(Self::File, Content)>) -> Result<bool> {
+        record_read(self.store, batch, &mut self.emit)
+    }
+}
+
+impl<'a, Emit, Stopped> Running<'a, '_, Emit, Stopped>
+where
+    Emit: FnMut(Event) -> bool,
+    Stopped: Fn() -> bool + Sync,
+{
+    /// Take what the scan has found, and `wait` a moment for more. Return whether that was all.
+    fn hear(&mut self, wait: bool) -> bool {
+        let end = Instant::now() + BATCH_TIME;
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let file = if wait {
+                self.found.recv_timeout(left)
+            } else {
+                self.found.try_recv().map_err(|error| match error {
+                    TryRecvError::Empty => RecvTimeoutError::Timeout,
+                    TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
+                })
+            };
+            match file {
+                Ok(file) => self.waiting.push(file),
+                Err(RecvTimeoutError::Timeout) => return false,
+                Err(RecvTimeoutError::Disconnected) => return true,
+            }
+            if left.is_zero() {
+                return false;
+            }
+        }
+    }
+
+    /// List the files that have been found so far, and have the first ones read.
+    fn list(&mut self) -> Result<More<(FileId, Stamp)>> {
+        let early = self.pace.early.saturating_sub(self.listed.len());
+        let mut folders = Vec::<New<'_>>::new();
+        for (root, path, stamp) in self.waiting.drain(..) {
+            self.listed.insert((root.id, path.clone()));
+            // The scan goes through one library folder after the other.
+            if folders.last().is_none_or(|new| new.root.id != root.id) {
+                folders.push(New::none(root));
+            }
+            if let Some(new) = folders.last_mut() {
+                new.paths.push(path);
+                new.stamps.push(Some(stamp));
+            }
+        }
+        let new = folders.iter().map(|new| (new.root.id, &new.paths[..]));
+        let ids = self.store.record_found(&[], &[], &[], new)?;
+        let mut reads = Vec::new();
+        let folders = folders.into_iter().zip(ids);
+        let entries = folders.flat_map(|(new, ids)| new.entries(ids, &mut reads));
+        let entries = entries.collect();
+        self.unread.extend(reads.drain(early.min(reads.len())..));
+        self.due = Instant::now().checked_add(self.pace.next);
+        Ok(if (self.emit)(Event::Found(entries)) {
+            More::Files(reads)
+        } else {
+            More::Stop
+        })
+    }
+
+    /// Commit what the scan has found beside the files that are listed already, and have files read.
+    fn settle(&mut self, mut scans: Vec<Scanned<'a>>) -> Result<More<(FileId, Stamp)>> {
+        let (what, known) = (self.what, self.known);
+        self.leave_out_listed(&mut scans);
+        let (mut fates, uncertain) = recognize(self.roots, &mut scans, known);
+        // A file that is not in its folder may have moved to one that was not asked for.
+        let forgets = || {
+            let mut absent = known.iter().zip(&fates);
+            let forgets = absent.any(|(file, fate)| {
+                *fate == Fate::Absent && is_in(self.asked, file.root, &file.path)
+            });
+            what.remove_missing && forgets
+        };
+        if what.folders.is_some() && (uncertain || forgets()) {
+            let every = scan_all(&whole(self.roots), known, self.stopped, |_, _, _| {});
+            let Some(every) = every else {
+                return Ok(More::Stop);
+            };
+            scans = every;
+            self.leave_out_listed(&mut scans);
+            (fates, _) = recognize(self.roots, &mut scans, known);
+        }
+        let mut found = Found {
+            known,
+            fates: &fates,
+            what,
+            asked: self.asked,
+            stopped: self.stopped,
+            moved: Vec::new(),
+            presences: Vec::new(),
+            renumbered: Vec::new(),
+            reads: Vec::new(),
+            missing: Vec::new(),
+        };
+        let folders = scans.into_iter().map(|scan| found.list(scan));
+        let Some(folders) = folders.collect::<Option<Vec<_>>>() else {
+            return Ok(More::Stop);
+        };
+        let go_on = found.commit(self.store, folders, &mut self.emit)?;
+        self.missing = found.missing;
+        let mut reads = std::mem::take(&mut self.unread);
+        reads.append(&mut found.reads);
+        Ok(if go_on {
+            More::Files(reads)
+        } else {
+            More::Stop
+        })
+    }
+
+    fn leave_out_listed(&self, scans: &mut [Scanned<'_>]) {
+        for scan in scans {
+            let root = scan.root.id;
+            // The set needs a path of its own to look one up.
+            let mut key = (root, PathBuf::new());
+            scan.files.retain_mut(|file| {
+                key.1 = std::mem::take(&mut file.path);
+                let listed = self.listed.contains(&key);
+                file.path = std::mem::take(&mut key.1);
+                !listed
+            });
+        }
+    }
+
+    /// Forget missing files if that was asked for, once all others have been read.
+    fn finish(&mut self) -> Result<()> {
+        if self.what.remove_missing && !self.missing.is_empty() {
+            let (forgotten, spared) = self.store.forget_unless_kept(&self.missing)?;
+            if !(self.emit)(Event::Forgotten(forgotten))
+                || !spared.is_empty() && !(self.emit)(Event::Spared(spared))
+            {
+                return Ok(());
+            }
+        }
+        (self.emit)(Event::Finished);
+        Ok(())
+    }
+}
+
+/// All library folders with everything in them.
+fn whole(roots: &[Root]) -> Vec<(&Root, &Path)> {
+    roots.iter().map(|root| (root, Path::new(""))).collect()
 }
 
 /// Whether a path of a library folder is in one of these folders.
@@ -215,11 +449,13 @@ fn chosen<'a>(roots: &'a [Root], folders: &'a [(RootId, PathBuf)]) -> Vec<(&'a R
     chosen
 }
 
-/// Look through folders. Returns `None` if that was stopped.
+/// Look through folders, and pass each file with its stamp to `found` as soon as that is known.
+/// Returns `None` if that was `stopped`.
 fn scan_all<'a>(
     folders: &[(&'a Root, &'a Path)],
     known: &[Tracked],
-    stop: &AtomicBool,
+    stopped: &(impl Fn() -> bool + Sync),
+    mut found: impl FnMut(&'a Root, &Path, Stamp),
 ) -> Option<Vec<Scanned<'a>>> {
     let stamps = known.iter().filter(|file| tags::is_unclear(&file.path));
     let stamps = stamps.filter_map(|file| Some(((file.root, file.path.as_path()), file.stamp?)));
@@ -239,12 +475,15 @@ fn scan_all<'a>(
             })
         };
         let take = |path: PathBuf, version: Option<Version>| {
-            if stop.load(Ordering::Relaxed) {
+            if stopped() {
                 return;
             }
             let version = version.map_or_else(|| Version::at(&root.path.join(&path)), Ok);
             let stamp = match version.and_then(|version| Stamp::of_version(&version)) {
-                Ok(stamp) => Some(stamp),
+                Ok(stamp) => {
+                    found(root, &path, stamp);
+                    Some(stamp)
+                }
                 Err(error) => {
                     scanned.errors.push((path.clone(), error));
                     None
@@ -256,8 +495,8 @@ fn scan_all<'a>(
                 known: None,
             });
         };
-        let errors = scan(root, folder, unchanged, stop, take);
-        if stop.load(Ordering::Relaxed) {
+        let errors = scan(root, folder, unchanged, stopped, take);
+        if stopped() {
             return None;
         }
         match errors {
@@ -278,7 +517,7 @@ fn scan(
     root: &Root,
     folder: &Path,
     unchanged: impl Fn(&Path) -> bool,
-    stop: &AtomicBool,
+    stopped: impl Fn() -> bool,
     mut take: impl FnMut(PathBuf, Option<Version>),
 ) -> io::Result<Option<Errors>> {
     let whole = folder.as_os_str().is_empty();
@@ -288,7 +527,7 @@ fn scan(
         true,
         &[],
         |path| unchanged(&folder.join(path)),
-        || stop.load(Ordering::Relaxed),
+        stopped,
         |path, version| take(within(path), version),
     );
     match errors {
@@ -371,7 +610,10 @@ pub fn reread(
             return Ok(());
         }
     }
-    if read_files(store, reads, threads, stop, &mut emit)? && !replaced.is_empty() {
+    let read = read_batches(reads, threads, stop, |batch| {
+        record_read(store, batch, &mut emit)
+    })?;
+    if read && !replaced.is_empty() {
         emit(Event::Replaced(replaced));
     }
     Ok(())
@@ -388,15 +630,44 @@ struct New<'a> {
     stamps: Vec<Option<Stamp>>,
 }
 
+impl<'a> New<'a> {
+    fn none(root: &'a Root) -> Self {
+        Self {
+            root,
+            paths: Vec::new(),
+            stamps: Vec::new(),
+        }
+    }
+
+    /// The entries of these files, given the identities that they got in the index. Those that can
+    /// be read are added to `reads`.
+    fn entries(self, ids: Vec<FileId>, reads: &mut Vec<ToRead>) -> Vec<Entry> {
+        let files = self.paths.into_iter().zip(self.stamps).zip(ids);
+        let files = files.map(|((path, stamp), id)| {
+            reads.extend(stamp.map(|stamp| (self.root.path.join(&path), (id, stamp))));
+            Entry {
+                id,
+                root: self.root.id,
+                path,
+                stamp: None,
+                content: Content::Unread,
+                kept: Kept::default(),
+                presence: Presence::Found,
+            }
+        });
+        files.collect()
+    }
+}
+
 /// Collects what the index is to learn from looking through folders.
-struct Found<'a> {
+struct Found<'a, Stopped> {
     known: &'a [Tracked],
     /// What became of each known file.
     fates: &'a [Fate],
     what: &'a Refresh,
     /// The folders that are to be refreshed. Others were only looked through as well.
     asked: &'a [(&'a Root, &'a Path)],
-    stop: &'a AtomicBool,
+    stopped: &'a Stopped,
     moved: Vec<Moved>,
     presences: Vec<(FileId, Presence)>,
     /// The files of which only the number has changed.
@@ -407,7 +678,7 @@ struct Found<'a> {
     missing: Vec<FileId>,
 }
 
-impl Found<'_> {
+impl<Stopped: Fn() -> bool> Found<'_, Stopped> {
     /// Take what was found in a folder, and return the event that tells about it with the new
     /// files, which it does not list yet. Returns `None` if the refresh was stopped.
     fn list<'s>(&mut self, scan: Scanned<'s>) -> Option<(Event, New<'s>)> {
@@ -448,7 +719,7 @@ impl Found<'_> {
         let within = |known: &Tracked| known.root == root.id && known.path.starts_with(folder);
         let known = self.known.iter().zip(self.fates);
         for (file, fate) in known.filter(|(known, _)| within(known)) {
-            if self.stop.load(Ordering::Relaxed) {
+            if (self.stopped)() {
                 return None;
             }
             let presence = match fate {
@@ -516,21 +787,7 @@ impl Found<'_> {
         }
         for ((mut event, new), ids) in folders.into_iter().zip(ids) {
             if let Event::Listed(listing) = &mut event {
-                let files = new.paths.into_iter().zip(new.stamps).zip(ids);
-                let files = files.map(|((path, stamp), id)| {
-                    let read = stamp.map(|stamp| (new.root.path.join(&path), (id, stamp)));
-                    self.reads.extend(read);
-                    Entry {
-                        id,
-                        root: new.root.id,
-                        path,
-                        stamp: None,
-                        content: Content::Unread,
-                        kept: Kept::default(),
-                        presence: Presence::Found,
-                    }
-                });
-                listing.added.extend(files);
+                listing.added = new.entries(ids, &mut self.reads);
             }
             if !emit(event) {
                 return Ok(false);
@@ -569,103 +826,22 @@ fn is_news(file: &Tracked, stamp: &Stamp, in_place: bool) -> bool {
     !file.readable || known.is_none()
 }
 
-/// Read files and commit each batch of results before reporting it.
-fn read_files(
+/// Commit what was read before reporting it. Return whether to go on.
+fn record_read(
     store: &mut Store,
-    reads: Vec<ToRead>,
-    threads: NonZeroUsize,
-    stop: &AtomicBool,
+    batch: Vec<((FileId, Stamp), Content)>,
     emit: &mut impl FnMut(Event) -> bool,
 ) -> Result<bool> {
-    read_batches(reads, threads, stop, |batch| {
-        let updates: Vec<_> = batch
-            .iter()
-            .map(|((id, stamp), content)| Update::Read {
-                id: *id,
-                stamp: *stamp,
-                content,
-            })
-            .collect();
-        store.apply(&updates)?;
-        let batch = batch.into_iter();
-        Ok(emit(Event::Read(
-            batch
-                .map(|((id, stamp), content)| (id, stamp, content))
-                .collect(),
-        )))
-    })
-}
-
-/// Read files on worker threads and pass the results to `deliver` in batches, each file with
-/// the value given beside its path. A batch is as many results as arrive within a short time,
-/// up to a fixed number.
-///
-/// Reading stops when `stop` is set, or when `deliver` returns `Ok(false)` or an error. Return
-/// whether every file was read and delivered.
-pub(super) fn read_batches<T: Copy, E>(
-    reads: Vec<(PathBuf, T)>,
-    threads: NonZeroUsize,
-    stop: &AtomicBool,
-    mut deliver: impl FnMut(Vec<(T, Content)>) -> std::result::Result<bool, E>,
-) -> std::result::Result<bool, E> {
-    if reads.is_empty() || stop.load(Ordering::Relaxed) {
-        return Ok(!stop.load(Ordering::Relaxed));
-    }
-    let (paths, files): (Vec<_>, Vec<_>) = reads.into_iter().unzip();
-    let (sender, receiver) = sync_channel(BATCH_SIZE);
-    let read = |path: &Path| tags::summary(path).map(Info::from);
-    let loading = folder::load(paths, threads, read, move |loaded| {
-        sender.send(loaded).is_ok()
-    });
-    let result = collect_reads(&files, &receiver, stop, &mut deliver);
-    if matches!(result, Ok(true)) {
-        loading.wait();
-    } else {
-        loading.cancel();
-        // Release any workers blocked delivering to a full queue. A file read already in
-        // progress may finish in the background.
-        drop(receiver);
-    }
-    result
-}
-
-fn collect_reads<T: Copy, E>(
-    files: &[T],
-    receiver: &Receiver<Loaded<Info>>,
-    stop: &AtomicBool,
-    deliver: &mut impl FnMut(Vec<(T, Content)>) -> std::result::Result<bool, E>,
-) -> std::result::Result<bool, E> {
-    loop {
-        let mut batch = Vec::new();
-        let deadline = Instant::now() + BATCH_TIME;
-        let mut done = false;
-        while batch.len() < BATCH_SIZE && !stop.load(Ordering::Relaxed) {
-            let Some(timeout) = deadline.checked_duration_since(Instant::now()) else {
-                break;
-            };
-            match receiver.recv_timeout(timeout) {
-                Ok(loaded) => {
-                    let content = match loaded.result {
-                        Ok(info) => Content::Readable(Box::new(info)),
-                        Err(error) => Content::from(&error),
-                    };
-                    batch.push((files[loaded.record.0 as usize], content));
-                }
-                Err(RecvTimeoutError::Timeout) => break,
-                Err(RecvTimeoutError::Disconnected) => {
-                    done = true;
-                    break;
-                }
-            }
-        }
-        if !batch.is_empty() && !deliver(batch)? {
-            return Ok(false);
-        }
-        if stop.load(Ordering::Relaxed) {
-            return Ok(false);
-        }
-        if done {
-            return Ok(true);
-        }
-    }
+    let updates: Vec<_> = batch
+        .iter()
+        .map(|((id, stamp), content)| Update::Read {
+            id: *id,
+            stamp: *stamp,
+            content,
+        })
+        .collect();
+    store.apply(&updates)?;
+    let batch = batch.into_iter();
+    let batch = batch.map(|((id, stamp), content)| (id, stamp, content));
+    Ok(emit(Event::Read(batch.collect())))
 }

@@ -11,6 +11,10 @@ uses [Semantic Versioning](https://semver.org/).
   In a test on Linux, 41,500 songs took 20 seconds and no longer a minute. On Windows, 4,600 songs
   took 3 seconds and no longer 32
   ([#382](https://github.com/viell-dev/slop-media-organizer/issues/382)).
+- New files show up in the list while a refresh still looks for others, and the first ones get their
+  tags. The status line then says how many it has found so far. In a folder with tens of thousands
+  of files on a network share, nothing changed for up to a minute before
+  ([#382](https://github.com/viell-dev/slop-media-organizer/issues/382)).
 
 ### Fixed
 
