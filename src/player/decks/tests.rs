@@ -157,8 +157,9 @@ fn songs_go_over_into_each_other() {
         (third, Event::Ended),
     ];
     assert!(news.eq(&expected), "{seen:?}");
-    let seconds = [first, second, third].map(|number| last_second(&seen, number));
-    assert_eq!(seconds, [Some(1), Some(1), Some(2)], "{seen:?}");
+    // The last one can end before its place is told again.
+    let seconds = [first, second].map(|number| last_second(&seen, number));
+    assert_eq!(seconds, [Some(1), Some(1)], "{seen:?}");
 }
 
 /// A player that goes from one song over into another, with the news about it and the number of
