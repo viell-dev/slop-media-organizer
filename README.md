@@ -1597,10 +1597,14 @@ Tag writes refuse read-only files and files with several hard links.
   also refuses a hidden file that has other permissions than new files get, as the server would give
   the copy those of new files.
 
+A save does not overwrite what another program has changed in a file since you opened it. The file
+then fails with a reason that says so, and the grid shows its new values. Your edits stay as they
+are, and **Save** again writes them. If another song has taken the place of the file, neither
+happens: open the files again to edit that one.
+
 Atomic replacement has been verified on local filesystems only: on Linux, and on NTFS on Windows.
-Network shares are unverified. Avoid concurrent writers. File identity checks require stable
-numbers of files. On Linux with vfat, exFAT, CIFS mounted with `noserverino` and some FUSE
-filesystems, the editor may report “File replaced” even when the file has not changed.
+On network shares, saves have been tested, but not whether each replacement is atomic. Do not let
+two programs save the same file at the same moment.
 
 While you edit, the warning button lights up if a file would lose something that you cannot see in
 the grid. The **Tag editor issues** window then has these entries:

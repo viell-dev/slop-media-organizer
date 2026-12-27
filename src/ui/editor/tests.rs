@@ -39,6 +39,9 @@ pub(in crate::ui) fn open_files() {
     duplicate_targets(&window, &editor, &view);
 
     let (window, editor, view) = test_editor();
+    changed_elsewhere(&window, &editor, &view);
+
+    let (window, editor, view) = test_editor();
     reopen(&editor, &view, dir.path(), 1);
     unsaved_edits_need_consent(&window, &view);
 
@@ -635,6 +638,54 @@ fn duplicate_targets(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui
         tags::read(&second, &Custom::default()).unwrap().fields[&Field::Title],
         ["Second"]
     );
+}
+
+/// Another program saves a file while it is open. The first save refuses to overwrite that, and shows
+/// it instead. The edits are still there, and the next save writes them.
+fn changed_elsewhere(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View) {
+    use media_organizer::tags;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.flac");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    fs::copy(fixtures.join("tone.flac"), &path).unwrap();
+    reopen(editor, view, dir.path(), 0);
+    let cell = |tag| CellId {
+        record: RecordId(0),
+        field: field(Column::Tag(tag)),
+    };
+    let texts = || {
+        let text = |tag| {
+            view.canvas
+                .read_grid(|grid| grid.value(cell(tag)).into_owned())
+        };
+        [Field::Artist, Field::Title].map(text)
+    };
+    let action = |name| view.canvas.activate_action(name, None).unwrap();
+    let edit = |grid: &mut Grid| assert!(grid.edit(cell(Field::Title), "Mine"));
+    view.canvas.with_grid(edit);
+    let others = [(Field::Artist, "Theirs"), (Field::Title, "Their title")];
+    let others = others.map(|(tag, text)| (tag, vec![text.to_owned()]));
+    tags::write(&path, &others.into(), &Custom::default()).unwrap();
+
+    action("batch.save");
+    wait_for(|| view.status.text() == "Saved 0 of 1 · 1 failed");
+    assert_eq!(texts(), ["Theirs", "Mine"]);
+    assert_eq!(view.canvas.pending_edits(), 1);
+    let issues = |grid: &Grid| grid.source::<Records>().unwrap().issues();
+    let (issue, _) = view.canvas.read_grid(issues).remove(0);
+    assert_eq!(issue.title(), "Failed to save: a.flac");
+    let reason =
+        "Another program has changed this file. Try again to save your changes on top of that";
+    assert_eq!(issue.reason(), reason);
+    action("grid.undo");
+    assert_eq!(texts(), ["Theirs", "Their title"]);
+    action("grid.redo");
+
+    action("batch.save");
+    wait_for(|| !window.is_visible());
+    let saved = tags::read(&path, &Custom::default()).unwrap().fields;
+    assert_eq!(saved[&Field::Artist], ["Theirs"]);
+    assert_eq!(saved[&Field::Title], ["Mine"]);
 }
 
 /// Text typed into an open cell editor counts as an unsaved edit when the window closes.

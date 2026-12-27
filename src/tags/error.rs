@@ -56,6 +56,14 @@ pub enum Error {
 }
 
 impl Error {
+    /// Whether another program has changed the file since it was read.
+    pub(crate) const fn is_outdated(&self) -> bool {
+        matches!(
+            self,
+            Self::Replaced | Self::TagsChanged | Self::SizeChanged | Self::ChangedDuringSave
+        )
+    }
+
     pub(super) fn invalid(field: Field, reason: &'static str) -> Self {
         Self::InvalidValue { field, reason }
     }
@@ -113,7 +121,10 @@ impl Error {
     fn write(&self, f: &mut fmt::Formatter<'_>, name: Option<&str>) -> fmt::Result {
         let name = |field: &Field| name.unwrap_or(field.title());
         match self {
-            Self::Replaced => write!(f, "File replaced or link retargeted. Reopen the folder")?,
+            Self::Replaced => write!(
+                f,
+                "Another file has taken its place. Open it again to edit it"
+            )?,
             Self::FileKind => write!(
                 f,
                 "Expected a regular file without hard links or special mode bits"
