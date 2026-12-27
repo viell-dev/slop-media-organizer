@@ -13,7 +13,7 @@ use super::{
     refresh::{refresh, replaced},
     store::Tracked,
 };
-use crate::tags::Kept;
+use crate::{mounts, paths, tags::Kept};
 
 /// A file that the app has given another path, or copied.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -41,7 +41,7 @@ pub struct RenamedFiles {
 
 /// The library folder that has a path, with the rest of the path.
 pub(super) fn place<'a>(roots: &[Root], path: &'a Path) -> Option<(RootId, &'a Path)> {
-    let within = |root: &Root| Some((root.id, path.strip_prefix(&root.path).ok()?));
+    let within = |root: &Root| Some((root.id, paths::within(path, &root.path)?));
     roots.iter().find_map(within)
 }
 
@@ -50,6 +50,15 @@ pub(super) fn place<'a>(roots: &[Root], path: &'a Path) -> Option<(RootId, &'a P
 fn is_there(known: &Tracked, path: &Path) -> bool {
     let stamp = Stamp::of(path).ok().zip(known.stamp);
     stamp.is_some_and(|(stamp, known)| stamp.continues(&known))
+}
+
+/// Whether the app has renamed another file than the one that the index has, as another drive has
+/// got the letter of that one's drive since.
+fn is_other(known: &Tracked, Renamed { from, to, .. }: &Renamed) -> bool {
+    // The folder that the file was in can be gone by now.
+    let drive = from.ancestors().skip(1).find_map(mounts::number);
+    let stamps = Stamp::of(to).ok().zip(known.stamp).zip(drive);
+    stamps.is_some_and(|((stamp, known), device)| Stamp { device, ..stamp }.is_elsewhere(&known))
 }
 
 /// Have the index follow renames that have happened, and commit that.
@@ -78,8 +87,10 @@ pub fn follow(
 
     let mut moved = Vec::new();
     let mut gone = Vec::new();
-    for Renamed { from, to, .. } in renames.files.iter().filter(|_| !renames.copies) {
-        let Some(file) = find(from).filter(|file| !is_there(file, from)) else {
+    for renamed in renames.files.iter().filter(|_| !renames.copies) {
+        let Renamed { from, to, .. } = renamed;
+        let known = find(from).filter(|file| !is_there(file, from) && !is_other(file, renamed));
+        let Some(file) = known else {
             continue;
         };
         match place(&roots, to) {

@@ -49,6 +49,8 @@ pub struct Selection {
     songs: Vec<Song>,
     /// Whether the sound of each file is lossless, once that was asked for.
     lossless: Vec<Option<bool>>,
+    /// Whether each file is not the one that the library has for its path, but on another drive.
+    elsewhere: Vec<bool>,
     custom: Custom,
     /// Folders that have more than one album or other things: library folders, the home folder and
     /// those in it for downloads and the like. They stay, and so do the other files in them.
@@ -131,6 +133,7 @@ impl Selection {
     ) -> Self {
         Self {
             lossless: vec![None; songs.len()],
+            elsewhere: vec![false; songs.len()],
             songs,
             custom,
             shared,
@@ -149,10 +152,15 @@ impl Selection {
 
     /// Read the files again that have changed since the library did.
     fn look(&mut self) {
-        for song in &mut self.songs {
+        for (song, elsewhere) in self.songs.iter_mut().zip(&mut self.elsewhere) {
             let Ok(stamp) = Stamp::of(&song.path) else {
                 continue;
             };
+            let known = song.entry.stamp.filter(|_| song.in_library);
+            *elsewhere = known.is_some_and(|known| stamp.is_elsewhere(&known));
+            if *elsewhere {
+                continue;
+            }
             let known = song.entry.stamp.filter(|known| stamp.continues(known));
             if known.is_none() || matches!(song.entry.content, Known::Unread) {
                 song.entry.content = match tags::summary(&song.path) {
@@ -258,6 +266,13 @@ impl Selection {
             }
             if !there {
                 errors.push("It is not in its folder any more.".to_owned());
+            } else if self.elsewhere[index] {
+                // What the library has for that one must not go with this one, or be forgotten.
+                errors.push(
+                    "It is on another drive than the file that the library has here. Refresh the \
+                     library first."
+                        .to_owned(),
+                );
             } else if let Known::Unreadable { reason, .. } = &song.entry.content {
                 errors.push(format!("Its tags could not be read: {reason}"));
             }

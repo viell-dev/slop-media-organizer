@@ -67,6 +67,9 @@ impl Mounts {
     }
 }
 
+/// Whether a drive has the same [number] each time that it is connected.
+pub(crate) const NUMBERED: bool = false;
+
 /// The number of the drive at a folder, if it is the same each time that the drive is connected.
 /// Linux gives a drive any number. The folder where it is mounted usually has its name instead.
 pub(crate) fn number(_folder: &Path) -> Option<u64> {
