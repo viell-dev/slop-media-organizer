@@ -572,7 +572,8 @@ impl Form {
         actions.add_action(&find);
         frame.insert_action_group("field", Some(&actions));
         let action = format!("field.{FIND}");
-        let menu = context_menu::new(frame, "Find Sample with This Field", &action);
+        let command = gio::MenuItem::new(Some("Find Sample with This Field"), Some(&action));
+        let menu = context_menu::new(frame, &[command]);
         let clicks = gtk::GestureClick::builder()
             .button(gdk::BUTTON_SECONDARY)
             .build();

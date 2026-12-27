@@ -1,17 +1,19 @@
-//! The context menus of lists that have a single command.
+//! The context menus of lists that have few commands.
 
 use gtk::{gdk, gio, glib, graphene::Point, prelude::*};
 
-/// A menu with one command, which belongs to `parent`. That cannot be a `gtk::ListBox`, which never
-/// finishes to remove its children if one of them is not a row.
-pub(super) fn new(parent: &impl IsA<gtk::Widget>, label: &str, action: &str) -> gtk::PopoverMenu {
+/// A menu with these commands, which belongs to `parent`. That cannot be a `gtk::ListBox`, which
+/// never finishes to remove its children if one of them is not a row.
+pub(super) fn new(parent: &impl IsA<gtk::Widget>, commands: &[gio::MenuItem]) -> gtk::PopoverMenu {
     let model = gio::Menu::new();
-    model.append(Some(label), Some(action));
+    for command in commands {
+        model.append_item(command);
+    }
     let menu = gtk::PopoverMenu::builder()
         .menu_model(&model)
         .has_arrow(false)
         .halign(gtk::Align::Start)
-        .css_classes(["menu", "single-command"])
+        .css_classes(["menu", "short"])
         .build();
     menu.set_parent(parent);
     parent.connect_destroy(glib::clone!(

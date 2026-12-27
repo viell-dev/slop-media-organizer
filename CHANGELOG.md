@@ -25,6 +25,10 @@ uses [Semantic Versioning](https://semver.org/).
   Mapping](https://github.com/viell-dev/slop-media-organizer/blob/main/docs/tag-fields.md#languages)
   says what happens to it.
 
+- **Copy** in the context menu of **Library issues**, **Tag editor issues**, **ReplayGain issues**
+  and **Save Information**, and Ctrl+C there, copy the text of the selected entries
+  ([#379](https://github.com/viell-dev/slop-media-organizer/issues/379)).
+
 ### Changed
 
 - Saving writes up to four files at once, which makes the most difference on a network share

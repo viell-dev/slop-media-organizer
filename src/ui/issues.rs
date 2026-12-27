@@ -19,8 +19,10 @@ pub(super) const GAIN_TITLE: &str = "ReplayGain issues";
 const CHANGES: &str = "Save Information";
 const GROUP: &str = "Tag Editor";
 const OTHER: &str = "show-other-changes";
-/// The command in the context menu.
+/// The commands in the context menu.
 const SHOW: &str = "issues.show";
+const COPY: &str = "issues.copy";
+const COPY_KEY: &str = "<Control>c";
 
 /// The button that opens a list, dim until there is something to show.
 #[derive(Clone)]
@@ -212,6 +214,16 @@ struct Row {
 }
 
 impl Row {
+    /// What it shows. The full message can be missing.
+    fn lines(&self) -> [Option<String>; 4] {
+        [
+            Some(self.title.clone()),
+            issues::place(&self.path).map(|place| format!("Path: {place}")),
+            Some(self.text.clone()),
+            self.detail.clone(),
+        ]
+    }
+
     fn preview(index: usize, path: &std::path::Path, preview: &Preview, all: bool) -> Option<Self> {
         let hidden = preview.hidden.iter().map(|edit| {
             let split = edit.field.is_split();
@@ -346,6 +358,8 @@ fn list_window<T: Copy + PartialEq + 'static>(
     controls.append(note);
     controls.append(&close);
     let (window, layout) = dialog::titled(parent, icon, title, 640);
+    let actions = gio::SimpleActionGroup::new();
+    window.insert_action_group("issues", Some(&actions));
     dialog::set_panel(&window, Panel::Files);
     window.set_default_height(480);
     if let Some(empty) = empty {
@@ -368,7 +382,16 @@ fn list_window<T: Copy + PartialEq + 'static>(
 
     window.set_default_widget(Some(&show_button));
     dialog::close_on_click(&close, &window);
-    connect_show(&window, &list, &selection, &show_button, files, show);
+    connect_show(
+        &window,
+        &list,
+        &selection,
+        &show_button,
+        &actions,
+        files,
+        show,
+    );
+    connect_copy(&window, &selection, &actions);
     list.connect_map(|list| {
         if list.model().is_some_and(|model| model.n_items() > 0) {
             list.scroll_to(0, gtk::ListScrollFlags::FOCUS, None);
@@ -436,19 +459,12 @@ fn blocks(list: &gtk::ListView) -> gtk::SignalListItemFactory {
             return;
         };
         let row = issue.borrow::<Row>();
-        let place = issues::place(&row.path).map(|place| format!("Path: {place}"));
-        let lines = [
-            Some(row.title.as_str()),
-            place.as_deref(),
-            Some(row.text.as_str()),
-            row.detail.as_deref(),
-        ];
         let mut label = block.first_child().and_downcast::<gtk::Label>();
-        for (index, text) in lines.into_iter().enumerate() {
+        for (index, text) in row.lines().iter().enumerate() {
             let Some(line) = label else {
                 return;
             };
-            line.set_text(text.unwrap_or_default());
+            line.set_text(text.as_deref().unwrap_or_default());
             line.set_visible(text.is_some());
             if index == 1 {
                 line.set_tooltip_text(issues::folder(&row.path).as_deref());
@@ -463,7 +479,10 @@ fn blocks(list: &gtk::ListView) -> gtk::SignalListItemFactory {
 
 /// The context menu of the list, which also opens with the Menu key and Shift+F10.
 fn menu(list: &gtk::ListView) -> gtk::PopoverMenu {
-    let menu = context_menu::new(list, "Show in List", SHOW);
+    let copy = gio::MenuItem::new(Some("Copy"), Some(COPY));
+    copy.set_attribute_value("accel", Some(&COPY_KEY.to_variant()));
+    let show = gio::MenuItem::new(Some("Show in List"), Some(SHOW));
+    let menu = context_menu::new(list, &[show, copy]);
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed(glib::clone!(
         #[weak]
@@ -507,13 +526,58 @@ fn select_for_menu(list: &gtk::ListView, position: u32) {
     }
 }
 
-/// Make the button, the command in the menu, and Enter and a double-click in the list, close the window and pass the
-/// selected ones among `files` to `show`.
+/// The selected entries, from the top.
+fn selected(selection: &gtk::MultiSelection) -> Vec<glib::BoxedAnyObject> {
+    let positions = selection.selection();
+    (0..positions.size())
+        .filter_map(|nth| {
+            let position = positions.nth(u32::try_from(nth).ok()?);
+            selection.item(position).and_downcast()
+        })
+        .collect()
+}
+
+/// Make the command in the menu and Ctrl+C put the text of the selected entries on the clipboard, with
+/// an empty line between two of them.
+fn connect_copy(
+    window: &gtk::Window,
+    selection: &gtk::MultiSelection,
+    actions: &gio::SimpleActionGroup,
+) {
+    let copy = gio::SimpleAction::new("copy", None);
+    copy.connect_activate(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        selection,
+        move |_, _| {
+            let texts = selected(&selection).into_iter().map(|item| {
+                let lines = item.borrow::<Row>().lines();
+                lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
+            });
+            let texts = texts.collect::<Vec<_>>();
+            if !texts.is_empty() {
+                window.clipboard().set_text(&texts.join("\n\n"));
+            }
+        }
+    ));
+    actions.add_action(&copy);
+    let keys = gtk::ShortcutController::new();
+    keys.add_shortcut(gtk::Shortcut::new(
+        gtk::ShortcutTrigger::parse_string(COPY_KEY),
+        Some(gtk::NamedAction::new(COPY)),
+    ));
+    window.add_controller(keys);
+}
+
+/// Make the button, the command in the menu, and Enter and a double-click in the list, close the
+/// window and pass the selected ones among `files` to `show`.
 fn connect_show<T: Copy + PartialEq + 'static>(
     window: &gtk::Window,
     list: &gtk::ListView,
     selection: &gtk::MultiSelection,
     button: &gtk::Button,
+    actions: &gio::SimpleActionGroup,
     files: Vec<Option<T>>,
     show: impl Fn(Vec<T>) + 'static,
 ) {
@@ -522,21 +586,14 @@ fn connect_show<T: Copy + PartialEq + 'static>(
         let Some(selection) = weak.upgrade() else {
             return Vec::new();
         };
-        let positions = selection.selection();
-        let mut selected: Vec<_> = (0..positions.size())
-            .filter_map(|nth| {
-                let position = positions.nth(u32::try_from(nth).ok()?);
-                let item = selection
-                    .item(position)
-                    .and_downcast::<glib::BoxedAnyObject>()?;
-                files[item.borrow::<Row>().index]
-            })
+        let mut selected: Vec<_> = selected(&selection)
+            .into_iter()
+            .filter_map(|item| files[item.borrow::<Row>().index])
             .collect();
         // Issues with the same file are listed together.
         selected.dedup();
         selected
     });
-    let actions = gio::SimpleActionGroup::new();
     let action = gio::SimpleAction::new("show", None);
     action.connect_activate(glib::clone!(
         #[weak]
@@ -544,7 +601,6 @@ fn connect_show<T: Copy + PartialEq + 'static>(
         move |_, _| button.emit_clicked()
     ));
     actions.add_action(&action);
-    window.insert_action_group("issues", Some(&actions));
     let update = glib::clone!(
         #[weak]
         button,
@@ -685,6 +741,19 @@ impl Opened {
         let menu = super::widgets::<gtk::PopoverMenu>(&self.list).remove(0);
         assert!(menu.is_visible() && self.show.is_sensitive());
         menu
+    }
+
+    /// The text that **Copy** puts on the clipboard for the selected issues.
+    pub(super) fn copy(&self) -> String {
+        let text = Rc::new(std::cell::RefCell::new(None));
+        self.list.activate_action(COPY, None).unwrap();
+        let read = Rc::clone(&text);
+        let clipboard = self.window.clipboard();
+        clipboard.read_text_async(gio::Cancellable::NONE, move |found| {
+            *read.borrow_mut() = Some(found.unwrap().unwrap().to_string());
+        });
+        super::wait_for(|| text.borrow().is_some());
+        text.take().unwrap()
     }
 
     /// Select only the issue at `position`, as a click does.

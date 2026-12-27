@@ -130,7 +130,7 @@ row:selected .drag-handle { opacity: 0.75; }
 .editor-footer separator { margin: 2px 6px; }
 
 /* The scrollbar that every menu has would make one with a single command higher than that. */
-.single-command scrollbar, .single-command scrollbar slider { min-height: 0; }
+.menu.short scrollbar, .menu.short scrollbar slider { min-height: 0; }
 
 /* The new names of files, and the templates for them. */
 .file-panel { padding: 10px 14px; border-top: 1px solid @borders; }

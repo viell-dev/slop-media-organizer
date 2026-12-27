@@ -138,7 +138,10 @@ fn save_information(root: &Path) {
         |label| label.is_visible() && label.text().starts_with("There are no edits in hidden")
     ));
     toggle.set_active(true);
-    assert!(list.issues()[0][2].contains("Convert ID3v2.3 to ID3v2.4"));
+    let [title, place, text] = &list.issues()[0];
+    assert!(text.contains("Convert ID3v2.3 to ID3v2.4"));
+    list.select(0);
+    assert_eq!(list.copy(), format!("{title}\nPath: {place}\n{text}"));
     list.window.close();
 
     let track = CellId {
@@ -390,6 +393,11 @@ fn issues(view: &crate::ui::View, unsaved: RecordId) {
     assert_eq!(unread[2], "Not a recognized audio file");
     opened.list.model().unwrap().select_all();
     wait_for(|| opened.show.is_sensitive());
+    let text = opened.copy();
+    let entries: Vec<_> = text.split("\n\n").collect();
+    assert_eq!(entries.len(), 2);
+    assert!(entries[0].ends_with(&unsaved_file[2]), "{text}");
+    assert!(entries[1].starts_with(&unread[0]), "{text}");
     opened.show.emit_clicked();
     wait_for(|| !opened.window.is_visible());
     view.canvas.with_grid(|grid| {
