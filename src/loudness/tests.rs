@@ -287,7 +287,7 @@ fn what_cannot_be_measured_has_a_reason() {
     fs::write(&text, "not audio").unwrap();
     for (path, expected) in [
         (dir.path().join("gone.flac"), "not found"),
-        (text, "it is not a recognized audio file"),
+        (text, "it is not a recognized audio or video file"),
     ] {
         let error = Loudness::measure(&path, &AtomicBool::new(false)).unwrap_err();
         assert_eq!(error, expected);

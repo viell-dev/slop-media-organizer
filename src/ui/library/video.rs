@@ -54,11 +54,11 @@ pub(super) struct Video {
     pub(super) panel: gtk::Box,
     /// Opens the panel, and is there while a video plays.
     pub(super) toggle: gtk::ToggleButton,
-    theater: gtk::Box,
+    pub(super) theater: gtk::Box,
     /// The places for the picture in the panel and in the theater.
-    places: [Place; 2],
+    pub(super) places: [Place; 2],
     around: OnceCell<Around>,
-    area: gtk::GLArea,
+    pub(super) area: gtk::GLArea,
     /// The size of the picture in pixels of the screen.
     size: Cell<(c_int, c_int)>,
     screen: RefCell<Option<Screen>>,
@@ -86,10 +86,10 @@ pub(super) struct Video {
 }
 
 /// A black area for the picture, or for the reason why there is none.
-struct Place {
+pub(super) struct Place {
     widget: gtk::Overlay,
     area: gtk::DrawingArea,
-    reason: gtk::Label,
+    pub(super) reason: gtk::Label,
 }
 
 impl Place {
@@ -465,10 +465,10 @@ impl Video {
         if let Some(error) = self.area.error() {
             return Err(error.message().to_owned());
         }
-        let (changed, mut changes) = mpsc::unbounded();
+        let (send, mut news) = mpsc::unbounded();
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            while changes.recv().await.is_ok()
+            while news.recv().await.is_ok()
                 && let Some(video) = weak.upgrade()
             {
                 video.changed();
@@ -480,7 +480,7 @@ impl Video {
         unsafe {
             Screen::new(self.output, function, move || {
                 // Nothing draws any more once the window has closed.
-                let _ = changed.unbounded_send(());
+                let _ = send.unbounded_send(());
             })
         }
     }

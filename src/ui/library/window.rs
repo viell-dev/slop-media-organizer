@@ -73,24 +73,25 @@ impl Library {
         let navigation = self.navigation_panel();
         let playlist = &self.player.playlist.widget;
         let now_playing = &self.player.now_playing.widget;
-        let files = self.files_panel(&[
+        let toggles = [
             toggle("Navigation", "navigation", Icon::LeftPanel, &navigation),
             toggle("Playlist", "playlist", Icon::BottomPanel, playlist),
             toggle("Now Playing", "now_playing", Icon::RightPanel, now_playing),
             self.player.video.toggle.clone(),
-        ]);
+        ];
+        let files = self.files_panel(&toggles);
         let file = &self.paths.panels;
         let (across, down) = (gtk::Orientation::Horizontal, gtk::Orientation::Vertical);
         let songs = Rc::clone(&self.player.playlist);
         let height = move |width| songs.first_height(width);
         let lists = split(down, &files, playlist);
-        let lists = Side::new("playlist", playlist, lists, height, file);
+        let lists = Side::new("playlist", &toggles[1], playlist, lists, height, file);
         let video = self.video_panel();
         let right = split(across, &lists.pair, &video.pair);
-        let playing = "now-playing";
-        let right = Side::within(playing, now_playing, &video.pair, right, |_| WIDTH, file);
+        let wide = |_| WIDTH;
+        let right = Side::new("now-playing", &toggles[2], &video.pair, right, wide, file);
         let columns = split(across, &navigation, &right.pair);
-        let columns = Side::new("navigation", &navigation, columns, |_| WIDTH, file);
+        let columns = Side::new("navigation", &toggles[0], &navigation, columns, wide, file);
         let window = self.player.video.cover(&columns.pair, &self.player.widget);
         let panels = Panels {
             file: file.clone(),
@@ -106,16 +107,16 @@ impl Library {
     /// The panel with the video below the one about the song. Together they are the part at the right,
     /// which is there while either of them is.
     fn video_panel(&self) -> Side {
-        let panels = [&self.player.now_playing.widget, &self.player.video.panel];
+        let video = &self.player.video;
+        let panels = [&self.player.now_playing.widget, &video.panel];
         let split = split(gtk::Orientation::Vertical, panels[0], panels[1]);
         let file = &self.paths.panels;
         // As high as most videos are, with the heading.
-        let side = Side::new("video", panels[1], split, |width| width * 9 / 16 + 30, file);
-        // It opens with a video.
-        panels[1].set_visible(false);
+        let height = |width| width * 9 / 16 + 30;
+        let side = Side::new("video", &video.toggle, &video.panel, split, height, file);
         for panel in panels {
             let pair = side.pair.downgrade();
-            let others = panels.map(|panel| panel.downgrade());
+            let others = panels.map(ObjectExt::downgrade);
             panel.connect_visible_notify(move |_| {
                 if let Some(pair) = pair.upgrade() {
                     let mut panels = others.iter().filter_map(glib::WeakRef::upgrade);

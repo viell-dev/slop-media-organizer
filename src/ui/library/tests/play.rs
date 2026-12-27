@@ -86,7 +86,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // The file is named, as it no longer has the tags in the list.
     fs::write(&broken, b"not audio").unwrap();
     input::double_click_row(&library.canvas, row(&library, "broken.mp3"));
-    let reason = "Could not play broken.mp3: it is not a recognized audio file";
+    let reason = "Could not play broken.mp3: it is not a recognized audio or video file";
     wait_for(|| shows(reason, "0:00"));
     assert!(offers(&library, "Play"));
 

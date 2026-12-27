@@ -110,8 +110,11 @@ impl Library {
             library.open_settings();
         });
         window.add_action(&self.navigation.subfolders.0);
-        // These are given the path of a folder, so that a menu command acts on the row it was
-        // opened for.
+        self.install_folder_actions(window);
+    }
+
+    /// These are given the path of a folder, so that a menu command acts on the row it was opened for.
+    fn install_folder_actions(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
         let add = |name: &str, run: fn(&Rc<Self>, PathBuf)| {
             let action = gio::SimpleAction::new(name, Some(&PathBuf::static_variant_type()));
             let library = Rc::downgrade(self);
