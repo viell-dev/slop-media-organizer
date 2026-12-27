@@ -23,6 +23,7 @@ use std::{
 mod added;
 mod data;
 mod dates;
+mod dsd;
 mod fields;
 mod id3;
 mod kept;
@@ -128,6 +129,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
         }
         "wav" => fields::seed_info(path, &[(b"IXYZ", "keep")])?,
         "aiff" => append_chunk(path, *b"(c) ", b"keep")?,
+        "dsf" | "dff" => dsd::give(path, &tag(4, 0, &frame(*b"TXXX", 0, b"\x03EXTRA\0keep")))?,
         _ => unreachable!(),
     }
     Ok(write(path, &edit(Artist, "Original"))?)
@@ -135,7 +137,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
 
 pub(super) fn assert_extra(path: &Path) -> Result<()> {
     let (at, key) = match path.extension().unwrap().to_str().unwrap() {
-        "mp3" | "mp2" => (Location::Id3, "TXXX:EXTRA"),
+        "mp3" | "mp2" | "dsf" | "dff" => (Location::Id3, "TXXX:EXTRA"),
         "wv" => (Location::Ape, "Extra"),
         "flac" | "ogg" | "opus" => (Location::Vorbis, "EXTRA"),
         "m4a" => (Location::Mp4, "----:org.example:EXTRA"),
@@ -154,6 +156,8 @@ pub(super) fn assert_extra(path: &Path) -> Result<()> {
 pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
     let find = |key: &[u8]| data.windows(key.len()).position(|w| w == key).unwrap();
     let word = |offset| <[u8; 4]>::try_from(&data[offset..offset + 4]).unwrap();
+    let long =
+        |offset, number: fn([u8; 8]) -> u64| number(data[offset..offset + 8].try_into().unwrap());
     match ext {
         // The sample of this format has no tag before its first save.
         "mp2" if !data.starts_with(b"ID3") => data,
@@ -193,6 +197,11 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
         "aiff" => {
             let pos = find(b"SSND") + 4;
             &data[pos + 12..pos + 4 + u32::from_be_bytes(word(pos)) as usize]
+        }
+        "dsf" => &data[92..80 + usize::try_from(long(84, u64::from_le_bytes)).unwrap()],
+        "dff" => {
+            let pos = data.windows(4).rposition(|w| w == b"DSD ").unwrap() + 4;
+            &data[pos + 8..pos + 8 + usize::try_from(long(pos, u64::from_be_bytes)).unwrap()]
         }
         "wv" => {
             let mut pos = 0;
@@ -528,6 +537,12 @@ fn seed_tag(path: &Path, tag: &[u8]) -> Result<()> {
 
 fn append_chunk(path: &Path, id: [u8; 4], chunk: &[u8]) -> Result<()> {
     let mut data = fs::read(path)?;
+    if data.starts_with(b"FRM8") {
+        data.extend(dsd::chunk(id, chunk));
+        let len = data.len() as u64 - 12;
+        data[4..12].copy_from_slice(&len.to_be_bytes());
+        return Ok(fs::write(path, data)?);
+    }
     let wav = data.starts_with(b"RIFF");
     let size = |n: u32| {
         if wav {

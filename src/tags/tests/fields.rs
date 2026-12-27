@@ -18,8 +18,8 @@ use crate::tags::{
     plan, values::owned,
 };
 
-pub(super) const FORMATS: [&str; 10] = [
-    "mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a", "mka", "webm",
+pub(super) const FORMATS: [&str; 12] = [
+    "mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "dsf", "dff", "m4a", "mka", "webm",
 ];
 
 fn rating() -> Custom {
@@ -45,7 +45,7 @@ fn custom_tags_round_trip_in_every_format() -> Result<()> {
             crate::tags::write(&path, &Fields::from([(RATING, values)]), &custom)
         };
         let at = match ext {
-            "mp3" | "aiff" => Location::Id3,
+            "mp3" | "aiff" | "dsf" | "dff" => Location::Id3,
             "wav" => Location::Riff,
             "wv" => Location::Ape,
             "m4a" => Location::Mp4,

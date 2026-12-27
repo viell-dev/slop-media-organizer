@@ -8,7 +8,7 @@ use std::{
 };
 
 use super::{
-    Field, Format, Id3Version, Items, Location, TagKind, Use,
+    Field, Format, Id3Version, Items, Location, TagKind, Use, dsd,
     keys::{
         R128_ALBUM_GAIN, R128_TRACK_GAIN, RELEASE, binary, built_in, pair, rating_scale,
         release_key, same_key,
@@ -49,7 +49,7 @@ impl Location {
             Self::MatroskaAudio | Self::MatroskaVideo => {
                 Some(name.to_uppercase().replace(' ', "_"))
             }
-            Self::Riff | Self::Aiff | Self::Lyrics3 | Self::Id3v1 => None,
+            Self::Riff | Self::Aiff | Self::Dsdiff | Self::Lyrics3 | Self::Id3v1 => None,
         }
     }
 
@@ -104,6 +104,9 @@ impl Location {
             }
             Self::Aiff => fixed(typed, &text::AIFF)
                 .ok_or("AIFF files only have the text chunks NAME, AUTH, (c), ANNO and COMT."),
+            Self::Dsdiff => fixed(typed, &dsd::Text::FIELDS).ok_or(
+                "DSDIFF files only have the fields DITI and DIAR, for the title and the artist.",
+            ),
             Self::Lyrics3 => fixed(typed, &text::LYRICS3)
                 .ok_or("Lyrics3 tags only have the fields ETT, EAR, EAL, AUT, INF, LYR and IMG."),
             Self::Id3v1 => fixed(typed, &text::ID3V1).ok_or(

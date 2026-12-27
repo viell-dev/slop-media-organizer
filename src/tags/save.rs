@@ -215,7 +215,8 @@ mod tests {
     #[test]
     fn verified_save_through_link() -> Result<(), Failure> {
         for ext in [
-            "mp3", "mp2", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a", "mka", "webm",
+            "mp3", "mp2", "flac", "ogg", "opus", "wv", "wav", "aiff", "dsf", "dff", "m4a", "mka",
+            "webm",
         ] {
             let (dir, path) = fixture(ext).unwrap();
             seed(&path).unwrap();
@@ -241,7 +242,8 @@ mod tests {
     #[test]
     fn partial_write_and_wrong_values_never_reach_original() -> Result<(), Failure> {
         for ext in [
-            "mp3", "mp2", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a", "mka", "webm",
+            "mp3", "mp2", "flac", "ogg", "opus", "wv", "wav", "aiff", "dsf", "dff", "m4a", "mka",
+            "webm",
         ] {
             let (dir, path) = fixture(ext).unwrap();
             seed(&path).unwrap();

@@ -8,6 +8,7 @@ use std::{
 };
 
 use super::*;
+use crate::testing;
 
 /// Write a WAV file with these samples of 16 bits, of all channels in turn. `speakers` has a bit
 /// for each channel.
@@ -263,7 +264,8 @@ fn silence_and_very_short_files_have_no_values() {
 #[test]
 fn every_kind_of_file_can_be_measured() {
     for kind in [
-        "aiff", "flac", "m4a", "mka", "mp2", "mp3", "ogg", "opus", "wav", "webm", "wv",
+        "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "ogg", "opus", "wav", "webm",
+        "wv",
     ] {
         let path = fixture(&format!("tone.{kind}"));
         let loudness = measure(&path);
@@ -312,6 +314,19 @@ fn what_cannot_be_measured_has_a_reason() {
         let error = Loudness::measure(&path, &AtomicBool::new(false)).unwrap_err();
         assert_eq!(error, expected);
     }
+}
+
+/// libmpv takes its length from its size, and would miss some sound in it.
+#[test]
+fn a_dsd_file_with_a_large_cover_is_measured() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.dsf");
+    let song = testing::dsf_with_large_tag(4);
+    fs::write(&path, &song).unwrap();
+    assert!(measure(&path).peak < 0.001);
+    fs::write(&path, &song[..500_000]).unwrap();
+    let error = Loudness::measure(&path, &AtomicBool::new(false)).unwrap_err();
+    assert_eq!(error, "it ends after 0:01 of 0:04");
 }
 
 /// The rest of it can be missing, or on a drive that is gone.

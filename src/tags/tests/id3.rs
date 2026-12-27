@@ -558,3 +558,30 @@ fn unreadable_frames_do_not_hide_later_text_or_spread_unsynchronization() -> Res
     assert!(contains(&bytes, &frame(*b"PRIV", 0, b"two\0\xff\0\xe0")));
     Ok(())
 }
+
+/// `TDAT` has the day first, but `sacd_extract` writes the month first.
+#[test]
+fn days_and_months_in_the_other_order() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    for (date, time, expected) in [
+        ("3112", "2359", "2020-12-31T23:59"),
+        ("1231", "2400", "2020-12-31"),
+        ("0506", "", "2020-06-05"),
+        ("0000", "1200", "2020"),
+        ("3113", "1200", "2020"),
+        ("0012", "1200", "2020"),
+    ] {
+        let parts = [(*b"TYER", "2020"), (*b"TDAT", date), (*b"TIME", time)];
+        let frames = parts.map(|(id, text)| frame(id, 0, &[b"\0", text.as_bytes()].concat()));
+        seed_frames(&path, 3, &frames)?;
+        assert_eq!(items(&path)?.get("TDRC"), [expected], "{date}");
+        convert(&path, V4)?;
+        let items = items(&path)?;
+        assert_eq!(items.get("TDRC"), [expected], "{date}");
+        // What is no date stays as it is.
+        if expected == "2020" {
+            assert_eq!(items.get("TDAT"), [date]);
+        }
+    }
+    Ok(())
+}

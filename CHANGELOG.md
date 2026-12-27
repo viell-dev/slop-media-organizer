@@ -15,6 +15,11 @@ uses [Semantic Versioning](https://semver.org/).
   **Metadata in Files** in the settings can keep the tags in the library only
   ([#318](https://github.com/viell-dev/slop-media-organizer/issues/318)).
 - The library lists `.mka` files, and `.webm` files without a picture, as songs with tags.
+- **DSD files**, which have the sound of Super Audio CDs: the library lists `.dsf` and `.dff` files,
+  plays them, and saves tags into them. **Calculate ReplayGain** measures them without the noise
+  that DSD has above what people can hear. The README has [the
+  details](https://github.com/viell-dev/slop-media-organizer#dsd-files)
+  ([#315](https://github.com/viell-dev/slop-media-organizer/issues/315)).
 - A value of a Matroska file in another language, such as a German title, is a field of its own with
   the code of the language, such as `TITLE@GER`. [Tag
   Mapping](https://github.com/viell-dev/slop-media-organizer/blob/main/docs/tag-fields.md#languages)
@@ -42,6 +47,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An ID3v2.3 tag with the month in front of the day, as `sacd_extract` writes it, showed dates such
+  as `2020-25-12`, and a save could store them. Such a date is read in the right order now, and one
+  that is not possible in either order stays as it is in the file.
 - After a change to another video, the lists in the menu **Chapters and tracks** could still be
   those of the video before, so that a chapter led to a wrong place.
 - The menu on the picture, by a right-click, had room for two items only in a long list of chapters.

@@ -1,14 +1,12 @@
 //! Replace the space occupied by leading tags or by ID3 chunks.
 
 use super::{Edits, Error, Languages, MAX_JUNK, Result, Tag, Version, is_audio};
-use crate::tags::position::Positioned;
-use lofty::file::FileType;
-use std::{
-    fs::File,
-    io::{self, Read},
-    ops::Range,
-    path::Path,
+use crate::tags::{
+    dsd::{self, Dsdiff, Dsf},
+    position::{Positioned, replace},
 };
+use lofty::file::FileType;
+use std::{fs::File, io::Read, path::Path};
 
 /// Write one tag in the requested version, adding it if needed. No frames means no tag.
 /// The caller saves to a copy because a failed write may leave the file incomplete.
@@ -32,6 +30,12 @@ fn rewrite(path: &Path, format: FileType, change: Change<'_>) -> Result<()> {
     let mut file = File::options().read(true).write(true).open(path)?;
     if matches!(format, FileType::Wav | FileType::Aiff) {
         return chunks(&mut file, format, change);
+    }
+    if format == dsd::DSF {
+        return dsf(&mut file, change);
+    }
+    if format == dsd::DSDIFF {
+        return dsdiff(&mut file, change);
     }
     let start = match format {
         FileType::Mpeg => mpeg_start(&file)?,
@@ -77,28 +81,41 @@ fn encode(mut tags: Vec<Tag>, change: Change<'_>) -> Result<Vec<u8>> {
     tag.encode().ok_or(Error::Id3Layout)
 }
 
-/// Move from the far end when growing and the near end when shrinking, so the unread
-/// part of the file stays intact even if the two ranges overlap.
-fn replace(file: &File, old: Range<u64>, bytes: &[u8]) -> io::Result<()> {
-    let end = old.start + bytes.len() as u64;
-    if end != old.end {
-        let mut chunk = vec![0; 1 << 20];
-        let tail = file.metadata()?.len() - old.end;
-        let mut left = tail;
-        while left > 0 {
-            let len = chunk.len().min(usize::try_from(left).unwrap_or(usize::MAX));
-            let offset = if end > old.end {
-                left - len as u64
-            } else {
-                tail - left
-            };
-            file.read_exact_at(&mut chunk[..len], old.end + offset)?;
-            file.write_all_at(&chunk[..len], end + offset)?;
-            left -= len as u64;
-        }
-        file.set_len(end + tail)?;
+/// The tag comes last in the file, whose header says where it is and how long all of it is.
+fn dsf(file: &mut File, change: Change<'_>) -> Result<()> {
+    let size = file.metadata()?.len();
+    let start = Dsf::read(file)?.tag(size)?;
+    let mut tags = Vec::new();
+    let mut end = start;
+    while let Some(tag) = Tag::read(file, end)? {
+        end += tag.len as u64;
+        tags.push(tag);
     }
-    file.write_all_at(bytes, old.start)
+    if end == start && start < size {
+        return Err(Error::Id3Layout);
+    }
+    let bytes = encode(tags, change)?;
+    replace(file, start..end, &bytes)?;
+    let size = file.metadata()?.len();
+    let start = if bytes.is_empty() { 0 } else { start };
+    let sizes = [size, start].map(u64::to_le_bytes);
+    file.write_all_at(sizes.as_flattened(), Dsf::SIZES)?;
+    Ok(())
+}
+
+fn dsdiff(file: &mut File, change: Change<'_>) -> Result<()> {
+    let outline = Dsdiff::read(file)?.check()?;
+    let mut tags = Vec::new();
+    for chunk in outline.id3()? {
+        let place = chunk.content();
+        let read = read_chunk(file, place.start, place.end - place.start, &mut tags);
+        // A damaged tag can still go.
+        if change.is_some() {
+            read?;
+        }
+    }
+    let tag = encode(tags, change)?;
+    outline.put_id3(file, &tag)
 }
 
 /// RIFF and FORM lengths exclude the eight-byte header, and the alignment byte

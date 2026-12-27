@@ -27,6 +27,8 @@ pub enum Error {
     Id3Layout,
     /// The Matroska file is built in a way that the app cannot store tags in, with the reason.
     MatroskaLayout(&'static str),
+    /// The DSD file is built in a way that the app cannot store tags in, with the reason.
+    DsdLayout(&'static str),
     /// The metadata marks something as read-only that a save would change.
     ReadOnly(TagKind),
     /// Metadata of this kind cannot be removed, with the reason.
@@ -142,6 +144,9 @@ impl Error {
             )?,
             Self::MatroskaLayout(reason) => {
                 write!(f, "The Matroska file cannot take the tags: {reason}")?;
+            }
+            Self::DsdLayout(reason) => {
+                write!(f, "The DSD file cannot take the tags: {reason}")?;
             }
             Self::NotRemoved(tag, reason) => {
                 write!(f, "The {} tag cannot be removed: {reason}", tag.name())?;

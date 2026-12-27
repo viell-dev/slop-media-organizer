@@ -18,6 +18,7 @@ mod binary;
 mod cd;
 mod custom;
 mod date;
+mod dsd;
 mod error;
 mod field;
 mod format;
@@ -45,6 +46,7 @@ pub use cd::is_cd;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;
 pub(crate) use date::{iso as iso_date, replace as replace_date, shown as shown_date};
+pub(crate) use dsd::stated_length as dsd_length;
 pub use error::Error;
 pub use field::{Field, TagGroup};
 pub use format::{Format, Id3Version, Location, TagKind, Use};
@@ -441,6 +443,45 @@ fn open_cd(path: &Path, tag: Id3v2Tag) -> Result<Opened> {
     })
 }
 
+fn open_dsd(file: &File, stat: Stat, format: Format, read_art: bool) -> Result<Opened> {
+    let options = options(format.file_type(), read_art);
+    let mut natives = Vec::new();
+    let properties = if format == Format::Dsf {
+        let header = dsd::Dsf::read(file)?;
+        // Without a place for one, the file has no tag, but it can still be played.
+        let tag = header.tag(stat.size).ok();
+        let tag = tag
+            .map(|start| dsd::id3(file, start, options))
+            .transpose()?;
+        natives.extend(tag.flatten().map(Native::Id3));
+        header.properties()
+    } else {
+        let outline = dsd::Dsdiff::read(file)?;
+        // Those of several songs say nothing about the whole file.
+        let mut tag: Option<Id3v2Tag> = None;
+        for chunk in outline.id3().unwrap_or_default() {
+            let Some(next) = dsd::id3(file, chunk.content().start, options)? else {
+                continue;
+            };
+            match &mut tag {
+                Some(tag) => tag.fill_in(next),
+                None => tag = Some(next),
+            }
+        }
+        natives.extend(tag.map(Native::Id3));
+        natives.extend(dsd::Text::read(file, &outline)?.map(Native::Dsdiff));
+        outline.sound(file)?
+    };
+    Ok(Opened {
+        format,
+        properties,
+        resolution: None,
+        size: stat.size,
+        stat,
+        natives,
+    })
+}
+
 fn open(path: &Path, read_art: bool) -> Result<Opened> {
     if let Some(tag) = cd::tag(path) {
         return open_cd(path, tag);
@@ -451,6 +492,9 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     let file = File::open(path)?;
     let stat = Stat::of(&file)?;
     let mut reader = BufReader::new(file);
+    if let Some(format) = dsd::format(reader.fill_buf()?) {
+        return open_dsd(reader.get_ref(), stat, format, read_art);
+    }
     let file_type = probe(&mut reader)?;
     let unsupported = Error::UnsupportedFormat("This audio format");
     let mut format = Format::of(file_type).ok_or(unsupported)?;
@@ -556,7 +600,9 @@ fn natives(
             let natives = id3.into_iter().chain(text).collect();
             (file.properties().clone().into(), natives)
         }
-        Format::MatroskaAudio => unreachable!("the player opens these"),
+        Format::MatroskaAudio | Format::Dsf | Format::Dsdiff => {
+            unreachable!("Lofty knows none of these")
+        }
     })
 }
 

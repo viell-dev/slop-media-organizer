@@ -94,6 +94,13 @@ fn header(reader: &mut impl Read) -> io::Result<Option<[u8; HEADER]>> {
     }
 }
 
+/// Where the tag at this place ends by what it states, if there is one.
+pub(super) fn end(mut file: &File, start: u64) -> io::Result<Option<u64>> {
+    file.seek(SeekFrom::Start(start))?;
+    let lengths = header(&mut file)?.and_then(lengths);
+    Ok(lengths.map(|(body, footer)| start + (HEADER + body + footer) as u64))
+}
+
 /// Whether an MPEG frame starts with these bytes: eleven sync bits, then a layer that is
 /// not zero as in AAC.
 fn is_audio(bytes: [u8; 2]) -> bool {

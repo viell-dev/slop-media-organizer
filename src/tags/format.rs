@@ -2,7 +2,7 @@
 
 use lofty::file::FileType;
 
-use super::Container;
+use super::{Container, dsd};
 
 /// A format of files that the app can read, and write unless they are on a CD or have no
 /// [metadata](Self::metadata).
@@ -28,6 +28,10 @@ pub enum Format {
     Wav,
     /// AIFF.
     Aiff,
+    /// DSD in a DSF file.
+    Dsf,
+    /// DSD in a DSDIFF file.
+    Dsdiff,
     /// Matroska or `WebM` with nothing but sound.
     MatroskaAudio,
     /// A song on a music CD, which only looks like a WAV file. It has no settings, as nothing can be
@@ -39,7 +43,7 @@ pub enum Format {
 
 impl Format {
     /// Every format with settings of its own, in the order that they list them.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Mp3,
         Self::Flac,
         Self::OggVorbis,
@@ -50,6 +54,8 @@ impl Format {
         Self::MonkeysAudio,
         Self::Wav,
         Self::Aiff,
+        Self::Dsf,
+        Self::Dsdiff,
         Self::MatroskaAudio,
         Self::Video(Container::Matroska),
         Self::Video(Container::WebM),
@@ -68,6 +74,8 @@ impl Format {
             Self::MonkeysAudio => "Monkey's Audio",
             Self::Wav => "WAV",
             Self::Aiff => "AIFF",
+            Self::Dsf => "DSF",
+            Self::Dsdiff => "DSDIFF",
             Self::MatroskaAudio => "Matroska audio",
             Self::Cd => "CD",
             Self::Video(container) => container.title(),
@@ -101,6 +109,8 @@ impl Format {
             Self::MonkeysAudio => "APE",
             Self::Wav | Self::Cd => "WAV",
             Self::Aiff => "AIFF",
+            Self::Dsf => "DSF",
+            Self::Dsdiff => "DFF",
             Self::MatroskaAudio => "MKA",
         }
     }
@@ -119,6 +129,8 @@ impl Format {
             Self::MonkeysAudio => "monkeys-audio",
             Self::Wav => "wav",
             Self::Aiff => "aiff",
+            Self::Dsf => "dsf",
+            Self::Dsdiff => "dsdiff",
             Self::MatroskaAudio => "matroska-audio",
             Self::Cd => "cd",
             Self::Video(container) => container.code(),
@@ -188,6 +200,8 @@ impl Format {
             Self::MonkeysAudio => FileType::Ape,
             Self::Wav | Self::Cd => FileType::Wav,
             Self::Aiff => FileType::Aiff,
+            Self::Dsf => dsd::DSF,
+            Self::Dsdiff => dsd::DSDIFF,
             Self::MatroskaAudio | Self::Video(_) => FileType::Custom("video"),
         }
     }
@@ -213,6 +227,8 @@ impl Format {
             }
             Self::Wav => &[(Location::Id3, Use::Write), (Location::Riff, Use::Write)],
             Self::Aiff => &[(Location::Id3, Use::Write), (Location::Aiff, Use::Update)],
+            Self::Dsf => &[(Location::Id3, Use::Write)],
+            Self::Dsdiff => &[(Location::Id3, Use::Write), (Location::Dsdiff, Use::Update)],
             Self::MatroskaAudio => &[(Location::MatroskaAudio, Use::Write)],
             Self::Video(Container::Matroska | Container::WebM) => {
                 &[(Location::MatroskaVideo, Use::Write)]
@@ -263,6 +279,8 @@ pub enum Location {
     Riff,
     /// The text chunks of an AIFF file.
     Aiff,
+    /// The title and the artist in the fields of a DSDIFF file itself.
+    Dsdiff,
     /// Lyrics3, which comes right before an `ID3v1` tag.
     Lyrics3,
     /// `ID3v1`.
@@ -276,7 +294,7 @@ impl Location {
     }
 
     /// Every kind, in the order that a save writes them. `ID3v1` is last in a file too.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Id3,
         Self::Vorbis,
         Self::Mp4,
@@ -285,6 +303,7 @@ impl Location {
         Self::Ape,
         Self::Riff,
         Self::Aiff,
+        Self::Dsdiff,
         Self::Lyrics3,
         Self::Id3v1,
     ];
@@ -301,6 +320,7 @@ impl Location {
             Self::Ape => "APEv2",
             Self::Riff => "RIFF INFO",
             Self::Aiff => "AIFF text",
+            Self::Dsdiff => "DSDIFF text",
             Self::Lyrics3 => "Lyrics3",
             Self::Id3v1 => "ID3v1",
         }
@@ -318,6 +338,7 @@ impl Location {
             Self::Ape => "ape",
             Self::Riff => "riff",
             Self::Aiff => "aiff",
+            Self::Dsdiff => "dsdiff",
             Self::Lyrics3 => "lyrics3",
             Self::Id3v1 => "id3v1",
         }
@@ -359,6 +380,8 @@ pub enum TagKind {
     Riff,
     /// AIFF text chunks.
     Aiff,
+    /// The fields of DSDIFF itself.
+    Dsdiff,
     /// Lyrics3.
     Lyrics3,
     /// `ID3v1`.
@@ -366,7 +389,7 @@ pub enum TagKind {
 }
 
 impl TagKind {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::Mp4Gnre,
         Self::ApeV1,
         Self::Id3v22,
@@ -379,6 +402,7 @@ impl TagKind {
         Self::Ape,
         Self::Riff,
         Self::Aiff,
+        Self::Dsdiff,
         Self::Lyrics3,
         Self::Id3v1,
     ];
@@ -395,6 +419,7 @@ impl TagKind {
             Self::ApeV1 | Self::Ape => Location::Ape,
             Self::Riff => Location::Riff,
             Self::Aiff => Location::Aiff,
+            Self::Dsdiff => Location::Dsdiff,
             Self::Lyrics3 => Location::Lyrics3,
             Self::Id3v1 => Location::Id3v1,
         }

@@ -4,6 +4,7 @@ use super::tag::Id3v2Tag;
 use crate::config::ParseOptions;
 use crate::id3::v2::error::{FrameParseError, Id3v2ParseError};
 use crate::id3::v2::util::synchsafe::UnsynchronizedStream;
+use crate::id3::v2::util::upgrade::{hour_and_minute, month_and_day};
 use crate::id3::v2::{Frame, FrameId, FrameList, Id3v2TagFlags, Id3v2Version, TimestampFrame};
 use crate::tag::items::Timestamp;
 
@@ -90,12 +91,7 @@ fn construct_tdrc_from_v3(tag: &mut Id3v2Tag) {
 			break 'build;
 		};
 
-		if date.len() != 4 || !date.chars().all(|c| c.is_ascii_digit()) {
-			log::warn!("Invalid TDAT frame, retaining.");
-			break 'build;
-		}
-
-		let (Ok(day), Ok(month)) = (date[..2].parse::<u8>(), date[2..].parse::<u8>()) else {
+		let Some((month, day)) = month_and_day(date) else {
 			log::warn!("Invalid TDAT frame, retaining.");
 			break 'build;
 		};
@@ -108,12 +104,7 @@ fn construct_tdrc_from_v3(tag: &mut Id3v2Tag) {
 			break 'build;
 		};
 
-		if time.len() != 4 || !time.chars().all(|c| c.is_ascii_digit()) {
-			log::warn!("Invalid TIME frame, retaining.");
-			break 'build;
-		}
-
-		let (Ok(hour), Ok(minute)) = (time[..2].parse::<u8>(), time[2..].parse::<u8>()) else {
+		let Some((hour, minute)) = hour_and_minute(time) else {
 			log::warn!("Invalid TIME frame, retaining.");
 			break 'build;
 		};

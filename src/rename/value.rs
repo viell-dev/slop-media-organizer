@@ -212,7 +212,13 @@ impl Value {
 #[must_use]
 pub const fn is_lossless(format: Format) -> Option<bool> {
     match format {
-        Format::Flac | Format::MonkeysAudio | Format::Wav | Format::Aiff | Format::Cd => Some(true),
+        Format::Flac
+        | Format::MonkeysAudio
+        | Format::Wav
+        | Format::Aiff
+        | Format::Dsf
+        | Format::Dsdiff
+        | Format::Cd => Some(true),
         Format::Mp3 | Format::Mp2 | Format::OggVorbis | Format::Opus => Some(false),
         Format::M4a | Format::WavPack | Format::MatroskaAudio | Format::Video(_) => None,
     }

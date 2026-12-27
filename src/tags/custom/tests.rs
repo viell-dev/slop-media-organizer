@@ -100,6 +100,7 @@ fn keys_are_stored_the_way_the_format_writes_them() {
             vec![],
             vec![],
             vec![],
+            vec![],
         ]
     );
 

@@ -4,9 +4,10 @@ pub(in crate::id3::v2) mod tests;
 
 use super::frame::list::FrameList;
 use super::frame::{EMPTY_CONTENT_DESCRIPTOR, Frame};
-use super::header::{Id3v2TagFlags, Id3v2Version};
-use crate::config::{ParsingMode, WriteOptions, global_options};
-use crate::error::{FileEncodingError, TagEncodingError};
+use super::header::{Id3v2Header, Id3v2TagFlags, Id3v2Version};
+use super::read::parse_id3v2;
+use crate::config::{ParseOptions, ParsingMode, WriteOptions, global_options};
+use crate::error::{FileEncodingError, FileParseError, TagEncodingError, TagParseError};
 use crate::id3::v1::GENRES;
 use crate::id3::v2::frame::MUSICBRAINZ_UFID_OWNER;
 use crate::id3::v2::items::{
@@ -29,7 +30,7 @@ use crate::util::text::{TextDecodeOptions, TextEncoding, decode_text};
 use conversion::Id3v2TagRef;
 
 use std::borrow::Cow;
-use std::io::{Cursor, Write};
+use std::io::{Cursor, Read, Write};
 use std::ops::{Deref, DerefMut};
 
 use lofty_attr::tag;
@@ -195,6 +196,28 @@ impl Id3v2Tag {
 	/// It doesn't change the version the tag is written in, see `WriteOptions::use_id3v23`.
 	pub fn set_original_version(&mut self, version: Id3v2Version) {
 		self.original_version = version;
+	}
+
+	/// Read a tag from a kind of file that Lofty does not know
+	///
+	/// The reader has to be at the start of the tag, and is at its end afterwards.
+	///
+	/// # Errors
+	///
+	/// There is no tag, or it is damaged. The parsing mode decides what counts as damaged.
+	pub fn read_from<R: Read>(
+		reader: &mut R,
+		parse_options: ParseOptions,
+	) -> Result<Self, FileParseError> {
+		let header = Id3v2Header::parse(reader, parse_options).map_err(TagParseError::from)?;
+		let tag = parse_id3v2(reader, header, parse_options).map_err(TagParseError::from)?;
+		Ok(tag)
+	}
+
+	/// Add the frames of another tag of the same file that this one does not have
+	pub fn fill_in(&mut self, other: Self) {
+		self.frames.fill_in(other.frames);
+		self.skipped_pictures += other.skipped_pictures;
 	}
 }
 

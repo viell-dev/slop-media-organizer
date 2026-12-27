@@ -225,6 +225,7 @@ impl<'a> InFile<'a> {
             Location::Ape => TagKind::Ape,
             Location::Riff => TagKind::Riff,
             Location::Aiff => TagKind::Aiff,
+            Location::Dsdiff => TagKind::Dsdiff,
             Location::Lyrics3 => TagKind::Lyrics3,
             Location::Id3v1 => TagKind::Id3v1,
         }

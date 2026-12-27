@@ -150,3 +150,27 @@ gen_upgrades!(
 		"IPLS" => "TIPL"
 	]
 );
+
+/// The month and the day of a `TDAT` frame
+///
+/// It has the day first, but some programs, such as `sacd_extract`, write the month first. This only
+/// shows if the other order gives no date.
+pub fn month_and_day(date: &str) -> Option<(u8, u8)> {
+	let (first, second) = two_numbers(date)?;
+	[(second, first), (first, second)]
+		.into_iter()
+		.find(|(month, day)| matches!((month, day), (1..=12, 1..=31)))
+}
+
+/// The hour and the minute of a `TIME` frame
+pub fn hour_and_minute(time: &str) -> Option<(u8, u8)> {
+	two_numbers(time).filter(|time| matches!(time, (0..=23, 0..=59)))
+}
+
+/// The two numbers in a text of four digits
+fn two_numbers(text: &str) -> Option<(u8, u8)> {
+	if text.len() != 4 || !text.bytes().all(|b| b.is_ascii_digit()) {
+		return None;
+	}
+	Some((text[..2].parse().ok()?, text[2..].parse().ok()?))
+}

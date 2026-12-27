@@ -11,10 +11,12 @@ use lofty::{
 };
 
 /// The files with metadata that holds pictures, with the key of the pictures there.
-const PICTURES: [(&str, Location, &str); 7] = [
+const PICTURES: [(&str, Location, &str); 9] = [
     ("mp3", Location::Id3, "APIC"),
     ("wav", Location::Id3, "APIC"),
     ("aiff", Location::Id3, "APIC"),
+    ("dsf", Location::Id3, "APIC"),
+    ("dff", Location::Id3, "APIC"),
     ("flac", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
     ("ogg", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
     ("opus", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
@@ -39,7 +41,16 @@ fn add_pictures(path: &Path, at: Location) -> Result<()> {
             for kind in kinds {
                 tag.insert_picture(picture(kind));
             }
-            tag.save_to_path(path, options)?;
+            if path
+                .extension()
+                .is_some_and(|ext| ext == "dsf" || ext == "dff")
+            {
+                let mut bytes = Vec::new();
+                tag.dump_to(&mut bytes, options)?;
+                dsd::give(path, &bytes)?;
+            } else {
+                tag.save_to_path(path, options)?;
+            }
         }
         Location::Vorbis => {
             let Native::Vorbis(mut tag) = native(path, true, at)? else {
