@@ -26,9 +26,11 @@ encode wv wavpack
 encode mka aac
 encode webm libopus
 python3 "$directory/dsd.py" "$directory/tone.dsf" "$directory/tone.dff"
-# The other encoders are fdkaac and mpcenc (musepack-tools). The first makes HE-AAC, whose frames
-# have half of the channels and of the sample rate.
+# The other encoders are fdkaac, mpcenc (musepack-tools) and tak (tak-rs 0.1.0).
+# The first makes HE-AAC, whose frames have half of the channels and of the sample rate.
 sounds=$(mktemp -d)
+tak encode "$directory/tone.wav" -o "$sounds/tone.tak"
+mv "$sounds/tone.tak" "$directory/"
 for seconds in 0.3 2; do
     ffmpeg -nostdin -loglevel error -y -f lavfi \
         -i "sine=frequency=440:sample_rate=44100:duration=$seconds" -map_metadata -1 \

@@ -7,6 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- You can play, tag and calculate ReplayGain for TAK files (`.tak`). Choose what to do with APEv2
+  and ID3v1 tags under **TAK** in **Metadata in Files**
+  ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
 - The library lists and plays True Audio (`.tta`) files. You can edit their tags and calculate
   ReplayGain. **True Audio** has its own choices in **Metadata in Files**
   ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).

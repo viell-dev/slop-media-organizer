@@ -299,8 +299,8 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
             tx.execute(matroska, [])?;
         }
         // Version 10 has discs, version 11 songs in Matroska files, version 12 AAC, Musepack and
-        // Speex files, and version 13 True Audio. Earlier builds do not know their formats and say
-        // that the index is newer than they are.
+        // Speex, and version 13 True Audio, TAK, RF64, BW64 and Ogg FLAC. Earlier builds do not
+        // know these formats and say that the index is newer than they are.
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }

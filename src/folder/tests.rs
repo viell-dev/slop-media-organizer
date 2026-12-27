@@ -627,12 +627,15 @@ fn a_file_is_what_it_has_inside() {
         ("ogg", "Ogg"),
         ("opus", "Opus"),
         ("spx", "SPX"),
+        ("tak", "TAK"),
         ("tta", "TTA"),
         ("wav", "WAV"),
         ("webm", "MKA"),
         ("wv", "WV"),
     ] {
-        for wrong in ["flac", "mp3", "ogg", "m4a", "ape", "aac", "mpc", "tta"] {
+        for wrong in [
+            "flac", "mp3", "ogg", "m4a", "ape", "aac", "mpc", "tak", "tta",
+        ] {
             let path = dir.path().join(extension).with_extension(wrong);
             fs::copy(fixtures.join("tone").with_extension(extension), &path).unwrap();
             let found = scan(dir.path(), false).unwrap().files;
@@ -656,7 +659,7 @@ fn loading_reads_every_file_and_reports_failures() {
     let mut files = scan(&fixtures, false).unwrap().files;
     let expected = [
         "AAC", "AIFF", "DFF", "DSF", "FLAC", "M4A", "MKA", "MP2", "MP3", "MPC", "Ogg FLAC", "Ogg",
-        "Opus", "SPX", "TTA", "WAV", "MKA", "WV",
+        "Opus", "SPX", "TAK", "TTA", "WAV", "MKA", "WV",
     ];
     assert_eq!(files.len(), expected.len());
     let count = u32::try_from(expected.len()).unwrap();
