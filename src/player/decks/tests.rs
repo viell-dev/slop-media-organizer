@@ -2,7 +2,7 @@ use std::{path::Path, sync::mpsc::Receiver, time::Instant};
 
 use super::{
     super::{
-        Player,
+        Player, core,
         tests::{TIMEOUT, at, fixture, over, player, wait, write_samples},
     },
     *,
@@ -93,12 +93,12 @@ fn songs(directory: &Path) -> [PathBuf; 3] {
 
 const CROSSFADE: Option<Duration> = Some(Duration::from_millis(800));
 
-/// What is told about these files until the last one ends, besides their length.
+/// What is told about these files until the last one ends, besides that they are open, and their length.
 fn told(events: &Receiver<(u64, Event)>, last: u64) -> Vec<(u64, Event)> {
     let mut told = Vec::new();
     while !told.contains(&(last, Event::Ended)) {
         let news = events.recv_timeout(TIMEOUT).unwrap();
-        if !matches!(news.1, Event::Length(..)) {
+        if !matches!(news.1, Event::Opened(_) | Event::Length(..)) {
             told.push(news);
         }
     }
@@ -127,6 +127,8 @@ fn songs_go_over_into_each_other() {
         seen.push(events.recv_timeout(TIMEOUT).unwrap());
     }
     // It is told its length and place at once, as they were known before.
+    let news = events.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(news, (second, Event::Opened(false)));
     let news = events.recv_timeout(TIMEOUT).unwrap();
     assert_eq!(
         news,
@@ -255,4 +257,100 @@ fn what_is_to_come_after_a_song_can_change_once_it_is_open() {
             });
         }
     });
+}
+
+/// A player that decodes the picture of videos, which goes nowhere.
+fn cinema() -> (Player, Receiver<(u64, Event)>) {
+    let (player, events) = player();
+    let mpv = core(Output::Silent, true).unwrap();
+    mpv.set_property("vo", "null").unwrap();
+    player.send(Message::Screen(Core { mpv, running: None }));
+    (player, events)
+}
+
+fn video(name: &str) -> PathBuf {
+    fixture(&format!("../playback/{name}.mp4"))
+}
+
+/// Play a video twice between two short songs. Nothing goes over into something else.
+fn play_between_songs((player, events): (Player, Receiver<(u64, Event)>)) {
+    let start = Instant::now();
+    let song = || fixture("tone.flac");
+    let mut number = player.play(song());
+    for (path, picture) in [
+        (video("video"), true),
+        (video("video"), true),
+        (song(), false),
+    ] {
+        let before = number;
+        number = player.set_next(number, Some(path), CROSSFADE);
+        let mut seen = Vec::new();
+        while !seen.contains(&(number, Event::Opened(picture))) {
+            seen.push(events.recv_timeout(TIMEOUT).unwrap());
+        }
+        assert!(seen.contains(&(number, Event::Follows)), "{seen:?}");
+        if !picture {
+            assert_eq!(last_second(&seen, before), Some(2), "{seen:?}");
+        }
+    }
+    told(&events, number);
+    // Each was heard as a whole, but what the sound system has of the end can overlap the start.
+    let time = start.elapsed();
+    assert!(time > Duration::from_millis(5700), "{time:?}");
+}
+
+#[test]
+fn songs_and_videos_follow_each_other() {
+    play_between_songs(cinema());
+}
+
+#[test]
+fn a_video_is_heard_without_a_screen() {
+    play_between_songs(player());
+}
+
+#[test]
+fn a_video_is_paused_and_goes_on_from_another_place() {
+    let (player, events) = cinema();
+    // It has no sound to go by.
+    let number = player.play(video("silent"));
+    let seen = wait(&events, number, |event| at(event, 1));
+    assert_eq!(
+        seen[..2],
+        [
+            Event::Opened(true),
+            Event::Length(Duration::from_secs(3), true)
+        ]
+    );
+    player.pause(true);
+    player.seek(number, Duration::from_secs(2));
+    let sought = Event::Sought(Duration::from_secs(2));
+    wait(&events, number, |event| *event == sought);
+    while let Ok(news) = events.recv_timeout(Duration::from_millis(1200)) {
+        assert!(!over(&news.1), "{news:?}");
+    }
+    // What is to follow can change until it is over, also while it is paused.
+    player.set_next(number, Some(video("silent")), None);
+    let song = player.set_next(number, Some(fixture("tone.flac")), None);
+    player.pause(false);
+    while events.recv_timeout(TIMEOUT).unwrap() != (song, Event::Follows) {}
+    wait(&events, song, |event| *event == Event::Ended);
+}
+
+#[test]
+fn a_video_that_was_stopped_or_replaced_is_not_heard_of_again() {
+    let (player, events) = cinema();
+    let number = player.play(video("video"));
+    player.set_next(number, Some(fixture("tone.flac")), None);
+    wait(&events, number, |event| at(event, 1));
+    let song = player.play(fixture("../playback/silence.flac"));
+    while events.recv_timeout(TIMEOUT).unwrap() != (song, Event::Opened(false)) {}
+    let number = player.play(video("video"));
+    while events.recv_timeout(TIMEOUT).unwrap() != (number, Event::Opened(true)) {}
+    player.stop();
+    while events
+        .recv_timeout(Duration::from_millis(1500))
+        .is_ok_and(|(about, _)| about == number)
+    {}
+    is_quiet(&events);
 }

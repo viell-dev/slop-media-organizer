@@ -23,3 +23,11 @@ encode wv wavpack
 # folder, so it has its own.
 ffmpeg -nostdin -loglevel error -y -f lavfi -i anullsrc=r=8000:cl=mono -t 60 -map_metadata -1 \
     -c:a flac -fflags +bitexact -flags:a +bitexact "$directory/../playback/silence.flac"
+# A small video, with sound and without.
+video() {
+    ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=size=128x72:rate=10:duration=3 "$@" \
+        -map_metadata -1 -c:v libx264 -pix_fmt yuv420p -g 10 -c:a aac -b:a 32k \
+        -fflags +bitexact -flags:v +bitexact -flags:a +bitexact
+}
+video -f lavfi -i anullsrc=r=44100:cl=mono -shortest "$directory/../playback/video.mp4"
+video "$directory/../playback/silent.mp4"
