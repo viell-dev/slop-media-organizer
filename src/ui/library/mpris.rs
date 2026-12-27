@@ -94,11 +94,15 @@ const ANNOUNCED: [&str; 10] = [
     "CanSeek",
 ];
 
+/// The name of the player on the session bus.
+fn name() -> String {
+    format!("{APP}.{APP_ID}")
+}
+
 /// The player on the session bus, until this is dropped.
 pub(super) struct Mpris {
     connection: gio::DBusConnection,
     objects: Vec<gio::RegistrationId>,
-    name: Option<gio::OwnerId>,
     player: Rc<PlayerBar>,
     session: Rc<str>,
     /// The values of [`ANNOUNCED`] that the desktop knows.
@@ -145,7 +149,6 @@ impl Mpris {
         let mut mpris = Self {
             connection,
             objects: Vec::new(),
-            name: None,
             player: Rc::clone(player),
             known: RefCell::new(ANNOUNCED.map(|name| property(player, &session, name))),
             session,
@@ -192,14 +195,26 @@ impl Mpris {
             .build()?;
         mpris.objects.push(player);
 
-        mpris.name = Some(gio::bus_own_name_on_connection(
-            &mpris.connection,
-            &format!("{APP}.{APP_ID}"),
-            gio::BusNameOwnerFlags::NONE,
-            |_, _| (),
-            |_, _| (),
-        ));
+        // Without a flag, it waits for its turn while another program has the name.
+        mpris.ask_for_name("RequestName", &(name(), 0_u32).to_variant());
         Ok(mpris)
+    }
+
+    /// Ask the bus for something about [`name()`]. What `gio` has for it would end the app with an
+    /// error when the session bus ends first.
+    fn ask_for_name(&self, method: &str, parameters: &glib::Variant) {
+        self.connection.call(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            method,
+            Some(parameters),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+            |_| (),
+        );
     }
 
     /// Announce what is different once the player is done with the current change.
@@ -256,9 +271,7 @@ impl Mpris {
 
 impl Drop for Mpris {
     fn drop(&mut self) {
-        if let Some(name) = self.name.take() {
-            gio::bus_unown_name(name);
-        }
+        self.ask_for_name("ReleaseName", &(name(),).to_variant());
         for object in self.objects.drain(..) {
             let _ = self.connection.unregister_object(object);
         }
