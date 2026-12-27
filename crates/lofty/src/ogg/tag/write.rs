@@ -6,6 +6,7 @@ use crate::file::FileType;
 use crate::io::{Truncate, VerifiedFile};
 use crate::macros::try_vec;
 use crate::ogg::constants::{OPUSTAGS, VORBIS_COMMENT_HEAD};
+use crate::ogg::flac;
 use crate::ogg::read::verify_single_stream;
 use crate::ogg::tag::VorbisCommentsRef;
 use crate::ogg::tag::error::VorbisCommentsEncodingError;
@@ -32,13 +33,6 @@ where
 {
 	// TODO: Would be nice if we didn't have to read just to seek and reread immediately
 	let format = file.format();
-	let (header_packet_count, comment_signature) = match format {
-		FileType::Opus => (2, Some(OPUSTAGS)),
-		FileType::Speex => (2, None),
-		FileType::Vorbis => (3, Some(VORBIS_COMMENT_HEAD)),
-		_ => unreachable!("file type verified beforehand"),
-	};
-
 	let mut file = file.into_inner();
 
 	// Read the first page header to get the stream serial number
@@ -49,12 +43,17 @@ where
 
 	file.seek(SeekFrom::Start(start))?;
 
-	if comment_signature.is_none() {
-		verify_single_stream(&mut file)?;
-	}
-
-	let (mut packets, remainder_page) =
-		Packets::read_count(&mut file, header_packet_count).map_err(FileParseError::from)?;
+	let (mut packets, remainder_page) = if format == FileType::OggFlac {
+		let (mut packets, _) = flac::headers(&mut file, &first_page_header)?;
+		flac::pictures(&mut packets, &mut tag.pictures)?;
+		(packets, None)
+	} else {
+		if format == FileType::Speex {
+			verify_single_stream(&mut file)?;
+		}
+		let count = if format == FileType::Vorbis { 3 } else { 2 };
+		Packets::read_count(&mut file, count).map_err(FileParseError::from)?
+	};
 
 	let mut remaining_file_content = Vec::new();
 	file.read_to_end(&mut remaining_file_content)?;
@@ -63,13 +62,17 @@ where
 		.get(1)
 		.ok_or_else(|| FileParseError::message(None, "missing comment packet"))?;
 
-	if let Some(comment_signature) = comment_signature {
-		verify_signature(comment_packet, comment_signature)?;
-	}
-
-	let comment_signature = comment_signature.unwrap_or_default();
+	let comment_signature = match format {
+		FileType::Opus => OPUSTAGS,
+		FileType::Vorbis => VORBIS_COMMENT_HEAD,
+		FileType::Speex => &[],
+		// The block header was checked along with the other FLAC headers.
+		FileType::OggFlac => &comment_packet[..4],
+		_ => unreachable!("file type verified beforehand"),
+	};
 
 	// Retain the file's vendor string
+	verify_signature(comment_packet, comment_signature)?;
 	let md_reader = &mut &comment_packet[comment_signature.len()..];
 
 	let vendor_len = md_reader.read_u32::<LittleEndian>()?;
@@ -90,9 +93,14 @@ where
 	tag.vendor = vendor_str;
 
 	let add_framing_bit = format == FileType::Vorbis;
-	let new_metadata_packet =
-		create_metadata_packet(tag, comment_signature, add_framing_bit, write_options)
+	let new_metadata_packet = if format == FileType::OggFlac {
+		let bytes = create_metadata_packet(tag, &[], false, write_options.preferred_padding(0))
 			.map_err(TagEncodingError::from)?;
+		flac::block(comment_packet[0], &bytes)?
+	} else {
+		create_metadata_packet(tag, comment_signature, add_framing_bit, write_options)
+			.map_err(TagEncodingError::from)?
+	};
 
 	// Replace the old comment packet
 	packets.set(1, new_metadata_packet);

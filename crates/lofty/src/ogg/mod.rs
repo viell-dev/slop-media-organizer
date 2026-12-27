@@ -5,6 +5,7 @@
 //! The only supported tag format is [`VorbisComments`](tag::VorbisComments)
 mod chain;
 pub(crate) mod constants;
+mod flac;
 pub(crate) mod opus;
 mod picture_storage;
 pub(crate) mod read;
@@ -22,6 +23,7 @@ use ogg_pager::{MAX_CONTENT_SIZE, Page, PageError, PageHeader};
 
 // Exports
 
+pub use flac::OggFlacFile;
 pub use opus::OpusFile;
 pub use opus::properties::OpusProperties;
 pub use picture_storage::OggPictureStorage;

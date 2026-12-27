@@ -16,6 +16,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Check for Updates** on the page **Updates** of the settings looks for a newer version at once,
   also if the app does not look by itself. The page follows what comes of it
   ([#406](https://github.com/viell-dev/slop-media-organizer/issues/406)).
+- You can play, tag and calculate ReplayGain for FLAC recordings in `.oga` and `.ogg` files. **Ogg
+  FLAC** has its own choice for Vorbis comments in **Metadata in Files**
+  ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
 
 ### Fixed
 

@@ -61,8 +61,8 @@ pub(super) fn fixture(name: &str) -> PathBuf {
 fn every_kind_of_file_plays_to_its_end() {
     let (player, events) = player();
     for kind in [
-        "aac", "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "mpc", "ogg", "opus",
-        "spx", "tta", "wav", "webm", "wv",
+        "aac", "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "mpc", "oga", "ogg",
+        "opus", "spx", "tta", "wav", "webm", "wv",
     ] {
         let number = player.play(fixture(&format!("tone.{kind}")));
         // They are so short that they can be over before their length and position are asked for.
@@ -146,6 +146,27 @@ fn the_length_of_musepack_and_aac_files_is_the_one_in_the_library() {
     assert!(
         known.iter().all(|length| Some(*length) == radio.length),
         "{known:?}"
+    );
+}
+
+#[test]
+fn the_player_reports_the_whole_length_of_an_ogg_flac_chain() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("recording.oga");
+    let mut bytes = include_bytes!("../tags/tests/second.oga").to_vec();
+    bytes.extend(fs::read(fixture("tone.oga")).unwrap());
+    fs::write(&path, bytes).unwrap();
+    let data = tags::read(&path, &Custom::default()).unwrap();
+    let length = data.properties.duration();
+    let file = Playable {
+        length: Some(length),
+        ..path.into()
+    };
+    let (player, events) = player();
+    let seen = lengths(&player, &events, file);
+    assert!(
+        !seen.is_empty() && seen.iter().all(|&reported| reported == length),
+        "{seen:?}"
     );
 }
 
@@ -371,7 +392,7 @@ fn the_stored_gain_is_used_in_every_kind_of_file() {
     let dir = tempfile::tempdir().unwrap();
     // AIFF and WAV files need an ID3 tag for it, which the editor does not add.
     let tones = [
-        "aac", "flac", "m4a", "mp2", "mp3", "mpc", "ogg", "opus", "spx", "tta", "wv",
+        "aac", "flac", "m4a", "mp2", "mp3", "mpc", "oga", "ogg", "opus", "spx", "tta", "wv",
     ];
     let mut files: Vec<_> = tones.map(|kind| fixture(&format!("tone.{kind}"))).into();
     files.push(fixture("../../crates/lofty/tests/taglib/data/mac-399.ape"));

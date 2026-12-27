@@ -83,10 +83,9 @@ The library lists the audio and video files in the folder and its subfolders:
 
 - **Audio files** ending in `.aac`, `.aif`, `.aifc`, `.aiff`, `.ape`, `.bw64`, `.dff`, `.dsf`,
   `.flac`, `.m4a`, `.m4b`, `.mka`, `.mp+`, `.mp2`, `.mp3`, `.mp4`, `.mpc`, `.mpp`, `.oga`, `.ogg`,
-  `.opus`, `.rf64`, `.spx`, `.tta`, `.wav`, `.webm` or `.wv`. It reads Vorbis, Opus and Speex audio
-  in `.oga` and `.ogg` files. Others, such as those with FLAC, are listed as files it cannot read.
-  `.dsf` and `.dff` files have [DSD](#dsd-files). Some `.wav` files are [long
-  recordings](#long-wav-recordings). Some other formats have [notes of their
+  `.opus`, `.rf64`, `.spx`, `.tta`, `.wav`, `.webm` or `.wv`. It reads FLAC, Vorbis, Opus and Speex
+  audio in `.oga` and `.ogg` files. `.dsf` and `.dff` files have [DSD](#dsd-files). Some `.wav`
+  files are [long recordings](#long-wav-recordings). Some other formats have [notes of their
   own](#aac-musepack-and-speex-files) too.
 - **Video files** ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`, `.mp4`,
   `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.vob`, `.webm` or `.wmv`.
@@ -110,9 +109,13 @@ start. MP2 files have the same metadata as MP3 files. What this page says about 
 true for them, and they follow the same settings.
 
 An Ogg recording can have several streams in a row, each with its own tags. The library lists the
-file once. If the streams are all Vorbis, all Opus or all Speex, **Duration** and **Bitrate** cover
-the whole recording. If the format changes from one stream to the next, those columns stay blank.
-The app reads and edits the Vorbis comments of the first stream only.
+file once. If the streams are all FLAC, all Vorbis, all Opus or all Speex, **Duration** and
+**Bitrate** cover the whole recording. If the format changes from one stream to the next, those
+columns stay blank. The app reads and edits the Vorbis comments of the first stream only.
+
+The library shows FLAC in an Ogg file as **Ogg FLAC**. It has its own row in **Metadata in Files**.
+The app reads the layout that the `flac` program and FFmpeg write, with the Vorbis comment right
+after the stream information. In some recordings playback can skip or stop where two streams meet.
 
 The scan skips macOS AppleDouble files (names starting with `._`), folders with deleted files (named
 `.Trash` or `$RECYCLE.BIN`, or starting with `.Trash-`), and `System Volume Information`, which
@@ -1316,8 +1319,8 @@ You cannot remove a standard tag, but you can set all its fields to **Ignore** o
 app no longer looks at them, and only the library keeps the tag's values. With **Ignore**, files
 keep what they have there. With **Remove**, the next save takes it out.
 
-In FLAC, Ogg Vorbis, Opus and Speex files, the field of a track or disc number can hold the total
-too, as in `3/12`. A save puts each in its own field.
+In FLAC, Ogg FLAC, Ogg Vorbis, Opus and Speex files, the field of a track or disc number can hold
+the total too, as in `3/12`. A save puts each in its own field.
 
 **Save** in this dialog refuses a name another tag has, a field that its kind of metadata cannot
 store, and one that already stores another tag. It says what to correct and puts the focus
@@ -2050,8 +2053,9 @@ and `.spx` files in your library folders. Back up the index as above before upda
 to go back, as older builds cannot open it anymore.
 
 From `0.1.0-alpha.30` on, the refresh after the first start adds the `.tta`, `.rf64` and `.bw64`
-files in your library folders and tries again to read long WAV recordings. Back up the index as
-above before updating if you may want to go back, as older builds cannot open it anymore.
+files in your library folders and tries again to read long WAV recordings and FLAC in Ogg files.
+Back up the index as above before updating if you may want to go back, as older builds cannot open
+it anymore.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

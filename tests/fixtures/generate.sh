@@ -13,6 +13,7 @@ encode mp3 libmp3lame
 # mpv does not recognize such a file by fewer than four frames.
 encode mp2 mp2 0.15
 encode flac flac
+encode oga flac
 encode ogg libvorbis
 encode opus libopus
 encode spx libspeex 0.3 -ar 16000

@@ -623,6 +623,7 @@ fn a_file_is_what_it_has_inside() {
         ("mp2", "MP2"),
         ("mp3", "MP3"),
         ("mpc", "MPC"),
+        ("oga", "Ogg FLAC"),
         ("ogg", "Ogg"),
         ("opus", "Opus"),
         ("spx", "SPX"),
@@ -654,8 +655,8 @@ fn loading_reads_every_file_and_reports_failures() {
     fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
     let mut files = scan(&fixtures, false).unwrap().files;
     let expected = [
-        "AAC", "AIFF", "DFF", "DSF", "FLAC", "M4A", "MKA", "MP2", "MP3", "MPC", "Ogg", "Opus",
-        "SPX", "TTA", "WAV", "MKA", "WV",
+        "AAC", "AIFF", "DFF", "DSF", "FLAC", "M4A", "MKA", "MP2", "MP3", "MPC", "Ogg FLAC", "Ogg",
+        "Opus", "SPX", "TTA", "WAV", "MKA", "WV",
     ];
     assert_eq!(files.len(), expected.len());
     let count = u32::try_from(expected.len()).unwrap();

@@ -11,13 +11,14 @@ use lofty::{
 };
 
 /// The files with metadata that holds pictures, with the key of the pictures there.
-const PICTURES: [(&str, Location, &str); 10] = [
+const PICTURES: [(&str, Location, &str); 11] = [
     ("mp3", Location::Id3, "APIC"),
     ("wav", Location::Id3, "APIC"),
     ("aiff", Location::Id3, "APIC"),
     ("dsf", Location::Id3, "APIC"),
     ("dff", Location::Id3, "APIC"),
     ("flac", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
+    ("oga", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
     ("ogg", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
     ("opus", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
     ("spx", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
@@ -319,6 +320,7 @@ fn unmapped_fields_go_in_other_formats() -> Result<()> {
     let extra = ("EXTRA", "Other");
     for (ext, at, unmapped) in [
         ("flac", Location::Vorbis, "EXTRA"),
+        ("oga", Location::Vorbis, "EXTRA"),
         ("ogg", Location::Vorbis, "EXTRA"),
         ("m4a", Location::Mp4, "----:com.apple.iTunes:EXTRA"),
     ] {
@@ -646,6 +648,7 @@ fn dates_that_a_conversion_shortens_are_listed() -> Result<()> {
 #[test]
 fn ogg_files_without_comments_have_nothing_to_remove() -> Result<()> {
     for (ext, format) in [
+        ("oga", Format::OggFlac),
         ("ogg", Format::OggVorbis),
         ("opus", Format::Opus),
         ("spx", Format::Speex),
