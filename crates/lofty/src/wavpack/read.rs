@@ -3,7 +3,7 @@ use super::properties::WavPackProperties;
 use crate::config::{ParseOptions, ParsingMode};
 use crate::error::{SizeMismatchError, TagParseError};
 use crate::id3::v2::read::parse_id3v2;
-use crate::id3::{ID3FindResults, find_id3v1, find_id3v2};
+use crate::id3::{ID3FindResults, find_id3v1, find_id3v2, skip_lyrics3};
 use crate::wavpack::error::WavPackParseError;
 
 use std::io::{Read, Seek, SeekFrom};
@@ -61,6 +61,8 @@ where
 
 		stream_length = new_stream_length;
 	}
+	let end = reader.stream_position()?;
+	stream_length = stream_length.saturating_sub(end - skip_lyrics3(reader, parse_options)?);
 
 	// Next, search for an APE tag footer
 	//

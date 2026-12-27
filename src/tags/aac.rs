@@ -114,7 +114,12 @@ pub(super) fn is_aac(file: &mut (impl Read + Seek)) -> io::Result<bool> {
     file.seek(SeekFrom::Start(start))?;
     let mut bytes = Vec::new();
     file.take(JUNK).read_to_end(&mut bytes)?;
-    Ok((0..bytes.len()).any(|start| Frame::row(&bytes[start..], ROW)))
+    Ok(has_frames(&bytes))
+}
+
+/// Whether there are frames in a row, also behind a part of one.
+pub(super) fn has_frames(bytes: &[u8]) -> bool {
+    (0..bytes.len()).any(|start| Frame::row(&bytes[start..], ROW))
 }
 
 /// Look at every frame of a sound, which is the only way to know how long it is.

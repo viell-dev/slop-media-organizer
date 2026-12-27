@@ -73,7 +73,8 @@ Local changes to Lofty include the following.
   long padding before MPEG audio.
 - `ApeTag::read_at_end` reads the tag at the end of a kind of file that Lofty does not know, in
   front of ID3v1 and Lyrics3 tags, and says where it starts. The app uses it for AAC and Musepack
-  files. All readers find an APE tag in front of several Lyrics3 tags.
+  files. The readers of WavPack, Monkey's Audio and MPEG files find a tag in the same place as the
+  writer, also in front of several Lyrics3 tags.
 - Saving Vorbis comments refuses to replace those in which a field has no name, or that are followed
   by something else than padding, as fields that are not counted are. The reader leaves them out, so
   upstream drops them.

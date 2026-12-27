@@ -1428,6 +1428,47 @@ fn a_very_short_speex_file_is_read() -> Result<()> {
     Ok(())
 }
 
+/// Some programs add a Lyrics3 tag without taking out the one that is there.
+#[test]
+fn an_ape_tag_in_front_of_several_others_is_read_and_updated() -> Result<()> {
+    let mut items = Vec::new();
+    for (key, text) in [("Title", "Old"), ("Extra", "Kept")] {
+        let length = u32::try_from(text.len())?;
+        items.extend([length.to_le_bytes(), [0; 4]].concat());
+        items.extend([key.as_bytes(), b"\0", text.as_bytes()].concat());
+    }
+    let size = u32::try_from(items.len() + 32)?;
+    let numbers = [2000, size, 2, 0, 0, 0].map(u32::to_le_bytes);
+    let ape = [&items, &b"APETAGEX"[..], numbers.as_flattened()].concat();
+    let lyrics = b"LYRICSBEGINLYR00004Line000023LYRICS200";
+    let behind = [&lyrics.repeat(2)[..], b"TAGOld", &[0; 122]].concat();
+    for ext in ["mp3", "mp2", "aac", "wv", "mpc"] {
+        let (_dir, path) = fixture(ext)?;
+        let sound = fs::read(&path)?;
+        let sound = payload(ext, &sound);
+        let length = {
+            fs::write(&path, sound)?;
+            read(&path)?.properties.duration()
+        };
+        fs::write(&path, [sound, &ape, &behind].concat())?;
+        let before = read(&path)?;
+        assert_eq!(before.fields[&Title], ["Old"], "{ext}");
+        assert_eq!(before.properties.duration(), length, "{ext}");
+        let custom = settings(|rules| {
+            rules.choose(before.format, Location::Ape, Use::Write);
+            rules.choose(before.format, Location::Id3v1, Use::Remove);
+        });
+        tags::write(&path, &edit(Title, "New"), &custom)?;
+        let saved = fs::read(&path)?;
+        assert_eq!(read(&path)?.fields[&Title], ["New"], "{ext}");
+        assert!(contains(&saved, b"Extra\0Kept"), "{ext}");
+        let ends = saved.windows(8).filter(|bytes| *bytes == b"APETAGEX");
+        assert_eq!(ends.count(), 2, "{ext}: the start and the end of one");
+        assert!(!contains(&saved, b"TAGOld"), "{ext}");
+    }
+    Ok(())
+}
+
 /// The reader leaves out a comment without a name, and those that are not counted.
 #[test]
 fn damaged_vorbis_comments_are_not_written() -> Result<()> {

@@ -398,6 +398,7 @@ fn unsupported_ogg(start: &[u8]) -> Option<&'static str> {
 fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
     let sound = id3::front(reader)?;
     reader.seek(SeekFrom::Start(sound))?;
+    let has_aac = aac::has_frames(reader.fill_buf()?);
     let mut start = [0; 4];
     let short = reader.read_exact(&mut start).is_err();
     reader.rewind()?;
@@ -418,6 +419,7 @@ fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
     }
     let format = match format {
         // Behind the part of a frame that a recording starts with, whose bytes can look like MPEG.
+        Some(FileType::Mpeg) if has_aac => Format::Aac,
         Some(FileType::Mpeg) if !id3::is_audio([start[0], start[1]]) && aac::is_aac(reader)? => {
             Format::Aac
         }

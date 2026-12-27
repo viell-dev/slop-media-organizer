@@ -157,6 +157,23 @@ where
 	}))
 }
 
+/// Go back over the Lyrics3 tags that end at the current position, and return the place in front
+///
+/// Some programs add such a tag without taking out the one that is there. All that look for an APE
+/// tag have to go over the same ones, or a save would replace a tag that was not read.
+pub(crate) fn skip_lyrics3<R>(reader: &mut R, parse_options: ParseOptions) -> std::io::Result<u64>
+where
+	R: Read + Seek,
+{
+	let mut end = reader.stream_position()?;
+	while end >= LYRICS3_FOOTER.len() as u64
+		&& let Ok(Some(tag)) = find_lyrics3(reader, false, parse_options)
+	{
+		end = tag.range.start;
+	}
+	reader.seek(SeekFrom::Start(end))
+}
+
 /// Attempt to find an ID3v1 tag in the stream
 ///
 /// `read` determines if the tag is parsed, if one exists.

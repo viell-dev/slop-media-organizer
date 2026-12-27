@@ -8,7 +8,7 @@ use crate::error::{FakeTagError, SizeMismatchError, TagParseError};
 use crate::id3::v1::tag::Id3v1Tag;
 use crate::id3::v2::read::parse_id3v2;
 use crate::id3::v2::tag::Id3v2Tag;
-use crate::id3::{ID3FindResults, find_id3v1, find_id3v2};
+use crate::id3::{ID3FindResults, find_id3v1, find_id3v2, skip_lyrics3};
 
 use std::io::{Read, Seek, SeekFrom};
 
@@ -125,6 +125,8 @@ where
 
 		stream_len = new_stream_length;
 	}
+	let end = data.stream_position()?;
+	stream_len = stream_len.saturating_sub(end - skip_lyrics3(data, parse_options)?);
 
 	// Next, search for an APE tag footer
 	//
