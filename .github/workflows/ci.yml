@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces the checks of the one before. Each commit on main keeps its
+# own, as a release needs them.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: Check (${{ matrix.os }})
