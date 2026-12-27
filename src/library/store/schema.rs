@@ -289,6 +289,10 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         if version < 8 {
             upgrade::defaults(&tx)?;
         }
+        if version < 9 {
+            // Earlier readers took a video that is named like a song for one.
+            tx.execute("UPDATE files SET outdated = 1 WHERE format = 'm4a'", [])?;
+        }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }
