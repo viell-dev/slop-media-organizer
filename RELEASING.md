@@ -28,7 +28,9 @@ CLI with permission to push tags. GitHub Actions publishes the assets.
 4. Open a release preparation PR. Run formatting, Clippy, tests, Rustdoc and the GTK
    smoke test from the README and wait for PR CI. On Ubuntu 24.04, run
    `packaging/package-linux.sh` with an output directory, check the checksum,
-   extract into a temporary directory, and start the packaged binary. Record the
+   extract into a temporary directory, and start the packaged binary. Run
+   `packaging/package-appimage.sh` with an output directory where Docker is available,
+   start the AppImage, and use it to update from the previous release. Record the
    tested commit, commands, results, review and remaining limits in the PR. After
    merging, repeat applicable checks on the exact candidate if the PR evidence no
    longer applies. Wait for successful **CI** from a push to `main` for the exact
@@ -65,10 +67,15 @@ git push origin "refs/tags/$version"
 ```
 
 Check the **Release** workflow in GitHub Actions. It verifies the tag, notes, main
-ancestry and push CI, then builds on Ubuntu 24.04 in a job without write
-permissions. A separate job attests the tarball and uploads both assets to a draft
-before publishing. Versions with a prerelease component publish as GitHub
-prereleases.
+ancestry and push CI, then builds the tarball on Ubuntu 24.04 and the AppImage in a
+container, in jobs without write permissions. A separate job attests the files and uploads
+them to a draft before publishing. Versions with a prerelease component publish as
+GitHub prereleases.
+
+AppImages that are in use find the release by its tag, `Media_Organizer-x86_64.AppImage`,
+the digest that GitHub states for that file, and the prerelease flag. Do not change these
+names, and do not replace a published file. If a release turns out to be bad, publish a newer
+one: an AppImage never goes back by itself.
 
 ## Verify the published build
 
@@ -94,6 +101,47 @@ command on a GTK desktop or suitable virtual display, confirm the window opens, 
 close it. Check the release's version, notes and prerelease flag. Record the results in
 the release PR. If the build has a test request, add direct links to the verified assets
 and the README installation instructions to it before handoff.
+
+Check the AppImage in the same way, and update an AppImage of the previous release with its
+**Update** button. The new version has to start after **Restart Now**, and show its version
+under **Updates** in **Settings**.
+
+```sh
+file=Media_Organizer-x86_64.AppImage
+gh release download "$version" -R "$repo" -p "$file" -p "$file.sha256"
+sha256sum --check "$file.sha256"
+gh attestation verify "$file" -R "$repo" \
+  --signer-workflow "$repo/.github/workflows/release.yml" \
+  --source-ref "refs/tags/$version" --source-digest "$commit"
+chmod +x "$file" && "./$file" --version
+```
+
+## What is in the AppImage
+
+[`packaging/appimage`](./packaging/appimage) has everything for it:
+
+- The `Dockerfile` is a Debian 13 image to build in. Debian maintains GTK and the other
+  libraries there with security fixes, and they are recent enough for the app and old enough for
+  other distributions. The date in the image's digest does not matter for these fixes, as the
+  build installs the current packages.
+- `media.sh` builds FFmpeg and mpv's library from Debian's sources with only what the app
+  uses. Debian's own packages need more than 200 libraries, one of which has a license that does
+  not fit the app's.
+- `libraries.toml` names the libraries that go into the AppImage, and those that have to come
+  from the system, such as the graphics drivers and what belongs to them. `bundle.py` stops
+  the build if the app needs a library that is in neither list, so decide on each new one: it
+  can stay out only if every desktop has it, in a version that is new enough. It also collects
+  the license texts, and the names of the source packages.
+- `AppRun` starts the app with the modules and settings of GTK that are inside.
+- `pack.sh` puts it all together with the
+  [runtime](https://github.com/AppImage/type2-runtime) that mounts it, and downloads the
+  source code of everything inside into `slop-media-organizer-VERSION-appimage-sources.tar`. The
+  licenses of FFmpeg, mpv, GTK and others ask for that, so publish it with every AppImage.
+- `try-all.sh` starts the AppImage on several distributions, each in a new container.
+
+A security fix in one of the libraries only reaches users with a new release. Check Debian's
+[security announcements](https://www.debian.org/security/) for FFmpeg, mpv and GTK during
+maintenance, and publish a build when one of them affects playing or reading a file.
 
 ## Recover from failure
 

@@ -11,7 +11,8 @@ output=$(realpath -- "$1")
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 version=$(python3 packaging/release_version.py)
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
-desktop=io.github.viell_dev.SlopMediaOrganizer.desktop
+app_id=io.github.viell_dev.SlopMediaOrganizer
+desktop=$app_id.desktop
 
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
@@ -22,6 +23,7 @@ cargo build --release --locked --target x86_64-unknown-linux-gnu --target-dir "$
 install -Dm755 "$stage/target/x86_64-unknown-linux-gnu/release/slop-media-organizer" \
     "$stage/package/bin/slop-media-organizer"
 install -Dm644 "packaging/$desktop" "$stage/package/share/applications/$desktop"
+install -Dm644 -t "$stage/package/share/icons/hicolor/scalable/apps" "packaging/$app_id.svg"
 doc="$stage/package/share/doc/slop-media-organizer"
 install -Dm644 -t "$doc" README.md LICENSE CHANGELOG.md
 install -Dm644 -t "$doc/docs" docs/tag-fields.md

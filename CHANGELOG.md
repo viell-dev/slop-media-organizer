@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- An **AppImage**, which is one file with everything that the app needs. It runs on desktops with
+  glibc 2.39 or newer, and needs no GTK or mpv from the system. The README explains [how to use
+  it](https://github.com/viell-dev/slop-media-organizer#the-appimage).
+- The AppImage can update itself. It looks for a newer version when it starts, and once a day. An
+  **Update** button in the title bar then shows what is new, and puts the new version in the place
+  of the old one. **Updates** in **Settings** can turn this off.
+- `slop-media-organizer --version` prints the version.
+
+### Changed
+
+- The app has an icon of its own in the application menu.
+
 ### Fixed
 
 - **Undo Last Rename** deleted a copy, and with it the changes to its tags that only the library

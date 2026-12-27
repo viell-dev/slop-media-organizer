@@ -1,0 +1,4 @@
+# Only what the Dockerfile copies, so that the image is not built again when other files change.
+*
+!rust-toolchain.toml
+!packaging/appimage/media.sh

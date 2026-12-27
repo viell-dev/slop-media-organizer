@@ -1599,11 +1599,14 @@ that your media keys and the desktop's player controls do not see it.
 
 The test has several parts. To run one alone, or all of them at the same time, each on a
 display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`,
-`arranging`, `defining`, `tagging`, `looking`, `playing`, `rating`, `playlist` or `renaming`.
+`arranging`, `defining`, `tagging`, `looking`, `playing`, `rating`, `playlist`,
+`renaming` or `updating`.
 
 CI checks the workspace on Linux, the only target platform for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest
-supported GTK, and on GitHub's latest Ubuntu image. The application enables Clippy's
+supported GTK, and on GitHub's latest Ubuntu image. A third job builds the
+[AppImage](./RELEASING.md#what-is-in-the-appimage), runs the tests with the libraries in it, and starts it on
+several distributions. The application enables Clippy's
 default and pedantic groups and leaves the nursery and restriction groups disabled. The
 imported crates use their upstream lint configuration.
 
@@ -1613,9 +1616,57 @@ Remove the clone to remove a source checkout.
 ## Installing a test build
 
 Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.24`. Stable
-versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
-24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
-4 runtime installed.
+versions omit the suffix. Each one comes in two forms:
+
+- The [AppImage](#the-appimage) is one file that has everything in it, and it can update itself. Use
+  this one unless you have a reason not to.
+- The [tarball](#the-tarball) has only the app, which then uses the GTK and the mpv of your system.
+
+Both use the same library and settings, so you can change from one to the other at any time.
+
+### The AppImage
+
+It needs a desktop with glibc 2.39 or newer, as Ubuntu 24.04, Debian 13, Fedora 43 and Arch Linux
+have it. Download `Media_Organizer-x86_64.AppImage` from the [Releases
+page](https://github.com/viell-dev/slop-media-organizer/releases) into a folder where it can stay,
+such as `~/Applications`. Allow it to be run in your file manager's properties of the file, or with
+this command, and then open it:
+
+```sh
+chmod +x ~/Applications/Media_Organizer-x86_64.AppImage
+```
+
+Do not run it as an administrator, or put it where only an administrator can write: it could not
+update itself there. To check the download first, compare it with the `.sha256` file beside it on the
+Releases page, as [below](#the-tarball) for the tarball.
+
+An AppImage has no entry in the application menu by itself. [Gear
+Lever](https://flathub.org/apps/it.mijorus.gearlever) and similar tools add one. If such a tool also
+offers to update AppImages, leave that to the app.
+
+<a id="updates"></a>**Updates.** When the app starts, and once a day while it is open, it looks for a
+newer version. If there is one, the title bar has an **Update** button, which shows what is new.
+**Update** in that window downloads the new version, checks that it is complete and that it starts on
+your system, and puts it in the place of the old file. If any of that fails, the old version stays.
+The new one starts the next time you open the app, or at once with **Restart Now**. Test builds
+update to the newest build of any kind, and stable versions only to stable ones.
+
+**Updates** in **Settings** says which version you have, and has a check box to stop looking. The
+app reads the list of releases from GitHub, which sees your IP address and the version of the app,
+and nothing else.
+
+To go back to an older version, download it from its release and put it in the place of the file. The
+notes on [earlier versions](#the-tarball) say when older builds cannot open the library any more.
+
+If it does not start and says that it cannot mount itself, your system has no `fusermount3`. Install
+the package `fuse3`, or start the app with `--appimage-extract-and-run`, which takes longer.
+
+To remove it, delete the file.
+
+### The tarball
+
+It needs GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu 24.04's version). Ubuntu 24.04 and
+Fedora 43 meet those requirements with their GTK 4 runtime installed.
 
 From `0.1.0-alpha.6` on, you also need mpv's library, `libmpv.so.2`. The app does not start
 without it. It is in the package `libmpv2` on Ubuntu, `mpv-libs` on Fedora and `mpv` on
@@ -1691,9 +1742,12 @@ To remove the build, delete these installed files and its documentation director
 
 ```sh
 rm -f ~/.local/bin/slop-media-organizer \
-  ~/.local/share/applications/io.github.viell_dev.SlopMediaOrganizer.desktop
+  ~/.local/share/applications/io.github.viell_dev.SlopMediaOrganizer.desktop \
+  ~/.local/share/icons/hicolor/scalable/apps/io.github.viell_dev.SlopMediaOrganizer.svg
 rm -r ~/.local/share/doc/slop-media-organizer
 ```
+
+### Forgetting the library
 
 To also forget the library, the playlist, the column layouts and the volume, delete
 `~/.local/share/slop-media-organizer` and `~/.config/slop-media-organizer`, or their
@@ -1714,6 +1768,9 @@ option) any later version (`GPL-3.0-or-later`).
 The modified Lofty crates use MIT OR Apache-2.0. See their
 [provenance and licenses](./crates/README.md).
 
-Test builds install the license texts of all third-party code in the program in
-`~/.local/share/doc/slop-media-organizer`: `THIRD-PARTY-LICENSES.txt` for the crates and
-`RUST-LIBRARY-COPYRIGHT.html` for the Rust standard library.
+Test builds come with the license texts of all third-party code in the program:
+`THIRD-PARTY-LICENSES.txt` for the crates and `RUST-LIBRARY-COPYRIGHT.html` for the Rust standard
+library. The tarball installs them in `~/.local/share/doc/slop-media-organizer`. The AppImage has
+them in `usr/share/doc/slop-media-organizer`, with those of each library inside in `libraries`, and
+`--appimage-extract` unpacks it into a folder. The archive whose name ends in `-appimage-sources.tar`
+beside it on the Releases page has the source code of these libraries.
