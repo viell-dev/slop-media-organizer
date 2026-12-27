@@ -48,6 +48,10 @@ const CLOSE_TIME: Duration = Duration::from_secs(1);
 const CONTAINERS: &str = "format_whitelist=\"aiff,ape,asf,avi,flac,flv,matroska,mov,mp3,mpeg,\
                           mpegts,ogg,wav,wv\"";
 
+/// The same, with the subtitles that can be in files of their own.
+const WITH_SUBTITLES: &str = "format_whitelist=\"aiff,ape,asf,avi,flac,flv,matroska,mov,mp3,mpeg,\
+                              mpegts,ogg,wav,wv,ass,microdvd,sami,srt,sup,vobsub,webvtt\"";
+
 /// How much sound libmpv has ready for the sound system, which is heard before any change to it is.
 /// Its own choice is twice that.
 const BUFFER: Duration = Duration::from_millis(100);
@@ -721,7 +725,10 @@ impl Engine {
                     self.change_gain()?;
                     // A short file can be over soon.
                     self.queue(send)?;
-                    send(self.number, Event::Opened(contents::read(&self.mpv)));
+                    send(
+                        self.number,
+                        Event::Opened(contents::read(&self.mpv, &self.file.path)),
+                    );
                     self.tell("duration", send);
                 }
                 Ok(MpvEvent::Seek) if self.stage == Stage::Playing => {
@@ -842,6 +849,12 @@ fn with_picture(options: &MpvInitializer) -> Result<(), Error> {
     options.set_option("vo", "libmpv")?;
     // The cover of a song is none.
     options.set_option("audio-display", "no")?;
+    // Of the files beside a video, those with its name and perhaps a language are its subtitles.
+    options.set_option("autoload-files", "yes")?;
+    options.set_option("sub-auto", "exact")?;
+    options.set_option("audio-file-auto", "no")?;
+    options.set_option("cover-art-auto", "no")?;
+    options.set_option("demuxer-lavf-o", WITH_SUBTITLES)?;
     options.set_option("osd-level", 0)?;
     // The window shows each picture as soon as it is there.
     options.set_option("video-timing-offset", 0.0)?;

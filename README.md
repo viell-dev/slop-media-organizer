@@ -415,7 +415,13 @@ the button at the end of the toolbar.
 its chapters, its sound tracks if there are several, and its subtitles, which can also be switched
 off. A right-click on the picture opens the same menu. Marks above the track in the player show
 where chapters start. Each video starts with the sound track and the subtitles that the file has as
-its default. Subtitles that are in a file of their own beside the video are not found yet.
+its default.
+
+Subtitles can also be in files of their own beside the video. They need its name, and can have a
+language after it: `Concert.srt` and `Concert.sv.srt` belong to `Concert.mkv`. The menu lists them by
+the end of their names. A video that has some starts with them switched on, in the language of your
+desktop if there are several. `.ass`, `.smi`, `.srt`, `.ssa`, `.sub`, `.sup` and `.vtt` work, and
+`.idx` with its `.sub`.
 
 The screen stays on while a video plays and its picture is shown. The picture needs OpenGL. Without
 it, the panel says so, and the sound still plays. Nothing goes over into a video or out of one by

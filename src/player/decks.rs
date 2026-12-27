@@ -342,7 +342,10 @@ impl Decks {
         let current = current.filter(|current| current.number == number);
         if let Some(current) = current.filter(|current| current.stage == Stage::Playing) {
             current.choose(kind, track)?;
-            send(number, Event::Opened(contents::read(&current.mpv)));
+            send(
+                number,
+                Event::Opened(contents::read(&current.mpv, &current.file.path)),
+            );
         }
         Ok(())
     }
@@ -541,7 +544,10 @@ impl Decks {
         send(current.number, Event::Follows);
         current.set_paused(self.paused)?;
         // There were news about these before it was the current one.
-        send(current.number, Event::Opened(contents::read(&current.mpv)));
+        send(
+            current.number,
+            Event::Opened(contents::read(&current.mpv, &current.file.path)),
+        );
         current.tell("duration", send);
         current.tell("time-pos", send);
         Ok(())

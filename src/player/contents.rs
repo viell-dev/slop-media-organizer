@@ -1,6 +1,6 @@
 //! What there is to choose from in a file: its chapters, and the tracks of a video.
 
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 use libmpv2::Mpv;
 
@@ -33,7 +33,8 @@ pub struct Chapter {
 pub struct Track {
     /// Its number among those of its kind, from 1 on.
     pub number: i64,
-    /// What it is called, which can be empty.
+    /// What it is called, which can be empty. Subtitles in a file of their own have the end of its
+    /// name, such as `.en.srt`, or all of it if it does not start like that of the video.
     pub title: String,
     /// The code of its language, such as `eng`, or nothing.
     pub language: String,
@@ -86,12 +87,14 @@ impl Kind {
     }
 }
 
-/// Ask for what the open file has.
-pub(super) fn read(mpv: &Mpv) -> Contents {
+/// Ask for what the open file at `path` has.
+pub(super) fn read(mpv: &Mpv, path: &Path) -> Contents {
     let picture = video_tracks(mpv).next().is_some();
     let of = |kind: Kind| -> Vec<_> {
         let tracks = tracks(mpv, kind.name()).filter(|_| picture);
-        tracks.filter_map(|track| read_track(mpv, &track)).collect()
+        tracks
+            .filter_map(|track| read_track(mpv, &track, path))
+            .collect()
     };
     Contents {
         picture,
@@ -113,11 +116,14 @@ fn chapters(mpv: &Mpv) -> Vec<Chapter> {
     chapters.collect()
 }
 
-fn read_track(mpv: &Mpv, track: &str) -> Option<Track> {
+fn read_track(mpv: &Mpv, track: &str, path: &Path) -> Option<Track> {
     let channels = mpv.get_property::<i64>(&format!("{track}/demux-channel-count"));
     Some(Track {
         number: mpv.get_property(&format!("{track}/id")).ok()?,
-        title: text(mpv, &format!("{track}/title")),
+        title: match text(mpv, &format!("{track}/external-filename")) {
+            file if file.is_empty() => text(mpv, &format!("{track}/title")),
+            file => name_beside(&file, path),
+        },
         language: text(mpv, &format!("{track}/lang")),
         codec: text(mpv, &format!("{track}/codec")),
         channels: channels.ok().and_then(|channels| channels.try_into().ok()),
@@ -130,4 +136,11 @@ fn read_track(mpv: &Mpv, track: &str) -> Option<Track> {
 /// The text of a property, which is empty if there is none.
 fn text(mpv: &Mpv, property: &str) -> String {
     mpv.get_property(property).unwrap_or_default()
+}
+
+/// What tells this file beside a video from the others, which have the name of the video too.
+fn name_beside(file: &str, video: &Path) -> String {
+    let name = |path: &Path| path.file_name().unwrap_or_default().display().to_string();
+    let (name, video) = (name(Path::new(file)), name(&video.with_extension("")));
+    name.strip_prefix(&video).unwrap_or(&name).to_owned()
 }
