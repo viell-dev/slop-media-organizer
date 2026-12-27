@@ -447,6 +447,10 @@ fn choose_fields(library: &Library) {
         "ID3v2 | TSRC",
         "Vorbis comment | ISRC",
         "MP4 | ----:com.apple.iTunes:ISRC",
+        "Matroska audio | ISRC",
+        "Matroska audio | 30:ISRC",
+        "Matroska video | ISRC",
+        "Matroska video | 30:ISRC",
         "APEv2 | ISRC",
     ];
     assert_eq!(dialog.rows(), usual);

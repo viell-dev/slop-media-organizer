@@ -79,8 +79,14 @@ impl Work<'_> {
     fn changes(&self) -> bool {
         match self.before {
             Some((before, items)) => {
-                // Ogg files keep empty comments, as they need them.
-                let empty = self.kind == TagKind::Vorbis && items.is_empty();
+                // Ogg files keep empty comments, as they need them, and Matroska files tags that
+                // are not about the whole file.
+                let stays = [
+                    Location::Vorbis,
+                    Location::MatroskaAudio,
+                    Location::MatroskaVideo,
+                ];
+                let empty = stays.contains(&self.kind.location()) && items.is_empty();
                 self.usage.removes() && !empty || before != self.kind || !self.edits.is_empty()
             }
             None => !self.edits.is_empty(),
@@ -271,8 +277,8 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Store the split of a tag, if it is one of the text that the file has, and tell other programs
-    /// the names in it.
+    /// Store the split of a tag, if it is one of the text that the file has, and tell other
+    /// programs the names in it.
     fn split(&mut self, tag: Field, values: &Values<'_>) {
         let Some(field) = tag.split() else {
             return;
@@ -556,8 +562,8 @@ impl Plan {
 /// file only gets the split of a text that it has, and also tells other programs the names in that.
 ///
 /// # Errors
-/// Returns an error if a value is a mistake, which neither of them takes, or if the library does not
-/// have the file and the file cannot hold all of an edit.
+/// Returns an error if a value is a mistake, which neither of them takes, or if the library does
+/// not have the file and the file cannot hold all of an edit.
 pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan, Error> {
     let file = data.in_file();
     if let Some((field, reason)) = mistakes(file, edits) {
@@ -621,8 +627,8 @@ pub fn refusal(data: &Metadata, edits: &Fields, in_library: bool) -> Option<&'st
     planner.unfit(&values).map(|(_, reason)| reason)
 }
 
-/// What the file has of a tag after a save of these values, and why that is not all of them. `value`
-/// gives those of any tag.
+/// What the file has of a tag after a save of these values, and why that is not all of them.
+/// `value` gives those of any tag.
 pub(super) fn outcome(
     file: InFile<'_>,
     field: Field,
@@ -646,7 +652,8 @@ pub(super) fn outcome(
     (owned(&planner.values(field)), reason)
 }
 
-/// Whether a save gives any item of a tag in the file another value, although the tag is not edited.
+/// Whether a save gives any item of a tag in the file another value, although the tag is not
+/// edited.
 #[must_use]
 pub fn replaces(file: InFile<'_>, field: Field) -> bool {
     let fields = file.fields();
@@ -929,8 +936,8 @@ pub(super) fn same_text(one: &[Cow<'_, str>], other: &[String]) -> bool {
     one == other || one.join(SEPARATOR) == other.join(SEPARATOR)
 }
 
-/// Whether a file has a value under a key that another kind of metadata uses for something without a
-/// tag, such as `ReplayGain`. `ID3v2` has it as user text.
+/// Whether a file has a value under a key that another kind of metadata uses for something without
+/// a tag, such as `ReplayGain`. `ID3v2` has it as user text.
 pub(super) fn has(tags: &Tags, key: &str, matches: impl Fn(&str) -> bool) -> bool {
     let key = key.strip_prefix("TXXX:").unwrap_or(key);
     let mut items = tags.iter().flat_map(|(_, items)| items.entries());

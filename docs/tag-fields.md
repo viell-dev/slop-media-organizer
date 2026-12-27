@@ -20,6 +20,9 @@ files.
   The app cannot read those fields or rewrite that list.
 - **RIFF INFO** is for WAV files.
 
+Matroska and WebM files have [a table of their own](#matroska-files), as their fields can also have
+a level.
+
 Three more kinds of metadata have a field for only a few tags:
 
 - The text chunks of AIFF files have **Title** in `NAME`, **Artist** in `AUTH`, **Comment** in
@@ -435,3 +438,184 @@ as well, or **Ignore** to skip it. The app cannot write the form with bars.
 
 An edit of the text removes a split that does not come with the new text, and names that are not
 in it.
+
+## Matroska files
+
+Matroska and WebM files have fields with a name, as FLAC files do, such as `ARTIST`. The app writes
+the ones that FFmpeg makes of the fields in a FLAC file, as most players expect these. The title is
+`INFO:TITLE`, which is a part of the file outside of its tags, and the title that most players show.
+
+A field can also have a level, which says what it is about: 30 for a song, 50 for an album, a film
+or a concert, and 60 for a group of these. So `30:TITLE` is the title of a song and `50:TITLE` that
+of its album. [The standard](https://www.matroska.org/technical/tagging.html) and programs such as
+[Mp3tag](https://docs.mp3tag.de/mapping/) use levels. The app reads these fields, and a save updates
+them in files that have them.
+
+| Tag                           | Field                   | Other fields                                                                                                                |
+| ----------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Title                         | `INFO:TITLE`            | `TITLE`, `30:TITLE`                                                                                                         |
+| Artist                        | `ARTIST`                | `30:ARTIST`                                                                                                                 |
+| Album                         | `ALBUM`                 | `30:ALBUM`                                                                                                                  |
+| Album artist                  | `ALBUM_ARTIST`          | `ALBUMARTIST`, `30:ALBUMARTIST`                                                                                             |
+| Track                         | `PART_NUMBER`           | `30:PART_NUMBER`, `TRACKNUMBER`, `TRACK`                                                                                    |
+| Total tracks                  | `TRACKTOTAL`            | `30:TOTAL_PARTS`, `TOTAL_PARTS`, `TOTALTRACKS`, `PART_NUMBER`, `30:PART_NUMBER`, `TRACKNUMBER`, `TRACK`                     |
+| Disc                          | `DISC`                  | `50:PART_NUMBER`, `DISCNUMBER`                                                                                              |
+| Total discs                   | `DISCTOTAL`             | `50:TOTAL_PARTS`, `TOTALDISCS`, `DISC`, `50:PART_NUMBER`, `DISCNUMBER`                                                      |
+| Release date                  | `DATE`                  | `50:DATE_RELEASED`, `DATE_RELEASED`, `30:DATE_RELEASED`, `30:DATE`, `50:DATE_RECORDED`, `30:DATE_RECORDED`, `DATE_RECORDED` |
+| Genre                         | `GENRE`                 | `50:GENRE`, `30:GENRE`                                                                                                      |
+| Composer                      | `COMPOSER`              | `50:COMPOSER`, `30:COMPOSER`                                                                                                |
+| Comment                       | `COMMENT`               | `50:COMMENT`, `30:COMMENT`                                                                                                  |
+| Title sort                    | `TITLESORT`             | `30:TITLESORT`                                                                                                              |
+| Artist sort                   | `ARTISTSORT`            | `30:ARTISTSORT`                                                                                                             |
+| Album sort                    | `ALBUMSORT`             | `30:ALBUMSORT`                                                                                                              |
+| Album artist sort             | `ALBUMARTISTSORT`       | `30:ALBUMARTISTSORT`                                                                                                        |
+| Composer sort                 | `COMPOSERSORT`          | `30:COMPOSERSORT`                                                                                                           |
+| Original artist               | `ORIGINALARTIST`        | `30:ORIGINALARTIST`, `30:ORIGARTIST`                                                                                        |
+| Original lyricist             | `ORIGINAL_LYRICIST`     | `ORIGINALLYRICIST`, `30:ORIGINALLYRICIST`, `30:ORIGLYRICIST`                                                                |
+| Original album                | `ORIGINALALBUM`         | `30:ORIGINALALBUM`, `30:ORIGALBUM`                                                                                          |
+| Original date                 | `ORIGINALDATE`          | `30:ORIGINALDATE`, `30:ORIGYEAR`                                                                                            |
+| Recording date                | `RECORDINGDATE`         | `30:RECORDINGDATE`                                                                                                          |
+| Conductor                     | `CONDUCTOR`             | `50:CONDUCTOR`, `30:CONDUCTOR`                                                                                              |
+| Performer                     | `LEAD_PERFORMER`        | `PERFORMER`, `50:LEAD_PERFORMER`, `30:LEAD_PERFORMER`, `30:PERFORMER`                                                       |
+| Ensemble                      | `ENSEMBLE`              | `30:ENSEMBLE`                                                                                                               |
+| Lyricist                      | `LYRICIST`              | `50:LYRICIST`, `30:LYRICIST`                                                                                                |
+| Writer                        | `WRITER`                | `WRITTEN_BY`, `50:WRITTEN_BY`, `30:WRITTEN_BY`, `30:WRITER`                                                                 |
+| Arranger                      | `ARRANGER`              | `30:ARRANGER`                                                                                                               |
+| Remixer                       | `REMIXER`               | `REMIXED_BY`, `30:REMIXED_BY`, `30:REMIXER`                                                                                 |
+| DJ mixer                      | `DJMIXER`               | `30:DJMIXER`                                                                                                                |
+| Mixer                         | `MIXER`                 | `MIXED_BY`, `30:MIXED_BY`, `30:MIXER`                                                                                       |
+| Engineer                      | `ENGINEER`              | `SOUND_ENGINEER`, `30:SOUND_ENGINEER`, `30:ENGINEER`                                                                        |
+| Producer                      | `PRODUCER`              | `50:PRODUCER`, `30:PRODUCER`                                                                                                |
+| Label                         | `LABEL`                 | `30:LABEL`, `PUBLISHER`, `50:PUBLISHER`, `30:PUBLISHER`                                                                     |
+| Label code                    | `LABELCODE`             | `LABEL_CODE`, `30:LABEL_CODE`, `30:LABELCODE`                                                                               |
+| Catalog number                | `CATALOGNUMBER`         | `CATALOG_NUMBER`, `30:CATALOG_NUMBER`, `30:CATALOGNUMBER`                                                                   |
+| Barcode                       | `BARCODE`               | `30:BARCODE`                                                                                                                |
+| Medium                        | `MEDIA`                 | `ORIGINAL_MEDIA_TYPE`, `50:ORIGINAL_MEDIA_TYPE`, `30:ORIGINAL_MEDIA_TYPE`, `30:MEDIA`                                       |
+| Release type                  | `RELEASETYPE`           | `30:RELEASETYPE`                                                                                                            |
+| Release status                | `RELEASESTATUS`         | `30:RELEASESTATUS`                                                                                                          |
+| Release country               | `RELEASECOUNTRY`        | `30:RELEASECOUNTRY`                                                                                                         |
+| Compilation                   | `COMPILATION`           | `30:COMPILATION`                                                                                                            |
+| ISRC                          | `ISRC`                  | `30:ISRC`                                                                                                                   |
+| BPM                           | `BPM`                   | `30:BPM`                                                                                                                    |
+| Key                           | `KEY`                   | `INITIAL_KEY`, `INITIALKEY`, `30:INITIAL_KEY`, `30:INITIALKEY`                                                              |
+| Mood                          | `MOOD`                  | `30:MOOD`                                                                                                                   |
+| Language                      | `LANGUAGE`              | `30:LANGUAGE`                                                                                                               |
+| Grouping                      | `GROUPING`              | `30:GROUPING`                                                                                                               |
+| Work                          | `WORK`                  | `30:WORK`                                                                                                                   |
+| Movement                      | `MOVEMENTNAME`          | `20:TITLE`, `30:MOVEMENTNAME`                                                                                               |
+| Movement number               | `MOVEMENT`              | `20:PART_NUMBER`, `30:MOVEMENT`, `30:MOVEMENTNUMBER`                                                                        |
+| Total movements               | `MOVEMENTTOTAL`         | `30:MOVEMENTTOTAL`, `30:MOVEMENTCOUNT`, `MOVEMENT`, `20:PART_NUMBER`, `30:MOVEMENT`, `30:MOVEMENTNUMBER`                    |
+| Subtitle                      | `SUBTITLE`              | `30:SUBTITLE`                                                                                                               |
+| Version                       | `VERSION`               | `30:VERSION`                                                                                                                |
+| Album subtitle                | `ALBUMSUBTITLE`         | `30:ALBUMSUBTITLE`                                                                                                          |
+| Album version                 | `ALBUMVERSION`          | `30:ALBUMVERSION`                                                                                                           |
+| Disc subtitle                 | `DISC_SUBTITLE`         | `DISCSUBTITLE`, `30:DISCSUBTITLE`                                                                                           |
+| Description                   | `DESCRIPTION`           | `50:DESCRIPTION`, `30:DESCRIPTION`                                                                                          |
+| Keywords                      | `KEYWORDS`              | `50:KEYWORDS`, `30:KEYWORDS`                                                                                                |
+| Recording location            | `LOCATION`              | `RECORDING_LOCATION`, `50:RECORDING_LOCATION`, `30:RECORDING_LOCATION`, `30:RECORDINGLOCATION`                              |
+| Copyright                     | `COPYRIGHT`             | `50:COPYRIGHT`, `30:COPYRIGHT`                                                                                              |
+| Recording copyright           | `PRODUCED_NOTICE`       | `PRODUCTION_COPYRIGHT`, `50:PRODUCTION_COPYRIGHT`, `30:PRODUCTION_COPYRIGHT`                                                |
+| License                       | `LICENSE`               | `50:LICENSE`, `30:LICENSE`                                                                                                  |
+| Artist website                | `WEBSITE`               | `30:WEBSITE`, `30:WWWARTIST`                                                                                                |
+| Contact                       | `CONTACT`               | `30:CONTACT`                                                                                                                |
+| Encoded by                    | `ENCODED_BY`            | `ENCODEDBY`, `50:ENCODED_BY`, `30:ENCODED_BY`                                                                               |
+| Encoder                       | `ENCODER`               | `50:ENCODER`, `30:ENCODER`, `ENCODERSETTINGS`, `ENCODER_SETTINGS`, `50:ENCODER_SETTINGS`, `30:ENCODER_SETTINGS`             |
+| Original file name            | `ORIGINALFILENAME`      | `30:ORIGINALFILENAME`, `30:ORIGFILENAME`                                                                                    |
+| File owner                    | `OWNER`                 | `PURCHASE_OWNER`, `50:PURCHASE_OWNER`, `30:PURCHASE_OWNER`                                                                  |
+| Radio station                 | `RADIO_STATION`         | `30:RADIO_STATION`, `30:NETRADIOSTATION`                                                                                    |
+| Artist split                  | `MO_ARTIST`             | `30:MO_ARTIST`                                                                                                              |
+| Album artist split            | `MO_ALBUMARTIST`        | `30:MO_ALBUMARTIST`                                                                                                         |
+| Artist sort split             | `MO_ARTISTSORT`         | `30:MO_ARTISTSORT`                                                                                                          |
+| Album artist sort split       | `MO_ALBUMARTISTSORT`    | `30:MO_ALBUMARTISTSORT`                                                                                                     |
+| Artist names                  | `ARTISTS`               | `30:ARTISTS`                                                                                                                |
+| Album artist names            | `ALBUMARTISTS`          | `30:ALBUMARTISTS`                                                                                                           |
+| Track gain                    | `REPLAYGAIN_TRACK_GAIN` | `30:REPLAYGAIN_GAIN`, `30:REPLAYGAIN_TRACK_GAIN`                                                                            |
+| Track peak                    | `REPLAYGAIN_TRACK_PEAK` | `30:REPLAYGAIN_PEAK`, `30:REPLAYGAIN_TRACK_PEAK`                                                                            |
+| Track range                   |                         | `REPLAYGAIN_TRACK_RANGE`, `30:REPLAYGAIN_TRACK_RANGE`                                                                       |
+| Album gain                    | `REPLAYGAIN_ALBUM_GAIN` | `50:REPLAYGAIN_GAIN`, `30:REPLAYGAIN_ALBUM_GAIN`                                                                            |
+| Album peak                    | `REPLAYGAIN_ALBUM_PEAK` | `50:REPLAYGAIN_PEAK`, `30:REPLAYGAIN_ALBUM_PEAK`                                                                            |
+| Album range                   |                         | `REPLAYGAIN_ALBUM_RANGE`, `30:REPLAYGAIN_ALBUM_RANGE`                                                                       |
+| Reference loudness            |                         | `REPLAYGAIN_REFERENCE_LOUDNESS`, `30:REPLAYGAIN_REFERENCE_LOUDNESS`                                                         |
+| Play count                    |                         | `PLAY_COUNTER`, `30:PLAY_COUNTER`                                                                                           |
+| Favorite                      | `MO_FAVORITE`           | `30:MO_FAVORITE`                                                                                                            |
+| Rating                        | `RATING`                | `50:RATING`, `30:RATING`, `FMPS_RATING`, `30:FMPS_RATING`                                                                   |
+| Lyrics                        |                         | `LYRICS`, `50:LYRICS`, `30:LYRICS`                                                                                          |
+| MusicBrainz recording ID      |                         | `MUSICBRAINZ_TRACKID`, `30:MUSICBRAINZ_TRACKID`                                                                             |
+| MusicBrainz release track ID  |                         | `MUSICBRAINZ_RELEASETRACKID`, `30:MUSICBRAINZ_RELEASETRACKID`                                                               |
+| MusicBrainz release ID        |                         | `MUSICBRAINZ_ALBUMID`, `50:MUSICBRAINZ_ALBUMID`, `30:MUSICBRAINZ_ALBUMID`                                                   |
+| MusicBrainz release group ID  |                         | `MUSICBRAINZ_RELEASEGROUPID`, `50:MUSICBRAINZ_RELEASEGROUPID`, `30:MUSICBRAINZ_RELEASEGROUPID`                              |
+| MusicBrainz artist ID         |                         | `MUSICBRAINZ_ARTISTID`, `30:MUSICBRAINZ_ARTISTID`                                                                           |
+| MusicBrainz release artist ID |                         | `MUSICBRAINZ_ALBUMARTISTID`, `50:MUSICBRAINZ_ALBUMARTISTID`, `30:MUSICBRAINZ_ALBUMARTISTID`                                 |
+| MusicBrainz work ID           |                         | `MUSICBRAINZ_WORKID`, `30:MUSICBRAINZ_WORKID`                                                                               |
+| AcoustID                      |                         | `ACOUSTID_ID`, `30:ACOUSTID_ID`                                                                                             |
+| AcoustID fingerprint          |                         | `ACOUSTID_FINGERPRINT`, `30:ACOUSTID_FINGERPRINT`                                                                           |
+
+- The dates of the recording are **Read only**. Mp3tag and TagLib have the year of the release
+  there, so it shows as **Release date** if there is no other. In a video, it can be the date of a
+  concert that was released years later.
+- Fields that name another company than the label and the settings of an encoder are **Read only**
+  as well. So are the fields of tags without one in the second column, but not the two ranges and
+  **Reference loudness**: a save updates those in files that have them.
+- **Rating** is a number of stars from 0 to 5 in `RATING`, as in the standard, and not from 0 to 1.
+- The numbers of a track, a disc and a movement can have the total after them, such as `3/12`.
+
+The app does not show the tags of single audio tracks, chapters and attachments. They stay in the
+file, also if you choose to remove the metadata. When FFmpeg makes a Matroska file from an Ogg or
+Opus file, it adds the tags to the audio track, so the app does not show them. Fields inside other
+fields do not show either. They belong to the field that they are in: an edit keeps them, and they
+go when that is removed.
+
+### Languages
+
+A field can be there in several languages. A value in another language than the main one has its
+code after the name, such as `TITLE@GER` or `TITLE@DE-AT`. These are fields of their own, which no
+tag has at first. So an edit of the title does not change the title in another language. Under
+[**Tag Mapping**](../README.md#where-files-store-a-tag), you decide what happens to them:
+
+- To see and change one, add its field to a [custom tag](../README.md#more-tags-and-custom-tags) as
+  **Read and update**, or as **Read and write** to add it to more files. **Other fields of the
+  sample file** lists those that a file has.
+- To take one out of your files, choose **Remove** for it there. **Remove all unmapped fields**
+  under [**Metadata in Files**](../README.md#the-metadata-of-a-file) takes out all that no tag has.
+
+The value in the main language has the name alone, such as `TITLE`. That is the one without a
+language, or marked as the default. If a field has neither, its first value without a mark counts as
+the main one. This does not go for titles, as `INFO:TITLE` is the main title.
+
+### Songs and films
+
+A file with only audio is about a song, and a video about a film or a concert. On level 50, that is
+the album of a song, but the film itself. So a few tags have different other fields. They are the
+two kinds **Matroska audio** and **Matroska video** on [**Tag
+Mapping**](../README.md#where-files-store-a-tag).
+
+| Tag               | Only in audio files | Only in videos  |
+| ----------------- | ------------------- | --------------- |
+| Title             |                     | `50:TITLE`      |
+| Artist            |                     | `50:ARTIST`     |
+| Album             | `50:TITLE`          | `60:TITLE`      |
+| Album artist      | `50:ARTIST`         | `60:ARTIST`     |
+| Title sort        |                     | `50:TITLESORT`  |
+| Artist sort       |                     | `50:ARTISTSORT` |
+| Album sort        | `50:TITLESORT`      | `60:TITLESORT`  |
+| Album artist sort | `50:ARTISTSORT`     | `60:ARTISTSORT` |
+| Subtitle          |                     | `50:SUBTITLE`   |
+| Disc subtitle     | `50:SUBTITLE`       | `60:SUBTITLE`   |
+
+In a video, `30:TITLE`, `30:ARTIST`, `30:TITLESORT`, `30:ARTISTSORT` and `30:SUBTITLE` are **Read
+only**. They can be about one song in a concert.
+
+If your videos are tagged like songs, with the song in `30:TITLE` and its album in `50:TITLE`,
+change these fields of **Matroska video** on **Tag Mapping**:
+
+1. For **Title**, set `50:TITLE` to **Ignore** and `30:TITLE` to **Read and update**.
+2. For **Album**, set `60:TITLE` to **Ignore** and add `50:TITLE` as **Read and update**.
+3. Do the same with `ARTIST` for **Artist** and **Album artist**.
+
+### Fields with levels
+
+If you use a program that needs the fields with levels, set them to **Read and write**, for example
+`30:ARTIST` for **Artist**, and `50:TITLE` for **Album** in audio files. Every save then adds them.
+Set the field in the second column of the table to **Read and update** if files should not have
+both. Some players, such as mpv, join all fields of the same name, so they show the artist twice, or
+the title with that of the album in front of it.

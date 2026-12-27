@@ -9,6 +9,7 @@ use super::{
     custom::{Form, Slot},
     date, genre, id3, id3v1,
     keys::{own_key, same_key},
+    matroska,
     rating::{self, Scale},
     split::Split,
 };
@@ -266,6 +267,7 @@ pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
         }
         TagKind::Mp4 | TagKind::Mp4Gnre => key != FLAG && !mp4_integer(key),
         TagKind::Vorbis | TagKind::Ape | TagKind::ApeV1 => true,
+        TagKind::MatroskaAudio | TagKind::MatroskaVideo => key != matroska::TITLE,
         TagKind::Aiff => key == ANNOTATION,
         TagKind::Riff | TagKind::Lyrics3 | TagKind::Id3v1 => false,
     }

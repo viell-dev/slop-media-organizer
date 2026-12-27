@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-use super::mp4::tracks;
+use super::{Format, matroska, mp4::tracks};
 use crate::disc;
 
 /// How many bytes at the start of a file tell its kind.
@@ -139,9 +139,7 @@ impl Container {
             rest.is_some_and(|rest| rest.starts_with(sign))
         };
         if at(0, b"\x1a\x45\xdf\xa3") {
-            // The name of the kind follows its ID and its length.
-            let webm = b"\x42\x82\x84webm";
-            let webm = start.windows(webm.len()).any(|part| part == webm);
+            let webm = matroska::name(start).is_some_and(|name| name == "webm");
             return Some(if webm { Self::WebM } else { Self::Matroska });
         }
         // Older files of QuickTime start with one of these.
@@ -201,14 +199,28 @@ pub(crate) fn is_video(path: &Path) -> io::Result<bool> {
 /// The kind of video that a file is, or `None` for other files. One that starts in an unknown way
 /// counts as what it is named like, as recordings can have a damaged start.
 ///
-/// Songs and videos can both be in MP4 files, so there the tracks tell, whatever the name is. A
-/// video that is named like a song would be saved as one otherwise.
-pub(crate) fn container(path: &Path) -> io::Result<Option<Container>> {
+/// Songs and videos can both be in MP4 and Matroska files, so there the tracks tell, whatever the name
+/// is. A video that is named like a song would be saved as one otherwise. Songs in Matroska files are
+/// also found here, as only the player knows their length.
+pub(crate) fn format(path: &Path) -> io::Result<Option<Format>> {
+    let video = |kind: Option<Container>| Ok(kind.map(Format::Video));
     if disc::is_image(path) || disc::index(path).is_some() {
-        return disc::kind(path);
+        return video(disc::kind(path)?);
     }
     let named = Container::named(path);
     let found = Container::of(&start_of(path)?);
+    if let Some(Container::Matroska | Container::WebM) = found {
+        let tracks = matroska::tracks(path)?;
+        let song = path
+            .extension()
+            .is_some_and(|own| own.eq_ignore_ascii_case("mka"));
+        // Without a list of its tracks, the name is all there is.
+        return if !tracks.video && (tracks.sound || song) {
+            Ok(Some(Format::MatroskaAudio))
+        } else {
+            video(found)
+        };
+    }
     let either = path
         .extension()
         .is_some_and(|own| own.eq_ignore_ascii_case("mp4"));
@@ -220,7 +232,7 @@ pub(crate) fn container(path: &Path) -> io::Result<Option<Container>> {
         let tracks = tracks(path)?;
         // Without a list of its tracks, the name is all there is.
         let video = tracks.video || either && !tracks.sound;
-        return Ok(found.or(named).filter(|_| video));
+        return Ok(found.or(named).filter(|_| video).map(Format::Video));
     }
-    Ok(named.map(|named| found.unwrap_or(named)))
+    video(named.map(|named| found.unwrap_or(named)))
 }

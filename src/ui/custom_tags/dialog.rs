@@ -81,6 +81,7 @@ const fn example(location: Location) -> &'static str {
         Location::Vorbis => "For example FIELDNAME",
         Location::Ape => "For example Item Key",
         Location::Mp4 => "For example ----:com.apple.iTunes:Name",
+        Location::MatroskaAudio | Location::MatroskaVideo => "For example 30:NAME",
         Location::Riff => "Four letters or digits, for example IKEY",
         Location::Aiff => "For example ANNO",
         Location::Lyrics3 => "For example INF",

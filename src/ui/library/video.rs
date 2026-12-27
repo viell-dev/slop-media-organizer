@@ -8,7 +8,6 @@
 #[cfg_attr(windows, path = "video/exported/windows.rs")]
 #[cfg_attr(not(windows), path = "video/exported/unix.rs")]
 mod exported;
-mod languages;
 mod menu;
 
 use std::{

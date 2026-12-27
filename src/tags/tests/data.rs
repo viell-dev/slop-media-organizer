@@ -737,6 +737,7 @@ fn new_fields_survive_cleanup_and_can_be_removed() -> Result<()> {
         ("flac", Location::Vorbis),
         ("wv", Location::Ape),
         ("m4a", Location::Mp4),
+        ("mka", Location::MatroskaAudio),
     ] {
         let (_dir, path) = fixture(ext)?;
         let mut write = Custom::default();

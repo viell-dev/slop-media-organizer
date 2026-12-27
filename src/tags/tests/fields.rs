@@ -18,7 +18,9 @@ use crate::tags::{
     plan, values::owned,
 };
 
-pub(super) const FORMATS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"];
+pub(super) const FORMATS: [&str; 10] = [
+    "mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a", "mka", "webm",
+];
 
 fn rating() -> Custom {
     let mut tag = CustomTag::named(CustomId(4), "My Rating");
@@ -47,6 +49,7 @@ fn custom_tags_round_trip_in_every_format() -> Result<()> {
             "wav" => Location::Riff,
             "wv" => Location::Ape,
             "m4a" => Location::Mp4,
+            "mka" | "webm" => Location::MatroskaAudio,
             _ => Location::Vorbis,
         };
         let key = &custom
@@ -813,7 +816,7 @@ fn the_whole_list_of_the_first_key_with_a_value_is_shown() -> Result<()> {
     let stored = data.in_file().by_key(Field::CatalogNumber);
     let stored: Vec<_> = stored
         .iter()
-        .filter(|stored| stored.key.usage != Use::Ignore)
+        .filter(|stored| stored.key.usage != Use::Ignore && stored.key.location == Location::Vorbis)
         .map(|stored| (stored.key.name.as_str(), stored.values.len()))
         .collect();
     assert_eq!(

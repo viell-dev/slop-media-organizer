@@ -21,6 +21,7 @@ use super::{
     Error,
     ItemContent::{Description, Value},
     Items, Result, TagKind, binary, id3, id3v1, lyrics3,
+    matroska::Matroska,
     plan::Edits,
     text::{CREDIT, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
 };
@@ -29,6 +30,7 @@ pub(super) enum Native {
     Id3(Id3v2Tag),
     Vorbis(VorbisComments),
     Mp4(Ilst),
+    Matroska(Matroska),
     Ape(ApeTag),
     Riff(RiffInfoList),
     Aiff(AiffTextChunks),
@@ -52,6 +54,7 @@ impl Native {
             Self::Mp4(tag) if tag.upgraded_genre => TagKind::Mp4Gnre,
             Self::Ape(_) => TagKind::Ape,
             Self::Mp4(_) => TagKind::Mp4,
+            Self::Matroska(tag) => tag.kind(),
             Self::Lyrics3(_) => TagKind::Lyrics3,
             Self::Id3v1(_) => TagKind::Id3v1,
         }
@@ -63,6 +66,7 @@ impl Native {
             TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => Self::Id3(Id3v2Tag::default()),
             TagKind::Vorbis => Self::Vorbis(VorbisComments::default()),
             TagKind::Mp4Gnre | TagKind::Mp4 => Self::Mp4(Ilst::default()),
+            TagKind::MatroskaAudio | TagKind::MatroskaVideo => Self::Matroska(Matroska::new(kind)),
             TagKind::ApeV1 | TagKind::Ape => Self::Ape(ApeTag::default()),
             TagKind::Riff => Self::Riff(RiffInfoList::default()),
             TagKind::Aiff => Self::Aiff(AiffTextChunks::default()),
@@ -106,6 +110,7 @@ impl Native {
             }
             Self::Riff(tag) => tag.save_to_path(path, options)?,
             Self::Aiff(tag) => tag.save_to_path(path, options)?,
+            Self::Matroska(tag) => tag.save(path)?,
             Self::Id3v1(tag) => tag.save(path)?,
             Self::Id3(_) | Self::Lyrics3(_) => unreachable!("neither is written from here"),
         }
@@ -114,14 +119,18 @@ impl Native {
 
     /// Take the metadata out of a file, unless something would be lost that the user does not know
     /// of.
-    pub(super) fn remove(&self, path: &Path, format: FileType) -> Result<()> {
+    pub(super) fn remove(self, path: &Path, format: FileType) -> Result<()> {
         match self {
-            Self::Ape(tag) if tag.read_only || tag.into_iter().any(|item| item.read_only) => {
+            Self::Ape(tag) if tag.read_only || (&tag).into_iter().any(|item| item.read_only) => {
                 Err(Error::ReadOnly(TagKind::Ape))
             }
             Self::Id3(_) => id3::remove(path, format),
             Self::Lyrics3(_) => lyrics3::remove(path),
             Self::Id3v1(_) => Ok(id3v1::Tag::remove(path)?),
+            Self::Matroska(mut tag) => {
+                tag.clear();
+                tag.save(path)
+            }
             // Writing it without any items removes it, after the same checks as any other save.
             _ => Self::empty(self.kind()).write(path, format),
         }
@@ -151,6 +160,7 @@ impl Native {
                 })
                 .collect()
             }
+            Self::Matroska(tag) => tag.pictures().iter().map(Cow::Borrowed).collect(),
             Self::Ape(tag) => {
                 let items = tag.into_iter();
                 items.filter_map(ape_picture).map(Cow::Owned).collect()
@@ -199,6 +209,7 @@ impl Native {
                 items.into_iter().collect()
             }
             Self::Mp4(tag) => mp4_items(tag),
+            Self::Matroska(tag) => tag.items(),
             Self::Riff(tag) => tag.into_iter().map(|(key, text)| (key, text)).collect(),
             Self::Aiff(tag) => {
                 let single = [
@@ -266,6 +277,7 @@ impl Native {
                 }
             }
             Self::Mp4(tag) => replace_mp4(tag, key, texts),
+            Self::Matroska(tag) => tag.replace(key, texts)?,
             Self::Riff(tag) => {
                 // Each call removes one item.
                 while tag.remove(key).is_some() {}

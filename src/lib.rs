@@ -4,6 +4,7 @@ pub mod disc;
 pub mod folder;
 pub mod grid;
 pub mod issues;
+pub mod languages;
 pub mod library;
 pub mod loudness;
 #[cfg_attr(windows, path = "mounts/windows.rs")]

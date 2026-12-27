@@ -81,20 +81,22 @@ named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder as in
 
 The library lists the audio and video files in the folder and its subfolders:
 
-- **Audio files** ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.m4b`, `.mp2`,
-  `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav` or `.wv`. It reads Vorbis and Opus audio in `.oga`
-  and `.ogg` files. Others, such as those with FLAC, are listed as files it cannot read.
+- **Audio files** ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.m4b`, `.mka`,
+  `.mp2`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, `.webm` or `.wv`. It reads Vorbis and
+  Opus audio in `.oga` and `.ogg` files. Others, such as those with FLAC, are listed as files it
+  cannot read.
 - **Video files** ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`, `.mp4`,
   `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.vob`, `.webm` or `.wmv`.
 - **DVDs and Blu-ray discs** that are copied to a folder or an `.iso` file. Each is [listed as one
   file](#dvds-and-blu-ray-discs).
 
-A save writes the tags of videos into `.mp4` and `.m4v` files, in the same fields as in M4A files.
-The app does not read or write tags in other kinds of video files yet. What you enter for those in
-the tag editor, their ratings and ReplayGain values stay in the library, as [values that only the
-library has](#values-that-only-the-library-has). Many videos have no tags, and as long as a file has
-no title, the column **Title** shows its file name in a lighter color, or the name of the folder for
-a disc.
+A save writes the tags of videos into `.mp4` and `.m4v` files, in the same fields as in M4A files,
+and into `.mkv` and `.webm` files, in [the fields that Matroska
+has](./docs/tag-fields.md#matroska-files). The app does not read or write tags in other kinds of
+video files yet. What you enter for those in the tag editor, their ratings and ReplayGain values
+stay in the library, as [values that only the library has](#values-that-only-the-library-has). Many
+videos have no tags, and as long as a file has no title, the column **Title** shows its file name in
+a lighter color, or the name of the folder for a disc.
 
 The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
 file named `song.flac` plays and is saved as the Ogg file that it is, and an `.m4a` file with a
@@ -1551,7 +1553,7 @@ If several rows lead to one file, edit only one of them. The others get what was
 
 For a video of many gigabytes, the copy needs as much space and takes a while, unless the file
 system shares the content of copies, as Btrfs does. To keep the tags and ratings of videos in the
-library only, choose **Read only** for **MP4 video** under [**Metadata in
+library only, choose **Read only** for **MP4 video**, **Matroska** and **WebM** under [**Metadata in
 Files**](#the-metadata-of-a-file).
 
 Tag writes refuse read-only files and files with several hard links.
@@ -1614,6 +1616,12 @@ with something in it that the app does not know. An edit that fits in the existi
 be saved. The app also refuses to rewrite QuickTime keyed metadata because it cannot read all the
 fields. **Tag editor issues** lists the reason under **Failed to save**.
 
+In Matroska and WebM files, the picture and the sound stay where they are. New tags go in the place
+of the old ones, or to the end of the file, and the list of contents at its start leads to them. The
+app leaves a file unchanged if it is damaged or not complete, or if there is no room for that list.
+That can happen with recordings that a browser saved. [Values in other
+languages](./docs/tag-fields.md#languages) are fields of their own.
+
 For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
 one legacy encoding, such as Big5, from all of a file's other text. A file with
 little such text can still be guessed wrong. Saving writes edited values in UTF-8
@@ -1635,12 +1643,14 @@ fields](#where-files-store-a-tag) with a value, whichever kind it is in.
 
 The **Metadata in Files** page of the [advanced settings](#advanced-settings) chooses for each kind
 of metadata in each file format what the app reads, and what a save does with it. **MPEG audio** is
-for MP3 and MP2 files. **MP4 audio** and **MP4 video** each have a choice of their own. Each kind
-has the same six choices as [a single field](#where-files-store-a-tag):
+for MP3 and MP2 files. **MP4 audio** and **MP4 video** each have a choice of their own, and so do
+**Matroska audio**, for `.mka` files and `.webm` files without a picture, and the videos in
+**Matroska** and **WebM** files. Each kind has the same six choices as [a single
+field](#where-files-store-a-tag):
 
 | Choice          | At first for                                                                                                                                                   |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read and write  | ID3v2 in MP3, AIFF and WAV files, RIFF INFO in WAV files, Vorbis comments, MP4 in songs and videos, APEv2 in WavPack and Monkey's Audio files                  |
+| Read and write  | ID3v2 in MP3, AIFF and WAV files, RIFF INFO in WAV files, Vorbis comments, MP4 and Matroska in songs and videos, APEv2 in WavPack and Monkey's Audio files     |
 | Read and update | APEv2 and ID3v1 in MP3 files, and the text chunks of AIFF files                                                                                                |
 | Read only       | Lyrics3 in MP3 files, ID3v1 in WavPack and Monkey's Audio files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file |
 
@@ -1735,8 +1745,8 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   none, the file loses the old value that you have replaced. No file stores a [custom
   tag](#more-tags-and-custom-tags) without any field, or a tag without a [field that is
   written](#where-files-store-a-tag) in its format.
-- For videos other than `.mp4` and `.m4v` files, all values stay in the library, as the app does not
-  write into these files yet.
+- For videos other than `.mp4`, `.m4v`, `.mkv` and `.webm` files, all values stay in the library, as
+  the app does not write into these files yet.
 - A mistake is still refused, such as `2004-13` as a date.
 - If another program gives the file a value of its own for the tag, that one counts.
 - If the file can hold the value by now, for example because you gave the tag
@@ -1935,6 +1945,11 @@ From `0.1.0-alpha.27` on, the first start marks the index as one that can have D
 discs, and the refresh after it adds those in your library folders. Back up the index as above
 before updating if you may want to go back, as older builds cannot open it anymore. It also gives
 the folders of the app [their new name](#builds-with-the-former-name).
+
+From `0.1.0-alpha.28` on, the refresh after the first start reads `.mkv` and `.webm` files again for
+their tags, and adds `.mka` files. What you had entered for these videos stays in the library, and
+goes into a file when you save its tags the next time. Back up the index as above before updating if
+you may want to go back, as older builds cannot open it anymore.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

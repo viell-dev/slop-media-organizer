@@ -25,6 +25,8 @@ pub enum Error {
     },
     /// The ID3 tag holds data that an edit cannot preserve.
     Id3Layout,
+    /// The Matroska file is built in a way that the app cannot store tags in, with the reason.
+    MatroskaLayout(&'static str),
     /// The metadata marks something as read-only that a save would change.
     ReadOnly(TagKind),
     /// Metadata of this kind cannot be removed, with the reason.
@@ -129,7 +131,7 @@ impl Error {
             Self::Io(_) => write!(f, "Cannot access the file")?,
             Self::Unreadable(_) => write!(f, "Cannot read audio metadata")?,
             Self::Write(_) => write!(f, "Cannot save audio metadata")?,
-            Self::NotPlayable(reason) => write!(f, "The video cannot be played: {reason}")?,
+            Self::NotPlayable(reason) => write!(f, "The file cannot be played: {reason}")?,
             Self::UnsupportedFormat(format) => write!(f, "{format} is not supported")?,
             Self::InvalidValue { field, reason } => {
                 write!(f, "{}: {reason}", name(field))?;
@@ -138,6 +140,9 @@ impl Error {
                 f,
                 "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
             )?,
+            Self::MatroskaLayout(reason) => {
+                write!(f, "The Matroska file cannot take the tags: {reason}")?;
+            }
             Self::NotRemoved(tag, reason) => {
                 write!(f, "The {} tag cannot be removed: {reason}", tag.name())?;
             }

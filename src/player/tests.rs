@@ -61,7 +61,7 @@ pub(super) fn fixture(name: &str) -> PathBuf {
 fn every_kind_of_file_plays_to_its_end() {
     let (player, events) = player();
     for kind in [
-        "aiff", "flac", "m4a", "mp2", "mp3", "ogg", "opus", "wav", "wv",
+        "aiff", "flac", "m4a", "mka", "mp2", "mp3", "ogg", "opus", "wav", "webm", "wv",
     ] {
         let number = player.play(fixture(&format!("tone.{kind}")));
         // They are so short that they can be over before their length and position are asked for.

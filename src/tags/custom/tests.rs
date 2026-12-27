@@ -25,11 +25,11 @@ fn keys(custom: &Custom, field: Field, location: Location) -> Vec<&str> {
         .collect()
 }
 
-/// The keys that a tag does not ignore.
+/// The keys that a tag does not ignore, but for those of the files that are always left to the app.
 fn used(custom: &Custom, field: Field) -> Vec<&str> {
     custom
         .keys(field)
-        .filter(|key| key.usage != Use::Ignore)
+        .filter(|key| key.usage != Use::Ignore && !key.location.is_matroska())
         .map(|key| key.name.as_str())
         .collect()
 }
@@ -65,6 +65,8 @@ fn a_name_fills_in_the_usual_keys() {
             NativeKey::new(Location::Id3, "TXXX:Rating source"),
             NativeKey::new(Location::Vorbis, "RATING SOURCE"),
             NativeKey::new(Location::Mp4, "----:com.apple.iTunes:Rating source"),
+            NativeKey::new(Location::MatroskaAudio, "RATING_SOURCE"),
+            NativeKey::new(Location::MatroskaVideo, "RATING_SOURCE"),
             NativeKey::new(Location::Ape, "Rating source"),
         ]
     );
@@ -78,6 +80,8 @@ fn keys_are_stored_the_way_the_format_writes_them() {
     shelf.keys = [
         written(Location::Id3, &["txxx:Shelf mark", "trso"]),
         written(Location::Vorbis, &["shelf", " Catalog shelf "]),
+        written(Location::MatroskaAudio, &["30: shelf ", "Shelf"]),
+        written(Location::MatroskaVideo, &["50:Shelf: mark"]),
         written(Location::Riff, &["ishf"]),
     ]
     .concat();
@@ -89,6 +93,8 @@ fn keys_are_stored_the_way_the_format_writes_them() {
             vec!["TXXX:Shelf mark", "TRSO"],
             vec!["SHELF", "CATALOG SHELF"],
             vec![],
+            vec!["30:SHELF", "SHELF"],
+            vec!["50:SHELF: MARK"],
             vec![],
             vec!["ISHF"],
             vec![],
@@ -334,7 +340,7 @@ fn keys_that_are_only_read_are_tried_after_the_others() {
     custom.choose(Field::AlbumArtist, Some(keys));
     let custom = custom.checked(&Custom::default()).unwrap();
     let kept = custom.keys(Field::AlbumArtist);
-    let kept = kept.filter(|key| key.usage != Use::Ignore);
+    let kept = kept.filter(|key| key.usage != Use::Ignore && key.location == vorbis);
     assert!(kept.eq([&written, &updated, &read]));
     // It belongs to the field as the others do.
     let taken = custom.check_key(Field::Artist, &NativeKey::new(vorbis, "album artist"));
@@ -1014,10 +1020,16 @@ fn a_changed_list_gets_new_fields_without_a_change_to_files() {
                 ("IMPRINT", Use::Read, false),
             ]
         );
-        assert_eq!(
-            custom.keys(label).filter(|key| key.usage == usage).count(),
-            { built_in(label).len() - 2 }
-        );
+        // Older lists cannot say anything about the files that the app did not know then.
+        let (new, others): (Vec<_>, Vec<_>) = custom
+            .keys(label)
+            .partition(|key| key.location.is_matroska());
+        let usual = built_in(label).iter();
+        let (usual_new, usual): (Vec<_>, Vec<_>) =
+            usual.partition(|key| key.location.is_matroska());
+        assert!(new == usual_new && !new.is_empty());
+        let unlisted = others.iter().filter(|key| key.usage == usage).count();
+        assert_eq!(unlisted, usual.len() - 2);
         assert_eq!(custom.completed(), custom);
         assert_eq!(uses(&custom, Field::Mood), uses(&before, Field::Mood));
     }

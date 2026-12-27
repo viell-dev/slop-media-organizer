@@ -72,7 +72,8 @@ impl Custom {
     }
 
     /// These definitions with the default keys that a list of the user lacks, as an earlier version
-    /// did not have them. What a save does to files and what a tag shows stays the same.
+    /// did not have them. What a save does to files and what a tag shows stays the same, except in
+    /// kinds of files that the app did not know: those are left to the app.
     #[must_use]
     pub(crate) fn completed(&self) -> Self {
         let mut lists = Vec::new();
@@ -82,9 +83,18 @@ impl Custom {
             };
             let mut keys = chosen.to_vec();
             for usual in built_in(field) {
-                if !keys.iter().any(|key| key.same(usual)) {
-                    place(&mut keys, field, usual.clone().with(self.unlisted(usual)));
+                if keys.iter().any(|key| key.same(usual)) {
+                    continue;
                 }
+                // The app came to know these files when every list already had all default keys.
+                let new = usual.location.is_matroska()
+                    && !chosen.iter().any(|key| key.location == usual.location);
+                let missing = if new {
+                    usual.clone()
+                } else {
+                    usual.clone().with(self.unlisted(usual))
+                };
+                place(&mut keys, field, missing);
             }
             if keys.len() > chosen.len() {
                 lists.push((field, keys));

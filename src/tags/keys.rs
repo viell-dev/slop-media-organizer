@@ -23,6 +23,8 @@ use super::{
     rating::Scale,
 };
 
+mod matroska;
+
 pub(super) const R128_TRACK_GAIN: &str = "R128_TRACK_GAIN";
 pub(super) const R128_ALBUM_GAIN: &str = "R128_ALBUM_GAIN";
 
@@ -189,15 +191,17 @@ const FOREIGN: [&str; 7] = [
 
 /// Helium stores the names between bars and omits spaces around them.
 pub(crate) fn barred(key: &NativeKey) -> bool {
-    other_keys(key.location, ArtistSplit)
-        .iter()
-        .any(|name| key.is(key.location, name))
+    let mut names = other_keys(key.location, ArtistSplit).iter();
+    // Files of other kinds have the app's own key, without a level.
+    !key.location.is_matroska() && names.any(|name| key.is(key.location, name))
 }
 
 /// The [`other_keys`] that can also have something else than the own key: a publisher that is not the
 /// label, and what tells a release from others of the same name, which is mostly its version.
-const SIMILAR: [&str; 6] = [
+const SIMILAR: [&str; 8] = [
     "PUBLISHER",
+    "50:PUBLISHER",
+    "30:PUBLISHER",
     "ORGANIZATION",
     "Publisher",
     "TXXX:MusicBrainz Album Comment",
@@ -213,7 +217,7 @@ const SIMILAR: [&str; 6] = [
 /// release date in ID3v2.3. Most of the rest are from Mp3tag, Yate, Kid3, beets and Helium Music
 /// Manager.
 #[rustfmt::skip]
-const fn other_keys(location: Location, field: Field) -> &'static [&'static str] {
+fn other_keys(location: Location, field: Field) -> &'static [&'static str] {
     match location {
         Location::Lyrics3 if matches!(field, Field::Lyrics) => &["LYR"],
         Location::Aiff | Location::Lyrics3 | Location::Id3v1 => &[],
@@ -221,6 +225,8 @@ const fn other_keys(location: Location, field: Field) -> &'static [&'static str]
         Location::Vorbis => other_vorbis_keys(field),
         Location::Ape => other_ape_keys(field),
         Location::Mp4 => other_mp4_keys(field),
+        Location::MatroskaAudio => matroska::others(field, false),
+        Location::MatroskaVideo => matroska::others(field, true),
         Location::Riff => match field {
             AlbumArtist => &["IAAR"],
             TrackNumber => &["IPRT"],
@@ -497,6 +503,7 @@ pub(super) fn own_key(field: Field, location: Location) -> Option<&'static str> 
         Location::Id3 => row.id3,
         Location::Vorbis => row.vorbis,
         Location::Mp4 => row.mp4,
+        Location::MatroskaAudio | Location::MatroskaVideo => matroska::own(field, row.vorbis),
         Location::Ape => row.ape,
         Location::Riff => row.riff,
         Location::Aiff => return aiff_chunk(field),
@@ -583,6 +590,11 @@ const FOLLOWING: [Field; 3] = [
 
 /// What the app does with one of the [`other_keys`] until the user chooses otherwise.
 fn other_use(location: Location, key: &str, field: Field) -> Use {
+    if location.is_matroska()
+        && let Some(usage) = matroska::usage(field, key, location == Location::MatroskaVideo)
+    {
+        return usage;
+    }
     let written = KEYS.iter().any(|row| row.field == field) || FOLLOWING.contains(&field);
     // Programs do not agree on the scale of the other ratings.
     let unclear = field == Field::Rating && rating_scale(location, key) != Scale::Fraction;
@@ -598,8 +610,8 @@ fn other_use(location: Location, key: &str, field: Field) -> Use {
 /// Whether another key of a field is tried before its own. Most programs only know the own key of
 /// the release date, and some mean the date of the recording by it, as the ID3 and Vorbis
 /// specifications do. The keys that are named after the release say for sure.
-fn before_own(field: Field, key: &str) -> bool {
-    field == ReleaseDate && key != "YEAR"
+fn before_own(field: Field, location: Location, key: &str) -> bool {
+    field == ReleaseDate && key != "YEAR" && !location.is_matroska()
 }
 
 /// The keys of a standard field in one kind of metadata.
@@ -611,9 +623,10 @@ fn listed(field: Field, location: Location) -> Vec<(&'static str, Use)> {
         Use::Write
     };
     let others = other_keys(location, field).iter();
+    let others = others.filter(|key| Some(**key) != own);
     let (before, after): (Vec<_>, Vec<_>) = others
         .map(|key| (*key, other_use(location, key, field)))
-        .partition(|(key, _)| before_own(field, key));
+        .partition(|(key, _)| before_own(field, location, key));
     let own = own.map(|own| (own, own_use));
     before.into_iter().chain(own).chain(after).collect()
 }

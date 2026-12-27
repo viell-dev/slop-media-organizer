@@ -13,6 +13,7 @@ use super::{
         R128_ALBUM_GAIN, R128_TRACK_GAIN, RELEASE, binary, built_in, pair, rating_scale,
         release_key, same_key,
     },
+    matroska,
     rating::Scale,
     text,
 };
@@ -45,6 +46,9 @@ impl Location {
             Self::Vorbis => Some(name.to_uppercase()),
             Self::Ape => Some(name.to_owned()),
             Self::Mp4 => Some(format!("----:com.apple.iTunes:{name}")),
+            Self::MatroskaAudio | Self::MatroskaVideo => {
+                Some(name.to_uppercase().replace(' ', "_"))
+            }
             Self::Riff | Self::Aiff | Self::Lyrics3 | Self::Id3v1 => None,
         }
     }
@@ -91,6 +95,7 @@ impl Location {
                 Ok(typed.to_owned())
             }
             Self::Mp4 => normalize_mp4(typed, text),
+            Self::MatroskaAudio | Self::MatroskaVideo => matroska::normalize(typed),
             Self::Riff => {
                 if typed.len() != 4 || !typed.chars().all(|c| c.is_ascii_alphanumeric()) {
                     return Err("Use exactly four ASCII letters or digits, such as ISBJ.");

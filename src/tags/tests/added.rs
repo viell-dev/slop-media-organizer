@@ -38,9 +38,21 @@ fn value(field: Field) -> &'static str {
     }
 }
 
-/// What the app's own field has for a value.
-fn stored(field: Field, value: &str) -> &str {
+/// Another value for the field.
+fn another(field: Field) -> &'static str {
+    match field {
+        Rating => "4.5",
+        Compilation => "0",
+        _ if field.is_date() => "2009",
+        _ if field.is_split() => "␟9␟",
+        _ => "9",
+    }
+}
+
+/// What this key has for a value.
+fn stored<'a>(field: Field, key: &str, value: &'a str) -> &'a str {
     match (field, value) {
+        (Rating, _) if key.ends_with("RATING") && !key.ends_with("FMPS_RATING") => value,
         (Rating, "3.5") => "0.7",
         (Rating, "4.5") => "0.9",
         _ => value,
@@ -119,6 +131,48 @@ fn the_documentation_has_the_keys_of_every_field() {
     assert!(own.is_empty() && other.is_empty(), "{own:?} {other:?}");
 }
 
+/// The fields of Matroska files have a table of their own. A second one has those that only an audio
+/// file or a video has for the tag.
+#[test]
+fn the_documentation_has_the_fields_of_matroska_files() {
+    let text = include_str!("../../../docs/tag-fields.md");
+    let (_, text) = text.split_once("## Matroska files").unwrap();
+    let (text, different) = text.split_once("### Songs and films").unwrap();
+    let (mut rows, mut different) = (rows(text), rows(different));
+    let [audio, video] = [Location::MatroskaAudio, Location::MatroskaVideo];
+    let own = |field, location| keys::own_key(field, location).into_iter();
+    let others = |field, location| {
+        let keys = keys::built_in(field).iter();
+        let keys = keys.filter(move |key| key.location == location);
+        let keys = keys.map(|key| key.name.as_str());
+        let keys = keys.filter(move |key| keys::own_key(field, location) != Some(*key));
+        keys.collect::<Vec<_>>()
+    };
+    let only = |mut keys: Vec<&'static str>, others: &[&str]| {
+        keys.retain(|key| !others.contains(key));
+        documented(audio, keys.into_iter())
+    };
+    for field in Field::ALL {
+        assert!(own(field, audio).eq(own(field, video)));
+        let [of_audio, of_video] = [audio, video].map(|location| others(field, location));
+        let mut both = of_video.clone();
+        both.retain(|key| of_audio.contains(key));
+        let expected = [
+            documented(audio, own(field, audio)),
+            documented(audio, both.into_iter()),
+        ];
+        let found = rows.remove(field.title()).unwrap_or(vec![""; 2]);
+        assert_eq!(found, expected, "{field:?}");
+        let expected = [only(of_audio.clone(), &of_video), only(of_video, &of_audio)];
+        let found = different.remove(field.title()).unwrap_or(vec![""; 2]);
+        assert_eq!(found, expected, "{field:?}");
+    }
+    assert!(
+        rows.is_empty() && different.is_empty(),
+        "{rows:?} {different:?}"
+    );
+}
+
 #[test]
 fn added_fields_round_trip_under_their_native_keys() -> Result<()> {
     for ext in FORMATS {
@@ -166,7 +220,7 @@ fn round_trip(ext: &str) -> Result<()> {
                 let item = if key == "MVIN" {
                     vec!["2/4"]
                 } else {
-                    let texts = expected.iter().map(|value| stored(field, value));
+                    let texts = expected.iter().map(|value| stored(field, key, value));
                     texts.collect()
                 };
                 assert_eq!(items.get(key), item, "{ext} {field:?} {key}");
@@ -252,6 +306,7 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
         ("flac", Location::Vorbis, TagKind::Vorbis),
         ("wv", Location::Ape, TagKind::Ape),
         ("m4a", Location::Mp4, TagKind::Mp4),
+        ("mka", Location::MatroskaAudio, TagKind::MatroskaAudio),
         ("wav", Location::Riff, TagKind::Riff),
     ] {
         let (_dir, path) = fixture(ext).unwrap();
@@ -277,7 +332,8 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                     "{name}: {field:?} {owner:?}"
                 );
                 owners.push((name, field));
-                if Some(name) == own || key.usage == Use::Ignore {
+                // A favorite has no second value to change it to.
+                if Some(name) == own || key.usage == Use::Ignore || field == Favorite {
                     continue;
                 }
                 // Barred splits need a matching artist. The split tests exercise each one
@@ -298,7 +354,7 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                         _ => unreachable!(),
                     }
                 } else {
-                    (value(field), stored(field, value(field)))
+                    (value(field), stored(field, name, value(field)))
                 };
                 let text = if shared {
                     format!("1/{old}")
@@ -310,18 +366,18 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                     .collect();
                 data.fields = data.in_file().fields();
                 assert_eq!(data.fields[&field], [old], "{name}");
-                let new = match field {
-                    Rating => "4.5",
-                    field if field.is_date() => "2009",
-                    _ => "9",
-                };
+                let new = another(field);
                 let edits = if field.is_names() {
                     let tag = field.companion_of().unwrap();
                     let mut edits = super::edit(tag, new);
                     edits.extend(super::edit(tag.split().unwrap(), "␟9␟"));
                     edits
                 } else {
-                    super::edit(field, new)
+                    let mut edits = super::edit(field, new);
+                    // A split only counts with its own text.
+                    let tag = field.companion_of();
+                    edits.extend(tag.map(|tag| (tag, vec!["9".to_owned()])));
+                    edits
                 };
                 let planned = plan(&data, &edits, Some(&crate::tags::Kept::default())).unwrap();
                 let after = planned
@@ -337,11 +393,11 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                 } else if name.starts_with("R128_") {
                     "1024"
                 } else {
-                    stored(field, new)
+                    stored(field, name, new)
                 };
                 assert_eq!(after.get(name), [expected], "{name}");
                 if let Some(own) = own {
-                    assert_eq!(after.get(own), [stored(field, new)], "{name} -> {own}");
+                    assert_eq!(after.get(own), [stored(field, own, new)], "{name} -> {own}");
                 }
             }
         }

@@ -42,9 +42,13 @@ fn each_kind_of_video_is_read() {
         assert_eq!(properties.sample_rate(), Some(rate), "{extension}");
         assert!(properties.overall_bitrate().is_some_and(|rate| rate > 100));
 
-        // The tags of MP4 are those of a song. Others are not read yet.
+        // Tags of the others are not read yet.
         let title = data.fields.get(&Field::Title);
-        let expected = (container == Container::Mp4).then(|| vec!["A title".to_owned()]);
+        let read = matches!(
+            container,
+            Container::Mp4 | Container::Matroska | Container::WebM
+        );
+        let expected = read.then(|| vec!["A title".to_owned()]);
         assert_eq!(title, expected.as_ref(), "{extension}");
     }
 }
@@ -63,7 +67,8 @@ fn a_video_is_what_it_has_inside() {
     let path = dir.path().join("Recording.ts");
     fs::write(&path, &stream[100..]).unwrap();
     assert!(is_video(&path).unwrap());
-    assert_eq!(video::container(&path).unwrap(), Some(Container::MpegTs));
+    let expected = Some(Format::Video(Container::MpegTs));
+    assert_eq!(video::format(&path).unwrap(), expected);
     let path = dir.path().join("code.ts");
     fs::write(&path, "export const Greeting = \"Good day\";\n".repeat(60)).unwrap();
     assert!(!is_video(&path).unwrap());
@@ -73,7 +78,7 @@ fn a_video_is_what_it_has_inside() {
     let error = read(&path, &Custom::default()).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "The video cannot be played: it is not a recognized audio or video file"
+        "The file cannot be played: it is not a recognized audio or video file"
     );
     assert_eq!(error.reason(), error.to_string());
 }
@@ -109,7 +114,7 @@ fn an_mp4_file_is_a_song_if_it_has_no_video() {
     let (audiobook, film) = (book(*b"text", true), book(*b"vide", false));
     // Its chapters have pictures.
     let podcast = book(*b"vide", true);
-    let video = Some(Container::Mp4);
+    let video = Some(Format::Video(Container::Mp4));
     for (name, bytes, expected) in [
         ("Book.m4b", &audiobook[..], None),
         ("Song.MP4", &audiobook, None),
@@ -129,7 +134,7 @@ fn an_mp4_file_is_a_song_if_it_has_no_video() {
     ] {
         let path = dir.path().join(name);
         fs::write(&path, bytes).unwrap();
-        assert_eq!(video::container(&path).unwrap(), expected, "{name}");
+        assert_eq!(video::format(&path).unwrap(), expected, "{name}");
     }
 }
 
@@ -145,20 +150,31 @@ fn packets(path: &Path) -> Option<Vec<u8>> {
     Some(output.stdout)
 }
 
-/// An MP4 video has the tags of a song, whatever its name is, and its picture and sound stay.
+/// Videos have tags of their own in these files, whatever their name is, and their picture and
+/// sound stay.
 #[test]
-fn a_save_writes_the_tags_of_an_mp4_video() {
+fn a_save_writes_the_tags_of_a_video() {
     let dir = tempfile::tempdir().unwrap();
     let custom = Custom::default();
     let long = "A longer title than before. ".repeat(60);
-    for name in ["Clip.mp4", "Clip.m4v", "Clip.m4a", "Clip.mp3", "Clip"] {
+    for (name, source, container) in [
+        ("Clip.mp4", "mp4", Container::Mp4),
+        ("Clip.m4v", "m4v", Container::Mp4),
+        ("Clip.m4a", "mp4", Container::Mp4),
+        ("Clip.mp3", "mp4", Container::Mp4),
+        ("Clip", "mp4", Container::Mp4),
+        ("Clip.mkv", "mkv", Container::Matroska),
+        ("Clip.mk3d", "mkv", Container::Matroska),
+        ("Clip.mka", "mkv", Container::Matroska),
+        ("Clip.webm", "webm", Container::WebM),
+        ("Clip.ogg", "webm", Container::WebM),
+    ] {
         let path = dir.path().join(name);
-        let extension = if name == "Clip.m4v" { "m4v" } else { "mp4" };
-        fs::copy(folder().join(format!("video.{extension}")), &path).unwrap();
+        fs::copy(folder().join(format!("video.{source}")), &path).unwrap();
         let before = packets(&path);
         for title in ["Another title", long.trim(), "Short"] {
             let data = read(&path, &custom).unwrap();
-            assert_eq!(data.format, Format::Video(Container::Mp4), "{name}");
+            assert_eq!(data.format, Format::Video(container), "{name}");
             let edits = Fields::from([
                 (Field::Title, vec![title.to_owned()]),
                 (Field::Artist, vec!["One".to_owned(), "Two".to_owned()]),
@@ -168,7 +184,7 @@ fn a_save_writes_the_tags_of_an_mp4_video() {
             assert!(plan.library.is_empty(), "{name}: {:?}", plan.library);
             let saved = Change::new(&data, plan).save(&path).unwrap();
             for data in [saved, read(&path, &custom).unwrap()] {
-                assert_eq!(data.format, Format::Video(Container::Mp4), "{name}");
+                assert_eq!(data.format, Format::Video(container), "{name}");
                 assert_eq!(data.resolution, Some((64, 48)), "{name}");
                 for (field, values) in &edits {
                     assert_eq!(data.fields.get(field), Some(values), "{name}: {field:?}");
@@ -202,6 +218,217 @@ fn a_save_leaves_mp4_videos_alone_if_the_settings_say_so() {
     assert_eq!(remark.as_deref(), Some(expected));
 }
 
+/// Set the use of a field on **Tag Mapping**, which the tag may not have there yet.
+fn choose(custom: &mut Custom, field: Field, key: &NativeKey) {
+    let mut keys: Vec<_> = custom.keys(field).cloned().collect();
+    if let Some(other) = keys.iter_mut().find(|other| other.same(key)) {
+        other.usage = key.usage;
+        custom.choose(field, Some(keys));
+    } else {
+        custom.add_key(field, key).unwrap();
+    }
+}
+
+/// The settings that the documentation gives for videos with the fields of a song.
+#[test]
+fn matroska_videos_can_have_the_fields_of_songs() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Clip.mkv");
+    fs::copy(folder().join("video.mkv"), &path).unwrap();
+    let video = Location::MatroskaVideo;
+    let mut tags = Matroska::new(TagKind::MatroskaVideo);
+    for (key, text) in [
+        ("30:TITLE", "A song"),
+        ("50:TITLE", "An album"),
+        ("30:ARTIST", "Somebody"),
+        ("50:ARTIST", "Various"),
+    ] {
+        tags.replace(key, &[text.to_owned()]).unwrap();
+    }
+    tags.save(&path).unwrap();
+    let shown = |custom: &Custom| {
+        let data = read(&path, custom).unwrap();
+        let fields = [
+            Field::Title,
+            Field::Artist,
+            Field::Album,
+            Field::AlbumArtist,
+        ];
+        fields.map(|field| data.fields.get(&field).map(|texts| texts.join("|")))
+    };
+    let some = |texts: [&str; 4]| texts.map(|text| Some(text.to_owned()));
+    let mut custom = Custom::default();
+    let expected = [Some("An album"), Some("Various"), None, None];
+    assert_eq!(shown(&custom), expected.map(|text| text.map(str::to_owned)));
+
+    for (field, group, name) in [
+        (Field::Title, Field::Album, "TITLE"),
+        (Field::Artist, Field::AlbumArtist, "ARTIST"),
+    ] {
+        for (tag, level, usage) in [
+            (field, 50, Use::Ignore),
+            (field, 30, Use::Update),
+            (group, 60, Use::Ignore),
+            (group, 50, Use::Update),
+        ] {
+            let name = format!("{level}:{name}");
+            choose(&mut custom, tag, &NativeKey::new(video, &name).with(usage));
+        }
+    }
+    let custom = custom.checked(&Custom::default()).unwrap();
+    let expected = some(["A song", "Somebody", "An album", "Various"]);
+    assert_eq!(shown(&custom), expected);
+
+    let data = read(&path, &custom).unwrap();
+    let edits = Fields::from([
+        (Field::Title, vec!["Another song".to_owned()]),
+        (Field::Album, vec!["Another album".to_owned()]),
+    ]);
+    let plan = plan(&data, &edits, Some(&Kept::default())).unwrap();
+    let saved = Change::new(&data, plan).save(&path).unwrap();
+    let expected = some(["Another song", "Somebody", "Another album", "Various"]);
+    assert_eq!(shown(&custom), expected);
+    let items = saved.tags.get(video).unwrap().1;
+    for (key, text) in [
+        ("30:TITLE", "Another song"),
+        ("50:TITLE", "Another album"),
+        ("INFO:TITLE", "Another song"),
+        ("ALBUM", "Another album"),
+    ] {
+        assert_eq!(items.get(key), [text], "{key}");
+    }
+    assert!(!items.contains("60:TITLE"));
+}
+
+/// The settings that the documentation gives for programs that need a level.
+#[test]
+fn matroska_files_can_have_fields_with_levels_alone() {
+    let audio = Location::MatroskaAudio;
+    let mut custom = Custom::default();
+    for (field, plain, leveled) in [
+        (Field::Artist, "ARTIST", "30:ARTIST"),
+        (Field::Album, "ALBUM", "50:TITLE"),
+    ] {
+        let mut set = |name, usage| {
+            choose(&mut custom, field, &NativeKey::new(audio, name).with(usage));
+        };
+        set(leveled, Use::Write);
+        set(plain, Use::Update);
+    }
+    let custom = custom.checked(&Custom::default()).unwrap();
+    let (_dir, path) = super::fixture("mka").unwrap();
+    let data = read(&path, &custom).unwrap();
+    let edits = Fields::from([
+        (Field::Artist, vec!["Somebody".to_owned()]),
+        (Field::Album, vec!["An album".to_owned()]),
+        (Field::Genre, vec!["Folk".to_owned()]),
+    ]);
+    let plan = plan(&data, &edits, Some(&Kept::default())).unwrap();
+    let saved = Change::new(&data, plan).save(&path).unwrap();
+    for (field, values) in &edits {
+        assert_eq!(saved.fields.get(field), Some(values), "{field:?}");
+    }
+    let items = saved.tags.get(audio).unwrap().1;
+    assert_eq!(items.get("30:ARTIST"), ["Somebody"]);
+    assert_eq!(items.get("50:TITLE"), ["An album"]);
+    assert_eq!(items.get("GENRE"), ["Folk"]);
+    assert!(!items.contains("ARTIST") && !items.contains("ALBUM") && !items.contains("30:GENRE"));
+}
+
+/// The settings that the documentation gives for titles in other languages.
+#[test]
+fn matroska_files_can_have_fields_in_other_languages() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Film.mkv");
+    fs::copy(folder().join("video.mkv"), &path).unwrap();
+    let video = Location::MatroskaVideo;
+    let mut tags = Matroska::new(TagKind::MatroskaVideo);
+    for key in ["TITLE@GER", "TITLE@FRE"] {
+        tags.replace(key, &["Before".to_owned()]).unwrap();
+    }
+    tags.save(&path).unwrap();
+    let own = |usage| {
+        let tag = CustomTag {
+            id: CustomId(1),
+            name: "German title".to_owned(),
+            keys: vec![NativeKey::new(video, "TITLE@GER").with(usage)],
+        };
+        Custom::from_iter([tag])
+    };
+    let save = |custom: &Custom, edits: &[(Field, &str)]| {
+        let edits = edits
+            .iter()
+            .map(|(field, text)| (*field, vec![(*text).to_owned()]));
+        let data = read(&path, custom).unwrap();
+        let plan = plan(&data, &edits.collect(), Some(&Kept::default())).unwrap();
+        let saved = Change::new(&data, plan).save(&path).unwrap();
+        ["TITLE@GER", "TITLE@FRE"].map(|key| {
+            let items = saved.tags.get(video);
+            let texts = items.map_or_else(Vec::new, |(_, items)| items.get(key));
+            texts.into_iter().map(str::to_owned).collect::<Vec<_>>()
+        })
+    };
+    let title = [(Field::Title, "The title")];
+    let german = [(Field::Custom(CustomId(1)), "Der Titel")];
+    let saved = save(&Custom::default(), &title);
+    assert_eq!(saved, [["Before"], ["Before"]]);
+    let saved = save(&own(Use::Update), &german);
+    assert_eq!(saved, [["Der Titel"], ["Before"]]);
+    let mut custom = own(Use::Ignore);
+    let mut rules = Rules::default();
+    rules.remove_unmapped = true;
+    custom.set_rules(rules);
+    assert_eq!(save(&custom, &title), [vec!["Der Titel"], Vec::new()]);
+    assert_eq!(save(&own(Use::Remove), &title), [vec![""; 0], Vec::new()]);
+    assert_eq!(save(&own(Use::Write), &german)[0], ["Der Titel"]);
+}
+
+/// The app has the fields that `FFmpeg` makes of those in a FLAC file, so a save without an edit
+/// leaves such a song alone.
+#[test]
+fn a_song_from_ffmpeg_has_the_own_fields() {
+    let (_dir, path) = super::fixture("mka").unwrap();
+    let mut tags = Matroska::new(TagKind::MatroskaAudio);
+    let expected = [
+        (Field::Title, "INFO:TITLE", "A song"),
+        (Field::Artist, "ARTIST", "Somebody"),
+        (Field::Album, "ALBUM", "An album"),
+        (Field::AlbumArtist, "ALBUM_ARTIST", "Various"),
+        (Field::TrackNumber, "PART_NUMBER", "3"),
+        (Field::TrackTotal, "TRACKTOTAL", "12"),
+        (Field::DiscNumber, "DISC", "1"),
+        (Field::DiscTotal, "DISCTOTAL", "2"),
+        (Field::DiscSubtitle, "DISC_SUBTITLE", "Night"),
+        (Field::ReleaseDate, "DATE", "2001-05-03"),
+        (Field::Genre, "GENRE", "Folk"),
+        (Field::Comment, "COMMENT", "A comment"),
+        (Field::Performer, "LEAD_PERFORMER", "A singer"),
+        (Field::OriginalLyricist, "ORIGINAL_LYRICIST", "A poet"),
+        (Field::Remixer, "REMIXER", "A DJ"),
+        (
+            Field::ReplayGainTrackGain,
+            "REPLAYGAIN_TRACK_GAIN",
+            "-3.00 dB",
+        ),
+        (
+            Field::ReplayGainTrackPeak,
+            "REPLAYGAIN_TRACK_PEAK",
+            "0.900000",
+        ),
+        (Field::Encoder, "ENCODER", "Lavf63.16.100"),
+    ];
+    for (_, key, text) in expected {
+        tags.replace(key, &[text.to_owned()]).unwrap();
+    }
+    tags.save(&path).unwrap();
+    let data = read(&path, &Custom::default()).unwrap();
+    for (field, _, text) in expected {
+        assert_eq!(data.fields[&field], [text], "{field:?}");
+    }
+    let plan = plan(&data, &Fields::new(), Some(&Kept::default())).unwrap();
+    assert!(plan.steps.is_empty(), "{:?}", plan.steps);
+}
+
 /// What the user enters for any other video stays in the library, and the file is not touched.
 #[test]
 fn a_save_leaves_other_videos_alone() {
@@ -210,9 +437,7 @@ fn a_save_leaves_other_videos_alone() {
         (Field::Title, vec!["Another title".to_owned()]),
         (Field::Album, vec!["An album".to_owned()]),
     ]);
-    for extension in [
-        "avi", "flv", "m2ts", "mkv", "mov", "mpg", "ogv", "ts", "webm", "wmv",
-    ] {
+    for extension in ["avi", "flv", "m2ts", "mov", "mpg", "ogv", "ts", "wmv"] {
         let data = read(&folder().join(format!("video.{extension}")), &custom).unwrap();
         let plan = plan(&data, &edits, Some(&Kept::default())).unwrap();
         assert!(plan.steps.is_empty(), "{extension}: {:?}", plan.steps);

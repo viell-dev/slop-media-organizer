@@ -118,6 +118,8 @@ fn chosen_keys_are_stored_in_order_with_their_uses() {
     // Fields that the app has by default and that are not in a list are ignored.
     let ignored = |field| {
         let keys = custom.keys(field);
+        // Those in files that the app did not know at first are left to it.
+        let keys = keys.filter(|key| !key.location.is_matroska());
         keys.partition::<Vec<_>, _>(|key| key.usual(field).is_some() && key.usage == Use::Ignore)
     };
     let (more, listed) = ignored(Field::CatalogNumber);
@@ -689,7 +691,9 @@ fn lists_of_an_earlier_version_follow_the_defaults_where_they_are_the_same() {
         custom
     };
     assert_eq!(opened(""), defaults, "a list without a change is none");
-    let changed = opened("UPDATE tag_fields SET usage = 'update' WHERE key = 'PUBLISHER';");
+    let changed = opened(
+        "UPDATE tag_fields SET usage = 'update' WHERE key = 'PUBLISHER' AND metadata = 'vorbis';",
+    );
     assert_eq!(
         uses(&changed, label),
         [
@@ -701,7 +705,7 @@ fn lists_of_an_earlier_version_follow_the_defaults_where_they_are_the_same() {
     let chosen = changed.keys(label).filter(|key| !key.default);
     assert_eq!(chosen.count(), 1);
     // It could be taken out of the list, which left it alone in files, or took it out of them.
-    let without = "DELETE FROM tag_fields WHERE key = 'PUBLISHER';";
+    let without = "DELETE FROM tag_fields WHERE key = 'PUBLISHER' AND metadata = 'vorbis';";
     let custom = opened(without);
     assert!(uses(&custom, label).contains(&("PUBLISHER", Use::Ignore, false)));
     let unmapped = "INSERT INTO options VALUES ('metadata/unmapped','remove');";

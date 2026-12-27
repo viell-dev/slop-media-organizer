@@ -28,16 +28,18 @@ pub enum Format {
     Wav,
     /// AIFF.
     Aiff,
+    /// Matroska or `WebM` with nothing but sound.
+    MatroskaAudio,
     /// A song on a music CD, which only looks like a WAV file. It has no settings, as nothing can be
     /// saved on a CD.
     Cd,
-    /// A video. Only MP4 has settings, as a save changes nothing in the others.
+    /// A video. Only MP4 and Matroska have settings, as a save changes nothing in the others.
     Video(Container),
 }
 
 impl Format {
     /// Every format with settings of its own, in the order that they list them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::Mp3,
         Self::Flac,
         Self::OggVorbis,
@@ -48,6 +50,9 @@ impl Format {
         Self::MonkeysAudio,
         Self::Wav,
         Self::Aiff,
+        Self::MatroskaAudio,
+        Self::Video(Container::Matroska),
+        Self::Video(Container::WebM),
     ];
 
     /// What the format is called.
@@ -63,6 +68,7 @@ impl Format {
             Self::MonkeysAudio => "Monkey's Audio",
             Self::Wav => "WAV",
             Self::Aiff => "AIFF",
+            Self::MatroskaAudio => "Matroska audio",
             Self::Cd => "CD",
             Self::Video(container) => container.title(),
         }
@@ -95,6 +101,7 @@ impl Format {
             Self::MonkeysAudio => "APE",
             Self::Wav | Self::Cd => "WAV",
             Self::Aiff => "AIFF",
+            Self::MatroskaAudio => "MKA",
         }
     }
 
@@ -112,6 +119,7 @@ impl Format {
             Self::MonkeysAudio => "monkeys-audio",
             Self::Wav => "wav",
             Self::Aiff => "aiff",
+            Self::MatroskaAudio => "matroska-audio",
             Self::Cd => "cd",
             Self::Video(container) => container.code(),
         }
@@ -124,6 +132,7 @@ impl Format {
         let known = match self {
             // An audiobook.
             Self::M4a => &["M4A", "M4B"],
+            Self::MatroskaAudio => &["MKA", "WebM"],
             Self::Video(container) => container.extensions(),
             _ => return false,
         };
@@ -179,7 +188,7 @@ impl Format {
             Self::MonkeysAudio => FileType::Ape,
             Self::Wav | Self::Cd => FileType::Wav,
             Self::Aiff => FileType::Aiff,
-            Self::Video(_) => FileType::Custom("video"),
+            Self::MatroskaAudio | Self::Video(_) => FileType::Custom("video"),
         }
     }
 
@@ -204,6 +213,10 @@ impl Format {
             }
             Self::Wav => &[(Location::Id3, Use::Write), (Location::Riff, Use::Write)],
             Self::Aiff => &[(Location::Id3, Use::Write), (Location::Aiff, Use::Update)],
+            Self::MatroskaAudio => &[(Location::MatroskaAudio, Use::Write)],
+            Self::Video(Container::Matroska | Container::WebM) => {
+                &[(Location::MatroskaVideo, Use::Write)]
+            }
             Self::Cd => &[(Location::Id3, Use::Read)],
             Self::Video(_) => &[],
         }
@@ -238,6 +251,12 @@ pub enum Location {
     /// MP4. A field is an atom, written as its four characters, or as `----:`, its namespace, a
     /// colon and its name.
     Mp4,
+    /// The tags of a Matroska or `WebM` file with nothing but sound. A field is the level and the name
+    /// of a tag about the whole file, with a colon between them, or only a name. The title of the file
+    /// itself is `INFO:TITLE`.
+    MatroskaAudio,
+    /// The same of a video, in which other levels are usual.
+    MatroskaVideo,
     /// An APE tag. A field is an item.
     Ape,
     /// RIFF INFO. A field is the ID of a chunk.
@@ -251,11 +270,18 @@ pub enum Location {
 }
 
 impl Location {
+    /// Whether it is that of a Matroska file, with or without a video.
+    pub(crate) const fn is_matroska(self) -> bool {
+        matches!(self, Self::MatroskaAudio | Self::MatroskaVideo)
+    }
+
     /// Every kind, in the order that a save writes them. `ID3v1` is last in a file too.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Id3,
         Self::Vorbis,
         Self::Mp4,
+        Self::MatroskaAudio,
+        Self::MatroskaVideo,
         Self::Ape,
         Self::Riff,
         Self::Aiff,
@@ -270,6 +296,8 @@ impl Location {
             Self::Id3 => "ID3v2",
             Self::Vorbis => "Vorbis comment",
             Self::Mp4 => "MP4",
+            Self::MatroskaAudio => "Matroska audio",
+            Self::MatroskaVideo => "Matroska video",
             Self::Ape => "APEv2",
             Self::Riff => "RIFF INFO",
             Self::Aiff => "AIFF text",
@@ -285,6 +313,8 @@ impl Location {
             Self::Id3 => "id3",
             Self::Vorbis => "vorbis",
             Self::Mp4 => "mp4",
+            Self::MatroskaAudio => "matroska-audio",
+            Self::MatroskaVideo => "matroska-video",
             Self::Ape => "ape",
             Self::Riff => "riff",
             Self::Aiff => "aiff",
@@ -319,6 +349,10 @@ pub enum TagKind {
     ApeV1,
     /// MP4 item list.
     Mp4,
+    /// Tags of a Matroska file with nothing but sound.
+    MatroskaAudio,
+    /// Tags of a Matroska video.
+    MatroskaVideo,
     /// APE items.
     Ape,
     /// RIFF INFO.
@@ -332,7 +366,7 @@ pub enum TagKind {
 }
 
 impl TagKind {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 14] = [
         Self::Mp4Gnre,
         Self::ApeV1,
         Self::Id3v22,
@@ -340,6 +374,8 @@ impl TagKind {
         Self::Id3v24,
         Self::Vorbis,
         Self::Mp4,
+        Self::MatroskaAudio,
+        Self::MatroskaVideo,
         Self::Ape,
         Self::Riff,
         Self::Aiff,
@@ -354,6 +390,8 @@ impl TagKind {
             Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => Location::Id3,
             Self::Vorbis => Location::Vorbis,
             Self::Mp4Gnre | Self::Mp4 => Location::Mp4,
+            Self::MatroskaAudio => Location::MatroskaAudio,
+            Self::MatroskaVideo => Location::MatroskaVideo,
             Self::ApeV1 | Self::Ape => Location::Ape,
             Self::Riff => Location::Riff,
             Self::Aiff => Location::Aiff,

@@ -6,10 +6,11 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use gtk::{gio, prelude::*};
 use media_organizer::{
     folder::{clock, printable_string},
+    languages,
     player::{Chapter, Contents, DiscTitle, Kind, Track},
 };
 
-use super::{Wish, languages};
+use super::Wish;
 
 /// How the commands of the menu begin.
 const GROUP: &str = "video";

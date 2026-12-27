@@ -5,8 +5,25 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The app reads the tags of videos in `.mkv` and `.webm` files, and a save writes them, as do
+  **Calculate ReplayGain**, the heart and the stars. The picture and the sound stay as they are. The
+  files get the fields that FFmpeg writes and most players show, and those of other programs, such
+  as Mp3tag, are read and updated. The documentation [lists
+  them](https://github.com/viell-dev/slop-media-organizer/blob/main/docs/tag-fields.md#matroska-files).
+  **Metadata in Files** in the settings can keep the tags in the library only
+  ([#318](https://github.com/viell-dev/slop-media-organizer/issues/318)).
+- The library lists `.mka` files, and `.webm` files without a picture, as songs with tags.
+- A value of a Matroska file in another language, such as a German title, is a field of its own with
+  the code of the language, such as `TITLE@GER`. [Tag
+  Mapping](https://github.com/viell-dev/slop-media-organizer/blob/main/docs/tag-fields.md#languages)
+  says what happens to it.
+
 ### Changed
 
+- **Chapters and tracks** has the names of all languages with a code of two letters, such as
+  Vietnamese, and no longer only of the most common ones.
 - Dates without separators, such as `20171018`, show as `2017-10-18`, and a save writes them like
   that. yt-dlp writes such dates into the files that it downloads.
 

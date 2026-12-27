@@ -220,6 +220,8 @@ impl<'a> InFile<'a> {
             Location::Id3 => self.custom.rules().id3.of(before),
             Location::Vorbis => TagKind::Vorbis,
             Location::Mp4 => TagKind::Mp4,
+            Location::MatroskaAudio => TagKind::MatroskaAudio,
+            Location::MatroskaVideo => TagKind::MatroskaVideo,
             Location::Ape => TagKind::Ape,
             Location::Riff => TagKind::Riff,
             Location::Aiff => TagKind::Aiff,
