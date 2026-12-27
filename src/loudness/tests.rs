@@ -277,6 +277,17 @@ fn every_kind_of_file_can_be_measured() {
     }
 }
 
+#[test]
+fn rf64_and_bw64_measure_like_the_same_wav() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.wav");
+    let original = measure(&fixture("tone.wav"));
+    for kind in [b"RF64", b"BW64"] {
+        fs::write(&path, testing::long_wav(*kind)).unwrap();
+        assert_eq!(measure(&path).peak.to_bits(), original.peak.to_bits());
+    }
+}
+
 /// The sound of a video is measured like a song.
 #[test]
 fn every_kind_of_video_is_measured() {
