@@ -194,7 +194,7 @@ impl Value {
                 let stem = entry.path.file_stem().unwrap_or_default();
                 stem.to_string_lossy().into_owned()
             }
-            Self::Format => info.map_or("", |info| info.format.extension()).to_owned(),
+            Self::Format => info.map_or("", |info| info.format.label()).to_owned(),
             Self::Quality => match lossless {
                 Some(true) => "Lossless".to_owned(),
                 Some(false) => "Lossy".to_owned(),

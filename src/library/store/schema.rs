@@ -293,6 +293,8 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
             // Earlier readers took a video that is named like a song for one.
             tx.execute("UPDATE files SET outdated = 1 WHERE format = 'm4a'", [])?;
         }
+        // Version 10 has discs, whose formats earlier builds do not know. They say that the index is
+        // newer than they are.
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }

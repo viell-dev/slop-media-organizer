@@ -201,7 +201,7 @@ impl Smtc {
         let values = |field| printable(&entry.values(field, &custom).join(SEPARATOR));
         Shown {
             video: self.remote.player.playable(&played.song).video,
-            title: printable(&entry.title(&custom)),
+            title: printable(&played.song.title(&custom)),
             artist: values(Field::Artist),
             album: values(Field::Album),
             art: self.remote.player.artwork.export(),

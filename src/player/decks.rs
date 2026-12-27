@@ -11,6 +11,8 @@ use std::{mem, sync::mpsc::Sender, thread, time::Duration};
 
 use libmpv2::Error;
 
+use crate::disc::Disc;
+
 use super::{
     BUFFER, Core, Engine, Event, FADE, Kind, MARGIN, Message, Output, Playable, ReplayGain, Stage,
     contents, reason,
@@ -198,6 +200,15 @@ impl Decks {
         send: &impl Fn(u64, Event),
     ) -> Result<(), Error> {
         let video = file.video;
+        let disc = if video {
+            Disc::at(&file.path).ok().flatten()
+        } else {
+            None
+        };
+        if let Some(obstacle) = disc.as_ref().and_then(Disc::obstacle) {
+            send(number, Event::Unplayable(obstacle.to_owned()));
+            return Ok(());
+        }
         let fits = |engine: &Engine| engine.video == video;
         if !self.current.as_ref().is_some_and(fits) {
             mem::swap(&mut self.current, &mut self.spare);
@@ -210,9 +221,10 @@ impl Decks {
             self.current = Some(started?);
         }
         let paused = self.paused;
-        self.current
-            .as_mut()
-            .map_or(Ok(()), |current| current.play(number, file, paused))
+        self.current.as_mut().map_or(Ok(()), |current| {
+            current.disc = disc;
+            current.play(number, file, paused)
+        })
     }
 
     /// The players that can be heard.
@@ -317,6 +329,8 @@ impl Decks {
             }
             if let Some(current) = &mut self.current {
                 current.take_events(send)?;
+                let title = current.title.as_ref();
+                let position = title.map_or(position, |title| title.target(position));
                 if number == current.number
                     && current.stage == Stage::Playing
                     && current.go_to(position, None).is_ok()
@@ -348,6 +362,25 @@ impl Decks {
             );
         }
         Ok(())
+    }
+
+    /// Play another title of the disc with this number.
+    pub fn choose_title(
+        &mut self,
+        number: u64,
+        title: i64,
+        send: &impl Fn(u64, Event),
+    ) -> Result<(), Error> {
+        let plays = |current: &Engine| {
+            current.number == number && current.stage == Stage::Playing && current.disc.is_some()
+        };
+        if !self.current.as_ref().is_some_and(plays) {
+            return Ok(());
+        }
+        self.fade_out();
+        self.current
+            .as_mut()
+            .map_or(Ok(()), |current| current.choose_title(title, send))
     }
 
     pub fn set_volume(&mut self, volume: f64) -> Result<(), Error> {

@@ -771,7 +771,7 @@ pub(crate) fn resolution(size: Option<(u32, u32)>) -> String {
 fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
     let properties = &metadata.properties;
     match column {
-        Column::Format => metadata.format.extension().into(),
+        Column::Format => metadata.format.label().into(),
         Column::Duration => duration(properties.duration()).into(),
         Column::Bitrate => properties
             .audio_bitrate()
@@ -784,7 +784,7 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
             .channels()
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
         Column::Resolution => resolution(metadata.resolution).into(),
-        Column::Size => megabytes(metadata.version.size).into(),
+        Column::Size => megabytes(metadata.size).into(),
         Column::FileName
         | Column::Folder
         | Column::Tag(_)

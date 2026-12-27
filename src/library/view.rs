@@ -14,6 +14,7 @@ use super::{
     browse::deciding,
 };
 use crate::{
+    disc,
     folder::{
         Column, Columns, SEPARATOR, duration, folder_text, megabytes, path_key, printable,
         resolution, root_name,
@@ -106,12 +107,13 @@ impl Scope {
                 unavailable,
             } => {
                 let parent = entry.path.parent().unwrap_or(Path::new(""));
+                let disc = disc::folder(&entry.path);
                 entry.root == *root
                     && !(*unavailable && entry.presence == Presence::Found)
                     && if *subfolders {
                         parent.starts_with(path)
                     } else {
-                        parent == path
+                        parent == path || disc.is_some_and(|disc| disc == path)
                     }
             }
         }
@@ -299,7 +301,8 @@ impl Source for Files {
     }
 
     fn stand_in(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
-        file_stand_in(&self.columns, self.entry(record), field)
+        let entry = self.entry(record);
+        file_stand_in(&self.columns, &self.roots[&entry.root], entry, field)
     }
 
     fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
@@ -361,11 +364,19 @@ fn name(entry: &Entry) -> Cow<'_, str> {
 /// only told apart by their names.
 pub(super) fn file_stand_in<'a>(
     columns: &Columns,
+    root: &Path,
     entry: &'a Entry,
     field: FieldId,
 ) -> Option<Cow<'a, str>> {
     let title = columns.get(field) == Column::Tag(Field::Title);
-    title.then(|| printable(name(entry)))
+    title.then(|| {
+        let path = root.join(&entry.path);
+        if disc::folder(&path).is_none() {
+            return printable(name(entry));
+        }
+        let name = disc::name(&path).to_string_lossy();
+        printable(name.into_owned().into())
+    })
 }
 
 /// What to know about the value that a file has in a column.
@@ -380,7 +391,7 @@ pub(super) fn file_remark<'a>(
 
 fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
     match column {
-        Column::Format => Cow::Borrowed(info.format.extension()),
+        Column::Format => Cow::Borrowed(info.format.label()),
         Column::Duration => duration(Duration::from_millis(info.duration_ms)).into(),
         Column::Bitrate => info
             .bitrate_kbps
@@ -415,14 +426,16 @@ pub struct Folder {
 }
 
 /// Build the tree of each library folder's subfolders that contain indexed files, missing ones
-/// included. Library folders keep their order; subfolders are in natural order.
+/// included. A disc is in the folder that it goes by. Library folders keep their order; subfolders are
+/// in natural order.
 #[must_use]
 pub fn folders<'a>(roots: &[Root], entries: impl IntoIterator<Item = &'a Entry>) -> Vec<Folder> {
     let mut children = HashMap::<(RootId, &Path), Vec<&Path>>::new();
     let mut known = HashSet::<(RootId, &Path)>::new();
     let mut last = None;
     for entry in entries {
-        let mut folder = entry.path.parent().unwrap_or(Path::new(""));
+        let folder = disc::folder(&entry.path).or(entry.path.parent());
+        let mut folder = folder.unwrap_or(Path::new(""));
         // Mostly, files of the same folder come one after the other.
         if last.replace((entry.root, folder)) == Some((entry.root, folder)) {
             continue;

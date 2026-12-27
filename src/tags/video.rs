@@ -7,6 +7,7 @@ use std::{
 };
 
 use super::mp4::tracks;
+use crate::disc;
 
 /// How many bytes at the start of a file tell its kind.
 const START: u64 = 1024;
@@ -34,11 +35,15 @@ pub enum Container {
     Flash,
     /// Ogg with a video, such as Theora.
     Ogg,
+    /// A DVD, as an image or by its [index](disc::folder).
+    Dvd,
+    /// A Blu-ray disc, likewise.
+    BluRay,
 }
 
 impl Container {
     /// Every kind.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Mp4,
         Self::QuickTime,
         Self::Matroska,
@@ -49,6 +54,8 @@ impl Container {
         Self::Asf,
         Self::Flash,
         Self::Ogg,
+        Self::Dvd,
+        Self::BluRay,
     ];
 
     /// What the kind is called.
@@ -65,6 +72,8 @@ impl Container {
             Self::Asf => "Windows Media",
             Self::Flash => "Flash Video",
             Self::Ogg => "Ogg video",
+            Self::Dvd => "DVD",
+            Self::BluRay => "Blu-ray",
         }
     }
 
@@ -78,10 +87,11 @@ impl Container {
             Self::WebM => &["WebM"],
             Self::Avi => &["AVI"],
             Self::MpegTs => &["TS", "M2TS", "MTS"],
-            Self::MpegPs => &["MPG", "MPEG"],
+            Self::MpegPs => &["MPG", "MPEG", "VOB"],
             Self::Asf => &["WMV", "ASF"],
             Self::Flash => &["FLV"],
             Self::Ogg => &["OGV"],
+            Self::Dvd | Self::BluRay => &["ISO"],
         }
     }
 
@@ -99,11 +109,22 @@ impl Container {
             Self::Asf => "asf",
             Self::Flash => "flv",
             Self::Ogg => "ogg-video",
+            Self::Dvd => "dvd",
+            Self::BluRay => "blu-ray",
         }
     }
 
-    /// The kind that a file is named like. An `.mp4` file can also be a song.
+    /// Whether it is a disc, whose files are not told apart by their extension.
+    pub(crate) const fn is_disc(self) -> bool {
+        matches!(self, Self::Dvd | Self::BluRay)
+    }
+
+    /// The kind that a file is named like. An `.mp4` file can also be a song, and an image can have
+    /// either kind of disc or none.
     pub(crate) fn named(path: &Path) -> Option<Self> {
+        if let Some(disc) = disc::index(path) {
+            return Some(disc);
+        }
         let own = path.extension()?;
         let is = |known: &&str| own.eq_ignore_ascii_case(known);
         let mut all = Self::ALL.into_iter();
@@ -162,14 +183,18 @@ fn start_of(path: &Path) -> io::Result<Vec<u8>> {
     Ok(start)
 }
 
-/// Whether a file is named like a transport stream and can still be source code.
-pub(crate) fn can_be_code(path: &Path) -> bool {
+/// Whether a file is named like a video and can still be something else: source code in place of a
+/// transport stream, or an image without a disc to play.
+pub(crate) fn is_unclear(path: &Path) -> bool {
     let extension = path.extension();
-    extension.is_some_and(|own| own.eq_ignore_ascii_case("ts"))
+    disc::is_image(path) || extension.is_some_and(|own| own.eq_ignore_ascii_case("ts"))
 }
 
-/// Whether a file is a transport stream, as far as its first bytes tell.
-pub(crate) fn is_stream(path: &Path) -> io::Result<bool> {
+/// Whether a file with an [unclear](is_unclear) name is a video, as far as its start tells.
+pub(crate) fn is_video(path: &Path) -> io::Result<bool> {
+    if disc::is_image(path) {
+        return Ok(disc::kind(path)?.is_some());
+    }
     Ok(Container::of(&start_of(path)?) == Some(Container::MpegTs))
 }
 
@@ -179,6 +204,9 @@ pub(crate) fn is_stream(path: &Path) -> io::Result<bool> {
 /// Songs and videos can both be in MP4 files, so there the tracks tell, whatever the name is. A
 /// video that is named like a song would be saved as one otherwise.
 pub(crate) fn container(path: &Path) -> io::Result<Option<Container>> {
+    if disc::is_image(path) || disc::index(path).is_some() {
+        return disc::kind(path);
+    }
     let named = Container::named(path);
     let found = Container::of(&start_of(path)?);
     let either = path

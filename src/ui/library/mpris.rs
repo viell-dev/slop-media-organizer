@@ -409,10 +409,7 @@ fn metadata(
             "mpris:trackid",
             track_id(session, played.number).to_variant(),
         ),
-        (
-            "xesam:title",
-            printable(&song.entry.title(custom)).to_variant(),
-        ),
+        ("xesam:title", printable(&song.title(custom)).to_variant()),
         (
             "xesam:url",
             gio::File::for_path(song.path()).uri().to_variant(),

@@ -396,6 +396,48 @@ fn a_move_to_another_drive_is_recognized_by_name_size_and_time() {
     );
 }
 
+/// Every DVD has files with the same names, so its folder tells it from the others.
+#[test]
+fn discs_are_recognized_on_another_drive_by_their_folders() {
+    let index = |place: &str| format!("{place}/VIDEO_TS/VIDEO_TS.IFO");
+    let discs = ["Concert", "Flat", "Tour"];
+    let old = discs.map(|disc| index(&format!("A/{disc}")));
+    let mut videos = Moving::new(&old.each_ref().map(String::as_str));
+    let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    for old in &old {
+        set_time(&videos.path(old), time);
+    }
+    videos.refresh(true);
+    for (disc, old) in discs.iter().zip(&old) {
+        // Someone can have left the inner folder out.
+        let new = match *disc {
+            "Flat" => "B/Flat/VIDEO_TS.IFO".to_owned(),
+            disc => index(&format!("B/{disc}")),
+        };
+        videos.copy(old, &new);
+        videos.remove(old);
+    }
+    videos.refresh(true);
+    let [one, two] = ["B/Concert", "B/Tour"].map(index);
+    let expected = [(1, &*one), (2, "B/Flat/VIDEO_TS.IFO"), (3, &*two)];
+    assert_eq!(videos.files(), found(expected));
+}
+
+#[test]
+fn discs_that_are_library_folders_are_not_taken_for_each_other() {
+    let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let index = "VIDEO_TS/VIDEO_TS.IFO";
+    let [old, new] = ["A", "B"].map(|root| format!("{root}/{index}"));
+    let mut videos = Moving::new(&[&old]);
+    set_time(&videos.path(&old), time);
+    videos.refresh(false);
+    videos.copy(&old, &new);
+    videos.remove(&old);
+    videos.refresh(false);
+    let files = [(1, old, false), (2, new, true)];
+    assert_eq!(videos.files(), files);
+}
+
 /// Another recording can have taken the place of a file that went to another drive. It could also
 /// be that file with changes, and the one on the other drive a copy that was made before.
 #[test]

@@ -218,7 +218,7 @@ fn scan_all<'a>(
     known: &[Tracked],
     stop: &AtomicBool,
 ) -> Option<Vec<Scanned<'a>>> {
-    let stamps = known.iter().filter(|file| tags::can_be_code(&file.path));
+    let stamps = known.iter().filter(|file| tags::is_unclear(&file.path));
     let stamps = stamps.filter_map(|file| Some(((file.root, file.path.as_path()), file.stamp?)));
     let stamps: HashMap<_, _> = stamps.collect();
     let scan = |&(root, folder): &(&'a Root, &'a Path)| {

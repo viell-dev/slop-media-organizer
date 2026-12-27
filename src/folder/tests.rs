@@ -22,6 +22,7 @@ use super::{
     *,
 };
 use crate::{
+    disc::tests::disc,
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
     issues::Issue,
     tags::{
@@ -215,6 +216,21 @@ fn a_cancelled_scan_stops_before_the_next_folder() {
 }
 
 #[test]
+fn a_scan_can_be_stopped_before_it_looks_into_an_image() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::copy(disc("dvd.iso"), dir.path().join("dvd.iso")).unwrap();
+    for (last, finds) in [(1, false), (2, false), (3, true)] {
+        let mut asked = 0;
+        let stopped = || {
+            asked += 1;
+            asked == last
+        };
+        let scan = super::scan::walk(dir.path(), true, &[], |_| false, stopped).unwrap();
+        assert_eq!(scan.is_some(), finds, "{last}");
+    }
+}
+
+#[test]
 fn a_scan_passes_by_the_folders_it_is_told_to_skip() {
     use std::sync::atomic::AtomicBool;
 
@@ -262,6 +278,7 @@ pub(super) fn tagged(tag: TagKind, fields: Fields) -> Metadata {
             None,
         ),
         resolution: None,
+        size: 12_345_678,
         version: Version {
             file_id: (0, 0),
             size: 12_345_678,
@@ -493,13 +510,12 @@ fn sizes_and_durations_sort_by_magnitude_as_text() {
 }
 
 #[test]
-fn videos_are_listed_without_the_streams_of_discs_and_source_code() {
+fn videos_are_listed_without_source_code() {
     let videos = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/videos");
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    fs::create_dir_all(root.join("Concert/BDMV/STREAM")).unwrap();
+    fs::create_dir(root.join("Concert")).unwrap();
     for (name, video) in [
-        ("Concert/BDMV/STREAM/00001.m2ts", "video.m2ts"),
         ("Concert/Trailer.M2TS", "video.m2ts"),
         ("Recording.ts", "video.ts"),
         ("Clip.mkv", "video.mkv"),

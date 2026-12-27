@@ -21,7 +21,6 @@ use std::{
 };
 
 use crate::{
-    folder::SEPARATOR,
     mounts,
     tags::{
         self, Custom, DatePart, Field, Format, InFile, Kept, Metadata, Split, Summary, Tags,
@@ -231,7 +230,7 @@ impl From<&Metadata> for Info {
             format: data.format,
             properties: data.properties.clone(),
             resolution: data.resolution,
-            size: data.version.size,
+            size: data.size,
             tags: data.tags.clone(),
         }
         .into()
@@ -363,17 +362,6 @@ impl Entry {
     #[must_use]
     pub fn is_indexed(&self) -> bool {
         self.root.0 >= 0
-    }
-
-    /// The file's title, or its name if it has none.
-    #[must_use]
-    pub fn title(&self, custom: &Custom) -> String {
-        let title = self.values(Field::Title, custom).join(SEPARATOR);
-        if title.is_empty() {
-            let name = self.path.file_name().unwrap_or_default();
-            return name.to_string_lossy().into_owned();
-        }
-        title
     }
 
     /// The last known values of a field. Those that only the library has take the place of the

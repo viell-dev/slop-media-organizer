@@ -19,6 +19,7 @@ use super::{
     view::{file_remark, file_stand_in, file_text},
 };
 use crate::{
+    disc,
     folder::{Album, Column, Columns, printable},
     grid::{CellId, FieldId, Grid, Mark, MarkKind, Part, RecordId, Source, Symbols},
     player::{Level, Levels, Playable},
@@ -54,6 +55,16 @@ impl Song {
     #[must_use]
     pub fn path(&self) -> PathBuf {
         self.folder.join(&self.entry.path)
+    }
+
+    /// The title, or what the file goes by if it has none.
+    #[must_use]
+    pub fn title(&self, custom: &Custom) -> String {
+        let title = self.entry.values(Field::Title, custom).join(SEPARATOR);
+        if title.is_empty() {
+            return disc::name(&self.path()).to_string_lossy().into_owned();
+        }
+        title
     }
 
     /// The file for the player, with what is known of it. It is a video if it has a picture, or if a
@@ -648,7 +659,8 @@ impl Source for Playlist {
     }
 
     fn stand_in(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
-        file_stand_in(&self.columns, &self.song(record).entry, field)
+        let Song { folder, entry } = self.song(record);
+        file_stand_in(&self.columns, folder, entry, field)
     }
 
     fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
@@ -1172,6 +1184,26 @@ mod tests {
         );
         let folder = playlist.text(RecordId(1), folder);
         assert_eq!(slashes(&*folder), "music/Album");
+    }
+
+    #[test]
+    fn a_disc_goes_by_its_folder_wherever_it_was_added_from() {
+        let mut playlist = Playlist::new(Custom::default());
+        let mut discs = Vec::new();
+        for (folder, path) in [
+            ("/m/Concert/VIDEO_TS", "VIDEO_TS.IFO"),
+            ("/m/Movie/BDMV", "index.bdmv"),
+            ("/m", "Movie/BDMV/index.bdmv"),
+        ] {
+            let mut song = song("disc", Some(1));
+            song.folder = Path::new(folder).into();
+            Rc::get_mut(&mut song.entry).unwrap().path = path.into();
+            discs.push(song);
+        }
+        playlist.add(discs);
+        let title = playlist.columns.field(Column::Tag(Field::Title)).unwrap();
+        let names = [0, 1, 2].map(|record| playlist.stand_in(RecordId(record), title).unwrap());
+        assert_eq!(names, ["Concert", "Movie", "Movie"]);
     }
 
     #[test]

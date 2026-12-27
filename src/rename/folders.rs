@@ -9,6 +9,7 @@ use std::{
 
 use super::sheet;
 use crate::{
+    disc,
     folder::{is_media, is_trash},
     issues::access_reason,
     paths,
@@ -46,6 +47,8 @@ pub(super) enum Kind {
     /// Any other file.
     Other,
     Folder,
+    /// A file or folder that a disc consists of, and that stays with it.
+    Disc,
     /// Something that belongs to the drive or the system.
     Foreign,
 }
@@ -55,7 +58,7 @@ pub(super) enum Kind {
 pub(super) enum Within {
     /// No songs, but these files, given by their paths in it, in these folders of its own.
     Files(Vec<PathBuf>, Vec<PathBuf>),
-    /// Songs of its own.
+    /// Songs of its own, or a disc.
     Songs,
     /// Nobody knows, for this reason.
     Unknown(&'static str),
@@ -119,7 +122,7 @@ impl Folders {
             for item in items {
                 let path = inner.join(&item.name);
                 match item.kind {
-                    Kind::Song => return Within::Songs,
+                    Kind::Song | Kind::Disc => return Within::Songs,
                     Kind::Folder => {
                         folders.push(path.clone());
                         pending.push(path);
@@ -142,6 +145,7 @@ impl Folders {
 
 fn list(folder: &Path) -> io::Result<Vec<Item>> {
     let mut device = None;
+    let disc = disc::around(folder).is_some();
     let mut items = Vec::new();
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
@@ -153,7 +157,9 @@ fn list(folder: &Path) -> io::Result<Vec<Item>> {
             tied = fs::read_link(&path)?.is_relative();
             file = fs::metadata(&path).is_ok_and(|target| target.is_file());
         }
-        let kind = if kind.is_dir() {
+        let kind = if disc || disc::directly_around(&path).is_some() {
+            Kind::Disc
+        } else if kind.is_dir() {
             let own = match device {
                 Some(device) => device,
                 None => *device.insert(Stat::at(folder)?.id.0),

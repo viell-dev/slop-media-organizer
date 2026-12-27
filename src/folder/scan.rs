@@ -1,16 +1,18 @@
 //! Finding songs and videos under a folder.
 
 use std::{
-    ffi::OsStr,
-    fs, io,
+    ffi::{OsStr, OsString},
+    fs::{self, DirEntry},
+    io,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
 
 use crate::{
+    disc,
     natural::Natural,
     paths,
-    tags::{Container, can_be_code, is_stream},
+    tags::{Container, is_unclear, is_video},
 };
 
 /// File name extensions, in lower case, of songs. Those of videos are in [`Container`]. An `.mp4`
@@ -41,11 +43,14 @@ impl Scan {
 /// List the songs and videos in a folder, and in its subfolders when `subfolders` is true, by their
 /// folder and then by their name.
 ///
-/// Files are recognized by their extension, in any case. `.ts` is also one for source code, so what
-/// such a file has decides. `AppleDouble` files, trash folders, the folder that Windows keeps for
-/// itself on each drive and the streams of a Blu-ray disc are skipped. Symbolic links to files are
-/// listed, but links to folders are not followed, which keeps the scan finite. Unreadable subfolders
-/// and entries are reported in [`Scan::errors`] while the scan continues.
+/// Files are recognized by their extension, in any case. `.ts` is also one for source code, and `.iso`
+/// for anything that a disc can have, so what such a file has decides. `AppleDouble` files, trash
+/// folders and the folder that Windows keeps for itself on each drive are skipped. Symbolic links to
+/// files are listed, but links to folders are not followed, which keeps the scan finite. Unreadable
+/// subfolders and entries are reported in [`Scan::errors`] while the scan continues.
+///
+/// Of a disc, only the [index](disc::folder) is listed. That belongs to the folder that the disc goes
+/// by, so it is also found there without subfolders.
 ///
 /// # Errors
 ///
@@ -80,7 +85,8 @@ pub fn scan_until(
     })
 }
 
-/// Scan until `stopped`, which is asked before each folder is read, says so.
+/// Scan until `stopped`, which is asked before each folder is read and each file is looked into,
+/// says so.
 pub(super) fn walk(
     root: &Path,
     subfolders: bool,
@@ -89,6 +95,10 @@ pub(super) fn walk(
     mut stopped: impl FnMut() -> bool,
 ) -> io::Result<Option<Scan>> {
     let mut found = Scan::default();
+    if let Some(index) = disc::index_in(root) {
+        found.files.push(index.into());
+        return Ok(Some(found));
+    }
     let mut pending = vec![PathBuf::new()];
     while let Some(folder) = pending.pop() {
         if stopped() {
@@ -102,6 +112,7 @@ pub(super) fn walk(
                 continue;
             }
         };
+        let mut files = Vec::new();
         for entry in entries {
             let entry = match entry {
                 Ok(entry) => entry,
@@ -111,46 +122,36 @@ pub(super) fn walk(
                 }
             };
             let name = entry.file_name();
-            let media = is_media_name(&name);
-            let left_out = is_trash(&name) || name == "BDMV";
             let path = folder.join(&name);
-            let kind = match entry.file_type() {
-                // Links to folders are never followed, so only links named like songs or
-                // videos need resolving.
-                Ok(kind) if kind.is_symlink() && !media => Ok(Kind::Other),
-                // A link counts as what it points to, if that is a file.
-                Ok(kind) if kind.is_symlink() => fs::metadata(entry.path()).map(|target| {
-                    if target.is_file() {
-                        Kind::File
-                    } else {
-                        Kind::Other
-                    }
-                }),
-                Ok(kind) if kind.is_dir() => Ok(Kind::Folder),
-                Ok(kind) if kind.is_file() => Ok(Kind::File),
-                Ok(_) => Ok(Kind::Other),
-                Err(error) => Err(error),
-            };
-            let wanted = match kind {
-                Ok(Kind::Folder) => subfolders && !left_out && !skip.contains(&path.as_path()),
-                Ok(Kind::File) => media,
+            let kind = Kind::of(&entry);
+            let wanted = match &kind {
+                Ok(Kind::Disc(_)) | Err(_) => true,
+                Ok(Kind::Folder) => {
+                    subfolders && !is_trash(&name) && !skip.contains(&path.as_path())
+                }
+                Ok(Kind::File) => is_media_name(&name),
                 Ok(Kind::Other) => false,
-                Err(_) => true,
             };
             if !wanted {
                 continue;
             }
             match kind.and_then(|kind| paths::check(&path).map(|()| kind)) {
                 Ok(Kind::Folder) => pending.push(path),
-                Ok(_) if !can_be_code(&path) || known(&path) => found.files.push(path),
-                Ok(_) => match is_stream(&root.join(&path)) {
-                    Ok(true) => found.files.push(path),
+                Ok(Kind::Disc(index)) => found.files.push(path.join(index)),
+                Ok(_) if !is_unclear(&path) || known(&path) => files.push(path),
+                Ok(_) if stopped() => return Ok(None),
+                Ok(_) => match is_video(&root.join(&path)) {
+                    Ok(true) => files.push(path),
                     Ok(false) => {}
                     Err(error) => found.errors.push((path, error)),
                 },
                 Err(error) => found.errors.push((path, error)),
             }
         }
+        if files.iter().any(|path| disc::index(path).is_some()) {
+            files.retain(|path| !disc::is_part(path));
+        }
+        found.files.append(&mut files);
     }
     Ok(Some(found))
 }
@@ -158,7 +159,30 @@ pub(super) fn walk(
 enum Kind {
     File,
     Folder,
+    /// A folder with a disc that has this index.
+    Disc(OsString),
     Other,
+}
+
+impl Kind {
+    fn of(entry: &DirEntry) -> io::Result<Self> {
+        let kind = entry.file_type()?;
+        Ok(if kind.is_symlink() {
+            // Links to folders are never followed, so only links named like songs or videos need
+            // resolving. Such a link counts as what it points to, if that is a file.
+            if is_media_name(&entry.file_name()) && fs::metadata(entry.path())?.is_file() {
+                Self::File
+            } else {
+                Self::Other
+            }
+        } else if kind.is_dir() {
+            disc::index_in(&entry.path()).map_or(Self::Folder, Self::Disc)
+        } else if kind.is_file() {
+            Self::File
+        } else {
+            Self::Other
+        })
+    }
 }
 
 /// Whether a file is named like a song or a video.
@@ -168,10 +192,11 @@ fn is_media_name(name: &OsStr) -> bool {
         && (EXTENSIONS.iter().any(song) || Container::named(Path::new(name)).is_some())
 }
 
-/// Whether a scan lists a file. One that cannot be looked at counts, as it can be one of the library.
+/// Whether a scan lists a file, without regard to what is beside it. One that cannot be looked at
+/// counts, as it can be one of the library.
 pub(crate) fn is_media(path: &Path) -> bool {
     path.file_name().is_some_and(is_media_name)
-        && (!can_be_code(path) || is_stream(path).unwrap_or(true))
+        && (!is_unclear(path) || is_video(path).unwrap_or(true))
 }
 
 /// Whether a folder has this name because a system keeps deleted files or its own data there.

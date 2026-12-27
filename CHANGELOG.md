@@ -15,9 +15,18 @@ uses [Semantic Versioning](https://semver.org/).
 - Videos show subtitles that are in files of their own beside them, such as `Concert.srt` or
   `Concert.sv.srt` for `Concert.mkv`. **Chapters and tracks** lists them with the others
   ([#348](https://github.com/viell-dev/slop-media-organizer/issues/348)).
+- The library lists DVDs and Blu-ray discs that are an `.iso` image or a folder with `VIDEO_TS` or
+  `BDMV`, each as one row. They play from the player and the playlist, and **Titles** in the menu
+  **Chapters and tracks** goes to the other videos on the disc, such as an interview. The README
+  explains [what they
+  need](https://github.com/viell-dev/slop-media-organizer#dvds-and-blu-ray-discs)
+  ([#348](https://github.com/viell-dev/slop-media-organizer/issues/348)).
+- The library lists videos ending in `.vob`, and the recordings of cameras that are in a folder
+  named `BDMV`.
 
 ### Changed
 
+- The first start converts the library index, and older builds cannot open it after that.
 - Only one copy of the app can have the library open. It says so if another one does, also where
   the desktop has no message bus that would bring the open window forward.
 - A refresh skips the folders `$RECYCLE.BIN` and `System Volume Information`, which Windows has on

@@ -60,7 +60,7 @@ pub use split::{Split, locate, split_of};
 pub(crate) use text::{decibels, r128_gain};
 pub use values::{InFile, Stored};
 pub use video::Container;
-pub(crate) use video::{can_be_code, is_stream};
+pub(crate) use video::{is_unclear, is_video};
 
 use lofty::{
     ape::ApeFile,
@@ -83,7 +83,7 @@ use std::{
     path::Path,
 };
 
-use crate::{player, stat::Stat};
+use crate::{disc, player, stat::Stat};
 
 /// The value of [`Field::Favorite`] for a favorite. Other songs have none.
 pub const FAVORITE: &str = "1";
@@ -103,6 +103,8 @@ pub struct Metadata {
     pub properties: FileProperties,
     /// The width and height of a video in pixels.
     pub resolution: Option<(u32, u32)>,
+    /// How many bytes it has. For a disc, those are not only the ones of its index.
+    pub size: u64,
     /// The file as it was then.
     pub version: Version,
     /// The values of the standard fields and of the custom tags in `custom`.
@@ -188,6 +190,9 @@ pub fn sample(path: &Path) -> Result<(Format, Tags)> {
 /// # Errors
 /// Returns an error if the metadata cannot be read together with its pictures.
 pub fn picture(path: &Path) -> Result<Option<Vec<u8>>> {
+    if disc::is_image(path) || disc::index(path).is_some() {
+        return Ok(None);
+    }
     let opened = open(path, true)?;
     let mut pictures: Vec<_> = opened.natives.iter().flat_map(Native::pictures).collect();
     let front = pictures
@@ -234,7 +239,7 @@ pub(crate) fn summary(path: &Path) -> Result<Summary> {
     let opened = open(path, false)?;
     Ok(Summary {
         format: opened.format,
-        size: opened.stat.size,
+        size: opened.size,
         tags: opened.tags(),
         properties: opened.properties,
         resolution: opened.resolution,
@@ -246,6 +251,8 @@ struct Opened {
     properties: FileProperties,
     resolution: Option<(u32, u32)>,
     stat: Stat,
+    /// How many bytes it has. For a disc, those are not only the ones of its index.
+    size: u64,
     natives: Vec<Native>,
 }
 
@@ -260,6 +267,7 @@ impl Opened {
             format: self.format,
             properties: self.properties.clone(),
             resolution: self.resolution,
+            size: self.size,
             version: Version::of(&self.stat),
             fields: Fields::new(),
             tags: self.tags(),
@@ -362,7 +370,9 @@ fn open_video(path: &Path, container: Container, read_art: bool) -> Result<Opene
         clippy::cast_sign_loss,
         reason = "it is rounded, and never less than zero"
     )]
-    let rate = (bits > 0.0).then(|| (stat.size as f64 * 8.0 / bits).round() as u32);
+    let rate = || (stat.size as f64 * 8.0 / bits).round() as u32;
+    // A disc has more than the video whose length this is.
+    let rate = (bits > 0.0 && !container.is_disc()).then(rate);
     let mut format = Format::Video(container);
     let mut natives = Vec::new();
     if container == Container::Mp4 {
@@ -374,6 +384,7 @@ fn open_video(path: &Path, container: Container, read_art: bool) -> Result<Opene
         format,
         properties: FileProperties::new(length, rate, None, video.rate, None, video.channels, None),
         resolution: video.resolution,
+        size: disc::size(path, stat.size),
         stat,
         natives,
     })
@@ -403,6 +414,7 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         format,
         properties,
         resolution: None,
+        size: stat.size,
         stat,
         natives,
     })
