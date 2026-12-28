@@ -438,6 +438,9 @@ file is added, so that nothing plays twice. **Add Subtracks to Playlist** in the
 file adds each of its songs by itself instead. In the playlist file, a comment before the address
 says which song is meant. Other players leave comments out and play the whole file.
 
+While a whole recording plays, the player, **Now Playing** and the desktop's controls show the song
+that is heard. The heart and the stars are still those of the file, which is what you play.
+
 **A value that a subtrack does not have comes from its file** and is shown lighter, such as the
 album. The title, the numbers of tracks, the lyrics, the rating and what else is about one song are
 always its own. Artist and album artist can also come from the CUE sheet, which names those of the
@@ -460,6 +463,12 @@ and Alt+Left show and hide them there. Selected subtracks open by themselves.
   otherwise.
 - The library finds its values for a subtrack again by the title and by where it starts and ends, so
   that you can change either one in another program.
+
+**Calculate ReplayGain** measures each subtrack that you select by itself, for a track gain of its
+own, and those with the same album together. A selected file is measured as a whole. If you select
+both, the sound of a recording counts once for its album. The values of a track go to where the
+subtracks are listed. A CUE sheet has no place for the album gain of a single song, so only the
+library has that one.
 
 **Rename Files** and **Delete** are for whole files. A `.cue` file with the same name goes along
 with its file. [**Library issues**](#issues) lists files whose tags have other subtracks than the
