@@ -8,27 +8,33 @@ use std::{
         fs::{FileTimesExt, MetadataExt, OpenOptionsExt},
         io::AsRawHandle,
     },
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use tempfile::{Builder, TempPath};
-use windows::Win32::{
-    Foundation::{ERROR_INSUFFICIENT_BUFFER, HANDLE},
-    Security::{
-        DACL_SECURITY_INFORMATION, GetKernelObjectSecurity, PSECURITY_DESCRIPTOR,
-        SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERITED, SetKernelObjectSecurity,
+use windows::{
+    Win32::{
+        Foundation::{ERROR_INSUFFICIENT_BUFFER, HANDLE},
+        Security::{
+            DACL_SECURITY_INFORMATION, GetKernelObjectSecurity, PSECURITY_DESCRIPTOR,
+            SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERITED, SetKernelObjectSecurity,
+        },
+        Storage::FileSystem::{
+            COMPRESSION_FORMAT_DEFAULT, COMPRESSION_FORMAT_NONE, FILE_ATTRIBUTE_COMPRESSED,
+            FILE_ATTRIBUTE_ENCRYPTED, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM,
+            FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_WRITE_DATA, MOVE_FILE_FLAGS, MoveFileExW,
+            READ_CONTROL, WRITE_DAC,
+        },
+        System::{
+            IO::DeviceIoControl, Ioctl::FSCTL_SET_COMPRESSION,
+            SystemServices::ACCESS_ALLOWED_ACE_TYPE,
+        },
     },
-    Storage::FileSystem::{
-        COMPRESSION_FORMAT_DEFAULT, COMPRESSION_FORMAT_NONE, FILE_ATTRIBUTE_COMPRESSED,
-        FILE_ATTRIBUTE_ENCRYPTED, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_SHARE_DELETE,
-        FILE_SHARE_READ, FILE_WRITE_DATA, READ_CONTROL, WRITE_DAC,
-    },
-    System::{
-        IO::DeviceIoControl, Ioctl::FSCTL_SET_COMPRESSION, SystemServices::ACCESS_ALLOWED_ACE_TYPE,
-    },
+    core::HSTRING,
 };
 
 use super::Error;
+use crate::paths;
 
 /// Open the file that is to be replaced. No other program can write to it until it is closed, and
 /// this fails if one could already. The player can go on reading it.
@@ -113,6 +119,60 @@ pub(super) fn copy(source: &File, target: &Path) -> Result<TempPath, Error> {
         return Err(Error::Access);
     }
     Ok(copy)
+}
+
+/// Give something another path on its drive, where nothing is yet.
+#[expect(
+    unsafe_code,
+    reason = "the call of the standard library replaces files"
+)]
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    let [from, to] = [from, to].map(|path| HSTRING::from(paths::unlimited(path)));
+    // SAFETY: Both paths are strings that end with a zero, and are there until the call returns.
+    unsafe { MoveFileExW(&from, &to, MOVE_FILE_FLAGS(0)) }?;
+    Ok(())
+}
+
+/// Put the copy in the place of the file. A network share does not replace a file that is open, as
+/// the one that plays is.
+pub(super) fn replace(copy: &Path, target: &Path) -> io::Result<()> {
+    match fs::rename(copy, target) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            let Ok(old) = make_room(target) else {
+                return Err(error);
+            };
+            fill(target, copy, &old)
+        }
+        result => result,
+    }
+}
+
+/// Give a file another name in its folder, which a share does even if it is open.
+fn make_room(target: &Path) -> io::Result<PathBuf> {
+    let (Some(folder), Some(name)) = (target.parent(), target.file_name()) else {
+        return Err(io::ErrorKind::InvalidFilename.into());
+    };
+    // It still says which file this is, should the app end before the copy is in its place.
+    let mut prefix = name.to_owned();
+    prefix.push("~old-");
+    let mut names = Builder::new();
+    names.prefix(&prefix).disable_cleanup(true);
+    let old = names.make_in(folder, |old| rename(target, old))?;
+    Ok(old.path().to_owned())
+}
+
+/// Put the copy where the old file was, and remove that one, or put it back.
+fn fill(target: &Path, copy: &Path, old: &Path) -> io::Result<()> {
+    if let Err(error) = rename(copy, target) {
+        return Err(match rename(old, target) {
+            Ok(()) => error,
+            Err(_) => io::Error::other(format!("{error}. The file is now {}", old.display())),
+        });
+    }
+    // Its name stays until the player closes it. The new file is there, so the save has worked even
+    // if the old one cannot go.
+    let _ = fs::remove_file(old);
+    Ok(())
 }
 
 /// Give the copy the age of the file, and have it written to the drive.
@@ -254,9 +314,8 @@ impl AccessList {
 #[cfg(test)]
 mod tests {
     use std::{
-        ffi::OsStr,
+        ffi::OsString,
         io::Read,
-        path::PathBuf,
         process::Command,
         time::{Duration, UNIX_EPOCH},
     };
@@ -271,7 +330,10 @@ mod tests {
         super::tests::{Failure, read, title},
         *,
     };
-    use crate::tags::{Field::Title, tests::fixture};
+    use crate::{
+        tags::{Field::Title, tests::fixture},
+        testing::shared,
+    };
 
     fn run(program: &str, file: &Path, arguments: &[&str]) {
         let output = Command::new(program).arg(file).args(arguments).output();
@@ -425,20 +487,59 @@ mod tests {
         access(&NamedTempFile::new_in(folder)?.into_temp_path())
     }
 
+    fn names(folder: &Path) -> io::Result<Vec<OsString>> {
+        let entries = fs::read_dir(folder)?;
+        entries.map(|entry| Ok(entry?.file_name())).collect()
+    }
+
     #[test]
     fn a_file_can_be_read_while_it_is_replaced() -> Result<(), Failure> {
-        let (_dir, path) = fixture("flac")?;
+        let (dir, path) = fixture("flac")?;
         let original = fs::read(&path)?;
-        // The player opens files like this.
-        let mut playing = File::open(&path)?;
-        let mut start = [0; 100];
-        playing.read_exact(&mut start)?;
-        let saved = title(&read(&path)?).save(&path)?;
-        assert_eq!(saved.version, read(&path)?.version);
-        assert_eq!(read(&path)?.fields[&Title], ["Changed"]);
-        let mut rest = Vec::new();
-        playing.read_to_end(&mut rest)?;
-        assert_eq!([&start, &rest[..]].concat(), original);
+        let shared = shared(&path);
+        if shared.is_none() {
+            eprintln!("Windows shares no drive here, so only the disk itself is tried");
+        }
+        for path in [Some(path), shared].into_iter().flatten() {
+            fs::write(&path, &original)?;
+            // The player and the visualizer open files like this.
+            let mut playing = [File::open(&path)?, File::open(&path)?];
+            let mut start = [0; 100];
+            playing[0].read_exact(&mut start)?;
+            let saved = title(&read(&path)?).save(&path)?;
+            assert_eq!(saved.version, read(&path)?.version);
+            assert_eq!(read(&path)?.fields[&Title], ["Changed"]);
+            let mut rest = Vec::new();
+            playing[0].read_to_end(&mut rest)?;
+            assert_eq!([&start, &rest[..]].concat(), original);
+            drop(playing);
+            assert_eq!(names(dir.path())?, [path.file_name().unwrap()]);
+        }
+        Ok(())
+    }
+
+    /// Nothing else has the content of the file for a moment, so it may not get lost.
+    #[test]
+    fn a_file_that_made_room_comes_back_without_a_copy() -> Result<(), Failure> {
+        let (dir, path) = fixture("flac")?;
+        let original = fs::read(&path)?;
+        let name = path.file_name().unwrap();
+        let copy = dir.path().join("copy");
+        let old = make_room(&path)?;
+        assert_eq!(names(dir.path())?, [old.file_name().unwrap()]);
+        let missing = fill(&path, &copy, &old).unwrap_err();
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
+        assert_eq!(names(dir.path())?, [name]);
+        assert_eq!(fs::read(&path)?, original);
+
+        // Another program has made a file of this name in the meantime.
+        let old = make_room(&path)?;
+        fs::write(&path, "Another file")?;
+        fs::write(&copy, "The copy")?;
+        let taken = fill(&path, &copy, &old).unwrap_err().to_string();
+        assert!(taken.contains(old.to_str().unwrap()), "{taken}");
+        assert_eq!(fs::read(&path)?, b"Another file");
+        assert_eq!(fs::read(&old)?, original);
         Ok(())
     }
 
@@ -468,9 +569,7 @@ mod tests {
         assert_eq!(fs::read(&path)?, original);
         drop(reading);
         change.save(&path)?;
-        let names = fs::read_dir(dir.path())?.map(|entry| entry.map(|entry| entry.file_name()));
-        let names = names.collect::<Result<Vec<_>, _>>()?;
-        assert_eq!(names, [path.file_name().unwrap_or(OsStr::new(""))]);
+        assert_eq!(names(dir.path())?, [path.file_name().unwrap()]);
         assert_ne!(fs::read(&path)?, original);
         Ok(())
     }

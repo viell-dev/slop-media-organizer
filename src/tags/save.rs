@@ -5,7 +5,7 @@
 mod system;
 
 use std::{
-    fs::{self, File},
+    fs::File,
     io,
     path::{Path, PathBuf},
 };
@@ -17,7 +17,7 @@ use crate::stat::Stat;
 #[cfg(not(windows))]
 pub(crate) use system::user_attributes;
 #[cfg(windows)]
-pub(crate) use system::{create_new, is_encrypted, keep_access};
+pub(crate) use system::{create_new, is_encrypted, keep_access, rename};
 
 /// What a save changes in one file, and what it expects there.
 #[derive(Debug)]
@@ -65,7 +65,7 @@ impl Ready {
         }
         // SMB servers may refuse replacement while a handle to the target is open.
         drop(source);
-        fs::rename(&copy, &target)?;
+        system::replace(&copy, &target)?;
         copy.disable_cleanup(true);
         // On some drives the number of a file goes with its place.
         if let Ok(now) = Stat::at(&target)
@@ -166,7 +166,7 @@ impl Change {
 
 #[cfg(test)]
 mod tests {
-    use std::time::SystemTime;
+    use std::{fs, time::SystemTime};
 
     use super::*;
     use crate::{

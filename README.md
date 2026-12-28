@@ -1921,6 +1921,11 @@ Atomic replacement has been verified on local filesystems only: on Linux, and on
 On network shares, saves have been tested, but not whether each replacement is atomic. Do not let
 two programs save the same file at the same moment.
 
+On Windows, a network share does not let a file be replaced while it plays. A save then renames the
+old file first, for example from `Song.flac` to `Song.flac~old-x7Kp2a`, puts the new one in its place
+and removes the old one, whose name goes when the song ends. If the computer stops in between, the
+old file can stay. Delete it if `Song.flac` is there, and otherwise give it its name back.
+
 While you edit, the warning button lights up if a file would lose something that you cannot see in
 the grid. The **Tag editor issues** window then has these entries:
 

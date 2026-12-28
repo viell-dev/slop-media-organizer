@@ -22,7 +22,7 @@ use windows::{
             FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_FLAG_BACKUP_SEMANTICS,
             FILE_FLAG_NO_BUFFERING, FindClose, FindFirstStreamW, FindNextStreamW,
             FindStreamInfoStandard, GetDiskFreeSpaceExW, GetVolumeInformationByHandleW,
-            MOVE_FILE_FLAGS, MoveFileExW, WIN32_FIND_STREAM_DATA,
+            WIN32_FIND_STREAM_DATA,
         },
         System::SystemServices::{FILE_NAMED_STREAMS, FILE_READ_ONLY_VOLUME},
     },
@@ -30,6 +30,7 @@ use windows::{
 };
 
 use super::LONGEST_NAME;
+pub(in crate::rename) use crate::tags::save::rename;
 use crate::{
     mounts::Mounts,
     paths,
@@ -40,18 +41,6 @@ use crate::{
 /// A path as Windows takes it, whatever its length.
 fn native(path: &Path) -> HSTRING {
     paths::unlimited(path).into()
-}
-
-/// Give something another path on its drive, where nothing is yet.
-#[expect(
-    unsafe_code,
-    reason = "the call of the standard library replaces files"
-)]
-pub(in crate::rename) fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    let (from, to) = (native(from), native(to));
-    // SAFETY: Both paths are strings that end with a zero, and are there until the call returns.
-    unsafe { MoveFileExW(&from, &to, MOVE_FILE_FLAGS(0)) }?;
-    Ok(())
 }
 
 /// What tells a drive from the same one mounted at another place. Windows renames files between the
