@@ -7,9 +7,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Computed columns put several tags together in one text, for the files and the playlist. **Full
+  title** has the title with its subtitle and version. Check it in **Manage Columns**, where you can
+  also make columns of your own from the same parts as the names in **Rename Files**
+  ([#495](https://github.com/viell-dev/slop-media-organizer/issues/495)).
 - Tap along to a song to set its **BPM**, or calculate the tempo of the selected songs. Check the
   results by ear before saving. A question mark shows which ones are unsure. You can halve or double
-  the tempo of several songs at once.
+  the tempo of several songs at once
+  ([#226](https://github.com/viell-dev/slop-media-organizer/issues/226)).
 - **Edit Credits…** under **More** and in the cell menu shows everyone who worked on a song in one
   list, with their role, name and instrument. For several files, it has the people that all of them
   share, and leaves everyone else as they are. A custom tag can be another role, such as an executive

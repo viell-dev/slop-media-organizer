@@ -119,6 +119,12 @@ pub trait Source: Any {
     /// Return the display title of a valid field.
     fn title(&self, field: FieldId) -> Cow<'_, str>;
 
+    /// What a valid field is made of, if its texts are computed from others. It is not one that can be
+    /// edited then.
+    fn formula(&self, _field: FieldId) -> Option<Cow<'_, str>> {
+        None
+    }
+
     /// Return the original text of a valid record field. A grid does not ask for that of a field
     /// which shows a [`part`](Self::part) of another one. A text that is split has its [`Split`]
     /// instead, as that is stored, if the field [has splits](Self::has_splits).
@@ -566,6 +572,12 @@ impl Grid {
     #[must_use]
     pub fn title(&self, field: FieldId) -> Cow<'_, str> {
         self.source.title(field)
+    }
+
+    /// What a valid field is made of, if its texts are computed from others.
+    #[must_use]
+    pub fn formula(&self, field: FieldId) -> Option<Cow<'_, str>> {
+        self.source.formula(field)
     }
 
     /// Return the record and field at a valid display position.

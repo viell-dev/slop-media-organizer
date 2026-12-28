@@ -7,6 +7,7 @@
 mod album;
 pub mod bpm;
 mod columns;
+mod computed;
 pub mod credits;
 mod gain;
 mod load;
@@ -20,6 +21,7 @@ pub mod values;
 pub use self::{
     album::Album,
     columns::{COLUMNS, Column, Columns},
+    computed::{Computed, ComputedId},
     gain::{Calculated, Calculation, Measured},
     load::{Loaded, Loading, load},
     records::{

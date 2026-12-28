@@ -111,7 +111,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| settled(&library, 3, 0));
     library.canvas.read_grid(|grid| {
         assert_eq!(grid.title(grid.field(0)), "Title");
-        assert_eq!(grid.fields(), COLUMNS.len());
+        assert_eq!(grid.fields(), list_fields(0));
     });
     window.close();
     wait_for(|| !window.is_visible());
@@ -215,6 +215,11 @@ fn value_in_editor(library: &Library, column: Column) -> String {
     value
 }
 
+/// The number of columns that a list with this many custom tags has. It has one computed column.
+pub(super) fn list_fields(custom: usize) -> usize {
+    COLUMNS.len() + custom + 1
+}
+
 /// The field of the first custom tag, which follows the fixed columns.
 fn custom_field() -> FieldId {
     FieldId(COLUMNS.len())
@@ -290,12 +295,12 @@ fn define(library: &Library) {
     assert_eq!(tags.changed(), ["Occasion | Custom tag"]);
     for canvas in lists(library) {
         let fields = canvas.read_grid(Grid::fields);
-        assert_eq!(fields, COLUMNS.len(), "it waits for Apply");
+        assert_eq!(fields, list_fields(0), "it waits for Apply");
     }
     tags.dialog.finish();
     for canvas in lists(library) {
         canvas.read_grid(|grid| {
-            assert_eq!(grid.fields(), COLUMNS.len() + 1);
+            assert_eq!(grid.fields(), list_fields(1));
             assert_eq!(grid.title(custom_field()), "Occasion");
             assert_eq!(
                 grid.field(grid.columns() - 1),
@@ -529,10 +534,16 @@ fn rename_with_its_column(library: &Library) {
         dialog.name.as_ref().unwrap().set_text(name);
         dialog.set_keys(Location::Vorbis, &["OCCASION"]);
         dialog.save();
-        // Its rows are those of the columns before.
+        // An open list of the columns follows.
         let columns = manage_columns_dialog(canvas);
+        let first_row = || {
+            let row = column_list(&columns).row_at_index(0).unwrap();
+            widgets::<gtk::Label>(&row)[0].text()
+        };
+        assert_eq!(first_row(), before);
         tags.dialog.finish();
-        wait_for(|| !columns.is_visible());
+        assert_eq!(first_row(), name);
+        columns.close();
         assert_eq!(first(), (custom_field(), shown));
         assert_eq!(
             canvas.read_grid(|grid| grid.title(custom_field()).into_owned()),
@@ -547,10 +558,10 @@ fn remove(library: &Library) {
     tags.remove("Occasion");
     assert_eq!(tags.changed(), [""; 0]);
     for canvas in lists(library) {
-        assert_eq!(canvas.read_grid(Grid::fields), COLUMNS.len() + 1);
+        assert_eq!(canvas.read_grid(Grid::fields), list_fields(1));
     }
     tags.dialog.finish();
     for canvas in lists(library) {
-        assert_eq!(canvas.read_grid(Grid::fields), COLUMNS.len());
+        assert_eq!(canvas.read_grid(Grid::fields), list_fields(0));
     }
 }

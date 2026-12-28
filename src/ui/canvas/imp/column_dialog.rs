@@ -9,27 +9,36 @@ use std::{
 };
 
 use gtk::{accessible::Property, glib, prelude::*, subclass::prelude::*};
-use media_organizer::grid::FieldId;
+use media_organizer::{
+    folder::{Column, Computed},
+    grid::FieldId,
+};
 
-use super::{Canvas, Widget};
+use super::{COMPUTED, Canvas, SPOKEN, Widget, column_menu::Offered, title_with};
 use crate::ui::{
     check_list,
     column_settings::Arrangement,
-    dialog,
+    computed, dialog,
     icons::Icon,
     presets::{Presets, Presettable, Row},
+    remove_rows,
     reorder::Together,
 };
 
 /// The open dialog **Manage Columns**.
-struct Manager {
+pub(super) struct Manager {
+    window: glib::WeakRef<gtk::Window>,
     canvas: Widget,
     list: gtk::ListBox,
     together: Rc<Together>,
+    presets: Rc<Row<Self>>,
     /// The row of each column that can be shown.
-    rows: Vec<(FieldId, gtk::ListBoxRow)>,
+    rows: RefCell<Vec<(FieldId, gtk::ListBoxRow)>>,
     /// Whether the check boxes are being set to what the grid shows.
     filling: Cell<bool>,
+    /// What changes and deletes the selected computed column.
+    edit: gtk::Button,
+    delete: gtk::Button,
 }
 
 impl Canvas {
@@ -43,17 +52,29 @@ impl Canvas {
         let (window, content) = dialog::titled(&parent, Icon::Columns, &title, 546);
         window.set_default_height(716);
         dialog::set_panel(&window, self.panel.get());
-        self.column_controls.manager.set(Some(&window));
 
         let list = check_list::new();
         list.update_property(&[Property::Label("Columns")]);
         list.add_css_class("column-list");
         let together = Together::new(&list);
-        let manager = Rc::new(Manager::new(&canvas, &list, &together));
-        let presets = Row::new(Rc::downgrade(&manager));
+        let button = |label| gtk::Button::builder().label(label).build();
+        let manager = Rc::new_cyclic(|manager| Manager {
+            window: window.downgrade(),
+            canvas: canvas.clone(),
+            list: list.clone(),
+            together: Rc::clone(&together),
+            presets: Row::new(manager.clone()),
+            rows: RefCell::default(),
+            filling: Cell::default(),
+            edit: button("Edit…"),
+            delete: button("Delete…"),
+        });
+        let controls = &self.column_controls;
+        controls.manager.replace(Rc::downgrade(&manager));
+        let presets = &manager.presets.widget;
         // The columns of generated rows have no names to keep them by.
-        presets.widget.set_visible(self.grid().has_field_keys());
-        content.append(&presets.widget);
+        presets.set_visible(self.grid().has_field_keys());
+        content.append(presets);
         content.append(
             &dialog::scrolled(&list)
                 .hscrollbar_policy(gtk::PolicyType::Never)
@@ -69,41 +90,23 @@ impl Canvas {
                 .css_classes(["dim-label"])
                 .build(),
         );
+        if let Some(offered) = controls.computed.get() {
+            content.append(&manager.computed(offered));
+        }
         content.append(&buttons(&window, &list, &together));
         window.add_controller(together.keys());
 
         together.connect_moved(glib::clone!(
             #[weak]
             manager,
-            #[weak]
-            presets,
             move || {
                 manager.reorder();
-                presets.update();
+                manager.presets.update();
             }
         ));
-        for (field, row) in &manager.rows {
-            let field = *field;
-            let check = check_list::check_of(row).expect("each row has a check box");
-            check.connect_toggled(glib::clone!(
-                #[weak]
-                manager,
-                #[weak]
-                presets,
-                move |check| {
-                    if !manager.filling.get() {
-                        // The grid keeps its last visible column.
-                        let canvas = manager.canvas.imp();
-                        check.set_active(canvas.set_column_visible(field, check.is_active()));
-                        presets.update();
-                    }
-                }
-            ));
-        }
-        presets.update();
-        manager.select_focused();
-        // The widgets only have weak references to these.
-        let open = RefCell::new(Some((manager, presets)));
+        manager.fill();
+        // The widgets only have weak references to it.
+        let open = RefCell::new(Some(manager));
         window.connect_destroy(move |_| drop(open.take()));
         window.present();
     }
@@ -167,30 +170,59 @@ impl Canvas {
 }
 
 impl Manager {
-    /// List the columns in their order.
-    fn new(canvas: &Widget, list: &gtk::ListBox, together: &Rc<Together>) -> Self {
-        let grid = canvas.imp().grid();
-        let mut rows = Vec::new();
-        for (field, _) in grid.column_layout().filter(|(f, _)| grid.available(*f)) {
-            let mut title = grid.title(field);
-            if grid.read_only_field(field) {
-                title.to_mut().push_str(" (read-only)");
+    pub(super) fn close(&self) {
+        if let Some(window) = self.window.upgrade() {
+            window.close();
+        }
+    }
+
+    /// List the columns that there are now, in their order, and select the one with the focus.
+    pub(super) fn fill(self: &Rc<Self>) {
+        remove_rows(&self.list);
+        let fields: Vec<_> = {
+            let grid = self.canvas.imp().grid();
+            let fields = grid.column_layout().map(|(field, _)| field);
+            fields.filter(|&field| grid.available(field)).collect()
+        };
+        let rows = fields.into_iter().map(|field| (field, self.row(field)));
+        let rows: Vec<_> = rows.collect();
+        for (_, row) in &rows {
+            self.list.append(row);
+        }
+        self.rows.replace(rows);
+        self.presets.update();
+        self.select_focused();
+    }
+
+    /// The row of a column.
+    fn row(self: &Rc<Self>, field: FieldId) -> gtk::ListBoxRow {
+        let label = {
+            let grid = self.canvas.imp().grid();
+            let read_only = if grid.read_only_field(field) {
+                " (read-only)"
+            } else {
+                ""
+            };
+            let title = |computed| title_with(&grid, field, computed) + read_only;
+            let label = gtk::Label::new(Some(&title(COMPUTED)));
+            label.update_property(&[Property::Label(&title(SPOKEN))]);
+            label
+        };
+        let (content, check) = check_list::content(&label, is_shown(&self.canvas, field));
+        content.append(&self.together.grip());
+        check.connect_toggled(glib::clone!(
+            #[weak(rename_to = manager)]
+            self,
+            move |check| {
+                if !manager.filling.get() {
+                    // The grid keeps its last visible column.
+                    let canvas = manager.canvas.imp();
+                    check.set_active(canvas.set_column_visible(field, check.is_active()));
+                    manager.presets.update();
+                }
             }
-            let label = gtk::Label::new(Some(&title));
-            let (content, _) = check_list::content(&label, is_shown(canvas, field));
-            content.append(&together.grip());
-            let row = gtk::ListBoxRow::builder().child(&content).build();
-            list.append(&row);
-            rows.push((field, row));
-        }
-        drop(grid);
-        Self {
-            canvas: canvas.clone(),
-            list: list.clone(),
-            together: together.clone(),
-            rows,
-            filling: Cell::default(),
-        }
+        ));
+        gtk::ListBoxRow::builder().child(&content).build()
     }
 
     /// Select the row of the column with the focus, or the first one in a table without rows.
@@ -198,17 +230,133 @@ impl Manager {
         let grid = self.canvas.imp().grid();
         let focused = grid.cursor().map(|cursor| grid.field(cursor.column));
         drop(grid);
-        let mut rows = self.rows.iter();
-        let row = rows.find(|(field, _)| Some(*field) == focused);
-        if let Some((_, row)) = row.or(self.rows.first()) {
+        self.select(|field| Some(field) == focused);
+    }
+
+    /// Only select the row of a column, or the first one if there is none.
+    fn select(&self, wanted: impl Fn(FieldId) -> bool) {
+        let rows = self.rows.borrow().clone();
+        let row = rows.iter().find(|(field, _)| wanted(*field));
+        if let Some((_, row)) = row.or(rows.first()) {
+            self.list.unselect_all();
             self.list.select_row(Some(row));
             row.grab_focus();
         }
     }
 
+    /// The buttons for the computed columns.
+    fn computed(self: &Rc<Self>, offered: &Offered) -> gtk::Box {
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let new = gtk::Button::builder()
+            .label("New Column…")
+            .tooltip_text("Make a column that shows several tags in one text")
+            .build();
+        for button in [&new, &self.edit, &self.delete] {
+            buttons.append(button);
+        }
+        new.connect_clicked(glib::clone!(
+            #[weak(rename_to = manager)]
+            self,
+            #[strong]
+            offered,
+            move |_| manager.edit_column(&offered, None)
+        ));
+        self.edit.connect_clicked(glib::clone!(
+            #[weak(rename_to = manager)]
+            self,
+            #[strong]
+            offered,
+            move |_| {
+                if let Some(column) = manager.selected(&offered) {
+                    manager.edit_column(&offered, Some(column));
+                }
+            }
+        ));
+        self.delete.connect_clicked(glib::clone!(
+            #[weak(rename_to = manager)]
+            self,
+            #[strong]
+            offered,
+            move |_| manager.delete_column(&offered)
+        ));
+        self.list.connect_selected_rows_changed(glib::clone!(
+            #[weak(rename_to = manager)]
+            self,
+            #[strong]
+            offered,
+            move |_| {
+                let one = manager.selected(&offered).is_some();
+                manager.edit.set_sensitive(one);
+                manager.delete.set_sensitive(one);
+            }
+        ));
+        buttons
+    }
+
+    /// The selected computed column, if nothing else is selected.
+    fn selected(&self, offered: &Offered) -> Option<Computed> {
+        let selected = self.list.selected_rows();
+        let [row] = &*selected else { return None };
+        let rows = self.rows.borrow();
+        let (field, _) = rows.iter().find(|(_, other)| other == row)?;
+        let grid = self.canvas.imp().grid();
+        let key = grid.field_key(*field)?;
+        let columns = offered.columns.current();
+        let mut columns = columns.iter();
+        let column = columns.find(|column| Column::Computed(column.id).key() == key);
+        column.cloned()
+    }
+
+    /// Open the window for a computed column, or for a new one. The table shows a new one at once, after
+    /// the others that it shows.
+    fn edit_column(self: &Rc<Self>, offered: &Offered, column: Option<Computed>) {
+        let sample = (offered.sample)(&self.canvas.imp().grid());
+        let (Some(window), Some(sample)) = (self.window.upgrade(), sample) else {
+            return;
+        };
+        let new = column.is_none();
+        let done = glib::clone!(
+            #[weak(rename_to = manager)]
+            self,
+            move |id| {
+                let key = Column::Computed(id).key();
+                let field = {
+                    let grid = manager.canvas.imp().grid();
+                    let mut fields = (0..grid.fields()).map(FieldId);
+                    fields.find(|field| grid.field_key(*field).as_ref() == Some(&key))
+                };
+                if let Some(field) = field.filter(|_| new) {
+                    let canvas = manager.canvas.imp();
+                    let mut layout: Vec<_> = canvas.grid().column_layout().collect();
+                    layout.retain(|(other, _)| *other != field);
+                    let last = layout.iter().rposition(|(_, shown)| *shown);
+                    layout.insert(last.map_or(0, |last| last + 1), (field, true));
+                    canvas.set_column_layout(layout);
+                    manager.fill();
+                }
+                manager.select(|other| Some(other) == field);
+            }
+        );
+        computed::dialog::open(&window, &offered.columns, column, sample, done);
+    }
+
+    fn delete_column(self: &Rc<Self>, offered: &Offered) {
+        let (Some(window), Some(column)) = (self.window.upgrade(), self.selected(offered)) else {
+            return;
+        };
+        let (columns, id) = (Rc::clone(&offered.columns), column.id);
+        let canvas = self.canvas.downgrade();
+        dialog::ask_to_delete(&window, "Delete Column", &column.name, move || {
+            if let (Err(error), Some(canvas)) = (columns.delete(id), canvas.upgrade()) {
+                let message = format!("Could not delete the column ({error})");
+                canvas.imp().report_column_settings(&message);
+            }
+        });
+    }
+
     /// Give the grid the order of the rows. Columns without a row keep their places.
     fn reorder(&self) {
-        let mut rows = self.rows.clone();
+        let mut rows = self.rows.borrow().clone();
         rows.sort_by_key(|(_, row)| row.index());
         let mut fields = rows.into_iter().map(|(field, _)| field);
         let canvas = self.canvas.imp();
@@ -236,8 +384,15 @@ impl Presettable for Manager {
         &self.canvas.imp().column_controls.presets
     }
 
-    fn current(&self) -> Arrangement {
-        Arrangement::of(&self.canvas.imp().grid())
+    fn current(&self, former: &Arrangement) -> Arrangement {
+        let canvas = self.canvas.imp();
+        let current = Arrangement::of(&canvas.grid());
+        if canvas.column_controls.computed.get().is_some() {
+            current
+        } else {
+            // This table does not know them, but the others that offer the preset do.
+            current.with_computed_of(former)
+        }
     }
 
     fn changed(&self) -> bool {
@@ -251,7 +406,7 @@ impl Presettable for Manager {
             let grid = canvas.grid();
             grid.column_layout().map(|(field, _)| field).collect()
         };
-        let mut rows = self.rows.clone();
+        let mut rows = self.rows.borrow().clone();
         rows.sort_by_key(|(field, _)| order.iter().position(|other| other == field));
         self.filling.set(true);
         for (field, row) in &rows {

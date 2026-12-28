@@ -9,11 +9,12 @@ use super::{
 use crate::tags::{DatePart, SEPARATOR};
 
 /// Finds a value of a file, which is empty if the file does not have it.
-pub(super) type Find<'a> = &'a dyn Fn(Value) -> String;
+pub(crate) type Find<'a> = &'a dyn Fn(Value) -> String;
 
-/// Write the name of a folder or file, before anything in it is replaced. It is empty if none of its
-/// values are there, as texts that belong around them say nothing by themselves.
-pub(super) fn level(parts: &[Part], find: Find<'_>) -> String {
+/// Write the name of a folder or file, before anything in it is replaced, or the text of a computed
+/// column. It is empty if none of its values are there, as texts that belong around them say nothing
+/// by themselves.
+pub(crate) fn level(parts: &[Part], find: Find<'_>) -> String {
     let texts = parts
         .iter()
         .all(|part| matches!(part.content, Content::Text(_)));

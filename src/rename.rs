@@ -17,9 +17,12 @@ pub use plan::{Plan, Row, Selection, Song};
 pub use replace::{Found, Replacement, Replacements};
 pub use template::{
     Action, Case, Condition, Content, Level, Missing, Part, Place, Template, Test, When, Written,
+    outline,
 };
 pub use value::{Kind, Value, is_lossless};
 pub use work::{Control, Done, Failure, Last, Progress, Recovered, Renames, Work};
+
+pub(crate) use name::level;
 
 /// A path in a form in which names that only differ in capitals are the same, as they are on Windows
 /// and macOS.

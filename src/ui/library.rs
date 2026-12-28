@@ -54,6 +54,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{
+    folder::Columns,
     grid::{Grid, RecordId, Source},
     issues::{Issue, access_reason},
     library::{
@@ -91,6 +92,7 @@ use super::{
     appearance::{Appearance, Style},
     canvas::Canvas,
     column_settings::{FileView, Table},
+    computed::ComputedColumns,
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
     file_manager,
@@ -119,6 +121,8 @@ pub(super) struct Paths {
     pub(super) columns: PathBuf,
     /// Column settings of the tag editor.
     pub(super) editor_columns: PathBuf,
+    /// The computed columns.
+    pub(super) computed_columns: PathBuf,
     /// What the user chooses in **Settings**.
     pub(super) settings: PathBuf,
     /// The templates to rename files with.
@@ -153,6 +157,7 @@ impl Paths {
             unusable: None,
             columns: config.join("library-columns.ini"),
             editor_columns: config.join("columns.ini"),
+            computed_columns: config.join("computed-columns.ini"),
             settings: config.join("settings.ini"),
             templates: config.join("rename.ini"),
             wizard: config.join("wizard.ini"),
@@ -287,6 +292,8 @@ struct Library {
     panels: OnceCell<Panels>,
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
+    /// The computed columns, which only the file list and the playlist have.
+    computed: Rc<ComputedColumns>,
     messages: Receiver<Message>,
     /// The sort orders of artists and other names, learned from the files when they are needed.
     order: RefCell<SortOrder>,
@@ -414,6 +421,8 @@ impl Library {
         canvas.follow_custom_tags(&custom_tags, |grid, custom| {
             grid.reshape_source(|files: &mut Files| files.set_custom(custom))
         });
+        let computed = ComputedColumns::load(paths.computed_columns.clone());
+        canvas.follow_computed::<Files>(&computed);
         let summary = gtk::Label::new(None);
         // Reasons why a folder or drive could not be opened can be long.
         summary.set_has_tooltip(true);
@@ -425,7 +434,12 @@ impl Library {
             paths.player.clone(),
             paths.output,
             &custom_tags,
-            PlaylistPanel::new(&custom_tags, paths.playlist.clone(), paths.player.clone()),
+            PlaylistPanel::new(
+                &custom_tags,
+                &computed,
+                paths.playlist.clone(),
+                paths.player.clone(),
+            ),
         );
 
         player.set_replay_gain(settings.replay_gain);
@@ -465,6 +479,7 @@ impl Library {
             settings: RefCell::new(settings),
             style,
             custom_tags,
+            computed,
             messages,
             order: RefCell::default(),
             state: RefCell::new(state),
@@ -1138,13 +1153,13 @@ impl Library {
             self.state.borrow_mut().list = ListState::default();
             Vec::new()
         };
-        let custom = self.custom_tags.current();
+        let columns = self.columns();
         let files = {
             let state = self.state.borrow();
             if scope.is_some_and(|scope| state.lists_below(&scope)) {
-                Files::with_songs_below(&state.roots, shown, custom)
+                Files::with_songs_below(&state.roots, shown, columns)
             } else {
-                Files::new(&state.roots, shown, custom)
+                Files::new(&state.roots, shown, columns)
             }
         };
         let records: Vec<_> = selected.iter().filter_map(|id| files.record(*id)).collect();
@@ -1158,6 +1173,11 @@ impl Library {
         self.show_grid(grid);
         self.update_summary();
         self.update_issues();
+    }
+
+    /// The columns of the file list.
+    fn columns(&self) -> Columns {
+        Columns::new(self.custom_tags.current()).with_computed(self.computed.current())
     }
 
     /// Show a folder. If no library folder contains it, it is first added to the selected

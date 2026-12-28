@@ -14,7 +14,9 @@ use super::{
 };
 use crate::{
     disc,
-    folder::{Column, Columns, SEPARATOR, duration, megabytes, path_key, printable, resolution},
+    folder::{
+        Column, Columns, Computed, SEPARATOR, duration, megabytes, path_key, printable, resolution,
+    },
     grid::{Branch, CellId, FieldId, Mark, MarkKind, Part, RecordId, Source, Symbols},
     tags::{Custom, Field},
 };
@@ -158,9 +160,8 @@ impl Playing {
 }
 
 impl Files {
-    /// Show `entries` of the library folders `roots`, with a column for each custom tag in
-    /// `custom` after the fixed ones. Entries of other folders are left out, as their paths are
-    /// unknown.
+    /// Show `entries` of the library folders `roots` in these columns, or in the usual ones and those
+    /// of custom tags. Entries of other folders are left out, as their paths are unknown.
     ///
     /// # Panics
     ///
@@ -169,9 +170,9 @@ impl Files {
     pub fn new(
         roots: &[Root],
         entries: impl IntoIterator<Item = Rc<Entry>>,
-        custom: Custom,
+        columns: impl Into<Columns>,
     ) -> Self {
-        Self::with(roots, entries, custom, false)
+        Self::with(roots, entries, columns.into(), false)
     }
 
     /// The same with the songs within a file below it, where they can be opened. They have to come
@@ -184,21 +185,21 @@ impl Files {
     pub fn with_songs_below(
         roots: &[Root],
         entries: impl IntoIterator<Item = Rc<Entry>>,
-        custom: Custom,
+        columns: impl Into<Columns>,
     ) -> Self {
-        Self::with(roots, entries, custom, true)
+        Self::with(roots, entries, columns.into(), true)
     }
 
     fn with(
         roots: &[Root],
         entries: impl IntoIterator<Item = Rc<Entry>>,
-        custom: Custom,
+        columns: Columns,
         below: bool,
     ) -> Self {
         let entries = entries.into_iter();
         let (expected, _) = entries.size_hint();
         let mut files = Self {
-            columns: Columns::new(custom),
+            columns,
             roots: roots
                 .iter()
                 .map(|root| (root.id, root.path.as_path().into()))
@@ -218,7 +219,7 @@ impl Files {
         files
     }
 
-    /// The columns, which depend on the custom tags.
+    /// The columns, which depend on the custom tags and on the computed ones.
     #[must_use]
     pub fn columns(&self) -> &Columns {
         &self.columns
@@ -229,6 +230,11 @@ impl Files {
     /// [`Grid::reshape_source`](crate::grid::Grid::reshape_source).
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
         self.columns.set_custom(custom)
+    }
+
+    /// Show these computed columns, and return the same as [`set_custom`](Self::set_custom).
+    pub fn set_computed(&mut self, computed: &Rc<[Computed]>) -> Vec<Option<FieldId>> {
+        self.columns.set_computed(computed)
     }
 
     /// Learn a library folder added since, so that its files can be shown.
@@ -350,6 +356,10 @@ impl Source for Files {
         self.columns.title(field)
     }
 
+    fn formula(&self, field: FieldId) -> Option<Cow<'_, str>> {
+        self.columns.formula(field)
+    }
+
     fn field_key(&self, field: FieldId) -> Option<Cow<'_, str>> {
         Some(self.columns.get(field).key())
     }
@@ -438,6 +448,10 @@ pub(super) fn file_text<'a>(
             .map_or(Cow::Borrowed(""), |info| info.tags.picture_text()),
         Column::Tag(field) => entry.values(field, custom).join(SEPARATOR).into(),
         Column::Kept => entry.kept_names(custom).into(),
+        Column::Computed(_) => {
+            let computed = columns.computed(field).expect("the column of this field");
+            computed.text(entry, custom).into()
+        }
         Column::Duration => entry
             .length()
             .map_or(Cow::Borrowed(""), |length| duration(length).into()),
@@ -507,7 +521,8 @@ fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
         | Column::Duration
         | Column::Tag(_)
         | Column::DatePart(..)
-        | Column::Kept => "".into(),
+        | Column::Kept
+        | Column::Computed(_) => "".into(),
     }
 }
 

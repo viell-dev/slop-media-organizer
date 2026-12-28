@@ -12,10 +12,10 @@ use gtk::{
 };
 use media_organizer::{
     rename::{Case, Condition, Content, Kind, Missing, Part, Test, Value, When, Written},
-    tags::{Custom, Field},
+    tags::Field,
 };
 
-use super::picker::Picker;
+use super::picker::{Offer, Picker};
 use crate::ui::{dialog, icons::Icon, settings::note, show_hand, spaces};
 
 const CASES: [(Case, &str); 5] = [
@@ -247,7 +247,7 @@ fn explain(label: &gtk::Label, text: &str) {
 type Follower = Box<dyn Fn(&Draft)>;
 
 struct Window {
-    custom: Custom,
+    offer: Offer,
     draft: RefCell<Draft>,
     followers: RefCell<Vec<Follower>>,
     conditions: Conditions,
@@ -267,7 +267,7 @@ struct Conditions {
 /// is nothing in it.
 pub(super) fn open(
     parent: &gtk::Window,
-    custom: &Custom,
+    offer: &Offer,
     part: Part,
     done: impl FnOnce(Option<Part>) + 'static,
 ) {
@@ -275,12 +275,12 @@ pub(super) fn open(
     let (icon, title) = if draft.is_text {
         (Icon::Title, "Text".to_owned())
     } else {
-        let title = draft.written.value.title(custom).into_owned();
+        let title = draft.written.value.title(&offer.custom).into_owned();
         (Icon::EditTags, title)
     };
     let (dialog, content) = dialog::titled(parent, icon, &title, 680);
     let this = Rc::new(Window {
-        custom: custom.clone(),
+        offer: offer.clone(),
         draft: RefCell::new(draft),
         followers: RefCell::default(),
         conditions: Conditions {
@@ -291,7 +291,7 @@ pub(super) fn open(
         commit: gtk::Button::with_label("OK"),
     });
     content.append(&this.rows());
-    let custom = custom.clone();
+    let custom = offer.custom.clone();
     this.follow(&dialog, move |dialog, draft| {
         if !draft.is_text {
             dialog.set_title(Some(&draft.written.value.title(&custom)));
@@ -331,8 +331,10 @@ impl Window {
         if draft.is_text {
             let text = self.field(&draft.text, |draft| &mut draft.text);
             rows.add("Text", &text, "");
-            let hint = "A slash is replaced here too. It does not start a new folder.";
-            rows.add("", &explanation(hint), "");
+            if self.offer.names {
+                let hint = "A slash is replaced here too. It does not start a new folder.";
+                rows.add("", &explanation(hint), "");
+            }
         } else {
             self.add_tag(&mut rows, &draft);
         }
@@ -404,7 +406,7 @@ impl Window {
     ) -> gtk::MenuButton {
         let picker = Picker::new(
             name,
-            &self.custom,
+            &self.offer,
             glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -413,7 +415,7 @@ impl Window {
         );
         let button = picker.button.clone();
         button.set_width_request(190);
-        let (label, custom) = (picker.label, self.custom.clone());
+        let (label, custom) = (picker.label, self.offer.custom.clone());
         self.follow(&button, move |button, draft| {
             if let Some(value) = value(draft) {
                 Picker::show(button, &label, name, &value.title(&custom));
@@ -434,7 +436,7 @@ impl Window {
             },
         );
         let hint = rows.add("Tag", &tag, "");
-        let custom = self.custom.clone();
+        let custom = self.offer.custom.clone();
         self.follow(&hint, move |hint, draft| {
             let name = draft.written.value.stand_in();
             hint.set_visible(name.is_some());

@@ -370,7 +370,7 @@ impl Library {
         });
         let roots: Vec<_> = live.iter().map(Live::root).collect();
         self.state.borrow_mut().live = live;
-        let files = Files::new(&roots, Vec::new(), self.custom_tags.current());
+        let files = Files::new(&roots, Vec::new(), self.columns());
         self.show_grid(Grid::with_row_selection(Box::new(files)));
         self.start_polling();
         self.update_summary();
@@ -518,12 +518,12 @@ impl Library {
                 .collect()
         };
         let record = |place: &Place| records.get(place).copied();
-        let custom = self.custom_tags.current();
+        let columns = self.columns();
         let rows = entries.iter().cloned();
         let files = if self.state.borrow().query.is_empty() {
-            Files::with_songs_below(&[root], rows, custom)
+            Files::with_songs_below(&[root], rows, columns)
         } else {
-            Files::new(&[root], rows, custom)
+            Files::new(&[root], rows, columns)
         };
         let mut grid = Grid::with_row_selection(Box::new(files));
         self.canvas

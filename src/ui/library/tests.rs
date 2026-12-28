@@ -23,6 +23,7 @@ mod appearance;
 mod artists;
 mod browse;
 mod busy;
+mod computed;
 mod custom;
 mod date_parts;
 mod deleting;
@@ -68,6 +69,7 @@ fn paths(dir: &Path) -> Paths {
         unusable: None,
         columns: dir.join("config/library-columns.ini"),
         editor_columns: dir.join("config/columns.ini"),
+        computed_columns: dir.join("config/computed-columns.ini"),
         settings: dir.join("config/settings.ini"),
         templates: dir.join("config/rename.ini"),
         wizard: dir.join("config/wizard.ini"),
@@ -184,12 +186,13 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     same_name::round_trip(app);
 }
 
-/// Browse This device, and arrange the Navigation panel in Settings.
+/// Browse This device, arrange the Navigation panel in Settings, and make columns.
 pub(in crate::ui) fn arrange(app: &gtk::Application) {
     libraries::round_trip(app);
     locations::round_trip(app);
     settings::round_trip(app);
     file_layouts::round_trip(app);
+    computed::round_trip(app);
 }
 
 /// Define tags in Settings.

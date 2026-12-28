@@ -1565,7 +1565,33 @@ Presets do not change how wide the columns are. A new column is 250 pixels wide.
 and the numbers and totals of tracks and discs get the room that their values need.
 
 **Reset Columns** restores the default preset of the table, the widths of all columns or both. Your
-own presets stay.
+own presets stay, and so do your [computed columns](#computed-columns).
+
+### Computed columns
+
+A computed column puts several tags of a file together in one text, for the files and the playlist.
+**Full title** comes with the app and is hidden at first: check it at the end of **Manage Columns**.
+It shows `{Title} - {Subtitle} ({Version})`, such as `Slow Tide - Reprise (Live)`, and leaves out
+what a file does not have. An **ƒ** marks these columns there and in their headings. Point at a
+heading to see what is in the column.
+
+**New Column…** in **Manage Columns** makes one of your own, which is shown after the others. Its
+parts are the same as in [your own templates](#your-own-templates) for file names, except for
+`Lossless` or `Lossy`, so a part can have text around it, another tag in its place or a condition.
+The window shows what up to 100 files of the list would have, mostly from the selected one on.
+**Edit…** changes the selected column, also **Full title**, and **Delete…** removes it. All of this
+counts for the files and the playlist at once, but each of them has its own choice of which columns
+it shows, and where. A new column starts hidden in the other one.
+
+You can sort by a computed column, and presets can have it. It has no values to edit, so the tag
+editor does not have it, and a preset that you save there keeps those that it had. A search looks at
+the tags that are chosen under **Settings → Search**, not at computed columns.
+
+A tag that you hide on [**Tag Mapping**](#advanced-settings) keeps its place in a computed column.
+If you delete a custom tag, its part is shown as **Removed tag** and counts as missing.
+
+Computed columns are kept in `$XDG_CONFIG_HOME/media-organizer/computed-columns.ini`
+(`~/.config/media-organizer/computed-columns.ini` by default).
 
 ### Pictures
 

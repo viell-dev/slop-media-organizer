@@ -426,7 +426,7 @@ impl Presettable for Sliders {
         &self.equalizing.presets
     }
 
-    fn current(&self) -> Equalizer {
+    fn current(&self, _former: &Equalizer) -> Equalizer {
         self.equalizing.current.get()
     }
 

@@ -4,15 +4,16 @@ use std::{fs, path::Path};
 
 use gtk::{gdk, prelude::*};
 use media_organizer::{
-    folder::{COLUMNS, Column},
+    folder::Column,
     grid::{CellId, Grid, RecordId},
     library::Store,
     tags::{self, Custom, CustomId, CustomTag, Field, Fields, Format, Location, NativeKey, Use},
 };
 
 use super::{
-    Library, Paths, View, activate, build, button, editor_dialog, enabled, field, input, names,
-    paths, respond, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
+    Library, Paths, View, activate, build, button, custom::list_fields, editor_dialog, enabled,
+    field, input, names, paths, respond, row, settings::Dialog, settled, tag_dialog::TagDialog,
+    text, wait_for,
 };
 use crate::ui::{
     appearance::Panel,
@@ -704,14 +705,14 @@ fn custom_tags(library: &Library) {
     let last = labels.iter().rev().nth(1).unwrap();
     assert_eq!(widgets::<gtk::Label>(last)[0].text(), "Shelf mark");
     assert!(last.is_active(), "it is still the same tag");
-    assert_eq!(library.canvas.read_grid(Grid::fields), COLUMNS.len());
+    assert_eq!(library.canvas.read_grid(Grid::fields), list_fields(0));
     put_in_order(&tags);
     tags.dialog.finish();
     let order = library.custom_tags.current().order()[..2].to_vec();
     assert_eq!(library.custom_tags.current().name(order[0]), "Shelf mark");
     assert_eq!(order[1], Field::Artist);
     library.canvas.read_grid(|grid| {
-        assert_eq!(grid.fields(), COLUMNS.len() + 1);
+        assert_eq!(grid.fields(), list_fields(1));
         let last = grid.field(grid.columns() - 1);
         assert_eq!(grid.title(last), "Shelf mark");
     });

@@ -13,7 +13,10 @@ use media_organizer::{
     tags::Split,
 };
 
-use super::{Canvas, Viewport, column_heading, row_number, row_y, translation, visible_rows};
+use super::{
+    Canvas, SPOKEN, Viewport, heading_with, row_number, row_y, title_with, translation,
+    visible_rows,
+};
 use crate::ui::announce;
 
 pub(super) struct Row {
@@ -78,7 +81,7 @@ pub(super) struct CellData {
 }
 
 pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
-    let title = grid.title(grid.field(pos.column));
+    let title = title_with(grid, grid.field(pos.column), SPOKEN);
     let row = row_number(pos.row) + 1;
     let cell = grid.cell(pos);
     let unsaved = if grid.is_pending(cell) {
@@ -268,7 +271,7 @@ impl Canvas {
                 }
                 let Some(r) = index else {
                     cell.update_property(&[
-                        Property::Label(&column_heading(&grid, column)),
+                        Property::Label(&heading_with(&grid, column, SPOKEN)),
                         Property::ReadOnly(
                             grid.selects_rows() || grid.read_only_field(grid.field(column)),
                         ),

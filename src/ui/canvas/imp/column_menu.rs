@@ -2,11 +2,12 @@ use std::{
     cell::{Cell, OnceCell, RefCell},
     collections::HashMap,
     path::PathBuf,
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
 use gtk::{glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
+    folder::Computed,
     grid::{FieldId, Grid},
     library::LibraryId,
     tags::{Custom, Field},
@@ -14,6 +15,7 @@ use media_organizer::{
 
 use crate::ui::{
     column_settings::{self, Arrangement, Current, FileLayouts, FileView, Layout, Table, differs},
+    computed::{ComputedColumns, Listing, Sample},
     custom_tags::CustomTags,
     presets::Presets,
 };
@@ -21,6 +23,7 @@ use crate::ui::{
 use super::{
     Canvas,
     bulk::{MenuCommand, command},
+    column_dialog::Manager,
 };
 
 /// The field of the grid that shows a tag, if its fields have keys.
@@ -60,12 +63,22 @@ pub(super) struct Controls {
     table: Cell<Table>,
     pub(super) presets: RefCell<Presets<Arrangement>>,
     /// The open dialog **Manage Columns**.
-    pub(super) manager: glib::WeakRef<gtk::Window>,
+    pub(super) manager: RefCell<Weak<Manager>>,
+    /// The columns of the user's own, if the table can have them.
+    pub(super) computed: OnceCell<Offered>,
     path: OnceCell<PathBuf>,
     files: RefCell<FileLayouts>,
     dirty: Cell<bool>,
     scheduled: Cell<bool>,
     reported_save_error: Cell<bool>,
+}
+
+/// The computed columns of a table.
+#[derive(Clone)]
+pub(super) struct Offered {
+    pub(super) columns: Rc<ComputedColumns>,
+    /// What their window has to know about the table.
+    pub(super) sample: fn(&Grid) -> Option<Sample>,
 }
 
 impl Default for Controls {
@@ -75,7 +88,8 @@ impl Default for Controls {
             status: glib::WeakRef::new(),
             table: Cell::new(table),
             presets: RefCell::new(table.presets()),
-            manager: glib::WeakRef::new(),
+            manager: RefCell::default(),
+            computed: OnceCell::new(),
             path: OnceCell::new(),
             files: RefCell::default(),
             dirty: Cell::default(),
@@ -101,7 +115,7 @@ impl Canvas {
         status
     }
 
-    fn report_column_settings(&self, message: &str) {
+    pub(super) fn report_column_settings(&self, message: &str) {
         if let Some(status) = self.column_controls.status.upgrade() {
             status.set_text(message);
             status.set_visible(true);
@@ -167,12 +181,41 @@ impl Canvas {
         });
     }
 
-    /// Close the dialog that lists the columns, as there are others now. That happens if it is open
-    /// before the library is.
+    /// Show the computed columns, now and as they change, and offer to change them. The grid has a
+    /// `T`, also after it was replaced.
+    pub(in crate::ui) fn follow_computed<T: Listing>(&self, columns: &Rc<ComputedColumns>) {
+        let offered = Offered {
+            columns: Rc::clone(columns),
+            sample: Sample::of::<T>,
+        };
+        assert!(self.column_controls.computed.set(offered).is_ok());
+        let canvas = self.obj().downgrade();
+        let follow = move |computed: &Rc<[Computed]>| {
+            let Some(canvas) = canvas.upgrade() else {
+                return false;
+            };
+            canvas.imp().reshape(|grid| {
+                let mapping = grid.reshape_source(|list: &mut T| list.set_computed(computed));
+                // The rows can be in the order of texts that are others now.
+                grid.resort();
+                mapping
+            });
+            true
+        };
+        follow(&columns.current());
+        columns.connect(follow);
+    }
+
+    /// Close the dialog that lists the columns, as it is about something else now. That happens if it
+    /// is open before the library is.
     fn close_manager(&self) {
-        if let Some(window) = self.column_controls.manager.upgrade() {
-            window.close();
+        if let Some(manager) = self.manager() {
+            manager.close();
         }
+    }
+
+    fn manager(&self) -> Option<Rc<Manager>> {
+        self.column_controls.manager.borrow().upgrade()
     }
 
     /// Change which fields the grid's source has. What belongs to a field follows it.
@@ -184,7 +227,6 @@ impl Canvas {
         let Some(mapping) = mapping else {
             return;
         };
-        self.close_manager();
         let widths = self.widths.take();
         self.widths.replace(
             widths
@@ -195,6 +237,9 @@ impl Canvas {
         // Titles may have changed even where the fields have not.
         self.fields_changed();
         self.columns_changed();
+        if let Some(manager) = self.manager() {
+            manager.fill();
+        }
         let same = mapping.len() == self.grid().fields()
             && mapping
                 .iter()

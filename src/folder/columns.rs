@@ -1,11 +1,16 @@
 //! Column identities, headings and defaults shared by file lists and the tag editor.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, rc::Rc};
 
+use super::{Computed, ComputedId};
 use crate::{
     grid::{FieldId, Part, Symbols},
+    rename::outline,
     tags::{self, Custom, DatePart, Field},
 };
+
+/// How the keys of computed columns start.
+const COMPUTED: &str = "computed-";
 
 /// What a column of [`Records`](super::Records) shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -34,6 +39,8 @@ pub enum Column {
     Folder,
     /// The names of the tags whose values only the library has.
     Kept,
+    /// A text of several values, as the [`Computed`] column with this ID says.
+    Computed(ComputedId),
 }
 
 impl Column {
@@ -52,8 +59,15 @@ impl Column {
             Self::Size => "size",
             Self::Folder => "folder",
             Self::Kept => "only-in-library",
+            Self::Computed(id) => return format!("{COMPUTED}{}", id.0).into(),
             Self::Tag(field) => return field.key(),
         })
+    }
+
+    /// Whether a [`key`](Self::key) is that of a computed column.
+    #[must_use]
+    pub fn is_computed(key: &str) -> bool {
+        key.starts_with(COMPUTED)
     }
 
     /// Whether a song within a file shows here what the file has. `has` says whether the song has a
@@ -61,7 +75,7 @@ impl Column {
     pub(crate) fn of_file(self, has: impl Fn(Field) -> bool) -> bool {
         match self.tag() {
             Some((field, _)) => !has(field),
-            None => !matches!(self, Self::Duration | Self::Kept),
+            None => !matches!(self, Self::Duration | Self::Kept | Self::Computed(_)),
         }
     }
 
@@ -86,7 +100,7 @@ fn part_key(date: Field, part: DatePart) -> String {
 }
 
 /// The columns every file list has, indexed by field ID. The parts of a date follow it. The
-/// columns of custom tags come after all of these, as [`Columns`] describes.
+/// columns of the user's own come after all of these, as [`Columns`] describes.
 pub static COLUMNS: std::sync::LazyLock<Vec<Column>> = std::sync::LazyLock::new(|| {
     let mut columns = vec![Column::FileName];
     for field in Field::ALL.into_iter().filter(|field| field.has_column()) {
@@ -111,17 +125,33 @@ pub static COLUMNS: std::sync::LazyLock<Vec<Column>> = std::sync::LazyLock::new(
 });
 
 /// The columns of a file list: [`COLUMNS`], then one for each custom tag in the order the tags
-/// were created.
+/// were created, and then the computed ones, if the list has any.
 #[derive(Clone, Debug, Default)]
 pub struct Columns {
     custom: Custom,
+    computed: Rc<[Computed]>,
+}
+
+impl From<Custom> for Columns {
+    fn from(custom: Custom) -> Self {
+        Self::new(custom)
+    }
 }
 
 impl Columns {
     /// The columns for a set of custom tags.
     #[must_use]
     pub fn new(custom: Custom) -> Self {
-        Self { custom }
+        Self {
+            custom,
+            computed: Rc::default(),
+        }
+    }
+
+    /// The same columns with these computed ones instead of those that there were.
+    #[must_use]
+    pub fn with_computed(self, computed: Rc<[Computed]>) -> Self {
+        Self { computed, ..self }
     }
 
     /// The custom tags that have columns.
@@ -133,7 +163,14 @@ impl Columns {
     /// The number of columns.
     #[must_use]
     pub fn count(&self) -> usize {
-        COLUMNS.len() + self.custom.len()
+        COLUMNS.len() + self.custom.len() + self.computed.len()
+    }
+
+    /// The computed column that a valid field shows, if it is one.
+    #[must_use]
+    pub fn computed(&self, field: FieldId) -> Option<&Computed> {
+        self.computed
+            .get(field.0.checked_sub(COLUMNS.len() + self.custom.len())?)
     }
 
     /// What a valid field shows.
@@ -143,19 +180,31 @@ impl Columns {
     /// Panics if the field is not one of the columns.
     #[must_use]
     pub fn get(&self, field: FieldId) -> Column {
-        COLUMNS.get(field.0).copied().unwrap_or_else(|| {
-            let tag = self.custom.at(field.0 - COLUMNS.len());
-            Column::Tag(Field::Custom(tag.expect("a field of the columns").id))
-        })
+        if let Some(column) = COLUMNS.get(field.0) {
+            return *column;
+        }
+        if let Some(tag) = self.custom.at(field.0 - COLUMNS.len()) {
+            return Column::Tag(Field::Custom(tag.id));
+        }
+        let computed = self.computed(field).expect("a field of the columns");
+        Column::Computed(computed.id)
     }
 
     /// The field that shows a column, if there is one.
     #[must_use]
     pub fn field(&self, column: Column) -> Option<FieldId> {
-        if let Column::Tag(Field::Custom(id)) = column {
-            return Some(FieldId(COLUMNS.len() + self.custom.position(id)?));
-        }
-        COLUMNS.iter().position(|c| *c == column).map(FieldId)
+        let place = match column {
+            Column::Tag(Field::Custom(id)) => COLUMNS.len() + self.custom.position(id)?,
+            Column::Computed(id) => {
+                let place = self
+                    .computed
+                    .iter()
+                    .position(|computed| computed.id == id)?;
+                COLUMNS.len() + self.custom.len() + place
+            }
+            _ => COLUMNS.iter().position(|c| *c == column)?,
+        };
+        Some(FieldId(place))
     }
 
     /// The heading of a valid field.
@@ -166,8 +215,20 @@ impl Columns {
                 .custom
                 .get(id)
                 .map_or(Cow::Borrowed(""), |tag| Cow::Borrowed(tag.name.as_str())),
+            Column::Computed(_) => {
+                let computed = self.computed(field);
+                computed
+                    .map_or("", |computed| computed.name.as_str())
+                    .into()
+            }
             column => column_title(column).into(),
         }
+    }
+
+    /// What a computed field is made of, as text.
+    pub(crate) fn formula(&self, field: FieldId) -> Option<Cow<'_, str>> {
+        let parts = &self.computed(field)?.parts;
+        Some(outline(parts, &self.custom).into())
     }
 
     pub(crate) fn available(&self, field: FieldId) -> bool {
@@ -181,7 +242,7 @@ impl Columns {
     pub fn shown_by_default(&self, field: FieldId) -> bool {
         match self.get(field) {
             Column::Tag(field) => field.shown_by_default(),
-            Column::DatePart(..) | Column::Kept => false,
+            Column::DatePart(..) | Column::Kept | Column::Computed(_) => false,
             _ => true,
         }
     }
@@ -262,15 +323,24 @@ impl Columns {
     /// Change to the columns for another set of custom tags. Returns where each previous field is
     /// now, or `None` for the column of a tag that set lacks.
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
-        let old = std::mem::replace(self, Self::new(custom.clone()));
+        self.change(Self::new(custom.clone()).with_computed(Rc::clone(&self.computed)))
+    }
+
+    /// Change to other computed columns, and return the same as [`set_custom`](Self::set_custom).
+    pub fn set_computed(&mut self, computed: &Rc<[Computed]>) -> Vec<Option<FieldId>> {
+        self.change(self.clone().with_computed(Rc::clone(computed)))
+    }
+
+    fn change(&mut self, columns: Self) -> Vec<Option<FieldId>> {
+        let old = std::mem::replace(self, columns);
         (0..old.count())
             .map(|index| self.field(old.get(FieldId(index))))
             .collect()
     }
 }
 
-/// The heading of a file column. A custom tag's heading is its name, which [`Columns::title`]
-/// knows.
+/// The heading of a file column. Those of the user's own columns are their names, which
+/// [`Columns::title`] knows.
 const fn column_title(column: Column) -> &'static str {
     match column {
         Column::FileName => "File name",
@@ -285,5 +355,6 @@ const fn column_title(column: Column) -> &'static str {
         Column::Size => "Size",
         Column::Folder => "Folder",
         Column::Kept => "Only in the library",
+        Column::Computed(_) => "",
     }
 }

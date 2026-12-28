@@ -2,7 +2,7 @@ mod imp;
 
 #[cfg(test)]
 pub(super) use imp::tests::{
-    assert_column_states, assert_label, column_list, input, manage_columns_dialog,
+    assert_column_states, assert_label, choose_preset, column_list, input, manage_columns_dialog,
 };
 pub(super) use imp::{BUTTONS, MORE_MENU, MenuCommand};
 
@@ -100,6 +100,14 @@ impl Canvas {
         apply: impl Fn(&mut Grid, &Custom) -> Option<Vec<Option<FieldId>>> + 'static,
     ) {
         self.imp().follow_custom_tags(tags, apply);
+    }
+
+    /// Show the computed columns in a list of files. See [`imp::Canvas::follow_computed`].
+    pub(super) fn follow_computed<T: super::computed::Listing>(
+        &self,
+        columns: &std::rc::Rc<super::computed::ComputedColumns>,
+    ) {
+        self.imp().follow_computed::<T>(columns);
     }
 
     pub(super) fn flush_column_settings(&self) {

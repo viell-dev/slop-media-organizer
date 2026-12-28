@@ -1027,7 +1027,8 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
         | Column::Folder
         | Column::Tag(_)
         | Column::DatePart(..)
-        | Column::Kept => "".into(),
+        | Column::Kept
+        | Column::Computed(_) => "".into(),
     }
 }
 

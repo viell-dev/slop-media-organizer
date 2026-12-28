@@ -16,8 +16,8 @@ pub(in crate::ui) trait Presettable: 'static {
 
     fn presets(&self) -> &RefCell<Presets<Self::Value>>;
 
-    /// The working configuration.
-    fn current(&self) -> Self::Value;
+    /// The working configuration, to be saved in place of the preset `former` or as a copy of it.
+    fn current(&self, former: &Self::Value) -> Self::Value;
 
     /// Whether the working configuration differs from the chosen preset.
     fn changed(&self) -> bool;
@@ -222,10 +222,14 @@ impl<P: Presettable> Row<P> {
             #[weak]
             name,
             move |_| {
-                let current = host.current();
-                host.presets()
-                    .borrow_mut()
-                    .save(name.text().trim(), current);
+                let name = name.text();
+                let current = {
+                    let presets = host.presets().borrow();
+                    let known = presets.position(name.trim());
+                    let known = known.map(|own| &presets.own()[own].1);
+                    host.current(known.unwrap_or(presets.chosen()))
+                };
+                host.presets().borrow_mut().save(name.trim(), current);
                 host.store();
                 row.update();
                 window.close();

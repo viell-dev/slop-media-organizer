@@ -72,7 +72,11 @@ impl Together {
     pub(in crate::ui) fn grip(&self) -> gtk::Image {
         let grip = Icon::Handle.image();
         grip.add_css_class("drag-handle");
-        self.grips.borrow_mut().push(grip.clone());
+        let mut grips = self.grips.borrow_mut();
+        // The rows of the others can have been replaced.
+        grips.retain(|grip| grip.parent().is_some());
+        grips.push(grip.clone());
+        drop(grips);
         self.show_hand(false);
         grip
     }

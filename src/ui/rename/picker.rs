@@ -10,6 +10,15 @@ use crate::ui::{dialog, search};
 const HEIGHT: i32 = 320;
 const WIDTH: i32 = 230;
 
+/// What the parts can have, and what they are for.
+#[derive(Clone)]
+pub(in crate::ui) struct Offer {
+    pub(in crate::ui) custom: Custom,
+    /// Whether they make names of files, rather than the texts of a column. Nobody knows quickly
+    /// enough for a column whether the sound of a file is lossless.
+    pub(in crate::ui) names: bool,
+}
+
 /// The button for a choice, which shows its own name or the [chosen](Self::show) value.
 pub(super) struct Picker {
     pub(super) button: gtk::MenuButton,
@@ -19,10 +28,12 @@ pub(super) struct Picker {
 impl Picker {
     /// Offer the values with a button that is called `name`. `chosen` gets the one that the user
     /// chooses.
-    pub(super) fn new(name: &str, custom: &Custom, chosen: impl Fn(Value) + 'static) -> Self {
+    pub(super) fn new(name: &str, offer: &Offer, chosen: impl Fn(Value) + 'static) -> Self {
+        let custom = &offer.custom;
         let tags = Value::tags(custom);
         let about = tags.len();
         let values = tags.iter().chain(Value::about_the_file());
+        let values = values.filter(|value| offer.names || **value != Value::Quality);
         let values: Rc<[_]> = values
             .map(|value| (*value, value.title(custom).into_owned()))
             .collect();
