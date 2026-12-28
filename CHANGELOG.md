@@ -5,6 +5,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.34] - 2026-12-28
+
+You can keep folders in separate libraries, each with its own columns and sorting. You can edit
+lyrics in the tag editor and save them with the default settings. **Now Playing** follows the lines
+that have times.
+
+**The first start upgrades the library index, and older builds cannot open it afterwards.**
+If you may want to go back, [back up the index before
+updating](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.34/README.md#installing-a-test-build).
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before, and the library, the custom tags, the settings, the playlist and the columns stay.
+
 ### Added
 
 - Keep folders in separate libraries. Right-click a library in **Navigation** to create, rename
