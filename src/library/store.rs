@@ -389,19 +389,21 @@ impl Store {
         Ok(ids)
     }
 
-    /// Commit updates in input order as one transaction. Unknown file IDs are ignored.
+    /// Commit updates in input order as one transaction. Unknown file IDs are ignored. Returns the
+    /// files for which the index [has](Self::kept) other values now beside what is in them, as this
+    /// version of the app reads the same file in another way.
     ///
     /// # Errors
     /// Returns an error if SQLite cannot write the updates.
-    pub fn apply(&mut self, updates: &[Update<'_>]) -> Result<()> {
+    pub fn apply(&mut self, updates: &[Update<'_>]) -> Result<Vec<FileId>> {
         // It reads first. SQLite does not wait for other connections if a transaction wants to write
         // only later.
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        apply(&tx, updates)?;
+        let followed = apply(&tx, updates)?;
         tx.commit()?;
-        Ok(())
+        Ok(followed)
     }
 
     /// Forget those of these files that are missing. Returns them.
@@ -949,10 +951,15 @@ pub(super) fn let_others_write() {
     }
 }
 
-fn apply(conn: &Connection, updates: &[Update<'_>]) -> Result<()> {
+fn apply(conn: &Connection, updates: &[Update<'_>]) -> Result<Vec<FileId>> {
+    let mut followed = Vec::new();
     for update in updates {
         match update {
-            Update::Read { id, stamp, content } => write_read(conn, *id, *stamp, content)?,
+            Update::Read { id, stamp, content } => {
+                if write_read(conn, *id, *stamp, content)? {
+                    followed.push(*id);
+                }
+            }
             Update::Presence(id, presence) => set_presence(conn, *id, *presence)?,
             Update::Remove(id) => {
                 conn.prepare_cached("DELETE FROM files WHERE id = ?1")?
@@ -960,7 +967,7 @@ fn apply(conn: &Connection, updates: &[Update<'_>]) -> Result<()> {
             }
         }
     }
-    Ok(())
+    Ok(followed)
 }
 
 fn set_presence(conn: &Connection, file: FileId, presence: Presence) -> rusqlite::Result<()> {
@@ -969,15 +976,18 @@ fn set_presence(conn: &Connection, file: FileId, presence: Presence) -> rusqlite
     Ok(())
 }
 
-fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) -> Result<()> {
+/// Returns whether what the index has beside the content of the file [follows](upgrade::follow_read)
+/// it.
+fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) -> Result<bool> {
     let (state, problem, info) = match content {
         Content::Unread => (0, None, None),
         Content::Readable(info) => (1, None, Some(info.as_ref())),
         Content::Unreadable { reason, error } => (2, Some((reason.as_ref(), error.as_ref())), None),
     };
-    if let Some(info) = info {
-        upgrade::follow_read(conn, id, stamp, info)?;
-    }
+    let followed = match info {
+        Some(info) => upgrade::follow_read(conn, id, stamp, info)?,
+        None => false,
+    };
     let sheet = info.and_then(|info| info.sheet.as_deref());
     let changed = conn
         .prepare_cached(
@@ -1015,7 +1025,7 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
             sheet.and_then(|sheet| sheet.text.as_deref()),
         ])?;
     if changed == 0 {
-        return Ok(());
+        return Ok(false);
     }
 
     conn.prepare_cached("DELETE FROM items WHERE file = ?1")?
@@ -1040,5 +1050,5 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
             }
         }
     }
-    Ok(())
+    Ok(followed)
 }

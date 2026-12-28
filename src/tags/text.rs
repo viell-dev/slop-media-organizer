@@ -351,10 +351,9 @@ pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], t
         return id3v1::fit(key, values, track);
     }
     if slot.form == Form::Musicians && kind != TagKind::Id3v24 {
-        let reason = "ID3v2.3 has no list for the musicians alone";
         return Fit {
             values: Vec::new(),
-            reason: (!values.is_empty()).then_some(reason),
+            reason: (!values.is_empty()).then_some(musicians::NO_LIST),
         };
     }
     let mut fit = Fit::default();
@@ -601,7 +600,8 @@ pub(super) fn converted_key(key: &str, from: TagKind) -> Cow<'_, str> {
     upgraded.map_or(key.into(), Cow::Owned)
 }
 
-/// The text items of an `ID3v2` tag as another version of it holds them.
+/// The text items of an `ID3v2` tag as another version of it holds them. The list of musicians stays,
+/// as it only goes into the credits once the save has changed it.
 pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, Items> {
     if from.location() != Location::Id3 {
         return Cow::Borrowed(items);
@@ -620,13 +620,8 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
         if values.is_empty() {
             continue;
         }
-        if musicians::merge(name, from, to) {
-            let credits = values.into_iter().map(musicians::credit);
-            converted.extend(credits.map(|(key, name)| (key.into(), name.into())));
-            continue;
-        }
         let mut key = converted_key(name, from);
-        if from == to || key != name {
+        if from == to || key != name || key == musicians::LIST {
             converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
             continue;
         }

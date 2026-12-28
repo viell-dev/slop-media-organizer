@@ -182,6 +182,11 @@ instrument. MusicBrainz Picard writes the performers only to this list. In Mp3ta
 
 - The list is set to **Read and update**. If the text field has other people than the list, the text
   field counts, and a save makes the list the same. **Info** shows that before you save.
+- One text can name all of them, as in `Nora Vale (guitar); Tom Reed (bass)`. If the list has the
+  same people, it stays as it is. Otherwise a save divides the text at each semicolon followed by a
+  space, except in parentheses. In [Split Cell…](../README.md#tags-with-several-values) each row is
+  one musician, also if the name has a semicolon. Only a save that changes the tag to ID3v2.3 can
+  divide such a name in the list of all people.
 - To write the list to every file, set `TMCL` to **Read and write** under **Tag Mapping** →
   **Performer**. To have it apart from the text field, choose **Ignore** there and add `TMCL` to a
   custom tag.
@@ -190,8 +195,12 @@ instrument. MusicBrainz Picard writes the performers only to this list. In Mp3ta
   parentheses itself, such as `Tom Reed (Junior)`, keeps them.
 - ID3v2.3 has one list for musicians and all other roles, which does not say who plays an
   instrument. The app does not show the musicians in it as **Performer**. If a save changes a tag to
-  ID3v2.3, the musicians go into that list with their instruments as roles, and the text field has
-  them too.
+  ID3v2.3, the text field gets them, even where a save otherwise only updates the fields that are
+  there. They also go into that list with their instruments as roles, unless a save [removes all
+  unmapped fields](../README.md#the-metadata-of-a-file), as no tag has them there.
+- If you set the text field to **Ignore** or remove it from **Performer**, a tag of ID3v2.3 has no
+  place for the performers. They then only go into that list, and a later save that removes all
+  unmapped fields takes them out. **Info** shows that beforehand.
 
 ## Fields of other programs
 

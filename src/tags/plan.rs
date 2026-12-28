@@ -12,7 +12,7 @@ use super::{
     custom::{Form, Slot},
     id3v1,
     keys::same_key,
-    musicians,
+    musicians::{self, LIST},
     split::{self, SPLITTABLE, Texts},
     text::{self, Fit, converted, converted_key, encode, fit, mistake, names, read, texts},
     values::{first, get, owned, within},
@@ -82,6 +82,24 @@ impl Work<'_> {
         for key in keys {
             self.set(&key, Vec::new());
         }
+    }
+
+    /// The kind that tells what a field can hold. A list of musicians that goes into the credits is
+    /// still one of the former tag until then.
+    fn kind_for(&self, key: &str) -> TagKind {
+        match self.before {
+            Some((before, items))
+                if musicians::merge(key, before, self.kind) && items.contains(key) =>
+            {
+                before
+            }
+            _ => self.kind,
+        }
+    }
+
+    /// Whether there is a list of musicians that the tag cannot have any more.
+    fn loses_list(&self) -> bool {
+        self.kind_for(LIST) != self.kind
     }
 
     /// Whether an item gets other texts.
@@ -221,18 +239,32 @@ impl<'a> Planner<'a> {
     }
 
     /// Store the values of a tag in each of its fields that a save writes, or with `None` only take
-    /// out what is to be removed.
-    fn store(&mut self, field: Field, values: Option<&[String]>) {
-        for slot in self.file.custom.slots(field) {
+    /// out what is to be removed. Whether the user has `edited` them says if they are apart.
+    fn store(&mut self, field: Field, values: Option<&[String]>, edited: bool) {
+        let slots = self.file.custom.slots(field);
+        let listed = slots
+            .iter()
+            .any(|slot| slot.form == Form::Musicians && slot.key.usage.reads());
+        for slot in slots {
             let location = slot.key.location;
             let mut works = self.works.iter_mut();
             let work = works.find(|work| work.kind.location() == location && work.usage.writes());
             let Some(work) = work else {
                 continue;
             };
-            let usage = within(work.usage, slot.key.usage);
+            let usage = match within(work.usage, slot.key.usage) {
+                // The tag is in this kind of metadata already, but only the text field stays.
+                Use::Update if listed && work.loses_list() => slot.key.usage,
+                usage => usage,
+            };
             let reason = match (usage, values) {
-                (Use::Write | Use::Update, Some(values)) => write(work, field, slot, usage, values),
+                (Use::Write | Use::Update, Some(values)) => {
+                    // A cell gives a list one value for each musician, unless the tag loses it.
+                    let divides = slot.form == Form::Musicians && (!edited || work.loses_list());
+                    let stored = || work.texts(&slot.key.name);
+                    let apart = divides.then(|| musicians::apart(&stored(), values));
+                    write(work, field, slot, usage, apart.as_deref().unwrap_or(values))
+                }
                 (Use::Take, _) if self.stays.has(slot) => None,
                 (Use::Take | Use::Remove, _) => {
                     if slot.key.catch_all() {
@@ -271,13 +303,49 @@ impl<'a> Planner<'a> {
     fn run(&mut self, values: &Values<'_>, fields: &[Field]) {
         let whole = |field: &&Field| field.companion_of().is_none();
         for field in fields.iter().filter(whole) {
-            self.store(*field, values.for_save(self.file, *field));
+            let edited = values.asked(*field);
+            self.store(*field, values.for_save(self.file, *field), edited);
         }
         for tag in SPLITTABLE.into_iter().filter(|tag| fields.contains(tag)) {
             self.split(tag, values);
         }
         self.remove_unmapped();
+        self.merge_musicians();
         self.cut_comment();
+    }
+
+    /// Put the musicians into the list of all people if the tag becomes one of `ID3v2.3`, which only
+    /// has that. If their role there is a tag, it keeps the people that the tag has. No tag has the
+    /// others there, so that a save which removes such items only leaves those that no text has.
+    fn merge_musicians(&mut self) {
+        let custom = self.file.custom;
+        let Some(at) = self.works.iter().position(Work::loses_list) else {
+            return;
+        };
+        let work = &mut self.works[at];
+        let kind = work.kind;
+        let list = owned(&work.texts(LIST));
+        work.set(LIST, Vec::new());
+        let musicians: Vec<_> = list.iter().map(String::as_str).collect();
+        let mut in_text = Vec::new();
+        for (field, _) in custom.owners(kind, LIST) {
+            self.reasons.entry(field).or_insert(musicians::NO_LIST);
+            if custom.rules().remove_unmapped {
+                in_text.extend(musicians::apart(&musicians, &owned(&self.values(field))));
+            }
+        }
+        let work = &mut self.works[at];
+        for musician in musicians {
+            let (key, name) = musicians::credit(musician);
+            let mut owners = custom.owners(kind, &key);
+            let has_tag = owners.any(|(_, slot)| slot.key.usage != Use::Ignore);
+            if name.is_empty() || has_tag || in_text.contains(&musicians::text(musician).into()) {
+                continue;
+            }
+            let mut names = owned(&work.texts(&key));
+            names.push(name.to_owned());
+            work.set(&key, names);
+        }
     }
 
     /// Take every item that is in the list of no tag out of the metadata that a save writes, if the
@@ -372,7 +440,7 @@ impl<'a> Planner<'a> {
         };
         // One that fits no text any more only goes with an edit. Another program left it.
         let stale = new.is_none() && !edited && wanted == old;
-        self.store(field, new.or((!stale).then_some(&[])));
+        self.store(field, new.or((!stale).then_some(&[])), edited);
 
         let Some(others) = tag.names() else {
             return;
@@ -401,7 +469,7 @@ impl<'a> Planner<'a> {
                 .is_some_and(|(slot, _)| slot.form == Form::Bars);
         let names = split::names_after(&stored, own, library, in_file, edited || imported);
         let names = names.or_else(|| own.then_some(stored));
-        self.store(others, names.as_deref());
+        self.store(others, names.as_deref(), edited);
     }
 
     /// Cut the comment of an `ID3v1` tag where its track begins, or leave out the track if the
@@ -508,8 +576,9 @@ fn write(
     values: &[String],
 ) -> Option<&'static str> {
     let key = &*slot.key.name;
+    let kind = work.kind_for(key);
     let stored = work.texts(key);
-    let now = read(work.kind, slot, &stored);
+    let now = read(kind, slot, &stored);
     let same = now == values
         // A total behind its number can be written like that.
         || usage == Use::Update && slot.form == Form::Total && same_numbers(&now, values);
@@ -522,7 +591,7 @@ fn write(
         return (!values.is_empty()).then_some(IS_DATA);
     }
     let track = work.kind == TagKind::Id3v1 && !work.texts(id3v1::NUMBER).is_empty();
-    let fit = fit(work.kind, field, slot, values, track);
+    let fit = fit(kind, field, slot, values, track);
     let unchanged = match slot.form {
         Form::R128 => stored == fit.values,
         // The encoded text decides.
@@ -532,7 +601,7 @@ fn write(
     if unchanged {
         return fit.reason;
     }
-    let mut encoded = encode(work.kind, slot, &stored, fit);
+    let mut encoded = encode(kind, slot, &stored, fit);
     if slot.key.location == Location::Id3
         && key.starts_with("USLT")
         && encoded.values.is_empty()

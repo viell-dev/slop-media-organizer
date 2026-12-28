@@ -7,7 +7,7 @@ use gtk::prelude::*;
 use media_organizer::{
     folder::{COLUMNS, Column},
     grid::{CellId, FieldId, Position, RecordId},
-    tags::{self, Custom, CustomTag, Field, Format, Location, Use},
+    tags::{self, Custom, CustomTag, Field, Fields, Format, Location, NativeKey, Use},
 };
 
 use super::{
@@ -18,6 +18,7 @@ use super::{
 
 const ALBUM_ARTIST: Column = Column::Tag(Field::AlbumArtist);
 const BPM: Column = Column::Tag(Field::Bpm);
+const PERFORMER: Column = Column::Tag(Field::Performer);
 
 /// The values of a field in a file.
 fn stored(path: &Path, field: Field) -> Vec<String> {
@@ -39,6 +40,7 @@ fn remark(library: &Library, name: &str, column: Column) -> Option<String> {
 }
 
 pub(super) fn round_trip(app: &gtk::Application) {
+    keep_performers_through_an_upgrade(app);
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
     fs::create_dir(&music).unwrap();
@@ -73,6 +75,57 @@ pub(super) fn round_trip(app: &gtk::Application) {
     change_it(&library, &files);
     lose_nothing_unasked(&library, &files[1]);
     move_and_remove(&library);
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// An index before version 18 did not know the order of the musicians in an ID3 tag. That the file
+/// has another one is no reason to drop performers that only the library has.
+fn keep_performers_through_an_upgrade(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let file = music.join("a.mp3");
+    let fixture = "tests/fixtures/tone.mp3";
+    fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture), &file).unwrap();
+    let mut alone = Custom::default();
+    let list = NativeKey::new(Location::Id3, "TMCL");
+    alone.choose(Field::Performer, Some(vec![list]));
+    let musicians = ["Tess (piano)", "Nia (bass)"].map(str::to_owned);
+    let edits = Fields::from([(Field::Performer, musicians.into())]);
+    tags::write(&file, &edits, &alone).unwrap();
+    let paths = paths(dir.path());
+    let (window, library) = build(app, &paths, Some(music));
+    window.present();
+    wait_for(|| settled(&library, 1, 0));
+    let mut custom = library.custom_tags.current();
+    let mut rules = custom.rules().clone();
+    rules.choose(Format::Mp3, Location::Id3, Use::Read);
+    custom.set_rules(rules);
+    library.custom_tags.replace(&custom).unwrap();
+    let (editor, _) = edit(&library, 1, PERFORMER, "June");
+    wait_for(|| !editor.is_visible());
+    wait_for(|| text(&library, "a.mp3", PERFORMER) == "June");
+    window.close();
+    wait_for(|| !window.is_visible());
+
+    let index = rusqlite::Connection::open(&paths.database).unwrap();
+    crate::testing::separate_musicians(&index, &[("bass", "Nia"), ("piano", "Tess")]);
+    // No tag had the musicians either, so that the file had nothing in place of the value.
+    let known = "DELETE FROM kept WHERE in_file = 1";
+    assert_eq!(index.execute(known, []).unwrap(), 2);
+    crate::testing::go_back(&index, 17);
+    drop(index);
+    let (window, library) = build(app, &paths, None);
+    window.present();
+    wait_for(|| settled(&library, 1, 0));
+    assert_eq!(text(&library, "a.mp3", PERFORMER), "June");
+    let title = Column::Tag(Field::Title);
+    let (editor, _) = edit(&library, 1, title, "New");
+    wait_for(|| !editor.is_visible());
+    wait_for(|| text(&library, "a.mp3", title) == "New");
+    assert_eq!(text(&library, "a.mp3", PERFORMER), "June");
+    assert_eq!(text(&library, "a.mp3", Column::Kept), "Title; Performer");
     window.close();
     wait_for(|| !window.is_visible());
 }

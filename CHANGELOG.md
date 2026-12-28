@@ -26,6 +26,13 @@ first refresh then reads files with a list of musicians again.
 - **Remove all unmapped fields** leaves the musicians in ID3 tags, as **Performer** has them now
   ([#493](https://github.com/viell-dev/slop-media-organizer/issues/493)).
 
+### Fixed
+
+- A value that only the library has stays when an update of the app reads more from the same file.
+  Before, the library could show the value of the file until the next start, and an edit of any other
+  tag in that time dropped yours
+  ([#500](https://github.com/viell-dev/slop-media-organizer/pull/500)).
+
 ## [0.1.0-alpha.38] - 2026-12-28
 
 You can now divide a recording into songs yourself, and chapters count as subtracks. Listen to a

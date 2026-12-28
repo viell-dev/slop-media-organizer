@@ -19,7 +19,7 @@ use crate::{
         self, Container, Custom, CustomId, CustomTag, DatePart, Field, Fields, Format, Id3Version,
         Kept, Location, NativeKey, TagKind, Tags, Use,
     },
-    testing::{self, Locked, go_back, slashes},
+    testing::{self, Locked, go_back, separate_musicians, slashes},
 };
 use std::rc::Rc;
 
@@ -1042,6 +1042,8 @@ fn assert_listing(events: &[Event], root: RootId, to_read: usize) -> &Listing {
             .iter()
             .map(|batch| match batch {
                 Event::Read(batch) => batch.len(),
+                // The values of an upgraded index can follow what is read.
+                Event::Kept(_) => 0,
                 other => panic!("expected read batch, got {other:?}"),
             })
             .sum::<usize>(),
@@ -1171,21 +1173,27 @@ fn an_upgrade_shows_the_musicians_and_reads_their_order() {
         "INSERT INTO kept (file, field, in_file, position, value) VALUES (?1, ?2, 0, 0, 'Ann')";
     conn.execute(keep, params![expected[0].id.0, Field::Performer.key()])
         .unwrap();
-    conn.execute_batch(
-        "DELETE FROM items WHERE key = 'TMCL';
-         INSERT INTO items (file, metadata, key, position, value)
-             SELECT id, 'id3', 'TMCL:bass', 0, 'Nora Vale' FROM files WHERE format = 'mp3';
-         INSERT INTO items (file, metadata, key, position, value)
-             SELECT id, 'id3', 'TMCL:piano', 1, 'Tom Reed' FROM files WHERE format = 'mp3';",
-    )
-    .unwrap();
+    separate_musicians(&conn, &[("bass", "Nora Vale"), ("piano", "Tom Reed")]);
     go_back(&conn, 17);
     drop(conn);
     let mut store = Store::open(&db).unwrap();
     // The library keeps the value that it had for a file.
     assert_eq!(performers(&store, 0), "Ann");
     assert_eq!(performers(&store, 1), "Nora Vale (bass); Tom Reed (piano)");
-    assert_listing(&run_refresh(&mut store), root.id, 2);
+    let events = run_refresh(&mut store);
+    assert_listing(&events, root.id, 2);
+    // Whoever shows the library hears about its own values together with the order in the file.
+    let kept = events.iter().filter_map(|event| match event {
+        Event::Kept(files) => Some(files),
+        _ => None,
+    });
+    let kept: Vec<_> = kept.flatten().collect();
+    let [(file, kept)] = kept[..] else {
+        panic!("{kept:?}");
+    };
+    assert_eq!(*file, expected[0].id);
+    let known = &kept.get(Field::Performer).unwrap().in_file;
+    assert_eq!(known, &["Tom Reed (piano)", "Nora Vale (bass)"]);
     assert_eq!(performers(&store, 0), "Ann");
     assert_eq!(performers(&store, 1), "Tom Reed (piano); Nora Vale (bass)");
     let mut after = store.entries().unwrap();

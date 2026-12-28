@@ -214,6 +214,166 @@ fn a_list_in_id3v23_is_read_and_goes_with_an_edit() -> Result<()> {
     Ok(())
 }
 
+/// A file that can only hold one text for a tag has all performers in it. That is no reason to make
+/// one musician of them.
+#[test]
+fn a_text_with_all_performers_keeps_the_list() -> Result<()> {
+    let musicians = [("piano", "Tess"), ("bass", "Nia")];
+    let both = "Tess (piano); Nia (bass)";
+    let (_dir, path) = fixture("mp3")?;
+    let before = list(0, &musicians);
+    seed_frames(&path, 4, &[before.clone(), text(both)])?;
+    let data = super::read(&path)?;
+    let edits = super::edit(Title, "New");
+    let planned = plan(&data, &edits, None)?;
+    let preview = Preview::new(&data, &edits, None, Some(&planned));
+    assert_eq!(preview.other, []);
+    save_field(&path, Title, &["New"])?;
+    assert!(contains(&fs::read(&path)?, &before));
+
+    // Those in another text are apart in the list too.
+    let more = "Tess (piano; organ); Nia (bass); Ann";
+    seed_frames(&path, 4, &[before, text(more)])?;
+    let data = save_field(&path, Title, &["New"])?;
+    assert_eq!(
+        stored(&data),
+        ["piano; organ\0Tess", "bass\0Nia", "performer\0Ann"]
+    );
+
+    // The app writes such a text beside a list that another program has put into an older tag.
+    let list = frame(*b"TMCL", 0, b"\0piano\0Tess\0bass\0Nia\0");
+    seed_frames(&path, 3, std::slice::from_ref(&list))?;
+    let same = settings(|rules| rules.id3 = Id3Version::Same);
+    for title in ["First", "Second"] {
+        tags::write(&path, &super::edit(Title, title), &same)?;
+        let data = super::read(&path)?;
+        assert_eq!(items(&data, Location::Id3).get("TXXX:PERFORMER"), [both]);
+        assert!(contains(&fs::read(&path)?, &list), "{title}");
+    }
+    let latest = settings(|rules| rules.id3 = Id3Version::V4);
+    tags::write(&path, &super::edit(Title, "Third"), &latest)?;
+    assert_eq!(stored(&super::read(&path)?), ["piano\0Tess", "bass\0Nia"]);
+    Ok(())
+}
+
+/// What a save as ID3v2.3 makes of two musicians and a producer.
+struct Converted {
+    /// The roles and names in the list of all people.
+    credits: Vec<(String, String)>,
+    /// The text field.
+    performers: Vec<String>,
+    /// The fields that **Info** lists.
+    changes: Vec<SaveChange>,
+    lost: Vec<Found>,
+}
+
+impl Converted {
+    fn new(custom: &Custom, edits: &Fields) -> Result<Self> {
+        let mut custom = custom.clone();
+        let mut rules = custom.rules().clone();
+        rules.id3 = Id3Version::V3;
+        custom.set_rules(rules);
+        let (_dir, path) = fixture("mp3")?;
+        let producer = frame(*b"TIPL", 0, b"\x03producer\0Matt");
+        let musicians = list(0, &[("piano", "Tess"), ("bass", "Nia")]);
+        let title = frame(*b"TIT2", 0, b"\x03Old");
+        seed_frames(&path, 4, &[title, musicians, producer])?;
+        let data = tags::read(&path, &custom)?;
+        let planned = plan(&data, edits, None)?;
+        let mut changes = Preview::new(&data, edits, None, Some(&planned)).other;
+        changes.retain(|change| matches!(change, SaveChange::Field { .. }));
+        let lost = planned.lost.clone();
+        let expected = planned.tags().unwrap().clone();
+        Change::new(&data, planned).save(&path)?;
+        let data = tags::read(&path, &custom)?;
+        // The library has what the plan says until the file is read again.
+        assert_eq!(data.tags, expected);
+        let items = items(&data, Location::Id3);
+        let performers = items.get("TXXX:PERFORMER").into_iter();
+        let credits = items.entries().filter_map(|(key, name, _)| {
+            let role = key.strip_prefix("TIPL:")?;
+            Some((role.to_owned(), name.to_owned()))
+        });
+        Ok(Self {
+            credits: credits.collect(),
+            performers: performers.map(str::to_owned).collect(),
+            changes,
+            lost,
+        })
+    }
+
+    #[track_caller]
+    fn assert_credits(&self, expected: &[(&str, &str)]) {
+        let credits = self.credits.iter();
+        let credits: Vec<_> = credits.map(|(role, name)| (&**role, &**name)).collect();
+        assert_eq!(credits, expected);
+    }
+}
+
+/// An edit is one of the musicians, also if the save moves them into the list of all people.
+#[test]
+fn id3v23_gets_the_edited_musicians() -> Result<()> {
+    let gone = SaveChange::Field {
+        kind: TagKind::Id3v24,
+        tag: Some((Performer, "Performer".into())),
+        key: LIST.into(),
+        before: vec!["Tess (piano)".into(), "Nia (bass)".into()],
+        after: Vec::new(),
+    };
+    let default = Custom::default();
+    let cleared = Converted::new(&default, &Fields::from([(Performer, Vec::new())]))?;
+    cleared.assert_credits(&[("producer", "Matt")]);
+    assert_eq!(cleared.lost, []);
+
+    let replaced = Converted::new(&default, &super::edit(Performer, "Tim (cello)"))?;
+    replaced.assert_credits(&[("cello", "Tim"), ("producer", "Matt")]);
+    assert!(replaced.changes.contains(&gone), "{:?}", replaced.changes);
+
+    let mut without = Custom::default();
+    without.choose_for_all(&[Performer], Use::Remove).unwrap();
+    let removed = Converted::new(&without, &super::edit(Title, "New"))?;
+    removed.assert_credits(&[("producer", "Matt")]);
+    assert_eq!(removed.changes, [gone]);
+    Ok(())
+}
+
+/// A save never loses the musicians of a tag because ID3v2.3 has no list for them.
+#[test]
+fn musicians_that_go_to_id3v23_stay_in_the_file() -> Result<()> {
+    let both = "Tess (piano); Nia (bass)";
+    let all = [("bass", "Nia"), ("piano", "Tess"), ("producer", "Matt")];
+    // The file gets the text field, also if a save only updates what is there.
+    for usage in [Use::Write, Use::Update] {
+        for remove_unmapped in [false, true] {
+            let custom = settings(|rules| {
+                rules.remove_unmapped = remove_unmapped;
+                rules.choose(tags::Format::Mp3, Location::Id3, usage);
+            });
+            for edits in [Fields::new(), super::edit(Title, "New")] {
+                let converted = Converted::new(&custom, &edits)?;
+                assert_eq!(converted.performers, [both]);
+                assert_eq!(converted.lost, []);
+                // No tag has their instruments, so that the next save would remove these.
+                let expected = if remove_unmapped { &all[2..] } else { &all };
+                converted.assert_credits(expected);
+                let listed = |change: &SaveChange| matches!(change, SaveChange::Field { key, .. } if key == LIST);
+                assert_eq!(converted.changes.iter().any(listed), remove_unmapped);
+            }
+        }
+    }
+
+    // One without a text field has them nowhere else.
+    let mut alone = alone(Id3Version::V3);
+    let mut rules = alone.rules().clone();
+    rules.remove_unmapped = true;
+    alone.set_rules(rules);
+    let converted = Converted::new(&alone, &super::edit(Title, "New"))?;
+    converted.assert_credits(&all);
+    assert_eq!(converted.lost.len(), 1);
+    assert_eq!(converted.lost[0].name, "Performer");
+    Ok(())
+}
+
 /// What goes without a tag is shown with the instruments too.
 #[test]
 fn a_list_that_no_tag_has_goes_with_the_unmapped_fields() -> Result<()> {

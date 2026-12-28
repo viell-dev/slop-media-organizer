@@ -300,3 +300,61 @@ fn the_library_keeps_separate_values_when_the_file_holds_one() {
     let previews = records.previews(iter::empty());
     assert_eq!(previews[0].preview.joined[0].after, kept.in_file);
 }
+
+/// An MP3 file can have the performers in a text field and in a list of musicians.
+#[test]
+fn a_list_of_performers_keeps_its_boundaries_in_both_places() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.mp3");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.mp3");
+    let with = |version, usage| {
+        let mut custom = Custom::default();
+        let mut rules = custom.rules().clone();
+        rules.id3 = version;
+        custom.set_rules(rules);
+        let (text, musicians) = usage;
+        let key = |name, usage| tags::NativeKey::new(Location::Id3, name).with(usage);
+        let keys = vec![key("TXXX:PERFORMER", text), key("TMCL", musicians)];
+        custom.choose(Field::Performer, Some(keys));
+        custom.checked(&Custom::default()).unwrap()
+    };
+    let list_alone = with(tags::Id3Version::V4, (tags::Use::Ignore, tags::Use::Write));
+    let performer = first(Column::Tag(Field::Performer));
+    let band = "Salt; Pepper (choir)";
+    for (version, lists) in [
+        (
+            tags::Id3Version::V4,
+            &[&["Nia (bass)", band, "Ann"][..], &[band]][..],
+        ),
+        (tags::Id3Version::V3, &[&["Nia (bass)", "Ann (organ)"]]),
+    ] {
+        let custom = with(version, (tags::Use::Write, tags::Use::Update));
+        for names in lists {
+            fs::copy(&fixture, &path).unwrap();
+            let before = vec!["Tess (piano)".into(), "Nia (bass)".into()];
+            let before = Fields::from([(Field::Performer, before)]);
+            tags::write(&path, &before, &list_alone).unwrap();
+            let mut records = Records::new(PathBuf::new(), vec![path.clone()], custom.clone());
+            records.set(RecordId(0), tags::read(&path, &custom));
+            let mut grid = Grid::new(Box::new(records));
+            let values: Vec<_> = names.iter().map(|&name| name.to_owned()).collect();
+            assert_eq!(apply(&mut grid, &[performer], &values), 1);
+            tags::write(&path, &edits(&grid), &custom).unwrap();
+            // The next save has no edit that tells them apart.
+            for title in ["First", "Second"] {
+                let performers = &tags::read(&path, &custom).unwrap().fields[&Field::Performer];
+                let listed = tags::read(&path, &list_alone).unwrap();
+                let listed = listed.fields.get(&Field::Performer);
+                if version == tags::Id3Version::V4 {
+                    assert_eq!(*performers, values, "{title}");
+                    assert_eq!(listed, Some(&values), "{title}");
+                } else {
+                    assert_eq!(*performers, [values.join("; ")], "{title}");
+                    assert_eq!(listed, None, "{title}");
+                }
+                let title = Fields::from([(Field::Title, vec![title.to_owned()])]);
+                tags::write(&path, &title, &custom).unwrap();
+            }
+        }
+    }
+}
