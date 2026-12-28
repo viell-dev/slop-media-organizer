@@ -128,6 +128,7 @@ pub(super) fn slow(app: &gtk::Application) {
     let [slow, other] = ["slow.opus", "other.opus"].map(|name| music.join(name));
     for song in [&slow, &other] {
         fs::copy(&tone, song).unwrap();
+        fs::write(song.with_extension("lrc"), "[00:00.00]One\n[00:00.05]Two").unwrap();
     }
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
@@ -142,6 +143,12 @@ pub(super) fn slow(app: &gtk::Application) {
     assert!(usual.ends_with("Opus"), "{usual}");
     wait_for(|| about() == "Opening…");
     assert!(offers(&library, "Pause"));
+    let lyrics = &library.player.now_playing.lyrics;
+    assert_eq!(
+        lyrics.current().as_deref(),
+        Some("One"),
+        "it is not heard yet"
+    );
     // The next one plays all the same.
     input::double_click_row(&library.canvas, row(&library, "other.opus"));
     assert_eq!(about(), usual);

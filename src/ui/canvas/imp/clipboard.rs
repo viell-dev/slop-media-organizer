@@ -3,12 +3,16 @@
 use std::rc::Rc;
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
+use media_organizer::lyrics::in_lines;
 
-use super::{Canvas, bulk::changed, lyrics::in_lines};
+use super::{Canvas, bulk::changed, lyrics::together};
 
 /// The format of cells with their splits, which is tab-separated text like the plain one. A text
 /// without it is not from these cells.
 const CELLS: &str = "application/x-media-organizer-cells";
+
+/// The format in which a spreadsheet says that its text consists of cells.
+const PAGE: &str = "text/html";
 
 type ClipboardText = Result<Option<glib::GString>, glib::Error>;
 
@@ -69,28 +73,37 @@ impl Canvas {
         let canvas = self.obj();
         if canvas.is_sensitive() && canvas.is_mapped() {
             let clipboard = canvas.clipboard();
-            let cells = clipboard.formats().contain_mime_type(CELLS);
-            let (request, apply) = self.paste_request(cells);
-            if cells {
-                read_cells(&clipboard, &request, apply);
+            let has = |format| clipboard.formats().contain_mime_type(format);
+            let (request, apply) = self.paste_request();
+            if has(CELLS) {
+                read(&clipboard, CELLS, &request, |text| apply(text, true));
+            } else if self.cursor_has_lines() && has(PAGE) {
+                let (from, cancel) = (clipboard.clone(), Rc::clone(&request));
+                read(&clipboard, PAGE, &request, move |page| {
+                    let cells = matches!(page, Ok(Some(page)) if has_table(&page));
+                    from.read_text_async(Some(cancel.as_ref()), move |text| apply(text, cells));
+                });
             } else {
-                clipboard.read_text_async(Some(request.as_ref()), apply);
+                let read = move |text| apply(text, false);
+                clipboard.read_text_async(Some(request.as_ref()), read);
             }
         }
     }
 
-    /// Prepare to paste what is on the clipboard, which can be `cells` that were copied here.
+    /// Prepare to paste what is on the clipboard, and whether that is known to be cells.
     pub(in crate::ui) fn paste_request(
         &self,
-        cells: bool,
-    ) -> (Rc<gio::Cancellable>, impl FnOnce(ClipboardText) + use<>) {
+    ) -> (
+        Rc<gio::Cancellable>,
+        impl FnOnce(ClipboardText, bool) + use<>,
+    ) {
         let canvas = self.obj().downgrade();
         let generation = self.grid_generation.get();
         let selection = self.grid().borrow().selection_for_paste();
         let request = Rc::clone(&self.paste_reads.borrow());
         let apply = {
             let request = Rc::clone(&request);
-            move |text: ClipboardText| {
+            move |text: ClipboardText, cells: bool| {
                 let Some(canvas) = canvas.upgrade() else {
                     return;
                 };
@@ -105,9 +118,14 @@ impl Canvas {
                     return;
                 }
                 match text {
-                    Ok(Some(text)) if !cells && imp.cursor_has_lines() && is_one(&text) => {
+                    Ok(Some(text)) if !cells && imp.cursor_has_lines() && has_lines(&text) => {
                         let text = in_lines(&text);
-                        imp.run_bulk(|grid| grid.fill(text.trim_end_matches('\n')));
+                        let text = text.trim_end_matches('\n');
+                        imp.run_bulk(|grid| {
+                            let cells = grid.cursor().map(|cursor| together(grid, cursor));
+                            let new = |now: &str| (now != text).then(|| text.to_owned());
+                            grid.edit_cells(&cells.unwrap_or_default(), new)
+                        });
                     }
                     Ok(Some(text)) => {
                         imp.report_bulk(|grid| {
@@ -123,15 +141,22 @@ impl Canvas {
     }
 }
 
-/// Whether a text of another program is a single one with several lines, such as lyrics, and does not
-/// look like the cells of a spreadsheet.
-fn is_one(text: &str) -> bool {
-    !text.contains(['\t', '\0']) && !text.starts_with('"')
+/// Whether a text of another program has several lines, such as lyrics, and does not look like the
+/// cells of a spreadsheet.
+fn has_lines(text: &str) -> bool {
+    let lines = text.trim_end_matches(['\r', '\n']);
+    lines.contains(['\r', '\n']) && !text.contains(['\t', '\0']) && !text.starts_with('"')
 }
 
-/// Read cells with their splits from the clipboard.
-fn read_cells(
+/// Whether a page has a table.
+fn has_table(page: &str) -> bool {
+    page.to_ascii_lowercase().contains("<table")
+}
+
+/// Read a format from the clipboard that is a text.
+fn read(
     clipboard: &gdk::Clipboard,
+    format: &str,
     request: &Rc<gio::Cancellable>,
     apply: impl FnOnce(ClipboardText) + 'static,
 ) {
@@ -149,14 +174,16 @@ fn read_cells(
             glib::Priority::DEFAULT,
             Some(cancel.as_ref()),
             move |result| {
-                let text = || String::from_utf8_lossy(&whole.steal_as_bytes()).into_owned();
+                let bytes = whole.steal_as_bytes();
+                // A page can be in UTF-16, where every other byte of its tags is a NUL, which GLib's
+                // strings cannot have.
+                let text = || String::from_utf8_lossy(&bytes).replace('\0', "");
                 apply(result.map(|_| Some(text().into())));
             },
         );
     };
-    let formats = [CELLS];
     clipboard.read_async(
-        &formats,
+        &[format],
         glib::Priority::DEFAULT,
         Some(request.as_ref()),
         read,

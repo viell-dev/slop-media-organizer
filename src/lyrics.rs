@@ -4,6 +4,7 @@
 //! lyrics.
 
 use std::{
+    borrow::Cow,
     fs::File,
     io::{self, Read},
     ops::Range,
@@ -41,11 +42,12 @@ impl Lyrics {
     /// Take these lyrics apart. A text without times stays as it is.
     #[must_use]
     pub fn new(text: &str) -> Self {
+        let text = in_lines(text);
         let mut before = Vec::new();
         // Each line with a time, and what follows it without one.
         let mut timed: Vec<(Vec<Duration>, String)> = Vec::new();
         let mut offset = 0;
-        for line in text.trim_start_matches('\u{feff}').lines() {
+        for line in text.lines() {
             let (starts, rest) = starts(line);
             if !starts.is_empty() {
                 timed.push((starts, without_words(rest)));
@@ -62,7 +64,7 @@ impl Lyrics {
         }
         if timed.is_empty() {
             return Self {
-                text: text.to_owned(),
+                text: text.into_owned(),
                 lines: Vec::new(),
             };
         }
@@ -144,9 +146,22 @@ impl Lyrics {
     }
 }
 
+/// A text whose lines all end in the same way, as those do that are typed. Some old programs end
+/// them with a carriage return alone, and some leave the mark of an encoding at the start.
+#[must_use]
+pub fn in_lines(text: &str) -> Cow<'_, str> {
+    let text = text.trim_start_matches('\u{feff}');
+    if text.contains('\r') {
+        text.replace("\r\n", "\n").replace('\r', "\n").into()
+    } else {
+        text.into()
+    }
+}
+
 /// The first line of lyrics, with its time if it has one, and a sign that there are more.
 #[must_use]
 pub fn preview(text: &str) -> String {
+    let text = in_lines(text);
     let lines = text.lines().map(str::trim);
     let mut lines = lines.filter(|line| !line.is_empty() && said(line).is_none());
     let first = lines.next().unwrap_or_default();
@@ -174,7 +189,7 @@ pub fn read(path: &Path) -> io::Result<String> {
         .read_to_end(&mut bytes)?;
     let (_, text) = decode(&bytes);
     if u64::try_from(bytes.len()).is_ok_and(|length| length <= LARGEST) && !text.contains('\0') {
-        Ok(text)
+        Ok(in_lines(&text).into_owned())
     } else {
         Err(io::Error::other("It has no lyrics"))
     }
@@ -270,7 +285,7 @@ mod tests {
 
     #[test]
     fn a_text_without_times_stays_as_it_is() {
-        let text = "[Verse 1: Ada]\n  La la [12:30]\r\n\r\n[Chorus]\nLa <3 la\n";
+        let text = "[Verse 1: Ada]\n  La la [12:30]\n\n[Chorus]\nLa <3 la\n";
         let lyrics = Lyrics::new(text);
         assert_eq!(lyrics.text(), text);
         assert!(!lyrics.is_timed());
@@ -305,6 +320,15 @@ mod tests {
         assert_eq!(starts, [1000, 2500, 5000, 5000]);
         assert_eq!(lyrics.start(lyrics.text().len() + 1), None);
         assert_eq!(lyrics.first(), Some(0..9));
+    }
+
+    #[test]
+    fn lines_can_end_in_several_ways() {
+        for end in ["\n", "\r\n", "\r"] {
+            let lyrics = Lyrics::new(&format!("[00:01.00]Low{end}[00:02.00]water{end}"));
+            assert_eq!(lyrics.text(), "Low\nwater");
+            assert_eq!(lyrics.next(at(1000)), Some(at(2000)));
+        }
     }
 
     #[test]
@@ -368,6 +392,7 @@ mod tests {
         for (text, expected) in [
             ("", ""),
             ("La la\r\n\r\n", "La la"),
+            ("\u{feff}[ar:Ada]\rLa la\rLa", "La la …"),
             ("\n [Chorus]\nLa", "[Chorus] …"),
             ("[ti:Low]\n[00:01.00]Low\n[00:02.00]", "[00:01.00]Low …"),
         ] {

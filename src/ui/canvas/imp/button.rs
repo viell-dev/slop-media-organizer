@@ -32,7 +32,7 @@ impl Canvas {
         if choose {
             self.choose_at(at);
         } else if has_lines {
-            self.edit_lyrics();
+            self.edit_lyrics(at);
         } else {
             self.split_cell();
         }

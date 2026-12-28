@@ -2,19 +2,24 @@
 
 use std::{
     cell::{Cell, RefCell},
+    iter,
     path::{Path, PathBuf},
     rc::Rc,
+    time::Duration,
 };
 
 use gtk::{accessible::Property, gdk, gio, glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     folder::Records,
     grid::{CellId, Grid, Position},
-    lyrics::{self, Lyrics},
+    lyrics::{self, Lyrics, in_lines},
 };
 
 use super::{Canvas, Widget, split::song};
 use crate::ui::{dialog, icons::Icon};
+
+/// How long to look for the file beside a song before the user can choose one.
+const PATIENCE: Duration = Duration::from_secs(1);
 
 /// What the user asked for when the window was opened.
 struct Asked {
@@ -37,9 +42,12 @@ struct Dialog {
     asked: Asked,
     window: gtk::Window,
     buffer: gtk::TextBuffer,
+    view: gtk::TextView,
     /// Says what is wrong with a file that was chosen.
     message: gtk::Label,
+    from_file: gtk::Button,
     remove: gtk::Button,
+    ok: gtk::Button,
     /// Whether the window can close without a question about changes.
     done: Cell<bool>,
 }
@@ -52,12 +60,11 @@ impl Canvas {
         field.is_some_and(|field| grid.has_lines(field))
     }
 
-    /// Open the window for the lyrics at the cursor, and for those that are selected with them.
-    pub(super) fn edit_lyrics(&self) {
-        let asked = {
-            let grid = self.grid().borrow();
-            grid.cursor().and_then(|cursor| Asked::at(&grid, cursor))
-        };
+    /// Open the window for the lyrics in this cell, and for those that are selected with it.
+    pub(super) fn edit_lyrics(&self, at: Position) {
+        // The text that is on its way would come to the cells behind the window.
+        self.discard_pastes(None);
+        let asked = Asked::at(&self.grid().borrow(), at);
         let Some(asked) = asked else {
             self.obj().error_bell();
             return self.report("This cell is read-only");
@@ -71,18 +78,13 @@ impl Canvas {
 impl Asked {
     fn at(grid: &Grid, at: Position) -> Option<Self> {
         let first = grid.cell(at);
-        if !grid.editable(first) {
+        if !grid.has_lines(first.field) || !grid.editable(first) {
             return None;
         }
-        let mut cells = vec![first];
-        if grid.is_selected(at) {
-            let others = (0..grid.rows()).filter(|row| *row != at.row);
-            let others = others.map(|row| Position { row, ..at });
-            let others = others.filter(|other| grid.is_selected(*other));
-            let others = others.map(|other| grid.cell(other));
-            cells.extend(others.filter(|other| grid.editable(*other)));
-        }
-        let texts = cells.iter().map(|cell| in_lines(&grid.value(*cell)));
+        let cells = together(grid, at);
+        let texts = cells
+            .iter()
+            .map(|cell| in_lines(&grid.value(*cell)).into_owned());
         let texts: Vec<_> = texts.collect();
         // An empty cell gets the lyrics of another one, and not the other way round.
         let from = texts.iter().position(|text| !text.is_empty()).unwrap_or(0);
@@ -97,9 +99,13 @@ impl Asked {
     }
 }
 
-/// A text whose lines all end in the same way, as those do that are typed.
-pub(super) fn in_lines(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
+/// A cell and, if it is selected, all others of its column that are, as far as they can be edited.
+pub(super) fn together(grid: &Grid, at: Position) -> Vec<CellId> {
+    let others = (0..grid.rows()).filter(|row| *row != at.row && grid.is_selected(at));
+    let others = others.map(|row| Position { row, ..at });
+    let others = others.filter(|other| grid.is_selected(*other));
+    let cells = iter::once(at).chain(others).map(|at| grid.cell(at));
+    cells.filter(|cell| grid.editable(*cell)).collect()
 }
 
 impl Dialog {
@@ -149,68 +155,61 @@ impl Dialog {
             generation: canvas.grid_generation.get(),
             asked,
             window: window.clone(),
+            view: gtk::TextView::with_buffer(&buffer),
             buffer,
             message,
+            from_file: button("Open _File…", "Take the text of an .lrc or .txt file"),
             remove,
+            ok: button("_OK", "Ctrl+Enter"),
             done: Cell::default(),
         });
-        let view = dialog.view();
+        dialog.fill();
         content.append(
-            &dialog::scrolled(&view)
+            &dialog::scrolled(&dialog.view)
                 .has_frame(true)
                 .vexpand(true)
                 .build(),
         );
         content.append(&dialog.message);
-        let from_file = button("Open _File…", "Take the text of an .lrc or .txt file");
-        let ok = gtk::Button::with_mnemonic("_OK");
-        ok.set_tooltip_text(Some("Ctrl+Enter"));
         let cancel = gtk::Button::with_mnemonic("_Cancel");
         let end = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         end.set_hexpand(true);
         end.set_halign(gtk::Align::End);
         end.append(&cancel);
-        end.append(&ok);
+        end.append(&dialog.ok);
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        for widget in [
-            from_file.upcast_ref::<gtk::Widget>(),
-            dialog.remove.upcast_ref(),
-        ] {
-            buttons.append(widget);
-        }
+        buttons.append(&dialog.from_file);
+        buttons.append(&dialog.remove);
         buttons.append(&end);
         content.append(&buttons);
         window.set_child(Some(&content));
-        dialog.connect([&from_file, &cancel, &ok]);
+        dialog.connect(&cancel);
         dialog.update();
         window.present();
-        view.grab_focus();
+        dialog.view.grab_focus();
         Some(dialog)
     }
 
-    /// The view of the text, with the cursor before the first line.
-    fn view(&self) -> gtk::TextView {
+    /// Show the text, with the cursor before the first line.
+    fn fill(&self) {
         let buffer = &self.buffer;
         buffer.begin_irreversible_action();
         buffer.set_text(&self.asked.text);
         buffer.end_irreversible_action();
         buffer.place_cursor(&buffer.start_iter());
-        let view = gtk::TextView::builder()
-            .buffer(buffer)
-            .wrap_mode(gtk::WrapMode::WordChar)
-            // Tab goes on to the buttons.
-            .accepts_tab(false)
-            .top_margin(8)
-            .bottom_margin(8)
-            .left_margin(10)
-            .right_margin(10)
-            .build();
+        let view = &self.view;
+        view.set_wrap_mode(gtk::WrapMode::WordChar);
+        // Tab goes on to the buttons.
+        view.set_accepts_tab(false);
+        view.set_top_margin(8);
+        view.set_bottom_margin(8);
+        view.set_left_margin(10);
+        view.set_right_margin(10);
         view.update_property(&[Property::Label("Lyrics")]);
-        view
     }
 
     /// Only the handler for closing the window keeps the dialog.
-    fn connect(self: &Rc<Self>, [from_file, cancel, ok]: [&gtk::Button; 3]) {
+    fn connect(self: &Rc<Self>, cancel: &gtk::Button) {
         let click = |button: &gtk::Button, run: fn(&Rc<Self>)| {
             let dialog = Rc::downgrade(self);
             button.connect_clicked(move |_| {
@@ -219,7 +218,7 @@ impl Dialog {
                 }
             });
         };
-        click(from_file, |dialog| {
+        click(&self.from_file, |dialog| {
             glib::spawn_future_local(Rc::clone(dialog).take_file());
         });
         click(&self.remove, |dialog| {
@@ -230,7 +229,7 @@ impl Dialog {
             dialog.done.set(true);
             dialog.window.close();
         });
-        click(ok, |dialog| dialog.accept());
+        click(&self.ok, |dialog| dialog.accept());
         let keys = gtk::EventControllerKey::new();
         // The view takes Enter for itself.
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -276,7 +275,7 @@ impl Dialog {
 
     fn text(&self) -> String {
         let (start, end) = self.buffer.bounds();
-        in_lines(&self.buffer.text(&start, &end, true))
+        in_lines(&self.buffer.text(&start, &end, true)).into_owned()
     }
 
     /// Put another text there. Ctrl+Z brings the one before back.
@@ -295,8 +294,24 @@ impl Dialog {
             .set_sensitive(Lyrics::new(&self.text()).is_timed());
     }
 
+    /// Keep the text as it is until another one is there, or let the user go on with it.
+    fn wait(&self, waits: bool) {
+        self.view.set_sensitive(!waits);
+        self.from_file.set_sensitive(!waits);
+        self.ok.set_sensitive(!waits);
+        if waits {
+            self.remove.set_sensitive(false);
+        } else {
+            self.update();
+            self.view.grab_focus();
+        }
+    }
+
     /// Put the text into the cells. Without a change, they keep what they have.
     fn accept(&self) {
+        if !self.ok.is_sensitive() {
+            return;
+        }
         let text = self.text();
         if let Some(canvas) = self.canvas.upgrade()
             && canvas.imp().grid_generation.get() == self.generation
@@ -347,12 +362,16 @@ impl Dialog {
             .modal(true)
             .filters(&filters)
             .build();
-        if let Some(song) = &self.asked.path {
-            let beside = lyrics::beside(song);
+        if let Some(song) = self.asked.path.clone() {
             let folder = song.parent().map(gio::File::for_path);
+            let beside = gio::spawn_blocking(move || lyrics::beside(&song));
+            self.wait(true);
+            // A share that does not answer is not waited for.
+            let beside = glib::future_with_timeout(PATIENCE, beside).await;
+            self.wait(false);
             match beside {
-                Some(file) => chooser.set_initial_file(Some(&gio::File::for_path(file))),
-                None => chooser.set_initial_folder(folder.as_ref()),
+                Ok(Ok(Some(file))) => chooser.set_initial_file(Some(&gio::File::for_path(file))),
+                _ => chooser.set_initial_folder(folder.as_ref()),
             }
         }
         let file = chooser.open_future(Some(&self.window)).await;
@@ -363,9 +382,11 @@ impl Dialog {
 
     async fn take(&self, path: &Path) {
         let file = path.to_owned();
+        self.wait(true);
         let read = gio::spawn_blocking(move || lyrics::read(&file)).await;
+        self.wait(false);
         match read.expect("reading a file does not panic") {
-            Ok(text) => self.replace(&in_lines(&text)),
+            Ok(text) => self.replace(&text),
             Err(error) => {
                 self.message
                     .set_text(&format!("Could not read the file: {error}"));
