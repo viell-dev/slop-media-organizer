@@ -175,12 +175,12 @@ fn moves_and_removes(library: &Rc<Library>, music: &Path) {
         editor
             .note
             .text()
-            .ends_with("The CUE sheet in the tags is removed.")
+            .ends_with("The subtracks in the tags are removed.")
     );
     editor.places[1].set_active(false);
     assert_eq!(
         editor.note.text(),
-        "Choose where to save the subtracks. The CUE sheet in the tags is removed."
+        "Choose where to save the subtracks. The subtracks in the tags are removed."
     );
     assert!(!editor.save.is_enabled());
     editor.places[1].set_active(true);

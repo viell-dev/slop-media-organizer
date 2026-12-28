@@ -424,6 +424,8 @@ shows them as **subtracks** if something says where they start:
   Sessions.flac`. This one always counts. A sheet that names several audio files belongs to an album
   that is split already, and changes nothing.
 - **A CUE sheet in the tags** of the file, in the field `CUESHEET`.
+- **Chapters** in an MP3, WAV, AIFF, Ogg, Opus, Speex, FLAC or M4A file, such as those of an
+  audiobook or a podcast.
 - **The list that Helium Music Manager stores** in the tags of a file. It has whole seconds only, so
   a song can start a little early or late.
 
@@ -459,7 +461,9 @@ and Alt+Left show and hide them there. Selected subtracks open by themselves.
   the audio file. The rest of the sheet stays as it is, also what this app does not know.
 - A CUE sheet has room for the title, artist, writer, composer, genre, release date, ISRC, comment
   and ReplayGain of a track. The list of Helium has room for the title, artist, genre, recording
-  year, BPM, ISRC and disc numbers. Everything else, such as a rating, [stays in the
+  year, BPM, ISRC and disc numbers. Chapters in MP3, WAV and AIFF files have room for the title,
+  artist, album, genre, track numbers, ISRC and composer, and those of other formats for the title
+  only. Everything else, such as a rating, [stays in the
   library](#values-that-only-the-library-has). Outside the library, those cells are read-only.
 - A `.cue` file keeps its encoding if that has all the characters of the new text. It becomes UTF-8
   otherwise.
@@ -480,9 +484,6 @@ that start after their end.
 **If a `.cue` file cannot be read**, such as while another program has it open, the library keeps the
 subtracks that it knows, and [**Library issues**](#issues) says why. Edits of them cannot be saved
 until the file can be read. Each refresh tries that again.
-
-Chapters in the tags of a file are not shown yet. [What is to
-come](https://github.com/viell-dev/slop-media-organizer/issues/258) is in the issue for subtracks.
 
 ### The Subtrack Editor
 
@@ -513,18 +514,22 @@ on until the next one starts, and the last one to the end of the file.
 
 **Save in** has the places for the list. Several can have it, so that each program finds one:
 
-- **Tags of the audio file** stores a CUE sheet in the field `CUESHEET`. That is possible in FLAC,
-  WavPack, Monkey's Audio, TAK, True Audio and Musepack files. Other formats have no place for
-  one, and get a CUE file.
+- **Tags of the audio file** stores a CUE sheet in the field `CUESHEET` of FLAC, WavPack, Monkey's
+  Audio, TAK, True Audio and Musepack files. MP3, WAV, AIFF, Ogg, Opus, Speex and M4A files get
+  chapters, which other players show. A file that has one of these keeps that kind, and if it has
+  both, both change. Other formats have no place for a list and get a CUE file. The app cannot
+  replace the chapters of some files, such as those that QuickTime stores as a track. The check box
+  says why when you point at it, and a CUE file comes before them.
 - **CUE file beside it** stores one with the name of the audio file, such as `Harbor Sessions.cue`
   for `Harbor Sessions.flac`.
 - **List of Helium, as it is** is only there for a file with one. Uncheck it to remove that list.
   The app does not write such lists, so it has the old starts after a change.
 
 The line below says what else a save does. A list goes where its check mark is taken away: the CUE
-sheet in the tags is removed, and a `.cue` file is moved to the trash, or gets `.bak` at the end of
-its name on a drive without one. **Save** (Ctrl+S) stores the starts in steps of 1/75 of a second,
-as CUE sheets have no smaller ones. Starts from a sheet that you do not change stay exact.
+sheet or the chapters in the tags are removed, and a `.cue` file is moved to the trash, or gets
+`.bak` at the end of its name on a drive without one. **Save** (Ctrl+S) stores the starts in steps
+of 1/75 of a second in a CUE sheet, which has no smaller ones, and of 1/1000 second in chapters.
+Starts that you do not change stay exact.
 
 New subtracks go into the tags at first, if the format has a place for them. **Subtracks** in
 [**Settings**](#settings) chooses a CUE file instead. Files that have subtracks keep them where they

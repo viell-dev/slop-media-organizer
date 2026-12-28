@@ -2,22 +2,26 @@
 
 use std::ffi::OsStr;
 
-use super::{Beside, Key, Listed, Placed, Sheet, SongEdits, Source, find, list, sheet};
+use super::{
+    Beside, ChapterKind, KeptSong, Key, Listed, Placed, Sheet, SongEdits, Source, chapters, find,
+    found::{all_keys, new_key},
+    list, of_songs,
+    plan::carries,
+    sheet,
+};
 use crate::{
     delete::Away,
-    subtracks::found::{all_keys, new_key},
-    tags::{Field, Location, Metadata},
+    tags::{Kept, Location, Metadata},
 };
 
 const FOR_OTHERS: &str = "The CUE sheet beside this file is not for this file alone. Give it another \
                           name to have one here";
-const NO_PLACE: &str = "The tags of this kind of file have no place for a CUE sheet";
 const NOWHERE: &str = "Choose where to save the subtracks";
 
 /// Where the songs of a recording are listed.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Places {
-    /// In a CUE sheet within its tags.
+    /// In its tags, as a CUE sheet or as chapters.
     pub tags: bool,
     /// In a CUE sheet beside it.
     pub beside: bool,
@@ -52,11 +56,19 @@ pub(crate) enum SheetChange {
 /// What a save of a [`NewList`] writes.
 #[derive(Debug)]
 pub(crate) struct Arranged {
-    /// The lists in the tags that change, and those that go.
+    /// The texts in the tags that change, and those that go.
     pub tags: Vec<(Key, Option<String>)>,
+    pub chapters: Option<chapters::Change>,
     pub sheet: Option<SheetChange>,
-    /// The edits, with what the songs had in a list that is not carried on.
-    pub edits: SongEdits,
+}
+
+/// What a list in the tags of a file is.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InTags {
+    /// A CUE sheet under this key.
+    Sheet(Key),
+    /// Chapters.
+    Chapters(ChapterKind),
 }
 
 impl Places {
@@ -67,21 +79,18 @@ impl Places {
             all_keys(&data.tags).any(|(source, text)| wanted(&source) && source.reads(text))
         };
         Self {
-            tags: lists(|source| matches!(source, Source::Sheet(_))),
+            tags: lists(|source| matches!(source, Source::Sheet(_)))
+                || chapters::lists(&data.tags).next().is_some(),
             beside: beside.is_some_and(|beside| beside.text.is_some()),
             helium: lists(|source| matches!(source, Source::Helium(_))),
         }
     }
 
-    /// Where it can have a CUE sheet, or why not.
+    /// Whether it can have a list in its tags and one beside it, or why not.
     pub fn possible(data: &Metadata, beside: Option<&Beside>) -> [Result<(), &'static str>; 2] {
-        let tags = sheet_key(data).ok_or(NO_PLACE);
-        let tags = tags.and_then(|key| {
-            let writes = is_writable(data, key.location).then_some(());
-            writes.ok_or("The settings do not let a save write these tags")
-        });
         let is_used = beside.is_some_and(|beside| beside.text.is_none());
-        [tags, if is_used { Err(FOR_OTHERS) } else { Ok(()) }]
+        let beside = if is_used { Err(FOR_OTHERS) } else { Ok(()) };
+        [InTags::of(data).map(drop), beside]
     }
 }
 
@@ -103,23 +112,36 @@ pub(crate) fn is_writable(data: &Metadata, location: Location) -> bool {
     usage.writes() && data.format.writes(location)
 }
 
-/// The key in the tags of a file for a CUE sheet: the one that it has, or the one that other programs
-/// use in this format.
-fn sheet_key(data: &Metadata) -> Option<Key> {
-    let mut sheets = all_keys(&data.tags);
-    let known = sheets.find_map(|(source, _)| match source {
-        Source::Sheet(key) => Some(key),
-        _ => None,
-    });
-    known.or_else(|| new_key(data.format))
+impl InTags {
+    /// What a list in the tags of a file is to be: what it has already, or what other programs look
+    /// for in this format.
+    ///
+    /// # Errors
+    ///
+    /// Returns the reason if it cannot have one, or the app cannot change the one that it has.
+    pub fn of(data: &Metadata) -> Result<Self, &'static str> {
+        let mut sheets = all_keys(&data.tags);
+        let sheet = sheets.find_map(|(source, _)| match source {
+            Source::Sheet(key) => Some(key),
+            _ => None,
+        });
+        let new = || new_key(data.format).filter(|_| chapters::lists(&data.tags).next().is_none());
+        if let Some(key) = sheet.or_else(new) {
+            let writes = is_writable(data, key.location);
+            return writes.then_some(Self::Sheet(key)).ok_or(chapters::DISABLED);
+        }
+        chapters::possible(data).map(Self::Chapters)
+    }
 }
 
-/// Find out what to write into a file called `name` with these tags and this sheet beside it.
+/// Find out what to write into a file called `name` with these tags and this sheet beside it, of
+/// whose songs the library has what is `kept`.
 pub(crate) fn arrange(
     data: &Metadata,
     name: &OsStr,
     beside: Option<&Beside>,
     new: &NewList,
+    kept: &[KeptSong],
 ) -> Result<Arranged, &'static str> {
     let NewList { songs, edits, .. } = new;
     let length = data.properties.duration();
@@ -135,25 +157,31 @@ pub(crate) fn arrange(
         return Err(NOWHERE);
     }
 
-    let mut edits = edits.clone();
+    let before = list(&data.tags, beside, length);
+    let (kept, _) = of_songs(kept, &before);
+    let all = carry_on(edits, songs, &before, &kept);
     let known = source
         .as_ref()
         .filter(|source| !matches!(source, Source::Helium(_)))
         .and_then(|source| source.text(&data.tags, beside));
     let text = divides.then(|| {
-        let text = if let Some(known) = known {
-            sheet::arrange(known, songs)
-        } else {
-            carry_on(&mut edits, songs, &list(&data.tags, beside, length));
-            let value = |field| data.fields.get(&field)?.first().cloned();
-            sheet::create(&name.to_string_lossy(), &sheet::heading(value), songs)
-        };
-        sheet::edit(&text, &edits)
+        if let Some(known) = known {
+            return sheet::edit(&sheet::arrange(known, songs), edits);
+        }
+        let value = |field| data.fields.get(&field)?.first().cloned();
+        let text = sheet::create(&name.to_string_lossy(), &sheet::heading(value), songs);
+        sheet::edit(&text, &all)
     });
 
     let mut tags = Vec::new();
-    let target = places.tags.then(|| sheet_key(data).ok_or(NO_PLACE));
-    let target = target.transpose()?;
+    let within = places.tags.then(|| InTags::of(data));
+    let chapters = change_chapters(data, songs, &all, within.as_ref());
+    let target = match within {
+        // The list beside it comes first, so what cannot change can stay.
+        Some(Err(reason)) if !places.beside => return Err(reason),
+        Some(Ok(InTags::Sheet(key))) => Some(key),
+        _ => None,
+    };
     for (source, stored) in all_keys(&data.tags) {
         let goes = match &source {
             Source::Sheet(key) => target.as_ref() != Some(key),
@@ -183,22 +211,51 @@ pub(crate) fn arrange(
         (Some(Some(_)), _) => Some(SheetChange::PutAway),
         _ => None,
     };
-    Ok(Arranged { tags, sheet, edits })
+    Ok(Arranged {
+        tags,
+        chapters: chapters?,
+        sheet,
+    })
 }
 
-/// Give the songs that stay what they have so far, as nothing of the old list is in the new one.
-fn carry_on(edits: &mut SongEdits, songs: &[Placed], before: &[Listed]) {
+/// What becomes of the chapters in a file whose tags get a list as in `within`, if they get one.
+fn change_chapters(
+    data: &Metadata,
+    songs: &[Placed],
+    values: &SongEdits,
+    within: Option<&Result<InTags, &'static str>>,
+) -> Result<Option<chapters::Change>, &'static str> {
+    let has = chapters::lists(&data.tags).next().is_some();
+    let is_list = matches!(within, Some(Ok(InTags::Chapters(_))));
+    let stays = is_list || has && within.is_some();
+    let starts = songs.iter().map(|song| song.start).filter(|_| stays);
+    match chapters::Change::arrange(data, starts, values) {
+        // Another list comes before them.
+        Err(_) if !is_list && songs.len() > 1 => Ok(None),
+        result => result,
+    }
+}
+
+/// The edits of the songs in a new list that has nothing of the old one, with what those that stay
+/// have had so far.
+fn carry_on(edits: &SongEdits, songs: &[Placed], before: &[Listed], kept: &[Kept]) -> SongEdits {
+    let mut edits = edits.clone();
     for (number, song) in (1..).zip(songs) {
         let was = song.was.and_then(|was| usize::try_from(was).ok());
-        let Some(was) = was.and_then(|was| before.get(was.checked_sub(1)?)) else {
+        let was = was.and_then(|was| was.checked_sub(1));
+        let Some((song, kept)) = was.and_then(|was| Some((before.get(was)?, kept.get(was)?)))
+        else {
             continue;
         };
         let edits = edits.entry(number).or_default();
-        for (field, values) in &was.own {
-            // That is its number in the list.
-            if *field != Field::TrackNumber {
-                edits.entry(*field).or_insert_with(|| values.clone());
+        let fields = song.own.keys().copied();
+        for field in fields.chain(kept.iter().map(|(field, _)| field)) {
+            let own = song.own(field);
+            let values = kept.values(field, own).unwrap_or(own);
+            if carries(field, songs, before) && !values.is_empty() {
+                edits.entry(field).or_insert_with(|| values.to_vec());
             }
         }
     }
+    edits
 }

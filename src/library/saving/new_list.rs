@@ -20,7 +20,7 @@ use crate::{
 
 const OUTDATED: &str = "Another program has changed the subtracks of this file. Open this window \
                         again to see them";
-const NOT_TAKEN: &str = "The settings do not let a save write or remove the CUE sheet in the tags of \
+const NOT_TAKEN: &str = "The settings do not let a save write or remove the subtracks in the tags of \
                          this file";
 
 /// What a save of a [`NewList`] left.
@@ -165,11 +165,13 @@ fn plan(
     kept: Option<&Kept>,
 ) -> Result<Planned, String> {
     let name = path.file_name().unwrap_or_default();
-    let arranged = subtracks::arrange(data, name, beside, new)?;
+    let known = kept.map_or(&[][..], Kept::songs);
+    let arranged = subtracks::arrange(data, name, beside, new, known)?;
     let lists = arranged.tags.iter();
     let lists: Vec<_> = lists.map(|(key, text)| (key, text.as_deref())).collect();
-    let tags = (!lists.is_empty())
-        .then(|| tags::plan_with_songs(data, &Fields::new(), kept, &lists, None))
+    let chapters = arranged.chapters.as_ref();
+    let tags = (!lists.is_empty() || chapters.is_some())
+        .then(|| tags::plan_with_songs(data, &Fields::new(), kept, &lists, chapters))
         .transpose()
         .map_err(|error| error.describe(&data.custom))?;
 
@@ -193,12 +195,11 @@ fn plan(
     if after.len() != wanted || !done {
         return Err(NOT_TAKEN.to_owned());
     }
-    let known = kept.map_or(&[][..], Kept::songs);
-    let songs = kept_in_new([before, &after], &new.songs, known, &arranged.edits);
-    if kept.is_none()
-        && let Some(reason) = lost(&songs.after, data)
-    {
-        return Err(reason);
+    let songs = kept_in_new([before, &after], &new.songs, known, &new.edits);
+    if kept.is_none() {
+        let source = subtracks::find(written, sheet.as_ref(), data.properties.duration()).next();
+        let reason = source.and_then(|found| lost(&songs.after, &found.source, data));
+        reason.map_or(Ok(()), Err)?;
     }
     Ok(Planned {
         arranged,
@@ -208,13 +209,12 @@ fn plan(
 }
 
 /// Say that a file outside the library cannot have a value, if there is one that only a library could
-/// keep.
-fn lost(songs: &[KeptSong], data: &Metadata) -> Option<String> {
+/// keep, as the list has no room for it.
+fn lost(songs: &[KeptSong], list: &subtracks::Source, data: &Metadata) -> Option<String> {
     let song = songs.first()?;
     let (field, value) = song.kept.iter().next()?;
     let value = value.values.join(tags::SEPARATOR);
-    let sheet = subtracks::Source::Beside;
-    let reason = sheet.misfit(field, &value).unwrap_or(NOT_TAKEN);
+    let reason = list.misfit(field, &value).unwrap_or(NOT_TAKEN);
     Some(Error::invalid(field, reason).describe(&data.custom))
 }
 

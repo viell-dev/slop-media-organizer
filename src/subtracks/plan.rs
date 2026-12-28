@@ -214,6 +214,7 @@ pub(crate) fn kept_in_new(
     }
     let (known, others) = of_songs(kept, before);
     let none = Fields::new();
+    let all = songs;
     let songs = songs.iter().zip(after).map(|(placed, now)| {
         let was = placed.was.and_then(|was| usize::try_from(was).ok());
         let was = was.and_then(|was| was.checked_sub(1));
@@ -221,7 +222,16 @@ pub(crate) fn kept_in_new(
         let known = known.unwrap_or_default();
         let song = was.and_then(|was| before.get(was)).unwrap_or(now);
         let edits = edits.get(&now.number).unwrap_or(&none);
-        let changes = kept_song(song, &known, edits, |field| now.own(field));
+        let mut changes = kept_song(song, &known, edits, |field| now.own(field));
+        // The new list can have no place for something that the old one had.
+        for (&field, values) in song.own.iter().filter(|_| was.is_some()) {
+            let decided = edits.contains_key(&field) || known.values(field, values).is_some();
+            let differs = !same_text(values, now.own(field));
+            if differs && !decided && carries(field, all, before) {
+                let (values, in_file) = (values.clone(), now.own(field).to_vec());
+                changes.insert(field, Some(KeptValue { values, in_file }));
+            }
+        }
         around(known, changes).map(|kept| KeptSong {
             part: now.part,
             title: now.identity().title.to_owned(),
@@ -248,6 +258,15 @@ pub(crate) fn kept_in_new(
         during,
         after,
     }
+}
+
+/// Whether songs in a new list still have what they had for a field `before`. Other numbers can be
+/// right once there are more songs or less.
+pub(super) fn carries(field: Field, songs: &[Placed], before: &[Listed]) -> bool {
+    let mut numbers = (1..).zip(songs);
+    let same =
+        songs.len() == before.len() && numbers.all(|(number, song)| song.was == Some(number));
+    same || !matches!(field, Field::TrackNumber | Field::TrackTotal)
 }
 
 /// What the library has for a song while its list can still be the old one, and then.

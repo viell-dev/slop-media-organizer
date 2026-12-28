@@ -3,7 +3,7 @@
 
 mod new;
 mod stored;
-pub(crate) use new::possible;
+pub(crate) use new::{DISABLED, possible};
 pub use stored::Change;
 pub(crate) use stored::{Binary, Write};
 pub mod id3;
