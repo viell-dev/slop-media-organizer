@@ -204,7 +204,8 @@ fn other_places_and_files_go_on_with_a_change() {
     let heard = rest(engine, &inbox, &samples);
     // What was ready before the jump can have been written already.
     let second = RATE as usize;
-    let end = &heard[heard.len() - 3 * second..];
+    let end = heard.last_chunk::<{ 3 * RATE as usize }>();
+    let end = end.unwrap_or_else(|| panic!("only {} samples", heard.len()));
     for part in [&end[second / 2..second], &end[2 * second..]] {
         assert!((level(part, 1000.0) / 0.1995 - 1.0).abs() < 0.01);
     }
