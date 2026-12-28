@@ -81,8 +81,7 @@ pub(super) struct Rows {
 
 impl Rows {
     /// Focus the first row, if any, with nothing selected.
-    pub fn new(records: u32) -> Self {
-        let first = (records > 0).then_some(RecordId(0));
+    pub fn new(first: Option<RecordId>) -> Self {
         Self {
             anchor: first,
             cursor: first,
@@ -174,6 +173,38 @@ impl Rows {
         self.base = Set::default();
     }
 
+    pub fn select_visible(&mut self, order: &Order, count: u32) {
+        self.clear();
+        for row in 0..count {
+            self.selected.insert(order.record(row));
+        }
+    }
+
+    /// A closed branch must also disappear from the base of the next Shift gesture.
+    pub fn hide(&mut self, hidden: impl Iterator<Item = (RecordId, RecordId)>) {
+        let mut fallback = None;
+        let mut focused_parent = None;
+        for (child, parent) in hidden {
+            if self.selected.contains(child) {
+                fallback.get_or_insert(parent);
+                self.selected.remove(child);
+            }
+            self.base.remove(child);
+            if self.cursor == Some(child) {
+                self.cursor = Some(parent);
+                focused_parent = Some(parent);
+            }
+            if self.anchor == Some(child) {
+                self.anchor = Some(parent);
+            }
+        }
+        if self.len() == 0
+            && let Some(parent) = fallback
+        {
+            self.selected.insert(focused_parent.unwrap_or(parent));
+        }
+    }
+
     pub fn clear(&mut self) {
         self.selected = Set::default();
         self.base = Set::default();
@@ -192,9 +223,9 @@ impl Rows {
     }
 
     /// Make room for records added at the end. They start unselected.
-    pub fn grow(&mut self, records: u32) {
-        if self.cursor.is_none() && records > 0 {
-            self.cursor = Some(RecordId(0));
+    pub fn grow(&mut self, first: Option<RecordId>) {
+        if self.cursor.is_none() {
+            self.cursor = first;
             self.anchor = self.cursor;
         }
     }

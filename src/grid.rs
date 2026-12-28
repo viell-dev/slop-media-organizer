@@ -13,6 +13,7 @@ mod edits;
 mod order;
 mod rows;
 mod selection;
+mod tree;
 
 use std::{
     any::Any,
@@ -30,11 +31,13 @@ use crate::{
 
 pub use self::bulk::LetterCase;
 pub use self::selection::{Move, Range, Select};
+pub use self::tree::{Branch, MAX_ROWS};
 use self::{
     edits::Edits,
     order::Order,
     rows::Rows,
     selection::{Selection, Size},
+    tree::Tree,
 };
 
 /// The stable identity of a record in a [`Source`], independent of display order.
@@ -71,6 +74,17 @@ pub struct Position {
 pub trait Source: Any {
     /// Return the number of records.
     fn records(&self) -> u32;
+
+    /// Parents with children, in any order. Flat sources need no index or per-record lookup.
+    /// Include the children in [`records`](Self::records), even when their parent is closed.
+    fn branches(&self) -> &[Branch] {
+        &[]
+    }
+
+    /// Whether this value comes from the parent and should be shown lighter.
+    fn subdued(&self, _record: RecordId, _field: FieldId) -> bool {
+        false
+    }
 
     /// Return the number of fields.
     fn fields(&self) -> usize;
@@ -269,6 +283,7 @@ pub struct Grid {
     /// Columns the layout requests, including those temporarily unavailable.
     requested: HashSet<FieldId>,
     order: Order,
+    tree: Tree,
     /// The order without a sort: that of the source until the user moves rows.
     unsorted: Order,
     /// Sort fields by priority.
@@ -322,7 +337,7 @@ fn displayed(
 }
 
 impl Grid {
-    /// Show every record of a source in its original order, with a column for each field the
+    /// Show the top-level records in their original order, with a column for each field the
     /// source [shows by default](Source::shown_by_default).
     #[must_use]
     pub fn new(source: Box<dyn Source>) -> Self {
@@ -339,6 +354,7 @@ impl Grid {
             requested,
             columns,
             order: Order::default(),
+            tree: Tree::default(),
             unsorted: Order::default(),
             sort: Vec::new(),
             stale: false,
@@ -351,6 +367,7 @@ impl Grid {
             settled: HashSet::new(),
             refused: Refused::default(),
         };
+        grid.refresh_branches();
         grid.selection = Selection::new(grid.size());
         grid
     }
@@ -365,7 +382,7 @@ impl Grid {
     pub fn with_row_selection(source: Box<dyn Source>) -> Self {
         let mut grid = Self::new(source);
         grid.selection = Selection::default();
-        grid.rows = Some(Rows::new(grid.rows()));
+        grid.rows = Some(Rows::new(grid.record_at(0)));
         grid
     }
 
@@ -378,7 +395,7 @@ impl Grid {
     /// Return the number of display rows.
     #[must_use]
     pub fn rows(&self) -> u32 {
-        self.source.records()
+        self.source.records() - self.tree.hidden
     }
 
     /// Return the number of display columns.
@@ -465,18 +482,17 @@ impl Grid {
 
     /// Select exactly the given records of a row selection, focusing `cursor` when given.
     ///
-    /// Records outside the source are ignored.
+    /// Hidden records and those outside the source are ignored.
     pub fn select_records(
         &mut self,
         records: impl IntoIterator<Item = RecordId>,
         cursor: Option<RecordId>,
     ) {
-        let total = self.rows();
+        let total = self.source.records();
+        let visible = self.rows();
+        let shown = |record: &RecordId| record.0 < total && self.order.row(*record) < visible;
         if let Some(rows) = &mut self.rows {
-            rows.set(
-                records.into_iter().filter(|record| record.0 < total),
-                cursor.filter(|record| record.0 < total),
-            );
+            rows.set(records.into_iter().filter(shown), cursor.filter(shown));
             self.selection_revision = self.selection_revision.wrapping_add(1);
         }
     }
@@ -528,12 +544,12 @@ impl Grid {
         }
     }
 
-    /// Return where a cell is displayed, or `None` when its field has no column.
+    /// Return where a cell is displayed, or `None` when its column or record is hidden.
     #[must_use]
     pub fn position(&self, cell: CellId) -> Option<Position> {
         let column = self.columns.iter().position(|&field| field == cell.field)?;
-        (cell.record.0 < self.rows()).then(|| Position {
-            row: self.order.row(cell.record),
+        Some(Position {
+            row: self.visible_row(cell.record)?,
             column,
         })
     }
@@ -544,10 +560,17 @@ impl Grid {
         (row < self.rows()).then(|| self.order.record(row))
     }
 
-    /// Return the row that shows a valid record.
+    /// Return the row that shows a valid record, or its parent's row when hidden.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the record is outside the source.
     #[must_use]
     pub fn row_of(&self, record: RecordId) -> u32 {
-        self.order.row(record)
+        self.visible_row(record).unwrap_or_else(|| {
+            self.order
+                .row(self.parent(record).expect("record outside the source"))
+        })
     }
 
     /// Return the mark of a valid row, if it has one.
@@ -556,11 +579,18 @@ impl Grid {
         self.source.mark(self.order.record(row))
     }
 
-    /// Return the place from zero of a valid row's record, or of the row itself if the record has
-    /// none.
+    /// The zero-based place of this record or its parent. Without a source place, count only
+    /// the top-level rows in display order.
     #[must_use]
     pub fn place(&self, row: u32) -> u32 {
-        self.source.place(self.order.record(row)).unwrap_or(row)
+        let record = self.order.record(row);
+        if !self.has_branches() {
+            return self.source.place(record).unwrap_or(row);
+        }
+        let root = self.parent(record).unwrap_or(record);
+        self.source
+            .place(root)
+            .unwrap_or_else(|| self.tree.place(self.order.row(root)))
     }
 
     fn active_sort(&self) -> impl DoubleEndedIterator<Item = &SortKey> + Clone {
@@ -680,7 +710,7 @@ impl Grid {
     /// Change the source in place if it has type `T`, and return the closure's result.
     ///
     /// Original values may change, so a sort becomes stale. The closure must keep the numbers of
-    /// records and fields.
+    /// records and fields. After changing parentage, call [`refresh_branches`](Self::refresh_branches).
     ///
     /// # Panics
     ///
@@ -709,7 +739,7 @@ impl Grid {
 
     /// Change the source in place if it has type `T`, allowing it to gain records at the end.
     ///
-    /// New records appear below the existing rows, unselected, so nothing moves under the user.
+    /// New top-level records appear below the existing rows. New children join their parent.
     /// A sort becomes stale, as after [`update_source`](Self::update_source).
     ///
     /// # Panics
@@ -726,8 +756,10 @@ impl Grid {
         );
         self.order.extend(records..added);
         self.unsorted.extend(records..added);
+        self.refresh_branches();
+        let first = self.record_at(0);
         if let Some(rows) = &mut self.rows {
-            rows.grow(added);
+            rows.grow(first);
         } else if records == 0 && added > 0 {
             self.selection = Selection::new(self.size());
         }
@@ -755,6 +787,9 @@ impl Grid {
         }
         self.changes()
             .filter(move |&(CellId { record, field }, edit)| {
+                if self.visible_row(record).is_none() {
+                    return true;
+                }
                 if shown.contains(&field) {
                     return false;
                 }
@@ -857,6 +892,7 @@ impl Grid {
     pub fn select_all(&mut self) {
         let (size, records) = (self.size(), self.rows());
         match &mut self.rows {
+            Some(rows) if self.tree.hidden > 0 => rows.select_visible(&self.order, records),
             Some(rows) => rows.select_all(records),
             None => self.selection.select_all(size),
         }
@@ -1381,6 +1417,9 @@ impl Grid {
         if self.selects_rows() {
             return false;
         }
+        if self.has_branches() {
+            return self.move_branches(to);
+        }
         let mut moves = vec![false; self.rows() as usize];
         for row in self.touched_rows() {
             moves[row as usize] = true;
@@ -1421,8 +1460,7 @@ impl Grid {
     /// Put rows in sort order and return whether any moved. A move keeps the focused cell and
     /// starts a fresh selection.
     fn arrange(&mut self) -> bool {
-        let rows = 0..self.rows();
-        let mut records: Vec<_> = rows.map(|row| self.unsorted.record(row)).collect();
+        let mut records = self.roots(&self.unsorted);
         // Every sort is stable, so later ones keep earlier ones' order for equal values.
         for &SortKey { field, descending } in self.active_sort().rev() {
             let decimal = self.source.decimal(field);
@@ -1436,13 +1474,14 @@ impl Grid {
                 records.sort_by_cached_key(text);
             }
         }
+        let records = self.tree.project(records, self.source.branches());
         self.stale = false;
         let moved = (0..)
             .zip(&records)
             .any(|(row, &record)| self.order.record(row) != record);
         if moved {
             let focused = self.cursor().map(|cursor| self.cell(cursor));
-            self.order = if self.active_sort().next().is_none() {
+            self.order = if !self.has_branches() && self.active_sort().next().is_none() {
                 self.unsorted.clone()
             } else {
                 Order::from_records(records)

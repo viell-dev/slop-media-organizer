@@ -25,7 +25,7 @@ use super::{
     soon,
 };
 
-pub(crate) const MAX_ROWS: u32 = 1_000_000;
+pub(crate) use media_organizer::grid::MAX_ROWS;
 
 /// How wide a column is at first, unless its texts are all short.
 pub(super) const DEFAULT_WIDTH: i32 = 250;

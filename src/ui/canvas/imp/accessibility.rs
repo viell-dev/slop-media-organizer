@@ -86,7 +86,15 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
     } else {
         ""
     };
-    let mut label = format!("{title}, row {row}, {}{unsaved}", grid.preview(cell));
+    let mut label = if grid.has_branches() {
+        format!(
+            "{title}, row {}, {}{unsaved}",
+            grid.row_label(pos.row),
+            grid.preview(cell)
+        )
+    } else {
+        format!("{title}, row {row}, {}{unsaved}", grid.preview(cell))
+    };
     if let Some(stand_in) = grid.stand_in(cell) {
         let _ = write!(label, "empty, {stand_in}");
     }
@@ -94,10 +102,24 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
         let names: Vec<_> = split.names().collect();
         let _ = write!(label, ", split into {}", names.join("; "));
     }
-    let place = grid.place(pos.row);
-    if place != pos.row {
-        // The row is shown with this number instead.
-        let _ = write!(label, ", number {}", place + 1);
+    if grid.has_branches() {
+        if grid.parent(cell.record).is_some() {
+            label.push_str(", level 2");
+        } else {
+            label.push_str(", level 1");
+            if let Some(open) = grid.is_expanded(cell.record) {
+                label.push_str(if open { ", expanded" } else { ", collapsed" });
+            }
+        }
+    } else {
+        let place = grid.place(pos.row);
+        if place != pos.row {
+            // The row is shown with this number instead.
+            let _ = write!(label, ", number {}", place + 1);
+        }
+    }
+    if grid.subdued(cell) {
+        label.push_str(", inherited from parent");
     }
     if let Some(mark) = grid.mark(pos.row) {
         let _ = write!(label, ", {}", mark.meaning);
@@ -119,6 +141,7 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
 #[derive(Default)]
 pub(super) struct Navigation {
     cursor: Option<Position>,
+    expanded: Option<bool>,
     /// Cell ranges, which are few. A row selection is compared by its revision instead, since
     /// listing every selected row would grow with the selection.
     ranges: Vec<(Position, Position)>,
@@ -126,9 +149,14 @@ pub(super) struct Navigation {
 }
 
 impl Navigation {
+    fn expanded(grid: &Grid) -> Option<bool> {
+        grid.is_expanded(grid.record_at(grid.cursor()?.row)?)
+    }
+
     pub(super) fn new(grid: &Grid) -> Self {
         Self {
             cursor: grid.cursor(),
+            expanded: Self::expanded(grid),
             ranges: grid.selected_ranges().collect(),
             revision: grid.selection_revision(),
         }
@@ -141,7 +169,7 @@ impl Navigation {
         } else {
             !grid.selected_ranges().eq(self.ranges.iter().copied())
         };
-        if !changed && grid.cursor() == self.cursor {
+        if !changed && grid.cursor() == self.cursor && Self::expanded(grid) == self.expanded {
             return None;
         }
         *self = Self::new(grid);
@@ -157,13 +185,18 @@ impl Navigation {
         }
         text.push_str(". Selected");
         for &(first, last) in &self.ranges {
-            write!(text, " row {}, column {}", first.row + 1, first.column + 1)
-                .expect("write to String");
+            write!(
+                text,
+                " row {}, column {}",
+                grid.row_label(first.row),
+                first.column + 1
+            )
+            .expect("write to String");
             if first != last {
                 write!(
                     text,
                     " through row {}, column {}",
-                    last.row + 1,
+                    grid.row_label(last.row),
                     last.column + 1
                 )
                 .expect("write to String");
@@ -243,8 +276,23 @@ impl Canvas {
                 let data = cell_data(&grid, pos);
                 if column == 0 {
                     row.widget.update_relation(&[Relation::RowIndex(data.row)]);
-                    row.widget
-                        .update_property(&[Property::Label(&format!("Row {}", data.row))]);
+                    let record = grid.cell(pos).record;
+                    if grid.has_branches() {
+                        let level = if grid.parent(record).is_some() { 2 } else { 1 };
+                        row.widget.update_property(&[
+                            Property::Label(&format!("Row {}", grid.row_label(r))),
+                            Property::Level(level),
+                        ]);
+                    } else {
+                        row.widget.reset_property(gtk::AccessibleProperty::Level);
+                        row.widget
+                            .update_property(&[Property::Label(&format!("Row {}", data.row))]);
+                    }
+                    if let Some(open) = grid.is_expanded(record) {
+                        row.widget.update_state(&[State::Expanded(Some(open))]);
+                    } else {
+                        row.widget.reset_state(gtk::AccessibleState::Expanded);
+                    }
                 }
                 cell.update_property(&[
                     Property::Label(&data.label),

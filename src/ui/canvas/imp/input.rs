@@ -76,6 +76,12 @@ impl Canvas {
             self.open_button(cursor);
             return Stop;
         }
+        if self.editor.borrow().is_none()
+            && modifiers & gtk::accelerator_get_default_mod_mask() == Mod::ALT_MASK
+            && self.branch_key(cursor, key)
+        {
+            return Stop;
+        }
         if self.editor.borrow().is_some() || modifiers.intersects(Mod::ALT_MASK | Mod::SUPER_MASK) {
             return Proceed;
         }
@@ -164,6 +170,11 @@ impl Canvas {
         let Some(cursor) = self.grid().borrow().cursor() else {
             return Proceed;
         };
+        if (modifiers & gtk::accelerator_get_default_mod_mask()).is_empty()
+            && self.branch_key(cursor, key)
+        {
+            return Stop;
+        }
         let ctrl = modifiers.contains(Mod::CONTROL_MASK);
         let shift = modifiers.contains(Mod::SHIFT_MASK);
         let movement = match key {
@@ -518,6 +529,9 @@ impl Canvas {
             // On Windows, it would open over the menu.
             return None;
         }
+        if !keyboard && let Some(tip) = self.arrow_tip(x, y) {
+            return Some(tip);
+        }
         if self.selects_rows() {
             return self.row_tip_at(x, y, keyboard);
         }
@@ -593,7 +607,8 @@ impl Canvas {
         let text = grid.shown(position);
         let layout = self.text_layout();
         layout.set_text(&text);
-        let clipped = layout.pixel_size().0 > width - 2 * super::PADDING;
+        let (_, room) = self.content_bounds(&grid, position, left, width);
+        let clipped = layout.pixel_size().0 > room - 2 * super::PADDING;
         let cell = grid.cell(position);
         let has_more = grid.has_lines(cell.field) && *text != *grid.value(cell);
         let text = if has_more {
@@ -647,6 +662,13 @@ impl Canvas {
     pub(super) fn press(&self, count: i32, x: f64, y: f64, modifiers: gdk::ModifierType) {
         let (x, y) = (pixel(x), pixel(y));
         if self.in_editor(x, y) {
+            return;
+        }
+        if let Some((parent, open)) = self.arrow_at(x, y) {
+            if count == 1 {
+                self.expand(Some(parent), !open);
+                self.obj().grab_focus();
+            }
             return;
         }
         self.finish_edit(true);

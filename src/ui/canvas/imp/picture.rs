@@ -61,6 +61,7 @@ impl Canvas {
             return None;
         }
         let at = Position { row, column };
+        let (left, width) = self.content_bounds(&grid, at, left, width);
         let text = grid.text(at);
         if text.is_empty() {
             return None;

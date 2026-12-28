@@ -80,8 +80,12 @@ impl Canvas {
         let (column, left, width) = self.hit_column(x)?;
         let position = Position { row, column };
         let grid = self.grid().borrow();
-        has_button(&grid, grid.cell(position), width)
-            .then_some((position, x >= left + width - BUTTON))
+        has_button(
+            &grid,
+            grid.cell(position),
+            width - super::tree::indent(&grid, position),
+        )
+        .then_some((position, x >= left + width - BUTTON))
     }
 
     /// The cell whose button is at a point.

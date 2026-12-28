@@ -1,3 +1,5 @@
+mod tree;
+
 use std::{path::Path, rc::Rc};
 
 use gtk::{gdk, gio, glib, prelude::*};
@@ -80,6 +82,7 @@ fn edit_a_grid() {
     cancel_first_edit();
     empty_grid();
     accessible_grid();
+    tree::round_trip();
     first_fit();
     picture_links();
     super::column_dialog::tests::arrange_columns();
