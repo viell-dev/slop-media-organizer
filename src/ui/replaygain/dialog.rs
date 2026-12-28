@@ -3,31 +3,30 @@
 
 use std::{
     cell::{Cell, RefCell},
+    collections::HashSet,
     fmt::Write,
-    path::Path,
     rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc::{self, TryRecvError},
+        mpsc::TryRecvError,
     },
     time::{Duration, Instant},
 };
 
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{
-    folder::{self, Calculated, Calculation, Loaded, Measured, Records},
-    grid::{Grid, RecordId},
+    folder::{Calculated, Calculation, Measured, Records},
+    grid::{Grid, RecordId, Source},
     library::{FileId, Job, Saver},
-    tags,
 };
 
-use super::{Measuring, TITLE};
+use super::{Measuring, TITLE, count_rows};
 use crate::ui::{
     appearance::Panel,
     custom_tags::CustomTags,
     dialog,
-    editor::{self, File, LOADER_THREADS, Versions, count},
+    editor::{self, File, Versions, count},
     icons::Icon,
     issues::{self, ListButton},
     session::Hold,
@@ -52,8 +51,9 @@ enum Stage {
 /// What the files have, by which the user decides.
 #[derive(Clone, Copy, Default)]
 struct Found {
-    /// How many files there are to measure.
+    /// How many rows there are to measure, and how many of those are subtracks.
     files: usize,
+    songs: usize,
     albums: usize,
     /// How many files are of no album, if that matters.
     without_album: usize,
@@ -81,15 +81,18 @@ struct Run {
     grid: RefCell<Grid>,
     /// What the user is asked about, which is then what gets measured.
     measured: RefCell<Option<Measured>>,
-    /// The files in the library, by record.
+    /// The files in the library, in the order they were opened.
     indexed: Vec<Option<FileId>>,
+    /// Each selected file and each selected song has one row.
+    rows: usize,
+    with_songs: bool,
     custom_tags: Rc<CustomTags>,
 }
 
 /// Ask whether to calculate this for `files`, in a modal window over `parent`, and then do it. The
 /// window shows once the files are read. `show` gets those that the user wants to see in the list, by
-/// their place in `files`. `closed` runs after the window has closed, with the versions that the files
-/// had.
+/// their record, including songs. `closed` runs after the window has closed with the versions
+/// that the files had.
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
     calculation: Calculation,
@@ -135,6 +138,8 @@ pub(in crate::ui) fn open(
         stop: Arc::default(),
         stage: Cell::new(Stage::Reading),
         leaving: Cell::new(false),
+        rows: records.records() as usize,
+        with_songs: records.has_songs(),
         grid: RefCell::new(Grid::new(Box::new(records))),
         measured: RefCell::default(),
         indexed,
@@ -190,7 +195,8 @@ pub(in crate::ui) fn open(
 /// What the calculation is going to do.
 fn question(calculation: Calculation, found: Found) -> String {
     if found.files == 0 {
-        let without = calculation == Calculation::Albums && found.unread == 0;
+        let without =
+            calculation == Calculation::Albums && found.unread == 0 && found.without_album > 0;
         return if without {
             "None of the selected files has an album.".to_owned()
         } else {
@@ -205,9 +211,15 @@ fn question(calculation: Calculation, found: Found) -> String {
         Calculation::Albums => albums(),
         _ => "each track".to_owned(),
     };
-    let files = count(found.files, "file", "files");
+    let files = count(found.files - found.songs, "file", "files");
+    let songs = count(found.songs, "subtrack", "subtracks");
+    let (rows, place) = match found.songs {
+        0 => (files, " in the files"),
+        n if n == found.files => (songs, ""),
+        _ => (format!("{files} and {songs}"), ""),
+    };
     format!(
-        "This measures {files}, and saves the gain and the peak of {of} in the files. Values that \
+        "This measures {rows}, and saves the gain and the peak of {of}{place}. Values that \
          they already have for these are replaced."
     )
 }
@@ -216,12 +228,18 @@ fn question(calculation: Calculation, found: Found) -> String {
 fn remarks(calculation: Calculation, found: Found) -> String {
     let mut remarks = Vec::new();
     if calculation.by_album() {
-        let mut albums = "Files with the same album and album artist are one album. Without an \
-                          album artist, they also have to be in the same folder. Only the selected \
-                          files of an album count."
-            .to_owned();
+        let mut albums = if found.songs > 0 {
+            "Tracks with the same album and album artist are one album. Without an album artist, \
+             they also have to be in the same folder. Only the selection counts. If you select a \
+             file and its subtracks for the same album, the whole file counts once."
+        } else {
+            "Files with the same album and album artist are one album. Without an \
+             album artist, they also have to be in the same folder. Only the selected \
+             files of an album count."
+        }
+        .to_owned();
         if found.without_album > 0 && found.files > 0 {
-            let files = count(found.without_album, "file has", "files have");
+            let files = subjects(found.without_album, found.songs > 0);
             let left = match calculation {
                 Calculation::Albums => "and will be left out",
                 _ => "and will only get track values",
@@ -242,7 +260,7 @@ fn remarks(calculation: Calculation, found: Found) -> String {
         remarks.push(unread);
     }
     if found.library > 0 {
-        let files = count(found.library, "file has", "files have");
+        let files = subjects(found.library, found.songs > 0);
         remarks.push(format!(
             "{files} no place for some of these values. Only the library will have them."
         ));
@@ -254,8 +272,22 @@ fn remarks(calculation: Calculation, found: Found) -> String {
     remarks.join("\n\n")
 }
 
-/// How a calculation of so many files went.
-fn outcome(calculation: Calculation, files: usize, result: Calculated, stopped: bool) -> String {
+fn subjects(total: usize, with_songs: bool) -> String {
+    if with_songs {
+        count(total, "track has", "tracks have")
+    } else {
+        count(total, "file has", "files have")
+    }
+}
+
+/// How a calculation of so many files and songs went.
+fn outcome(
+    calculation: Calculation,
+    files: usize,
+    result: Calculated,
+    stopped: bool,
+    with_songs: bool,
+) -> String {
     let left_out = match calculation {
         Calculation::Albums => result.without_album,
         _ => 0,
@@ -271,15 +303,15 @@ fn outcome(calculation: Calculation, files: usize, result: Calculated, stopped: 
         } else {
             "have all their"
         };
-        let files = count(total, "file", "files");
+        let files = count_rows(total, with_songs);
         let _ = write!(text, "{} of {files} {have} new values.", result.files);
     }
     if result.partly > 0 {
-        let files = count(result.partly, "file has", "files have");
+        let files = subjects(result.partly, with_songs);
         let _ = write!(text, " {files} only some of them.");
     }
     if left_out > 0 {
-        let files = count(left_out, "file has", "files have");
+        let files = subjects(left_out, with_songs);
         let _ = write!(text, " {files} no album.");
     }
     text.trim_start().to_owned()
@@ -325,15 +357,20 @@ impl Run {
     /// Find out what there is to measure.
     fn find(&self) -> Found {
         let mut grid = self.grid.borrow_mut();
-        let files: Vec<_> = (0..grid.rows()).map(RecordId).collect();
+        let files: Vec<_> = (0..).map(RecordId).take(self.rows).collect();
         let measured = Measured::new(self.calculation, &grid, &files);
         measured.report(&mut grid);
-        let records = grid.source::<Records>();
+        let records = grid.source::<Records>().expect("the grid has the files");
         let found = Found {
             files: measured.files().len(),
+            songs: measured
+                .files()
+                .iter()
+                .filter(|&&row| records.is_song(row))
+                .count(),
             albums: measured.albums(),
             without_album: measured.result().without_album,
-            unread: records.map_or(0, |records| records.progress().failed as usize),
+            unread: records.progress().failed as usize,
             library: measured.only_in_library(&grid),
         };
         self.measured.replace(Some(measured));
@@ -371,9 +408,13 @@ impl Run {
         let result = self.calculate(measured).await;
         drop(hold);
         self.stage.set(Stage::Done);
-        let files = self.indexed.len();
-        self.text
-            .set_text(&outcome(self.calculation, files, result, self.stopped()));
+        self.text.set_text(&outcome(
+            self.calculation,
+            self.rows,
+            result,
+            self.stopped(),
+            self.with_songs,
+        ));
         self.bar.set_visible(false);
         let issues = self.show_issues();
         self.commit.set_visible(false);
@@ -391,17 +432,12 @@ impl Run {
     /// Read the tags of the files. If that takes long, the window shows how far it is.
     async fn read(&self) {
         let start = Instant::now();
-        let (paths, custom) = {
+        let (loading, receiver) = {
             let grid = self.grid.borrow();
             let records = grid.source::<Records>().expect("the grid has the files");
-            (records.paths(), self.custom_tags.current())
+            editor::load(records, self.custom_tags.current())
         };
-        let total = paths.len();
-        let (sender, receiver) = mpsc::channel::<Loaded<tags::Metadata>>();
-        let read = move |path: &Path| tags::read(path, &custom);
-        let loading = folder::load(paths, LOADER_THREADS, read, move |loaded| {
-            sender.send(loaded).is_ok()
-        });
+        let total = self.indexed.len();
         let files = count(total, "file", "files");
         let mut done = 0;
         // Without the library window, this one is gone too.
@@ -415,7 +451,9 @@ impl Run {
                 }
             };
             done += batch.len();
-            self.loaded(batch);
+            self.grid
+                .borrow_mut()
+                .update_source(|records| editor::loaded(records, batch));
             if ended {
                 return;
             }
@@ -429,21 +467,12 @@ impl Run {
         loading.cancel();
     }
 
-    fn loaded(&self, files: Vec<Loaded<tags::Metadata>>) {
-        let mut grid = self.grid.borrow_mut();
-        grid.update_source(|records: &mut Records| {
-            for Loaded { record, result } in files {
-                records.set(record, result);
-            }
-        });
-    }
-
     /// Measure the files and save what is found. The files of an album are saved once all of them
     /// are measured.
     async fn calculate(&self, mut measured: Measured) -> Calculated {
         let mut measuring = Measuring::start(&self.grid.borrow(), &measured, &self.stop);
         let total = measured.files().len();
-        let files = count(total, "file", "files");
+        let files = count_rows(total, self.with_songs);
         let mut saver = Saver::new(self.custom_tags.database().to_owned());
         loop {
             let ended = measuring.receive(&mut measured);
@@ -473,9 +502,10 @@ impl Run {
         let jobs: Vec<_> = {
             let grid = self.grid.borrow();
             let records = grid.source::<Records>().expect("the grid has the files");
-            let edits = records.edits(grid.changes()).into_iter();
-            let jobs = edits.map(|(record, edits)| {
-                Job::new(records, record, &edits, self.indexed[record.0 as usize])
+            let edits = records.by_file(records.edits(grid.changes()));
+            let jobs = edits.into_iter().map(|(record, (edits, songs))| {
+                let file = self.indexed[records.place(record)];
+                Job::with_songs(records, record, (&edits, &songs), file)
             });
             jobs.collect()
         };
@@ -495,12 +525,13 @@ impl Run {
         let (saver, outcomes) = saving.await.expect("saving files does not panic");
         let mut grid = self.grid.borrow_mut();
         for outcome in outcomes {
-            let record = outcome.record;
-            if !outcome.settle(&mut grid) {
-                // Nothing tries again.
-                grid.mark_saved(record);
-                measured.not_saved(record);
-            }
+            outcome.settle(&mut grid);
+        }
+        // A file and its songs can fail separately. Only the edits that failed remain.
+        let failed: HashSet<_> = grid.changes().map(|(cell, _)| cell.record).collect();
+        for record in failed {
+            grid.mark_saved(record);
+            measured.not_saved(record);
         }
         grid.finish_save();
         saver

@@ -102,8 +102,13 @@ pub(super) fn press_key(
 
 /// Write a WAV file with half a second of a tone, with samples up to `level`.
 pub(super) fn write_tone(path: &Path, level: f32) {
+    write_tones(path, &[level]);
+}
+
+/// Half a second of each level, one after another.
+pub(super) fn write_tones(path: &Path, levels: &[f32]) {
     let rate: u32 = 8000;
-    let samples = rate / 2;
+    let samples = rate / 2 * u32::try_from(levels.len()).unwrap();
     let mut file = Vec::new();
     let mut parts = |parts: &[&[u8]]| file.extend(parts.concat());
     let long = |number: u32| number.to_le_bytes();
@@ -111,11 +116,13 @@ pub(super) fn write_tone(path: &Path, level: f32) {
     // One channel with samples of 16 bits.
     parts(&[&[1, 0, 1, 0], &long(rate), &long(rate * 2), &[2, 0, 16, 0]]);
     parts(&[b"data", &long(samples * 2)]);
-    #[expect(clippy::cast_possible_truncation, reason = "the level is up to 1")]
-    let high = (level * 32767.0).round() as i16;
-    for index in 0..samples {
-        let sample = if index / 8 % 2 == 0 { high } else { -high };
-        file.extend(sample.to_le_bytes());
+    for level in levels {
+        #[expect(clippy::cast_possible_truncation, reason = "the level is up to 1")]
+        let high = (level * 32767.0).round() as i16;
+        for index in 0..rate / 2 {
+            let sample = if index / 8 % 2 == 0 { high } else { -high };
+            file.extend(sample.to_le_bytes());
+        }
     }
     std::fs::write(path, file).unwrap();
 }

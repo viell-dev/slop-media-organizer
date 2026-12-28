@@ -72,6 +72,65 @@ fn gain(values: &Values) -> f64 {
 
 const STEREO: u32 = 0x3;
 
+#[test]
+fn each_part_measures_as_a_file_cut_at_the_same_samples() {
+    use crate::{player::Part, subtracks::Position};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("recording.wav");
+    let rate = 44_100;
+    let mut samples = tone(rate, &[(4.0, &[-30.0, -28.0])]);
+    // Both sides of a CUE border, a gap and an end have different peaks. None of the
+    // borders is at the edge of a block from the decoder.
+    let start = 2 * 588;
+    let border = 2 * 76 * 588;
+    let end = 2 * 44_100 * 2;
+    // At 44.1 kHz, 3009 ms falls between frames 132696 and 132697.
+    let last = 2 * 132_696;
+    for (index, peak) in [
+        (start - 1, 0.875),
+        (start, 0.5),
+        (border, 0.25),
+        (end, 0.75),
+        (last, 0.125),
+    ] {
+        samples[index] = peak;
+    }
+    write(&path, rate, STEREO, &samples);
+    let time = |frames| Position::frames(frames).time();
+    let parts = [
+        Part {
+            start: time(76),
+            end: Some(time(150)),
+        },
+        Part::default(),
+        Part {
+            start: Duration::from_millis(3009),
+            end: None,
+        },
+        Part {
+            start: time(1),
+            end: Some(time(76)),
+        },
+    ];
+    let measured = Loudness::measure_parts(&path, &parts, &AtomicBool::new(false)).unwrap();
+    assert_eq!(measured.len(), parts.len());
+    let cuts = [
+        border..end,
+        0..samples.len(),
+        last..samples.len(),
+        start..border,
+    ];
+    for (song, cut) in measured.iter().zip(cuts) {
+        write(&path, rate, STEREO, &samples[cut]);
+        let separate = measure(&path);
+        assert_eq!(
+            Values::of([song]).unwrap(),
+            Values::of([&separate]).unwrap()
+        );
+    }
+}
+
 /// The signals with which the EBU has meters checked, from Tech 3341.
 #[test]
 fn the_signals_of_the_ebu_have_their_loudness() {

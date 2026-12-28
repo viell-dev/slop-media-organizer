@@ -66,7 +66,7 @@ pub(super) struct File {
 }
 
 /// The tags of a file, with the sheet beside it if songs within the file are open.
-type Read = (Metadata, Option<Beside>);
+pub(super) type Read = (Metadata, Option<Beside>);
 
 impl From<PathBuf> for File {
     fn from(path: PathBuf) -> Self {
@@ -359,13 +359,11 @@ impl Editor {
         }
         self.stop();
         let custom = self.custom_tags.current();
-        let with_songs = files.iter().filter(|file| !file.opened.songs.is_empty());
-        let with_songs: HashSet<_> = with_songs.map(|file| file.path.clone()).collect();
         let expanded: Vec<_> = files.iter().map(|file| file.opened.expanded).collect();
         let (records, indexed) = records(files, custom.clone());
         let rows = records.files();
-        let files = records.paths();
         let progress = records.progress();
+        let reading = (!progress.done()).then(|| load(&records, custom));
         let mut grid = Grid::new(Box::new(records));
         for (row, _) in rows.iter().zip(expanded).filter(|(_, expanded)| *expanded) {
             grid.set_expanded(*row, true);
@@ -373,23 +371,16 @@ impl Editor {
         self.canvas.set_grid(grid);
         self.status.set_text(&status(progress));
         self.state.borrow_mut().indexed = indexed;
-        if progress.done() {
+        let Some((loading, receiver)) = reading else {
             return;
-        }
-
-        let (sender, receiver) = mpsc::channel();
-        let read = move |path: &Path| {
-            let sheet = with_songs.contains(path).then(|| Beside::read(path));
-            Ok((tags::read(path, &custom)?, sheet.flatten()))
         };
-        let deliver_all = move |loaded| sender.send(loaded).is_ok();
-        let loading = folder::load(files, LOADER_THREADS, read, deliver_all);
+
         let editor = Rc::downgrade(self);
         let delivery = glib::timeout_add_local(DELIVERY_INTERVAL, move || {
             let Some(editor) = editor.upgrade() else {
                 return glib::ControlFlow::Break;
             };
-            editor.receive(&receiver, &rows)
+            editor.receive(&receiver)
         });
         let mut state = self.state.borrow_mut();
         state.loading = Some(loading);
@@ -439,9 +430,8 @@ impl Editor {
         }
     }
 
-    /// Move loaded files into the grid. Stops once every file has been delivered. `rows` has the
-    /// first record of each file.
-    fn receive(&self, receiver: &Receiver<Loaded<Read>>, rows: &[RecordId]) -> glib::ControlFlow {
+    /// Move loaded files into the grid. Stops once every file has been delivered.
+    fn receive(&self, receiver: &Receiver<Loaded<Read>>) -> glib::ControlFlow {
         let mut batch = Vec::new();
         let finished = loop {
             match receiver.try_recv() {
@@ -453,17 +443,7 @@ impl Editor {
         if batch.is_empty() && !finished {
             return glib::ControlFlow::Continue;
         }
-        let progress = self.canvas.update_source(|records: &mut Records| {
-            for loaded in batch {
-                let row = rows[loaded.record.0 as usize];
-                let result = loaded.result.map(|(data, sheet)| {
-                    records.set_sheet(row, sheet);
-                    data
-                });
-                records.set(row, result);
-            }
-            records.progress()
-        });
+        let progress = self.canvas.update_source(|records| loaded(records, batch));
         let Some(progress) = progress else {
             return glib::ControlFlow::Break;
         };
@@ -517,6 +497,40 @@ pub(super) fn records(mut files: Vec<File>, custom: Custom) -> (Records, Vec<Opt
     let records = Records::new(root, relative, custom);
     let records = records.with_library(kept).with_albums(albums);
     (records.with_songs(opened), indexed)
+}
+
+/// Read each file once for the tag editor or the calculation of `ReplayGain`. Deliver it by the
+/// first record of the file, which can be a song in it.
+pub(super) fn load(records: &Records, custom: Custom) -> (Loading, Receiver<Loaded<Read>>) {
+    let rows = records.files();
+    let files = records.paths();
+    let with_songs = rows
+        .iter()
+        .zip(&files)
+        .filter(|(row, _)| !records.songs_beside(**row).is_empty());
+    let with_songs: HashSet<_> = with_songs.map(|(_, file)| file.clone()).collect();
+    let read = move |path: &Path| {
+        let sheet = with_songs.contains(path).then(|| Beside::read(path));
+        Ok((tags::read(path, &custom)?, sheet.flatten()))
+    };
+    let (sender, receiver) = mpsc::channel();
+    let loading = folder::load(files, LOADER_THREADS, read, move |mut loaded| {
+        loaded.record = rows[loaded.record.0 as usize];
+        sender.send(loaded).is_ok()
+    });
+    (loading, receiver)
+}
+
+/// Take what was read of these files and the songs within them.
+pub(super) fn loaded(records: &mut Records, batch: Vec<Loaded<Read>>) -> Progress {
+    for Loaded { record, result } in batch {
+        let result = result.map(|(data, sheet)| {
+            records.set_sheet(record, sheet);
+            data
+        });
+        records.set(record, result);
+    }
+    records.progress()
 }
 
 /// The versions that the files of a grid had while it was open.

@@ -65,6 +65,12 @@ impl Library {
     /// The files to open a window on, if one can be opened now. A song within a file stands for that.
     /// A file comes with all songs within it.
     pub(super) fn selection(&self) -> Option<Selection> {
+        self.selected_rows(true)
+    }
+
+    /// For an edit, include the songs of selected files. For measurements only the rows that
+    /// were selected count, even if a recording was open.
+    fn selected_rows(&self, include_songs: bool) -> Option<Selection> {
         let files: Vec<_> = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>()?;
             let mut known = HashMap::new();
@@ -78,11 +84,12 @@ impl Library {
                 }
                 let (_, opened) = &mut selected[place];
                 match &song.entry.within {
-                    None => {
+                    None if include_songs => {
                         *opened = whole(&song.entry);
                         opened.expanded = grid.is_expanded(record).unwrap_or_default();
                     }
-                    Some(_) if opened.file => {}
+                    None => opened.file = true,
+                    Some(_) if include_songs && opened.file => {}
                     Some(within) => opened.songs.push(within.song.clone()),
                 }
             }
@@ -173,11 +180,19 @@ impl Library {
 
     /// Ask whether to calculate this for the selected files, and save it in them.
     pub(super) fn calculate(self: &Rc<Self>, calculation: Calculation) {
-        let Some((window, selection)) = self.window.upgrade().zip(self.selected_files()) else {
+        let Some((window, selection)) = self.window.upgrade().zip(self.selected_rows(false)) else {
             return;
         };
         let files = selection.for_editor(&self.custom_tags.current());
-        let ids: Vec<_> = selection.ids().collect();
+        // Issues name rows, which can be individual songs of the same file.
+        let rows = selection.ids().zip(&selection.opened);
+        let ids: Vec<_> = rows
+            .flat_map(|(id, opened)| {
+                let file = opened.file.then_some(id);
+                file.into_iter()
+                    .chain(opened.songs.iter().map(move |song| id.song(song.number)))
+            })
+            .collect();
         let library = self.this.clone();
         let show = move |files: Vec<RecordId>| {
             if let Some(library) = library.upgrade() {

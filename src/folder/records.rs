@@ -373,6 +373,9 @@ impl Records {
 
     /// Whether a save can store a value of a tag in the file of a valid record, once that is read.
     pub(super) fn has_place(&self, record: RecordId, field: Field) -> bool {
+        if self.is_song(record) {
+            return self.song(record).is_some_and(|song| song.has_place(field));
+        }
         let metadata = self.metadata(record);
         metadata.is_some_and(|metadata| metadata.in_file().has_place(field))
     }

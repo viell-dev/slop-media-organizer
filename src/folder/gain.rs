@@ -42,6 +42,9 @@ pub struct Measured {
     files: Vec<RecordId>,
     /// The group that each file is in.
     places: HashMap<RecordId, usize>,
+    /// Songs whose whole recording is in the same group. Only the file counts towards the common
+    /// values, including the sound before and between its songs.
+    covered: HashSet<RecordId>,
     groups: Vec<Group>,
     /// Groups of which all files were measured, but which have no values yet.
     complete: VecDeque<Group>,
@@ -239,6 +242,7 @@ impl Measured {
             calculation,
             files: Vec::new(),
             places: HashMap::new(),
+            covered: HashSet::new(),
             groups: Vec::new(),
             complete: VecDeque::new(),
             applied: 0,
@@ -259,22 +263,32 @@ impl Measured {
     fn group(&mut self, grid: &Grid, source: &Records, records: &[RecordId]) {
         // Albums of which a file could not be read. Their values would be wrong without it.
         let mut lost = HashSet::new();
-        if self.calculation.by_album() {
-            for &record in records {
-                if !source.is_song(record)
-                    && let Some(album) = source.lost_album(record)
-                {
-                    let reason = "Not read, so its album has no new values";
+        for &record in records {
+            if self.calculation.by_album()
+                && let Some(album) = source.lost_album(record)
+            {
+                let reason = "Not read, so its album has no new values";
+                self.skipped.insert(record, reason.into());
+                lost.insert(album);
+            }
+            if source.is_song(record) && source.song_part(record).is_none() {
+                if source.known(record).is_ok() {
+                    let reason = "The list of subtracks no longer has this song";
                     self.skipped.insert(record, reason.into());
-                    lost.insert(album);
+                }
+                // There is no part to measure. Never substitute the whole file for a missing
+                // song or give the rest of a selection its values as one without it.
+                if matches!(
+                    self.calculation,
+                    Calculation::OneTrack | Calculation::OneAlbum
+                ) {
+                    return;
                 }
             }
         }
         let mut albums = HashMap::new();
         for &record in records {
-            if source.is_song(record) {
-                let reason = "ReplayGain is only calculated for whole files";
-                self.skipped.insert(record, reason.into());
+            if self.skipped.contains_key(&record) {
                 continue;
             }
             let next = self.groups.len();
@@ -309,6 +323,19 @@ impl Measured {
             self.files.push(record);
         }
         self.leave_out(grid);
+        if !source.has_songs() {
+            return;
+        }
+        let files = source.files();
+        for &record in &self.files {
+            let file = files[source.place(record)];
+            if source.is_song(record)
+                && !source.is_song(file)
+                && self.places.get(&file) == self.places.get(&record)
+            {
+                self.covered.insert(record);
+            }
+        }
     }
 
     /// Leave out files that have no place for the values, such as those of a CD, unless one that is
@@ -349,7 +376,7 @@ impl Measured {
         let group = &mut self.groups[place];
         let own = result.map(|sound| {
             let own = self.calculation.each().then(|| Values::of([&sound]));
-            if group.shares.is_some() {
+            if group.shares.is_some() && !self.covered.contains(&record) {
                 group.sound.push(sound);
             }
             own.flatten()
@@ -425,8 +452,24 @@ impl Measured {
     /// Like [`apply`](Self::apply), for one album or one file alone. The records only know why files
     /// have no values after a [`report`](Self::report).
     pub fn apply_next(&mut self, grid: &mut Grid) {
-        let group = self.complete.pop_front();
-        self.apply_groups(grid, group);
+        let Some(group) = self.complete.pop_front() else {
+            return;
+        };
+        // All the tracks within one file arrive together. Save them together too, so that a
+        // recording or its sheet does not have to be rewritten once for each song.
+        let mut groups = vec![group];
+        if groups[0].shares.is_none()
+            && let Some(source) = grid.source::<Records>()
+        {
+            let file = source.place(groups[0].files[0].0);
+            while let Some(next) = self.complete.front()
+                && next.shares.is_none()
+                && source.place(next.files[0].0) == file
+            {
+                groups.extend(self.complete.pop_front());
+            }
+        }
+        self.apply_groups(grid, groups);
     }
 
     fn apply_groups(&mut self, grid: &mut Grid, groups: impl IntoIterator<Item = Group>) {

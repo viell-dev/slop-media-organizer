@@ -50,9 +50,7 @@ impl Library {
                 library.ask_to_refresh_all();
             }
         });
-        add("edit-tags", &["<Control>e"], |library| {
-            library.edit_selection();
-        });
+        add("edit-tags", &["<Control>e"], Self::edit_selection);
         add("rename-files", &["F2"], Self::rename_selection);
         add("delete-files", &[], Self::delete_selection);
         add("delete-from-playlist", &[], Self::delete_listed);
@@ -231,7 +229,7 @@ impl Library {
             ("refresh", if place { free } else { refreshable }),
             ("refresh-folder", refreshable),
             ("edit-tags", editable),
-            ("calculate-replaygain", editable && files),
+            ("calculate-replaygain", editable),
             // Without the index, nothing would do it.
             ("rename-files", idle && selected),
             ("delete-files", idle && files),
