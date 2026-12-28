@@ -398,8 +398,16 @@ fn old_custom_tags_keep_their_placeholders() {
         ("Track gain", Field::ReplayGainTrackGain),
         ("Album subtitle", Field::AlbumSubtitle),
         ("Album version", Field::AlbumVersion),
+        ("Recording website", Field::RecordingWebsite),
+        ("Source website", Field::SourceWebsite),
+        ("Label website", Field::LabelWebsite),
+        ("Radio station website", Field::RadioWebsite),
+        ("Purchase information", Field::PurchaseInfo),
+        ("Payment website", Field::PaymentWebsite),
+        ("Release series", Field::ReleaseSeries),
     ] {
-        let custom = custom(&[name]);
+        let mut custom = custom(&[name]);
+        custom.set_hidden(field, false);
         assert_eq!(find(name, &custom), Some(Field::Custom(CustomId(0))));
         assert_eq!(find(&format!("{name}2"), &custom), Some(field));
     }

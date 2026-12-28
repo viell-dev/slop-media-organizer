@@ -124,7 +124,7 @@ fn keys_are_stored_the_way_the_format_writes_them() {
             "TIPL:Executive producer",
             "TIPL:Executive producer",
         ),
-        (Field::Mood, Location::Id3, "wpub", "WPUB"),
+        (Field::LabelWebsite, Location::Id3, "wpub", "WPUB"),
         (
             Field::Mood,
             Location::Mp4,

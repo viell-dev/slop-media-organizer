@@ -407,7 +407,7 @@ impl Tag {
 }
 
 impl Frame {
-    /// Match Lofty's `FrameList::position`. Text and URL frames compare by ID, described
+    /// Match Lofty's `FrameList::position`. Most text and URL frames compare by ID, described
     /// frames also by language or description, and opaque data by the complete frame.
     fn conflicts(&self, other: &Self, tag: &Tag) -> bool {
         if self.id != other.id {
@@ -425,6 +425,9 @@ impl Frame {
             return false;
         }
         match &self.id {
+            b"WCOM" | b"WOAR" => self
+                .content(tag)
+                .is_ok_and(|url| other.content(tag).is_ok_and(|later| later == url)),
             b"COMM" | b"USLT" | b"TXXX" | b"WXXX" => self
                 .described(tag)
                 .ok()

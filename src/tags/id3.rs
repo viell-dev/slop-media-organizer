@@ -11,7 +11,7 @@ pub(super) use storage::{remove, save};
 
 use super::{
     Error, Result, TagKind,
-    text::{CREDIT, id3_link, role},
+    text::{CREDIT, id3_link, repeated_link, role, translated},
 };
 use lofty::{
     config::ParseOptions,
@@ -33,7 +33,7 @@ pub(super) enum Version {
 
 /// New text by frame ID, description or credit role, as in the native items.
 /// `None` removes the item in all languages. An empty text clears the first language
-/// of a `USLT`. A bare ID removes all its frames except that
+/// of a comment or lyric. A bare ID removes all its frames except that
 /// `COMM` and `USLT` name only those without a description.
 pub(super) type Edits = BTreeMap<String, Option<String>>;
 
@@ -504,8 +504,7 @@ impl Tag {
         rest.iter().all(|&byte| byte == 0).then_some(frames)
     }
 
-    /// Remember the first language of each comment or lyric. Keep translations of edited
-    /// lyrics.
+    /// Remember the first language of each comment or lyric and keep its translations.
     fn remove(&mut self, edits: &Edits, languages: &mut Languages) -> Result<()> {
         let mut kept = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
@@ -542,8 +541,9 @@ impl Tag {
                 // repeat that language. Replace those copies too, keeping the other languages.
                 replaced = true;
                 if let Some(code) = language {
+                    let keep_others = edit.is_some() && translated(&key);
                     let first = languages.entry(key).or_insert(code);
-                    if frame.id == *b"USLT" && edit.is_some() {
+                    if keep_others {
                         replaced = *first == code;
                     }
                 }
@@ -631,6 +631,12 @@ impl Tag {
         self.credit(credits.collect())?;
         let mut frames = Vec::new();
         for (key, text) in texts {
+            if repeated_link(key) {
+                for url in text.split('\0') {
+                    frames.push(Frame::text(key, url, languages, self).ok_or(Error::Id3Layout)?);
+                }
+                continue;
+            }
             let frame = Frame::text(key, text, languages, self).ok_or(Error::Id3Layout)?;
             if !self.v4 && matches!(&frame.id, b"TDRC" | b"TDOR") {
                 frames.extend(convert::date_parts(frame, text));

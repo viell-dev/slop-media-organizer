@@ -297,15 +297,25 @@ fn group_selection(tags: &Tags) {
     assert_eq!(moves.len(), 2);
     assert!(moves.iter().all(|button| !button.is_sensitive()));
     assert!(!tags.rows().contains(&"Artist split".to_owned()));
+    let links = tags.select("Links & series");
+    assert!(widgets::<gtk::CheckButton>(&links)[0].is_active());
+    tags.list.emit_by_name::<()>("row-activated", &[&links]);
+    wait_for(|| tags.rows().contains(&"Release series".to_owned()));
+    assert!(tags.rows().contains(&"Recording website".to_owned()));
+    let links = tags.select("Links & series");
+    tags.list.emit_by_name::<()>("row-activated", &[&links]);
+    wait_for(|| !tags.rows().contains(&"Release series".to_owned()));
     let group = tags.select("ReplayGain");
     assert!(gtk::test_accessible_has_state(
         &group,
         gtk::AccessibleState::Expanded
     ));
+    let index = group.index();
+    assert!(index >= 0);
     tags.list.emit_by_name::<()>("row-activated", &[&group]);
     assert_eq!(
         group.index(),
-        70,
+        index,
         "activation keeps the row alive until idle"
     );
     wait_for(|| tags.rows().contains(&"Track gain".to_owned()));
@@ -320,7 +330,7 @@ fn group_selection(tags: &Tags) {
     ));
     assert!(moves.iter().all(WidgetExt::is_sensitive));
     let check = widgets::<gtk::CheckButton>(&row).remove(0);
-    assert!(!check.is_active(), "no group but this one starts hidden");
+    assert!(!check.is_active(), "ReplayGain starts visible");
     check.set_active(true);
     let group = tags.select("ReplayGain");
     wait_for(|| widgets::<gtk::CheckButton>(&group)[0].is_inconsistent());
@@ -427,12 +437,23 @@ fn numbers(library: &Library) -> [String; 2] {
     ["a.flac", "b.flac"].map(|name| text(library, name, NUMBER))
 }
 
+/// A group takes one row until expanded. The panels of a tag share its row.
+fn collapsed_tags() -> Vec<&'static str> {
+    let mut names: Vec<_> = Field::ALL
+        .into_iter()
+        .filter(|field| field.companion_of().is_none())
+        .map(|field| field.group().map_or(field.title(), tags::TagGroup::title))
+        .collect();
+    names.dedup();
+    names
+}
+
 /// Read the ISRC from three fields, with a file that shows what each has.
 fn choose_fields(library: &Library) {
     assert_eq!(numbers(library), ["", "7"]);
     input::click_row(&library.canvas, row(library, "a.flac"));
     let tags = Tags::open(library);
-    assert_eq!(tags.rows().len(), Field::ALL.len() - 6 - 39 + 7);
+    assert_eq!(tags.rows(), collapsed_tags());
     assert_eq!(tags.changed(), [""; 0]);
     pictures(&tags);
     let dialog = tags.edit("ISRC", "Edit Tag");

@@ -57,15 +57,15 @@ impl Work<'_> {
         }
     }
 
-    /// An edit of `USLT` replaces the first language. An empty list removes all languages
+    /// An edit of a comment or lyric replaces the first language. An empty list removes all languages
     /// on Tag Mapping. An empty first text clears only the one shown.
     fn replaced<'a>(&'a self, key: &str, edited: &'a [String]) -> impl Iterator<Item = &'a str> {
-        let lyrics = self.kind.location() == Location::Id3 && key.starts_with("USLT");
-        let later = (lyrics && !edited.is_empty()).then(|| self.items.values(key));
+        let translated = self.kind.location() == Location::Id3 && text::translated(key);
+        let later = (translated && !edited.is_empty()).then(|| self.items.values(key));
         edited
             .iter()
             .map(String::as_str)
-            .filter(move |text| !lyrics || !text.is_empty())
+            .filter(move |text| !translated || !text.is_empty())
             .chain(later.into_iter().flatten().skip(1))
     }
 
@@ -603,7 +603,7 @@ fn write(
     }
     let mut encoded = encode(kind, slot, &stored, fit);
     if slot.key.location == Location::Id3
-        && key.starts_with("USLT")
+        && text::translated(key)
         && encoded.values.is_empty()
         && stored.len() > 1
     {
@@ -646,7 +646,7 @@ impl Values<'_> {
             return Some(wanted);
         }
         // A cleared cell kept in the library must not clear the next language on every save.
-        if wanted.is_empty() && file.lyrics(field) {
+        if wanted.is_empty() && file.can_hide_translation(field) {
             return None;
         }
         // Do not copy a fallback to the main field on an unrelated save. Earlier edits kept

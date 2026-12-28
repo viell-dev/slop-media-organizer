@@ -23,6 +23,96 @@ pub(super) const FORMATS: [&str; 19] = [
     "dff", "m4a", "mka", "webm", "tta", "wma",
 ];
 
+#[test]
+fn comment_edits_keep_other_languages_and_descriptions() -> Result<()> {
+    use super::{contains, edit, frame, same_version, seed_frames};
+    use crate::tags::{Kept, Preview, SaveChange};
+
+    for version in [3, 4] {
+        let (_dir, path) = fixture("mp3")?;
+        let later = frame(*b"COMM", 0, b"\0deuReview\0Zwei");
+        let frames = [
+            frame(*b"COMM", 0, b"\0eng\0First"),
+            frame(*b"COMM", 0, b"\0fra\0First"),
+            frame(*b"COMM", 0, b"\0sweReview\0One"),
+            later.clone(),
+            frame(*b"COMM", 0, b"\0engOther\0Keep"),
+        ];
+        seed_frames(&path, version, &frames)?;
+        let mut custom = same_version();
+        let mut tag = CustomTag::named(CustomId(1), "Review");
+        let review = Field::Custom(tag.id);
+        let key = NativeKey::new(Location::Id3, "COMM:Review");
+        tag.keys = vec![key.clone()];
+        custom.insert(tag);
+        let data = tags::read(&path, &custom)?;
+        assert_eq!(data.fields[&review], ["One"]);
+        let data = change(&data, &edit(Field::Title, "Test"))?.save(&path)?;
+        let edits = Fields::from([
+            (Field::Comment, vec!["Second".into()]),
+            (review, vec!["Changed".into()]),
+        ]);
+        let planned = plan(&data, &edits, None)?;
+        let info = Preview::new(&data, &edits, None, Some(&planned));
+        assert!(info.other.iter().any(|entry| matches!(entry,
+            SaveChange::Field { key, after, .. }
+                if key == "COMM:Review" && after == &["Changed", "Zwei"]
+        )));
+        let data = tags::save::Change::new(&data, planned).save(&path)?;
+        let bytes = fs::read(&path)?;
+        assert!(contains(&bytes, b"\0eng\0Second"));
+        assert!(contains(&bytes, b"\0sweReview\0Changed"));
+        assert!(contains(&bytes, &later));
+        let comments = items(&data, Location::Id3);
+        assert_eq!(comments.get("COMM"), ["Second", "First"]);
+        assert_eq!(comments.get("COMM:Review"), ["Changed", "Zwei"]);
+        assert_eq!(comments.get("COMM:Other"), ["Keep"]);
+
+        let mut kept = Kept::default();
+        let clear = Fields::from([(review, Vec::new())]);
+        assert!(plan(&data, &clear, None).is_err());
+        let planned = plan(&data, &clear, Some(&kept))?;
+        kept.apply(planned.library.clone());
+        let data = tags::save::Change::new(&data, planned).save(&path)?;
+        assert_eq!(items(&data, Location::Id3).get("COMM:Review"), ["Zwei"]);
+        assert!(!plan(&data, &Fields::new(), Some(&kept))?.writes());
+
+        seed_frames(&path, version, &frames)?;
+        custom.choose(review, Some(vec![key.with(Use::Remove)]));
+        let data = tags::read(&path, &custom)?;
+        let data = change(&data, &Fields::new())?.save(&path)?;
+        let comments = items(&data, Location::Id3);
+        assert!(!comments.contains("COMM:Review"));
+        assert_eq!(comments.get("COMM:Other"), ["Keep"]);
+        assert_eq!(comments.get("COMM"), ["First", "First"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_custom_series_keeps_its_fields_even_when_unmapped_fields_go() -> Result<()> {
+    let id = CustomId(1);
+    let mut custom = super::settings(|rules| rules.remove_unmapped = true);
+    custom.insert(CustomTag::named(id, "Series"));
+    for ext in ["mp3", "flac", "wv", "m4a", "mka", "wma"] {
+        let (_dir, path) = fixture(ext)?;
+        let data = tags::read(&path, &custom)?;
+        let series = Field::Custom(id);
+        let edits = super::edit(series, "Blue hills");
+        let after = change(&data, &edits)?.save(&path)?;
+        let after = change(&after, &super::edit(Field::Title, "Test"))?.save(&path)?;
+        assert_eq!(after.fields[&series], ["Blue hills"], "{ext}");
+        assert!(!after.fields.contains_key(&Field::ReleaseSeries), "{ext}");
+        let defaults = read(&path)?;
+        assert_eq!(
+            defaults.fields[&Field::ReleaseSeries],
+            ["Blue hills"],
+            "{ext}"
+        );
+    }
+    Ok(())
+}
+
 fn rating() -> Custom {
     let mut tag = CustomTag::named(CustomId(4), "My Rating");
     tag.keys.push(NativeKey::new(Location::Riff, "IRTG"));

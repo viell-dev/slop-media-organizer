@@ -42,6 +42,8 @@ Local changes to Lofty include the following.
   first one. A value of `hdvd` above 1 stays a number.
 - The ID3 reader accepts a `POPM` rating without a play count and distinguishes an absent
   count from a count of zero.
+- The ID3 reader keeps separate `WCOM` and `WOAR` frames for each distinct address, also when a
+  later tag in the same file has more of them.
 - The ID3 reader keeps the text of a date frame if a timestamp would lose a part of its date or time,
   such as `2017/10/18` or `2004-6-5`. Upstream drops such a frame or the end of the date, or refuses
   the file in strict mode, as it does with an empty date or a whole date in `TYER`.

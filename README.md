@@ -1627,27 +1627,36 @@ for
   **Engineer** and **Producer**;
 - the release: **Original album**, **Original date**, **Label**, **Label code**, **Catalog
   number**, **Barcode**, **Medium**, **Release type**, **Release status**, **Release country**,
-  **Compilation**, **Album subtitle** and **Album version**;
+  **Compilation**, **Album subtitle**, **Album version** and **Release series**;
 - the track: **Recording date**, **Recording location**, **ISRC**, **BPM**, **Key**,
   **Mood**, **Language**, **Grouping**, **Subtitle**, **Version**, **Disc subtitle**,
   **Description** and **Keywords**;
 - classical music: **Work**, **Movement**, **Movement number** and **Total movements**;
 - rights and contacts: **Copyright**, **Recording copyright**, **License**, **Artist website**
   and **Contact**;
+- links to the **Recording website**, **Source website**, **Label website**, **Radio station
+  website**, **Purchase information** and **Payment website**;
 - the file: **Encoded by**, **Encoder**, **Original file name**, **File owner** and **Radio
   station**.
 
 There are also columns for [favorites and ratings](#favorites-and-ratings), and for [gain and peak
 values, identifiers, lyrics and
 more](./docs/tag-fields.md#fields-for-pictures-identifiers-ratings-and-lyrics). The
-groups **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store IDs**,
+groups **Links & series**, **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store IDs**,
 **MusicBrainz** and **AcoustID** start hidden on **Tag Mapping**. When you update,
 tags you already show as columns or search stay available. The app gathers each group at its
 first tag and keeps the order within it.
 
 Most text and numbers in these additional tags start as **Read only**. To store edits in your
-files, choose the fields to write under **Tag Mapping**. **Favorite**, **Rating** and
-[**Lyrics**](#lyrics) already have fields for edits.
+files, choose the fields to write under **Tag Mapping**. **Favorite**, **Rating**,
+[**Lyrics**](#lyrics) and the tags in **Links & series** already have fields for edits.
+
+**Release series** groups releases that belong together, even across labels. **Purchase
+information** lists offers for a recording. **Payment website** is where you pay. In ID3, **Purchase
+information** and **Artist website** can each have several addresses. Show the tags on **Tag
+Mapping** to use them in **Rename Files** and the tag wizard. In **Advanced** the links are on
+**Links & File** and the series is on **Release**. In **Default** the ones with a value appear on
+**Not in This Template**.
 
 The gains and peaks of **ReplayGain** are stored without a change of the settings, as the app [can
 calculate them](#calculate-replaygain). **Track gain** and **Album gain** also show the R128 values
@@ -1707,6 +1716,18 @@ An ID3 field can also be the ID of a frame that holds plain text, a date or a we
 `TRSO` for the owner of a radio station, or `TIPL:` and the role of people in the list of
 credits, such as `TIPL:executive producer`. Such a tag is also a role in the [credits](#credits).
 `TMCL` is the list of [musicians with their instruments](./docs/tag-fields.md#musicians-in-id3).
+
+**Comment** shows the first ID3 comment without a description. To edit another one, make a
+custom tag. In **Edit Tag…**, find its field under **Other fields of the sample file**, such
+as `COMM:Review`, and choose **Add**. Each description has its own field. An edit changes only
+the first language in it, even when two languages have the same text. If you clear it, only the
+library can keep the cell blank when another language takes its place. Set that field to
+**Remove** on **Tag Mapping** to remove all its languages.
+
+If a new standard tag uses a field that you already gave to a custom tag, the custom tag keeps
+that field, its placeholder and any values that only the library has. For example, if your tag
+uses `WPUB`, it still edits the label link in ID3. **Label website** can use its other fields.
+If both tags have the same name, the standard tag gets a number in its placeholder.
 
 A custom tag can also have a field without text, such as a `GEOB` frame in ID3v2. It comes
 into the list as **Ignore**, which keeps it in your files when a save [removes all unmapped
