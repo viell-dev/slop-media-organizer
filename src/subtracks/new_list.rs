@@ -187,6 +187,10 @@ pub(crate) fn arrange(
     new: &NewList,
     kept: &[KeptSong],
 ) -> Result<Arranged, &'static str> {
+    // Songs can be listed in several places, of which the first one counts. The list that is first
+    // after the save gets everything that the user sees now, also from the header of the one that
+    // has counted so far. Those behind it get the starts and what a song has itself. What only one
+    // of them has stays there.
     let NewList { songs, edits, .. } = new;
     let length = data.properties.duration();
     let source = find(&data.tags, beside, length).next();
@@ -214,6 +218,7 @@ pub(crate) fn arrange(
         before: &before,
         songs,
         edits,
+        file,
     };
     let text = divides.then(|| {
         if let Some(known) = known {
@@ -227,8 +232,8 @@ pub(crate) fn arrange(
 
     let mut tags = Vec::new();
     let within = places.tags.then(|| InTags::of(data));
-    // Once the chapters are the list that counts, they have what the user sees now.
-    let values = [if places.beside { &own } else { &all }, &all];
+    let is_behind = places.beside || matches!(within, Some(Ok(InTags::Sheet(_))));
+    let values = [if is_behind { &own } else { &all }, &all];
     let chapters = change_chapters(data, (&before, songs), values, within.as_ref());
     let target = match within {
         // The list beside it comes first, so what cannot change can stay.
@@ -252,7 +257,10 @@ pub(crate) fn arrange(
     if let (Some(key), Some(text)) = (target, &text) {
         let source = Source::Sheet(key.clone());
         let stored = source.text(&data.tags, None);
-        let agreeing = sheets.agreeing(stored, text, length)?;
+        let agreeing = stored
+            .filter(|stored| known != Some(*stored))
+            .map(|stored| sheets.agreeing(stored, text, length, !places.beside));
+        let agreeing = agreeing.transpose()?.flatten();
         let text = agreeing.as_ref().unwrap_or(text);
         // The mark says how a file is encoded, which is none here.
         let text = text.trim_start_matches('\u{feff}');
@@ -263,15 +271,13 @@ pub(crate) fn arrange(
     let stored = beside.map(|beside| beside.text.as_deref());
     let sheet = match text.filter(|_| places.beside) {
         Some(_) if stored == Some(None) => return Err(FOR_OTHERS),
-        Some(text) => {
-            let stored = stored.flatten();
-            let agreeing = sheets.agreeing(stored, &text, length)?;
-            let text = agreeing.unwrap_or_else(|| sheet::name_file(&text, &name));
-            match stored {
-                Some(stored) => (stored != text).then_some(SheetChange::Rewrite(text)),
-                None => Some(SheetChange::Create(text)),
+        Some(text) => match stored.flatten() {
+            Some(stored) if known == Some(stored) => {
+                (stored != text).then_some(SheetChange::Rewrite(text))
             }
-        }
+            Some(_) => Some(SheetChange::Rewrite(sheet::name_file(&text, &name))),
+            None => Some(SheetChange::Create(sheet::name_file(&text, &name))),
+        },
         None => stored.flatten().map(|_| SheetChange::PutAway),
     };
     Ok(Arranged {
@@ -286,6 +292,7 @@ struct Sheets<'a> {
     before: &'a [Listed],
     songs: &'a [Placed],
     edits: &'a SongEdits,
+    file: &'a Fields,
 }
 
 impl Sheets<'_> {
@@ -294,24 +301,70 @@ impl Sheets<'_> {
         Ok(sheet::edit(&arranged, self.edits))
     }
 
-    /// What a sheet that is `stored` somewhere gets once the list that counts is this `text`. If it
-    /// had the same songs, it keeps what only this one has. There is nothing to keep otherwise.
+    /// What another sheet that is `stored` in the tags gets once the one that the user sees has this
+    /// `text`. There is nothing to keep of one without any of the songs.
     fn agreeing(
         &self,
-        stored: Option<&str>,
+        stored: &str,
         text: &str,
         length: Duration,
+        is_first: bool,
     ) -> Result<Option<String>, &'static str> {
-        let is_same = |sheet: Sheet| {
-            let starts = sheet.songs.songs.iter().map(|song| song.start.time());
-            let starts = starts.filter(|start| *start < length);
-            starts.eq(self.before.iter().map(|song| song.part.start))
+        let read = |text: &str| {
+            let songs = Sheet::new(text).ok()?.songs;
+            Some(Found::new(Source::Beside, songs, length))
         };
-        let mut stored = stored.filter(|_| !self.before.is_empty());
-        stored = stored.filter(|stored| Sheet::new(stored).is_ok_and(is_same));
-        let edited = stored.map(|stored| self.edited(stored)).transpose()?;
-        Ok(edited.map(|edited| sheet::agree(&edited, text, self.songs.len())))
+        let (Some(own), Some(seen)) = (read(stored), read(text)) else {
+            return Ok(None);
+        };
+        let shared = differing(&seen.songs.shared, &own.songs.shared);
+        let (own, seen) = (own.list(), seen.list());
+        let same = same_in(self.before, &own);
+        let songs = self.songs.iter().map(|song| {
+            let own = song
+                .place_before()
+                .and_then(|was| own.get((*same.get(was)?)?));
+            Placed {
+                was: own.map(|own| own.number),
+                start: song.start,
+            }
+        });
+        let songs: Vec<_> = songs.collect();
+        if songs.iter().all(|song| song.was.is_none()) {
+            return Ok(None);
+        }
+        let arranged = sheet::arrange(stored, &songs, own.len())?;
+        let mut agreeing = sheet::edit(&arranged, self.edits);
+        if is_first {
+            agreeing = sheet::share(&agreeing, &shared);
+        }
+        let values = |song: &Listed| {
+            if is_first {
+                song.listed(self.file)
+            } else {
+                song.own.clone()
+            }
+        };
+        let own = read(&agreeing).map_or_else(Vec::new, Found::list);
+        let edits = seen.iter().zip(&own);
+        let edits = edits.map(|(seen, own)| differing(&values(seen), &values(own)));
+        Ok(Some(sheet::edit(&agreeing, &(1..).zip(edits).collect())))
     }
+}
+
+/// Those of the `wanted` values that are not `there`.
+fn differing(wanted: &Fields, there: &Fields) -> Fields {
+    let differing = wanted
+        .iter()
+        .filter(|(field, values)| there.get(field) != Some(values));
+    let differing = differing.map(|(field, values)| (*field, values.clone()));
+    differing.collect()
+}
+
+/// Which song in another list of the same recording each of these is, if any.
+fn same_in(songs: &[Listed], other: &[Listed]) -> Vec<Option<usize>> {
+    let [songs, other] = [songs, other].map(|songs| songs.iter().map(Listed::identity));
+    same_songs(&songs.collect::<Vec<_>>(), &other.collect::<Vec<_>>())
 }
 
 /// What becomes of the chapters in a file whose tags get a list as in `within`, if they get one, once
@@ -372,8 +425,7 @@ fn keep_chapters(
         beyond: 0,
     };
     let now = now.list();
-    let [listed, chapters] = [before, &now].map(|songs| songs.iter().map(Listed::identity));
-    let same = same_songs(&listed.collect::<Vec<_>>(), &chapters.collect::<Vec<_>>());
+    let same = same_in(before, &now);
     for ((number, song), start) in (1..).zip(songs).zip(starts) {
         let was = song.place_before();
         let chapter = was.and_then(|was| same.get(was).copied().flatten());

@@ -9,8 +9,8 @@ use crate::{
     tags::{Field, Fields},
 };
 
-const WITHIN_OTHER: &str = "The CUE sheet has a track that is no subtrack, such as one with data, and \
-                            a subtrack would start within that";
+const IN_THE_WAY: &str = "The CUE sheet has a track that is no subtrack, such as one with data, and \
+                          a subtrack cannot start within that or move past it";
 
 /// The lines about one track, of which the first one starts it.
 type Track = Vec<String>;
@@ -20,7 +20,8 @@ type Track = Vec<String>;
 ///
 /// # Errors
 ///
-/// Returns the reason if a song starts within one of those, as marks are in the order of time.
+/// Returns the reason if a song starts within one of those, as marks are in the order of time, or
+/// moves past one, as the numbers of the songs belong to them.
 pub(crate) fn arrange(text: &str, songs: &[Placed], listed: usize) -> Result<String, &'static str> {
     let (mark, text) = split_mark(text);
     let mut lines: Vec<_> = text.split_inclusive('\n').map(str::to_owned).collect();
@@ -37,9 +38,12 @@ pub(crate) fn arrange(text: &str, songs: &[Placed], listed: usize) -> Result<Str
     }
     let first = lines.iter().position(|line| is_song(line));
     let rest = lines.split_off(first.unwrap_or(lines.len()));
+    let rest = split(rest);
+    let number = |track: &Track| first_word(first_word(&track[0]).1).0.to_owned();
+    let numbers: Vec<_> = rest.iter().map(number).collect();
     let (mut old, mut others) = (Vec::<Track>::new(), Vec::new());
     let mut start = Position::START;
-    for track in split(rest) {
+    for track in rest {
         let marks = || track.iter().filter_map(|line| index_of(line));
         let first = marks().find(|(number, _)| *number == 1).or(marks().next());
         start = first.map_or(start, |(_, at)| at);
@@ -53,10 +57,8 @@ pub(crate) fn arrange(text: &str, songs: &[Placed], listed: usize) -> Result<Str
         let index = track.iter().find(|line| index_of(line).is_some());
         [&track[0], index.unwrap_or(&track[0])].map(|line| indent(line))
     });
-    let number = |track: &Track| first_word(first_word(&track[0]).1).0.parse().ok();
-    let from: u32 = old.first().and_then(number).unwrap_or(1);
     let same = songs.len() == old.len() && (1..).zip(songs).all(|(n, song)| song.was == Some(n));
-
+    let from = numbers.first().and_then(|number| number.parse().ok());
     let tracks = songs.iter().enumerate().map(|(place, song)| {
         let was = song.was.and_then(|was| usize::try_from(was).ok());
         let known = was.and_then(|was| old.get(was.checked_sub(1)?));
@@ -77,15 +79,16 @@ pub(crate) fn arrange(text: &str, songs: &[Placed], listed: usize) -> Result<Str
         let place = tracks.partition_point(|(before, _)| *before <= start);
         tracks.insert(place, (start, track));
     }
-    for (number, (_, mut track)) in (from..).zip(tracks) {
-        if !same {
+    let as_before = tracks.iter().map(|(_, track)| number(track)).eq(numbers);
+    for (number, (_, mut track)) in (from.unwrap_or(1_u32)..).zip(tracks) {
+        if !as_before {
             let (_, kind) = first_word(first_word(&track[0]).1);
             track[0] = format!("{}TRACK {number:02} {kind}", indent(&track[0]));
         }
         lines.extend(track);
     }
-    if ascended && !ascends(&lines) {
-        return Err(WITHIN_OTHER);
+    if ascended && (!ascends(&lines) || same && !as_before) {
+        return Err(IN_THE_WAY);
     }
     Ok(mark.to_owned() + &lines.concat())
 }
@@ -339,10 +342,13 @@ mod tests {
         ] {
             assert_eq!(arrange(&sheet, &songs, 3), Ok(expected));
         }
-        // The data has its gap from there on.
-        let songs = placed(&[(1, "0:0:0"), (2, "0:30:0"), (3, "0:40:0"), (0, "0:59:0")]);
-        let refused = arrange(&sheet, &songs, 3).unwrap_err();
-        assert!(refused.contains("within that"), "{refused}");
+        // The data has its gap from there on, and a song after it would get another number.
+        for songs in [
+            &[(1, "0:0:0"), (2, "0:30:0"), (3, "0:40:0"), (0, "0:59:0")][..],
+            &[(1, "0:0:0"), (2, "0:30:0"), (3, "1:10:0")],
+        ] {
+            assert_eq!(arrange(&sheet, &placed(songs), 3), Err(IN_THE_WAY));
+        }
     }
 
     #[test]

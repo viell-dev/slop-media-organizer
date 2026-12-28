@@ -535,8 +535,8 @@ Recycle Bin on Windows, or gets `.bak` at the end of its name on a drive without
 and of 1/1000 second in chapters. Starts that you do not change stay exact.
 
 A list in a second place gets the starts, titles and other values of the one that counts. It keeps
-what only this list has, such as an ISRC, if both had the same starts before. A sheet with other
-starts is replaced. If the old list cannot be taken away once the new one is saved, a message says
+what only this list has for a song, such as an ISRC. A song is the same in both if it has the same
+title or place. A sheet with none of the songs is replaced. If the old list cannot be taken away once the new one is saved, a message says
 why, and the window stays open so that you can try again.
 
 New subtracks go into the tags at first, if the format has a place for them. **Subtracks** in

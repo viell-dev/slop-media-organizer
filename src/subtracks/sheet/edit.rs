@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, ops::Range};
 
-use super::{Sheet, VALUES, first_word, is_song, is_track, split_mark, value};
+use super::{VALUES, first_word, is_song, is_track, split_mark, value};
 use crate::tags::{Field, Fields, SEPARATOR};
 
 /// Give songs these values, by their number. A sheet has no place for every field. What cannot be
@@ -20,25 +20,26 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
             };
             let value = fitting(&values.join(SEPARATOR));
             if let Some(track) = track(&lines, *number) {
-                set(&mut lines, track, known, &value);
+                set(&mut lines, track.start + 1..track.end, known, &value);
             }
         }
     }
     mark.to_owned() + &lines.concat()
 }
 
-/// Give the first `songs` of a sheet the values that they have in another one. What only this one has
-/// stays.
-pub(crate) fn agree(text: &str, other: &str, songs: usize) -> String {
-    let values = |text| Sheet::new(text).map_or_else(|_| Vec::new(), |sheet| sheet.songs.songs);
-    let [own, others] = [text, other].map(values);
-    let both = (1..).zip(own.iter().zip(others)).take(songs);
-    let edits = both.map(|(number, (own, other))| {
-        let differs =
-            |(field, values): &(Field, Vec<String>)| own.values.get(field) != Some(values);
-        (number, other.values.into_iter().filter(differs).collect())
-    });
-    edit(text, &edits.collect())
+/// Have these values for all songs of a sheet together. Others stay, and so do those of single songs.
+pub(crate) fn share(text: &str, values: &Fields) -> String {
+    let (mark, sheet) = split_mark(text);
+    let mut lines: Vec<_> = sheet.split_inclusive('\n').map(str::to_owned).collect();
+    for (known, (.., of_all)) in VALUES.iter().enumerate() {
+        let Some(values) = of_all.and_then(|field| values.get(&field)) else {
+            continue;
+        };
+        let first = lines.iter().position(|line| is_track(line));
+        let all = 0..first.unwrap_or(lines.len());
+        set(&mut lines, all, known, &fitting(&values.join(SEPARATOR)));
+    }
+    mark.to_owned() + &lines.concat()
 }
 
 /// Whether a sheet has a line for a field of a song.
@@ -78,9 +79,10 @@ fn known(line: &str) -> Option<usize> {
     value(command, rest).map(|(known, _)| known)
 }
 
-/// Have one line for this value among those of a song, or none if it is empty.
-fn set(lines: &mut Vec<String>, track: Range<usize>, wanted: usize, value: &str) {
-    let mut same = track
+/// Have one line for this value among those after the start of a song or of the sheet, or none if it
+/// is empty.
+fn set(lines: &mut Vec<String>, within: Range<usize>, wanted: usize, value: &str) {
+    let mut same = within
         .clone()
         .filter(|&line| known(&lines[line]) == Some(wanted));
     // The last one counts if there are several.
@@ -89,12 +91,16 @@ fn set(lines: &mut Vec<String>, track: Range<usize>, wanted: usize, value: &str)
         let mut line = 0;
         lines.retain(|text| {
             line += 1;
-            !(track.contains(&(line - 1)) && known(text) == Some(wanted))
+            !(within.contains(&(line - 1)) && known(text) == Some(wanted))
         });
         return;
     }
-    let is_index = |line: &usize| first_word(&lines[*line]).0.eq_ignore_ascii_case("INDEX");
-    let first = track.clone().find(is_index).unwrap_or(track.end);
+    // The marks of a song come after its values, and the file after those of all songs.
+    let is_end = |line: &usize| {
+        let (command, _) = first_word(&lines[*line]);
+        command.eq_ignore_ascii_case("INDEX") || command.eq_ignore_ascii_case("FILE")
+    };
+    let first = within.clone().find(is_end).unwrap_or(within.end);
     let new = |like: &str, end: &str| {
         let indent = &like[..like.len() - like.trim_start().len()];
         let (command, ..) = VALUES[wanted];
@@ -102,7 +108,7 @@ fn set(lines: &mut Vec<String>, track: Range<usize>, wanted: usize, value: &str)
         let bare = match command.strip_prefix("REM ") {
             Some(name) if name.starts_with("REPLAYGAIN") => true,
             Some(_) => !value.contains([' ', '\t']),
-            None => command == "ISRC",
+            None => matches!(command, "ISRC" | "CATALOG"),
         };
         let mark = if bare { "" } else { "\"" };
         format!("{indent}{command} {mark}{value}{mark}{end}")
@@ -113,10 +119,10 @@ fn set(lines: &mut Vec<String>, track: Range<usize>, wanted: usize, value: &str)
         lines[old] = new(text, end);
         return;
     }
-    let before = (track.start + 1..first).rev();
+    let before = (within.start..first).rev();
     let mut before = before.filter(|&line| known(&lines[line]).is_some_and(|known| known < wanted));
-    let place = before.next().unwrap_or(track.start) + 1;
-    let start = &lines[track.start];
+    let place = before.next().map_or(within.start, |line| line + 1);
+    let start = &lines[within.start.saturating_sub(1)];
     let end = &start[start.trim_end_matches(['\n', '\r']).len()..];
     let like = lines.get(first).unwrap_or(start);
     let added = new(like, end);
@@ -125,7 +131,7 @@ fn set(lines: &mut Vec<String>, track: Range<usize>, wanted: usize, value: &str)
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{super::Sheet, *};
 
     const SHEET: &str = "\u{feff}REM DATE 2019\r\nTITLE \"Low Season\"\r\n\
         FILE \"Low Season.wav\" WAVE\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n\
@@ -152,6 +158,33 @@ mod tests {
         assert_eq!(Sheet::new(sheet).unwrap().songs.songs.len(), 2);
         let edited = edit(sheet, &edits(&[(1, Field::Title, "First")]));
         assert_eq!(edited, sheet.replace("One", "First"));
+    }
+
+    #[test]
+    fn values_of_all_songs_come_before_the_file() {
+        let values = [
+            (Field::ReleaseDate, "2020"),
+            (Field::AlbumArtist, "Nora Vale"),
+            (Field::Barcode, "4006381333931"),
+            // It belongs to the program that made the sheet.
+            (Field::Comment, "Live"),
+        ];
+        let values = values.map(|(field, value)| (field, vec![value.to_owned()]));
+        let shared = share(SHEET, &values.into());
+        let added = "TITLE \"Low Season\"\r\nPERFORMER \"Nora Vale\"\r\nCATALOG 4006381333931\r\n";
+        let expected = SHEET.replacen("2019", "2020", 1);
+        assert_eq!(
+            shared,
+            expected.replacen("TITLE \"Low Season\"\r\n", added, 1)
+        );
+
+        // Those in the tags of a file do not always name one.
+        let songs = "TRACK 01 AUDIO\nPERFORMER \"Ada Fern\"\nINDEX 01 00:00:00\n";
+        let artist = Fields::from([(Field::AlbumArtist, vec!["Nora Vale".to_owned()])]);
+        assert_eq!(
+            share(songs, &artist),
+            format!("PERFORMER \"Nora Vale\"\n{songs}")
+        );
     }
 
     #[test]
