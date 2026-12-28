@@ -20,6 +20,8 @@ pub struct Preview {
     ///
     /// [records]: crate::folder::Records::previews
     pub hidden: Vec<ValueChange>,
+    /// The pictures that go and come with an edit of them.
+    pub pictures: Vec<SaveChange>,
     /// Lists entered in cells whose tags can only store one value.
     pub joined: Vec<ValueChange>,
     /// Each value that only the library has, and why.
@@ -97,6 +99,7 @@ impl Preview {
             preview.library = library(data, edits, kept, plan);
         }
         if let Some(plan) = plan.filter(|plan| plan.writes()) {
+            preview.pictures = pictures(data.in_file(), plan);
             preview.other = changes(data.in_file(), edits, plan);
         }
         preview
@@ -179,12 +182,14 @@ fn changes(file: InFile<'_>, edits: &Fields, plan: &Plan) -> Vec<SaveChange> {
     };
     for step in &plan.steps {
         let at = step.kind.location();
+        // An edit of the pictures has a list of its own.
+        let is_listed = |key: &str| step.pictures.is_some() && pictures::pictured(at, key);
         let before = file.tags.get(at);
         let after = plan.after.get(at);
         let Some((kind, items)) = after else {
             if let Some((old, before)) = before {
                 changes.push(SaveChange::Remove(old));
-                for (key, values) in before.iter() {
+                for (key, values) in before.iter().filter(|(key, _)| !is_listed(key)) {
                     fields(&mut changes, file, edits, old, key, (&values, &[]), saved);
                 }
             }
@@ -192,11 +197,8 @@ fn changes(file: InFile<'_>, edits: &Fields, plan: &Plan) -> Vec<SaveChange> {
         };
         let Some((old, before)) = before else {
             changes.push(SaveChange::Add(kind));
-            pictures(&mut changes, file, kind, step.pictures.as_ref());
-            for (key, values) in items.iter() {
-                if step.pictures.is_none() || !pictures::pictured(at, key) {
-                    fields(&mut changes, file, edits, kind, key, (&[], &values), saved);
-                }
+            for (key, values) in items.iter().filter(|(key, _)| !is_listed(key)) {
+                fields(&mut changes, file, edits, kind, key, (&[], &values), saved);
             }
             continue;
         };
@@ -209,20 +211,18 @@ fn changes(file: InFile<'_>, edits: &Fields, plan: &Plan) -> Vec<SaveChange> {
         } else if old != kind {
             changes.push(SaveChange::Convert(old, kind));
         }
-        pictures(&mut changes, file, kind, step.pictures.as_ref());
         if before == items {
             continue;
         }
         let mut previous = previous_items(before, old, kind, items);
-        let listed = |key: &str| step.pictures.is_some() && pictures::pictured(at, key);
         for (key, values) in items.iter() {
             let was = previous.remove(key).unwrap_or_default();
-            if was != values && !listed(key) {
+            if was != values && !is_listed(key) {
                 fields(&mut changes, file, edits, kind, key, (&was, &values), saved);
             }
         }
         for (key, was) in previous {
-            if !listed(&key) {
+            if !is_listed(&key) {
                 fields(&mut changes, file, edits, old, &key, (&was, &[]), saved);
             }
         }
@@ -231,32 +231,32 @@ fn changes(file: InFile<'_>, edits: &Fields, plan: &Plan) -> Vec<SaveChange> {
 }
 
 /// The pictures that go and come with an edit, by the field that has them.
-fn pictures(
-    changes: &mut Vec<SaveChange>,
-    file: InFile<'_>,
-    kind: TagKind,
-    list: Option<&pictures::List>,
-) {
-    let Some((gone, new)) = list.map(pictures::List::difference) else {
-        return;
-    };
-    let mut fields = BTreeMap::<_, [Vec<String>; 2]>::new();
-    for (side, pictures) in [gone, new].into_iter().enumerate() {
-        for picture in pictures {
-            let key = picture.key(kind.location()).unwrap_or_default();
-            let about = picture.about_in(kind.location());
-            fields.entry(key).or_default()[side].push(about);
+fn pictures(file: InFile<'_>, plan: &Plan) -> Vec<SaveChange> {
+    let mut changes = Vec::new();
+    for step in &plan.steps {
+        let Some(list) = &step.pictures else {
+            continue;
+        };
+        let at = step.kind.location();
+        let (gone, new) = list.difference();
+        let mut fields = BTreeMap::<_, [Vec<String>; 2]>::new();
+        for (side, pictures) in [gone, new].into_iter().enumerate() {
+            for picture in pictures {
+                let key = picture.key(at).unwrap_or_default();
+                fields.entry(key).or_default()[side].push(picture.about_in(at));
+            }
         }
+        let name = file.custom.name(Field::Pictures);
+        let fields = fields.into_iter();
+        changes.extend(fields.map(|(key, [before, after])| SaveChange::Field {
+            kind: step.kind,
+            tag: Some((Field::Pictures, name.to_owned())),
+            key: key.to_owned(),
+            before,
+            after,
+        }));
     }
-    let name = file.custom.name(Field::Pictures);
-    let fields = fields.into_iter();
-    changes.extend(fields.map(|(key, [before, after])| SaveChange::Field {
-        kind,
-        tag: Some((Field::Pictures, name.to_owned())),
-        key: key.to_owned(),
-        before,
-        after,
-    }));
+    changes
 }
 
 /// Match renamed frames across versions without converting the old values.

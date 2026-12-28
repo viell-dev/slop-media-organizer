@@ -351,6 +351,10 @@ impl<'a> Song<'a> {
 
     /// What the cell of a field shows without a value of its own, if that is what the file has.
     pub(super) fn without_value(&self, field: Field) -> Option<String> {
+        // Those of the recording are only in its own row.
+        if field == Field::Pictures {
+            return None;
+        }
         let follows = self.listed.follows(field, self.kept);
         follows.then(|| Self::shown(field, |field| self.inherited(field)))
     }

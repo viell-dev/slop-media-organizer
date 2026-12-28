@@ -1180,9 +1180,10 @@ In the bottom row, **Undo**, **Redo** and **More** are at the left, and **Cancel
 the right. Two buttons beside them light up when there is something to show.
 
 - **Info** opens **Save Information**. Its tooltip counts each file once if it has edits in hidden
-  columns, [values that only the library has](#values-that-only-the-library-has) or [values saved
-  together](#tags-with-several-values), or if a save makes [other changes](#saving-edits).
-  **Edits in hidden columns** lists the old and the new values of these tags. **Only in the library**
+  columns, edited [pictures](#pictures), [values that only the library
+  has](#values-that-only-the-library-has) or [values saved together](#tags-with-several-values), or if
+  a save makes [other changes](#saving-edits). **Edits in hidden columns** lists the old and the new
+  values of these tags. **Pictures** lists those that go and those that come. **Only in the library**
   lists the tags and their values, what the file has or gets instead and why, even for hidden columns.
 - The warning button opens **Tag editor issues**. It lists files that could not be read or saved,
   files that a bulk edit skipped and what a save would remove for good.
@@ -1632,8 +1633,8 @@ type, format and size, and says how many of the files have it.
 - **Open** shows the picture in your image viewer, and **Save As…** writes it to a file of its own.
 
 **Apply** changes the cells, and one **Undo** takes that back. The files get their pictures when you
-save, and [**Info**](#saving-edits) lists them before that. Pictures that you have not edited keep
-every byte.
+save, and [**Info**](#the-tag-editor) lists them before that. Pictures that you have not edited keep
+every byte, and a file that has a new picture already does not get it twice.
 
 To remove all pictures from many files, select the files, open **Edit Pictures…**, press Ctrl+A and
 choose **Remove**. If you never want pictures in your files, choose **Remove** for **Pictures**
@@ -1658,8 +1659,9 @@ Which pictures a file can have depends on its format:
 - [Subtracks](#recordings-with-subtracks) have the pictures of their recording. Select the row of
   the recording to edit them.
 
-The window says which files are left out, and why. If another program changes the pictures of a file
-before you save, that file stays as it is. Open the window again to edit what the file has now.
+The window says how many files are left out or keep what they have, and why. If another program
+changes the pictures of a file before you save, that file stays as it is. Open the window again to
+edit what the file has now.
 
 ### More tags and custom tags
 
@@ -2327,8 +2329,9 @@ Tag writes refuse read-only files and files with several hard links.
 
 A save does not overwrite what another program has changed in a file since you opened it. The file
 then fails with a reason that says so, and the grid shows its new values. Your edits stay as they
-are, and **Save** again writes them. If another song has taken the place of the file, neither
-happens: open the files again to edit that one.
+are, and **Save** again writes them. Only [pictures](#pictures) that another program has changed
+have to be edited again. If another song has taken the place of the file, neither happens: open the
+files again to edit that one.
 
 Atomic replacement has been verified on local filesystems only: on Linux, and on NTFS on Windows.
 On network shares, saves have been tested, but not whether each replacement is atomic. Do not let

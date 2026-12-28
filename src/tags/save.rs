@@ -222,11 +222,12 @@ impl Change {
             is_same.then_some(()).ok_or(Error::Replaced)
         })?;
         let opened = open(&file.copy, true)?;
-        if !opened.tags().same(&self.before) {
-            return Err(Error::TagsChanged);
-        }
+        // Saving again does not help with these, so that reason goes first.
         if !self.has_pictures(&opened, |list| &list.before) {
             return Err(Error::PicturesChanged);
+        }
+        if !opened.tags().same(&self.before) {
+            return Err(Error::TagsChanged);
         }
         writer(&file.copy, opened)?;
         let opened = open(&file.copy, true)?;

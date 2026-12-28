@@ -129,8 +129,8 @@ fn save_information(root: &Path) {
     wait_for(|| view.frame.status.text().is_empty() && view.frame.info.count() == 1);
     file_path(&view, &mp3, &root.join("Album/tone.m4a"));
     let info = &view.frame.info.widget;
-    let label = "Edits in hidden columns, values only in the library and other changes on save · 1 \
-                 file";
+    let label = "Edits in hidden columns, pictures, values only in the library and other changes on \
+                 save · 1 file";
     assert_eq!(info.tooltip_text().as_deref(), Some(label));
     assert_label(info, label);
     let open = || {

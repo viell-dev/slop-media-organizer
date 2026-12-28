@@ -478,7 +478,10 @@ impl Saver {
                 match now.flatten() {
                     Some(now) if job.read.sounds_like(&(&now).into()) => {
                         tags = Some(now);
-                        CHANGED.to_owned()
+                        match error {
+                            tags::Error::PicturesChanged => error.to_string(),
+                            _ => CHANGED.to_owned(),
+                        }
                     }
                     // Edits are for one song, and there is another one now.
                     Some(_) => tags::Error::Replaced.to_string(),

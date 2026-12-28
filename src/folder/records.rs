@@ -618,9 +618,11 @@ impl Records {
         }
         if !self.is_song(record) || plan.is_some() {
             let preview = Preview::new(data, &edits.tags, self.kept(record), plan.as_ref());
-            if !preview.library.is_empty() || !preview.other.is_empty() {
+            let changes = [&preview.pictures, &preview.other];
+            if !preview.library.is_empty() || changes.iter().any(|changes| !changes.is_empty()) {
                 let known = outlook.previews.entry(record).or_default();
                 known.library.extend(preview.library);
+                known.pictures = preview.pictures;
                 known.other = preview.other;
             }
         }
