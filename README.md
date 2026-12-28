@@ -10,18 +10,18 @@ files](#the-library). [Tags inside more kinds of video
 files](https://github.com/viell-dev/slop-media-organizer/issues/320) and more kinds of audio files
 are to follow over time.
 
-The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
-in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.37`, which reads [all the
-metadata of a file](#the-metadata-of-a-file), lets you choose what a save writes and what it
-removes, down to [single fields](#where-files-store-a-tag), and [shows what a save
-changes](#saving-edits) before you save. It can also show and play the songs [within one long
-recording](#recordings-with-subtracks), [name files after their
-tags](#renaming-files) and sort them into folders, [play videos and discs](#playing-videos), and
-[update itself](#updates) if you use the AppImage or the installer for Windows. No stable release
-exists yet. This README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased).
-Each build comes with its own README: in `~/.local/share/doc/media-organizer` on Linux, and in
-`share\doc\media-organizer` in the folder of the app on Windows.
+The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is in alpha, and
+so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88). The current [test
+build](#installing-a-test-build) is `0.1.0-alpha.38`, which reads [all the metadata of a
+file](#the-metadata-of-a-file), lets you choose what a save writes and what it removes, down to
+[single fields](#where-files-store-a-tag), and [shows what a save changes](#saving-edits) before you
+save. It can also divide [one long recording](#recordings-with-subtracks) into songs and play them
+by themselves, [name files after their tags](#renaming-files) and sort them into folders, [play
+videos and discs](#playing-videos), and [update itself](#updates) if you use the AppImage or the
+installer for Windows. No stable release exists yet. This README describes `main`, including
+[unreleased changes](./CHANGELOG.md#unreleased). Each build comes with its own README: in
+`~/.local/share/doc/media-organizer` on Linux, and in `share\doc\media-organizer` in the folder of
+the app on Windows.
 
 Agents write and maintain this project. No person reviews the code.
 
@@ -2344,7 +2344,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds use prerelease versions such as `0.1.0-alpha.37`. Stable versions omit the suffix. There
+Test builds use prerelease versions such as `0.1.0-alpha.38`. Stable versions omit the suffix. There
 are builds for [Windows](#windows), and for x86-64 Linux, where each one comes in two forms:
 
 - The [AppImage](#the-appimage) is one file that has everything in it, and it can update itself. Use
@@ -2353,7 +2353,7 @@ are builds for [Windows](#windows), and for x86-64 Linux, where each one comes i
 
 Both use the same library and settings, so you can change from one to the other at any time.
 
-**Before updating from a build before `0.1.0-alpha.37`**, back up the index if you may want to go
+**Before updating from a build before `0.1.0-alpha.38`**, back up the index if you may want to go
 back. The first start upgrades it, and those builds cannot open it afterwards. Close the app and
 copy `library.sqlite3` and any files whose names start with `library.sqlite3` from the app’s data
 folder. On Linux this is `~/.local/share/media-organizer` or `$XDG_DATA_HOME/media-organizer`. On
@@ -2427,7 +2427,7 @@ Download the tarball and matching `.sha256` file. In your download directory, su
 version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.37
+version=0.1.0-alpha.38
 archive="Media_Organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -2521,6 +2521,10 @@ From `0.1.0-alpha.37` on, the first start upgrades the index for
 [subtracks](#recordings-with-subtracks), and the next refresh finds the CUE sheets beside your
 files. What stays in place is the same as with `0.1.0-alpha.34`. Older builds cannot open the
 upgraded index.
+
+From `0.1.0-alpha.38` on, the first start upgrades the index for chapters, and the next refresh
+reads M4A files and other files with chapters again. The same as above stays in place, and older
+builds cannot open this index either.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from
@@ -2634,7 +2638,7 @@ Download `Media_Organizer-<version>-x86_64-windows.zip` and the matching `.sha25
 substitute the version in PowerShell. The last line says `True` if it is intact:
 
 ```powershell
-$archive = "Media_Organizer-0.1.0-alpha.37-x86_64-windows.zip"
+$archive = "Media_Organizer-0.1.0-alpha.38-x86_64-windows.zip"
 (Get-FileHash $archive).Hash -eq (Get-Content "$archive.sha256").Split()[0]
 ```
 

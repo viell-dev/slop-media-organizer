@@ -5,6 +5,32 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.38] - 2026-12-28
+
+You can now divide a recording into songs yourself, and chapters count as subtracks. Listen to a
+concert, a mix or a tape, mark where each song begins, and give it a title and an artist.
+
+**The first start upgrades the library index, and older builds cannot open it afterwards.** Your
+files, playlists, column layouts, settings and the values that only the library has stay in place.
+If you may want to go back, close the app and [back up the
+index](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build) before you update.
+The first refresh then reads M4A files again, and other files with chapters.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before.
+
+### Added
+
+- The Subtrack Editor divides a recording into songs. Mark where they start while it plays, drag the
+  borders between them or type their starts, or take them from a CUE sheet. It saves them in the
+  tags of the audio file, as a CUE sheet or as chapters, in a CUE file beside it, or both. **Remove
+  Subtracks…** takes them away. Both commands are in the context menu of a file
+  ([#258](https://github.com/viell-dev/slop-media-organizer/issues/258)).
+- Chapters in MP3, WAV, AIFF, Ogg, Opus, Speex, FLAC and M4A files show as subtracks, such as those
+  of an audiobook ([#258](https://github.com/viell-dev/slop-media-organizer/issues/258)).
+
 ## [0.1.0-alpha.37] - 2026-12-28
 
 A concert, a mix or an album in one file now shows its songs as **subtracks** below it, if a CUE
@@ -25,17 +51,11 @@ same as before.
 ### Added
 
 - The songs within one long recording are shown as subtracks if a CUE sheet with the name of the
-  file, a CUE sheet or chapters in its tags or the list of Helium Music Manager say where they
-  start. They play, can be found and go into the playlist like files, and the tag editor edits them
-  and saves that to where they are listed. **Calculate ReplayGain** can measure each of them by
-  itself, and the player shows the one that is heard while the whole recording plays. The README has
-  a [section about
-  them](https://github.com/viell-dev/slop-media-organizer#recordings-with-subtracks)
-  ([#258](https://github.com/viell-dev/slop-media-organizer/issues/258)).
-- The Subtrack Editor divides a recording into songs. Mark where they start while it plays, drag the
-  borders between them or type their starts, or take them from a CUE sheet. It saves them in the
-  tags of the audio file, as a CUE sheet or as chapters, in a CUE file beside it, or both. **Remove
-  Subtracks…** takes them away. Both commands are in the context menu of a file
+  file, a CUE sheet in its tags or the list of Helium Music Manager says where they start. They
+  play, can be found and go into the playlist like files, and the tag editor edits them and saves
+  that to where they are listed. **Calculate ReplayGain** can measure each of them by itself, and
+  the player shows the one that is heard while the whole recording plays. The README has a [section
+  about them](https://github.com/viell-dev/slop-media-organizer#recordings-with-subtracks)
   ([#258](https://github.com/viell-dev/slop-media-organizer/issues/258)).
 
 ## [0.1.0-alpha.36] - 2026-12-28
