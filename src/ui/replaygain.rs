@@ -6,7 +6,6 @@ pub(super) mod dialog;
 use std::{
     collections::HashMap,
     num::NonZeroUsize,
-    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -76,10 +75,19 @@ pub(super) fn action(
     action
 }
 
+/// In the progress and results a track can be a file or one song of a recording.
+pub(super) fn count_rows(total: usize, with_songs: bool) -> String {
+    if with_songs {
+        super::editor::count(total, "track", "tracks")
+    } else {
+        super::editor::count(total, "file", "files")
+    }
+}
+
 /// Files that are being measured.
 pub(super) struct Measuring {
-    files: Vec<RecordId>,
-    receiver: Receiver<Loaded<Result<Loudness, String>>>,
+    rows: Vec<Vec<RecordId>>,
+    receiver: Receiver<Loaded<Result<Vec<Loudness>, String>>>,
     /// How many of them are done.
     pub(super) done: usize,
 }
@@ -87,17 +95,23 @@ pub(super) struct Measuring {
 impl Measuring {
     /// Measure the files that a calculation needs, until `stop` is set.
     pub(super) fn start(grid: &Grid, measured: &Measured, stop: &Arc<AtomicBool>) -> Self {
-        let files = measured.files().to_vec();
-        let records = grid.source::<Records>();
-        let paths = records.map_or_else(Vec::new, |records| {
-            let paths = files.iter().map(|&record| records.path(record));
-            paths.collect::<Vec<PathBuf>>()
-        });
-        let versions = records.into_iter().flat_map(|records| {
-            let files = files.iter();
-            files.filter_map(|&file| Some((records.path(file), records.metadata(file)?.version)))
-        });
-        let versions: HashMap<_, _> = versions.collect();
+        let mut paths = Vec::new();
+        let mut rows = Vec::new();
+        let mut files = HashMap::new();
+        if let Some(records) = grid.source::<Records>() {
+            for &record in measured.files() {
+                let path = records.path(record);
+                let (index, _, parts) = files.entry(path.clone()).or_insert_with(|| {
+                    let index = paths.len();
+                    paths.push(path);
+                    rows.push(Vec::new());
+                    let version = records.metadata(record).map(|data| data.version);
+                    (index, version, Vec::new())
+                });
+                rows[*index].push(record);
+                parts.push(records.song_part(record).unwrap_or_default());
+            }
+        }
         let threads = thread::available_parallelism().map_or(1, NonZeroUsize::get);
         let threads = NonZeroUsize::new(threads.min(MOST_THREADS)).expect("it is not zero");
         let (sender, receiver) = mpsc::channel();
@@ -107,17 +121,17 @@ impl Measuring {
             paths,
             threads,
             move |path| {
-                let loudness = Loudness::measure(path, &measuring);
+                let (_, read, parts) = &files[path];
+                let loudness = Loudness::measure_parts(path, parts, &measuring);
                 // Another file with its name would count for the album of the one that was read.
-                let read = versions.get(path);
-                let same = read.is_none_or(|read| Version::at(path).is_ok_and(|now| now == *read));
+                let same = read.is_none_or(|read| Version::at(path).is_ok_and(|now| now == read));
                 Ok(loudness.and_then(|loudness| same.then_some(loudness).ok_or(CHANGED.into())))
             },
             // A file that was being measured when the user stopped it is not done.
             move |loaded| !delivering.load(Ordering::Relaxed) && sender.send(loaded).is_ok(),
         );
         Self {
-            files,
+            rows,
             receiver,
             done: 0,
         }
@@ -129,8 +143,20 @@ impl Measuring {
             match self.receiver.try_recv() {
                 Ok(loaded) => {
                     let result = loaded.result.map_err(|error| error.to_string());
-                    measured.add(self.files[loaded.record.0 as usize], result.flatten());
-                    self.done += 1;
+                    let rows = &self.rows[loaded.record.0 as usize];
+                    match result.flatten() {
+                        Ok(parts) => {
+                            for (&row, part) in rows.iter().zip(parts) {
+                                measured.add(row, Ok(part));
+                            }
+                        }
+                        Err(reason) => {
+                            for &row in rows {
+                                measured.add(row, Err(reason.clone()));
+                            }
+                        }
+                    }
+                    self.done += rows.len();
                 }
                 Err(TryRecvError::Empty) => return false,
                 Err(TryRecvError::Disconnected) => return true,

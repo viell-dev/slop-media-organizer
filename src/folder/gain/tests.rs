@@ -47,6 +47,84 @@ fn reasons(grid: &Grid) -> Vec<(RecordId, String)> {
         .collect()
 }
 
+/// One recording and both songs in it, which have the album of their file.
+fn recording() -> Grid {
+    use crate::{
+        folder::Opened,
+        subtracks::{self, Beside},
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("live.flac");
+    let cue = "FILE \"live.flac\" WAVE\n\
+        TRACK 01 AUDIO\n TITLE \"One\"\n INDEX 01 00:01:00\n\
+        TRACK 02 AUDIO\n TITLE \"Two\"\n INDEX 01 03:00:00\n";
+    std::fs::write(path.with_extension("cue"), cue).unwrap();
+    let beside = Beside::read(&path).unwrap();
+    let data = metadata(Fields::from([(Field::Album, vec!["Live".into()])]));
+    let songs = subtracks::list(&data.tags, Some(&beside), data.properties.duration());
+    let opened = Opened {
+        file: true,
+        songs,
+        expanded: false,
+    };
+    let mut records = Records::new(PathBuf::new(), vec![path], Custom::default())
+        .with_library(vec![Some(Kept::default())])
+        .with_songs(vec![opened]);
+    records.set_sheet(RecordId(0), Some(beside));
+    records.set(RecordId(0), Ok(data));
+    Grid::new(Box::new(records))
+}
+
+#[test]
+fn each_selected_song_is_a_track_but_sound_counts_only_once_towards_an_album() {
+    let mut grid = recording();
+    let levels = [(2, Some(0.125)), (0, Some(0.5)), (1, Some(0.25))];
+    let result = apply(Calculation::TracksAndAlbums, &mut grid, &levels);
+    assert_eq!(result.files, 3);
+    assert_eq!(
+        result.library, 2,
+        "the sheet only has track values for a song"
+    );
+    for (row, peak) in ["0.500000", "0.250000", "0.125000"].into_iter().enumerate() {
+        let row = u32::try_from(row).unwrap();
+        assert_eq!(texts(&grid, Kind::Track, row)[1], peak);
+        assert_eq!(texts(&grid, Kind::Album, row)[0], "-11.99 dB");
+    }
+
+    // Without the recording, both songs contribute. They also work as one track.
+    for (calculation, kind) in [
+        (Calculation::Albums, Kind::Album),
+        (Calculation::OneTrack, Kind::Track),
+    ] {
+        let mut grid = recording();
+        let result = apply(calculation, &mut grid, &[levels[0], levels[2]]);
+        assert_eq!(result.files, 2);
+        assert_eq!(texts(&grid, kind, 0), [""; 4]);
+        let songs = [0.125, 0.25].map(Loudness::of_tone);
+        let expected = Values::of(&songs).unwrap();
+        for row in [1, 2] {
+            assert_eq!(texts(&grid, kind, row)[0], expected.gain);
+            assert_eq!(texts(&grid, kind, row)[1], expected.peak);
+        }
+    }
+}
+
+#[test]
+fn a_song_that_disappeared_is_not_measured_as_its_file() {
+    let mut grid = recording();
+    grid.update_source(|records: &mut Records| records.set_sheet(RecordId(0), None));
+    let result = apply(Calculation::Tracks, &mut grid, &[(1, Some(0.5))]);
+    assert_eq!(result.skipped, 1);
+    assert_eq!(grid.pending_edits(), 0);
+    assert!(reasons(&grid)[0].1.contains("no longer"));
+    let rows = [0, 1].map(RecordId);
+    for calculation in [Calculation::OneTrack, Calculation::OneAlbum] {
+        let measured = Measured::new(calculation, &grid, &rows);
+        assert_eq!(measured.files(), []);
+    }
+}
+
 #[test]
 fn each_kind_of_calculation_has_its_own_tags() {
     let mut grid = grid(&vec![Fields::new(); 2]);

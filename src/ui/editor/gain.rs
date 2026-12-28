@@ -9,8 +9,8 @@ use media_organizer::{
     grid::Grid,
 };
 
-use super::{DELIVERY_INTERVAL, Editor, count};
-use crate::ui::replaygain::Measuring;
+use super::{DELIVERY_INTERVAL, Editor};
+use crate::ui::replaygain::{Measuring, count_rows};
 
 /// The calculations that the editor offers.
 pub(super) static CALCULATIONS: [&[Calculation]; 2] = [&Calculation::BY_TAGS, &Calculation::AS_ONE];
@@ -25,12 +25,13 @@ impl Editor {
         let stop = self.begin("calculation");
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let (mut measured, mut measuring) = editor.canvas.read_grid(|grid| {
+            let (mut measured, mut measuring, total) = editor.canvas.read_grid(|grid| {
                 let measured = Measured::new(calculation, grid, &records);
                 let measuring = Measuring::start(grid, &measured, &stop);
-                (measured, measuring)
+                let with_songs = grid.source::<Records>().is_some_and(Records::has_songs);
+                let total = count_rows(measured.files().len(), with_songs);
+                (measured, measuring, total)
             });
-            let total = count(measured.files().len(), "file", "files");
             while !measuring.receive(&mut measured) && !stop.load(Ordering::Relaxed) {
                 let done = measuring.done;
                 editor

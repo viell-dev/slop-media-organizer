@@ -392,11 +392,14 @@ impl<'a> Song<'a> {
         Some(tags::only_kept(field, reason))
     }
 
+    pub(super) fn has_place(&self, field: Field) -> bool {
+        self.list.writable && self.list.source.has_place(field)
+    }
+
     pub(super) fn editable(&self, field: Field) -> bool {
-        let has_place = self.list.writable && self.list.source.has_place(field);
         let hidden = |value: &String| value.contains('\0');
         field != Field::Pictures
-            && (self.entry.kept.is_some() || has_place)
+            && (self.entry.kept.is_some() || self.has_place(field))
             && !self.listed.own(field).iter().any(hidden)
     }
 }
@@ -455,6 +458,12 @@ impl Records {
     #[must_use]
     pub fn is_song(&self, record: RecordId) -> bool {
         self.rows[record.0 as usize].song.is_some()
+    }
+
+    /// What part of its recording a song covers now. Files and songs that are gone have none.
+    #[must_use]
+    pub fn song_part(&self, record: RecordId) -> Option<crate::player::Part> {
+        Some(self.song(record)?.listed.part)
     }
 
     /// Whether any song has a row.

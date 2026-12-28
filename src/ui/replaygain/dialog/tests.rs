@@ -2,6 +2,7 @@ use super::*;
 
 const MIXED: Found = Found {
     files: 4,
+    songs: 0,
     albums: 2,
     without_album: 1,
     unread: 0,
@@ -109,6 +110,9 @@ fn the_dialog_says_how_it_went() {
             "2 files have no album.",
         ),
     ] {
-        assert_eq!(outcome(calculation, files, result, stopped), expected);
+        assert_eq!(
+            outcome(calculation, files, result, stopped, false),
+            expected
+        );
     }
 }

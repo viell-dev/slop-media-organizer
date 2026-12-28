@@ -21,7 +21,7 @@ use crate::ui::{
     issues,
     replaygain::dialog,
     session,
-    testing::{assert_colored, press_key, write_tone},
+    testing::{assert_colored, press_key, write_tone, write_tones},
 };
 
 const TITLE: &str = "Calculate ReplayGain";
@@ -61,9 +61,12 @@ fn select(library: &Library, files: &[&str]) -> Vec<u32> {
 
 /// Choose a command for these files, and return its dialog.
 fn choose(library: &Library, files: &[&str], command: &str) -> gtk::Window {
-    let canvas = &library.canvas;
     let rows = select(library, files);
-    let menu = input::right_click_row(canvas, rows[0]);
+    choose_at(library, rows[0], command)
+}
+
+fn choose_at(library: &Library, row: u32, command: &str) -> gtk::Window {
+    let menu = input::right_click_row(&library.canvas, row);
     let rows = menu.menu_model().unwrap().item_link(0, "section").unwrap();
     let mut submenus = (0..rows.n_items()).filter_map(|item| rows.item_link(item, "submenu"));
     let groups = submenus.next().unwrap();
@@ -101,6 +104,7 @@ fn peaks(library: &Library, name: &str) -> [String; 2] {
 }
 
 pub(super) fn round_trip(app: &gtk::Application) {
+    songs(app);
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
     files(&music);
@@ -128,6 +132,83 @@ pub(super) fn round_trip(app: &gtk::Application) {
         window.and_then(gtk::Window::title).as_deref() == Some(TITLE)
     };
     assert!(!gtk::Window::list_toplevels().iter().any(titled));
+}
+
+/// A selection can be one song, a recording, or both. The next file is still the second file,
+/// even when it is on the fourth row.
+fn songs(app: &gtk::Application) {
+    use media_organizer::grid::CellId;
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let first = music.join("a.wav");
+    let next = music.join("b.wav");
+    let sheet = first.with_extension("cue");
+    write_tones(&first, &[0.5, 0.5, 0.125, 0.125]);
+    write_tone(&next, 0.25);
+    for path in [&first, &next] {
+        let album = Fields::from([(Field::Album, vec!["One".into()])]);
+        tags::write(path, &album, &Custom::default()).unwrap();
+    }
+    let cue = "FILE \"a.wav\" WAVE\n\
+        TRACK 01 AUDIO\n TITLE \"One\"\n INDEX 01 00:00:00\n\
+        TRACK 02 AUDIO\n TITLE \"Two\"\n INDEX 01 00:01:00\n";
+    fs::write(&sheet, cue).unwrap();
+    let (window, library) = build(app, &paths(dir.path()), Some(music));
+    window.present();
+    let canvas = &library.canvas;
+    wait_for(|| canvas.read_grid(|grid| grid.rows() == 2 && grid.has_branches()));
+    let file = row(&library, "a.wav");
+    canvas.with_grid(|grid| {
+        grid.set_expanded(grid.record_at(file).unwrap(), true);
+    });
+    let peak = |row, column| {
+        canvas.read_grid(|grid| {
+            let record = grid.record_at(row).unwrap();
+            let field = super::field(column);
+            grid.value(CellId { record, field }).into_owned()
+        })
+    };
+    let run = |rows: &[u32], command, question| {
+        canvas.with_grid(|grid| {
+            let records: Vec<_> = rows
+                .iter()
+                .map(|&row| grid.record_at(row).unwrap())
+                .collect();
+            grid.select_records(records, None);
+        });
+        wait_for(|| enabled(&library, "calculate-replaygain"));
+        let dialog = choose_at(&library, rows[0], command);
+        assert!(says(&dialog, question));
+        press(&dialog, "Calculate and Save");
+        wait_for(|| !dialog.is_visible() && enabled(&library, "edit-tags"));
+    };
+    run(&[file], "Tracks", "This measures 1 file,");
+    wait_for(|| peak(file, TRACK) == "0.500000");
+    assert_eq!(fs::read_to_string(&sheet).unwrap(), cue);
+    let (one, two) = (file + 1, file + 2);
+    run(&[two], "Tracks", "This measures 1 subtrack,");
+    wait_for(|| peak(two, TRACK) == "0.125000");
+    assert_eq!(peak(one, TRACK), "");
+    let other = row(&library, "b.wav");
+    run(
+        &[one, two, other],
+        "Tracks and Albums",
+        "This measures 1 file and 2 subtracks,",
+    );
+    wait_for(|| peak(one, TRACK) == "0.500000" && peak(other, ALBUM) == "0.500000");
+    assert_eq!(peak(file, ALBUM), "");
+    assert_eq!(peak(two, ALBUM), "0.500000");
+    assert_eq!(peak(other, TRACK), "0.250000");
+    let text = fs::read_to_string(&sheet).unwrap();
+    assert_eq!(text.matches("REM REPLAYGAIN_TRACK_GAIN").count(), 2);
+    run(
+        &[file, one, two],
+        "Albums",
+        "This measures 1 file and 2 subtracks,",
+    );
+    wait_for(|| peak(file, ALBUM) == "0.500000");
+    window.close();
 }
 
 /// Nothing happens before the user agrees. Then the values are in the files, and the dialog closes.
