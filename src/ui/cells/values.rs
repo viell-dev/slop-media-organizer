@@ -29,12 +29,10 @@ pub(in crate::ui) fn open_for(
     let grid = cells.grid();
     let rules = cells.imp().value_rules.borrow();
     let Some(mut proposed) = values::proposed(&grid, cell, &rules) else {
-        let reason = if grid.has_splits(cell.field) {
-            "Use Split Cell for artists and their sort orders"
-        } else if values::available(&grid, cell) {
-            "To divide this text, turn on splitting at NUL characters in Multiple Values"
+        let reason = if values::available(&grid, cell) {
+            "To split this text, turn on NUL characters under Settings → Multiple Values"
         } else {
-            "Choose an editable text tag such as Genre or Label"
+            "Choose a cell of artists, or of a tag with several values such as Genre or Label"
         };
         parent.error_bell();
         cells.report(reason);

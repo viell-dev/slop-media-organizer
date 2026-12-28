@@ -1,6 +1,8 @@
 //! Dividing text into tag values at the user's request. Artists have their own rules, as the
 //! words between their names are part of the credit.
 
+use std::ops::Range;
+
 use super::{
     Column, Records, SEPARATOR,
     splitting::{Protected, WholeNames},
@@ -10,7 +12,7 @@ use crate::{
     tags::{Field, ValueChange},
 };
 
-/// Settings for Split Values, independent of how text typed in a cell is read.
+/// How a text is divided on request, independent of how text typed in a cell is read.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Rules {
     /// Each of these characters separates two values.
@@ -55,12 +57,16 @@ impl Rules {
                 continue;
             }
             let start = values.len();
+            let enclosed = enclosed(text);
             let ranges = protected.ranges(text);
             let mut ranges = ranges.iter().peekable();
             let mut from = 0;
             for (at, c) in text.char_indices().filter(|&(_, c)| self.separates(c)) {
                 while ranges.next_if(|range| range.end <= at).is_some() {}
-                if c != '\0' && ranges.peek().is_some_and(|range| range.contains(&at)) {
+                let is_name = ranges.peek().is_some_and(|range| range.contains(&at));
+                let is_enclosed =
+                    !matches!(c, '\r' | '\n') && enclosed.iter().any(|range| range.contains(&at));
+                if c != '\0' && (is_name || is_enclosed) {
                     continue;
                 }
                 let value = text[from..at].trim();
@@ -83,42 +89,71 @@ impl Rules {
     }
 }
 
-/// Text tags with independent values. Dates, numbers, web addresses and artist credits
-/// have their own syntax, in which a slash can be part of a single value.
+/// Where a text has something in parentheses, such as the instruments of `Nora Vale (guitar/bass)`.
+/// These belong to the name before them.
+fn enclosed(text: &str) -> Vec<Range<usize>> {
+    let mut open = Vec::new();
+    let mut enclosed = Vec::new();
+    for (at, c) in text.char_indices() {
+        match c {
+            '(' => open.push(at),
+            ')' => enclosed.extend(open.pop().map(|start| start..at)),
+            _ => {}
+        }
+    }
+    enclosed
+}
+
+/// Whether a tag often has several values and no commands of its own for that, as artists do. In a
+/// title or the name of an album, a slash is part of the name.
+#[must_use]
+pub fn is_list(field: Field) -> bool {
+    use crate::tags::TagGroup::{AcoustId, MusicBrainz};
+    let is_id = matches!(field.group(), Some(MusicBrainz | AcoustId));
+    is_id && field != Field::AcoustFingerprint
+        || matches!(
+            field,
+            Field::Genre
+                | Field::Grouping
+                | Field::Mood
+                | Field::Key
+                | Field::Keywords
+                | Field::Language
+                | Field::Composer
+                | Field::ComposerSort
+                | Field::Lyricist
+                | Field::Writer
+                | Field::Arranger
+                | Field::Performer
+                | Field::Conductor
+                | Field::Ensemble
+                | Field::Producer
+                | Field::Engineer
+                | Field::Mixer
+                | Field::DjMixer
+                | Field::Remixer
+                | Field::OriginalArtist
+                | Field::OriginalLyricist
+                | Field::Label
+                | Field::LabelCode
+                | Field::CatalogNumber
+                | Field::Barcode
+                | Field::Isrc
+                | Field::ReleaseType
+                | Field::ReleaseStatus
+                | Field::ReleaseCountry
+                | Field::Medium
+                | Field::Custom(_)
+        )
+}
+
+/// The tag of a cell that has a list of values, once its file is read.
 fn tag(records: &Records, cell: CellId) -> Option<Field> {
-    use crate::tags::TagGroup;
     let Column::Tag(field) = records.columns().get(cell.field) else {
         return None;
     };
-    if field.split().is_some()
-        || field.is_date()
-        || matches!(
-            field.group(),
-            Some(TagGroup::ReplayGain | TagGroup::Mp3Gain | TagGroup::Playback | TagGroup::Store)
-        )
-        || matches!(
-            field,
-            Field::Rating
-                | Field::PlayCount
-                | Field::Favorite
-                | Field::Compilation
-                | Field::Bpm
-                | Field::RelativeVolume
-                | Field::TrackNumber
-                | Field::TrackTotal
-                | Field::DiscNumber
-                | Field::DiscTotal
-                | Field::MovementNumber
-                | Field::MovementTotal
-                | Field::AcoustFingerprint
-                | Field::Website
-        )
-        || !field.has_text_column()
-    {
-        return None;
-    }
     let file = records.metadata(cell.record)?.in_file();
-    (!file.lyrics(field)).then_some(field)
+    (is_list(field) && field.has_text_column() && !file.lyrics(field)).then_some(field)
 }
 
 /// Whether the list editor can show the cell. It can handle NULs that a plain entry cannot

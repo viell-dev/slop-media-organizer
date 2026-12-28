@@ -24,7 +24,7 @@ impl MenuCommand {
     pub(in crate::ui) fn item(&self, action: &str) -> gio::MenuItem {
         let item = gio::MenuItem::new(Some(self.label), Some(action));
         let key = match self.name {
-            "choose" | "split" | "split-values" => Some("F4"),
+            "choose" | "split" => Some("F4"),
             _ => self.keys.first().copied(),
         };
         if let Some(key) = key {
@@ -114,14 +114,18 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
         }),
     ],
     &[
-        command("Split Values…", "split-values", &[], Canvas::split_values),
-        command("Split Values", "split-selected-values", &[], |imp| {
-            values::split_selected(&imp.cells);
-        }),
         command("Split Cell…", "split", &[], Canvas::split_cell),
         command("Split Multiple Artists", "split-selected", &[], |imp| {
             split_selected(&imp.cells);
         }),
+        command(
+            "Split Multiple Values",
+            "split-selected-values",
+            &[],
+            |imp| {
+                values::split_selected(&imp.cells);
+            },
+        ),
     ],
     &[
         command("Uppercase", "upper", &[], |imp| {

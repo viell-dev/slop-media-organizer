@@ -4,7 +4,7 @@ use super::{
     splits::{edits, songs, songs_with},
     *,
 };
-use crate::folder::values::{Rules, apply, available, multiple, proposed, split_selected};
+use crate::folder::values::{Rules, apply, available, is_list, multiple, proposed, split_selected};
 
 fn genre() -> CellId {
     first(Column::Tag(Field::Genre))
@@ -49,6 +49,24 @@ fn the_rules_apply_inside_each_value_and_keep_whole_names() {
             "AC",
             "dc; M/A/R/R/S",
             "Folk\r\nSoul\nDance"
+        ]
+    );
+}
+
+#[test]
+fn what_is_in_parentheses_belongs_to_the_name_before_it() {
+    let texts = [
+        "Nora Vale (guitar/bass)/Tom Reed (drums (live; loud))",
+        "Ann (organ/One",
+    ];
+    let grid = songs([&[(Field::Genre, &texts)]]);
+    assert_eq!(
+        proposed(&grid, genre(), &Rules::default()).unwrap(),
+        [
+            "Nora Vale (guitar/bass)",
+            "Tom Reed (drums (live; loud))",
+            "Ann (organ",
+            "One"
         ]
     );
 }
@@ -123,7 +141,7 @@ fn bulk_splits_real_nuls_but_never_their_visible_symbol_or_artists_or_lyrics() {
 }
 
 #[test]
-fn only_text_tags_without_a_special_editor_take_lists() {
+fn only_tags_that_often_have_several_values_take_lists() {
     let grid = songs([&[]]);
     for field in [
         Field::Genre,
@@ -134,6 +152,7 @@ fn only_text_tags_without_a_special_editor_take_lists() {
         Field::Language,
         Field::Keywords,
         Field::Mood,
+        Field::ReleaseType,
     ] {
         assert!(available(&grid, first(Column::Tag(field))), "{field:?}");
     }
@@ -142,12 +161,18 @@ fn only_text_tags_without_a_special_editor_take_lists() {
         Field::AlbumArtist,
         Field::ArtistSort,
         Field::AlbumArtistSort,
+        Field::Title,
+        Field::Album,
+        Field::Comment,
         Field::Lyrics,
         Field::Rating,
         Field::ReleaseDate,
     ] {
         assert!(!available(&grid, first(Column::Tag(field))), "{field:?}");
     }
+    // Their columns are hidden at first.
+    assert!(is_list(Field::MbArtistId));
+    assert!(!is_list(Field::AcoustFingerprint));
 }
 
 #[test]
