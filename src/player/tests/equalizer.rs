@@ -196,7 +196,9 @@ fn other_places_and_files_go_on_with_a_change() {
     louder.bands[5] = 6;
     let (mut engine, inbox) = waiting(&path, &samples, FLAT);
     set(&mut engine, louder);
-    engine.go_to(Duration::from_secs(1), None).unwrap();
+    // Leave more than the PCM output's 65,536 samples after the jump. Otherwise libmpv can
+    // reach the end while paused and discard that sound before the next file is queued.
+    engine.go_to(Duration::from_millis(250), None).unwrap();
     let next = Some((2, path.clone().into()));
     engine.set_next(1, next, false, &|_, _| {}).unwrap();
     let heard = rest(engine, &inbox, &samples);
