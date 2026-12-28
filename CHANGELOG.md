@@ -5,6 +5,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.40] - 2026-12-28
+
+The tag editor can tap or calculate the tempo of songs, and shows everyone who worked on a song in
+one list. Both work in the table and in the tag wizard. Columns can put several tags together, such
+as a title with its version.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before, and the library, the custom tags, the settings, the playlist and the columns stay.
+
+Coming from `0.1.0-alpha.39`, the library index stays as it is, and you can go back to that build.
+From an older one, the first start upgrades the index, and the README explains [how to back it up
+and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - Computed columns put several tags together in one text, for the files and the playlist. **Full
