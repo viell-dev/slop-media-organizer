@@ -396,7 +396,7 @@ fn edit_indexed_file(library: &std::rc::Rc<Library>, database: &Path) {
     assert_eq!(title_of(library, "l.flac"), "Edited");
 }
 
-/// The context menu of a folder under This device adds it to the library selected last and goes
+/// The context menu of a folder under This device adds it to the only library and goes
 /// there, or goes to it when a library has it already.
 fn add_and_show(library: &Library) {
     let navigation = &library.navigation;
@@ -405,7 +405,7 @@ fn add_and_show(library: &Library) {
         value.get::<String>().unwrap()
     };
     assert!(navigation.right_click(0, "This device").is_none());
-    assert!(navigation.right_click(0, "My Library").is_none());
+    navigation.right_click(0, "My Library").unwrap().popdown();
     let menu = navigation.right_click(2, "Other").expect("a menu opens");
     wait_for(|| library.summary.text() == "Other · 1 file");
     assert!(matches!(navigation.target(), Some(Target::Place(_))));

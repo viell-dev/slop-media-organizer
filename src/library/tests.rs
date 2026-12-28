@@ -825,7 +825,7 @@ fn my_library() -> Library {
 fn library_folders_belong_to_one_library_and_never_overlap() {
     let mut store = Store::open_in_memory().unwrap();
     assert_eq!(store.libraries().unwrap(), [my_library()]);
-    let second = store.add_library("Audiobooks").unwrap();
+    let second = store.name_library(None, "Audiobooks").unwrap();
     assert_eq!(second.id, LibraryId(2));
     assert_eq!(
         store.libraries().unwrap(),
@@ -876,7 +876,7 @@ fn deleting_a_library_takes_its_folders_and_files_along() {
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     definitions::define(&mut store, "Occasion");
-    let second = store.add_library("Audiobooks").unwrap();
+    let second = store.name_library(None, "Audiobooks").unwrap();
     for (library, path) in [(MY_LIBRARY, "/media/Music"), (second.id, "/media/Books")] {
         let root = store.add_root(library, Path::new(path)).unwrap();
         let ids = store
@@ -892,11 +892,15 @@ fn deleting_a_library_takes_its_folders_and_files_along() {
             .unwrap();
     }
 
-    // The app has no command for this yet.
+    let roots = store
+        .roots()
+        .unwrap()
+        .into_iter()
+        .filter(|root| root.library == second.id)
+        .map(|root| root.id)
+        .collect();
+    assert!(store.remove_library(second.id, &roots, &[]).unwrap());
     let conn = Connection::open(&db).unwrap();
-    conn.pragma_update(None, "foreign_keys", true).unwrap();
-    conn.execute("DELETE FROM libraries WHERE id = ?1", [second.id.0])
-        .unwrap();
     assert_eq!(store.libraries().unwrap(), [my_library()]);
     assert_eq!(store.roots().unwrap().len(), 1);
     assert_eq!(
@@ -907,7 +911,7 @@ fn deleting_a_library_takes_its_folders_and_files_along() {
     let items: i64 = conn.query_row(items, [], |row| row.get(0)).unwrap();
     assert_eq!(items, 1);
     assert_eq!(store.custom_tags().unwrap().len(), 1);
-    assert_eq!(store.add_library("Later").unwrap().id, LibraryId(3));
+    assert_eq!(store.name_library(None, "Later").unwrap().id, LibraryId(3));
 }
 
 /// A refresh stores a short reason and the full message for each file it cannot read, and a
