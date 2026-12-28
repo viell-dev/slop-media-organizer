@@ -7,7 +7,8 @@ use media_organizer::{
 use super::{Canvas, column_menu::COLUMN_MENU};
 use crate::ui::{
     cells::{
-        Apply, auto_number, changed, entry, entry_limit, split_selected, tags_from_name, values,
+        Apply, auto_number, changed, credits, entry, entry_limit, split_selected, tags_from_name,
+        values,
     },
     icons::Icon,
 };
@@ -128,6 +129,11 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
                 values::split_selected(&imp.cells);
             },
         ),
+        command("Edit Credits…", "credits", &[], |imp| {
+            if let Some(window) = imp.window() {
+                credits::open(&imp.cells, &window);
+            }
+        }),
     ],
     &[
         command("Uppercase", "upper", &[], |imp| {

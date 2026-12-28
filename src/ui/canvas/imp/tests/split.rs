@@ -101,8 +101,8 @@ impl Window {
     }
 }
 
-/// The dialog that splits a cell.
-struct Dialog(gtk::Window);
+/// A dialog with a list of rows, such as the one that splits a cell.
+pub(super) struct Dialog(pub(super) gtk::Window);
 
 impl Dialog {
     fn opened(column: &str, song: &str) -> Self {
@@ -116,16 +116,16 @@ impl Dialog {
         entries.join("|")
     }
 
-    fn entry(&self, index: usize) -> gtk::Entry {
+    pub(super) fn entry(&self, index: usize) -> gtk::Entry {
         widgets::<gtk::Entry>(&self.0).remove(index)
     }
 
-    fn select(&self, row: i32) {
+    pub(super) fn select(&self, row: i32) {
         let list = widgets::<gtk::ListBox>(&self.0).remove(0);
         list.select_row(list.row_at_index(row).as_ref());
     }
 
-    fn button(&self, label: &str) -> gtk::Button {
+    pub(super) fn button(&self, label: &str) -> gtk::Button {
         let buttons = widgets::<gtk::Button>(&self.0).into_iter();
         let mut buttons = buttons.filter(|button| button.label().is_some_and(|l| l == label));
         buttons.next().expect(label)
@@ -137,7 +137,7 @@ impl Dialog {
     }
 
     /// The buttons with these labels that can be pressed.
-    fn sensitive<'a>(&self, labels: &[&'a str]) -> Vec<&'a str> {
+    pub(super) fn sensitive<'a>(&self, labels: &[&'a str]) -> Vec<&'a str> {
         let labels = labels.iter().copied();
         labels
             .filter(|label| self.button(label).is_sensitive())
@@ -161,12 +161,12 @@ impl Dialog {
         label.is_visible().then(|| label.text().into())
     }
 
-    fn says(&self, text: &str) -> bool {
+    pub(super) fn says(&self, text: &str) -> bool {
         let mut labels = widgets::<gtk::Label>(&self.0).into_iter();
         labels.any(|label| label.text() == text && label.is_visible())
     }
 
-    fn press(self, label: &str) {
+    pub(super) fn press(self, label: &str) {
         self.button(label).emit_clicked();
         wait_for(|| !self.0.is_visible());
         let window = self.0.downgrade();

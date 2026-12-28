@@ -223,7 +223,8 @@ pub fn available(grid: &Grid, cell: CellId) -> bool {
                     .is_some_and(|data| data.in_file().has_place(field))))
 }
 
-fn current(grid: &Grid, cell: CellId) -> Option<Vec<String>> {
+/// The values that a cell with a list has now.
+pub(super) fn current(grid: &Grid, cell: CellId) -> Option<Vec<String>> {
     if !available(grid, cell) {
         return None;
     }

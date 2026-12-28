@@ -4,13 +4,18 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::{
-    folder::{Column, Opened, Records, release::Choice, values},
+    folder::{
+        Column, Opened, Records,
+        credits::{Credits, Row},
+        release::Choice,
+        values,
+    },
     grid::{CellId, Grid, RecordId, Select},
     library::{Job, Outcome, Saver, Songs, save_in_file},
     subtracks::{self, Beside},
     tags::{
         CustomId, CustomTag,
-        Field::{Album, Artist, Composer, Genre, Mood, Rating, Title},
+        Field::{Album, Artist, Composer, Genre, Mood, Producer, Rating, Title},
         SaveChange, read,
     },
 };
@@ -714,6 +719,47 @@ fn songs_and_recordings_take_no_value_together() {
     assert_eq!(shown(&open), expected);
     assert_eq!(open.save(), [true]);
     assert_eq!(shown(&Open::from_library(open.dir, &["a.flac"])), expected);
+}
+
+/// Subtracks show the people of their recording. Without them, a subtrack has nobody, and does not
+/// show these again.
+#[test]
+fn subtracks_can_have_other_credits_than_their_recording() {
+    let dir = with_sheet(&[(Composer, "Nora Vale"), (Producer, "Ida Holm")]);
+    let mut open = Open::from_library(dir, &["a.flac"]);
+    let shown =
+        |open: &Open| [Composer, Producer].map(|field| [0, 1, 2].map(|row| open.value(row, field)));
+    let edit = |open: &mut Open, songs: &[u32], composer: &str| {
+        let songs: Vec<_> = songs.iter().copied().map(RecordId).collect();
+        let credits = Credits::new(&open.grid, &songs).unwrap();
+        let people = credits.people().iter().cloned().enumerate();
+        let mut rows: Vec<_> = people
+            .map(|(was, person)| Row {
+                was: Some(was),
+                person,
+            })
+            .collect();
+        assert_eq!(rows.len(), 2);
+        rows[0].person.name = composer.into();
+        rows.truncate(1);
+        credits.apply(&mut open.grid, &rows, &[])
+    };
+    assert_eq!(edit(&mut open, &[1], "Tom Reed"), 2);
+    let one = [
+        ["Nora Vale", "Tom Reed", "Nora Vale"],
+        ["Ida Holm", "", "Ida Holm"],
+    ];
+    assert_eq!(shown(&open), one);
+    assert_eq!(open.save(), [true]);
+    let mut open = Open::from_library(open.dir, &["a.flac"]);
+    assert_eq!(shown(&open), one);
+
+    // A subtrack that follows its recording needs no edit of its own.
+    assert_eq!(edit(&mut open, &[0, 2], "Kim"), 2);
+    let all = [["Kim", "Tom Reed", "Kim"], ["", "", ""]];
+    assert_eq!(shown(&open), all);
+    assert_eq!(open.grid.undo(), 2);
+    assert_eq!(shown(&open), one);
 }
 
 #[test]

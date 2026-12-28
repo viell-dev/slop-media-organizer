@@ -2,10 +2,12 @@
 //! form of the tag wizard have in common.
 
 mod choose;
+pub(super) mod credits;
 pub(super) mod entry_limit;
 mod from_name;
 mod lyrics;
 mod number;
+mod rows;
 mod split;
 pub(super) mod tempo;
 pub(super) mod values;

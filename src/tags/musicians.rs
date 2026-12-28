@@ -49,9 +49,26 @@ pub(super) fn shown<'a>(key: &str, texts: &[&'a str]) -> Vec<Cow<'a, str>> {
     texts.iter().map(shown).collect()
 }
 
-/// The item for the text of a tag. Parentheses at its end have the instrument, if the text can be
-/// told from the item again.
-fn parse(value: &str) -> String {
+/// The text that a tag has for someone who plays an instrument, or for a name alone.
+pub(crate) fn musician_text(name: &str, instrument: &str) -> String {
+    text(&item(instrument, name)).into_owned()
+}
+
+/// The name and the instrument, if there is one, in the text that a tag has for someone.
+pub(crate) fn musician(value: &str) -> (&str, &str) {
+    with_instrument(value).unwrap_or((value, ""))
+}
+
+/// The people in one text that can have several, as from a file that can only hold one.
+pub(crate) fn musicians_in(value: &str) -> Vec<String> {
+    let single = divide(value).into_iter();
+    let single = single.filter(|text| !text.is_empty());
+    single.map(str::to_owned).collect()
+}
+
+/// The name and the instrument in the text of a tag. Parentheses at its end have the instrument, if
+/// the text can be told from both again.
+fn with_instrument(value: &str) -> Option<(&str, &str)> {
     let mut depth = 0;
     let open = value.char_indices().rev().find(|(_, c)| {
         match c {
@@ -61,13 +78,16 @@ fn parse(value: &str) -> String {
         }
         depth == 0
     });
-    let with_instrument = open.and_then(|(open, _)| {
-        let name = value[..open].strip_suffix(' ')?;
-        let instrument = value[open..].strip_prefix('(')?.strip_suffix(')')?;
-        Some(item(instrument, name))
-    });
-    let with_instrument = with_instrument.filter(|item| text(item) == value);
-    with_instrument.unwrap_or_else(|| item(NO_INSTRUMENT, value))
+    let (open, _) = open?;
+    let name = value[..open].strip_suffix(' ')?;
+    let instrument = value[open..].strip_prefix('(')?.strip_suffix(')')?;
+    (musician_text(name, instrument) == value).then_some((name, instrument))
+}
+
+/// The item for the text of a tag.
+fn parse(value: &str) -> String {
+    let (name, instrument) = with_instrument(value).unwrap_or((value, NO_INSTRUMENT));
+    item(instrument, name)
 }
 
 /// The texts of the single musicians. One text can have all of them, as from a file that can only hold
@@ -84,9 +104,7 @@ pub(super) fn apart(stored: &[&str], values: &[String]) -> Vec<String> {
     if listed.contains(value) {
         return values.to_vec();
     }
-    let single = divide(value).into_iter();
-    let single = single.filter(|text| !text.is_empty());
-    single.map(str::to_owned).collect()
+    musicians_in(value)
 }
 
 /// Divide a text at its separators. One in parentheses belongs to the name before them, such as
@@ -188,6 +206,8 @@ mod tests {
             let parsed = parse(value);
             assert_eq!(parts(&parsed), (instrument, name), "{value}");
             assert_eq!(text(&parsed), value);
+            let (name, instrument) = musician(value);
+            assert_eq!(musician_text(name, instrument), value);
         }
     }
 

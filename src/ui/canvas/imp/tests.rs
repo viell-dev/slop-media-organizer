@@ -1,4 +1,5 @@
 mod choose;
+mod credits;
 mod lyrics;
 mod split;
 mod tree;
@@ -94,6 +95,7 @@ fn edit_a_grid() {
     fill_while_typing();
     bulk_actions();
     split::split_cells();
+    credits::edit_credits();
     lyrics::edit_lyrics();
     choose::release_cells();
     super::row_drag::tests::drag_cells_and_rows();

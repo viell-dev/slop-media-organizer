@@ -1,3 +1,4 @@
+mod credits;
 mod splits;
 mod values;
 

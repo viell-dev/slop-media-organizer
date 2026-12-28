@@ -1397,6 +1397,33 @@ shows the text under **Values saved together**. For a file in the library, the l
 list the song under each value. See [how files store several
 values](docs/tag-fields.md#several-values).
 
+### Credits
+
+In the table, **Edit Credits…** under **More** or in the cell menu shows everyone who worked on a
+song in one list, with their role, their name and what they play. The columns of these tags can stay
+hidden.
+
+**Add** makes a row below the selected one, with the same role. Someone who sings and plays the
+guitar has two rows with the same name. **Remove**, **Move Up** and **Move Down** change the list,
+in which the order counts among people with the same role. **Apply** puts all of them into the tags
+of their roles, and one **Undo** takes that back.
+
+With several files selected, the list has the people that all of them share. Your changes go to all
+of these files, and everyone else in them stays. Nobody is added twice, so a file that already has
+the person stays as it is. To give all files the very same people instead, use **Fill Down** in the
+columns, or a closed lock in the [wizard](#the-tag-wizard).
+
+The roles are the tags **Composer**, **Lyricist**, **Writer**, **Arranger**, **Conductor**,
+**Ensemble**, **Performer**, **Producer**, **Engineer**, **Mixer**, **DJ mixer** and **Remixer**,
+except for those that you have hidden under **Tag Mapping**. For another one, make a [custom
+tag](#more-tags-and-custom-tags) and give it an ID3 field with that role, such as
+`TIPL:executive producer`. **Performer** and custom tags with the field `TMCL` have instruments.
+[Artists](#songs-with-several-artists) have a window of their own.
+
+Where one text names several people, as in `Nora Vale; Tom Reed`, each has a row. Only a semicolon
+followed by a space divides such a text, and not in parentheses. If your files have something else
+there, such as a slash, [**Split Multiple Values**](#tags-with-several-values) divides these first.
+
 ### Songs with several artists
 
 In the tag editor you can say that _Nora Vale ft. Tom Reed_ is by two artists. The library then
@@ -1643,8 +1670,8 @@ the fields for a new tag:
 
 An ID3 field can also be the ID of a frame that holds plain text, a date or a web address, such as
 `TRSO` for the owner of a radio station, or `TIPL:` and the role of people in the list of
-credits, such as `TIPL:executive producer`. `TMCL` is the list of [musicians with their
-instruments](./docs/tag-fields.md#musicians-in-id3).
+credits, such as `TIPL:executive producer`. Such a tag is also a role in the [credits](#credits).
+`TMCL` is the list of [musicians with their instruments](./docs/tag-fields.md#musicians-in-id3).
 
 A custom tag can also have a field without text, such as a `GEOB` frame in ID3v2. It comes
 into the list as **Ignore**, which keeps it in your files when a save [removes all unmapped
