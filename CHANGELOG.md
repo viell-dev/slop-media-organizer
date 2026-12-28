@@ -15,6 +15,9 @@ uses [Semantic Versioning](https://semver.org/).
   ([#480](https://github.com/viell-dev/slop-media-organizer/issues/480)).
 - **Calculate ReplayGain** could give a track or album values based on only part of a damaged file
   that ended too early ([#484](https://github.com/viell-dev/slop-media-organizer/issues/484)).
+- **Stop** in the tag editor also works once a large file is copied and the drive is still writing the
+  copy. The file then stays as it was
+  ([#485](https://github.com/viell-dev/slop-media-organizer/issues/485)).
 
 ## [0.1.0-alpha.35] - 2026-12-28
 
