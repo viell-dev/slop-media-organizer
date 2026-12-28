@@ -415,7 +415,7 @@ impl Entry {
     /// file's. A song within a file has the values of that where it has none.
     #[must_use]
     pub fn values<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
-        let in_file = self.in_file(field, custom);
+        let in_file = self.stored(field, custom);
         match self.kept.values(field, &in_file) {
             Some(values) => values
                 .iter()
@@ -461,7 +461,7 @@ impl Entry {
     }
 
     /// The values that the file had for a field when it was last read, or that it had for this song.
-    fn in_file<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
+    fn stored<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
         if let Some(within) = &self.within {
             return within.own(field);
         }
@@ -471,7 +471,7 @@ impl Entry {
 
     /// The names of the tags whose values only the library has.
     fn kept_names(&self, custom: &Custom) -> String {
-        self.kept.names(|field| self.in_file(field, custom), custom)
+        self.kept.names(|field| self.stored(field, custom), custom)
     }
 
     /// What to know about the value of a field, or about one part of its date, that only the library

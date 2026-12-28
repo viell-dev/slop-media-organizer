@@ -32,6 +32,7 @@ mod list;
 mod live;
 mod moves;
 mod search;
+mod songs;
 
 /// The library every index starts with.
 const MY_LIBRARY: LibraryId = LibraryId(1);

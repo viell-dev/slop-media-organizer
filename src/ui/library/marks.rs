@@ -110,7 +110,8 @@ impl PlayerBar {
     fn marked(&self) -> Option<Song> {
         let played = self.played.borrow();
         let played = played.as_ref()?;
-        (!matches!(played.state, State::Failed(_))).then(|| played.song.clone())
+        let within = played.song.entry.within.is_some();
+        (!within && !matches!(played.state, State::Failed(_))).then(|| played.song.clone())
     }
 
     /// Whether there is a song that can be a favorite.

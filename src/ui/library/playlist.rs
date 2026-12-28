@@ -4,8 +4,8 @@
 //! there.
 //!
 //! The songs are kept in a file that other players can open too: an extended M3U file with the
-//! address of each. A line of it that others ignore has the order of a shuffled playlist. The
-//! place in the playlist is among the settings of the player.
+//! address of each. Lines that others ignore have the order of a shuffled playlist, and which song
+//! within a file is meant. The place in the playlist is among the settings of the player.
 
 use std::{
     cell::{Cell, RefCell},
@@ -20,7 +20,8 @@ use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::{
     folder::clock,
     grid::{Grid, RecordId, Source},
-    library::{Names, Playlist, Progress, Song},
+    library::{Entry, Names, Playlist, Progress, Song, Within},
+    player::Part,
     reorder::To,
     tags::Custom,
 };
@@ -46,7 +47,10 @@ const PLACE: (&str, [&str; 4]) = ("Playlist", ["row", "current", "played", "aske
 /// What the line with the shuffled order starts with. Songs are numbered from zero.
 const SHUFFLED: &str = "#MEDIA-ORGANIZER-SHUFFLED:";
 
-/// What it started with up to `0.1.0-alpha.26`.
+/// What the line before the address of a file starts with if only a song within that file is meant.
+const SUBTRACK: &str = "#MEDIA-ORGANIZER-SUBTRACK:";
+
+/// What the line with the shuffled order started with up to `0.1.0-alpha.26`.
 const FORMER_SHUFFLED: &str = "#SLOP-MEDIA-ORGANIZER-SHUFFLED:";
 
 /// The fewest rows that the user can leave room for, with the headings among them.
@@ -326,7 +330,7 @@ impl PlaylistPanel {
     /// Take up the stored playlist: `find` makes songs of its files, given when they were stored.
     /// Nothing is played.
     pub(super) fn restore(&self, find: impl FnOnce(&[PathBuf], Option<SystemTime>) -> Vec<Song>) {
-        let (files, order) = match read(&self.file) {
+        let (lines, order) = match read(&self.file) {
             Ok(stored) => stored,
             Err(error) => {
                 // It stays as it is for the user to look at.
@@ -338,7 +342,13 @@ impl PlaylistPanel {
             }
         };
         let when = fs::metadata(&self.file).and_then(|file| file.modified());
-        let songs = find(&files, when.ok());
+        let (files, parts): (Vec<_>, Vec<_>) = lines.into_iter().unzip();
+        let songs = find(&files, when.ok()).into_iter().zip(parts);
+        let songs = songs.map(|(file, within)| match within {
+            Some(within) => part_of(&file, within),
+            None => file,
+        });
+        let songs: Vec<_> = songs.collect();
         let same = songs.iter().map(Song::path).eq(files);
         self.insert(songs, false);
         let (group, [place, current, played, asked]) = PLACE;
@@ -505,9 +515,24 @@ fn length(seconds: u64) -> String {
     }
 }
 
+/// A song within a file, as far as anything is known of it.
+fn part_of(file: &Song, within: Within) -> Song {
+    let song = Song {
+        folder: Rc::clone(&file.folder),
+        entry: Rc::new(Entry {
+            within: Some(Box::new(within)),
+            ..Entry::clone(&file.entry)
+        }),
+    };
+    song.in_file(file)
+}
+
+/// A file in the stored playlist, or a song within it.
+type Line = (PathBuf, Option<Within>);
+
 /// The files that the playlist at `path` names, and the order in which it plays them if it is
 /// shuffled. Other addresses are left out.
-fn read(path: &Path) -> io::Result<(Vec<PathBuf>, Option<Vec<RecordId>>)> {
+fn read(path: &Path) -> io::Result<(Vec<Line>, Option<Vec<RecordId>>)> {
     let text = match fs::read_to_string(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
         text => text?,
@@ -526,14 +551,45 @@ fn read(path: &Path) -> io::Result<(Vec<PathBuf>, Option<Vec<RecordId>>)> {
         // Without an order that can be used, the songs are shuffled again.
         songs.collect::<Result<_, _>>().unwrap_or_default()
     });
-    let files = text.lines().filter(|line| !line.starts_with('#'));
-    let files: Vec<_> = files
-        .filter_map(|line| Some(glib::filename_from_uri(line).ok()?.0))
-        .collect();
+    let mut files = Vec::new();
+    let mut within = None;
+    for line in text.lines() {
+        if let Some(part) = line.strip_prefix(SUBTRACK) {
+            within = read_part(part);
+        } else if !line.starts_with('#') {
+            let within = within.take();
+            if let Ok((file, _)) = glib::filename_from_uri(line) {
+                files.push((file, within));
+            }
+        }
+    }
     if files.len() > MAX_ROWS as usize {
         return invalid("it has too many files");
     }
     Ok((files, order))
+}
+
+/// Which song within the file in the next line is meant: its number, and in nanoseconds where it starts
+/// and ends. The latter are for a file that has other songs by now, or that cannot be read.
+fn read_part(text: &str) -> Option<Within> {
+    let mut numbers = text.split(',').map(|number| number.parse::<u64>().ok());
+    let number = numbers.next()??.try_into().ok()?;
+    let start = Duration::from_nanos(numbers.next()??);
+    let end = numbers.next().flatten().map(Duration::from_nanos);
+    Some(Within::unread(number, Part { start, end }))
+}
+
+fn write_part(text: &mut String, within: &Within) {
+    let _ = write!(
+        text,
+        "{SUBTRACK}{},{}",
+        within.number,
+        within.part.start.as_nanos()
+    );
+    if let Some(end) = within.part.end {
+        let _ = write!(text, ",{}", end.as_nanos());
+    }
+    text.push('\n');
 }
 
 fn write(path: &Path, playlist: &Playlist) -> Result<(), String> {
@@ -547,6 +603,9 @@ fn write(path: &Path, playlist: &Playlist) -> Result<(), String> {
         text.push('\n');
     }
     for record in (0..playlist.records()).map(RecordId) {
+        if let Some(within) = &playlist.song(record).entry.within {
+            write_part(&mut text, within);
+        }
         // An address names any file, also one whose name is not Unicode or has several lines.
         let address = glib::filename_to_uri(playlist.song(record).path(), None);
         text.push_str(&address.map_err(|error| error.to_string())?);
@@ -584,7 +643,8 @@ mod tests {
         let mut playlist = Playlist::new(Custom::default());
         playlist.add(songs.iter().map(|song| unread_song(song)));
         write(&file, &playlist).unwrap();
-        assert_eq!(read(&file).unwrap(), (songs.to_vec(), None));
+        let lines = songs.clone().map(|song| (song, None)).to_vec();
+        assert_eq!(read(&file).unwrap(), (lines.clone(), None));
         let text = fs::read_to_string(&file).unwrap();
         let first = text.strip_prefix("#EXTM3U\nfile:///").unwrap();
         let first = first.strip_prefix("C:/").unwrap_or(first);
@@ -592,7 +652,7 @@ mod tests {
         playlist.set_shuffled(true);
         let order = playlist.shuffled_order().unwrap().to_vec();
         write(&file, &playlist).unwrap();
-        assert_eq!(read(&file).unwrap(), (songs.to_vec(), Some(order)));
+        assert_eq!(read(&file).unwrap(), (lines, Some(order)));
         let former = format!("{FORMER_SHUFFLED}1,0\nfile:///a\n");
         fs::write(&file, former).unwrap();
         assert_eq!(read(&file).unwrap().1, Some(vec![RecordId(1), RecordId(0)]));
@@ -606,6 +666,28 @@ mod tests {
             read(dir.path()).is_err(),
             "what cannot be read is not an empty playlist"
         );
+        // A song within a file, and what is of no use as one.
+        let part = |start, end: Option<u64>| {
+            let end = end.map(Duration::from_micros);
+            let start = Duration::from_micros(start);
+            Some(Within::unread(2, Part { start, end }))
+        };
+        for (line, within) in [
+            ("2,12500000,30000000", part(12_500, Some(30_000))),
+            ("2,12500000", part(12_500, None)),
+            ("2", None),
+            ("x,1,2", None),
+        ] {
+            fs::write(&file, format!("{SUBTRACK}{line}\nfile:///a\nfile:///a\n")).unwrap();
+            let (lines, _) = read(&file).unwrap();
+            let lines: Vec<_> = lines.into_iter().map(|(_, within)| within).collect();
+            assert_eq!(lines, [within.clone(), None], "{line}");
+            if let Some(within) = within {
+                let mut text = String::new();
+                write_part(&mut text, &within);
+                assert_eq!(text, format!("{SUBTRACK}{line}\n"));
+            }
+        }
         let many = "file:///a\n".repeat(MAX_ROWS as usize);
         for (text, reason) in [
             ("file:///a\0.mp3\n".to_owned(), "it is damaged"),

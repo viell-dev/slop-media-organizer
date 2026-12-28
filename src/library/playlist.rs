@@ -58,11 +58,23 @@ impl Song {
         self.folder.join(&self.entry.path)
     }
 
+    /// The same song in a new state of its file.
+    #[must_use]
+    pub fn in_file(&self, file: &Self) -> Self {
+        Self {
+            folder: Rc::clone(&file.folder),
+            entry: self.entry.in_file(&file.entry),
+        }
+    }
+
     /// The title, or what the file goes by if it has none.
     #[must_use]
     pub fn title(&self, custom: &Custom) -> String {
         let title = self.entry.values(Field::Title, custom).join(SEPARATOR);
         if title.is_empty() {
+            if let Some(number) = self.entry.number() {
+                return format!("Subtrack {number}");
+            }
             return disc::name(&self.path()).to_string_lossy().into_owned();
         }
         title
@@ -73,7 +85,11 @@ impl Song {
     #[must_use]
     pub fn playable(&self, custom: &Custom) -> Playable {
         let path = self.path();
-        let text = |field| self.entry.values(field, custom).into_iter().next();
+        // A song within a file that has no gain of its own is as loud as the file makes it.
+        let text = |field| {
+            let own = self.entry.values(field, custom).into_iter().next();
+            own.or_else(|| self.entry.values_of_file(field, custom).into_iter().next())
+        };
         let level = |gain, peak| Level::from_texts(text(gain).as_deref(), text(peak).as_deref());
         let levels = Levels {
             track: level(Field::ReplayGainTrackGain, Field::ReplayGainTrackPeak),
@@ -88,7 +104,7 @@ impl Song {
             path,
             levels,
             length: info.map(|info| Duration::from_millis(info.duration_ms)),
-            part: None,
+            part: self.entry.within.as_ref().map(|within| within.part),
         }
     }
 
@@ -245,17 +261,28 @@ impl Playlist {
     /// The length of all songs together in milliseconds, as far as it is known.
     #[must_use]
     pub fn duration_ms(&self) -> u64 {
-        let lengths = self.songs.iter().map(|song| match &song.entry.content {
-            Content::Readable(info) => info.duration_ms,
-            Content::Unread | Content::Unreadable { .. } => 0,
-        });
-        lengths.fold(0, u64::saturating_add)
+        let lengths = self.songs.iter().filter_map(|song| song.entry.length());
+        lengths.fold(0, |total, length| {
+            let length = u64::try_from(length.as_millis()).unwrap_or(u64::MAX);
+            total.saturating_add(length)
+        })
     }
 
-    /// Whether the file at a path is in the playlist.
+    /// Whether the file at a path is in the playlist, or a song within it.
     #[must_use]
     pub fn contains(&self, path: &Path) -> bool {
         self.records.contains_key(path)
+    }
+
+    /// Whether this song is in the playlist, and not only another one within the same file.
+    #[must_use]
+    pub fn contains_song(&self, song: &Song) -> bool {
+        let records = self.records.get(&song.path());
+        let mut songs = records
+            .into_iter()
+            .flatten()
+            .map(|record| self.song(*record));
+        songs.any(|known| known.entry.number() == song.entry.number())
     }
 
     /// Take the new states of the files that were at these paths wherever the playlist has them.
@@ -269,7 +296,8 @@ impl Playlist {
             let now = song.path();
             if now == *path {
                 for record in records {
-                    self.songs[record.0 as usize] = song.clone();
+                    let known = &mut self.songs[record.0 as usize];
+                    *known = known.in_file(song);
                 }
                 continue;
             }
@@ -280,7 +308,8 @@ impl Playlist {
                 self.records.remove(path);
             }
             for record in &gone {
-                songs[record.0 as usize] = song.clone();
+                let known = &mut songs[record.0 as usize];
+                *known = known.in_file(song);
             }
             if !gone.is_empty() {
                 // It may not have been found in its old place.
@@ -726,9 +755,7 @@ impl Source for Playlist {
 
 #[cfg(test)]
 mod tests {
-    use std::ops::Range;
-
-    use std::sync::Arc;
+    use std::{ops::Range, sync::Arc};
 
     use super::*;
     use crate::{
