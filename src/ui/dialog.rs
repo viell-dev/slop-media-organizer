@@ -113,16 +113,21 @@ fn present_after_layout(window: &gtk::Window) {
     let Some(surface) = window.surface().and_downcast::<gdk::Toplevel>() else {
         return;
     };
-    let handler = Rc::new(Cell::new(None));
     let layout = gdk::ToplevelLayout::new();
     layout.set_resizable(window.is_resizable());
+    after_layout(&surface, move |surface| surface.present(&layout));
+}
+
+/// Do something when a surface has its next layout.
+pub(super) fn after_layout<S: IsA<gdk::Surface>>(surface: &S, run: impl Fn(&S) + 'static) {
+    let handler = Rc::new(Cell::new(None));
     handler.set(Some(surface.connect_layout(glib::clone!(
         #[strong]
         handler,
         move |surface, _, _| {
             if let Some(handler) = handler.take() {
                 surface.disconnect(handler);
-                surface.present(&layout);
+                run(surface);
             }
         }
     ))));

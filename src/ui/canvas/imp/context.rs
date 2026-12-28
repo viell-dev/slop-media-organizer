@@ -6,7 +6,7 @@
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use media_organizer::grid::{Position, Select};
 
-use crate::ui::append_commands;
+use crate::ui::{append_commands, dialog::after_layout};
 
 use super::{Canvas, bulk::CELL_MENU, column_menu::COLUMN_MENU, pixel};
 
@@ -119,7 +119,26 @@ impl Canvas {
         menu.set_menu_model(Some(model));
         menu.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
         menu.popup();
+        if cfg!(windows) {
+            measure_again(menu);
+        }
     }
+}
+
+/// Measure a menu once more after it has opened. GTK adds the lines between its sections later than
+/// it measures it. On Windows, GTK then compares the right height with the one that the menu had
+/// when it was open before, not with the one that it has got now, and can leave the last entries
+/// out.
+fn measure_again(menu: &gtk::PopoverMenu) {
+    let Some(surface) = menu.surface() else {
+        return;
+    };
+    let menu = menu.downgrade();
+    after_layout(&surface, move |_| {
+        if let Some(menu) = menu.upgrade() {
+            menu.queue_resize();
+        }
+    });
 }
 
 /// What concerns all columns.

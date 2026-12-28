@@ -786,6 +786,7 @@ fn bulk_actions() {
     canvas.activate_action("grid.undo", None).unwrap();
     assert_eq!(status(), "No unsaved change to undo.");
     cell_menu(&canvas);
+    menu_height(&canvas);
     window.close();
 }
 
@@ -903,6 +904,21 @@ fn cell_menu(canvas: &Widget) {
     canvas.activate_action("grid.paste", None).unwrap();
     wait_for(|| canvas.with_grid(|grid| grid.text(cell(3, 2)) == before));
     while canvas.with_grid(Grid::undo) > 0 {}
+}
+
+/// A menu has room for all its entries, also when it opens again. GTK adds the lines between its
+/// sections later than it opens it.
+fn menu_height(canvas: &Widget) {
+    for _ in 0..3 {
+        let menu = input::right_click_row(canvas, 1);
+        wait_for(|| {
+            let lines = crate::ui::widgets::<gtk::Separator>(&menu);
+            let (_, needed, ..) = menu.measure(gtk::Orientation::Vertical, -1);
+            !lines.is_empty() && menu.surface().unwrap().height() == needed
+        });
+        menu.popdown();
+        wait_for(|| !menu.is_visible());
+    }
 }
 
 /// An empty grid draws its headings and lets keys and commands pass without a cursor.
