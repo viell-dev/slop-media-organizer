@@ -115,7 +115,6 @@ pub(super) fn round_trip(app: &gtk::Application) {
 fn choose(library: &Library, names: &[&str], summary: &str) {
     library.navigation.choose_below(names);
     wait_for(|| library.summary.text() == summary);
-    assert!(!library.navigation.subfolders.is_sensitive());
 }
 
 /// Every letter has a row, where names are by their sort order. Each row lists its files, and

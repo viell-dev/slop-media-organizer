@@ -101,9 +101,6 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// How often at most the navigation tree takes new field values while files are being read.
 const VALUES_INTERVAL: Duration = Duration::from_secs(1);
 
-/// The command that lists the files in the subfolders of a folder too.
-const SUBFOLDERS: &str = "Include Subfolders";
-
 /// Where the library keeps its data and settings, and where the sound goes.
 #[derive(Clone, Debug)]
 pub(super) struct Paths {
@@ -413,11 +410,7 @@ impl Library {
             this: this.clone(),
             window: window.downgrade(),
             canvas,
-            navigation: Navigation::new(
-                paths.places.clone(),
-                settings.navigation.clone(),
-                settings.subfolders,
-            ),
+            navigation: Navigation::new(paths.places.clone(), settings.navigation.clone()),
             summary,
             search: search::field(),
             status: gtk::Label::builder()
@@ -910,9 +903,7 @@ impl Library {
         let mut presences = changed.iter();
         let moved =
             presences.any(|change| found(&change.old) != found(&change.new) || change.moved());
-        let mut videos = changed.iter();
-        let videos = videos.any(|change| change.old.is_video() != change.new.is_video());
-        if !added.is_empty() || moved || videos {
+        if !added.is_empty() || moved {
             let reselected = self.show_folders();
             let unavailable = matches!(
                 self.navigation.target(),
@@ -925,7 +916,7 @@ impl Library {
             }
         }
         // A list of This device shows no indexed files.
-        let Some(scope) = self.navigation.scope() else {
+        let Some(scope) = self.scope() else {
             return;
         };
         let step = self.with_list(&scope, |list, _, rules| {
@@ -1032,7 +1023,7 @@ impl Library {
     fn follow_definitions(&self) -> bool {
         self.relearn_order();
         self.navigation.refresh_values();
-        let tagged = matches!(self.navigation.scope(), Some(index::Scope::Tagged(_)));
+        let tagged = matches!(self.scope(), Some(index::Scope::Tagged(_)));
         if tagged {
             self.show_scope();
         }
@@ -1043,7 +1034,7 @@ impl Library {
     /// and count its files by those. Files that have left it stay in the list, as they do when
     /// their tags change.
     fn follow_sort_order(&self) {
-        let Some(scope) = self.navigation.scope() else {
+        let Some(scope) = self.scope() else {
             return;
         };
         if !scope.follows_sort_order() {
@@ -1070,9 +1061,14 @@ impl Library {
             libraries: state.libraries.clone(),
             roots: state.roots.clone(),
             folders: folders(&state.roots, state.entries.iter().map(AsRef::as_ref)),
-            videos: state.entries.iter().any(|entry| entry.is_video()),
             unavailable: unavailable_folders(&state.roots, &state.entries),
         })
+    }
+
+    /// The indexed files of the chosen row.
+    fn scope(&self) -> Option<index::Scope> {
+        self.navigation
+            .scope(self.settings.borrow().subfolders.library)
     }
 
     /// Show the files of the selected navigation item that the search finds, keeping those
@@ -1085,7 +1081,7 @@ impl Library {
         }
         // Leaving This device ends its listing.
         self.state.borrow_mut().live = None;
-        let scope = self.navigation.scope();
+        let scope = self.scope();
         let (selected, cursor) = self.canvas.read_grid(|grid| {
             let Some(files) = grid.source::<Files>() else {
                 return (Vec::new(), None);
@@ -1345,11 +1341,13 @@ impl Library {
             settings.tags = self.custom_tags.current();
         }
         let old = self.settings.replace(settings.clone());
-        let mut listed = false;
-        // Include Subfolders can have been switched since, which holds until its default changes.
-        if settings.subfolders != old.subfolders {
-            listed |= self.navigation.set_library_subfolders(settings.subfolders);
-        }
+        let mut listed = match self.navigation.target() {
+            Some(Target::Folder { .. } | Target::UnavailableIn { .. }) => {
+                settings.subfolders.library != old.subfolders.library
+            }
+            Some(Target::Place(_)) => settings.subfolders.device != old.subfolders.device,
+            _ => false,
+        };
         if settings.navigation != old.navigation {
             listed |= self.navigation.set_layout(settings.navigation.clone());
         }
@@ -1568,7 +1566,7 @@ impl Library {
             "The library could not be opened".to_owned()
         } else if state.roots.is_empty() {
             "Add a folder to start your library".to_owned()
-        } else if self.navigation.scope().is_none() {
+        } else if self.scope().is_none() {
             format!("Choose a row under {name} to list its files")
         } else if let Some(hidden) = state.list.hidden {
             let (files, advice) = if searched.is_some() {
@@ -1749,7 +1747,6 @@ impl State {
             Target::Folder { root, path } | Target::UnavailableIn { root, path } => {
                 let folder = self.root(*root)?.folder(path);
                 menu.append_item(&item("Refresh…", "win.refresh-folder", &folder));
-                menu.append(Some(SUBFOLDERS), Some("win.include-subfolders"));
                 if path.as_os_str().is_empty() {
                     // Not in a section of its own. GTK adds the line between sections once the
                     // menu has its size, which then is too small.
@@ -1757,7 +1754,7 @@ impl State {
                     menu.append_item(&item(label, "win.remove-from-library", &folder));
                 }
             }
-            // It cannot be in the library, and has no subfolders.
+            // A music CD cannot be in the library.
             Target::Place(folder) if is_cd(folder) => return None,
             Target::Place(folder) => {
                 let label = if self.locate(folder).is_some() {
@@ -1766,7 +1763,6 @@ impl State {
                     "Add to Library"
                 };
                 menu.append_item(&item(label, "win.add-to-library", folder));
-                menu.append(Some(SUBFOLDERS), Some("win.include-subfolders"));
             }
             _ => return None,
         }

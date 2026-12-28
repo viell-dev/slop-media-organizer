@@ -109,7 +109,6 @@ impl Library {
         add("settings", &["<Control>comma"], |library| {
             library.open_settings();
         });
-        window.add_action(&self.navigation.subfolders.0);
         self.install_folder_actions(window);
     }
 

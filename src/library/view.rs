@@ -27,8 +27,6 @@ pub enum Scope {
     All,
     /// Every file of one library.
     Library(LibraryId),
-    /// The videos of every library.
-    Videos,
     /// The files that were not found when they were last looked for, of every library.
     Unavailable,
     /// The files in one folder of a library folder.
@@ -82,13 +80,12 @@ impl Scope {
                     }
                 }
             }
-            Self::All | Self::Videos | Self::Unavailable | Self::Folder { .. } => {}
+            Self::All | Self::Unavailable | Self::Folder { .. } => {}
         }
         let order = &*order;
         move |entry| match self {
             Self::All => true,
             Self::Library(_) => members.contains(&entry.root),
-            Self::Videos => entry.is_video(),
             Self::Unavailable => entry.presence != Presence::Found,
             Self::Tagged(_) => {
                 conditions.is_empty()

@@ -38,8 +38,15 @@ use super::{
     library::{Layout, Updates},
 };
 
-/// Where the settings file has the default of **Include Subfolders**.
-const SUBFOLDERS: (&str, &str) = ("Navigation", "include-subfolders");
+/// Whether a chosen folder lists the files in its subfolders too.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Subfolders {
+    pub(super) library: bool,
+    pub(super) device: bool,
+}
+
+const LIBRARY: (&str, &str) = ("Navigation", "include-subfolders");
+const DEVICE: (&str, &str) = ("Navigation", "include-device-subfolders");
 
 /// What there is to choose about that depends on the library.
 pub(super) struct Known {
@@ -57,9 +64,7 @@ pub(super) struct Settings {
     pub(super) appearance: Appearance,
     /// The groups of the Navigation panel.
     pub(super) navigation: Layout,
-    /// Whether library folders start with the files in their subfolders. It does not apply to
-    /// **This device**.
-    pub(super) subfolders: bool,
+    pub(super) subfolders: Subfolders,
     /// What searches look at.
     pub(super) search: Search,
     /// Which stored gain evens out how loud files are.
@@ -87,7 +92,10 @@ impl Default for Settings {
         Self {
             appearance: Appearance::default(),
             navigation: Layout::default(),
-            subfolders: true,
+            subfolders: Subfolders {
+                library: true,
+                device: false,
+            },
             search: Search::default(),
             replay_gain: ReplayGain::Off,
             crossfade: Crossfade::default(),
@@ -109,7 +117,10 @@ impl Settings {
         Self {
             appearance: Appearance::load(&file),
             navigation: Layout::load(&file),
-            subfolders: flag(&file, SUBFOLDERS).unwrap_or(default.subfolders),
+            subfolders: Subfolders {
+                library: flag(&file, LIBRARY).unwrap_or(default.subfolders.library),
+                device: flag(&file, DEVICE).unwrap_or(default.subfolders.device),
+            },
             search: Search::load(&file),
             replay_gain: audio::load(&file).unwrap_or(default.replay_gain),
             crossfade: Crossfade::load(&file),
@@ -144,7 +155,8 @@ impl Settings {
         let file = glib::KeyFile::new();
         self.appearance.store(&file);
         self.navigation.store(&file);
-        file.set_boolean(SUBFOLDERS.0, SUBFOLDERS.1, self.subfolders);
+        file.set_boolean(LIBRARY.0, LIBRARY.1, self.subfolders.library);
+        file.set_boolean(DEVICE.0, DEVICE.1, self.subfolders.device);
         self.search.store(&file);
         audio::store(self.replay_gain, &file);
         self.crossfade.store(&file);
@@ -202,7 +214,8 @@ mod tests {
         let default = Settings::default().complete(&known);
         let mut settings = default.clone();
         settings.navigation.move_group(0, 2);
-        settings.subfolders = false;
+        settings.subfolders.library = false;
+        settings.subfolders.device = true;
         settings.replay_gain = ReplayGain::Album;
         settings.updates = false;
         settings.crossfade = Crossfade {
@@ -262,7 +275,7 @@ mod tests {
         assert_eq!(file.string("Navigation", "order").unwrap(), "new-group");
         assert_eq!(file.string("Later", "new").unwrap(), "1");
         let kept = Settings::load(&path);
-        assert!(!kept.subfolders);
+        assert_eq!(kept.subfolders, settings.subfolders);
         assert_eq!(kept.replay_gain, ReplayGain::Album);
 
         // No rules are not the default ones. One with an action of a later version is passed over.

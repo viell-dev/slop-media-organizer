@@ -1,12 +1,10 @@
 //! The Navigation panel: all files, the libraries with their library folders, **This device** with
-//! folders outside the library, the unavailable files, every file by artist and other tags, and
-//! whether subfolders are included.
+//! folders outside the library, the unavailable files, and every file by artist and other tags.
 
 mod busy;
 mod indexed;
 mod layout;
 mod locations;
-mod subfolders;
 mod top;
 mod tree;
 
@@ -26,7 +24,7 @@ use media_organizer::{
 pub(super) use self::indexed::{Browse, Shown};
 #[cfg(test)]
 use self::locations::Drive;
-use self::{busy::Busy, subfolders::Subfolders, tree::Tree};
+use self::{busy::Busy, tree::Tree};
 pub(in crate::ui) use self::{
     layout::{Group, Layout},
     locations::Places,
@@ -43,8 +41,6 @@ pub(super) enum Target {
     Library(LibraryId),
     /// A folder of a library folder, given relative to it.
     Folder { root: RootId, path: PathBuf },
-    /// **Videos** of every library.
-    Videos,
     /// **Unavailable files** of every library, which were not found when last looked for.
     Unavailable,
     /// The unavailable files in a folder of a library folder, given relative to it.
@@ -73,7 +69,6 @@ impl Target {
         match self {
             Self::All => Icon::Collection,
             Self::Library(_) | Self::Folder { .. } => Icon::Library,
-            Self::Videos => Icon::Video,
             Self::Unavailable | Self::UnavailableIn { .. } => Icon::Warning,
             Self::Tagged { by, .. } => by.icon(),
             Self::Locations | Self::Place(_) | Self::Drive(_) => Icon::Device,
@@ -86,7 +81,6 @@ impl Target {
             Self::All => Group::AllFiles,
             Self::Library(library) => Group::Library(*library),
             Self::Folder { root, .. } => Group::Library(library_of(*root)?),
-            Self::Videos => Group::Videos,
             Self::Unavailable | Self::UnavailableIn { .. } => Group::Unavailable,
             Self::Tagged { by, .. } => Group::Tags(*by),
             Self::Locations | Self::Place(_) | Self::Drive(_) => Group::Locations,
@@ -105,7 +99,7 @@ impl Target {
             folders
         };
         Some(match self {
-            Self::All | Self::Library(_) | Self::Videos | Self::Unavailable => vec![self.clone()],
+            Self::All | Self::Library(_) | Self::Unavailable => vec![self.clone()],
             Self::Folder { root, path } => {
                 let mut trail = vec![Self::Library(library_of(*root)?)];
                 trail.extend(folders(*root, path, |root, path| Self::Folder {
@@ -140,15 +134,11 @@ struct Node {
     tooltip: String,
     /// Whether the row can never be expanded.
     leaf: bool,
-    /// Whether the row is for a link to a folder, which a listing of the folder above with its
-    /// subfolders passes by.
-    link: bool,
 }
 
-/// The navigation tree and the **Include Subfolders** command.
+/// The navigation tree.
 pub(super) struct Navigation {
     pub(super) widget: gtk::ScrolledWindow,
-    pub(super) subfolders: Subfolders,
     busy: Rc<Busy>,
     #[cfg(test)]
     list: gtk::ListView,
@@ -181,10 +171,8 @@ fn selection_target(selection: &gtk::SingleSelection) -> Option<Target> {
 
 impl Navigation {
     /// Build the panel with its groups arranged by `layout` and **This device** listing `places`.
-    /// Library folders start with the files in their subfolders if `subfolders` is true.
-    pub(super) fn new(places: Places, layout: Layout, subfolders: bool) -> Self {
-        let subfolders = Subfolders::new(subfolders);
-        let tree = Tree::new(places, layout, subfolders.clone());
+    pub(super) fn new(places: Places, layout: Layout) -> Self {
+        let tree = Tree::new(places, layout);
         let list = gtk::ListView::builder()
             .model(&tree.selection)
             .css_classes(["navigation-sidebar", "navigation-tree"])
@@ -204,7 +192,6 @@ impl Navigation {
             .build();
         Self {
             widget,
-            subfolders,
             busy,
             #[cfg(test)]
             list,
@@ -233,13 +220,7 @@ impl Navigation {
         self.tree.set_layout(layout)
     }
 
-    /// Have library folders list the files in their subfolders too, or no longer, as the switch
-    /// does. It leaves **This device** alone. Return whether the files of the chosen item change.
-    pub(super) fn set_library_subfolders(&self, include: bool) -> bool {
-        self.tree.set_library_subfolders(include)
-    }
-
-    /// Call `changed` when the user chooses another item or switches **Include Subfolders**, and
+    /// Call `changed` when the user chooses another item and
     /// when a chosen folder under **This device** goes away, which selects a row above it.
     pub(super) fn connect_changed(&self, changed: impl Fn() + 'static) {
         self.tree.connect_changed(changed);
@@ -337,11 +318,10 @@ impl Navigation {
     }
 
     /// The indexed files that the selected item shows, if it shows any.
-    pub(super) fn scope(&self) -> Option<Scope> {
+    pub(super) fn scope(&self, subfolders: bool) -> Option<Scope> {
         Some(match self.target()? {
             Target::All => Scope::All,
             Target::Library(library) => Scope::Library(library),
-            Target::Videos => Scope::Videos,
             Target::Unavailable => Scope::Unavailable,
             // A row such as Artist would list what Entire collection does.
             Target::Tagged { by, within } if within.is_empty() => Scope::Tagged(vec![by.own()?]),
@@ -349,13 +329,13 @@ impl Navigation {
             Target::Folder { root, path } => Scope::Folder {
                 root,
                 path,
-                subfolders: self.subfolders.is_active(),
+                subfolders,
                 unavailable: false,
             },
             Target::UnavailableIn { root, path } => Scope::Folder {
                 root,
                 path,
-                subfolders: self.subfolders.is_active(),
+                subfolders,
                 unavailable: true,
             },
             // Folders under This device are not in the index.

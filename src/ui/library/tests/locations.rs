@@ -28,7 +28,7 @@ use crate::{
 const CHOOSE: &str = "Choose a folder under This device to list its files";
 
 /// Browse the home folder, a drive and the file system of a made-up computer next to a library
-/// of one folder: the tree, listings and their cancellation, the two Include Subfolders
+/// of one folder: the tree, listings and their cancellation, the two subfolder
 /// settings, the commands, an edit of a file that is also indexed, Add to Library and Show in
 /// Library, and folders and drives that go away.
 pub(super) fn round_trip(app: &gtk::Application) {
@@ -81,7 +81,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     tree(&library, dir.path());
     listings(&library);
-    settings(&library, dir.path());
+    settings(&library);
     cancellation(&library);
     edit_indexed_file(&library, &paths.database);
     add_and_show(&library);
@@ -176,7 +176,6 @@ fn tree(library: &Library, dir: &Path) {
     wait_for(|| library.summary.text() == CHOOSE);
     assert_eq!(library.canvas.read_grid(Grid::rows), 0);
     assert_eq!(navigation.target(), Some(Target::Locations));
-    assert!(!navigation.subfolders.is_sensitive());
     assert!(!enabled(library, "edit-tags"), "there is nothing to edit");
     assert!(enabled(library, "add-folder"));
     assert!(
@@ -232,12 +231,10 @@ fn listings(library: &Library) {
     wait_for(|| library.summary.text() == "Music · 1 file");
     assert_eq!(names(library), ["top.flac"]);
     assert_eq!(title_of(library, "top.flac"), "Tango");
-    assert!(navigation.subfolders.is_sensitive());
-    assert!(!navigation.subfolders.is_active(), "off for This device");
     assert!(enabled(library, "refresh"));
     assert!(settled(library, 1, 0), "the index stays as it is");
 
-    navigation.subfolders.set_active(true);
+    set_subfolders(library, true);
     wait_for(|| library.summary.text() == "Music · 4 files");
     assert_eq!(names(library), ["top.flac", "a.flac", "b.flac", "r.flac"]);
     wait_for(|| title_of(library, "b.flac") == "Bravo");
@@ -247,12 +244,12 @@ fn listings(library: &Library) {
     let select_all = library.canvas.activate_action("grid.select-all", None);
     select_all.unwrap();
     wait_for(|| library.summary.text() == "Music · 4 of 4 files selected");
-    navigation.subfolders.set_active(false);
+    set_subfolders(library, false);
     activate(library, "refresh");
     assert_eq!(library.summary.text(), "Music · Looking for files…");
     wait_for(|| library.summary.text() == "Music · 1 of 1 file selected");
     assert_eq!(selected(library), ["top.flac"]);
-    navigation.subfolders.set_active(true);
+    set_subfolders(library, true);
     wait_for(|| library.summary.text() == "Music · 1 of 4 files selected");
     assert_eq!(selected(library), ["top.flac"]);
     // It is also the example in the dialog that defines a tag, before any file of the library.
@@ -263,13 +260,6 @@ fn listings(library: &Library) {
     navigation.choose(3, "link");
     wait_for(|| library.summary.text() == "link · 1 file");
     wait_for(|| title_of(library, "o.flac") == "Oscar");
-    assert!(
-        !navigation.subfolders.is_active(),
-        "the files of Music do not include those behind the link"
-    );
-    navigation.subfolders.set_active(true);
-    wait_for(|| library.summary.text() == "link · 1 file");
-    assert!(navigation.subfolders.is_active());
     navigation.choose(3, "caf\u{fffd}");
     wait_for(|| library.summary.text() == "caf\u{fffd} · 1 file");
     assert_eq!(names(library), ["r.flac"]);
@@ -277,7 +267,6 @@ fn listings(library: &Library) {
     // A folder with more files than a list shows lists none.
     library.state.borrow_mut().max_rows = 3;
     navigation.choose(2, "Music");
-    navigation.subfolders.set_active(true);
     wait_for(|| {
         library.summary.text()
             == "Music has 4 files, more than the 3 a list can show. Choose a folder with fewer."
@@ -288,60 +277,26 @@ fn listings(library: &Library) {
     wait_for(|| library.summary.text() == "Music · 4 files");
 }
 
-/// Include Subfolders keeps one setting for library folders. A folder under This device starts
-/// without, unless it is below the one that is listed with its subfolders.
-fn settings(library: &Library, dir: &Path) {
+/// Changing folders, even to a parent, keeps the setting for This device.
+fn settings(library: &Library) {
     let navigation = &library.navigation;
-    let root = library.state.borrow().roots[0].id;
-    let lib = Target::Folder {
-        root,
-        path: "".into(),
-    };
-    assert!(navigation.subfolders.is_active());
     navigation.choose(3, "Album");
     wait_for(|| library.summary.text() == "Album · 2 files");
-    assert!(navigation.subfolders.is_active(), "it is inside Music");
     navigation.choose(2, "Music");
-    wait_for(|| library.summary.text() == "Music · 1 file");
-    assert!(
-        !navigation.subfolders.is_active(),
-        "a folder above can have many more files"
-    );
-
-    assert!(navigation.select(&lib));
-    wait_for(|| library.summary.text() == "Lib · 1 file");
-    assert!(navigation.subfolders.is_active(), "on for library folders");
-    navigation.choose(2, "Music");
-    assert!(!navigation.subfolders.is_active());
-    navigation.subfolders.set_active(true);
     wait_for(|| library.summary.text() == "Music · 4 files");
     navigation.choose(2, "Other");
     wait_for(|| library.summary.text() == "Other · 1 file");
-    assert!(!navigation.subfolders.is_active(), "it is not inside Music");
-
-    // A drive that has the home folder does not reach to the row of its own that it has.
-    let stick = ("Stick", &*dir.join("drive"));
-    navigation.set_drives(&[stick, ("Disk", dir)]);
-    navigation.choose(1, "Disk");
-    navigation.subfolders.set_active(true);
-    navigation.choose(1, "Home");
-    assert!(!navigation.subfolders.is_active());
-    navigation.set_drives(&[stick]);
-
     navigation.choose(2, "Music");
-    navigation.subfolders.set_active(true);
-    assert!(navigation.select(&lib));
-    navigation.subfolders.set_active(false);
-    navigation.choose(2, "Music");
+    wait_for(|| library.summary.text() == "Music · 4 files");
+    set_subfolders(library, false);
     wait_for(|| library.summary.text() == "Music · 1 file");
-    assert!(navigation.select(&lib));
-    assert!(
-        !navigation.subfolders.is_active(),
-        "library folders keep theirs"
-    );
-    navigation.subfolders.set_active(true);
-    navigation.choose(2, "Music");
-    wait_for(|| library.summary.text() == "Music · 1 file");
+}
+
+fn set_subfolders(library: &Library, include: bool) {
+    let old = library.settings.borrow().clone();
+    let mut new = old.clone();
+    new.subfolders.device = include;
+    library.apply_settings(&old, &new).unwrap();
 }
 
 /// Choosing another folder ends a listing, and nothing of it arrives later.
@@ -475,7 +430,6 @@ fn add_and_show(library: &Library) {
     wait_for(|| matches!(navigation.target(), Some(Target::Folder { .. })));
     wait_for(|| library.summary.text() == "Other · 1 file");
     wait_for(|| settled(library, 2, 0));
-    assert!(navigation.subfolders.is_active(), "the library's setting");
     let folders = navigation.below(&["My Library"]);
     assert_eq!(folders, ["Lib", "Other"]);
     assert!(
@@ -501,12 +455,10 @@ fn add_and_show(library: &Library) {
     assert_eq!(library.state.borrow().roots.len(), 2);
 }
 
-/// An attribute of the first item in a context menu, which only **Include Subfolders** follows.
+/// An attribute of the only item in a folder's context menu under This device.
 fn menu_value(menu: &gtk::PopoverMenu, name: &str) -> glib::Variant {
     let model = menu.menu_model().unwrap();
-    assert_eq!(model.n_items(), 2);
-    let last = model.item_attribute_value(1, gio::MENU_ATTRIBUTE_ACTION, None);
-    assert_eq!(last.unwrap().str(), Some("win.include-subfolders"));
+    assert_eq!(model.n_items(), 1);
     model.item_attribute_value(0, name, None).unwrap()
 }
 
@@ -540,7 +492,6 @@ fn unmounted_drive(library: &Library, dir: &Path) {
     // Passing by does not open it.
     navigation.choose(1, "Share");
     assert_eq!(library.summary.text(), "Share · Opening…");
-    assert!(!navigation.subfolders.is_sensitive());
     assert_eq!(library.canvas.read_grid(Grid::rows), 0);
     navigation.choose(1, "Home");
     settle();
@@ -559,7 +510,6 @@ fn unmounted_drive(library: &Library, dir: &Path) {
     navigation.set_drive("Share", Some(&folder));
     assert_eq!(navigation.target(), Some(Target::Place(folder.clone())));
     wait_for(|| library.summary.text() == "Share · 1 file");
-    assert!(navigation.subfolders.is_sensitive());
 
     // Unmounting it closes the list and does not mount it again.
     navigation.set_drive("Share", None);

@@ -14,7 +14,7 @@ use super::{
     dialog::{Draft, Page, heading, note},
     lists,
 };
-use crate::ui::{check_list, library::Group, reorder::Reorder};
+use crate::ui::{check_list, dialog::option, library::Group, reorder::Reorder};
 
 /// The height of the list, which leaves room for what comes below it.
 const LIST_HEIGHT: i32 = 260;
@@ -50,19 +50,22 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
     );
     content.append(&buttons);
 
-    let title = heading("Library folders");
+    let title = heading("Subfolders");
     title.set_margin_top(6);
     content.append(&title);
-    let about = note(
-        "Include Subfolders at the bottom of the Navigation panel starts this way for folders in a \
-         library. Folders under This device always start without, so that choosing a drive does not \
-         search all of it.",
-    );
-    let subfolders = crate::ui::dialog::option(&content, "Include _subfolders by default", &about);
-    subfolders.connect_toggled(glib::clone!(
+    let about = note("Show files in the chosen folder and all folders below it.");
+    let library = option(&content, "Include _subfolders of library folders", &about);
+    library.connect_toggled(glib::clone!(
         #[strong]
         draft,
-        move |check| draft.change(|settings| settings.subfolders = check.is_active())
+        move |check| draft.change(|settings| settings.subfolders.library = check.is_active())
+    ));
+    let about = note("Choosing a drive then searches the whole drive, which can take a while.");
+    let device = option(&content, "Include subfolders under This _device", &about);
+    device.connect_toggled(glib::clone!(
+        #[strong]
+        draft,
+        move |check| draft.change(|settings| settings.subfolders.device = check.is_active())
     ));
 
     let libraries: Rc<[Library]> = libraries.into();
@@ -74,10 +77,14 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
         #[weak]
         list,
         #[weak]
-        subfolders,
+        library,
+        #[weak]
+        device,
         move || {
             fill(&list, &draft, &libraries);
-            subfolders.set_active(draft.read(|settings| settings.subfolders));
+            let subfolders = draft.read(|settings| settings.subfolders);
+            library.set_active(subfolders.library);
+            device.set_active(subfolders.device);
         }
     );
     let known = std::cell::RefCell::new(draft.read(|settings| settings.tags.clone()));
@@ -146,7 +153,7 @@ fn row(
 ) -> gtk::ListBoxRow {
     let label = gtk::Label::new(Some(name));
     let (content, check) = check_list::content(&label, shown);
-    if group.comes_and_goes() {
+    if group == Group::Unavailable {
         content.append(&note("while there are any"));
     }
     let row = gtk::ListBoxRow::builder().child(&content).build();
