@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- After an update on Windows, the app opens in front of the other windows again. The installer of the
+  new version does that, so it already helps with the update to it
+  ([#418](https://github.com/viell-dev/slop-media-organizer/issues/418)).
+
 ## [0.1.0-alpha.30] - 2026-12-28
 
 The app lists, plays and tags True Audio, TAK, FLAC in Ogg files, and WAV recordings over 4 GB. You
