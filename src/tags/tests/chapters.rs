@@ -354,6 +354,20 @@ fn a_fragmented_recording_has_no_chapter_list_in_the_index() -> Result<()> {
 }
 
 #[test]
+fn chapters_before_the_fragments_are_read_but_not_rewritten() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    let book = include_bytes!("fragments-with-chapters.m4a");
+    fs::write(&path, book)?;
+    let titles = list(&read(&path)?);
+    let titles = titles.iter().map(|song| song.own(Title).concat());
+    assert_eq!(titles.collect::<Vec<_>>(), ["One", "Two"]);
+    let edits = SongEdits::from([(1, edit(Title, "New"))]);
+    assert!(tags::mp4::chapters::write(&path, &subtracks::chapters::Write::Edit(edits)).is_err());
+    assert_eq!(fs::read(&path)?, book);
+    Ok(())
+}
+
+#[test]
 fn an_unreadable_file_does_not_supply_chapters() -> Result<()> {
     let (_dir, path) = fixture("m4a")?;
     let file = fs::File::options().write(true).open(path)?;

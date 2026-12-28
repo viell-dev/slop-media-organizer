@@ -65,12 +65,7 @@ impl Movie {
                 if index.is_some() {
                     return Ok(None);
                 }
-                let atoms = atom.children(reader)?;
-                let fragmented = atoms.iter().any(|a| &a.name == b"mvex");
-                index = Some((atom, atoms));
-                if fragmented {
-                    break;
-                }
+                index = Some((atom, atom.children(reader)?));
             }
             start = atom.end;
             file.push(atom);
