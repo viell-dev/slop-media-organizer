@@ -1,6 +1,7 @@
 //! Versions 6 and 7 move fields between tags. Change their definitions and the values that the
 //! library keeps together, once, before an older build can write the former tags again. Version 8
-//! has which fields the user left to the app.
+//! has which fields the user left to the app. Version 18 has the musicians in an ID3 tag as a list,
+//! which is a field of **Performer**.
 
 use std::borrow::Cow;
 
@@ -247,6 +248,27 @@ pub(super) fn ratings(conn: &Connection) -> Result<()> {
 pub(super) fn defaults(conn: &Connection) -> Result<()> {
     let custom = query(conn)?;
     definitions::store_keys(conn, &custom.with_defaults_recognized())
+}
+
+/// Before version 18, each instrument had a key of its own, which no tag could have. The next refresh
+/// reads the order of the musicians, which the index did not have.
+pub(super) fn musicians(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "UPDATE files SET outdated = 1 WHERE id IN
+             (SELECT file FROM items WHERE metadata = 'id3' AND key LIKE 'TMCL:%');
+         UPDATE items SET key = 'TMCL', value = substr(key, 6) || char(0) || value
+             WHERE metadata = 'id3' AND key LIKE 'TMCL:%';",
+    )?;
+    if kept::count(conn, Field::Performer)? == 0 {
+        return Ok(());
+    }
+    let custom = definitions::query(conn)?;
+    let mut previous = custom.clone();
+    let keys = custom.keys(Field::Performer);
+    let keys = keys.filter(|key| key.name != "TMCL").cloned().collect();
+    previous.choose(Field::Performer, Some(keys));
+    kept::remap(conn, &previous, &custom)?;
+    Ok(())
 }
 
 fn migrate_values(conn: &Connection, previous: &Custom, custom: &Custom) -> Result<()> {

@@ -1567,7 +1567,8 @@ the fields for a new tag:
 
 An ID3 field can also be the ID of a frame that holds plain text, a date or a web address, such as
 `TRSO` for the owner of a radio station, or `TIPL:` and the role of people in the list of
-credits, such as `TIPL:executive producer`.
+credits, such as `TIPL:executive producer`. `TMCL` is the list of [musicians with their
+instruments](./docs/tag-fields.md#musicians-in-id3).
 
 A custom tag can also have a field without text, such as a `GEOB` frame in ID3v2. It comes
 into the list as **Ignore**, which keeps it in your files when a save [removes all unmapped
@@ -2224,8 +2225,7 @@ ratings and ReplayGain. Other spellings and descriptions can still be unmapped. 
 mapped fields too, select their tags under **Tag Mapping** and choose **Set All Fields** →
 **Remove**.
 To keep another field, add it to a [custom tag](#more-tags-and-custom-tags) and choose
-**Ignore**. The musicians in an ID3v2 `TMCL` frame cannot be in a list, so they go too.
-Metadata that is only read or ignored keeps all its fields. The
+**Ignore**. Metadata that is only read or ignored keeps all its fields. The
 [issues](#saving-edits) list what a save takes out that nothing else in the file has, but the app
 keeps no copy of it.
 

@@ -22,9 +22,10 @@ use super::{
     ItemContent::{Description, Value},
     Items, Result, TagKind, aac, asf, avi, binary, dsd, id3, id3v1, lyrics3,
     matroska::Matroska,
+    musicians,
     plan::Edits,
     rf64,
-    text::{CREDIT, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
+    text::{CREDIT, FLAG, MP4_PAIRS, PICTURE, mp4_bytes, mp4_integer, role},
     tta,
 };
 
@@ -434,12 +435,11 @@ fn id3_items(tag: &Id3v2Tag, describe: fn(&Picture) -> String) -> Items {
             Frame::KeyValue(list) => {
                 let list = list.key_value_pairs.iter();
                 for (what, name) in list {
-                    let key = if id == "TIPL" {
-                        format!("{CREDIT}{}", role(what))
+                    if id == musicians::LIST {
+                        add(id.to_owned(), &musicians::item(what, name));
                     } else {
-                        format!("{MUSICIAN}{what}")
-                    };
-                    add(key, name);
+                        add(format!("{CREDIT}{}", role(what)), name);
+                    }
                 }
             }
             Frame::Timestamp(time) => add(id.to_owned(), &time.timestamp.to_string()),

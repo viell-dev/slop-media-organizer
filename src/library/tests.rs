@@ -109,7 +109,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        17
+        18
     );
     // One new version is enough for all new formats of a release.
     assert_eq!(
@@ -158,7 +158,7 @@ fn newer_schema_is_refused_without_modifying_database() {
         conn.pragma_update(None, "journal_mode", journal).unwrap();
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
             .unwrap();
-        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 18;")
+        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 19;")
             .unwrap();
         drop(conn);
         let wal = dir.path().join(format!("{journal}.db-wal"));
@@ -169,8 +169,8 @@ fn newer_schema_is_refused_without_modifying_database() {
         let Err(error) = Store::open(&db) else {
             panic!("newer library schema was accepted");
         };
-        assert!(matches!(error, Error::NewerSchema(18)));
-        assert!(error.to_string().contains("version 18"));
+        assert!(matches!(error, Error::NewerSchema(19)));
+        assert!(error.to_string().contains("version 19"));
         assert!(
             fs::read(&db).unwrap() == original_db,
             "{journal} database bytes changed"
@@ -553,7 +553,7 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        17
+        18
     );
     assert!(
         conn.prepare("SELECT * FROM tags").is_err(),
@@ -764,7 +764,7 @@ fn the_upgrade_from_the_second_version_keeps_references_and_used_ids() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        17
+        18
     );
     let dangling = conn
         .prepare("PRAGMA foreign_key_check")
@@ -1130,6 +1130,69 @@ fn an_upgrade_reads_the_tags_and_streams_of_windows_media_once() {
     let mut store = Store::open(&db).unwrap();
     assert_listing(&run_refresh(&mut store), root.id, 2);
     assert_eq!(store.entries().unwrap(), expected);
+    assert_listing(&run_refresh(&mut store), root.id, 0);
+}
+
+/// Before version 18, each musician was under the instrument, and no tag could have them.
+#[test]
+fn an_upgrade_shows_the_musicians_and_reads_their_order() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let custom = Custom::default();
+    for name in ["kept.mp3", "list.mp3"] {
+        let path = music.join(name);
+        fixture("tone.mp3", &path);
+        let mut alone = Custom::default();
+        let list = NativeKey::new(Location::Id3, "TMCL");
+        alone.choose(Field::Performer, Some(vec![list]));
+        let values = ["Tom Reed (piano)", "Nora Vale (bass)"].map(str::to_owned);
+        let edits = Fields::from([(Field::Performer, values.into())]);
+        tags::write(&path, &edits, &alone).unwrap();
+    }
+    fixture("tone.flac", &music.join("tone.flac"));
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 3);
+    let mut expected = store.entries().unwrap();
+    let performers = |store: &Store, file: usize| {
+        let entries = store.entries().unwrap();
+        let entry = &entries[file];
+        let in_file = entry.content.info().unwrap().in_file(&custom);
+        let in_file = in_file.values(Field::Performer);
+        let kept = entry.kept.values(Field::Performer, &in_file);
+        kept.map_or_else(|| in_file.join("; "), |kept| kept.join("; "))
+    };
+    drop(store);
+
+    let conn = Connection::open(&db).unwrap();
+    let keep =
+        "INSERT INTO kept (file, field, in_file, position, value) VALUES (?1, ?2, 0, 0, 'Ann')";
+    conn.execute(keep, params![expected[0].id.0, Field::Performer.key()])
+        .unwrap();
+    conn.execute_batch(
+        "DELETE FROM items WHERE key = 'TMCL';
+         INSERT INTO items (file, metadata, key, position, value)
+             SELECT id, 'id3', 'TMCL:bass', 0, 'Nora Vale' FROM files WHERE format = 'mp3';
+         INSERT INTO items (file, metadata, key, position, value)
+             SELECT id, 'id3', 'TMCL:piano', 1, 'Tom Reed' FROM files WHERE format = 'mp3';",
+    )
+    .unwrap();
+    go_back(&conn, 17);
+    drop(conn);
+    let mut store = Store::open(&db).unwrap();
+    // The library keeps the value that it had for a file.
+    assert_eq!(performers(&store, 0), "Ann");
+    assert_eq!(performers(&store, 1), "Nora Vale (bass); Tom Reed (piano)");
+    assert_listing(&run_refresh(&mut store), root.id, 2);
+    assert_eq!(performers(&store, 0), "Ann");
+    assert_eq!(performers(&store, 1), "Tom Reed (piano); Nora Vale (bass)");
+    let mut after = store.entries().unwrap();
+    for entry in [&mut expected[0], &mut after[0]] {
+        entry.kept = Kept::default();
+    }
+    assert_eq!(after, expected);
     assert_listing(&run_refresh(&mut store), root.id, 0);
 }
 

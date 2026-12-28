@@ -5,6 +5,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+**The first start upgrades the library index, and older builds cannot open it afterwards.** The
+first refresh then reads files with a list of musicians again.
+
 ### Added
 
 - Listen while you edit tags. The buttons beside **Filepath** play, pause and stop a song or play
@@ -13,6 +16,15 @@ uses [Semantic Versioning](https://semver.org/).
   **Split Multiple Values** divides all selected cells in one step. Choose the separators and the
   names to keep whole under **Settings → Multiple Values**. **Info** shows which files can only have
   the values together, in one text.
+- **Performer** shows the musicians that MP3, AAC, TTA, WAV, AIFF, DSF and DFF files list with their
+  instruments, such as those from MusicBrainz Picard, and a save updates that list. It is the field
+  `TMCL` under **Tag Mapping**, which a custom tag can have too
+  ([#493](https://github.com/viell-dev/slop-media-organizer/issues/493)).
+
+### Changed
+
+- **Remove all unmapped fields** leaves the musicians in ID3 tags, as **Performer** has them now
+  ([#493](https://github.com/viell-dev/slop-media-organizer/issues/493)).
 
 ## [0.1.0-alpha.38] - 2026-12-28
 

@@ -9,7 +9,8 @@ use super::{Location, TagKind};
 /// The key names the item the way its format does:
 ///
 /// - ID3: the frame ID, such as `TIT2`. A frame with a description adds it after a colon, as
-///   in `TXXX:BARCODE`. A comment without a description is `COMM`.
+///   in `TXXX:BARCODE`. A comment without a description is `COMM`. An item of `TMCL` is a musician:
+///   the instrument and the name with a NUL character between them.
 /// - Vorbis comments: the field name in upper case, as names differing only in case are the
 ///   same field.
 /// - APE: the item key as stored.

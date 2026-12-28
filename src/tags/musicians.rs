@@ -1,0 +1,168 @@
+//! The list of musicians that only `ID3v2.4` has, with an instrument for each.
+//!
+//! An item of the list has the instrument and the name, as the frame does. A tag shows them in one
+//! text, which is what files with other metadata store: `Nora Vale (guitar)`.
+
+use std::borrow::Cow;
+
+use super::{
+    Items, TagKind,
+    text::{CREDIT, role},
+};
+
+/// The frame with the list, which is also the key of its items.
+pub(super) const LIST: &str = "TMCL";
+
+/// What stands for the instrument of someone without one. `MusicBrainz` Picard writes it too, and
+/// some programs skip the list if it has an empty text instead.
+const NO_INSTRUMENT: &str = "performer";
+
+pub(super) fn item(instrument: &str, name: &str) -> String {
+    format!("{instrument}\0{name}")
+}
+
+/// The instrument and the name in an item.
+fn parts(item: &str) -> (&str, &str) {
+    item.split_once('\0').unwrap_or(("", item))
+}
+
+/// An item as the text of a tag, which is empty without a name.
+pub(super) fn text(item: &str) -> Cow<'_, str> {
+    let (instrument, name) = parts(item);
+    let without = instrument.is_empty() || instrument.eq_ignore_ascii_case(NO_INSTRUMENT);
+    if name.is_empty() || without {
+        name.into()
+    } else {
+        format!("{name} ({instrument})").into()
+    }
+}
+
+/// The texts of any item as the user reads them.
+pub(super) fn shown<'a>(key: &str, texts: &[&'a str]) -> Vec<Cow<'a, str>> {
+    let shown = |&stored: &&'a str| match key {
+        LIST => text(stored),
+        _ => stored.into(),
+    };
+    texts.iter().map(shown).collect()
+}
+
+/// The item for the text of a tag. Parentheses at its end have the instrument, if the text can be
+/// told from the item again.
+fn parse(value: &str) -> String {
+    let mut depth = 0;
+    let open = value.char_indices().rev().find(|(_, c)| {
+        match c {
+            ')' => depth += 1,
+            '(' => depth -= 1,
+            _ => {}
+        }
+        depth == 0
+    });
+    let with_instrument = open.and_then(|(open, _)| {
+        let name = value[..open].strip_suffix(' ')?;
+        let instrument = value[open..].strip_prefix('(')?.strip_suffix(')')?;
+        Some(item(instrument, name))
+    });
+    let with_instrument = with_instrument.filter(|item| text(item) == value);
+    with_instrument.unwrap_or_else(|| item(NO_INSTRUMENT, value))
+}
+
+/// The items for these texts. Those that the file has already stay as they are, as a name can have
+/// parentheses too.
+pub(super) fn replace(stored: &[&str], values: &[String]) -> Vec<String> {
+    let mut stored = stored.to_vec();
+    let items = values.iter().map(|value| {
+        let same = stored.iter().position(|item| text(item) == *value);
+        same.map_or_else(|| parse(value), |same| stored.remove(same).to_owned())
+    });
+    items.collect()
+}
+
+/// Whether the list goes into the credits, as a tag becomes one of `ID3v2.3`. One that is of that
+/// version already keeps it, if another program wrote it there.
+pub(super) fn merge(key: &str, from: TagKind, to: TagKind) -> bool {
+    key == LIST && from != to && to == TagKind::Id3v23
+}
+
+/// The key and the name that an item has in the credits.
+pub(super) fn credit(item: &str) -> (String, &str) {
+    let (instrument, name) = parts(item);
+    (format!("{CREDIT}{}", role(instrument)), name)
+}
+
+/// Whether the credits have an item.
+pub(super) fn credited(credits: &Items, item: &str) -> bool {
+    let (key, name) = credit(item);
+    credits.values(&key).contains(&name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_is_a_name_with_its_instrument() {
+        for (instrument, name, expected) in [
+            ("guitar", "Nora Vale", "Nora Vale (guitar)"),
+            ("guitar (bass)", "Nora Vale", "Nora Vale (guitar (bass))"),
+            ("guitar", "Nora (Tom) Vale", "Nora (Tom) Vale (guitar)"),
+            ("performer", "Nora Vale", "Nora Vale"),
+            ("Performer", "Nora Vale", "Nora Vale"),
+            ("", "Nora Vale", "Nora Vale"),
+            ("guitar", "", ""),
+        ] {
+            assert_eq!(text(&item(instrument, name)), expected);
+        }
+    }
+
+    #[test]
+    fn parentheses_at_the_end_have_the_instrument() {
+        for (value, instrument, name) in [
+            ("Nora Vale (guitar)", "guitar", "Nora Vale"),
+            ("Nora Vale (guitar (bass))", "guitar (bass)", "Nora Vale"),
+            ("Nora (Tom) (guitar)", "guitar", "Nora (Tom)"),
+            ("Światło (gęśle)", "gęśle", "Światło"),
+            // No program could tell these from others with the same text.
+            ("Nora Vale", "performer", "Nora Vale"),
+            (
+                "Nora Vale (performer)",
+                "performer",
+                "Nora Vale (performer)",
+            ),
+            ("Nora Vale ()", "performer", "Nora Vale ()"),
+            ("Nora Vale(guitar)", "performer", "Nora Vale(guitar)"),
+            ("(guitar)", "performer", "(guitar)"),
+            (" (guitar)", "performer", " (guitar)"),
+            ("Drone O)))", "performer", "Drone O)))"),
+            ("Drone ((O)", "performer", "Drone ((O)"),
+            (")", "performer", ")"),
+        ] {
+            let parsed = parse(value);
+            assert_eq!(parts(&parsed), (instrument, name), "{value}");
+            assert_eq!(text(&parsed), value);
+        }
+    }
+
+    #[test]
+    fn unchanged_items_stay_as_they_are() {
+        let stored = [
+            item("", "Nora Vale"),
+            item("Performer", "Tom (Junior)"),
+            item("guitar", "Nora Vale"),
+            item("bass", ""),
+        ];
+        let stored: Vec<_> = stored.iter().map(String::as_str).collect();
+        let values = |values: &[&str]| -> Vec<_> { values.iter().map(|&v| v.to_owned()).collect() };
+        let wanted = values(&["Tom (Junior)", "Ann (drums)", "Nora Vale", "Nora Vale"]);
+        assert_eq!(
+            replace(&stored, &wanted),
+            [
+                stored[1],
+                &item("drums", "Ann"),
+                stored[0],
+                &item("performer", "Nora Vale")
+            ]
+        );
+        assert_eq!(replace(&stored, &[]), Vec::<String>::new());
+    }
+}

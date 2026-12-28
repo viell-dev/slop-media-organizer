@@ -6,6 +6,7 @@ use super::{
     Field, Fields, InFile, Items, Kept, Metadata, Plan, TagKind,
     custom::{Form, Slot},
     kept::{WRITABLE, marked_names, valid},
+    musicians,
     plan::{matched_key, outcome, same_text},
     split_of, text,
     values::{get, owned},
@@ -231,6 +232,12 @@ fn previous_items<'a>(
 ) -> BTreeMap<Cow<'a, str>, Vec<&'a str>> {
     let mut previous = BTreeMap::<_, Vec<_>>::new();
     for (key, values) in before.iter() {
+        if musicians::merge(key, old, kind) {
+            for (role, name) in values.into_iter().map(musicians::credit) {
+                previous.entry(role.into()).or_default().push(name);
+            }
+            continue;
+        }
         let name = matched_key(key, old, kind, before, Some(after));
         previous.entry(name).or_default().extend(values);
     }
@@ -288,7 +295,8 @@ fn fields(
         });
     };
     if owners.peek().is_none() {
-        push(None, &raw(before), &raw(after));
+        let shown = |texts| musicians::shown(key, texts);
+        push(None, &shown(before), &shown(after));
     }
     for (field, slot) in owners {
         let stars = matches!(slot.form, Form::Rating(_)).then(|| text::read(kind, slot, after));

@@ -156,8 +156,8 @@ other programs read and write the same values. Some need a remark:
 - **Arranger**, **DJ mixer**, **Mixer**, **Engineer** and **Producer** are entries of one
   frame in ID3, which is `IPLS` in ID3v2.3. A save leaves the entries with other roles as they
   are. A custom tag can have any other role, such as `TIPL:executive producer`.
-- **Performer** takes the text as it is, such as `Nora Vale (guitar)`. The list of musicians by
-  instrument that ID3v2.4 has in `TMCL` is not shown.
+- **Performer** has the instrument in parentheses behind the name, as in `Nora Vale (guitar)`.
+  ID3v2.4 also has a [list of musicians](#musicians-in-id3).
 - **Compilation** is `1` to group tracks by different artists together, or else `0`.
 - **Artist website** has no accented characters in ID3.
 - **Encoder** is the software, and **Encoded by** the person. Picard writes the person to the
@@ -172,6 +172,26 @@ other programs read and write the same values. Some need a remark:
 - **Track gain**, **Track peak**, **Album gain** and **Album peak** are the values of ReplayGain,
   which [the app can calculate](../README.md#calculate-replaygain). When the app skips a file that
   ends too early, that file keeps its track values and the whole album keeps its album values.
+
+### Musicians in ID3
+
+ID3v2.4 has a list of musicians in the frame `TMCL`, with an instrument for each. **Performer**
+shows it like the text of other files: `Nora Vale (guitar)` plays the guitar, and `Nora Vale` has no
+instrument. MusicBrainz Picard writes the performers only to this list. In Mp3tag it is
+**MUSICIANCREDITS**, while **PERFORMER** is the text field that the app writes.
+
+- The list is set to **Read and update**. If the text field has other people than the list, the text
+  field counts, and a save makes the list the same. **Info** shows that before you save.
+- To write the list to every file, set `TMCL` to **Read and write** under **Tag Mapping** →
+  **Performer**. To have it apart from the text field, choose **Ignore** there and add `TMCL` to a
+  custom tag.
+- A save writes the text in the last parentheses as the instrument. A musician without one gets
+  `performer`, as from Picard. Musicians that you do not change stay as they are, so a name that has
+  parentheses itself, such as `Tom Reed (Junior)`, keeps them.
+- ID3v2.3 has one list for musicians and all other roles, which does not say who plays an
+  instrument. The app does not show the musicians in it as **Performer**. If a save changes a tag to
+  ID3v2.3, the musicians go into that list with their instruments as roles, and the text field has
+  them too.
 
 ## Fields of other programs
 
@@ -197,7 +217,7 @@ contradicts the tag, and clearing the tag clears them all.
 | Release date       | `TDRL`, `TXXX:RELEASEDATE`, `TXXX:RELEASEYEAR`                                                                   | `RELEASEDATE`, `RELEASE DATE`, `RELEASEYEAR`, `YEAR` | `Releasedate`, `Release Date`, `ReleaseYear` | `RELEASEDATE`, `RELEASE DATE`                                    |           | `date`                          |
 | Recording date     |                                                                                                                  |                                                      | `Record Date`                                |                                                                  |           |                                 |
 | Conductor          |                                                                                                                  |                                                      |                                              | `©con` atom                                                      |           |                                 |
-| Performer          | `TXXX:Performer`                                                                                                 |                                                      |                                              | `©prf` atom                                                      |           |                                 |
+| Performer          | `TXXX:Performer`, `TMCL`                                                                                         |                                                      |                                              | `©prf` atom                                                      |           |                                 |
 | Writer             | `TXXX:WRITER`                                                                                                    |                                                      |                                              |                                                                  |           |                                 |
 | Arranger           | `TXXX:ARRANGER`                                                                                                  |                                                      |                                              | `©arg` atom                                                      |           |                                 |
 | Remixer            |                                                                                                                  | `MIXARTIST`                                          | `Remixer`                                    |                                                                  |           |                                 |

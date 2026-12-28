@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use super::{
     Custom, Field, Fields, Format, Location, NativeKey, Split, TagKind, Tags, Use,
     custom::{Form, Slot},
-    date,
+    date, musicians,
     text::{self, read, texts},
 };
 
@@ -174,10 +174,13 @@ impl<'a> InFile<'a> {
     }
 
     /// The items that a field has no part in, each with the metadata it is in.
-    pub fn unrelated(self, field: Field) -> impl Iterator<Item = (TagKind, &'a str, Vec<&'a str>)> {
+    pub fn unrelated(
+        self,
+        field: Field,
+    ) -> impl Iterator<Item = (TagKind, &'a str, Vec<Cow<'a, str>>)> {
         let items = self.tags.iter().flat_map(|(kind, items)| {
             let items = items.iter();
-            items.map(move |(key, values)| (kind, key, values))
+            items.map(move |(key, values)| (kind, key, musicians::shown(key, &values)))
         });
         items.filter(move |(kind, key, _)| {
             let mut slots = self.custom.slots(field).iter();

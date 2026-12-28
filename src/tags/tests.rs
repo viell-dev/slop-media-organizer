@@ -32,6 +32,7 @@ mod kept;
 mod lyrics;
 mod mp4;
 mod musepack;
+mod musicians;
 mod ogg;
 mod others;
 mod ratings;

@@ -1,7 +1,10 @@
 //! A file that shows what the definition of a tag does: what it has in the tag's fields, and which
 //! value is shown.
 
-use std::path::{Path, PathBuf};
+use std::{
+    borrow::Cow,
+    path::{Path, PathBuf},
+};
 
 use media_organizer::tags::{
     self, Custom, Field, Format, InFile, Location, NativeKey, Stored, Tags,
@@ -72,7 +75,7 @@ impl Sample {
         let mut others: Vec<_> = items
             .map(|(kind, name, values)| Other {
                 key: NativeKey::new(kind.location(), name),
-                values: values.into_iter().map(str::to_owned).collect(),
+                values: values.into_iter().map(Cow::into_owned).collect(),
                 owner: custom.other_owner(field, kind.location(), name),
             })
             .collect();

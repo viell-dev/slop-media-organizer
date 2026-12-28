@@ -9,7 +9,7 @@ use super::{
     custom::{Form, Slot},
     date, genre, id3, id3v1,
     keys::{own_key, same_key},
-    matroska,
+    matroska, musicians,
     rating::{self, Scale},
     split::Split,
 };
@@ -20,10 +20,6 @@ pub(super) const PICTURE: &str = "METADATA_BLOCK_PICTURE";
 
 /// What the key of an ID3 credit begins with. The role follows, such as `producer`.
 pub(super) const CREDIT: &str = "TIPL:";
-
-/// What the key of a musician begins with, which the instrument follows. Only `ID3v2.4` has a list
-/// of those apart from the other credits.
-pub(super) const MUSICIAN: &str = "TMCL:";
 
 /// The roles that a standard field has. Some programs write them in another case.
 const ROLES: [&str; 5] = ["arranger", "producer", "engineer", "mix", "DJ-mix"];
@@ -199,6 +195,10 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
                 Form::Release(field) => release(text).filter(|(tag, _)| *tag == field)?.1,
                 Form::R128 => return r128_gain(text).map(Cow::Owned),
                 Form::Rating(scale) => return scale.read(text).map(Cow::Owned),
+                Form::Musicians => {
+                    let value = musicians::text(text);
+                    return (!value.is_empty()).then_some(value);
+                }
                 Form::Date => return (!text.is_empty()).then(|| date::iso(text)),
             };
             (!value.is_empty()).then_some(Cow::Borrowed(value))
@@ -349,6 +349,13 @@ pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], t
     let key = &*slot.key.name;
     if kind == TagKind::Id3v1 {
         return id3v1::fit(key, values, track);
+    }
+    if slot.form == Form::Musicians && kind != TagKind::Id3v24 {
+        let reason = "ID3v2.3 has no list for the musicians alone";
+        return Fit {
+            values: Vec::new(),
+            reason: (!values.is_empty()).then_some(reason),
+        };
     }
     let mut fit = Fit::default();
     for value in values {
@@ -520,6 +527,10 @@ pub(super) fn encode(kind: TagKind, slot: &Slot, texts: &[&str], mut fit: Fit) -
         }
         Form::Number | Form::Total => fit.values = combine(kind, slot, texts, fit.values),
         Form::Rating(scale) => return encode_rating(scale, texts, fit),
+        Form::Musicians => {
+            fit.values = musicians::replace(texts, &fit.values);
+            return fit;
+        }
         _ => {}
     }
     // Outside MP4 a total cannot stand alone. Clearing the number also clears its total.
@@ -583,19 +594,11 @@ fn combine(kind: TagKind, slot: &Slot, texts: &[&str], values: Vec<String>) -> V
 
 /// The key that an item of a kind of metadata has once it is of another kind, such as an `ID3v2`
 /// tag of another version.
-pub(super) fn converted_key(key: &str, from: TagKind, to: TagKind) -> Cow<'_, str> {
+pub(super) fn converted_key(key: &str, from: TagKind) -> Cow<'_, str> {
     let id3 = from.location() == Location::Id3;
     // Only ID3v2.2 has IDs of three characters. A second tag can be of that version too.
-    if id3 && let Some(id) = id3::upgraded_id(key) {
-        return id.into();
-    }
-    if from != to
-        && to == TagKind::Id3v23
-        && let Some(instrument) = key.strip_prefix(MUSICIAN)
-    {
-        return format!("{CREDIT}{}", role(instrument)).into();
-    }
-    key.into()
+    let upgraded = id3.then(|| id3::upgraded_id(key)).flatten();
+    upgraded.map_or(key.into(), Cow::Owned)
 }
 
 /// The text items of an `ID3v2` tag as another version of it holds them.
@@ -617,7 +620,12 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
         if values.is_empty() {
             continue;
         }
-        let mut key = converted_key(name, from, to);
+        if musicians::merge(name, from, to) {
+            let credits = values.into_iter().map(musicians::credit);
+            converted.extend(credits.map(|(key, name)| (key.into(), name.into())));
+            continue;
+        }
+        let mut key = converted_key(name, from);
         if from == to || key != name {
             converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
             continue;
@@ -661,7 +669,7 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
         .entries()
         .filter(|(_, _, kind)| *kind == super::ItemContent::Description)
         .filter_map(|(k, v, kind)| {
-            let key = converted_key(k, from, to);
+            let key = converted_key(k, from);
             (key == k || !items.contains(&key)).then_some((key, Cow::Borrowed(v), kind))
         });
     Cow::Owned(values.chain(descriptions).collect())
