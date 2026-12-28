@@ -28,7 +28,7 @@ pub(crate) use canvas::MAX_ROWS;
 use std::{path::PathBuf, rc::Rc, sync::OnceLock};
 
 use gtk::{gdk, gio, glib, prelude::*};
-use media_organizer::{PROGRAM, grid::Grid, player, synthetic::Synthetic};
+use media_organizer::{APP_ID, PROGRAM, grid::Grid, player, synthetic::Synthetic};
 
 #[cfg(test)]
 use self::testing::{opened, press_key, wait_for, widgets};
@@ -68,8 +68,6 @@ struct View {
     info: ListButton,
     issues: ListButton,
 }
-
-const APP_ID: &str = "io.github.viell_dev.MediaOrganizer";
 
 /// The arguments are parsed before GTK starts, so it only sees the program name.
 const ARGS: [&str; 1] = [PROGRAM];

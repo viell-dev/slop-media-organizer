@@ -99,6 +99,11 @@ fn lost(path: &Path, error: &io::Error) -> Failure {
     failed(what, access_reason(error))
 }
 
+/// The AppImage that this process runs from, if it does.
+pub(crate) fn appimage() -> Option<PathBuf> {
+    system::running().filter(|_| !cfg!(windows))
+}
+
 impl App {
     /// The copy that this process runs from, if that is an AppImage, or was packaged for Windows.
     #[must_use]

@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Application Menu** in **Settings** shows the AppImage in the menu of your desktop, without
+  another tool ([#333](https://github.com/viell-dev/slop-media-organizer/issues/333)).
+
 ## [0.1.0-alpha.30] - 2026-12-28
 
 The app lists, plays and tags True Audio, TAK, FLAC in Ogg files, and WAV recordings over 4 GB. You

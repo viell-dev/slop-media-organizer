@@ -1960,9 +1960,15 @@ Do not run it as an administrator, or put it where only an administrator can wri
 update itself there. To check the download first, compare it with the `.sha256` file beside it on the
 Releases page, as [below](#the-tarball) for the tarball.
 
-An AppImage has no entry in the application menu by itself. [Gear
-Lever](https://flathub.org/apps/it.mijorus.gearlever) and similar tools add one. If such a tool also
-offers to update AppImages, leave that to the app.
+An AppImage has no entry in the application menu by itself. **Show in the application menu**, under
+**Application Menu** in **Settings**, adds one for you, with the icon of the app. The page only
+shows in an AppImage. If you move the file, open it from its new place and turn that on again.
+
+There is one entry for the app, whichever copy it opens. If the [tarball](#the-tarball) has added
+it, or you have made one yourself, the page says what it opens, and turning the option on replaces
+it. Extracting the tarball later puts the one of the tarball there again. [Gear
+Lever](https://flathub.org/apps/it.mijorus.gearlever) and similar tools add entries of their own, so
+use one or the other. If such a tool also offers to update AppImages, leave that to the app.
 
 <a id="updates"></a>**Updates.** When the app starts, and once a day while it is open, it looks for a
 newer version. If there is one, the title bar has an **Update** button, which shows what is new.
@@ -1983,7 +1989,7 @@ notes on [earlier versions](#the-tarball) say when older builds cannot open the 
 If it does not start and says that it cannot mount itself, your system has no `fusermount3`. Install
 the package `fuse3`, or start the app with `--appimage-extract-and-run`, which takes longer.
 
-To remove it, delete the file.
+To remove it, turn off **Show in the application menu** if you have used that, and delete the file.
 
 ### The tarball
 
@@ -2083,7 +2089,9 @@ builds find in M4A files show once those files are read again. After an update f
 until every file has been read again in the background, as a first refresh does. This writes
 no audio file.
 
-To remove the build, delete these installed files and its documentation directory:
+To remove the build, delete these installed files and its documentation directory. If an AppImage
+has put its own entry in the application menu, leave out the second and third line, which are its
+files:
 
 ```sh
 rm -f ~/.local/bin/media-organizer \

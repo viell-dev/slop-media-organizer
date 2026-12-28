@@ -7,6 +7,7 @@ pub(super) mod dialog;
 mod files;
 mod lists;
 mod mapping;
+mod menu_entry;
 mod metadata;
 mod names;
 mod navigation;
@@ -20,6 +21,7 @@ use gtk::glib;
 use media_organizer::{
     folder::{names::Options, splitting::Rules},
     library::Library,
+    menu_entry::{MenuEntry, Opens},
     player::ReplayGain,
     rename::Replacements,
     tags::Custom,
@@ -45,6 +47,8 @@ pub(super) struct Known {
     pub(super) custom: Custom,
     /// What the app knows about newer versions of itself, if it can hear of any.
     pub(super) updates: Option<Rc<Updates>>,
+    /// The entry in the application menu, if the app can make one.
+    pub(super) menu_entry: Option<MenuEntry>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -70,6 +74,9 @@ pub(super) struct Settings {
     pub(super) splitting: Rules,
     /// Whether to look for newer versions of the app, if it can update itself.
     pub(super) updates: bool,
+    /// Whether the application menu opens this copy of the app. Only the entry there knows that, not
+    /// the settings file, so it is only right once [complete](Self::complete).
+    pub(super) in_menu: bool,
     /// The definitions of tags, with what a save does to the metadata of files. The library keeps
     /// these, not the settings file, so they are only right once [complete](Self::complete).
     pub(super) tags: Custom,
@@ -88,6 +95,7 @@ impl Default for Settings {
             replacements: Replacements::default(),
             splitting: Rules::default(),
             updates: true,
+            in_menu: false,
             tags: Custom::default(),
         }
     }
@@ -109,6 +117,7 @@ impl Settings {
             replacements: files::load(&file),
             splitting: artists::load(&file),
             updates: updates::load(&file).unwrap_or(default.updates),
+            in_menu: default.in_menu,
             tags: default.tags,
         }
     }
@@ -159,6 +168,7 @@ impl Settings {
             replacements: self.replacements.complete(),
             splitting: artists::tidy(&self.splitting),
             updates: self.updates,
+            in_menu: (known.menu_entry.as_ref()).is_some_and(|entry| entry.opens() == Opens::This),
             tags: known.custom.clone(),
         }
     }
@@ -187,6 +197,7 @@ mod tests {
             libraries: Vec::new(),
             custom: Custom::default(),
             updates: None,
+            menu_entry: None,
         };
         let default = Settings::default().complete(&known);
         let mut settings = default.clone();
