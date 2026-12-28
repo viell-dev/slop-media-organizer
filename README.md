@@ -1920,9 +1920,11 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
 - Files under **This device** only take what they can hold, unless they are also in the
   library and you open them from there. There you also cannot clear a tag that would then show
   the value of a field set to read only.
-- A save does not replace the file before the library has taken the values. If either
-  refuses, both stay as they were and the editor keeps your edits. The library refuses if
-  another file was there when it last looked. Refresh it then, and open the editor again.
+- When a save moves a value between the file and the library, it puts the value in its new
+  place before taking it out of the old one. If the app stops in between, both can have the
+  value. If the file refuses a save, the app puts the previous values back in the library
+  and keeps your edits in the editor. If the library refuses because another file was there
+  when it last looked, refresh it and open the editor again.
 
 Other programs do not see these values, and they are nowhere else. They stay with a file
 that you move or rename, [in the app](#renaming-files) or [outside of

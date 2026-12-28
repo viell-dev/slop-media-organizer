@@ -25,6 +25,12 @@ uses [Semantic Versioning](https://semver.org/).
 - The **Videos** group in **Navigation**. Videos stay in their folders and in **Entire collection**
   ([#435](https://github.com/viell-dev/slop-media-organizer/issues/435)).
 
+### Fixed
+
+- A save that moved a value from a file to the library could lose it if the app stopped just
+  after replacing the file, for example with **Read and remove** for the only field with a title
+  ([#196](https://github.com/viell-dev/slop-media-organizer/issues/196)).
+
 ## [0.1.0-alpha.31] - 2026-12-28
 
 The app lists, plays and tags Windows Media files, and reads many old FLAC and MP3 files that it
