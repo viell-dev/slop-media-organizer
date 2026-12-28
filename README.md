@@ -1889,7 +1889,8 @@ first line. A field without a tag has just its key. Values that the file loses a
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. Up to four files are written at once, and those with edits come first. **Stop** in place
-of **Cancel** ends the save. A file that is still being copied then stays as it was. Once all writes
+of **Cancel** ends the save, and files that are not done by then stay as they were. A large file can
+take a while to stop once it is copied, until the drive has written the copy. Once all writes
 succeed, the editor closes and the library rereads the files, keeping them selected. If a write
 fails or you stop, the editor stays open, and its **Tag editor issues** window has the reason for
 each file that failed. Correct the failed edits and save again. Editing the row clears the issue. A
