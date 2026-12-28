@@ -4,6 +4,7 @@
 mod tables;
 #[cfg(test)]
 mod tests;
+mod views;
 
 use std::{
     collections::HashMap,
@@ -16,8 +17,11 @@ use media_organizer::{
     tags::Field,
 };
 
-use self::tables::BUILT_IN;
-pub(super) use self::tables::Table;
+use self::{tables::BUILT_IN, views::groups};
+pub(super) use self::{
+    tables::Table,
+    views::{Current, FileLayouts, FileView},
+};
 use super::{
     key_file,
     presets::{self, Presets},
@@ -162,6 +166,7 @@ pub(super) fn save_presets(path: &Path, presets: &Presets<Arrangement>) -> Resul
 pub(super) struct Layout {
     pub(super) presets: Presets<Arrangement>,
     pub(super) order: Vec<(FieldId, bool)>,
+    pub(super) sorting: Vec<(FieldId, bool)>,
     /// The widths that the user chose. The other columns have their first ones.
     pub(super) widths: HashMap<FieldId, i32>,
 }
@@ -175,6 +180,7 @@ impl Layout {
             order: presets.chosen().layout(grid),
             presets,
             widths: HashMap::new(),
+            sorting: Vec::new(),
         }
     }
 
@@ -190,34 +196,60 @@ impl Layout {
             .map_err(|error| error.to_string())?;
         let mut presets = table.presets();
         load_presets(path, &mut presets);
+        Ok(Self::read(&file, None, presets, grid))
+    }
+
+    fn read(
+        file: &glib::KeyFile,
+        view: Option<FileView>,
+        mut presets: Presets<Arrangement>,
+        grid: &Grid,
+    ) -> Self {
+        let (layout, sizes) = groups(view);
+        presets.reset();
         // A file of `0.1.0-alpha.17` has presets in it that are not offered any more. The name of
         // the chosen one can be that of another by now.
-        let outdated = presets::groups(&file).next().is_some();
-        if let Ok(name) = file.string(LAYOUT, "own") {
+        let outdated = view.is_none() && presets::groups(file).next().is_some();
+        if let Ok(name) = file.string(&layout, "own") {
             if !outdated {
                 presets.choose_named(&name);
             }
-        } else if let Ok(key) = file.string(LAYOUT, "built-in")
+        } else if let Ok(key) = file.string(&layout, "built-in")
             && let Some(index) = tables::position(&key)
         {
             presets.choose(index);
         }
-        let order = match Arrangement::load(&file, LAYOUT) {
+        let order = match Arrangement::load(file, &layout) {
             Some(changed) => changed.layout(grid),
             None => presets.chosen().layout(grid),
         };
-        let widths = fields(grid).into_iter().filter_map(|(key, field)| {
-            let old = DATES.into_iter().find(|(_, new)| *new == key);
-            let width = file.integer(WIDTHS, &key).ok();
-            let width = width.or_else(|| file.integer(WIDTHS, old?.0).ok())?;
+        let keys = fields(grid);
+        let widths = keys.iter().filter_map(|(key, &field)| {
+            let old = DATES.into_iter().find(|(_, new)| *new == key.as_str());
+            let width = file.integer(&sizes, key).ok();
+            let width = width.or_else(|| file.integer(&sizes, old?.0).ok())?;
             let width = (MIN_WIDTH..=MAX_WIDTH).contains(&width).then_some(width)?;
             Some((field, width))
         });
-        Ok(Self {
+        let mut sorting = Vec::new();
+        if view.is_some()
+            && let Ok(order) = file.string(&layout, "sort")
+        {
+            for key in order.split(',') {
+                let name = key.strip_prefix('-').unwrap_or(key);
+                if let Some(&field) = keys.get(name)
+                    && !sorting.iter().any(|&(known, _)| known == field)
+                {
+                    sorting.push((field, key != name));
+                }
+            }
+        }
+        Self {
+            sorting,
             presets,
             order,
             widths: widths.collect(),
-        })
+        }
     }
 
     /// Write the layout of `grid`. Only what differs from a built-in preset and the first widths is
@@ -230,19 +262,49 @@ impl Layout {
         widths: &HashMap<FieldId, i32>,
     ) -> Result<(), String> {
         let file = glib::KeyFile::new();
+        Self::write(&file, None, grid, presets, widths);
+        key_file::save(path, &file)
+    }
+
+    fn write(
+        file: &glib::KeyFile,
+        view: Option<FileView>,
+        grid: &Grid,
+        presets: &Presets<Arrangement>,
+        widths: &HashMap<FieldId, i32>,
+    ) {
+        let (layout, sizes) = groups(view);
+        let _ = file.remove_group(&layout);
+        let _ = file.remove_group(&sizes);
         match presets.own_name() {
-            Some(name) => file.set_string(LAYOUT, "own", name),
-            None => file.set_string(LAYOUT, "built-in", BUILT_IN[presets.index()].key),
+            Some(name) => file.set_string(&layout, "own", name),
+            None => file.set_string(&layout, "built-in", BUILT_IN[presets.index()].key),
         }
         if presets.own_name().is_some() || differs(grid, presets) {
-            Arrangement::of(grid).store(&file, LAYOUT);
+            Arrangement::of(grid).store(file, &layout);
         }
         for (field, width) in widths {
             if let Some(key) = grid.field_key(*field) {
-                file.set_integer(WIDTHS, &key, *width);
+                file.set_integer(&sizes, &key, *width);
             }
         }
-        key_file::save(path, &file)
+        if view.is_some() {
+            let sorting: Vec<_> = grid
+                .sorting()
+                .into_iter()
+                .filter_map(|(id, descending)| {
+                    let key = grid.field_key(id)?;
+                    Some(if descending {
+                        format!("-{key}")
+                    } else {
+                        key.into_owned()
+                    })
+                })
+                .collect();
+            if !sorting.is_empty() {
+                file.set_string(&layout, "sort", &sorting.join(","));
+            }
+        }
     }
 }
 

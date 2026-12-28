@@ -181,6 +181,7 @@ impl Canvas {
             }
             Some(Drag::Press { column, .. }) => {
                 self.grid_mut().sort_by_column(column, shift || ctrl);
+                self.sort_changed();
             }
             Some(Drag::Move { column, x, .. }) => {
                 let target = {

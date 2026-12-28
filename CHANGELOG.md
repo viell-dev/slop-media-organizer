@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Keep folders in separate libraries. Right-click a library in **Navigation** to create, rename
   or remove one, or a library folder to move it to another library without reading the files
   again ([#64](https://github.com/viell-dev/slop-media-organizer/issues/64)).
+- With several libraries, **Files** remembers the columns, their order, widths and sorting
+  separately for each library, **Entire collection**, **This device** and the tag rows
+  ([#64](https://github.com/viell-dev/slop-media-organizer/issues/64)).
 
 ## [0.1.0-alpha.33] - 2026-12-28
 
