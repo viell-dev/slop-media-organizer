@@ -9,14 +9,26 @@ use crate::{
     tags::{Field, Fields},
 };
 
+const WITHIN_OTHER: &str = "The CUE sheet has a track that is no subtrack, such as one with data, and \
+                            a subtrack would start within that";
+
 /// The lines about one track, of which the first one starts it.
 type Track = Vec<String>;
 
 /// Have these songs in a sheet that can be read, in this order, instead of as many of its own as are
 /// `listed`. Data tracks stay where they are, and so do songs after the end of the recording.
-pub(crate) fn arrange(text: &str, songs: &[Placed], listed: usize) -> String {
+///
+/// # Errors
+///
+/// Returns the reason if a song starts within one of those, as marks are in the order of time.
+pub(crate) fn arrange(text: &str, songs: &[Placed], listed: usize) -> Result<String, &'static str> {
     let (mark, text) = split_mark(text);
     let mut lines: Vec<_> = text.split_inclusive('\n').map(str::to_owned).collect();
+    let ascends = |lines: &[String]| {
+        let marks = lines.iter().filter_map(|line| index_of(line));
+        marks.map(|(_, at)| at).is_sorted()
+    };
+    let ascended = ascends(&lines);
     let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
     if let Some(last) = lines.last_mut()
         && !last.ends_with('\n')
@@ -72,7 +84,10 @@ pub(crate) fn arrange(text: &str, songs: &[Placed], listed: usize) -> String {
         }
         lines.extend(track);
     }
-    mark.to_owned() + &lines.concat()
+    if ascended && !ascends(&lines) {
+        return Err(WITHIN_OTHER);
+    }
+    Ok(mark.to_owned() + &lines.concat())
 }
 
 /// Split lines, the first of which starts a track, into tracks.
@@ -87,8 +102,12 @@ fn split(lines: Vec<String>) -> Vec<Track> {
     tracks
 }
 
-/// Write a sheet for a recording of which these values are known.
-pub(crate) fn create(file: &str, shared: &Fields, songs: &[Placed]) -> String {
+/// Write a sheet for a recording of which these values are known. See [`arrange`].
+pub(crate) fn create(
+    file: &str,
+    shared: &Fields,
+    songs: &[Placed],
+) -> Result<String, &'static str> {
     let mut text = String::new();
     for (command, field) in [("PERFORMER", Field::AlbumArtist), ("TITLE", Field::Album)] {
         if let Some(value) = shared.get(&field).and_then(|values| values.first()) {
@@ -215,7 +234,7 @@ mod tests {
     #[test]
     fn a_sheet_with_the_same_songs_stays() {
         let same = placed(&[(1, "0:0:0"), (2, "4:3:74"), (3, "9:0:0")]);
-        assert_eq!(arrange(SHEET, &same, 3), format!("{SHEET}\r\n"));
+        assert_eq!(arrange(SHEET, &same, 3), Ok(format!("{SHEET}\r\n")));
         let milliseconds = [0, 243_987, 540_000].map(Position::millis);
         let near = (1..).zip(milliseconds);
         let near = near.map(|(was, start)| Placed {
@@ -223,7 +242,7 @@ mod tests {
             start,
         });
         let near: Vec<_> = near.collect();
-        assert_eq!(arrange(SHEET, &near, 3), format!("{SHEET}\r\n"));
+        assert_eq!(arrange(SHEET, &near, 3), Ok(format!("{SHEET}\r\n")));
     }
 
     #[test]
@@ -233,7 +252,7 @@ mod tests {
             TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 04:00:00\n";
         let second = placed(&[(1, "0:0:0"), (2, "5:0:0")]);
         let expected = marked(&sheet.replace("04:00", "05:00"));
-        assert_eq!(arrange(&marked(sheet), &second, 2), expected);
+        assert_eq!(arrange(&marked(sheet), &second, 2), Ok(expected));
         let named = name_file(&marked("FILE one.wav WAVE\n"), "two.wav");
         assert_eq!(named, marked("FILE \"two.wav\" WAVE\n"));
         let unnamed = name_file(&marked(sheet), "two.mp3");
@@ -244,7 +263,7 @@ mod tests {
     fn a_start_moves_with_the_marks_that_still_fit() {
         let moved = |start| {
             let songs = placed(&[(1, "0:0:0"), (2, start), (3, "9:0:0")]);
-            let text = arrange(SHEET, &songs, 3);
+            let text = arrange(SHEET, &songs, 3).unwrap();
             let song = text.split("  TRACK ").nth(2).unwrap().to_owned();
             let marks = song.lines().filter(|line| line.contains("INDEX"));
             let marks: Vec<_> = marks.map(|line| line.trim().to_owned()).collect();
@@ -268,7 +287,7 @@ mod tests {
             \x20 TRACK 02 AUDIO\r\n    INDEX 01 02:00:05\r\n\
             \x20 TRACK 03 AUDIO\r\n    TITLE \"Pier\"\r\n    INDEX 01 09:00:00\r\n\
             \x20 TRACK 04 AUDIO\r\n    INDEX 01 120:10:00\r\n";
-        assert_eq!(arrange(SHEET, &songs, 3), expected);
+        assert_eq!(arrange(SHEET, &songs, 3).unwrap(), expected);
     }
 
     #[test]
@@ -318,15 +337,19 @@ mod tests {
                 .concat(),
             ),
         ] {
-            assert_eq!(arrange(&sheet, &songs, 3), expected);
+            assert_eq!(arrange(&sheet, &songs, 3), Ok(expected));
         }
+        // The data has its gap from there on.
+        let songs = placed(&[(1, "0:0:0"), (2, "0:30:0"), (3, "0:40:0"), (0, "0:59:0")]);
+        let refused = arrange(&sheet, &songs, 3).unwrap_err();
+        assert!(refused.contains("within that"), "{refused}");
     }
 
     #[test]
     fn a_new_sheet_can_be_read() {
         let values = |field| (field == Field::Artist).then(|| "The \"Quiet\" Hours".to_owned());
         let songs = placed(&[(0, "0:0:0"), (0, "2:0:5")]);
-        let text = create("Low Season.mp3", &heading(values), &songs);
+        let text = create("Low Season.mp3", &heading(values), &songs).unwrap();
         let expected = "PERFORMER \"The 'Quiet' Hours\"\nFILE \"Low Season.mp3\" MP3\n\
             \x20 TRACK 01 AUDIO\n    INDEX 01 00:00:00\n\
             \x20 TRACK 02 AUDIO\n    INDEX 01 02:00:05\n";

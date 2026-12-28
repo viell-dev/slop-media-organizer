@@ -42,6 +42,8 @@ struct Recording {
     entry: Entry,
     file: Edited,
     custom: Custom,
+    /// What it had once the last save was only half done.
+    again: Option<Known>,
 }
 
 impl Recording {
@@ -86,6 +88,7 @@ impl Recording {
             entry,
             file,
             custom,
+            again: None,
         }
     }
 
@@ -170,7 +173,9 @@ impl Recording {
             assert_eq!(store.entries().unwrap(), std::slice::from_ref(&entry));
         }
         (self.entry, self.file) = (entry, file);
-        Ok(left)
+        let (reason, known) = left.map(|left| (left.reason, left.known)).unzip();
+        self.again = known.flatten();
+        Ok(reason)
     }
 
     fn sheet(&self) -> Option<String> {
@@ -379,6 +384,13 @@ fn the_list_of_helium_becomes_a_sheet() {
     let draft = recording.draft();
     let refused = recording.save(&draft, TAGS).unwrap_err();
     assert!(refused.contains("BPM"), "{refused}");
+    let mut custom = recording.custom.clone();
+    let mut rules = custom.rules().clone();
+    rules.choose(tags::Format::Flac, Location::Vorbis, Use::Read);
+    custom.set_rules(rules);
+    let data = read(recording.path(), &custom).unwrap();
+    let [_, beside, list] = Places::possible(&data, None);
+    assert!(beside.is_ok() && list.unwrap_err().contains("settings"));
     let mut recording = recording.in_library();
     let keeping = Places {
         helium: true,
@@ -458,8 +470,8 @@ fn settings_can_keep_a_save_from_the_tags() {
     recording.custom.set_rules(rules);
     let data = read(recording.path(), &recording.custom).unwrap();
     let beside = Beside::read(recording.path()).unwrap();
-    let [in_tags, in_sheet] = Places::possible(&data, beside.as_ref());
-    assert!(in_tags.is_err() && in_sheet.is_ok());
+    let [in_tags, in_sheet, helium] = Places::possible(&data, beside.as_ref());
+    assert!(in_tags.is_err() && in_sheet.is_ok() && helium.is_ok());
     let draft = recording.draft();
     assert!(recording.save(&draft, TAGS).is_err());
     assert_eq!(recording.sheet().as_deref(), Some(SHEET));
@@ -641,6 +653,15 @@ fn chapters_take_what_the_sheet_had_no_place_for() {
     assert_eq!(recording.entry.kept.songs(), []);
 }
 
+/// Two songs that stay where a sheet has them, of which the second one starts at the second step.
+fn in_sheet() -> Vec<Placed> {
+    let frames = |frames, was| Placed {
+        start: Position::frames(frames),
+        was: Some(was),
+    };
+    vec![frames(0, 1), frames(2, 2)]
+}
+
 #[test]
 fn chapters_stay_where_the_sheet_beside_them_is_as_before() {
     let mut recording = Recording::with("a.mp3", &fixture("tone.mp3"));
@@ -665,12 +686,7 @@ fn chapters_stay_where_the_sheet_beside_them_is_as_before() {
 
     // Another title moves nothing, and neither does another song.
     let title = SongEdits::from([(1, texts(&[(Title, "First")]))]);
-    let frames = |frames| Placed {
-        start: Position::frames(frames),
-        was: Some(if frames > 0 { 2 } else { 1 }),
-    };
-    let same = vec![frames(0), frames(2)];
-    assert_eq!(recording.save_songs(same, title, BOTH), Ok(None));
+    assert_eq!(recording.save_songs(in_sheet(), title, BOTH), Ok(None));
     let encore = "Some(\"Two\") Some(\"Ada Fern\")";
     assert_eq!(
         chapters(&recording),
@@ -680,7 +696,7 @@ fn chapters_stay_where_the_sheet_beside_them_is_as_before() {
         start: Position::millis(50),
         was: None,
     };
-    let more = vec![frames(0), frames(2), new];
+    let more = in_sheet().into_iter().chain([new]).collect();
     assert_eq!(recording.save_songs(more, SongEdits::new(), BOTH), Ok(None));
     assert_eq!(
         chapters(&recording),
@@ -739,7 +755,7 @@ fn a_chapter_track_stays_behind_the_sheet() {
     let known = chapters(&recording);
     let data = read(recording.path(), &recording.custom).unwrap();
     assert_eq!(Places::of(&data, None), TAGS);
-    let [in_tags, beside] = Places::possible(&data, None);
+    let [in_tags, beside, _] = Places::possible(&data, None);
     assert!(in_tags.unwrap_err().contains("QuickTime") && beside.is_ok());
     let mut draft = recording.draft();
     draft.edit(&[], &[(1, Title, "Encore".into())]).unwrap();
@@ -753,4 +769,181 @@ fn a_chapter_track_stays_behind_the_sheet() {
     let refused = recording.save(&draft, BOTH).unwrap_err();
     assert!(refused.contains("QuickTime"), "{refused}");
     assert!(recording.sheet().is_some());
+}
+
+/// Give a recording songs that start at these milliseconds and are called like this.
+fn give_chapters(recording: &mut Recording, songs: &[(u64, &str)]) {
+    let place = |&(start, _): &_| Placed {
+        start: Position::millis(start),
+        was: None,
+    };
+    let title = |&(_, title): &(_, &str)| Fields::from([(Title, vec![title.to_owned()])]);
+    let edits = (1..).zip(songs.iter().map(title)).collect();
+    let songs = songs.iter().map(place).collect();
+    assert_eq!(recording.save_songs(songs, edits, TAGS), Ok(None));
+}
+
+fn titled(number: u32, title: &str) -> SongEdits {
+    [(number, Fields::from([(Title, vec![title.to_owned()])]))].into()
+}
+
+#[test]
+fn a_second_sheet_keeps_what_only_that_one_has() {
+    let own = SHEET
+        .replace("FLAGS DCP", "FLAGS PRE\r\n    ISRC SEAAA2600001")
+        .replace("Slow Signal", "Signal")
+        .replace(
+            "    INDEX 01 01",
+            "    INDEX 00 00:58:00\r\n    INDEX 01 01",
+        );
+    let mut recording = with_item("CUESHEET", &own);
+    fs::write(recording.path().with_extension("cue"), SHEET).unwrap();
+    let mut draft = recording.draft();
+    draft.edit(&[], &[(0, Title, "Tide".into())]).unwrap();
+    assert_eq!(recording.save(&draft, BOTH), Ok(None));
+    // Both say the same about what the app knows.
+    let expected = |text: &str| {
+        let text = text.replace("Tidewater", "Tide");
+        text.replace("\"Signal\"", "\"Slow Signal\"")
+    };
+    assert_eq!(recording.sheet(), Some(expected(SHEET)));
+    assert_eq!(recording.in_tags(), Some(expected(&own)));
+
+    let mut draft = recording.draft();
+    draft.join(1).unwrap();
+    draft.split(Position::millis(90_000)).unwrap();
+    assert_eq!(recording.save(&draft, BOTH), Ok(None));
+    let in_tags = recording.in_tags().unwrap();
+    assert!(
+        in_tags.contains("FLAGS PRE\r\n    ISRC SEAAA2600001"),
+        "{in_tags}"
+    );
+    assert!(in_tags.ends_with("  TRACK 02 AUDIO\r\n    INDEX 01 01:30:00\r\n"));
+    assert!(!recording.sheet().unwrap().contains("ISRC"));
+
+    // With other songs, there is nothing that belongs to these.
+    let other = SHEET.replace("01:00:00", "01:10:00");
+    fs::write(recording.path().with_extension("cue"), &other).unwrap();
+    let draft = recording.draft();
+    assert_eq!(recording.save(&draft, BOTH), Ok(None));
+    assert_eq!(recording.sheet().as_ref(), Some(&other));
+    assert_eq!(recording.in_tags(), Some(other));
+}
+
+#[test]
+fn chapters_keep_their_own_artists_behind_a_sheet() {
+    let sheet = "PERFORMER \"Nora Vale\"\nFILE \"a.mp3\" MP3\nTRACK 01 AUDIO\nTITLE \"One\"\n\
+        INDEX 01 00:00:00\nTRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:00:02\n";
+    for (places, artist) in [(BOTH, "Ada Fern"), (TAGS, "Nora Vale")] {
+        let mut recording = Recording::with("a.mp3", &fixture("tone.mp3"));
+        give_chapters(&mut recording, &[(0, "One"), (29, "Two")]);
+        let artists = [(2, Fields::from([(Artist, vec!["Ada Fern".to_owned()])]))];
+        let saved = recording.save_songs(two(29, Some(2)), artists.into(), TAGS);
+        assert_eq!(saved, Ok(None));
+        fs::write(recording.path().with_extension("cue"), sheet).unwrap();
+        recording = recording.in_library();
+
+        // The sheet says that all songs are by someone else. That is what the user sees, so the
+        // chapters have it once they are the only list.
+        let saved = recording.save_songs(in_sheet(), titled(1, "First"), places);
+        assert_eq!(saved, Ok(None));
+        let expected = [
+            "0 Some(\"First\") Some(\"Nora Vale\")".to_owned(),
+            format!("29 Some(\"Two\") Some(\"{artist}\")"),
+        ];
+        assert_eq!(chapters(&recording), expected);
+    }
+}
+
+#[test]
+fn chapters_start_where_the_sheet_has_them() {
+    // The names tell which songs these are, however far they are from each other.
+    let mut recording = Recording::with("a.mp3", &fixture("tone.mp3"));
+    give_chapters(&mut recording, &[(0, "One"), (50, "Two")]);
+    let sheet = "FILE \"a.mp3\" MP3\nTRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
+        TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:00:02\n";
+    fs::write(recording.path().with_extension("cue"), sheet).unwrap();
+    let saved = recording.save_songs(in_sheet(), titled(1, "First"), BOTH);
+    assert_eq!(saved, Ok(None));
+    let starts = chapters(&recording);
+    assert_eq!(starts, ["0 Some(\"First\") None", "27 Some(\"Two\") None"]);
+}
+
+#[test]
+fn chapters_after_the_end_of_the_recording_stay() {
+    for (name, start) in [
+        ("a.mp3", &b"ch3\0\0\0\0\x32"[..]),
+        ("a.m4a", &500_000_u64.to_be_bytes()),
+    ] {
+        let mut recording = Recording::with(name, &fixture(&name.replace("a.", "tone.")));
+        give_chapters(&mut recording, &[(0, "One"), (20, "Two"), (50, "Late")]);
+        // The third one starts 65.536 seconds later, or 6.5536 in the other format.
+        let mut bytes = fs::read(recording.path()).unwrap();
+        let place = bytes.windows(start.len()).position(|bytes| bytes == start);
+        let place = place.unwrap() + start.len() - if name == "a.mp3" { 3 } else { 4 };
+        bytes[place] = if name == "a.mp3" { 1 } else { 4 };
+        fs::write(recording.path(), bytes).unwrap();
+        let mut recording = Recording::open(recording.dir, recording.file.path);
+        let late = chapters(&recording).pop().unwrap();
+        assert!(late.len() > "50 Some(\"Late\") None".len(), "{late}");
+        assert_eq!(recording.songs().len(), 2, "{name}");
+
+        let second = |start| two(start, Some(2));
+        assert_eq!(
+            recording.save_songs(second(20), titled(1, "First"), TAGS),
+            Ok(None)
+        );
+        let [first, two] = ["0 Some(\"First\") None", "20 Some(\"Two\") None"].map(str::to_owned);
+        assert_eq!(chapters(&recording), [first.clone(), two, late.clone()]);
+        assert_eq!(
+            recording.save_songs(second(30), SongEdits::new(), TAGS),
+            Ok(None)
+        );
+        let two = "30 Some(\"Two\") None".to_owned();
+        assert_eq!(chapters(&recording), [first, two, late], "{name}");
+        assert_eq!(
+            recording.save_songs(Vec::new(), SongEdits::new(), TAGS),
+            Ok(None)
+        );
+        assert_eq!(chapters(&recording), [""; 0]);
+    }
+}
+
+#[test]
+fn a_save_that_is_only_half_done_can_be_tried_again() {
+    let dir = tempfile::tempdir().unwrap();
+    // The other name of the sheet would be too long for the drive.
+    let path = dir.path().join("a".repeat(250) + ".flac");
+    super::edited_songs::recording(&path, &[]);
+    fs::write(path.with_extension("cue"), SHEET).unwrap();
+    let mut recording = Recording::open(dir, path).in_library();
+    let known = recording.songs();
+    let rated = SongEdits::from([(2, Fields::from([(Rating, vec!["4".to_owned()])]))]);
+    let songs = two(61_000, Some(2));
+    let left = recording.save_songs(songs.clone(), rated.clone(), TAGS);
+    let left = left.unwrap().unwrap();
+    assert!(
+        left.starts_with("The tags have the new subtracks, but the CUE sheet"),
+        "{left}"
+    );
+    assert_eq!(kept(&recording), [""; 0]);
+    let again = recording.again.take().unwrap();
+    assert_eq!((&again.songs, again.places), (&known, BOTH));
+
+    let new = NewList {
+        songs,
+        edits: rated,
+        places: BOTH,
+        away: Away::Rename,
+    };
+    assert_eq!(recording.save_as(&new, &again), Ok(None));
+    assert_eq!(recording.listed(), ["0 Tidewater", "61 Slow Signal"]);
+    assert_eq!(kept(&recording), ["Slow Signal: 4"]);
+
+    let left = recording.save_songs(Vec::new(), SongEdits::new(), TAGS);
+    let left = left.unwrap().unwrap();
+    assert!(
+        left.starts_with("The tags have no subtracks any more, but"),
+        "{left}"
+    );
 }

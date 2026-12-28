@@ -31,8 +31,18 @@ pub struct SavedList {
     pub entry: Entry,
     /// The same as what has changed.
     pub file: Edited,
-    /// What went wrong once the new list was saved, if anything: another list that is still there.
-    pub left: Option<String>,
+    /// What went wrong once one of the lists was saved, if anything.
+    pub left: Option<Left>,
+}
+
+/// What a save did not do.
+#[derive(Debug)]
+pub struct Left {
+    /// A sentence that says what, and why.
+    pub reason: String,
+    /// What the file has now if the list from before still counts, so that the save can be tried
+    /// again.
+    pub known: Option<Known>,
 }
 
 /// One of the places that a save changes.
@@ -123,7 +133,7 @@ pub fn save_new_list(
         match result {
             Ok(()) => songs.clone_from(to),
             Err(failure) if number == 0 => return Err(failure.describe(custom)),
-            Err(failure) => left = Some(step.left(&failure.describe(custom))),
+            Err(failure) => left = Some(step.left(new, &failure.describe(custom))),
         }
     }
 
@@ -136,7 +146,14 @@ pub fn save_new_list(
     } = saving;
     entry.kept.apply(changes);
     entry.kept.set_songs(songs);
-    let entry = as_saved(entry, &data, Beside::read(&path).unwrap_or_default(), &path);
+    let sheet = Beside::read(&path).unwrap_or_default();
+    let left = left.map(|reason| {
+        let now = Known::new(&data, sheet.as_ref());
+        let counts = now.songs == known.songs;
+        let known = counts.then_some(now);
+        Left { reason, known }
+    });
+    let entry = as_saved(entry, &data, sheet, &path);
     let file = library.unwrap_or_else(|| Edited {
         file: entry.id,
         versions: vec![data.version],
@@ -224,17 +241,23 @@ fn lost(songs: &[KeptSong], list: &subtracks::Source, data: &Metadata) -> Option
 
 impl Step {
     /// Say what is left if this fails after the other one.
-    fn left(self, reason: &str) -> String {
-        match self {
-            Self::Tags => format!(
-                "The CUE sheet beside the file has the new subtracks, but its tags could not be \
-                 changed: {reason}"
+    fn left(self, new: &NewList, reason: &str) -> String {
+        let (done, left) = match self {
+            Self::Tags => (
+                "The CUE sheet beside the file has",
+                "its tags could not be changed",
             ),
-            Self::Sheet => format!(
-                "The tags have the new subtracks, but the CUE sheet beside the file, which comes \
-                 first, is still there: {reason}"
+            Self::Sheet => (
+                "The tags have",
+                "the CUE sheet beside the file, which comes first, is still there",
             ),
-        }
+        };
+        let songs = if new.songs.len() > 1 {
+            "the new subtracks"
+        } else {
+            "no subtracks any more"
+        };
+        format!("{done} {songs}, but {left}: {reason}")
     }
 }
 

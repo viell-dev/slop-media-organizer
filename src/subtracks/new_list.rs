@@ -1,6 +1,6 @@
 //! What a save writes to give a recording another list of songs, or none.
 
-use std::ffi::OsStr;
+use std::{ffi::OsStr, time::Duration};
 
 use super::{
     Beside, ChapterKind, Found, KeptSong, Key, Listed, Placed, Position, Sheet, SongEdits, Songs,
@@ -38,6 +38,8 @@ pub struct Places {
 pub struct Known {
     /// The songs in the list that counts.
     pub songs: Vec<Listed>,
+    /// Where it has a list.
+    pub places: Places,
     /// The text of the sheet beside it, if there is one that can be used.
     beside: Option<Box<str>>,
     tags: Vec<(Source, String)>,
@@ -51,6 +53,7 @@ impl Known {
         let tags = all_keys(&data.tags).map(|(source, text)| (source, text.to_owned()));
         Self {
             songs: list(&data.tags, beside, data.properties.duration()),
+            places: Places::of(data, beside),
             beside: beside.and_then(|beside| beside.text.clone()),
             tags: tags.collect(),
             chapters: chapters::lists(&data.tags).collect(),
@@ -115,11 +118,17 @@ impl Places {
         }
     }
 
-    /// Whether it can have a list in its tags and one beside it, or why not.
-    pub fn possible(data: &Metadata, beside: Option<&Beside>) -> [Result<(), &'static str>; 2] {
+    /// Whether a save can change what it has in its tags, beside it and from Helium, or why not.
+    pub fn possible(data: &Metadata, beside: Option<&Beside>) -> [Result<(), &'static str>; 3] {
         let is_used = beside.is_some_and(|beside| beside.text.is_none());
         let beside = if is_used { Err(FOR_OTHERS) } else { Ok(()) };
-        [InTags::of(data).map(drop), beside]
+        let mut lists = all_keys(&data.tags).filter_map(|(source, _)| match source {
+            Source::Helium(key) => Some(key.location),
+            _ => None,
+        });
+        let helium = lists.all(|location| is_writable(data, location));
+        let helium = helium.then_some(()).ok_or(chapters::DISABLED);
+        [InTags::of(data).map(drop), beside, helium]
     }
 }
 
@@ -194,23 +203,33 @@ pub(crate) fn arrange(
 
     let before = list(&data.tags, beside, length);
     let (kept, _) = of_songs(kept, &before);
-    let all = carry_on(edits, songs, (&before, &kept), file);
+    let own = carry_on(edits, songs, (&before, &kept), |song| song.own.clone());
+    let all = carry_on(&own, songs, (&before, &kept), |song| song.listed(file));
     let known = source
         .as_ref()
         .filter(|source| !matches!(source, Source::Helium(_)))
         .and_then(|source| source.text(&data.tags, beside));
+    let name = name.to_string_lossy();
+    let sheets = Sheets {
+        before: &before,
+        songs,
+        edits,
+    };
     let text = divides.then(|| {
         if let Some(known) = known {
-            return sheet::edit(&sheet::arrange(known, songs, before.len()), edits);
+            return sheets.edited(known);
         }
         let value = |field| file.get(&field)?.first().cloned();
-        let text = sheet::create(&name.to_string_lossy(), &sheet::heading(value), songs);
-        sheet::edit(&text, &all)
+        let text = sheet::create(&name, &sheet::heading(value), songs)?;
+        Ok(sheet::edit(&text, &all))
     });
+    let text = text.transpose()?;
 
     let mut tags = Vec::new();
     let within = places.tags.then(|| InTags::of(data));
-    let chapters = change_chapters(data, (&before, songs), &all, within.as_ref());
+    // Once the chapters are the list that counts, they have what the user sees now.
+    let values = [if places.beside { &own } else { &all }, &all];
+    let chapters = change_chapters(data, (&before, songs), values, within.as_ref());
     let target = match within {
         // The list beside it comes first, so what cannot change can stay.
         Some(Err(reason)) if !places.beside => return Err(reason),
@@ -231,24 +250,29 @@ pub(crate) fn arrange(
         }
     }
     if let (Some(key), Some(text)) = (target, &text) {
+        let source = Source::Sheet(key.clone());
+        let stored = source.text(&data.tags, None);
+        let agreeing = sheets.agreeing(stored, text, length)?;
+        let text = agreeing.as_ref().unwrap_or(text);
         // The mark says how a file is encoded, which is none here.
         let text = text.trim_start_matches('\u{feff}');
-        let same = Source::Sheet(key.clone()).text(&data.tags, None) == Some(text);
-        if !same {
+        if stored != Some(text) {
             tags.push((key, Some(text.to_owned())));
         }
     }
-    let sheet = match (beside.map(|beside| beside.text.as_deref()), text) {
-        (Some(None), Some(_)) if places.beside => return Err(FOR_OTHERS),
-        (Some(Some(known)), Some(text)) if places.beside => {
-            (known != text).then_some(SheetChange::Rewrite(text))
+    let stored = beside.map(|beside| beside.text.as_deref());
+    let sheet = match text.filter(|_| places.beside) {
+        Some(_) if stored == Some(None) => return Err(FOR_OTHERS),
+        Some(text) => {
+            let stored = stored.flatten();
+            let agreeing = sheets.agreeing(stored, &text, length)?;
+            let text = agreeing.unwrap_or_else(|| sheet::name_file(&text, &name));
+            match stored {
+                Some(stored) => (stored != text).then_some(SheetChange::Rewrite(text)),
+                None => Some(SheetChange::Create(text)),
+            }
         }
-        (None, Some(text)) if places.beside => {
-            let name = name.to_string_lossy();
-            Some(SheetChange::Create(sheet::name_file(&text, &name)))
-        }
-        (Some(Some(_)), _) => Some(SheetChange::PutAway),
-        _ => None,
+        None => stored.flatten().map(|_| SheetChange::PutAway),
     };
     Ok(Arranged {
         tags,
@@ -257,12 +281,46 @@ pub(crate) fn arrange(
     })
 }
 
+/// How the sheets of a recording change.
+struct Sheets<'a> {
+    before: &'a [Listed],
+    songs: &'a [Placed],
+    edits: &'a SongEdits,
+}
+
+impl Sheets<'_> {
+    fn edited(&self, text: &str) -> Result<String, &'static str> {
+        let arranged = sheet::arrange(text, self.songs, self.before.len())?;
+        Ok(sheet::edit(&arranged, self.edits))
+    }
+
+    /// What a sheet that is `stored` somewhere gets once the list that counts is this `text`. If it
+    /// had the same songs, it keeps what only this one has. There is nothing to keep otherwise.
+    fn agreeing(
+        &self,
+        stored: Option<&str>,
+        text: &str,
+        length: Duration,
+    ) -> Result<Option<String>, &'static str> {
+        let is_same = |sheet: Sheet| {
+            let starts = sheet.songs.songs.iter().map(|song| song.start.time());
+            let starts = starts.filter(|start| *start < length);
+            starts.eq(self.before.iter().map(|song| song.part.start))
+        };
+        let mut stored = stored.filter(|_| !self.before.is_empty());
+        stored = stored.filter(|stored| Sheet::new(stored).is_ok_and(is_same));
+        let edited = stored.map(|stored| self.edited(stored)).transpose()?;
+        Ok(edited.map(|edited| sheet::agree(&edited, text, self.songs.len())))
+    }
+}
+
 /// What becomes of the chapters in a file whose tags get a list as in `within`, if they get one, once
-/// the songs that there were `before` are these.
+/// the songs that there were `before` are these. They get the first `values`, and `others` where they
+/// have none themselves.
 fn change_chapters(
     data: &Metadata,
     (before, songs): (&[Listed], &[Placed]),
-    values: &SongEdits,
+    [values, others]: [&SongEdits; 2],
     within: Option<&Result<InTags, &'static str>>,
 ) -> Result<Option<chapters::Change>, &'static str> {
     let now = chapters::lists(&data.tags).next();
@@ -272,6 +330,12 @@ fn change_chapters(
     let mut values = values.clone();
     if let Some((kind, now)) = now {
         keep_chapters((&mut starts, &mut values), (kind, now), (before, songs));
+    }
+    for (number, others) in others {
+        let values = values.entry(*number).or_default();
+        for (field, other) in others {
+            values.entry(*field).or_insert_with(|| other.clone());
+        }
     }
     // Chapters count by themselves.
     let is_place = |number: u32, values: &Fields| {
@@ -316,8 +380,10 @@ fn keep_chapters(
         let Some((was, chapter)) = was.zip(chapter) else {
             continue;
         };
-        if song.start.time() == before[was].part.start {
-            *start = known[chapter];
+        let known = known[chapter];
+        let stays = song.start.time() == before[was].part.start;
+        if stays && known.frame() == song.start.frame() {
+            *start = known;
         }
         let values = values.entry(number).or_default();
         for (field, own) in &now[chapter].own {
@@ -329,12 +395,12 @@ fn keep_chapters(
 }
 
 /// The edits of the songs in a new list that has nothing of the old one, with what those that stay
-/// have had so far in the list, in the library or from what the list says about all of them.
+/// have had so far in the library or, as `listed` says, in the list.
 fn carry_on(
     edits: &SongEdits,
     songs: &[Placed],
     (before, kept): (&[Listed], &[Kept]),
-    file: &Fields,
+    listed: impl Fn(&Listed) -> Fields,
 ) -> SongEdits {
     let mut edits = edits.clone();
     for (number, song) in (1..).zip(songs) {
@@ -345,7 +411,7 @@ fn carry_on(
             continue;
         };
         let edits = edits.entry(number).or_default();
-        let listed = song.listed(file);
+        let listed = listed(song);
         let fields = listed.keys().copied();
         for field in fields.chain(kept.iter().map(|(field, _)| field)) {
             let stored = listed.get(&field).map_or(&[][..], Vec::as_slice);

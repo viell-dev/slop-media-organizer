@@ -165,6 +165,10 @@ pub(crate) fn create(songs: &[Song], length: std::time::Duration, v4: bool) -> O
             .get(index + 1)
             .map_or(length, |next| next.start.time());
         end = super::millis(next);
+        if index + 1 == songs.len() && song.start.time() >= length {
+            // Nothing of it is in this file.
+            end = start + 1;
+        }
         if start >= end {
             return None;
         }

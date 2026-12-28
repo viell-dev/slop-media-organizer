@@ -85,7 +85,7 @@ impl Change {
         starts: impl IntoIterator<Item = Position>,
         edits: &SongEdits,
     ) -> Result<Option<Self>, &'static str> {
-        let songs: Vec<_> = (1..)
+        let mut songs: Vec<_> = (1..)
             .zip(starts)
             .map(|(number, start)| Song {
                 start,
@@ -98,6 +98,18 @@ impl Change {
             return Ok(None);
         }
         let kind = super::possible(data)?;
+        let length = data.properties.duration();
+        if !remove
+            && (songs.last().is_some_and(|song| song.start.time() >= length)
+                || songs.windows(2).any(|pair| pair[0].start >= pair[1].start))
+        {
+            return Err(BORDERS);
+        }
+        // Those after the end of the recording stay, as in a CUE sheet.
+        if !remove && let Some((_, before)) = &existing {
+            let late = before.songs.iter();
+            songs.extend(late.filter(|song| song.start.time() >= length).cloned());
+        }
         // Until a border moves, keep explicit ends, time precision and element IDs.
         if let Some((old, before)) = existing
             && old == kind
@@ -108,13 +120,6 @@ impl Change {
                 .eq(songs.iter().map(|song| song.start))
         {
             return Ok(Self::new(kind, &data.tags, edits));
-        }
-        let length = data.properties.duration();
-        if !remove
-            && (songs.last().is_some_and(|song| song.start.time() >= length)
-                || songs.windows(2).any(|pair| pair[0].start >= pair[1].start))
-        {
-            return Err(BORDERS);
         }
         let write = match kind {
             Kind::Id3 => {

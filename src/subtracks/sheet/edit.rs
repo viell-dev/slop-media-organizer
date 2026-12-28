@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, ops::Range};
 
-use super::{VALUES, first_word, is_song, is_track, split_mark, value};
+use super::{Sheet, VALUES, first_word, is_song, is_track, split_mark, value};
 use crate::tags::{Field, Fields, SEPARATOR};
 
 /// Give songs these values, by their number. A sheet has no place for every field. What cannot be
@@ -25,6 +25,20 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
         }
     }
     mark.to_owned() + &lines.concat()
+}
+
+/// Give the first `songs` of a sheet the values that they have in another one. What only this one has
+/// stays.
+pub(crate) fn agree(text: &str, other: &str, songs: usize) -> String {
+    let values = |text| Sheet::new(text).map_or_else(|_| Vec::new(), |sheet| sheet.songs.songs);
+    let [own, others] = [text, other].map(values);
+    let both = (1..).zip(own.iter().zip(others)).take(songs);
+    let edits = both.map(|(number, (own, other))| {
+        let differs =
+            |(field, values): &(Field, Vec<String>)| own.values.get(field) != Some(values);
+        (number, other.values.into_iter().filter(differs).collect())
+    });
+    edit(text, &edits.collect())
 }
 
 /// Whether a sheet has a line for a field of a song.
@@ -111,7 +125,7 @@ fn set(lines: &mut Vec<String>, track: Range<usize>, wanted: usize, value: &str)
 
 #[cfg(test)]
 mod tests {
-    use super::{super::Sheet, *};
+    use super::*;
 
     const SHEET: &str = "\u{feff}REM DATE 2019\r\nTITLE \"Low Season\"\r\n\
         FILE \"Low Season.wav\" WAVE\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n\

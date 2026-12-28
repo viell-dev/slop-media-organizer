@@ -28,7 +28,7 @@ use crate::{
     },
 };
 
-pub use new_list::{SavedList, save_new_list};
+pub use new_list::{Left, SavedList, save_new_list};
 
 /// What became of a [`Job`].
 #[derive(Debug)]

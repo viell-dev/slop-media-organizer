@@ -264,7 +264,7 @@ impl Removal {
             match saved.await.expect("saving a file does not panic") {
                 Ok(saved) => {
                     self.versions.borrow_mut()[place] = saved.file.versions;
-                    failed.extend(saved.left.map(|reason| (name, reason)));
+                    failed.extend(saved.left.map(|left| (name, left.reason)));
                 }
                 Err(reason) => failed.push((name, reason)),
             }
