@@ -16,7 +16,7 @@ pub struct Listed {
     /// From where to where it goes in the file.
     pub part: Part,
     /// What is stored for this song alone.
-    own: Fields,
+    pub(super) own: Fields,
     /// What is stored for all songs together. The tags of the file come before it.
     shared: Arc<Fields>,
 }

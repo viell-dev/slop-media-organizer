@@ -5,6 +5,7 @@
 
 mod beside;
 mod check;
+mod draft;
 mod found;
 mod helium;
 mod listed;
@@ -17,6 +18,7 @@ use crate::tags::{Field, Fields};
 
 pub use beside::{Beside, SheetStamp};
 pub use check::{Mismatch, check};
+pub use draft::{Draft, MOST, place_text, read_place};
 pub(crate) use found::is_source;
 pub use found::{Found, Key, Source, find};
 pub use helium::read as read_helium;
@@ -56,6 +58,13 @@ impl Position {
         }
     }
 
+    /// The nearest 1/75 of a second, as sheets have them.
+    #[must_use]
+    pub fn frame(self) -> u64 {
+        let frames = u128::from(self.units) * 75 + u128::from(self.per_second) / 2;
+        u64::try_from(frames / u128::from(self.per_second)).unwrap_or(u64::MAX)
+    }
+
     /// The time from the start of the recording, to the next nanosecond.
     #[must_use]
     pub fn time(self) -> Duration {
@@ -87,6 +96,15 @@ impl PartialEq for Position {
 }
 
 impl Eq for Position {}
+
+/// A song in a new list of those in a recording.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Placed {
+    /// Which of the songs in the list so far this is, by its number, unless it is a new one.
+    pub was: Option<u32>,
+    /// Where it starts.
+    pub start: Position,
+}
 
 /// One of the songs in a recording. It goes on until the next one starts.
 #[derive(Clone, Debug, Eq, PartialEq)]
