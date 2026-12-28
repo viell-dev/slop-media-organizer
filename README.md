@@ -462,8 +462,8 @@ its window, which can stay open while you do something else.
   to 16 kHz for the highest treble, by up to 12 dB in both directions. The arrow keys move a slider
   by 1 dB. The curve shows all of them together.
 - **Preamp** changes how loud everything is. If a part is louder than the format allows, it is
-  distorted. To prevent that, lower the preamp by as much as the highest slider is raised, as the
-  presets do.
+  distorted. To prevent that, lower the preamp by as much as the highest slider is raised, and by a
+  few more if the sliders beside it are raised too, as they add up. The presets do that.
 - **Reset to Flat** sets everything to 0, which leaves the sound as it is in the file.
 
 You hear each change at once. The equalizer works together with ReplayGain and **Crossfade**. What

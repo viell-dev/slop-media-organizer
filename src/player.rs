@@ -137,14 +137,17 @@ impl Display for Filters {
     }
 }
 
-/// The levels between two gains, one after the other. Without them, a change would click.
-fn between(before: f64, after: f64) -> String {
-    format!("{before}+({after}-({before}))*{}", done(FADE))
+/// The levels from the one that a gain has now to this one. Without them, a change would click, also
+/// one that comes while another one is still on its way, as when a slider is dragged.
+fn toward(gain: f64) -> String {
+    // `volume` is what this expression, or the one before it, had for the last samples.
+    let start = "if(ld(0),0,st(1,volume))";
+    format!("{start};ld(1)+({gain}-ld(1))*{}", done(FADE))
 }
 
 /// How much of a fade of this length is done, for the volume of a filter that starts now.
 fn done(length: Duration) -> String {
-    // The first variable of an expression keeps its value from one time to the next.
+    // The variables of an expression keep their values from one time to the next. They start at 0.
     format!("min(1,st(0,ld(0)+16/sample_rate/{}))", length.as_secs_f64())
 }
 
@@ -815,8 +818,14 @@ impl Engine {
     fn choose(&self, kind: Kind, track: Option<i64>) -> Result<(), Error> {
         let track = track.map_or_else(|| "no".to_owned(), |track| track.to_string());
         self.mpv.set_property(kind.property(), track.as_str())?;
-        // Each track can have a gain of its own.
-        self.change_sound()
+        if kind != Kind::Audio {
+            return Ok(());
+        }
+        // Each track can have a gain of its own. libmpv also starts the filters again, and has only
+        // what they were given at first, not what has changed since.
+        self.gain.set(self.factor(CURRENT));
+        self.bands.set(self.settings.equalizer.bands);
+        self.set_filters(None)
     }
 
     fn set(&mut self, settings: Settings) -> Result<(), Error> {
@@ -856,12 +865,12 @@ impl Engine {
     /// fade goes on meanwhile.
     fn change_sound(&self) -> Result<(), Error> {
         let gain = self.factor(CURRENT);
-        let gain_before = self.gain.replace(gain);
+        let before = self.gain.replace(gain);
         let bands = self.settings.equalizer.bands;
         let bands_before = self.bands.replace(bands);
         let change = || {
-            if gain.to_bits() != gain_before.to_bits() {
-                self.change_level("gain", &between(gain_before, gain))?;
+            if gain.to_bits() != before.to_bits() {
+                self.change_level("gain", &toward(gain))?;
             }
             equalizer::changes(bands_before, bands)
                 .try_for_each(|(filter, option, value)| self.change_filter(&filter, option, &value))
