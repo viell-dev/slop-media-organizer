@@ -233,6 +233,7 @@ the pointer on the folders for their full path. There are these kinds:
 - **Failed to read**: a file could not be read, such as _Not a recognized audio file_ or
   _Damaged tags or audio data_, or a library folder could not.
 - **Failed to list**: a file or folder in a library folder could not be listed.
+- **Check subtracks**: the songs that a [recording](#recordings-with-subtracks) lists do not fit it.
 - The library index could not be opened or updated.
 
 While a folder under **This device** is chosen, its issues are listed too. Select issues with a
@@ -411,6 +412,61 @@ command opens that folder.
 
 It is off for a file that is [missing](#files-that-are-not-found) and for a song of a music CD,
 which is not in a folder. Some file managers cannot select a file and only open the folder.
+
+### Recordings with subtracks
+
+A long file can have several songs in it, such as a concert, a mix or an album in one piece. The app
+shows them as **subtracks** if something says where they start:
+
+- **A CUE sheet beside the file** with the same name, such as `Harbor Sessions.cue` for `Harbor
+  Sessions.flac`. This one always counts. A sheet that names several audio files belongs to an album
+  that is split already, and changes nothing.
+- **A CUE sheet in the tags** of the file, in the field `CUESHEET`.
+- **The list that Helium Music Manager stores** in the tags of a file. It has whole seconds only, so
+  a song can start a little early or late.
+
+Such a file has an arrow. Click it, or press Right and Left, to show and hide its subtracks.
+**Expand All** and **Collapse All** in the context menu do that for all files. In folders and in
+**Entire collection**, the subtracks are below their file, in the order in which they are heard.
+Lists by artist, genre and so on, and the results of a search, have each song by itself, and the
+file only if none of its songs belongs there. The line above the files counts both, such as **5
+files, 4 subtracks**.
+
+**Play them** like files, or add them to the playlist. One subtrack goes over into the next one of
+the same recording without a gap. If you select a file together with some of its subtracks, only the
+file is added, so that nothing plays twice. In the playlist file, a comment before the address says
+which song is meant. Other players leave comments out and play the whole file.
+
+**A value that a subtrack does not have comes from its file** and is shown lighter, such as the
+album. The title, the numbers of tracks, the lyrics, the rating and what else is about one song are
+always its own. Artist and album artist can also come from the CUE sheet, which names those of the
+whole recording.
+
+**Edit them** with **Edit Tags**. A selected file opens with its subtracks below it, and Alt+Right
+and Alt+Left show and hide them there. Selected subtracks open by themselves.
+
+- Type something to give a subtrack a value of its own. Clear the cell with Delete, and it has the
+  value of the file again.
+- **Keep Empty** in the context menu of a cell leaves a subtrack without a value although its file
+  has one. Delete ends that too. This needs a file in your library, which has to remember it.
+- A save writes to the place that the subtracks come from: into the `.cue` file, or into the tags of
+  the audio file. The rest of the sheet stays as it is, also what this app does not know.
+- A CUE sheet has room for the title, artist, writer, composer, genre, release date, ISRC, comment
+  and ReplayGain of a track. The list of Helium has room for the title, artist, genre, recording
+  year, BPM, ISRC and disc numbers. Everything else, such as a rating, [stays in the
+  library](#values-that-only-the-library-has). Outside the library, those cells are read-only.
+- A `.cue` file keeps its encoding if that has all the characters of the new text. It becomes UTF-8
+  otherwise.
+- The library finds its values for a subtrack again by the title and by where it starts and ends, so
+  that you can change either one in another program.
+
+**Rename Files** and **Delete** are for whole files. A `.cue` file with the same name goes along
+with its file. [**Library issues**](#issues) lists files whose tags have other subtracks than the
+CUE sheet beside them, and those with subtracks that start after their end.
+
+You cannot set where subtracks start yet, and chapters in the tags of a file are not shown. [What is
+to come](https://github.com/viell-dev/slop-media-organizer/issues/258) is in the issue for
+subtracks.
 
 ### Playing files
 
@@ -2127,6 +2183,8 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   written](#where-files-store-a-tag) in its format.
 - For videos other than `.mp4`, `.m4v`, `.mkv` and `.webm` files, all values stay in the library, as
   the app does not write into these files yet.
+- A [subtrack](#recordings-with-subtracks) has its own values here if the place that lists it has no
+  room for them.
 - A mistake is still refused, such as `2004-13` as a date.
 - If another program gives the file a value of its own for the tag, that one counts.
 - If the file can hold the value by now, for example because you gave the tag

@@ -5,6 +5,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+**The first start upgrades the library index, and older builds cannot open it afterwards.**
+
+### Added
+
+- The songs within one long recording are shown as subtracks if a CUE sheet with the name of the
+  file, a CUE sheet in its tags or the list of Helium Music Manager says where they start. They
+  play, can be found and go into the playlist like files, and the tag editor edits them and saves
+  that to where they are listed. The README has a [section about
+  them](https://github.com/viell-dev/slop-media-organizer#recordings-with-subtracks)
+  ([#258](https://github.com/viell-dev/slop-media-organizer/issues/258)).
+
 ## [0.1.0-alpha.36] - 2026-12-28
 
 This version only has fixes. **Stop** ends the save of a large file up to the last moment, and files
