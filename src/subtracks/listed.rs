@@ -171,6 +171,14 @@ impl Identity<'_> {
 /// that, or the place from start to end.
 #[must_use]
 pub fn same_songs(before: &[Identity<'_>], now: &[Identity<'_>]) -> Vec<Option<usize>> {
+    match_songs(before, now, false)
+}
+
+fn match_songs(
+    before: &[Identity<'_>],
+    now: &[Identity<'_>],
+    kept_only: bool,
+) -> Vec<Option<usize>> {
     let mut same = vec![None; before.len()];
     let mut taken = vec![false; now.len()];
     let mut find = |test: &dyn Fn(usize, usize) -> bool| {
@@ -187,6 +195,20 @@ pub fn same_songs(before: &[Identity<'_>], now: &[Identity<'_>]) -> Vec<Option<u
     };
     let called = |old: usize, new: usize| before[old].is_called(&now[new]);
     let there = |old: usize, new: usize| before[old].has_part_of(&now[new]);
+    if kept_only {
+        // The library leaves out songs without values. A title can look unique just because
+        // the other song of that name has no rating. Prefer the exact interval if it is clear.
+        let exact = |old: usize, new: usize| before[old].part == now[new].part;
+        find(&|old, new| exact(old, new) && called(old, new));
+        find(&|old, new| {
+            exact(old, new)
+                && before
+                    .iter()
+                    .filter(|song| song.part == now[new].part)
+                    .count()
+                    == 1
+        });
+    }
     find(&|old, new| called(old, new) && there(old, new));
     let only = |song: &Identity<'_>, songs: &[Identity<'_>]| {
         songs.iter().filter(|other| other.is_called(song)).count() == 1
@@ -202,7 +224,7 @@ pub(crate) fn of_songs(kept: &[KeptSong], songs: &[Listed]) -> (Vec<Kept>, Vec<K
     let mut others = Vec::new();
     let before: Vec<_> = kept.iter().map(KeptSong::identity).collect();
     let now: Vec<_> = songs.iter().map(Listed::identity).collect();
-    for (kept, song) in kept.iter().zip(same_songs(&before, &now)) {
+    for (kept, song) in kept.iter().zip(match_songs(&before, &now, true)) {
         match song {
             Some(song) => each[song] = kept.kept.clone(),
             None => others.push(kept.clone()),
