@@ -1,0 +1,210 @@
+//! Which songs a recording has, from everything that says so.
+
+use std::time::Duration;
+
+use super::{Beside, Sheet, Songs, read_helium};
+use crate::tags::{Location, Tags};
+
+/// The keys of a CUE sheet within the tags. Players look for the first one that a file has.
+const SHEETS: [(Location, &str); 5] = [
+    (Location::Vorbis, "CUESHEET"),
+    (Location::Ape, "CUESHEET"),
+    (Location::Id3, "TXXX:CUESHEET"),
+    (Location::Mp4, "----:com.apple.iTunes:CUESHEET"),
+    (Location::Asf, "CUESHEET"),
+];
+
+/// The keys of Helium's field.
+const HELIUM: [(Location, &str); 6] = [
+    (Location::Id3, "TXXX:#Helium2 MixTag"),
+    (Location::Vorbis, "H2_SUBTRACKS"),
+    (Location::Ape, "H2_Subtracks"),
+    (Location::Mp4, "sutr"),
+    (Location::Asf, "H2/Subtracks"),
+    (Location::Riff, "SBTR"),
+];
+
+/// Where the songs of a recording are listed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Source {
+    /// In the CUE sheet beside it.
+    Beside,
+    /// In a CUE sheet within its tags.
+    Sheet(Key),
+    /// In the field of Helium Music Manager.
+    Helium(Key),
+}
+
+/// The key of a tag, as it is in the file.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Key {
+    /// The kind of metadata that it is in.
+    pub location: Location,
+    /// The key in there.
+    pub name: Box<str>,
+}
+
+/// The songs that one source lists.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Found {
+    /// Where.
+    pub source: Source,
+    /// Those that start before the end of the recording.
+    pub songs: Songs,
+    /// How many more it has.
+    pub beyond: usize,
+}
+
+/// Find the songs of a recording with these tags, this sheet beside it and this length. The first
+/// source is the one to go by.
+///
+/// The sheet beside it comes first: it is there because someone made it for this file, and it is
+/// easier to change than what programs have put into the tags.
+pub fn find(tags: &Tags, beside: Option<&Beside>, length: Duration) -> impl Iterator<Item = Found> {
+    let sheet = |text: &str| Sheet::new(text).ok().map(|sheet| sheet.songs);
+    let beside = beside.and_then(|beside| beside.text.as_deref());
+    let beside = beside
+        .into_iter()
+        .filter_map(move |text| Some((Source::Beside, sheet(text)?)));
+    let sheets = stored(tags, &SHEETS).filter_map(move |(key, text)| {
+        let songs = sheet(text)?;
+        Some((Source::Sheet(key), songs))
+    });
+    let helium = stored(tags, &HELIUM)
+        .filter_map(|(key, text)| Some((Source::Helium(key), read_helium(text)?)));
+    let all = beside.chain(sheets).chain(helium);
+    all.filter_map(move |(source, mut songs)| {
+        let listed = songs.songs.len();
+        if !length.is_zero() {
+            songs.songs.retain(|song| song.start.time() < length);
+        }
+        let beyond = listed - songs.songs.len();
+        (songs.songs.len() > 1).then_some(Found {
+            source,
+            songs,
+            beyond,
+        })
+    })
+}
+
+/// What the tags have under any of these keys, in any case.
+fn stored<'a>(
+    tags: &'a Tags,
+    keys: &'static [(Location, &str)],
+) -> impl Iterator<Item = (Key, &'a str)> {
+    keys.iter().filter_map(|&(location, wanted)| {
+        let (_, items) = tags.get(location)?;
+        let mut items = items.iter();
+        let (name, values) = items.find(|(key, _)| key.eq_ignore_ascii_case(wanted))?;
+        let name = name.into();
+        Some((Key { location, name }, *values.first()?))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tags::{Field, Items, TagKind};
+
+    const HOUR: Duration = Duration::from_hours(1);
+
+    fn sheet(names: &[&str]) -> String {
+        let mut text = "PERFORMER \"Ada Fern\"\nFILE \"a.wav\" WAVE\n".to_owned();
+        for (i, name) in names.iter().enumerate() {
+            text += &format!(
+                "TRACK {:02} AUDIO\nTITLE \"{name}\"\nINDEX 01 {i:02}0:00:00\n",
+                i + 1
+            );
+        }
+        text
+    }
+
+    fn beside(text: &str) -> Beside {
+        let stamp = super::super::Stamp {
+            size: 1,
+            modified_ns: 1,
+        };
+        let text = Some(text.into());
+        Beside { stamp, text }
+    }
+
+    fn tags<const N: usize>(kinds: [(TagKind, &str, &str); N]) -> Tags {
+        let kinds = kinds.map(|(kind, key, value)| (kind, Items::from_iter([(key, value)])));
+        kinds.into_iter().collect()
+    }
+
+    fn titles(found: &Found) -> Vec<&str> {
+        let songs = found.songs.songs.iter();
+        songs
+            .map(|song| song.values[&Field::Title][0].as_str())
+            .collect()
+    }
+
+    #[test]
+    fn the_sheet_beside_a_recording_comes_first() {
+        const HELIUM: &str = "<Tracks><Track><Title>E</Title><SongLength>9</SongLength></Track>\
+            <Track><Title>F</Title><SongLength>9</SongLength></Track></Tracks>";
+        let inside = sheet(&["C", "D"]);
+        let tags = tags([
+            (TagKind::Vorbis, "CUESHEET", &inside),
+            (TagKind::Id3v24, "TXXX:#Helium2 MixTag", HELIUM),
+        ]);
+        let beside = beside(&sheet(&["A", "B"]));
+        let all: Vec<_> = find(&tags, Some(&beside), HOUR).collect();
+        assert_eq!(
+            all.iter().map(titles).collect::<Vec<_>>(),
+            [["A", "B"], ["C", "D"], ["E", "F"]]
+        );
+        assert_eq!(all[0].source, Source::Beside);
+        let key = |location, name: &str| Key {
+            location,
+            name: name.into(),
+        };
+        assert_eq!(
+            all[1].source,
+            Source::Sheet(key(Location::Vorbis, "CUESHEET"))
+        );
+        let helium = key(Location::Id3, "TXXX:#Helium2 MixTag");
+        assert_eq!(all[2].source, Source::Helium(helium));
+        assert_eq!(all[0].songs.shared[&Field::AlbumArtist], ["Ada Fern"]);
+        assert_eq!(find(&tags, None, HOUR).next().unwrap(), all[1]);
+        assert!(find(&Tags::default(), None, HOUR).next().is_none());
+    }
+
+    #[test]
+    fn keys_are_found_as_other_programs_write_them() {
+        let text = sheet(&["A", "B"]);
+        for (kind, key) in [
+            (TagKind::Ape, "Cuesheet"),
+            (TagKind::Id3v23, "TXXX:cuesheet"),
+            (TagKind::Mp4, "----:com.apple.iTunes:cuesheet"),
+        ] {
+            let tags = tags([(kind, key, &text)]);
+            let found = find(&tags, None, HOUR).next().expect(key);
+            let Source::Sheet(stored) = found.source else {
+                panic!("{key} is a sheet");
+            };
+            assert_eq!(&*stored.name, key);
+        }
+        let unusable = tags([(TagKind::Ape, "Cuesheet", "FILE \"a.wav\" WAVE")]);
+        assert!(find(&unusable, None, HOUR).next().is_none());
+    }
+
+    #[test]
+    fn a_song_that_starts_after_the_end_is_left_out() {
+        let sheet = beside(&sheet(&["A", "B", "C", "D"]));
+        let tags = Tags::default();
+        let songs = |minutes| {
+            let mut all = find(&tags, Some(&sheet), Duration::from_mins(minutes));
+            all.next()
+                .map(|found| (found.songs.songs.len(), found.beyond))
+        };
+        assert_eq!(songs(31), Some((4, 0)));
+        assert_eq!(songs(30), Some((3, 1)));
+        assert_eq!(songs(11), Some((2, 2)));
+        // One song alone is the recording.
+        assert_eq!(songs(10), None);
+        // The length is not known.
+        assert_eq!(songs(0), Some((4, 0)));
+    }
+}
