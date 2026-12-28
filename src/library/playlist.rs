@@ -728,6 +728,8 @@ impl Source for Playlist {
 mod tests {
     use std::ops::Range;
 
+    use std::sync::Arc;
+
     use super::*;
     use crate::{
         grid::{Position, Select},
@@ -739,7 +741,7 @@ mod tests {
     /// A song with this file name, read as having this length in seconds, or not read yet.
     fn song(name: &str, seconds: Option<u64>) -> Song {
         let content = seconds.map_or(Content::Unread, |seconds| {
-            Content::Readable(Box::new(Info {
+            Content::Readable(Arc::new(Info {
                 format: Format::Flac,
                 duration_ms: seconds * 1000,
                 bitrate_kbps: None,
@@ -761,6 +763,7 @@ mod tests {
                 content,
                 kept: Kept::default(),
                 presence: Presence::Found,
+                within: None,
             }),
         }
     }
@@ -858,7 +861,7 @@ mod tests {
         assert!(!video(song("clip.mp4", Some(1))));
         let mut clip = song("clip.m4a", Some(1));
         let entry = Rc::get_mut(&mut clip.entry).unwrap();
-        let Content::Readable(info) = &mut entry.content else {
+        let Some(info) = entry.content.info_mut() else {
             unreachable!("it was read");
         };
         info.format = Format::Video(Container::Mp4);

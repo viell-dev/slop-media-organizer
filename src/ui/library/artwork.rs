@@ -347,6 +347,7 @@ fn a_file_without_a_stamp_is_read_again_with_its_tags() {
             content: Content::Unread,
             kept: Kept::default(),
             presence: Presence::Found,
+            within: None,
         })
     };
     let outside = entry(None);

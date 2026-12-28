@@ -97,9 +97,10 @@ impl Scene {
                 root: RootId(1),
                 path: path.clone(),
                 stamp: Some(Stamp::of(&path).unwrap()),
-                content: Known::Readable(Box::new(info)),
+                content: Known::Readable(Arc::new(info)),
                 kept: Kept::default(),
                 presence: Presence::Found,
+                within: None,
             },
             path,
             base: scene.at(base),
@@ -789,7 +790,7 @@ fn what_cannot_be_moved_is_an_error() {
 #[test]
 fn songs_on_a_cd_can_only_be_copied() {
     let mut scene = Scene::new().song("Downloads/Track 1.wav", SEASON, ["", "1", "Rain"]);
-    let Known::Readable(info) = &mut scene.songs[0].entry.content else {
+    let Some(info) = scene.songs[0].entry.content.info_mut() else {
         panic!("the song was read")
     };
     info.format = Format::Cd;

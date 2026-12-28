@@ -24,6 +24,7 @@ fn file(id: i64, path: &str, fields: &[(Field, &str)]) -> Rc<Entry> {
         content: readable(values.collect()),
         kept: Kept::default(),
         presence: Presence::Found,
+        within: None,
     })
 }
 
@@ -174,14 +175,10 @@ fn texts_follow_replaced_entries_targets_and_custom_tags() {
     assert!(!texts.filter(&query, &targets, &roots, &none)(&before));
 
     // A value under a key that only a custom tag shows.
-    let Content::Readable(mut info) = before.content.clone() else {
-        unreachable!("the file has tags");
-    };
+    let mut entry = Entry::clone(&before);
+    let info = entry.content.info_mut().unwrap();
     info.tags = with(&info.tags, "MYTAG", "Needle");
-    let entry = Rc::new(Entry {
-        content: Content::Readable(info),
-        ..Entry::clone(&before)
-    });
+    let entry = Rc::new(entry);
     assert!(!texts.filter(&query, &targets, &roots, &none)(&entry));
     let dir = tempdir().unwrap();
     let mut store = Store::open(&dir.path().join("library.sqlite3")).unwrap();

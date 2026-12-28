@@ -8,6 +8,7 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use super::{
@@ -182,7 +183,7 @@ impl Selection {
                 .filter(|known| stamp.seems_unchanged(known));
             if known.is_none() || matches!(song.entry.content, Known::Unread) {
                 song.entry.content = match tags::summary(&song.path) {
-                    Ok(summary) => Known::Readable(Box::new(Info::from(summary))),
+                    Ok(summary) => Known::Readable(Arc::new(Info::from(summary))),
                     Err(error) => Known::from(&error),
                 };
                 song.entry.stamp = Some(stamp);

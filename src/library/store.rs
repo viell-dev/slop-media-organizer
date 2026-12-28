@@ -9,7 +9,7 @@ mod upgrade;
 use std::{
     fmt, io,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -644,7 +644,7 @@ fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> 
     stmt.query_map([], |row| {
         let content = match row.get::<_, i64>(8)? {
             0 => Content::Unread,
-            1 => Content::Readable(Box::new(Info {
+            1 => Content::Readable(Arc::new(Info {
                 format: read_format(row, 10)?,
                 duration_ms: decode_u64(row.get(11)?),
                 bitrate_kbps: row.get(12)?,
@@ -669,6 +669,7 @@ fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> 
             stamp: read_stamp(row, 4)?,
             content,
             kept: Kept::default(),
+            within: None,
         })
     })?
     .collect()
@@ -720,7 +721,7 @@ fn attach_items(conn: &Connection, entries: &mut [Entry], only: &str) -> rusqlit
     let mut attach = |(file, location): (FileId, Option<Location>), items| {
         if let Some(location) = location
             && let Ok(index) = entries.binary_search_by_key(&file, |entry| entry.id)
-            && let Content::Readable(info) = &mut entries[index].content
+            && let Some(info) = entries[index].content.info_mut()
         {
             info.tags.fill(location, items);
         }

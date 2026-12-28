@@ -468,6 +468,7 @@ fn accessible_values() {
             content: Content::Unread,
             kept: Kept::default(),
             presence: Presence::Found,
+            within: None,
         }),
     }));
     let mut grid = Grid::with_row_selection(Box::new(playlist));

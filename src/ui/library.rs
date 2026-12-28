@@ -55,8 +55,8 @@ use media_organizer::{
     issues::{Issue, access_reason},
     library::{
         self as index, Change, Entry, Event, FileId, Files, ListState, Listing, Moved, Names,
-        Playing, Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song, SortOrder,
-        Step, Texts, choices, folders, unavailable_folders,
+        Playing, Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song, Songs,
+        SortOrder, Step, Texts, choices, folders, unavailable_folders,
     },
     menu_entry::MenuEntry,
     player::Output,
@@ -215,8 +215,8 @@ fn build(
     let weak = Rc::downgrade(&library);
     library.navigation.set_choices(move |requests| {
         weak.upgrade().map_or_else(Vec::new, |library| {
-            let entries = &library.state.borrow().entries;
-            choices(entries, requests, &mut library.order.borrow_mut())
+            let state = library.state.borrow();
+            choices(state.files(), requests, &mut library.order.borrow_mut())
         })
     });
     let weak = Rc::downgrade(&library);
@@ -305,6 +305,8 @@ struct State {
     /// at the end until it is over.
     entries: Vec<Rc<Entry>>,
     positions: HashMap<FileId, usize>,
+    /// The songs within them.
+    songs: Songs,
     /// Whether files were added or moved since they were put in order.
     unordered: bool,
     /// A folder to show once a refresh has found it, until the user navigates or opens the
@@ -730,6 +732,7 @@ impl Library {
             state.roots = index.roots;
             state.entries = index.entries.into_iter().map(Rc::new).collect();
             state.index_positions();
+            state.find_songs();
             state.values_changed = true;
             state.renames.last = index.last;
             state.renames.halfway = index.halfway;
@@ -906,7 +909,7 @@ impl Library {
         if state.live.is_some() {
             return;
         }
-        let place = |entry: &Entry| state.positions.get(&entry.id);
+        let place = |entry: &Entry| (state.positions.get(&entry.id.file()), entry.id);
         self.canvas.with_grid(|grid| {
             let order = grid.source::<Files>().map(|files| {
                 let mut records: Vec<_> = (0..grid.rows()).map(RecordId).collect();
@@ -967,7 +970,10 @@ impl Library {
         });
         match step {
             Step::Add(added) => {
-                self.update_files(changed.into_iter().map(|change| change.new), added);
+                let changed = changed.into_iter();
+                let rows =
+                    changed.flat_map(|change| [change.new].into_iter().chain(change.new_songs));
+                self.update_files(rows, added);
             }
             Step::StayEmpty => self.update_summary(),
             Step::Again => self.show_scope(),
@@ -985,7 +991,8 @@ impl Library {
         let mut order = self.order.borrow_mut();
         let mut state = self.state.borrow_mut();
         let state = &mut *state;
-        let in_scope = scope.filter(&state.roots, &state.entries, &mut order);
+        let in_scope = scope.filter(&state.roots, &state.entries, &state.songs, &mut order);
+        let below = state.query.is_empty() && !matches!(scope, index::Scope::Tagged(_));
         let found = state
             .texts
             .filter(&state.query, &targets, &state.roots, &custom);
@@ -993,6 +1000,8 @@ impl Library {
             in_scope: Box::new(in_scope),
             found: Box::new(found),
             limit: state.max_rows,
+            songs: &state.songs,
+            below,
         };
         work(&mut state.list, &state.entries, rules)
     }
@@ -1022,7 +1031,7 @@ impl Library {
         let target = {
             let mut order = self.order.borrow_mut();
             if let Some(field) = by.sorted_by() {
-                order.learn(field, &self.state.borrow().entries);
+                order.learn(field, self.state.borrow().files());
             }
             by.with(value, &order)
         };
@@ -1737,7 +1746,27 @@ impl State {
         change(&mut entry);
         let new = Rc::new(entry);
         let old = std::mem::replace(slot, Rc::clone(&new));
-        Some(Change { old, new })
+        let old_songs = self.songs.learn(&new);
+        let new_songs = self.songs.of(id).to_vec();
+        Some(Change {
+            old,
+            new,
+            old_songs,
+            new_songs,
+        })
+    }
+
+    /// Find the songs within all files.
+    fn find_songs(&mut self) {
+        self.songs = Songs::default();
+        for entry in &self.entries {
+            self.songs.learn(entry);
+        }
+    }
+
+    /// The files of the index, each followed by the songs within it.
+    fn files(&self) -> impl Iterator<Item = &Rc<Entry>> + Clone {
+        self.songs.among(&self.entries)
     }
 
     fn set_presence(&mut self, changed: &[(FileId, Presence)]) -> Vec<Change> {
@@ -1750,6 +1779,7 @@ impl State {
     /// Drop the files that the index no longer has.
     fn forget(&mut self, gone: impl Fn(&Entry) -> bool) {
         self.entries.retain(|entry| !gone(entry));
+        self.find_songs();
         self.texts = Texts::default();
         self.index_positions();
         self.values_changed = true;

@@ -213,7 +213,7 @@ impl SortOrder {
     }
 
     /// Learn the sort orders that files give the names in a field, unless they are known.
-    pub fn learn(&mut self, field: Field, entries: &[Rc<Entry>]) {
+    pub fn learn<'a>(&mut self, field: Field, entries: impl Iterator<Item = &'a Rc<Entry>>) {
         let sort = match field {
             Field::Title => Field::TitleSort,
             Field::Artist => Field::ArtistSort,
@@ -236,9 +236,9 @@ impl SortOrder {
         Initial::of(self.text(field, name))
     }
 
-    fn sort_orders(
+    fn sort_orders<'a>(
         &self,
-        entries: &[Rc<Entry>],
+        entries: impl Iterator<Item = &'a Rc<Entry>>,
         field: Field,
         sort: Field,
     ) -> HashMap<String, String> {
@@ -364,8 +364,8 @@ pub struct Choice {
 /// 5 stars to half a star. Otherwise only what files have is one, and the chosen one if there is any.
 /// Files without a value give the last choice, unless it is a rating.
 #[must_use]
-pub fn choices(
-    entries: &[Rc<Entry>],
+pub fn choices<'a>(
+    entries: impl Iterator<Item = &'a Rc<Entry>> + Clone,
     requests: &[Request<'_>],
     order: &mut SortOrder,
 ) -> Vec<Vec<Choice>> {
@@ -373,7 +373,7 @@ pub fn choices(
         let above = request.above.iter().map(Condition::level);
         for level in above.chain([request.level]) {
             if let Level::Initial(field) | Level::Value(field) = level {
-                order.learn(field, entries);
+                order.learn(field, entries.clone());
             }
         }
     }
