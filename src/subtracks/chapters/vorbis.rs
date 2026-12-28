@@ -144,6 +144,30 @@ pub fn edit<'a>(
     Some(result)
 }
 
+/// Number from one, and put each name immediately after its time.
+pub(crate) fn create(songs: &[super::Song]) -> Option<Vec<(String, String)>> {
+    if songs.len() > 999 {
+        return None;
+    }
+    let mut comments = Vec::new();
+    for (number, song) in (1..).zip(songs) {
+        let time = super::millis(song.start.time());
+        let (h, m, s, ms) = (
+            time / 3_600_000,
+            time / 60_000 % 60,
+            time / 1000 % 60,
+            time % 1000,
+        );
+        let key = format!("CHAPTER{number:03}");
+        comments.push((key.clone(), format!("{h:02}:{m:02}:{s:02}.{ms:03}")));
+        let title = super::name(song);
+        if !title.is_empty() {
+            comments.push((format!("{key}NAME"), title));
+        }
+    }
+    Some(comments)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{super::edits, *};

@@ -1,8 +1,11 @@
 //! Chapters in an audio file. The container supplies the original comments, frames or atom body.
 //! Edits are by song number in playback order, starting at one. Only the given fields change.
 
+mod new;
 mod stored;
-pub(crate) use stored::{Binary, Change};
+pub(crate) use new::possible;
+pub use stored::Change;
+pub(crate) use stored::{Binary, Write};
 pub mod id3;
 pub mod nero;
 pub mod vorbis;
@@ -64,6 +67,7 @@ pub(crate) fn lists(tags: &crate::tags::Tags) -> impl Iterator<Item = (Kind, Son
     let binary = tags
         .chapters
         .as_ref()
+        .filter(|list| !list.songs.songs.is_empty())
         .map(|list| (list.kind, list.songs.clone()));
     comments.into_iter().chain(binary)
 }
@@ -79,6 +83,20 @@ pub(crate) fn title(edits: &BTreeMap<u32, Fields>, number: u32) -> Option<String
     let values = edits.get(&number)?.get(&Field::Title)?;
     let value = values.join(SEPARATOR);
     (!value.contains('\0')).then_some(value)
+}
+
+fn millis(time: std::time::Duration) -> u128 {
+    (time.as_nanos() + 500_000) / 1_000_000
+}
+
+fn name(song: &Song) -> String {
+    let Some(names) = song.values.get(&Field::Title) else {
+        return String::new();
+    };
+    if names.iter().any(|name| name.contains('\0')) {
+        return String::new();
+    }
+    names.join(SEPARATOR)
 }
 
 #[cfg(test)]

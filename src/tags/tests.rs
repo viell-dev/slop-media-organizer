@@ -174,8 +174,8 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
     let long =
         |offset, number: fn([u8; 8]) -> u64| number(data[offset..offset + 8].try_into().unwrap());
     match ext {
-        // The sample of this format has no tag before its first save.
-        "mp2" | "aac" | "tta" if !data.starts_with(b"ID3") => data,
+        // A sample can have no tag before its first save or after removing its last frame.
+        "mp3" | "mp2" | "aac" | "tta" if !data.starts_with(b"ID3") => data,
         "mp3" | "mp2" | "aac" | "tta" => {
             let size = word(6)
                 .iter()

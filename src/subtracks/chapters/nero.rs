@@ -80,6 +80,21 @@ pub fn edit(atom: &[u8], edits: &BTreeMap<u32, Fields>) -> Option<Vec<u8>> {
     Some(result)
 }
 
+/// Version 1, with chapter starts in units of 100 ns.
+pub(crate) fn create(songs: &[super::Song]) -> Option<Vec<u8>> {
+    let mut data = vec![1, 0, 0, 0, 0, 0, 0, 0];
+    data.push(u8::try_from(songs.len()).ok()?);
+    for song in songs {
+        let ticks = (song.start.time().as_nanos() + 50) / 100;
+        data.extend(u64::try_from(ticks).ok()?.to_be_bytes());
+        let title = super::name(song);
+        let len = title.floor_char_boundary(usize::from(u8::MAX));
+        data.push(u8::try_from(len).ok()?);
+        data.extend(&title.as_bytes()[..len]);
+    }
+    Some(data)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{super::edits, *};

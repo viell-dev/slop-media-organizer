@@ -216,7 +216,7 @@ impl<'a> InFile<'a> {
 
     /// The kind of metadata that a save leaves in place of the one that the file has, with the
     /// version that the user chose.
-    pub(super) fn kind_after(self, location: Location, before: Option<TagKind>) -> TagKind {
+    pub(crate) fn kind_after(self, location: Location, before: Option<TagKind>) -> TagKind {
         match location {
             Location::Id3 => self.custom.rules().id3.of(before),
             Location::Vorbis => TagKind::Vorbis,
