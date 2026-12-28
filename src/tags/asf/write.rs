@@ -4,10 +4,10 @@
 use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
 
 use super::{
-    super::{plan::Edits, position},
+    super::{pictures, plan::Edits, position},
     CONTENT, EXTENDED, EXTENSION, Error, FILE, Guid, HEADER, Header, LIBRARY, LIMIT, METADATA,
     Object, Result,
-    attributes::{FIXED, attributes, slots},
+    attributes::{FIXED, PICTURE, attributes, picture_value, slots},
     damaged, guid,
 };
 
@@ -15,11 +15,15 @@ const DATA: Guid = guid(0x75b22636_668e_11cf_a6d9_00aa0062ce6c);
 const SIGNATURE: Guid = guid(0x2211b3fc_bd23_11d2_b4b7_00a0c955fc6e);
 const PADDING: Guid = guid(0x1806d474_cadf_4509_a4ba_9aabcb96aae8);
 
-fn large() -> Error {
+/// How much space a save leaves for padding at most. The header of a file that loses its pictures gets
+/// smaller instead.
+const MOST_PADDING: u64 = 1 << 16;
+
+pub(super) fn large() -> Error {
     Error::UnsupportedFormat("This much Windows Media metadata")
 }
 
-fn string(value: &str) -> Vec<u8> {
+pub(super) fn string(value: &str) -> Vec<u8> {
     value
         .encode_utf16()
         .chain([0])
@@ -110,9 +114,15 @@ struct Tags {
 }
 
 impl Tags {
-    fn edited(header: &Header, edits: Option<&Edits>) -> Result<Self> {
+    fn edited(
+        header: &Header,
+        edits: Option<&Edits>,
+        pictures: Option<&pictures::List>,
+    ) -> Result<Self> {
         let mut tags = Self::default();
         let mut types = BTreeMap::new();
+        // Those that the edit knows, with the values that hold them.
+        let mut stored = Vec::new();
         // Removing the entire tag still leaves attributes of particular streams and languages.
         let keep = |key: &str| {
             edits.is_some_and(|edits| !edits.iter().any(|(name, _)| name.eq_ignore_ascii_case(key)))
@@ -133,7 +143,12 @@ impl Tags {
                 _ => continue,
             };
             for attribute in attributes(object)? {
-                if !attribute.file || keep(&attribute.key) {
+                if let Some(list) = pictures
+                    && let Some(picture) = attribute.picture()
+                    && list.before.contains(&picture)
+                {
+                    stored.push((picture, attribute));
+                } else if !attribute.file || keep(&attribute.key) {
                     list.records.extend(attribute.raw);
                     list.count += 1;
                 } else {
@@ -157,6 +172,22 @@ impl Tags {
                 } else {
                     tags.extended.add(EXTENDED, key, kind, &data)?;
                 }
+            }
+        }
+        for (i, picture) in pictures.iter().flat_map(|list| &list.after).enumerate() {
+            let same = stored.iter().find(|(own, _)| own == picture);
+            let value = if let Some((_, attribute)) = same {
+                attribute.data.to_vec()
+            } else {
+                let data = stored.iter();
+                let data = data.map(|(own, attribute)| (own, attribute.picture_data(own.size())));
+                picture_value(picture, picture.data(data)?)?
+            };
+            // The reader has those of the Metadata Library last, so that this keeps their order.
+            if i == 0 && u16::try_from(value.len()).is_ok() {
+                tags.extended.add(EXTENDED, PICTURE, 1, &value)?;
+            } else {
+                tags.library.add(LIBRARY, PICTURE, 1, &value)?;
             }
         }
         Ok(tags)
@@ -249,7 +280,7 @@ impl Header {
         }
         // Use the space left for padding. If the packets move, marker offsets stay valid
         // because they are relative to the Data Object (ASF specification, section 3.7).
-        if size + 24 <= self.size {
+        if (24..=MOST_PADDING).contains(&self.size.saturating_sub(size)) {
             let body = vec![0; usize::try_from(self.size - size - 24).unwrap()];
             self.main.push(Object {
                 kind: PADDING,
@@ -277,13 +308,17 @@ impl Header {
     }
 }
 
-pub(in crate::tags) fn save(path: &Path, edits: Option<&Edits>) -> Result<()> {
+pub(in crate::tags) fn save(
+    path: &Path,
+    edits: Option<&Edits>,
+    pictures: Option<&pictures::List>,
+) -> Result<()> {
     let file = File::options().read(true).write(true).open(path)?;
     let mut header = Header::read(&file)?;
     let size = file.metadata()?.len();
     header.check(&file, size)?;
     let old = header.size;
-    Tags::edited(&header, edits)?.put(&mut header)?;
+    Tags::edited(&header, edits, pictures)?.put(&mut header)?;
     let bytes = header.bytes(size)?;
     position::replace(&file, 0..old, &bytes)?;
     Ok(())

@@ -177,13 +177,12 @@ impl Entry {
         let plan = if new.source.location().is_some() {
             let key = new.source.key().filter(|_| new.changes());
             let text = key.map(|key| (key, Some(&*new.after)));
-            Some(tags::plan_with_songs(
-                data,
-                edits,
-                self.kept.as_ref(),
-                text.as_slice(),
-                new.chapters.as_ref(),
-            )?)
+            let others = tags::Others {
+                songs: text.as_slice(),
+                chapters: new.chapters.as_ref(),
+                pictures: None,
+            };
+            Some(tags::plan_with(data, edits, self.kept.as_ref(), &others)?)
         } else {
             None
         };

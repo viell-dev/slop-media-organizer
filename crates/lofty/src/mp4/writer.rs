@@ -468,6 +468,19 @@ impl AtomWriterCompanion<'_> {
 		self.is_last
 	}
 
+	/// Whether what follows can move closer to the start of the file
+	///
+	/// Other atoms can have positions that would need a change, too. A tag that grows can only try, but
+	/// one that shrinks does not need to move anything.
+	pub(super) fn can_shrink(&self) -> bool {
+		let atoms = self.atoms;
+		atoms.find_atom(*b"moof").is_none()
+			&& atoms.find_atom(*b"moov").is_some_and(|moov| {
+				let has = |ident| moov.find_all_children(ident, true).next().is_some();
+				!has(*b"mvex") && !has(*b"saio")
+			})
+	}
+
 	/// Finishes the write operation and updates offset atoms if needed
 	fn finish(mut self) -> Result<(), FileEncodingError> {
 		self.update_offsets()

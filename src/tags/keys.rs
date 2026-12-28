@@ -632,6 +632,10 @@ fn other_use(location: Location, key: &str, field: Field) -> Use {
     {
         return usage;
     }
+    if field == Field::Pictures && super::pictures::pictured(location, key) {
+        // A save only changes those that the user edited.
+        return Use::Write;
+    }
     let written = KEYS.iter().any(|row| row.field == field) || FOLLOWING.contains(&field);
     // Programs do not agree on the scale of the other ratings.
     let unclear = field == Field::Rating && rating_scale(location, key) != Scale::Fraction;

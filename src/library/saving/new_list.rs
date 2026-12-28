@@ -194,9 +194,13 @@ fn plan(
     let arranged = subtracks::arrange(data, (name, &file), beside, new, known)?;
     let lists = arranged.tags.iter();
     let lists: Vec<_> = lists.map(|(key, text)| (key, text.as_deref())).collect();
-    let chapters = arranged.chapters.as_ref();
-    let tags = (!lists.is_empty() || chapters.is_some())
-        .then(|| tags::plan_with_songs(data, &Fields::new(), kept, &lists, chapters))
+    let others = tags::Others {
+        songs: &lists,
+        chapters: arranged.chapters.as_ref(),
+        pictures: None,
+    };
+    let tags = (!lists.is_empty() || others.chapters.is_some())
+        .then(|| tags::plan_with(data, &Fields::new(), kept, &others))
         .transpose()
         .map_err(|error| error.describe(&data.custom))?;
 

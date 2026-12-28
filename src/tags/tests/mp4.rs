@@ -13,10 +13,10 @@ use std::{path::Path, process::Command};
 //     -c:a aac -b:a 16k -fflags +bitexact -flags:a +bitexact -movflags +faststart chapters.m4b
 // The same with -b:a 8k and -movflags +frag_keyframe -frag_duration 1000000 has the chapters, and
 // the sound of the first second, before the fragments: fragments-with-chapters.m4a
-const FRAGMENTED: &[u8] = include_bytes!("fragmented.m4a");
+pub(super) const FRAGMENTED: &[u8] = include_bytes!("fragmented.m4a");
 const PARTLY_FRAGMENTED: &[u8] = include_bytes!("fragments-after-start.m4a");
 const KEYED: &[u8] = include_bytes!("keyed.m4a");
-const AUDIOBOOK: &[u8] = include_bytes!("chapters.m4b");
+pub(super) const AUDIOBOOK: &[u8] = include_bytes!("chapters.m4b");
 
 fn refused(original: &[u8], title: &str, reason: &str) -> Result<()> {
     let (_dir, path) = fixture("m4a")?;

@@ -13,6 +13,7 @@ use super::{
     id3v1,
     keys::same_key,
     musicians::{self, LIST},
+    pictures,
     split::{self, SPLITTABLE, Texts},
     text::{self, Fit, converted, converted_key, encode, fit, mistake, names, read, texts},
     values::{first, get, owned, within},
@@ -27,6 +28,7 @@ const COMMENT_STAYS: &str = "The comment is in its place, and the settings leave
 const IS_DATA: &str = "This field cannot store text";
 const IS_VIDEO: &str = "The app cannot write tags to this kind of video";
 const IS_CD: &str = "Nothing can be saved on a CD";
+const KEPT_PICTURES: &str = "The settings leave pictures alone in this kind of metadata now";
 
 /// New texts of items by their key. An item without any goes.
 pub(super) type Edits = Vec<(String, Vec<String>)>;
@@ -41,6 +43,7 @@ struct Work<'a> {
     items: Cow<'a, Items>,
     edits: Edits,
     chapters: Option<chapters::Write>,
+    pictures: Option<pictures::List>,
 }
 
 impl Work<'_> {
@@ -110,7 +113,7 @@ impl Work<'_> {
 
     /// Whether a save changes anything of it.
     fn changes(&self) -> bool {
-        if self.chapters.is_some() {
+        if self.chapters.is_some() || self.pictures.is_some() {
             return true;
         }
         match self.before {
@@ -139,7 +142,7 @@ impl Work<'_> {
         if !self.changes() {
             return self.before.map(|(kind, items)| (kind, items.clone()));
         }
-        if self.edits.is_empty() {
+        if self.edits.is_empty() && self.pictures.is_none() {
             return Some((self.kind, self.items.clone().into_owned()));
         }
         let stay = self.items.entries().filter(|(key, _, _)| !self.edited(key));
@@ -199,6 +202,7 @@ impl<'a> Planner<'a> {
                 items,
                 edits: Vec::new(),
                 chapters: None,
+                pictures: None,
             })
         });
         let mut works: Vec<_> = works.collect();
@@ -421,6 +425,47 @@ impl<'a> Planner<'a> {
             }
             write => work.chapters = Some(write.clone()),
         }
+    }
+
+    /// Change the pictures as an edit says. Returns what the file is to have in each kind of metadata,
+    /// or that the settings no longer let a save change them.
+    fn pictures(&mut self, edit: &pictures::Edit) -> Option<pictures::Edit> {
+        let mut lists = Vec::new();
+        for list in &edit.lists {
+            let mut list = list.clone();
+            let mut works = self.works.iter_mut();
+            let work = works.find(|work| work.kind.location() == list.location);
+            let Some(work) = work.filter(|work| work.usage.writes()) else {
+                if list.changes() {
+                    return None;
+                }
+                let rules = self.file.custom.rules();
+                if rules.of(self.file.format, list.location).removes() {
+                    list.after.clear();
+                }
+                lists.push(list);
+                continue;
+            };
+            let (gone, new) = list.difference();
+            let locked = |picture: &&pictures::Picture| {
+                !pictures::writable(self.file, list.location, picture)
+            };
+            if gone.iter().chain(&new).any(locked) {
+                return None;
+            }
+            if list.changes() {
+                work.items = Cow::Owned(pictures::replaced(&list, &work.items));
+            }
+            // Those in fields that a save removes go as well.
+            let stays = |picture: &pictures::Picture| {
+                pictures::usage(self.file, work.kind, picture) != Use::Remove
+            };
+            let changes = list.changes();
+            list.after.retain(stays);
+            work.pictures = changes.then(|| list.clone());
+            lists.push(list);
+        }
+        Some(pictures::Edit { lists })
     }
 
     /// Store the split of a tag, if it is one of the text that the file has, and tell other
@@ -734,6 +779,7 @@ pub(super) struct Step {
     /// What changes, or `None` to take all of it out.
     pub(super) edits: Option<Edits>,
     pub(super) chapters: Option<chapters::Write>,
+    pub(super) pictures: Option<pictures::List>,
 }
 
 /// What a save does with a file.
@@ -743,6 +789,8 @@ pub struct Plan {
     pub(super) steps: Vec<Step>,
     /// What the file has afterwards.
     pub(super) after: Tags,
+    /// Its pictures before and after an edit of them.
+    pub(super) pictures: pictures::Edit,
     /// What changes in the library.
     pub library: KeptChanges,
     /// Why a value stays in the library, including one kept by an earlier save.
@@ -787,20 +835,28 @@ impl Plan {
 /// Returns an error if a value is a mistake, which neither of them takes, or if the library does
 /// not have the file and the file cannot hold all of an edit.
 pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan, Error> {
-    plan_with_songs(data, edits, kept, &[], None)
+    plan_with(data, edits, kept, &Others::default())
 }
 
-/// The same with other texts for the lists of the songs in the recording, which are under these keys.
-/// The file only gets one if the settings let a save write this kind of metadata.
+/// What a save changes besides the values of tags.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Others<'a> {
+    /// Other texts for the lists of the songs in the recording, which are under these keys. The file
+    /// only gets one if the settings let a save write this kind of metadata.
+    pub(crate) songs: &'a [(&'a Key, Option<&'a str>)],
+    pub(crate) chapters: Option<&'a chapters::Change>,
+    pub(crate) pictures: Option<&'a pictures::Edit>,
+}
+
+/// The same with other changes.
 ///
 /// # Errors
-/// Returns the errors of [`plan`].
-pub(crate) fn plan_with_songs(
+/// Returns the errors of [`plan`], and one if the settings no longer let a save change the pictures.
+pub(crate) fn plan_with(
     data: &Metadata,
     edits: &Fields,
     kept: Option<&Kept>,
-    songs: &[(&Key, Option<&str>)],
-    chapters: Option<&chapters::Change>,
+    others: &Others<'_>,
 ) -> Result<Plan, Error> {
     let file = data.in_file();
     if let Some((field, reason)) = mistakes(file, edits) {
@@ -818,14 +874,19 @@ pub(crate) fn plan_with_songs(
     };
     let fields: Vec<_> = file.custom.fields().collect();
     let mut stays = Stays::default();
+    let mut pictures = pictures::Edit::default();
     let planner = loop {
         let mut planner = Planner::new(file, stays);
         planner.run(&values, &fields);
-        for (key, text) in songs {
+        for (key, text) in others.songs {
             planner.list_songs(key, *text);
         }
-        if let Some(change) = chapters {
+        if let Some(change) = others.chapters {
             planner.chapters(change);
+        }
+        if let Some(edit) = others.pictures {
+            let lists = planner.pictures(edit);
+            pictures = lists.ok_or(Error::invalid(Field::Pictures, KEPT_PICTURES))?;
         }
         if kept.is_some() || !planner.leave_more(&values) {
             break planner;
@@ -838,6 +899,7 @@ pub(crate) fn plan_with_songs(
         return Err(Error::invalid(field, reason));
     }
     let mut plan = planner.finish(&values);
+    plan.pictures = pictures;
     if kept.is_some() {
         plan.library
             .extend(forgotten.into_iter().map(|field| (field, None)));
@@ -1068,6 +1130,7 @@ impl Planner<'_> {
             }
             plan.steps.push(Step {
                 chapters: work.chapters.clone(),
+                pictures: work.pictures.clone(),
                 kind: removed.map_or(work.kind, |(kind, _)| kind),
                 edits: removed.is_none().then(|| work.edits.clone()),
             });

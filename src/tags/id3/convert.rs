@@ -410,7 +410,8 @@ impl Frame {
     /// Match Lofty's `FrameList::position`. Most text and URL frames compare by ID, described
     /// frames also by language or description, and opaque data by the complete frame.
     fn conflicts(&self, other: &Self, tag: &Tag) -> bool {
-        if self.id != other.id {
+        // A file can have a picture twice.
+        if self.id != other.id || self.id == *b"APIC" {
             return false;
         }
         if self.flags == other.flags && self.body == other.body {

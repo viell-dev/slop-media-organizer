@@ -6,9 +6,13 @@ use super::{
     super::{
         ItemContent::{Description, Value},
         binary,
+        pictures::Picture as Listed,
     },
     CONTENT, EXTENDED, Header, LIBRARY, METADATA, Object, Result, Tag, array, damaged, take, word,
+    write::{large, string},
 };
+
+pub(super) const PICTURE: &str = "WM/Picture";
 
 pub(in crate::tags) const FIXED: [&str; 5] =
     ["Title", "Author", "Copyright", "Description", "Rating"];
@@ -46,7 +50,7 @@ pub(super) struct Attribute<'a> {
     pub file: bool,
     pub raw: &'a [u8],
     pub kind: u16,
-    data: &'a [u8],
+    pub data: &'a [u8],
 }
 
 pub(super) fn attributes(object: &Object) -> Result<Vec<Attribute<'_>>> {
@@ -88,6 +92,18 @@ pub(super) fn attributes(object: &Object) -> Result<Vec<Attribute<'_>>> {
 }
 
 impl Attribute<'_> {
+    /// The picture that it holds for the whole file, if it is one that the app can read.
+    pub(super) fn picture(&self) -> Option<Listed> {
+        let named = self.file && self.kind == 1 && self.key.eq_ignore_ascii_case(PICTURE);
+        let picture = named.then(|| picture(self.data, true).ok()).flatten()?;
+        Some(Listed::of(&picture))
+    }
+
+    /// The bytes behind what describes the picture.
+    pub(super) fn picture_data(&self, size: usize) -> &[u8] {
+        &self.data[self.data.len() - size..]
+    }
+
     fn value(&self) -> Option<String> {
         let data = self.data;
         match (self.kind, data.len()) {
@@ -99,6 +115,17 @@ impl Attribute<'_> {
             _ => None,
         }
     }
+}
+
+/// The value of an attribute for a picture.
+pub(super) fn picture_value(picture: &Listed, data: &[u8]) -> Result<Vec<u8>> {
+    let size = u32::try_from(data.len()).map_err(|_| large())?;
+    let mut value = vec![picture.kind.code()];
+    value.extend(size.to_le_bytes());
+    value.extend(string(picture.mime()));
+    value.extend(string(&picture.description));
+    value.extend(data);
+    Ok(value)
 }
 
 fn picture(mut data: &[u8], art: bool) -> Result<Picture> {
@@ -153,7 +180,7 @@ pub(super) fn read(header: &Header, art: bool) -> Result<Tag> {
                     continue;
                 }
                 (value, Value)
-            } else if attribute.kind == 1 && key.eq_ignore_ascii_case("WM/Picture") {
+            } else if attribute.kind == 1 && key.eq_ignore_ascii_case(PICTURE) {
                 if let Ok(pic) = picture(attribute.data, art) {
                     let name = binary::name(&pic);
                     if art {

@@ -13,7 +13,11 @@ use std::{
 
 use tempfile::TempPath;
 
-use super::{Custom, Error, Format, Metadata, Opened, Plan, Tags, Version, open, plan::Step};
+use super::{
+    Custom, Error, Format, Location, Metadata, Opened, Plan, Tags, Version, open,
+    pictures::{Edit, List, Picture},
+    plan::Step,
+};
 use crate::stat::Stat;
 pub(crate) use system::rename;
 #[cfg(not(windows))]
@@ -44,6 +48,8 @@ pub struct Change {
     steps: Vec<Step>,
     /// What the file has to have afterwards.
     after: Tags,
+    /// Its pictures before and after an edit of them. Otherwise those are only counted.
+    pictures: Edit,
     /// The definitions to find the values with afterwards.
     custom: Custom,
     version: Version,
@@ -169,6 +175,7 @@ impl Change {
             before: data.tags.clone(),
             steps: plan.steps,
             after: plan.after,
+            pictures: plan.pictures,
             custom: data.custom.clone(),
             version: data.version,
         }
@@ -215,12 +222,16 @@ impl Change {
             is_same.then_some(()).ok_or(Error::Replaced)
         })?;
         let opened = open(&file.copy, true)?;
-        if !opened.tags().same(&self.before) {
+        if !opened.tags().same(&self.before) || !self.has_pictures(&opened, |list| &list.before) {
             return Err(Error::TagsChanged);
         }
         writer(&file.copy, opened)?;
-        let after = open(&file.copy, true)?.metadata(&self.custom);
-        if after.format != self.format || !after.tags.same(&self.after) {
+        let opened = open(&file.copy, true)?;
+        let after = opened.metadata(&self.custom);
+        if after.format != self.format
+            || !after.tags.same(&self.after)
+            || !self.has_pictures(&opened, |list| &list.after)
+        {
             return Err(Error::Verification);
         }
         file.finish()?;
@@ -229,6 +240,23 @@ impl Change {
             return Err(Error::Stopped);
         }
         Ok(Ready { file, tags: after })
+    }
+}
+
+impl Change {
+    /// Whether a file has the pictures on one side of the edit, with every byte.
+    fn has_pictures(&self, opened: &Opened, side: impl Fn(&List) -> &Vec<Picture>) -> bool {
+        let mut lists = self.pictures.lists.iter();
+        lists.all(|list| {
+            let mut found = opened.pictures(list.location);
+            let mut expected = side(list).clone();
+            // The items of an APE tag have no order, and only one of each type.
+            if list.location == Location::Ape {
+                found.sort_by_key(|picture| picture.kind);
+                expected.sort_by_key(|picture| picture.kind);
+            }
+            found == expected
+        })
     }
 }
 
@@ -390,6 +418,67 @@ mod tests {
         let original = fs::read(&path)?;
         assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
         assert_eq!(fs::read(&path)?, original);
+        Ok(())
+    }
+
+    /// The label of a picture says nothing about its bytes, so a save compares those itself, also of
+    /// one that is to go.
+    #[test]
+    fn a_save_checks_the_bytes_of_pictures() -> Result<(), Failure> {
+        use crate::tags::{Others, pictures::Kind, plan_with};
+
+        let picture = |last| Picture::with(&[0xff, 0xd8, 0xff, last]).unwrap();
+        for ext in ["mp3", "flac", "ogg", "wv", "m4a", "wma"] {
+            let (_dir, path) = fixture(ext).unwrap();
+            let edit = |after: &[Picture]| {
+                let data = read(&path).unwrap();
+                let mut before = Vec::new();
+                let look = |_, picture, _: &[u8]| before.push(picture);
+                crate::tags::each_picture(&path, look).unwrap();
+                let list = List {
+                    location: match ext {
+                        "mp3" => Location::Id3,
+                        "wv" => Location::Ape,
+                        "m4a" => Location::Mp4,
+                        "wma" => Location::Asf,
+                        _ => Location::Vorbis,
+                    },
+                    before,
+                    after: after.to_vec(),
+                };
+                let edit = Edit { lists: vec![list] };
+                let others = Others {
+                    pictures: Some(&edit),
+                    ..Others::default()
+                };
+                let plan = plan_with(&data, &Fields::new(), None, &others).unwrap();
+                Change::new(&data, plan)
+            };
+            let kind = if ext == "m4a" {
+                Kind::OTHER
+            } else {
+                Kind::FRONT
+            };
+            let picture = |last| picture(last).described(kind, "");
+            edit(&[picture(1)]).save(&path)?;
+            // Another program puts a picture there that looks the same in the list, and the file
+            // keeps its size.
+            let before = fs::read(&path)?;
+            edit(&[picture(3)]).save(&path)?;
+            let original = fs::read(&path)?;
+            fs::write(&path, &before)?;
+            let changes = [edit(&[picture(2)]), edit(&[])];
+            fs::write(&path, &original)?;
+            for change in changes {
+                let error = change.save(&path).unwrap_err();
+                assert!(matches!(error, Error::TagsChanged), "{ext}: {error:?}");
+            }
+            let (right, wrong) = (edit(&[picture(4)]), edit(&[picture(5)]));
+            let writer = |copy: &Path, opened: Opened| opened.save(copy, &wrong.steps);
+            let result = right.replace(&path, writer);
+            assert!(matches!(result, Err(Error::Verification)), "{ext}");
+            assert_eq!(fs::read(&path)?, original);
+        }
         Ok(())
     }
 

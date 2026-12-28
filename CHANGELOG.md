@@ -17,6 +17,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 - **Remove all unmapped fields** now leaves the fields of **Links & series** to their tags. Existing
   custom tags keep the fields they already use.
+- The fields of **Pictures** under **Tag Mapping** start as **Read and write** instead of **Ignore**.
+  A save still leaves every picture that you have not edited as it is. If you have chosen something
+  for these fields yourself, that stays, also **Ignore**. Choose **Default** for them to edit
+  pictures ([#497](https://github.com/viell-dev/slop-media-organizer/issues/497)).
+- M4A, MP4 and Windows Media files get smaller when a save takes large pictures out of them. Before,
+  the space stayed in the file.
 
 ### Fixed
 
@@ -27,6 +33,8 @@ uses [Semantic Versioning](https://semver.org/).
 - **License** shows the link that MusicBrainz Picard stores in ID3. Editing the license no longer
   leaves an old link in the file
   ([#512](https://github.com/viell-dev/slop-media-organizer/issues/512)).
+- An ID3v2 tag that has the same picture twice keeps both when you save the file. Before, a save
+  dropped one of them.
 
 ## [0.1.0-alpha.40] - 2026-12-28
 

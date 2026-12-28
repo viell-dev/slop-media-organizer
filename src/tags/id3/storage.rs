@@ -5,22 +5,25 @@ use crate::subtracks::chapters::Write;
 use crate::tags::{
     aac,
     dsd::{self, Dsdiff, Dsf},
+    pictures,
     position::{Positioned, replace},
     rf64, tta,
 };
 use lofty::file::FileType;
 use std::{fs::File, io::Read, path::Path};
 
+/// What a save gives a tag.
+pub(in crate::tags) struct Content<'a> {
+    pub(in crate::tags) edits: &'a Edits,
+    pub(in crate::tags) version: Version,
+    pub(in crate::tags) chapters: Option<&'a Write>,
+    pub(in crate::tags) pictures: Option<&'a pictures::List>,
+}
+
 /// Write one tag in the requested version, adding it if needed. No frames means no tag.
 /// The caller saves to a copy because a failed write may leave the file incomplete.
-pub(in crate::tags) fn save(
-    path: &Path,
-    format: FileType,
-    edits: &Edits,
-    version: Version,
-    chapters: Option<&Write>,
-) -> Result<()> {
-    rewrite(path, format, Some((edits, version, chapters)))
+pub(in crate::tags) fn save(path: &Path, format: FileType, content: &Content<'_>) -> Result<()> {
+    rewrite(path, format, Some(content))
 }
 
 /// Remove all leading tags or ID3 chunks, leaving other metadata and audio in place.
@@ -28,7 +31,7 @@ pub(in crate::tags) fn remove(path: &Path, format: FileType) -> Result<()> {
     rewrite(path, format, None)
 }
 
-type Change<'a> = Option<(&'a Edits, Version, Option<&'a Write>)>;
+type Change<'a> = Option<&'a Content<'a>>;
 
 fn rewrite(path: &Path, format: FileType, change: Change<'_>) -> Result<()> {
     let mut file = File::options().read(true).write(true).open(path)?;
@@ -75,7 +78,7 @@ fn mpeg_start(mut file: &File) -> Result<u64> {
 }
 
 fn encode(mut tags: Vec<Tag>, change: Change<'_>) -> Result<Vec<u8>> {
-    let Some((edits, version, chapters)) = change else {
+    let Some(content) = change else {
         for tag in &tags {
             tag.frames.iter().try_for_each(|frame| tag.check(frame))?;
         }
@@ -83,12 +86,15 @@ fn encode(mut tags: Vec<Tag>, change: Change<'_>) -> Result<Vec<u8>> {
     };
     let mut languages = Languages::new();
     for tag in &mut tags {
-        tag.remove(edits, &mut languages)?;
+        tag.remove(content.edits, &mut languages)?;
     }
-    let mut tag = Tag::merge(tags, version)?;
-    tag.insert(edits, &languages)?;
-    if let Some(chapters) = chapters {
+    let mut tag = Tag::merge(tags, content.version)?;
+    tag.insert(content.edits, &languages)?;
+    if let Some(chapters) = content.chapters {
         tag.write_chapters(chapters)?;
+    }
+    if let Some(list) = content.pictures {
+        tag.write_pictures(list)?;
     }
     tag.encode().ok_or(Error::Id3Layout)
 }

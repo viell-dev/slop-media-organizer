@@ -124,6 +124,7 @@ fn windows_ratings_follow_the_property_system_and_leave_the_fixed_rating_alone()
     save(
         &path,
         Some(&vec![("Rating".into(), vec!["General".into()])]),
+        None,
     )
     .unwrap();
     let before = tags::read(&path, &Custom::default()).unwrap();
@@ -141,7 +142,7 @@ fn the_order_of_the_fields_decides_whether_stars_from_windows_count() {
     change(&path, &[(Rating, &["3.5"])]);
     // Windows only changes its own field.
     let edits = vec![("WM/SharedUserRating".into(), vec!["1".into()])];
-    save(&path, Some(&edits)).unwrap();
+    save(&path, Some(&edits), None).unwrap();
     let mut custom = Custom::default();
     let rating = |custom: &Custom| tags::read(&path, custom).unwrap().fields[&Rating].clone();
     assert_eq!(rating(&custom), ["3.5"]);
@@ -257,7 +258,7 @@ fn a_save_keeps_artwork_other_languages_stream_tags_and_unknown_objects() {
     assert_eq!(tags::picture(&path).unwrap().unwrap().len(), 70_000);
     let changed = fs::read(&path).unwrap();
     assert!(changed.windows(art.len()).any(|part| part == art));
-    save(&path, None).unwrap();
+    save(&path, None, None).unwrap();
     assert!(read(&path, true).unwrap().1.is_none());
     let removed = fs::read(path).unwrap();
     for kept in [&stream[..], &language, b"Unknown object"] {
@@ -297,7 +298,7 @@ fn protection_is_reported_before_playback_or_changes() {
         let (_dir, path) = song(&bytes);
         let error = tags::read(&path, &Custom::default()).unwrap_err();
         assert!(error.reason().contains("Copy-protected"), "{error}");
-        assert!(save(&path, None).is_err());
+        assert!(save(&path, None, None).is_err());
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
 }
@@ -337,7 +338,7 @@ fn a_save_repairs_a_stale_file_size_but_refuses_a_truncated_data_object() {
 
     bytes.pop();
     fs::write(&path, &bytes).unwrap();
-    assert!(save(&path, None).is_err());
+    assert!(save(&path, None, None).is_err());
     assert_eq!(fs::read(path).unwrap(), bytes);
 }
 
@@ -354,7 +355,12 @@ fn a_marker_stays_at_the_same_packet_when_the_header_grows() {
     data.extend([0; 12]); // send time, flags, no description
     insert(&mut bytes, marker, &data, false);
     let (_dir, path) = song(&bytes);
-    save(&path, Some(&vec![("Title".into(), vec!["New".into()])])).unwrap();
+    save(
+        &path,
+        Some(&vec![("Title".into(), vec!["New".into()])]),
+        None,
+    )
+    .unwrap();
     let changed = fs::read(&path).unwrap();
     assert!(changed.len() > bytes.len());
     assert_eq!(body(&changed), body(&bytes));
@@ -369,7 +375,7 @@ fn a_boolean_is_four_bytes_in_extended_content_and_two_in_the_library() {
     insert(&mut bytes, METADATA, &[&[1, 0][..], &old].concat(), true);
     let (_dir, path) = song(&bytes);
     let edits = vec![("Flag".into(), vec!["1".into(), "0".into()])];
-    save(&path, Some(&edits)).unwrap();
+    save(&path, Some(&edits), None).unwrap();
     let tag = read(&path, false).unwrap().1.unwrap();
     assert_eq!(tag.items.get("Flag"), ["1", "0"]);
     let header = Header::read(&File::open(path).unwrap()).unwrap();
@@ -404,7 +410,7 @@ fn a_refused_header_edit_leaves_the_original_alone() {
         insert(&mut bytes, id, &[1, 0], false);
         let (_dir, path) = song(&bytes);
         let edits = vec![("Title".to_owned(), vec!["New".to_owned()])];
-        assert!(save(&path, Some(&edits)).is_err());
+        assert!(save(&path, Some(&edits), None).is_err());
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
 }

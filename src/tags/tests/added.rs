@@ -13,12 +13,12 @@ use crate::tags::{
     Fields, Format, Location, TagKind, Use, keys, plan,
 };
 
-/// The fields that the first releases did not have.
+/// The fields with a text that the first releases did not have.
 fn added() -> impl Iterator<Item = Field> {
     Field::ALL.into_iter().skip(17).filter(|&field| {
         keys::built_in(field)
             .iter()
-            .any(|key| key.usage == Use::Write)
+            .any(|key| key.usage == Use::Write && key.accepts_text())
     })
 }
 
@@ -474,7 +474,8 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                 );
                 owners.push((name, field));
                 // A favorite has no second value to change it to.
-                if Some(name) == own || key.usage == Use::Ignore || field == Favorite {
+                let text = key.usage != Use::Ignore && !key.is_binary();
+                if Some(name) == own || !text || field == Favorite {
                     continue;
                 }
                 // Barred splits need a matching artist. The split tests exercise each one

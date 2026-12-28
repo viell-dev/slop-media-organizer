@@ -255,6 +255,11 @@ impl<'a> FrameList<'a> {
 			return self.0.iter().position(|f| f.id() == frame.id());
 		}
 
+		// Some files have the same picture twice. A read that skips pictures counts both, too.
+		if matches!(frame, Frame::Picture(_)) {
+			return None;
+		}
+
 		self.0.iter().position(|f| f == frame)
 	}
 

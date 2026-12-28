@@ -373,10 +373,11 @@ value. Text in the same fields is the release type as it stands.
 
 These fields start as **Read only** for text and numbers, or **Ignore** for binary data and [the
 ratings of other programs](#favorites-and-ratings), except the stars in Windows Media files. A save
-leaves them as they are, even with **Remove all unmapped fields** on. To delete them, select their
-tags in **Tag Mapping** and choose **Set All Fields** → **Remove**. To change individual fields, use
-**Edit Tag…**. Choose **Read and write** to put a value in a text field, or **Read and update** if
-the field must already exist.
+leaves them as they are, even with **Remove all unmapped fields** on. **Pictures** start as **Read
+and write**, and a save leaves those that you have not edited as they are. To delete any of these
+fields, select their tags in **Tag Mapping** and choose **Set All Fields** → **Remove**. To change
+individual fields, use **Edit Tag…**. Choose **Read and write** to put a value in a text field, or
+**Read and update** if the field must already exist.
 
 | Tag                             | ID3                                                                         | Vorbis comment                           | APE                            | MP4                                                  | RIFF INFO | Windows Media         |
 | ------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------ | ---------------------------------------------------- | --------- | --------------------- |
@@ -420,9 +421,10 @@ the field must already exist.
 | AcoustID                        | `TXXX:Acoustid Id`                                                          | `ACOUSTID_ID`                            | `Acoustid_Id`                  | `Acoustid Id`                                        |           |                       |
 | AcoustID fingerprint            | `TXXX:Acoustid Fingerprint`                                                 | `ACOUSTID_FINGERPRINT`                   | `Acoustid_Fingerprint`         | `Acoustid Fingerprint`                               |           |                       |
 
-- **Pictures** includes FLAC picture blocks and the older Vorbis field `COVERART`. In APE
-  each picture type has a field of its own, such as `Cover Art (Front)` or `Cover Art (Back)`.
-  The legacy `COVERARTMIME` describes a picture and follows the same rules as picture data.
+- **Pictures** includes FLAC picture blocks and the older Vorbis field `COVERART`, whose picture
+  goes into `METADATA_BLOCK_PICTURE` with a save that changes the comments. In APE each picture type
+  has a field of its own, such as `Cover Art (Front)` or `Cover Art (Back)`. The legacy
+  `COVERARTMIME` only describes a picture, so you can choose **Ignore** or **Remove** for it.
 - **Edit Tag…** lists each ID3 owner separately. A frame ID alone, such as `PRIV`, covers the
   owners no tag lists. It stays last and offers **Ignore** and **Remove**. A trailing colon,
   as in `POPM:`, selects frames with no owner. In tags that can have a column, an owner field
