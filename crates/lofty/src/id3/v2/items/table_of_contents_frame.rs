@@ -85,6 +85,9 @@ pub struct ChapterTableOfContentsFrame<'a> {
 	///
 	/// [`TextInformationFrame`]: crate::id3::v2::items::TextInformationFrame
 	pub children: FrameList<'a>,
+	/// The content of the frame as it was read, with children that `children` leaves out. It is empty
+	/// for a new frame, and [`ChapterTableOfContentsFrame::as_bytes`] does not use it.
+	pub content: Cow<'a, [u8]>,
 }
 
 impl PartialEq for ChapterTableOfContentsFrame<'_> {
@@ -124,6 +127,7 @@ impl<'a> ChapterTableOfContentsFrame<'a> {
 			flags,
 			entries: entries.into(),
 			children,
+			content: Cow::Borrowed(&[]),
 		}
 	}
 
@@ -191,6 +195,7 @@ impl<'a> ChapterTableOfContentsFrame<'a> {
 			flags,
 			entries,
 			children,
+			content: _,
 		} = self;
 
 		if entries.len() > u8::MAX as usize {
@@ -249,6 +254,10 @@ impl ChapterTableOfContentsFrame<'static> {
 			return Err(FrameParseError::unsupported_version(version));
 		}
 
+		let mut content = Vec::new();
+		reader.read_to_end(&mut content)?;
+		let reader = &mut content.as_slice();
+
 		let id = decode_text(
 			reader,
 			TextDecodeOptions::new(parse_options.parsing_mode)
@@ -281,6 +290,7 @@ impl ChapterTableOfContentsFrame<'static> {
 			flags,
 			entries: Cow::Owned(entries),
 			children,
+			content: Cow::Owned(content),
 		})
 	}
 }
@@ -293,6 +303,7 @@ impl ChapterTableOfContentsFrame<'_> {
 			flags: self.flags,
 			entries: Cow::Borrowed(&self.entries),
 			children: self.children.borrow(),
+			content: Cow::Borrowed(&self.content),
 		}
 	}
 }
@@ -346,6 +357,7 @@ mod tests {
 			flags,
 			entries,
 			children,
+			content,
 		} = parsed_ctoc;
 
 		assert_eq!(header, expected.header);
@@ -353,6 +365,7 @@ mod tests {
 		assert_eq!(flags, expected.flags);
 		assert_eq!(entries, expected.entries);
 		assert_eq!(children, expected.children);
+		assert_eq!(content, cont);
 	}
 
 	#[test_log::test]

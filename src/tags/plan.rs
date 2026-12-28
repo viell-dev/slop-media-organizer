@@ -935,17 +935,19 @@ impl Planner<'_> {
         plan.after.chapters.clone_from(&self.file.tags.chapters);
         for work in self.works.iter().filter(|work| work.changes()) {
             let removed = work.before.filter(|_| work.usage.removes());
-            if let Some(write) = &work.chapters {
-                plan.after.chapters = write.after(self.file.tags.chapters.as_deref(), work.kind);
-            } else if removed.is_some()
-                && work.kind.location() == Location::Id3
-                && plan
-                    .after
-                    .chapters
-                    .as_ref()
-                    .is_some_and(|list| list.kind == subtracks::ChapterKind::Id3)
+            let chapters = &mut plan.after.chapters;
+            if work.kind.location() == Location::Id3
+                && let Some(list) = chapters
+                && list.kind == subtracks::ChapterKind::Id3
             {
-                plan.after.chapters = None;
+                if removed.is_some() {
+                    *chapters = None;
+                } else if work.before.is_some_and(|(before, _)| before != work.kind) {
+                    *list = super::id3::chapters::converted(list, work.kind).into();
+                }
+            }
+            if let Some(write) = &work.chapters {
+                *chapters = write.after(chapters.as_deref(), work.kind);
             }
             plan.steps.push(Step {
                 chapters: work.chapters.clone(),

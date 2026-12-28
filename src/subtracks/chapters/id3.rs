@@ -11,13 +11,11 @@ pub(super) fn has_place(field: Field) -> bool {
     field == Field::TrackTotal || text::IDS.iter().any(|&(_, tag)| tag == field)
 }
 
-/// A chapter can end before the next song starts.
+/// What the frames of a tag say.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Chapters {
     /// The songs in playback order.
     pub songs: Songs,
-    /// The end of each song in that same order, as given by CHAP.
-    pub ends: Vec<Position>,
     pub(crate) replaceable: bool,
 }
 
@@ -25,7 +23,6 @@ struct Chapter<'a> {
     index: usize,
     plain: bool,
     start: Position,
-    end: Position,
     text: text::Frames<'a>,
 }
 
@@ -38,14 +35,10 @@ fn element(data: &[u8]) -> Option<(&[u8], &[u8])> {
 fn chapter(body: &[u8], index: usize, v4: bool) -> Option<(&[u8], Chapter<'_>)> {
     let (id, rest) = element(body)?;
     let (&start, rest) = rest.split_first_chunk()?;
-    let (&end, rest) = rest.split_first_chunk()?;
     let start = Position::millis(u32::from_be_bytes(start).into());
-    let end = Position::millis(u32::from_be_bytes(end).into());
-    if end <= start {
-        return None;
-    }
-    // The two byte offsets after the times also belong to the unchanged part.
-    let children = rest.get(8..)?;
+    // A song goes on to the next one, so its end and the two byte offsets behind that only belong to
+    // the unchanged part. Some programs leave them at zero.
+    let children = rest.get(12..)?;
     let text = text::Frames::read(body, children, v4)?;
     Some((
         id,
@@ -53,7 +46,6 @@ fn chapter(body: &[u8], index: usize, v4: bool) -> Option<(&[u8], Chapter<'_>)> 
             index,
             plain: text.plain(body.len() - children.len()),
             start,
-            end,
             text,
         },
     ))
@@ -104,31 +96,22 @@ fn ordered<'a, 'b>(
         .then_some((songs, replaceable))
 }
 
-/// Read the songs and their explicit ends. Pass an empty iterator for a missing table.
+/// Read the songs. Pass an empty iterator for a missing table.
 pub fn read<'a, 'b>(
     frames: impl Iterator<Item = &'a [u8]>,
     tables: impl Iterator<Item = &'b [u8]>,
     v4: bool,
 ) -> Option<Chapters> {
     let (chapters, replaceable) = ordered(frames, tables, v4)?;
-    let (songs, ends) = chapters
-        .into_iter()
-        .map(|c| {
-            (
-                Song {
-                    start: c.start,
-                    values: c.text.values,
-                },
-                c.end,
-            )
-        })
-        .unzip();
+    let songs = chapters.into_iter().map(|c| Song {
+        start: c.start,
+        values: c.text.values,
+    });
     Some(Chapters {
         songs: Songs {
             shared: Fields::new(),
-            songs,
+            songs: songs.collect(),
         },
-        ends,
         replaceable,
     })
 }
