@@ -467,6 +467,36 @@ fn a_library_keeps_what_the_sheet_has_no_place_for() {
 }
 
 /// An empty cell of a song shows what its recording has, unless the library is to know better.
+/// The grid shows a value of the file for a song without one, but only where the song follows it.
+#[test]
+fn values_like_those_of_the_file_are_saved() {
+    let mut open = Open::from_library(with_sheet(&[(Genre, "Folk")]), &["a.flac"]);
+    let peak = Field::ReplayGainTrackPeak;
+    for row in [0, 1] {
+        open.edit(row, peak, "0.500000");
+        open.edit(row, Rating, "4");
+    }
+    assert_eq!([1, 2].map(|row| open.value(row, Rating)), ["4", ""]);
+    // The first song keeps what it had from the file.
+    open.edit(0, Genre, "Rock");
+    assert_eq!(open.value(1, Genre), "Rock");
+    open.edit(1, Genre, "Folk");
+    assert_eq!(open.save(), [true]);
+    let sheet = open.sheet();
+    assert!(
+        sheet.contains("REM REPLAYGAIN_TRACK_PEAK 0.500000"),
+        "{sheet}"
+    );
+    assert!(sheet.contains("REM GENRE Folk"), "{sheet}");
+    let values = [1, 2].map(|row| [Genre, Rating, peak].map(|field| open.value(row, field)));
+    assert_eq!(values, [["Folk", "4", "0.500000"], ["Ambient", "", ""]]);
+
+    // What it has from the file is no value of its own.
+    open.edit(1, Album, "Harbor");
+    open.edit(1, Album, "");
+    assert_eq!(open.grid.changes().count(), 0);
+}
+
 #[test]
 fn a_song_can_stay_empty() {
     let dir = with_sheet(&[(Album, "Harbor Sessions"), (Genre, "Folk")]);

@@ -1068,12 +1068,18 @@ impl Grid {
                 })
             }
             Some(value) => plain(Cow::Borrowed(value)),
-            None => {
-                let subdued = self.source.subdued(cell.record, cell.field);
-                let of_parent = subdued.then(|| self.of_parent(cell)).flatten();
-                of_parent.unwrap_or_else(|| plain(self.source.text(cell.record, cell.field)))
-            }
+            None => plain(self.without_edit(cell)),
         }
+    }
+
+    /// What a valid cell that is no part of another one has as long as nobody edits it.
+    fn without_edit(&self, cell: CellId) -> Cow<'_, str> {
+        let subdued = self.source.subdued(cell.record, cell.field);
+        let of_parent = subdued.then(|| self.of_parent(cell)).flatten();
+        // Some values are never those of the parent, such as a rating.
+        let follows = |_: &_| self.source.inherited(cell.record, cell.field).is_some();
+        let text = || self.source.text(cell.record, cell.field);
+        of_parent.filter(follows).unwrap_or_else(text)
     }
 
     /// Whether a valid cell is empty although it would have the value of the parent.
@@ -1612,11 +1618,11 @@ impl Grid {
     fn write(&mut self, cell: CellId, value: Rc<str>) {
         self.edited(cell);
         let follows = value.is_empty() && self.source.subdued(cell.record, cell.field);
-        let original = if follows {
+        let original: Rc<str> = if follows {
             // It has no value of its own, as before.
-            Cow::Borrowed("")
+            "".into()
         } else {
-            self.source.text(cell.record, cell.field)
+            self.without_edit(cell).into()
         };
         self.edits.set(cell, value, &original);
     }
