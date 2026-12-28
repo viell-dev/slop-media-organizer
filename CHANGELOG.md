@@ -9,6 +9,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 - On Wayland, **Chapters and tracks** scrolls to the current chapter even when the list is taller
   than the screen ([#473](https://github.com/viell-dev/slop-media-organizer/issues/473)).
+- **Calculate ReplayGain** could give a track or album values based on only part of a damaged file
+  that ended too early ([#484](https://github.com/viell-dev/slop-media-organizer/issues/484)).
 
 ## [0.1.0-alpha.35] - 2026-12-28
 
