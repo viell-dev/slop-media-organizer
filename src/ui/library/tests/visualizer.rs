@@ -121,7 +121,7 @@ fn views(window: &gtk::ApplicationWindow, library: &Library) {
     wait_for(|| video.bars.height() == whole.height());
     let close = widgets::<gtk::Button>(&video.theater)
         .into_iter()
-        .next()
+        .find(|button| button.tooltip_text().as_deref() == Some("Close theater mode"))
         .unwrap();
     assert!(
         video.theater.is_mapped() && !close.is_mapped(),

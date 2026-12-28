@@ -55,6 +55,19 @@ pub(super) fn round_trip(app: &gtk::Application) {
         .map(|line| line.width().min(line.height()).to_string())
         .collect();
     assert_eq!(lines, ["1"; 3]);
+    // The upper end of a button right below one of them is the button's.
+    let button = widgets::<gtk::Button>(playlist)
+        .into_iter()
+        .find(|button| {
+            button
+                .tooltip_text()
+                .is_some_and(|text| text == "Close Playlist")
+        })
+        .unwrap();
+    let place = button.compute_bounds(&window).unwrap();
+    let [x, y] = [place.x() + place.width() / 2.0, place.y() + 1.0].map(f64::from);
+    let hit = window.pick(x, y, gtk::PickFlags::DEFAULT).unwrap();
+    assert!(hit.is_ancestor(&button) || hit == button, "{hit:?}");
     give_way(&window, &library);
 
     let [first, second] = ["Navigation", "Playlist"].map(|name| toggle(&window, name));
