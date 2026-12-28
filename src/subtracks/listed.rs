@@ -2,7 +2,7 @@
 
 use std::{borrow::Cow, sync::Arc, time::Duration};
 
-use super::{Beside, Found, find};
+use super::{Beside, Found, Song, Source, find, put};
 use crate::{
     player::Part,
     tags::{Field, Fields, Kept, Tags},
@@ -44,7 +44,14 @@ impl Found {
     /// List the songs, each of which goes on until the next one starts.
     fn list(self) -> Vec<Listed> {
         let shared = Arc::new(self.songs.shared);
-        let songs = self.songs.songs;
+        let mut songs = self.songs.songs;
+        // CUE sheets count the songs, while chapters are only in order.
+        let is_numbered = |song: &Song| song.values.contains_key(&Field::TrackNumber);
+        if matches!(self.source, Source::Chapters(_)) && !songs.iter().any(is_numbered) {
+            for (number, song) in (1..).zip(&mut songs) {
+                put(&mut song.values, Field::TrackNumber, &format!("{number}"));
+            }
+        }
         let starts = songs.iter().map(|song| song.start.time());
         let ends: Vec<_> = starts.skip(1).map(Some).chain([None]).collect();
         let songs = (1..).zip(songs).zip(ends);

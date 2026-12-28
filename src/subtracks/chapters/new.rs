@@ -7,8 +7,8 @@ use crate::{
     tags::{Format, Location, Metadata, TagKind, Use},
 };
 
-const UNSUPPORTED: &str = "The tags of this kind of file have no place for chapters";
-const DISABLED: &str = "The settings do not let a save write these tags";
+const UNSUPPORTED: &str = "The tags of this kind of file have no place for subtracks";
+pub(crate) const DISABLED: &str = "The settings do not let a save write these tags";
 const COMPLEX: &str = "The app cannot replace these chapters without losing other data";
 const TRACK: &str = "The app cannot replace a QuickTime chapter track";
 const LAYOUT: &str = "The app cannot write a new chapter list in this MP4 layout";

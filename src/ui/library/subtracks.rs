@@ -18,8 +18,8 @@ use media_organizer::{
     grid::{self, CellId, Grid, RecordId, Select, Source as _},
     library::{Edited, Entry, Files, Song, save_new_list},
     subtracks::{
-        self, Beside, Draft, Found, Listed, MOST, NewList, Places, Position, Sheet, place_text,
-        read_place,
+        self, Beside, ChapterKind, Draft, Found, InTags, Listed, MOST, NewList, Places, Position,
+        Sheet, place_text, read_place,
     },
     tags::{self, Custom, Field, Metadata, Version, is_cd},
 };
@@ -46,6 +46,7 @@ use crate::ui::{
 /// How often the place that is heard is looked up.
 const TICK: Duration = Duration::from_millis(50);
 const STEPS: &str = "A CUE sheet has starts in steps of 1/75 second.";
+const ONLY_TITLES: &str = "The tags of this file only have room for the titles.";
 const NO_LENGTH: &str = "It is not known how long this file is, so it cannot be divided.";
 
 /// The window for one recording.
@@ -95,6 +96,8 @@ struct Read {
     /// Where the window has started to save it.
     offered: Places,
     possible: [Result<(), &'static str>; 2],
+    /// What a list in its tags is.
+    in_tags: Option<InTags>,
     /// The artist of the whole file.
     artist: String,
     /// The name of the sheet beside it, and what becomes of that if it is not to be there any more.
@@ -476,11 +479,12 @@ impl SubtrackEditor {
         let places = Places::of(data, sheet);
         let possible = Places::possible(data, sheet);
         let mut offered = places;
-        if !places.tags && !places.beside {
-            // Also with a list of Helium, which other programs do not know.
-            let [tags, beside] = possible.map(|possible| possible.is_ok());
-            offered.beside = beside && (prefers_beside || !tags);
-            offered.tags = tags && !offered.beside;
+        let [can_tags, can_beside] = possible.map(|possible| possible.is_ok());
+        if !places.beside && (!places.tags || !can_tags) {
+            // Also with a list of Helium, which other programs do not know, and with one that the
+            // app cannot change, before which a sheet comes.
+            offered.beside = can_beside && (prefers_beside || !can_tags);
+            offered.tags = places.tags || can_tags && !offered.beside;
         }
         let [tags, beside, helium] = &self.places;
         tags.set_active(offered.tags);
@@ -498,6 +502,7 @@ impl SubtrackEditor {
             places,
             offered,
             possible,
+            in_tags: InTags::of(data).ok(),
             artist: artist_of(data, found.as_ref()),
             sheet: name,
             away,
@@ -1059,7 +1064,12 @@ fn note(read: &Read, wanted: Places) -> String {
             "Split the file to give it subtracks.".to_owned()
         });
     } else if wanted.tags || wanted.beside {
-        notes.push(STEPS.to_owned());
+        let in_tags = read.in_tags.as_ref().filter(|_| wanted.tags);
+        if wanted.beside || matches!(in_tags, Some(InTags::Sheet(_))) {
+            notes.push(STEPS.to_owned());
+        } else if matches!(in_tags, Some(InTags::Chapters(kind)) if *kind != ChapterKind::Id3) {
+            notes.push(ONLY_TITLES.to_owned());
+        }
     } else {
         notes.push("Choose where to save the subtracks.".to_owned());
     }
@@ -1072,7 +1082,7 @@ fn note(read: &Read, wanted: Places) -> String {
         });
     }
     if read.places.tags && had && !keeps(wanted.tags) {
-        notes.push("The CUE sheet in the tags is removed.".to_owned());
+        notes.push("The subtracks in the tags are removed.".to_owned());
     }
     notes.join(" ")
 }
