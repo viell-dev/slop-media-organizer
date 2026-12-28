@@ -294,7 +294,7 @@ impl Item {
             (Way::Trash, _) => system::trash(&part.path),
             (Way::Forever, Kind::File) => fs::remove_file(&part.path),
             (Way::Forever, Kind::Link) => system::remove_link(&part.path),
-            (Way::Forever, Kind::Folder) => fs::remove_dir(&part.path),
+            (Way::Forever, Kind::Folder) => system::remove_folder(&part.path),
         };
         deleted.map_err(|error| match error.kind() {
             ErrorKind::DirectoryNotEmpty if way == Way::Forever => Reason::NotEmpty,
