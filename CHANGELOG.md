@@ -22,6 +22,9 @@ uses [Semantic Versioning](https://semver.org/).
   one ([#525](https://github.com/viell-dev/slop-media-organizer/issues/525)).
 - The list of files in the tag wizard marks the song that you hear, as the tag editor does
   ([#529](https://github.com/viell-dev/slop-media-organizer/pull/529)).
+- **Folders and file** always shows at least four rows in the template of **Rename Files**. It got
+  too low for two of them with **Move and rename**
+  ([#531](https://github.com/viell-dev/slop-media-organizer/issues/531)).
 
 ## [0.1.0-alpha.42] - 2026-12-28
 
