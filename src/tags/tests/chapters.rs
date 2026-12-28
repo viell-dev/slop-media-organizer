@@ -259,6 +259,48 @@ fn both_chapter_formats_in_an_audiobook_follow_edits() -> Result<()> {
 }
 
 #[test]
+fn each_chapter_in_its_own_chunk_follows_title_edits() -> Result<()> {
+    // ffmpeg -f lavfi -i sine=d=3:r=8000 -c:a aac -b:a 16k -fflags +bitexact -flags:a +bitexact
+    // With mp4chaps 2.1.4 --import and again with --optimize. One, Two and Three start a second
+    // apart. Optimizing puts the text at the end of the audio instead of in a separate mdat.
+    let (_dir, path) = fixture("m4a")?;
+    for book in [
+        &include_bytes!("mp4v2.m4a")[..],
+        &include_bytes!("mp4v2-optimized.m4a")[..],
+    ] {
+        fs::write(&path, book)?;
+        let sound = super::mp4::audio(&path)?;
+        assert_eq!(list(&read(&path)?)[2].own(Title), ["Three"]);
+        for (one, two) in [("New", "Two"), ("Opening", "短"), ("A", "A longer middle")] {
+            let edits = SongEdits::from([(1, edit(Title, one)), (2, edit(Title, two))]);
+            let data = save(&path, &Custom::default(), &edits, &Fields::new())?;
+            let songs = list(&data);
+            assert_eq!(songs[0].own(Title), [one]);
+            assert_eq!(songs[1].own(Title), [two]);
+            assert_eq!(songs[2].own(Title), ["Three"]);
+            assert_eq!(songs[2].part.start.as_millis(), 2000);
+            assert_eq!(super::mp4::audio(&path)?, sound);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_chunk_of_sound_cannot_extend_into_the_chapter_titles() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    let mut bytes = include_bytes!("mp4v2-optimized.m4a").to_vec();
+    // Increase the last audio sample by one byte so it ends inside the first title.
+    let table = bytes.windows(4).position(|w| w == b"stsz").unwrap();
+    let size = u32::from_be_bytes(bytes[table - 4..table].try_into()?) as usize;
+    bytes[table - 4 + size - 1] += 1;
+    fs::write(&path, &bytes)?;
+    let edits = SongEdits::from([(1, edit(Title, "New"))]);
+    assert!(tags::mp4::chapters::write(&path, &subtracks::chapters::Write::Edit(edits)).is_err());
+    assert_eq!(fs::read(&path)?, bytes);
+    Ok(())
+}
+
+#[test]
 fn tracks_before_a_broken_tail_are_read_but_not_rewritten() -> Result<()> {
     let (dir, path) = fixture("m4a")?;
     let book = include_bytes!("chapters.m4b");

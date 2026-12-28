@@ -18,6 +18,8 @@ pub(super) struct Edit {
     pub range: Range<u64>,
     pub bytes: Vec<u8>,
     pub parents: Vec<Atom>,
+    /// Old sample starts in order and how far the titles before each one move it.
+    pub samples: Vec<(u64, i64)>,
 }
 
 impl Edit {
@@ -67,13 +69,20 @@ impl Offsets {
         for &position in &self.values {
             let mut moved = position;
             for edit in edits {
-                if position >= edit.range.end {
-                    moved = moved
-                        .checked_add_signed(edit.difference()?)
-                        .ok_or_else(invalid)?;
+                let shift = if position >= edit.range.end {
+                    edit.difference()?
                 } else if position > edit.range.start {
-                    return Err(invalid());
-                }
+                    // A text track can have a separate chunk for each chapter. Only
+                    // addresses at known sample boundaries can move inside the edit.
+                    let index = edit
+                        .samples
+                        .binary_search_by_key(&position, |&(at, _)| at)
+                        .map_err(|_| invalid())?;
+                    edit.samples[index].1
+                } else {
+                    continue;
+                };
+                moved = moved.checked_add_signed(shift).ok_or_else(invalid)?;
             }
             if self.width == 4 {
                 bytes.extend(u32::try_from(moved).map_err(|_| invalid())?.to_be_bytes());
@@ -116,11 +125,19 @@ impl Movie {
             }
             let offsets = Offsets::read(&mut reader, &atoms)?;
             for edit in &edits {
-                if edit.parents.iter().any(|a| &a.name == b"mdat")
-                    && !(self.chapter(track) && track.kind == Some(*b"text"))
-                    && offsets.values.iter().any(|&p| edit.range.contains(&p))
-                {
+                if edit.samples.is_empty() || self.chapter(track) && track.kind == Some(*b"text") {
+                    continue;
+                }
+                if offsets.values.iter().any(|&p| edit.range.contains(&p)) {
                     return Err(invalid());
+                }
+                if edit.parents.iter().any(|a| a.data < edit.range.start) {
+                    super::quicktime::check_overlap(
+                        &mut reader,
+                        &atoms,
+                        &offsets.values,
+                        &edit.range,
+                    )?;
                 }
             }
             patches.push((offsets.atom.data + 8, offsets.shifted(&edits)?));
