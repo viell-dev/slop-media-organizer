@@ -472,7 +472,13 @@ fn context_menu(library: &Library, music: &Path) {
             .unwrap()
     };
     let label = |menu: &gtk::PopoverMenu, item| attribute(menu, item, "label");
+    canvas.with_grid(Grid::select_none);
+    wait_for(|| !enabled(library, "edit-tags"));
     let menu = input::right_click_row(canvas, row(library, "b.flac"));
+    assert!(
+        enabled(library, "edit-tags"),
+        "the first entry can take the focus"
+    );
     assert_eq!(
         selected(library),
         ["b.flac"],
