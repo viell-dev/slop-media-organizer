@@ -1,0 +1,767 @@
+//! The pictures in the metadata of a file, and edits that add, change and remove them.
+//!
+//! An [`Edit`] has the pictures of each kind of metadata as they were and as they are to be. A picture
+//! that a file has is known by a hash of its bytes, so that the edit of a thousand files needs no more
+//! memory than its new pictures. A save compares the first list with the file, writes the second one,
+//! and compares that with what it reads back.
+
+use std::{borrow::Cow, fs::File, io::Read, path::Path, sync::Arc};
+
+use gtk::glib::{Checksum, ChecksumType};
+use lofty::picture::{self as lofty_picture, MimeType, PictureType};
+
+use super::{
+    Error, Format, InFile, ItemContent, Items, Location, TagKind, Tags, Use, binary, text::PICTURE,
+};
+
+/// The most bytes that a new picture can have. An Ogg file stores it as text, which is a third longer,
+/// and the app reads no item of more than 16 MiB.
+pub const LIMIT: usize = 12_000_000;
+
+/// The most characters of a new description, which `ID3v2` limits.
+pub const DESCRIPTION: usize = 64;
+
+/// The most bytes that all comments of an Ogg FLAC file can have, less some for the texts.
+const OGG_FLAC: usize = (1 << 24) - (1 << 16);
+
+/// What a link to a picture has in place of a format.
+const LINK: &str = "-->";
+
+const TWO_OF_A_TYPE: &str = "An APE tag can only have one picture of each type";
+const TWO_ICONS: &str = "A file can only have one picture of each of the two types for icons";
+const OGG_FLAC_FULL: &str = "The pictures are too large for an Ogg FLAC file together";
+
+/// What a picture shows, by the number that `ID3v2` and FLAC files store.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Kind(u8);
+
+impl Kind {
+    /// Something else, or not known.
+    pub const OTHER: Self = Self(0);
+    /// The front cover.
+    pub const FRONT: Self = Self(3);
+    const ICONS: [Self; 2] = [Self(1), Self(2)];
+
+    /// Every kind, with the front cover first and those that are nothing in particular last.
+    pub fn all() -> impl Iterator<Item = Self> {
+        (3..=20).chain([1, 2, 0]).map(Self)
+    }
+
+    /// What it is called.
+    #[must_use]
+    pub fn title(self) -> String {
+        if self == Self::OTHER {
+            return "Other".to_owned();
+        }
+        self.caption("")
+    }
+
+    /// The text for a picture of this kind with a description in the **Pictures** column.
+    fn caption(self, description: &str) -> String {
+        binary::caption(PictureType::from_u8(self.0), description)
+    }
+
+    /// The key of the item that an APE tag has for it.
+    fn ape_key(self) -> Option<&'static str> {
+        let keys = &lofty_picture::APE_PICTURE_TYPES;
+        keys.get(usize::from(self.0)).copied()
+    }
+
+    fn of_ape_key(key: &str) -> Option<Self> {
+        let mut keys = lofty_picture::APE_PICTURE_TYPES.iter();
+        let place = keys.position(|name| name.eq_ignore_ascii_case(key))?;
+        u8::try_from(place).ok().map(Self)
+    }
+
+    /// The name of a file with such a picture, without its ending.
+    #[must_use]
+    pub fn file_name(self) -> String {
+        if self == Self::FRONT {
+            return "cover".to_owned();
+        }
+        let title = self.title().to_lowercase();
+        let title = title.strip_prefix("cover (").unwrap_or(&title);
+        title.trim_end_matches(')').replace(' ', "-")
+    }
+
+    pub(super) fn code(self) -> u8 {
+        self.0
+    }
+
+    pub(super) const fn of_code(code: u8) -> Self {
+        Self(code)
+    }
+}
+
+impl From<PictureType> for Kind {
+    fn from(kind: PictureType) -> Self {
+        Self(kind.as_u8())
+    }
+}
+
+/// The format of a picture, as its first bytes show it.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Encoding {
+    /// A JPEG image.
+    Jpeg,
+    /// A PNG image.
+    Png,
+    /// A GIF image.
+    Gif,
+    /// A Windows bitmap.
+    Bmp,
+    /// A TIFF image.
+    Tiff,
+    /// A WebP image.
+    WebP,
+    /// Something that the app does not know.
+    Unknown,
+}
+
+impl Encoding {
+    fn of(bytes: &[u8]) -> Self {
+        match bytes {
+            [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => Self::Png,
+            [0xff, 0xd8, ..] => Self::Jpeg,
+            [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => Self::Gif,
+            [b'B', b'M', ..] => Self::Bmp,
+            [b'I', b'I', b'*', 0, ..] | [b'M', b'M', 0, b'*', ..] => Self::Tiff,
+            [
+                b'R',
+                b'I',
+                b'F',
+                b'F',
+                _,
+                _,
+                _,
+                _,
+                b'W',
+                b'E',
+                b'B',
+                b'P',
+                ..,
+            ] => Self::WebP,
+            _ => Self::Unknown,
+        }
+    }
+
+    /// What it is called.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Jpeg => "JPEG",
+            Self::Png => "PNG",
+            Self::Gif => "GIF",
+            Self::Bmp => "BMP",
+            Self::Tiff => "TIFF",
+            Self::WebP => "WebP",
+            Self::Unknown => "Unknown format",
+        }
+    }
+
+    /// The ending for the name of such a file.
+    #[must_use]
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Jpeg => "jpg",
+            Self::Png => "png",
+            Self::Gif => "gif",
+            Self::Bmp => "bmp",
+            Self::Tiff => "tif",
+            Self::WebP => "webp",
+            Self::Unknown => "bin",
+        }
+    }
+
+    const fn mime(self) -> &'static str {
+        match self {
+            Self::Jpeg => "image/jpeg",
+            Self::Png => "image/png",
+            Self::Gif => "image/gif",
+            Self::Bmp => "image/bmp",
+            Self::Tiff => "image/tiff",
+            Self::WebP => "image/webp",
+            Self::Unknown => "",
+        }
+    }
+}
+
+/// What tells the bytes of a picture from those of any other one.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Digest {
+    hash: [u8; 32],
+    size: usize,
+}
+
+impl Digest {
+    /// For a picture whose bytes do not matter.
+    const NONE: Self = Self {
+        hash: [0; 32],
+        size: 0,
+    };
+
+    fn of(bytes: &[u8]) -> Self {
+        let mut hash = Checksum::new(ChecksumType::Sha256).expect("GLib knows SHA-256");
+        hash.update(bytes);
+        let hash = hash.digest().try_into();
+        Self {
+            hash: hash.expect("SHA-256 has 32 bytes"),
+            size: bytes.len(),
+        }
+    }
+}
+
+/// A picture as one kind of metadata has it, or a new one.
+///
+/// Two are the same if everything about them is, whether or not their bytes are at hand.
+#[derive(Clone)]
+pub struct Picture {
+    /// What it shows.
+    pub kind: Kind,
+    /// Its description, which can be empty.
+    pub description: String,
+    /// The format that the metadata states.
+    mime: String,
+    digest: Digest,
+    encoding: Encoding,
+    /// Only a new picture has its bytes.
+    bytes: Option<Arc<[u8]>>,
+}
+
+impl PartialEq for Picture {
+    fn eq(&self, other: &Self) -> bool {
+        let parts = |picture: &Self| (picture.kind, picture.digest);
+        parts(self) == parts(other)
+            && self.description == other.description
+            && self.mime == other.mime
+    }
+}
+
+impl Eq for Picture {}
+
+impl std::fmt::Debug for Picture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.about())?;
+        write!(f, " {:02x?}", &self.digest.hash[..4])
+    }
+}
+
+impl Picture {
+    /// A picture that a file has.
+    pub(super) fn new(kind: Kind, description: &str, mime: Option<&str>, bytes: &[u8]) -> Self {
+        Self {
+            kind,
+            description: description.to_owned(),
+            mime: mime.unwrap_or_default().to_owned(),
+            digest: Digest::of(bytes),
+            encoding: Encoding::of(bytes),
+            bytes: None,
+        }
+    }
+
+    pub(super) fn of(picture: &lofty_picture::Picture) -> Self {
+        Self::new(
+            picture.pic_type().into(),
+            picture.description().unwrap_or_default(),
+            picture.mime_type().map(MimeType::as_str),
+            picture.data(),
+        )
+    }
+
+    /// Read a file with a new picture, which is a front cover without a description at first.
+    ///
+    /// # Errors
+    /// Returns why the app cannot take it, as a sentence.
+    pub fn open(path: &Path) -> Result<Self, String> {
+        let mut bytes = Vec::new();
+        let file = File::open(path);
+        let limit = LIMIT as u64 + 1;
+        file.and_then(|file| file.take(limit).read_to_end(&mut bytes))
+            .map_err(|error| format!("Cannot read the picture: {error}."))?;
+        Self::with(&bytes)
+    }
+
+    /// The same for the bytes of such a file.
+    ///
+    /// # Errors
+    /// Returns why the app cannot take it, as a sentence.
+    pub fn with(bytes: &[u8]) -> Result<Self, String> {
+        if bytes.len() > LIMIT {
+            return Err("The picture has more than 12 MB. Make it smaller first.".to_owned());
+        }
+        let encoding = Encoding::of(bytes);
+        if !matches!(encoding, Encoding::Jpeg | Encoding::Png) {
+            return Err("Only JPEG and PNG files can be added, as every player shows them.".into());
+        }
+        let mime = Some(encoding.mime());
+        Ok(Self {
+            bytes: Some(bytes.into()),
+            ..Self::new(Kind::FRONT, "", mime, bytes)
+        })
+    }
+
+    /// The same picture with another kind and description.
+    #[must_use]
+    pub fn described(&self, kind: Kind, description: &str) -> Self {
+        Self {
+            kind,
+            description: description.to_owned(),
+            ..self.clone()
+        }
+    }
+
+    /// Whether it is a picture that no file has yet.
+    #[must_use]
+    pub fn is_new(&self) -> bool {
+        self.bytes.is_some()
+    }
+
+    /// The bytes of a new picture.
+    #[must_use]
+    pub fn bytes(&self) -> Option<&Arc<[u8]>> {
+        self.bytes.as_ref()
+    }
+
+    /// What tells its bytes from others.
+    #[must_use]
+    pub fn digest(&self) -> Digest {
+        self.digest
+    }
+
+    /// How many bytes it has.
+    #[must_use]
+    pub fn size(&self) -> usize {
+        self.digest.size
+    }
+
+    /// The format that its bytes are in.
+    #[must_use]
+    pub fn encoding(&self) -> Encoding {
+        self.encoding
+    }
+
+    /// Whether the metadata only says where the picture is.
+    #[must_use]
+    pub fn is_link(&self) -> bool {
+        self.mime == LINK
+    }
+
+    /// What it is called in the list of pictures and in **Info**, such as `Cover (front), JPEG, 240 KB`.
+    #[must_use]
+    pub fn about(&self) -> String {
+        let mut name = self.kind.title();
+        if !self.own_description().is_empty() {
+            name = format!("{name} “{}”", self.own_description());
+        }
+        format!("{name}, {}", self.format())
+    }
+
+    /// The format and the size, such as `JPEG, 240 KB`.
+    #[must_use]
+    pub fn format(&self) -> String {
+        let encoding = if self.is_link() {
+            "Link"
+        } else {
+            self.encoding.title()
+        };
+        format!("{encoding}, {}", size(self.digest.size))
+    }
+
+    /// The description, unless the app made it up as `ID3v2` wants a different one for each picture.
+    #[must_use]
+    pub fn own_description(&self) -> &str {
+        let description = self.description.trim();
+        let made_up = |title: &str| {
+            description.strip_prefix(title).is_some_and(|rest| {
+                let number = rest
+                    .strip_prefix(" (")
+                    .and_then(|rest| rest.strip_suffix(')'));
+                rest.is_empty() || number.is_some_and(|number| number.parse::<u32>().is_ok())
+            })
+        };
+        if made_up(&self.kind.title()) {
+            ""
+        } else {
+            description
+        }
+    }
+
+    /// Its key in this kind of metadata, if that can hold a picture of this kind.
+    fn key(&self, location: Location) -> Option<&'static str> {
+        key(location, self.kind)
+    }
+
+    /// Give a stored picture the kind and description of this one.
+    pub(super) fn build(&self, bytes: Vec<u8>) -> lofty_picture::Picture {
+        let mut picture =
+            lofty_picture::Picture::unchecked(bytes).pic_type(PictureType::from_u8(self.kind.0));
+        if !self.mime.is_empty() {
+            picture = picture.mime_type(MimeType::from_str(&self.mime));
+        }
+        if !self.description.is_empty() {
+            picture = picture.description(self.description.clone());
+        }
+        picture.build()
+    }
+
+    pub(super) fn mime(&self) -> &str {
+        &self.mime
+    }
+
+    /// Its bytes, which are those of a stored picture if it is not new.
+    pub(super) fn data<'a>(
+        &'a self,
+        mut stored: impl Iterator<Item = (&'a Self, &'a [u8])>,
+    ) -> Result<&'a [u8], Error> {
+        if let Some(bytes) = &self.bytes {
+            return Ok(bytes);
+        }
+        let found = stored.find(|(picture, _)| picture.digest == self.digest);
+        found.map(|(_, bytes)| bytes).ok_or(Error::TagsChanged)
+    }
+}
+
+/// How large something is, in the units that file managers show.
+fn size(bytes: usize) -> String {
+    match bytes {
+        1 => "1 byte".to_owned(),
+        0..1000 => format!("{bytes} bytes"),
+        1000..999_500 => format!("{} KB", (bytes + 500) / 1000),
+        _ => {
+            let tenths = (bytes + 50_000) / 100_000;
+            format!("{}.{} MB", tenths / 10, tenths % 10)
+        }
+    }
+}
+
+/// Whether this kind of metadata can hold pictures that the app writes.
+#[must_use]
+pub const fn holds(location: Location) -> bool {
+    matches!(
+        location,
+        Location::Id3 | Location::Vorbis | Location::Ape | Location::Mp4 | Location::Asf
+    )
+}
+
+/// The key of pictures of a kind in a kind of metadata.
+fn key(location: Location, kind: Kind) -> Option<&'static str> {
+    match location {
+        Location::Id3 => Some("APIC"),
+        Location::Vorbis => Some(PICTURE),
+        Location::Ape => kind.ape_key(),
+        Location::Mp4 => Some("covr"),
+        Location::Asf => Some("WM/Picture"),
+        _ => None,
+    }
+}
+
+/// The picture in an item of an APE tag, which does not state its format.
+pub(super) fn of_ape(key: &str, bytes: &[u8]) -> Option<lofty_picture::Picture> {
+    let kind = Kind::of_ape_key(key)?;
+    let end = bytes.iter().position(|byte| *byte == 0)?;
+    let name = String::from_utf8_lossy(&bytes[..end]);
+    let data = &bytes[end + 1..];
+    let encoding = Encoding::of(data);
+    let picture = Picture {
+        kind,
+        description: ape_description(key, &name).to_owned(),
+        mime: encoding.mime().to_owned(),
+        digest: Digest::NONE,
+        encoding,
+        bytes: None,
+    };
+    Some(picture.build(data.to_vec()))
+}
+
+/// What an item of an APE tag gets for a picture.
+pub(super) fn to_ape(picture: &Picture, data: &[u8]) -> Option<(&'static str, Vec<u8>)> {
+    let key = picture.kind.ape_key()?;
+    Some((
+        key,
+        [ape_name(key, picture).as_bytes(), &[0], data].concat(),
+    ))
+}
+
+/// The description in an APE tag, which is the name of a file. One that is only the key with an ending
+/// says nothing.
+pub(super) fn ape_description<'a>(key: &str, name: &'a str) -> &'a str {
+    let start = name.get(..key.len());
+    let rest = start.filter(|start| start.eq_ignore_ascii_case(key));
+    let ending = rest.and_then(|_| name[key.len()..].strip_prefix('.'));
+    let is_ending = |ending: &str| {
+        (1..=4).contains(&ending.len()) && ending.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    };
+    if ending.is_some_and(is_ending) {
+        ""
+    } else {
+        name
+    }
+}
+
+/// The name of a file for a picture in an APE tag. `FFmpeg` takes the format of the picture from its
+/// ending.
+fn ape_name(key: &str, picture: &Picture) -> String {
+    if picture.description.is_empty() {
+        return format!("{key}.{}", picture.encoding.extension());
+    }
+    picture.description.clone()
+}
+
+/// The pictures of one kind of metadata before and after an edit.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct List {
+    /// The kind of metadata.
+    pub location: Location,
+    /// Those that the file had when it was read.
+    pub before: Vec<Picture>,
+    /// Those that it is to have.
+    pub after: Vec<Picture>,
+}
+
+impl List {
+    /// Whether it is to have others.
+    #[must_use]
+    pub fn changes(&self) -> bool {
+        self.before != self.after
+    }
+
+    /// The pictures that go, and those that come.
+    #[must_use]
+    pub fn difference(&self) -> (Vec<&Picture>, Vec<&Picture>) {
+        let without = |one: &'_ [Picture], other: &[Picture]| -> Vec<usize> {
+            let mut other: Vec<_> = other.iter().collect();
+            let places = one.iter().enumerate().filter(|(_, picture)| {
+                let found = other.iter().position(|other| other == picture);
+                found.map(|place| other.remove(place)).is_none()
+            });
+            places.map(|(place, _)| place).collect()
+        };
+        let gone = without(&self.before, &self.after).into_iter();
+        let new = without(&self.after, &self.before).into_iter();
+        (
+            gone.map(|place| &self.before[place]).collect(),
+            new.map(|place| &self.after[place]).collect(),
+        )
+    }
+}
+
+/// An edit of the pictures in one file, with a list for each kind of metadata that has any or is to
+/// get some.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Edit {
+    /// The lists, with those that stay as they are.
+    pub lists: Vec<List>,
+}
+
+impl Edit {
+    /// Whether it leaves everything as it is.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        !self.lists.iter().any(List::changes)
+    }
+
+    /// What the **Pictures** column shows for the file after the edit.
+    #[must_use]
+    pub fn label(&self, file: InFile<'_>) -> String {
+        let mut kinds: Vec<_> = file
+            .tags
+            .iter()
+            .map(|(kind, items)| (kind, items.clone()))
+            .collect();
+        for list in self.lists.iter().filter(|list| list.changes()) {
+            let mut found = kinds.iter_mut();
+            if let Some((_, items)) = found.find(|(kind, _)| kind.location() == list.location) {
+                *items = replaced(list, items);
+            } else {
+                let kind = file.kind_after(list.location, None);
+                kinds.push((kind, replaced(list, &Items::default())));
+            }
+        }
+        let tags: Tags = kinds.into_iter().collect();
+        tags.picture_text().into_owned()
+    }
+
+    /// The new picture that the link in the cell opens, if it is the first one that the label names.
+    #[must_use]
+    pub fn first(&self) -> Option<&Picture> {
+        let mut lists: Vec<_> = self
+            .lists
+            .iter()
+            .filter(|list| !list.after.is_empty())
+            .collect();
+        lists.sort_by_key(|list| list.location);
+        let list = lists.first()?;
+        let first = list.after.iter();
+        // An APE tag has them in the order of their keys.
+        if list.location == Location::Ape {
+            return first.min_by_key(|picture| picture.key(Location::Ape));
+        }
+        list.after.first()
+    }
+}
+
+/// The items of a kind of metadata with the pictures of a list in place of those that it has.
+pub(super) fn replaced(list: &List, items: &Items) -> Items {
+    let location = list.location;
+    let is_picture = |(key, _, content): &(&str, &str, ItemContent)| {
+        *content == ItemContent::Description && pictured(location, key)
+    };
+    let old: Vec<_> = items.entries().filter(is_picture).collect();
+    // Those that could not be read stay, such as encrypted ones.
+    let mut unread = Vec::new();
+    for name in items.keys().filter(|name| pictured(location, name)) {
+        let same = |key: &str| super::keys::same_key(location, key, name);
+        let stored = old.iter().filter(|(key, ..)| *key == name).count();
+        let known = list
+            .before
+            .iter()
+            .filter_map(|picture| picture.key(location));
+        let known = known.filter(|key| same(key)).count();
+        unread.extend((known..stored).map(|_| (name, Cow::Borrowed("Image"))));
+    }
+    let after = list.after.iter().filter_map(|picture| {
+        let caption = picture.kind.caption(&picture.description);
+        Some((picture.key(location)?, Cow::Owned(caption)))
+    });
+    let others = items.entries().filter(|entry| !is_picture(entry));
+    let others = others.map(|(key, text, content)| (key, Cow::Borrowed(text), content));
+    let pictures = unread.into_iter().chain(after);
+    let pictures = pictures.map(|(key, text)| (key, text, ItemContent::Description));
+    others.chain(pictures).collect()
+}
+
+/// Whether a key holds a picture, not only something about one.
+pub(super) fn pictured(location: Location, key: &str) -> bool {
+    match location {
+        Location::Id3 => key == "APIC",
+        Location::Vorbis => key == PICTURE,
+        Location::Ape | Location::Asf | Location::Mp4 => super::keys::binary(location, key),
+        _ => false,
+    }
+}
+
+/// What the settings have a save do with a picture in a file.
+pub(super) fn usage(file: InFile<'_>, tag: TagKind, picture: &Picture) -> Use {
+    let Some(key) = picture.key(tag.location()) else {
+        return Use::Ignore;
+    };
+    let mut owners = file.custom.owners(tag, key);
+    match owners.next() {
+        Some((_, slot)) => file.usage(&slot.key),
+        None if file.custom.rules().remove_unmapped => Use::Remove,
+        None => Use::Ignore,
+    }
+}
+
+/// Whether an edit can change a picture in a kind of metadata of a file, or add it there. Nothing is
+/// added to metadata that is only updated.
+#[must_use]
+pub fn writable(file: InFile<'_>, location: Location, picture: &Picture) -> bool {
+    let before = file.tags.get(location).map(|(kind, _)| kind);
+    holds(location)
+        && file.format.writes(location)
+        && usage(file, file.kind_after(location, before), picture).writes()
+}
+
+/// Whether a file gets new pictures in this kind of metadata, also if it has none yet.
+#[must_use]
+pub fn takes_new(file: InFile<'_>, location: Location) -> bool {
+    file.custom.rules().of(file.format, location) == Use::Write
+}
+
+/// What a list becomes in a file, or why the file cannot have such a list. That is about its new and
+/// changed pictures only, as those that are there already can stay.
+///
+/// # Errors
+/// Returns the reason, without a full stop.
+pub fn fit(
+    format: Format,
+    location: Location,
+    before: &[Picture],
+    mut after: Vec<Picture>,
+) -> Result<Vec<Picture>, &'static str> {
+    match location {
+        // These have neither a type nor a description.
+        Location::Mp4 => {
+            for picture in &mut after {
+                *picture = picture.described(Kind::OTHER, "");
+            }
+            return Ok(after);
+        }
+        Location::Ape => {
+            for picture in &mut after {
+                if before.contains(picture) || picture.description.is_empty() {
+                    continue;
+                }
+                let ending = format!(".{}", picture.encoding.extension());
+                if !picture.description.to_lowercase().ends_with(&ending) {
+                    picture.description.push_str(&ending);
+                }
+            }
+            for (place, picture) in after.iter().enumerate() {
+                if after[..place]
+                    .iter()
+                    .any(|other| other.kind == picture.kind)
+                {
+                    return Err(TWO_OF_A_TYPE);
+                }
+            }
+            return Ok(after);
+        }
+        Location::Id3 => distinguish(before, &mut after),
+        Location::Vorbis if format == Format::OggFlac => {
+            let sizes = after.iter().map(|picture| {
+                let texts = picture.description.len() + picture.mime.len();
+                (picture.size() + texts + 64).div_ceil(3) * 4
+            });
+            if sizes.sum::<usize>() > OGG_FLAC && after != before {
+                return Err(OGG_FLAC_FULL);
+            }
+        }
+        _ => {}
+    }
+    if matches!(location, Location::Id3 | Location::Vorbis) {
+        for kind in Kind::ICONS {
+            let count = |list: &[Picture]| list.iter().filter(|icon| icon.kind == kind).count();
+            if count(&after) > 1 && count(&after) > count(before) {
+                return Err(TWO_ICONS);
+            }
+        }
+    }
+    Ok(after)
+}
+
+/// Give the new and changed pictures of an `ID3v2` tag other descriptions than the rest, as some
+/// programs only keep one of several that have the same.
+fn distinguish(before: &[Picture], after: &mut [Picture]) {
+    for place in 0..after.len() {
+        if before.contains(&after[place]) {
+            continue;
+        }
+        let picture = &after[place];
+        let taken = |name: &str| {
+            let mut others = after
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != place);
+            // An earlier one has its description by now, and a later one still gets another.
+            others.any(|(other, picture)| {
+                picture.description == name && (other < place || before.contains(picture))
+            })
+        };
+        if !taken(&picture.description) {
+            continue;
+        }
+        let title = if picture.description.is_empty() {
+            picture.kind.title()
+        } else {
+            picture.description.clone()
+        };
+        let mut names =
+            std::iter::once(title.clone()).chain((2..).map(|number| format!("{title} ({number})")));
+        let name = names
+            .find(|name| !taken(name))
+            .expect("there is always another number");
+        after[place].description = name;
+    }
+}

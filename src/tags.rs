@@ -37,6 +37,7 @@ mod mp4;
 mod musepack;
 mod musicians;
 mod native;
+pub mod pictures;
 mod plan;
 mod position;
 mod preview;
@@ -67,9 +68,10 @@ pub(crate) use keys::{barred, release_key};
 use matroska::Matroska;
 pub(crate) use musicians::{musician, musician_text, musicians_in};
 use native::Native;
+use pictures::Picture;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};
-pub(crate) use plan::{mistakes, plan_with_songs};
+pub(crate) use plan::{Others, mistakes, plan_with};
 pub use preview::{LibraryValue, Preview, SaveChange, ValueChange};
 pub(crate) use rating::{enter as enter_rating, stars};
 pub use rating::{half_stars, of_half_stars};
@@ -281,6 +283,25 @@ pub fn picture(path: &Path) -> Result<Option<Vec<u8>>> {
     Ok(picture.map(|picture| picture.data().to_vec()))
 }
 
+/// Look at each picture in a file, with the kind of metadata that it is in and its bytes. Only those of
+/// this file are in memory.
+///
+/// # Errors
+/// Returns an error if the metadata cannot be read together with its pictures.
+pub fn each_picture(path: &Path, mut look: impl FnMut(Location, Picture, &[u8])) -> Result<()> {
+    let mut opened = open(path, true)?;
+    opened.natives.sort_by_key(|tag| tag.kind().location());
+    for native in &opened.natives {
+        let location = native.kind().location();
+        if pictures::holds(location) {
+            for picture in native.pictures() {
+                look(location, Picture::of(&picture), picture.data());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whether the sound of a file is lossless, where its format alone does not tell. MP4, Matroska, Windows
 /// Media and `WavPack` files can be either. `None` if the file does not say.
 ///
@@ -377,6 +398,13 @@ impl Opened {
         metadata
     }
 
+    /// The pictures in one kind of metadata.
+    fn pictures(&self, location: Location) -> Vec<Picture> {
+        let mut natives = self.natives.iter();
+        let native = natives.find(|tag| tag.kind().location() == location);
+        native.map_or_else(Vec::new, Native::listed)
+    }
+
     /// Do what a plan says in the file that this was read from or in a copy of it.
     fn save(self, path: &Path, steps: &[Step]) -> Result<()> {
         let format = self.format.file_type();
@@ -388,9 +416,7 @@ impl Opened {
             let native = found.map(|found| natives.swap_remove(found));
             let native = native.unwrap_or_else(|| Native::empty(step.kind));
             match &step.edits {
-                Some(edits) => {
-                    native.save(path, format, step.kind, edits, step.chapters.as_ref())?;
-                }
+                Some(edits) => native.save(path, format, step, edits)?,
                 None => native.remove(path, format)?,
             }
         }

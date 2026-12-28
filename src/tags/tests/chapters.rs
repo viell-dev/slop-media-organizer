@@ -17,7 +17,11 @@ fn list(data: &Metadata) -> Vec<subtracks::Listed> {
 fn save(path: &Path, custom: &Custom, songs: &SongEdits, file: &Fields) -> Result<Metadata> {
     let data = tags::read(path, custom)?;
     let new = Rewritten::new(&data.tags, None, data.properties.duration(), songs).unwrap();
-    let plan = tags::plan_with_songs(&data, file, None, &[], new.chapters.as_ref())?;
+    let others = tags::Others {
+        chapters: new.chapters.as_ref(),
+        ..tags::Others::default()
+    };
+    let plan = tags::plan_with(&data, file, None, &others)?;
     Ok(Change::new(&data, plan).save(path)?)
 }
 
@@ -402,7 +406,11 @@ fn arrange(path: &Path, custom: &Custom, starts: &[u64], edits: &SongEdits) -> R
     let change = subtracks::ChapterChange::arrange(&data, positions, edits)
         .unwrap()
         .unwrap();
-    let plan = tags::plan_with_songs(&data, &Fields::new(), None, &[], Some(&change))?;
+    let others = tags::Others {
+        chapters: Some(&change),
+        ..tags::Others::default()
+    };
+    let plan = tags::plan_with(&data, &Fields::new(), None, &others)?;
     Ok(Change::new(&data, plan).save(path)?)
 }
 

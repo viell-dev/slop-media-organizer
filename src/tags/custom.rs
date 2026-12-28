@@ -69,11 +69,6 @@ impl Location {
                 if text && binary(self, &key) {
                     return Err("This field holds a picture. It can only be ignored or removed.");
                 }
-                // The app reads the old field as the usual one, and a save writes its picture
-                // there.
-                if key == "COVERART" {
-                    return Ok(text::PICTURE.to_owned());
-                }
                 Ok(key)
             }
             Self::Asf => {
@@ -326,6 +321,12 @@ impl NativeKey {
         binary(self.location, &self.name)
     }
 
+    /// Whether this item is a picture that the app can write, if it is one of the pictures of a file.
+    #[must_use]
+    pub fn holds_picture(&self) -> bool {
+        super::pictures::pictured(self.location, &self.name)
+    }
+
     /// Some MP4 atoms give a number but need a specific binary layout to write one.
     #[must_use]
     pub fn accepts_text(&self) -> bool {
@@ -348,7 +349,9 @@ impl NativeKey {
     #[must_use]
     pub fn uses(&self, field: Field) -> &'static [Use] {
         let allowed = |usage| Custom::normalized(field, &self.clone().with(usage)).is_ok();
-        if self.accepts_text() && allowed(Use::Write) {
+        if field == Field::Pictures && self.holds_picture() {
+            &[Use::Write, Use::Remove, Use::Ignore]
+        } else if self.accepts_text() && allowed(Use::Write) {
             &Use::ALL
         } else if allowed(Use::Read) {
             &[Use::Read, Use::Take, Use::Remove, Use::Ignore]
@@ -1208,6 +1211,12 @@ impl Custom {
         }
         // The field's own frame or atom need not be one that another tag could use.
         // Those with a description or a name are case-sensitive, and others can use them.
+        let typed = if location == Location::Vorbis && typed.eq_ignore_ascii_case("COVERART") {
+            // The app reads the old field as the usual one, and a save writes its picture there.
+            text::PICTURE
+        } else {
+            typed
+        };
         let own = built_in(field).iter().find(|own| {
             own.location == location
                 && !own.name.contains(':')
@@ -1221,6 +1230,14 @@ impl Custom {
             name,
             ..key.clone()
         };
+        if field == Field::Pictures && checked.holds_picture() {
+            // Nothing else can have it.
+            return if checked.uses(field).contains(&checked.usage) {
+                Ok(checked)
+            } else {
+                Err("This field can only be read and written, ignored or removed.".to_owned())
+            };
+        }
         if checked.usage.writes()
             && RELEASE.contains(&field)
             && release_key(location, &checked.name)

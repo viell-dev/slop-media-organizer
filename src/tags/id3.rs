@@ -5,9 +5,10 @@
 
 pub(super) mod chapters;
 mod convert;
+mod pictures;
 mod storage;
 
-pub(super) use storage::{remove, save};
+pub(super) use storage::{Content, remove, save};
 
 use super::{
     Error, Result, TagKind,

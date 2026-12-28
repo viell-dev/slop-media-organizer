@@ -243,13 +243,14 @@ fn external_names(path: &Path, names: &[&str]) -> Result<()> {
     let tag = opened.natives.into_iter().next().unwrap();
     let kind = tag.kind();
     let key = super::super::keys::own_key(ArtistNames, kind.location()).unwrap();
-    tag.save(
-        path,
-        opened.format.file_type(),
+    let edits = vec![(key.into(), texts(names))];
+    let step = super::super::Step {
         kind,
-        &vec![(key.into(), texts(names))],
-        None,
-    )?;
+        edits: None,
+        chapters: None,
+        pictures: None,
+    };
+    tag.save(path, opened.format.file_type(), &step, &edits)?;
     Ok(())
 }
 

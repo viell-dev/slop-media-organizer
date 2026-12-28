@@ -191,13 +191,20 @@ where
 	Ok(())
 }
 
+/// How many bytes a tag can lose with all of them kept as padding
+///
+/// Texts come and go in that. A tag that loses a picture should give the space back.
+const MOST_PADDING: u64 = 1 << 16;
+
 /// Find an existing `ilst` atom in the file, with any surrounding padding
+///
+/// This returns the range of both, and the size of the atom alone.
 fn find_existing_ilst(
 	writer: &mut AtomWriterCompanion<'_>,
 	meta: &AtomInfo,
 	remove_tag: bool,
 	write_options: WriteOptions,
-) -> Result<Option<Range<u64>>, FileEncodingError> {
+) -> Result<Option<(Range<u64>, u64)>, FileEncodingError> {
 	let (ilst_idx, tree) = atom_tree(
 		writer,
 		meta.data_len(),
@@ -228,7 +235,7 @@ fn find_existing_ilst(
 		return Ok(first
 			.zip(end)
 			.filter(|_| !remove_tag)
-			.map(|(first, end)| first.start..end));
+			.map(|(first, end)| (first.start..end, 0)));
 	};
 
 	let existing_ilst = &tree[ilst_idx];
@@ -238,7 +245,7 @@ fn find_existing_ilst(
 	let mut range_end = existing_ilst.start + existing_ilst_size;
 	if remove_tag && write_options.preferred_padding.is_some() {
 		// If we're just removing the tag, nothing else to do
-		return Ok(Some(range_start..range_end));
+		return Ok(Some((range_start..range_end, existing_ilst_size)));
 	}
 
 	// Otherwise, search for any surrounding padding atoms we can use for this write...
@@ -273,7 +280,7 @@ fn find_existing_ilst(
 		log::trace!("Found {i} succeeding `free` atoms")
 	}
 
-	Ok(Some(range_start..range_end))
+	Ok(Some((range_start..range_end, existing_ilst_size)))
 }
 
 fn save_to_existing(
@@ -285,9 +292,10 @@ fn save_to_existing(
 	write_options: WriteOptions,
 ) -> Result<(), FileEncodingError> {
 	let range;
+	let existing_len;
 
-	if let Some(existing_ilst) = find_existing_ilst(writer, &meta, remove_tag, write_options)? {
-		range = existing_ilst;
+	if let Some(existing) = find_existing_ilst(writer, &meta, remove_tag, write_options)? {
+		(range, existing_len) = existing;
 	} else {
 		if remove_tag {
 			// Nothing to do, no `ilst` exists
@@ -296,14 +304,19 @@ fn save_to_existing(
 
 		let meta_end = meta.start + meta.len;
 		range = meta_end..meta_end;
+		existing_len = 0;
 	}
 
 	let ilst_len = ilst.len() as u64;
 	let available_space = range.end - range.start;
+	let is_much_smaller = existing_len.saturating_sub(ilst_len) > MOST_PADDING
+		&& write_options.preferred_padding.is_some()
+		&& writer.can_shrink();
 
 	// We'll ignore the preferred padding here to avoid unnecessarily rewriting the file.
 	// All that matters is that padding isn't _explicitly disabled_
 	if let Some(_preferred_padding) = write_options.preferred_padding
+		&& !is_much_smaller
 		// Check if we have enough space to fit the `ilst` atom and a new `free` atom
 		&& available_space > ilst_len
 		&& (available_space - ilst_len) > ATOM_HEADER_LEN
@@ -329,7 +342,7 @@ fn save_to_existing(
 	let mut new_meta_size = (meta.len - available_space) + ilst.len() as u64;
 
 	let difference = (new_meta_size as i64) - (meta.len as i64);
-	if difference > 0 {
+	if difference > 0 || is_much_smaller {
 		new_meta_size += leave_room(writer, &mut ilst, write_options)?;
 	} else if difference != 0 && (!remove_tag || write_options.preferred_padding.is_some()) {
 		log::trace!("Tag size changed, attempting to avoid offset update");

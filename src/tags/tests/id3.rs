@@ -22,7 +22,13 @@ fn items(path: &Path) -> Result<crate::tags::Items> {
 }
 
 fn save(path: &Path, format: FileType, edits: &Edits, version: Version) -> crate::tags::Result<()> {
-    crate::tags::id3::save(path, format, edits, version, None)
+    let content = crate::tags::id3::Content {
+        edits,
+        version,
+        chapters: None,
+        pictures: None,
+    };
+    crate::tags::id3::save(path, format, &content)
 }
 
 fn convert(path: &Path, version: Version) -> Result<()> {

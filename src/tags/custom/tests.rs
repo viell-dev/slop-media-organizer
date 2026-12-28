@@ -730,7 +730,7 @@ fn the_new_mappings_accept_each_use() {
             let replay_gain = field.group() == Some(TagGroup::ReplayGain);
             let expected_use = |key: &NativeKey| {
                 if key.is_binary() {
-                    key.usage == Use::Ignore
+                    key.usage.writes() == (field == Field::Pictures && key.holds_picture())
                 } else if field == Field::Lyrics {
                     let main = super::super::keys::own_key(field, key.location);
                     let own = main == Some(key.name.as_str());
@@ -799,12 +799,31 @@ fn bulk_choices_apply_to_every_selected_key_or_none() {
     }
 }
 
+/// A picture is not read as a text or taken from another program, so there is nothing between.
 #[test]
-fn picture_fields_only_offer_ignore_and_remove() {
+fn picture_fields_offer_to_write_remove_or_ignore() {
     for key in Custom::default().keys(Field::Pictures) {
-        for field in [Field::Pictures, Field::Custom(CustomId(1))] {
-            assert_eq!(key.uses(field), [Use::Remove, Use::Ignore], "{key:?}");
-        }
+        let (usage, offered) = if key.name == "COVERARTMIME" {
+            (Use::Ignore, &[Use::Remove, Use::Ignore][..])
+        } else {
+            (Use::Write, &[Use::Write, Use::Remove, Use::Ignore][..])
+        };
+        assert_eq!(key.usage, usage, "{key:?}");
+        assert_eq!(key.uses(Field::Pictures), offered, "{key:?}");
+        let custom = Field::Custom(CustomId(1));
+        assert_eq!(key.uses(custom), [Use::Remove, Use::Ignore], "{key:?}");
+    }
+}
+
+/// Settings from before the app could write pictures.
+#[test]
+fn a_chosen_use_of_pictures_stays() {
+    let before = Custom::default();
+    for usage in [Use::Ignore, Use::Remove] {
+        let mut custom = before.clone();
+        custom.choose_for_all(&[Field::Pictures], usage).unwrap();
+        let checked = custom.checked(&before).unwrap();
+        assert!(checked.keys(Field::Pictures).all(|key| key.usage == usage));
     }
 }
 

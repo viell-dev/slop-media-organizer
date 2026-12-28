@@ -35,6 +35,7 @@ mod musepack;
 mod musicians;
 mod ogg;
 mod others;
+mod pictures;
 mod ratings;
 mod rf64;
 mod split;
@@ -115,7 +116,10 @@ pub(super) fn seed(path: &Path) -> Result<()> {
             tag.insert_user_text("EXTRA".into(), "keep".into());
             tag.save_to_path(path, options)?;
         }
-        "wma" => super::asf::save(path, Some(&vec![("Extra".into(), vec!["keep".into()])]))?,
+        "wma" => {
+            let edits = vec![("Extra".into(), vec!["keep".into()])];
+            super::asf::save(path, Some(&edits), None)?;
+        }
         "wv" | "mpc" | "tak" => {
             let mut tag = lofty::ape::ApeTag::new();
             tag.insert(ApeItem::new(

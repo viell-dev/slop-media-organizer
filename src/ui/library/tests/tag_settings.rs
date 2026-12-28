@@ -642,7 +642,7 @@ fn values_that_do_not_count(tags: &Tags) {
     dialog.escape();
 }
 
-/// Pictures have their own mapping even though their column is read-only.
+/// Pictures have their own mapping, and can be written although they are data.
 fn pictures(tags: &Tags) {
     let dialog = tags.edit("Pictures", "Edit Tag");
     dialog.choose_format(Some(Format::Flac));
@@ -655,9 +655,18 @@ fn pictures(tags: &Tags) {
     let found = dialog.find_sample(0);
     assert_eq!(found, ["a.flac", "1 of 1 with METADATA_BLOCK_PICTURE"]);
     wait_for(|| dialog.rows()[0].contains("image/jpeg"));
-    assert_eq!(dialog.uses()[0], Use::Ignore);
-    dialog.set_use(0, Use::Remove);
-    assert_eq!(dialog.uses()[0], Use::Remove);
+    assert_eq!(dialog.uses()[0], Use::Write);
+    let others_stay = || {
+        let labels = widgets::<gtk::Label>(&dialog.window).into_iter();
+        let mut texts = labels.map(|label| label.text());
+        texts.any(|text| text.contains("It leaves all others as they are."))
+    };
+    assert!(others_stay());
+    for usage in [Use::Remove, Use::Ignore, Use::Write] {
+        dialog.set_use(0, usage);
+        assert_eq!(dialog.uses()[0], usage);
+        assert_eq!(others_stay(), usage == Use::Write);
+    }
     dialog.escape();
 }
 

@@ -13,7 +13,7 @@ use lofty::{
     },
     mp4::{Atom, AtomData, AtomIdent, DataType, Ilst},
     ogg::{OggPictureStorage, tag::VorbisComments},
-    picture::{Picture, PictureHeader, PictureType},
+    picture::{Picture, PictureHeader, PictureInformation, PictureType},
     tag::{Accessor, ItemValue, TagExt},
 };
 
@@ -22,8 +22,8 @@ use super::{
     ItemContent::{Description, Value},
     Items, Result, TagKind, aac, asf, avi, binary, dsd, id3, id3v1, lyrics3,
     matroska::Matroska,
-    musicians,
-    plan::Edits,
+    musicians, pictures,
+    plan::{Edits, Step},
     rf64,
     text::{CREDIT, FLAG, MP4_PAIRS, PICTURE, mp4_bytes, mp4_integer, role},
     tta,
@@ -89,20 +89,21 @@ impl Native {
         }
     }
 
-    /// Write new texts to the metadata of a file, and give it the version of `kind`.
+    /// Write new texts, chapters and pictures to the metadata of a file, and give it the version of
+    /// the step.
     pub(super) fn save(
         mut self,
         path: &Path,
         format: FileType,
-        kind: TagKind,
+        step: &Step,
         edits: &Edits,
-        chapters: Option<&crate::subtracks::chapters::Write>,
     ) -> Result<()> {
+        let (chapters, pictures) = (step.chapters.as_ref(), step.pictures.as_ref());
         if let Self::Asf(_) = self {
-            return asf::save(path, Some(edits));
+            return asf::save(path, Some(edits), pictures);
         }
         if let Self::Id3(_) = self {
-            let version = if kind == TagKind::Id3v23 {
+            let version = if step.kind == TagKind::Id3v23 {
                 id3::Version::V3
             } else {
                 id3::Version::V4
@@ -112,10 +113,20 @@ impl Native {
                 let text = (!texts.is_empty()).then(|| texts.join("\0"));
                 (key.clone(), text)
             });
-            return id3::save(path, format, &edits.collect(), version, chapters);
+            let edits = edits.collect();
+            let content = id3::Content {
+                edits: &edits,
+                version,
+                chapters,
+                pictures,
+            };
+            return id3::save(path, format, &content);
         }
-        if chapters.is_none() || !edits.is_empty() {
+        if chapters.is_none() || pictures.is_some() || !edits.is_empty() {
             self.edit(edits)?;
+            if let Some(list) = pictures {
+                self.set_pictures(list)?;
+            }
             self.write(path, format)?;
         }
         if let Some(chapters) = chapters {
@@ -171,7 +182,7 @@ impl Native {
             Self::Ape(tag) if tag.read_only || (&tag).into_iter().any(|item| item.read_only) => {
                 Err(Error::ReadOnly(TagKind::Ape))
             }
-            Self::Asf(_) => asf::save(path, None),
+            Self::Asf(_) => asf::save(path, None, None),
             Self::Riff(_) if format == avi::AVI => avi::remove(path),
             Self::Id3(_) => id3::remove(path, format),
             Self::Lyrics3(_) => lyrics3::remove(path),
@@ -219,6 +230,90 @@ impl Native {
                 Vec::new()
             }
         }
+    }
+
+    /// The same, as an edit has them.
+    pub(super) fn listed(&self) -> Vec<pictures::Picture> {
+        let pictures = self.pictures();
+        let pictures = pictures.iter();
+        pictures
+            .map(|picture| pictures::Picture::of(picture))
+            .collect()
+    }
+
+    /// Have the pictures that a list is to have, and leave those alone that stay.
+    fn set_pictures(&mut self, list: &pictures::List) -> Result<()> {
+        let stored = self.listed();
+        match self {
+            Self::Vorbis(tag) => {
+                let old = tag.remove_pictures();
+                for picture in &list.after {
+                    let same = |own: &pictures::Picture| own.digest() == picture.digest();
+                    // One that only gets another type still has the same size.
+                    let known = stored.iter().position(same).map(|place| old[place].1);
+                    let place = stored.iter().position(|own| own == picture);
+                    let new = if let Some(place) = place {
+                        old[place].0.clone()
+                    } else {
+                        let old = old.iter().map(|(picture, _)| picture.data());
+                        picture.build(picture.data(stored.iter().zip(old))?.to_vec())
+                    };
+                    let information = known.unwrap_or_else(|| {
+                        PictureInformation::from_picture(&new).unwrap_or_default()
+                    });
+                    tag.insert_picture(new, Some(information))
+                        .map_err(|error| Error::Write(error.into()))?;
+                }
+            }
+            Self::Mp4(tag) => {
+                let old = (&*tag).into_iter().flat_map(Atom::data);
+                let old = old.filter_map(|data| match data {
+                    AtomData::Picture(picture) => Some(picture.clone()),
+                    _ => None,
+                });
+                let old: Vec<_> = old.collect();
+                tag.remove_pictures();
+                for picture in &list.after {
+                    let place = stored.iter().position(|own| own == picture);
+                    tag.insert_picture(if let Some(place) = place {
+                        old[place].clone()
+                    } else {
+                        let old = old.iter().map(Picture::data);
+                        picture.build(picture.data(stored.iter().zip(old))?.to_vec())
+                    });
+                }
+            }
+            Self::Ape(tag) => {
+                let old = (&*tag).into_iter();
+                let old = old.filter_map(|item| Some((item.clone(), ape_picture(item)?)));
+                let old: Vec<_> = old.collect();
+                for (own, (item, _)) in stored.iter().zip(&old) {
+                    if list.after.contains(own) {
+                        continue;
+                    }
+                    if tag.read_only || item.read_only {
+                        return Err(Error::ReadOnly(TagKind::Ape));
+                    }
+                    tag.remove(item.key());
+                }
+                for picture in &list.after {
+                    if stored.contains(picture) {
+                        continue;
+                    }
+                    let old = old.iter().map(|(_, picture)| picture.data());
+                    let data = picture.data(stored.iter().zip(old))?;
+                    let (key, bytes) =
+                        pictures::to_ape(picture, data).ok_or(Error::Verification)?;
+                    if tag.read_only {
+                        return Err(Error::ReadOnly(TagKind::Ape));
+                    }
+                    let item = ApeItem::new(key.into(), ItemValue::Binary(bytes));
+                    tag.insert(item.map_err(|error| Error::Write(error.into()))?);
+                }
+            }
+            _ => unreachable!("these have their own ways, or no pictures"),
+        }
+        Ok(())
     }
 
     /// APE stores each type under a different key. The index puts those keys in order.
@@ -276,6 +371,7 @@ impl Native {
                     }
                 }
                 items.extend(tag.skipped_pictures.iter().map(|(key, name)| {
+                    let name = pictures::ape_description(key, name);
                     (
                         key.as_str(),
                         binary::caption(PictureType::from_ape_key(key), name),
@@ -459,9 +555,7 @@ fn id3_items(tag: &Id3v2Tag, describe: fn(&Picture) -> String) -> Items {
 
 fn ape_picture(item: &ApeItem) -> Option<Picture> {
     match item.value() {
-        ItemValue::Binary(bytes) if super::keys::binary(super::Location::Ape, item.key()) => {
-            Picture::from_ape_bytes(item.key(), bytes).ok()
-        }
+        ItemValue::Binary(bytes) => pictures::of_ape(item.key(), bytes),
         _ => None,
     }
 }

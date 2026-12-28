@@ -1807,6 +1807,10 @@ field is on **Default**, it follows the app if a later version changes it.
 | Remove          | No               | Takes it out                                                |
 | Ignore          | No               | Leaves it as it is                                          |
 
+The fields of [**Pictures**](#pictures) have three of these choices. With **Read and write**, their
+default, a save stores the pictures that you edit there and leaves all others as they are.
+**Remove** takes every picture out, and **Ignore** lets no edit change them.
+
 Choose **Read and remove** to move a tag out of a field that only some programs know, and
 **Remove** for a field that you do not want in your files at all. What the **Metadata in Files**
 page has for [a whole kind of metadata](#the-metadata-of-a-file) comes first: a field in an APE
@@ -2317,8 +2321,9 @@ same way, except that a save does not copy an alternative version of [**Lyrics**
 the main field by default.
 
 In the ID3v2 tag of an MP3, AAC, TTA, WAV, AIFF or DSD file, a save replaces only the frames that
-get another value, including the `TXXX` frame of a custom tag. By default, a save leaves pictures,
-synchronized lyrics (`SYLT`) and the ratings of other programs as they are. ID3v2.3 dates
+get another value, including the `TXXX` frame of a custom tag. By default, a save leaves pictures
+that you have not edited, synchronized lyrics (`SYLT`) and the ratings of other programs as they
+are. ID3v2.3 dates
 are a year or a full date, and sort fields use the ID3v2.4 frames that other taggers also put in
 ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their name. The editor refuses to
 change read-only frames or save a tag it could only keep in part. Only a conversion to ID3v2.3

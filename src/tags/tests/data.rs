@@ -425,7 +425,7 @@ fn unmapped_fields_go_in_other_formats() -> Result<()> {
 
 /// Give an M4A file two `covr` atoms, as some programs write them, in place of one with two
 /// pictures.
-fn two_cover_atoms(path: &Path) -> Result<()> {
+pub(super) fn two_cover_atoms(path: &Path) -> Result<()> {
     let atom = |key: &[u8], data: &[u8]| {
         let size = u32::try_from(data.len() + 8).unwrap().to_be_bytes();
         [&size[..], key, data].concat()

@@ -888,8 +888,12 @@ impl Form {
         added
     }
 
-    fn raw(&self, key: &NativeKey) -> bool {
-        self.sample().is_some_and(|sample| {
+    /// Whether the sample has nothing in a field but data, which the tag could only leave alone or
+    /// remove. The pictures of the app's own tag are more than that.
+    fn raw(&self, field: Field, key: &NativeKey) -> bool {
+        let picture = field == Field::Pictures && key.holds_picture();
+        let sample = self.sample().filter(|_| !picture);
+        sample.is_some_and(|sample| {
             sample
                 .tags
                 .get(key.location)
@@ -901,7 +905,7 @@ impl Form {
     fn add(&self, key: &NativeKey) -> bool {
         let panel = self.destination();
         let mut key = key.clone();
-        if self.raw(&key) {
+        if self.raw(panel.field, &key) {
             key.usage = Use::Ignore;
         }
         let added = self.custom.borrow_mut().add_key(panel.field, &key);
@@ -953,13 +957,14 @@ impl Form {
 
     /// The choice of what the app does with a key.
     fn usage(&self, index: usize, key: &NativeKey) -> gtk::DropDown {
+        let field = self.panels[index].field;
         // An existing read choice may still apply to other files.
-        let uses = if !key.usage.reads() && self.raw(key) {
+        let uses = if !key.usage.reads() && self.raw(field, key) {
             &[Use::Remove, Use::Ignore][..]
         } else {
-            key.uses(self.panels[index].field)
+            key.uses(field)
         };
-        let usual = key.usual(self.panels[index].field).map(|_| None);
+        let usual = key.usual(field).map(|_| None);
         let uses: Vec<_> = usual
             .into_iter()
             .chain(uses.iter().copied().map(Some))
@@ -1077,10 +1082,8 @@ impl Form {
             value.set_text(&sample);
             value.set_tooltip_text(Some(&sample));
             let custom = self.custom.borrow();
-            match (
-                other.owner,
-                custom.check_new_key(self.destination().field, &other.key),
-            ) {
+            let field = self.destination().field;
+            match (other.owner, custom.check_new_key(field, &other.key)) {
                 (Some(owner), _) => {
                     let owner = gtk::Label::builder()
                         .label(custom.name(owner.companion_of().unwrap_or(owner)))
@@ -1095,7 +1098,7 @@ impl Form {
                 (None, Err(reason)) => content.set_tooltip_text(Some(&reason)),
                 (None, Ok(key)) => {
                     let mut about = format!("Add {} to the fields above", field_name(&key));
-                    if self.raw(&key) || key.usage == Use::Ignore {
+                    if self.raw(field, &key) || key.usage == Use::Ignore {
                         about.push_str(". Choose Ignore or Remove for this data");
                     } else if key.usage == Use::Read {
                         about.push_str(". It starts as Read only");
@@ -1440,6 +1443,10 @@ pub(in crate::ui) fn about_use(usage: Use) -> String {
     format!("{}: {about}", usage.title())
 }
 
+/// What **Read and write** means for pictures.
+const WRITES_PICTURES: &str = "a save stores the pictures there that you add, replace or \
+    describe, and removes those that you remove. It leaves all others as they are.";
+
 /// What the app does with the listed fields of a tag.
 fn rule(
     field: Field,
@@ -1463,7 +1470,14 @@ fn rule(
             "{DEFAULT}: the app does what the last column says, also after an update that changes it."
         ));
     }
-    rule.extend(Use::ALL.into_iter().filter(used).map(about_use));
+    rule.extend(Use::ALL.into_iter().filter(used).map(|usage| {
+        if (field, usage) == (Field::Pictures, Use::Write) {
+            // Nothing else is written there, such as to keep several fields in step.
+            format!("{}: {WRITES_PICTURES}", usage.title())
+        } else {
+            about_use(usage)
+        }
+    }));
     if keys.iter().any(|key| key.catch_all()) {
         rule.push("“Any other” applies only to owners that no tag lists separately.".to_owned());
     }
@@ -1571,5 +1585,17 @@ mod tests {
         let text = rule(&[&ape.with(Use::Update)], Some(Format::Mp3));
         assert!(!text.contains(first), "{text}");
         assert_eq!(rule(&[], None), "");
+    }
+
+    #[test]
+    fn the_rule_for_pictures_says_that_others_stay() {
+        let custom = Custom::default();
+        let keys: Vec<_> = custom.keys(Field::Pictures).collect();
+        let vorbis = |key: &&NativeKey| key.location == Location::Vorbis;
+        let vorbis: Vec<_> = keys.iter().copied().filter(vorbis).collect();
+        let text = rule(Field::Pictures, Some(Format::Flac), &vorbis, &custom, false);
+        assert!(text.contains(WRITES_PICTURES), "{text}");
+        assert!(!text.contains(&about_use(Use::Write)), "{text}");
+        assert!(text.contains(&about_use(Use::Ignore)), "{text}");
     }
 }
