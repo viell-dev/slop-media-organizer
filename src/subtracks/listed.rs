@@ -195,21 +195,15 @@ fn match_songs(
     };
     let called = |old: usize, new: usize| before[old].is_called(&now[new]);
     let there = |old: usize, new: usize| before[old].has_part_of(&now[new]);
+    find(&|old, new| called(old, new) && there(old, new));
     if kept_only {
         // The library leaves out songs without values. A title can look unique just because
-        // the other song of that name has no rating. Prefer the exact interval if it is clear.
-        let exact = |old: usize, new: usize| before[old].part == now[new].part;
-        find(&|old, new| exact(old, new) && called(old, new));
-        find(&|old, new| {
-            exact(old, new)
-                && before
-                    .iter()
-                    .filter(|song| song.part == now[new].part)
-                    .count()
-                    == 1
-        });
+        // the other song of that name has no rating. Prefer the place if it is clear.
+        let alone = |song: &Identity<'_>, songs: &[Identity<'_>]| {
+            songs.iter().filter(|other| other.has_part_of(song)).count() == 1
+        };
+        find(&|old, new| there(old, new) && alone(&before[old], now) && alone(&now[new], before));
     }
-    find(&|old, new| called(old, new) && there(old, new));
     let only = |song: &Identity<'_>, songs: &[Identity<'_>]| {
         songs.iter().filter(|other| other.is_called(song)).count() == 1
     };
