@@ -219,15 +219,19 @@ impl Editor {
         let custom = self.custom_tags.current();
         let database = self.custom_tags.database().to_owned();
         let stopping = Arc::clone(&stop);
+        let writer = Saver::new(database);
+        let copied = writer.copied();
         let worker = gio::spawn_blocking(move || {
             let deliver = |outcome| sender.send(outcome).is_ok();
-            Saver::new(database).write(&jobs, &custom, &stopping, deliver);
+            writer.write(&jobs, &custom, &stopping, deliver);
         });
         let mut done = 0;
         let mut failed = 0;
         'receive: while done < total {
-            self.status
-                .set_text(&format!("Saving {done} of {total} · {failed} failed"));
+            let copying = copying(copied.load(Ordering::Relaxed));
+            self.status.set_text(&format!(
+                "Saving {done} of {total}{copying} · {failed} failed"
+            ));
             glib::timeout_future(DELIVERY_INTERVAL).await;
             for _ in 0..BATCH_SIZE {
                 let outcome = match receiver.try_recv() {
@@ -252,5 +256,15 @@ impl Editor {
         }
         self.status.set_text(&summary);
         !interrupted && succeeded == total
+    }
+}
+
+/// How far the copy of a large file is, given in percent, for the status of a save.
+fn copying(percent: u64) -> String {
+    match percent {
+        0 => String::new(),
+        // A drive can still be writing the copy for a while.
+        100 => " · Finishing a large file".to_owned(),
+        _ => format!(" · Copying a large file: {percent}%"),
     }
 }

@@ -20,7 +20,8 @@ fn refused(original: &[u8], title: &str, reason: &str) -> Result<()> {
     let (_dir, path) = fixture("m4a")?;
     fs::write(&path, original)?;
     let edits = edit(Title, title);
-    let error = change(&read(&path)?, &edits)?.prepare(&path).unwrap_err();
+    let change = change(&read(&path)?, &edits)?;
+    let error = change.prepare(&path, &|_| true).unwrap_err();
     assert!(error.reason().contains(reason), "{error}");
     assert_eq!(fs::read(&path)?, original);
 

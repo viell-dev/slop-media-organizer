@@ -49,6 +49,8 @@ pub enum Error {
     TagsChanged,
     /// The source changed after it was opened.
     ChangedDuringSave,
+    /// The user has stopped the save before the file was replaced.
+    Stopped,
     /// The written copy does not have what was planned.
     Verification,
     /// The encoder could not save the tag.
@@ -137,6 +139,7 @@ impl Error {
                 write!(f, "Tags changed on disk. Refused to overwrite newer values")?;
             }
             Self::ChangedDuringSave => write!(f, "File changed during save")?,
+            Self::Stopped => write!(f, "The save was stopped")?,
             Self::Verification => write!(
                 f,
                 "Verification failed. The saved fields differ from the requested values"

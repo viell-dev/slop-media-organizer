@@ -1889,11 +1889,12 @@ first line. A field without a tag has just its key. Values that the file loses a
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. Up to four files are written at once, and those with edits come first. **Stop** in place
-of **Cancel** ends the save after the files that it is writing. Once all writes succeed, the editor
-closes and the library rereads the files, keeping them selected. If a write fails or you stop, the
-editor stays open, and its **Tag editor issues** window has the reason for each file that failed.
-Correct the failed edits and save again. Editing the row clears the issue. A file without an edit
-that could not be written is left alone by the next **Save**, unless you edit it.
+of **Cancel** ends the save. A file that is still being copied then stays as it was. Once all writes
+succeed, the editor closes and the library rereads the files, keeping them selected. If a write
+fails or you stop, the editor stays open, and its **Tag editor issues** window has the reason for
+each file that failed. Correct the failed edits and save again. Editing the row clears the issue. A
+file without an edit that could not be written is left alone by the next **Save**, unless you edit
+it.
 
 Writing tags needs space for a temporary copy beside the original, or for up to four of them at
 once. Files of 256 MiB or more are written alone. The editor checks the selected tag’s fields on
@@ -1901,9 +1902,10 @@ the copy, then replaces the target, following symbolic links. If several rows le
 only one of them. The others get what was written.
 
 For a video of many gigabytes, the copy needs as much space and takes a while, unless the file
-system shares the content of copies, as Btrfs does. To keep the tags and ratings of videos in the
-library only, choose **Read only** for **MP4 video**, **QuickTime**, **Matroska**, **WebM** and
-**Windows Media video** under [**Metadata in Files**](#the-metadata-of-a-file).
+system shares the content of copies, as Btrfs does. The bottom bar says how much of it is done. To
+keep the tags and ratings of videos in the library only, choose **Read only** for **MP4 video**,
+**QuickTime**, **Matroska**, **WebM** and **Windows Media video** under [**Metadata in
+Files**](#the-metadata-of-a-file).
 
 Tag writes refuse read-only files and files with several hard links.
 

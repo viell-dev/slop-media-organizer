@@ -2,6 +2,7 @@
 
 use std::{
     collections::BTreeMap,
+    ffi::c_void,
     fs::{self, File, FileTimes, Metadata},
     io,
     os::windows::{
@@ -20,10 +21,12 @@ use windows::{
             SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERITED, SetKernelObjectSecurity,
         },
         Storage::FileSystem::{
-            COMPRESSION_FORMAT_DEFAULT, COMPRESSION_FORMAT_NONE, FILE_ATTRIBUTE_COMPRESSED,
+            COMPRESSION_FORMAT_DEFAULT, COMPRESSION_FORMAT_NONE, COPYFILE_FLAGS,
+            COPYPROGRESSROUTINE_PROGRESS, CopyFileExW, FILE_ATTRIBUTE_COMPRESSED,
             FILE_ATTRIBUTE_ENCRYPTED, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM,
-            FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_WRITE_DATA, MOVE_FILE_FLAGS, MoveFileExW,
-            READ_CONTROL, WRITE_DAC,
+            FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_WRITE_DATA,
+            LPPROGRESS_ROUTINE_CALLBACK_REASON, MOVE_FILE_FLAGS, MoveFileExW, PROGRESS_CANCEL,
+            PROGRESS_CONTINUE, READ_CONTROL, WRITE_DAC,
         },
         System::{
             IO::DeviceIoControl, Ioctl::FSCTL_SET_COMPRESSION,
@@ -33,7 +36,7 @@ use windows::{
     core::HSTRING,
 };
 
-use super::{Error, OLD};
+use super::{Copying, Error, OLD};
 use crate::paths;
 
 /// Open the file that is to be replaced. No other program can write to it until it is closed, and
@@ -84,7 +87,7 @@ pub(crate) fn is_encrypted(file: &Metadata) -> bool {
 const PREFIX: &str = "~save-";
 
 /// Copy a file with its attributes and all its streams to a new one in the same folder.
-pub(super) fn copy(source: &File, target: &Path) -> Result<TempPath, Error> {
+pub(super) fn copy(source: &File, target: &Path, copying: &Copying<'_>) -> Result<TempPath, Error> {
     let folder = target.parent().ok_or(Error::FileKind)?;
     let stat = source.metadata()?;
     let access = AccessList::of(source)?;
@@ -112,13 +115,81 @@ pub(super) fn copy(source: &File, target: &Path) -> Result<TempPath, Error> {
     }
 
     let copy = make()?;
-    if fs::copy(target, &copy)? != stat.len() {
+    if copy_all(target, &copy, copying)? != stat.len() {
         return Err(Error::SizeChanged);
     }
     if is_encrypted(&copy.metadata()?) != is_encrypted(&stat) || !has_access(&copy)? {
         return Err(Error::Access);
     }
     Ok(copy)
+}
+
+/// A copy that Windows makes.
+struct Copy<'a> {
+    copying: &'a Copying<'a>,
+    /// How many bytes of the content have been copied, without the other streams.
+    content: i64,
+    stopped: bool,
+}
+
+/// Copy a file with its attributes and streams over another one, as [`fs::copy`] does, but tell
+/// `copying` how far it is. Returns the size of the content.
+#[expect(
+    unsafe_code,
+    reason = "the call of the standard library cannot be followed or stopped"
+)]
+fn copy_all(from: &Path, to: &Path, copying: &Copying<'_>) -> Result<u64, Error> {
+    let [from, to] = [from, to].map(|path| HSTRING::from(paths::unlimited(path)));
+    let mut copy = Copy {
+        copying,
+        content: 0,
+        stopped: false,
+    };
+    // SAFETY: Both paths are strings that end with a zero. They and `copy`, which only the
+    // function uses until then, are there until the call returns.
+    let result = unsafe {
+        let copy = (&raw mut copy).cast();
+        CopyFileExW(
+            &from,
+            &to,
+            Some(copied),
+            Some(copy),
+            None,
+            COPYFILE_FLAGS(0),
+        )
+    };
+    if copy.stopped {
+        return Err(Error::Stopped);
+    }
+    result.map_err(io::Error::from)?;
+    Ok(copy.content.cast_unsigned())
+}
+
+/// Windows calls this for each part that is copied.
+#[expect(unsafe_code, reason = "Windows calls it with a pointer")]
+unsafe extern "system" fn copied(
+    _total: i64,
+    all: i64,
+    _stream_size: i64,
+    of_stream: i64,
+    stream: u32,
+    _reason: LPPROGRESS_ROUTINE_CALLBACK_REASON,
+    _from: HANDLE,
+    _to: HANDLE,
+    copy: *const c_void,
+) -> COPYPROGRESSROUTINE_PROGRESS {
+    // SAFETY: This is the pointer that `copy_all` gave, and nothing else uses it during the copy.
+    let copy = unsafe { &mut *copy.cast_mut().cast::<Copy<'_>>() };
+    // The content comes first.
+    if stream == 1 {
+        copy.content = of_stream;
+    }
+    if (copy.copying)(all.cast_unsigned()) {
+        PROGRESS_CONTINUE
+    } else {
+        copy.stopped = true;
+        PROGRESS_CANCEL
+    }
 }
 
 /// Give something another path on its drive, where nothing is yet.
@@ -410,7 +481,7 @@ mod tests {
             let before = access(&path)?;
             assert_ne!(before, folder, "{arguments:?}");
             let change = title(&read(&path)?);
-            let ready = change.prepare(&path)?;
+            let ready = change.prepare(&path, &|_| true)?;
             assert_eq!(access(&ready.copy)?, before, "{arguments:?}");
             ready.save()?;
             assert_eq!(access(&path)?, before, "{arguments:?}");
@@ -564,7 +635,7 @@ mod tests {
 
         // Nor can one start to write once the copy is made. One that reads and does not let go of
         // the file keeps it in its place.
-        let ready = change.prepare(&path)?;
+        let ready = change.prepare(&path, &|_| true)?;
         assert!(File::options().write(true).open(&path).is_err());
         let mut options = File::options();
         options.share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0);

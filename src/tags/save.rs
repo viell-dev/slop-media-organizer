@@ -30,6 +30,9 @@ pub(crate) fn is_replaced(name: &OsStr) -> bool {
     parts.is_some_and(|(_, own)| own.len() == 6 && own.bytes().all(|c| c.is_ascii_alphanumeric()))
 }
 
+/// Is told how much of a file has been copied so far, in bytes, and returns whether to go on.
+pub type Copying<'a> = dyn Fn(u64) -> bool + 'a;
+
 /// What a save changes in one file, and what it expects there.
 #[derive(Debug)]
 pub struct Change {
@@ -120,20 +123,22 @@ impl Change {
     /// Fails before replacement on I/O errors, if the file has other tags by now, or if the copy does
     /// not read back exactly as planned.
     pub fn save(&self, path: &Path) -> Result<Metadata, Error> {
-        self.prepare(path)?.save()
+        self.prepare(path, &|_| true)?.save()
     }
 
-    /// Do everything but replace the file.
+    /// Do everything but replace the file. For a large file, most of that is the copy, which
+    /// `copying` can follow and stop.
     ///
     /// # Errors
-    /// Fails as [`save`](Self::save) does.
-    pub fn prepare(&self, path: &Path) -> Result<Ready, Error> {
-        self.prepare_with(path, |path, opened| opened.save(path, &self.steps))
+    /// Fails as [`save`](Self::save) does, or if `copying` stops it.
+    pub fn prepare(&self, path: &Path, copying: &Copying<'_>) -> Result<Ready, Error> {
+        self.prepare_with(path, copying, |path, opened| opened.save(path, &self.steps))
     }
 
     fn prepare_with(
         &self,
         path: &Path,
+        copying: &Copying<'_>,
         writer: impl FnOnce(&Path, Opened) -> super::Result<()>,
     ) -> Result<Ready, Error> {
         let target = path.canonicalize()?;
@@ -153,7 +158,7 @@ impl Change {
         if stat.links != 1 {
             return Err(Error::FileKind);
         }
-        let copy = system::copy(&source, &target)?;
+        let copy = system::copy(&source, &target, copying)?;
         let opened = open(&copy, true)?;
         if !opened.tags().same(&self.before) {
             return Err(Error::TagsChanged);
@@ -177,7 +182,7 @@ impl Change {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, time::SystemTime};
+    use std::{cell::Cell, fs, time::SystemTime};
 
     use super::*;
     use crate::{
@@ -209,7 +214,7 @@ mod tests {
             path: &Path,
             writer: impl FnOnce(&Path, Opened) -> crate::tags::Result<()>,
         ) -> Result<Metadata, Error> {
-            self.prepare_with(path, writer)?.save()
+            self.prepare_with(path, &|_| true, writer)?.save()
         }
     }
 
@@ -455,6 +460,29 @@ mod tests {
         });
         assert!(matches!(result, Err(Error::ChangedDuringSave)));
         assert!(fs::metadata(path)?.permissions().readonly());
+        Ok(())
+    }
+
+    #[test]
+    fn a_copy_says_how_far_it_is_and_can_be_stopped() -> Result<(), Failure> {
+        let (dir, path) = fixture("flac")?;
+        let original = fs::read(&path)?;
+        let change = title(&read(&path)?);
+        let copied = Cell::new(0);
+        let stopped = change.prepare(&path, &|bytes| {
+            copied.set(bytes);
+            false
+        });
+        assert!(matches!(stopped, Err(Error::Stopped)));
+        assert_eq!(fs::read(&path)?, original);
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+
+        let ready = change.prepare(&path, &|bytes| {
+            assert!(bytes >= copied.replace(bytes));
+            true
+        });
+        assert_eq!(copied.get(), original.len() as u64);
+        assert_eq!(ready?.save()?.fields[&Title], ["Changed"]);
         Ok(())
     }
 

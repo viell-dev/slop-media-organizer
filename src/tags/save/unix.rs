@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, File},
-    io,
+    io::{self, Read},
     os::unix::fs::MetadataExt,
     path::Path,
 };
@@ -16,7 +16,7 @@ use rustix::{
 };
 use tempfile::{NamedTempFile, TempPath};
 
-use super::Error;
+use super::{Copying, Error};
 
 // Mode bits alone can grant the wrong access when the source has named ACL entries
 // or the new file inherited a default ACL from its parent.
@@ -72,19 +72,38 @@ pub(super) fn check_kind(stat: &fs::Metadata) -> Result<(), Error> {
 }
 
 /// Copy the content of a file to a new one in the same folder, which only the user can access.
-pub(super) fn copy(source: &File, target: &Path) -> Result<TempPath, Error> {
+pub(super) fn copy(source: &File, target: &Path, copying: &Copying<'_>) -> Result<TempPath, Error> {
     let mut copy = NamedTempFile::new_in(target.parent().ok_or(Error::FileKind)?)?;
     let [stat, temp] = [source, copy.as_file()].map(File::metadata);
     let (stat, temp) = (stat?, temp?);
     if stat.uid() != temp.uid() || stat.gid() != temp.gid() {
         return Err(Error::Ownership);
     }
-    copy_contents(source, copy.as_file_mut(), stat.len())?;
+    copy_contents(source, copy.as_file_mut(), stat.len(), copying)?;
     Ok(copy.into_temp_path())
 }
 
-fn copy_contents(mut source: impl io::Read, copy: &mut File, size: u64) -> Result<(), Error> {
-    if io::copy(&mut source, copy)? != size {
+/// How much is copied before `copying` is told of it. An old drive takes less than a second for this.
+const STEP: u64 = 16 << 20;
+
+fn copy_contents(
+    mut source: impl Read,
+    copy: &mut File,
+    size: u64,
+    copying: &Copying<'_>,
+) -> Result<(), Error> {
+    let mut copied = 0;
+    loop {
+        let step = io::copy(&mut source.by_ref().take(STEP), copy)?;
+        copied += step;
+        if !copying(copied) {
+            return Err(Error::Stopped);
+        }
+        if step < STEP {
+            break;
+        }
+    }
+    if copied != size {
         return Err(Error::SizeChanged);
     }
     Ok(())
@@ -105,7 +124,10 @@ pub(super) fn finish(source: &File, copy: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
+    use std::{
+        cell::RefCell,
+        os::unix::fs::{FileExt, PermissionsExt},
+    };
 
     use super::{
         super::tests::{Failure, read, title},
@@ -167,9 +189,28 @@ mod tests {
     fn reject_short_copy() {
         let mut file = tempfile::tempfile().unwrap();
         assert!(matches!(
-            copy_contents(&b"abc"[..], &mut file, 4),
+            copy_contents(&b"abc"[..], &mut file, 4, &|_| true),
             Err(Error::SizeChanged)
         ));
+    }
+
+    #[test]
+    fn a_large_file_is_copied_in_steps() -> Result<(), Failure> {
+        for size in [2 * STEP, 2 * STEP + 5] {
+            let (source, mut copy) = (tempfile::tempfile()?, tempfile::tempfile()?);
+            source.set_len(size)?;
+            source.write_at(b"last", size - 4)?;
+            let steps = RefCell::new(Vec::new());
+            copy_contents(&source, &mut copy, size, &|copied| {
+                steps.borrow_mut().push(copied);
+                true
+            })?;
+            assert_eq!(steps.into_inner(), [STEP, 2 * STEP, size]);
+            let mut last = [0; 4];
+            copy.read_exact_at(&mut last, size - 4)?;
+            assert_eq!((&last, copy.metadata()?.len()), (b"last", size));
+        }
+        Ok(())
     }
 
     #[test]
