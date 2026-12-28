@@ -14,6 +14,10 @@ uses [Semantic Versioning](https://semver.org/).
   Lyrics that you paste from another program go into one cell with all their lines
   ([#165](https://github.com/viell-dev/slop-media-organizer/issues/165)).
 
+### Fixed
+
+- Each window for splitting artists stayed in memory after it was closed.
+
 ## [0.1.0-alpha.33] - 2026-12-28
 
 The player has an equalizer and a visualizer. A new column shows which files have pictures and opens
