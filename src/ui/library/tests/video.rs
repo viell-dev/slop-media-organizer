@@ -11,13 +11,13 @@ use super::{
 use crate::ui::testing::{press_key, widgets};
 
 /// Press the button of a panel's heading that has this tooltip.
-fn press_button(panel: &gtk::Box, tip: &str) {
+pub(super) fn press_button(panel: &gtk::Box, tip: &str) {
     let mut buttons = widgets::<gtk::Button>(panel).into_iter();
     let button = buttons.find(|button| button.tooltip_text().as_deref() == Some(tip));
     button.unwrap().emit_clicked();
 }
 
-fn play(library: &Library, name: &str) {
+pub(super) fn play(library: &Library, name: &str) {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     library.player.play(&unread_song(&folder.join(name)));
     library.update_actions();

@@ -8,7 +8,7 @@ use std::{path::Path, sync::atomic::AtomicBool};
 use ebur128::{Channel, EbuR128, Mode};
 
 use crate::{
-    player::{Format, decode},
+    player::{Format, Purpose, decode},
     tags::decibels,
 };
 
@@ -55,7 +55,7 @@ impl Loudness {
     ///
     /// Returns why the file cannot be played.
     pub fn measure(path: &Path, stop: &AtomicBool) -> Result<Self, String> {
-        let mut loudness = decode(path, stop, Self::start, Self::add)?;
+        let mut loudness = decode(path, stop, Purpose::Measure, Self::start, Self::add)?;
         // Several megabytes for the last three seconds of sound. The least that it takes instead
         // leaves what was measured before as it is.
         let _ = loudness.meter.change_parameters(1, 1000);

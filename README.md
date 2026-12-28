@@ -412,6 +412,7 @@ one. Playing another file replaces the current one.
   on. [The playlist](#the-playlist) describes it.
 - **Equalizer**: opens the window for [changing the sound](#equalizer). The button shows whether the
   equalizer is on.
+- **Visualizer**: shows the low, middle and high tones of the song as [moving bars](#visualizer).
 
 The position bar in the player shows how far the file is. Click or drag on it to go to another place
 in the file. The player goes there when you let go. With the keyboard, focus the position bar and
@@ -427,17 +428,15 @@ calculate](#calculate-replaygain). It is off until you choose it in [**Settings*
 
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. The
 speaker beside it (Ctrl+M) mutes the sound and keeps the volume, and moving the slider
-ends that. The volume belongs to the app, beside the volume of your desktop. The volume, what is repeated and whether **Crossfade** is on
-are kept for the next start in `$XDG_CONFIG_HOME/media-organizer/player.ini`
-(`~/.config/media-organizer/player.ini` by default).
+ends that. The volume belongs to the app, beside the volume of your desktop. The volume, what is
+repeated and whether **Crossfade** and the visualizer are on are kept for the next start in
+`$XDG_CONFIG_HOME/media-organizer/player.ini` (`~/.config/media-organizer/player.ini` by default).
 
 Playing goes on while you browse, search, refresh or edit tags. You can save new tags to
 the file that plays: it keeps playing, and the bar shows the new values once the library
 has read them. While the tag editor is open, the bar cannot be reached, but
 [media keys](#media-keys-and-the-desktops-player-controls) still work. Closing the window
 ends playing.
-
-The visualizer in the bar is not available yet.
 
 If a file cannot be played, the bar says why, such as that it was not found or that
 there is no sound device. Files are played with mpv's library, without the settings you
@@ -470,6 +469,26 @@ its window, which can stay open while you do something else.
 You hear each change at once. The equalizer works together with ReplayGain and **Crossfade**. What
 is set is kept for the next start in `player.ini`, beside the volume, and your own presets are in
 `equalizer-presets.ini` in the same folder.
+
+### Visualizer
+
+The button with the bars in the player opens a panel with a picture that moves with the music: one
+bar for each part of the sound, from the deepest bass on the left to the highest treble on the
+right. The line above a bar shows how loud that part was a moment ago. The panel is the one that
+[videos](#playing-videos) have, and it has the same buttons:
+
+- **Theater mode**, in the heading of the panel, shows the bars in the whole window above the
+  player.
+- **Fullscreen** (F11, or a double-click on the bars) shows them on the whole screen, which stays
+  on while a song plays.
+- Escape goes back by one step, a click pauses the song, and the keys are the same as for videos.
+
+While a video plays, its picture takes the place of the bars, and they are back with the next song.
+The visualizer is closed until you open it, and stays open for the next start after that.
+
+The bars show the sound as it is in the file. The volume, ReplayGain and the equalizer do not change
+them, and during a **Crossfade** they show the song that begins. The app reads the file a second
+time for this, but only while you can see the bars.
 
 ### Playing videos
 

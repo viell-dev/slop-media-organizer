@@ -14,7 +14,7 @@ use std::{
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use libmpv2::{
@@ -38,10 +38,11 @@ mod opened;
 mod probe;
 mod screen;
 mod source;
+mod spectrum;
 
 pub use contents::{Chapter, Contents, DiscTitle, Kind, Track};
 use decks::{Decks, Next};
-pub(crate) use decode::{Format, decode};
+pub(crate) use decode::{Format, Purpose, decode};
 use equalizer::Bands;
 pub use equalizer::{BANDS, Equalizer, MOST};
 pub use level::{Level, Levels, ReplayGain};
@@ -50,6 +51,8 @@ pub(crate) use probe::{opens, probe};
 use screen::Core;
 pub use screen::{Address, Screen};
 use source::Title;
+use spectrum::Showing;
+pub use spectrum::{Moment, PARTS, Sight, Spectrum};
 
 /// How long dropping a [`Player`] waits for the sound device to be closed.
 const CLOSE_TIME: Duration = Duration::from_secs(1);
@@ -242,13 +245,20 @@ impl From<PathBuf> for Playable {
 
 /// Tells when a [`Player`] has [closed](Player::closed) its files.
 #[derive(Debug)]
-pub struct Closed(Receiver<()>);
+pub struct Closed {
+    player: Receiver<()>,
+    spectrum: Option<Showing>,
+}
 
 impl Closed {
     /// Wait until then, but not for as long as a share can take that does not answer.
     pub fn wait(self) {
+        let end = Instant::now() + 2 * CLOSE_TIME;
         // Nothing is ever sent. It ends as the engine, which waits as well, drops the other side.
-        let _ = self.0.recv_timeout(2 * CLOSE_TIME);
+        let _ = self.player.recv_timeout(2 * CLOSE_TIME);
+        if let Some(spectrum) = self.spectrum {
+            spectrum.wait(end);
+        }
     }
 }
 
@@ -388,7 +398,10 @@ impl Player {
     pub fn closed(&self) -> Closed {
         let (open, closed) = mpsc::channel();
         self.send(Message::Close(open));
-        Closed(closed)
+        Closed {
+            player: closed,
+            spectrum: None,
+        }
     }
 
     /// Set the volume, from 0 for silence to 100 for the files' own level. Equal steps sound

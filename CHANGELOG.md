@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - An equalizer with ten bands, a preamp and presets, for everything that the app plays. The button
   in the player opens it, and it is off until you turn it on
   ([#232](https://github.com/viell-dev/slop-media-organizer/issues/232)).
+- A visualizer with moving bars for the low, middle and high tones of a song, in the panel that
+  videos have, in the whole window or on the whole screen. The button in the player opens it
+  ([#233](https://github.com/viell-dev/slop-media-organizer/issues/233)).
 
 ### Fixed
 

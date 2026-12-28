@@ -26,7 +26,9 @@ use media_organizer::{
     folder::{clock, printable_string},
     grid::{RecordId, Source},
     library::{Content, Entry, Playing, Playlist, Song},
-    player::{Chapter, Closed, Contents, Event, Output, Playable, Player, ReplayGain},
+    player::{
+        Chapter, Closed, Contents, Event, Output, Playable, Player, ReplayGain, Sight, Spectrum,
+    },
     tags::{Field as TagField, SEPARATOR},
 };
 
@@ -42,14 +44,11 @@ use super::{
     marks::Marks,
     now_playing::NowPlaying,
     playlist::PlaylistPanel,
-    video::{Video, Wish},
+    video::{Shown, Video, Wish},
 };
 
-/// Where the settings file has the volume, what is repeated and whether songs go over into each
-/// other.
-const VOLUME: (&str, &str) = ("Player", "volume");
-const REPEAT: (&str, &str) = ("Player", "repeat");
-const CROSSFADE: (&str, &str) = ("Player", "crossfade");
+/// Where the settings file has what is [`Kept`].
+const GROUP: &str = "Player";
 
 /// The files' own level, and the loudest.
 pub(super) const FULL: f64 = 100.0;
@@ -87,6 +86,12 @@ impl Repeat {
     }
 }
 
+/// What the visualizer shows while nothing is played.
+const NOTHING: Shown = Shown {
+    sight: Sight::Nothing,
+    paused: false,
+};
+
 /// How long a file may take to open until the player says so.
 const PATIENCE: Duration = Duration::from_secs(1);
 
@@ -97,6 +102,8 @@ pub(super) struct PlayerBar {
     pub(super) playlist: Rc<PlaylistPanel>,
     pub(super) now_playing: NowPlaying,
     pub(super) video: Rc<Video>,
+    /// What the visualizer shows.
+    spectrum: RefCell<Spectrum>,
     /// The chapters that have a mark on the track.
     chapters: RefCell<Vec<Duration>>,
     /// Whether nothing is heard, whatever the volume is.
@@ -106,7 +113,7 @@ pub(super) struct PlayerBar {
     /// The number of the file that a pointer button was pressed on the seek track for. It goes to
     /// the place when the button is let go, unless another file has started meanwhile.
     held: Cell<Option<u64>>,
-    /// The file that keeps the volume, what is repeated and whether songs go over into each other.
+    /// The file that keeps what is [`Kept`].
     settings: PathBuf,
     /// Plays the files until the window closes.
     player: RefCell<Option<Player>>,
@@ -211,7 +218,8 @@ impl PlayerBar {
         playlist: Rc<PlaylistPanel>,
     ) -> Rc<Self> {
         let controls = Controls::new();
-        controls.volume.set_value(stored_volume(&settings));
+        let kept = Kept::read(&settings);
+        controls.volume.set_value(kept.volume);
         controls.text.say("Double-click a file to play it");
         let artwork = Artwork::new();
         artwork.show_in(&controls.cover);
@@ -230,12 +238,13 @@ impl PlayerBar {
             now_playing,
             video: Video::new(output),
             equalizing: Equalizing::new(&settings),
+            spectrum: RefCell::default(),
             chapters: RefCell::default(),
             muted: Cell::default(),
             sought: Cell::default(),
             held: Cell::default(),
-            repeats: Cell::new(stored_repeat(&settings)),
-            crossfades: Cell::new(stored_crossfade(&settings)),
+            repeats: Cell::new(kept.repeat),
+            crossfades: Cell::new(kept.crossfade),
             overlap: Cell::default(),
             settings,
             player: RefCell::new(Some(player)),
@@ -251,6 +260,10 @@ impl PlayerBar {
         bar.show_order();
         bar.equalize();
         bar.connect(custom_tags);
+        bar.connect_visualizer();
+        if kept.visualizer {
+            bar.change_visualizer();
+        }
         let weak = Rc::downgrade(&bar);
         glib::spawn_future_local(async move {
             while let Ok((number, event)) = received.recv().await
@@ -724,6 +737,49 @@ impl PlayerBar {
         self.show_order();
     }
 
+    /// Have the visualizer look at the sound while it can be seen, and only then.
+    fn connect_visualizer(self: &Rc<Self>) {
+        let bars = &self.video.bars;
+        let weak = Rc::downgrade(self);
+        bars.connect_look(move || {
+            let shown = weak.upgrade().map(|bar| bar.sound());
+            shown.unwrap_or(NOTHING)
+        });
+        let weak = Rc::downgrade(self);
+        bars.connect_unmap(move |_| {
+            if let Some(bar) = weak.upgrade() {
+                bar.spectrum.borrow().stop();
+            }
+        });
+    }
+
+    /// Open or close the visualizer.
+    pub(super) fn change_visualizer(&self) {
+        let visualizes = !self.video.visualizes();
+        self.video.visualize(visualizes);
+        self.visualizer.set_active(visualizes);
+    }
+
+    /// What the visualizer is to show now.
+    fn sound(&self) -> Shown {
+        let played = self.played.borrow();
+        let Some(played) = played.as_ref().filter(|played| played.in_progress()) else {
+            self.spectrum.borrow().stop();
+            return NOTHING;
+        };
+        // It can still turn out to be a video, or not to be there.
+        let sight = if played.contents.is_some() {
+            let mut spectrum = self.spectrum.borrow_mut();
+            spectrum.at(&played.song.path(), played.position())
+        } else {
+            Sight::Soon
+        };
+        Shown {
+            sight,
+            paused: played.state != State::Playing,
+        }
+    }
+
     /// Use these settings from the current song on.
     pub(super) fn set_crossfade(&self, crossfade: Crossfade) {
         self.overlap.set(crossfade);
@@ -819,7 +875,14 @@ impl PlayerBar {
             let _ = player.set_next(self.number(), None::<Playable>, None);
             self.next.replace(None);
         }
-        (plays && playing, Some(player.closed()))
+        let closed = player.closed();
+        // It only has a file that is played, or was until now.
+        let closed = if plays {
+            self.spectrum.borrow().close_with(closed)
+        } else {
+            closed
+        };
+        (plays && playing, Some(closed))
     }
 
     /// Take files out of the playlist that are `gone` as the app has deleted them. If the song that
@@ -848,16 +911,20 @@ impl PlayerBar {
     /// Stop playing and keep the playlist and the settings, as the window closes.
     pub(super) fn close(&self) {
         self.artwork.clear();
+        self.spectrum.take();
         self.player.take();
         self.playlist.close();
         self.equalizing.close();
-        let (volume, repeat) = (self.volume.value(), self.repeats.get());
-        let crossfade = self.crossfades.get();
+        let kept = Kept {
+            volume: self.volume.value(),
+            repeat: self.repeats.get(),
+            crossfade: self.crossfades.get(),
+            visualizer: self.video.visualizes(),
+        };
         let path = &self.settings;
-        let same = volume.to_bits() == stored_volume(path).to_bits()
-            && repeat == stored_repeat(path)
-            && crossfade == stored_crossfade(path);
-        if !same && let Err(error) = store(path, volume, repeat, crossfade) {
+        if kept != Kept::read(path)
+            && let Err(error) = kept.store(path)
+        {
             eprintln!("Could not save the settings of the player: {error}");
         }
     }
@@ -1254,36 +1321,45 @@ fn length(entry: &Entry) -> Duration {
     }
 }
 
-/// The volume the settings file has, or the files' own level.
-fn stored_volume(path: &Path) -> f64 {
-    match key_file::read(path).double(VOLUME.0, VOLUME.1) {
-        Ok(volume) if volume.is_finite() => volume.clamp(0.0, FULL),
-        _ => FULL,
+/// What the settings file keeps of the player.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Kept {
+    volume: f64,
+    repeat: Repeat,
+    /// Whether songs go over into each other.
+    crossfade: bool,
+    /// Whether the visualizer is there.
+    visualizer: bool,
+}
+
+impl Kept {
+    /// Without a file, the volume is the files' own level, and everything else is turned off.
+    fn read(path: &Path) -> Self {
+        let file = key_file::read(path);
+        let volume = file.double(GROUP, "volume").ok();
+        let repeat = file.string(GROUP, "repeat").unwrap_or_default();
+        let is_on = |key| file.boolean(GROUP, key).unwrap_or(false);
+        Self {
+            volume: volume
+                .filter(|volume| volume.is_finite())
+                .map_or(FULL, |volume| volume.clamp(0.0, FULL)),
+            repeat: Repeat::ALL
+                .into_iter()
+                .find(|known| known.key() == repeat)
+                .unwrap_or_default(),
+            crossfade: is_on("crossfade"),
+            visualizer: is_on("visualizer"),
+        }
     }
-}
 
-/// What the settings file has as what is repeated, or nothing.
-fn stored_repeat(path: &Path) -> Repeat {
-    let stored = key_file::read(path).string(REPEAT.0, REPEAT.1);
-    let stored = stored.unwrap_or_default();
-    let repeat = Repeat::ALL
-        .into_iter()
-        .find(|repeat| repeat.key() == stored);
-    repeat.unwrap_or_default()
-}
-
-/// Whether songs go over into each other. That starts turned off.
-fn stored_crossfade(path: &Path) -> bool {
-    let file = key_file::read(path);
-    file.boolean(CROSSFADE.0, CROSSFADE.1).unwrap_or(false)
-}
-
-fn store(path: &Path, volume: f64, repeat: Repeat, crossfade: bool) -> Result<(), String> {
-    key_file::change(path, |file| {
-        file.set_double(VOLUME.0, VOLUME.1, volume);
-        file.set_string(REPEAT.0, REPEAT.1, repeat.key());
-        file.set_boolean(CROSSFADE.0, CROSSFADE.1, crossfade);
-    })
+    fn store(&self, path: &Path) -> Result<(), String> {
+        key_file::change(path, |file| {
+            file.set_double(GROUP, "volume", self.volume);
+            file.set_string(GROUP, "repeat", self.repeat.key());
+            file.set_boolean(GROUP, "crossfade", self.crossfade);
+            file.set_boolean(GROUP, "visualizer", self.visualizer);
+        })
+    }
 }
 
 #[cfg(test)]
@@ -1296,21 +1372,29 @@ mod tests {
     fn the_settings_are_kept() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config/player.ini");
-        let stored = || format!("{:.1}", stored_volume(&path));
-        assert_eq!(stored(), "100.0", "without a file");
-        assert!(!stored_crossfade(&path));
-        store(&path, 35.0, Repeat::Song, true).unwrap();
-        assert_eq!(stored(), "35.0");
-        assert!(stored_crossfade(&path));
-        assert_eq!(stored_repeat(&path), Repeat::Song);
+        let first = Kept {
+            volume: 100.0,
+            repeat: Repeat::Nothing,
+            crossfade: false,
+            visualizer: false,
+        };
+        assert_eq!(Kept::read(&path), first, "without a file");
+        let kept = Kept {
+            volume: 35.0,
+            repeat: Repeat::Song,
+            crossfade: true,
+            visualizer: true,
+        };
+        kept.store(&path).unwrap();
+        assert_eq!(Kept::read(&path), kept);
         for (text, volume) in [
-            ("[Player]\nvolume=250\n", "100.0"),
-            ("[Player]\nvolume=-1\n", "0.0"),
-            ("[Player]\nvolume=nan\n", "100.0"),
-            ("loud", "100.0"),
+            ("[Player]\nvolume=250\n", 100.0),
+            ("[Player]\nvolume=-1\n", 0.0),
+            ("[Player]\nvolume=nan\n", 100.0),
+            ("loud", 100.0),
         ] {
             fs::write(&path, text).unwrap();
-            assert_eq!(stored(), volume, "{text}");
+            assert_eq!(Kept::read(&path), Kept { volume, ..first }, "{text}");
         }
     }
 }

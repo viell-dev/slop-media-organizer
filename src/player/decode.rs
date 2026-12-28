@@ -32,6 +32,18 @@ const MISSING: f64 = 2.0;
 /// which counted as sound would make a quiet song seem much louder than it is.
 const DSD_RATE: i64 = 48_000;
 
+/// The samples per second of a file that is decoded [to be shown](Purpose::Show).
+pub(super) const RATE: u32 = 48_000;
+
+/// What the samples are for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Purpose {
+    /// All of them, as the file has them.
+    Measure,
+    /// Those from this position on, as one channel with [`RATE`].
+    Show(Duration),
+}
+
 /// What libmpv writes in front of the samples, as in a WAV file.
 const HEADER: usize = 68;
 
@@ -71,6 +83,7 @@ impl Format {
 pub(crate) fn decode<T: Send>(
     path: &Path,
     stop: &AtomicBool,
+    purpose: Purpose,
     start: impl FnOnce(Format) -> Option<T> + Send,
     take: impl Fn(&mut T, &[f32]) + Send,
 ) -> Result<T, String> {
@@ -78,7 +91,8 @@ pub(crate) fn decode<T: Send>(
         return Err("the loudness of discs cannot be measured yet".to_owned());
     }
     let unusable = || "its sound has a form that the app does not know".to_owned();
-    let dsd = is_dsd(path);
+    let measures = purpose == Purpose::Measure;
+    let dsd = measures && is_dsd(path);
     let (reader, sink) = system::pipe().map_err(|error| error.to_string())?;
     let mpv = Mpv::with_initializer(|options| {
         only_sound(&options)?;
@@ -89,10 +103,19 @@ pub(crate) fn decode<T: Send>(
         if dsd {
             options.set_option("audio-samplerate", DSD_RATE)?;
         }
+        if let Purpose::Show(from) = purpose {
+            options.set_option("start", from.as_secs_f64().to_string().as_str())?;
+            options.set_option("hr-seek", "yes")?;
+            options.set_option("audio-samplerate", i64::from(RATE))?;
+            return options.set_option("audio-channels", "mono");
+        }
         // Otherwise more than two channels become two.
         options.set_option("audio-channels", "auto")
     });
     let mpv = mpv.map_err(|error| reason(&error))?;
+    if stop.load(Ordering::Relaxed) {
+        return Err("it is not needed any more".to_owned());
+    }
     thread::scope(|scope| {
         let reading = scope.spawn(move || read(reader, stop, start, take));
         mpv.command("loadfile", &[&source::address(path)])
@@ -109,7 +132,8 @@ pub(crate) fn decode<T: Send>(
                     break Err("it has no sound that can be played".to_owned());
                 }
                 Some(Err(error)) => break Err(reason(&error)),
-                Some(Ok(Event::FileLoaded)) => {
+                // Some files are read as a whole for that.
+                Some(Ok(Event::FileLoaded)) if measures => {
                     length = stated_length(&mpv, path);
                 }
                 Some(Ok(_)) | None => {}
@@ -119,6 +143,10 @@ pub(crate) fn decode<T: Send>(
         drop(mpv);
         drop(sink);
         let result = reading.join().expect("reading samples does not panic");
+        if !measures {
+            ended?;
+            return result.map(|(result, _)| result).ok_or_else(unusable);
+        }
         if let Err(error) = std::fs::File::open(path) {
             return Err(access_reason(&error));
         }
