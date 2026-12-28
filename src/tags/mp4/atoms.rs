@@ -86,9 +86,18 @@ impl Atom {
 }
 
 pub(super) fn one(atoms: &[Atom], name: [u8; 4]) -> Option<Atom> {
+    unique(atoms, name).ok().flatten()
+}
+
+/// For optional atoms where a duplicate must not look like a missing atom.
+pub(super) fn unique(atoms: &[Atom], name: [u8; 4]) -> io::Result<Option<Atom>> {
     let mut matching = atoms.iter().filter(|atom| atom.name == name);
-    let atom = *matching.next()?;
-    matching.next().is_none().then_some(atom)
+    let first = matching.next().copied();
+    matching
+        .next()
+        .is_none()
+        .then_some(first)
+        .ok_or_else(invalid)
 }
 
 pub(super) fn word(bytes: &[u8], at: usize) -> io::Result<u32> {
