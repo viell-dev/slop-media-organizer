@@ -90,12 +90,10 @@ impl Library {
         add("crossfade", &[], |library| {
             library.player.change_crossfade();
         });
-        add("equalizer", &[], |library| {
-            if let Some(window) = library.window.upgrade() {
-                library.player.equalizing.open(window.upcast_ref());
-            }
-            // The button shows whether the equalizer is on, and not whether its window is open.
-            library.player.equalize();
+        add("equalizer", &[], Self::open_equalizer);
+        add("visualizer", &[], |library| {
+            library.player.change_visualizer();
+            library.update_actions();
         });
         add("favorite", &[], Self::change_favorite);
         add("mute", &["<Control>m"], |library| {
@@ -119,6 +117,14 @@ impl Library {
             library.open_settings();
         });
         self.install_folder_actions(window);
+    }
+
+    fn open_equalizer(self: &Rc<Self>) {
+        if let Some(window) = self.window.upgrade() {
+            self.player.equalizing.open(window.upcast_ref());
+        }
+        // The button shows whether the equalizer is on, and not whether its window is open.
+        self.player.equalize();
     }
 
     /// These are given the path of a folder, so that a menu command acts on the row it was opened for.
@@ -195,8 +201,9 @@ impl Library {
             ("previous", previous),
             ("next", next),
             ("favorite", markable),
-            ("theater", self.player.video.shows()),
-            ("fullscreen", self.player.video.shows()),
+            ("visualizer", !self.player.video.shows()),
+            ("theater", self.player.video.has_picture()),
+            ("fullscreen", self.player.video.has_picture()),
             // The libraries are among what there is to choose about, so they have to be known.
             ("settings", idle),
         ] {

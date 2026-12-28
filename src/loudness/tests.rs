@@ -381,6 +381,6 @@ fn measuring_can_be_stopped() {
         *samples += more.len();
         stop.store(true, Ordering::Relaxed);
     };
-    let samples = decode(&path, &stop, |_| Some(0), take).unwrap();
+    let samples = decode(&path, &stop, Purpose::Measure, |_| Some(0), take).unwrap();
     assert!((1..8_000 * 60).contains(&samples), "{samples}");
 }

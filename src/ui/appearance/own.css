@@ -138,6 +138,8 @@ tooltip.background {
 .files-panel .panel-heading { background: @files_heading; }
 .playlist-panel .panel-heading { background: @playlist_heading; }
 .now_playing-panel .panel-heading { background: @now_playing_heading; }
+/* It lies over that panel, and not in it. */
+bars { color: @now_playing_active; }
 .panel-heading .app-icon { color: white; }
 .panel-heading button, .panel-heading button:focus-visible {
     background: none;

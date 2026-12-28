@@ -47,6 +47,7 @@ fn gtk_smoke() {
         ("playing", crate::ui::library::tests::play_files),
         ("equalizing", crate::ui::library::tests::equalize),
         ("watching", crate::ui::library::tests::play_videos),
+        ("visualizing", crate::ui::library::tests::visualize),
         ("rating", crate::ui::library::tests::rate_songs),
         ("playlist", crate::ui::library::tests::play_a_playlist),
         ("renaming", crate::ui::library::tests::rename_files),

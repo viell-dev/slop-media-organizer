@@ -49,6 +49,7 @@ mod tag_dialog;
 mod tag_settings;
 mod updates;
 mod video;
+mod visualizer;
 mod window;
 
 /// Data, settings and the places of **This device** inside a test's own folder, so that no test lists
@@ -222,6 +223,10 @@ pub(in crate::ui) fn play_files(app: &gtk::Application) {
 
 pub(in crate::ui) fn equalize(app: &gtk::Application) {
     equalizer::round_trip(app);
+}
+
+pub(in crate::ui) fn visualize(app: &gtk::Application) {
+    visualizer::round_trip(app);
 }
 
 pub(in crate::ui) fn play_videos(app: &gtk::Application) {
