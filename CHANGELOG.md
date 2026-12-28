@@ -25,6 +25,13 @@ uses [Semantic Versioning](https://semver.org/).
 - The **Videos** group in **Navigation**. Videos stay in their folders and in **Entire collection**
   ([#435](https://github.com/viell-dev/slop-media-organizer/issues/435)).
 
+### Fixed
+
+- On Linux, recovering an interrupted rename could leave files under temporary names if the share
+  opened in the file manager was disconnected. Recovery and **Undo Last Rename** could also report
+  a drive as disconnected when it mounts on demand
+  ([#338](https://github.com/viell-dev/slop-media-organizer/issues/338)).
+
 ## [0.1.0-alpha.31] - 2026-12-28
 
 The app lists, plays and tags Windows Media files, and reads many old FLAC and MP3 files that it

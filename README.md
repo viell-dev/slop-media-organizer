@@ -1588,6 +1588,11 @@ after you have closed the app. After copying, it deletes the copies. A copy stay
 original has changed since, also if only the library has the changes to the copy, or if the original
 is gone. Only the last rename can be undone, and only while nothing else has one of the old names.
 
+On Linux, if you opened a share in the file manager, connect to that share again before undoing a
+rename on it. If the app starts while the share is away, it keeps the notes of an interrupted
+rename and tries again the next time it starts. For drives that mount on demand, the app opens
+the drive itself.
+
 ### Calculate ReplayGain
 
 The app can measure how loud your files are and fill in the tags that **ReplayGain** needs to play

@@ -39,20 +39,44 @@ pub(super) fn sync(record: &Record) -> Result<(), (PathBuf, io::Error)> {
             _ => {}
         }
     }
-    let changed = record.mounts.iter();
-    let changed = changed.filter(|mount| !record.unchanged.contains(mount));
-    let changed: Vec<_> = changed.collect();
-    for mount in &changed {
-        // The system can have unmounted a drive that was not in use for a while, and mounts it again
-        // for this.
-        let _ = fs::read_dir(&mount.folder);
-    }
-    let mounts = Mounts::now();
-    if let Some(gone) = changed.into_iter().find(|mount| !mount.is_there(&mounts)) {
+    if let Some(gone) = record.missing(true).next() {
         let reason = io::Error::other("the drive is not connected");
-        return Err((gone.folder.clone(), reason));
+        return Err((gone, reason));
     }
     Ok(())
+}
+
+impl Record {
+    /// Open the folders before asking the kernel. This gives on-demand drives a chance to mount.
+    /// An empty folder left behind by a disconnected drive does not suffice.
+    pub(super) fn missing(&self, changed_only: bool) -> impl Iterator<Item = PathBuf> {
+        let drives = self
+            .mounts
+            .iter()
+            .filter(move |drive| !changed_only || !self.unchanged.contains(drive));
+        for drive in drives.clone() {
+            let _ = fs::read_dir(&drive.folder);
+        }
+        let mounts = Mounts::now();
+        drives.filter_map(move |drive| {
+            if !drive.is_there(&mounts) {
+                return Some(drive.folder.clone());
+            }
+            // Older notes named only the common mount, which stays even with no shares.
+            #[cfg(not(windows))]
+            if mounts.is_gvfs(&drive.folder) {
+                let files = self.files.iter().flat_map(|file| [&file.from, &file.to]);
+                let steps = self.renames.iter().flat_map(|step| [&step.from, &step.to]);
+                let paths = files.chain(steps);
+                let shares = paths.filter_map(|path| crate::mounts::share(&drive.folder, path));
+                return shares
+                    .collect::<HashSet<_>>()
+                    .into_iter()
+                    .find(|share| !share.is_dir());
+            }
+            None
+        })
+    }
 }
 
 /// Write everything on the drive of a folder, unless that has happened.
