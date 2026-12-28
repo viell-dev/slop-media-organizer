@@ -73,7 +73,11 @@ impl Canvas {
                     _ if imp.is_moving_rows() => Some("grabbing"),
                     Some(Drag::Move { .. }) => Some("grabbing"),
                     Some(Drag::Resize { .. }) => Some("col-resize"),
-                    _ if imp.picture_at(pixel(x), pixel(y)).is_some() => Some("pointer"),
+                    _ if imp.arrow_at(pixel(x), pixel(y)).is_some()
+                        || imp.picture_at(pixel(x), pixel(y)).is_some() =>
+                    {
+                        Some("pointer")
+                    }
                     _ => imp.resize_handle(pixel(x), pixel(y)).map(|_| "col-resize"),
                 });
             }
@@ -250,6 +254,7 @@ impl Canvas {
         // Laying out every text takes seconds in a large folder. Adding up the widths of
         // single characters finds the few that can be the longest.
         let mut letters = HashMap::new();
+        let indent = |row| super::tree::indent(&grid, Position { row, column }) * pango::SCALE;
         let mut estimates: Vec<_> = (0..grid.rows())
             .map(|row| {
                 let text = grid.shown(Position { row, column });
@@ -258,14 +263,16 @@ impl Canvas {
                         .entry(letter)
                         .or_insert_with(|| i64::from(measure(letter.encode_utf8(&mut [0; 4]))))
                 });
-                (Reverse(widths.sum::<i64>()), row)
+                (Reverse(widths.sum::<i64>() + i64::from(indent(row))), row)
             })
             .collect();
         estimates.sort_unstable();
         let width = estimates
             .iter()
             .take(16)
-            .map(|&(_, row)| measure(&grid.shown(Position { row, column })))
+            .map(|&(_, row)| {
+                measure(&grid.shown(Position { row, column })).saturating_add(indent(row))
+            })
             .max()
             .unwrap_or_default();
         let field = grid.field(column);

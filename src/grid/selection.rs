@@ -1,6 +1,6 @@
 //! Cell ranges, the cursor, and keyboard navigation in display order.
 
-use super::Position;
+use super::{Position, RecordId, order::Order};
 
 /// The number of display rows and columns.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -269,6 +269,53 @@ impl Selection {
                 place(&mut range.first);
                 place(&mut range.last);
             }
+        }
+    }
+
+    /// Keep the selected cells through a change in the visible records. Newly revealed
+    /// children can separate the two halves of a rectangle. Whole columns still span all rows.
+    pub fn project(
+        &mut self,
+        old: &Order,
+        new: &Order,
+        visible: u32,
+        parent: impl Fn(RecordId) -> RecordId,
+    ) {
+        let Some(focus) = &mut self.focus else { return };
+        for at in [&mut focus.cursor, &mut focus.anchor] {
+            let record = old.record(at.row);
+            at.row = new.row(record);
+            if at.row >= visible {
+                at.row = new.row(parent(record));
+            }
+        }
+        let mut parts = Vec::new();
+        for range in std::iter::once(focus.active).chain(focus.extra.drain(..)) {
+            if range.extent == Extent::Columns {
+                parts.push(range);
+                continue;
+            }
+            let mut rows: Vec<_> = (range.first.row..=range.last.row)
+                .map(|r| new.row(old.record(r)))
+                .filter(|&r| r < visible)
+                .collect();
+            if !rows.is_sorted() {
+                rows.sort_unstable();
+            }
+            for block in rows.chunk_by(|a, b| a + 1 == *b) {
+                let mut part = range;
+                part.first.row = block[0];
+                part.last.row = block[block.len() - 1];
+                parts.push(part);
+            }
+        }
+        if parts.is_empty() {
+            focus.anchor = focus.cursor;
+            focus.active = Range::between(focus.cursor, focus.cursor, focus.active.extent);
+        } else {
+            let active = parts.iter().position(|part| part.contains(focus.cursor));
+            focus.active = parts.remove(active.unwrap_or_default());
+            focus.extra = parts;
         }
     }
 

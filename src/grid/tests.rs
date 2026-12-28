@@ -1,5 +1,6 @@
 mod parts;
 mod splits;
+mod tree;
 
 use super::*;
 use crate::synthetic::Synthetic;

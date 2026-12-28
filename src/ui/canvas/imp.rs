@@ -18,6 +18,7 @@ mod scroll;
 mod split;
 mod style;
 mod symbols;
+mod tree;
 
 pub(in crate::ui) use self::bulk::{BUTTONS, MORE_MENU, MenuCommand};
 use self::{
@@ -170,6 +171,12 @@ impl ObjectSubclass for Canvas {
         class.set_accessible_role(gtk::AccessibleRole::Grid);
         class.install_action("grid.edit", None, |canvas, _, _| canvas.imp().start_edit());
         class.install_action("grid.open", None, |canvas, _, _| canvas.imp().open());
+        class.install_action("grid.expand-all", None, |canvas, _, _| {
+            canvas.imp().expand(None, true);
+        });
+        class.install_action("grid.collapse-all", None, |canvas, _, _| {
+            canvas.imp().expand(None, false);
+        });
         class.install_action(
             "grid.picture",
             Some(&std::path::PathBuf::static_variant_type()),
@@ -484,8 +491,15 @@ impl Canvas {
              F2 to edit, F4 to split names or choose a release type, status or medium, and Alt+Up \
              and Alt+Down to move rows."
         };
+        let branches = if !grid.has_branches() {
+            ""
+        } else if grid.selects_rows() {
+            " Use Left and Right to expand or collapse a row."
+        } else {
+            " Use Alt+Left and Alt+Right to expand or collapse a row."
+        };
         self.obj().update_property(&[Property::Description(&format!(
-            "{} rows, {} columns. {help}",
+            "{} rows, {} columns. {help}{branches}",
             grid.rows(),
             grid.columns()
         ))]);
@@ -498,10 +512,14 @@ impl Canvas {
     }
 
     pub(in crate::ui) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
-        let rows = self.grid().borrow().rows();
+        let shape = || {
+            let grid = self.grid().borrow();
+            (grid.rows(), grid.has_branches())
+        };
+        let previous = shape();
         let result = f(&mut self.grid_mut());
         // A growing source changes the totals that assistive technologies announce.
-        if self.grid().borrow().rows() != rows {
+        if shape() != previous {
             self.update_grid_accessibility();
         }
         result
@@ -634,9 +652,13 @@ impl Canvas {
     /// The width for the largest row number and, beside whole rows, for a mark.
     fn measure_gutter(&self) -> i32 {
         let grid = self.grid().borrow();
-        let digits = grid.rows().max(100).ilog10() + 1;
+        let mut digits = grid.top_level_rows().max(100).ilog10() + 1;
+        if let Some(extra) = grid.largest_child_number().checked_ilog10() {
+            // Reserve the dot and the longest suffix even when closed, so nothing shifts.
+            digits += 2 + extra;
+        }
         let digits = i32::try_from(digits).expect("row numbers have few digits");
-        let numbers = digits * self.measure().1 + 2 * PADDING;
+        let numbers = digits * self.measure().1 + 2 * PADDING + tree::arrow_space(&grid);
         if grid.selects_rows() {
             numbers + MARK + PADDING
         } else {
@@ -712,7 +734,11 @@ impl Canvas {
                 let position = Position { row, column };
                 let bounds = (x, row_y(height, row, top), width, height);
                 let button = buttons.contains(&Some(position))
-                    && button::has_button(&grid, grid.cell(position), width);
+                    && button::has_button(
+                        &grid,
+                        grid.cell(position),
+                        width - tree::indent(&grid, position),
+                    );
                 self.draw_cell(
                     snapshot,
                     (&layout, &palette),
@@ -802,16 +828,24 @@ impl Canvas {
         snapshot.push_clip(&rect(0, height, area.width, area.body_height));
         for row in rows {
             let y = row_y(height, row, top);
-            let number = (grid.place(row) + 1).to_string();
+            let number = grid.row_label(row);
+            let edge = gutter - tree::arrow_space(grid);
+            if grid.has_branches()
+                && let Some(open) = grid
+                    .record_at(row)
+                    .and_then(|record| grid.is_expanded(record))
+            {
+                self.draw_arrow(snapshot, &foreground, y, open);
+            }
             let marks = if grid.selects_rows() {
                 MARK + PADDING
             } else {
                 0
             };
-            let bounds = (0, y, gutter - marks, height);
+            let bounds = (0, y, edge - marks, height);
             label(snapshot, layout, &foreground, &number, bounds);
             if let Some(mark) = grid.mark(row) {
-                let x = gutter - MARK - PADDING;
+                let x = edge - MARK - PADDING;
                 match mark.kind {
                     MarkKind::Current => triangle(snapshot, &foreground, (x, y, height)),
                     MarkKind::Failed => {
@@ -855,7 +889,12 @@ impl Canvas {
             width
         };
         let (text, foreground) = (grid.preview(cell), self.obj().color());
-        let bounds = (x, y, room, height);
+        let (start, room) = self.content_bounds(grid, position, x, room);
+        let bounds = (start, y, room, height);
+        let inherited = grid.subdued(cell);
+        if inherited {
+            snapshot.push_opacity(0.72);
+        }
         let drawn = grid.symbols(cell.field).is_some_and(|symbols| {
             if symbols == media_organizer::grid::Symbols::Picture {
                 picture::draw(snapshot, layout, &palette.cursor, &text, bounds);
@@ -869,12 +908,19 @@ impl Canvas {
             let joiners = split.as_deref().and_then(Split::new).map(split::joiners);
             layout.set_attributes(joiners.as_ref());
             if let Some(stand_in) = grid.stand_in(cell) {
-                let subdued = foreground.with_alpha(foreground.alpha() * SUBDUED);
+                let subdued = if inherited {
+                    foreground
+                } else {
+                    foreground.with_alpha(foreground.alpha() * SUBDUED)
+                };
                 label(snapshot, layout, &subdued, &stand_in, bounds);
             } else {
                 label(snapshot, layout, &foreground, &text, bounds);
             }
             layout.set_attributes(None);
+        }
+        if inherited {
+            snapshot.pop();
         }
         if grid.remark(cell).is_some() {
             palette.draw_remark(snapshot, x + width, y);
@@ -972,7 +1018,7 @@ impl Canvas {
     /// Scroll a record's row to the middle, or as far as the rows reach.
     fn center(&self, record: RecordId) {
         let grid = self.grid().borrow();
-        let row = (record.0 < grid.rows()).then(|| grid.row_of(record));
+        let row = grid.visible_row(record);
         drop(grid);
         if let Some(row) = row {
             let vertical = self.vertical.get();
@@ -1056,6 +1102,7 @@ impl Canvas {
     /// A narrow cell's editor is wider than the cell, and shifts left to stay in view.
     fn editor_bounds(&self, position: Position, canvas_width: i32) -> (i32, i32, i32) {
         let (x, y, width) = self.cell_bounds(position);
+        let (x, width) = self.content_bounds(&self.grid().borrow(), position, x, width);
         if width >= EDITOR_WIDTH || x >= canvas_width {
             return (x, y, width.max(EDITOR_WIDTH));
         }

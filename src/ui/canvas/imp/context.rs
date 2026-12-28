@@ -81,14 +81,21 @@ impl Canvas {
             grid.is_selected(at).then(|| grid.record_at(at.row))?
         });
         let own = self.own_menu.borrow().as_ref().map(|menu| menu(record));
+        let branches = self.grid().borrow().has_branches();
         let menu = gio::Menu::new();
         if !self.selects_rows() {
             append_commands(&menu, CELL_MENU, forward);
-        } else if own.is_none() {
+        } else if own.is_none() && !branches {
             return;
         }
         if let Some(own) = &own {
             menu.append_section(None, own);
+        }
+        if branches {
+            let section = gio::Menu::new();
+            section.append(Some("Expand All"), Some("grid.expand-all"));
+            section.append(Some("Collapse All"), Some("grid.collapse-all"));
+            menu.append_section(None, &section);
         }
         if let Some(path) = at.and_then(|at| self.picture_of(at)) {
             let item = gio::MenuItem::new(Some("Open Picture"), None);

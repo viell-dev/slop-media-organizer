@@ -88,6 +88,7 @@ impl Canvas {
 
     fn press_row(&self, x: i32, y: i32) {
         let does = if self.in_editor(x, y)
+            || self.arrow_at(x, y).is_some()
             || self.cell_button_at(x, y).is_some()
             || self.picture_at(x, y).is_some()
         {
