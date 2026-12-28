@@ -210,7 +210,7 @@ fn what_was_replaced(library: &Library, music: &Path) {
 /// One of two files is in a folder that nobody may change, and another one is gone already.
 fn what_cannot_go(library: &Library, music: &Path) {
     let folder = music.join("Other");
-    let locked = Locked::unchanged(&folder);
+    let locked = Locked::kept(&folder);
     if fs::write(folder.join("new"), "").is_ok() {
         // An administrator can do it.
         fs::remove_file(folder.join("new")).unwrap();
