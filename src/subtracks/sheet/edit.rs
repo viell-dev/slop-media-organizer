@@ -10,7 +10,10 @@ use crate::tags::{Field, Fields, SEPARATOR};
 ///
 /// `text` is a sheet that can be read.
 pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
-    let mut lines: Vec<_> = text.split_inclusive('\n').map(str::to_owned).collect();
+    // The mark says how the file is encoded, and belongs to no line.
+    let sheet = text.trim_start_matches('\u{feff}');
+    let mark = &text[..text.len() - sheet.len()];
+    let mut lines: Vec<_> = sheet.split_inclusive('\n').map(str::to_owned).collect();
     for (number, fields) in edits {
         for (field, values) in fields {
             let mut known = VALUES.iter();
@@ -23,7 +26,7 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
             }
         }
     }
-    lines.concat()
+    mark.to_owned() + &lines.concat()
 }
 
 /// Whether a sheet has a line for a field of a song.
@@ -132,6 +135,16 @@ mod tests {
             all.entry(*number).or_default().insert(*field, values);
         }
         all
+    }
+
+    /// The first line is not always about the whole sheet.
+    #[test]
+    fn a_mark_at_the_start_belongs_to_no_line() {
+        let sheet = "\u{feff}TRACK 01 AUDIO\r\nTITLE \"One\"\r\nINDEX 01 00:00:00\r\n\
+            TRACK 02 AUDIO\r\nTITLE \"Two\"\r\nINDEX 01 00:00:33\r\n";
+        assert_eq!(Sheet::new(sheet).unwrap().songs.songs.len(), 2);
+        let edited = edit(sheet, &edits(&[(1, Field::Title, "First")]));
+        assert_eq!(edited, sheet.replace("One", "First"));
     }
 
     #[test]
