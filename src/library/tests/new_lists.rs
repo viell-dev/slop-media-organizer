@@ -537,14 +537,8 @@ fn a_list_that_is_only_half_saved_counts_for_the_library() {
     // The song before it goes on through the one with a rating, and the other one is called the same.
     let mut draft = recording.draft();
     draft.join(1).unwrap();
-    let set_read_only = |path: &Path, read_only| {
-        let mut permissions = fs::metadata(path).unwrap().permissions();
-        permissions.set_readonly(read_only);
-        fs::set_permissions(path, permissions).unwrap();
-    };
-    set_read_only(recording.path(), true);
+    recording.stops = AtomicBool::new(true);
     let left = recording.save(&draft, BOTH).unwrap();
-    set_read_only(recording.path(), false);
     assert!(left.unwrap().contains("tags could not be changed"));
     assert_eq!(recording.listed(), ["0 One", "60 Intro"]);
     assert_eq!(kept(&recording), [""; 0]);
