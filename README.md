@@ -2022,6 +2022,11 @@ notes on [earlier versions](#the-tarball) say when older builds cannot open the 
 If it does not start and says that it cannot mount itself, your system has no `fusermount3`. Install
 the package `fuse3`, or start the app with `--appimage-extract-and-run`, which takes longer.
 
+If tooltips look stretched on Wayland, or a dialog does not fill its frame, your system has only the
+older one of [two libraries](https://github.com/viell-dev/slop-media-organizer/issues/431) for NVIDIA
+graphics cards. Install the newer one, `egl-wayland2`, or start the app with the environment variable
+`GSK_RENDERER=vulkan`.
+
 To remove it, turn off **Show in the application menu** if you have used that, and delete the file.
 
 ### The tarball

@@ -41,6 +41,9 @@ uses [Semantic Versioning](https://semver.org/).
   and custom tags of MP3 files, and the
   [README](https://github.com/viell-dev/slop-media-organizer#editing-mp3-tags-in-windows-explorer)
   has more about that ([#427](https://github.com/viell-dev/slop-media-organizer/issues/427)).
+- With the AppImage on Wayland and an NVIDIA graphics card, tooltips are not stretched and dialogs
+  fill their frame, if the system has the library `egl-wayland2`
+  ([#431](https://github.com/viell-dev/slop-media-organizer/issues/431)).
 
 ## [0.1.0-alpha.30] - 2026-12-28
 
