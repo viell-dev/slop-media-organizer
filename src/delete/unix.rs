@@ -1,6 +1,6 @@
 //! What deleting needs of Linux.
 
-use std::{fs, io, path::Path};
+use std::{fs, io, path::Path, sync::Mutex};
 
 use gtk::{
     gio::{self, prelude::*},
@@ -9,6 +9,9 @@ use gtk::{
 
 /// Whether something can be moved to the trash. Not every drive has one.
 pub(super) fn has_trash(path: &Path) -> bool {
+    // GLib is not ready for several threads that ask for the first time (#518).
+    static ASKING: Mutex<()> = Mutex::new(());
+    let _alone = ASKING.lock();
     let can = gio::FILE_ATTRIBUTE_ACCESS_CAN_TRASH;
     let file = gio::File::for_path(path);
     let info = file.query_info(
