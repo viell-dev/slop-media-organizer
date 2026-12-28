@@ -7,6 +7,7 @@
 mod album;
 pub mod bpm;
 mod columns;
+pub mod credits;
 mod gain;
 mod load;
 pub mod names;

@@ -187,9 +187,9 @@ instrument. MusicBrainz Picard writes the performers only to this list. In Mp3ta
   field counts, and a save makes the list the same. **Info** shows that before you save.
 - One text can name all of them, as in `Nora Vale (guitar); Tom Reed (bass)`. If the list has the
   same people, it stays as it is. Otherwise a save divides the text at each semicolon followed by a
-  space, except in parentheses. In [Split Cell…](../README.md#tags-with-several-values) each row is
-  one musician, also if the name has a semicolon. Only a save that changes the tag to ID3v2.3 can
-  divide such a name in the list of all people.
+  space, except in parentheses. In [Split Cell…](../README.md#tags-with-several-values) and [Edit
+  Credits…](../README.md#credits) each row is one musician, also if the name has a semicolon. Only a
+  save that changes the tag to ID3v2.3 can divide such a name in the list of all people.
 - To write the list to every file, set `TMCL` to **Read and write** under **Tag Mapping** →
   **Performer**. To have it apart from the text field, choose **Ignore** there and add `TMCL` to a
   custom tag.

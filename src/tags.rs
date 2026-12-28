@@ -65,6 +65,7 @@ pub use kept::{Kept, KeptChanges, KeptValue};
 pub(crate) use kept::{only_kept, remark_on_edit};
 pub(crate) use keys::{barred, release_key};
 use matroska::Matroska;
+pub(crate) use musicians::{musician, musician_text, musicians_in};
 use native::Native;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};

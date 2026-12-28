@@ -280,6 +280,16 @@ impl NativeKey {
         }
     }
 
+    /// Whether it is a role in the list of all people that ID3 has.
+    pub(crate) fn is_role(&self) -> bool {
+        self.location == Location::Id3 && self.name.starts_with(text::CREDIT)
+    }
+
+    /// Whether it is the list of musicians that ID3 has.
+    pub(crate) fn is_musicians(&self) -> bool {
+        self.is(Location::Id3, musicians::LIST)
+    }
+
     /// The frame ID of an individually named owner.
     #[must_use]
     pub(crate) fn family(&self) -> Option<&str> {
@@ -639,7 +649,7 @@ impl Definitions {
         let lists: BTreeMap<_, _> = fields.iter().map(|&field| (field, keys(field))).collect();
         let slots = lists.iter().map(|(&field, keys)| {
             let form = |key: &NativeKey| match pair(field) {
-                _ if key.is(Location::Id3, musicians::LIST) => Form::Musicians,
+                _ if key.is_musicians() => Form::Musicians,
                 _ if field == Field::Rating => Form::Rating(rating_scale(key.location, &key.name)),
                 _ if key.family() == Some(super::binary::RATING) => Form::Rating(Scale::Number),
                 Some((number, total)) if total == field => {
