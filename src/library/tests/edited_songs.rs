@@ -21,7 +21,7 @@ const SHEET: &str = "PERFORMER \"Nora Vale\"\r\nFILE \"Harbor Sessions.wav\" WAV
     INDEX 00 00:58:00\r\n    INDEX 01 01:00:00\r\n";
 
 /// A FLAC file that says it is two minutes long, with these tags.
-fn recording(path: &Path, tags: &[(Field, &str)]) {
+pub(super) fn recording(path: &Path, tags: &[(Field, &str)]) {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
     let mut bytes = fs::read(fixture).unwrap();
     let info = bytes[18..26].first_chunk_mut::<8>().unwrap();

@@ -3,7 +3,9 @@
 
 use std::{collections::BTreeMap, time::Duration};
 
-use super::{Beside, KeptSong, Key, Listed, Source, find, helium, of_songs, same_songs, sheet};
+use super::{
+    Beside, KeptSong, Key, Listed, Placed, Source, find, helium, of_songs, same_songs, sheet,
+};
 use crate::tags::{Field, Fields, Kept, KeptChanges, KeptValue, SEPARATOR, Tags};
 
 /// The values that songs are to have, by their number. A song without values for a field follows its
@@ -60,7 +62,7 @@ impl Rewritten {
 
 impl Source {
     /// The text that lists the songs.
-    fn text<'a>(&self, tags: &'a Tags, beside: Option<&'a Beside>) -> Option<&'a str> {
+    pub(crate) fn text<'a>(&self, tags: &'a Tags, beside: Option<&'a Beside>) -> Option<&'a str> {
         match self {
             Self::Beside => beside?.text.as_deref(),
             Self::Sheet(key) | Self::Helium(key) => {
@@ -147,12 +149,8 @@ pub fn kept_after(
         let in_list = |field| now.map_or(&[][..], |song| song.own(field));
         let edits = edits.get(&song.number).unwrap_or(&none);
         let changes = kept_song(song, &known, edits, in_list);
-        let (mut during, mut after) = (known.clone(), known);
-        let new = changes.iter().filter(|(_, value)| value.is_some());
-        during.apply(new.map(|(field, value)| (*field, value.clone())).collect());
-        after.apply(changes);
         let song = now.unwrap_or(song);
-        [during, after].map(|kept| KeptSong {
+        around(known, changes).map(|kept| KeptSong {
             part: song.part,
             title: song.identity().title.to_owned(),
             kept,
@@ -171,6 +169,71 @@ pub fn kept_after(
         during,
         after,
     }
+}
+
+/// What the library is to keep for the `songs` of a new list, which are listed like this `after` a
+/// save, given how they were listed `before` it and what it has `kept` so far. If there are none any
+/// more, it keeps everything, as the user can take the list out of the trash.
+#[must_use]
+pub(crate) fn kept_in_new(
+    [before, after]: [&[Listed]; 2],
+    songs: &[Placed],
+    kept: &[KeptSong],
+    edits: &SongEdits,
+) -> KeptSongs {
+    if after.is_empty() {
+        let [before, during, after] = [(); 3].map(|()| kept.to_vec());
+        return KeptSongs {
+            before,
+            during,
+            after,
+        };
+    }
+    let (known, others) = of_songs(kept, before);
+    let none = Fields::new();
+    let songs = songs.iter().zip(after).map(|(placed, now)| {
+        let was = placed.was.and_then(|was| usize::try_from(was).ok());
+        let was = was.and_then(|was| was.checked_sub(1));
+        let known = was.and_then(|was| known.get(was)).cloned();
+        let known = known.unwrap_or_default();
+        let song = was.and_then(|was| before.get(was)).unwrap_or(now);
+        let edits = edits.get(&now.number).unwrap_or(&none);
+        let changes = kept_song(song, &known, edits, |field| now.own(field));
+        around(known, changes).map(|kept| KeptSong {
+            part: now.part,
+            title: now.identity().title.to_owned(),
+            kept,
+        })
+    });
+    let songs: Vec<_> = songs.collect();
+    // The file can have either list for a moment.
+    let moved = kept.iter().filter(|old| {
+        let mut now = songs.iter().map(|[during, _]| during);
+        !others.contains(old) && !now.any(|now| now.part == old.part)
+    });
+    let [mut during, mut after] = [0, 1].map(|state| {
+        let songs = songs.iter().map(|states| &states[state]).chain(&others);
+        let songs = songs.filter(|song| !song.kept.is_empty()).cloned();
+        songs.collect::<Vec<_>>()
+    });
+    during.extend(moved.cloned());
+    for songs in [&mut during, &mut after] {
+        songs.sort_by_key(|song| song.part.start);
+    }
+    KeptSongs {
+        before: kept.to_vec(),
+        during,
+        after,
+    }
+}
+
+/// What the library has for a song while its list can still be the old one, and then.
+fn around(known: Kept, changes: KeptChanges) -> [Kept; 2] {
+    let (mut during, mut after) = (known.clone(), known);
+    let new = changes.iter().filter(|(_, value)| value.is_some());
+    during.apply(new.map(|(field, value)| (*field, value.clone())).collect());
+    after.apply(changes);
+    [during, after]
 }
 
 fn kept_song<'a>(

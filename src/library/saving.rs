@@ -2,10 +2,12 @@
 //!
 //! Only owned jobs cross to the threads that write them.
 
+mod new_list;
+
 use std::{
     collections::{BTreeMap, HashMap},
     mem,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{
         Arc, Mutex, PoisonError, RwLock,
@@ -25,6 +27,8 @@ use crate::{
         save::{Change, Ready},
     },
 };
+
+pub use new_list::{SavedList, save_new_list};
 
 /// What became of a [`Job`].
 #[derive(Debug)]
@@ -671,24 +675,14 @@ pub fn save_in_file(
     custom: &Custom,
 ) -> Result<(Entry, Edited), String> {
     let record = RecordId(0);
+    let song = entry.within.as_ref().map(|within| within.song.clone());
+    let (mut entry, read) = current(&database, entry, &edited, custom)?;
     let Edited {
         file,
         path,
         versions,
     } = edited;
-    let read = tags::read(&path, custom).map_err(|error| error.describe(custom))?;
-    let song = entry.within.as_ref().map(|within| within.song.clone());
-    let mut entry = Entry::clone(&Rc::new(entry.clone()).file());
-    if !is_still(&entry, &read) {
-        return Err("Another file is in its place now. Refresh, and try again".into());
-    }
     let indexed = entry.is_indexed();
-    if indexed && song.is_some() {
-        // Another song of the file can have got a value since.
-        let known = Store::open(&database).and_then(|store| store.kept(&[file]));
-        let known = known.map_err(|error| error.to_string())?.pop();
-        entry.kept = known.map_or(entry.kept, |(_, kept)| kept);
-    }
     let sheet = match Beside::read(&path) {
         // A song needs it, and the rest of the file can do with what is known.
         Err(_) if song.is_none() => entry.content.info().and_then(|info| info.sheet.clone()),
@@ -728,14 +722,7 @@ pub fn save_in_file(
         records.saved_songs(record, sheet, result);
     }
     let data = records.metadata(record).expect("the file was read");
-    let mut info = Info::from(data);
-    info.sheet = records.sheet(record).cloned().map(Box::new);
-    let entry = Entry {
-        content: Content::Readable(Arc::new(info)),
-        stamp: entry.stamp.and_then(|_| Stamp::of(&path).ok()),
-        presence: Presence::Found,
-        ..entry
-    };
+    let entry = as_saved(entry, data, records.sheet(record).cloned(), &path);
     let versions = records.versions(record).to_vec();
     let edited = Edited {
         file,
@@ -743,6 +730,39 @@ pub fn save_in_file(
         versions,
     };
     Ok((entry, edited))
+}
+
+/// Read a file again, and what the library has for it by now. `entry` can be a song within it.
+fn current(
+    database: &Path,
+    entry: &Entry,
+    edited: &Edited,
+    custom: &Custom,
+) -> Result<(Entry, Metadata), String> {
+    let read = tags::read(&edited.path, custom).map_err(|error| error.describe(custom))?;
+    let mut entry = Entry::clone(&Rc::new(entry.clone()).file());
+    if !is_still(&entry, &read) {
+        return Err("Another file is in its place now. Refresh, and try again".into());
+    }
+    if entry.is_indexed() {
+        // A song in the file can have got a value since.
+        let known = Store::open(database).and_then(|store| store.kept(&[edited.file]));
+        let known = known.map_err(|error| error.to_string())?.pop();
+        entry.kept = known.map_or(entry.kept, |(_, kept)| kept);
+    }
+    Ok((entry, read))
+}
+
+/// The entry of a file with what a save has made of it.
+fn as_saved(entry: Entry, data: &Metadata, sheet: Option<Beside>, path: &Path) -> Entry {
+    let mut info = Info::from(data);
+    info.sheet = sheet.map(Box::new);
+    Entry {
+        content: Content::Readable(Arc::new(info)),
+        stamp: entry.stamp.and_then(|_| Stamp::of(path).ok()),
+        presence: Presence::Found,
+        ..entry
+    }
 }
 
 /// Whether the file that was read is the known one, rather than another one in its place. Many

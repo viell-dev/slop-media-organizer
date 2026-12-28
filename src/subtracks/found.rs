@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::{Beside, Sheet, Songs, read_helium};
-use crate::tags::{Location, Tags};
+use crate::tags::{Format, Location, Tags};
 
 /// The keys of a CUE sheet within the tags. Players look for the first one that a file has.
 const SHEETS: [(Location, &str); 5] = [
@@ -101,6 +101,26 @@ pub(super) fn all(
             beyond,
         }
     })
+}
+
+/// Every tag that is there to list the songs of a recording, with its text.
+pub(super) fn all_keys(tags: &Tags) -> impl Iterator<Item = (Source, &str)> {
+    let sheets = stored(tags, &SHEETS).map(|(key, text)| (Source::Sheet(key), text));
+    let helium = stored(tags, &HELIUM).map(|(key, text)| (Source::Helium(key), text));
+    sheets.chain(helium)
+}
+
+/// The key for a CUE sheet in a file without one, in the formats in which other programs look for it.
+pub(super) fn new_key(format: Format) -> Option<Key> {
+    let (location, name) = match format {
+        Format::Flac => (Location::Vorbis, "CUESHEET"),
+        Format::WavPack | Format::MonkeysAudio | Format::Tak | Format::Tta | Format::Musepack => {
+            (Location::Ape, "Cuesheet")
+        }
+        _ => return None,
+    };
+    let name = name.into();
+    Some(Key { location, name })
 }
 
 /// Whether a tag with this key lists the songs of a recording.

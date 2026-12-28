@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use super::{VALUES, first_word, position};
+use super::{first_word, position, split_mark};
 use crate::{
     subtracks::{Placed, Position},
     tags::{Field, Fields},
@@ -15,6 +15,7 @@ type Block = Vec<String>;
 
 /// Have these songs in a sheet that can be read, in this order.
 pub(crate) fn arrange(text: &str, songs: &[Placed]) -> String {
+    let (mark, text) = split_mark(text);
     let mut lines: Vec<_> = text.split_inclusive('\n').map(str::to_owned).collect();
     let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
     if let Some(last) = lines.last_mut()
@@ -63,15 +64,14 @@ pub(crate) fn arrange(text: &str, songs: &[Placed]) -> String {
         }
         lines.extend(block);
     }
-    lines.concat()
+    mark.to_owned() + &lines.concat()
 }
 
 /// Write a sheet for a recording of which these values are known.
 pub(crate) fn create(file: &str, shared: &Fields, songs: &[Placed]) -> String {
     let mut text = String::new();
-    for (command, _, field) in VALUES {
-        let value = field.and_then(|field| shared.get(&field)?.first());
-        if let Some(value) = value.filter(|_| ["PERFORMER", "TITLE"].contains(&command)) {
+    for (command, field) in [("PERFORMER", Field::AlbumArtist), ("TITLE", Field::Album)] {
+        if let Some(value) = shared.get(&field).and_then(|values| values.first()) {
             let _ = writeln!(text, "{command} \"{}\"", super::edit::fitting(value));
         }
     }
@@ -81,7 +81,22 @@ pub(crate) fn create(file: &str, shared: &Fields, songs: &[Placed]) -> String {
         _ => "WAVE",
     };
     let _ = writeln!(text, "FILE \"{}\" {kind}", super::edit::fitting(file));
-    arrange(&text, songs)
+    // Older programs only know the line ends of Windows.
+    arrange(&text.replace('\n', "\r\n"), songs)
+}
+
+/// Have a sheet name this file as the one that it is for.
+pub(crate) fn name_file(text: &str, file: &str) -> String {
+    let (mark, text) = split_mark(text);
+    let lines = text.split_inclusive('\n').map(|line| {
+        let Some((start, end)) = super::file_name(line) else {
+            return line.to_owned();
+        };
+        let (before, after) = (&line[..start], &line[end..]);
+        let mark = if before.ends_with('"') { "" } else { "\"" };
+        format!("{before}{mark}{}{mark}{after}", super::edit::fitting(file))
+    });
+    mark.to_owned() + &lines.collect::<String>()
 }
 
 /// The values that [`create`] writes for the whole recording, given those of its file.
@@ -141,7 +156,10 @@ fn index_of(line: &str) -> Option<(u32, Position)> {
     let (command, rest) = first_word(line);
     let (number, time) = first_word(rest);
     let is_index = command.eq_ignore_ascii_case("INDEX");
-    Some((number.parse().ok()?, position(time.trim())?)).filter(|_| is_index)
+    if !is_index {
+        return None;
+    }
+    Some((number.parse().ok()?, position(time.trim())?))
 }
 
 fn indent(line: &str) -> &str {
@@ -186,6 +204,18 @@ mod tests {
         });
         let near: Vec<_> = near.collect();
         assert_eq!(arrange(SHEET, &near), format!("{SHEET}\r\n"));
+    }
+
+    #[test]
+    fn a_mark_at_the_start_belongs_to_no_line() {
+        let marked = |text: &str| format!("\u{feff}{text}");
+        let sheet = "TRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
+            TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 04:00:00\n";
+        let second = placed(&[(1, "0:0:0"), (2, "5:0:0")]);
+        let expected = marked(&sheet.replace("04:00", "05:00"));
+        assert_eq!(arrange(&marked(sheet), &second), expected);
+        let named = name_file(&marked("FILE one.wav WAVE\n"), "two.wav");
+        assert_eq!(named, marked("FILE \"two.wav\" WAVE\n"));
     }
 
     #[test]
@@ -236,7 +266,7 @@ mod tests {
         let expected = "PERFORMER \"The 'Quiet' Hours\"\nFILE \"Low Season.mp3\" MP3\n\
             \x20 TRACK 01 AUDIO\n    INDEX 01 00:00:00\n\
             \x20 TRACK 02 AUDIO\n    INDEX 01 02:00:05\n";
-        assert_eq!(text, expected);
+        assert_eq!(text, expected.replace('\n', "\r\n"));
         let sheet = Sheet::new(&text).unwrap();
         assert_eq!(sheet.songs.songs[1].start, songs[1].start);
     }

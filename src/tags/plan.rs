@@ -291,17 +291,16 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Replace the list of the songs in the recording, unless this save takes it out. That is the
-    /// first text under its key, and others stay.
-    fn list_songs(&mut self, key: &Key, text: &str) {
+    /// Store this list of the songs in the recording as the first text under a key, where others
+    /// stay, or take out all that are there.
+    fn list_songs(&mut self, key: &Key, text: Option<&str>) {
         let mut works = self.works.iter_mut();
         let work = works.find(|work| work.kind.location() == key.location && work.usage.writes());
         if let Some(work) = work {
-            let mut texts = owned(&work.texts(&key.name));
-            if let Some(first) = texts.first_mut() {
-                text.clone_into(first);
-                work.set(&key.name, texts);
-            }
+            let others = owned(&work.texts(&key.name)).into_iter().skip(1);
+            let first = text.map(str::to_owned).into_iter();
+            let texts = first.chain(others.filter(|_| text.is_some()));
+            work.set(&key.name, texts.collect());
         }
     }
 
@@ -625,11 +624,11 @@ impl Plan {
 /// Returns an error if a value is a mistake, which neither of them takes, or if the library does
 /// not have the file and the file cannot hold all of an edit.
 pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan, Error> {
-    plan_with_songs(data, edits, kept, None)
+    plan_with_songs(data, edits, kept, &[])
 }
 
-/// The same with another text for the list of the songs in the recording, which is under this key.
-/// The file only gets it if the settings let a save write this kind of metadata.
+/// The same with other texts for the lists of the songs in the recording, which are under these keys.
+/// The file only gets one if the settings let a save write this kind of metadata.
 ///
 /// # Errors
 /// Returns the errors of [`plan`].
@@ -637,7 +636,7 @@ pub(crate) fn plan_with_songs(
     data: &Metadata,
     edits: &Fields,
     kept: Option<&Kept>,
-    songs: Option<(&Key, &str)>,
+    songs: &[(&Key, Option<&str>)],
 ) -> Result<Plan, Error> {
     let file = data.in_file();
     if let Some((field, reason)) = mistakes(file, edits) {
@@ -658,8 +657,8 @@ pub(crate) fn plan_with_songs(
     let planner = loop {
         let mut planner = Planner::new(file, stays);
         planner.run(&values, &fields);
-        if let Some((key, text)) = songs {
-            planner.list_songs(key, text);
+        for (key, text) in songs {
+            planner.list_songs(key, *text);
         }
         if kept.is_some() || !planner.leave_more(&values) {
             break planner;
