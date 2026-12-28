@@ -21,6 +21,7 @@ mod presets;
 mod rename;
 mod reorder;
 mod replaygain;
+mod search;
 mod session;
 mod settings;
 mod spaces;

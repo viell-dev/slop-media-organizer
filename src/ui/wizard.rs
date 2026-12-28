@@ -28,7 +28,7 @@ use self::{
     files::Files,
     form::Tab,
     locks::Locks,
-    template::Template,
+    template::Templates,
 };
 use super::{
     cells::{Cells, LyricsText},
@@ -36,15 +36,10 @@ use super::{
     editor::{self, Editor, File, Front, Versions},
     frame::Frame,
     icons::Icon,
-    key_file,
     library::{Paths, printable},
     settings::Settings,
     soon,
 };
-
-/// Where the choice of a template is kept.
-const GROUP: &str = "Wizard";
-const TEMPLATE: &str = "template";
 
 /// Why a text is not entered.
 const TOO_LONG: &str = "The text is too long to enter here, and its end may be missing. Paste it into \
@@ -55,12 +50,10 @@ struct Wizard {
     header: Header,
     files: Rc<Files>,
     notebook: gtk::Notebook,
-    templates: Vec<(&'static str, Template)>,
+    templates: RefCell<Templates>,
     template: gtk::DropDown,
-    /// The template that the tabs are from.
-    chosen: Cell<u32>,
-    /// Keeps the choice of the template.
-    settings: PathBuf,
+    /// Whether the names of the templates are being listed, when a choice is not the user's.
+    listing: Cell<bool>,
     tabs: RefCell<Rc<[Rc<Tab>]>>,
     locks: RefCell<Locks>,
     /// The tags that the last tab has, as they are in no other.
@@ -167,30 +160,25 @@ impl Front for Rc<Wizard> {
 
 impl Wizard {
     fn new(cells: &Cells, settings: PathBuf) -> Rc<Self> {
-        let templates = Vec::from(template::built_in());
-        let names: Vec<_> = templates.iter().map(|(name, _)| *name).collect();
-        let template = gtk::DropDown::from_strings(&names);
-        let chosen = key_file::read(&settings).string(GROUP, TEMPLATE).ok();
-        let chosen = names
-            .iter()
-            .position(|name| chosen.as_deref() == Some(name));
-        let chosen = chosen.and_then(|chosen| u32::try_from(chosen).ok());
-        let chosen = chosen.unwrap_or_default();
-        template.set_selected(chosen);
+        let template = gtk::DropDown::from_strings(&[]);
         template.set_tooltip_text(Some("Which tabs there are, and which tags are in them"));
+        let edit = gtk::Button::builder()
+            .label("E_dit…")
+            .use_underline(true)
+            .tooltip_text("Change the tabs, or have a template of your own")
+            .build();
         let wizard = Rc::new_cyclic(|this: &Weak<Self>| Self {
             cells: cells.clone(),
-            header: Header::new(&template),
+            header: Header::new(&template, &edit),
             files: Rc::new(Files::new(cells)),
             notebook: gtk::Notebook::builder()
                 .scrollable(true)
                 .show_border(false)
                 .css_classes(["wizard-tabs"])
                 .build(),
-            templates,
+            templates: RefCell::new(Templates::load(settings)),
             template,
-            chosen: Cell::new(chosen),
-            settings,
+            listing: Cell::default(),
             tabs: RefCell::new(Rc::new([])),
             locks: RefCell::default(),
             others: RefCell::default(),
@@ -198,7 +186,14 @@ impl Wizard {
             focused: Cell::default(),
             this: this.clone(),
         });
+        wizard.list_templates();
         wizard.connect();
+        let this = Rc::downgrade(&wizard);
+        edit.connect_clicked(move |_| {
+            if let Some(wizard) = this.upgrade() {
+                wizard.edit_template();
+            }
+        });
         wizard
     }
 
@@ -494,7 +489,7 @@ impl Wizard {
         let mut others = self.others.borrow_mut();
         let before = others.len();
         if read {
-            others.extend(self.template().others(grid));
+            others.extend(self.templates.borrow().chosen().others(grid));
         }
         let tabs = self.tabs.borrow();
         let shown: BTreeSet<_> = tabs
@@ -512,10 +507,6 @@ impl Wizard {
         };
         others.extend(edited.into_iter().filter(is_missing));
         others.len() > before
-    }
-
-    fn template(&self) -> &Template {
-        &self.templates[self.chosen.get() as usize].1
     }
 
     /// Have text that the clipboard may still have to give go nowhere, as the fields are about to be
@@ -536,7 +527,8 @@ impl Wizard {
         let open = before.get(self.open_tab());
         let (tabs, kept): (Rc<[Rc<Tab>]>, _) = {
             let grid = self.cells.grid();
-            let pages = self.template().pages(&grid, &self.others.borrow());
+            let templates = self.templates.borrow();
+            let pages = templates.chosen().pages(&grid, &self.others.borrow());
             let same = before.iter().zip(&pages);
             let same = same.take_while(|(tab, page)| keep && tab.page == **page);
             let mut tabs: Vec<_> = same.map(|(tab, _)| Rc::clone(tab)).collect();
@@ -580,31 +572,90 @@ impl Wizard {
         }
     }
 
+    fn list_templates(&self) {
+        let templates = self.templates.borrow();
+        self.listing.set(true);
+        let names = gtk::StringList::new(&templates.names());
+        self.template.set_model(Some(&names));
+        let chosen = u32::try_from(templates.index()).unwrap_or_default();
+        self.template.set_selected(chosen);
+        self.listing.set(false);
+    }
+
     fn change_template(&self) {
-        let chosen = self.template.selected();
-        if chosen == self.chosen.get() {
+        let chosen = self.template.selected() as usize;
+        let before = self.templates.borrow().index();
+        // Going back below has GTK announce the choice a second time.
+        if self.listing.get() || chosen == before {
             return;
         }
         if !self.commit() {
-            self.template.set_selected(self.chosen.get());
+            let before = u32::try_from(before).unwrap_or_default();
+            self.template.set_selected(before);
             return;
         }
-        self.chosen.set(chosen);
-        if self.loaded.get() {
-            let others = self.template().others(&self.cells.grid());
-            self.others.replace(others);
-        }
-        self.rebuild(true);
-        self.show_form();
-        let (name, _) = self.templates[chosen as usize];
-        let kept = key_file::change(&self.settings, |file| {
-            file.set_string(GROUP, TEMPLATE, name);
-        });
+        let kept = self.templates.borrow_mut().choose(chosen);
+        self.use_template();
         if let Err(error) = kept {
             self.cells.report(format!(
                 "The choice of the template could not be saved: {error}"
             ));
         }
+    }
+
+    /// Show the tabs of the chosen template with what the files have.
+    fn use_template(&self) {
+        if self.loaded.get() {
+            let others = self.templates.borrow().chosen().others(&self.cells.grid());
+            self.others.replace(others);
+        }
+        self.rebuild(true);
+        self.show_form();
+    }
+
+    /// Change the chosen template, or a copy of one that comes with the app.
+    fn edit_template(&self) {
+        if !self.commit() {
+            return;
+        }
+        let Some(window) = self.window() else { return };
+        let asked = {
+            let templates = self.templates.borrow();
+            let is_own = templates.is_own();
+            let own = is_own.then(|| templates.index());
+            let others = templates.names().into_iter().enumerate();
+            let others = others.filter(|(index, _)| Some(*index) != own);
+            template::Asked {
+                name: if is_own {
+                    templates.name().to_owned()
+                } else {
+                    templates.free_name()
+                },
+                template: templates.chosen().clone(),
+                is_own,
+                others: others.map(|(_, name)| name.to_owned()).collect(),
+            }
+        };
+        let grid = self.cells.grid();
+        let Some(columns) = grid.source::<Records>().map(Records::columns) else {
+            return;
+        };
+        let this = self.this.clone();
+        template::edit(&window, columns, asked, move |done| {
+            let Some(wizard) = this.upgrade() else {
+                return Ok(());
+            };
+            let mut templates = wizard.templates.borrow_mut();
+            match done {
+                template::Done::Replace(name, template) => templates.save(&name, template, true),
+                template::Done::Add(name, template) => templates.save(&name, template, false),
+                template::Done::Delete => templates.delete(),
+            }?;
+            drop(templates);
+            wizard.list_templates();
+            wizard.use_template();
+            Ok(())
+        });
     }
 
     /// Open the tab that has this field.
@@ -772,7 +823,7 @@ impl Wizard {
 }
 
 impl Header {
-    fn new(template: &gtk::DropDown) -> Self {
+    fn new(template: &gtk::DropDown, edit: &gtk::Button) -> Self {
         let button = |label, tip| {
             gtk::Button::builder()
                 .label(label)
@@ -811,6 +862,7 @@ impl Header {
             details.upcast_ref(),
             label.upcast_ref(),
             template.upcast_ref(),
+            edit.upcast_ref(),
         ] {
             row.append(widget);
         }

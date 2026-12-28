@@ -1332,6 +1332,14 @@ the tabs, and the app remembers it.
 - **Advanced** has every tag, in smaller groups, with those for loudness. The IDs of online
   databases are there too, once you show them under [**Tag Mapping**](#where-files-store-a-tag).
 
+Choose **Edit…** beside the templates to make your own, starting from the one that you see. Give it
+a name, add, rename or remove tabs, and use the buttons to move tags between the open tab and the
+list of those in no tab. A double-click adds a tag too. Drag a tab or a tag to another place in its
+list, or press Alt+Up or Alt+Down. **Other custom tags** stands for all custom tags that are in no
+tab by themselves, also those that you add later. The two templates above stay as they are, and
+**Edit…** makes a copy of them. With one of your own, **Save** replaces it, **Save as New** keeps
+the former one too, and **Delete…** removes it. None of this changes your files.
+
 If a file has a value for a tag that the template leaves out, the last tab **Not in This Template**
 shows it. [Custom tags](#more-tags-and-custom-tags) are on the tab **Custom**. Tags that you have
 hidden under **Tag Mapping** are in no tab.

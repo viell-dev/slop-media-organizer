@@ -18,7 +18,7 @@ use super::{
 use crate::ui::{appearance::Panel, library::Library};
 use crate::ui::{
     canvas::assert_label,
-    testing::{assert_colored, press_key, respond},
+    testing::{assert_colored, button, press_key, respond},
 };
 
 /// The open wizard.
@@ -189,6 +189,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     lyrics(&library);
     refused(&library);
     templates(&library, &dir.path().join("config/wizard.ini"));
+    own_template(&library);
     let form = Form::open(&library);
     form.write("Title", "First");
     form.next();
@@ -459,6 +460,9 @@ fn refused(library: &Library) {
     let labels = widgets::<gtk::Label>(&form.layout).into_iter();
     let mut texts = labels.map(|label| label.text());
     assert!(texts.any(|text| text.starts_with("The text is too long to enter here")));
+    let choice = widgets::<gtk::DropDown>(&form.layout).remove(0);
+    choice.set_selected(1);
+    assert!(choice.selected() == 0 && form.has_focus("Title"));
     assert!(form.press(Key::Escape, Mod::empty()));
     assert_eq!(form.value("Title"), "One");
     let rating = form.write("Rating", "9");
@@ -512,6 +516,109 @@ fn templates(library: &Library, settings: &Path) {
     assert_eq!(form.value("Release country"), "Sweden");
     form.undo();
     form.close();
+}
+
+/// The user makes a template from one that comes with the app, changes it and deletes it.
+fn own_template(library: &Library) {
+    let form = Form::open(library);
+    // What is typed in the form stays, and the new template is in use at once.
+    form.write("Title", "Typed");
+    make_template(&form);
+    assert_eq!(form.tabs()[..2], ["Main", "Album"]);
+    assert_eq!(form.value("Title"), "Typed");
+    assert_eq!(form.value("Release country"), "");
+    form.undo();
+    form.close();
+
+    // It is there the next time, and the tags of a tab that is removed go to the last one.
+    let form = Form::open(library);
+    assert_eq!(form.tabs()[0], "Main");
+    change_template(&form);
+    assert!(!form.tabs().contains(&"Album".to_owned()));
+    assert_eq!(form.tabs().last().unwrap(), "Not in This Template");
+    assert_eq!(form.value("Artist"), "Björk");
+    delete_template(&form);
+    assert_eq!(form.tabs()[..2], ["Song", "Album"]);
+    form.close();
+}
+
+fn count(list: &gtk::ListBox) -> usize {
+    (0..).map_while(|at| list.row_at_index(at)).count()
+}
+
+fn make_template(form: &Form) {
+    press(&form.window, "E_dit…");
+    let window = opened("New Template");
+    let [name, title]: [gtk::Entry; 2] = widgets(&window).try_into().unwrap();
+    let [_, tags, unused]: [gtk::ListBox; 3] = widgets(&window).try_into().unwrap();
+    assert_eq!([name.text(), title.text()], ["Default 2", "Song"]);
+    let save = button(window.upcast_ref(), "_Save").unwrap();
+    for (typed, possible) in [("default", false), (" ", false), ("Mine", true)] {
+        name.set_text(typed);
+        assert_eq!(save.is_sensitive(), possible, "{typed}");
+    }
+    title.set_text("Main");
+    let (used, left) = (count(&tags), count(&unused));
+    let filter = widgets::<gtk::SearchEntry>(&window).remove(0);
+    let found = || {
+        let all = (0..).map_while(|at| unused.row_at_index(at));
+        all.filter(WidgetExt::is_child_visible).count()
+    };
+    // What the search finds is selected at once, and nothing if there is none.
+    let add = button(window.upcast_ref(), "‹ Add to Main").unwrap();
+    filter.set_text("no such tag");
+    assert!(found() == 0 && !add.is_sensitive());
+    filter.set_text("release country");
+    assert!(found() == 1 && add.is_sensitive());
+    add.emit_clicked();
+    assert!(found() == 0 && !add.is_sensitive());
+    assert_eq!([count(&tags), count(&unused)], [used + 1, left - 1]);
+    press(&window, "_Remove ›");
+    assert_eq!([count(&tags), count(&unused)], [used, left]);
+    tags.select_row(tags.row_at_index(0).as_ref());
+    filter.emit_activate();
+    assert_eq!([count(&tags), count(&unused)], [used + 1, left - 1]);
+    let place = || tags.selected_row().map(|row| row.index());
+    assert_eq!(place(), Some(1), "below the selected one");
+    assert!(press_key(&tags, Key::Up, Mod::ALT_MASK));
+    assert_eq!(place(), Some(0));
+    save.emit_clicked();
+    wait_for(|| !window.is_visible());
+}
+
+fn change_template(form: &Form) {
+    press(&form.window, "E_dit…");
+    let window = opened("Edit Template");
+    let name = widgets::<gtk::Entry>(&window).remove(0);
+    assert_eq!(name.text(), "Mine");
+    let copy = button(window.upcast_ref(), "Save as _New").unwrap();
+    assert!(!copy.is_sensitive(), "it needs another name");
+    let list = widgets::<gtk::ListBox>(&window).remove(0);
+    list.select_row(list.row_at_index(1).as_ref());
+    press(&window, "Remo_ve");
+    name.set_text("Without album");
+    assert!(copy.is_sensitive());
+    press(&window, "_Save");
+    wait_for(|| !window.is_visible());
+}
+
+fn delete_template(form: &Form) {
+    press(&form.window, "E_dit…");
+    let window = opened("Edit Template");
+    // Without a tab, there is nowhere to put a tag.
+    let [places, inside, outside]: [gtk::ListBox; 3] = widgets(&window).try_into().unwrap();
+    while count(&places) > 0 {
+        press(&window, "Remo_ve");
+    }
+    outside.row_at_index(0).unwrap().emit_activate();
+    assert_eq!(count(&inside), 0);
+    press(&window, "_Delete…");
+    respond("Delete");
+    wait_for(|| !window.is_visible());
+}
+
+fn press(window: &gtk::Window, label: &str) {
+    button(window.upcast_ref(), label).unwrap().emit_clicked();
 }
 
 /// There is nothing to lock or to go to with only one file.

@@ -9,7 +9,7 @@ mod file;
 mod row;
 
 pub(super) use self::{
-    file::groups,
+    file::{groups, replace},
     row::{Presettable, Row},
 };
 
@@ -46,6 +46,12 @@ impl<T> Presets<T> {
 
     pub(super) fn index(&self) -> usize {
         self.chosen
+    }
+
+    /// The names of all presets, the built-in ones first.
+    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
+        let presets = self.built_in.iter().chain(&self.own);
+        presets.map(|(name, _)| name.as_str())
     }
 
     pub(super) fn chosen(&self) -> &T {
@@ -128,8 +134,15 @@ impl<T> Presets<T> {
         self.choose_named(name);
     }
 
+    /// Have another name and value for the chosen preset, if it is one of the user's own.
+    pub(super) fn replace(&mut self, name: &str, value: T) {
+        if let Some(own) = self.chosen.checked_sub(self.built_in.len()) {
+            self.own[own] = (name.to_owned(), value);
+        }
+    }
+
     /// Forget the chosen preset if it is one of the user's own, and choose the default.
-    fn delete(&mut self) {
+    pub(super) fn delete(&mut self) {
         if let Some(own) = self.chosen.checked_sub(self.built_in.len()) {
             self.own.remove(own);
             self.reset();
