@@ -26,7 +26,7 @@ use media_organizer::{
     folder::{clock, printable_string},
     grid::{RecordId, Source},
     library::{Content, Entry, Playing, Playlist, Song},
-    player::{Chapter, Contents, Event, Output, Playable, Player, ReplayGain},
+    player::{Chapter, Closed, Contents, Event, Output, Playable, Player, ReplayGain},
     tags::{Field as TagField, SEPARATOR},
 };
 
@@ -780,6 +780,59 @@ impl PlayerBar {
             return;
         }
         self.show();
+    }
+
+    /// Let go of the file that is played and of the next one if these are about to be deleted. A
+    /// network drive keeps the folder of an open file. Returns whether the first was playing, and what
+    /// tells that they are closed.
+    pub(super) fn release(&self, deletes: impl Fn(&Path) -> bool) -> (bool, Option<Closed>) {
+        let playing = self.is(&State::Playing);
+        let plays = self.playing().is_some_and(|played| deletes(&played.path));
+        let follows = match &*self.next.borrow() {
+            Some(Next {
+                file: Some(file), ..
+            }) => deletes(&file.path),
+            _ => false,
+        };
+        let player = self.player.borrow();
+        let Some(player) = player.as_ref().filter(|_| plays || follows) else {
+            return (false, None);
+        };
+        if plays {
+            player.stop();
+            if let Some(played) = self.played.borrow_mut().as_mut() {
+                played.state = State::Stopped;
+                played.position = Duration::ZERO;
+            }
+            self.show();
+        } else {
+            let _ = player.set_next(self.number(), None::<Playable>, None);
+            self.next.replace(None);
+        }
+        (plays && playing, Some(player.closed()))
+    }
+
+    /// Take files out of the playlist that are `gone` as the app has deleted them. If the song that
+    /// it was [released](Self::release) from `goes_on`, the next one that is left is played, or the
+    /// same one if it could not be deleted.
+    pub(super) fn forget(&self, gone: impl Fn(&Path) -> bool, goes_on: bool) {
+        self.playlist.forget(&gone);
+        let played = self.played.borrow();
+        let lost = played.as_ref().map(|played| gone(&played.song.path()));
+        drop(played);
+        if lost == Some(true) {
+            if let Some(played) = self.played.borrow_mut().as_mut() {
+                played.state = State::Failed("it was deleted".to_owned());
+            }
+            self.failures.set(0);
+            if !(goes_on && self.go_on()) {
+                self.show();
+            }
+        } else if goes_on {
+            self.play_again();
+        } else {
+            self.prepare_next();
+        }
     }
 
     /// Stop playing and keep the playlist and the settings, as the window closes.

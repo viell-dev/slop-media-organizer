@@ -13,6 +13,10 @@ uses [Semantic Versioning](https://semver.org/).
 - **Show in File Manager**, or **Show in Explorer** on Windows, in the context menus of files,
   folders and issues opens the folder with the file selected
   ([#432](https://github.com/viell-dev/slop-media-organizer/issues/432)).
+- **Delete _n_ Files…** in the context menu of the files, **Delete Files from Disk…** in that of the
+  playlist and **Delete Folder…** in **Navigation**. A dialog says how much would go and asks
+  whether to move it to the trash or to delete it permanently
+  ([#433](https://github.com/viell-dev/slop-media-organizer/issues/433)).
 
 ### Changed
 

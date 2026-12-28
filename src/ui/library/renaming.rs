@@ -72,7 +72,7 @@ impl State {
     }
 
     /// Folders that hold more than one album, or other things. They stay, also when they are empty.
-    fn shared_folders(&self) -> HashSet<PathBuf> {
+    pub(super) fn shared_folders(&self) -> HashSet<PathBuf> {
         use glib::UserDirectory as Folder;
         let special = [
             Folder::Desktop,
@@ -171,11 +171,18 @@ impl Library {
     /// Have the index thread rename files, before any refresh that is still to be done. Returns what
     /// stops it.
     fn rename(self: &Rc<Self>, what: Renaming) -> Arc<AtomicBool> {
+        self.send_first(Job::Rename(what))
+    }
+
+    /// Have the index thread do something before any refresh that is still to be done. Returns what
+    /// stops it.
+    pub(super) fn send_first(self: &Rc<Self>, job: Job) -> Arc<AtomicBool> {
         let interrupted = self.interrupt_refreshes();
-        self.send(Job::Rename(what));
+        let sent = Pending::of(&job);
+        self.send(job);
         let state = self.state.borrow();
         let mut pending = state.pending.iter().rev();
-        let job = pending.find(|(kind, _)| *kind == Pending::Rename);
+        let job = pending.find(|(kind, _)| *kind == sent);
         let stop = job.map_or_default(|(_, stop)| Arc::clone(stop));
         drop(state);
         for what in interrupted {
@@ -266,7 +273,7 @@ impl Library {
         self.list_place_with(Some(folder.clone()), Some(keep));
     }
 
-    fn live_folder(&self) -> Option<PathBuf> {
+    pub(super) fn live_folder(&self) -> Option<PathBuf> {
         let state = self.state.borrow();
         Some(state.live.as_ref()?.folder().to_owned())
     }

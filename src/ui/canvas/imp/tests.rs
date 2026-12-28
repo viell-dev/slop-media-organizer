@@ -49,6 +49,7 @@ fn gtk_smoke() {
         ("rating", crate::ui::library::tests::rate_songs),
         ("playlist", crate::ui::library::tests::play_a_playlist),
         ("renaming", crate::ui::library::tests::rename_files),
+        ("deleting", crate::ui::library::tests::delete_files),
         ("updating", crate::ui::library::tests::update),
     ];
     let mut ran = false;

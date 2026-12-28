@@ -24,6 +24,7 @@ mod browse;
 mod busy;
 mod custom;
 mod date_parts;
+mod deleting;
 mod file_names;
 mod locations;
 mod long_list;
@@ -231,6 +232,11 @@ pub(in crate::ui) fn rate_songs(app: &gtk::Application) {
 pub(in crate::ui) fn rename_files(app: &gtk::Application) {
     renaming::round_trip(app);
     renaming::outside(app);
+}
+
+/// Delete files and folders.
+pub(in crate::ui) fn delete_files(app: &gtk::Application) {
+    deleting::round_trip(app);
 }
 
 pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {
@@ -465,6 +471,7 @@ fn context_menu(library: &Library, music: &Path) {
     assert_eq!(attribute(&menu, 4, "action"), "win.play-next");
     assert_eq!(file_manager::target(&menu), path("b.flac"));
     assert_eq!(label(&menu, 6), "Select All");
+    assert_eq!(label(&menu, 7), "Delete 1 File…");
     // The menu's own action names reach the window and the grid from where the menu sits.
     menu.activate_action(&attribute(&menu, 6, "action"), None)
         .unwrap();
@@ -844,7 +851,7 @@ fn unavailable_files(library: &Library, find_again: impl Fn()) {
     assert_eq!(
         menu_items(&menu.menu_model().unwrap()).len(),
         2,
-        "a refresh and the file manager"
+        "a refresh and the file manager, but nothing that deletes the files that are left"
     );
     menu.popdown();
 
@@ -910,16 +917,18 @@ fn refresh_dialogs(library: &Library, music: &Path) {
     };
     let (menu, items) = labels(1, "Music");
     let names: Vec<_> = items.iter().map(|item| item.0.as_str()).collect();
-    let [_, show, _] = names[..] else {
-        panic!("a library folder has three commands, not {names:?}");
+    let [_, show, ..] = names[..] else {
+        panic!("a library folder has four commands, not {names:?}");
     };
-    assert_eq!(names, ["Refresh…", show, "Remove Folder from Library…"]);
+    let remove = "Remove Folder from Library…";
+    assert_eq!(names, ["Refresh…", show, remove, "Delete Folder…"]);
     assert_eq!(file_manager::target(&menu).unwrap(), music);
     let (menu, items) = labels(2, "Other");
     assert_eq!(file_manager::target(&menu).unwrap(), music.join("Other"));
-    let [(label, action, target), _] = &items[..] else {
-        panic!("a subfolder can only be refreshed and shown, not {items:?}");
+    let [(label, action, target), _, (last, ..)] = &items[..] else {
+        panic!("a subfolder can only be refreshed, shown and deleted, not {items:?}");
     };
+    assert_eq!(last, "Delete Folder…");
     assert_eq!(label, "Refresh…");
     menu.activate_action(action, Some(target)).unwrap();
     let opened = refresh::tests::opened("Refresh Folder");

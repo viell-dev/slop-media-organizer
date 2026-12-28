@@ -1,11 +1,16 @@
 //! The heart and the stars of the player. A click on them is saved in the file at once, without the
 //! tag editor.
 
-use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{
-    library::{Edited, FileId, Song, save_in_file},
+    library::{Edited, FileId, Song, Stamp, save_in_file},
     tags::{self, FAVORITE, Field, Fields, SEPARATOR, Version},
 };
 
@@ -41,6 +46,11 @@ impl Marks {
         idle
     }
 
+    /// Whether something is on its way into a file.
+    pub(super) fn is_saving(&self) -> bool {
+        !self.waiting.borrow().is_empty()
+    }
+
     fn first(&self) -> Option<(Song, Fields)> {
         self.waiting.borrow().first().cloned()
     }
@@ -61,6 +71,16 @@ impl Marks {
         let (songs, path) = (self.waiting.borrow(), song.path());
         let (_, fields) = songs.iter().find(|(other, _)| other.path() == path)?;
         fields.get(&field).map(|value| value.concat())
+    }
+
+    /// All versions that a file is known to have had since the app read this one. Its entry can be older
+    /// than the last save.
+    pub(super) fn since(&self, path: &Path, stamp: Stamp) -> Vec<Version> {
+        let (read, versions) = (Version::from(stamp), self.versions.borrow());
+        let known = versions.get(path).map_or(&[][..], Vec::as_slice);
+        let place = known.iter().position(|known| known.is_same_file(&read));
+        let since = place.map_or(&[][..], |place| &known[place..]);
+        [&[read], since].concat()
     }
 
     /// The file of a song before a save. The versions from earlier ones count if none but these

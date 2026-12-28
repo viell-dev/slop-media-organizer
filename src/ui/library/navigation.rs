@@ -259,6 +259,17 @@ impl Navigation {
         self.tree.refresh_values();
     }
 
+    /// Whether a folder is one of the places right under **This device**, such as a drive.
+    pub(super) fn is_place(&self, target: &Target) -> bool {
+        matches!(target, Target::Place(folder) if self.tree.locations.is_place(folder))
+    }
+
+    /// Take the rows of folders away that are `gone` as the app has deleted them. On a network drive,
+    /// they do not follow changes by themselves.
+    pub(super) fn forget_places(&self, gone: impl Fn(&Path) -> bool) {
+        self.tree.locations.forget(gone);
+    }
+
     /// The name of a chosen folder under **This device** that has gone away since it was last
     /// asked for.
     pub(super) fn take_gone(&self) -> Option<String> {
@@ -408,6 +419,12 @@ impl Navigation {
     /// whether its spinner turns, and the tooltip.
     pub(super) fn work(&self, names: &[&str]) -> Option<(bool, String)> {
         self.busy.shown(&self.row_below(names)?)
+    }
+
+    /// Have the rows of folders under **This device** no longer follow changes on disk, as on a network
+    /// drive.
+    pub(super) fn stop_following(&self) {
+        self.tree.locations.stop_following();
     }
 
     /// Expand or collapse the row with the last of `names`, below rows with the others.

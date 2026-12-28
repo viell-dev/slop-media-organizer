@@ -14,7 +14,7 @@ mod open;
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     rc::Rc,
     time::Duration,
@@ -124,6 +124,17 @@ pub(super) struct Locations {
     replaced: RefCell<Option<(Target, Target)>>,
     /// The tree the rows are in.
     list: glib::WeakRef<gtk::ListView>,
+    /// The folders whose subfolders have rows.
+    listings: RefCell<Vec<Listing>>,
+}
+
+/// The subfolders of a folder, as they were read.
+struct Listing {
+    folder: PathBuf,
+    list: glib::WeakRef<gtk::DirectoryList>,
+    filter: glib::WeakRef<gtk::CustomFilter>,
+    /// Those that the app has deleted since, by their names.
+    gone: Rc<RefCell<HashSet<PathBuf>>>,
 }
 
 impl Locations {
@@ -142,7 +153,43 @@ impl Locations {
             progressed: RefCell::default(),
             replaced: RefCell::default(),
             list: glib::WeakRef::new(),
+            listings: RefCell::default(),
         })
+    }
+
+    /// Whether a folder is one of the places right under **This device**.
+    pub(super) fn is_place(&self, folder: &Path) -> bool {
+        let drives = self.drives.borrow();
+        let mut drives = drives.iter().filter_map(|drive| drive.folder.as_deref());
+        self.places.fixed().any(|(_, place, _)| place == folder)
+            || drives.any(|drive| drive == folder)
+    }
+
+    #[cfg(test)]
+    pub(super) fn stop_following(&self) {
+        let listings = self.listings.borrow();
+        let lists = listings.iter().filter_map(|listing| listing.list.upgrade());
+        lists.for_each(|list| list.set_monitored(false));
+    }
+
+    /// Leave out folders that are `gone`, where the rows do not follow changes on disk.
+    pub(super) fn forget(&self, gone: impl Fn(&Path) -> bool) {
+        for listing in &*self.listings.borrow() {
+            let (Some(list), Some(filter)) = (listing.list.upgrade(), listing.filter.upgrade())
+            else {
+                continue;
+            };
+            if list.is_monitored() {
+                continue;
+            }
+            let names = list
+                .iter::<gio::FileInfo>()
+                .flatten()
+                .map(|info| info.name());
+            let names = names.filter(|name| gone(&listing.folder.join(name)));
+            listing.gone.borrow_mut().extend(names);
+            filter.changed(gtk::FilterChange::MoreStrict);
+        }
     }
 
     /// Find the rows in this tree from now on, and the window for questions about a drive.
@@ -154,7 +201,7 @@ impl Locations {
     pub(super) fn children(self: &Rc<Self>, target: &Target) -> Option<gio::ListModel> {
         match target {
             Target::Locations => Some(self.rows.clone().upcast()),
-            Target::Place(folder) => Some(subfolders(folder, *folder == self.places.home)),
+            Target::Place(folder) => Some(self.subfolders(folder, *folder == self.places.home)),
             Target::Drive(number) => Some(self.unopened(*number)),
             _ => None,
         }
@@ -185,6 +232,80 @@ impl Locations {
             }
             glib::ControlFlow::Break
         });
+    }
+
+    /// The subfolders of `folder` as rows, in natural order. Links to folders count as folders.
+    /// Hidden ones are left out when `hide` is set.
+    ///
+    /// The folder is read off the main thread, and only if the rows are still wanted a moment
+    /// later: the tree also asks for them to learn whether a row can be expanded, and drops them at
+    /// once. The rows follow changes on disk where [`can_follow`] allows it.
+    fn subfolders(&self, folder: &Path, hide: bool) -> gio::ListModel {
+        let attributes = format!("standard::name,standard::type,{HIDDEN},{SYSTEM}");
+        let list = gtk::DirectoryList::new(Some(&attributes), gio::File::NONE);
+        let weak = list.downgrade();
+        let file = gio::File::for_path(folder);
+        soon(move || {
+            if weak.upgrade().is_none() {
+                return;
+            }
+            glib::spawn_future_local(async move {
+                // Following starts on the main thread, which a network drive that has stopped answering
+                // would block. Such a drive would not report what other computers change either.
+                let follow = can_follow(&file).await;
+                if let Some(list) = weak.upgrade() {
+                    list.set_monitored(follow);
+                    list.set_file(Some(&file));
+                }
+            });
+        });
+        let info = |item: &glib::Object| {
+            let info = item.downcast_ref::<gio::FileInfo>();
+            info.expect("a directory list has file infos").clone()
+        };
+        let gone = Rc::<RefCell<HashSet<_>>>::default();
+        let passed = Rc::clone(&gone);
+        let filter = gtk::CustomFilter::new(move |item| {
+            let info = info(item);
+            info.file_type() == gio::FileType::Directory
+                && !is_hidden(&info, hide)
+                && !passed.borrow().contains(&info.name())
+        });
+        let mut listings = self.listings.borrow_mut();
+        listings.retain(|listing| listing.list.upgrade().is_some());
+        listings.push(Listing {
+            folder: folder.to_owned(),
+            list: list.downgrade(),
+            filter: filter.downgrade(),
+            gone,
+        });
+        let sorter = gtk::CustomSorter::new(move |a, b| {
+            let [a, b] = [a, b].map(|item| info(item).name());
+            natural::compare(&a.to_string_lossy(), &b.to_string_lossy()).into()
+        });
+        let folders = gtk::FilterListModel::new(Some(list), Some(filter));
+        let ordered = gtk::SortListModel::new(Some(folders), Some(sorter));
+        // `gtk::MapListModel` would do this, but puts new rows in the wrong place before GTK 4.14.6.
+        let rows = gio::ListStore::new::<glib::BoxedAnyObject>();
+        let folder = folder.to_owned();
+        ordered.connect_items_changed(glib::clone!(
+            #[weak]
+            rows,
+            move |ordered, position, removed, added| {
+                let added: Vec<_> = (position..position + added)
+                    .filter_map(|position| ordered.item(position))
+                    .map(|item| {
+                        let name = info(&item).name();
+                        let row = place(&name.to_string_lossy(), &folder.join(&name), Icon::Folder);
+                        glib::BoxedAnyObject::new(row)
+                    })
+                    .collect();
+                rows.splice(position, removed, &added);
+            }
+        ));
+        // The rows keep the models they come from.
+        rows.add_weak_ref_notify_local(move || drop(ordered));
+        rows.upcast()
     }
 
     /// Show these drives after the fixed places. Rows of drives that remain stay as they are, so
@@ -300,68 +421,6 @@ fn place(name: &str, path: &Path, icon: Icon) -> Node {
         tooltip: printable(&path.to_string_lossy()),
         leaf: false,
     }
-}
-
-/// The subfolders of `folder` as rows, in natural order. Links to folders count as folders.
-/// Hidden ones are left out when `hide` is set.
-///
-/// The folder is read off the main thread, and only if the rows are still wanted a moment
-/// later: the tree also asks for them to learn whether a row can be expanded, and drops them at
-/// once. The rows follow changes on disk where [`can_follow`] allows it.
-fn subfolders(folder: &Path, hide: bool) -> gio::ListModel {
-    let attributes = format!("standard::name,standard::type,{HIDDEN},{SYSTEM}");
-    let list = gtk::DirectoryList::new(Some(&attributes), gio::File::NONE);
-    let weak = list.downgrade();
-    let file = gio::File::for_path(folder);
-    soon(move || {
-        if weak.upgrade().is_none() {
-            return;
-        }
-        glib::spawn_future_local(async move {
-            // Following starts on the main thread, which a network drive that has stopped answering
-            // would block. Such a drive would not report what other computers change either.
-            let follow = can_follow(&file).await;
-            if let Some(list) = weak.upgrade() {
-                list.set_monitored(follow);
-                list.set_file(Some(&file));
-            }
-        });
-    });
-    let info = |item: &glib::Object| {
-        let info = item.downcast_ref::<gio::FileInfo>();
-        info.expect("a directory list has file infos").clone()
-    };
-    let filter = gtk::CustomFilter::new(move |item| {
-        let info = info(item);
-        info.file_type() == gio::FileType::Directory && !is_hidden(&info, hide)
-    });
-    let sorter = gtk::CustomSorter::new(move |a, b| {
-        let [a, b] = [a, b].map(|item| info(item).name());
-        natural::compare(&a.to_string_lossy(), &b.to_string_lossy()).into()
-    });
-    let folders = gtk::FilterListModel::new(Some(list), Some(filter));
-    let ordered = gtk::SortListModel::new(Some(folders), Some(sorter));
-    // `gtk::MapListModel` would do this, but puts new rows in the wrong place before GTK 4.14.6.
-    let rows = gio::ListStore::new::<glib::BoxedAnyObject>();
-    let folder = folder.to_owned();
-    ordered.connect_items_changed(glib::clone!(
-        #[weak]
-        rows,
-        move |ordered, position, removed, added| {
-            let added: Vec<_> = (position..position + added)
-                .filter_map(|position| ordered.item(position))
-                .map(|item| {
-                    let name = info(&item).name();
-                    let row = place(&name.to_string_lossy(), &folder.join(&name), Icon::Folder);
-                    glib::BoxedAnyObject::new(row)
-                })
-                .collect();
-            rows.splice(position, removed, &added);
-        }
-    ));
-    // The rows keep the models they come from.
-    rows.add_weak_ref_notify_local(move || drop(ordered));
-    rows.upcast()
 }
 
 /// Whether a folder is left out: one that Windows keeps for itself always, and any other hidden one

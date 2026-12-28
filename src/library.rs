@@ -30,6 +30,7 @@ use crate::{
 
 mod absence;
 mod browse;
+mod deleted;
 mod list;
 mod live;
 mod moves;
@@ -43,6 +44,7 @@ mod store;
 mod view;
 
 pub use browse::{Choice, Condition, Initial, Level, Request, SortOrder, choices};
+pub use deleted::{Forgotten, forget_deleted};
 pub use list::{Change, ListState, Rules, Step, Test, sort_files};
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use names::Names;
