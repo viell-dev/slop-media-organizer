@@ -428,6 +428,38 @@ fn a_list_follows_the_songs_of_a_file() {
 }
 
 #[test]
+fn a_playlist_needs_saving_when_the_number_or_either_border_changes() {
+    let song = |entry| Song {
+        folder: Path::new("/music").into(),
+        entry,
+    };
+    let mut playlist = Playlist::new(Custom::default());
+    let middle = recording(&TAGS, SHEET).songs().remove(1);
+    playlist.add([song(Rc::new(middle))]);
+    let mut changed = |sheet: &str| {
+        let file = song(recording(&TAGS, sheet));
+        let revision = playlist.revision();
+        playlist.update(&[(file.path(), file)]);
+        playlist.revision() != revision
+    };
+    let renamed = SHEET.replace("Slow Signal", "Signal");
+    assert!(!changed(&renamed));
+    let later = renamed.replace("05:12:36", "06:00:00");
+    assert!(changed(&later), "start");
+    let longer = later.replace("15:00:00", "16:00:00");
+    assert!(changed(&longer), "end");
+    let extra = longer
+        .replace(
+            "TRACK 02 AUDIO",
+            "TRACK 02 AUDIO\nINDEX 01 03:00:00\nTRACK 03 AUDIO",
+        )
+        .replace("TRACK 03 AUDIO\nPERFORMER", "TRACK 04 AUDIO\nPERFORMER");
+    assert!(changed(&extra), "number");
+    assert!(!changed(&extra));
+    assert_eq!(playlist.song(RecordId(0)).entry.number(), Some(3));
+}
+
+#[test]
 fn a_playlist_keeps_songs_while_their_file_changes() {
     let song = |entry: &Rc<Entry>| Song {
         folder: Path::new("/music").into(),
