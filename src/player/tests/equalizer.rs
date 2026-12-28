@@ -130,6 +130,61 @@ fn a_change_loses_nothing_and_does_not_click() {
     }
 }
 
+/// The gain changes once for each decibel that a slider is dragged over, more often than it takes to
+/// get there.
+#[test]
+fn a_slider_that_is_dragged_makes_no_steps() {
+    let dir = tempfile::tempdir().unwrap();
+    let [path, samples, commands] =
+        ["level.wav", "samples", "commands"].map(|name| dir.path().join(name));
+    write_samples(&path, &vec![8192; 2 * RATE as usize]);
+    let changes = (0_u32..=12).map(|step| {
+        let time = 1.0 + f64::from(step) / 60.0;
+        let gain = 10_f64.powf(f64::from(step) / 20.0);
+        format!("{time} volume@gain volume '{}';\n", toward(gain))
+    });
+    fs::write(&commands, changes.collect::<String>()).unwrap();
+    let (engine, inbox) = waiting(&path, &samples, FLAT);
+    // The filter for this sends each of them at its time.
+    let commands = commands.to_str().unwrap().replace('\\', "/");
+    let commands = commands.replace(':', "\\:");
+    let level = Filters::default().to_string();
+    let first = "volume@gain";
+    let level = level.replace(first, &format!("asendcmd=f='{commands}',{first}"));
+    engine.mpv.set_property("af", level.as_str()).unwrap();
+    engine.go_to(Duration::ZERO, None).unwrap();
+    let heard = rest(engine, &inbox, &samples);
+    let heard = &heard[heard.len() - 2 * RATE as usize..];
+    assert!((heard[0] - 0.25).abs() < 1e-6);
+    let end = heard.last().unwrap();
+    assert!((end - 0.25 * 10_f32.powf(0.6)).abs() < 1e-4, "{end}");
+    let steps = heard.windows(2).map(|pair| (pair[1] - pair[0]).abs());
+    let highest = steps.fold(0.0, f32::max);
+    assert!((1e-4..3e-3).contains(&highest), "{highest}");
+}
+
+/// libmpv starts the filters again for each track.
+#[test]
+fn another_track_goes_on_with_a_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, samples) = (dir.path().join("tone.wav"), dir.path().join("samples"));
+    write_samples(&path, &tones(&[1000.0], 0.1));
+    let mut louder = FLAT;
+    louder.bands[5] = 6;
+    for (from, to, expected) in [(FLAT, louder, 0.1995), (louder, FLAT, 0.1)] {
+        let (mut engine, inbox) = waiting(&path, &samples, from);
+        engine
+            .mpv
+            .command("audio-add", &[path.to_str().unwrap(), "auto"])
+            .unwrap();
+        set(&mut engine, to);
+        engine.choose(Kind::Audio, Some(2)).unwrap();
+        let heard = rest(engine, &inbox, &samples);
+        let level = level(&heard[heard.len() - RATE as usize / 2..], 1000.0);
+        assert!((level / expected - 1.0).abs() < 0.01, "{level}");
+    }
+}
+
 #[test]
 fn other_places_and_files_go_on_with_a_change() {
     let dir = tempfile::tempdir().unwrap();

@@ -28,39 +28,39 @@ use crate::ui::{
 const GROUP: &str = "Equalizer";
 
 /// The presets that come with the app: their key in the settings file, their name, the preamp and
-/// the bands. The preamp makes room for the band that is raised the most.
+/// the bands. The preamp makes room for what is raised the most, to which several bands add.
 const BUILT_IN: [(&str, &str, i8, [i8; BANDS.len()]); 8] = [
     ("flat", "Flat", 0, [0; BANDS.len()]),
-    ("acoustic", "Acoustic", -4, [3, 3, 2, 0, -2, -1, 2, 4, 3, 1]),
+    ("acoustic", "Acoustic", -6, [3, 3, 2, 0, -2, -1, 2, 4, 3, 1]),
     (
         "bass-boost",
         "Bass Boost",
-        -6,
+        -8,
         [6, 6, 4, 2, 1, 0, 0, 0, 0, 0],
     ),
     (
         "classical",
         "Classical",
-        -4,
+        -5,
         [4, 3, 2, 1, -1, -1, 0, 2, 3, 4],
     ),
     (
         "electronic",
         "Electronic",
-        -5,
+        -7,
         [5, 4, 1, -2, 0, 2, 0, 2, 4, 5],
     ),
-    ("rock", "Rock", -5, [5, 4, 2, -1, -3, -1, 2, 4, 5, 4]),
+    ("rock", "Rock", -8, [5, 4, 2, -1, -3, -1, 2, 4, 5, 4]),
     (
         "spoken-word",
         "Spoken Word",
-        -4,
+        -6,
         [-6, -4, -2, 0, 2, 4, 4, 2, 0, -2],
     ),
     (
         "treble-boost",
         "Treble Boost",
-        -5,
+        -8,
         [0, 0, 0, 0, 0, 1, 2, 3, 5, 5],
     ),
 ];
@@ -453,7 +453,10 @@ impl Presettable for Sliders {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{
+        f64::consts::{LN_2, TAU},
+        fs,
+    };
 
     use super::*;
 
@@ -519,12 +522,36 @@ mod tests {
         }
     }
 
+    /// How much louder a tone gets by a band that is raised, in decibels, at this many samples a
+    /// second. This is the filter that the player uses: the peaking one of the usual collection by
+    /// Robert Bristow-Johnson, an octave wide.
+    fn raised(tone: f64, middle: f64, gain: i8, rate: f64) -> f64 {
+        let gain = 10_f64.powf(f64::from(gain) / 40.0);
+        let angle = TAU * middle / rate;
+        let wide = angle.sin() * (LN_2 / 2.0 * angle / angle.sin()).sinh();
+        let power = |wide: f64| {
+            // Of 1 + wide - 2 * cos(angle) * z + (1 - wide) * z², where z is on the unit circle.
+            let (sin, cos) = (TAU * tone / rate).sin_cos();
+            let real = 2.0 * (cos - angle.cos());
+            real.powi(2) + (2.0 * wide * sin).powi(2)
+        };
+        10.0 * (power(wide * gain) / power(wide / gain)).log10()
+    }
+
     /// Otherwise, a loud song would be distorted.
     #[test]
     fn the_preamps_of_the_presets_make_room_for_their_bands() {
         for (key, _, preamp, bands) in BUILT_IN {
-            let most = bands.into_iter().max().unwrap().max(0);
-            assert!(preamp + most <= 0, "{key}");
+            let at = |tone, rate| -> f64 {
+                let bands = BANDS.iter().zip(bands);
+                let raised = bands.map(|(middle, gain)| raised(tone, *middle, gain, rate));
+                raised.sum()
+            };
+            let tones = (0..400).map(|step| 20.0 * 2_f64.powf(f64::from(step) / 40.0));
+            let raised = tones.flat_map(|tone| [44_100.0, 48_000.0].map(|rate| at(tone, rate)));
+            let most = raised.fold(0.0, f64::max);
+            let room = -f64::from(preamp) - most;
+            assert!((0.0..1.0).contains(&room), "{key}: {most}");
         }
     }
 
