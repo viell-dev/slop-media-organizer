@@ -10,6 +10,9 @@ mod imp {
     use gtk::{prelude::*, subclass::prelude::*};
     use std::cell::{Cell, OnceCell};
 
+    /// Wider than any window. A box of GTK tries widths up to this one.
+    const WIDEST: i32 = 1 << 20;
+
     pub struct Parts {
         pub(super) paned: gtk::Paned,
         pub(super) panel: gtk::Widget,
@@ -53,9 +56,17 @@ mod imp {
         }
 
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
-            let parts = self.parts.get();
-            let size = parts.map(|parts| parts.paned.measure(orientation, for_size));
-            size.map_or((0, 0, -1, -1), |size| (size.0, size.1, -1, -1))
+            let Some(parts) = self.parts.get() else {
+                return (0, 0, -1, -1);
+            };
+            let across = orientation != parts.paned.orientation();
+            let (minimum, natural) = if across && orientation == gtk::Orientation::Vertical {
+                self.height(parts, for_size)
+            } else {
+                let size = parts.paned.measure(orientation, for_size);
+                (size.0, size.1)
+            };
+            (minimum, natural, -1, -1)
         }
 
         fn size_allocate(&self, width: i32, height: i32, _: i32) {
@@ -73,20 +84,38 @@ mod imp {
     }
 
     impl Pair {
-        /// Move the edge so that the panel has its size, or as much of it as the rest can do without.
-        fn place(&self, parts: &Parts, width: i32, height: i32) {
+        /// The least height of two parts side by side at this width, and the best one. GTK's own pair
+        /// does not know where the edge is going to be. Without a width, it is the least height of
+        /// all, which the widest pair has.
+        fn height(&self, parts: &Parts, width: i32) -> (i32, i32) {
+            let width = if width < 0 { WIDEST } else { width };
+            let (room, size) = Self::share(parts, self.chosen.get(), width, -1);
+            let size = if parts.panel.is_visible() { size } else { 0 };
+            let [panel, rest] = [(&parts.panel, size), (&parts.rest, room - size)]
+                .map(|(part, width)| part.measure(gtk::Orientation::Vertical, width.max(0)));
+            (panel.0.max(rest.0), panel.1.max(rest.1))
+        }
+
+        /// What the parts have together of the `whole`, and how much of it the panel gets: the size
+        /// that was `chosen`, or as much of it as the rest can do without.
+        fn share(parts: &Parts, chosen: Option<i32>, whole: i32, across: i32) -> (i32, i32) {
             let orientation = parts.paned.orientation();
-            let (whole, across) = match orientation {
-                gtk::Orientation::Horizontal => (width, height),
-                _ => (height, width),
-            };
             let [both, panel, rest] = [parts.paned.upcast_ref(), &parts.panel, &parts.rest]
                 .map(|widget: &gtk::Widget| widget.measure(orientation, across).0);
             // The edge itself takes some too.
             let room = whole - (both - panel - rest);
+            let chosen = chosen.unwrap_or_else(|| (parts.first)(across));
+            (room, chosen.min(room - rest).max(panel))
+        }
+
+        /// Move the edge so that the panel has its size.
+        fn place(&self, parts: &Parts, width: i32, height: i32) {
+            let (whole, across) = match parts.paned.orientation() {
+                gtk::Orientation::Horizontal => (width, height),
+                _ => (height, width),
+            };
+            let (room, size) = Self::share(parts, self.chosen.get(), whole, across);
             self.room.set(room);
-            let chosen = self.chosen.get().unwrap_or_else(|| (parts.first)(across));
-            let size = chosen.min(room - rest).max(panel);
             let position = if self.at_start() { size } else { room - size };
             if parts.paned.position() != position {
                 parts.paned.set_position(position);

@@ -110,8 +110,19 @@ fn give_way(window: &gtk::ApplicationWindow, library: &Library) {
     navigation.set_position(navigation.max_position());
     wait_for(|| files.width() == least(files.height()));
     assert!(now_playing.width() < chosen);
+    // The files then have several lines of buttons. In a wide window, they have one.
+    let part = &sides[2].pair;
+    let height = |part: &gtk::Widget, width| part.measure(gtk::Orientation::Vertical, width).0;
+    let same = || {
+        let [whole, lists] = [part.upcast_ref(), sides[1].pair.upcast_ref::<gtk::Widget>()];
+        assert_eq!(height(whole, whole.width()), height(lists, lists.width()));
+        assert_eq!(height(whole, -1), height(whole, 1 << 20));
+        assert!(height(whole, -1) < height(whole, whole.width()));
+    };
+    same();
     now_playing.set_visible(false);
     wait_for(|| files.width() > least(files.height()));
+    same();
     now_playing.set_visible(true);
     wait_for(|| now_playing.width() < chosen && files.width() == least(files.height()));
     navigation.set_position(panels::WIDTH);
