@@ -1142,6 +1142,7 @@ fn millis(at: Duration) -> Position {
 /// be there any more.
 fn read(path: &Path, custom: &Custom) -> Result<(Metadata, Option<Beside>, String, Away), String> {
     let data = tags::read(path, custom).map_err(|error| error.describe(custom))?;
+    let beside = Beside::read(path).map_err(|error| error.reason())?;
     let place = Beside::place(path);
     let name = place.file_name().unwrap_or_default().to_string_lossy();
     // The trash belongs to the user, so tests put nothing there.
@@ -1150,7 +1151,6 @@ fn read(path: &Path, custom: &Custom) -> Result<(Metadata, Option<Beside>, Strin
     } else {
         Away::of(&place)
     };
-    let beside = Beside::read(path).map_err(|error| error.reason())?;
     Ok((data, beside, name.into_owned(), away))
 }
 

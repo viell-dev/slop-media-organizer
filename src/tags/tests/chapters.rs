@@ -208,8 +208,8 @@ fn title_only_lists_do_not_conflict_with_an_artist_and_keep_their_other_comments
     assert!(source.misfit(Artist, "Ada").is_some());
     let beside = subtracks::Beside::planned(
         "PERFORMER \"Ada\"\nFILE \"tone.opus\" WAVE\n\
-            TRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
-            TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:00:02\n",
+        TRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
+        TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:00:02\n",
     );
     assert_eq!(subtracks::check(&data.tags, Some(&beside), length), None);
     let source = subtracks::find(&data.tags, Some(&beside), length)

@@ -471,6 +471,31 @@ fn what_another_program_has_changed_is_left_alone() {
 }
 
 #[test]
+fn a_sheet_that_cannot_be_read_is_not_taken_for_none() {
+    let mut recording = Recording::new(&[], Some(SHEET));
+    let (draft, known) = (recording.draft(), recording.known());
+    let sheet = recording.path().with_extension("cue");
+    let lock = Locked::new(&sheet);
+    // Root can read it anyway.
+    if lock.holds() {
+        for places in [TAGS, BOTH] {
+            let new = NewList {
+                songs: draft.placed(),
+                edits: draft.edits(),
+                places,
+                away: Away::Rename,
+            };
+            let refused = recording.save_as(&new, &known).unwrap_err();
+            let reason = "The CUE sheet beside it could not be read: permission denied";
+            assert_eq!(refused, reason);
+        }
+        assert_eq!(recording.in_tags(), None);
+    }
+    drop(lock);
+    assert_eq!(recording.sheet().as_deref(), Some(SHEET));
+}
+
+#[test]
 fn settings_can_keep_a_save_from_the_tags() {
     let mut recording = Recording::new(&[], Some(SHEET));
     let mut rules = recording.custom.rules().clone();

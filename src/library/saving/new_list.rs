@@ -144,12 +144,13 @@ pub fn save_new_list(
         library,
         path,
         data,
+        sheet,
         changes,
         ..
     } = saving;
     entry.kept.apply(changes);
     entry.kept.set_songs(songs);
-    let sheet = Beside::read(&path).unwrap_or_default();
+    let sheet = Beside::read(&path).unwrap_or(sheet);
     let left = left.map(|reason| {
         let now = Known::new(&data, sheet.as_ref());
         let counts = now.songs == known.songs;
@@ -200,11 +201,8 @@ fn plan(
         .map_err(|error| error.describe(&data.custom))?;
 
     let written = tags.as_ref().and_then(Plan::tags).unwrap_or(&data.tags);
-    let sheet = match &arranged.sheet {
-        Some(SheetChange::Rewrite(text) | SheetChange::Create(text)) => Some(text.as_str()),
-        Some(SheetChange::PutAway) => None,
-        None => text_of(beside),
-    };
+    let sheet = arranged.sheet.as_ref();
+    let sheet = sheet.map_or_else(|| text_of(beside), SheetChange::text);
     let sheet = sheet.map(Beside::planned);
     let after = subtracks::list(written, sheet.as_ref(), data.properties.duration());
     let wanted = if new.songs.len() > 1 {
@@ -321,7 +319,7 @@ impl Saving<'_> {
     }
 
     fn write_sheet(
-        &self,
+        &mut self,
         change: &SheetChange,
         new: &NewList,
         songs: &KeptSongs,
@@ -354,6 +352,8 @@ impl Saving<'_> {
             Failure::Tags(error) if error.is_outdated() => Failure::Other(SHEET_CHANGED.to_owned()),
             Failure::Tags(error) => Failure::Other(format!("CUE sheet: {error}")),
             other @ Failure::Other(_) => other,
-        })
+        })?;
+        self.sheet = change.text().map(Beside::planned);
+        Ok(())
     }
 }
