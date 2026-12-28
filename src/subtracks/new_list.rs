@@ -166,7 +166,7 @@ pub(crate) fn arrange(
         .and_then(|source| source.text(&data.tags, beside));
     let text = divides.then(|| {
         if let Some(known) = known {
-            return sheet::edit(&sheet::arrange(known, songs), edits);
+            return sheet::edit(&sheet::arrange(known, songs, before.len()), edits);
         }
         let value = |field| data.fields.get(&field)?.first().cloned();
         let text = sheet::create(&name.to_string_lossy(), &sheet::heading(value), songs);
