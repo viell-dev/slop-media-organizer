@@ -189,6 +189,10 @@ impl PlaylistPanel {
         let place = menu.n_items();
         menu.append_item(&file_manager::song_item(None));
         menu.append(Some("Select All"), Some("grid.select-all"));
+        menu.append(
+            Some("Delete Files from Disk…"),
+            Some("win.delete-from-playlist"),
+        );
         self.widget
             .insert_action_group("playlist", Some(&self.actions));
         self.canvas.add_controller(keys);
@@ -418,6 +422,18 @@ impl PlaylistPanel {
     pub(super) fn follow(&self, files: &[(PathBuf, Song)]) {
         if self.read(|playlist| files.iter().any(|(path, _)| playlist.contains(path))) {
             self.change(|playlist| playlist.update(files));
+        }
+    }
+
+    /// Leave out the files that are `gone`.
+    pub(super) fn forget(&self, gone: impl Fn(&Path) -> bool) {
+        let next = self
+            .canvas
+            .read_grid(|playlist| Playlist::without_files(playlist, gone));
+        if let Some(next) = next {
+            self.show(next);
+            // Nothing would find the files again.
+            self.save();
         }
     }
 

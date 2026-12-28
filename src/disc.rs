@@ -22,7 +22,13 @@ const DVD: (&str, &str) = ("VIDEO_TS", "VIDEO_TS.IFO");
 const BLU_RAY: (&str, &str) = ("BDMV", "index.bdmv");
 
 /// The other folders that a disc can have beside that one.
-const BESIDE: [&str; 5] = ["AUDIO_TS", "JACKET_P", "CERTIFICATE", "AACS", "BDSVM"];
+const BESIDE: [(&str, Container); 5] = [
+    ("AUDIO_TS", Container::Dvd),
+    ("JACKET_P", Container::Dvd),
+    ("CERTIFICATE", Container::BluRay),
+    ("AACS", Container::BluRay),
+    ("BDSVM", Container::BluRay),
+];
 
 /// The libraries for discs do not take other paths.
 const NO_TEXT: &str = "its path is not valid text";
@@ -126,7 +132,7 @@ fn file_in(folder: &Path, name: &str) -> io::Result<Option<OsString>> {
 }
 
 /// Whether a file is named like one of those that a DVD consists of.
-fn is_of_dvd(path: &Path) -> bool {
+pub(crate) fn is_of_dvd(path: &Path) -> bool {
     let stem = path.file_stem().map(OsStr::to_string_lossy);
     let numbers = |stem: &str| {
         let numbers = stem.get(4..).unwrap_or_default().split('_');
@@ -161,7 +167,7 @@ pub(crate) fn directly_around(path: &Path) -> Option<&Path> {
 }
 
 fn is_part_in(folder: &Path, path: &Path) -> io::Result<bool> {
-    if BESIDE.iter().any(|name| is(path.file_name(), name)) {
+    if beside(path).is_some() {
         for other in fs::read_dir(folder)? {
             if find_index(&other?.path())?.is_some() {
                 return Ok(true);
@@ -194,6 +200,35 @@ pub fn folder(path: &Path) -> Option<&Path> {
 fn is_inner(folder: &Path) -> bool {
     let mut known = [DVD, BLU_RAY].into_iter();
     known.any(|(name, _)| is(folder.file_name(), name))
+}
+
+/// The kind of disc that has a folder of this name beside the one with its videos.
+fn beside(folder: &Path) -> Option<Container> {
+    let mut known = BESIDE.into_iter();
+    known.find_map(|(name, kind)| is(folder.file_name(), name).then_some(kind))
+}
+
+/// The folder that a disc [goes by](folder), given its index, with the files and folders in there
+/// that the disc consists of, and whether these are all that it has.
+pub(crate) fn parts(index: &Path) -> io::Result<(PathBuf, Vec<PathBuf>, bool)> {
+    let place = folder(index).ok_or(ErrorKind::NotFound)?;
+    let kind = self::index(index);
+    let inner = index.parent().filter(|inner| *inner != place);
+    let mut parts = Vec::new();
+    let mut whole = true;
+    for file in fs::read_dir(place)? {
+        let path = file?.path();
+        let own = match inner {
+            Some(inner) => path == inner || kind.is_some() && beside(&path) == kind,
+            None => is_of_dvd(&path),
+        };
+        if own {
+            parts.push(path);
+        } else {
+            whole = false;
+        }
+    }
+    Ok((place.to_owned(), parts, whole))
 }
 
 /// What a file goes by where it has no title: its name, or that of the folder of a disc.

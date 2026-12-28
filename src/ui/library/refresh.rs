@@ -252,7 +252,7 @@ fn text(text: &str) -> gtk::Label {
 }
 
 /// The path of a folder, shortened in the middle if need be.
-fn path(path: &Path) -> gtk::Label {
+pub(super) fn path(path: &Path) -> gtk::Label {
     let path = super::printable(&path.to_string_lossy());
     gtk::Label::builder()
         .label(&path)

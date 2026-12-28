@@ -464,7 +464,7 @@ fn add_and_show(library: &Library) {
 /// An attribute of the first item in a folder's context menu under This device.
 fn menu_value(menu: &gtk::PopoverMenu, name: &str) -> glib::Variant {
     let model = menu.menu_model().unwrap();
-    assert_eq!(model.n_items(), 2);
+    assert_eq!(model.n_items(), 3);
     model.item_attribute_value(0, name, None).unwrap()
 }
 

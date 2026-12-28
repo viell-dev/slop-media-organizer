@@ -198,7 +198,7 @@ it again. Other files on the new drive can be renamed once the library was refre
 
 Either returns to normal when a refresh finds it again. **Remove Folder from Library…**,
 in the same context menu, forgets a library folder with all its files and leaves them on
-disk.
+disk. **Delete Folder…** [deletes them as well](#deleting-files-and-folders).
 
 #### Issues
 
@@ -367,11 +367,13 @@ describes how to choose which columns show.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
 [**Rename _n_ Files…**](#renaming-files), [**Calculate ReplayGain**](#calculate-replaygain),
 **Add _n_ Files to Playlist**, **Play _n_ Files Next**, [**Show in File
-Manager**](#files-in-the-file-manager), **Select All** and the commands for
+Manager**](#files-in-the-file-manager), **Select All**,
+[**Delete _n_ Files…**](#deleting-files-and-folders) and the commands for
 [columns](#columns-and-presets).
 Right-clicking a file outside the selection selects it first. Of the library commands, only
 **Calculate ReplayGain** writes to audio files. Only **Rename Files** moves, copies and renames
-files, and it updates [their names in CUE sheets](#other-files).
+files, and it updates [their names in CUE sheets](#other-files). Only **Delete _n_ Files…** and
+**Delete Folder…** delete any.
 The editor reads the files again and has its own column layout. Close it to return to the library
 with the same selection. The library
 then reads the edited files again: saved values appear and sort into place, and
@@ -731,7 +733,8 @@ goes on with the playlist at once.
   in which they play.
 - **Remove:** Delete takes the selected files off the playlist. The files stay, and a file
   that is being played goes on to its end. **Clear Playlist** in the context menu removes
-  all of them.
+  all of them. **Delete Files from Disk…** in that menu [deletes the
+  files](#deleting-files-and-folders).
 - **Columns:** the playlist can show the same columns as the library, with a [layout and
   presets](#columns-and-presets) of its own.
 
@@ -1588,6 +1591,44 @@ after you have closed the app. After copying, it deletes the copies. A copy stay
 original has changed since, also if only the library has the changes to the copy, or if the original
 is gone. Only the last rename can be undone, and only while nothing else has one of the old names.
 
+### Deleting files and folders
+
+Right-click the selected files and choose **Delete _n_ Files…**, or right-click a folder in
+**Navigation** and choose **Delete Folder…**. For the selected files of the playlist, it is **Delete
+Files from Disk…**. This works in the library and under **This device**.
+
+The app counts first and shows how much would go. Then you choose:
+
+- **Move to Trash** lets you take the files out again with the file manager of your desktop. The app
+  only offers it if there is a trash for all of them, which most network drives do not have.
+- **Delete Permanently** deletes them at once, and nothing brings them back.
+- **Cancel**, Enter and Escape leave everything as it is.
+
+What goes with them:
+
+- **Delete _n_ Files…** deletes the listed files and nothing else. Covers, lyrics and CUE sheets
+  beside them stay. Files that are unavailable are left out, and stay in the library. So are files
+  that another program has replaced since the last [refresh](#the-library). A DVD or Blu-ray disc in
+  a folder goes with its folder, unless something else is in there. Then only the disc goes.
+- **Delete Folder…** deletes everything in the folder. The dialog says how many files the app does
+  not list, with the name of one of them. If the folder is a library folder, it also leaves the
+  library.
+- Of a link, only the link goes. What it leads to stays. But if you open a linked folder, you delete
+  the files that are in it.
+- Files that are gone leave the library, with [the values that only it
+  has](#values-that-only-the-library-has), and the playlist. If one of them was being played, the
+  playlist goes on with the next file that is left.
+
+A folder cannot be deleted if a drive is mounted in it, or if it has your home folder or the
+library of the app in it. **Home**, **File System** and the drives under **This device** do not have
+the command.
+
+**Delete Permanently** only deletes what was counted: a file that comes into the folder after that
+stays, with the folders it is in, and so does one that was changed or replaced. If a file cannot
+be deleted, the others go anyway, and the dialog lists what is left and why. A file that cannot be
+moved to the trash stays where it is: the app never deletes it permanently instead. **Stop** ends it
+after the current file.
+
 ### Calculate ReplayGain
 
 The app can measure how loud your files are and fill in the tags that **ReplayGain** needs to play
@@ -1924,12 +1965,11 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   refuses, both stay as they were and the editor keeps your edits. The library refuses if
   another file was there when it last looked. Refresh it then, and open the editor again.
 
-Other programs do not see these values, and they are nowhere else. They stay with a file
-that you move or rename, [in the app](#renaming-files) or [outside of
-it](#files-that-are-not-found). The app asks before they are lost
-because a missing file, a library folder or a custom tag is removed. To back them up, close
-the app and copy `library.sqlite3` with any files beside it whose names start with it, in
-`~/.local/share/media-organizer` or its `$XDG_DATA_HOME` equivalent.
+Other programs do not see these values, and they are nowhere else. They stay with a file that you
+move or rename, [in the app](#renaming-files) or [outside of it](#files-that-are-not-found). The app
+asks before they are lost because a file is deleted, or a missing file, a library folder or a custom
+tag is removed. To back them up, close the app and copy `library.sqlite3` with any files beside it
+whose names start with it, in `~/.local/share/media-organizer` or its `$XDG_DATA_HOME` equivalent.
 
 ### Verification
 

@@ -537,6 +537,18 @@ impl Playlist {
         Self::arranged(grid, &order, next.as_slice(), next)
     }
 
+    /// Make the grid of the playlist without the songs whose files `gone` says are. Returns `None` if
+    /// all of them are still there.
+    #[must_use]
+    pub fn without_files(grid: &Grid, gone: impl Fn(&Path) -> bool) -> Option<Grid> {
+        let old = grid.source::<Self>()?;
+        let stays = |record: &RecordId| !gone(&old.song(*record).path());
+        let order: Vec<_> = (0..old.records()).map(RecordId).filter(stays).collect();
+        let selected = grid.selected_records();
+        let next = Self::arranged(grid, &order, &selected, grid.cursor_record());
+        next.filter(|_| order.len() < old.songs.len())
+    }
+
     /// Make the grid of the playlist with its selected songs moved. The order that is shown becomes
     /// that of the playlist, also if the grid is sorted. Returns `None` if no song moves.
     #[must_use]

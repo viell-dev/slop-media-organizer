@@ -7,15 +7,20 @@
 //!
 //! Videos have a player of their own, which takes the place of the one with the current song.
 
-use std::{mem, sync::mpsc::Sender, thread, time::Duration};
+use std::{
+    mem,
+    sync::mpsc::Sender,
+    thread,
+    time::{Duration, Instant},
+};
 
 use libmpv2::Error;
 
 use crate::disc::Disc;
 
 use super::{
-    BUFFER, Core, Engine, Event, FADE, Kind, MARGIN, Message, Output, Playable, ReplayGain, Stage,
-    contents, reason,
+    BUFFER, CLOSE_TIME, Core, Engine, Event, FADE, Kind, MARGIN, Message, Output, Playable,
+    ReplayGain, Stage, contents, reason,
 };
 
 /// How long before a crossfade the next song is opened.
@@ -281,6 +286,21 @@ impl Decks {
         self.fade_out();
         self.free();
         self.current.as_mut().map_or(Ok(()), Engine::give_up)
+    }
+
+    /// Have the players that are done with their files close them.
+    pub fn close(&mut self) {
+        for engine in [&mut self.current, &mut self.other, &mut self.spare] {
+            // libmpv also has the next song open, and keeps it after a stop. Only its end closes
+            // that. The one for videos never has another file, and the window needs it.
+            engine.take_if(|engine| !engine.video && engine.stage == Stage::Over);
+        }
+        let start = Instant::now();
+        for engine in self.engines().filter(|engine| engine.stage == Stage::Over) {
+            while !engine.is_closed() && start.elapsed() < CLOSE_TIME {
+                thread::sleep(MARGIN);
+            }
+        }
     }
 
     pub fn pause(&mut self, paused: bool, send: &impl Fn(u64, Event)) -> Result<(), Error> {

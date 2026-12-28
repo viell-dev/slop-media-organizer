@@ -38,6 +38,18 @@ impl Mounts {
     }
 }
 
+/// The drive if `folder` is the root of one. A drive that has a folder on another one is a kind of link
+/// there.
+///
+/// # Errors
+///
+/// Never here, but other systems have a list that can fail to be read.
+#[expect(clippy::unnecessary_wraps, reason = "it can fail on other systems")]
+pub(crate) fn mounted_in(folder: &Path) -> io::Result<Option<PathBuf>> {
+    let root = folder.parent().is_none();
+    Ok(root.then(|| folder.to_owned()))
+}
+
 /// Whether a drive has the same [number] each time that it is connected.
 pub(crate) const NUMBERED: bool = true;
 
