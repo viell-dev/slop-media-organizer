@@ -108,7 +108,9 @@ pub(super) fn unlimited(path: &Path) -> String {
     // This form only has backslashes.
     let path: PathBuf = path.components().collect();
     let path = path.to_string_lossy();
-    if let Some(share) = path.strip_prefix(r"\\") {
+    if path.starts_with(r"\\?\") {
+        path.into_owned()
+    } else if let Some(share) = path.strip_prefix(r"\\") {
         format!(r"\\?\UNC\{share}")
     } else {
         format!(r"\\?\{path}")
@@ -152,6 +154,17 @@ mod tests {
         let share = Path::new(r"\\?\UNC\server\Music\Album");
         assert_eq!(ordinary(share), Path::new(r"\\server\Music\Album"));
         assert_eq!(ordinary(Path::new(r"\\?\c:\")), Path::new(r"C:\"));
+    }
+
+    #[test]
+    fn a_path_gets_the_form_without_a_limit_once() {
+        for (path, long) in [
+            ("C:/Music/a.flac", r"\\?\C:\Music\a.flac"),
+            (r"\\server\Music\a.flac", r"\\?\UNC\server\Music\a.flac"),
+        ] {
+            assert_eq!(unlimited(Path::new(path)), long);
+            assert_eq!(unlimited(Path::new(long)), long);
+        }
     }
 
     #[test]
