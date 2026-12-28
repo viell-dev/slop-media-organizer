@@ -79,6 +79,23 @@ impl Library {
         add("add-subtracks-to-playlist", &[], |library| {
             library.add_to_playlist(library.selected_songs(true), false);
         });
+        Self::add_player_actions(&add);
+        let video = Rc::downgrade(&self.player.video);
+        window.connect_fullscreened_notify(move |window| {
+            if !window.is_fullscreen()
+                && let Some(video) = video.upgrade()
+            {
+                video.unfullscreened();
+            }
+        });
+        add("settings", &["<Control>comma"], |library| {
+            library.open_settings();
+        });
+        self.install_folder_actions(window);
+    }
+
+    /// Add the commands of the player with a function that takes their name, keys and work.
+    fn add_player_actions(add: &impl Fn(&str, &[&str], fn(&Rc<Self>))) {
         add("play-pause", &["<Control>p"], |library| {
             library.player.toggle();
         });
@@ -114,18 +131,6 @@ impl Library {
         add("fullscreen", &["F11"], |library| {
             library.player.video.change_fullscreen();
         });
-        let video = Rc::downgrade(&self.player.video);
-        window.connect_fullscreened_notify(move |window| {
-            if !window.is_fullscreen()
-                && let Some(video) = video.upgrade()
-            {
-                video.unfullscreened();
-            }
-        });
-        add("settings", &["<Control>comma"], |library| {
-            library.open_settings();
-        });
-        self.install_folder_actions(window);
     }
 
     fn open_equalizer(self: &Rc<Self>) {

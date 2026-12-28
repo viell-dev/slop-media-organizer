@@ -573,13 +573,13 @@ fn save_together(
         .clone()
         .into_iter()
         .partition(|(_, value)| value.is_some());
-    let taken = songs.map(|songs| from_to(&songs.before, &songs.during));
+    let added = songs.map(|songs| from_to(&songs.before, &songs.during));
     let done = songs.map(|songs| from_to(&songs.during, &songs.after));
-    let restored = songs.map(|songs| from_to(&songs.during, &songs.before));
+    let back = songs.map(|songs| from_to(&songs.during, &songs.before));
     let takes = !incoming.is_empty() || songs.is_some_and(|songs| songs.before != songs.during);
     let undo = if takes {
         store
-            .take_values(file, &incoming, taken)
+            .take_values(file, &incoming, added)
             .map_err(|error| not_kept(&error))?
     } else {
         KeptChanges::new()
@@ -593,7 +593,7 @@ fn save_together(
     };
     // Dropping the transaction canceled the removals. Undo just the incoming values.
     if takes {
-        store.stage_after(file, &undo, &incoming, restored)
+        store.stage_after(file, &undo, &incoming, back)
             .and_then(super::Staged::commit)
             .map_err(|error| Failure::Other(format!(
                 "The file was not saved and the library could not restore its previous values: {error}"

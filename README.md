@@ -434,8 +434,9 @@ files, 4 subtracks**.
 
 **Play them** like files, or add them to the playlist. One subtrack goes over into the next one of
 the same recording without a gap. If you select a file together with some of its subtracks, only the
-file is added, so that nothing plays twice. In the playlist file, a comment before the address says
-which song is meant. Other players leave comments out and play the whole file.
+file is added, so that nothing plays twice. **Add Subtracks to Playlist** in the context menu of a
+file adds each of its songs by itself instead. In the playlist file, a comment before the address
+says which song is meant. Other players leave comments out and play the whole file.
 
 **A value that a subtrack does not have comes from its file** and is shown lighter, such as the
 album. The title, the numbers of tracks, the lyrics, the rating and what else is about one song are
