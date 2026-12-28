@@ -291,14 +291,17 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Replace the list of the songs in the recording, unless this save takes it out.
+    /// Replace the list of the songs in the recording, unless this save takes it out. That is the
+    /// first text under its key, and others stay.
     fn list_songs(&mut self, key: &Key, text: &str) {
         let mut works = self.works.iter_mut();
         let work = works.find(|work| work.kind.location() == key.location && work.usage.writes());
-        if let Some(work) = work
-            && !work.texts(&key.name).is_empty()
-        {
-            work.set(&key.name, vec![text.to_owned()]);
+        if let Some(work) = work {
+            let mut texts = owned(&work.texts(&key.name));
+            if let Some(first) = texts.first_mut() {
+                text.clone_into(first);
+                work.set(&key.name, texts);
+            }
         }
     }
 

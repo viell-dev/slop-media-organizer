@@ -251,7 +251,7 @@ impl Tags {
     }
 
     /// Whether both have the same items, where no items are as good as no tag.
-    pub(super) fn same(&self, other: &Self) -> bool {
+    pub(crate) fn same(&self, other: &Self) -> bool {
         // Descriptions can change when a frame is converted (LINK gains a byte).
         // Verify each item's presence, and compare only actual values.
         fn contents(tags: &Tags) -> impl Iterator<Item = (TagKind, &str, Option<&str>)> {

@@ -267,15 +267,94 @@ fn a_sheet_that_another_program_changed_is_left_alone() {
     assert_eq!(open.issues().len(), 1);
 }
 
-#[test]
-fn a_sheet_in_the_tags_is_saved_with_the_file() {
+/// A folder with a recording that has these sheets in its tags.
+fn with_sheets_in_tags(sheets: &[&str]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("a.flac");
     recording(&path, &[(Album, "Harbor Sessions")]);
+    put_sheets(&path, sheets);
+    dir
+}
+
+fn put_sheets(path: &Path, sheets: &[&str]) {
     let mut custom = Custom::default();
+    let field = Field::Custom(CustomId(1));
     custom.insert(CustomTag::named(CustomId(1), "CUESHEET"));
-    let sheet = Fields::from([(Field::Custom(CustomId(1)), vec![SHEET.to_owned()])]);
-    crate::tags::write(&path, &sheet, &custom).unwrap();
+    let sheets = sheets.iter().map(|sheet| (*sheet).to_owned());
+    let sheets = Fields::from([(field, sheets.collect())]);
+    crate::tags::write(path, &sheets, &custom).unwrap();
+}
+
+/// The sheets in the tags of a file.
+fn sheets_in_tags(path: &Path) -> Vec<String> {
+    let saved = read(path, &Custom::default()).unwrap();
+    let items = saved.tags.iter().flat_map(|(_, items)| items.iter());
+    let sheets = items.filter(|(name, _)| *name == "CUESHEET");
+    let sheets = sheets.flat_map(|(_, values)| values);
+    sheets.map(str::to_owned).collect()
+}
+
+#[test]
+fn other_sheets_under_the_same_key_stay() {
+    let other = SHEET.replace("Tidewater", "Tide (live)");
+    let mut open = Open::new(with_sheets_in_tags(&[SHEET, &other]), &["a.flac"], |rows| {
+        rows
+    });
+    assert_eq!(sheets_in_tags(&open.files[0]), [SHEET, &other]);
+    open.edit(1, Title, "Tide");
+    assert_eq!(open.save(), [true]);
+    let edited = SHEET.replace("Tidewater", "Tide");
+    assert_eq!(sheets_in_tags(&open.files[0]), [edited, other]);
+}
+
+/// The sheet and the library would take the edits without a look at the file.
+#[test]
+fn edits_of_songs_do_not_go_into_another_recording() {
+    let mut open = Open::from_library(with_sheet(&[(Album, "Harbor Sessions")]), &["a.flac"]);
+    open.edit(0, Album, "Harbor");
+    open.edit(1, Title, "Tide");
+    open.edit(1, Mood, "calm");
+    let another = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+    fs::copy(another, &open.files[0]).unwrap();
+    assert_eq!(open.save(), [false]);
+    assert_eq!(open.sheet(), SHEET);
+    let issues = open.issues();
+    assert!(
+        issues.iter().all(|issue| issue.contains("Another file")),
+        "{issues:?}"
+    );
+    assert_eq!(open.value(1, Title), "Tide", "the edit is still there");
+    let store = Store::open(&open.dir.path().join("index")).unwrap();
+    assert_eq!(store.entries().unwrap()[0].kept.songs(), []);
+}
+
+#[test]
+fn songs_that_are_listed_elsewhere_by_now_show_before_a_save() {
+    let mut open = Open::from_library(with_sheets_in_tags(&[SHEET]), &["a.flac"]);
+    // Only the library gets this.
+    open.edit(1, Mood, "calm");
+    let changed = SHEET.replace("Tidewater", "Tide");
+    put_sheets(&open.files[0], &[&changed]);
+    assert_eq!(open.save(), [false]);
+    assert_eq!(open.value(1, Title), "Tide");
+    assert_eq!(open.value(1, Mood), "calm");
+    assert_eq!(open.save(), [true]);
+
+    // A sheet beside the file comes first from now on.
+    open.edit(1, Title, "Low Tide");
+    let beside = SHEET.replace("Tidewater", "Spring Tide");
+    fs::write(open.files[0].with_extension("cue"), &beside).unwrap();
+    assert_eq!(open.save(), [false]);
+    assert_eq!(sheets_in_tags(&open.files[0]), [changed]);
+    let titles = [1, 2].map(|row| open.value(row, Title));
+    assert_eq!(titles, ["Low Tide", "Slow Signal"]);
+    assert_eq!(open.save(), [true]);
+    assert_eq!(open.sheet(), beside.replace("Spring Tide", "Low Tide"));
+}
+
+#[test]
+fn a_sheet_in_the_tags_is_saved_with_the_file() {
+    let dir = with_sheets_in_tags(&[SHEET]);
     let mut open = Open::new(dir, &["a.flac"], |rows| rows);
     open.edit(0, Album, "Harbor");
     open.edit(2, Title, "Slow");
@@ -295,10 +374,8 @@ fn a_sheet_in_the_tags_is_saved_with_the_file() {
     assert_eq!(open.issues(), [""; 0]);
     let saved = read(&open.files[0], &Custom::default()).unwrap();
     assert_eq!(saved.fields[&Album], ["Harbor"]);
-    let text = saved.tags.iter().flat_map(|(_, items)| items.iter());
-    let text = text.filter(|(name, _)| *name == "CUESHEET");
-    let text: Vec<_> = text.map(|(_, values)| values.concat()).collect();
-    assert_eq!(text, [SHEET.replace("Slow Signal", "Slow")]);
+    let edited = SHEET.replace("Slow Signal", "Slow");
+    assert_eq!(sheets_in_tags(&open.files[0]), [edited]);
 
     // Nothing is saved of the file or its songs if another program has changed either.
     crate::tags::write(

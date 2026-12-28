@@ -199,6 +199,39 @@ impl Job {
         plan.in_tags.then_some(plan)
     }
 
+    /// Refuse to save edits of songs if what lists them, or the whole file, is not what it was when
+    /// it was read. Writing the sheet beside the file, or only what the library has, would not
+    /// notice that about the file, nor writing the file that about the sheet.
+    fn outdated(&self, custom: &Custom) -> Option<Outcome> {
+        let songs = self.songs.as_ref()?;
+        let plan = songs.plan.as_ref().ok()?;
+        let now = match tags::read(&self.path, custom) {
+            Ok(now) => now,
+            Err(error) => return Some(self.refused(&error.describe(custom))),
+        };
+        if !self.read.sounds_like(&(&now).into()) {
+            return Some(self.refused(&tags::Error::Replaced.to_string()));
+        }
+        if !plan.in_tags {
+            return None;
+        }
+        let sheet = Beside::read(&self.path);
+        if text_of(sheet.as_ref()) != text_of(songs.sheet.as_ref()) {
+            let mut outcome = self.refused(SHEET_CHANGED);
+            // The songs are the ones in there now.
+            if let Some(songs) = &mut outcome.songs {
+                songs.sheet = sheet;
+            }
+            return Some(outcome);
+        }
+        if self.writes().is_none() && !now.tags.same(&self.read.tags) {
+            let mut outcome = self.refused(CHANGED);
+            outcome.tags = Some(now);
+            return Some(outcome);
+        }
+        None
+    }
+
     /// Say that nothing of it was saved, and why.
     fn refused(&self, reason: &str) -> Outcome {
         Outcome {
@@ -410,6 +443,9 @@ impl Saver {
     /// What is in a sheet beside the file goes first, as the file is still the one that the library
     /// knows by then.
     fn write_job(&self, job: &Job, custom: &Custom, stop: &AtomicBool) -> Option<Outcome> {
+        if let Some(refused) = job.outdated(custom) {
+            return Some(refused);
+        }
         let beside = job.songs.as_ref().filter(|_| job.songs_in_tags().is_none());
         let songs = beside.map(|songs| self.write_sheet(job, songs));
         let mut tags = None;
