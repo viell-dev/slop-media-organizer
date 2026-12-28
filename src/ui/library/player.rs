@@ -133,6 +133,8 @@ pub(super) struct PlayerBar {
     next: RefCell<Option<Next>>,
     /// How many songs in a row could not be played.
     failures: Cell<u32>,
+    /// Where the next file that is started begins.
+    from: Cell<Duration>,
     /// Told after each change of what is played and how.
     changed: RefCell<Vec<Box<dyn Fn()>>>,
     jumped: RefCell<Vec<Jumped>>,
@@ -258,6 +260,7 @@ impl PlayerBar {
             marks: Marks::default(),
             next: RefCell::default(),
             failures: Cell::default(),
+            from: Cell::default(),
             changed: RefCell::default(),
             jumped: RefCell::default(),
         });
@@ -489,6 +492,35 @@ impl PlayerBar {
     pub(super) fn play(&self, song: &Song) {
         self.failures.set(0);
         self.start(song, false);
+    }
+
+    /// Play a file from this place on. If it is the current one, that goes there.
+    pub(super) fn play_from(&self, file: &Song, position: Duration) {
+        if self.place_in(&file.path()).is_some() && self.seek_to(position) {
+            if self.is(&State::Paused) {
+                self.toggle();
+            }
+            return;
+        }
+        self.failures.set(0);
+        self.from.set(position);
+        self.start(file, false);
+    }
+
+    /// Go to this place in a file if all of it is being played.
+    pub(super) fn go_to(&self, file: &Path, position: Duration) {
+        if self.place_in(file).is_some() {
+            self.seek_to(position);
+        }
+    }
+
+    /// Where a file is now if all of it is being played, and whether it is paused there. It is
+    /// nowhere until it is open, which is also when the player can go to other places.
+    pub(super) fn place_in(&self, file: &Path) -> Option<(Duration, bool)> {
+        let played = self.played.borrow();
+        let played = played.as_ref().filter(|played| played.can_seek())?;
+        let whole = played.song.is_file() && played.song.path() == file;
+        whole.then(|| (played.position(), played.state == State::Paused))
     }
 
     /// Play a song of the playlist, which goes on from there.
@@ -985,18 +1017,25 @@ impl PlayerBar {
     /// Play a file from its start, unless the player has already gone on with it.
     fn restart(&self, played: Played) {
         if let Some(player) = &*self.player.borrow() {
-            let file = self.playable(&played.song);
+            let from = self.from.take();
+            let file = Playable {
+                from,
+                ..self.playable(&played.song)
+            };
             self.prepare_video(player, &file);
             let next = self.next.take();
             let next = next.filter(|next| {
-                let own = next.file.as_ref().filter(|_| next.playing);
+                let own = next
+                    .file
+                    .as_ref()
+                    .filter(|_| next.playing && from.is_zero());
                 own.is_some_and(|own| (&own.path, own.part) == (&file.path, file.part))
             });
             self.sought.set(None);
             self.played.replace(Some(Played {
                 number: next.map_or_else(|| player.play(file), |next| next.number),
                 state: State::Playing,
-                position: Duration::ZERO,
+                position: from,
                 since: None,
                 seekable: false,
                 asked: Instant::now(),

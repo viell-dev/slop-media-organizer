@@ -12,6 +12,7 @@ mod metadata;
 mod names;
 mod navigation;
 mod search;
+mod subtracks;
 mod tags;
 mod updates;
 
@@ -77,6 +78,8 @@ pub(super) struct Settings {
     pub(super) replacements: Replacements,
     /// How the tag editor splits texts with several artists.
     pub(super) splitting: Rules,
+    /// Whether the Subtrack Editor saves new subtracks beside the audio file rather than in its tags.
+    pub(super) subtracks_beside: bool,
     /// Whether to look for newer versions of the app, if it can update itself.
     pub(super) updates: bool,
     /// Whether the application menu opens this copy of the app. Only the entry there knows that, not
@@ -102,6 +105,7 @@ impl Default for Settings {
             names: Options::default(),
             replacements: Replacements::default(),
             splitting: Rules::default(),
+            subtracks_beside: false,
             updates: true,
             in_menu: false,
             tags: Custom::default(),
@@ -127,6 +131,7 @@ impl Settings {
             names: names::load(&file),
             replacements: files::load(&file),
             splitting: artists::load(&file),
+            subtracks_beside: subtracks::load(&file).unwrap_or(default.subtracks_beside),
             updates: updates::load(&file).unwrap_or(default.updates),
             in_menu: default.in_menu,
             tags: default.tags,
@@ -163,6 +168,7 @@ impl Settings {
         names::store(&self.names, &file);
         files::store(&self.replacements, &file);
         artists::store(&self.splitting, &file);
+        subtracks::store(self.subtracks_beside, &file);
         updates::store(self.updates, &file);
         file
     }
@@ -179,6 +185,7 @@ impl Settings {
             names: self.names.clone(),
             replacements: self.replacements.complete(),
             splitting: artists::tidy(&self.splitting),
+            subtracks_beside: self.subtracks_beside,
             updates: self.updates,
             in_menu: (known.menu_entry.as_ref()).is_some_and(|entry| entry.opens() == Opens::This),
             tags: known.custom.clone(),
@@ -218,6 +225,7 @@ mod tests {
         settings.subfolders.device = true;
         settings.replay_gain = ReplayGain::Album;
         settings.updates = false;
+        settings.subtracks_beside = true;
         settings.crossfade = Crossfade {
             seconds: 12,
             albums: true,

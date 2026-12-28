@@ -31,6 +31,7 @@ mod samples;
 mod search;
 #[cfg(windows)]
 mod smtc;
+mod subtracks;
 mod updates;
 mod video;
 mod window;

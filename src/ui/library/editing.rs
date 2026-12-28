@@ -117,7 +117,10 @@ impl Library {
         self.opening_on(files)
     }
 
-    fn opening_on(&self, files: Vec<((Rc<Entry>, PathBuf), Opened)>) -> Option<Selection> {
+    pub(super) fn opening_on(
+        &self,
+        files: Vec<((Rc<Entry>, PathBuf), Opened)>,
+    ) -> Option<Selection> {
         if files.is_empty() || self.editor().is_some() {
             return None;
         }
@@ -213,7 +216,7 @@ impl Library {
     }
 
     /// Get what to do once such a window has closed.
-    fn when_closed(&self, selection: Selection) -> impl FnOnce(Versions) + 'static {
+    pub(super) fn when_closed(&self, selection: Selection) -> impl FnOnce(Versions) + 'static {
         let library = self.this.clone();
         move |versions| {
             if let Some(library) = library.upgrade() {

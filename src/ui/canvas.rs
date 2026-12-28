@@ -226,6 +226,12 @@ impl Canvas {
         self.imp().centered.take().is_some()
     }
 
+    /// Have the owner undo a change, or redo one if it is called with `false`, as the changes to the
+    /// grid are only a part of its own.
+    pub(super) fn set_history(&self, step: impl Fn(bool) + 'static) {
+        self.imp().history.replace(Some(Box::new(step)));
+    }
+
     /// Read the grid without changing it, so no change is announced.
     pub(super) fn read_grid<R>(&self, f: impl FnOnce(&Grid) -> R) -> R {
         f(&self.imp().grid().borrow())

@@ -13,7 +13,7 @@ use super::{
 use crate::ui::{appearance::Panel, editor::APP_NAME, icons::Icon, show_hand, toolbar::Toolbar};
 
 /// A button of a toolbar with an icon and a name.
-fn labelled(icon: Icon, label: &str, action: &str, tooltip: &str) -> gtk::Button {
+pub(super) fn labelled(icon: Icon, label: &str, action: &str, tooltip: &str) -> gtk::Button {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     content.append(&icon.image());
     content.append(&gtk::Label::new(Some(label)));
@@ -32,7 +32,7 @@ fn labelled(icon: Icon, label: &str, action: &str, tooltip: &str) -> gtk::Button
     button
 }
 
-fn divider() -> gtk::Separator {
+pub(super) fn divider() -> gtk::Separator {
     gtk::Separator::builder()
         .orientation(gtk::Orientation::Vertical)
         .margin_start(6)

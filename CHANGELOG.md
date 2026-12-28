@@ -31,6 +31,11 @@ same as before.
   the player shows the one that is heard while the whole recording plays. The README has a [section
   about them](https://github.com/viell-dev/slop-media-organizer#recordings-with-subtracks)
   ([#258](https://github.com/viell-dev/slop-media-organizer/issues/258)).
+- The Subtrack Editor divides a recording into songs. Mark where they start while it plays, drag the
+  borders between them or type their starts, or take them from a CUE sheet. It saves them in the
+  tags of the audio file, in a CUE file beside it, or both. **Remove Subtracks…** takes them away.
+  Both commands are in the context menu of a file
+  ([#258](https://github.com/viell-dev/slop-media-organizer/issues/258)).
 
 ## [0.1.0-alpha.36] - 2026-12-28
 
