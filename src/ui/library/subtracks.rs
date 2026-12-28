@@ -16,7 +16,7 @@ use media_organizer::{
     delete::Away,
     folder::Opened,
     grid::{self, CellId, Grid, RecordId, Select, Source as _},
-    library::{Edited, Entry, Files, Song, save_new_list},
+    library::{Edited, Entry, Files, Left, Song, save_new_list},
     subtracks::{
         self, Beside, ChapterKind, Draft, Found, InTags, Known, MOST, NewList, Places, Position,
         Sheet, place_text, read_place,
@@ -95,11 +95,9 @@ struct Read {
     draft: Draft,
     /// Every list that it has.
     known: Known,
-    /// Where it has a list now.
-    places: Places,
     /// Where the window has started to save it.
     offered: Places,
-    possible: [Result<(), &'static str>; 2],
+    possible: [Result<(), &'static str>; 3],
     /// What a list in its tags is.
     in_tags: Option<InTags>,
     /// The artist of the whole file.
@@ -497,10 +495,10 @@ impl SubtrackEditor {
         let found = subtracks::find(&data.tags, sheet, length).next();
         let starts = found.iter().flat_map(|found| &found.songs.songs);
         let starts: Vec<_> = starts.map(|song| song.start).collect();
-        let places = Places::of(data, sheet);
+        let places = known.places;
         let possible = Places::possible(data, sheet);
         let mut offered = places;
-        let [can_tags, can_beside] = possible.map(|possible| possible.is_ok());
+        let [can_tags, can_beside, _] = possible.map(|possible| possible.is_ok());
         if !places.beside && (!places.tags || !can_tags) {
             // Also with a list of Helium, which other programs do not know, and with one that the
             // app cannot change, before which a sheet comes.
@@ -521,7 +519,6 @@ impl SubtrackEditor {
         state.read = Some(Read {
             draft: Draft::new(known.songs.clone(), &starts, length, kept.songs()),
             known,
-            places,
             offered,
             possible,
             in_tags: InTags::of(data).ok(),
@@ -597,6 +594,9 @@ impl SubtrackEditor {
         });
         self.rejected.set(taken.is_none());
         self.show(None);
+        if taken.is_none() {
+            self.canvas.refuse_change();
+        }
     }
 
     /// Show the songs, and select one.
@@ -665,7 +665,6 @@ impl SubtrackEditor {
         for (check, possible) in self.places.iter().zip(read.possible) {
             check.set_sensitive(divides && possible.is_ok());
         }
-        self.places[2].set_sensitive(divides);
         self.note.set_text(&note(read, wanted));
         let [undo, redo] = read.draft.steps();
         for (name, enabled) in [
@@ -688,6 +687,11 @@ impl SubtrackEditor {
             let reason = "The Subtrack Editor has changes that are not saved";
             *unsaved = Some(Hold::new(self.window.upgrade().as_ref(), reason));
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_saving(&self) -> bool {
+        self.state.borrow().saving
     }
 
     /// Whether a command can be used.
@@ -960,7 +964,7 @@ impl SubtrackEditor {
         question.present();
     }
 
-    async fn save(self: Rc<Self>) {
+    pub(super) async fn save(self: Rc<Self>) {
         let Some(library) = self.library.upgrade() else {
             return;
         };
@@ -973,7 +977,7 @@ impl SubtrackEditor {
             let Some(read) = state.read.as_ref().filter(|_| !state.saving) else {
                 return;
             };
-            if !read.draft.is_changed() && self.wanted() == read.places {
+            if !read.draft.is_changed() && self.wanted() == read.known.places {
                 drop(state);
                 if let Some(window) = self.window.upgrade() {
                     window.close();
@@ -1016,8 +1020,17 @@ impl SubtrackEditor {
             Ok(saved) => {
                 // The library reads the file again once the window is closed.
                 self.state.borrow_mut().versions = saved.file.versions;
-                if let Some(left) = saved.left {
-                    self.tell("Not everything was saved", &left).await;
+                if let Some(Left { reason, known }) = saved.left {
+                    let known = known.map(|known| {
+                        let mut state = self.state.borrow_mut();
+                        state.read.as_mut().expect("it was saved").known = known;
+                    });
+                    self.update();
+                    self.tell("Not everything was saved", &reason).await;
+                    if known.is_some() {
+                        // What was typed is still here, and only here.
+                        return;
+                    }
                 }
                 self.done.set(true);
                 if let Some(window) = self.window.upgrade() {
@@ -1135,14 +1148,14 @@ fn note(read: &Read, wanted: Places) -> String {
         notes.push("Choose where to save the subtracks.".to_owned());
     }
     let keeps = |place: bool| divides && place;
-    if read.places.beside && had && !keeps(wanted.beside) {
+    if read.known.places.beside && had && !keeps(wanted.beside) {
         let sheet = &read.sheet;
         notes.push(match read.away {
             Away::Trash => format!("“{sheet}” is moved to the {BIN}."),
             Away::Rename => format!("“{sheet}” gets the name “{sheet}.bak”."),
         });
     }
-    if read.places.tags && had && !keeps(wanted.tags) {
+    if read.known.places.tags && had && !keeps(wanted.tags) {
         notes.push("The subtracks in the tags are removed.".to_owned());
     }
     notes.join(" ")

@@ -1,6 +1,12 @@
 //! The Subtrack Editor and **Remove Subtracks**.
 
-use std::{fs, path::Path, rc::Rc};
+use std::{
+    fs,
+    path::Path,
+    pin::pin,
+    rc::Rc,
+    task::{Context, Waker},
+};
 
 use gtk::{glib, prelude::*};
 use media_organizer::{
@@ -40,11 +46,21 @@ fn open(library: &Rc<Library>, name: &str) -> Rc<SubtrackEditor> {
     editor
 }
 
-fn save(library: &Library, editor: &SubtrackEditor) {
+fn save(library: &Library, editor: &Rc<SubtrackEditor>) {
     let window = editor.window.upgrade().unwrap();
-    // The second one comes while the file is being saved.
     editor.save.activate(None);
-    editor.save.activate(None);
+    wait_for(|| editor.is_saving() || !window.is_visible());
+    if editor.is_saving() {
+        // The window only hears of the end in the main loop, so this is while the file is saved.
+        let before = editor.strip.songs();
+        if editor.offers("undo") {
+            editor.run("undo");
+        }
+        assert_eq!(editor.strip.songs(), before);
+        let mut second = pin!(Rc::clone(editor).save());
+        let mut context = Context::from_waker(Waker::noop());
+        assert!(second.as_mut().poll(&mut context).is_ready());
+    }
     wait_for(|| !window.is_visible());
     wait_for(|| library.state.borrow().is_idle() && enabled(library, "edit-tags"));
 }
@@ -278,6 +294,22 @@ fn takes_a_sheet(library: &Rc<Library>, music: &Path) {
     wait_for(|| editor.message.text().contains("before the end"));
     let window = editor.window.upgrade().unwrap();
     assert!(window.is_visible() && editor.save.is_enabled());
+    // That is so too if a click on the button takes the focus from the cell before.
+    editor.canvas.grab_focus();
+    type_in(&editor, 1, START, "0:30");
+    wait_for(|| editor.strip.songs() == ["0 Tidewater", "30 Encore"]);
+    write_in(&editor, 1, START, "9:00");
+    editor.places[1].grab_focus();
+    editor.canvas.commit_edit();
+    wait_for(|| editor.message.text().contains("before the end"));
+    let saves = || {
+        editor.save.activate(None);
+        glib::MainContext::default().iteration(false);
+        editor.is_saving()
+    };
+    assert!(!saves());
+    editor.run("undo");
+    wait_for(|| editor.strip.songs() == ["0 Tidewater", "45 Encore"]);
 
     // Nothing is there before the first song, which can be heard all the same.
     take("gap.cue");
@@ -306,6 +338,24 @@ fn takes_a_sheet(library: &Rc<Library>, music: &Path) {
     library.settings.borrow_mut().subtracks_beside = false;
 }
 
+/// Try a save again that could only do one half.
+fn saves_the_other_half(library: &Rc<Library>, long: &str) {
+    let editor = open(library, long);
+    let window = editor.window.upgrade().unwrap();
+    editor.places[0].set_active(true);
+    editor.places[1].set_active(false);
+    type_in(&editor, 1, TITLE, "The \"Encore\"");
+    editor.save.activate(None);
+    respond("Close");
+    wait_for(|| editor.save.is_enabled() && !editor.is_saving());
+    assert!(window.is_visible());
+    assert_eq!(column(&editor, TITLE), ["One", "The \"Encore\""]);
+    // Nothing is to do for the sheet if that can stay.
+    editor.places[1].set_active(true);
+    save(library, &editor);
+    wait_for(|| songs(library, long) == ["One", "The \"Encore\""]);
+}
+
 /// Type into a cell without leaving it.
 fn write_in(editor: &SubtrackEditor, row: u32, field: FieldId, text: &str) {
     let cell = Position {
@@ -331,13 +381,19 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let gap = "FILE a.wav WAVE\nTRACK 01 AUDIO\nTITLE One\nINDEX 01 00:20:00\n\
         TRACK 02 AUDIO\nTITLE Two\nINDEX 01 00:40:00\n";
     fs::write(music.join("gap.cue"), gap).unwrap();
+    // The sheet beside it cannot get another name, which would be too long.
+    let long = "z".repeat(250) + ".flac";
+    fs::copy(&recording, music.join(&long)).unwrap();
+    let sheet = gap.replace("20:00", "00:00");
+    fs::write(music.join(&long).with_extension("cue"), sheet).unwrap();
     let (window, library) = build(app, &paths(dir.path()), Some(music.clone()));
     window.present();
-    wait_for(|| library.summary.text() == "Music · 1 file");
+    wait_for(|| library.summary.text() == "Music · 2 files, 2 subtracks");
     wait_for(|| library.state.borrow().is_idle());
 
     marks_what_is_heard(&library, &music);
     moves_and_removes(&library, &music);
     takes_a_sheet(&library, &music);
+    saves_the_other_half(&library, &long);
     window.close();
 }

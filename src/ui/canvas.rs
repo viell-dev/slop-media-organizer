@@ -8,7 +8,7 @@ pub(super) use imp::{BUTTONS, MORE_MENU, MenuCommand};
 
 use gtk::{
     glib,
-    prelude::{ObjectExt, WidgetExt},
+    prelude::{ObjectExt, RootExt, WidgetExt},
     subclass::prelude::ObjectSubclassIsExt,
 };
 use media_organizer::{
@@ -116,6 +116,17 @@ impl Canvas {
     /// status line has the reason then.
     pub(super) fn commit_edit(&self) -> bool {
         self.imp().finish_edit(true)
+    }
+
+    /// Say that a change which the grid took is refused after all. If the text of a cell has lost the
+    /// focus to a button, the command of that is not to go on, so [`Self::commit_edit`] returns
+    /// `false` once.
+    pub(super) fn refuse_change(&self) {
+        let focus = self.root().and_then(|root| root.focus());
+        let is_within = |widget: gtk::Widget| widget == *self || widget.is_ancestor(self);
+        if !focus.is_none_or(is_within) {
+            self.imp().note_refusal(false);
+        }
     }
 
     /// Set how **Tags from File Name** starts.

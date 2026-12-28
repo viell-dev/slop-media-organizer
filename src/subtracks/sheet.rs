@@ -18,7 +18,7 @@ use crate::{
 };
 
 pub(super) use arrange::{arrange, create, heading, name_file};
-pub(crate) use edit::{edit, has_place, misfit};
+pub(crate) use edit::{agree, edit, has_place, misfit};
 
 /// The largest sheet that is read. Real ones have a few kilobytes.
 pub(crate) const LARGEST: u64 = 1 << 20;
