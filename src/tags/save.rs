@@ -48,7 +48,7 @@ pub struct Change {
     steps: Vec<Step>,
     /// What the file has to have afterwards.
     after: Tags,
-    /// Its pictures before and after an edit of them. Otherwise those are only counted.
+    /// Its pictures before and after an edit or a move of them. Otherwise those are only counted.
     pictures: Edit,
     /// The definitions to find the values with afterwards.
     custom: Custom,
@@ -231,7 +231,7 @@ impl Change {
         }
         writer(&file.copy, opened)?;
         let opened = open(&file.copy, true)?;
-        let after = opened.metadata(&self.custom);
+        let after = opened.with_pictures(&self.custom);
         if after.format != self.format
             || !after.tags.same(&self.after)
             || !self.has_pictures(&opened, |list| &list.after)
@@ -252,7 +252,7 @@ impl Change {
     fn has_pictures(&self, opened: &Opened, side: impl Fn(&List) -> &Vec<Picture>) -> bool {
         let mut lists = self.pictures.lists.iter();
         lists.all(|list| {
-            let mut found = opened.pictures(list.location);
+            let mut found = opened.pictures_in(list.location);
             let mut expected = side(list).clone();
             // The items of an APE tag have no order, and only one of each type.
             if list.location == Location::Ape {

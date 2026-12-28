@@ -151,7 +151,8 @@ impl Error {
             }
             Self::PicturesChanged => write!(
                 f,
-                "Another program has changed the pictures in this file. Edit them again"
+                "Another program has changed the pictures in this file. Save again, or edit them \
+                 again if you had done that"
             )?,
             Self::ChangedDuringSave => write!(f, "File changed during save")?,
             Self::Stopped => write!(f, "The save was stopped")?,

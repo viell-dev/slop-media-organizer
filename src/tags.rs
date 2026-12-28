@@ -71,7 +71,7 @@ use native::Native;
 use pictures::Picture;
 use plan::Step;
 pub(crate) use plan::pictures_refusal;
-pub use plan::{Found, Plan, plan, refusal, replaces};
+pub use plan::{Found, Plan, Stuck, plan, refusal, replaces};
 pub(crate) use plan::{Others, mistakes, plan_with};
 pub use preview::{LibraryValue, Preview, SaveChange, ValueChange};
 pub(crate) use rating::{enter as enter_rating, stars};
@@ -135,6 +135,8 @@ pub struct Metadata {
     pub tags: Tags,
     /// The definitions that `fields` derive with.
     pub custom: Custom,
+    /// Its pictures, if a save could move some of them to another kind of metadata.
+    pub(crate) pictures: Option<Vec<(Location, Picture)>>,
 }
 
 /// What tells whether a file is still the one that was read.
@@ -239,7 +241,14 @@ type Result<T> = std::result::Result<T, Error>;
 /// # Errors
 /// Returns an error for I/O failures, unsupported containers or invalid files.
 pub fn read(path: &Path, custom: &Custom) -> Result<Metadata> {
-    Ok(open(path, false)?.metadata(custom))
+    let mut data = open(path, false)?.metadata(custom);
+    if pictures::can_move(data.in_file()) {
+        // Without them, a save leaves all pictures where they are.
+        let opened = open(path, true).ok();
+        let opened = opened.filter(|opened| Version::of(&opened.stat) == data.version);
+        data.pictures = opened.map(|opened| opened.pictures());
+    }
+    Ok(data)
 }
 
 /// Inspect a sample for Edit Tag, including picture details when readable.
@@ -394,23 +403,64 @@ impl Opened {
             fields: Fields::new(),
             tags: self.tags_with(binary::name),
             custom: custom.clone(),
+            pictures: None,
         };
         metadata.fields = metadata.in_file().fields();
         metadata
     }
 
+    /// The same with the pictures, if a save could move some. This has to be opened with them.
+    fn with_pictures(&self, custom: &Custom) -> Metadata {
+        let mut metadata = self.metadata(custom);
+        if pictures::can_move(metadata.in_file()) {
+            metadata.pictures = Some(self.pictures());
+        }
+        metadata
+    }
+
+    /// The pictures with the kind of metadata that has each.
+    fn pictures(&self) -> Vec<(Location, Picture)> {
+        let natives = self.natives.iter();
+        let natives = natives.map(|tag| (tag.kind().location(), tag));
+        let natives = natives.filter(|(location, _)| pictures::holds(*location));
+        let pictures = natives.flat_map(|(location, tag)| {
+            let own = tag.listed().into_iter();
+            own.map(move |picture| (location, picture))
+        });
+        pictures.collect()
+    }
+
     /// The pictures in one kind of metadata.
-    fn pictures(&self, location: Location) -> Vec<Picture> {
+    fn pictures_in(&self, location: Location) -> Vec<Picture> {
         let mut natives = self.natives.iter();
         let native = natives.find(|tag| tag.kind().location() == location);
         native.map_or_else(Vec::new, Native::listed)
     }
 
+    /// Give the pictures that come from another kind of metadata their bytes, as that can be gone
+    /// before they are written. So can the same picture that their new metadata already had.
+    fn fill(&self, steps: &mut [Step]) {
+        for list in steps.iter_mut().filter_map(|step| step.pictures.as_mut()) {
+            for picture in &mut list.after {
+                if picture.is_new() || list.before.contains(picture) {
+                    continue;
+                }
+                let digest = picture.digest();
+                let mut all = self.natives.iter().flat_map(Native::pictures);
+                if let Some(stored) = all.find(|stored| Picture::of(stored).digest() == digest) {
+                    picture.fill(stored.data());
+                }
+            }
+        }
+    }
+
     /// Do what a plan says in the file that this was read from or in a copy of it.
     fn save(self, path: &Path, steps: &[Step]) -> Result<()> {
         let format = self.format.file_type();
+        let mut steps = steps.to_vec();
+        self.fill(&mut steps);
         let mut natives = self.natives;
-        for step in steps {
+        for step in &steps {
             let location = step.kind.location();
             let mut found = natives.iter();
             let found = found.position(|tag| tag.kind().location() == location);
@@ -433,7 +483,7 @@ impl Opened {
 /// can leave a partial write.
 pub fn write(path: &Path, edits: &Fields, custom: &Custom) -> Result<()> {
     let opened = open(path, true)?;
-    let plan = plan(&opened.metadata(custom), edits, None)?;
+    let plan = plan(&opened.with_pictures(custom), edits, None)?;
     opened.save(path, &plan.steps)
 }
 

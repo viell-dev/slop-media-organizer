@@ -636,7 +636,7 @@ fn other_use(location: Location, key: &str, field: Field) -> Use {
         return usage;
     }
     if field == Field::Pictures && super::pictures::pictured(location, key) {
-        // A save only changes those that the user edited.
+        // A save only changes those that the user edited, and moves those of metadata that goes.
         return Use::Write;
     }
     let written = KEYS.iter().any(|row| row.field == field) || FOLLOWING.contains(&field);

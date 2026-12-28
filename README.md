@@ -1657,19 +1657,56 @@ Which pictures a file can have depends on its format:
   [Matroska and WebM files](https://github.com/viell-dev/slop-media-organizer/issues/509) yet.
 - In M4A and MP4 files, a picture has no type and no description. Programs show the first one as the
   cover, so that is the one that a new front cover replaces.
-- An APE tag can only have one picture of each type.
+- An APE tag can only have one picture of each type. It stores the description as the name of an
+  image file, such as **Tray.jpg**.
 - In an ID3v2 tag, each picture needs a description of its own. If two have the same, the new one
   gets another, such as **Cover (front) (2)**.
 - An MP3, AAC or TTA file can have pictures in an ID3v2 and an APE tag. A change goes to both, if
   both have that picture. A new front cover goes to the ID3v2 tag, and also replaces one in the APE
   tag. **Metadata in Files** on the [advanced settings](#advanced-settings) can change which tags a
-  save writes.
+  save writes, and [move the pictures](#pictures-in-two-tags) from one to the other.
 - [Subtracks](#recordings-with-subtracks) have the pictures of their recording. Select the row of
   the recording to edit them.
 
 The window says how many files are left out or keep what they have, and why. If another program
 changes the pictures of a file before you save, that file stays as it is. Open the window again to
 edit what the file has now.
+
+#### Pictures in two tags
+
+To have all pictures in one tag, choose **Read and remove** for the other one under [**Metadata in
+Files**](#the-metadata-of-a-file). A save then moves its pictures to the one that is on **Read and
+write**: from the APE tag of an MP3, AAC or TTA file to the ID3v2 tag or the other way round, and
+from an ID3v2 tag that does not belong in its file to the tag that does, such as the comments of a
+FLAC file. The pictures keep their bytes, type and description, except that an APE tag adds an
+ending such as `.jpg` to the description. One that the other tag has already is not added again.
+
+[**Info**](#the-tag-editor) lists the pictures that move, also in files without an edit. You can
+change or remove them in **Edit Pictures…** first, and a new front cover takes the place of an old
+one in either tag.
+
+A picture stays where it is, together with the rest of its tag, if:
+
+- The other tag has another picture of this type, such as a front cover of its own.
+- The other tag cannot hold it. An APE tag has one picture of each type, and an ID3v2 tag or a FLAC
+  file has one of each of the two types for icons.
+- No other metadata that can have pictures is on **Read and write**, or its fields for **Pictures**
+  are on **Remove** or **Ignore** under [**Tag Mapping**](#where-files-store-a-tag).
+- It has more than 12 MB, is only a link, or is in a format that the app does not know, or the app
+  cannot read it.
+
+FLAC, MP4 and many other files have only one kind of metadata for pictures. If that is on **Read and
+remove**, a file keeps it as long as it has a picture in there. Choose **Remove** to take it out
+anyway.
+
+**Save leaves values** in the [issues of the tag editor](#saving-edits) names these pictures, each
+with the reason. Until they are gone, an edit goes into the fields that both tags have, so that no
+program shows the old values. An ID3v2 tag that does not belong in its file is the exception, as a
+save can only remove all of it.
+
+To finish such a file, open **Edit Pictures…** and remove one of two front covers, or give it
+another type. To let the pictures go instead, choose **Remove** for their fields in that tag under
+**Tag Mapping**, or for all of the tag under **Metadata in Files**.
 
 ### More tags and custom tags
 
@@ -2361,7 +2398,9 @@ the grid. The **Tag editor issues** window then has these entries:
   and that the file no longer has in full, such as the month of a date in ID3v2.3.
 - **Save leaves values** names values that **Read and remove** leaves in place because no
   other field can store them. For a file in the library, [the library keeps the
-  text](#values-that-only-the-library-has). Binary data stays in its field even then.
+  text](#values-that-only-the-library-has). Binary data stays in its field even then. A picture
+  [without another place](#pictures-in-two-tags) is here with the reason, also if there is nothing
+  else to save in its file.
 - **Save converts the tag** names files with an ID3v2.2 tag. It becomes an ID3v2.4 tag, or an
   ID3v2.3 one if you have chosen that, which can lose frames that the app cannot read.
 
@@ -2437,12 +2476,14 @@ six choices as [a single field](#where-files-store-a-tag):
   for.
 - **Read and update** adds nothing, neither the metadata nor another tag in it. It can be there
   for one purpose, as many MP3 files have an APE tag with nothing but ReplayGain.
-- **Read and remove** and **Remove** take the metadata out, with everything that is in it. What
-  can be in an APE tag alone is ReplayGain or a cover, or the engineer in RIFF INFO. Before you
-  save, the [issues](#saving-edits) list what nothing else in the file has. With **Read and
-  remove**, the tags keep the values that were there. Outside the library, if a value has
-  nowhere else to go, the whole kind of metadata stays. **Save leaves values** lists why.
-  Choose **Remove** to take it out anyway.
+- **Remove** takes the metadata out, with everything that is in it. What can be in an APE tag
+  alone is ReplayGain or a cover, or the engineer in RIFF INFO. Before you save, the
+  [issues](#saving-edits) list what nothing else in the file has.
+- **Read and remove** takes the metadata out too, but the tags keep the values that were there,
+  and [the pictures move](#pictures-in-two-tags) to the metadata on **Read and write**. If a picture
+  has nowhere else to go, the whole kind of metadata stays. Outside the library, a value without
+  another place does the same. **Save leaves values** lists why. Choose **Remove** to take the
+  metadata out anyway.
 - Lyrics3, ID3v1 outside of MP3, AAC and TTA files, RIFF INFO in AVI files, and metadata that does
   not belong can only be read, removed or ignored. One choice is for all metadata that does not
   belong in its format.

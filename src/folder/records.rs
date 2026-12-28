@@ -20,7 +20,7 @@ use crate::{
     subtracks::{Beside, KeptSong, is_none},
     tags::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
-        Preview, Split, TagKind, Tags, ValueChange, Version, pictures,
+        Preview, Split, Stuck, TagKind, Tags, ValueChange, Version, pictures,
     },
 };
 
@@ -626,14 +626,18 @@ impl Records {
                 known.other = preview.other;
             }
         }
-        let Some(plan) = plan.filter(|plan| edited || plan.writes()) else {
+        let Some(plan) = plan else {
             return;
         };
-        let found = losses(&self.path(record), data, &plan);
-        if !found.is_empty() {
-            outlook.issues.insert(record, found);
+        let is_saved = edited || plan.writes();
+        // A picture can be the only reason why a save leaves a file as it is.
+        if is_saved || !plan.stuck.is_empty() {
+            let found = losses(&self.path(record), data, &plan);
+            if !found.is_empty() {
+                outlook.issues.insert(record, found);
+            }
         }
-        if !edited {
+        if is_saved && !edited {
             outlook.others.insert(record);
         }
     }
@@ -1054,6 +1058,18 @@ fn losses(path: &Path, data: &Metadata, plan: &Plan) -> Vec<Issue> {
     add(&plan.stays, "Save leaves values", &|tag| {
         format!("These values stay in {tag} because nothing else has a place for them")
     });
+    let same = |a: &Stuck, b: &Stuck| (a.tag, a.reason) == (b.tag, b.reason);
+    for stuck in plan.stuck.chunk_by(same) {
+        let Stuck { tag, reason, .. } = &stuck[0];
+        let names: Vec<_> = stuck.iter().map(|stuck| stuck.name.as_str()).collect();
+        let name = data.custom.name(Field::Pictures);
+        issues.push(Issue::new(
+            "Save leaves values",
+            path,
+            format!("{reason}. All of the {} tag stays", tag.name()),
+            format!("{name}: {}", names.join(SEPARATOR)),
+        ));
+    }
     issues
 }
 

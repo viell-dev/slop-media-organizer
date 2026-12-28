@@ -13,8 +13,10 @@ use super::{Column, Records};
 use crate::{
     grid::{CellId, Grid, RecordId},
     tags::{
-        self, Field, Format, InFile, Location, Version,
-        pictures::{Digest, Edit, Kind, List, Picture, fit, holds, lock, takes_new, writable},
+        self, Field, Format, InFile, Location, Use, Version,
+        pictures::{
+            Digest, Edit, Kind, List, Picture, fit, holds, lock, moves, takes_new, writable,
+        },
     },
 };
 
@@ -62,7 +64,10 @@ impl Source {
         let path = records.path(record);
         let field = records.columns().field(Column::Tag(Field::Pictures))?;
         match pending(grid, CellId { record, field }) {
-            Some(edit) => Self::of(edit.first()?, path),
+            Some(edit) => {
+                let first = edit.first(records.metadata(record)?, records.kept(record));
+                Self::of(&first?, path)
+            }
             None => Some(Self::First(path)),
         }
     }
@@ -276,8 +281,9 @@ struct Store {
     before: Vec<Picture>,
     /// Those that it has with the edit that is not saved yet, if any.
     now: Vec<Entry>,
-    /// Whether it gets new ones. Otherwise they only take the place of others.
-    takes_new: bool,
+    /// What a save does with this kind of metadata. Only one that it adds to files gets new pictures.
+    /// Otherwise they take the place of others.
+    usage: Use,
 }
 
 #[derive(Clone, Debug)]
@@ -409,10 +415,20 @@ impl Store {
         mut note: impl FnMut(usize, Fate),
     ) -> Result<Vec<Picture>, &'static str> {
         let location = self.location;
+        // The pictures here move, so that the new ones go to their new place at once.
+        let goes = self.usage == Use::Take;
+        let has_place = |row: &Row| {
+            let gets_new =
+                |other: &Location| takes_new(file, *other) && writable(file, *other, &row.picture);
+            if goes {
+                locations(file.format).any(|other| gets_new(&other))
+            } else {
+                writable(file, location, &row.picture)
+            }
+        };
         let new = rows.iter().enumerate();
         let new = new.filter(|(_, row)| row.is_new() && !row.is_removed);
-        let new = new.filter(|(_, row)| writable(file, location, &row.picture));
-        let new: Vec<_> = new.collect();
+        let new: Vec<_> = new.filter(|(_, row)| has_place(row)).collect();
         let is_front = |row: &Row| row.picture.kind == Kind::FRONT;
         let replaces_now = replaces && new.iter().any(|(_, row)| is_front(row));
         let mut after = Vec::new();
@@ -432,7 +448,9 @@ impl Store {
             } else {
                 note(entry.row, Fate::Stays);
                 let picture = row.changed(&entry.picture, location);
-                if picture != entry.picture && !writable(file, location, &picture) {
+                let has_place =
+                    writable(file, location, &picture) || moves(file, location, &picture);
+                if picture != entry.picture && !has_place {
                     return Err(NO_PLACE);
                 }
                 // A file does not get a picture that it has already.
@@ -446,6 +464,9 @@ impl Store {
                 }
             }
         }
+        if goes {
+            return Ok(after);
+        }
         let mut front = place.unwrap_or_else(|| {
             if location == Location::Mp4 {
                 return after.len().min(usize::from(!replaces));
@@ -454,13 +475,14 @@ impl Store {
             after.iter().rposition(is_front).map_or(0, |last| last + 1)
         });
         // Metadata that a save only updates gets one picture for those that go.
-        let limit = if self.takes_new {
+        let takes_new = self.usage == Use::Write;
+        let limit = if takes_new {
             usize::MAX
         } else {
             usize::from(place.is_some())
         };
         let new = new.into_iter();
-        let new = new.filter(|(_, row)| self.takes_new || is_front(row));
+        let new = new.filter(|(_, row)| takes_new || is_front(row));
         for (number, row) in new.take(limit) {
             note(number, Fate::Stays);
             let is_same = |other: &Picture| same(location, &row.picture, other);
@@ -837,14 +859,13 @@ impl Pictures {
 
 impl File {
     fn new(record: RecordId, file: InFile<'_>, found: Found, edit: Option<&Edit>) -> Self {
-        let mut stores: Vec<_> = locations(file.format)
-            .map(|location| Store {
-                location,
-                before: Vec::new(),
-                now: Vec::new(),
-                takes_new: takes_new(file, location),
-            })
-            .collect();
+        let empty = |location| Store {
+            location,
+            before: Vec::new(),
+            now: Vec::new(),
+            usage: file.custom.rules().of(file.format, location),
+        };
+        let mut stores: Vec<_> = locations(file.format).map(empty).collect();
         for (location, picture) in found {
             let mut known = stores.iter_mut();
             if let Some(store) = known.find(|store| store.location == location) {
@@ -853,10 +874,8 @@ impl File {
             }
             // Metadata that such a file should not have, which a save can only remove.
             stores.push(Store {
-                location,
                 before: vec![picture],
-                now: Vec::new(),
-                takes_new: false,
+                ..empty(location)
             });
         }
         let was = |store: &Store| {
@@ -878,7 +897,9 @@ impl File {
             });
             store.now = entries.collect();
         }
-        stores.retain(|store| store.takes_new || !store.before.is_empty() || !store.now.is_empty());
+        stores.retain(|store| {
+            store.usage == Use::Write || !store.before.is_empty() || !store.now.is_empty()
+        });
         Self {
             record,
             stores,

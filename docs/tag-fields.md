@@ -424,7 +424,10 @@ individual fields, use **Edit Tag…**. Choose **Read and write** to put a value
 - **Pictures** includes FLAC picture blocks and the older Vorbis field `COVERART`, whose picture
   goes into `METADATA_BLOCK_PICTURE` with a save that changes the comments. In APE each picture type
   has a field of its own, such as `Cover Art (Front)` or `Cover Art (Back)`. The legacy
-  `COVERARTMIME` only describes a picture, so you can choose **Ignore** or **Remove** for it.
+  `COVERARTMIME` only describes a picture, so you can choose **Ignore** or **Remove** for it. Where
+  a kind of metadata is on **Read and remove**, a save [moves the
+  pictures](../README.md#pictures-in-two-tags) in fields on **Read and write** to another kind, and
+  the others go with their metadata.
 - **Edit Tag…** lists each ID3 owner separately. A frame ID alone, such as `PRIV`, covers the
   owners no tag lists. It stays last and offers **Ignore** and **Remove**. A trailing colon,
   as in `POPM:`, selects frames with no owner. In tags that can have a column, an owner field

@@ -1833,6 +1833,9 @@ fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
     // Only the APE field supplies lyrics here, so there is no other place for them.
     let lyrics = NativeKey::new(Location::Ape, "Lyrics");
     custom.choose(Field::Lyrics, Some(vec![lyrics]));
+    // The picture would stay too, and the rest with it.
+    let cover = NativeKey::new(Location::Ape, "Cover Art (Front)").with(Use::Ignore);
+    custom.choose(Field::Pictures, Some(vec![cover]));
     let data = tags::read(&path, &custom)?;
     let outside = plan(&data, &Fields::new(), None)?;
     assert!(!outside.writes());

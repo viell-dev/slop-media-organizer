@@ -12,7 +12,7 @@ use lofty::picture::{self as lofty_picture, MimeType, PictureType};
 
 use super::{
     Error, Fields, Format, InFile, ItemContent, Items, Kept, Location, Metadata, Others, Plan,
-    TagKind, Use, binary, plan_with, text::PICTURE,
+    TagKind, Use, binary, plan_with, text::PICTURE, values::within,
 };
 
 /// The most bytes that a new picture can have. An Ogg file stores it as text, which is a third longer,
@@ -411,6 +411,20 @@ impl Picture {
         }
     }
 
+    /// The picture as another kind of metadata gets it. What states the format is right then, and a
+    /// description that the app made up stays behind.
+    pub(super) fn moved(&self) -> Self {
+        Self {
+            mime: self.encoding.mime().to_owned(),
+            ..self.described(self.kind, self.own_description())
+        }
+    }
+
+    /// Give a picture that comes from another kind of metadata its bytes.
+    pub(super) fn fill(&mut self, bytes: &[u8]) {
+        self.bytes = Some(bytes.into());
+    }
+
     /// Its key in this kind of metadata, if that can hold a picture of this kind.
     pub(super) fn key(&self, location: Location) -> Option<&'static str> {
         key(location, self.kind)
@@ -556,6 +570,14 @@ impl List {
         self.before != self.after
     }
 
+    /// Whether the user has given a picture that was there already this description.
+    pub(super) fn describes(&self, picture: &Picture) -> bool {
+        let own = self.before.iter();
+        let own = own.filter(|own| own.digest() == picture.digest());
+        let mut own = own.peekable();
+        own.peek().is_some() && own.all(|own| own.description != picture.description)
+    }
+
     /// The pictures that go, and those that come.
     #[must_use]
     pub fn difference(&self) -> (Vec<&Picture>, Vec<&Picture>) {
@@ -595,32 +617,79 @@ impl Edit {
     /// for it, if anything.
     #[must_use]
     pub fn label(&self, data: &Metadata, kept: Option<&Kept>) -> String {
-        let others = Others {
-            pictures: Some(self),
-            ..Others::default()
-        };
-        let plan = plan_with(data, &Fields::new(), kept, &others).ok();
+        let plan = self.planned(data, kept);
         let after = plan.as_ref().and_then(Plan::tags);
         after.unwrap_or(&data.tags).picture_text().into_owned()
     }
 
-    /// The new picture that the link in the cell opens, if it is the first one that the label names.
+    /// The picture that the link in the cell opens, which is the first one that the label names.
     #[must_use]
-    pub fn first(&self) -> Option<&Picture> {
-        let mut lists: Vec<_> = self
-            .lists
-            .iter()
-            .filter(|list| !list.after.is_empty())
-            .collect();
-        lists.sort_by_key(|list| list.location);
-        let list = lists.first()?;
-        let first = list.after.iter();
+    pub fn first(&self, data: &Metadata, kept: Option<&Kept>) -> Option<Picture> {
+        let plan = self.planned(data, kept);
+        let edit = plan.as_ref().map_or(self, |plan| &plan.pictures);
+        let lists = edit.lists.iter().filter(|list| !list.after.is_empty());
+        let list = lists.min_by_key(|list| list.location)?;
+        let mut pictures = list.after.iter();
         // An APE tag has them in the order of their keys.
-        if list.location == Location::Ape {
-            return first.min_by_key(|picture| picture.key(Location::Ape));
-        }
-        list.after.first()
+        let first = if list.location == Location::Ape {
+            pictures.min_by_key(|picture| picture.key(Location::Ape))
+        } else {
+            pictures.next()
+        };
+        first.cloned()
     }
+
+    /// What a save makes of it, unless it refuses the edit.
+    fn planned(&self, data: &Metadata, kept: Option<&Kept>) -> Option<Plan> {
+        let others = Others {
+            pictures: Some(self),
+            ..Others::default()
+        };
+        plan_with(data, &Fields::new(), kept, &others).ok()
+    }
+}
+
+/// Whether a save can move pictures from one kind of metadata to another, now or with other settings,
+/// so that it has to know them. The kind that comes first in such a file usually has all of them.
+pub(super) fn can_move(file: InFile<'_>) -> bool {
+    let usual = file
+        .format
+        .metadata()
+        .first()
+        .map(|(location, _)| *location);
+    file.tags.iter().any(|(kind, items)| {
+        let location = kind.location();
+        let goes = file.custom.rules().of(file.format, location) == Use::Take;
+        holds(location)
+            && (goes || usual != Some(location))
+            && captions(location, items).next().is_some()
+    })
+}
+
+/// The name of each picture in a kind of metadata, with its key.
+pub(super) fn captions(location: Location, items: &Items) -> impl Iterator<Item = (&str, &str)> {
+    let entries = items.entries().filter(move |(key, _, content)| {
+        *content == ItemContent::Description && pictured(location, key)
+    });
+    entries.map(|(key, name, _)| (key, name))
+}
+
+/// The key of each picture that the metadata has but the app cannot read, such as encrypted ones.
+pub(super) fn unread<'a>(list: &List, items: &'a Items) -> Vec<&'a str> {
+    let location = list.location;
+    let mut unread = Vec::new();
+    for name in items.keys().filter(|name| pictured(location, name)) {
+        let same = |key: &str| super::keys::same_key(location, key, name);
+        let stored = captions(location, items);
+        let stored = stored.filter(|(key, _)| *key == name).count();
+        let known = list
+            .before
+            .iter()
+            .filter_map(|picture| picture.key(location));
+        let known = known.filter(|key| same(key)).count();
+        unread.extend((known..stored).map(|_| name));
+    }
+    unread
 }
 
 /// The items of a kind of metadata with the pictures of a list in place of those that it has.
@@ -629,19 +698,9 @@ pub(super) fn replaced(list: &List, items: &Items) -> Items {
     let is_picture = |(key, _, content): &(&str, &str, ItemContent)| {
         *content == ItemContent::Description && pictured(location, key)
     };
-    let old: Vec<_> = items.entries().filter(is_picture).collect();
-    // Those that could not be read stay, such as encrypted ones.
-    let mut unread = Vec::new();
-    for name in items.keys().filter(|name| pictured(location, name)) {
-        let same = |key: &str| super::keys::same_key(location, key, name);
-        let stored = old.iter().filter(|(key, ..)| *key == name).count();
-        let known = list
-            .before
-            .iter()
-            .filter_map(|picture| picture.key(location));
-        let known = known.filter(|key| same(key)).count();
-        unread.extend((known..stored).map(|_| (name, Cow::Borrowed("Image"))));
-    }
+    // Those that could not be read stay.
+    let unread = unread(list, items).into_iter();
+    let unread = unread.map(|name| (name, Cow::Borrowed("Image")));
     let after = list.after.iter().filter_map(|picture| {
         let caption = picture.kind.caption(&picture.description);
         let key = picture.key(location)?;
@@ -653,7 +712,7 @@ pub(super) fn replaced(list: &List, items: &Items) -> Items {
     });
     let others = items.entries().filter(|entry| !is_picture(entry));
     let others = others.map(|(key, text, content)| (key, Cow::Borrowed(text), content));
-    let pictures = unread.into_iter().chain(after);
+    let pictures = unread.chain(after);
     let pictures = pictures.map(|(key, text)| (key, text, ItemContent::Description));
     others.chain(pictures).collect()
 }
@@ -668,39 +727,52 @@ pub(super) fn pictured(location: Location, key: &str) -> bool {
     }
 }
 
-/// What the settings have a save do with a picture in a file.
-pub(super) fn usage(file: InFile<'_>, tag: TagKind, picture: &Picture) -> Use {
-    let Some(key) = picture.key(tag.location()) else {
-        return Use::Ignore;
-    };
+/// What the settings say about a field with pictures, whatever they say about its kind of metadata.
+pub(super) fn chosen(file: InFile<'_>, tag: TagKind, key: &str) -> Use {
     let mut owners = file.custom.owners(tag, key);
     match owners.next() {
-        Some((_, slot)) => file.usage(&slot.key),
+        Some((_, slot)) => slot.key.usage,
         None if file.custom.rules().remove_unmapped => Use::Remove,
         None => Use::Ignore,
     }
+}
+
+/// What a save does with a picture in metadata with this use.
+pub(super) fn usage_in(metadata: Use, file: InFile<'_>, tag: TagKind, picture: &Picture) -> Use {
+    let key = picture.key(tag.location());
+    key.map_or(Use::Ignore, |key| within(metadata, chosen(file, tag, key)))
+}
+
+/// What the settings have a save do with a picture in a kind of metadata of a file.
+fn usage(file: InFile<'_>, location: Location, picture: &Picture) -> Use {
+    let before = file.tags.get(location).map(|(kind, _)| kind);
+    let metadata = file.custom.rules().of(file.format, location);
+    usage_in(metadata, file, file.kind_after(location, before), picture)
 }
 
 /// Whether an edit can change a picture in a kind of metadata of a file, or add it there. Nothing is
 /// added to metadata that is only updated.
 #[must_use]
 pub fn writable(file: InFile<'_>, location: Location, picture: &Picture) -> bool {
-    let before = file.tags.get(location).map(|(kind, _)| kind);
-    holds(location)
-        && file.format.writes(location)
-        && usage(file, file.kind_after(location, before), picture).writes()
+    holds(location) && file.format.writes(location) && usage(file, location, picture).writes()
+}
+
+/// Whether a save moves a picture from this kind of metadata to another one. An edit can change it
+/// before that.
+#[must_use]
+pub fn moves(file: InFile<'_>, location: Location, picture: &Picture) -> bool {
+    holds(location) && usage(file, location, picture) == Use::Take
 }
 
 /// Why an edit cannot change a picture that a file has in a kind of metadata, if so.
 #[must_use]
 pub fn lock(file: InFile<'_>, location: Location, picture: &Picture) -> Option<&'static str> {
-    if writable(file, location, picture) {
+    if writable(file, location, picture) || moves(file, location, picture) {
         return None;
     }
-    let before = file.tags.get(location).map(|(kind, _)| kind);
-    let kind = file.kind_after(location, before);
     let rules = file.custom.rules();
-    let goes = rules.of(file.format, location).removes() || usage(file, kind, picture).removes();
+    let goes =
+        rules.of(file.format, location).removes() || usage(file, location, picture).removes();
     Some(if goes {
         "A save removes it, as the settings say"
     } else {
@@ -741,6 +813,10 @@ pub fn fit(
                 let ending = format!(".{}", picture.encoding.extension());
                 if !picture.description.to_lowercase().ends_with(&ending) {
                     picture.description.push_str(&ending);
+                }
+                let key = picture.key(location).unwrap_or_default();
+                if ape_description(key, &picture.description).is_empty() {
+                    picture.description.clear();
                 }
             }
             for (place, picture) in after.iter().enumerate() {
