@@ -29,6 +29,7 @@ use crate::{
     mounts::Mounts,
     paths,
     stat::Stat,
+    subtracks::is_sheet,
     tags::Kept,
 };
 
@@ -458,6 +459,8 @@ impl Renames {
         };
         let mut errors = Vec::new();
         let mut notes = Vec::new();
+        let mut copies = Vec::new();
+        let mut stays = HashMap::new();
         let leaving = record.files.iter().filter(|_| record.act != Act::Copy);
         let leaving: HashSet<_> = leaving.map(|file| key(&file.to)).collect();
         for file in &record.files {
@@ -483,11 +486,8 @@ impl Renames {
                 {
                     match Stat::at(&file.from) {
                         Ok(original) if file.was.fits(Mark::from(&original)) => {
-                            work.unwanted.push(Unwanted {
-                                copy: file.to.clone(),
-                                original: file.from.clone(),
-                                mark: file.was,
-                            });
+                            copies.push(file);
+                            continue;
                         }
                         Ok(_) => notes.push(format!(
                             "{to} stays, as {from} is not the same as it was when it was copied."
@@ -500,6 +500,9 @@ impl Renames {
                     notes.push(format!(
                         "{to} has changed since it was copied, so it stays."
                     ));
+                }
+                if let Some(stem) = paired_name(file) {
+                    stays.insert((stem, file.song), &file.to);
                 }
                 continue;
             }
@@ -516,12 +519,35 @@ impl Renames {
                 }
             }
         }
+        // The sheet can come before the recording or after it.
+        for file in copies {
+            if !stays.is_empty()
+                && let Some(stem) = paired_name(file)
+                && let Some(other) = stays.get(&(stem, !file.song))
+            {
+                let (to, other) = (file.to.display(), other.display());
+                notes.push(format!(
+                    "{to} stays with {other} to keep the recording and its CUE sheet together."
+                ));
+                continue;
+            }
+            work.unwanted.push(Unwanted {
+                copy: file.to.clone(),
+                original: file.from.clone(),
+                mark: file.was,
+            });
+        }
         if errors.is_empty() {
             Ok((work, notes))
         } else {
             Err(errors)
         }
     }
+}
+
+/// A recording and the sheet beside it have the same path up to the extension.
+fn paired_name(file: &Moved) -> Option<String> {
+    (file.song || is_sheet(file.to.as_os_str())).then(|| key(&file.to.with_extension("")))
 }
 
 /// What brings a file back to where it was.
