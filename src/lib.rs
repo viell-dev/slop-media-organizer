@@ -1,5 +1,7 @@
 //! The library, the tag editor and the player as far as they need no display.
 
+#[cfg(windows)]
+pub mod apartment;
 pub mod delete;
 pub mod disc;
 pub mod folder;
