@@ -302,7 +302,8 @@ pub(super) fn bar(app: &gtk::Application) {
             .emit_by_name::<bool>("change-value", &[&step, &to]);
     };
     let time = |text: &str| player.time.text() == text;
-    wait_for(|| time("0:01 / 1:00"));
+    // On a busy computer, the first second is over by now.
+    wait_for(|| player.time.text().ends_with(" / 1:00") && !time("0:00 / 1:00"));
     seek(40.4);
     assert!(time("0:40 / 1:00"));
     wait_for(|| time("0:41 / 1:00"));
