@@ -16,6 +16,7 @@ pub(super) const fn width(symbols: Symbols) -> i32 {
     let last = match symbols {
         Symbols::Heart => 0,
         Symbols::Stars => 4 * STEP,
+        Symbols::Picture => return super::DEFAULT_WIDTH,
     };
     last + SYMBOL + 2 * PADDING
 }

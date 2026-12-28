@@ -250,6 +250,7 @@ fn a_save_keeps_artwork_other_languages_stream_tags_and_unknown_objects() {
     let before = read(&path, true).unwrap().1.unwrap();
     assert_eq!(before.items.get("Title"), ["One", "Two"]);
     assert_eq!(before.pictures[0].description(), Some("Front"));
+    assert_eq!(tags::summary(&path).unwrap().tags.picture_text(), "Front");
     assert_eq!(before.pictures[0].data().len(), 70_000);
     let saved = change(&path, &[(Title, &["New"])]);
     assert_eq!(saved.fields[&Title], ["New"]);

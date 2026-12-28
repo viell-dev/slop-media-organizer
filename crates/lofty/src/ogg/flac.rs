@@ -98,6 +98,7 @@ impl OggFlacFile {
 			comments = read_comments(&mut raw, len, options).map_err(TagParseError::from)?;
 			// Present the separate picture blocks first, so the writer can put them back.
 			let mut pictures = Vec::new();
+			let mut headers = Vec::new();
 			for block in packets.iter().skip(2).filter(|p| p[0] & 0x7f == 6) {
 				if options.read_cover_art {
 					pictures.push(
@@ -105,9 +106,11 @@ impl OggFlacFile {
 							.map_err(|e| FileParseError::new(FileType::OggFlac, e.into()))?,
 					);
 				} else {
-					comments.skipped_pictures += 1;
+					headers.push(crate::picture::PictureHeader::flac(&block[4..]));
 				}
 			}
+			headers.append(&mut comments.skipped_pictures);
+			comments.skipped_pictures = headers;
 			pictures.append(&mut comments.pictures);
 			comments.pictures = pictures;
 		}

@@ -531,7 +531,7 @@ fn visibility_migrates_once_and_follows_the_tag() {
     let custom = redefine(&mut store, |custom| {
         custom.set_hidden(gain, true);
         custom.set_hidden(extra, true);
-        custom.set_hidden(Field::Pictures, false);
+        custom.set_hidden(Field::Pictures, true);
         custom.set_hidden(Field::ReleaseDate, true);
     })
     .unwrap();

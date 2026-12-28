@@ -377,9 +377,10 @@ the field must already exist.
   stored. **Edit Tag…** shows the play count too. `RVA2` shows volume adjustments in dB.
 - In MP4, `plID` holds the album ID and `pgap` the gapless album flag, 1 or 0. Neither these
   nor other numeric iTunes Store IDs can store edits.
-- A scan lists each picture as **Picture**. **Edit Tag…** reads the sample file's pictures
-  to show their type, format and size. Other binary data shows its size. A description never
-  supplies a value for a tag, a column or a search.
+- A scan keeps a label for each embedded picture. The [**Pictures** column](../README.md#pictures)
+  shows the first in tag and field order. MP4 has no picture names. **Edit Tag…** reads the sample
+  file's pictures to show their type, format and size. Other binary data shows its size. A
+  description never supplies a value for a tag or a search.
 - ID3 lyrics with another description have their own field, such as `USLT:Translation`.
   Add it to **Lyrics** if you want it included. Removing a Lyrics3 tag is a choice for the
   whole tag in **Metadata in Files**.

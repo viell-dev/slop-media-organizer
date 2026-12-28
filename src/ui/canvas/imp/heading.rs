@@ -73,6 +73,7 @@ impl Canvas {
                     _ if imp.is_moving_rows() => Some("grabbing"),
                     Some(Drag::Move { .. }) => Some("grabbing"),
                     Some(Drag::Resize { .. }) => Some("col-resize"),
+                    _ if imp.picture_at(pixel(x), pixel(y)).is_some() => Some("pointer"),
                     _ => imp.resize_handle(pixel(x), pixel(y)).map(|_| "col-resize"),
                 });
             }
@@ -271,8 +272,13 @@ impl Canvas {
         let button = estimates.first().map_or(0, |&(_, row)| {
             super::button::button_width(&grid, grid.cell(Position { row, column }))
         });
+        let icon = if grid.symbols(field) == Some(media_organizer::grid::Symbols::Picture) {
+            super::picture::SPACE
+        } else {
+            0
+        };
         drop(grid);
-        let width = pixel(pango::units_to_double(width).ceil());
+        let width = pixel(pango::units_to_double(width).ceil()).saturating_add(icon);
         self.set_column_width(field, width.saturating_add(2 * PADDING + button));
     }
 }

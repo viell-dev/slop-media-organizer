@@ -24,6 +24,16 @@ impl Canvas {
                 if imp.chooser.get().is_some_and(WidgetExt::is_visible) {
                     return glib::Propagation::Proceed;
                 }
+                if key == gdk::Key::i
+                    && modifiers & gtk::accelerator_get_default_mod_mask()
+                        == gdk::ModifierType::CONTROL_MASK
+                    && imp.editor.borrow().is_none()
+                    && let Some(at) = imp.grid().borrow().cursor()
+                    && let Some(path) = imp.picture_of(at)
+                {
+                    imp.open_picture(path);
+                    return glib::Propagation::Stop;
+                }
                 if imp.selects_rows() {
                     return imp.handle_row_key(key, modifiers);
                 }
@@ -609,6 +619,16 @@ impl Canvas {
         }
         self.finish_edit(true);
         self.obj().grab_focus();
+        if (modifiers & gtk::accelerator_get_default_mod_mask()).is_empty()
+            && let Some(position) = self.picture_at(x, y)
+        {
+            if count == 1
+                && let Some(path) = self.picture_of(position)
+            {
+                self.open_picture(path);
+            }
+            return;
+        }
         if let Some(position) = self.cell_button_at(x, y) {
             if count == 1 {
                 self.open_button(position);

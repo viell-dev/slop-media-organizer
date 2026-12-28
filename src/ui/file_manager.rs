@@ -95,6 +95,20 @@ async fn show(window: gtk::Window, path: PathBuf, open: bool) {
     }
 }
 
+/// Open a temporary image with the desktop's default viewer.
+pub(super) async fn view(window: &gtk::Window, path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
+        launcher
+            .launch_future(Some(window))
+            .await
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(not(windows))]
+    system::open(window, path).await
+}
+
 /// Make sure that something is still there. This can take a while on a network drive.
 async fn look(path: PathBuf, folder: bool) -> io::Result<()> {
     let look = move || {

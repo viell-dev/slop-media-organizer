@@ -103,10 +103,10 @@ pub struct ApeTag {
 	pub was_v1: bool,
 	/// Whether or not to mark the tag as read only
 	pub read_only: bool,
-	/// The keys of the pictures that [`ParseOptions::read_cover_art`] left out
+	/// The keys and descriptions of the pictures that [`ParseOptions::read_cover_art`] left out
 	///
 	/// [`ParseOptions::read_cover_art`]: crate::config::ParseOptions::read_cover_art
-	pub skipped_pictures: Vec<String>,
+	pub skipped_pictures: Vec<(String, String)>,
 	pub(super) items: Vec<ApeItem>,
 }
 
@@ -1167,7 +1167,7 @@ mod tests {
 		};
 
 		assert_eq!(ape.len(), 1);
-		assert_eq!(ape.skipped_pictures, ["Cover Art (Front)"]);
+		assert_eq!(ape.skipped_pictures[0].0, "Cover Art (Front)");
 	}
 
 	#[test_log::test]

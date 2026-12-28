@@ -14,6 +14,7 @@ mod issues;
 mod key_file;
 mod library;
 mod markdown;
+mod picture;
 mod presets;
 mod rename;
 mod reorder;
@@ -134,6 +135,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         app.open(&[gio::File::for_path(folder)], "");
     }
     let code = app.run_with_args(&ARGS);
+    picture::clear();
     // Without the application, the next one does not take this one for a running one.
     drop(app);
     if let Some(next) = next.take()

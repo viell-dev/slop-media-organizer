@@ -16,16 +16,16 @@ const OURS: [&str; 6] = [
     "__EGL_EXTERNAL_PLATFORM_CONFIG_FILENAMES",
 ];
 
-/// Show what is in a folder.
-pub(super) async fn open(window: &gtk::Window, folder: &Path) -> Result<(), String> {
+/// Open a folder or picture.
+pub(super) async fn open(window: &gtk::Window, path: &Path) -> Result<(), String> {
     let context = RootExt::display(window).app_launch_context();
     if update::appimage().is_some() {
         for variable in OURS {
             context.unsetenv(variable);
         }
     }
-    let folder = gio::File::for_path(folder).uri();
-    let opened = gio::AppInfo::launch_default_for_uri_future(&folder, Some(&context)).await;
+    let uri = gio::File::for_path(path).uri();
+    let opened = gio::AppInfo::launch_default_for_uri_future(&uri, Some(&context)).await;
     opened.map_err(|error: glib::Error| error.to_string())
 }
 

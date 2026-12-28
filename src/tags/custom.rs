@@ -723,6 +723,11 @@ impl Custom {
         order.filter(|field| !self.hidden(*field))
     }
 
+    /// The columns that can supply text for search and names.
+    pub fn text_columns(&self) -> impl Iterator<Item = Field> {
+        self.columns().filter(|field| field.has_text_column())
+    }
+
     /// Hidden tags keep their fields and values, but are unavailable as columns and choices.
     #[must_use]
     pub fn hidden(&self, field: Field) -> bool {
@@ -1204,7 +1209,7 @@ impl Custom {
             return Err("The app cannot write a split with bars.".into());
         }
         if checked.usage.reads()
-            && (checked.is_binary() || checked.family().is_some() && !field.has_column())
+            && (checked.is_binary() || checked.family().is_some() && !field.has_text_column())
         {
             return Err("This field can only be ignored or removed.".to_owned());
         }

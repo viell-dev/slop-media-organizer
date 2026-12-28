@@ -13,7 +13,7 @@ use lofty::{
     },
     mp4::{Atom, AtomData, AtomIdent, DataType, Ilst},
     ogg::{OggPictureStorage, tag::VorbisComments},
-    picture::Picture,
+    picture::{Picture, PictureHeader, PictureType},
     tag::{Accessor, ItemValue, TagExt},
 };
 
@@ -209,18 +209,39 @@ impl Native {
         }
     }
 
+    /// APE stores each type under a different key. The index puts those keys in order.
+    pub(super) fn first_picture(&self) -> Option<Cow<'_, Picture>> {
+        if let Self::Ape(tag) = self {
+            let item = tag
+                .into_iter()
+                .filter(|item| super::keys::binary(super::Location::Ape, item.key()))
+                .min_by(|a, b| a.key().cmp(b.key()))?;
+            return ape_picture(item).map(Cow::Owned);
+        }
+        self.pictures().into_iter().next()
+    }
+
     /// Native values and descriptions, including a description for each picture.
     pub(super) fn items(&self) -> Items {
+        self.items_with(binary::picture)
+    }
+
+    /// Edit Tag shows format and size. After a save the grid needs the same name as on a scan.
+    pub(super) fn items_with(&self, describe: fn(&Picture) -> String) -> Items {
         match self {
-            Self::Id3(tag) => id3_items(tag),
+            Self::Id3(tag) => id3_items(tag, describe),
             Self::Vorbis(tag) => {
                 let items = tag
                     .items()
                     .map(|(key, value)| (key.to_ascii_uppercase(), value.to_owned(), Value));
-                let pictures = tag.pictures().iter().map(|(picture, _)| {
-                    (PICTURE.to_owned(), binary::picture(picture), Description)
-                });
-                let skipped = (0..tag.skipped_pictures).map(|_| skipped_picture(PICTURE));
+                let pictures = tag
+                    .pictures()
+                    .iter()
+                    .map(|(picture, _)| (PICTURE.to_owned(), describe(picture), Description));
+                let skipped = tag
+                    .skipped_pictures
+                    .iter()
+                    .map(|header| skipped_picture(PICTURE, header));
                 items.chain(pictures).chain(skipped).collect()
             }
             Self::Ape(tag) => {
@@ -230,7 +251,7 @@ impl Native {
                     if let ItemValue::Binary(bytes) = item.value() {
                         let text = ape_picture(item)
                             .as_ref()
-                            .map_or_else(|| binary::data(bytes.len()), binary::picture);
+                            .map_or_else(|| binary::data(bytes.len()), describe);
                         items.push((key, text, Description));
                     } else {
                         items.extend(
@@ -241,14 +262,31 @@ impl Native {
                         );
                     }
                 }
-                items.extend(
-                    tag.skipped_pictures
-                        .iter()
-                        .map(|key| (key.as_str(), "Picture".to_owned(), Description)),
-                );
+                items.extend(tag.skipped_pictures.iter().map(|(key, name)| {
+                    (
+                        key.as_str(),
+                        binary::caption(PictureType::from_ape_key(key), name),
+                        Description,
+                    )
+                }));
                 items.into_iter().collect()
             }
-            Self::Mp4(tag) => mp4_items(tag),
+            Self::Mp4(tag) => mp4_items(tag, describe),
+            Self::Asf(tag) if !tag.pictures.is_empty() => {
+                let mut pictures = tag.pictures.iter();
+                tag.items
+                    .entries()
+                    .map(|(key, value, kind)| {
+                        let picture = kind == Description && key.eq_ignore_ascii_case("WM/Picture");
+                        let text = if picture {
+                            pictures.next().map(describe)
+                        } else {
+                            None
+                        };
+                        (key, text.unwrap_or_else(|| value.to_owned()), kind)
+                    })
+                    .collect()
+            }
             Self::Asf(tag) => tag.items.clone(),
             Self::Matroska(tag) => tag.items(),
             Self::Riff(tag) => tag.into_iter().map(|(key, text)| (key, text)).collect(),
@@ -353,9 +391,11 @@ impl Native {
 
 /// The frames of an ID3 tag. A comment, lyrics or link frame with a description has it in its key,
 /// and a user text frame always does. Frames with owners include them in the key.
-fn id3_items(tag: &Id3v2Tag) -> Items {
-    let mut items: Vec<_> = (0..tag.skipped_pictures)
-        .map(|_| skipped_picture("APIC"))
+fn id3_items(tag: &Id3v2Tag, describe: fn(&Picture) -> String) -> Items {
+    let mut items: Vec<_> = tag
+        .skipped_pictures
+        .iter()
+        .map(|header| skipped_picture("APIC", header))
         .collect();
     let described = |id: &str, description: &str| {
         if description.is_empty() {
@@ -399,7 +439,7 @@ fn id3_items(tag: &Id3v2Tag) -> Items {
             }
             Frame::Url(link) => add(id.to_owned(), link.url()),
             Frame::UserUrl(link) => add(format!("{id}:{}", link.description), &link.content),
-            _ => items.push(binary::frame(frame, tag.original_version())),
+            _ => items.push(binary::frame(frame, tag.original_version(), describe)),
         }
     }
     items.into_iter().collect()
@@ -414,13 +454,17 @@ fn ape_picture(item: &ApeItem) -> Option<Picture> {
     }
 }
 
-fn skipped_picture(key: &str) -> (String, String, super::ItemContent) {
-    (key.to_owned(), "Picture".to_owned(), Description)
+fn skipped_picture(key: &str, header: &PictureHeader) -> (String, String, super::ItemContent) {
+    (
+        key.to_owned(),
+        binary::caption(header.kind, &header.description),
+        Description,
+    )
 }
 
-fn mp4_items(tag: &Ilst) -> Items {
+fn mp4_items(tag: &Ilst, describe: fn(&Picture) -> String) -> Items {
     let mut items: Vec<_> = (0..tag.skipped_pictures)
-        .map(|_| skipped_picture("covr"))
+        .map(|_| ("covr".to_owned(), "Image".to_owned(), Description))
         .collect();
     let number = |n: Option<u32>| n.filter(|n| *n != 0).map(|n| n.to_string());
     for (key, n, total) in [
@@ -440,7 +484,7 @@ fn mp4_items(tag: &Ilst) -> Items {
         }
         for value in atom.data() {
             let (text, kind) = match value {
-                AtomData::Picture(pic) => (binary::picture(pic), Description),
+                AtomData::Picture(pic) => (describe(pic), Description),
                 _ => match mp4_text(&key, value) {
                     Some(text) => (text, Value),
                     None => match value {

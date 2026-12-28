@@ -200,7 +200,7 @@ fn hide_and_restore(library: &Library) {
     assert_eq!(names(library), ["b.flac", "a.flac"]);
     let check = |name| widgets::<gtk::CheckButton>(&tags.select(name)).remove(0);
     let pictures = check("Pictures");
-    assert!(pictures.is_active() && !pictures.is_sensitive());
+    assert!(!pictures.is_active() && pictures.is_sensitive());
     check("Artist").set_active(true);
     for page in ["Tags", "Search", "Navigation"] {
         tags.dialog.choose(page);
@@ -620,7 +620,7 @@ fn values_that_do_not_count(tags: &Tags) {
     dialog.escape();
 }
 
-/// Pictures have their own mapping, even though no column can show them.
+/// Pictures have their own mapping even though their column is read-only.
 fn pictures(tags: &Tags) {
     let dialog = tags.edit("Pictures", "Edit Tag");
     dialog.choose_format(Some(Format::Flac));
@@ -629,7 +629,7 @@ fn pictures(tags: &Tags) {
         dialog.rows()[0],
         "Vorbis comment | METADATA_BLOCK_PICTURE | Cover Art (Front), image/jpeg, 4 bytes"
     );
-    // The library only has that there is a picture, which is enough to find it.
+    // Finding a sample needs only the index. The dialog then reads the actual picture.
     let found = dialog.find_sample(0);
     assert_eq!(found, ["a.flac", "1 of 1 with METADATA_BLOCK_PICTURE"]);
     wait_for(|| dialog.rows()[0].contains("image/jpeg"));
@@ -780,6 +780,7 @@ fn put_in_order(tags: &Tags) {
     let names = checks.iter().map(widgets::<gtk::Label>);
     let names: Vec<_> = names.map(|labels| labels[0].text()).collect();
     assert_eq!(names[2..5], ["Shelf mark", "Artist", "Title"]);
+    assert!(!names.iter().any(|name| name == "Pictures"));
     assert!(checks[2].is_active() && checks[3].is_active());
 }
 
