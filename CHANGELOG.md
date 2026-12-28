@@ -5,6 +5,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.36] - 2026-12-28
+
+This version only has fixes. **Stop** ends the save of a large file up to the last moment, and files
+that end too early no longer get wrong ReplayGain values. On Windows, context menus have their full
+height, and the app stays in front after a question.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before, and the library, the custom tags, the settings, the playlist and the columns stay.
+
+Coming from `0.1.0-alpha.34` or later, the library index stays as it is, and you can go back to that
+build. From an older one, the first start upgrades the index, and the README explains [how to back
+it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Fixed
 
 - On Wayland, **Chapters and tracks** scrolls to the current chapter even when the list is taller
@@ -15,11 +30,12 @@ uses [Semantic Versioning](https://semver.org/).
   ([#480](https://github.com/viell-dev/slop-media-organizer/issues/480)).
 - **Calculate ReplayGain** could give a track or album values based on only part of a damaged file
   that ended too early ([#484](https://github.com/viell-dev/slop-media-organizer/issues/484)).
-- **Stop** in the tag editor also works once a large file is copied and the drive is still writing the
-  copy. The file then stays as it was
+- **Stop** in the tag editor also works once a large file is copied and the drive is still writing
+  the copy. The file then stays as it was
   ([#485](https://github.com/viell-dev/slop-media-organizer/issues/485)).
 - On Windows, the app no longer goes behind other programs when you close a window with **Discard
-  Edits** or after another question ([#478](https://github.com/viell-dev/slop-media-organizer/issues/478)).
+  Edits** or after another question
+  ([#478](https://github.com/viell-dev/slop-media-organizer/issues/478)).
 
 ## [0.1.0-alpha.35] - 2026-12-28
 
