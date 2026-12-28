@@ -1,0 +1,537 @@
+//! Deleting files and folders from the library window. A dialog counts what goes and asks how, and
+//! shows how far it is. The index thread does the work, so that no refresh or rename comes between.
+
+use std::{
+    cell::{Cell, RefCell},
+    fmt::Write as _,
+    io::ErrorKind,
+    path::PathBuf,
+    rc::{Rc, Weak},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+use gtk::{gio, glib, pango, prelude::*};
+use media_organizer::{
+    delete::{Deleted, Deletion, Found, Guard, Places, Refusal, Way, What},
+    issues::{Issue, access_reason},
+    library::{FileId, Playlist},
+};
+
+use super::{Library, worker::Job};
+use crate::ui::{
+    appearance::Panel,
+    canvas::MAX_ROWS,
+    dialog,
+    editor::count,
+    icons::Icon,
+    issues::{self, ListButton},
+    soon,
+};
+
+/// How long the count can take before the dialog shows that it runs. Most take less, and the dialog
+/// opens with its question.
+const PATIENCE: Duration = Duration::from_millis(200);
+
+/// How long to wait before looking again whether a rating is saved.
+const INTERVAL: Duration = Duration::from_millis(50);
+
+/// What the button for the trash says, and what an issue says about a file that it does not take.
+const TRASH: (&str, &str) = if cfg!(windows) {
+    ("Move to _Recycle Bin", "Cannot move it to the Recycle Bin")
+} else {
+    ("Move to _Trash", "Cannot move it to the trash")
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Stage {
+    Counting,
+    Asking,
+    Deleting,
+    Done,
+}
+
+/// The dialog.
+pub(super) struct Deleting {
+    window: glib::WeakRef<gtk::Window>,
+    library: Weak<Library>,
+    /// The folder that goes, if it is not about files.
+    folder: Option<PathBuf>,
+    text: gtk::Label,
+    note: gtk::Label,
+    bar: gtk::ProgressBar,
+    issues: ListButton,
+    /// Closes the dialog, or stops the work first.
+    cancel: gtk::Button,
+    forever: gtk::Button,
+    trash: gtk::Button,
+    stage: Cell<Stage>,
+    /// What was counted, until the user has decided.
+    deletion: RefCell<Option<Deletion>>,
+    way: Cell<Way>,
+    /// How many steps the deletion has.
+    steps: Cell<usize>,
+    /// Stops the count, and then the deletion.
+    stop: RefCell<Arc<AtomicBool>>,
+    /// Whether the dialog closes as soon as the deletion has ended.
+    leaving: Cell<bool>,
+    left: RefCell<Vec<Issue>>,
+}
+
+/// A line of text that is as wide as there is room for.
+fn label() -> gtk::Label {
+    gtk::Label::builder()
+        .wrap(true)
+        .wrap_mode(pango::WrapMode::WordChar)
+        .max_width_chars(60)
+        .xalign(0.0)
+        .build()
+}
+
+/// A name or path in a sentence.
+fn quoted(name: &str) -> String {
+    format!("“{}”", super::printable(name))
+}
+
+/// What the user is asked about files, or about a folder with what is in it.
+fn question(files: Option<&[PathBuf]>, found: &Found) -> String {
+    let size = glib::format_size(found.size);
+    match files {
+        Some([file]) => {
+            let name = media_organizer::disc::name(file).to_string_lossy();
+            format!("Delete {} ({size})?", quoted(&name))
+        }
+        Some(_) => format!("Delete {} ({size})?", count(found.media, "file", "files")),
+        None if found.link => "Delete this link to a folder?".to_owned(),
+        None => "Delete this folder and everything in it?".to_owned(),
+    }
+}
+
+/// What a folder has in it.
+fn contents(found: &Found) -> String {
+    let media = count(found.media, "song or video", "songs and videos");
+    let mut text = match (found.media, found.others) {
+        (0, 0) => return "It has no files.".to_owned(),
+        (_, 0) => format!("It has {media}"),
+        (0, others) => format!("It has {}", count(others, "file", "files")),
+        (_, others) => format!(
+            "It has {media}, and {}",
+            count(others, "other file", "other files")
+        ),
+    };
+    if let Some(other) = &found.other {
+        let such = if found.others == 1 { "" } else { "such as " };
+        let _ = write!(text, ", {such}{}", quoted(&other.to_string_lossy()));
+    }
+    let _ = write!(text, ". That is {}.", glib::format_size(found.size));
+    text
+}
+
+/// What the user may have to know. `roots` is how many library folders go, and `lost` how many files
+/// have values that only the library has.
+fn remarks(folder: bool, found: &Found, roots: usize, lost: usize) -> String {
+    let mut remarks = Vec::new();
+    if found.link {
+        remarks.push("The folder that it leads to stays, with its files.".to_owned());
+    } else if folder {
+        remarks.push(contents(found));
+    }
+    if found.missing > 0 {
+        let files = count(found.missing, "file is", "files are");
+        remarks.push(format!("{files} not there now, and will be left out."));
+    }
+    if !found.unread.is_empty() {
+        let folders = count(found.unread.len(), "folder", "folders");
+        remarks.push(format!(
+            "{folders} in it cannot be read. What is in there is not counted, and cannot be deleted \
+             permanently."
+        ));
+    }
+    if roots > 0 {
+        let folders = match roots {
+            1 => "The folder also leaves",
+            _ => "The library folders in it also leave",
+        };
+        remarks.push(format!("{folders} the library."));
+    }
+    if lost > 0 {
+        let files = count(lost, "file", "files");
+        remarks.push(format!(
+            "Only the library has some values of {files}. They are lost, also if you take the \
+             files out of the trash again."
+        ));
+    }
+    if !found.trash {
+        remarks.push("There is no trash for this, so it can only be deleted permanently.".into());
+    }
+    remarks.join("\n\n")
+}
+
+impl Library {
+    /// Ask how to delete the selected files of the list.
+    pub(super) fn delete_selection(self: &Rc<Self>) {
+        if let Some(selection) = self.selection() {
+            let files = selection.files.into_iter();
+            let files = files.map(|(_, path)| path).collect();
+            self.ask_to_delete(What::Files(files), Panel::Files);
+        }
+    }
+
+    /// The same for the selected files of the playlist.
+    pub(super) fn delete_listed(self: &Rc<Self>) {
+        let files = self.player.playlist.canvas.read_grid(|grid| {
+            let playlist = grid.source::<Playlist>()?;
+            let selected = grid.selected_records().into_iter();
+            Some(
+                selected
+                    .map(|record| playlist.song(record).path())
+                    .collect(),
+            )
+        });
+        if let Some(files) = files.filter(|files: &Vec<_>| !files.is_empty()) {
+            self.ask_to_delete(What::Files(files), Panel::Playlist);
+        }
+    }
+
+    /// The same for a folder.
+    pub(super) fn delete_folder(self: &Rc<Self>, folder: PathBuf) {
+        self.ask_to_delete(What::Folder(folder), Panel::Navigation);
+    }
+
+    fn ask_to_delete(self: &Rc<Self>, what: What, panel: Panel) {
+        let Some(window) = self.window.upgrade().filter(|_| self.editor().is_none()) else {
+            return;
+        };
+        let guard = {
+            let state = self.state.borrow();
+            let app = "the settings and the library of the app";
+            let own = [&self.paths.database, &self.paths.settings];
+            let own = own.into_iter().filter_map(|file| file.parent());
+            let own = own.map(|folder| (folder.to_owned(), app));
+            let home = self.paths.places.home.clone();
+            Guard {
+                vital: own.chain([(home, "your home folder")]).collect(),
+                shared: state.shared_folders(),
+            }
+        };
+        let deleting = Deleting::open(window.upcast_ref(), &Rc::downgrade(self), &what, panel);
+        if let Some(window) = deleting.window.upgrade() {
+            self.opened(&window);
+        }
+        self.state.borrow_mut().deleting = Rc::downgrade(&deleting);
+        glib::spawn_future_local(deleting.ask(what, guard));
+    }
+
+    /// Have the index thread delete files. Returns what stops it.
+    fn delete(self: &Rc<Self>, deletion: Deletion, way: Way) -> Arc<AtomicBool> {
+        let places = deletion.places();
+        let goes_on = self.player.release(|file| places.have(file));
+        self.state.borrow_mut().played_on = goes_on;
+        self.send_first(Job::Delete(deletion, way))
+    }
+
+    /// Show how far the index thread has come.
+    pub(super) fn deleting(&self, done: usize) {
+        if let Some(deleting) = self.dialog() {
+            deleting.progress(done);
+        }
+    }
+
+    fn dialog(&self) -> Option<Rc<Deleting>> {
+        self.state.borrow().deleting.upgrade()
+    }
+
+    /// Take what came of a deletion. The library has forgotten the files already.
+    pub(super) fn deleted(&self, deleted: &Deleted) {
+        let goes_on = std::mem::take(&mut self.state.borrow_mut().played_on);
+        let gone = &deleted.gone;
+        self.player.forget(|file| gone.have(file), goes_on);
+        self.navigation.forget_places(|folder| gone.have(folder));
+        let live = self.live_folder().filter(|folder| !gone.have(folder));
+        if !gone.is_empty() && live.is_some() {
+            self.list_place(live);
+        }
+        if let Some(dialog) = self.dialog() {
+            dialog.ended(deleted);
+        }
+    }
+
+    /// How many library folders are in these places, and how many files with values that only the
+    /// library has.
+    fn stakes(&self, places: &Places) -> (usize, usize) {
+        let state = self.state.borrow();
+        let roots = state.roots.iter();
+        let roots = roots.filter(|root| places.have(&root.path)).count();
+        let kept = state.entries.iter().filter(|entry| !entry.kept.is_empty());
+        let lost = kept.filter(|entry| {
+            let root = state.root(entry.root);
+            root.is_some_and(|root| places.have(&root.folder(&entry.path)))
+        });
+        (roots, lost.count())
+    }
+}
+
+impl Deleting {
+    fn open(parent: &gtk::Window, library: &Weak<Library>, what: &What, panel: Panel) -> Rc<Self> {
+        let title = match what {
+            What::Files(files) => format!("Delete {}", count(files.len(), "File", "Files")),
+            What::Folder(_) => "Delete Folder".to_owned(),
+        };
+        let (window, content) = dialog::titled(parent, Icon::Delete, &title, 480);
+        dialog::set_panel(&window, panel);
+        let (text, note) = (label(), label());
+        text.set_text("Counting the files…");
+        note.add_css_class("dim-label");
+        note.set_visible(false);
+        let bar = gtk::ProgressBar::builder().visible(false).build();
+        let issues = ListButton::issues();
+        issues.widget.set_visible(false);
+        issues.widget.set_halign(gtk::Align::Start);
+        // The buttons stay at the bottom as this gets smaller.
+        let body = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(content.spacing())
+            .vexpand(true)
+            .build();
+        body.append(&text);
+        let folder = match what {
+            What::Folder(folder) => Some(folder.clone()),
+            What::Files(_) => None,
+        };
+        if let Some(folder) = &folder {
+            body.append(&super::refresh::path(folder));
+        }
+        body.append(&note);
+        body.append(&bar);
+        body.append(&issues.widget);
+        content.append(&body);
+        let forever = gtk::Button::with_mnemonic("Delete _Permanently");
+        forever.add_css_class("destructive-action");
+        let trash = gtk::Button::with_mnemonic(TRASH.0);
+        let cancel = dialog::button_row(&window, &content, &forever);
+        trash.insert_after(&forever.parent().expect("it is in a row"), Some(&forever));
+        for button in [&forever, &trash] {
+            button.set_visible(false);
+        }
+        let this = Rc::new(Self {
+            window: window.downgrade(),
+            library: library.clone(),
+            folder,
+            text,
+            note,
+            bar,
+            issues,
+            cancel,
+            forever,
+            trash,
+            stage: Cell::new(Stage::Counting),
+            deletion: RefCell::default(),
+            way: Cell::new(Way::Trash),
+            steps: Cell::default(),
+            stop: RefCell::default(),
+            leaving: Cell::default(),
+            left: RefCell::default(),
+        });
+        // Neither of the others is to happen by a habit.
+        window.set_default_widget(Some(&this.cancel));
+        GtkWindowExt::set_focus(&window, Some(&this.cancel));
+        this.connect(&window);
+        this
+    }
+
+    fn connect(self: &Rc<Self>, window: &gtk::Window) {
+        for (button, way) in [(&self.forever, Way::Forever), (&self.trash, Way::Trash)] {
+            let weak = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(this) = weak.upgrade()
+                    && this.stage.get() == Stage::Asking
+                {
+                    glib::spawn_future_local(this.start(way));
+                }
+            });
+        }
+        let weak = Rc::downgrade(self);
+        self.cancel.connect_clicked(move |_| {
+            let Some(this) = weak.upgrade() else { return };
+            if this.stage.get() == Stage::Deleting {
+                this.halt();
+            } else if let Some(window) = this.window.upgrade() {
+                window.close();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.issues.widget.connect_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.list_issues();
+            }
+        });
+        let held = Rc::clone(self);
+        let closed = Cell::new(false);
+        window.connect_close_request(move |_| {
+            if held.stage.get() == Stage::Deleting {
+                held.leaving.set(true);
+                held.halt();
+                return glib::Propagation::Stop;
+            }
+            held.halt();
+            if !closed.replace(true) {
+                let library = held.library.clone();
+                soon(move || {
+                    if let Some(library) = library.upgrade() {
+                        library.window_closed();
+                    }
+                });
+            }
+            glib::Propagation::Proceed
+        });
+    }
+
+    fn halt(&self) {
+        self.stop.borrow().store(true, Ordering::Relaxed);
+        self.cancel
+            .set_sensitive(self.stage.get() != Stage::Deleting);
+    }
+
+    /// Count what there is to delete, and then ask how.
+    async fn ask(self: Rc<Self>, what: What, guard: Guard) {
+        let weak = self.window.clone();
+        glib::timeout_add_local_once(PATIENCE, move || {
+            if let Some(window) = weak.upgrade() {
+                window.present();
+            }
+        });
+        let stop = Arc::clone(&self.stop.borrow());
+        let files = match &what {
+            What::Files(files) => Some(files.clone()),
+            What::Folder(_) => None,
+        };
+        let find = gio::spawn_blocking(move || Deletion::find(what, &guard, &stop));
+        let found = find.await.expect("counting files does not panic");
+        let Some((window, library)) = self.window.upgrade().zip(self.library.upgrade()) else {
+            return;
+        };
+        match found {
+            // The window has closed.
+            Err(Refusal::Stopped) => return,
+            Err(Refusal::Because(reason)) => {
+                self.text.set_text("This folder cannot be deleted.");
+                self.refuse(&reason);
+            }
+            Ok(deletion) if deletion.steps(Way::Trash) == 0 => {
+                self.text.set_text("There is nothing to delete.");
+                self.refuse(
+                    "The files are not there now, such as on a drive that is not connected.",
+                );
+            }
+            Ok(deletion) => {
+                let (roots, lost) = library.stakes(&deletion.places());
+                let found = deletion.found();
+                self.text.set_text(&question(files.as_deref(), found));
+                self.tell(&remarks(self.folder.is_some(), found, roots, lost));
+                self.forever.set_visible(true);
+                self.trash.set_visible(found.trash);
+                self.stage.set(Stage::Asking);
+                self.deletion.replace(Some(deletion));
+            }
+        }
+        window.present();
+    }
+
+    /// Say why nothing can be deleted.
+    fn refuse(&self, reason: &str) {
+        self.tell(reason);
+        self.stage.set(Stage::Done);
+        self.cancel.set_label("Close");
+    }
+
+    fn tell(&self, note: &str) {
+        self.note.set_text(note);
+        self.note.set_visible(!note.is_empty());
+    }
+
+    async fn start(self: Rc<Self>, way: Way) {
+        let (Some(deletion), Some(library)) = (self.deletion.take(), self.library.upgrade()) else {
+            return;
+        };
+        self.stage.set(Stage::Deleting);
+        self.way.set(way);
+        self.steps.set(deletion.steps(way));
+        self.cancel.set_label("Stop");
+        // A second click would stop it otherwise.
+        self.cancel.set_sensitive(false);
+        self.forever.set_visible(false);
+        self.trash.set_visible(false);
+        self.note.set_visible(false);
+        self.bar.set_visible(true);
+        self.progress(0);
+        // A save would put the file back.
+        while library.player.marks.is_saving() {
+            glib::timeout_future(INTERVAL).await;
+        }
+        self.stop.replace(library.delete(deletion, way));
+        self.cancel.set_sensitive(true);
+        if self.leaving.get() {
+            self.halt();
+        }
+    }
+
+    fn progress(&self, done: usize) {
+        let steps = self.steps.get();
+        let doing = match self.way.get() {
+            Way::Trash => "Moved",
+            Way::Forever => "Deleted",
+        };
+        self.text.set_text(&format!("{doing} {done} of {steps}"));
+        let [done, steps] = [done, steps.max(1)].map(|n| u32::try_from(n).unwrap_or(u32::MAX));
+        self.bar.set_fraction(f64::from(done) / f64::from(steps));
+    }
+
+    /// Close, or show what is left.
+    fn ended(&self, deleted: &Deleted) {
+        self.stage.set(Stage::Done);
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        if deleted.left.is_empty() && !deleted.stopped || self.leaving.get() {
+            window.close();
+            return;
+        }
+        let left = deleted.left.iter().map(|(path, error)| {
+            let reason = match error.kind() {
+                ErrorKind::DirectoryNotEmpty => {
+                    "Something was added to it in the meantime".to_owned()
+                }
+                ErrorKind::Other if self.way.get() == Way::Trash => TRASH.1.to_owned(),
+                _ => format!("Cannot delete it: {}", access_reason(error)),
+            };
+            Issue::new("Failed to delete", path, reason, error.to_string())
+        });
+        self.left.replace(left.collect());
+        let left = deleted.left.len();
+        self.text.set_text(match (deleted.stopped, left) {
+            (true, _) => "Stopped. What was deleted until then is gone.",
+            (false, 1) if self.steps.get() == 1 => "It could not be deleted.",
+            (false, 1) => "One of them could not be deleted.",
+            (false, _) => "Some of them could not be deleted.",
+        });
+        self.bar.set_visible(false);
+        self.issues.set_count(left);
+        self.issues.widget.set_visible(left > 0);
+        self.cancel.set_label("Close");
+        self.cancel.set_sensitive(true);
+        self.cancel.grab_focus();
+    }
+
+    fn list_issues(&self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let left = self.left.borrow();
+        let rows = left.iter().take(MAX_ROWS as usize);
+        let rows = rows.map(|issue| (issue.clone(), None::<FileId>)).collect();
+        issues::open(&window, issues::LIBRARY_TITLE, rows, left.len(), |_| {});
+    }
+}

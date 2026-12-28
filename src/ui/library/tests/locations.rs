@@ -455,10 +455,10 @@ fn add_and_show(library: &Library) {
     assert_eq!(library.state.borrow().roots.len(), 2);
 }
 
-/// An attribute of the only item in a folder's context menu under This device.
+/// An attribute of the first item in a context menu, which only **Delete Folder…** follows.
 fn menu_value(menu: &gtk::PopoverMenu, name: &str) -> glib::Variant {
     let model = menu.menu_model().unwrap();
-    assert_eq!(model.n_items(), 1);
+    assert_eq!(model.n_items(), 2);
     model.item_attribute_value(0, name, None).unwrap()
 }
 

@@ -48,6 +48,8 @@ impl Library {
             library.edit_selection();
         });
         add("rename-files", &["F2"], Self::rename_selection);
+        add("delete-files", &[], Self::delete_selection);
+        add("delete-from-playlist", &[], Self::delete_listed);
         let library = Rc::downgrade(self);
         window.add_action(&replaygain::action(&CALCULATIONS, move |calculation| {
             if let Some(library) = library.upgrade() {
@@ -131,6 +133,7 @@ impl Library {
         add("refresh-folder", |library, folder| {
             library.ask_to_refresh(&folder);
         });
+        add("delete-folder", Self::delete_folder);
         add("remove-from-library", |library, folder| {
             let root = library.state.borrow().locate(&folder);
             if let Some((root, _)) = root {
@@ -152,6 +155,8 @@ impl Library {
         let free = state.editor.is_none();
         let idle = state.ready && free;
         let selected = self.canvas.read_grid(Grid::selected_count) > 0;
+        let playlist = &self.player.playlist.canvas;
+        let listed = playlist.read_grid(Grid::selected_count) > 0;
         let target = self.navigation.target();
         // A folder or drive under This device needs no index.
         let place = matches!(target, Some(Target::Place(_) | Target::Drive(_)));
@@ -171,6 +176,9 @@ impl Library {
             ("calculate-replaygain", editable),
             // Without the index, nothing would do it.
             ("rename-files", idle && selected),
+            ("delete-files", idle && selected),
+            ("delete-from-playlist", idle && listed),
+            ("delete-folder", idle),
             ("add-to-library", idle),
             ("remove-from-library", idle && !state.is_removing()),
             ("add-to-playlist", addable),

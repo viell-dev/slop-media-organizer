@@ -8,6 +8,7 @@
 
 mod actions;
 mod artwork;
+mod deleting;
 mod editing;
 mod instance;
 mod live;
@@ -64,11 +65,8 @@ use media_organizer::{
 use self::mpris::Mpris as DesktopControls;
 #[cfg(windows)]
 use self::smtc::Smtc as DesktopControls;
-pub(super) use self::{
-    instance::Instance,
-    navigation::{Group, Layout, Places},
-};
 use self::{
+    deleting::Deleting,
     live::Live,
     navigation::{Browse, Navigation, Shown, Target},
     panels::Panels,
@@ -78,6 +76,10 @@ use self::{
     renaming::Renames,
     updates::App,
     worker::{Job, Message},
+};
+pub(super) use self::{
+    instance::Instance,
+    navigation::{Group, Layout, Places},
 };
 use super::{
     MAX_ROWS,
@@ -206,9 +208,12 @@ fn build(
         })
     });
     let weak = Rc::downgrade(&library);
-    library
-        .navigation
-        .set_menu(move |target| Some(weak.upgrade()?.state.borrow().menu(target)?.upcast()));
+    library.navigation.set_menu(move |target| {
+        let library = weak.upgrade()?;
+        let deletable = !library.navigation.is_place(target);
+        let menu = library.state.borrow().menu(target, deletable)?;
+        Some(menu.upcast())
+    });
     library.connect_list();
     window.connect_close_request({
         let library = Rc::clone(&library);
@@ -318,6 +323,10 @@ struct State {
     unavailable: bool,
     editor: Option<glib::WeakRef<gtk::Window>>,
     renames: Renames,
+    /// The dialog that asks how to delete files, if it is open.
+    deleting: std::rc::Weak<Deleting>,
+    /// Whether a file was being played that is to be deleted, so that the next one follows.
+    played_on: bool,
     /// The files of the chosen folder under **This device**, while one is chosen.
     live: Option<Live>,
     /// The number of live lists shown so far, which tells them apart.
@@ -336,6 +345,7 @@ enum Pending {
     /// Reading the files of a closed editor again.
     Reread,
     Rename,
+    Delete,
 }
 
 impl Pending {
@@ -346,6 +356,7 @@ impl Pending {
             Job::Forget(_) => Self::Forget,
             Job::Reread(_) => Self::Reread,
             Job::Rename(_) => Self::Rename,
+            Job::Delete(..) => Self::Delete,
         }
     }
 
@@ -474,6 +485,7 @@ impl Library {
             );
             menu.append(Some(&format!("Play {files} Next")), Some("win.play-next"));
             menu.append(Some("Select All"), Some("grid.select-all"));
+            menu.append(Some(&format!("Delete {files}…")), Some("win.delete-files"));
             menu.upcast()
         });
         let weak = self.this.clone();
@@ -644,6 +656,8 @@ impl Library {
             }
             Message::Following(files) => self.follow_renamed(&files),
             Message::Renamed(renamed, last) => self.renamed(&renamed, last),
+            Message::Deleting(done) => self.deleting(done),
+            Message::Deleted(deleted) => self.deleted(&deleted),
             Message::Failed(error) => {
                 self.index_failed("Failed to update the library index", &error);
             }
@@ -1661,6 +1675,8 @@ impl Library {
                 "Reading the edited files".to_owned()
             } else if has(|kind| *kind == Pending::Rename) {
                 "Renaming files".to_owned()
+            } else if has(|kind| *kind == Pending::Delete) {
+                "Deleting files".to_owned()
             } else {
                 String::new()
             }
@@ -1735,8 +1751,9 @@ impl State {
         self.values_changed = true;
     }
 
-    /// The context menu of a navigation item, if it has one. Its commands name the folder.
-    fn menu(&self, target: &Target) -> Option<gio::Menu> {
+    /// The context menu of a navigation item, if it has one. Its commands name the folder. That can be
+    /// `deletable`.
+    fn menu(&self, target: &Target, deletable: bool) -> Option<gio::Menu> {
         let item = |label: &str, action: &str, folder: &Path| {
             let item = gio::MenuItem::new(Some(label), None);
             item.set_action_and_target_value(Some(action), Some(&folder.to_variant()));
@@ -1753,6 +1770,10 @@ impl State {
                     let label = "Remove Folder from Library…";
                     menu.append_item(&item(label, "win.remove-from-library", &folder));
                 }
+                // Under Unavailable files, the row does not show the files that would go.
+                if matches!(target, Target::Folder { .. }) {
+                    menu.append_item(&item("Delete Folder…", "win.delete-folder", &folder));
+                }
             }
             // A music CD cannot be in the library.
             Target::Place(folder) if is_cd(folder) => return None,
@@ -1763,6 +1784,9 @@ impl State {
                     "Add to Library"
                 };
                 menu.append_item(&item(label, "win.add-to-library", folder));
+                if deletable {
+                    menu.append_item(&item("Delete Folder…", "win.delete-folder", folder));
+                }
             }
             _ => return None,
         }

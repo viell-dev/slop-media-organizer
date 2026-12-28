@@ -41,6 +41,11 @@ impl Marks {
         idle
     }
 
+    /// Whether something is on its way into a file.
+    pub(super) fn is_saving(&self) -> bool {
+        !self.waiting.borrow().is_empty()
+    }
+
     fn first(&self) -> Option<(Song, Fields)> {
         self.waiting.borrow().first().cloned()
     }

@@ -15,6 +15,7 @@ use std::{
 };
 
 use media_organizer::{
+    delete::{Deleted, Deletion, Way},
     library::{
         self, Edited, Entry, Event, FileId, Library, Refresh, RenamedFiles, Root, RootId, Store,
     },
@@ -48,6 +49,8 @@ pub(super) enum Job {
     Reread(Vec<Edited>),
     /// Rename files, or undo the last time that this was done.
     Rename(Renaming),
+    /// Delete files or folders that the user was asked about.
+    Delete(Deletion, Way),
 }
 
 /// The stored index.
@@ -82,6 +85,10 @@ pub(super) enum Message {
     Following(RenamedFiles),
     /// A rename has ended. The last one that can be undone comes with it.
     Renamed(Renamed, Option<Last>),
+    /// How many steps a deletion has done.
+    Deleting(usize),
+    /// A deletion has ended, and the index has forgotten the files.
+    Deleted(Deleted),
     /// A job could not be completed.
     Failed(String),
     /// The current job, or opening the index, has ended.
@@ -171,6 +178,7 @@ fn run(
                 let _ = out.send(Message::Renamed(result, renames.last()));
                 Ok(())
             }
+            Job::Delete(what, way) => delete(&mut store, what, way, &stop, out),
         };
         if let Err(error) = result
             && out.send(Message::Failed(error.to_string())).is_err()
@@ -181,6 +189,33 @@ fn run(
             return;
         }
     }
+}
+
+/// Delete files and have the index forget them.
+fn delete(
+    store: &mut Store,
+    what: Deletion,
+    way: Way,
+    stop: &AtomicBool,
+    out: &Sender<Message>,
+) -> library::Result<()> {
+    let mut sent = None::<Instant>;
+    let deleted = what.run(way, stop, |done| {
+        if sent.is_none_or(|sent| sent.elapsed() >= PACE) {
+            sent = Some(Instant::now());
+            let _ = out.send(Message::Deleting(done));
+        }
+    });
+    let result = library::forget_deleted(store, &deleted.gone).map(|forgotten| {
+        for root in forgotten.roots {
+            let _ = out.send(Message::Removed(root));
+        }
+        if !forgotten.files.is_empty() {
+            let _ = out.send(Message::Event(Event::Forgotten(forgotten.files)));
+        }
+    });
+    let _ = out.send(Message::Deleted(deleted));
+    result
 }
 
 /// Renames files and has the index follow.

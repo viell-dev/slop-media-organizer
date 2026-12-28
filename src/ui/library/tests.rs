@@ -24,6 +24,7 @@ mod browse;
 mod busy;
 mod custom;
 mod date_parts;
+mod deleting;
 mod file_names;
 mod locations;
 mod long_list;
@@ -231,6 +232,11 @@ pub(in crate::ui) fn rate_songs(app: &gtk::Application) {
 pub(in crate::ui) fn rename_files(app: &gtk::Application) {
     renaming::round_trip(app);
     renaming::outside(app);
+}
+
+/// Delete files and folders.
+pub(in crate::ui) fn delete_files(app: &gtk::Application) {
+    deleting::round_trip(app);
 }
 
 pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {
@@ -463,6 +469,7 @@ fn context_menu(library: &Library) {
     assert_eq!(label(&menu, 4), "Play 1 File Next");
     assert_eq!(attribute(&menu, 4, "action"), "win.play-next");
     assert_eq!(label(&menu, 5), "Select All");
+    assert_eq!(label(&menu, 6), "Delete 1 File…");
     // The menu's own action names reach the window and the grid from where the menu sits.
     menu.activate_action(&attribute(&menu, 5, "action"), None)
         .unwrap();
@@ -810,7 +817,7 @@ fn unavailable_files(library: &Library, find_again: impl Fn()) {
     assert_eq!(
         menu_items(&menu.menu_model().unwrap()).len(),
         1,
-        "a refresh"
+        "a refresh, but nothing that deletes the files that are left"
     );
     menu.popdown();
 
@@ -876,11 +883,15 @@ fn refresh_dialogs(library: &Library, music: &Path) {
     };
     let (_, items) = labels(1, "Music");
     let names: Vec<_> = items.iter().map(|item| item.0.as_str()).collect();
-    assert_eq!(names, ["Refresh…", "Remove Folder from Library…"]);
+    assert_eq!(
+        names,
+        ["Refresh…", "Remove Folder from Library…", "Delete Folder…"]
+    );
     let (menu, items) = labels(2, "Other");
-    let [(label, action, target)] = &items[..] else {
-        panic!("a subfolder can only be refreshed, not {items:?}");
+    let [(label, action, target), (last, ..)] = &items[..] else {
+        panic!("a subfolder can only be refreshed and deleted, not {items:?}");
     };
+    assert_eq!(last, "Delete Folder…");
     assert_eq!(label, "Refresh…");
     menu.activate_action(action, Some(target)).unwrap();
     let opened = refresh::tests::opened("Refresh Folder");

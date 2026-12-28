@@ -782,6 +782,45 @@ impl PlayerBar {
         self.show();
     }
 
+    /// Let go of the file that is played if it is one of those that are about to be deleted. Windows
+    /// would keep it otherwise. Returns whether it was playing.
+    pub(super) fn release(&self, deletes: impl Fn(&Path) -> bool) -> bool {
+        let playing = self.is(&State::Playing);
+        if !self.playing().is_some_and(|played| deletes(&played.path)) {
+            return false;
+        }
+        if let Some(player) = &*self.player.borrow() {
+            player.stop();
+        }
+        if let Some(played) = self.played.borrow_mut().as_mut() {
+            played.state = State::Stopped;
+            played.position = Duration::ZERO;
+        }
+        self.show();
+        playing
+    }
+
+    /// Take files out of the playlist that are `gone` as the app has deleted them. If the song that
+    /// it was [released](Self::release) from `goes_on`, the next one that is left is played, or the
+    /// same one if it could not be deleted.
+    pub(super) fn forget(&self, gone: impl Fn(&Path) -> bool, goes_on: bool) {
+        self.playlist.forget(&gone);
+        let played = self.played.borrow();
+        let lost = played.as_ref().map(|played| gone(&played.song.path()));
+        drop(played);
+        if lost == Some(true) {
+            if let Some(played) = self.played.borrow_mut().as_mut() {
+                played.state = State::Failed("it was deleted".to_owned());
+            }
+            self.failures.set(0);
+            if !(goes_on && self.go_on()) {
+                self.show();
+            }
+        } else if goes_on {
+            self.play_again();
+        }
+    }
+
     /// Stop playing and keep the playlist and the settings, as the window closes.
     pub(super) fn close(&self) {
         self.artwork.clear();

@@ -67,6 +67,20 @@ impl Mounts {
     }
 }
 
+/// The folder of a drive that is mounted in `folder`, which is to be a real path, or that is mounted
+/// at it. A drive counts that is only mounted once someone opens its folder.
+///
+/// # Errors
+///
+/// Returns why the kernel's list could not be read.
+pub(crate) fn mounted_in(folder: &Path) -> io::Result<Option<PathBuf>> {
+    let mounts = mounts(&fs::read("/proc/self/mountinfo")?).into_iter();
+    let folders = mounts.map(|mount| mount.folder);
+    let within = folders.filter(|mount| mount.starts_with(folder));
+    // The folder itself comes first.
+    Ok(within.min_by_key(|mount| mount.as_os_str().len()))
+}
+
 /// Whether a drive has the same [number] each time that it is connected.
 pub(crate) const NUMBERED: bool = false;
 
