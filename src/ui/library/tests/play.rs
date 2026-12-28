@@ -333,7 +333,7 @@ pub(super) fn bar(app: &gtk::Application) {
     let labels = widgets::<gtk::Label>(&panel.widget).into_iter();
     let empty = labels.filter(|label| label.text() == "(empty)");
     assert_eq!(empty.count(), 7, "the other fields keep their labels");
-    assert!(!panel.cover.is_visible() && panel.lyrics().is_none());
+    assert!(!panel.cover.is_visible() && panel.lyrics.text().is_none());
     input::click_row(songs, 0);
     wait_for(|| command(&library, "remove"));
     wait_for(|| player.text.text() == "1/1 · plain.flac");
@@ -428,7 +428,7 @@ fn now_playing(library: &Library) {
     ];
     let fields = fields.map(|(label, value)| (label, vec![value.to_owned()]));
     assert_eq!(panel.fields(), fields);
-    assert_eq!(panel.lyrics().unwrap(), "La la");
+    assert_eq!(panel.lyrics.text().unwrap(), "La la");
     assert!(panel.cover.is_visible());
     assert_label(&panel.cover, "Cover of Homogenic");
     let height = panel.cover.measure(gtk::Orientation::Vertical, 300).0;
@@ -501,7 +501,7 @@ fn hidden_tags(library: &Library) {
     for field in hidden {
         custom.set_hidden(field, true);
     }
-    panel.show(&song, &custom, 60);
+    panel.show(0, &song, &custom, 60);
     let fields = panel.fields().into_iter().map(|(label, _)| label);
     let left = [
         "Artist",
@@ -512,16 +512,16 @@ fn hidden_tags(library: &Library) {
         "Release Type",
     ];
     assert_eq!(fields.collect::<Vec<_>>(), left);
-    assert_eq!(panel.lyrics(), None);
+    assert_eq!(panel.lyrics.text(), None);
     assert_eq!(tip(panel, "Long").unwrap(), "Long (Demo)");
     same_rows(panel);
     custom.set_hidden(Field::Album, true);
-    panel.show(&song, &custom, 60);
+    panel.show(0, &song, &custom, 60);
     assert_label(&panel.cover, "Cover");
-    panel.show(&song, &shown, 0);
+    panel.show(0, &song, &shown, 0);
     let duration = ("Duration", vec!["0:00".to_owned()]);
     assert!(panel.fields().contains(&duration), "it is very short");
-    panel.show(&song, &shown, 60);
+    panel.show(0, &song, &shown, 60);
 }
 
 /// Fields beside each other stay on the same line below a value that takes several. The main loop

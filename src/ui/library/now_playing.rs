@@ -1,6 +1,8 @@
 //! The panel about the song that is played: its picture, what its tags say, with links to the files
 //! that have the same, and its lyrics.
 
+mod lyrics;
+
 use std::{
     borrow::Cow,
     cell::{OnceCell, RefCell},
@@ -14,6 +16,8 @@ use media_organizer::{
     tags::{Custom, Field, SEPARATOR, Split, release},
 };
 
+pub(super) use self::lyrics::Place;
+use self::lyrics::Words;
 use super::{
     super::appearance::Panel,
     artwork::Cover,
@@ -30,8 +34,7 @@ pub(super) struct NowPlaying {
     /// What there is to say while nothing was played yet.
     nothing: gtk::Label,
     details: gtk::Grid,
-    lyrics: gtk::Box,
-    words: gtk::Label,
+    pub(super) lyrics: Rc<Words>,
     /// What the details were made of, to leave them alone until that changes.
     shown: RefCell<Vec<Detail>>,
     follow: Rc<OnceCell<Follow>>,
@@ -175,27 +178,7 @@ impl NowPlaying {
             .css_classes(["card"])
             .visible(false)
             .build();
-        let words = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(pango::WrapMode::WordChar)
-            .selectable(true)
-            .focus_on_click(false)
-            .css_classes(["lyrics"])
-            .build();
-        let lyrics = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(8)
-            .css_classes(["card"])
-            .visible(false)
-            .build();
-        let title = gtk::Label::builder()
-            .label("Lyrics")
-            .xalign(0.0)
-            .css_classes(["card-title"])
-            .build();
-        lyrics.append(&title);
-        lyrics.append(&words);
+        let lyrics = Words::new();
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
@@ -204,7 +187,7 @@ impl NowPlaying {
         content.append(&nothing);
         content.append(&cover);
         content.append(&details);
-        content.append(&lyrics);
+        content.append(&lyrics.widget);
         let scrolled = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
@@ -217,7 +200,6 @@ impl NowPlaying {
             nothing,
             details,
             lyrics,
-            words,
             shown: RefCell::default(),
             follow: Rc::default(),
         }
@@ -229,8 +211,8 @@ impl NowPlaying {
         assert!(first, "only one can be told");
     }
 
-    /// Show a song with this length in seconds.
-    pub(super) fn show(&self, song: &Song, custom: &Custom, length: u64) {
+    /// Show a song with this length in seconds, for which the player has this number.
+    pub(super) fn show(&self, number: u64, song: &Song, custom: &Custom, length: u64) {
         self.nothing.set_visible(false);
         let entry = &song.entry;
         let columns = details(entry, custom, length);
@@ -259,17 +241,8 @@ impl NowPlaying {
         } else {
             format!("Cover of {}", printable_string(&album))
         });
-        let words = if custom.hidden(Field::Lyrics) {
-            String::new()
-        } else {
-            entry.values(Field::Lyrics, custom).join("\n\n")
-        };
-        // GTK takes a text up to the first NUL.
-        let words = words.replace('\0', "\n");
-        self.lyrics.set_visible(!words.trim().is_empty());
-        if self.words.text() != words {
-            self.words.set_text(&words);
-        }
+        let words = (!custom.hidden(Field::Lyrics)).then(|| entry.values(Field::Lyrics, custom));
+        self.lyrics.show(number, &song.path(), words);
     }
 
     fn field(&self, detail: &Detail) -> gtk::Box {
@@ -350,10 +323,5 @@ impl NowPlaying {
         fields
             .map(|detail| (detail.label, detail.values.iter().map(text).collect()))
             .collect()
-    }
-
-    pub(super) fn lyrics(&self) -> Option<String> {
-        let shown = self.lyrics.is_visible();
-        shown.then(|| self.words.text().into())
     }
 }

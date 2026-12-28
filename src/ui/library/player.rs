@@ -42,7 +42,7 @@ use super::{
     artwork::Artwork,
     equalizer::Equalizing,
     marks::Marks,
-    now_playing::NowPlaying,
+    now_playing::{NowPlaying, Place},
     playlist::PlaylistPanel,
     video::{Shown, Video, Wish},
 };
@@ -261,6 +261,12 @@ impl PlayerBar {
         bar.equalize();
         bar.connect(custom_tags);
         bar.connect_visualizer();
+        let weak = Rc::downgrade(&bar);
+        bar.now_playing.lyrics.connect_chosen(move |position| {
+            if let Some(bar) = weak.upgrade() {
+                bar.seek_to(position);
+            }
+        });
         if kept.visualizer {
             bar.change_visualizer();
         }
@@ -1272,8 +1278,9 @@ impl PlayerBar {
 
     fn show_details(&self, played: &Played) {
         let custom = self.playlist.custom();
+        let length = played.length.as_secs();
         self.now_playing
-            .show(&played.song, &custom, played.length.as_secs());
+            .show(played.number, &played.song, &custom, length);
     }
 
     fn show_time(&self, played: &Played) {
@@ -1288,6 +1295,12 @@ impl PlayerBar {
         }
         let position = self.sought.get().unwrap_or(played.position);
         self.show_position(played.length, position);
+        let place = Place {
+            position: self.sought.get().unwrap_or_else(|| played.position()),
+            moves: played.state == State::Playing && self.sought.get().is_none(),
+        };
+        let heard = played.in_progress() || played.state == State::PausedAtEnd;
+        self.now_playing.lyrics.follow(heard.then_some(place));
     }
 
     fn show_position(&self, length: Duration, position: Duration) {

@@ -762,8 +762,17 @@ list every file of the library with the same value and choose its row in the **N
 which opens if it was closed. An artist that is [split](#songs-with-several-artists) has a link for
 each name. For a file outside the library they are plain text. Hold the pointer over the title or
 the album to see its subtitle and version too, as in `Title - Subtitle (Version)`. A tag without a
-value says **(empty)**, and one that is hidden on **Tag Mapping** is left out. The lyrics are shown
-as they are stored in the file, and are only there if it has some.
+value says **(empty)**, and one that is hidden on **Tag Mapping** is left out.
+
+If the lines of the lyrics have times, as in `[01:23.45]Harbor lights`, the line that is heard
+stands out and the panel scrolls along. Click a line to go there. To read something else, scroll
+away from it, and back to go on with the song. Drag over the text to select it. The times are not
+shown, and an `[offset:…]` at the start counts. Other lyrics are shown as they are stored.
+
+The app also looks for an LRC file with the name of the song, such as `02 Harbor Lights.lrc` for
+`02 Harbor Lights.flac` in the same folder. The panel names the file if it shows its lyrics. They
+are used if the song has none in its tags, or if only those of the file have times. To see none at
+all, hide **Lyrics** on **Tag Mapping**.
 
 ### Media keys and the desktop's player controls
 

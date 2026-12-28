@@ -19,6 +19,9 @@ uses [Semantic Versioning](https://semver.org/).
 - The app reads the RIFF INFO fields of AVI videos and can take them out. What you enter for these
   files stays in the library
   ([#320](https://github.com/viell-dev/slop-media-organizer/issues/320)).
+- Lyrics whose lines have times move with the song in **Now Playing**, and a click on a line goes
+  there. They can be in the tags or in an `.lrc` file with the name of the song, whose lyrics the
+  panel now shows ([#165](https://github.com/viell-dev/slop-media-organizer/issues/165)).
 
 ## [0.1.0-alpha.33] - 2026-12-28
 

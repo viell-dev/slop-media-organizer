@@ -4,12 +4,14 @@
 pub mod apartment;
 pub mod delete;
 pub mod disc;
+mod encoding;
 pub mod folder;
 pub mod grid;
 pub mod issues;
 pub mod languages;
 pub mod library;
 pub mod loudness;
+pub mod lyrics;
 pub mod menu_entry;
 #[cfg_attr(windows, path = "mounts/windows.rs")]
 pub mod mounts;
