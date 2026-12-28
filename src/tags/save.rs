@@ -15,10 +15,11 @@ use tempfile::TempPath;
 
 use super::{Custom, Error, Format, Metadata, Opened, Plan, Tags, Version, open, plan::Step};
 use crate::stat::Stat;
+pub(crate) use system::rename;
 #[cfg(not(windows))]
 pub(crate) use system::user_attributes;
 #[cfg(windows)]
-pub(crate) use system::{create_new, is_encrypted, keep_access, rename};
+pub(crate) use system::{create_new, is_encrypted, keep_access};
 
 /// What follows the name of a file that made room for its copy while it was open, before six more
 /// characters.

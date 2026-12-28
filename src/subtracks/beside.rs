@@ -13,7 +13,10 @@ use super::{LARGEST, Sheet};
 use crate::{
     delete::Away,
     encoding::{Encoding, decode},
-    tags::{self, save::Substitute},
+    tags::{
+        self,
+        save::{Substitute, rename},
+    },
 };
 
 /// How the extension of a sheet is written.
@@ -182,8 +185,10 @@ impl NewSheet {
     /// # Errors
     ///
     /// Fails if there is something else now, and on I/O errors.
-    pub(crate) fn place(self) -> io::Result<()> {
-        Ok(self.copy.persist_noclobber(self.path)?)
+    pub(crate) fn place(mut self) -> io::Result<()> {
+        rename(&self.copy, &self.path)?;
+        self.copy.disable_cleanup(true);
+        Ok(())
     }
 }
 
@@ -286,6 +291,31 @@ mod tests {
             assert!(again.is_outdated());
             assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         }
+    }
+
+    #[test]
+    fn a_new_sheet_gets_its_name_at_last_and_only_if_nothing_has_it() {
+        let dir = tempfile::tempdir().unwrap();
+        // Windows takes such a long path only in its longest form.
+        let folder = dir.path().join("a".repeat(150)).join("b".repeat(150));
+        fs::create_dir_all(&folder).unwrap();
+        let recording = folder.join("a.flac");
+        let names = || -> Vec<_> {
+            let files = fs::read_dir(&folder).unwrap();
+            files.map(|file| file.unwrap().file_name()).collect()
+        };
+
+        let ready = Beside::create(&recording, SHEET).unwrap();
+        assert!(matches!(&names()[..], [name] if name != "a.cue"));
+        ready.place().unwrap();
+        assert_eq!(names(), ["a.cue"]);
+        let marked = format!("\u{feff}{SHEET}");
+        assert_eq!(fs::read(folder.join("a.cue")).unwrap(), marked.as_bytes());
+
+        let error = Beside::create(&recording, "").unwrap().place().unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(names(), ["a.cue"]);
+        assert_eq!(fs::read(folder.join("a.cue")).unwrap(), marked.as_bytes());
     }
 
     #[test]
