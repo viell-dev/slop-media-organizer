@@ -1,3 +1,5 @@
+use std::slice;
+#[cfg(target_os = "linux")]
 use std::{env, process::Command};
 
 use super::*;
@@ -12,8 +14,31 @@ fn find(what: What, guard: &Guard) -> Result<Deletion, Refusal> {
     Deletion::find(what, guard, &AtomicBool::new(false))
 }
 
+/// These files, of which the library has not read any.
+fn files(paths: &[PathBuf]) -> What {
+    What::Files {
+        files: paths.iter().map(|path| (path.clone(), None)).collect(),
+        unavailable: 0,
+    }
+}
+
 fn delete(deletion: Deletion) -> Deleted {
     deletion.run(Way::Forever, &AtomicBool::new(false), |_| {})
+}
+
+/// What was not deleted, with a word for the reason.
+fn reasons(deleted: &Deleted) -> Vec<(&Path, &'static str)> {
+    let reasons = deleted.left.iter().map(|(path, reason)| {
+        let reason = match reason {
+            Reason::Changed => "changed",
+            Reason::NotEmpty => "not empty",
+            Reason::NoTrash(_) => "no trash",
+            Reason::Refused(error) if error.kind() == ErrorKind::NotFound => "gone",
+            Reason::Refused(_) => "refused",
+        };
+        (path.as_path(), reason)
+    });
+    reasons.collect()
 }
 
 /// The files and folders in a folder, with a slash after the latter.
@@ -50,7 +75,7 @@ fn a_folder_goes_with_everything_that_was_found_in_it() {
     let found = deletion.found();
     assert_eq!((found.media, found.others), (3, 2));
     assert!(found.size >= 35, "{}", found.size);
-    assert!((found.missing, found.link) == (0, false) && found.unread.is_empty());
+    assert!((found.unavailable, found.link) == (0, false) && found.unread.is_empty());
     assert_eq!(deletion.steps(Way::Trash), 1);
     assert_eq!(deletion.steps(Way::Forever), 7);
     let places = deletion.places();
@@ -62,15 +87,11 @@ fn a_folder_goes_with_everything_that_was_found_in_it() {
     let deleted = delete(deletion);
     let kept = ["Album/", "Album/CD 2/", "Album/CD 2/new.flac"];
     assert_eq!(
-        left(&dir.path().join(".")),
+        left(dir.path()),
         [&kept[..], &["Other/", "Other/3.flac"]].concat()
     );
-    let reasons = deleted.left.iter();
-    let reasons: Vec<_> = reasons.map(|(path, error)| (path, error.kind())).collect();
-    assert_eq!(
-        reasons,
-        [(&album.join("CD 2"), ErrorKind::DirectoryNotEmpty)]
-    );
+    let within = album.join("CD 2");
+    assert_eq!(reasons(&deleted), [(within.as_path(), "not empty")]);
     assert!(deleted.gone.have(&album.join("1.flac")) && !deleted.gone.have(&album));
 
     let deleted = delete(find(folder, &Guard::default()).unwrap());
@@ -87,33 +108,115 @@ fn of_a_link_only_the_link_goes() {
     let deletion = find(What::Folder(link.clone()), &Guard::default()).unwrap();
     assert!(deletion.found().link && deletion.steps(Way::Forever) == 1);
     let deleted = delete(deletion);
-    assert!(deleted.gone.have(&link.join("1.flac")));
+    assert!(deleted.gone.have(&link) && !deleted.gone.have(&link.join("1.flac")));
     assert_eq!(left(dir.path()), ["Music/", "Music/1.flac"]);
 }
 
 #[test]
 fn files_go_without_what_is_beside_them() {
     let dir = tempfile::tempdir().unwrap();
-    let files = ["Album/1.flac", "Album/2.flac", "Album/gone.flac"];
-    let files = files.map(|name| dir.path().join(name));
-    write(&files[0], 3);
-    write(&files[1], 4);
-    write(&dir.path().join("Album/1.lrc"), 1);
+    let songs = ["1.flac", "2.flac", "gone.flac", "folder.flac"];
+    let songs = songs.map(|name| dir.path().join(name));
+    write(&songs[0], 3);
+    write(&songs[1], 4);
+    write(&dir.path().join("1.lrc"), 1);
+    // The library knew a file with this name.
+    write(&songs[3].join("new.flac"), 1);
     // A playlist has one of them twice.
-    let what = What::Files([&files[..], &files[..1]].concat());
+    let mut what = files(&[&songs[..], &songs[..1]].concat());
+    if let What::Files { unavailable, .. } = &mut what {
+        *unavailable = 5;
+    }
     let deletion = find(what, &Guard::default()).unwrap();
     let found = deletion.found();
-    assert_eq!(
-        (found.media, found.others, found.missing, found.size),
-        (2, 0, 1, 7)
-    );
+    assert_eq!((found.media, found.others, found.size), (2, 0, 7));
+    assert_eq!(found.unavailable, 7);
     // Another program is faster.
-    fs::remove_file(&files[1]).unwrap();
+    fs::remove_file(&songs[1]).unwrap();
     let deleted = delete(deletion);
-    assert!(deleted.gone.have(&files[0]));
-    assert!(!deleted.gone.have(&files[1]), "the app has not deleted it");
-    assert_eq!(deleted.left.len(), 1);
-    assert_eq!(left(dir.path()), ["Album/", "Album/1.lrc"]);
+    assert!(deleted.gone.have(&songs[0]));
+    assert!(!deleted.gone.have(&songs[1]), "the app has not deleted it");
+    assert_eq!(reasons(&deleted), [(songs[1].as_path(), "gone")]);
+    let kept = ["1.lrc", "folder.flac/", "folder.flac/new.flac"];
+    assert_eq!(left(dir.path()), kept);
+}
+
+#[test]
+fn what_takes_the_place_of_a_file_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let [song, new, folder] = ["1.flac", "new.flac", "2.flac"].map(|name| dir.path().join(name));
+    write(&song, 4);
+    write(&folder, 3);
+    let deletion = find(files(&[song.clone(), folder.clone()]), &Guard::default()).unwrap();
+    // As a program does that saves a file.
+    write(&new, 3);
+    fs::rename(&new, &song).unwrap();
+    fs::remove_file(&folder).unwrap();
+    write(&folder.join("3.flac"), 1);
+    let deleted = delete(deletion);
+    assert!(deleted.gone.is_empty());
+    assert_eq!(
+        reasons(&deleted),
+        [(song.as_path(), "changed"), (folder.as_path(), "changed")]
+    );
+    assert_eq!(left(dir.path()), ["1.flac", "2.flac/", "2.flac/3.flac"]);
+}
+
+#[test]
+fn a_link_that_takes_the_place_of_a_folder_leads_nowhere() {
+    let dir = tempfile::tempdir().unwrap();
+    let [album, other, aside] = ["Album", "Other", "Aside"].map(|name| dir.path().join(name));
+    // It is even the same file.
+    write(&album.join("CD 1/1.flac"), 1);
+    let deletion = find(What::Folder(album.clone()), &Guard::default()).unwrap();
+    fs::rename(album.join("CD 1"), &other).unwrap();
+    symlink(&other, album.join("CD 1")).unwrap();
+    let deleted = delete(deletion);
+    assert!(deleted.gone.is_empty());
+    assert_eq!(
+        reasons(&deleted)[0],
+        (&*album.join("CD 1/1.flac"), "changed")
+    );
+    assert_eq!(
+        left(dir.path()),
+        ["Album/", "Album/CD 1", "Other/", "Other/1.flac"]
+    );
+
+    // The same for the folder of files by themselves.
+    let song = other.join("1.flac");
+    let deletion = find(files(slice::from_ref(&song)), &Guard::default()).unwrap();
+    fs::rename(&other, &aside).unwrap();
+    symlink(&aside, &other).unwrap();
+    assert_eq!(reasons(&delete(deletion)), [(song.as_path(), "changed")]);
+    // If there was a link already, the user has seen the file through it.
+    let deleted = delete(find(files(&[song]), &Guard::default()).unwrap());
+    assert!(deleted.left.is_empty());
+    assert_eq!(left(&aside), [""; 0]);
+}
+
+#[test]
+fn a_file_of_another_drive_is_not_the_one_in_the_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let song = dir.path().join("1.flac");
+    write(&song, 1);
+    let known = Stamp::of(&song).unwrap();
+    let find = |stamp: Stamp| {
+        let what = What::Files {
+            files: vec![(song.clone(), Some(stamp))],
+            unavailable: 0,
+        };
+        let deletion = find(what, &Guard::default()).unwrap();
+        (deletion.found().media, deletion.found().unavailable)
+    };
+    assert_eq!(find(known), (1, 0));
+    let other = Stamp {
+        size: 2,
+        device: known.device + 1,
+        ..known
+    };
+    // Only some systems number a drive the same each time.
+    let expected = if mounts::NUMBERED { (0, 1) } else { (1, 0) };
+    assert_eq!(find(other), expected);
 }
 
 #[test]
@@ -144,7 +247,7 @@ fn a_disc_goes_as_a_whole_without_what_is_beside_it() {
         shared: HashSet::from([root.join("Shared")]),
         ..Guard::default()
     };
-    let what = What::Files(discs.map(|path| root.join(path)).into());
+    let what = files(&discs.map(|path| root.join(path)));
     let deletion = find(what, &guard).unwrap();
     let found = deletion.found();
     assert_eq!((found.media, found.others, found.size), (4, 0, 16));
@@ -159,6 +262,86 @@ fn a_disc_goes_as_a_whole_without_what_is_beside_it() {
         "Shared/",
     ];
     assert_eq!(left(root), kept);
+}
+
+#[test]
+fn a_disc_does_not_take_what_only_a_link_leads_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for path in [
+        "Movie/VIDEO_TS/VIDEO_TS.IFO",
+        "Discs/BDMV/index.bdmv",
+        "Songs/1.flac",
+    ] {
+        write(&root.join(path), 1);
+    }
+    symlink(root.join("Songs"), root.join("Movie/AUDIO_TS")).unwrap();
+    symlink(root.join("Discs"), root.join("Link")).unwrap();
+    let discs = ["Movie/VIDEO_TS/VIDEO_TS.IFO", "Link/BDMV/index.bdmv"];
+    let deletion = find(files(&discs.map(|path| root.join(path))), &Guard::default()).unwrap();
+    assert_eq!((deletion.found().media, deletion.found().link), (2, false));
+    let deleted = delete(deletion);
+    assert!(deleted.left.is_empty(), "{:?}", deleted.left);
+    let kept = [
+        "Discs/",
+        "Discs/BDMV/",
+        "Discs/BDMV/index.bdmv",
+        "Songs/",
+        "Songs/1.flac",
+    ];
+    assert_eq!(left(root), kept);
+}
+
+#[test]
+fn of_two_discs_side_by_side_the_other_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Movie");
+    let parts = [
+        "VIDEO_TS/VIDEO_TS.IFO",
+        "AUDIO_TS/x",
+        "BDMV/index.bdmv",
+        "BDMV/STREAM/00001.m2ts",
+        "CERTIFICATE/id.bdmv",
+    ];
+    for path in parts {
+        write(&root.join(path), 1);
+    }
+    let found = find(What::Folder(root.clone()), &Guard::default()).unwrap();
+    let found = found.found();
+    assert_eq!((found.media, found.others), (2, 0), "{:?}", found.other);
+    let dvd = files(&[root.join(parts[0])]);
+    let deleted = delete(find(dvd, &Guard::default()).unwrap());
+    assert!(deleted.left.is_empty(), "{:?}", deleted.left);
+    let kept = [
+        "BDMV/",
+        "BDMV/STREAM/",
+        "BDMV/STREAM/00001.m2ts",
+        "BDMV/index.bdmv",
+        "CERTIFICATE/",
+        "CERTIFICATE/id.bdmv",
+    ];
+    assert_eq!(left(&root), kept);
+}
+
+#[test]
+fn a_folder_that_has_to_stay_is_known_by_any_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("Homes/me");
+    write(&home.join("Music/1.flac"), 1);
+    // As with another path of the same drive, the names alone do not tell.
+    let link = dir.path().join("Link");
+    symlink(dir.path().join("Homes"), &link).unwrap();
+    let guard = Guard {
+        vital: vec![(link.join("me"), "your home folder")],
+        ..Guard::default()
+    };
+    let refused = |folder: &Path| find(What::Folder(folder.to_owned()), &guard).unwrap_err();
+    let because = |reason: &str| Refusal::Because(reason.to_owned());
+    assert_eq!(refused(&home), because("This is your home folder."));
+    assert_eq!(
+        refused(&dir.path().join("Homes")),
+        because("This folder has your home folder in it.")
+    );
 }
 
 #[test]
@@ -213,11 +396,11 @@ fn a_folder_with_a_drive_in_it_is_refused() {
 #[test]
 fn a_deletion_can_be_stopped() {
     let dir = tempfile::tempdir().unwrap();
-    let files = ["1.flac", "2.flac"].map(|name| dir.path().join(name));
-    for file in &files {
-        write(file, 1);
+    let songs = ["1.flac", "2.flac"].map(|name| dir.path().join(name));
+    for song in &songs {
+        write(song, 1);
     }
-    let what = What::Files(files.to_vec());
+    let what = files(&songs);
     let stop = AtomicBool::new(true);
     let found = Deletion::find(what.clone(), &Guard::default(), &stop);
     assert_eq!(found.unwrap_err(), Refusal::Stopped);
@@ -226,7 +409,7 @@ fn a_deletion_can_be_stopped() {
     let deleted = deletion.run(Way::Forever, &stop, |done| {
         stop.store(done == 1, Ordering::Relaxed);
     });
-    assert!(deleted.stopped && deleted.gone.have(&files[0]) && !deleted.gone.have(&files[1]));
+    assert!(deleted.stopped && deleted.gone.have(&songs[0]) && !deleted.gone.have(&songs[1]));
     assert_eq!(left(dir.path()), ["2.flac"]);
 }
 
@@ -263,14 +446,14 @@ fn the_trash_has_what_was_deleted() {
     let trash = |deletion: Deletion| deletion.run(Way::Trash, &AtomicBool::new(false), |_| {});
     let deleted = trash(deletion);
     assert!(deleted.left.is_empty() && deleted.gone.have(&album.join("CD 1/1.flac")));
-    let link = What::Files(vec![home.join("link.flac"), home.join("gone.flac")]);
+    let link = files(&[home.join("link.flac"), home.join("gone.flac")]);
     assert!(
         trash(find(link, &Guard::default()).unwrap())
             .left
             .is_empty()
     );
     assert!(home.join("2.flac").exists() && !album.exists());
-    let files = left(&home.join("data/Trash/files"));
+    let trashed = left(&home.join("data/Trash/files"));
     let expected = [
         "Album/",
         "Album/CD 1/",
@@ -278,12 +461,22 @@ fn the_trash_has_what_was_deleted() {
         "Album/new.flac",
         "link.flac",
     ];
-    assert_eq!(files, expected);
+    assert_eq!(trashed, expected);
 
     // Someone else has deleted it.
-    let deletion = find(What::Files(vec![home.join("2.flac")]), &Guard::default()).unwrap();
-    fs::remove_file(home.join("2.flac")).unwrap();
+    let song = home.join("2.flac");
+    let deletion = find(files(slice::from_ref(&song)), &Guard::default()).unwrap();
+    fs::remove_file(&song).unwrap();
     let deleted = trash(deletion);
     assert!(deleted.gone.is_empty());
-    assert_eq!(deleted.left[0].1.kind(), ErrorKind::NotFound);
+    assert_eq!(reasons(&deleted), [(song.as_path(), "gone")]);
+
+    // Another folder has the name of the one that was counted.
+    write(&album.join("1.flac"), 1);
+    let deletion = find(What::Folder(album.clone()), &Guard::default()).unwrap();
+    fs::rename(&album, home.join("Aside")).unwrap();
+    write(&album.join("other.flac"), 1);
+    let deleted = trash(deletion);
+    assert_eq!(reasons(&deleted), [(album.as_path(), "changed")]);
+    assert!(album.join("other.flac").exists());
 }

@@ -191,6 +191,18 @@ impl From<PathBuf> for Playable {
     }
 }
 
+/// Tells when a [`Player`] has [closed](Player::closed) its files.
+#[derive(Debug)]
+pub struct Closed(Receiver<()>);
+
+impl Closed {
+    /// Wait until then, but not for as long as a share can take that does not answer.
+    pub fn wait(self) {
+        // Nothing is ever sent. It ends as the engine, which waits as well, drops the other side.
+        let _ = self.0.recv_timeout(2 * CLOSE_TIME);
+    }
+}
+
 enum Message {
     Screen(Core),
     Play(u64, Playable),
@@ -204,6 +216,8 @@ enum Message {
     /// Go to this title of the disc with this number.
     ChooseTitle(u64, i64),
     Stop,
+    /// Drop this once each file is closed that is not needed any more.
+    Close(Sender<()>),
     Volume(f64),
     ReplayGain(ReplayGain),
     /// libmpv has events.
@@ -316,6 +330,15 @@ impl Player {
         self.send(Message::Stop);
     }
 
+    /// Tell when each file is closed that is not to be played any more, such as after
+    /// [`stop`](Self::stop). Until then, it cannot be deleted on every drive.
+    #[must_use]
+    pub fn closed(&self) -> Closed {
+        let (open, closed) = mpsc::channel();
+        self.send(Message::Close(open));
+        Closed(closed)
+    }
+
     /// Set the volume, from 0 for silence to 100 for the files' own level. Equal steps sound
     /// about equally large.
     pub fn set_volume(&self, volume: f64) {
@@ -380,6 +403,10 @@ fn run(
             Some(Message::ChooseTitle(number, title)) => decks.choose_title(number, title, send),
             Some(Message::Wake) => decks.take_events(send),
             Some(Message::Stop) => decks.stop(),
+            Some(Message::Close(_open)) => {
+                decks.wait_for_closing();
+                Ok(())
+            }
         };
         if let (Err(error), Some(number)) = (result, decks.number()) {
             send(number, Event::Failed(reason(&error)));
@@ -590,6 +617,12 @@ impl Engine {
         self.queued = false;
         self.followed = false;
         Ok(())
+    }
+
+    /// Whether libmpv has closed the file, for which it takes a moment after it is told to stop. It
+    /// knows the path until then, while `idle-active` changes at once.
+    fn is_closed(&self) -> bool {
+        self.mpv.get_property::<String>("path").is_err()
     }
 
     /// Play a file, or wait at its start. The player must have none, or have given it up.

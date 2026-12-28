@@ -181,6 +181,37 @@ fn is_quiet(events: &Receiver<(u64, Event)>) {
     assert!(news.is_err(), "{news:?}");
 }
 
+/// Those of these files that this program has open.
+#[cfg(target_os = "linux")]
+fn open(files: &[PathBuf]) -> Vec<bool> {
+    let open = fs::read_dir("/proc/self/fd").unwrap();
+    let open = open.filter_map(|file| fs::read_link(file.ok()?.path()).ok());
+    let open: Vec<_> = open.collect();
+    files.iter().map(|file| open.contains(file)).collect()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn files_that_are_not_needed_any_more_are_closed_when_it_says_so() {
+    let directory = tempfile::tempdir().unwrap();
+    let songs = songs(directory.path());
+    let (player, events) = player();
+    let first = player.play(songs[0].clone());
+    let _ = player.set_next(first, Some(songs[1].clone()), CROSSFADE);
+    wait_for(&events, first, |event| at(event, 0));
+    let start = Instant::now();
+    while open(&songs) != [true, true, false] {
+        assert!(start.elapsed() < TIMEOUT, "{:?}", open(&songs));
+        thread::sleep(MILLISECOND);
+    }
+    let _ = player.set_next(first, None::<PathBuf>, None);
+    player.closed().wait();
+    assert_eq!(open(&songs), [true, false, false]);
+    player.stop();
+    player.closed().wait();
+    assert_eq!(open(&songs), [false; 3]);
+}
+
 #[test]
 fn a_crossfade_can_be_paused() {
     let (player, events, second) = crossing();
@@ -426,7 +457,7 @@ fn a_video_has_the_subtitles_beside_it() {
     let folder = tempfile::tempdir().unwrap();
     let file = |name: &str| folder.path().join(name);
     let concert = file("Live & loud #1.mp4");
-    std::fs::copy(video("video"), &concert).unwrap();
+    fs::copy(video("video"), &concert).unwrap();
     let text = "1\n00:00:00,000 --> 00:00:03,000\nHello\n";
     let others = [
         "Live & loud #10.srt",
@@ -435,7 +466,7 @@ fn a_video_has_the_subtitles_beside_it() {
     ];
     let own = ["Live & loud #1.srt", "Live & loud #1.de.srt"];
     for name in own.into_iter().chain(others) {
-        std::fs::write(file(name), text).unwrap();
+        fs::write(file(name), text).unwrap();
     }
     let (player, events) = cinema();
     let number = player.play(concert);

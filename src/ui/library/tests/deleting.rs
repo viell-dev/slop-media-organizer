@@ -198,7 +198,7 @@ fn what_cannot_go(library: &Library, music: &Path) {
     select(library, &["3.flac", "5.flac"]);
     activate(library, "delete-files");
     let window = opened("Delete 2 Files");
-    wait_for(|| says(&window, "1 file is not there now, and will be left out."));
+    wait_for(|| says(&window, "1 file is unavailable, and will be left out."));
     click(&window, "Delete _Permanently");
     wait_for(|| says(&window, "It could not be deleted."));
     let issues = widgets::<gtk::Button>(&window);

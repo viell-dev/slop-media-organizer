@@ -19,6 +19,7 @@ use media_organizer::{
     library::{
         self, Edited, Entry, Event, FileId, Library, Refresh, RenamedFiles, Root, RootId, Store,
     },
+    player::Closed,
     rename::{Control, Done, Failure, Last, Progress, Recovered, Renames},
     tags::{Custom, Field},
 };
@@ -49,8 +50,9 @@ pub(super) enum Job {
     Reread(Vec<Edited>),
     /// Rename files, or undo the last time that this was done.
     Rename(Renaming),
-    /// Delete files or folders that the user was asked about.
-    Delete(Deletion, Way),
+    /// Delete files or folders that the user was asked about, once the player has closed those that it
+    /// had open.
+    Delete(Deletion, Way, Option<Closed>),
 }
 
 /// The stored index.
@@ -178,7 +180,12 @@ fn run(
                 let _ = out.send(Message::Renamed(result, renames.last()));
                 Ok(())
             }
-            Job::Delete(what, way) => delete(&mut store, what, way, &stop, out),
+            Job::Delete(what, way, closed) => {
+                if let Some(closed) = closed {
+                    closed.wait();
+                }
+                delete(&mut store, what, way, &stop, out)
+            }
         };
         if let Err(error) = result
             && out.send(Message::Failed(error.to_string())).is_err()

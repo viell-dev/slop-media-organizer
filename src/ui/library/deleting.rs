@@ -4,7 +4,6 @@
 use std::{
     cell::{Cell, RefCell},
     fmt::Write as _,
-    io::ErrorKind,
     path::PathBuf,
     rc::{Rc, Weak},
     sync::{
@@ -16,9 +15,9 @@ use std::{
 
 use gtk::{gio, glib, pango, prelude::*};
 use media_organizer::{
-    delete::{Deleted, Deletion, Found, Guard, Places, Refusal, Way, What},
+    delete::{Deleted, Deletion, Found, Guard, Places, Reason, Refusal, Way, What},
     issues::{Issue, access_reason},
-    library::{FileId, Playlist},
+    library::{Entry, FileId, Playlist, Presence, Root},
 };
 
 use super::{Library, worker::Job};
@@ -139,9 +138,9 @@ fn remarks(folder: bool, found: &Found, roots: usize, lost: usize) -> String {
     } else if folder {
         remarks.push(contents(found));
     }
-    if found.missing > 0 {
-        let files = count(found.missing, "file is", "files are");
-        remarks.push(format!("{files} not there now, and will be left out."));
+    if found.unavailable > 0 {
+        let files = count(found.unavailable, "file is", "files are");
+        remarks.push(format!("{files} unavailable, and will be left out."));
     }
     if !found.unread.is_empty() {
         let folders = count(found.unread.len(), "folder", "folders");
@@ -170,13 +169,27 @@ fn remarks(folder: bool, found: &Found, roots: usize, lost: usize) -> String {
     remarks.join("\n\n")
 }
 
+/// What there is to delete of these files.
+fn those(asked: &[(Rc<Entry>, PathBuf)]) -> What {
+    let there = asked
+        .iter()
+        .filter(|(entry, _)| entry.presence == Presence::Found);
+    let files = there.map(|(entry, path)| {
+        let stamp = entry.stamp.filter(|_| entry.is_indexed());
+        (path.clone(), stamp)
+    });
+    let files: Vec<_> = files.collect();
+    What::Files {
+        unavailable: asked.len() - files.len(),
+        files,
+    }
+}
+
 impl Library {
     /// Ask how to delete the selected files of the list.
     pub(super) fn delete_selection(self: &Rc<Self>) {
         if let Some(selection) = self.selection() {
-            let files = selection.files.into_iter();
-            let files = files.map(|(_, path)| path).collect();
-            self.ask_to_delete(What::Files(files), Panel::Files);
+            self.ask_to_delete(those(&selection.files), Panel::Files);
         }
     }
 
@@ -185,14 +198,14 @@ impl Library {
         let files = self.player.playlist.canvas.read_grid(|grid| {
             let playlist = grid.source::<Playlist>()?;
             let selected = grid.selected_records().into_iter();
-            Some(
-                selected
-                    .map(|record| playlist.song(record).path())
-                    .collect(),
-            )
+            let songs = selected.map(|record| {
+                let song = playlist.song(record);
+                (Rc::clone(&song.entry), song.path())
+            });
+            Some(songs.collect::<Vec<_>>())
         });
-        if let Some(files) = files.filter(|files: &Vec<_>| !files.is_empty()) {
-            self.ask_to_delete(What::Files(files), Panel::Playlist);
+        if let Some(files) = files.filter(|files| !files.is_empty()) {
+            self.ask_to_delete(those(&files), Panel::Playlist);
         }
     }
 
@@ -228,9 +241,9 @@ impl Library {
     /// Have the index thread delete files. Returns what stops it.
     fn delete(self: &Rc<Self>, deletion: Deletion, way: Way) -> Arc<AtomicBool> {
         let places = deletion.places();
-        let goes_on = self.player.release(|file| places.have(file));
+        let (goes_on, closed) = self.player.release(|file| places.have(file));
         self.state.borrow_mut().played_on = goes_on;
-        self.send_first(Job::Delete(deletion, way))
+        self.send_first(Job::Delete(deletion, way, closed))
     }
 
     /// Show how far the index thread has come.
@@ -267,8 +280,10 @@ impl Library {
         let roots = roots.filter(|root| places.have(&root.path)).count();
         let kept = state.entries.iter().filter(|entry| !entry.kept.is_empty());
         let lost = kept.filter(|entry| {
-            let root = state.root(entry.root);
-            root.is_some_and(|root| places.have(&root.folder(&entry.path)))
+            // A library folder leaves the library with all its files, also those not in it any more.
+            let gone =
+                |root: &Root| places.have(&root.path) || places.have(&root.folder(&entry.path));
+            state.root(entry.root).is_some_and(gone)
         });
         (roots, lost.count())
     }
@@ -277,7 +292,10 @@ impl Library {
 impl Deleting {
     fn open(parent: &gtk::Window, library: &Weak<Library>, what: &What, panel: Panel) -> Rc<Self> {
         let title = match what {
-            What::Files(files) => format!("Delete {}", count(files.len(), "File", "Files")),
+            What::Files { files, unavailable } => {
+                let files = files.len() + unavailable;
+                format!("Delete {}", count(files, "File", "Files"))
+            }
             What::Folder(_) => "Delete Folder".to_owned(),
         };
         let (window, content) = dialog::titled(parent, Icon::Delete, &title, 480);
@@ -299,7 +317,7 @@ impl Deleting {
         body.append(&text);
         let folder = match what {
             What::Folder(folder) => Some(folder.clone()),
-            What::Files(_) => None,
+            What::Files { .. } => None,
         };
         if let Some(folder) = &folder {
             body.append(&super::refresh::path(folder));
@@ -349,7 +367,7 @@ impl Deleting {
                 if let Some(this) = weak.upgrade()
                     && this.stage.get() == Stage::Asking
                 {
-                    glib::spawn_future_local(this.start(way));
+                    this.start(way);
                 }
             });
         }
@@ -403,9 +421,20 @@ impl Deleting {
                 window.present();
             }
         });
+        // A save changes the file, and would put it back later.
+        while self
+            .library
+            .upgrade()
+            .is_some_and(|library| library.player.marks.is_saving())
+        {
+            glib::timeout_future(INTERVAL).await;
+        }
         let stop = Arc::clone(&self.stop.borrow());
         let files = match &what {
-            What::Files(files) => Some(files.clone()),
+            What::Files { files, .. } => {
+                let files = files.iter().map(|(path, _)| path.clone());
+                Some(files.collect::<Vec<_>>())
+            }
             What::Folder(_) => None,
         };
         let find = gio::spawn_blocking(move || Deletion::find(what, &guard, &stop));
@@ -422,9 +451,7 @@ impl Deleting {
             }
             Ok(deletion) if deletion.steps(Way::Trash) == 0 => {
                 self.text.set_text("There is nothing to delete.");
-                self.refuse(
-                    "The files are not there now, such as on a drive that is not connected.",
-                );
+                self.refuse("The files are unavailable, such as on a drive that is not connected.");
             }
             Ok(deletion) => {
                 let (roots, lost) = library.stakes(&deletion.places());
@@ -452,7 +479,7 @@ impl Deleting {
         self.note.set_visible(!note.is_empty());
     }
 
-    async fn start(self: Rc<Self>, way: Way) {
+    fn start(&self, way: Way) {
         let (Some(deletion), Some(library)) = (self.deletion.take(), self.library.upgrade()) else {
             return;
         };
@@ -460,22 +487,12 @@ impl Deleting {
         self.way.set(way);
         self.steps.set(deletion.steps(way));
         self.cancel.set_label("Stop");
-        // A second click would stop it otherwise.
-        self.cancel.set_sensitive(false);
         self.forever.set_visible(false);
         self.trash.set_visible(false);
         self.note.set_visible(false);
         self.bar.set_visible(true);
         self.progress(0);
-        // A save would put the file back.
-        while library.player.marks.is_saving() {
-            glib::timeout_future(INTERVAL).await;
-        }
         self.stop.replace(library.delete(deletion, way));
-        self.cancel.set_sensitive(true);
-        if self.leaving.get() {
-            self.halt();
-        }
     }
 
     fn progress(&self, done: usize) {
@@ -499,15 +516,18 @@ impl Deleting {
             window.close();
             return;
         }
-        let left = deleted.left.iter().map(|(path, error)| {
-            let reason = match error.kind() {
-                ErrorKind::DirectoryNotEmpty => {
-                    "Something was added to it in the meantime".to_owned()
+        let left = deleted.left.iter().map(|(path, reason)| {
+            let (reason, error) = match reason {
+                Reason::Changed => ("It was changed or replaced meanwhile".to_owned(), None),
+                Reason::NotEmpty => ("Something was added to it meanwhile".to_owned(), None),
+                Reason::NoTrash(error) => (TRASH.1.to_owned(), Some(error)),
+                Reason::Refused(error) => {
+                    let reason = format!("Cannot delete it: {}", access_reason(error));
+                    (reason, Some(error))
                 }
-                ErrorKind::Other if self.way.get() == Way::Trash => TRASH.1.to_owned(),
-                _ => format!("Cannot delete it: {}", access_reason(error)),
             };
-            Issue::new("Failed to delete", path, reason, error.to_string())
+            let error = error.map_or_else(|| reason.clone(), ToString::to_string);
+            Issue::new("Failed to delete", path, reason, error)
         });
         self.left.replace(left.collect());
         let left = deleted.left.len();

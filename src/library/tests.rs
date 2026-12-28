@@ -26,6 +26,7 @@ use std::rc::Rc;
 mod browse;
 mod compact;
 mod definitions;
+mod deleted;
 mod kept;
 mod list;
 mod live;

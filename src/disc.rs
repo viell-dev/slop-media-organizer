@@ -22,7 +22,13 @@ const DVD: (&str, &str) = ("VIDEO_TS", "VIDEO_TS.IFO");
 const BLU_RAY: (&str, &str) = ("BDMV", "index.bdmv");
 
 /// The other folders that a disc can have beside that one.
-const BESIDE: [&str; 5] = ["AUDIO_TS", "JACKET_P", "CERTIFICATE", "AACS", "BDSVM"];
+const BESIDE: [(&str, Container); 5] = [
+    ("AUDIO_TS", Container::Dvd),
+    ("JACKET_P", Container::Dvd),
+    ("CERTIFICATE", Container::BluRay),
+    ("AACS", Container::BluRay),
+    ("BDSVM", Container::BluRay),
+];
 
 /// The libraries for discs do not take other paths.
 const NO_TEXT: &str = "its path is not valid text";
@@ -161,7 +167,7 @@ pub(crate) fn directly_around(path: &Path) -> Option<&Path> {
 }
 
 fn is_part_in(folder: &Path, path: &Path) -> io::Result<bool> {
-    if BESIDE.iter().any(|name| is(path.file_name(), name)) {
+    if beside(path).is_some() {
         for other in fs::read_dir(folder)? {
             if find_index(&other?.path())?.is_some() {
                 return Ok(true);
@@ -196,23 +202,24 @@ fn is_inner(folder: &Path) -> bool {
     known.any(|(name, _)| is(folder.file_name(), name))
 }
 
-/// Whether a folder is named like one of those that a disc consists of.
-pub(crate) fn is_part_name(name: Option<&OsStr>) -> bool {
-    let mut known = BESIDE.into_iter().chain([DVD.0, BLU_RAY.0]);
-    known.any(|known| is(name, known))
+/// The kind of disc that has a folder of this name beside the one with its videos.
+fn beside(folder: &Path) -> Option<Container> {
+    let mut known = BESIDE.into_iter();
+    known.find_map(|(name, kind)| is(folder.file_name(), name).then_some(kind))
 }
 
 /// The folder that a disc [goes by](folder), given its index, with the files and folders in there
 /// that the disc consists of, and whether these are all that it has.
 pub(crate) fn parts(index: &Path) -> io::Result<(PathBuf, Vec<PathBuf>, bool)> {
     let place = folder(index).ok_or(ErrorKind::NotFound)?;
+    let kind = self::index(index);
     let inner = index.parent().filter(|inner| *inner != place);
     let mut parts = Vec::new();
     let mut whole = true;
     for file in fs::read_dir(place)? {
         let path = file?.path();
         let own = match inner {
-            Some(inner) => path == inner || BESIDE.iter().any(|name| is(path.file_name(), name)),
+            Some(inner) => path == inner || kind.is_some() && beside(&path) == kind,
             None => is_of_dvd(&path),
         };
         if own {

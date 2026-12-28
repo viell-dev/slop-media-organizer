@@ -1590,8 +1590,9 @@ The app counts first and shows how much would go. Then you choose:
 What goes with them:
 
 - **Delete _n_ Files…** deletes the listed files and nothing else. Covers, lyrics and CUE sheets
-  beside them stay. A DVD or Blu-ray disc in a folder goes with its folder, unless something else is
-  in there. Then only the disc goes.
+  beside them stay. Files that are unavailable are left out, and stay in the library. A DVD or
+  Blu-ray disc in a folder goes with its folder, unless something else is in there. Then only the
+  disc goes.
 - **Delete Folder…** deletes everything in the folder. The dialog says how many files the app does
   not list, with the name of one of them. If the folder is a library folder, it also leaves the
   library.
@@ -1605,9 +1606,10 @@ library of the app in it. **Home**, **File System** and the drives under **This 
 the command.
 
 **Delete Permanently** only deletes what was counted: a file that comes into the folder after that
-stays, with the folders it is in. If a file cannot be deleted, the others go anyway, and the dialog
-lists what is left and why. A file that cannot be moved to the trash stays where it is: the app
-never deletes it permanently instead. **Stop** ends it after the current file.
+stays, with the folders it is in, and so does one that was changed or replaced. If a file cannot
+be deleted, the others go anyway, and the dialog lists what is left and why. A file that cannot be
+moved to the trash stays where it is: the app never deletes it permanently instead. **Stop** ends it
+after the current file.
 
 ### Calculate ReplayGain
 

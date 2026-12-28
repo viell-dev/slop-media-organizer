@@ -13,7 +13,8 @@ pub struct Forgotten {
 }
 
 /// Forget the files that are `gone` because the app has deleted them, with what only the index had
-/// for them. Library folders that are gone leave their library.
+/// for them. Library folders that are gone leave their library. A file that was not in its folder any
+/// more is not among them, as it can be somewhere else.
 ///
 /// # Errors
 /// Returns an error if SQLite cannot read or update the index.

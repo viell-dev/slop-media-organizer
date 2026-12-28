@@ -44,6 +44,7 @@ impl Mounts {
 /// # Errors
 ///
 /// Never here, but other systems have a list that can fail to be read.
+#[expect(clippy::unnecessary_wraps, reason = "it can fail on other systems")]
 pub(crate) fn mounted_in(folder: &Path) -> io::Result<Option<PathBuf>> {
     let root = folder.parent().is_none();
     Ok(root.then(|| folder.to_owned()))
