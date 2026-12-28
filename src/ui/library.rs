@@ -463,7 +463,7 @@ impl Library {
             }
         });
         let weak = self.this.clone();
-        self.canvas.set_context_menu(move || {
+        self.canvas.set_context_menu(move |_| {
             let selected = weak
                 .upgrade()
                 .map_or(0, |library| library.canvas.read_grid(Grid::selected_count));
