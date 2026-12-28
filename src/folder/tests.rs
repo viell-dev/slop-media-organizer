@@ -1,4 +1,5 @@
 mod credits;
+mod pictures;
 mod splits;
 mod values;
 

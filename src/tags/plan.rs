@@ -935,6 +935,19 @@ pub fn refusal(data: &Metadata, edits: &Fields, in_library: bool) -> Option<&'st
     planner.unfit(&values).map(|(_, reason)| reason)
 }
 
+/// Why a save cannot make an edit of the pictures of a file, if so, such as after a change of the
+/// settings.
+pub(crate) fn pictures_refusal(data: &Metadata, edit: &pictures::Edit) -> Option<&'static str> {
+    let others = Others {
+        pictures: Some(edit),
+        ..Others::default()
+    };
+    match plan_with(data, &Fields::new(), Some(&Kept::default()), &others) {
+        Err(Error::InvalidValue { reason, .. }) => Some(reason),
+        _ => None,
+    }
+}
+
 /// What the file has of a tag after a save of these values, and why that is not all of them.
 /// `value` gives those of any tag.
 pub(super) fn outcome(

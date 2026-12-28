@@ -7,6 +7,7 @@ use crate::{
     folder::{
         Column, Opened, Records,
         credits::{Credits, Row},
+        pictures::{self, Chosen, Pictures},
         release::Choice,
         values,
     },
@@ -16,7 +17,9 @@ use crate::{
     tags::{
         CustomId, CustomTag,
         Field::{Album, Artist, Composer, Genre, Mood, Producer, Rating, Title},
-        SaveChange, read,
+        SaveChange,
+        pictures::Picture,
+        read,
     },
 };
 
@@ -323,6 +326,73 @@ fn songs_open_without_their_recording() {
     assert_eq!(open.grid.changes().count(), 0);
     let titles = [0, 1].map(|row| open.value(row, Title));
     assert_eq!(titles, ["Slow", "Encore 2"]);
+}
+
+/// Add a front cover to the files of these rows, in the place of those that they have. The picture is
+/// made up.
+fn add_cover(open: &mut Open, rows: &[u32], number: u8) {
+    let rows: Vec<_> = rows.iter().copied().map(RecordId).collect();
+    let chosen = Chosen::new(&open.grid, &rows).unwrap();
+    let paths = chosen.files.iter().map(|&file| open.records().path(file));
+    let found = paths.map(|path| pictures::read(&path, |_, _| {})).collect();
+    let mut pictures = Pictures::new(&open.grid, chosen, found);
+    pictures.add(&Picture::with(&[b"\xff\xd8\xff\xe0", [number; 40].as_slice()].concat()).unwrap());
+    pictures.apply(&mut open.grid);
+}
+
+/// The last byte of each picture in a file.
+fn covers(path: &Path) -> Vec<u8> {
+    let mut covers = Vec::new();
+    crate::tags::each_picture(path, |_, _, bytes| covers.extend(bytes.last())).unwrap();
+    covers
+}
+
+#[test]
+fn songs_share_the_pictures_of_their_recording() {
+    let mut open = Open::from_library(with_sheet(&[(Album, "Harbor Sessions")]), &["a.flac"]);
+    let alone = Chosen::new(&open.grid, &[RecordId(1), RecordId(2)]);
+    let reason = "The app edits the pictures of the whole recording";
+    assert_eq!(alone.unwrap_err(), reason);
+    add_cover(&mut open, &[2, 0, 1], 1);
+    open.edit(0, Album, "Harbor");
+    open.edit(1, Title, "Pier");
+    let shown = [0, 1, 2].map(|row| open.value(row, Field::Pictures));
+    assert_eq!(shown[0], "Cover (front)");
+    assert_eq!(open.save(), [true]);
+    assert_eq!(open.issues(), [""; 0]);
+    assert_eq!(open.grid.changes().count(), 0);
+    assert_eq!(open.value(0, Field::Pictures), "Cover (front)");
+    assert_eq!(covers(&open.files[0]), [1]);
+    assert_eq!(open.sheet(), SHEET.replace("Tidewater", "Pier"));
+    let saved = read(&open.files[0], &Custom::default()).unwrap();
+    assert_eq!(saved.fields[&Album], ["Harbor"]);
+}
+
+#[test]
+fn a_file_that_fails_keeps_its_edit_of_the_pictures() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = ["a.flac", "b.flac", "c.flac"];
+    for name in files {
+        recording(&dir.path().join(name), &[(Album, "Harbor")]);
+    }
+    let mut open = Open::from_library(dir, &files);
+    add_cover(&mut open, &[0, 1, 2], 1);
+    assert_eq!(open.save(), [true; 3]);
+    add_cover(&mut open, &[0, 1, 2], 2);
+    // Another program changes nothing but the picture of one of them.
+    let path = open.files[1].clone();
+    let mut bytes = fs::read(&path).unwrap();
+    let cover = bytes.windows(40).position(|bytes| bytes == [1; 40]);
+    bytes[cover.unwrap()..][..40].fill(9);
+    fs::write(&path, bytes).unwrap();
+    assert_eq!(open.save(), [true, false, true]);
+    assert_eq!(open.issues().len(), 1);
+    assert_eq!(covers(&path), [9]);
+    // The dialog starts from what the file has now.
+    add_cover(&mut open, &[1], 2);
+    assert_eq!(open.save(), [true]);
+    assert!(open.files.iter().all(|path| covers(path) == [2]));
+    assert_eq!(open.grid.changes().count(), 0);
 }
 
 #[test]

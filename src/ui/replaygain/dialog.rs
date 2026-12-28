@@ -502,10 +502,10 @@ impl Run {
         let jobs: Vec<_> = {
             let grid = self.grid.borrow();
             let records = grid.source::<Records>().expect("the grid has the files");
-            let edits = records.by_file(records.edits(grid.changes()));
-            let jobs = edits.into_iter().map(|(record, (edits, songs))| {
+            let edits = records.file_edits(grid.changes()).into_iter();
+            let jobs = edits.map(|(record, edits)| {
                 let file = self.indexed[records.place(record)];
-                Job::with_songs(records, record, (&edits, &songs), file)
+                Job::of_all(records, record, &edits, file)
             });
             jobs.collect()
         };
