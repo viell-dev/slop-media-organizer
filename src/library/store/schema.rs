@@ -309,7 +309,8 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         }
         // Version 10 has discs, version 11 songs in Matroska files, version 12 AAC, Musepack and
         // Speex, version 13 True Audio, TAK, RF64, BW64 and Ogg FLAC, and version 14 Windows Media
-        // audio. Earlier builds do not know these formats and refuse a newer index.
+        // audio. Version 15 has the tags in QuickTime and AVI videos. Earlier builds do not know
+        // these formats and refuse a newer index.
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }
