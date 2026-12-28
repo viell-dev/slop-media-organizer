@@ -62,9 +62,12 @@ const
 
 var
   Before, Now: TStringList;
+  Opened: Boolean;
 
 function FindWindow(ClassName, Title: String): HWND;
 external 'FindWindowW@user32.dll stdcall';
+function IsWindowVisible(Window: HWND): Integer;
+external 'IsWindowVisible@user32.dll stdcall';
 
 { Whether this program runs from where the app is installed. Windows lets nobody write to it then. }
 function Runs(Name: String): Boolean;
@@ -85,6 +88,12 @@ begin
   Result := Runs('{#Program}.exe') or Runs('gdbus.exe');
 end;
 
+{ The class is that of every window of GTK. A folder can have the same title. }
+function FindAppWindow: HWND;
+begin
+  Result := FindWindow('gdkSurfaceToplevel', '{#App}');
+end;
+
 { Close the app as its own close button does, so that it can ask about edits and finish what it
   does. Return whether it is closed. }
 function CloseApp: Boolean;
@@ -94,8 +103,7 @@ var
 begin
   while AppRuns do
   begin
-    { The class is that of every window of GTK. A folder can have the same title. }
-    Window := FindWindow('gdkSurfaceToplevel', '{#App}');
+    Window := FindAppWindow;
     if Window <> 0 then
       PostMessage(Window, WM_CLOSE, 0, 0);
     Waited := 0;
@@ -153,6 +161,28 @@ begin
     end;
 end;
 
+{ Open the app if /OPEN names it. The app updates itself like that: it starts its installer, ends, and
+  is to come back. Windows only lets it come to the front while this installer is there, so this
+  waits for its window. }
+procedure OpenApp;
+var
+  App: String;
+  Code, Waited: Integer;
+begin
+  App := ExpandConstant('{param:OPEN}');
+  if (App = '') or Opened then
+    exit;
+  Opened := True;
+  if not Exec(App, '', ExtractFileDir(App), SW_SHOWNORMAL, ewNoWait, Code) then
+    exit;
+  Waited := 0;
+  while (IsWindowVisible(FindAppWindow) = 0) and (Waited < 10000) do
+  begin
+    Sleep(100);
+    Waited := Waited + 100;
+  end;
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 var
   List: String;
@@ -169,19 +199,14 @@ begin
   begin
     DeleteOldFiles;
     Now.SaveToFile(List);
+    OpenApp;
   end;
 end;
 
-{ Open the app if /OPEN names it. The app updates itself like that: it starts its installer, ends, and
-  is to come back whatever became of the update. }
+{ The app comes back whatever became of the update. }
 procedure DeinitializeSetup;
-var
-  App: String;
-  Code: Integer;
 begin
-  App := ExpandConstant('{param:OPEN}');
-  if App <> '' then
-    Exec(App, '', ExtractFileDir(App), SW_SHOWNORMAL, ewNoWait, Code);
+  OpenApp;
 end;
 
 { Offer to delete the library and the settings. }
