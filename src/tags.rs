@@ -337,7 +337,7 @@ struct Opened {
     /// How many bytes it has. For a disc, those are not only the ones of its index.
     size: u64,
     natives: Vec<Native>,
-    chapters: Option<std::sync::Arc<crate::subtracks::chapters::Binary>>,
+    chapters: mp4::chapters::Chapters,
 }
 
 impl Opened {
@@ -350,7 +350,8 @@ impl Opened {
         let mut tags: Tags = natives
             .map(|tag| (tag.kind(), tag.items_with(describe)))
             .collect();
-        tags.chapters = self.chapters.clone().or_else(|| {
+        tags.mp4_layout_blocks_chapters = self.chapters.blocked;
+        tags.chapters = self.chapters.list.clone().or_else(|| {
             self.natives.iter().find_map(|tag| match tag {
                 Native::Id3(tag) => id3::chapters::read(tag).map(Into::into),
                 _ => None,
@@ -575,7 +576,7 @@ fn open_video(path: &Path, mut format: Format, read_art: bool) -> Result<Opened>
         format,
         properties: FileProperties::new(length, rate, None, video.rate, None, video.channels, None),
         resolution: video.resolution,
-        chapters: None,
+        chapters: mp4::chapters::Chapters::default(),
         size: disc::size(path, stat.size),
         stat,
         natives,
@@ -592,7 +593,7 @@ fn open_cd(path: &Path, tag: Id3v2Tag) -> Result<Opened> {
         resolution: None,
         size: stat.size,
         stat,
-        chapters: None,
+        chapters: mp4::chapters::Chapters::default(),
         natives: vec![Native::Id3(tag)],
     })
 }
@@ -633,7 +634,7 @@ fn open_dsd(file: &File, stat: Stat, format: Format, read_art: bool) -> Result<O
         size: stat.size,
         stat,
         natives,
-        chapters: None,
+        chapters: mp4::chapters::Chapters::default(),
     })
 }
 
@@ -674,9 +675,9 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         natives.push(Native::Id3v1(legacy));
     }
     let chapters = if format == Format::M4a {
-        mp4::chapters::read(reader.get_ref(), movie).map(Into::into)
+        mp4::chapters::read(reader.get_ref(), movie)?
     } else {
-        None
+        mp4::chapters::Chapters::default()
     };
     Ok(Opened {
         format,
