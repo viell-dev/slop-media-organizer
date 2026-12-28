@@ -878,6 +878,58 @@ fn library_ratings_become_stars_on_upgrade() {
     assert_eq!(conn.query_row(up_to_date, [], |row| row.get(0)), Ok(0));
 }
 
+#[test]
+fn only_matroska_and_webm_files_need_another_scan_for_attached_pictures() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
+    let paths = ["a.mka", "b.mkv", "c.webm", "d.webm", "e.mp4"].map(PathBuf::from);
+    let ids = store.insert_files(root.id, &paths).unwrap();
+    let formats = [
+        Format::MatroskaAudio,
+        Format::Video(Container::Matroska),
+        Format::Video(Container::WebM),
+        Format::MatroskaAudio,
+        Format::Video(Container::Mp4),
+    ];
+    let refresh = |store: &mut Store| {
+        for (&id, format) in ids.iter().zip(formats) {
+            let mut content = readable(Fields::new());
+            content.info_mut().unwrap().format = format;
+            store
+                .apply(&[Update::Read {
+                    id,
+                    stamp: STAMP,
+                    content: &content,
+                }])
+                .unwrap();
+        }
+    };
+    refresh(&mut store);
+    keep(&mut store, ids[0], Field::Title, "My song", "");
+    drop(store);
+    let conn = Connection::open(&db).unwrap();
+    go_back(&conn, 19);
+    let outdated = || {
+        let mut files = conn
+            .prepare("SELECT id FROM files WHERE outdated ORDER BY id")
+            .unwrap();
+        let rows = files.query_map([], |row| Ok(FileId(row.get(0)?))).unwrap();
+        rows.collect::<rusqlite::Result<Vec<_>>>().unwrap()
+    };
+    let mut store = Store::open(&db).unwrap();
+    assert_eq!(outdated(), ids[..4]);
+    refresh(&mut store);
+    drop(store);
+    let store = Store::open(&db).unwrap();
+    assert_eq!(outdated(), []);
+    let custom = store.custom_tags().unwrap();
+    let entries = store.entries().unwrap();
+    let song = entries.iter().find(|entry| entry.id == ids[0]).unwrap();
+    assert_eq!(song.values(Field::Title, &custom).concat(), "My song");
+}
+
 /// The first refresh that knows the tags of Matroska and Windows Media files reads them again.
 /// What it finds does not replace what the user entered meanwhile.
 #[test]

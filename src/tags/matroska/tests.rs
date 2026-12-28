@@ -103,10 +103,161 @@ fn with_list(elements: &[Vec<u8>]) -> Vec<Vec<u8>> {
     [vec![list(length)], elements.to_vec()].concat()
 }
 
+fn attachment(name: &str, mime: &str, description: &str, data: &[u8], uid: u8) -> Vec<u8> {
+    let fields = [
+        build(0x46ae, &[uid]),
+        build(id::FILE_DATA, data),
+        build(id::FILE_NAME, name.as_bytes()),
+        build(id::FILE_TYPE, mime.as_bytes()),
+        build(id::FILE_DESCRIPTION, description.as_bytes()),
+    ];
+    build(id::ATTACHED_FILE, &fields.concat())
+}
+
+#[test]
+fn a_scan_and_a_full_read_agree_on_the_pictures_after_the_sound() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Pictures.mka");
+    let files = [
+        attachment("cover.jpg", "font/ttf", "", b"font", 1),
+        attachment("small_cover.png", "image/png", "Small", b"first", 2),
+        attachment("COVER.JPEG", "IMAGE/JPEG", "", b"front", 3),
+        attachment("cover_land.jpg", "image/jpeg", "", b"wide", 4),
+        attachment("back-2.png", "image/png", "", b"back", 5),
+        attachment("untitled", "image/svg+xml", "", b"<svg/>", 6),
+    ];
+    let list = build(id::ATTACHMENTS, &files.concat());
+    fs::write(&path, file(&with_list(&[tracks(), cluster(1), list]))).unwrap();
+    let read = |art| Matroska::read(&path, AUDIO, art).unwrap().unwrap();
+    let scan = read(false);
+    assert_eq!(scan.pictures(), []);
+    let opened = read(true);
+    let items = scan.items(binary::name);
+    assert_eq!(items, opened.items(binary::name));
+    assert_eq!(
+        items.get(PICTURE),
+        ["Small", "Cover (front)", "Image", "Cover (back)", "Image"]
+    );
+    assert_eq!(opened.pictures()[0].data(), b"first");
+    assert_eq!(opened.pictures()[1].data(), b"front");
+}
+
+#[test]
+fn a_scan_skips_even_a_picture_larger_than_the_full_read_limit() {
+    // A sparse file with the description beyond a 5 GiB gap, on any filesystem.
+    const GAP: u64 = 5 << 30;
+    struct Sparse {
+        head: io::Cursor<Vec<u8>>,
+        tail: Vec<u8>,
+        read: usize,
+    }
+
+    impl Seek for Sparse {
+        fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+            self.head.seek(to)
+        }
+    }
+
+    impl Read for Sparse {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let position = self.head.position();
+            let tail = self.head.get_ref().len() as u64 + GAP;
+            let count = if position >= tail {
+                let at = usize::try_from(position - tail).unwrap();
+                let count = (&self.tail[at..]).read(buffer)?;
+                self.head.set_position(position + count as u64);
+                count
+            } else {
+                self.head.read(buffer)?
+            };
+            self.read += count;
+            Ok(count)
+        }
+    }
+
+    let header = |id: u32, length: u64| {
+        let mut bytes = build(id, &[]);
+        bytes.pop();
+        bytes.extend(ebml::size(length, 8).unwrap());
+        bytes
+    };
+    let fields = [
+        build(id::FILE_NAME, b"cover.jpg"),
+        build(id::FILE_TYPE, b"image/jpeg"),
+        header(id::FILE_DATA, GAP),
+    ]
+    .concat();
+    let tail = build(id::FILE_DESCRIPTION, b"Across the gap");
+    let size = GAP + (fields.len() + tail.len()) as u64;
+    let file = header(id::ATTACHED_FILE, size);
+    let list = Element {
+        id: id::ATTACHMENTS,
+        start: 0,
+        content: 0,
+        end: Some(file.len() as u64 + size),
+    };
+    let mut reader = Sparse {
+        head: io::Cursor::new([file, fields].concat()),
+        tail,
+        read: 0,
+    };
+    let mut tags = Matroska::new(AUDIO);
+    tags.attachments(&mut reader, &list, false).unwrap();
+    assert_eq!(tags.items(binary::name).get(PICTURE), ["Across the gap"]);
+    assert!(reader.read < 128, "read {} bytes", reader.read);
+    assert!(tags.attachments(&mut reader, &list, true).is_err());
+}
+
+#[test]
+fn a_picture_in_the_column_opens_and_stays_on_a_save() {
+    use crate::tags;
+    let dir = tempfile::tempdir().unwrap();
+    for extension in ["mkv", "webm"] {
+        let name = format!("video.{extension}");
+        let path = dir.path().join(&name);
+        let mut bytes = fs::read(Path::new("tests/videos").join(name)).unwrap();
+        let list = index(&mut io::Cursor::new(&bytes)).unwrap();
+        let space = list.elements.iter().find(|e| e.id == id::VOID).unwrap();
+        let start = usize::try_from(space.start).unwrap();
+        let end = usize::try_from(space.end.unwrap()).unwrap();
+        let art = attachment("art", "image/webp", "Sleeve", b"artwork", 1);
+        let files = build(id::ATTACHMENTS, &art);
+        let rest = void(end - start - files.len());
+        bytes[start..end].copy_from_slice(&[rest, files].concat());
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(tags::summary(&path).unwrap().tags.picture_text(), "Sleeve");
+        assert_eq!(tags::first_picture(&path).unwrap().unwrap(), b"artwork");
+
+        let mut custom = Custom::default();
+        let mut rules = Rules::default();
+        rules.remove_unmapped = true;
+        custom.set_rules(rules.clone());
+        let data = read(&path, &custom).unwrap();
+        let edits = [(Field::Title, vec!["Film".to_owned()])]
+            .into_iter()
+            .collect();
+        let change = plan(&data, &edits, Some(&Kept::default())).unwrap();
+        let after = Change::new(&data, change).save(&path).unwrap();
+        assert_eq!(after.tags.picture_text(), "Sleeve");
+        rules.choose(after.format, Location::MatroskaVideo, Use::Remove);
+        custom.set_rules(rules);
+        let data = read(&path, &custom).unwrap();
+        let change = plan(&data, &tags::Fields::new(), Some(&Kept::default())).unwrap();
+        let after = Change::new(&data, change).save(&path).unwrap();
+        assert_eq!(after.tags.picture_text(), "Sleeve");
+        assert!(
+            fs::read(&path)
+                .unwrap()
+                .windows(art.len())
+                .any(|p| p == art)
+        );
+    }
+}
+
 /// What the app shows of a file, in the order of the keys.
 fn shown(path: &Path, kind: TagKind) -> Vec<(String, String)> {
     let tags = Matroska::read(path, kind, false).unwrap();
-    let items = tags.map(|tags| tags.items());
+    let items = tags.map(|tags| tags.items(binary::name));
     let entries = items.iter().flat_map(Items::entries);
     entries
         .map(|(key, text, _)| (key.to_owned(), text.to_owned()))
@@ -461,7 +612,7 @@ fn written(tags: &Matroska) -> Vec<(String, String)> {
         read.tags
             .push(Tag::read(&parts(&tag.bytes()).unwrap()[0]).unwrap());
     }
-    let items = read.items();
+    let items = read.items(binary::name);
     let entries = items.entries();
     entries
         .map(|(key, text, _)| (key.to_owned(), text.to_owned()))

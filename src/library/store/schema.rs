@@ -363,11 +363,18 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
                 [],
             )?;
         }
+        if version < 20 {
+            // Audio-only WebM files share the format of MKA files.
+            tx.execute(
+                "UPDATE files SET outdated = 1 WHERE format IN ('matroska-audio', 'matroska', 'webm')",
+                [],
+            )?;
+        }
         // Version 10 has discs, version 11 songs in Matroska files, version 12 AAC, Musepack and
         // Speex, version 13 True Audio, TAK, RF64, BW64 and Ogg FLAC, and version 14 Windows Media
         // audio. Version 15 has the tags in QuickTime and AVI videos, version 17 the chapters of
-        // audio files, version 18 the musicians in an ID3 tag as one list and version 19 repeated
-        // ID3 links. Earlier builds do not know these and refuse a newer index.
+        // audio files, version 18 the musicians in an ID3 tag as one list, version 19 repeated
+        // ID3 links and version 20 attached pictures. Earlier builds refuse a newer index.
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }

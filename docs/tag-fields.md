@@ -691,6 +691,12 @@ Opus file, it adds the tags to the audio track, so the app does not show them. F
 fields do not show either. They belong to the field that they are in: an edit keeps them, and they
 go when that is removed.
 
+The [**Pictures** column](../README.md#pictures) counts attached files with a media type starting
+with `image/`. A font or document named `cover.jpg` does not count. The first picture in the file
+gives the column its label, even when the player prefers a later cover. The description comes from
+`FileDescription`. Without one, the app goes by the name, such as `cover.jpg` for **Cover (front)**
+or `back.png` for **Cover (back)**. An unrecognized name gives **Image**.
+
 ### Languages
 
 A field can be there in several languages. A value in another language than the main one has its

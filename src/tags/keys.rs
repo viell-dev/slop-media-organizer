@@ -575,6 +575,9 @@ pub(super) fn binary(location: Location, key: &str) -> bool {
             .iter()
             .any(|name| name.eq_ignore_ascii_case(key)),
         Location::Asf => key.eq_ignore_ascii_case("WM/Picture"),
+        Location::MatroskaAudio | Location::MatroskaVideo => {
+            key.eq_ignore_ascii_case(super::matroska::PICTURE)
+        }
         Location::Mp4 => key == "covr",
         _ => false,
     }

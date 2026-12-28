@@ -1621,8 +1621,9 @@ you can also press Ctrl+I or choose **Open Picture** from the context menu. Clic
 select the row or cell as usual. The viewer gets a private copy that the app removes when it closes.
 Saving in the viewer leaves the song alone.
 
-For files already in the library, use **Force refresh** to get picture names. Opening a picture
-reads it from the file even before that refresh.
+In Matroska and WebM files, the column shows the first attached picture. The next refresh reads
+these files again to get the picture names. For other files already in the library, use **Force
+refresh** if names are missing. Opening a picture reads it from the file even before that refresh.
 
 In the tag editor, **Edit Pictures…** adds, replaces and removes the pictures of the selected files.
 It is under **More**, even while the column is hidden. In the column, press Enter, F2 or F4,

@@ -13,7 +13,7 @@ use std::{
     path::Path,
 };
 
-use lofty::picture::{MimeType, Picture, PictureType};
+use lofty::picture::Picture;
 
 use super::{
     ItemContent::{Description, Value},
@@ -23,6 +23,7 @@ use super::{
 use crate::languages;
 use ebml::{Element, Part, content, element, id, parts};
 
+mod attachments;
 mod ebml;
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,8 @@ mod write;
 
 /// The key of the title of the file itself.
 pub(super) const TITLE: &str = "INFO:TITLE";
+/// A label for each attached picture in the index, separate from the simple tags.
+pub(super) const PICTURE: &str = "ATTACHMENTS:PICTURE";
 
 /// The most bytes that the tags of a file, or anything else of it but pictures, are read with. A
 /// size beyond that is damaged.
@@ -47,6 +50,7 @@ pub(super) struct Matroska {
     title: Option<String>,
     tags: Vec<Tag>,
     pictures: Vec<Picture>,
+    skipped_pictures: Vec<String>,
 }
 
 /// What the standard calls level 50. The number is the default one, so `MKVToolNix` leaves it out.
@@ -361,6 +365,7 @@ impl Matroska {
             title: None,
             tags: Vec::new(),
             pictures: Vec::new(),
+            skipped_pictures: Vec::new(),
         }
     }
 
@@ -395,15 +400,15 @@ impl Matroska {
                         }
                     }
                 }
-                id::ATTACHMENTS if read_art => {
-                    let bytes = content(&mut reader, element, MOST_ATTACHED)?;
-                    found.pictures.extend(pictures(&bytes)?);
-                }
+                id::ATTACHMENTS => found.attachments(&mut reader, element, read_art)?,
                 _ => {}
             }
         }
         // Tags that the app does not show have to stay as well.
-        let empty = found.title.is_none() && found.tags.is_empty() && found.pictures.is_empty();
+        let empty = found.title.is_none()
+            && found.tags.is_empty()
+            && found.pictures.is_empty()
+            && found.skipped_pictures.is_empty();
         Ok((!empty).then_some(found))
     }
 
@@ -446,7 +451,7 @@ impl Matroska {
         let key = |level, simple: &Simple| {
             let plain = plain(level, simple);
             // The app could not tell it from others.
-            if !Key::new(&simple.name).is_plain() || plain == TITLE {
+            if !Key::new(&simple.name).is_plain() || matches!(plain.as_str(), TITLE | PICTURE) {
                 return None;
             }
             if simple.main != Some(false) && main.get(&plain) == Some(&&simple.language) {
@@ -463,7 +468,7 @@ impl Matroska {
         keys.collect()
     }
 
-    pub(super) fn items(&self) -> Items {
+    pub(super) fn items(&self, describe: fn(&Picture) -> String) -> Items {
         let title = self.title.iter();
         let title = title.map(|title| (TITLE.to_owned(), title.clone(), Value));
         let simple = self.tags.iter().flat_map(|tag| &tag.simple);
@@ -475,7 +480,10 @@ impl Matroska {
             };
             Some((key?, text, kind))
         });
-        title.chain(tags).collect()
+        let pictures = self.pictures.iter().map(describe);
+        let names = pictures.chain(self.skipped_pictures.iter().cloned());
+        let pictures = names.map(|name| (PICTURE.to_owned(), name, Description));
+        title.chain(tags).chain(pictures).collect()
     }
 
     /// Give a key other texts, or take it out if there are none. Texts that stay keep what else
@@ -722,33 +730,4 @@ pub(super) fn has_lossless_sound(path: &Path) -> io::Result<Option<bool>> {
     let sound = list.iter().find(|(kind, _)| *kind == SOUND);
     let sound = sound.filter(|(_, codec)| !codec.starts_with("A_DTS") && codec != "A_MS/ACM");
     Ok(sound.map(|(_, codec)| LOSSLESS.iter().any(|name| codec.starts_with(name))))
-}
-
-/// The pictures among the attached files.
-fn pictures(attachments: &[u8]) -> io::Result<Vec<Picture>> {
-    let mut pictures = Vec::new();
-    for file in parts(attachments)? {
-        if file.id != id::ATTACHED_FILE {
-            continue;
-        }
-        let parts = parts(file.content)?;
-        let part = |id| parts.iter().find(|part| part.id == id);
-        let text = |id| part(id).map_or_default(Part::text);
-        let (name, mime) = (text(id::FILE_NAME), text(id::FILE_TYPE));
-        let Some(data) = part(id::FILE_DATA).filter(|_| mime.starts_with("image/")) else {
-            continue;
-        };
-        // The names are in the specification. There are also ones for a small and a wide cover.
-        let front = name.to_ascii_lowercase().starts_with("cover.");
-        let kind = if front {
-            PictureType::CoverFront
-        } else {
-            PictureType::Other
-        };
-        let picture = Picture::unchecked(data.content.to_vec())
-            .pic_type(kind)
-            .mime_type(MimeType::from_str(&mime));
-        pictures.push(picture.build());
-    }
-    Ok(pictures)
 }
