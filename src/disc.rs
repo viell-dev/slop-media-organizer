@@ -75,6 +75,9 @@ impl Disc {
             return cause.to_owned();
         } else if self.kind == Container::BluRay {
             "If it is copy-protected, it needs the library libaacs and a key"
+        } else if is_image(&self.place) && image::iso_only(&self.place) {
+            return "this DVD image has no UDF file system. Unpack it and open the VIDEO_TS folder"
+                .to_owned();
         } else {
             return "the disc could not be opened".to_owned();
         };

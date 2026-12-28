@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- When a DVD image has no UDF file system, **Issues** explains how to open the unpacked `VIDEO_TS`
+  folder ([#425](https://github.com/viell-dev/slop-media-organizer/issues/425)).
+
 ## [0.1.0-alpha.30] - 2026-12-28
 
 The app lists, plays and tags True Audio, TAK, FLAC in Ogg files, and WAV recordings over 4 GB. You
