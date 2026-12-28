@@ -5,14 +5,6 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-
-- On Windows, a file or folder directly in a network share can be deleted. Until now it stayed, with
-  the issue "It was changed or replaced meanwhile"
-  ([#433](https://github.com/viell-dev/slop-media-organizer/issues/433)).
-- On Windows, the dialog for deleting says "Recycle Bin" where it said "trash"
-  ([#433](https://github.com/viell-dev/slop-media-organizer/issues/433)).
-
 ## [0.1.0-alpha.33] - 2026-12-28
 
 The player has an equalizer and a visualizer. A new column shows which files have pictures and opens
@@ -63,6 +55,11 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 - Signing out or shutting down no longer ends the app without a question while the tag editor has
   unsaved changes, or while files are renamed or measured
   ([#351](https://github.com/viell-dev/slop-media-organizer/issues/351)).
+- On Windows, a file or folder directly in a network share can be deleted. Until now it stayed, with
+  the issue "It was changed or replaced meanwhile"
+  ([#433](https://github.com/viell-dev/slop-media-organizer/issues/433)).
+- On Windows, the dialog for deleting says "Recycle Bin" where it said "trash"
+  ([#433](https://github.com/viell-dev/slop-media-organizer/issues/433)).
 
 ## [0.1.0-alpha.32] - 2026-12-28
 
