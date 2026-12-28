@@ -281,6 +281,20 @@ fn renaming_leaves_files_in_their_folders() {
     run(plan);
     assert!(scene.at("Music/New/paper lanterns/cover.jpg").exists());
 
+    // Windows finds a sheet and the lyrics beside a song whatever case their names have.
+    let scene = Scene::new()
+        .song("Music/x/Übung 1.flac", SEASON, ["", "1", "Rain"])
+        .file("Music/x/ÜBUNG 1.Cue", "FILE \"Übung 1.flac\" WAVE\n")
+        .file("Music/x/übung 1.en.lrc", "")
+        .file("Music/x/übung 10.lrc", "");
+    let [_, others] = scene.paths(&scene.plan(&loose()));
+    let along = ["Rain.Cue", "Rain.en.lrc"].map(|name| format!("Music/x/The Quiet Hours - {name}"));
+    // Elsewhere, only the name in the sheet follows the song.
+    let sheet = "Music/x/ÜBUNG 1.Cue".to_owned();
+    let stays = [sheet];
+    let expected = if cfg!(windows) { &along[..] } else { &stays };
+    assert_eq!(others, expected);
+
     // Files that have their names already are not counted.
     let scene = Scene::new()
         .song("Music/A - B.flac", &[(Field::Artist, "A")], ["", "", "B"])

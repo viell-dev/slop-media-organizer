@@ -431,16 +431,26 @@ fn songs(items: &[Item]) -> Vec<&OsStr> {
 /// The song whose name another file has, with the rest of that name, such as `.en.lrc`. Where one
 /// name goes on with another, that is the longest one.
 fn owner<'a>(songs: &[&'a OsStr], name: &OsStr) -> Option<(&'a OsStr, PathBuf)> {
-    fn bytes(name: &OsStr) -> &[u8] {
-        paths::to_bytes(Path::new(name))
-    }
     let named = songs.iter().filter_map(|song| {
-        let stem = Path::new(song).file_stem()?;
-        let rest = bytes(name).strip_prefix(bytes(stem))?;
+        let rest = after(name, Path::new(song).file_stem()?)?;
         rest.starts_with(b".").then_some((*song, rest))
     });
     let (song, rest) = named.min_by_key(|(_, rest)| rest.len())?;
     Some((song, paths::from_bytes(rest.to_vec())?))
+}
+
+/// What a name has after this start, which on Windows can be in another case.
+fn after<'a>(name: &'a OsStr, start: &OsStr) -> Option<&'a [u8]> {
+    let first = paths::to_bytes(Path::new(start));
+    let rest = paths::to_bytes(Path::new(name)).strip_prefix(first);
+    if rest.is_some() || !cfg!(windows) {
+        return rest;
+    }
+    let mut rest = name.to_str()?.chars();
+    let alike = |one: char, other: char| one.to_lowercase().eq(other.to_lowercase());
+    let mut start = start.to_str()?.chars();
+    let same = start.all(|one| rest.next().is_some_and(|other| alike(one, other)));
+    same.then_some(rest.as_str().as_bytes())
 }
 
 /// What changes in a sheet with this content, if anything does.
