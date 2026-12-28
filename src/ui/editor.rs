@@ -76,7 +76,7 @@ impl From<PathBuf> for File {
             album: None,
             opened: Opened {
                 file: true,
-                songs: Vec::new(),
+                ..Opened::default()
             },
         }
     }
@@ -361,11 +361,16 @@ impl Editor {
         let custom = self.custom_tags.current();
         let with_songs = files.iter().filter(|file| !file.opened.songs.is_empty());
         let with_songs: HashSet<_> = with_songs.map(|file| file.path.clone()).collect();
+        let expanded: Vec<_> = files.iter().map(|file| file.opened.expanded).collect();
         let (records, indexed) = records(files, custom.clone());
         let rows = records.files();
         let files = records.paths();
         let progress = records.progress();
-        self.canvas.set_grid(Grid::new(Box::new(records)));
+        let mut grid = Grid::new(Box::new(records));
+        for (row, _) in rows.iter().zip(expanded).filter(|(_, expanded)| *expanded) {
+            grid.set_expanded(*row, true);
+        }
+        self.canvas.set_grid(grid);
         self.status.set_text(&status(progress));
         self.state.borrow_mut().indexed = indexed;
         if progress.done() {

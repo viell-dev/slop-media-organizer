@@ -7,6 +7,7 @@ use media_organizer::{
     folder::Calculation,
     grid::Grid,
     library::{LibraryId, Playlist},
+    tags::Field,
 };
 
 use super::{Library, Target};
@@ -214,8 +215,8 @@ impl Library {
         let addable = selected && (state.ready || state.unavailable);
         let [playable, stoppable, previous, next] = self.player.offers();
         // The tag editor can have the file open, with other edits.
-        let markable = free && self.player.has_song();
-        self.player.stars.set_sensitive(markable);
+        let markable = |field| free && self.player.can_mark(field);
+        self.player.stars.set_sensitive(markable(Field::Rating));
         for (name, enabled) in [
             ("add-folder", idle),
             ("new-library", change),
@@ -240,7 +241,7 @@ impl Library {
             ("stop", stoppable),
             ("previous", previous),
             ("next", next),
-            ("favorite", markable),
+            ("favorite", markable(Field::Favorite)),
             ("visualizer", !self.player.video.shows()),
             ("theater", self.player.video.has_picture()),
             ("fullscreen", self.player.video.has_picture()),

@@ -5,7 +5,7 @@
 
 use std::{borrow::Cow, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
-use super::{Entry, FileId};
+use super::{Entry, FileId, Info};
 use crate::{
     player::Part,
     subtracks::{self, Listed, same_songs},
@@ -160,6 +160,20 @@ impl Entry {
     pub fn inherits(&self, field: Field) -> bool {
         self.listed()
             .is_some_and(|song| !song.has(field, &self.kept))
+    }
+
+    /// Whether there is a place for a field, be it in the library or in what lists the songs of a
+    /// file. A file itself says so once it is saved.
+    #[must_use]
+    pub fn has_place(&self, field: Field) -> bool {
+        let listed = |info: &Info| {
+            let length = Duration::from_millis(info.duration_ms);
+            let mut found = subtracks::find(&info.tags, info.sheet.as_deref(), length);
+            found
+                .next()
+                .is_some_and(|found| found.source.has_place(field))
+        };
+        self.within.is_none() || self.is_indexed() || self.content.info().is_some_and(listed)
     }
 
     /// The song that this is, if it is not the file.

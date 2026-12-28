@@ -52,7 +52,15 @@ impl Open {
                 let (data, sheet) = (read(path, &custom).unwrap(), Beside::read(path));
                 let length = data.properties.duration();
                 let songs = subtracks::list(&data.tags, sheet.as_ref(), length);
-                (data, sheet, rows(Opened { file: true, songs }))
+                (
+                    data,
+                    sheet,
+                    rows(Opened {
+                        file: true,
+                        songs,
+                        expanded: true,
+                    }),
+                )
             })
             .collect();
         let opened = known.iter().map(|(.., opened)| opened.clone()).collect();

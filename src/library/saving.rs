@@ -3,9 +3,10 @@
 //! Only owned jobs cross to the threads that write them.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     mem,
     path::PathBuf,
+    rc::Rc,
     sync::{
         Arc, Mutex, PoisonError, RwLock,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -16,7 +17,7 @@ use std::{
 
 use super::{Content, Edited, Entry, FileId, Info, Presence, Stamp, Store};
 use crate::{
-    folder::{Records, SongPlan},
+    folder::{Opened, Records, SongPlan},
     grid::{Grid, RecordId},
     subtracks::{Beside, KeptSong, KeptSongs, SongEdits},
     tags::{
@@ -599,9 +600,9 @@ fn save_together(
     Err(failure)
 }
 
-/// Save values in a file without an editor, by the same rules. `entry` is what is known of the
-/// file, and `edited` where it is and which versions it has had so far. Returns both as they are
-/// afterwards.
+/// Save values in a file without an editor, by the same rules, or in the list of songs if `entry` is
+/// one within a file. `edited` says where the file is and which versions it has had so far. Returns
+/// both as they are afterwards, with the entry of the whole file.
 ///
 /// # Errors
 ///
@@ -624,31 +625,61 @@ pub fn save_in_file(
         versions,
     } = edited;
     let read = tags::read(&path, custom).map_err(|error| error.describe(custom))?;
-    if !is_still(entry, &read) {
+    let song = entry.within.as_ref().map(|within| within.song.clone());
+    let mut entry = Entry::clone(&Rc::new(entry.clone()).file());
+    if !is_still(&entry, &read) {
         return Err("Another file is in its place now. Refresh, and try again".into());
     }
     let indexed = entry.is_indexed();
+    if indexed && song.is_some() {
+        // Another song of the file can have got a value since.
+        let known = Store::open(&database).and_then(|store| store.kept(&[file]));
+        let known = known.map_err(|error| error.to_string())?.pop();
+        entry.kept = known.map_or(entry.kept, |(_, kept)| kept);
+    }
+    let sheet = Beside::read(&path);
+    let opened = Opened {
+        file: song.is_none(),
+        songs: song.into_iter().collect(),
+        expanded: false,
+    };
     let mut records = Records::new(PathBuf::new(), vec![path.clone()], custom.clone())
         .with_library(vec![indexed.then(|| entry.kept.clone())])
-        .with_versions(vec![versions]);
+        .with_versions(vec![versions])
+        .with_songs(vec![opened]);
+    records.set_sheet(record, sheet);
     records.set(record, Ok(read));
-    let job = Job::new(&records, record, edits, indexed.then_some(file));
+    let edits = BTreeMap::from([(record, edits.clone())]);
+    let (edits, songs) = records.by_file(edits).remove(&record).unwrap_or_default();
+    let file_in_library = indexed.then_some(file);
+    let job = Job::with_songs(&records, record, (&edits, &songs), file_in_library);
     let mut outcome = None;
     Saver::new(database).write(&[job], custom, &AtomicBool::new(false), |saved| {
         outcome = Some(saved);
         true
     });
-    let Outcome { tags, result, .. } = outcome.expect("nothing stops the only job");
+    let Outcome {
+        tags,
+        result,
+        songs,
+        ..
+    } = outcome.expect("nothing stops the only job");
     let changes = result.clone()?;
     records.saved(record, tags, result);
+    entry.kept.apply(changes);
+    if let Some(SavedSongs { sheet, result }) = songs {
+        entry.kept.set_songs(result.clone()?);
+        records.saved_songs(record, sheet, result);
+    }
     let data = records.metadata(record).expect("the file was read");
-    let mut entry = Entry {
-        content: Content::Readable(Arc::new(data.into())),
+    let mut info = Info::from(data);
+    info.sheet = records.sheet(record).cloned().map(Box::new);
+    let entry = Entry {
+        content: Content::Readable(Arc::new(info)),
         stamp: entry.stamp.and_then(|_| Stamp::of(&path).ok()),
         presence: Presence::Found,
-        ..entry.clone()
+        ..entry
     };
-    entry.kept.apply(changes);
     let versions = records.versions(record).to_vec();
     let edited = Edited {
         file,
