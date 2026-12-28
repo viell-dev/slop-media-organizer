@@ -2113,8 +2113,6 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
     assert_eq!(shown(&folder("Art", true)), [0; 0]);
 
     assert_eq!(shown(&Scope::All), [1, 2, 3, 4, 5]);
-    // A file that was not read yet can still turn out to be one.
-    assert_eq!(shown(&Scope::Videos), [3]);
     assert_eq!(shown(&Scope::Unavailable), [2]);
     let unavailable = |path: &str, subfolders| Scope::Folder {
         root: roots[0].id,

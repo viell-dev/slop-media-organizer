@@ -71,7 +71,6 @@ impl Drive {
                 name: printable(&self.name),
                 tooltip: "Not mounted. Choose it to open it.".to_owned(),
                 leaf: false,
-                link: false,
             },
             (None, None) => return None,
         })
@@ -297,7 +296,6 @@ fn place(name: &str, path: &Path) -> Node {
         name: printable(name),
         tooltip: printable(&path.to_string_lossy()),
         leaf: false,
-        link: false,
     }
 }
 
@@ -308,8 +306,7 @@ fn place(name: &str, path: &Path) -> Node {
 /// later: the tree also asks for them to learn whether a row can be expanded, and drops them at
 /// once. The rows follow changes on disk where [`can_follow`] allows it.
 fn subfolders(folder: &Path, hide: bool) -> gio::ListModel {
-    let attributes =
-        format!("standard::name,standard::type,standard::is-symlink,{HIDDEN},{SYSTEM}");
+    let attributes = format!("standard::name,standard::type,{HIDDEN},{SYSTEM}");
     let list = gtk::DirectoryList::new(Some(&attributes), gio::File::NONE);
     let weak = list.downgrade();
     let file = gio::File::for_path(folder);
@@ -351,13 +348,9 @@ fn subfolders(folder: &Path, hide: bool) -> gio::ListModel {
             let added: Vec<_> = (position..position + added)
                 .filter_map(|position| ordered.item(position))
                 .map(|item| {
-                    let info = info(&item);
-                    let name = info.name();
+                    let name = info(&item).name();
                     let row = place(&name.to_string_lossy(), &folder.join(&name));
-                    glib::BoxedAnyObject::new(Node {
-                        link: info.is_symlink(),
-                        ..row
-                    })
+                    glib::BoxedAnyObject::new(row)
                 })
                 .collect();
             rows.splice(position, removed, &added);

@@ -19,10 +19,8 @@ const HIDDEN: (&str, &str) = ("Navigation", "hidden");
 pub(in crate::ui) enum Group {
     AllFiles,
     Library(LibraryId),
-    /// In the panel only while there are such files.
-    Videos,
     Locations,
-    /// As for the videos.
+    /// In the panel only while there are such files.
     Unavailable,
     Tags(Browse),
 }
@@ -32,7 +30,7 @@ impl Group {
     fn all(libraries: &[Library]) -> Vec<Self> {
         let mut groups = vec![Self::AllFiles];
         groups.extend(libraries.iter().map(|library| Self::Library(library.id)));
-        groups.extend([Self::Videos, Self::Locations, Self::Unavailable]);
+        groups.extend([Self::Locations, Self::Unavailable]);
         groups.extend(Browse::ALL.map(Self::Tags));
         groups
     }
@@ -42,7 +40,6 @@ impl Group {
         match self {
             Self::AllFiles => "all-files".into(),
             Self::Library(LibraryId(id)) => format!("library-{id}").into(),
-            Self::Videos => "videos".into(),
             Self::Locations => "locations".into(),
             Self::Unavailable => "unavailable-files".into(),
             Self::Tags(by) => by.key().into(),
@@ -65,7 +62,6 @@ impl Group {
                 .iter()
                 .find(|library| library.id == id)
                 .map_or("Library", |library| &library.name),
-            Self::Videos => "Videos",
             Self::Locations => locations::NAME,
             Self::Unavailable => "Unavailable files",
             Self::Tags(by) => by.name(),
@@ -76,7 +72,6 @@ impl Group {
         match self {
             Self::AllFiles => Target::All,
             Self::Library(library) => Target::Library(library),
-            Self::Videos => Target::Videos,
             Self::Locations => Target::Locations,
             Self::Unavailable => Target::Unavailable,
             Self::Tags(by) => Target::Tagged {
@@ -84,11 +79,6 @@ impl Group {
                 within: Vec::new(),
             },
         }
-    }
-
-    /// Whether the panel has it only while there are files for it.
-    pub(in crate::ui) fn comes_and_goes(self) -> bool {
-        matches!(self, Self::Videos | Self::Unavailable)
     }
 
     /// Whether it leads to the files of a library on its own. One such group is always shown.
@@ -233,7 +223,7 @@ mod tests {
         assert_eq!(
             names(&Layout::default().complete(&libraries), &libraries),
             format!(
-                "Entire collection, Library 1, Library 4, Videos, This device, Unavailable files, {TAGS}"
+                "Entire collection, Library 1, Library 4, This device, Unavailable files, {TAGS}"
             ),
         );
     }
@@ -242,11 +232,11 @@ mod tests {
     fn the_settings_file_keeps_the_order_and_the_places_of_hidden_groups() {
         let libraries = libraries(&[1]);
         let mut layout = Layout::default().complete(&libraries);
-        layout.move_group(5, 0);
+        layout.move_group(4, 0);
         layout.set_shown(0, false);
-        layout.set_shown(4, false);
+        layout.set_shown(3, false);
         let expected = format!(
-            "(Artist), Entire collection, Library 1, Videos, (This device), Unavailable files, {}",
+            "(Artist), Entire collection, Library 1, (This device), Unavailable files, {}",
             TAGS.strip_prefix("Artist, ").unwrap()
         );
         assert_eq!(names(&layout, &libraries), expected);
@@ -273,7 +263,7 @@ mod tests {
         assert_eq!(
             names(&layout.complete(&now), &now),
             format!(
-                "Entire collection, Videos, This device, Unavailable files, {TAGS}, Library 1, Library 3"
+                "Entire collection, This device, Unavailable files, {TAGS}, Library 1, Library 3"
             ),
         );
     }
@@ -281,14 +271,14 @@ mod tests {
     #[test]
     fn unknown_and_repeated_names_are_passed_over() {
         let file = glib::KeyFile::new();
-        let order = "genre,nonsense,library-x,genre,,all-files";
+        let order = "genre,nonsense,videos,library-x,genre,,all-files";
         file.set_string(ORDER.0, ORDER.1, order);
-        file.set_string(HIDDEN.0, HIDDEN.1, "genre,unknown");
+        file.set_string(HIDDEN.0, HIDDEN.1, "genre,unknown,videos");
         let layout = Layout::load(&file).complete(&[]);
         assert_eq!(
             names(&layout, &[]),
             "(Genre), Release year, Recording year, Release type, Label, Favorite, Rating, \
-             Entire collection, Videos, This device, Unavailable files, Artist, Album artist, Album, Title",
+             Entire collection, This device, Unavailable files, Artist, Album artist, Album, Title",
         );
     }
 
@@ -303,7 +293,7 @@ mod tests {
         assert_eq!(
             names(&Layout::load(&file).complete(&[]), &[]),
             "(Release year), Recording year, Release type, Label, Favorite, Rating, Artist, \
-             Entire collection, Videos, This device, Unavailable files, Album artist, Album, (Title), Genre",
+             Entire collection, This device, Unavailable files, Album artist, Album, (Title), Genre",
         );
     }
 

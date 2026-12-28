@@ -172,7 +172,7 @@ impl Library {
 
     /// List the files of the chosen item that the search finds now.
     pub(super) fn search_again(&self) {
-        if self.navigation.scope().is_some() {
+        if self.scope().is_some() {
             self.show_scope();
         } else {
             self.show_found(self.selected());

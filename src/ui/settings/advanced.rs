@@ -210,9 +210,9 @@ mod tests {
             updates: None,
             menu_entry: None,
         });
-        settings.subfolders = false;
+        settings.subfolders.library = false;
         settings.store(&default, &path).unwrap();
-        assert!(!Settings::load(&path).subfolders);
+        assert!(!Settings::load(&path).subfolders.library);
         assert!(Lock::load(&path).is_unlocked());
         default.store(&settings, &path).unwrap();
         assert!(Lock::load(&path).is_unlocked());
@@ -229,7 +229,8 @@ mod tests {
         let stored = "[Navigation]\ninclude-subfolders=false\n[Later]\nnew=1\n";
         fs::write(&path, stored).unwrap();
         let before = Settings::load(&path);
-        assert!(!before.subfolders);
+        assert!(!before.subfolders.library);
+        assert!(!before.subfolders.device);
         Lock::load(&path).unlock().unwrap();
         assert_eq!(Settings::load(&path), before);
         let file = key_file::read(&path);

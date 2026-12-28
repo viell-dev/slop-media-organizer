@@ -319,9 +319,9 @@ pub(super) fn read_songs(songs: Vec<Song>, player: std::rc::Weak<PlayerBar>) {
 impl Library {
     /// Show **This device**: the files of `folder`, or an empty list while **This device** itself is
     /// selected. A folder already shown stays as it is, so that only the user's choice, a
-    /// change of Include Subfolders and Refresh list it again.
+    /// change of the subfolder setting and a refresh list it again.
     pub(super) fn show_place(&self, folder: Option<PathBuf>) {
-        let subfolders = self.navigation.subfolders.is_active();
+        let subfolders = self.settings.borrow().subfolders.device;
         let shown = self.state.borrow().live.as_ref().is_some_and(|live| {
             Some(&live.folder) == folder.as_ref() && live.subfolders == subfolders
         });
@@ -341,7 +341,7 @@ impl Library {
 
     /// Do the same, with these files selected if there are any.
     pub(super) fn list_place_with(&self, folder: Option<PathBuf>, selected: Option<Selected>) {
-        let subfolders = self.navigation.subfolders.is_active();
+        let subfolders = self.settings.borrow().subfolders.device;
         let (limit, serial, previous) = {
             let mut state = self.state.borrow_mut();
             state.list = ListState::default();

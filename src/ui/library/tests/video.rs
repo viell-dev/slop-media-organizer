@@ -232,7 +232,7 @@ fn long_list(library: &Library) {
     wait_for(|| !menu.is_mapped());
 }
 
-/// The navigation has **Videos** while the library has any.
+/// A video stays with the other files, also with a saved layout that had a Videos group.
 fn navigation(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -243,27 +243,30 @@ fn navigation(app: &gtk::Application) {
         fs::copy(tests.join(file), music.join(name)).unwrap();
     };
     add("fixtures/tone.flac");
-    let (window, library) = build(app, &paths(dir.path()), Some(music.clone()));
+    let paths = paths(dir.path());
+    fs::create_dir_all(paths.settings.parent().unwrap()).unwrap();
+    let saved = "[Navigation]\norder=videos,locations,all-files,library-1\n";
+    fs::write(&paths.settings, saved).unwrap();
+    let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| settled(&library, 1, 0));
-    let navigation = &library.navigation;
-    let shown = || navigation.rows().contains(&(0, "Videos".to_owned()));
-    assert!(!shown());
-
     add("videos/video.mkv");
     refresh(&library);
-    wait_for(shown);
-    navigation.choose(0, "Videos");
-    wait_for(|| library.summary.text() == "Videos · 1 file");
-    // What is found while they are shown joins them.
-    for file in ["fixtures/tone.mp3", "videos/video.avi"] {
-        add(file);
-    }
-    refresh(&library);
-    wait_for(|| library.summary.text() == "Videos · 2 files");
-    // They get their order at the end.
-    wait_for(|| names(&library) == ["video.avi", "video.mkv"]);
+    wait_for(|| settled(&library, 2, 0));
+    wait_for(|| names(&library) == ["tone.flac", "video.mkv"]);
+    assert!(
+        !library
+            .navigation
+            .rows()
+            .contains(&(0, "Videos".to_owned()))
+    );
+    window.close();
+    wait_for(|| !window.is_visible());
 
+    let (window, library) = build(app, &paths, None);
+    window.present();
+    wait_for(|| library.summary.text() == "Entire collection · 2 files");
+    assert_eq!(names(&library), ["tone.flac", "video.mkv"]);
     window.close();
     wait_for(|| !window.is_visible());
 }

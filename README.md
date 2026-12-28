@@ -230,7 +230,6 @@ The **Navigation** panel leads to the files in several ways. From the top:
 - **Entire collection** lists every file of every library.
 - **My Library** lists every file of that library. Below it are its library folders, and
   under each of those its subfolders with audio or video files.
-- **Videos** lists the videos of every library, and is there only while there are any.
 - **This device** reaches folders outside the library, as described below.
 - **Unavailable files** lists the files that are missing or not reachable, and is there
   only while there are any. Below it are the folders they are in. A file leaves it when a
@@ -260,11 +259,11 @@ different sort orders, the one that most of them give it counts, so each name ha
 place with all its files. The release year is the year of **Release date**, and the recording
 year that of **Recording date**.
 
-Choose a row to list its files. **Include Subfolders**, in the context menu of a folder, decides
-whether files in a chosen folder's subfolders are listed too. It starts on for library folders
-unless [**Settings**](#settings) says otherwise. The heading above the list names the chosen row and
-counts its files and the selected ones. A list shows at most 1,000,000 files. When a row stands for
-more, the list stays empty and the heading asks for a row with fewer.
+Choose a row to list its files. For a library folder, these include the files in its subfolders
+unless you turn off **Include subfolders of library folders** in [**Settings**](#settings). The
+heading above the list names the chosen row and counts its files and the selected ones. A list shows
+at most 1,000,000 files. When a row stands for more, the list stays empty and the heading asks for a
+row with fewer.
 
 Names are listed as they are written in the files, so two spellings of a name are two
 rows. A credit such as _A feat. B_ is an artist of its own, unless the file says [what the
@@ -322,14 +321,13 @@ disk may collapse.
 
 Choose a folder under **This device** to list its files at once, with the tags filled in as they are
 read. Nothing is added to the index. The columns, sorting, selection and custom tags are the
-library's. **Include Subfolders** starts off for each folder here, whatever it is for library
-folders, so that choosing a drive never searches all of it. Switched on, it stays on for the folders
-below the chosen one and goes off when you choose any other. Changing it keeps the selected files
-that are still listed. With it on, links to folders inside the chosen folder are not followed, and
-it goes off when you choose such a link. A listing of **File System** passes by `/proc`, `/sys` and
-`/dev`. Choosing another item ends a listing, also while it is still looking for files. The heading
-above the list counts the files and shows the progress. A folder that cannot be read, such as one
-without permission, gives the reason there instead. When the chosen folder is deleted or its drive
+library's. Folders here list only their own files by default. To list the files in their subfolders
+too, turn on **Include subfolders under This device** in [**Settings**](#settings). Choosing a drive
+then searches the whole drive. Links to folders are skipped during the search. Choose the link
+itself to list the files there. A listing of **File System** passes by `/proc`, `/sys` and `/dev`.
+Choosing another item ends a listing, also while it is still looking for files. The heading above
+the list counts the files and shows the progress. A folder that cannot be read, such as one without
+permission, gives the reason there instead. When the chosen folder is deleted or its drive
 unmounted, the folder above it is chosen and the heading says that it is no longer available. A
 folder with more than 1,000,000 files lists none, as in the library. **This device** itself lists
 nothing and asks you to choose a folder.
@@ -513,8 +511,8 @@ what is on it. The player says **Opening…** while it waits for the drive:
 
 - **A DVD or Blu-ray disc** is one row, and plays like [one in a folder](#dvds-and-blu-ray-discs).
   If it is copy-protected, it needs the same libraries.
-- **A disc with files** works like any other drive. Switch on **Include Subfolders** to list the
-  files in its folders.
+- **A disc with files** works like any other drive. To list the files in all its folders, turn on
+  **Include subfolders under This device** in [**Settings**](#settings).
 - **A music CD** has each song as a row, with **CD** as the file format. Some CDs have the names of
   the album, the artists and the songs on them. The others only have numbers, such as `Track 1.wav`.
   The app does not look names up on the internet. A CD that has files as well shows as two discs,
@@ -800,14 +798,16 @@ theme uses the high contrast colors of GTK instead.
 - **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a group change the order.
 - **Entire collection** or one library is always shown, as they lead to your files. The last one of
   them cannot be hidden.
-- **Include subfolders by default** is whether **Include Subfolders** starts on for library
-  folders. It has no effect on **This device**.
+- **Include subfolders of library folders** is on by default. It also applies to the folders under
+  **Unavailable files**.
+- **Include subfolders under This device** is off by default. Turn it on to search all the folders
+  below the one you choose, even on a network drive.
 
-The chosen row, the selected files and the expanded rows stay when you apply changes. If
-the chosen row was in a group that you hid, **Entire collection** is shown instead, or else the
-first library. A command that leads to a hidden group, such as **Add Folder** or **Show in
-List**, shows the group until you choose a row of another one. **This device** is also shown
-while the library cannot be opened, as it works without.
+When you apply changes, the list updates at once. The chosen row and the expanded rows stay, as do
+the selected files that are still listed. If the chosen row was in a group that you hid, **Entire
+collection** is shown instead, or else the first library. A command that leads to a hidden group,
+such as **Add Folder** or **Show in List**, shows the group until you choose a row of another one.
+**This device** is also shown while the library cannot be opened, as it works without.
 
 **Search** chooses what the [search field](#the-library) looks at, both in the library and
 under **This device**: the file name, the folder and each tag. **Select All** and **Select

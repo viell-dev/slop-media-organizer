@@ -5,6 +5,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Choose in **Settings** under **Navigation** whether to include subfolders of library folders and,
+  separately, under **This device**. The folder menu no longer has this option
+  ([#436](https://github.com/viell-dev/slop-media-organizer/issues/436)).
+
+### Removed
+
+- The **Videos** group in **Navigation**. Videos stay in their folders and in **Entire collection**
+  ([#435](https://github.com/viell-dev/slop-media-organizer/issues/435)).
+
 ## [0.1.0-alpha.31] - 2026-12-28
 
 The app lists, plays and tags Windows Media files, and reads many old FLAC and MP3 files that it

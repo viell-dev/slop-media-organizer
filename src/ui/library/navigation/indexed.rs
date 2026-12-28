@@ -233,8 +233,6 @@ pub(in crate::ui::library) struct Shown {
     pub(in crate::ui::library) roots: Vec<Root>,
     /// The tree of each of the `roots`.
     pub(in crate::ui::library) folders: Vec<Folder>,
-    /// Whether there are videos.
-    pub(in crate::ui::library) videos: bool,
     /// The trees of the library folders with files that are unavailable.
     pub(in crate::ui::library) unavailable: Vec<Folder>,
 }
@@ -288,7 +286,6 @@ fn folder_row(folder: &Folder, path: &Path, target: fn(RootId, PathBuf) -> Targe
         name: printable(&folder.name),
         tooltip: printable(&path.to_string_lossy()),
         leaf: folder.children.is_empty(),
-        link: false,
     }
 }
 
@@ -380,8 +377,6 @@ impl Indexed {
             Group::Locations => {
                 "Folders on this computer and its drives, outside the library".to_owned()
             }
-            Group::Videos if !shown.videos => return None,
-            Group::Videos => "The videos of every library".to_owned(),
             Group::Unavailable if shown.unavailable.is_empty() => return None,
             Group::Unavailable => {
                 "Files that are missing or whose folder cannot be read now".to_owned()
@@ -394,11 +389,7 @@ impl Indexed {
             target: group.target(),
             name: name.to_owned(),
             tooltip,
-            leaf: matches!(
-                group,
-                Group::AllFiles | Group::Videos | Group::Tags(Browse::Favorite)
-            ),
-            link: false,
+            leaf: matches!(group, Group::AllFiles | Group::Tags(Browse::Favorite)),
         })
     }
 
@@ -479,7 +470,6 @@ impl Indexed {
                 subfolder_rows(&shown.unavailable, *root, path, unavailable)
             }
             Target::All
-            | Target::Videos
             | Target::Locations
             | Target::Place(_)
             | Target::Drive(_)
@@ -548,7 +538,6 @@ impl Indexed {
             // A group without names shows that it has nothing to expand.
             leaf: by.below(&within, &self.tags.borrow()).is_none()
                 || group && empty && !leads_to_chosen,
-            link: false,
             target: Target::Tagged { by, within },
             tooltip,
             name,
@@ -651,7 +640,6 @@ mod tests {
             name: name.to_owned(),
             tooltip: String::new(),
             leaf: true,
-            link: false,
         }
     }
 

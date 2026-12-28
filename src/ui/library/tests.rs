@@ -507,17 +507,21 @@ fn navigation(library: &Library) {
         ["b.flac", "c.flac", "a.flac"],
         "the file outside Album was dropped"
     );
-    library.navigation.subfolders.set_active(false);
+    set_library_subfolders(library, false);
     wait_for(|| library.summary.text() == "Music · 1 file");
     assert_eq!(selected(library), Vec::<String>::new());
-    library.navigation.subfolders.set_active(true);
+    set_library_subfolders(library, true);
     wait_for(|| library.summary.text() == "Music · 5 files");
     assert!(library.navigation.select(&my_library(library)));
     wait_for(|| library.summary.text() == "My Library · 5 files");
-    assert!(
-        !library.navigation.subfolders.is_sensitive(),
-        "a library lists every file it has"
-    );
+}
+
+/// Apply the setting for library folders, including those under Unavailable files.
+fn set_library_subfolders(library: &Library, include: bool) {
+    let old = library.settings.borrow().clone();
+    let mut new = old.clone();
+    new.subfolders.library = include;
+    library.apply_settings(&old, &new).unwrap();
 }
 
 /// The library every index starts with, as a navigation item.
@@ -586,7 +590,6 @@ fn library_rows(library: &Library) {
         navigation.library().map(Target::Library),
         Some(my_library.clone())
     );
-    assert!(navigation.subfolders.is_sensitive());
     assert!(!library.show_folders(), "the selected folder stays");
     assert_eq!(navigation.target(), Some(folder("Album")));
 
@@ -600,7 +603,6 @@ fn library_rows(library: &Library) {
         libraries: libraries.clone(),
         roots: roots.to_vec(),
         folders,
-        videos: false,
         unavailable: Vec::new(),
     };
     assert!(navigation.show(shown(&roots, folders(&roots, rest))));
@@ -794,16 +796,14 @@ fn unavailable_files(library: &Library, find_again: impl Fn()) {
         wait_for(|| library.summary.text() == summary);
     };
     choose(&["Unavailable files"], "Unavailable files · 5 files");
-    assert!(!navigation.subfolders.is_sensitive());
     navigation.expand_below(&["Unavailable files"], true);
     let music = ["Unavailable files", "Music"];
     choose(&music, "Music · 5 files");
-    assert!(navigation.subfolders.is_sensitive());
     navigation.expand_below(&music, true);
     assert_eq!(navigation.below(&music), ["Album", "Other"]);
-    navigation.subfolders.set_active(false);
+    set_library_subfolders(library, false);
     wait_for(|| library.summary.text() == "Music · 1 file");
-    navigation.subfolders.set_active(true);
+    set_library_subfolders(library, true);
     let other = ["Unavailable files", "Music", "Other"];
     choose(&other, "Other · 1 file");
     let menu = navigation.right_click(2, "Other").expect("a menu opens");
@@ -904,10 +904,10 @@ fn refresh_dialogs(library: &Library, music: &Path) {
 
 /// The label, action and target of each command in a menu that is given a folder.
 fn menu_items(menu: &gio::MenuModel) -> Vec<(String, String, glib::Variant)> {
-    let items = (0..menu.n_items()).filter_map(|index| {
+    let items = (0..menu.n_items()).map(|index| {
         let attribute = |name| menu.item_attribute_value(index, name, None);
         let text = |name| attribute(name).unwrap().get().unwrap();
-        Some((text("label"), text("action"), attribute("target")?))
+        (text("label"), text("action"), attribute("target").unwrap())
     });
     items.collect()
 }

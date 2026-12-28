@@ -19,10 +19,9 @@ use crate::ui::{
     widgets,
 };
 
-const DEFAULT: [&str; 16] = [
+const DEFAULT: [&str; 15] = [
     "Entire collection",
     "My Library",
-    "Videos",
     "This device",
     "Unavailable files",
     "Artist",
@@ -44,6 +43,7 @@ pub(super) struct Dialog {
     pages: gtk::ListBox,
     groups: gtk::ListBox,
     subfolders: gtk::CheckButton,
+    device: gtk::CheckButton,
 }
 
 impl Dialog {
@@ -55,7 +55,8 @@ impl Dialog {
         let dialog = Self {
             pages: lists.next().unwrap(),
             groups: lists.next().unwrap(),
-            subfolders: check(&window, "Include subfolders by default"),
+            subfolders: check(&window, "Include subfolders of library folders"),
+            device: check(&window, "Include subfolders under This device"),
             window,
         };
         dialog.choose("Navigation");
@@ -188,10 +189,10 @@ fn choose(library: &Library, names: &[&str], summary: &str) {
     wait_for(|| library.summary.text() == summary);
 }
 
-/// The groups that the panel starts with, while there is no video and no file is unavailable.
+/// The groups that the panel starts with, while no file is unavailable.
 fn default_top() -> Vec<&'static str> {
     let mut groups = DEFAULT.to_vec();
-    groups.retain(|name| !["Videos", "Unavailable files"].contains(name));
+    groups.retain(|name| *name != "Unavailable files");
     groups
 }
 
@@ -240,9 +241,12 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| settled(&library, 5, 1));
     assert_eq!(top(&library), groups);
     wait_for(|| library.summary.text() == "My Library · 5 files");
-    assert!(!library.navigation.subfolders.is_active());
     let dialog = Dialog::open(&library);
+    assert!(!dialog.subfolders.is_active());
+    assert!(dialog.device.is_active());
     dialog.button("_Reset Page").emit_clicked();
+    assert!(dialog.subfolders.is_active());
+    assert!(!dialog.device.is_active());
     dialog.finish();
     assert_eq!(top(&library), default_top());
     wait_for(|| library.summary.text() == "My Library · 5 files");
@@ -259,6 +263,7 @@ fn cancel_and_reset(library: &Library, paths: &Paths) {
     assert_eq!(dialog.groups(), DEFAULT);
     assert!(dialog.pages.row_at_index(1).unwrap().is_selected());
     assert!(dialog.subfolders.is_active());
+    assert!(!dialog.device.is_active());
     assert!(!dialog.button("_Apply").is_sensitive());
 
     dialog.button("Move Down").emit_clicked();
@@ -273,13 +278,13 @@ fn cancel_and_reset(library: &Library, paths: &Paths) {
     let (row, _) = dialog.row("Album");
     dialog.groups.emit_by_name::<()>("row-activated", &[&row]);
     dialog.subfolders.set_active(false);
+    dialog.device.set_active(true);
     assert_eq!(
-        dialog.groups()[..9],
+        dialog.groups()[..8],
         [
             "Artist",
             "Entire collection",
             "My Library",
-            "Videos",
             "This device",
             "Unavailable files",
             "Album artist",
@@ -294,9 +299,11 @@ fn cancel_and_reset(library: &Library, paths: &Paths) {
     assert_eq!(dialog.groups(), DEFAULT, "nothing was applied");
     dialog.toggle("Label");
     dialog.subfolders.set_active(false);
+    dialog.device.set_active(true);
     dialog.button("_Reset Page").emit_clicked();
     assert_eq!(dialog.groups(), DEFAULT);
     assert!(dialog.subfolders.is_active());
+    assert!(!dialog.device.is_active());
     assert!(!dialog.button("_Apply").is_sensitive());
     dialog.toggle("Label");
     let escape = gdk::ModifierType::empty();
@@ -326,8 +333,8 @@ fn rearrange(library: &Rc<Library>) {
     let rows = navigation.rows().len();
 
     let dialog = Dialog::open(library);
-    dialog.move_by("This device", -3);
-    dialog.move_by("Artist", -4);
+    dialog.move_by("This device", -2);
+    dialog.move_by("Artist", -3);
     dialog.toggle("Genre");
     dialog.apply();
     assert_eq!(dialog.button("_Close").label().unwrap(), "_Close");
@@ -449,52 +456,32 @@ fn reveal(library: &Rc<Library>, music: &Path) {
     assert_eq!(navigation.name(), "My Library");
 }
 
-/// The default for library folders takes effect at once. Until it changes again, the switch in
-/// the window keeps what it was set to. No folder under This device is searched because of it.
+/// The same folder can list different files under a library and under This device. Only the
+/// setting for the chosen row changes its list.
 fn subfolders(library: &Library) {
-    let navigation = &library.navigation;
     let folder = ["My Library", "Music"];
-    choose(library, &folder, "Music · 5 files");
-    let set = |include| {
+    let place = ["This device", "Home", "Music"];
+    let set = |indexed, device| {
         let dialog = Dialog::open(library);
-        dialog.subfolders.set_active(include);
+        dialog.subfolders.set_active(indexed);
+        dialog.device.set_active(device);
         dialog.finish();
     };
-    set(false);
+    choose(library, &folder, "Music · 5 files");
+    set(false, false);
     wait_for(|| library.summary.text() == "Music · 2 files");
-    assert!(!navigation.subfolders.is_active());
-
-    navigation.subfolders.set_active(true);
-    wait_for(|| library.summary.text() == "Music · 5 files");
-    let dialog = Dialog::open(library);
-    assert!(!dialog.subfolders.is_active(), "the default is another");
-    dialog.toggle("Title");
-    dialog.finish();
-    assert!(navigation.subfolders.is_active());
-    wait_for(|| library.summary.text() == "Music · 5 files");
-
-    let place = ["This device", "Home", "Music"];
-    for (include, files) in [(true, 5), (false, 2)] {
-        choose(library, &place, "Music · 2 files");
-        set(include);
-        assert!(!navigation.subfolders.is_active());
-        choose(library, &place[..2], "Home · 0 files");
-        assert!(!navigation.subfolders.is_active());
-        navigation.choose_below(&folder);
-        wait_for(|| library.summary.text() == format!("Music · {files} files"));
-        assert_eq!(navigation.subfolders.is_active(), include);
-    }
     choose(library, &place, "Music · 2 files");
-    navigation.subfolders.set_active(true);
+    set(false, true);
     wait_for(|| library.summary.text() == "Music · 5 files");
-    set(true);
-    set(false);
-    assert!(
-        navigation.subfolders.is_active(),
-        "the folder in view stays"
-    );
+    set(true, true);
     assert_eq!(names(library).len(), 5);
-    navigation.choose(0, "My Library");
+    set(true, false);
+    wait_for(|| library.summary.text() == "Music · 2 files");
+    choose(library, &folder, "Music · 5 files");
+    set(false, true);
+    wait_for(|| library.summary.text() == "Music · 2 files");
+    choose(library, &place, "Music · 5 files");
+    library.navigation.choose(0, "My Library");
 }
 
 /// **Unavailable files** can be chosen about while there are none, and shows when there are some,

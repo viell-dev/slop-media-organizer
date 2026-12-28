@@ -27,10 +27,7 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(music));
     window.present();
     wait_for(|| settled(&library, FILES as usize, FILES as usize));
-    assert!(matches!(
-        library.navigation.scope(),
-        Some(Scope::Folder { .. })
-    ));
+    assert!(matches!(library.scope(), Some(Scope::Folder { .. })));
     let target = format!("{FILES}.mp3");
     wait_for(|| library.canvas.height() > 0);
     assert!(!input::row_in_view(&library.canvas, row(&library, &target)));
