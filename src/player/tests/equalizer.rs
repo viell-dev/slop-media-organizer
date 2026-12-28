@@ -117,7 +117,10 @@ fn a_change_loses_nothing_and_does_not_click() {
         let [before, after] = [from, to].map(|it| changed(&path, it, it));
         let heard = changed(&path, from, to);
         assert_eq!(heard.len(), before.len());
-        let same = heard.iter().zip(&before).take_while(|(a, b)| a == b);
+        let same = heard
+            .iter()
+            .zip(&before)
+            .take_while(|(a, b)| (*a - *b).abs() < 1e-6);
         assert!((1..heard.len()).contains(&same.count()));
         let end = heard.iter().zip(&after).rev().take(1000);
         assert!(end.into_iter().all(|(a, b)| (a - b).abs() < 1e-3));

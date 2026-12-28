@@ -36,6 +36,7 @@ REGION check:checked, REGION check:indeterminate, REGION radio:checked {
     border-color: transparent;
 }
 REGION scale > trough > highlight, REGION scale > trough > slider { background: @PANEL_control; }
+REGION curve { color: @PANEL_control; }
 
 /* Where rows that are dragged go. */
 REGION .insert-before { box-shadow: inset 0 2px @PANEL_control; }

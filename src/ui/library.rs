@@ -10,6 +10,7 @@ mod actions;
 mod artwork;
 mod deleting;
 mod editing;
+mod equalizer;
 mod instance;
 mod live;
 mod marks;
@@ -260,8 +261,7 @@ struct Library {
     player: Rc<PlayerBar>,
     /// The file that the list marks as played.
     playing: RefCell<Option<Playing>>,
-    /// The player as the desktop controls it, until the window closes.
-    /// The player as the desktop sees and controls it.
+    /// The player as the desktop sees and controls it, until the window closes.
     desktop: RefCell<Option<Rc<DesktopControls>>>,
     paths: Paths,
     settings: RefCell<Settings>,

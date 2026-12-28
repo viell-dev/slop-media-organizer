@@ -38,6 +38,7 @@ pub(super) use yielding::Yielding;
 use super::{
     super::{custom_tags::CustomTags, icons::Icon, key_file, settings::Crossfade},
     artwork::Artwork,
+    equalizer::Equalizing,
     marks::Marks,
     now_playing::NowPlaying,
     playlist::PlaylistPanel,
@@ -110,6 +111,7 @@ pub(super) struct PlayerBar {
     /// Plays the files until the window closes.
     player: RefCell<Option<Player>>,
     pub(super) played: RefCell<Option<Played>>,
+    pub(super) equalizing: Rc<Equalizing>,
     /// The hearts and stars that are being saved.
     pub(super) marks: Marks,
     repeats: Cell<Repeat>,
@@ -227,6 +229,7 @@ impl PlayerBar {
             playlist,
             now_playing,
             video: Video::new(output),
+            equalizing: Equalizing::new(&settings),
             chapters: RefCell::default(),
             muted: Cell::default(),
             sought: Cell::default(),
@@ -246,6 +249,7 @@ impl PlayerBar {
         bar.volume_changed();
         bar.show();
         bar.show_order();
+        bar.equalize();
         bar.connect(custom_tags);
         let weak = Rc::downgrade(&bar);
         glib::spawn_future_local(async move {
@@ -259,6 +263,12 @@ impl PlayerBar {
     }
 
     fn connect(self: &Rc<Self>, custom_tags: &CustomTags) {
+        let weak = Rc::downgrade(self);
+        self.equalizing.connect(move || {
+            if let Some(bar) = weak.upgrade() {
+                bar.equalize();
+            }
+        });
         // The playlist has followed them by then.
         let weak = Rc::downgrade(self);
         custom_tags.connect(move |_| {
@@ -840,6 +850,7 @@ impl PlayerBar {
         self.artwork.clear();
         self.player.take();
         self.playlist.close();
+        self.equalizing.close();
         let (volume, repeat) = (self.volume.value(), self.repeats.get());
         let crossfade = self.crossfades.get();
         let path = &self.settings;
@@ -1013,6 +1024,22 @@ impl PlayerBar {
         self.mute.set_active(self.muted.get());
         self.level.set_text(&format!("{volume:.0}%"));
         self.changed();
+    }
+
+    /// Have the player use the equalizer as it is set, and show whether it is turned on.
+    pub(super) fn equalize(&self) {
+        if let Some(player) = &*self.player.borrow() {
+            player.set_equalizer(self.equalizing.heard());
+        }
+        let on = self.equalizing.is_enabled();
+        let label = if on {
+            format!("Equalizer: {}", self.equalizing.name())
+        } else {
+            "Equalizer: off".to_owned()
+        };
+        self.equalizer.set_active(on);
+        self.equalizer.set_tooltip_text(Some(&label));
+        self.equalizer.update_property(&[Property::Label(&label)]);
     }
 
     /// Use this stored gain for the file that plays and those after it.
