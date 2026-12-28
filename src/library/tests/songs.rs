@@ -6,7 +6,7 @@ use super::*;
 use crate::{
     library::{Change, ListState, Playlist, Rules, Song, Songs, SortOrder, Step},
     player::Part,
-    subtracks::{Beside, KeptSong, SheetStamp},
+    subtracks::{Beside, KeptSong},
     tags::KeptValue,
 };
 
@@ -19,13 +19,7 @@ fn recording(fields: &[(Field, &str)], sheet: &str) -> Rc<Entry> {
     let mut content = readable(fields.collect());
     let info = content.info_mut().unwrap();
     info.duration_ms = 20 * 60_000;
-    info.sheet = Some(Box::new(Beside {
-        stamp: SheetStamp {
-            size: 1,
-            modified_ns: 1,
-        },
-        text: Some(sheet.into()),
-    }));
+    info.sheet = Some(Box::new(Beside::planned(sheet)));
     Rc::new(Entry {
         id: FILE,
         root: RootId(1),

@@ -26,6 +26,12 @@ pub struct SheetStamp {
 }
 
 impl SheetStamp {
+    /// That of no sheet on a disk.
+    const NONE: Self = Self {
+        size: 0,
+        modified_ns: 0,
+    };
+
     fn of(file: &fs::Metadata) -> io::Result<Self> {
         let modified = file.modified()?;
         let modified_ns = match modified.duration_since(UNIX_EPOCH) {
@@ -46,24 +52,53 @@ pub struct Beside {
     pub stamp: SheetStamp,
     /// Its text, unless it does not divide a recording into songs.
     pub text: Option<Box<str>>,
+    /// Why it could not be read when it was last tried. The text is what the library knew before.
+    pub problem: Option<Box<str>>,
 }
 
 impl Beside {
-    /// Read the sheet beside a recording, if it has one. One that cannot be read counts as none.
-    #[must_use]
-    pub fn read(recording: &Path) -> Option<Self> {
-        let (path, _) = find(recording)?;
-        let mut file = File::open(path).ok()?;
-        let stamp = SheetStamp::of(&file.metadata().ok()?).ok()?;
-        let mut bytes = Vec::new();
-        if stamp.size <= LARGEST {
-            file.by_ref().take(LARGEST).read_to_end(&mut bytes).ok()?;
+    /// Read the sheet beside a recording, if it has one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is one that cannot be read, such as while another program has it open.
+    pub fn read(recording: &Path) -> Result<Option<Self>, tags::Error> {
+        let read = |path| -> io::Result<Self> {
+            let file = File::open(path)?;
+            let stamp = SheetStamp::of(&file.metadata()?)?;
+            let mut bytes = Vec::new();
+            if stamp.size <= LARGEST {
+                (&file).take(LARGEST).read_to_end(&mut bytes)?;
+            }
+            let (_, text) = decode(&bytes);
+            Ok(Self {
+                stamp,
+                text: Sheet::new(&text).is_ok().then(|| text.into()),
+                problem: None,
+            })
+        };
+        match find(recording).map(|(path, _)| read(path)).transpose() {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            read => read.map_err(tags::Error::Sheet),
         }
-        let (_, text) = decode(&bytes);
-        Some(Self {
-            stamp,
-            text: Sheet::new(&text).is_ok().then(|| text.into()),
-        })
+    }
+
+    /// A sheet with this text that is not written yet.
+    pub(crate) fn planned(text: &str) -> Self {
+        Self {
+            stamp: SheetStamp::NONE,
+            text: Some(text.into()),
+            problem: None,
+        }
+    }
+
+    /// One that could not be read, which the next refresh tries again.
+    pub(crate) fn unread(error: &tags::Error) -> Self {
+        Self {
+            stamp: SheetStamp::NONE,
+            text: None,
+            problem: Some(error.reason().into()),
+        }
     }
 
     /// Prepare the sheet beside a recording to have another text, if it still has the one that is
@@ -122,7 +157,7 @@ mod tests {
     fn a_sheet_has_the_name_of_its_recording() {
         let dir = tempfile::tempdir().unwrap();
         let recording = dir.path().join("1.5 Live at Home.flac");
-        let read = || Beside::read(&recording);
+        let read = || Beside::read(&recording).unwrap();
         assert_eq!(read(), None);
         fs::write(dir.path().join("1.cue"), SHEET).unwrap();
         fs::write(dir.path().join("1.5 Live at Home.flac.cue"), SHEET).unwrap();
@@ -149,13 +184,13 @@ mod tests {
             "FILE a.flac WAVE\nFILE b.flac WAVE\n",
         ] {
             fs::write(dir.path().join("a.cue"), text).unwrap();
-            let beside = Beside::read(&recording).unwrap();
+            let beside = Beside::read(&recording).unwrap().unwrap();
             assert_eq!(beside.text, None, "{text}");
             assert_eq!(Beside::stamp(&recording), Some(beside.stamp));
         }
         let large = SHEET.to_owned() + &" ".repeat(usize::try_from(LARGEST).unwrap());
         fs::write(dir.path().join("a.cue"), large).unwrap();
-        assert_eq!(Beside::read(&recording).unwrap().text, None);
+        assert_eq!(Beside::read(&recording).unwrap().unwrap().text, None);
     }
 
     #[test]
@@ -178,7 +213,7 @@ mod tests {
             (wide, "Światło", wide),
         ] {
             fs::write(&sheet, before(SHEET)).unwrap();
-            let known = Beside::read(&recording).unwrap().text.unwrap();
+            let known = Beside::read(&recording).unwrap().unwrap().text.unwrap();
             let text = known.replace("Björk", title);
             let ready = Beside::rewrite(&recording, &known, &text).unwrap();
             assert_eq!(fs::read(&sheet).unwrap(), before(SHEET));
@@ -203,7 +238,7 @@ mod tests {
         wide.extend(SHEET.encode_utf16().flat_map(u16::to_le_bytes));
         for bytes in [windows, wide] {
             fs::write(dir.path().join("a.cue"), bytes).unwrap();
-            let text = Beside::read(&recording).unwrap().text.unwrap();
+            let text = Beside::read(&recording).unwrap().unwrap().text.unwrap();
             assert_eq!(text.trim_start_matches('\u{feff}'), SHEET);
         }
     }

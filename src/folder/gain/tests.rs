@@ -60,7 +60,7 @@ fn recording() -> Grid {
         TRACK 01 AUDIO\n TITLE \"One\"\n INDEX 01 00:01:00\n\
         TRACK 02 AUDIO\n TITLE \"Two\"\n INDEX 01 03:00:00\n";
     std::fs::write(path.with_extension("cue"), cue).unwrap();
-    let beside = Beside::read(&path).unwrap();
+    let beside = Beside::read(&path).unwrap().unwrap();
     let data = metadata(Fields::from([(Field::Album, vec!["Live".into()])]));
     let songs = subtracks::list(&data.tags, Some(&beside), data.properties.duration());
     let opened = Opened {

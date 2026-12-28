@@ -591,6 +591,15 @@ impl Store {
         Ok(tracked_file(&self.conn, file)?)
     }
 
+    /// The text of the CUE sheet beside a file, as far as it is known.
+    pub(super) fn sheet_text(&self, file: FileId) -> Result<Option<Box<str>>> {
+        let mut sheet = self
+            .conn
+            .prepare_cached("SELECT sheet FROM files WHERE id = ?1")?;
+        let text = sheet.query_row([file.0], |row| row.get::<_, Option<String>>(0));
+        Ok(text.optional()?.flatten().map(String::into_boxed_str))
+    }
+
     /// Commit what a refresh found before it reads any file, and return the identities of the new
     /// files, which come with their folders. No two files can end up with the same path.
     pub(super) fn record_found<'a>(
@@ -690,7 +699,7 @@ fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> 
                 resolution: row.get(18).ok().zip(row.get(19).ok()),
                 size: decode_u64(row.get(15)?),
                 tags: read_kinds(row, 17)?,
-                sheet: read_sheet(row, 20)?.map(Box::new),
+                sheet: read_sheet(row, 20, 9)?.map(Box::new),
             })),
             2 => Content::Unreadable {
                 reason: row.get::<_, String>(16)?.into_boxed_str(),
@@ -712,14 +721,15 @@ fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> 
     .collect()
 }
 
-fn read_sheet(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<Beside>> {
+fn read_sheet(row: &Row<'_>, column: usize, problem: usize) -> rusqlite::Result<Option<Beside>> {
     let Some(stamp) = read_sheet_stamp(row, column)? else {
         return Ok(None);
     };
-    let text = row.get::<_, Option<String>>(column + 2)?;
+    let text = |column| row.get::<_, Option<String>>(column);
     Ok(Some(Beside {
         stamp,
-        text: text.map(String::into_boxed_str),
+        text: text(column + 2)?.map(String::into_boxed_str),
+        problem: text(problem)?.map(String::into_boxed_str),
     }))
 }
 
@@ -972,7 +982,9 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
             encode_u64(stamp.device),
             encode_u64(stamp.inode),
             state,
-            problem.map(|(_, error)| error),
+            problem
+                .map(|(_, error)| error)
+                .or(sheet.and_then(|sheet| sheet.problem.as_deref())),
             info.map(|info| info.format.code()),
             info.map(|info| encode_u64(info.duration_ms)),
             info.and_then(|info| info.bitrate_kbps),

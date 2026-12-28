@@ -5,11 +5,15 @@ use std::{error::Error as StdError, fmt, io};
 
 type Cause = Box<dyn StdError + Send + Sync>;
 
+const SHEET: &str = "The CUE sheet beside it could not be read";
+
 /// A failure inspecting or editing one audio file.
 #[derive(Debug)]
 pub enum Error {
     /// File access failed, possibly inside the decoder or writer.
     Io(Cause),
+    /// The CUE sheet beside the file is there, but cannot be read.
+    Sheet(io::Error),
     /// The decoder could not identify or parse the stream or tag.
     Unreadable(Cause),
     /// The player cannot open the video, with the reason.
@@ -114,6 +118,7 @@ impl Error {
                 "Not a recognized audio file".to_owned()
             }
             Self::Unreadable(_) => DAMAGED.to_owned(),
+            Self::Sheet(error) => format!("{SHEET}: {}", access_reason(error)),
             // The other messages are short already.
             _ => self.to_string(),
         }
@@ -145,6 +150,7 @@ impl Error {
                 "Verification failed. The saved fields differ from the requested values"
             )?,
             Self::Io(_) => write!(f, "Cannot access the file")?,
+            Self::Sheet(_) => write!(f, "{SHEET}")?,
             Self::Unreadable(_) => write!(f, "Cannot read audio metadata")?,
             Self::Write(_) => write!(f, "Cannot save audio metadata")?,
             Self::NotPlayable(reason) => write!(f, "The file cannot be played: {reason}")?,
@@ -184,6 +190,7 @@ impl StdError for Error {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match self {
             Self::Io(e) | Self::Unreadable(e) | Self::Write(e) => Some(e.as_ref()),
+            Self::Sheet(e) => Some(e),
             _ => None,
         }
     }

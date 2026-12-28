@@ -211,7 +211,7 @@ fn kept_song<'a>(
 mod tests {
     use super::*;
     use crate::{
-        subtracks::{SheetStamp, list},
+        subtracks::list,
         tags::{Items, Location, TagKind},
     };
 
@@ -222,14 +222,7 @@ mod tests {
         TRACK 02 AUDIO\nTITLE \"Slow Signal\"\nINDEX 01 05:00:00\n";
 
     fn beside(text: &str) -> Beside {
-        let stamp = SheetStamp {
-            size: 1,
-            modified_ns: 1,
-        };
-        Beside {
-            stamp,
-            text: Some(text.into()),
-        }
+        Beside::planned(text)
     }
 
     fn texts(values: &[&str]) -> Vec<String> {

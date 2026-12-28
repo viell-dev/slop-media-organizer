@@ -233,7 +233,8 @@ the pointer on the folders for their full path. There are these kinds:
 - **Failed to read**: a file could not be read, such as _Not a recognized audio file_ or
   _Damaged tags or audio data_, or a library folder could not.
 - **Failed to list**: a file or folder in a library folder could not be listed.
-- **Check subtracks**: the songs that a [recording](#recordings-with-subtracks) lists do not fit it.
+- **Check subtracks**: the songs that a [recording](#recordings-with-subtracks) lists do not fit it,
+  or the CUE sheet beside it could not be read.
 - The library index could not be opened or updated.
 
 While a folder under **This device** is chosen, its issues are listed too. Select issues with a
@@ -474,6 +475,10 @@ library has that one.
 same name along, and **Delete _n_ Files…** leaves it where it is. [**Library issues**](#issues)
 lists files whose tags have other subtracks than the CUE sheet beside them, and those with subtracks
 that start after their end.
+
+**If a `.cue` file cannot be read**, such as while another program has it open, the library keeps the
+subtracks that it knows, and [**Library issues**](#issues) says why. Edits of them cannot be saved
+until the file can be read. Each refresh tries that again.
 
 You cannot set where subtracks start yet, and chapters in the tags of a file are not shown. [What is
 to come](https://github.com/viell-dev/slop-media-organizer/issues/258) is in the issue for

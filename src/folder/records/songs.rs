@@ -186,12 +186,9 @@ impl Entry {
         };
         let after = {
             let written = plan.as_ref().and_then(Plan::tags);
-            let sheet = beside.map(|beside| Beside {
-                text: match plan {
-                    Some(_) => beside.text.clone(),
-                    None => Some(new.after.as_str().into()),
-                },
-                ..*beside
+            let sheet = beside.map(|beside| match plan {
+                Some(_) => beside.clone(),
+                None => Beside::planned(&new.after),
             });
             subtracks::list(written.unwrap_or(&data.tags), sheet.as_ref(), length)
         };

@@ -882,12 +882,21 @@ fn is_news(file: &Tracked, stamp: &Stamp, in_place: bool) -> bool {
     !file.readable || known.is_none()
 }
 
-/// Commit what was read before reporting it. Return whether to go on.
+/// Commit what was read before reporting it. A sheet that could not be read keeps the text that is
+/// known. Return whether to go on.
 fn record_read(
     store: &mut Store,
-    batch: Vec<((FileId, Stamp), Content)>,
+    mut batch: Vec<((FileId, Stamp), Content)>,
     emit: &mut impl FnMut(Event) -> bool,
 ) -> Result<bool> {
+    for ((file, _), content) in &mut batch {
+        let sheet = content.info().and_then(|info| info.sheet.as_ref());
+        if sheet.is_some_and(|sheet| sheet.problem.is_some()) {
+            let known = store.sheet_text(*file)?;
+            let sheet = content.info_mut().and_then(|info| info.sheet.as_mut());
+            sheet.expect("it was there").text = known;
+        }
+    }
     let updates: Vec<_> = batch
         .iter()
         .map(|((id, stamp), content)| Update::Read {

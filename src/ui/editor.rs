@@ -511,7 +511,7 @@ pub(super) fn load(records: &Records, custom: Custom) -> (Loading, Receiver<Load
     let with_songs: HashSet<_> = with_songs.map(|(_, file)| file.clone()).collect();
     let read = move |path: &Path| {
         let sheet = with_songs.contains(path).then(|| Beside::read(path));
-        Ok((tags::read(path, &custom)?, sheet.flatten()))
+        Ok((tags::read(path, &custom)?, sheet.transpose()?.flatten()))
     };
     let (sender, receiver) = mpsc::channel();
     let loading = folder::load(files, LOADER_THREADS, read, move |mut loaded| {
