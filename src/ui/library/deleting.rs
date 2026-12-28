@@ -45,6 +45,13 @@ const TRASH: (&str, &str) = if cfg!(windows) {
     ("Move to _Trash", "Cannot move it to the trash")
 };
 
+/// What the text calls it.
+const BIN: &str = if cfg!(windows) {
+    "Recycle Bin"
+} else {
+    "trash"
+};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Stage {
     Counting,
@@ -174,11 +181,13 @@ fn remarks(folder: bool, found: &Found, roots: usize, lost: usize) -> String {
         let files = count(lost, "file", "files");
         remarks.push(format!(
             "Only the library has some values of {files}. They are lost, also if you take the \
-             files out of the trash again."
+             files out of the {BIN} again."
         ));
     }
     if !found.trash {
-        remarks.push("There is no trash for this, so it can only be deleted permanently.".into());
+        remarks.push(format!(
+            "There is no {BIN} for this, so it can only be deleted permanently."
+        ));
     }
     remarks.join("\n\n")
 }

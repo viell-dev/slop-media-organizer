@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, a file or folder directly in a network share can be deleted. Until now it stayed, with
+  the issue "It was changed or replaced meanwhile"
+  ([#433](https://github.com/viell-dev/slop-media-organizer/issues/433)).
+- On Windows, the dialog for deleting says "Recycle Bin" where it said "trash"
+  ([#433](https://github.com/viell-dev/slop-media-organizer/issues/433)).
+
 ## [0.1.0-alpha.32] - 2026-12-28
 
 You can delete files and folders in the app, permanently or to the trash or Recycle Bin, and show
