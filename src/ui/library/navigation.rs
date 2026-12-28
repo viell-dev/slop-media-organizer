@@ -431,6 +431,12 @@ impl Navigation {
         self.busy.shown(&self.row_below(names)?)
     }
 
+    /// Have the rows of folders under **This device** no longer follow changes on disk, as on a network
+    /// drive.
+    pub(super) fn stop_following(&self) {
+        self.tree.locations.stop_following();
+    }
+
     /// Expand or collapse the row with the last of `names`, below rows with the others.
     #[track_caller]
     pub(super) fn expand_below(&self, names: &[&str], expanded: bool) {

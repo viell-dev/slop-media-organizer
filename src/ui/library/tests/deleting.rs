@@ -35,6 +35,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     }
     write_song(&home.join("Loose/Inner/7.flac"));
     write_song(&home.join("8.flac"));
+    fs::create_dir(home.join("Share")).unwrap();
     fs::write(music.join("Album/1.lrc"), TEXT).unwrap();
     fs::write(music.join("Other/cover.jpg"), TEXT).unwrap();
     let paths = paths(dir.path());
@@ -284,6 +285,12 @@ fn under_this_device(library: &Library, home: &Path) {
     assert!(home.exists() && !home.join("Loose").exists());
     wait_for(|| navigation.target() == Some(place(home.to_owned())));
     wait_for(|| settled(library, 1, 0));
+
+    // On a network drive, the row goes only because the app takes it away.
+    navigation.stop_following();
+    delete(&delete_folder(library, &home.join("Share")));
+    wait_for(|| !navigation.rows().contains(&(2, "Share".to_owned())));
+    assert!(!home.join("Share").exists());
 }
 
 /// A folder that was added to the library also leaves it.

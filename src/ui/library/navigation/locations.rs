@@ -162,6 +162,13 @@ impl Locations {
         self.places.fixed().any(|(_, place)| place == folder) || drives.any(|drive| drive == folder)
     }
 
+    #[cfg(test)]
+    pub(super) fn stop_following(&self) {
+        let listings = self.listings.borrow();
+        let lists = listings.iter().filter_map(|listing| listing.list.upgrade());
+        lists.for_each(|list| list.set_monitored(false));
+    }
+
     /// Leave out folders that are `gone`, where the rows do not follow changes on disk.
     pub(super) fn forget(&self, gone: impl Fn(&Path) -> bool) {
         for listing in &*self.listings.borrow() {
