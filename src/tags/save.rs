@@ -5,6 +5,7 @@
 mod system;
 
 use std::{
+    ffi::OsStr,
     fs::File,
     io,
     path::{Path, PathBuf},
@@ -18,6 +19,16 @@ use crate::stat::Stat;
 pub(crate) use system::user_attributes;
 #[cfg(windows)]
 pub(crate) use system::{create_new, is_encrypted, keep_access, rename};
+
+/// What follows the name of a file that made room for its copy while it was open, before six more
+/// characters.
+const OLD: &str = "~old-";
+
+/// Whether a save has replaced a file with this name. On a share, it stays until it is closed.
+pub(crate) fn is_replaced(name: &OsStr) -> bool {
+    let parts = name.to_str().and_then(|name| name.rsplit_once(OLD));
+    parts.is_some_and(|(_, own)| own.len() == 6 && own.bytes().all(|c| c.is_ascii_alphanumeric()))
+}
 
 /// What a save changes in one file, and what it expects there.
 #[derive(Debug)]
