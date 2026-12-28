@@ -13,6 +13,8 @@ uses [Semantic Versioning](https://semver.org/).
   ([#479](https://github.com/viell-dev/slop-media-organizer/issues/479)).
 - The first context menu in the list of files or in the playlist starts at its first entry
   ([#480](https://github.com/viell-dev/slop-media-organizer/issues/480)).
+- **Calculate ReplayGain** could give a track or album values based on only part of a damaged file
+  that ended too early ([#484](https://github.com/viell-dev/slop-media-organizer/issues/484)).
 
 ## [0.1.0-alpha.35] - 2026-12-28
 
