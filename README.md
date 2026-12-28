@@ -1600,7 +1600,9 @@ Files from Disk…**. This works in the library and under **This device**.
 The app counts first and shows how much would go. Then you choose:
 
 - **Move to Trash** lets you take the files out again with the file manager of your desktop. The app
-  only offers it if there is a trash for all of them, which most network drives do not have.
+  only offers it if there is a trash for all of them, which most network drives do not have. On
+  Windows, it is **Move to Recycle Bin**. USB sticks have no Recycle Bin either, and one that you have
+  turned off for a drive counts as none.
 - **Delete Permanently** deletes them at once, and nothing brings them back.
 - **Cancel**, Enter and Escape leave everything as it is.
 
@@ -1626,8 +1628,9 @@ the command.
 **Delete Permanently** only deletes what was counted: a file that comes into the folder after that
 stays, with the folders it is in, and so does one that was changed or replaced. If a file cannot
 be deleted, the others go anyway, and the dialog lists what is left and why. A file that cannot be
-moved to the trash stays where it is: the app never deletes it permanently instead. **Stop** ends it
-after the current file.
+moved to the trash stays where it is: the app never deletes it permanently instead. This also goes
+for a file that is too large for the Recycle Bin of its drive, which has its size in its properties.
+**Stop** ends it after the current file.
 
 ### Calculate ReplayGain
 
