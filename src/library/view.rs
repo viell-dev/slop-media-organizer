@@ -463,7 +463,7 @@ pub(super) fn file_stand_in<'a>(
     let title = columns.get(field) == Column::Tag(Field::Title);
     title.then(|| {
         if let Some(within) = &entry.within {
-            return format!("Subtrack {}", within.number).into();
+            return format!("Subtrack {}", within.song.number).into();
         }
         let path = root.join(&entry.path);
         if disc::folder(&path).is_none() {

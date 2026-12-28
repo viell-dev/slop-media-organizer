@@ -422,7 +422,10 @@ impl Entry {
                 .map(|value| Cow::Borrowed(value.as_str()))
                 .collect(),
             None => match &self.within {
-                Some(within) if in_file.is_empty() => self.inherited(within, field, custom),
+                Some(within) if in_file.is_empty() => {
+                    let of_file = || self.values_of_file(field, custom);
+                    within.song.inherited(field, &self.kept, of_file)
+                }
                 _ => in_file,
             },
         }
@@ -462,8 +465,9 @@ impl Entry {
 
     /// The values that the file had for a field when it was last read, or that it had for this song.
     fn stored<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
-        if let Some(within) = &self.within {
-            return within.own(field);
+        if let Some(song) = self.listed() {
+            let own = song.own(field).iter();
+            return own.map(|value| value.as_str().into()).collect();
         }
         let info = self.content.info();
         info.map_or_else(Vec::new, |info| info.in_file(custom).values(field))
