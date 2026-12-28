@@ -11,6 +11,8 @@ use std::{path::Path, process::Command};
 // The audiobook has a file with two chapters, One and Two, of a second each instead:
 // ffmpeg -f lavfi -i sine=d=2:r=8000 -i chapters.txt -map 0:a -map_chapters 1 -map_metadata 1
 //     -c:a aac -b:a 16k -fflags +bitexact -flags:a +bitexact -movflags +faststart chapters.m4b
+// The same with -b:a 8k and -movflags +frag_keyframe -frag_duration 1000000 has the chapters, and
+// the sound of the first second, before the fragments: fragments-with-chapters.m4a
 const FRAGMENTED: &[u8] = include_bytes!("fragmented.m4a");
 const PARTLY_FRAGMENTED: &[u8] = include_bytes!("fragments-after-start.m4a");
 const KEYED: &[u8] = include_bytes!("keyed.m4a");
