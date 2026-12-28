@@ -1,8 +1,10 @@
 //! Shared construction of modal windows and their controls.
 
+use std::{cell::Cell, rc::Rc};
+
 use gtk::{
     accessible::{Property, Relation},
-    glib,
+    gdk, glib,
     prelude::*,
 };
 
@@ -52,6 +54,41 @@ pub(super) fn titled(
     let content = content(12);
     window.set_child(Some(&content));
     (window, content)
+}
+
+/// Have a window be as high as what it shows now, and return that height. `last` is what this has
+/// returned before. A window that is higher than that has its height from the user, and keeps it.
+pub(super) fn fit_height(window: &gtk::Window, last: i32) -> i32 {
+    let (_, height, ..) = window.measure(gtk::Orientation::Vertical, -1);
+    if window.default_height() <= last {
+        window.set_default_height(-1);
+        if cfg!(windows) && height < last && !window.is_maximized() {
+            present_after_layout(window);
+        }
+    }
+    height
+}
+
+/// Get an open window lower on Windows. Each layout keeps the height that a window has there, if
+/// its contents do not need more. Only presenting it takes the height that it needs, and Windows
+/// allows that once a layout has set the new limit.
+fn present_after_layout(window: &gtk::Window) {
+    let Some(surface) = window.surface().and_downcast::<gdk::Toplevel>() else {
+        return;
+    };
+    let handler = Rc::new(Cell::new(None));
+    let layout = gdk::ToplevelLayout::new();
+    layout.set_resizable(window.is_resizable());
+    handler.set(Some(surface.connect_layout(glib::clone!(
+        #[strong]
+        handler,
+        move |surface, _, _| {
+            if let Some(handler) = handler.take() {
+                surface.disconnect(handler);
+                surface.present(&layout);
+            }
+        }
+    ))));
 }
 
 /// Give a dialog and those that open from it the colors of a panel.
