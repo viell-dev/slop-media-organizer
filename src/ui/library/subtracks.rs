@@ -219,8 +219,14 @@ impl SubtrackEditor {
         editor.build(&window);
         editor.connect(&window);
         window.present();
-        let kept = editor.file.entry.kept.clone();
-        glib::spawn_future_local(Rc::clone(&editor).read(kept));
+        // Windows only puts a message in the middle of a window that has its size, which it gets with
+        // the first frame.
+        let reader = Rc::clone(&editor);
+        window.add_tick_callback(move |_, _| {
+            let kept = reader.file.entry.kept.clone();
+            glib::spawn_future_local(Rc::clone(&reader).read(kept));
+            glib::ControlFlow::Break
+        });
         editor
     }
 
