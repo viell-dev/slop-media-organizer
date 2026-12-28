@@ -85,6 +85,9 @@ struct Editor {
     clip: gtk::Box,
 }
 
+/// Builds a menu for the record it was opened on.
+type OwnMenu = Box<dyn Fn(Option<RecordId>) -> gio::MenuModel>;
+
 /// Takes the record of a row that is opened.
 type RowActivated = Box<dyn Fn(RecordId)>;
 
@@ -144,7 +147,7 @@ pub struct Canvas {
     /// The context menu, created on first use.
     context_menu: OnceCell<gtk::PopoverMenu>,
     /// Builds what the context menu has for the commands of the canvas's owner.
-    pub(in crate::ui) own_menu: RefCell<Option<Box<dyn Fn() -> gio::MenuModel>>>,
+    pub(in crate::ui) own_menu: RefCell<Option<OwnMenu>>,
     /// What opening a row does, which is up to the canvas's owner.
     pub(in crate::ui) row_activated: RefCell<Option<RowActivated>>,
     /// What dropping whole rows does, if the user can move them.
