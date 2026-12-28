@@ -8,6 +8,7 @@ use crate::macros::try_vec;
 use crate::mp4::atom_info::{ATOM_HEADER_LEN, AtomIdent, AtomInfo, FOURCC_LEN};
 use crate::mp4::error::{AtomParseError, Mp4ParseError};
 use crate::mp4::ilst::error::IlstEncodingError;
+use crate::mp4::quicktime;
 use crate::mp4::read::{AtomReader, atom_tree, find_child_atom, meta_is_full, verify_mp4};
 use crate::mp4::writer::{AtomWriter, AtomWriterCompanion};
 use crate::picture::{MimeType, Picture};
@@ -40,7 +41,7 @@ where
 	// Create a temporary `AtomReader`, just to verify that this is a valid MP4 file
 	let file = file.into_inner();
 	let mut reader = AtomReader::new(file, write_options.parse_options.parsing_mode)?;
-	verify_mp4(&mut reader).map_err(FileParseError::from)?;
+	let brand = verify_mp4(&mut reader).map_err(FileParseError::from)?;
 
 	let mut file = reader.into_inner();
 
@@ -58,6 +59,14 @@ where
 		moov.info.len
 	);
 
+	// Old files of `QuickTime` can have their index compressed, with all positions in it
+	if moov.find_all_children(*b"cmov", false).next().is_some() {
+		return Err(FileEncodingError::new(
+			FileType::Mp4,
+			"The index of this QuickTime file is compressed".into(),
+		));
+	}
+
 	atom_writer.start_write(|write_handle| -> Result<(), FileEncodingError> {
 		write_handle.seek(SeekFrom::Start(moov.info.data_start()))?;
 
@@ -71,6 +80,13 @@ where
 			write_options.parse_options.parsing_mode,
 		)
 		.map_err(handle_atom_parse_error)?;
+
+		if let Some(udta) = udta.as_ref().filter(|_| brand == quicktime::BRAND) {
+			let position = write_handle.stream_position()?;
+			let parse_mode = write_options.parse_options.parsing_mode;
+			quicktime::clear(write_handle, udta, parse_mode).map_err(handle_atom_parse_error)?;
+			write_handle.seek(SeekFrom::Start(position))?;
+		}
 
 		// Nothing to do
 		if remove_tag && udta.is_none() {

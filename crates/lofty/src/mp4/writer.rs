@@ -74,6 +74,12 @@ impl ContextualAtom {
 
 		while let Some(child) = Self::read(reader, &mut len, parse_mode)? {
 			children.push(child);
+
+			// `QuickTime` can end the list with four zeros
+			if info.ident == AtomIdent::Fourcc(*b"udta") && len == 4 {
+				len = 0;
+				reader.seek(SeekFrom::Current(4))?;
+			}
 		}
 
 		if len != 0 {
