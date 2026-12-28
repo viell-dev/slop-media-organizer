@@ -1,6 +1,7 @@
 //! CUE sheets, which list the songs of a recording with where they start.
 
 mod arrange;
+mod complete;
 mod edit;
 
 use std::{
@@ -18,7 +19,8 @@ use crate::{
 };
 
 pub(super) use arrange::{arrange, create, heading, name_file};
-pub(crate) use edit::{edit, has_place, misfit, share};
+pub(crate) use complete::complete;
+pub(crate) use edit::{edit, has_place, misfit};
 
 /// The largest sheet that is read. Real ones have a few kilobytes.
 pub(crate) const LARGEST: u64 = 1 << 20;

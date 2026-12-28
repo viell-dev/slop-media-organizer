@@ -188,9 +188,9 @@ pub(crate) fn arrange(
     kept: &[KeptSong],
 ) -> Result<Arranged, &'static str> {
     // Songs can be listed in several places, of which the first one counts. The list that is first
-    // after the save gets everything that the user sees now, also from the header of the one that
-    // has counted so far. Those behind it get the starts and what a song has itself. What only one
-    // of them has stays there.
+    // after the save gets everything from the one that has counted so far, also what that says about
+    // all songs. Those behind it only get what that has for each song. What only one of them has
+    // stays there.
     let NewList { songs, edits, .. } = new;
     let length = data.properties.duration();
     let source = find(&data.tags, beside, length).next();
@@ -214,15 +214,10 @@ pub(crate) fn arrange(
         .filter(|source| !matches!(source, Source::Helium(_)))
         .and_then(|source| source.text(&data.tags, beside));
     let name = name.to_string_lossy();
-    let sheets = Sheets {
-        before: &before,
-        songs,
-        edits,
-        file,
-    };
     let text = divides.then(|| {
         if let Some(known) = known {
-            return sheets.edited(known);
+            let arranged = sheet::arrange(known, songs, before.len());
+            return arranged.map(|arranged| sheet::edit(&arranged, edits));
         }
         let value = |field| file.get(&field)?.first().cloned();
         let text = sheet::create(&name, &sheet::heading(value), songs)?;
@@ -259,7 +254,7 @@ pub(crate) fn arrange(
         let stored = source.text(&data.tags, None);
         let agreeing = stored
             .filter(|stored| known != Some(*stored))
-            .map(|stored| sheets.agreeing(stored, text, length, !places.beside));
+            .map(|stored| agreeing(stored, text, (&before, new), length, !places.beside));
         let agreeing = agreeing.transpose()?.flatten();
         let text = agreeing.as_ref().unwrap_or(text);
         // The mark says how a file is encoded, which is none here.
@@ -287,82 +282,48 @@ pub(crate) fn arrange(
     })
 }
 
-/// How the sheets of a recording change.
-struct Sheets<'a> {
-    before: &'a [Listed],
-    songs: &'a [Placed],
-    edits: &'a SongEdits,
-    file: &'a Fields,
-}
-
-impl Sheets<'_> {
-    fn edited(&self, text: &str) -> Result<String, &'static str> {
-        let arranged = sheet::arrange(text, self.songs, self.before.len())?;
-        Ok(sheet::edit(&arranged, self.edits))
-    }
-
-    /// What another sheet that is `stored` in the tags gets once the one that the user sees has this
-    /// `text`. There is nothing to keep of one without any of the songs.
-    fn agreeing(
-        &self,
-        stored: &str,
-        text: &str,
-        length: Duration,
-        is_first: bool,
-    ) -> Result<Option<String>, &'static str> {
-        let read = |text: &str| {
-            let songs = Sheet::new(text).ok()?.songs;
-            Some(Found::new(Source::Beside, songs, length))
-        };
-        let (Some(own), Some(seen)) = (read(stored), read(text)) else {
-            return Ok(None);
-        };
-        let shared = differing(&seen.songs.shared, &own.songs.shared);
-        let (own, seen) = (own.list(), seen.list());
-        let same = same_in(self.before, &own);
-        let songs = self.songs.iter().map(|song| {
-            let own = song
-                .place_before()
-                .and_then(|was| own.get((*same.get(was)?)?));
-            Placed {
-                was: own.map(|own| own.number),
-                start: song.start,
-            }
-        });
-        let songs: Vec<_> = songs.collect();
-        if songs.iter().all(|song| song.was.is_none()) {
-            return Ok(None);
+/// What another sheet that is `stored` in the tags gets once the one that the user sees has this
+/// `text`, and whether it is the first list from now on. There is nothing to keep of one without any
+/// of the songs.
+fn agreeing(
+    stored: &str,
+    text: &str,
+    (before, NewList { songs, edits, .. }): (&[Listed], &NewList),
+    length: Duration,
+    is_first: bool,
+) -> Result<Option<String>, &'static str> {
+    let Ok(own) = Sheet::new(stored) else {
+        return Ok(None);
+    };
+    let own = Found::new(Source::Beside, own.songs, length).list();
+    let same = same_in(before, &own);
+    let songs = songs.iter().map(|song| {
+        let own = song
+            .place_before()
+            .and_then(|was| own.get((*same.get(was)?)?));
+        Placed {
+            was: own.map(|own| own.number),
+            start: song.start,
         }
-        let arranged = sheet::arrange(stored, &songs, own.len())?;
-        let mut agreeing = sheet::edit(&arranged, self.edits);
-        if is_first {
-            agreeing = sheet::share(&agreeing, &shared);
-        }
-        let values = |song: &Listed| {
-            if is_first {
-                song.listed(self.file)
-            } else {
-                song.own.clone()
-            }
-        };
-        let own = read(&agreeing).map_or_else(Vec::new, Found::list);
-        let edits = seen.iter().zip(&own);
-        let edits = edits.map(|(seen, own)| differing(&values(seen), &values(own)));
-        Ok(Some(sheet::edit(&agreeing, &(1..).zip(edits).collect())))
+    });
+    let songs: Vec<_> = songs.collect();
+    if songs.iter().all(|song| song.was.is_none()) {
+        return Ok(None);
     }
-}
-
-/// Those of the `wanted` values that are not `there`.
-fn differing(wanted: &Fields, there: &Fields) -> Fields {
-    let differing = wanted
-        .iter()
-        .filter(|(field, values)| there.get(field) != Some(values));
-    let differing = differing.map(|(field, values)| (*field, values.clone()));
-    differing.collect()
+    let arranged = sheet::arrange(stored, &songs, own.len())?;
+    let edited = sheet::edit(&arranged, edits);
+    let songs = songs.len();
+    Ok(Some(sheet::complete(&edited, text, songs, is_first)))
 }
 
 /// Which song in another list of the same recording each of these is, if any.
 fn same_in(songs: &[Listed], other: &[Listed]) -> Vec<Option<usize>> {
+    let near =
+        |(a, b): (&Listed, &Listed)| a.part.start.abs_diff(b.part.start) < Duration::from_secs(1);
+    // Where they go says more than what each list calls them.
+    if songs.len() == other.len() && songs.iter().zip(other).all(near) {
+        return (0..songs.len()).map(Some).collect();
+    }
     let [songs, other] = [songs, other].map(|songs| songs.iter().map(Listed::identity));
     same_songs(&songs.collect::<Vec<_>>(), &other.collect::<Vec<_>>())
 }
