@@ -181,6 +181,15 @@ fn reason(error: WIN32_ERROR) -> io::Error {
     io::Error::from_raw_os_error(error.0.cast_signed())
 }
 
+/// Delete an empty folder, but not a link that has taken its place.
+pub(super) fn remove_folder(path: &Path) -> io::Result<()> {
+    // Windows would delete the link.
+    if fs::symlink_metadata(path)?.is_symlink() {
+        return Err(io::ErrorKind::NotADirectory.into());
+    }
+    fs::remove_dir(path)
+}
+
 /// Delete a symbolic link or a junction, but not what it leads to.
 pub(super) fn remove_link(path: &Path) -> io::Result<()> {
     if fs::symlink_metadata(path)?.file_type().is_symlink_dir() {
