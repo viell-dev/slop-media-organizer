@@ -401,6 +401,22 @@ fn steps(editor: &gtk::Window) -> (gtk::ListBox, Vec<String>) {
     (list, texts)
 }
 
+/// Wait until the last row, which is the file, shows completely.
+fn wait_for_the_file(editor: &gtk::Window) {
+    let (list, texts) = steps(editor);
+    let scrolled = list.ancestor(gtk::ScrolledWindow::static_type()).unwrap();
+    let file = list.row_at_index(i32::try_from(texts.len()).unwrap() - 1);
+    let file = file.unwrap();
+    wait_for(|| {
+        let place = file.compute_bounds(&scrolled).unwrap();
+        file.height() > 0
+            && scrolled
+                .compute_bounds(&scrolled)
+                .unwrap()
+                .contains_rect(&place)
+    });
+}
+
 /// The parts of the step that is selected.
 fn parts(editor: &gtk::Window) -> Vec<gtk::ToggleButton> {
     let mut parts = widgets::<gtk::ToggleButton>(editor);
@@ -456,6 +472,7 @@ fn make_a_template(library: &Library) {
     let add = |at| steps(&editor).0.row_at_index(at).unwrap().activate();
     assert!(add(0));
     assert_eq!(action.selected(), 1, "Move and rename");
+    wait_for_the_file(&editor);
     let title = add_tag(&editor, "ALBUM art", "Album artist");
     press(&title, "OK");
     wait_for(|| !title.is_visible());

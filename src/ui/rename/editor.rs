@@ -21,10 +21,14 @@ use media_organizer::{
 use self::{place::Places, steps::Steps};
 use super::{parts::Parts, picker::Offer};
 use crate::ui::{
-    dialog,
+    TRAILING, dialog,
     icons::Icon,
     settings::{heading, note},
 };
+
+/// The least height of the list of steps, which is that of four rows: two folders, the one that adds
+/// another, and the file.
+const STEPS: i32 = 4 * 30 + TRAILING;
 
 const ACTIONS: [(Action, &str); 3] = [
     (Action::Rename, "Rename only"),
@@ -212,6 +216,7 @@ impl Editor {
         let steps = dialog::scrolled(&self.steps.list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
+            .min_content_height(STEPS)
             .max_content_height(300)
             .has_frame(true)
             .vexpand(true)
