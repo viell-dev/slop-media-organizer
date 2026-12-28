@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::{Beside, Sheet, Songs, read_helium};
+use super::{Beside, ChapterKind, Sheet, Songs, chapters, read_helium};
 use crate::tags::{Format, Location, Tags};
 
 /// The keys of a CUE sheet within the tags. Players look for the first one that a file has.
@@ -31,6 +31,8 @@ pub enum Source {
     Beside,
     /// In a CUE sheet within its tags.
     Sheet(Key),
+    /// In the chapters of an audio file.
+    Chapters(ChapterKind),
     /// In the field of Helium Music Manager.
     Helium(Key),
 }
@@ -88,7 +90,8 @@ pub(super) fn all(
     });
     let helium = stored(tags, &HELIUM)
         .filter_map(|(key, text)| Some((Source::Helium(key), read_helium(text)?)));
-    let all = beside.chain(sheets).chain(helium);
+    let chapters = chapters::lists(tags).map(|(kind, songs)| (Source::Chapters(kind), songs));
+    let all = beside.chain(sheets).chain(chapters).chain(helium);
     all.map(move |(source, mut songs)| {
         let listed = songs.songs.len();
         if !length.is_zero() {
@@ -123,8 +126,16 @@ pub(super) fn new_key(format: Format) -> Option<Key> {
     Some(Key { location, name })
 }
 
+pub(crate) fn is_chapter(location: Location, key: &str) -> bool {
+    location == Location::Vorbis && chapters::vorbis::key(key).is_some()
+        || location == Location::Id3 && matches!(key, "CHAP" | "CTOC")
+}
+
 /// Whether a tag with this key lists the songs of a recording.
 pub(crate) fn is_source(location: Location, key: &str) -> bool {
+    if is_chapter(location, key) {
+        return true;
+    }
     let mut keys = SHEETS.iter().chain(&HELIUM);
     keys.any(|(place, known)| *place == location && known.eq_ignore_ascii_case(key))
 }
@@ -180,15 +191,20 @@ mod tests {
         const HELIUM: &str = "<Tracks><Track><Title>E</Title><SongLength>9</SongLength></Track>\
             <Track><Title>F</Title><SongLength>9</SongLength></Track></Tracks>";
         let inside = sheet(&["C", "D"]);
-        let tags = tags([
-            (TagKind::Vorbis, "CUESHEET", &inside),
-            (TagKind::Id3v24, "TXXX:#Helium2 MixTag", HELIUM),
+        let comments = Items::from_iter([
+            ("CUESHEET", inside.as_str()),
+            ("CHAPTER001", "00:00:00.000"),
+            ("CHAPTER001NAME", "G"),
+            ("CHAPTER002", "00:00:10.000"),
+            ("CHAPTER002NAME", "H"),
         ]);
+        let helium = Items::from_iter([("TXXX:#Helium2 MixTag", HELIUM)]);
+        let tags = Tags::from_iter([(TagKind::Vorbis, comments), (TagKind::Id3v24, helium)]);
         let beside = beside(&sheet(&["A", "B"]));
         let all: Vec<_> = find(&tags, Some(&beside), HOUR).collect();
         assert_eq!(
             all.iter().map(titles).collect::<Vec<_>>(),
-            [["A", "B"], ["C", "D"], ["E", "F"]]
+            [["A", "B"], ["C", "D"], ["G", "H"], ["E", "F"]]
         );
         assert_eq!(all[0].source, Source::Beside);
         let key = |location, name: &str| Key {
@@ -200,7 +216,8 @@ mod tests {
             Source::Sheet(key(Location::Vorbis, "CUESHEET"))
         );
         let helium = key(Location::Id3, "TXXX:#Helium2 MixTag");
-        assert_eq!(all[2].source, Source::Helium(helium));
+        assert_eq!(all[2].source, Source::Chapters(ChapterKind::Vorbis));
+        assert_eq!(all[3].source, Source::Helium(helium));
         assert_eq!(all[0].songs.shared[&Field::AlbumArtist], ["Ada Fern"]);
         assert_eq!(find(&tags, None, HOUR).next().unwrap(), all[1]);
         assert!(find(&Tags::default(), None, HOUR).next().is_none());

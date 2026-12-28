@@ -4,6 +4,7 @@
 //! they are called, each in its own way. [`Songs`] is what they have in common.
 
 mod beside;
+pub(crate) mod chapters;
 mod check;
 mod draft;
 mod found;
@@ -18,10 +19,11 @@ use std::{cmp::Ordering, time::Duration};
 use crate::tags::{Field, Fields};
 
 pub use beside::{Beside, SheetStamp};
+pub use chapters::Kind as ChapterKind;
 pub use check::{Mismatch, check};
 pub use draft::{Draft, MOST, place_text, read_place};
-pub(crate) use found::is_source;
 pub use found::{Found, Key, Source, find};
+pub(crate) use found::{is_chapter, is_source};
 pub use helium::read as read_helium;
 pub(crate) use listed::of_songs;
 pub use listed::{Identity, KeptSong, Listed, list, same_songs};
@@ -41,6 +43,10 @@ pub struct Position {
 }
 
 impl Position {
+    pub(crate) const fn ticks(units: u64, per_second: u32) -> Self {
+        Self { units, per_second }
+    }
+
     /// The start of a recording.
     pub const START: Self = Self::millis(0);
 

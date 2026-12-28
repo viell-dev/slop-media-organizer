@@ -124,7 +124,7 @@ impl Items {
     }
 
     /// Each stored key once, without collecting its values.
-    pub(super) fn keys(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &str> {
         let mut previous = None;
         self.pairs(0)
             .filter_map(move |(key, _)| (previous.replace(key) != Some(key)).then_some(key))
@@ -197,7 +197,11 @@ impl<K: AsRef<str>, V: AsRef<str>> FromIterator<(K, V, Content)> for Items {
 
 /// The items of every kind of metadata that a file has.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Tags(Box<[(TagKind, Items)]>);
+pub struct Tags {
+    items: Box<[(TagKind, Items)]>,
+    /// Chapters outside the text fields. Nothing in Tag Mapping refers to them.
+    pub(crate) chapters: Option<std::sync::Arc<crate::subtracks::chapters::Binary>>,
+}
 
 impl Tags {
     /// The label of the first embedded picture, followed by the number of others.
@@ -233,18 +237,18 @@ impl Tags {
 
     /// Each kind of metadata with its items, in the order of [`Location::ALL`].
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (TagKind, &Items)> {
-        self.0.iter().map(|(kind, items)| (*kind, items))
+        self.items.iter().map(|(kind, items)| (*kind, items))
     }
 
     /// Whether the file has no metadata of any kind.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.items.is_empty() && self.chapters.is_none()
     }
 
     /// Set the items of a kind of metadata that the file has.
     pub(crate) fn fill(&mut self, location: Location, items: Items) {
-        let mut tags = self.0.iter_mut();
+        let mut tags = self.items.iter_mut();
         if let Some((_, found)) = tags.find(|(kind, _)| kind.location() == location) {
             *found = items;
         }
@@ -261,7 +265,7 @@ impl Tags {
                 })
             })
         }
-        self == other || contents(self).eq(contents(other))
+        self.chapters == other.chapters && contents(self).eq(contents(other))
     }
 }
 
@@ -271,7 +275,10 @@ impl FromIterator<(TagKind, Items)> for Tags {
         let mut tags: Vec<_> = tags.into_iter().collect();
         tags.sort_by_key(|(kind, _)| kind.location());
         tags.dedup_by_key(|(kind, _)| kind.location());
-        Self(tags.into())
+        Self {
+            items: tags.into(),
+            chapters: None,
+        }
     }
 }
 

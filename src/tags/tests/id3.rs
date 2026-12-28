@@ -11,7 +11,7 @@ use crate::tags::{
     id3::{
         Edits,
         Version::{self, V3, V4},
-        remove, save,
+        remove,
     },
 };
 use lofty::file::FileType::{self, Aiff, Mpeg, Wav};
@@ -19,6 +19,10 @@ use std::{fs, path::Path};
 
 fn items(path: &Path) -> Result<crate::tags::Items> {
     Ok(super::items(&read(path)?, crate::tags::Location::Id3).clone())
+}
+
+fn save(path: &Path, format: FileType, edits: &Edits, version: Version) -> crate::tags::Result<()> {
+    crate::tags::id3::save(path, format, edits, version, None)
 }
 
 fn convert(path: &Path, version: Version) -> Result<()> {

@@ -1,10 +1,17 @@
-//! Tell an MP4 file with a song from a video, without reading more than the list of its tracks.
+//! Tell sound from video in MP4 and find the tracks referenced as chapters.
+
+mod atoms;
+pub(super) mod chapters;
+mod quicktime;
+mod rewrite;
 
 use std::{
     fs::File,
-    io::{self, BufReader, Read, Seek},
+    io::{self, BufReader, Read, Seek, SeekFrom},
     path::Path,
 };
+
+use atoms::{Atom, invalid, one, time_field};
 
 /// What the tracks of an MP4 file are.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -15,94 +22,116 @@ pub(crate) struct Tracks {
     pub video: bool,
 }
 
-/// What the file has about one track.
-#[derive(Default)]
+struct Movie {
+    file: Vec<Atom>,
+    moov: Atom,
+    atoms: Vec<Atom>,
+    tracks: Vec<Track>,
+}
+
 struct Track {
+    atom: Atom,
     number: Option<u32>,
     kind: Option<[u8; 4]>,
-    /// The tracks with the titles and the pictures of its chapters.
     chapters: Vec<u32>,
+    mdia: Option<Atom>,
+}
+
+impl Movie {
+    fn read(reader: &mut (impl Read + Seek)) -> io::Result<Option<Self>> {
+        let end = reader.seek(SeekFrom::End(0))?;
+        let file = Atom::file(end).children(reader)?;
+        let Some(moov) = one(&file, *b"moov") else {
+            return Ok(None);
+        };
+        let atoms = moov.children(reader)?;
+        let tracks = atoms.iter().filter(|a| &a.name == b"trak");
+        let tracks = tracks
+            .map(|&a| Track::read(a, reader))
+            .collect::<io::Result<_>>()?;
+        Ok(Some(Self {
+            file,
+            moov,
+            atoms,
+            tracks,
+        }))
+    }
+
+    fn chapter(&self, track: &Track) -> bool {
+        track
+            .number
+            .is_some_and(|id| self.tracks.iter().any(|t| t.chapters.contains(&id)))
+    }
+}
+
+impl Track {
+    fn read(atom: Atom, reader: &mut (impl Read + Seek)) -> io::Result<Self> {
+        let parts = atom.children(reader)?;
+        let number = one(&parts, *b"tkhd")
+            .map(|header| time_field(&header.bytes(reader, 256)?))
+            .transpose()?;
+        let mdia = one(&parts, *b"mdia");
+        let mut kind = None;
+        if let Some(media) = mdia
+            && let Some(handler) = one(&media.children(reader)?, *b"hdlr")
+            && handler.end - handler.data >= 12
+        {
+            reader.seek(SeekFrom::Start(handler.data + 8))?;
+            let mut name = [0; 4];
+            reader.read_exact(&mut name)?;
+            kind = Some(name);
+        }
+        let mut chapters = Vec::new();
+        if let Some(references) = one(&parts, *b"tref") {
+            for reference in references
+                .children(reader)?
+                .iter()
+                .filter(|a| &a.name == b"chap")
+            {
+                let bytes = reference.bytes(reader, 1 << 20)?;
+                chapters.extend(bytes.as_chunks().0.iter().copied().map(u32::from_be_bytes));
+            }
+        }
+        Ok(Self {
+            atom,
+            number,
+            kind,
+            chapters,
+            mdia,
+        })
+    }
+
+    fn tables(&self, reader: &mut (impl Read + Seek)) -> io::Result<[Atom; 4]> {
+        let mdia = self.mdia.ok_or_else(invalid)?;
+        let minf = one(&mdia.children(reader)?, *b"minf").ok_or_else(invalid)?;
+        let stbl = one(&minf.children(reader)?, *b"stbl").ok_or_else(invalid)?;
+        Ok([self.atom, mdia, minf, stbl])
+    }
 }
 
 /// Look for the tracks of an MP4 file. One without a list of them, or with a broken one, has none.
 pub(crate) fn tracks(path: &Path) -> io::Result<Tracks> {
     let file = File::open(path)?;
-    let end = file.metadata()?.len();
-    let mut tracks = Vec::new();
-    match collect(&mut BufReader::new(file), *b"file", end, &mut tracks) {
-        Err(error) if error.kind() != io::ErrorKind::UnexpectedEof => return Err(error),
-        _ => {}
-    }
-    let chapters: Vec<_> = tracks.iter().flat_map(|track| &track.chapters).collect();
+    let movie = match Movie::read(&mut BufReader::new(file)) {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData
+            ) =>
+        {
+            None
+        }
+        result => result?,
+    };
     let mut found = Tracks::default();
-    for track in &tracks {
-        let shown = |number| !chapters.contains(&number);
-        match track.kind.as_ref() {
-            Some(b"soun") => found.sound = true,
-            Some(b"vide") if track.number.as_ref().is_none_or(shown) => found.video = true,
-            _ => {}
+    if let Some(movie) = movie {
+        for track in &movie.tracks {
+            match track.kind.as_ref() {
+                Some(b"soun") => found.sound = true,
+                Some(b"vide") if !movie.chapter(track) => found.video = true,
+                _ => {}
+            }
         }
     }
     Ok(found)
-}
-
-/// Read about each track from here to the `end` of the file or of the atom around it, which has
-/// this name.
-fn collect(
-    reader: &mut BufReader<File>,
-    around: [u8; 4],
-    end: u64,
-    tracks: &mut Vec<Track>,
-) -> io::Result<()> {
-    let mut start = reader.stream_position()?;
-    while start + 8 <= end {
-        let (size, name): ([u8; 4], [u8; 4]) = (array(reader)?, array(reader)?);
-        let size = match u32::from_be_bytes(size) {
-            0 => end - start,
-            1 => u64::from_be_bytes(array(reader)?),
-            size => size.into(),
-        };
-        let next = start.checked_add(size.max(8)).filter(|next| *next <= end);
-        let Some(next) = next else {
-            // The rest is missing, as in a file that is still being downloaded.
-            break;
-        };
-        match (&around, &name, tracks.last_mut()) {
-            (b"file", b"moov", _) | (b"trak", b"mdia" | b"tref", _) => {
-                collect(reader, name, next, tracks)?;
-            }
-            (b"moov", b"trak", _) => {
-                tracks.push(Track::default());
-                collect(reader, name, next, tracks)?;
-            }
-            (b"trak", b"tkhd", Some(track)) => {
-                // Two times come before the number. They are longer in the second version.
-                let [version, ..] = array::<4>(reader)?;
-                reader.seek_relative(if version == 1 { 16 } else { 8 })?;
-                track.number = Some(u32::from_be_bytes(array(reader)?));
-            }
-            (b"mdia", b"hdlr", Some(track)) => {
-                // The version, the flags and a number that is always zero come before the kind.
-                reader.seek_relative(8)?;
-                track.kind = Some(array(reader)?);
-            }
-            (b"tref", b"chap", Some(track)) => {
-                while reader.stream_position()? + 4 <= next {
-                    track.chapters.push(u32::from_be_bytes(array(reader)?));
-                }
-            }
-            _ => {}
-        }
-        // Most atoms are small, so the next one is often in the buffer already.
-        let ahead = next.checked_signed_diff(reader.stream_position()?);
-        reader.seek_relative(ahead.ok_or(io::ErrorKind::InvalidData)?)?;
-        start = next;
-    }
-    Ok(())
-}
-
-fn array<const N: usize>(reader: &mut impl Read) -> io::Result<[u8; N]> {
-    let mut bytes = [0; N];
-    reader.read_exact(&mut bytes)?;
-    Ok(bytes)
 }

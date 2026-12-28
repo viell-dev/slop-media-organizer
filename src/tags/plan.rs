@@ -16,7 +16,7 @@ use super::{
     text::{self, Fit, converted, converted_key, encode, fit, mistake, names, read, texts},
     values::{first, get, owned, within},
 };
-use crate::subtracks::{self, Key};
+use crate::subtracks::{self, Key, SongEdits, chapters};
 
 /// Why clearing a tag leaves a value in a file.
 const READ_ONLY: &str = "The file still has a value in a field that a save leaves alone";
@@ -39,6 +39,7 @@ struct Work<'a> {
     /// What the file has, as a tag of that kind holds it.
     items: Cow<'a, Items>,
     edits: Edits,
+    chapters: Option<SongEdits>,
 }
 
 impl Work<'_> {
@@ -90,6 +91,9 @@ impl Work<'_> {
 
     /// Whether a save changes anything of it.
     fn changes(&self) -> bool {
+        if self.chapters.is_some() {
+            return true;
+        }
         match self.before {
             Some((before, items)) => {
                 // Ogg files keep empty comments, as they need them, and Matroska files tags that
@@ -175,6 +179,7 @@ impl<'a> Planner<'a> {
                 kind,
                 items,
                 edits: Vec::new(),
+                chapters: None,
             })
         });
         let mut works: Vec<_> = works.collect();
@@ -301,6 +306,28 @@ impl<'a> Planner<'a> {
             let first = text.map(str::to_owned).into_iter();
             let texts = first.chain(others.filter(|_| text.is_some()));
             work.set(&key.name, texts.collect());
+        }
+    }
+
+    fn chapters(&mut self, change: &chapters::Change) {
+        let location = match change {
+            chapters::Change::Comments(_) => Location::Vorbis,
+            chapters::Change::Chapters(kind, _) => kind.location(),
+        };
+        let work = self
+            .works
+            .iter_mut()
+            .find(|work| work.kind.location() == location);
+        let Some(work) = work.filter(|work| work.usage.writes()) else {
+            return;
+        };
+        match change {
+            chapters::Change::Comments(items) => {
+                for (key, texts) in items {
+                    work.set(key, texts.clone());
+                }
+            }
+            chapters::Change::Chapters(_, edits) => work.chapters = Some(edits.clone()),
         }
     }
 
@@ -571,6 +598,7 @@ pub(super) struct Step {
     pub(super) kind: TagKind,
     /// What changes, or `None` to take all of it out.
     pub(super) edits: Option<Edits>,
+    pub(super) chapters: Option<SongEdits>,
 }
 
 /// What a save does with a file.
@@ -624,7 +652,7 @@ impl Plan {
 /// Returns an error if a value is a mistake, which neither of them takes, or if the library does
 /// not have the file and the file cannot hold all of an edit.
 pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan, Error> {
-    plan_with_songs(data, edits, kept, &[])
+    plan_with_songs(data, edits, kept, &[], None)
 }
 
 /// The same with other texts for the lists of the songs in the recording, which are under these keys.
@@ -637,6 +665,7 @@ pub(crate) fn plan_with_songs(
     edits: &Fields,
     kept: Option<&Kept>,
     songs: &[(&Key, Option<&str>)],
+    chapters: Option<&chapters::Change>,
 ) -> Result<Plan, Error> {
     let file = data.in_file();
     if let Some((field, reason)) = mistakes(file, edits) {
@@ -659,6 +688,9 @@ pub(crate) fn plan_with_songs(
         planner.run(&values, &fields);
         for (key, text) in songs {
             planner.list_songs(key, *text);
+        }
+        if let Some(change) = chapters {
+            planner.chapters(change);
         }
         if kept.is_some() || !planner.leave_more(&values) {
             break planner;
@@ -882,9 +914,20 @@ impl Planner<'_> {
             return plan;
         }
         plan.after = self.works.iter().filter_map(Work::after).collect();
+        plan.after.chapters.clone_from(&self.file.tags.chapters);
         for work in self.works.iter().filter(|work| work.changes()) {
             let removed = work.before.filter(|_| work.usage.removes());
+            if let Some(list) = &self.file.tags.chapters
+                && list.kind.location() == work.kind.location()
+            {
+                if let Some(edits) = &work.chapters {
+                    plan.after.chapters = Some(list.edited(edits, work.kind));
+                } else if removed.is_some() && work.kind.location() == Location::Id3 {
+                    plan.after.chapters = None;
+                }
+            }
             plan.steps.push(Step {
+                chapters: work.chapters.clone(),
                 kind: removed.map_or(work.kind, |(kind, _)| kind),
                 edits: removed.is_none().then(|| work.edits.clone()),
             });

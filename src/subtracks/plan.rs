@@ -4,7 +4,8 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use super::{
-    Beside, KeptSong, Key, Listed, Placed, Source, find, helium, of_songs, same_songs, sheet,
+    Beside, KeptSong, Key, Listed, Placed, Source, chapters, find, helium, of_songs, same_songs,
+    sheet,
 };
 use crate::tags::{Field, Fields, Kept, KeptChanges, KeptValue, SEPARATOR, Tags};
 
@@ -28,6 +29,8 @@ pub struct Rewritten {
     pub before: String,
     /// What it is to have.
     pub after: String,
+    /// Chapters span several comments, frames or atoms instead of one text.
+    pub(crate) chapters: Option<chapters::Change>,
 }
 
 impl Rewritten {
@@ -41,22 +44,32 @@ impl Rewritten {
         edits: &SongEdits,
     ) -> Option<Self> {
         let source = find(tags, beside, length).next()?.source;
+        if let Source::Chapters(kind) = source {
+            return Some(Self {
+                source,
+                before: String::new(),
+                after: String::new(),
+                chapters: chapters::Change::new(kind, tags, edits),
+            });
+        }
         let before = source.text(tags, beside)?.to_owned();
         let after = match source {
             Source::Beside | Source::Sheet(_) => sheet::edit(&before, edits),
             Source::Helium(_) => helium::edit(&before, edits),
+            Source::Chapters(_) => unreachable!(),
         };
         Some(Self {
             source,
             before,
             after,
+            chapters: None,
         })
     }
 
     /// Whether there is anything to write.
     #[must_use]
     pub fn changes(&self) -> bool {
-        self.before != self.after
+        self.chapters.is_some() || self.before != self.after
     }
 }
 
@@ -64,6 +77,7 @@ impl Source {
     /// The text that lists the songs.
     pub(crate) fn text<'a>(&self, tags: &'a Tags, beside: Option<&'a Beside>) -> Option<&'a str> {
         match self {
+            Self::Chapters(_) => None,
             Self::Beside => beside?.text.as_deref(),
             Self::Sheet(key) | Self::Helium(key) => {
                 let (_, items) = tags.get(key.location)?;
@@ -76,8 +90,15 @@ impl Source {
     /// The kind of metadata that has it, if it is not the sheet beside the file.
     pub(crate) fn key(&self) -> Option<&Key> {
         match self {
-            Self::Beside => None,
+            Self::Beside | Self::Chapters(_) => None,
             Self::Sheet(key) | Self::Helium(key) => Some(key),
+        }
+    }
+
+    pub(crate) fn location(&self) -> Option<crate::tags::Location> {
+        match self {
+            Self::Chapters(kind) => Some(kind.location()),
+            _ => self.key().map(|key| key.location),
         }
     }
 
@@ -86,6 +107,7 @@ impl Source {
         match self {
             Self::Beside | Self::Sheet(_) => sheet::has_place(field),
             Self::Helium(_) => helium::has_place(field),
+            Self::Chapters(kind) => kind.has_place(field),
         }
     }
 
@@ -95,6 +117,7 @@ impl Source {
         match self {
             Self::Beside | Self::Sheet(_) => sheet::misfit(field, value),
             Self::Helium(_) => helium::misfit(field, value),
+            Self::Chapters(kind) => kind.misfit(field, value),
         }
     }
 }

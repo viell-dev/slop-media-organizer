@@ -248,6 +248,7 @@ fn external_names(path: &Path, names: &[&str]) -> Result<()> {
         opened.format.file_type(),
         kind,
         &vec![(key.into(), texts(names))],
+        None,
     )?;
     Ok(())
 }

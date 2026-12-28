@@ -1,6 +1,7 @@
 //! Replace the space occupied by leading tags or by ID3 chunks.
 
 use super::{Edits, Error, Languages, MAX_JUNK, Result, Tag, Version, is_audio};
+use crate::subtracks::SongEdits;
 use crate::tags::{
     aac,
     dsd::{self, Dsdiff, Dsf},
@@ -17,8 +18,9 @@ pub(in crate::tags) fn save(
     format: FileType,
     edits: &Edits,
     version: Version,
+    chapters: Option<&SongEdits>,
 ) -> Result<()> {
-    rewrite(path, format, Some((edits, version)))
+    rewrite(path, format, Some((edits, version, chapters)))
 }
 
 /// Remove all leading tags or ID3 chunks, leaving other metadata and audio in place.
@@ -26,7 +28,7 @@ pub(in crate::tags) fn remove(path: &Path, format: FileType) -> Result<()> {
     rewrite(path, format, None)
 }
 
-type Change<'a> = Option<(&'a Edits, Version)>;
+type Change<'a> = Option<(&'a Edits, Version, Option<&'a SongEdits>)>;
 
 fn rewrite(path: &Path, format: FileType, change: Change<'_>) -> Result<()> {
     let mut file = File::options().read(true).write(true).open(path)?;
@@ -73,7 +75,7 @@ fn mpeg_start(mut file: &File) -> Result<u64> {
 }
 
 fn encode(mut tags: Vec<Tag>, change: Change<'_>) -> Result<Vec<u8>> {
-    let Some((edits, version)) = change else {
+    let Some((edits, version, chapters)) = change else {
         for tag in &tags {
             tag.frames.iter().try_for_each(|frame| tag.check(frame))?;
         }
@@ -85,6 +87,9 @@ fn encode(mut tags: Vec<Tag>, change: Change<'_>) -> Result<Vec<u8>> {
     }
     let mut tag = Tag::merge(tags, version)?;
     tag.insert(edits, &languages)?;
+    if let Some(chapters) = chapters {
+        tag.edit_chapters(chapters)?;
+    }
     tag.encode().ok_or(Error::Id3Layout)
 }
 

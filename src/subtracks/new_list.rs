@@ -6,7 +6,7 @@ use super::{Beside, Key, Listed, Placed, Sheet, SongEdits, Source, find, list, s
 use crate::{
     delete::Away,
     subtracks::found::{all_keys, new_key},
-    tags::{Field, Metadata},
+    tags::{Field, Location, Metadata},
 };
 
 const FOR_OTHERS: &str = "The CUE sheet beside this file is not for this file alone. Give it another \
@@ -77,7 +77,7 @@ impl Places {
     pub fn possible(data: &Metadata, beside: Option<&Beside>) -> [Result<(), &'static str>; 2] {
         let tags = sheet_key(data).ok_or(NO_PLACE);
         let tags = tags.and_then(|key| {
-            let writes = is_writable(data, &key).then_some(());
+            let writes = is_writable(data, key.location).then_some(());
             writes.ok_or("The settings do not let a save write these tags")
         });
         let is_used = beside.is_some_and(|beside| beside.text.is_none());
@@ -91,14 +91,16 @@ impl Source {
         match self {
             Self::Beside | Self::Sheet(_) => Sheet::new(text).is_ok(),
             Self::Helium(_) => super::read_helium(text).is_some(),
+            // They are not a text.
+            Self::Chapters(_) => false,
         }
     }
 }
 
 /// Whether the settings let a save write a tag into a file, and the app can.
-pub(crate) fn is_writable(data: &Metadata, key: &Key) -> bool {
-    let usage = data.custom.rules().of(data.format, key.location);
-    usage.writes() && data.format.writes(key.location)
+pub(crate) fn is_writable(data: &Metadata, location: Location) -> bool {
+    let usage = data.custom.rules().of(data.format, location);
+    usage.writes() && data.format.writes(location)
 }
 
 /// The key in the tags of a file for a CUE sheet: the one that it has, or the one that other programs

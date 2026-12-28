@@ -3,6 +3,7 @@
 //! Lofty encodes a tag from the frames it could parse, which loses or changes the rest.
 //! Keep the original frames where the version allows, including ones Lofty cannot read.
 
+pub(super) mod chapters;
 mod convert;
 mod storage;
 

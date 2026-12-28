@@ -71,7 +71,7 @@ fn decode(path: &Path, seek: &[&str]) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-fn audio(path: &Path) -> Result<Option<[Vec<u8>; 2]>> {
+pub(super) fn audio(path: &Path) -> Result<Option<[Vec<u8>; 2]>> {
     if let Err(error) = Command::new("ffmpeg").arg("-version").output() {
         if error.kind() == std::io::ErrorKind::NotFound {
             return Ok(None);
