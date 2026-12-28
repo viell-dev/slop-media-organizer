@@ -157,9 +157,13 @@ impl Removal {
         });
         // Most files are read at once. The window then opens with what it has to say, as X11 can give
         // one that changes as it opens the height that it had before.
-        let slow = window.downgrade();
+        let slow = Rc::downgrade(&removal);
         glib::timeout_add_local_once(PATIENCE, move || {
-            if let Some(window) = slow.upgrade() {
+            if let Some(removal) = slow.upgrade()
+                && !removal.leaves.get()
+                && let Some(window) = removal.window.upgrade()
+                && !window.is_visible()
+            {
                 window.present();
             }
         });

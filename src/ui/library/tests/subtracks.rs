@@ -242,6 +242,10 @@ fn moves_and_removes(library: &Rc<Library>, music: &Path) {
         .emit_clicked();
     wait_for(|| !question.is_visible());
     wait_for(|| songs(library, "a.flac").is_empty() && enabled(library, "edit-tags"));
+    // Keep the window alive past the delay for showing it while files are still being read.
+    let closed = std::time::Instant::now();
+    wait_for(|| closed.elapsed().as_millis() >= 400);
+    assert!(!question.is_visible(), "Remove Subtracks opened again");
     assert!(!sheet.exists() && sheet.with_extension("cue.bak").exists());
     assert_eq!(menu(library, "a.flac"), items[..1]);
 }
