@@ -319,7 +319,7 @@ fn tracks_before_a_broken_tail_are_read_but_not_rewritten() -> Result<()> {
             // The chapter samples come before the missing audio. The properties reader
             // needs the entire audio, so check the chapters separately in this case.
             let file = fs::File::open(&path)?;
-            let binary = tags::mp4::chapters::read(&file, None).unwrap();
+            let binary = tags::mp4::chapters::read(&file, None)?.list.unwrap();
             assert_eq!(binary.songs.songs[1].values[&Title], ["Two"]);
         } else {
             assert_eq!(list(&read(&path)?)[1].own(Title), ["Two"]);
@@ -334,6 +334,34 @@ fn tracks_before_a_broken_tail_are_read_but_not_rewritten() -> Result<()> {
 }
 
 #[test]
+fn a_fragmented_recording_has_no_chapter_list_in_the_index() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    for book in [
+        &include_bytes!("fragmented.m4a")[..],
+        &include_bytes!("fragments-after-start.m4a")[..],
+    ] {
+        fs::write(&path, book)?;
+        let data = read(&path)?;
+        assert!(data.tags.chapters.is_none());
+        let mut indexed = data.tags.clone();
+        indexed.mp4_layout_blocks_chapters = false;
+        assert_eq!(indexed, data.tags);
+        assert!(indexed.same(&data.tags));
+        let reason = subtracks::chapters::possible(&data).unwrap_err();
+        assert!(reason.contains("MP4 layout"), "{reason}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_unreadable_file_does_not_supply_chapters() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    let file = fs::File::options().write(true).open(path)?;
+    assert!(tags::mp4::chapters::read(&file, None).is_err());
+    Ok(())
+}
+
+#[test]
 fn conflicting_chapters_and_tracks_with_a_different_timeline_stay_alone() -> Result<()> {
     let (_dir, path) = fixture("m4a")?;
     let original = include_bytes!("chapters.m4b");
@@ -342,8 +370,9 @@ fn conflicting_chapters_and_tracks_with_a_different_timeline_stay_alone() -> Res
         let mut bytes = original.to_vec();
         bytes[index] += 1;
         fs::write(&path, &bytes)?;
-        let file = fs::File::open(&path)?;
-        assert!(!tags::mp4::chapters::read(&file, None).unwrap().replaceable);
+        let data = read(&path)?;
+        assert!(data.tags.chapters.is_none());
+        assert!(subtracks::chapters::possible(&data).is_err());
         let edits = SongEdits::from([(1, edit(Title, "New"))]);
         assert!(
             tags::mp4::chapters::write(&path, &subtracks::chapters::Write::Edit(edits)).is_err()

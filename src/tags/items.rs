@@ -196,11 +196,19 @@ impl<K: AsRef<str>, V: AsRef<str>> FromIterator<(K, V, Content)> for Items {
 }
 
 /// The items of every kind of metadata that a file has.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq)]
 pub struct Tags {
     items: Box<[(TagKind, Items)]>,
     /// Chapters outside the text fields. Nothing in Tag Mapping refers to them.
     pub(crate) chapters: Option<std::sync::Arc<crate::subtracks::chapters::Binary>>,
+    /// Only a fresh read sets this for the Subtrack Editor. It is not metadata in the index.
+    pub(crate) mp4_layout_blocks_chapters: bool,
+}
+
+impl PartialEq for Tags {
+    fn eq(&self, other: &Self) -> bool {
+        self.items == other.items && self.chapters == other.chapters
+    }
 }
 
 impl Tags {
@@ -277,7 +285,7 @@ impl FromIterator<(TagKind, Items)> for Tags {
         tags.dedup_by_key(|(kind, _)| kind.location());
         Self {
             items: tags.into(),
-            chapters: None,
+            ..Self::default()
         }
     }
 }

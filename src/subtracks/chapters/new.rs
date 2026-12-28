@@ -52,13 +52,15 @@ pub(crate) fn possible(data: &Metadata) -> Result<Kind, &'static str> {
     {
         return Err(DISABLED);
     }
+    if data.tags.mp4_layout_blocks_chapters {
+        return Err(LAYOUT);
+    }
     if let Some(list) = &data.tags.chapters {
         if list.kind.location() != location {
             return Err(COMPLEX);
         }
         if !list.replaceable {
             return Err(match list.kind {
-                Kind::Nero | Kind::QuickTime if list.songs.songs.is_empty() => LAYOUT,
                 Kind::Nero | Kind::QuickTime => TRACK,
                 _ => COMPLEX,
             });

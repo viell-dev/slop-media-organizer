@@ -4,6 +4,7 @@ use std::{
     fs::File,
     io::{self, BufReader},
     path::Path,
+    sync::Arc,
 };
 
 use super::{
@@ -14,7 +15,7 @@ use super::{
 };
 use crate::{
     subtracks::{
-        SongEdits, Songs,
+        SongEdits,
         chapters::{Binary, Kind, Write, nero},
     },
     tags::{Error, Result},
@@ -159,21 +160,27 @@ impl Lists {
     }
 }
 
-pub(in crate::tags) fn read(file: &File, movie: Option<Movie>) -> Option<Binary> {
-    if let Ok(lists) = Lists::read(file, movie) {
-        if let Some(list) = lists.list() {
-            return Some(list);
+#[derive(Default)]
+pub(in crate::tags) struct Chapters {
+    pub list: Option<Arc<Binary>>,
+    pub blocked: bool,
+}
+
+pub(in crate::tags) fn read(file: &File, movie: Option<Movie>) -> io::Result<Chapters> {
+    match Lists::read(file, movie) {
+        Ok(lists) => {
+            let list = lists.list().map(Arc::new);
+            // A conflicting pair of lists is not an empty place for a new one.
+            let blocked = !lists.movie.ordinary()
+                || list.is_none() && (lists.nero.is_some() || !lists.can_replace());
+            Ok(Chapters { list, blocked })
         }
-        if lists.nero.is_none() && lists.can_replace() {
-            return None;
-        }
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => Ok(Chapters {
+            list: None,
+            blocked: true,
+        }),
+        Err(error) => Err(error),
     }
-    // A conflicting or unrecognized chapter structure is not an empty place for a new list.
-    Some(Binary {
-        kind: Kind::Nero,
-        replaceable: false,
-        songs: Songs::default(),
-    })
 }
 
 pub(in crate::tags) fn write(path: &Path, write: &Write) -> Result<()> {
