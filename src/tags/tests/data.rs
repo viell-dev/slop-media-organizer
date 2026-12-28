@@ -334,16 +334,20 @@ fn a_save_removes_every_unmapped_field_of_the_metadata_that_it_writes() -> Resul
             name: "Extra".into(),
             values: vec!["Other".into()],
         }));
+        // ID3v2.3 has no list for the musicians, whose names are in another field then.
+        let musicians = (version == Id3Version::V4).then_some("TMCL");
+        let expected = [
+            "APIC",
+            "COMM:iTunNORM",
+            "PRIV:owner",
+            "TIPL:producer",
+            "TIT2",
+        ];
+        let expected = expected.into_iter().chain(musicians);
+        let expected = expected.chain(["TXXX:PERFORMER", "TXXX:REPLAYGAIN_TRACK_GAIN"]);
         assert_eq!(
             keys(&path, Location::Id3)?,
-            [
-                "APIC",
-                "COMM:iTunNORM",
-                "PRIV:owner",
-                "TIPL:producer",
-                "TIT2",
-                "TXXX:REPLAYGAIN_TRACK_GAIN"
-            ],
+            expected.collect::<Vec<_>>(),
             "{version:?}"
         );
         assert_eq!(
@@ -549,25 +553,27 @@ fn pictures_that_go_are_listed_whatever_their_tag_keeps() -> Result<()> {
 }
 
 /// ID3v2.3 has the musicians among the credits. Where they have the role of a credit that a tag
-/// stores, Issues lists those that go.
+/// stores, Issues lists those that go, unless their own tag has them in another field.
 #[test]
 fn musicians_that_go_into_the_credits_are_listed() -> Result<()> {
     let credits = [
         frame(*b"TIPL", 0, b"\x03guitar\0Bob"),
         frame(*b"TMCL", 0, b"\x03guitar\0Jane"),
     ];
-    let (_dir, path) = fixture("mp3")?;
-    seed_tag(&path, &tag(4, 0, &credits.concat()))?;
     let credit = NativeKey::new(Location::Id3, "TIPL:guitar");
     let custom = with_key(credit, |rules| rules.id3 = Id3Version::V3);
-    let plan = save(&path, &custom)?;
-    let jane = Found {
-        tag: TagKind::Id3v24,
-        name: "TMCL:guitar".into(),
-        values: vec!["Jane".into()],
-    };
-    assert_eq!(plan.lost, [jane]);
-    assert!(!plan_of(&path, &custom)?.writes());
+    let mut without = custom.clone();
+    let performer = custom.keys(Field::Performer);
+    let performer = performer.filter(|key| key.name != "TMCL").cloned();
+    without.choose(Field::Performer, Some(performer.collect()));
+    let jane = data(TagKind::Id3v24, "TMCL", &["Jane (guitar)"]);
+    for (custom, lost) in [(custom, vec![]), (without, vec![jane])] {
+        let (_dir, path) = fixture("mp3")?;
+        seed_tag(&path, &tag(4, 0, &credits.concat()))?;
+        let plan = save(&path, &custom)?;
+        assert_eq!(plan.lost, lost);
+        assert!(!plan_of(&path, &custom)?.writes());
+    }
     Ok(())
 }
 
@@ -589,7 +595,7 @@ fn musicians_of_an_id3v23_tag_stay_apart() -> Result<()> {
     let tags = read(&path)?.tags;
     let (_, items) = tags.get(Location::Id3).unwrap();
     assert_eq!(items.get("TIPL:guitar"), ["Ann"]);
-    assert_eq!(items.get("TMCL:guitar"), ["Jane"]);
+    assert_eq!(items.get("TMCL"), ["guitar\0Jane"]);
     Ok(())
 }
 

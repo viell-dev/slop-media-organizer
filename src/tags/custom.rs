@@ -13,7 +13,7 @@ use super::{
         R128_ALBUM_GAIN, R128_TRACK_GAIN, RELEASE, binary, built_in, pair, rating_scale,
         release_key, same_key,
     },
-    matroska,
+    matroska, musicians,
     rating::Scale,
     text,
 };
@@ -30,9 +30,9 @@ pub struct CustomId(pub u32);
 
 /// ID3 text and link frames that hold something other than plain text, or that are stored together
 /// with others.
-const SPECIAL_FRAMES: [&str; 14] = [
-    "WXXX", "TXXX", "TCON", "TRCK", "TPOS", "TIPL", "TMCL", "TDEN", "TDTG", "TYER", "TDAT", "TIME",
-    "TRDA", "TORY",
+const SPECIAL_FRAMES: [&str; 13] = [
+    "WXXX", "TXXX", "TCON", "TRCK", "TPOS", "TIPL", "TDEN", "TDTG", "TYER", "TDAT", "TIME", "TRDA",
+    "TORY",
 ];
 
 /// The MP4 atom for the date of a song. It is text, which another tag can have.
@@ -193,8 +193,8 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
         }
         return Ok(format!("{}{}", text::CREDIT, text::role(credited)));
     }
-    if after(text::MUSICIAN).is_some() || typed.eq_ignore_ascii_case("TMCL") {
-        return Err("The list of a tag cannot have the musicians of a TMCL frame.");
+    if after("TMCL:").is_some() {
+        return Err("A tag has all musicians or none. Enter TMCL without an instrument.");
     }
     let frame = typed.to_ascii_uppercase();
     // The app has each user text or web address with its description, and each credit with its
@@ -474,6 +474,8 @@ pub(super) enum Form {
     R128,
     /// A split with bars around the names.
     Bars,
+    /// Musicians with their instruments.
+    Musicians,
     /// A release type, status or medium from a shared field.
     Release(Field),
     /// A number, perhaps with its total after a slash.
@@ -637,6 +639,7 @@ impl Definitions {
         let lists: BTreeMap<_, _> = fields.iter().map(|&field| (field, keys(field))).collect();
         let slots = lists.iter().map(|(&field, keys)| {
             let form = |key: &NativeKey| match pair(field) {
+                _ if key.is(Location::Id3, musicians::LIST) => Form::Musicians,
                 _ if field == Field::Rating => Form::Rating(rating_scale(key.location, &key.name)),
                 _ if key.family() == Some(super::binary::RATING) => Form::Rating(Scale::Number),
                 Some((number, total)) if total == field => {

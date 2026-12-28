@@ -537,14 +537,14 @@ fn added_keys_without_text_are_ignored() {
     assert_eq!(added.map(|key| key.usage), Some(Use::Ignore));
 }
 
-/// The frames of user texts, web addresses, credits and musicians are fields with their
-/// descriptions, which no tag can have alone. A field that could be read keeps its own reason.
+/// The frames of user texts, web addresses and credits are fields with their descriptions, which no
+/// tag can have alone. Musicians are a field together. One that could be read keeps its own reason.
 #[test]
 fn added_keys_without_text_still_follow_the_other_rules() {
     let mut custom = Custom::default();
     custom.insert(tag(1, "Other"));
     let field = Field::Custom(CustomId(1));
-    for typed in ["TXXX", "wxxx", "TIPL", "IPLS", "TMCL", "TMCL:guitar"] {
+    for typed in ["TXXX", "wxxx", "TIPL", "IPLS", "TMCL:guitar"] {
         for usage in [Use::Write, Use::Ignore, Use::Remove] {
             let key = NativeKey::new(Location::Id3, typed).with(usage);
             let checked = custom.check_new_key(field, &key);

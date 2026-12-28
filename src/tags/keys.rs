@@ -247,7 +247,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         AlbumArtistSort => &["TXXX:ALBUMARTISTSORT", "TXXX:#Helium Album Artist Sort Order"],
         ComposerSort => &["TXXX:COMPOSERSORT"],
         ReleaseDate => &["TDRL", "TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"],
-        Performer => &["TXXX:Performer"],
+        Performer => &["TXXX:Performer", "TMCL"],
         Writer => &["TXXX:WRITER"],
         Arranger => &["TXXX:ARRANGER"],
         DjMixer => &["TXXX:DJMIXER"],

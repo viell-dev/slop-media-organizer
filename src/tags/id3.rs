@@ -10,8 +10,8 @@ mod storage;
 pub(super) use storage::{remove, save};
 
 use super::{
-    Error, Result, TagKind,
-    text::{CREDIT, MUSICIAN, id3_link, role},
+    Error, Result, TagKind, musicians,
+    text::{CREDIT, id3_link, role},
 };
 use lofty::{
     config::ParseOptions,
@@ -51,8 +51,6 @@ const MAX_JUNK: u64 = 1024;
 
 /// The list of people with their roles, as the two versions name it. Either name turns up in both.
 const CREDITS: [&[u8; 4]; 2] = [b"TIPL", b"IPLS"];
-/// The list of musicians with their instruments, which only `ID3v2.4` has.
-const MUSICIANS: &[u8; 4] = b"TMCL";
 
 struct Frame {
     id: [u8; 4],
@@ -380,6 +378,10 @@ impl Frame {
         }))
     }
 
+    fn is_of_musicians(&self) -> bool {
+        self.id == *musicians::LIST.as_bytes()
+    }
+
     /// The people that the frame lists with their roles, if it is such a list.
     fn credited(&self, tag: &Tag) -> Result<Option<Credits>> {
         if !CREDITS.contains(&&self.id) {
@@ -517,7 +519,7 @@ impl Tag {
         let merged = self.merges_musicians(v4);
         let mut kept = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
-            let credits = CREDITS.contains(&&frame.id) || merged && frame.id == *MUSICIANS;
+            let credits = CREDITS.contains(&&frame.id) || merged && frame.is_of_musicians();
             let mut replaced = edits.keys().any(|key| match key.as_str() {
                 "COMM" | "USLT" => false,
                 "TDRC" => [b"TDRC", b"TYER", b"TDAT", b"TIME"].contains(&&frame.id),
@@ -585,43 +587,31 @@ impl Tag {
         }))
     }
 
-    /// Take the people with an edited role or instrument out of the lists. Musicians are credits
-    /// if [their list goes there](Self::merges_musicians).
+    /// Take the people with an edited role out of the credits. Musicians are credits too if [their
+    /// list goes there](Self::merges_musicians).
     fn uncredit(&mut self, edits: &Edits, v4: bool) -> Result<()> {
-        let named = |prefix| -> Vec<_> {
-            let keys = edits.keys();
-            keys.filter_map(|key| key.strip_prefix(prefix)).collect()
-        };
-        let (roles, instruments) = (named(CREDIT), named(MUSICIAN));
-        if roles.is_empty() && instruments.is_empty() {
+        let roles = edits.keys().filter_map(|key| key.strip_prefix(CREDIT));
+        let roles: Vec<_> = roles.collect();
+        if roles.is_empty() {
             return Ok(());
         }
         let mut frames = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
-            let musicians = !self.merges_musicians(v4) && frame.id == *MUSICIANS;
-            let credits = if CREDITS.contains(&&frame.id) || frame.id == *MUSICIANS {
-                frame.listed(self)?
-            } else {
-                Vec::new()
-            };
-            let mut kept = credits.clone();
-            if musicians {
-                kept.retain(|(text, _)| !instruments.contains(&text.as_str()));
-            } else {
-                kept.retain(|(text, _)| !roles.contains(&role(text)));
+            let merged = self.merges_musicians(v4) && frame.is_of_musicians();
+            if !merged && !CREDITS.contains(&&frame.id) {
+                frames.push(frame);
+                continue;
             }
+            let credits = frame.listed(self)?;
+            let mut kept = credits.clone();
+            kept.retain(|(text, _)| !roles.contains(&role(text)));
             if kept.len() == credits.len() {
                 frames.push(frame);
                 continue;
             }
             self.check(&frame)?;
-            let list = if musicians {
-                Frame::list("TMCL", &kept, self)
-            } else {
-                Frame::credits(&kept, self)
-            };
             if !kept.is_empty() {
-                frames.push(list.ok_or(Error::Id3Layout)?);
+                frames.push(Frame::credits(&kept, self).ok_or(Error::Id3Layout)?);
             }
         }
         self.frames = frames;

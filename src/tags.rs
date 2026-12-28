@@ -35,6 +35,7 @@ mod lyrics3;
 mod matroska;
 mod mp4;
 mod musepack;
+mod musicians;
 mod native;
 mod plan;
 mod position;

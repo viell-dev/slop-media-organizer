@@ -12,6 +12,7 @@ use super::{
     custom::{Form, Slot},
     id3v1,
     keys::same_key,
+    musicians,
     split::{self, SPLITTABLE, Texts},
     text::{self, Fit, converted, converted_key, encode, fit, mistake, names, read, texts},
     values::{first, get, owned, within},
@@ -983,9 +984,11 @@ impl Planner<'_> {
             // edit also replaces an older frame, such as `TYER` with `TDRC`.
             let stays = saved.map_or_else(Vec::new, |(kind, items)| text::texts(kind, items, &now));
             texts.retain(|text| !text.is_empty());
-            let original = converted_key(key, kind, kind);
+            let original = converted_key(key, kind);
             let mut owners = self.file.custom.owners(kind, &original).peekable();
-            if !removed && !work.edited(&now) {
+            // Musicians can go into the credits, and from there with another edit.
+            let merged = musicians::merge(key, kind, work.kind);
+            if !removed && !merged && !work.edited(&now) {
                 // A conversion to another version can still shorten a date that no edit replaces,
                 // such as one in a field that its tag ignores. A tag with a value keeps it in
                 // another way, or has it listed.
@@ -1002,6 +1005,11 @@ impl Planner<'_> {
                 continue;
             }
             texts.retain(|text| !stays.contains(text));
+            if merged && let Some((_, credits)) = saved {
+                texts.retain(|text| !musicians::credited(credits, text));
+            }
+            let shown = musicians::shown(key, &texts);
+            let mut texts: Vec<_> = shown.iter().map(|text| &**text).collect();
             let data = items.descriptions(kind.location(), key);
             if !data.is_empty() {
                 let owner = owners
@@ -1097,7 +1105,7 @@ pub(super) fn matched_key<'a>(
     before: &Items,
     after: Option<&'a Items>,
 ) -> Cow<'a, str> {
-    let name = converted_key(key, old, kind);
+    let name = converted_key(key, old);
     if let Some(after) = after
         && !after.contains(&name)
         && (matches!(kind, TagKind::Ape | TagKind::Riff) || text::date_frame(key).is_some())

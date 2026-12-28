@@ -55,6 +55,8 @@ fn stored<'a>(field: Field, key: &str, value: &'a str) -> &'a str {
         (Rating, _) if key.ends_with("RATING") && !key.ends_with("FMPS_RATING") => value,
         (Rating, "3.5") => "0.7",
         (Rating, "4.5") => "0.9",
+        (Performer, "9") if key == "TMCL" => "performer\09",
+        (Performer, _) if key == "TMCL" => "performer\0Dvořák & Co",
         _ => value,
     }
 }
