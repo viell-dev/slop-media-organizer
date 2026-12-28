@@ -31,7 +31,7 @@ use super::{
         canvas::{Canvas, MAX_ROWS},
         custom_tags::CustomTags,
         editor::count,
-        key_file,
+        file_manager, key_file,
     },
     panels::{close_button, heading},
 };
@@ -186,11 +186,21 @@ impl PlaylistPanel {
             }
             menu.append_item(&item);
         }
+        let place = menu.n_items();
+        menu.append_item(&file_manager::song_item(None));
         menu.append(Some("Select All"), Some("grid.select-all"));
         self.widget
             .insert_action_group("playlist", Some(&self.actions));
         self.canvas.add_controller(keys);
-        self.canvas.set_context_menu(move |_| menu.clone().upcast());
+        let canvas = self.canvas.downgrade();
+        self.canvas.set_context_menu(move |record| {
+            let song = canvas.upgrade().zip(record).and_then(|(canvas, record)| {
+                canvas.read_grid(|grid| Some(grid.source::<Playlist>()?.song(record).clone()))
+            });
+            menu.remove(place);
+            menu.insert_item(place, &file_manager::song_item(song.as_ref()));
+            menu.clone().upcast()
+        });
     }
 
     /// Do what one of the [`COMMANDS`] does.

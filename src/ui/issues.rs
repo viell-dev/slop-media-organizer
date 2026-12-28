@@ -10,7 +10,8 @@ use media_organizer::{
 };
 
 use super::{
-    appearance::Panel, context_menu, dialog, editor::count, icons::Icon, key_file, show_hand,
+    appearance::Panel, context_menu, dialog, editor::count, file_manager, icons::Icon, key_file,
+    show_hand,
 };
 
 pub(super) const EDITOR_TITLE: &str = "Tag editor issues";
@@ -367,6 +368,7 @@ fn list_window<T: Copy + PartialEq + 'static>(
     let (window, layout) = dialog::titled(parent, icon, title, 640);
     let actions = gio::SimpleActionGroup::new();
     window.insert_action_group("issues", Some(&actions));
+    file_manager::install(&window);
     dialog::set_panel(&window, Panel::Files);
     window.set_default_height(480);
     if let Some(empty) = empty {
@@ -451,6 +453,7 @@ fn blocks(list: &gtk::ListView) -> gtk::SignalListItemFactory {
                 let Some(list) = list.upgrade() else { return };
                 clicks.set_state(gtk::EventSequenceState::Claimed);
                 select_for_menu(&list, item.position());
+                offer(&menu, item.item().and_downcast().as_ref());
                 context_menu::open(&menu, &block, x, y);
             }
         ));
@@ -486,10 +489,7 @@ fn blocks(list: &gtk::ListView) -> gtk::SignalListItemFactory {
 
 /// The context menu of the list, which also opens with the Menu key and Shift+F10.
 fn menu(list: &gtk::ListView) -> gtk::PopoverMenu {
-    let copy = gio::MenuItem::new(Some("Copy"), Some(COPY));
-    copy.set_attribute_value("accel", Some(&COPY_KEY.to_variant()));
-    let show = gio::MenuItem::new(Some("Show in List"), Some(SHOW));
-    let menu = context_menu::new(list, &[show, copy]);
+    let menu = context_menu::new(list, &[]);
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed(glib::clone!(
         #[weak]
@@ -511,12 +511,26 @@ fn menu(list: &gtk::ListView) -> gtk::PopoverMenu {
                 row.activate_action("listitem.select", Some(&alone))
                     .expect("rows of a list can be selected");
             }
+            let selection = list.model().and_downcast::<gtk::MultiSelection>();
+            let first = selection.and_then(|selection| selected(&selection).into_iter().next());
+            offer(&menu, first.as_ref());
             context_menu::open_for(&menu, &row);
             glib::Propagation::Stop
         }
     ));
     list.add_controller(keys);
     menu
+}
+
+/// Have the menu offer the commands for the selected issues. The file manager shows the file of only
+/// one, which is `issue`.
+fn offer(menu: &gtk::PopoverMenu, issue: Option<&glib::BoxedAnyObject>) {
+    let show = gio::MenuItem::new(Some("Show in List"), Some(SHOW));
+    let path = issue.map(|issue| issue.borrow::<Row>().path.clone());
+    let select = file_manager::select_item(path.as_deref());
+    let copy = gio::MenuItem::new(Some("Copy"), Some(COPY));
+    copy.set_attribute_value("accel", Some(&COPY_KEY.to_variant()));
+    context_menu::set(menu, &[show, select, copy]);
 }
 
 /// The menu acts on what is selected. Unless that includes the issue at `position`, select only
