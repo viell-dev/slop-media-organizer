@@ -578,6 +578,67 @@ fn a_copy_keeps_its_song_values_and_a_change_to_one_song_prevents_undo() {
 }
 
 #[test]
+fn undo_keeps_a_copied_recording_and_sheet_together_if_either_changed() {
+    for rated in [true, false] {
+        let place = Place::new();
+        let renames = place.renames();
+        let original = place.here("Old/1.cue");
+        fs::write(&original, "FILE \"1.flac\" WAVE\n").unwrap();
+        let audio = place.here("New/Live.flac");
+        let sheet = place.here("New/Live.CUE");
+        let other = place.here("New/Live.jpg");
+        let mut files = vec![
+            Place::file(place.here("Old/1.flac"), audio.clone()),
+            Place::file(original, sheet.clone()),
+            Place::file(place.here("Old/Scans/back.jpg"), other.clone()),
+        ];
+        if rated {
+            files.reverse();
+        }
+        let work = Work {
+            copies: true,
+            files,
+            ..Work::default()
+        };
+        control(|control| {
+            renames.close(renames.run(&work, control).unwrap()).unwrap();
+            if !rated {
+                fs::write(&sheet, "FILE \"Live.flac\" WAVE\nTITLE \"Live\"\n").unwrap();
+            }
+            let (undo, notes) = renames
+                .undo(|path| {
+                    if !rated || path != audio {
+                        return Ok(None);
+                    }
+                    let mut kept = Kept::default();
+                    let rating = KeptValue {
+                        values: vec!["4".into()],
+                        in_file: Vec::new(),
+                    };
+                    kept.set_songs(vec![KeptSong {
+                        part: Part {
+                            start: Duration::ZERO,
+                            end: Some(Duration::from_secs(60)),
+                        },
+                        title: "Opening".into(),
+                        kept: [(Field::Rating, rating)].into_iter().collect(),
+                    }]);
+                    Ok(Some(kept))
+                })
+                .unwrap();
+            renames.close(renames.run(&undo, control).unwrap()).unwrap();
+            assert!(audio.exists() && sheet.exists(), "{notes:?}");
+            assert!(!other.exists());
+            assert!(
+                notes
+                    .iter()
+                    .any(|note| note.contains("Live.flac") && note.contains("Live.CUE"))
+            );
+        });
+    }
+}
+
+#[test]
 fn copies_leave_the_files_and_are_deleted_to_undo_them() {
     let place = Place::new();
     control(|control| {
