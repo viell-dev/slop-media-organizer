@@ -13,7 +13,6 @@ use super::{
 
 const DATA: Guid = guid(0x75b22636_668e_11cf_a6d9_00aa0062ce6c);
 const SIGNATURE: Guid = guid(0x2211b3fc_bd23_11d2_b4b7_00a0c955fc6e);
-const MARKER: Guid = guid(0xf487cd01_a951_11cf_8ee6_00c00c205365);
 const PADDING: Guid = guid(0x1806d474_cadf_4509_a4ba_9aabcb96aae8);
 
 fn large() -> Error {
@@ -42,6 +41,12 @@ struct List {
 impl List {
     fn add(&mut self, kind: Guid, key: &str, data_type: u16, data: &[u8]) -> Result<()> {
         let name = string(key);
+        // A BOOL is a DWORD in Extended Content Description and a WORD in both metadata objects.
+        let data = if data_type == 2 && kind != EXTENDED {
+            &data[..2]
+        } else {
+            data
+        };
         let out = &mut self.records;
         if kind == EXTENDED {
             out.extend(short(name.len())?);
@@ -220,17 +225,14 @@ impl Header {
             .find(|o| o.kind == FILE)
             .ok_or_else(damaged)?
             .body;
-        if self.size > size
-            || properties.len() < 80
-            || properties[16..24] != size.to_le_bytes()
-            || properties[64] & 1 != 0
-        {
+        if self.size > size || properties.len() < 80 || properties[64] & 1 != 0 {
             return Err(Error::UnsupportedFormat(
                 "Incomplete or broadcast Windows Media",
             ));
         }
-        // Reading the header left the file at the start of the Data Object. Its length includes
-        // the packet count and file ID. Indexes can follow it.
+        // Some taggers resize the header without updating File Size. Check the Data Object
+        // at the current position instead. Its length includes the packet count and file ID.
+        // Indexes can follow it.
         let mut start = [0; 24];
         file.read_exact(&mut start)?;
         let length = u64::from_le_bytes(start[16..].try_into().unwrap());
@@ -245,8 +247,8 @@ impl Header {
         if size > LIMIT {
             return Err(large());
         }
-        // Any space left can take a Padding Object. The simple index refers to packet numbers,
-        // but markers can point to absolute file positions.
+        // Use the space left for padding. If the packets move, marker offsets stay valid
+        // because they are relative to the Data Object (ASF specification, section 3.7).
         if size + 24 <= self.size {
             let body = vec![0; usize::try_from(self.size - size - 24).unwrap()];
             self.main.push(Object {
@@ -254,11 +256,6 @@ impl Header {
                 body,
             });
             size = self.size;
-        }
-        if size != self.size && self.all().any(|o| o.kind == MARKER) {
-            return Err(Error::UnsupportedFormat(
-                "Moving Windows Media packets with markers",
-            ));
         }
         let properties = self
             .main

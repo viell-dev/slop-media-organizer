@@ -152,6 +152,8 @@ fn the_codec_decides_whether_windows_media_is_lossless() {
 }
 
 const TONE: &[u8] = include_bytes!("../../../tests/fixtures/tone.wma");
+/// Start of the Stream Properties body in the tone.
+const SOUND: usize = 180 + 24;
 
 fn string(text: &str) -> Vec<u8> {
     text.encode_utf16()
@@ -265,7 +267,7 @@ fn protection_is_reported_before_playback_or_changes() {
     for id in [ENCRYPTION, EXTENDED_ENCRYPTION, ADVANCED_ENCRYPTION, STREAM] {
         let mut bytes = TONE.to_vec();
         if id == STREAM {
-            bytes[180 + 24 + 49] |= 0x80;
+            bytes[SOUND + 49] |= 0x80;
         } else {
             insert(&mut bytes, id, &[], id == ADVANCED_ENCRYPTION);
         }
@@ -278,12 +280,88 @@ fn protection_is_reported_before_playback_or_changes() {
 }
 
 #[test]
-fn a_broken_length_or_unknown_codec_never_reaches_a_save() {
+fn the_streams_decide_the_format_even_when_the_audio_codec_is_unknown() {
+    let mut bytes = TONE.to_vec();
+    bytes[SOUND + 54..SOUND + 56].fill(0xff);
+    let (_dir, path) = song(&bytes);
+    assert_eq!(read(&path, false).unwrap().0, Format::Wma);
+    assert_eq!(has_lossless_sound(&path).unwrap(), None);
+
+    let mut video = [0; 54];
+    video[..16].copy_from_slice(&VIDEO);
+    insert(&mut bytes, STREAM, &video, false);
+    fs::write(&path, &bytes).unwrap();
+    assert_eq!(read(&path, false).unwrap().0, Format::Video(Container::Asf));
+
+    // Leave the decision to the player when no stream type is recognized.
+    let mut bytes = TONE.to_vec();
+    bytes[SOUND..SOUND + 16].fill(0);
+    fs::write(&path, bytes).unwrap();
+    assert_eq!(read(&path, false).unwrap().0, Format::Video(Container::Asf));
+}
+
+#[test]
+fn a_save_repairs_a_stale_file_size_but_refuses_a_truncated_data_object() {
+    let mut bytes = TONE.to_vec();
+    // Some taggers grow the header without updating File Properties.
+    let album = record("WM/AlbumTitle", [0; 4], 0, &string("Daylight"));
+    insert(&mut bytes, LIBRARY, &[&[1, 0][..], &album].concat(), true);
+    bytes[70..78].copy_from_slice(&TONE[70..78]);
+    let (_dir, path) = song(&bytes);
+    let after = change(&path, &[(Title, &["Sunrise"])]);
+    assert_eq!(after.fields[&Album], ["Daylight"]);
+    assert_eq!(body(&fs::read(&path).unwrap()), body(TONE));
+
+    bytes.pop();
+    fs::write(&path, &bytes).unwrap();
+    assert!(save(&path, None).is_err());
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn a_marker_stays_at_the_same_packet_when_the_header_grows() {
+    let mut bytes = TONE.to_vec();
+    let marker = guid(0xf487cd01_a951_11cf_8ee6_00c00c205365);
+    let mut data = guid(0x4cfedb20_75f6_11cf_9c0f_00a0c90349cb).to_vec();
+    data.extend(1u32.to_le_bytes()); // one marker
+    data.extend([0; 4]); // reserved, no name
+    data.extend(50u64.to_le_bytes()); // first packet in the Data Object
+    data.extend(31_000_000u64.to_le_bytes()); // start of the tone after 3.1 seconds of preroll
+    data.extend(12u16.to_le_bytes());
+    data.extend([0; 12]); // send time, flags, no description
+    insert(&mut bytes, marker, &data, false);
+    let (_dir, path) = song(&bytes);
+    save(&path, Some(&vec![("Title".into(), vec!["New".into()])])).unwrap();
+    let changed = fs::read(&path).unwrap();
+    assert!(changed.len() > bytes.len());
+    assert_eq!(body(&changed), body(&bytes));
+    let header = Header::read(&File::open(path).unwrap()).unwrap();
+    assert_eq!(header.all().find(|o| o.kind == marker).unwrap().body, data);
+}
+
+#[test]
+fn a_boolean_is_four_bytes_in_extended_content_and_two_in_the_library() {
+    let mut bytes = TONE.to_vec();
+    let old = record("Flag", [0; 4], 2, &[0, 0]);
+    insert(&mut bytes, METADATA, &[&[1, 0][..], &old].concat(), true);
+    let (_dir, path) = song(&bytes);
+    let edits = vec![("Flag".into(), vec!["1".into(), "0".into()])];
+    save(&path, Some(&edits)).unwrap();
+    let tag = read(&path, false).unwrap().1.unwrap();
+    assert_eq!(tag.items.get("Flag"), ["1", "0"]);
+    let header = Header::read(&File::open(path).unwrap()).unwrap();
+    let extended = header.all().find(|o| o.kind == EXTENDED).unwrap();
+    assert!(extended.body.ends_with(&[2, 0, 4, 0, 1, 0, 0, 0]));
+    let library = header.all().find(|o| o.kind == LIBRARY).unwrap();
+    assert_eq!(library.body, [&[1, 0][..], &old].concat());
+}
+
+#[test]
+fn a_broken_length_never_reaches_a_save() {
     for (at, replacement) in [
         (16, &u64::MAX.to_le_bytes()[..]),
         (46, &[0; 8]),
         (176, &[1; 4]),
-        (258, &[0xff; 2]),
     ] {
         let mut bytes = TONE.to_vec();
         bytes[at..at + replacement.len()].copy_from_slice(replacement);
@@ -298,8 +376,7 @@ fn a_broken_length_or_unknown_codec_never_reaches_a_save() {
 #[test]
 fn a_refused_header_edit_leaves_the_original_alone() {
     let signature = guid(0x2211b3fc_bd23_11d2_b4b7_00a0c955fc6e);
-    let marker = guid(0xf487cd01_a951_11cf_8ee6_00c00c205365);
-    for id in [signature, marker, FILE, EXTENDED] {
+    for id in [signature, FILE, EXTENDED] {
         let mut bytes = TONE.to_vec();
         insert(&mut bytes, id, &[1, 0], false);
         let (_dir, path) = song(&bytes);

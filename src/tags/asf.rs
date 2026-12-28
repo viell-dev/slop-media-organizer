@@ -140,41 +140,36 @@ impl Header {
         self.main.iter().chain(&self.extra)
     }
 
-    /// The WAVEFORMATEX at the start of the type-specific data. The player also knows PCM,
-    /// float, MP2 and MP3, which can occur in an ASF recording.
-    fn lossless(&self) -> Result<Option<bool>> {
-        let Some(stream) = self.streams(AUDIO).next() else {
-            return Ok(None);
-        };
-        let mut audio = stream.get(54..).ok_or_else(damaged)?;
-        match word(&mut audio)? {
-            0x0001 | 0x0003 | 0x0163 => Ok(Some(true)),
-            0x000a | 0x0050 | 0x0055 | 0x0160..=0x0162 => Ok(Some(false)),
-            _ => Err(Error::UnsupportedFormat("This Windows Media audio codec")),
-        }
-    }
-
-    fn streams(&self, media: Guid) -> impl Iterator<Item = &[u8]> {
+    fn stream(&self, media: Guid) -> Option<&[u8]> {
         self.all()
-            .filter(move |o| o.kind == STREAM && o.body.starts_with(&media))
+            .find(|o| o.kind == STREAM && o.body.starts_with(&media))
             .map(|o| o.body.as_slice())
     }
 }
 
 pub(super) fn read(path: &Path, art: bool) -> Result<(Format, Option<Tag>)> {
     let header = Header::read(&File::open(path)?)?;
-    let audio = header.lossless()?.is_some();
-    let format = if header.streams(VIDEO).next().is_some() {
-        Format::Video(Container::Asf)
-    } else if audio {
+    // The player decides which codecs it can open. Keep the video default for files that
+    // describe their streams only in Extended Stream Properties.
+    let format = if header.stream(AUDIO).is_some() && header.stream(VIDEO).is_none() {
         Format::Wma
     } else {
-        return Err(Error::UnsupportedFormat("This kind of Windows Media"));
+        Format::Video(Container::Asf)
     };
     let tag = attributes::read(&header, art)?;
     Ok((format, (!tag.items.is_empty()).then_some(tag)))
 }
 
 pub(super) fn has_lossless_sound(path: &Path) -> Result<Option<bool>> {
-    Header::read(&File::open(path)?)?.lossless()
+    let header = Header::read(&File::open(path)?)?;
+    let Some(stream) = header.stream(AUDIO) else {
+        return Ok(None);
+    };
+    // The WAVEFORMATEX at the start of the type-specific data gives the codec.
+    let mut audio = stream.get(54..).ok_or_else(damaged)?;
+    Ok(match word(&mut audio)? {
+        0x0001 | 0x0003 | 0x0163 => Some(true),
+        0x000a | 0x0050 | 0x0055 | 0x0160..=0x0162 => Some(false),
+        _ => None,
+    })
 }

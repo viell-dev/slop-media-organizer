@@ -581,8 +581,8 @@ played or saved.
 Choose what to do with the [Windows Media fields](./docs/tag-fields.md#windows-media-files)
 separately for **Windows Media audio** and **Windows Media video** under [**Metadata in
 Files**](#the-metadata-of-a-file). A save uses the free space in the header first. If it needs more,
-it moves the recording in the copy. A save refuses signed files, unfinished broadcasts and files
-with markers if the recording would have to move.
+it moves the recording in the copy. Markers stay at the same points in the recording. A save refuses
+signed files, incomplete recordings and broadcasts.
 
 ### TAK files
 
