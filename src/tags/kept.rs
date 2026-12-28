@@ -8,6 +8,7 @@ use super::{
     split,
     values::{get, owned},
 };
+use crate::subtracks::KeptSong;
 
 /// A value that only the library has.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -21,11 +22,29 @@ pub struct KeptValue {
 /// What the library is to keep for fields, or `None` for those it has nothing for any more.
 pub type KeptChanges = BTreeMap<Field, Option<KeptValue>>;
 
-/// The values that only the library has for a file, by field.
+/// The values that only the library has for a file and for the songs within it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Kept(BTreeMap<Field, KeptValue>);
+pub struct Kept {
+    /// Those of the file, by field.
+    fields: BTreeMap<Field, KeptValue>,
+    songs: Vec<KeptSong>,
+}
 
 impl Kept {
+    /// The songs in the file for which the library has values, in the order in which they are heard.
+    /// They can be ones that the file does not have any more.
+    #[must_use]
+    pub fn songs(&self) -> &[KeptSong] {
+        &self.songs
+    }
+
+    /// Have these values for the songs in the file. Those without any are left out.
+    pub fn set_songs(&mut self, mut songs: Vec<KeptSong>) {
+        songs.retain(|song| !song.kept.is_empty());
+        songs.sort_by_key(|song| song.part.start);
+        self.songs = songs;
+    }
+
     /// Whether something other than a split of a text that has changed since is kept for a field.
     fn fits<Text: AsRef<str>>(&self, field: Field, in_file: &impl Fn(Field) -> Vec<Text>) -> bool {
         let Some(tag) = field.companion_of() else {
@@ -36,7 +55,7 @@ impl Kept {
             Some(values) => joined(values),
             None => joined(&text),
         };
-        let mut splits = self.0[&field].values.iter();
+        let mut splits = self.fields[&field].values.iter();
         splits.all(|split| split::Split::new(split).is_some_and(|split| split.is_of(&text)))
     }
 
@@ -44,7 +63,7 @@ impl Kept {
     /// program has given the file other values since, those count instead.
     #[must_use]
     pub fn values(&self, field: Field, in_file: &[impl AsRef<str>]) -> Option<&[String]> {
-        let kept = self.0.get(&field)?;
+        let kept = self.fields.get(&field)?;
         let in_file = in_file.iter().map(AsRef::as_ref);
         let same = in_file.len() == 0 || in_file.eq(kept.in_file.iter());
         same.then_some(&kept.values)
@@ -59,7 +78,8 @@ impl Kept {
         custom: &Custom,
     ) -> String {
         let order = custom.order().iter();
-        let kept = order.filter(|field| self.0.contains_key(field) && self.fits(**field, &in_file));
+        let kept =
+            order.filter(|field| self.fields.contains_key(field) && self.fits(**field, &in_file));
         let names = kept.flat_map(|&field| {
             let in_file = in_file(field);
             let Some(values) = self.values(field, &in_file) else {
@@ -105,7 +125,7 @@ impl Kept {
         let mut shown = Cow::Borrowed(in_file);
         let mut forgotten = Vec::new();
         let of = |field| get(in_file, field).to_vec();
-        for &field in self.0.keys() {
+        for &field in self.fields.keys() {
             let Some(values) = self.values(field, get(in_file, field)) else {
                 continue;
             };
@@ -122,7 +142,7 @@ impl Kept {
     /// `before` to `after`, as no other program has changed it. Returns what is kept in another way
     /// now.
     pub fn follow(&mut self, before: InFile<'_>, after: InFile<'_>) -> KeptChanges {
-        let changes = self.0.iter().filter_map(|(&field, kept)| {
+        let changes = self.fields.iter().filter_map(|(&field, kept)| {
             let (old, new) = (before.values(field), after.values(field));
             self.values(field, &old)?;
             let follows = old != new && kept.in_file != new;
@@ -139,26 +159,26 @@ impl Kept {
 
     /// What is kept for a field, whether it counts or not.
     pub(crate) fn get(&self, field: Field) -> Option<&KeptValue> {
-        self.0.get(&field)
+        self.fields.get(&field)
     }
 
-    /// What is kept for each field, whether it counts or not.
+    /// What is kept for each field of the file, whether it counts or not.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (Field, &KeptValue)> {
-        self.0.iter().map(|(&field, kept)| (field, kept))
+        self.fields.iter().map(|(&field, kept)| (field, kept))
     }
 
-    /// Whether nothing is kept.
+    /// Whether nothing is kept, for the songs neither.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.fields.is_empty() && self.songs.is_empty()
     }
 
     /// Take the changes of a save.
     pub fn apply(&mut self, changes: KeptChanges) {
         for (field, value) in changes {
             match value {
-                Some(value) => self.0.insert(field, value),
-                None => self.0.remove(&field),
+                Some(value) => self.fields.insert(field, value),
+                None => self.fields.remove(&field),
             };
         }
     }
@@ -166,7 +186,10 @@ impl Kept {
 
 impl FromIterator<(Field, KeptValue)> for Kept {
     fn from_iter<T: IntoIterator<Item = (Field, KeptValue)>>(values: T) -> Self {
-        Self(values.into_iter().collect())
+        Self {
+            fields: values.into_iter().collect(),
+            songs: Vec::new(),
+        }
     }
 }
 

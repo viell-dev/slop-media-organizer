@@ -1,0 +1,245 @@
+//! What each song in a recording is and has, as opposed to the recording as a whole.
+
+use std::{borrow::Cow, sync::Arc, time::Duration};
+
+use super::{Beside, Found, find};
+use crate::{
+    player::Part,
+    tags::{Field, Fields, Kept, Tags},
+};
+
+/// One of the songs in a recording, as that or the sheet beside it lists it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Listed {
+    /// Which of the songs it is, counted from 1.
+    pub number: u32,
+    /// From where to where it goes in the file.
+    pub part: Part,
+    /// What is stored for this song alone.
+    own: Fields,
+    /// What is stored for all songs together. The tags of the file come before it.
+    shared: Arc<Fields>,
+}
+
+/// What only the library has for one of the songs in a recording.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KeptSong {
+    /// From where to where it goes in the file. Another program can put songs before it, so that its
+    /// number becomes another one.
+    pub part: Part,
+    /// The title that it has where it is listed.
+    pub title: String,
+    /// Its values. There are none for songs within it.
+    pub kept: Kept,
+}
+
+/// List the songs of a recording with these tags, this sheet beside it and this length.
+#[must_use]
+pub fn list(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Vec<Listed> {
+    let found = find(tags, beside, length).next();
+    found.map_or_else(Vec::new, Found::list)
+}
+
+impl Found {
+    /// List the songs, each of which goes on until the next one starts.
+    fn list(self) -> Vec<Listed> {
+        let shared = Arc::new(self.songs.shared);
+        let songs = self.songs.songs;
+        let starts = songs.iter().map(|song| song.start.time());
+        let ends: Vec<_> = starts.skip(1).map(Some).chain([None]).collect();
+        let songs = (1..).zip(songs).zip(ends);
+        let songs = songs.map(|((number, song), end)| Listed {
+            number,
+            part: Part {
+                start: song.start.time(),
+                end,
+            },
+            own: song.values,
+            shared: Arc::clone(&shared),
+        });
+        songs.collect()
+    }
+}
+
+impl Listed {
+    /// A song of a file that was not read yet, of which nothing but its place is known.
+    #[must_use]
+    pub fn unread(number: u32, part: Part) -> Self {
+        Self {
+            number,
+            part,
+            own: Fields::new(),
+            shared: Arc::default(),
+        }
+    }
+
+    /// What is stored for a field of this song alone.
+    #[must_use]
+    pub fn own(&self, field: Field) -> &[String] {
+        self.own.get(&field).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether something is stored for a field of this song, by itself or in the library.
+    #[must_use]
+    pub fn has(&self, field: Field, kept: &Kept) -> bool {
+        !self.own(field).is_empty() || kept.get(field).is_some()
+    }
+
+    /// The values that this song has from its recording, given what is `kept` for the song and what
+    /// the file has for this field.
+    #[must_use]
+    pub fn inherited<'a>(
+        &'a self,
+        field: Field,
+        kept: &Kept,
+        of_file: impl FnOnce() -> Vec<Cow<'a, str>>,
+    ) -> Vec<Cow<'a, str>> {
+        let has = |field| self.has(field, kept);
+        if has(field) || !shares(field) || goes_with(field).is_some_and(has) {
+            return Vec::new();
+        }
+        let values = of_file();
+        if !values.is_empty() {
+            return values;
+        }
+        let shared = self.shared.get(&field).or_else(|| {
+            // The performer of a sheet is that of each song without one of its own.
+            let artist = (field == Field::Artist).then_some(Field::AlbumArtist)?;
+            self.shared.get(&artist)
+        });
+        let shared = shared.into_iter().flatten();
+        shared.map(|value| value.as_str().into()).collect()
+    }
+
+    /// What tells it from the others.
+    #[must_use]
+    pub fn identity(&self) -> Identity<'_> {
+        Identity {
+            part: self.part,
+            title: self.own(Field::Title).first().map_or("", String::as_str),
+        }
+    }
+}
+
+impl KeptSong {
+    /// What tells which song it is about.
+    #[must_use]
+    pub fn identity(&self) -> Identity<'_> {
+        Identity {
+            part: self.part,
+            title: &self.title,
+        }
+    }
+}
+
+/// What tells a song from the others in its recording once these have changed.
+#[derive(Clone, Copy, Debug)]
+pub struct Identity<'a> {
+    /// From where to where it goes.
+    pub part: Part,
+    /// The title that it has where it is listed.
+    pub title: &'a str,
+}
+
+impl Identity<'_> {
+    /// Whether two are about the same part of the recording. Formats count in steps of up to a
+    /// second.
+    fn has_part_of(&self, other: &Self) -> bool {
+        let near = |a: Duration, b: Duration| a.abs_diff(b) < Duration::from_secs(1);
+        near(self.part.start, other.part.start)
+            && match (self.part.end, other.part.end) {
+                (Some(a), Some(b)) => near(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            }
+    }
+
+    fn is_called(&self, other: &Self) -> bool {
+        !self.title.is_empty() && self.title == other.title
+    }
+}
+
+/// Which of the songs of now each song of before is, if any. No two are the same one.
+///
+/// The number says nothing, as another program can have put a song before it. A song is the same if
+/// it has both the title and the place, or else one of them: the title, if no other song is called
+/// that, or the place from start to end.
+#[must_use]
+pub fn same_songs(before: &[Identity<'_>], now: &[Identity<'_>]) -> Vec<Option<usize>> {
+    let mut same = vec![None; before.len()];
+    let mut taken = vec![false; now.len()];
+    let mut find = |test: &dyn Fn(usize, usize) -> bool| {
+        for old in 0..before.len() {
+            if same[old].is_none()
+                && let Some(new) = (0..now.len()).find(|&new| !taken[new] && test(old, new))
+            {
+                (same[old], taken[new]) = (Some(new), true);
+            }
+        }
+    };
+    let called = |old: usize, new: usize| before[old].is_called(&now[new]);
+    let there = |old: usize, new: usize| before[old].has_part_of(&now[new]);
+    find(&|old, new| called(old, new) && there(old, new));
+    let only = |song: &Identity<'_>, songs: &[Identity<'_>]| {
+        songs.iter().filter(|other| other.is_called(song)).count() == 1
+    };
+    find(&|old, new| called(old, new) && only(&now[new], now) && only(&before[old], before));
+    find(&there);
+    same
+}
+
+/// Whether all songs of a recording can have the same value for a field, so that they have that of
+/// the file. Others name or measure one recording, or tell what someone thinks of it.
+fn shares(field: Field) -> bool {
+    !matches!(
+        field,
+        Field::Title
+            | Field::TitleSort
+            | Field::Subtitle
+            | Field::Version
+            | Field::TrackNumber
+            | Field::TrackTotal
+            | Field::MovementName
+            | Field::MovementNumber
+            | Field::MovementTotal
+            | Field::Lyrics
+            | Field::Isrc
+            | Field::MbRecordingId
+            | Field::MbReleaseTrackId
+            | Field::AcoustId
+            | Field::AcoustFingerprint
+            | Field::ItunesContentId
+            | Field::UniqueFileIds
+            | Field::ReplayGainTrackGain
+            | Field::ReplayGainTrackPeak
+            | Field::ReplayGainTrackRange
+            | Field::PlayCount
+            | Field::Favorite
+            | Field::Rating
+    )
+}
+
+/// The field that says whose values these are. A song with another name there has other ones.
+fn goes_with(field: Field) -> Option<Field> {
+    Some(match field {
+        Field::ArtistSort
+        | Field::ArtistSplit
+        | Field::ArtistSortSplit
+        | Field::ArtistNames
+        | Field::MbArtistId
+        | Field::ItunesArtistId => Field::Artist,
+        Field::AlbumArtistSort
+        | Field::AlbumArtistSplit
+        | Field::AlbumArtistSortSplit
+        | Field::AlbumArtistNames
+        | Field::MbReleaseArtistId => Field::AlbumArtist,
+        Field::AlbumSort
+        | Field::AlbumSubtitle
+        | Field::AlbumVersion
+        | Field::MbReleaseId
+        | Field::MbReleaseGroupId
+        | Field::ItunesAlbumId => Field::Album,
+        Field::ComposerSort | Field::MbComposerId | Field::ItunesComposerId => Field::Composer,
+        Field::ItunesGenreId => Field::Genre,
+        _ => return None,
+    })
+}

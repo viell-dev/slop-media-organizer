@@ -780,7 +780,7 @@ impl PlayerBar {
         let sight = if played.contents.is_some() {
             let mut spectrum = self.spectrum.borrow_mut();
             let within = played.song.entry.within.as_ref();
-            let start = within.map_or(Duration::ZERO, |within| within.part.start);
+            let start = within.map_or(Duration::ZERO, |within| within.song.part.start);
             spectrum.at(&played.song.path(), start + played.position())
         } else {
             // It can still turn out to be a video, or not to be there. The one before it is not to

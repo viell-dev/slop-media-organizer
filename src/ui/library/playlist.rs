@@ -583,10 +583,10 @@ fn write_part(text: &mut String, within: &Within) {
     let _ = write!(
         text,
         "{SUBTRACK}{},{}",
-        within.number,
-        within.part.start.as_nanos()
+        within.song.number,
+        within.song.part.start.as_nanos()
     );
-    if let Some(end) = within.part.end {
+    if let Some(end) = within.song.part.end {
         let _ = write!(text, ",{}", end.as_nanos());
     }
     text.push('\n');

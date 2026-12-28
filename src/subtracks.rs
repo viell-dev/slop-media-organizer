@@ -6,6 +6,7 @@
 mod beside;
 mod found;
 mod helium;
+mod listed;
 mod sheet;
 
 use std::{cmp::Ordering, time::Duration};
@@ -16,6 +17,7 @@ pub use beside::{Beside, SheetStamp};
 pub(crate) use found::is_source;
 pub use found::{Found, Key, Source, find};
 pub use helium::read as read_helium;
+pub use listed::{Identity, KeptSong, Listed, list, same_songs};
 pub(crate) use sheet::{LARGEST, file_name, is_sheet};
 pub use sheet::{Sheet, Unusable};
 

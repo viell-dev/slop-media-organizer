@@ -6,7 +6,7 @@ use super::*;
 use crate::{
     library::{Change, ListState, Playlist, Rules, Song, Songs, SortOrder, Step},
     player::Part,
-    subtracks::{Beside, SheetStamp},
+    subtracks::{Beside, KeptSong, SheetStamp},
     tags::KeptValue,
 };
 
@@ -109,7 +109,7 @@ fn a_song_has_its_own_values_and_those_of_its_file() {
     assert!(!file.inherits(Field::Album));
     assert!(first.songs().is_empty(), "there are no songs in a song");
 
-    let part = |song: &Entry| song.within.as_ref().unwrap().part;
+    let part = |song: &Entry| song.within.as_ref().unwrap().song.part;
     let start = Duration::from_secs(5 * 60 + 12) + Duration::from_millis(480);
     let end = Some(Duration::from_mins(15));
     assert_eq!(part(second), Part { start, end });
@@ -126,6 +126,59 @@ fn without_an_artist_a_song_has_that_of_the_sheet() {
     let artists = [0, 1, 2].map(|song| value(&songs[song], Field::Artist));
     assert_eq!(artists, ["Nora Vale", "Various Artists", "Nora Vale"]);
     assert_eq!(value(&songs[0], Field::AlbumArtist), "Various Artists");
+}
+
+#[test]
+fn a_song_has_what_only_the_library_has_for_it() {
+    let mut file = Entry::clone(&recording(&TAGS, SHEET));
+    let kept = |field, values: &[&str], in_file: &[&str]| {
+        let texts = |texts: &[&str]| texts.iter().map(|text| (*text).to_owned()).collect();
+        let (values, in_file) = (texts(values), texts(in_file));
+        (field, KeptValue { values, in_file })
+    };
+    let song = |title: &str, start, end, kept: &[(Field, KeptValue)]| KeptSong {
+        part: Part {
+            start: Duration::from_secs(start),
+            end: Some(Duration::from_secs(end)),
+        },
+        title: title.into(),
+        kept: kept.iter().cloned().collect(),
+    };
+    file.kept.set_songs(vec![
+        song("Gone", 700, 800, &[kept(Field::Mood, &["Lost"], &[])]),
+        song(
+            "Slow Signal",
+            312,
+            900,
+            &[
+                kept(Field::Mood, &["Calm"], &[]),
+                kept(Field::Genre, &["Drone"], &["Ambient"]),
+                kept(Field::Album, &[], &[]),
+            ],
+        ),
+        song(
+            "Tidewater",
+            0,
+            312,
+            &[kept(Field::Artist, &["Nora"], &["Another one"])],
+        ),
+        song("Nothing", 0, 1, &[]),
+    ]);
+    let order = file.kept.songs().iter().map(|song| song.title.as_str());
+    assert_eq!(
+        order.collect::<Vec<_>>(),
+        ["Tidewater", "Slow Signal", "Gone"]
+    );
+    let songs = file.songs();
+    assert_eq!(value(&songs[1], Field::Mood), "Calm");
+    assert_eq!(value(&songs[1], Field::Genre), "Drone");
+    // It has none, although the file has one.
+    assert_eq!(value(&songs[1], Field::Album), "");
+    assert!(!songs[1].inherits(Field::Album));
+    // Another program has changed the sheet since.
+    assert_eq!(value(&songs[0], Field::Artist), "Nora Vale");
+    assert_eq!(value(&songs[0], Field::Mood), "");
+    assert_eq!(value(&file, Field::Mood), "");
 }
 
 #[test]
@@ -364,7 +417,7 @@ fn a_playlist_keeps_songs_while_their_file_changes() {
     let playable = song(&songs[0]).playable(playlist.custom());
     assert_eq!(
         playable.part,
-        songs[0].within.as_ref().map(|within| within.part)
+        songs[0].within.as_ref().map(|within| within.song.part)
     );
     assert_eq!(
         playable.length,

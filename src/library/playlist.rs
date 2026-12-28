@@ -110,7 +110,7 @@ impl Song {
             path,
             levels,
             length: info.map(|info| Duration::from_millis(info.duration_ms)),
-            part: self.entry.within.as_ref().map(|within| within.part),
+            part: self.entry.within.as_ref().map(|within| within.song.part),
         }
     }
 
