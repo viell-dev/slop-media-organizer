@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Listen while you edit tags. The buttons beside **Filepath** play, pause and stop a song or play
+  the previous or next row without moving the cursor or closing the cell you are editing.
+
 ## [0.1.0-alpha.38] - 2026-12-28
 
 You can now divide a recording into songs yourself, and chapters count as subtracks. Listen to a

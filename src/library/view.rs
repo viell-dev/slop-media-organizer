@@ -145,6 +145,18 @@ pub struct Playing {
     pub listed: bool,
 }
 
+impl Playing {
+    /// The mark beside the song in the file list and the tag editor.
+    #[must_use]
+    pub fn mark(&self) -> Mark {
+        Mark {
+            kind: MarkKind::Current,
+            meaning: "current song",
+            highlighted: self.listed,
+        }
+    }
+}
+
 impl Files {
     /// Show `entries` of the library folders `roots`, with a column for each custom tag in
     /// `custom` after the fixed ones. Entries of other folders are left out, as their paths are
@@ -400,11 +412,7 @@ impl Source for Files {
         let path = playing.path.strip_prefix(&self.roots[&entry.root]);
         // A file has the mark too while one of its songs is played, as those can be out of sight.
         let plays = entry.within.is_none() || entry.number() == playing.number;
-        (path == Ok(&entry.path) && plays).then_some(Mark {
-            kind: MarkKind::Current,
-            meaning: "current song",
-            highlighted: playing.listed,
-        })
+        (path == Ok(&entry.path) && plays).then(|| playing.mark())
     }
 
     fn editable(&self, _cell: CellId) -> bool {

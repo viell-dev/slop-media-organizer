@@ -557,7 +557,7 @@ impl PlayerBar {
         }
     }
 
-    fn is(&self, state: &State) -> bool {
+    pub(super) fn is(&self, state: &State) -> bool {
         let played = self.played.borrow();
         played.as_ref().is_some_and(|played| played.state == *state)
     }

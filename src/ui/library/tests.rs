@@ -25,6 +25,7 @@ mod busy;
 mod custom;
 mod date_parts;
 mod deleting;
+mod editor_playback;
 mod equalizer;
 mod file_layouts;
 mod file_names;
@@ -218,6 +219,7 @@ pub(in crate::ui) fn update(app: &gtk::Application) {
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
+    editor_playback::round_trip(app);
     play::round_trip(app);
     play::bar(app);
     #[cfg(unix)]

@@ -50,7 +50,7 @@ button.expander { min-width: 20px; min-height: 0; padding: 0; }
 
 .player { padding: 11px 16px 11px 8px; }
 .player .transport { min-width: 42px; min-height: 42px; padding: 0; }
-.player .icon-only { min-width: 24px; min-height: 24px; padding: 0; }
+button.icon-only { min-width: 24px; min-height: 24px; padding: 0; }
 .player scale { padding: 0; min-height: 14px; }
 .player scale > trough { margin: 5px 0; }
 /* The marks of chapters are within the space above the track, which keeps its height. */

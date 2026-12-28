@@ -140,9 +140,19 @@ impl Cells {
         self.grid_mut().update_source(update)
     }
 
+    /// Change the marks beside the rows, which counts neither as an edit nor as a move of the cursor.
+    pub(super) fn update_marks<T: Source>(&self, update: impl FnOnce(&mut T)) {
+        self.shared().borrow_mut().update_marks(update);
+        self.emit_changed();
+    }
+
     fn notify_changed(&self) {
         let revision = &self.imp().revision;
         revision.set(revision.get().wrapping_add(1));
+        self.emit_changed();
+    }
+
+    fn emit_changed(&self) {
         self.emit_by_name::<()>("changed", &[]);
     }
 

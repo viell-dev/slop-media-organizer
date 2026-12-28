@@ -589,11 +589,10 @@ ends that. The volume belongs to the app, beside the volume of your desktop. The
 repeated and whether **Crossfade** and the visualizer are on are kept for the next start in
 `$XDG_CONFIG_HOME/media-organizer/player.ini` (`~/.config/media-organizer/player.ini` by default).
 
-Playing goes on while you browse, search, refresh or edit tags. You can save new tags to
-the file that plays: it keeps playing, and the bar shows the new values once the library
-has read them. While the tag editor is open, the bar cannot be reached, but
-[media keys](#media-keys-and-the-desktops-player-controls) still work. Closing the window
-ends playing.
+Playing goes on while you browse, search, refresh or edit tags. You can save new tags to the file
+that plays: it keeps playing, and the bar shows the new values once the library has read them. While
+the tag editor is open, use the [buttons beside **Filepath**](#the-tag-editor) or [media
+keys](#media-keys-and-the-desktops-player-controls). Closing the main window ends playing.
 
 If a file cannot be played, the bar says why, such as that it was not found or that
 there is no sound device. Files are played with mpv's library, without the settings you
@@ -1165,9 +1164,19 @@ The editor lists the files it was opened on. Their tags and file properties fill
 threads read the files. The status line shows progress. Tag cells become editable once their file
 has loaded. The window opens at 90% of the width and 80% of the height of the main window and can be
 resized. **Filepath** below the table is the full path of the file that the cursor is on. You can
-select and copy it. In the bottom row, **Undo**, **Redo** and **More** are at the left, and
-**Cancel** and **Save** at the right. Two buttons beside them light up when there is something to
-show.
+select and copy it.
+
+Use the buttons to the left of **Filepath** to listen while you edit. **Play** starts the file or
+subtrack under the cursor. A triangle marks the row you hear. **Previous** and **Next** play the row
+above or below the mark, in the order shown, and leave the cell you are editing open. With no mark,
+they start from the cursor. You can pause and resume the song or **Stop** it. Move the cursor to
+another row to play that one instead.
+
+This is the [player of the main window](#playing-files), with the same volume and equalizer. The
+playlist stays as it is. Saving or closing the editor leaves the song playing.
+
+In the bottom row, **Undo**, **Redo** and **More** are at the left, and **Cancel** and **Save** at
+the right. Two buttons beside them light up when there is something to show.
 
 - **Info** opens **Save Information**. Its tooltip counts each file once if it has edits in hidden
   columns or [values that only the library has](#values-that-only-the-library-has), or if a save

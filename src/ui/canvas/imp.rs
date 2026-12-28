@@ -35,6 +35,7 @@ use gtk::{
     subclass::prelude::*,
 };
 use media_organizer::{
+    folder::Records,
     grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select},
     library::LibraryId,
     reorder::To,
@@ -671,7 +672,7 @@ impl Canvas {
         (height, digit)
     }
 
-    /// The width for the largest row number and, beside whole rows, for a mark.
+    /// The width for the largest row number and a mark beside it.
     fn measure_gutter(&self) -> i32 {
         let grid = self.grid();
         let mut digits = grid.top_level_rows().max(100).ilog10() + 1;
@@ -681,10 +682,11 @@ impl Canvas {
         }
         let digits = i32::try_from(digits).expect("row numbers have few digits");
         let numbers = digits * self.measure().1 + 2 * PADDING + tree::arrow_space(&grid);
+        let width = numbers + mark_space(&grid);
         if grid.selects_rows() {
-            numbers + MARK + PADDING
+            width
         } else {
-            numbers.max(GUTTER)
+            width.max(GUTTER)
         }
     }
 
@@ -725,7 +727,7 @@ impl Canvas {
         snapshot.append_color(&palette.header, &rect(0, height, gutter, area.body_height));
         let (left, top) = self.offsets();
         let rows = visible_rows(height, top, area.body_height, grid.rows());
-        if grid.selects_rows() {
+        if mark_space(&grid) > 0 {
             self.draw_rows(snapshot, &grid, &palette, &area, rows.clone(), top);
         }
         let column_layout = self.columns(&grid);
@@ -818,12 +820,12 @@ impl Canvas {
         for row in rows {
             let y = row_y(height, row, top);
             let whole = rect(0, y, area.width, height);
-            if grid.is_selected(Position { row, column: 0 }) {
+            if grid.selects_rows() && grid.is_selected(Position { row, column: 0 }) {
                 palette.selection.draw(snapshot, &whole);
                 continue;
             }
             let highlighted = grid.mark(row).is_some_and(|mark| mark.highlighted);
-            if row % 2 == 1 && !(highlighted && palette.fills_highlight()) {
+            if grid.selects_rows() && row % 2 == 1 && !(highlighted && palette.fills_highlight()) {
                 let stripe = rect(self.gutter(), y, area.body_width, height);
                 snapshot.append_color(&palette.stripe, &stripe);
             }
@@ -859,12 +861,7 @@ impl Canvas {
             {
                 self.draw_arrow(snapshot, &foreground, y, open);
             }
-            let marks = if grid.selects_rows() {
-                MARK + PADDING
-            } else {
-                0
-            };
-            let bounds = (0, y, edge - marks, height);
+            let bounds = (0, y, edge - mark_space(grid), height);
             label(snapshot, layout, &foreground, &number, bounds);
             if let Some(mark) = grid.mark(row) {
                 let x = edge - MARK - PADDING;
@@ -1226,6 +1223,14 @@ fn unit(value: i32) -> f32 {
 
 fn translation(x: i32, y: i32) -> gsk::Transform {
     gsk::Transform::new().translate(&graphene::Point::new(unit(x), unit(y)))
+}
+
+fn mark_space(grid: &Grid) -> i32 {
+    if grid.selects_rows() || grid.source::<Records>().is_some() {
+        MARK + PADDING
+    } else {
+        0
+    }
 }
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> graphene::Rect {
