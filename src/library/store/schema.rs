@@ -355,11 +355,19 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         if version < 18 {
             upgrade::musicians(&tx)?;
         }
+        if version < 19 {
+            // Earlier readers kept only the last URL of each kind.
+            tx.execute(
+                "UPDATE files SET outdated = 1 WHERE id IN
+                    (SELECT file FROM items WHERE metadata = 'id3' AND key IN ('WCOM', 'WOAR'))",
+                [],
+            )?;
+        }
         // Version 10 has discs, version 11 songs in Matroska files, version 12 AAC, Musepack and
         // Speex, version 13 True Audio, TAK, RF64, BW64 and Ogg FLAC, and version 14 Windows Media
         // audio. Version 15 has the tags in QuickTime and AVI videos, version 17 the chapters of
-        // audio files, and version 18 the musicians in an ID3 tag as one list. Earlier builds do not
-        // know these and refuse a newer index.
+        // audio files, version 18 the musicians in an ID3 tag as one list and version 19 repeated
+        // ID3 links. Earlier builds do not know these and refuse a newer index.
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }

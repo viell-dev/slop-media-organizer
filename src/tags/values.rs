@@ -247,6 +247,15 @@ impl<'a> InFile<'a> {
         field == Field::Lyrics || self.places(field).any(|(_, slot)| slot.key.lyrics())
     }
 
+    /// An empty library cell can hide the next language after a clear.
+    pub(super) fn can_hide_translation(self, field: Field) -> bool {
+        field == Field::Lyrics
+            || self.places(field).any(|(kind, slot)| {
+                slot.key.lyrics()
+                    || kind.location() == Location::Id3 && text::translated(&slot.key.name)
+            })
+    }
+
     /// Whether a save can store several values of a field anywhere in the file.
     #[must_use]
     pub fn multiple(self, field: Field) -> bool {

@@ -7,6 +7,8 @@ use super::{CustomId, DatePart, keys};
 /// Independent tags that move together in settings.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum TagGroup {
+    /// Web pages and the series of a release.
+    LinksAndSeries,
     /// Gain, peak, range and loudness.
     ReplayGain,
     /// Volume changes and undo data.
@@ -28,6 +30,7 @@ impl TagGroup {
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
+            Self::LinksAndSeries => "Links & series",
             Self::ReplayGain => "ReplayGain",
             Self::Mp3Gain => "MP3Gain",
             Self::Playback => "iTunes playback",
@@ -237,6 +240,20 @@ standard_fields! {
     ArtistNames, "artist-names", "Artist names";
     /// The names in the split of the album artist, for other programs.
     AlbumArtistNames, "album-artist-names", "Album artist names";
+    /// Official page of the recording.
+    RecordingWebsite, "recording-website", "Recording website", LinksAndSeries, "Recording website";
+    /// Official page of the source of the recording.
+    SourceWebsite, "source-website", "Source website", LinksAndSeries, "Source website";
+    /// Official page of the label or publisher.
+    LabelWebsite, "label-website", "Label website", LinksAndSeries, "Label website";
+    /// Official page of the radio station.
+    RadioWebsite, "radio-station-website", "Radio station website", LinksAndSeries, "Radio station website";
+    /// Where to find offers for the recording.
+    PurchaseInfo, "purchase-information", "Purchase information", LinksAndSeries, "Purchase information";
+    /// Where to pay for the recording.
+    PaymentWebsite, "payment-website", "Payment website", LinksAndSeries, "Payment website";
+    /// A named series of releases.
+    ReleaseSeries, "release-series", "Release series", LinksAndSeries, "Release series";
     /// `ReplayGain` track gain.
     ReplayGainTrackGain, "replay-gain-track-gain", "Track gain", ReplayGain, "Track gain";
     /// `ReplayGain` track peak.

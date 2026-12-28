@@ -327,7 +327,8 @@ fn edit_or_clear_each_described_field_and_binary_id() -> Result<()> {
         ];
         save(&path, Mpeg, &edits(&changes), version)?;
         let after = items(&path)?;
-        for (key, value) in &changes[..6] {
+        assert_eq!(after.get("COMM"), ["Ä", "B"]);
+        for (key, value) in &changes[1..6] {
             assert_eq!(after.get(key), [*value]);
         }
         assert!(!after.contains("TIPL:mix"));
@@ -359,6 +360,28 @@ fn edit_or_clear_each_described_field_and_binary_id() -> Result<()> {
             version,
         )?;
         assert_eq!(fs::read(&path)?, audio);
+    }
+    Ok(())
+}
+
+#[test]
+fn repeated_links_have_one_frame_per_address() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    for version in [V3, V4] {
+        for id in [*b"WCOM", *b"WOAR"] {
+            let key = str::from_utf8(&id)?;
+            let first = frame(id, 0, b"https://example.org/a");
+            let next = frame(id, 0, b"https://example.org/b");
+            let tags = [tag(3, 0, &first), tag(4, 0, &[first, next].concat())];
+            seed_tag(&path, &tags.concat())?;
+            let links = ["https://example.org/a", "https://example.org/b"];
+            assert_eq!(items(&path)?.get(key), links);
+            convert(&path, version)?;
+            assert_eq!(items(&path)?.get(key), links);
+            let reversed = [links[1], links[0]];
+            save(&path, Mpeg, &edits(&[(key, &reversed.join("\0"))]), version)?;
+            assert_eq!(items(&path)?.get(key), reversed);
+        }
     }
     Ok(())
 }

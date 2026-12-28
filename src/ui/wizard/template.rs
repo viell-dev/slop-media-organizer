@@ -19,13 +19,14 @@ use media_organizer::{
             Arranger, Artist, ArtistSort, Barcode, Bpm, CatalogNumber, Comment, Compilation,
             Composer, ComposerSort, Conductor, Contact, Copyright, Description, DiscNumber,
             DiscSubtitle, DiscTotal, DjMixer, EncodedBy, Encoder, Engineer, Ensemble, Favorite,
-            FileOwner, Genre, Grouping, Isrc, Key, Keywords, Label, LabelCode, Language, License,
-            Lyricist, Lyrics, Medium, Mixer, Mood, MovementName, MovementNumber, MovementTotal,
-            OriginalAlbum, OriginalArtist, OriginalDate, OriginalFileName, OriginalLyricist,
-            Performer, PlayCount, Producer, RadioStation, Rating, RecordingCopyright,
-            RecordingDate, RecordingLocation, RelativeVolume, ReleaseCountry, ReleaseDate,
-            ReleaseStatus, ReleaseType, Remixer, Subtitle, Title, TitleSort, TrackNumber,
-            TrackTotal, Version, Website, Work, Writer,
+            FileOwner, Genre, Grouping, Isrc, Key, Keywords, Label, LabelCode, LabelWebsite,
+            Language, License, Lyricist, Lyrics, Medium, Mixer, Mood, MovementName, MovementNumber,
+            MovementTotal, OriginalAlbum, OriginalArtist, OriginalDate, OriginalFileName,
+            OriginalLyricist, PaymentWebsite, Performer, PlayCount, Producer, PurchaseInfo,
+            RadioStation, RadioWebsite, Rating, RecordingCopyright, RecordingDate,
+            RecordingLocation, RecordingWebsite, RelativeVolume, ReleaseCountry, ReleaseDate,
+            ReleaseSeries, ReleaseStatus, ReleaseType, Remixer, SourceWebsite, Subtitle, Title,
+            TitleSort, TrackNumber, TrackTotal, Version, Website, Work, Writer,
         },
         TagGroup,
     },
@@ -240,6 +241,7 @@ fn advanced() -> Template {
                 ReleaseType,
                 ReleaseStatus,
                 ReleaseCountry,
+                ReleaseSeries,
                 Medium,
                 Label,
                 LabelCode,
@@ -262,6 +264,12 @@ fn advanced() -> Template {
             "Links & File",
             &[
                 Website,
+                RecordingWebsite,
+                SourceWebsite,
+                LabelWebsite,
+                RadioWebsite,
+                PurchaseInfo,
+                PaymentWebsite,
                 Contact,
                 License,
                 FileOwner,
@@ -392,5 +400,47 @@ mod tests {
         let missing = Field::ALL.into_iter().filter(|tag| is_text(*tag));
         let missing: Vec<_> = missing.filter(|tag| !placed.contains(tag)).collect();
         assert_eq!(missing, []);
+    }
+
+    #[test]
+    fn default_only_shows_links_and_series_that_have_values() {
+        use media_organizer::{grid::RecordId, tags};
+        use std::path::Path;
+
+        fn tab(pages: &[Page], tag: Field) -> Option<&str> {
+            let page = pages
+                .iter()
+                .find(|page| page.fields.iter().any(|&(field, _)| field == tag))?;
+            Some(&page.title)
+        }
+
+        let mut custom = tags::Custom::default();
+        let group = Field::ALL
+            .into_iter()
+            .filter(|tag| tag.group() == Some(TagGroup::LinksAndSeries));
+        for tag in group.clone() {
+            custom.set_hidden(tag, false);
+        }
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+        let mut data = tags::read(&path, &custom).unwrap();
+        data.fields
+            .insert(RecordingWebsite, vec!["https://example.org/song".into()]);
+        data.fields.insert(ReleaseSeries, vec!["Blue hills".into()]);
+        let mut records = Records::new("music".into(), vec!["song.flac".into()], custom);
+        records.set(RecordId(0), Ok(data));
+        let grid = Grid::new(Box::new(records));
+        let pages = |template: Template| template.pages(&grid, &template.others(&grid));
+        let default = pages(default());
+        let advanced = pages(advanced());
+        for tag in group {
+            let filled = matches!(tag, RecordingWebsite | ReleaseSeries);
+            assert_eq!(tab(&default, tag), filled.then_some(REST), "{tag:?}");
+            let title = if tag == ReleaseSeries {
+                "Release"
+            } else {
+                "Links & File"
+            };
+            assert_eq!(tab(&advanced, tag), Some(title), "{tag:?}");
+        }
     }
 }

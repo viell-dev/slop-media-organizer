@@ -267,6 +267,9 @@ fn shares(field: Field) -> bool {
             | Field::MovementTotal
             | Field::Lyrics
             | Field::Isrc
+            | Field::RecordingWebsite
+            | Field::PurchaseInfo
+            | Field::PaymentWebsite
             | Field::MbRecordingId
             | Field::MbReleaseTrackId
             | Field::AcoustId
@@ -299,11 +302,37 @@ fn goes_with(field: Field) -> Option<Field> {
         Field::AlbumSort
         | Field::AlbumSubtitle
         | Field::AlbumVersion
+        | Field::ReleaseSeries
         | Field::MbReleaseId
         | Field::MbReleaseGroupId
         | Field::ItunesAlbumId => Field::Album,
         Field::ComposerSort | Field::MbComposerId | Field::ItunesComposerId => Field::Composer,
         Field::ItunesGenreId => Field::Genre,
+        Field::LabelWebsite => Field::Label,
+        Field::RadioWebsite => Field::RadioStation,
         _ => return None,
     })
+}
+
+#[test]
+fn songs_share_the_series_and_links_of_their_release() {
+    let mut song = Listed::unread(1, Part::default());
+    let kept = Kept::default();
+    for field in [
+        Field::RecordingWebsite,
+        Field::PurchaseInfo,
+        Field::PaymentWebsite,
+    ] {
+        assert!(!song.follows(field, &kept));
+    }
+    assert!(song.follows(Field::SourceWebsite, &kept));
+    for (field, name) in [
+        (Field::ReleaseSeries, Field::Album),
+        (Field::LabelWebsite, Field::Label),
+        (Field::RadioWebsite, Field::RadioStation),
+    ] {
+        assert!(song.follows(field, &kept));
+        song.own.insert(name, vec!["Another".into()]);
+        assert!(!song.follows(field, &kept));
+    }
 }

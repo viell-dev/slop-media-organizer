@@ -44,6 +44,8 @@ pub(super) const fn own(field: Field, vorbis: &'static str) -> &'static str {
         OriginalLyricist => "ORIGINAL_LYRICIST",
         EncodedBy => "ENCODED_BY",
         Encoder => "ENCODER",
+        Field::PurchaseInfo => "PURCHASE_INFO",
+        Field::PaymentWebsite => "PURCHASE_ITEM",
         // The standard counts stars from 0 to 5.
         Field::Rating => "RATING",
         _ => vorbis,
@@ -73,6 +75,10 @@ const fn leveled(field: Field, video: bool) -> Option<&'static [&'static str]> {
         (Subtitle, true) => &["50:SUBTITLE", "30:SUBTITLE"],
         (DiscSubtitle, false) => &["DISCSUBTITLE", "50:SUBTITLE", "30:DISCSUBTITLE"],
         (DiscSubtitle, true) => &["DISCSUBTITLE", "60:SUBTITLE", "30:DISCSUBTITLE"],
+        (Field::PurchaseInfo, false) => &["30:PURCHASE_INFO", "WWWCOMMERCIALINFO"],
+        (Field::PurchaseInfo, true) => &["50:PURCHASE_INFO", "WWWCOMMERCIALINFO"],
+        (Field::PaymentWebsite, false) => &["30:PURCHASE_ITEM", "WWWPAYMENT"],
+        (Field::PaymentWebsite, true) => &["50:PURCHASE_ITEM", "WWWPAYMENT"],
         _ => return None,
     })
 }
@@ -149,6 +155,11 @@ const fn shared(field: Field) -> &'static [&'static str] {
             "30:PRODUCTION_COPYRIGHT"],
         License => &["50:LICENSE", "30:LICENSE"],
         Website => &["30:WEBSITE", "30:WWWARTIST"],
+        Field::RecordingWebsite => &["30:WWWAUDIOFILE"],
+        Field::SourceWebsite => &["30:WWWAUDIOSOURCE"],
+        Field::LabelWebsite => &["30:WWWPUBLISHER"],
+        Field::RadioWebsite => &["30:WWWRADIOPAGE", "WWWRADIO"],
+        Field::ReleaseSeries => &["30:SERIES"],
         Contact => &["30:CONTACT"],
         EncodedBy => &["ENCODEDBY", "50:ENCODED_BY", "30:ENCODED_BY"],
         Encoder => &["50:ENCODER", "30:ENCODER", "ENCODERSETTINGS", "ENCODER_SETTINGS",
@@ -174,6 +185,13 @@ const fn shared(field: Field) -> &'static [&'static str] {
         AlbumArtistNames => &["30:ALBUMARTISTS"],
         Field::PlayCount => &["PLAY_COUNTER", "30:PLAY_COUNTER"],
         Field::Lyrics => &["50:LYRICS", "30:LYRICS"],
+        _ => identifiers(field),
+    }
+}
+
+#[rustfmt::skip]
+const fn identifiers(field: Field) -> &'static [&'static str] {
+    match field {
         Field::MbRecordingId => &["MUSICBRAINZ_TRACKID", "30:MUSICBRAINZ_TRACKID"],
         Field::MbReleaseTrackId => &["MUSICBRAINZ_RELEASETRACKID",
             "30:MUSICBRAINZ_RELEASETRACKID"],

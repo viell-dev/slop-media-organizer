@@ -132,7 +132,7 @@ fn yields_to_custom_tag(field: Field) -> bool {
     match field {
         Field::Custom(_) => false,
         Field::AlbumSubtitle | Field::AlbumVersion => true,
-        _ => field >= Field::ReplayGainTrackGain,
+        _ => field >= Field::RecordingWebsite,
     }
 }
 

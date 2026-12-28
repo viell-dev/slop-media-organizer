@@ -663,6 +663,66 @@ fn upgrade_rereads_once_and_preserves_choices_for_whole_frames() {
     assert_eq!(entries[0].values(Field::PlayCount, &custom), ["47"]);
 }
 
+#[test]
+fn repeated_links_are_read_once_more_without_taking_over_custom_tags() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let path = music.join("links.mp3");
+    fixture("tone.mp3", &path);
+    fixture("tone.mp3", &music.join("other.mp3"));
+    let urls = ["https://example.org/a", "https://example.org/b"];
+    let links = urls.map(str::to_owned).to_vec();
+    let edits = Fields::from([
+        (Field::PurchaseInfo, links.clone()),
+        (Field::Website, links.clone()),
+        (Field::LabelWebsite, vec!["https://example.org".into()]),
+        (Field::ReleaseSeries, vec!["Blue hills".into()]),
+    ]);
+    tags::write(&path, &edits, &Custom::default()).unwrap();
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 2);
+    drop(store);
+
+    // The old reader saw the last URL only. The user had already named two of the fields.
+    let conn = Connection::open(&db).unwrap();
+    go_back(&conn, 18);
+    conn.execute_batch(
+        "DELETE FROM items WHERE key IN ('WCOM','WOAR') AND value = 'https://example.org/a';
+         INSERT INTO custom_tags (id, name) VALUES (1, 'Purchase information'), (2, 'Label website');
+         INSERT INTO tag_fields VALUES ('custom-1', 0, 'id3', 'WCOM', 'write');
+         INSERT INTO tag_fields VALUES ('custom-2', 0, 'id3', 'WPUB', 'write');
+         INSERT INTO kept (file, field, in_file, position, value)
+             SELECT file, 'custom-1', 1, 0, value FROM items WHERE key = 'WCOM';
+         INSERT INTO kept (file, field, in_file, position, value)
+             SELECT file, 'custom-1', 0, 0, 'My link' FROM items WHERE key = 'WCOM';",
+    ).unwrap();
+    drop(conn);
+    let mut store = Store::open(&db).unwrap();
+    let custom = store.custom_tags().unwrap();
+    let purchase = Field::Custom(CustomId(1));
+    let label = Field::Custom(CustomId(2));
+    assert_eq!(custom.name(purchase), "Purchase information");
+    let before = store.entries().unwrap();
+    assert_eq!(before[0].values(purchase, &custom), ["My link"]);
+    assert_eq!(
+        before[0].values(Field::ReleaseSeries, &custom),
+        ["Blue hills"]
+    );
+    assert_listing(&run_refresh(&mut store), root.id, 1);
+    assert_listing(&run_refresh(&mut store), root.id, 0);
+    let entry = &store.entries().unwrap()[0];
+    let file = entry.content.info().unwrap().in_file(&custom);
+    assert_eq!(file.values(purchase), urls);
+    assert_eq!(file.values(Field::Website), urls);
+    assert_eq!(file.values(label), ["https://example.org"]);
+    assert_eq!(file.values(Field::PurchaseInfo), [] as [&str; 0]);
+    assert_eq!(file.values(Field::LabelWebsite), [] as [&str; 0]);
+    assert_eq!(entry.values(purchase, &custom), ["My link"]);
+}
+
 /// What the library kept for the date of a file counts for the release date, unless the file has
 /// another one or the library had one for the release date too. It also counts for a file that has
 /// lost its date since.

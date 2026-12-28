@@ -83,7 +83,12 @@ macro_rules! freeform {
 // What Picard has no place for is where Yate or Mp3tag keeps it, such as the original artist in
 // MP4, or else under the field's own name:
 // https://2manyrobots.com/YateResources/InAppHelp/TagMappingTable.html
-// https://docs.mp3tag.de/mapping-table/
+// https://docs.mp3tag.de/mapping/
+//
+// The web addresses have Mp3tag's names. MusicBee also uses WWWRADIO, and an Mp3tag Discogs
+// script can write SERIES separately from the label.
+// https://getmusicbee.com/forum/index.php?topic=39759.0
+// https://community.mp3tag.de/t/ws-discogs-pone-mod/9226?page=15
 //
 // Picard stores who encoded an MP4 file in `©too`, where most programs name the software, so the
 // person is in `©enc` here as in Mp3tag.
@@ -158,6 +163,13 @@ const KEYS: &[Keys] = &[
     row(RecordingCopyright,  "TPRO",             "PRODUCED_NOTICE",    "Publicationright", "©phg", ""),
     row(License,             "TXXX:LICENSE",     "LICENSE",            "License",         freeform!("LICENSE"), ""),
     row(Website,             "WOAR",             "WEBSITE",            "Weblink",         freeform!("URL_OFFICIAL_ARTIST_SITE"), ""),
+    row(Field::RecordingWebsite, "WOAF",         "WWWAUDIOFILE",       "WWWAudioFile",    freeform!("WWWAUDIOFILE"), ""),
+    row(Field::SourceWebsite, "WOAS",            "WWWAUDIOSOURCE",     "WWWAudioSource",  freeform!("WWWAUDIOSOURCE"), ""),
+    row(Field::LabelWebsite, "WPUB",             "WWWPUBLISHER",       "WWWPublisher",    freeform!("WWWPUBLISHER"), ""),
+    row(Field::RadioWebsite, "WORS",             "WWWRADIOPAGE",       "WWWRadioPage",    freeform!("WWWRADIOPAGE"), ""),
+    row(Field::PurchaseInfo, "WCOM",             "WWWCOMMERCIALINFO",  "WWWCommercialInfo", freeform!("WWWCOMMERCIALINFO"), ""),
+    row(Field::PaymentWebsite, "WPAY",           "WWWPAYMENT",         "WWWPayment",      freeform!("WWWPAYMENT"), ""),
+    row(Field::ReleaseSeries, "TXXX:SERIES",     "SERIES",             "Series",          freeform!("SERIES"), ""),
     row(Contact,             "TXXX:CONTACT",     "CONTACT",            "Contact",         freeform!("CONTACT"), ""),
     row(EncodedBy,           "TENC",             "ENCODEDBY",          "EncodedBy",       "©enc", "IENC"),
     row(Encoder,             "TSSE",             "ENCODERSETTINGS",    "EncoderSettings", "©too", "ISFT"),
@@ -261,6 +273,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Grouping => &["GRP1"],
         Work => &["TXXX:Work"],
         AlbumVersion => &["TXXX:MusicBrainz Album Comment"],
+        Field::ReleaseSeries => &["TXXX:Series"],
         ArtistNames => &["TXXX:Artists"],
         ArtistSplit => &["TXXX:#Helium Multiple Artists", "TXXX:H2_MULTIPLE_ARTISTS"],
         AlbumArtistNames => &["TXXX:ALBUM_ARTISTS", "TXXX:ALBUM ARTISTS"],
@@ -361,6 +374,7 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         Key => &["INITIALKEY"],
         DiscSubtitle => &["SETSUBTITLE"],
         RecordingLocation => &["RECORDINGLOCATION"],
+        Field::RadioWebsite => &["WWWRADIO"],
         EncodedBy => &["ENCODED-BY", "ENCODED_BY", "ENCODED BY"],
         Encoder => &["ENCODER"],
         OriginalFileName => &["ORIGINAL FILENAME"],
@@ -400,6 +414,7 @@ const fn other_ape_keys(field: Field) -> &'static [&'static str] {
         ReleaseStatus => &["ReleaseStatus"],
         Key => &["InitialKey"],
         RecordingLocation => &["RecordingLocation"],
+        Field::RadioWebsite => &["WWWRadio"],
         OriginalFileName => &["Original Filename"],
         ArtistSplit => &["H2_MULTIPLE_ARTISTS", "H2_MultipleArtists"],
         Field::Pictures => &lofty::picture::APE_PICTURE_TYPES,
@@ -430,6 +445,8 @@ const fn other_mp4_keys(field: Field) -> &'static [&'static str] {
         Work => &[freeform!("WORK")],
         AlbumVersion => &[freeform!("MusicBrainz Album Comment")],
         Website => &[freeform!("WEBSITE")],
+        Field::RadioWebsite => &[freeform!("WWWRADIO")],
+        Field::ReleaseSeries => &[freeform!("Series")],
         ArtistSplit => &["muar"],
         AlbumArtistNames => &[freeform!("ALBUM_ARTISTS"), freeform!("ALBUM ARTISTS")],
         ReplayGainTrackGain => &[freeform!("REPLAYGAIN_TRACK_GAIN")],

@@ -245,6 +245,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn links_and_series_are_available_when_shown() {
+        let mut custom = Custom::default();
+        let initial = Value::tags(&custom);
+        for field in [
+            Field::RecordingWebsite,
+            Field::SourceWebsite,
+            Field::LabelWebsite,
+            Field::RadioWebsite,
+            Field::PurchaseInfo,
+            Field::PaymentWebsite,
+            Field::ReleaseSeries,
+        ] {
+            let value = Value::Tag(field);
+            assert!(!initial.contains(&value));
+            custom.set_hidden(field, false);
+            assert!(Value::tags(&custom).contains(&value));
+            assert_eq!(Value::from_key(&value.key()), Some(value));
+        }
+    }
+
+    #[test]
     fn every_value_is_found_by_its_key() {
         let custom = Custom::default();
         let tags = Value::tags(&custom);

@@ -5,6 +5,26 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+**The first start upgrades the index to version 19. Older builds cannot open it afterwards.**
+
+### Added
+
+- **Links & series** on **Tag Mapping** has **Release series** and links to the recording, source,
+  label, radio station, purchase information and payment page. Show the tags you want to use
+  ([#494](https://github.com/viell-dev/slop-media-organizer/issues/494)).
+
+### Changed
+
+- **Remove all unmapped fields** now leaves the fields of **Links & series** to their tags. Existing
+  custom tags keep the fields they already use.
+
+### Fixed
+
+- Editing an ID3 comment keeps the other languages of the same description. Set the field to
+  **Remove** to take them all out.
+- **Artist website** and **Purchase information** keep several links in ID3. The first refresh reads
+  files with these links again to find further addresses.
+
 ## [0.1.0-alpha.40] - 2026-12-28
 
 The tag editor can tap or calculate the tempo of songs, and shows everyone who worked on a song in

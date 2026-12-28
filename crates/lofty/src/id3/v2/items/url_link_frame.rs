@@ -18,7 +18,10 @@ pub struct UrlLinkFrame<'a> {
 
 impl PartialEq for UrlLinkFrame<'_> {
 	fn eq(&self, other: &Self) -> bool {
+		// ID3 permits several commercial or artist pages with distinct URLs.
 		self.header.id == other.header.id
+			&& (!matches!(self.header.id.as_str(), "WCOM" | "WOAR")
+				|| self.content == other.content)
 	}
 }
 

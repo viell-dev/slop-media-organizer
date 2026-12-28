@@ -56,6 +56,9 @@ pub(super) const fn own(field: Field, fallback: &'static str) -> &'static str {
         DiscSubtitle => "WM/SetSubTitle",
         Description => "WM/SubTitleDescription",
         Website => "WM/AuthorURL",
+        Field::RecordingWebsite => "WM/AudioFileURL",
+        Field::SourceWebsite => "WM/AudioSourceURL",
+        Field::PurchaseInfo => "WM/PromotionURL",
         EncodedBy => "WM/EncodedBy",
         Encoder => "WM/EncodingSettings",
         OriginalFileName => "WM/OriginalFilename",
@@ -68,6 +71,7 @@ pub(super) const fn own(field: Field, fallback: &'static str) -> &'static str {
 pub(super) const fn others(field: Field) -> &'static [&'static str] {
     match field {
         TrackNumber => &["WM/Track"],
+        Field::RadioWebsite => &["WWWRADIO"],
         ReleaseDate => &["date"],
         OriginalDate => &["WM/OriginalReleaseYear"],
         Pictures => &["WM/Picture"],

@@ -32,7 +32,8 @@ fn value(field: Field) -> &'static str {
         Compilation | Favorite => "1",
         Rating => "3.5",
         Isrc => "USRC17607839",
-        Website => "https://example.org/band",
+        Website | RecordingWebsite | SourceWebsite | LabelWebsite | RadioWebsite | PurchaseInfo
+        | PaymentWebsite => "https://example.org/band",
         _ if field.is_split() => "␟Dvořák␟ & ␟Co␟",
         _ => "Dvořák & Co",
     }
@@ -209,7 +210,7 @@ fn round_trip(ext: &str) -> Result<()> {
     for field in [Artist, AlbumArtist, ArtistSort, AlbumArtistSort] {
         edits.insert(field, vec![value(field).to_owned()]);
     }
-    assert_eq!(edits.len(), 70);
+    assert_eq!(edits.len(), 77);
     let after = super::change(&before, &edits)?.save(&path)?;
     for field in added() {
         let expected = if field.is_names() {
@@ -298,6 +299,30 @@ fn added_fields_check_their_values() -> Result<()> {
     // An ID3 frame for an address has no encoding.
     assert!(invalid("mp3", Website, "https://example.org/dvořák")?);
     assert!(!invalid("flac", Website, "https://example.org/dvořák")?);
+    Ok(())
+}
+
+#[test]
+fn id3_stores_distinct_artist_and_purchase_links_in_both_versions() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let custom = super::same_version();
+    for version in [3, 4] {
+        seed_frames(&path, version, &[frame(*b"TIT2", 0, b"\0Test")])?;
+        let links = ["https://example.org/a", "https://example.org/b"].map(str::to_owned);
+        let edits = Fields::from([(PurchaseInfo, links.to_vec()), (Website, links.to_vec())]);
+        let before = crate::tags::read(&path, &custom)?;
+        let after = super::change(&before, &edits)?.save(&path)?;
+        for field in [PurchaseInfo, Website] {
+            assert_eq!(after.fields[&field], links);
+            let repeated = vec![links[0].clone(), links[0].clone()];
+            assert!(super::change(&after, &Fields::from([(field, repeated)])).is_err());
+        }
+        assert_eq!(fs::read(&path)?[3], version);
+        let clear = Fields::from([(PurchaseInfo, Vec::new())]);
+        let cleared = super::change(&after, &clear)?.save(&path)?;
+        assert!(!cleared.fields.contains_key(&PurchaseInfo));
+        assert_eq!(cleared.fields[&Website], links);
+    }
     Ok(())
 }
 

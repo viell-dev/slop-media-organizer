@@ -85,6 +85,25 @@ pub(super) fn id3_link(key: &str) -> bool {
     key.len() == 4 && key.starts_with('W')
 }
 
+/// Each distinct commercial or artist page gets its own frame in either version.
+pub(super) fn repeated_link(key: &str) -> bool {
+    matches!(key, "WCOM" | "WOAR")
+}
+
+/// A comment or lyric can have translations. The playback and disc data that some programs
+/// store as comments have just one value.
+pub(super) fn translated(key: &str) -> bool {
+    match key {
+        "COMM:iTunNORM"
+        | "COMM:iTunSMPB"
+        | "COMM:iTunPGAP"
+        | "COMM:CDDB Disc ID"
+        | "COMM:iTunes_CDDB_IDs"
+        | "COMM:iTunes_CDDB_1" => false,
+        _ => key.starts_with("COMM") || key.starts_with("USLT"),
+    }
+}
+
 /// Whether an ID3 frame holds a timestamp.
 pub(super) fn id3_timestamp(key: &str) -> bool {
     matches!(key, "TDRC" | "TDOR" | "TDRL")
@@ -178,7 +197,7 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
         // Some programs write several values to such a tag, which has no way to tell them apart.
         TagKind::Id3v23 if multiple(TagKind::Id3v24, slot) => {}
         _ if multiple(kind, slot) => {}
-        // Further comments without a description are in other languages.
+        // Further comments or lyrics with the same description are in other languages.
         _ => values.truncate(1),
     }
     values
@@ -278,6 +297,7 @@ pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
         return kind.location() == Location::Vorbis;
     }
     match kind {
+        TagKind::Id3v23 | TagKind::Id3v24 | TagKind::Id3v22 if repeated_link(key) => true,
         TagKind::Id3v23 => key.starts_with(CREDIT),
         TagKind::Id3v22 | TagKind::Id3v24 => {
             let one = ["COMM", "USLT", "WXXX"];
@@ -358,6 +378,10 @@ pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], t
     }
     let mut fit = Fit::default();
     for value in values {
+        if kind.location() == Location::Id3 && repeated_link(key) && fit.values.contains(value) {
+            fit.reason = Some("ID3 stores each address only once");
+            continue;
+        }
         let (fitting, reason) = fit_one(kind, field, slot, value);
         fit.values.extend(fitting.map(Cow::into_owned));
         fit.reason = fit.reason.or(reason);
@@ -621,7 +645,7 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
             continue;
         }
         let mut key = converted_key(name, from);
-        if from == to || key != name || key == musicians::LIST {
+        if from == to || key != name || key == musicians::LIST || repeated_link(&key) {
             converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
             continue;
         }
