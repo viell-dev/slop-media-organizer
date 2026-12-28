@@ -1458,7 +1458,9 @@ fn rule(
     if keys.is_empty() {
         return String::new();
     }
-    let shown = if field.split().is_some() {
+    let shown = if field == Field::Pictures {
+        "The tag has the pictures of all these fields."
+    } else if field.split().is_some() {
         "Each list uses the first field with a value."
     } else {
         "The tag shows the first field with a value."
@@ -1481,7 +1483,7 @@ fn rule(
     if keys.iter().any(|key| key.catch_all()) {
         rule.push("“Any other” applies only to owners that no tag lists separately.".to_owned());
     }
-    if keys.iter().any(|key| key.is_binary()) {
+    if field != Field::Pictures && keys.iter().any(|key| key.is_binary()) {
         rule.push("Choose Ignore to keep binary data or Remove to delete it.".to_owned());
     }
     if replaces {
@@ -1597,5 +1599,7 @@ mod tests {
         assert!(text.contains(WRITES_PICTURES), "{text}");
         assert!(!text.contains(&about_use(Use::Write)), "{text}");
         assert!(text.contains(&about_use(Use::Ignore)), "{text}");
+        assert!(text.starts_with("The tag has the pictures of all these fields."));
+        assert!(!text.contains("binary data"), "{text}");
     }
 }

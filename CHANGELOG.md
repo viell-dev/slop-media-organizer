@@ -22,7 +22,8 @@ uses [Semantic Versioning](https://semver.org/).
   for these fields yourself, that stays, also **Ignore**. Choose **Default** for them to edit
   pictures ([#497](https://github.com/viell-dev/slop-media-organizer/issues/497)).
 - M4A, MP4 and Windows Media files get smaller when a save takes large pictures out of them. Before,
-  the space stayed in the file.
+  the space stayed in the file, as it still does in MP4 files that come in fragments or are
+  encrypted.
 
 ### Fixed
 
@@ -36,6 +37,8 @@ uses [Semantic Versioning](https://semver.org/).
 - An ID3v2 tag that has the same picture twice keeps both when you save the file. Before, a save
   dropped one of them.
 - Pictures in ID3v2.2 tags open from the **Pictures** column also if they are neither JPEG nor PNG.
+- A save does not break documents that are embedded in an MP4 file any more. If there is no room for
+  the tags without moving them, it fails and leaves the file as it was.
 
 ## [0.1.0-alpha.40] - 2026-12-28
 

@@ -5,11 +5,12 @@ use super::{
     to_synchsafe,
 };
 use crate::tags::iso_date;
+use gtk::{gio, glib, prelude::*};
 use lofty::{
     id3::v2::{hour_and_minute, month_and_day, upgrade_v2, upgrade_v2_picture},
     tag::items::Timestamp,
 };
-use std::fmt::Write;
+use std::{fmt::Write, io::Read};
 
 mod text;
 
@@ -173,6 +174,23 @@ impl Frame {
             return Err(Error::Id3Layout);
         }
         Ok(data)
+    }
+
+    /// The same, also for a compressed frame.
+    pub(super) fn decompressed(&self, tag: &Tag) -> Option<Vec<u8>> {
+        let (extras, data) = self.unpack(tag).ok()?;
+        if extras.encryption.is_some() {
+            return None;
+        }
+        if extras.compressed.is_none() {
+            return Some(data);
+        }
+        let data = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(data));
+        let format = gio::ZlibDecompressor::new(gio::ZlibCompressorFormat::Zlib);
+        let mut bytes = Vec::new();
+        let mut reader = gio::ConverterInputStream::new(&data, &format).into_read();
+        reader.read_to_end(&mut bytes).ok()?;
+        Some(bytes)
     }
 
     fn convert(mut self, source: &Tag, v4: bool, depth: usize) -> Result<Vec<Self>> {

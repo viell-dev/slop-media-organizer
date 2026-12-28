@@ -11,7 +11,8 @@ use gtk::glib::{Checksum, ChecksumType};
 use lofty::picture::{self as lofty_picture, MimeType, PictureType};
 
 use super::{
-    Error, Format, InFile, ItemContent, Items, Location, TagKind, Tags, Use, binary, text::PICTURE,
+    Error, Fields, Format, InFile, ItemContent, Items, Kept, Location, Metadata, Others, Plan,
+    TagKind, Use, binary, plan_with, text::PICTURE,
 };
 
 /// The most bytes that a new picture can have. An Ogg file stores it as text, which is a third longer,
@@ -482,9 +483,15 @@ pub(super) fn to_ape(picture: &Picture, data: &[u8]) -> Option<(&'static str, Ve
     ))
 }
 
+/// The text in the **Pictures** column for a picture in an APE tag.
+pub(super) fn ape_caption(key: &str, name: &str) -> String {
+    let kind = Kind::of_ape_key(key).unwrap_or_default();
+    kind.caption(ape_description(key, name))
+}
+
 /// The description in an APE tag, which is the name of a file. One that is only the key with an ending
 /// says nothing.
-pub(super) fn ape_description<'a>(key: &str, name: &'a str) -> &'a str {
+fn ape_description<'a>(key: &str, name: &'a str) -> &'a str {
     let start = name.get(..key.len());
     let rest = start.filter(|start| start.eq_ignore_ascii_case(key));
     let ending = rest.and_then(|_| name[key.len()..].strip_prefix('.'));
@@ -560,25 +567,17 @@ impl Edit {
         !self.lists.iter().any(List::changes)
     }
 
-    /// What the **Pictures** column shows for the file after the edit.
+    /// What the **Pictures** column shows for the file after a save of the edit. The library has `kept`
+    /// for it, if anything.
     #[must_use]
-    pub fn label(&self, file: InFile<'_>) -> String {
-        let mut kinds: Vec<_> = file
-            .tags
-            .iter()
-            .map(|(kind, items)| (kind, items.clone()))
-            .collect();
-        for list in self.lists.iter().filter(|list| list.changes()) {
-            let mut found = kinds.iter_mut();
-            if let Some((_, items)) = found.find(|(kind, _)| kind.location() == list.location) {
-                *items = replaced(list, items);
-            } else {
-                let kind = file.kind_after(list.location, None);
-                kinds.push((kind, replaced(list, &Items::default())));
-            }
-        }
-        let tags: Tags = kinds.into_iter().collect();
-        tags.picture_text().into_owned()
+    pub fn label(&self, data: &Metadata, kept: Option<&Kept>) -> String {
+        let others = Others {
+            pictures: Some(self),
+            ..Others::default()
+        };
+        let plan = plan_with(data, &Fields::new(), kept, &others).ok();
+        let after = plan.as_ref().and_then(Plan::tags);
+        after.unwrap_or(&data.tags).picture_text().into_owned()
     }
 
     /// The new picture that the link in the cell opens, if it is the first one that the label names.
@@ -621,7 +620,12 @@ pub(super) fn replaced(list: &List, items: &Items) -> Items {
     }
     let after = list.after.iter().filter_map(|picture| {
         let caption = picture.kind.caption(&picture.description);
-        Some((picture.key(location)?, Cow::Owned(caption)))
+        let key = picture.key(location)?;
+        // One that stays keeps the capitals and small letters of its key.
+        let same = |name: &&str| super::keys::same_key(location, key, name);
+        let own = items.keys().find(same);
+        let own = own.filter(|_| list.before.contains(picture));
+        Some((own.unwrap_or(key), Cow::Owned(caption)))
     });
     let others = items.entries().filter(|entry| !is_picture(entry));
     let others = others.map(|(key, text, content)| (key, Cow::Borrowed(text), content));
@@ -764,8 +768,12 @@ fn distinguish(before: &[Picture], after: &mut [Picture]) {
         } else {
             picture.description.clone()
         };
-        let mut names =
-            std::iter::once(title.clone()).chain((2..).map(|number| format!("{title} ({number})")));
+        let numbered = (2..).map(|number| {
+            let number = format!(" ({number})");
+            let start = title.chars().take(DESCRIPTION - number.len());
+            start.chain(number.chars()).collect()
+        });
+        let mut names = std::iter::once(title.clone()).chain(numbered);
         let name = names
             .find(|name| !taken(name))
             .expect("there is always another number");
