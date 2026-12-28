@@ -68,6 +68,10 @@ stars:focus-visible { outline: 1px solid; outline-offset: 0; }
 .field-value { margin-left: 10px; }
 .lyrics { line-height: 1.4; }
 
+/* Otherwise the line between two panels takes the clicks up to 14 pixels beyond it, and with that those
+   on the buttons of a heading. This leaves 6 on both sides. */
+paned > separator { margin: 0; padding: 0; }
+
 .video-place { background: black; color: white; }
 .bars-place { background: @view_bg_color; }
 

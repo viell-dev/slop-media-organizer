@@ -44,6 +44,17 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let icons: Vec<_> = icons.map(|icon| [icon.width(), icon.height()]).collect();
     assert_eq!(icons, vec![[SIZE; 2]; icons.len()]);
     assert!(icons.len() > 20);
+    // They take each click on them and up to 6 pixels beside them, also those on buttons.
+    let is_line = |widget: &gtk::Widget| {
+        let parent = widget.parent().filter(|_| widget.is_mapped());
+        widget.css_name() == "separator" && parent.is_some_and(|parent| parent.is::<gtk::Paned>())
+    };
+    let lines = widgets::<gtk::Widget>(&window).into_iter().filter(is_line);
+    let lines: Vec<_> = lines
+        .filter_map(|line| line.compute_bounds(&line))
+        .map(|line| line.width().min(line.height()).to_string())
+        .collect();
+    assert_eq!(lines, ["1"; 3]);
     give_way(&window, &library);
 
     let [first, second] = ["Navigation", "Playlist"].map(|name| toggle(&window, name));
