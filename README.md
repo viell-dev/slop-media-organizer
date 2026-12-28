@@ -12,7 +12,7 @@ are to follow over time.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.34`, which reads [all the
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.35`, which reads [all the
 metadata of a file](#the-metadata-of-a-file), lets you choose what a save writes and what it
 removes, down to [single fields](#where-files-store-a-tag), and [shows what a save
 changes](#saving-edits) before you save. It can also [name files after their
@@ -2200,7 +2200,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds use prerelease versions such as `0.1.0-alpha.34`. Stable versions omit the suffix. There
+Test builds use prerelease versions such as `0.1.0-alpha.35`. Stable versions omit the suffix. There
 are builds for [Windows](#windows), and for x86-64 Linux, where each one comes in two forms:
 
 - The [AppImage](#the-appimage) is one file that has everything in it, and it can update itself. Use
@@ -2209,11 +2209,11 @@ are builds for [Windows](#windows), and for x86-64 Linux, where each one comes i
 
 Both use the same library and settings, so you can change from one to the other at any time.
 
-**Before updating to `0.1.0-alpha.34`**, back up the index if you may want to go back. The first
-start upgrades it, and older builds cannot open it afterwards. Close the app and copy
-`library.sqlite3` and any files whose names start with `library.sqlite3` from the app’s
-data folder. On Linux this is `~/.local/share/media-organizer` or `$XDG_DATA_HOME/media-organizer`.
-On Windows it is `%LOCALAPPDATA%\media-organizer`.
+**Before updating from a build before `0.1.0-alpha.34`**, back up the index if you may want to go
+back. The first start upgrades it, and those builds cannot open it afterwards. Close the app and
+copy `library.sqlite3` and any files whose names start with `library.sqlite3` from the app’s data
+folder. On Linux this is `~/.local/share/media-organizer` or `$XDG_DATA_HOME/media-organizer`. On
+Windows it is `%LOCALAPPDATA%\media-organizer`.
 
 To go back, close the app, move all files whose names start with `library.sqlite3` out of that
 folder, and put your copies there before starting the older build.
@@ -2283,7 +2283,7 @@ Download the tarball and matching `.sha256` file. In your download directory, su
 version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.34
+version=0.1.0-alpha.35
 archive="Media_Organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -2485,7 +2485,7 @@ Download `Media_Organizer-<version>-x86_64-windows.zip` and the matching `.sha25
 substitute the version in PowerShell. The last line says `True` if it is intact:
 
 ```powershell
-$archive = "Media_Organizer-0.1.0-alpha.34-x86_64-windows.zip"
+$archive = "Media_Organizer-0.1.0-alpha.35-x86_64-windows.zip"
 (Get-FileHash $archive).Hash -eq (Get-Content "$archive.sha256").Split()[0]
 ```
 
