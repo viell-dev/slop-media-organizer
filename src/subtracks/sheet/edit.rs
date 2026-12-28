@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, ops::Range};
 
-use super::{VALUES, first_word, split_mark, value};
+use super::{VALUES, first_word, is_song, is_track, split_mark, value};
 use crate::tags::{Field, Fields, SEPARATOR};
 
 /// Give songs these values, by their number. A sheet has no place for every field. What cannot be
@@ -51,11 +51,6 @@ pub(super) fn fitting(value: &str) -> String {
 
 /// The lines of a song, of which the first one starts it.
 fn track(lines: &[String], number: u32) -> Option<Range<usize>> {
-    let is_track = |line: &str| first_word(line).0.eq_ignore_ascii_case("TRACK");
-    let is_song = |line: &str| {
-        let (_, kind) = first_word(first_word(line).1);
-        is_track(line) && kind.trim().eq_ignore_ascii_case("AUDIO")
-    };
     let mut songs = (0..lines.len()).filter(|&line| is_song(&lines[line]));
     let start = songs.nth(usize::try_from(number).ok()?.checked_sub(1)?)?;
     let mut others = lines.iter().skip(start + 1);

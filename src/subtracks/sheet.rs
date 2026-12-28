@@ -209,6 +209,17 @@ fn first_word(line: &str) -> (&str, &str) {
     (word, rest.trim_start())
 }
 
+/// Whether a line starts a track, of music or of data.
+fn is_track(line: &str) -> bool {
+    first_word(line).0.eq_ignore_ascii_case("TRACK")
+}
+
+/// Whether a line starts a song.
+fn is_song(line: &str) -> bool {
+    let (_, kind) = first_word(first_word(line).1);
+    is_track(line) && kind.trim().eq_ignore_ascii_case("AUDIO")
+}
+
 /// Which of the [`VALUES`] a line has, with its value.
 fn value<'a>(command: &str, rest: &'a str) -> Option<(usize, &'a str)> {
     let (name, rest) = if command.eq_ignore_ascii_case("REM") {

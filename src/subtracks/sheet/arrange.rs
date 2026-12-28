@@ -3,18 +3,18 @@
 
 use std::fmt::Write as _;
 
-use super::{first_word, position, split_mark};
+use super::{first_word, is_song, is_track, position, split_mark};
 use crate::{
     subtracks::{Placed, Position},
     tags::{Field, Fields},
 };
 
-/// The lines about one song, of which the first one starts it. A data track counts as a part of the
-/// song before it.
-type Block = Vec<String>;
+/// The lines about one track, of which the first one starts it.
+type Track = Vec<String>;
 
-/// Have these songs in a sheet that can be read, in this order.
-pub(crate) fn arrange(text: &str, songs: &[Placed]) -> String {
+/// Have these songs in a sheet that can be read, in this order, instead of as many of its own as are
+/// `listed`. Data tracks stay where they are, and so do songs after the end of the recording.
+pub(crate) fn arrange(text: &str, songs: &[Placed], listed: usize) -> String {
     let (mark, text) = split_mark(text);
     let mut lines: Vec<_> = text.split_inclusive('\n').map(str::to_owned).collect();
     let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -25,26 +25,30 @@ pub(crate) fn arrange(text: &str, songs: &[Placed]) -> String {
     }
     let first = lines.iter().position(|line| is_song(line));
     let rest = lines.split_off(first.unwrap_or(lines.len()));
-    let mut old: Vec<Block> = Vec::new();
-    for line in rest {
-        match old.last_mut() {
-            Some(block) if !is_song(&line) => block.push(line),
-            _ => old.push(vec![line]),
+    let (mut old, mut others) = (Vec::<Track>::new(), Vec::new());
+    let mut start = Position::START;
+    for track in split(rest) {
+        let marks = || track.iter().filter_map(|line| index_of(line));
+        let first = marks().find(|(number, _)| *number == 1).or(marks().next());
+        start = first.map_or(start, |(_, at)| at);
+        if is_song(&track[0]) && old.len() < listed {
+            old.push(track);
+        } else {
+            others.push((start, track));
         }
     }
-    let indents = old.first().map_or(["  ", "    "], |block| {
-        let index = block.iter().find(|line| index_of(line).is_some());
-        [&block[0], index.unwrap_or(&block[0])].map(|line| indent(line))
+    let indents = old.first().map_or(["  ", "    "], |track| {
+        let index = track.iter().find(|line| index_of(line).is_some());
+        [&track[0], index.unwrap_or(&track[0])].map(|line| indent(line))
     });
-    let number = |block: &Block| first_word(first_word(&block[0]).1).0.parse().ok();
+    let number = |track: &Track| first_word(first_word(&track[0]).1).0.parse().ok();
     let from: u32 = old.first().and_then(number).unwrap_or(1);
     let same = songs.len() == old.len() && (1..).zip(songs).all(|(n, song)| song.was == Some(n));
 
-    let mut track = from;
-    for (place, song) in songs.iter().enumerate() {
+    let tracks = songs.iter().enumerate().map(|(place, song)| {
         let was = song.was.and_then(|was| usize::try_from(was).ok());
         let known = was.and_then(|was| old.get(was.checked_sub(1)?));
-        let mut block = known.cloned().unwrap_or_else(|| {
+        let mut track = known.cloned().unwrap_or_else(|| {
             let [track, index] = indents;
             vec![
                 format!("{track}TRACK 01 AUDIO{end}"),
@@ -53,18 +57,34 @@ pub(crate) fn arrange(text: &str, songs: &[Placed]) -> String {
         });
         let before = place.checked_sub(1).map(|before| songs[before].start);
         let after = songs.get(place + 1).map(|after| after.start);
-        set_start(&mut block, song.start, (before, after));
+        set_start(&mut track, song.start, (before, after));
+        (song.start, track)
+    });
+    let mut tracks: Vec<_> = tracks.collect();
+    for (start, track) in others {
+        let place = tracks.partition_point(|(before, _)| *before <= start);
+        tracks.insert(place, (start, track));
+    }
+    for (number, (_, mut track)) in (from..).zip(tracks) {
         if !same {
-            for line in block.iter_mut().filter(|line| is_track(line)) {
-                let (_, rest) = first_word(line);
-                let (_, kind) = first_word(rest);
-                *line = format!("{}TRACK {track:02} {kind}", indent(line));
-                track += 1;
-            }
+            let (_, kind) = first_word(first_word(&track[0]).1);
+            track[0] = format!("{}TRACK {number:02} {kind}", indent(&track[0]));
         }
-        lines.extend(block);
+        lines.extend(track);
     }
     mark.to_owned() + &lines.concat()
+}
+
+/// Split lines, the first of which starts a track, into tracks.
+fn split(lines: Vec<String>) -> Vec<Track> {
+    let mut tracks: Vec<Track> = Vec::new();
+    for line in lines {
+        match tracks.last_mut() {
+            Some(track) if !is_track(&line) => track.push(line),
+            _ => tracks.push(vec![line]),
+        }
+    }
+    tracks
 }
 
 /// Write a sheet for a recording of which these values are known.
@@ -75,28 +95,41 @@ pub(crate) fn create(file: &str, shared: &Fields, songs: &[Placed]) -> String {
             let _ = writeln!(text, "{command} \"{}\"", super::edit::fitting(value));
         }
     }
+    text.push_str(&file_line(file));
+    // Older programs only know the line ends of Windows.
+    arrange(&text.replace('\n', "\r\n"), songs, 0)
+}
+
+/// The line that says which file a sheet is for.
+fn file_line(file: &str) -> String {
     let kind = match file.rsplit_once('.') {
         Some((_, extension)) if extension.eq_ignore_ascii_case("mp3") => "MP3",
         Some((_, extension)) if extension.to_ascii_lowercase().starts_with("aif") => "AIFF",
         _ => "WAVE",
     };
-    let _ = writeln!(text, "FILE \"{}\" {kind}", super::edit::fitting(file));
-    // Older programs only know the line ends of Windows.
-    arrange(&text.replace('\n', "\r\n"), songs)
+    format!("FILE \"{}\" {kind}\n", super::edit::fitting(file))
 }
 
 /// Have a sheet name this file as the one that it is for.
 pub(crate) fn name_file(text: &str, file: &str) -> String {
     let (mark, text) = split_mark(text);
-    let lines = text.split_inclusive('\n').map(|line| {
-        let Some((start, end)) = super::file_name(line) else {
-            return line.to_owned();
-        };
-        let (before, after) = (&line[..start], &line[end..]);
-        let mark = if before.ends_with('"') { "" } else { "\"" };
-        format!("{before}{mark}{}{mark}{after}", super::edit::fitting(file))
-    });
-    mark.to_owned() + &lines.collect::<String>()
+    let mut lines: Vec<_> = text.split_inclusive('\n').map(str::to_owned).collect();
+    let mut has_file = false;
+    for line in &mut lines {
+        if let Some((start, end)) = super::file_name(line) {
+            let (before, after) = (&line[..start], &line[end..]);
+            let mark = if before.ends_with('"') { "" } else { "\"" };
+            *line = format!("{before}{mark}{}{mark}{after}", super::edit::fitting(file));
+            has_file = true;
+        }
+    }
+    if !has_file {
+        // Within the tags of a file, there is no need to say which one it is for.
+        let track = lines.iter().position(|line| is_track(line));
+        let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
+        lines.insert(track.unwrap_or(0), file_line(file).replace('\n', end));
+    }
+    mark.to_owned() + &lines.concat()
 }
 
 /// The values that [`create`] writes for the whole recording, given those of its file.
@@ -113,17 +146,13 @@ pub(crate) fn heading(values: impl Fn(Field) -> Option<String>) -> Fields {
 /// Have a song start here. Its other marks stay if they still are where they can be: that of the gap
 /// before it after the start of the song before, and those within it.
 fn set_start(
-    block: &mut Block,
+    track: &mut Track,
     start: Position,
     (before, after): (Option<Position>, Option<Position>),
 ) {
     let mut has_start = false;
-    let mut is_audio = false;
-    block.retain_mut(|line| {
-        if is_track(line) {
-            is_audio = is_song(line);
-        }
-        let Some((number, at)) = index_of(line).filter(|_| is_audio) else {
+    track.retain_mut(|line| {
+        let Some((number, at)) = index_of(line) else {
             return true;
         };
         match number {
@@ -140,15 +169,6 @@ fn set_start(
         }
     });
     debug_assert!(has_start, "songs without a start cannot be read");
-}
-
-fn is_track(line: &str) -> bool {
-    first_word(line).0.eq_ignore_ascii_case("TRACK")
-}
-
-fn is_song(line: &str) -> bool {
-    let (_, kind) = first_word(first_word(line).1);
-    is_track(line) && kind.trim().eq_ignore_ascii_case("AUDIO")
 }
 
 /// The number and place of a mark.
@@ -195,7 +215,7 @@ mod tests {
     #[test]
     fn a_sheet_with_the_same_songs_stays() {
         let same = placed(&[(1, "0:0:0"), (2, "4:3:74"), (3, "9:0:0")]);
-        assert_eq!(arrange(SHEET, &same), format!("{SHEET}\r\n"));
+        assert_eq!(arrange(SHEET, &same, 3), format!("{SHEET}\r\n"));
         let milliseconds = [0, 243_987, 540_000].map(Position::millis);
         let near = (1..).zip(milliseconds);
         let near = near.map(|(was, start)| Placed {
@@ -203,7 +223,7 @@ mod tests {
             start,
         });
         let near: Vec<_> = near.collect();
-        assert_eq!(arrange(SHEET, &near), format!("{SHEET}\r\n"));
+        assert_eq!(arrange(SHEET, &near, 3), format!("{SHEET}\r\n"));
     }
 
     #[test]
@@ -213,16 +233,18 @@ mod tests {
             TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 04:00:00\n";
         let second = placed(&[(1, "0:0:0"), (2, "5:0:0")]);
         let expected = marked(&sheet.replace("04:00", "05:00"));
-        assert_eq!(arrange(&marked(sheet), &second), expected);
+        assert_eq!(arrange(&marked(sheet), &second, 2), expected);
         let named = name_file(&marked("FILE one.wav WAVE\n"), "two.wav");
         assert_eq!(named, marked("FILE \"two.wav\" WAVE\n"));
+        let unnamed = name_file(&marked(sheet), "two.mp3");
+        assert_eq!(unnamed, marked(&format!("FILE \"two.mp3\" MP3\n{sheet}")));
     }
 
     #[test]
     fn a_start_moves_with_the_marks_that_still_fit() {
         let moved = |start| {
             let songs = placed(&[(1, "0:0:0"), (2, start), (3, "9:0:0")]);
-            let text = arrange(SHEET, &songs);
+            let text = arrange(SHEET, &songs, 3);
             let song = text.split("  TRACK ").nth(2).unwrap().to_owned();
             let marks = song.lines().filter(|line| line.contains("INDEX"));
             let marks: Vec<_> = marks.map(|line| line.trim().to_owned()).collect();
@@ -246,16 +268,58 @@ mod tests {
             \x20 TRACK 02 AUDIO\r\n    INDEX 01 02:00:05\r\n\
             \x20 TRACK 03 AUDIO\r\n    TITLE \"Pier\"\r\n    INDEX 01 09:00:00\r\n\
             \x20 TRACK 04 AUDIO\r\n    INDEX 01 120:10:00\r\n";
-        assert_eq!(arrange(SHEET, &songs), expected);
+        assert_eq!(arrange(SHEET, &songs, 3), expected);
+    }
 
-        // A data track is no song, but has a number.
-        let data = "FILE \"a.wav\" WAVE\nTRACK 05 AUDIO\nINDEX 01 00:00:00\nTRACK 06 MODE1/2352\n\
-            INDEX 01 00:30:00\nTRACK 07 AUDIO\nINDEX 01 01:00:00\n";
-        let expected = "FILE \"a.wav\" WAVE\nTRACK 05 AUDIO\nINDEX 01 00:00:00\n\
-            TRACK 06 MODE1/2352\nINDEX 01 00:30:00\nTRACK 07 AUDIO\nINDEX 01 00:50:00\n\
-            TRACK 08 AUDIO\nINDEX 01 01:00:00\n";
-        let songs = placed(&[(1, "0:0:0"), (0, "0:50:0"), (2, "1:0:0")]);
-        assert_eq!(arrange(data, &songs), expected);
+    #[test]
+    fn what_is_no_song_of_the_recording_stays() {
+        const DATA: &str = "TITLE \"Files\"\nINDEX 00 00:58:00\nINDEX 01 01:00:00\n";
+        let song = |number, start| format!("TRACK {number:02} AUDIO\nINDEX 01 00:{start}:00\n");
+        let data = |number| format!("TRACK {number:02} MODE1/2352\n{DATA}");
+        let late = "TRACK 09 AUDIO\nTITLE \"Late\"\nINDEX 01 02:00:00\n";
+        let start = "FILE \"a.wav\" WAVE\n";
+        let sheet = [
+            start,
+            &song(5, "00"),
+            &song(6, "30"),
+            &song(7, "40"),
+            &data(8),
+            late,
+        ]
+        .concat();
+        // Data has a number too, and one of the songs starts after the end of the file.
+        for (songs, expected) in [
+            (
+                placed(&[(1, "0:0:0"), (2, "0:30:0"), (3, "0:40:0")]),
+                sheet.clone(),
+            ),
+            (
+                placed(&[(1, "0:0:0"), (2, "0:30:0")]),
+                [
+                    start,
+                    &song(5, "00"),
+                    &song(6, "30"),
+                    &data(7),
+                    &late.replace("09", "08"),
+                ]
+                .concat(),
+            ),
+            (
+                placed(&[(1, "0:0:0"), (2, "0:30:0"), (3, "0:40:0"), (0, "0:50:0")]),
+                [
+                    start,
+                    &song(5, "00"),
+                    &song(6, "30"),
+                    &song(7, "40"),
+                    &song(8, "50"),
+                    &data(9),
+                    &late.replace("09", "10"),
+                ]
+                .concat(),
+            ),
+        ] {
+            assert_eq!(arrange(&sheet, &songs, 3), expected);
+        }
     }
 
     #[test]
