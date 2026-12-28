@@ -46,7 +46,7 @@ const TRASH: (&str, &str) = if cfg!(windows) {
 };
 
 /// What the text calls it.
-const BIN: &str = if cfg!(windows) {
+pub(super) const BIN: &str = if cfg!(windows) {
     "Recycle Bin"
 } else {
     "trash"

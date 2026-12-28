@@ -30,6 +30,7 @@ use self::{
 };
 use super::{
     Library,
+    deleting::BIN,
     window::{divider, labelled},
 };
 use crate::ui::{
@@ -1137,7 +1138,7 @@ fn note(read: &Read, wanted: Places) -> String {
     if read.places.beside && had && !keeps(wanted.beside) {
         let sheet = &read.sheet;
         notes.push(match read.away {
-            Away::Trash => format!("“{sheet}” is moved to the trash."),
+            Away::Trash => format!("“{sheet}” is moved to the {BIN}."),
             Away::Rename => format!("“{sheet}” gets the name “{sheet}.bak”."),
         });
     }

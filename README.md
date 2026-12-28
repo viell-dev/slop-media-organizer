@@ -529,10 +529,10 @@ on until the next one starts, and the last one to the end of the file.
   The app does not write such lists, so it has the old starts after a change.
 
 The line below says what else a save does. A list goes where its check mark is taken away: the CUE
-sheet or the chapters in the tags are removed, and a `.cue` file is moved to the trash, or gets
-`.bak` at the end of its name on a drive without one. **Save** (Ctrl+S) stores the starts in steps
-of 1/75 of a second in a CUE sheet, which has no smaller ones, and of 1/1000 second in chapters.
-Starts that you do not change stay exact.
+sheet or the chapters in the tags are removed, and a `.cue` file is moved to the trash, which is the
+Recycle Bin on Windows, or gets `.bak` at the end of its name on a drive without one. **Save**
+(Ctrl+S) stores the starts in steps of 1/75 of a second in a CUE sheet, which has no smaller ones,
+and of 1/1000 second in chapters. Starts that you do not change stay exact.
 
 New subtracks go into the tags at first, if the format has a place for them. **Subtracks** in
 [**Settings**](#settings) chooses a CUE file instead. Files that have subtracks keep them where they

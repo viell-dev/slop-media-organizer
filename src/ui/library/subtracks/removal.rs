@@ -22,7 +22,7 @@ use crate::ui::{
     dialog,
     editor::{Versions, count},
     icons::Icon,
-    library::printable,
+    library::{deleting::BIN, printable},
     session::Hold,
     soon,
 };
@@ -298,10 +298,10 @@ fn consequences<'a>(files: impl Iterator<Item = &'a Divided> + Clone) -> Vec<Str
         let sheets: Vec<_> = sheets.map(|file| printable(&file.sheet)).collect();
         notes.extend(match (&sheets[..], away) {
             ([], _) => None,
-            ([sheet], Away::Trash) => Some(format!("“{sheet}” is moved to the trash.")),
+            ([sheet], Away::Trash) => Some(format!("“{sheet}” is moved to the {BIN}.")),
             ([sheet], Away::Rename) => Some(format!("“{sheet}” gets the name “{sheet}.bak”.")),
             (_, Away::Trash) => Some(format!(
-                "{} CUE files are moved to the trash.",
+                "{} CUE files are moved to the {BIN}.",
                 sheets.len()
             )),
             (_, Away::Rename) => Some(format!("{} CUE files get “.bak” at the end.", sheets.len())),
