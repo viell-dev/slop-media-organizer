@@ -544,7 +544,8 @@ mod tests {
         spectrum.stop();
         run.wait_closed(Instant::now() + TIMEOUT);
         assert!(known(&run).1 && start.elapsed() < Duration::from_secs(1));
-        // The same place is there again after that.
+        // The same place is there again after that, from a new look at the file.
+        assert_eq!(spectrum.at(&path, seconds(1.0)), Sight::Soon);
         assert_eq!(part(&see(&mut spectrum, &path, 1.0)), 19);
     }
 }

@@ -337,7 +337,7 @@ impl Video {
             prepared: Cell::default(),
             output,
             shows: Cell::default(),
-            paused: Cell::default(),
+            paused: Cell::new(true),
             visualizes: Cell::default(),
             view: Cell::default(),
             before: Cell::default(),
@@ -661,8 +661,8 @@ impl Video {
         let text = format!("There is no picture, as OpenGL cannot be used: {reason}");
         for place in &self.places {
             place.reason.set_text(&text);
-            place.reason.set_visible(true);
         }
+        self.arrange();
     }
 
     fn open(self: &Rc<Self>) -> Result<Screen, String> {
@@ -879,6 +879,10 @@ impl Video {
         around.columns.set_visible(view == View::Panel);
         around.line.set_visible(view != View::Fullscreen);
         self.theater.set_visible(view != View::Panel);
+        // On the whole screen, it could be seen between the bars.
+        if let Some(heading) = self.places[1].title.parent() {
+            heading.set_visible(view == View::Theater);
+        }
         let seen = open || shows && view != View::Panel;
         self.area
             .set_visible(seen && shows && self.screen.borrow().is_some());

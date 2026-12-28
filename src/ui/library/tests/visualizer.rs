@@ -10,7 +10,7 @@ use super::{
     video::{play, press_button},
     wait_for,
 };
-use crate::ui::testing::press_key;
+use crate::ui::testing::{press_key, widgets};
 
 /// Write a WAV file with ten seconds of a low tone and then as much of a high one.
 #[expect(clippy::cast_possible_truncation, reason = "they are in range")]
@@ -119,7 +119,16 @@ fn views(window: &gtk::ApplicationWindow, library: &Library) {
     wait_for(|| !video.bars.is_followed());
     activate(library, "fullscreen");
     wait_for(|| video.bars.height() == whole.height());
+    let close = widgets::<gtk::Button>(&video.theater)
+        .into_iter()
+        .next()
+        .unwrap();
+    assert!(
+        video.theater.is_mapped() && !close.is_mapped(),
+        "it has no heading"
+    );
     press(gdk::Key::Escape);
+    wait_for(|| close.is_mapped());
     press(gdk::Key::Escape);
     assert_eq!(video.view(), View::Panel);
     wait_for(|| library.canvas.is_mapped() && video.bars.width() < whole.width());

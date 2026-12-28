@@ -767,11 +767,13 @@ impl PlayerBar {
             self.spectrum.borrow().stop();
             return NOTHING;
         };
-        // It can still turn out to be a video, or not to be there.
         let sight = if played.contents.is_some() {
             let mut spectrum = self.spectrum.borrow_mut();
             spectrum.at(&played.song.path(), played.position())
         } else {
+            // It can still turn out to be a video, or not to be there. The one before it is not to
+            // stay open meanwhile.
+            self.spectrum.borrow().stop();
             Sight::Soon
         };
         Shown {
