@@ -2154,16 +2154,21 @@ Templates are kept in `$XDG_CONFIG_HOME/media-organizer/rename.ini`
 
 #### Playlists beside songs
 
-The app looks for playlists up to 1 MiB in the folders of the selected files. It changes only
-entries that name a file being renamed. A full path stays a full path. A relative path starts from
-the folder where the playlist will be, even if the playlist stays and the songs move. A path to
-another drive on Windows needs the drive letter. The app also updates local `file://` addresses. The
-order, comments, line endings and links to the Internet stay as they are.
+The app looks for playlists up to 1 MiB in the folders of the selected files. If you select songs
+from two or more disc folders of the same album, it also looks in their common album folder. This
+works even with **Take the other files of a folder along** off.
+
+Only entries that name a file being renamed change. A full path stays a full path. A relative path
+starts from the folder where the playlist will be, even if the playlist stays and the songs move. A
+path to another drive on Windows needs the drive letter. The app also updates local `file://`
+addresses. The order, comments, line endings and links to the Internet stay as they are.
 
 A `.m3u8` file needs to be UTF-8. For `.m3u`, the app reads UTF-16 with a byte order mark, then
 tries UTF-8 and otherwise uses Windows-1252. It keeps the encoding. If a new name has a character
 that the playlist cannot store, the entry keeps its old name. The playlist is yellow in the preview,
-as is a `.m3u8` file that the app cannot read as UTF-8.
+as is a `.m3u8` file that the app cannot read as UTF-8. If the app guesses Windows-1252 and cannot
+find a name with non-ASCII characters in the playlist's own folder, it warns that the encoding may
+be wrong. It only checks names without a folder for this warning.
 
 #### Files that cannot be moved
 

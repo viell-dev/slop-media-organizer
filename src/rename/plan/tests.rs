@@ -652,6 +652,62 @@ fn an_album_playlist_gets_the_new_names_of_the_songs_beside_it() {
 }
 
 #[test]
+fn a_playlist_around_the_discs_of_one_album_follows_both() {
+    let before = "CD1/01.flac\nCD2/01.flac\n";
+    let album = |second: &[(Field, &str)]| {
+        Scene::new()
+            .song("Music/Old/CD1/01.flac", LANTERNS, ["1", "1", "Harbor"])
+            .song("Music/Old/CD2/01.flac", second, ["2", "1", "Ferry"])
+            .file("Music/Old/album.m3u", before)
+    };
+    let folder = "Ada Fern/Paper Lanterns (2019)";
+    for others in [true, false] {
+        let scene = album(LANTERNS);
+        run(scene.plan(&Template { others, ..albums() }));
+        let path = if others { folder } else { "Old" };
+        let path = scene.at(&format!("Music/{path}/album.m3u"));
+        let up = if others {
+            String::new()
+        } else {
+            format!("../{folder}/")
+        };
+        let expected =
+            format!("{up}1.01. Ada Fern - Harbor.flac\n{up}2.01. Ada Fern - Ferry.flac\n");
+        assert_eq!(fs::read_to_string(path).unwrap(), expected);
+    }
+
+    let scene = album(SEASON);
+    run(scene.plan(&loose()));
+    assert_eq!(
+        fs::read_to_string(scene.at("Music/Old/album.m3u")).unwrap(),
+        before
+    );
+}
+
+#[test]
+fn a_playlist_with_an_unknown_encoding_warns_only_for_missing_local_names() {
+    let scene = Scene::new()
+        .song("Music/x/01.flac", &[], ["", "", "Rain"])
+        .file("Music/x/Été.flac", "");
+    // The Shift JIS bytes for 日 do not give that name in Windows-1252.
+    let missing = scene.at("Music/x/missing.m3u");
+    fs::write(&missing, b"\x93\xfa.flac\n01.flac\n").unwrap();
+    let other = scene.at("Music/x/other.m3u");
+    let bytes = b"# \xe9\n\xc9t\xe9.flac\nCD1/\x93\xfa.flac\nCD2\\\x93\xfa.flac\nmissing.flac\n";
+    fs::write(&other, bytes).unwrap();
+    let plan = scene.plan(&loose());
+    assert_eq!(plan.warnings(), 1);
+    assert_eq!(plan.others[0].from, missing);
+    assert_eq!(
+        plan.others[0].warnings,
+        ["missing.m3u may keep old names in it, as its encoding is not known."]
+    );
+    run(plan);
+    assert_eq!(fs::read(missing).unwrap(), b"\x93\xfa.flac\nRain.flac\n");
+    assert_eq!(fs::read(other).unwrap(), bytes);
+}
+
+#[test]
 fn only_small_regular_lists_get_new_names() {
     let scene = Scene::new()
         .song("Music/x/01.flac", &[], ["", "", "Rain"])

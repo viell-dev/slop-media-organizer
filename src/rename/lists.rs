@@ -29,7 +29,7 @@ pub(super) struct Moves {
     others: HashMap<PathBuf, PathBuf>,
 }
 
-fn key(path: &Path) -> Cow<'_, Path> {
+pub(super) fn key(path: &Path) -> Cow<'_, Path> {
     if cfg!(windows) {
         PathBuf::from(super::key(path)).into()
     } else {
@@ -73,7 +73,7 @@ pub(super) struct Rewrite {
 pub(super) struct Followed {
     /// The new text, or `None` if it stays as it is.
     pub after: Option<Vec<u8>>,
-    /// A CUE sheet with unmatched names whose encoding is a guess.
+    /// Unmatched names whose encoding is a guess.
     pub unsure: bool,
     /// An M3U8 file that is not UTF-8.
     pub invalid: bool,
@@ -81,8 +81,8 @@ pub(super) struct Followed {
     pub unwritable: Vec<(PathBuf, String)>,
 }
 
-/// Have the names follow the files. Only CUE sheets use `find` to look for files by other
-/// capitals and, with `false`, another extension. Everything outside the names stays byte for byte.
+/// Have the names follow the files. A CUE sheet can look for another extension. A playlist
+/// can only check for a name in its own folder, to warn about an uncertain encoding.
 pub(super) fn follow(
     bytes: &[u8],
     (old, new): (&Path, &Path),
@@ -122,6 +122,14 @@ pub(super) fn follow(
             in_sheet(name, from, to, moved, &mut find, &mut followed.unsure)
         };
         let Some((file, replacement)) = changed else {
+            if playlist
+                && encoding == Encoding::Windows
+                && !followed.unsure
+                && !name.is_ascii()
+                && !name.contains(['/', '\\', ':'])
+            {
+                followed.unsure = find(&from.join(name), true).is_none();
+            }
             written.push_str(line);
             continue;
         };
