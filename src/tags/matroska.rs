@@ -293,6 +293,11 @@ impl<'a> Key<'a> {
     }
 }
 
+/// A field with lyrics, also at another level or in another language.
+pub(super) fn lyrics(name: &str) -> bool {
+    Key::new(name).name.eq_ignore_ascii_case("LYRICS")
+}
+
 impl Display for Key<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         if let Some(level) = self.level {

@@ -28,7 +28,12 @@ fn convert(path: &Path, version: Version) -> Result<()> {
 fn edits(values: &[(&str, &str)]) -> Edits {
     values
         .iter()
-        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .map(|(key, value)| {
+            (
+                key.to_string(),
+                (!value.is_empty()).then(|| value.to_string()),
+            )
+        })
         .collect()
 }
 

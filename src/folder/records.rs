@@ -107,7 +107,7 @@ impl Entry {
             (self.values(field).to_vec(), Vec::new())
         } else if text.is_empty() {
             Default::default()
-        } else if data.in_file().multiple(field) {
+        } else if data.in_file().multiple(field) && !data.in_file().lyrics(field) {
             let values = text.split(SEPARATOR).map(str::to_owned);
             (values.collect(), Vec::new())
         } else {

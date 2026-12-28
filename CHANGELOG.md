@@ -26,6 +26,12 @@ uses [Semantic Versioning](https://semver.org/).
   Lyrics that you paste from another program go into one cell with all their lines
   ([#165](https://github.com/viell-dev/slop-media-organizer/issues/165)).
 
+### Changed
+
+- Save **Lyrics** without changing **Tag Mapping** first. Line breaks, times and semicolons stay
+  in the text, and editing one language in ID3 leaves the others in the file
+  ([#165](https://github.com/viell-dev/slop-media-organizer/issues/165)).
+
 ### Fixed
 
 - Each window for splitting artists stayed in memory after it was closed.

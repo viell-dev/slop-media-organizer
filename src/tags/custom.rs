@@ -271,6 +271,15 @@ impl NativeKey {
         built_in(field).iter().find(|usual| usual.same(self))
     }
 
+    /// The same text can have timing marks, line breaks and semicolons in any lyrics field.
+    pub(super) fn lyrics(&self) -> bool {
+        match self.location {
+            Location::Id3 if self.name.starts_with("USLT:") => true,
+            Location::MatroskaAudio | Location::MatroskaVideo => matroska::lyrics(&self.name),
+            _ => self.usual(Field::Lyrics).is_some(),
+        }
+    }
+
     /// The frame ID of an individually named owner.
     #[must_use]
     pub(crate) fn family(&self) -> Option<&str> {
