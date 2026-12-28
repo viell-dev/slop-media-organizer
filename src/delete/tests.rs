@@ -462,6 +462,24 @@ fn a_deletion_can_be_stopped() {
     assert_eq!(left(dir.path()), ["2.flac"]);
 }
 
+/// A file or a folder directly in a share is in a folder whose path Windows writes in its own way.
+#[cfg(windows)]
+#[test]
+fn the_root_of_a_share_is_known_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(folder) = crate::testing::shared(dir.path()) else {
+        return;
+    };
+    let share = folder.ancestors().last().unwrap();
+    let path = share.join("1.flac");
+    let item = Item {
+        place: place(&path).unwrap(),
+        parts: vec![Part::at(path, Kind::File)],
+    };
+    item.check(Some(share)).unwrap();
+    item.check(Some(&folder)).unwrap();
+}
+
 /// The trash belongs to the user, so this runs again as a program with a home folder of its own.
 #[cfg(target_os = "linux")]
 #[test]

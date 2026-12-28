@@ -311,7 +311,14 @@ impl Item {
         };
         let within = folder.strip_prefix(top).map_err(|_| Reason::Changed)?;
         let real = fs::canonicalize(folder).map_err(Reason::Refused)?;
-        if real == self.place.join(within) {
+        // The path of a network share has no separator at its end here, and joining an empty path adds
+        // one. Then it would not be the same.
+        let expected = if within.as_os_str().is_empty() {
+            self.place.clone()
+        } else {
+            self.place.join(within)
+        };
+        if real == expected {
             Ok(())
         } else {
             Err(Reason::Changed)
