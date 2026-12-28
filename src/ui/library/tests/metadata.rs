@@ -237,7 +237,7 @@ fn saves(library: &Library, files: &[PathBuf; 3]) {
     choose(&old, "Read and remove");
     dialog.finish();
     let (window, view) = edit(library, 3, TITLE, "Newer");
-    assert_eq!(view.issues.count(), 0, "the other tag has all of it");
+    assert_eq!(view.frame.issues.count(), 0, "the other tag has all of it");
     wait_for(|| !window.is_visible());
     expect("Newer", [None; 3]);
 }
@@ -246,10 +246,10 @@ fn saves(library: &Library, files: &[PathBuf; 3]) {
 /// The issues say before what only they have.
 fn removes(library: &Library, files: &[PathBuf; 3]) {
     let (window, view) = open_editor(library, 3);
-    let changes = |text: &str| wait_for(|| view.changes.text() == text);
+    let changes = |text: &str| wait_for(|| view.frame.changes.text() == text);
     // The third file has no such tag.
     changes("Save changes 2 files without an edit");
-    assert_eq!(view.issues.count(), 2);
+    assert_eq!(view.frame.issues.count(), 2);
     for (record, text) in [
         (0, "Save changes 1 edited file and 1 other"),
         (2, "Save changes 2 edited files and 1 other"),
@@ -262,7 +262,7 @@ fn removes(library: &Library, files: &[PathBuf; 3]) {
             .with_grid(|grid| assert!(grid.edit(cell, "Last")));
         changes(text);
     }
-    assert_eq!(view.issues.count(), 2);
+    assert_eq!(view.frame.issues.count(), 2);
     let issues = view
         .canvas
         .read_grid(|grid| grid.source::<Records>().unwrap().issues());
@@ -282,9 +282,9 @@ fn removes(library: &Library, files: &[PathBuf; 3]) {
     };
     view.canvas
         .with_grid(|grid| assert!(grid.edit(genre, "Jazz")));
-    wait_for(|| view.issues.count() == 1);
+    wait_for(|| view.frame.issues.count() == 1);
     view.canvas.activate_action("grid.undo", None).unwrap();
-    wait_for(|| view.issues.count() == 2);
+    wait_for(|| view.frame.issues.count() == 2);
 
     window.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());
@@ -300,7 +300,7 @@ fn removes(library: &Library, files: &[PathBuf; 3]) {
 
     // Nothing is left to lose.
     let (window, view) = edit(library, 3, TITLE, "New");
-    assert_eq!(view.issues.count(), 0);
+    assert_eq!(view.frame.issues.count(), 0);
     wait_for(|| !window.is_visible());
 }
 
@@ -315,8 +315,8 @@ fn strips(library: &Library, files: &[PathBuf; 3]) {
     assert!(unmapped.is_active());
     dialog.finish();
     let (window, view) = open_editor(library, 3);
-    wait_for(|| view.changes.text() == "Save changes 1 file without an edit");
-    assert_eq!(view.issues.count(), 1);
+    wait_for(|| view.frame.changes.text() == "Save changes 1 file without an edit");
+    assert_eq!(view.frame.issues.count(), 1);
     window.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());
     assert_eq!(extra(&files[0]), 0);

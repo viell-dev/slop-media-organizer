@@ -43,13 +43,16 @@ pub(in crate::ui) fn calculate() {
             .unwrap();
     };
     run("tracks");
-    assert_eq!(view.status.text(), "Wait for the files to finish loading");
-    wait_for(|| view.status.text().is_empty());
+    assert_eq!(
+        view.frame.status.text(),
+        "Wait for the files to finish loading"
+    );
+    wait_for(|| view.frame.status.text().is_empty());
     commands(&view);
 
     let hidden = " · Info lists the edits in hidden columns";
     let calculated =
-        |summary: &str| wait_for(|| view.status.text() == format!("{summary}{hidden}"));
+        |summary: &str| wait_for(|| view.frame.status.text() == format!("{summary}{hidden}"));
     let shown = || {
         view.canvas.read_grid(|grid| {
             let columns = 0..grid.columns();
@@ -67,7 +70,7 @@ pub(in crate::ui) fn calculate() {
     assert_eq!(view.canvas.pending_edits(), 2);
     assert_eq!(texts(Calculation::Tracks, 1), ["", ""]);
     assert_eq!(shown(), columns, "no column is added");
-    wait_for(|| view.info.count() == 1);
+    wait_for(|| view.frame.info.count() == 1);
 
     let select = |row, how| {
         let first = Position { row, column: 0 };
@@ -82,7 +85,7 @@ pub(in crate::ui) fn calculate() {
     assert_eq!(album[2], ["", ""]);
 
     run("one-album");
-    wait_for(|| view.status.text().starts_with("Measuring "));
+    wait_for(|| view.frame.status.text().starts_with("Measuring "));
     busy(&window, &view);
     calculated("Calculated 3 of 3");
     let album = [0, 1, 2].map(|row| texts(Calculation::OneAlbum, row));
@@ -94,14 +97,14 @@ pub(in crate::ui) fn calculate() {
     run("tracks");
     calculated("Calculated 2 of 3 · 1 skipped");
     assert_eq!(texts(Calculation::Tracks, 1)[1], "0.125000");
-    wait_for(|| view.issues.count() == 1);
+    wait_for(|| view.frame.issues.count() == 1);
 
     // Nothing is known of files that count as one until all are measured.
     let edits = view.canvas.pending_edits();
     run("one-track");
     // Right away, as measuring such short files can end at any time.
     button(window.upcast_ref(), "Stop").unwrap().emit_clicked();
-    wait_for(|| view.status.text() == "Calculated 0 of 3 · Stopped");
+    wait_for(|| view.frame.status.text() == "Calculated 0 of 3 · Stopped");
     assert_eq!(view.canvas.pending_edits(), edits);
     assert_eq!(texts(Calculation::OneTrack, 1)[1], "0.125000");
 
@@ -127,7 +130,7 @@ fn partly(dir: &Path) {
     window.activate_action(action, Some(&target)).unwrap();
     let expected =
         "Calculated 0 of 2 · 1 partly · 1 skipped · Info lists the edits in hidden columns";
-    wait_for(|| view.status.text() == expected);
+    wait_for(|| view.frame.status.text() == expected);
     assert_eq!(view.canvas.pending_edits(), 2);
     window.close();
     respond("Discard Edits");
@@ -153,7 +156,7 @@ fn commands(view: &View) {
         }
         names
     };
-    let more = names(view.more.upcast_ref());
+    let more = names(view.frame.more.upcast_ref());
     let expected = [
         "Tracks and Albums",
         "Tracks",
@@ -177,7 +180,7 @@ fn busy(window: &gtk::Window, view: &View) {
     }
     window.close();
     let wait = "Wait for the calculation to finish, or stop it, before closing";
-    assert_eq!(view.status.text(), wait);
+    assert_eq!(view.frame.status.text(), wait);
     assert!(window.is_visible());
 }
 

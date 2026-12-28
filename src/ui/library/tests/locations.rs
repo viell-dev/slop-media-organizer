@@ -362,7 +362,7 @@ fn edit_indexed_file(library: &std::rc::Rc<Library>, database: &Path) {
     wait_for(|| library.summary.text() == "Lib · 1 of 1 file selected");
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 1 File");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     assert!(!enabled(library, "refresh"), "not under an open editor");
     let title = CellId {
         record: RecordId(0),

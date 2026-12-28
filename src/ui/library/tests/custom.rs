@@ -204,7 +204,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
 fn value_in_editor(library: &Library, column: Column) -> String {
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 1 File");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     let cell = CellId {
         record: RecordId(0),
         field: field(column),
@@ -426,7 +426,7 @@ fn refused_key_changes(tags: &CustomTags, canvas: &Canvas, music: &Path) {
 fn edit_and_rename(library: &Library, music: &Path) {
     activate(library, "edit-tags");
     let (editor, view) = editor_dialog("Edit Tags of 2 Files");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     let canvas = &view.canvas;
     let cell = |record| CellId {
         record: RecordId(record),

@@ -10,6 +10,7 @@ mod custom_tags;
 mod dialog;
 mod editor;
 mod file_manager;
+mod frame;
 mod icons;
 mod issues;
 mod key_file;
@@ -36,7 +37,7 @@ use media_organizer::{APP_ID, PROGRAM, grid::Grid, player, synthetic::Synthetic}
 
 #[cfg(test)]
 use self::testing::{opened, press_key, wait_for, widgets};
-use self::{canvas::Canvas, editor::APP_NAME, issues::ListButton};
+use self::{canvas::Canvas, editor::APP_NAME, frame::Frame};
 
 /// Free space after the end of what scrolls, as wide as a scrollbar that the pointer is near. The
 /// bars lie over the edges, so this lets everything be scrolled clear of them.
@@ -53,24 +54,10 @@ pub(crate) enum Start {
     Synthetic(u32),
 }
 
-/// The grid with what is below it.
+/// The table of an editor with what is around it.
 struct View {
-    layout: gtk::Box,
     canvas: Canvas,
-    /// The row with the path of the file that the cursor is on. It is hidden without files.
-    path_row: gtk::Box,
-    path: gtk::Entry,
-    /// What the button **More** offers.
-    more: gio::Menu,
-    /// The row at the bottom, with space for more at its end.
-    footer: gtk::Box,
-    /// What a save or a calculation makes insensitive.
-    parts: Vec<gtk::Widget>,
-    status: gtk::Label,
-    /// How many files a save changes.
-    changes: gtk::Label,
-    info: ListButton,
-    issues: ListButton,
+    frame: Frame,
 }
 
 /// The arguments are parsed before GTK starts, so it only sees the program name.
@@ -166,14 +153,15 @@ fn keep_inspector_closed() {
 /// The grid editor on generated rows, without files.
 fn synthetic(app: &gtk::Application, rows: u32) -> gtk::ApplicationWindow {
     let view = build(Grid::new(Box::new(Synthetic::new(rows))));
-    view.status
+    view.frame
+        .status
         .set_text(&format!("Synthetic demo with {rows} rows"));
     gtk::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
         .default_width(1180)
         .default_height(720)
-        .child(&view.layout)
+        .child(&view.frame.layout)
         .build()
 }
 
@@ -279,64 +267,20 @@ fn close_on_escape(dialog: &gtk::Window) {
     dialog.add_controller(keys);
 }
 
-/// Build the grid with the file path, the commands and the status line below it.
+/// Build the table with the file path, the commands and the status line below it.
 fn build(grid: Grid) -> View {
     let canvas = Canvas::new(grid);
     let (commands, more) = command_buttons(&canvas);
-    let edit_status = gtk::Label::builder()
-        .hexpand(true)
-        .xalign(0.0)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .build();
-    canvas.cells().set_status(&edit_status);
-    let status = gtk::Label::builder()
-        .ellipsize(gtk::pango::EllipsizeMode::Start)
-        .build();
-    let changes = gtk::Label::builder()
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .visible(false)
-        .build();
-    let info = ListButton::info();
-    let issues = ListButton::issues();
-    let lists = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    lists.append(&info.widget);
-    lists.append(&issues.widget);
-    let footer = gtk::Box::builder()
-        .spacing(6)
-        .css_classes(["editor-footer"])
-        .build();
-    footer.append(&commands);
-    footer.append(&edit_status);
-    footer.append(&status);
-    footer.append(&changes);
-    footer.append(&lists);
-
-    let (path_row, path) = path_row();
-    let body = canvas.scrolled();
-    body.add_css_class("editor-table");
-    let work = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    work.append(&body);
-    work.append(&canvas.column_status());
-    work.append(&path_row);
-    let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    layout.append(&work);
-    layout.append(&footer);
+    let table = canvas.scrolled();
+    table.add_css_class("editor-table");
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    body.append(&table);
+    body.append(&canvas.column_status());
+    let frame = Frame::new(canvas.cells(), &body, &commands, more);
     canvas.connect_map(|canvas| {
         canvas.grab_focus();
     });
-    View {
-        layout,
-        canvas,
-        path_row,
-        path,
-        more,
-        footer,
-        parts: vec![work.upcast(), commands.upcast(), lists.upcast()],
-        status,
-        changes,
-        info,
-        issues,
-    }
+    View { canvas, frame }
 }
 
 /// The buttons for the commands of the grid, and the menu with those that are used less.
@@ -364,21 +308,6 @@ fn command_buttons(canvas: &Canvas) -> (gtk::Box, gio::Menu) {
     commands.append(&more);
     commands.insert_action_group("grid", Some(&actions));
     (commands, menu)
-}
-
-/// A field with a path that can be selected and copied, but not changed.
-fn path_row() -> (gtk::Box, gtk::Entry) {
-    let path = gtk::Entry::builder().editable(false).hexpand(true).build();
-    let label = gtk::Label::new(Some("Filepath:"));
-    path.update_relation(&[gtk::accessible::Relation::LabelledBy(&[label.upcast_ref()])]);
-    let row = gtk::Box::builder()
-        .spacing(8)
-        .css_classes(["editor-path"])
-        .visible(false)
-        .build();
-    row.append(&label);
-    row.append(&path);
-    (row, path)
 }
 
 #[cfg(test)]

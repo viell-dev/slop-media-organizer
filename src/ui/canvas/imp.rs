@@ -508,10 +508,6 @@ impl Canvas {
         result
     }
 
-    pub(in crate::ui) fn pending_edits(&self) -> usize {
-        self.grid().pending_edits()
-    }
-
     #[cfg(test)]
     pub(in crate::ui) fn editor(&self) -> Option<gtk::Entry> {
         self.editor

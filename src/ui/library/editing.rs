@@ -191,10 +191,10 @@ impl Library {
             &self.paths,
             &self.custom_tags,
             &self.settings.borrow(),
-            move |view| {
-                let cells = view.canvas.cells();
+            move |frame| {
+                let cells = &frame.cells;
                 let playback = Playback::new(&self.player, cells, songs);
-                view.path_row.prepend(&playback.widget);
+                frame.path_row.prepend(&playback.widget);
                 self.state.borrow_mut().playback = Rc::downgrade(&playback);
                 cells.connect_never_split(move |name| match settings.upgrade() {
                     Some(library) => library.never_split(name),

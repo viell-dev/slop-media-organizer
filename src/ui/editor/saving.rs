@@ -12,18 +12,17 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     folder::Records,
-    grid::Grid,
     library::{Job, Saver},
 };
 
-use super::{super::View, DELIVERY_INTERVAL, Editor, Work, gain::CALCULATIONS};
-use crate::ui::replaygain;
+use super::{DELIVERY_INTERVAL, Editor, Work, gain::CALCULATIONS};
+use crate::ui::{frame::Frame, replaygain};
 
 const BATCH_SIZE: usize = 128;
 
 impl Editor {
-    /// Add what the editor has beside the commands of its grid.
-    pub(super) fn install_actions(self: &Rc<Self>, window: &gtk::Window, view: &View) {
+    /// Add what the editor has beside the commands for its cells.
+    pub(super) fn install_actions(self: &Rc<Self>, window: &gtk::Window, frame: &Frame) {
         let actions = gio::SimpleActionGroup::new();
         let editor = Rc::downgrade(self);
         self.save.connect_activate(move |_, _| {
@@ -38,15 +37,10 @@ impl Editor {
                 editor.calculate(calculation);
             }
         }));
-        let calculations = gio::Menu::new();
-        let action = "batch.calculate-replaygain";
-        replaygain::append_menu(&calculations, action, &CALCULATIONS);
         // After the other commands that fill in tags.
-        view.more.insert_section(2, None, &calculations);
-        view.canvas
-            .set_context_menu(move |_| calculations.clone().upcast());
+        frame.more.insert_section(2, None, &calculations());
         window.insert_action_group("batch", Some(&actions));
-        let footer = &view.footer;
+        let footer = &frame.footer;
         footer.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         footer.append(&self.cancel);
         footer.append(
@@ -72,6 +66,10 @@ impl Editor {
             }
         ));
         self.follow_session(window);
+    }
+
+    /// Ask before edits are lost. This also keeps the editor for as long as its window is there.
+    pub(super) fn connect_close(self: &Rc<Self>, window: &gtk::Window) {
         let editor = Rc::clone(self);
         window.connect_close_request(move |window| {
             if let Some(work) = &editor.state.borrow().work {
@@ -81,8 +79,8 @@ impl Editor {
                 ));
                 return glib::Propagation::Stop;
             }
-            editor.canvas.commit_edit();
-            if editor.canvas.pending_edits() == 0 {
+            editor.front.commit_edit();
+            if editor.cells.grid().pending_edits() == 0 {
                 editor.closing();
                 return glib::Propagation::Proceed;
             }
@@ -110,7 +108,7 @@ impl Editor {
             move |_app: gtk::Application| {
                 let _ = window;
                 if let Some(editor) = editor.upgrade() {
-                    editor.canvas.commit_edit();
+                    editor.front.commit_edit();
                     editor.review();
                 }
             }
@@ -120,12 +118,11 @@ impl Editor {
 
     /// What a save does: first to the files with edits, then to the others that it changes.
     fn pending(&self) -> Vec<Job> {
-        self.canvas.with_grid(|grid| {
-            if let Some(records) = grid.source::<Records>() {
-                records.review(grid.changes());
-            }
-            Job::pending(grid, &self.state.borrow().indexed)
-        })
+        let grid = self.cells.grid();
+        if let Some(records) = grid.source::<Records>() {
+            records.review(grid.changes());
+        }
+        Job::pending(&grid, &self.state.borrow().indexed)
     }
 
     fn start_save(self: &Rc<Self>) {
@@ -135,11 +132,11 @@ impl Editor {
         if !self.ready() {
             return;
         }
-        self.canvas
+        self.front
             .discard_pastes(Some("Paste discarded because a save started"));
         let jobs = self.pending();
         if jobs.is_empty() {
-            self.canvas.with_grid(Grid::finish_save);
+            self.cells.grid_mut().finish_save();
             window.close();
             return;
         }
@@ -167,7 +164,7 @@ impl Editor {
             return false;
         }
         drop(state);
-        self.canvas.commit_edit()
+        self.front.commit_edit()
     }
 
     /// Start a save or a calculation, and leave only the button that stops it. What is returned
@@ -192,7 +189,7 @@ impl Editor {
         self.cancel.set_sensitive(true);
         self.review();
         self.lock(false);
-        self.canvas.grab_focus();
+        self.front.take_focus();
     }
 
     fn lock(&self, locked: bool) {
@@ -231,13 +228,13 @@ impl Editor {
                     Err(mpsc::TryRecvError::Disconnected) => break 'receive,
                 };
                 done += 1;
-                let saved = self.canvas.with_grid(|grid| outcome.settle(grid));
+                let saved = outcome.settle(&mut self.cells.grid_mut());
                 failed += usize::from(!saved);
             }
         }
         let stopped = stop.load(Ordering::Relaxed);
         let interrupted = worker.await.is_err() || (done != total && !stopped);
-        self.canvas.with_grid(Grid::finish_save);
+        self.cells.grid_mut().finish_save();
         let succeeded = done - failed;
         let mut summary = format!("Saved {succeeded} of {total} · {failed} failed");
         if interrupted {
@@ -248,6 +245,13 @@ impl Editor {
         self.status.set_text(&summary);
         !interrupted && succeeded == total
     }
+}
+
+/// The menu with the calculations.
+pub(super) fn calculations() -> gio::Menu {
+    let menu = gio::Menu::new();
+    replaygain::append_menu(&menu, "batch.calculate-replaygain", &CALCULATIONS);
+    menu
 }
 
 /// How far the copy of a large file is, given in percent, for the status of a save.

@@ -59,14 +59,16 @@ pub(super) fn test_editor() -> (gtk::Window, Rc<Editor>, crate::ui::View) {
 fn test_editor_with_settings(settings: PathBuf) -> (gtk::Window, Rc<Editor>, crate::ui::View) {
     // No test of the editor defines a custom tag, so the database is never opened.
     let custom_tags = CustomTags::new(PathBuf::new());
-    let view = super::super::build(Editor::empty_grid(&custom_tags.current()));
+    let view = table(&custom_tags);
     let window = gtk::Window::builder()
         .default_width(900)
         .default_height(400)
-        .child(&view.layout)
+        .child(&view.frame.layout)
         .build();
-    let editor = Editor::new(&window, &view, &custom_tags, &Settings::default(), settings);
-    editor.install_actions(&window, &view);
+    let front = Box::new(view.canvas.clone());
+    let chosen = Settings::default();
+    let editor = Editor::new(&window, &view.frame, front, &custom_tags, &chosen, settings);
+    editor.connect_close(&window);
     window.present();
     (window, editor, view)
 }
@@ -75,9 +77,9 @@ fn test_editor_with_settings(settings: PathBuf) -> (gtk::Window, Rc<Editor>, cra
 fn file_path(view: &crate::ui::View, first: &Path, second: &Path) {
     let shown = |path: &Path| {
         let path = crate::testing::native(path);
-        wait_for(|| view.path.text() == path.to_str().unwrap());
+        wait_for(|| view.frame.path.text() == path.to_str().unwrap());
     };
-    assert!(!view.path.is_editable());
+    assert!(!view.frame.path.is_editable());
     shown(first);
     let go = |row| {
         view.canvas
@@ -85,7 +87,10 @@ fn file_path(view: &crate::ui::View, first: &Path, second: &Path) {
     };
     go(1);
     shown(second);
-    assert_eq!(view.path.position(), i32::from(view.path.text_length()));
+    assert_eq!(
+        view.frame.path.position(),
+        i32::from(view.frame.path.text_length())
+    );
     // Sorting leaves the cursor on the file, which comes first then.
     let name = field(Column::FileName);
     view.canvas
@@ -118,9 +123,9 @@ fn save_information(root: &Path) {
             })
             .collect(),
     );
-    wait_for(|| view.status.text().is_empty() && view.info.count() == 1);
+    wait_for(|| view.frame.status.text().is_empty() && view.frame.info.count() == 1);
     file_path(&view, &mp3, &root.join("Album/tone.m4a"));
-    let info = &view.info.widget;
+    let info = &view.frame.info.widget;
     let label = "Edits in hidden columns, values only in the library and other changes on save · 1 \
                  file";
     assert_eq!(info.tooltip_text().as_deref(), Some(label));
@@ -154,7 +159,7 @@ fn save_information(root: &Path) {
     };
     view.canvas
         .with_grid(|grid| assert!(grid.edit(track, "02")));
-    wait_for(|| view.info.count() == 2);
+    wait_for(|| view.frame.info.count() == 2);
     let (list, toggle) = open();
     assert!(toggle.is_active());
     assert_eq!(list.issues().len(), 2);
@@ -187,7 +192,7 @@ fn save_information(root: &Path) {
         assert!(!grid.is_selected(Position { row: 0, column: 0 }));
         assert_eq!(grid.undo(), 1);
     });
-    wait_for(|| view.info.count() == 1);
+    wait_for(|| view.frame.info.count() == 1);
     let mut custom = Custom::default();
     let mut rules = custom.rules().clone();
     rules.id3 = Id3Version::Same;
@@ -195,7 +200,7 @@ fn save_information(root: &Path) {
     editor.custom_tags.set(&custom);
     wait_for(|| !info.is_sensitive());
     editor.custom_tags.set(&Custom::default());
-    wait_for(|| view.info.count() == 1);
+    wait_for(|| view.frame.info.count() == 1);
     window.close();
     wait_for(|| !window.is_visible());
     fs::write(mp3, original).unwrap();
@@ -314,9 +319,9 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     let entry = canvas.editor().expect("cell editor");
     entry.set_text("First; Second");
     canvas.activate_action("batch.save", None).unwrap();
-    wait_for(|| view.status.text().starts_with("Saving "));
+    wait_for(|| view.frame.status.text().starts_with("Saving "));
     assert!(!canvas.is_sensitive());
-    assert!(!view.changes.is_visible());
+    assert!(!view.frame.changes.is_visible());
     for label in ["Undo", "Save"] {
         assert!(button(window.upcast_ref(), label).is_some_and(|button| !button.is_sensitive()));
     }
@@ -325,17 +330,17 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     assert_eq!(artist_text(), "First; Second");
     window.close();
     assert_eq!(
-        view.status.text(),
+        view.frame.status.text(),
         "Wait for the save to finish, or stop it, before closing"
     );
     assert!(window.is_visible());
     // A save converts the tag of one other file, and adds a field to two.
-    wait_for(|| view.status.text().starts_with("Saved"));
-    assert_eq!(view.status.text(), "Saved 4 of 5 · 1 failed");
+    wait_for(|| view.frame.status.text().starts_with("Saved"));
+    assert_eq!(view.frame.status.text(), "Saved 4 of 5 · 1 failed");
     for label in ["Undo", "Cancel", "Save"] {
         assert!(button(window.upcast_ref(), label).is_some_and(|button| button.is_sensitive()));
     }
-    assert_eq!(view.changes.text(), "Save changes 1 edited file");
+    assert_eq!(view.frame.changes.text(), "Save changes 1 edited file");
     assert!(canvas.is_sensitive());
     paste_after_failure(Ok(Some("Another late clipboard result".into())), true);
     assert_eq!(artist_text(), "First; Second");
@@ -370,7 +375,7 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     canvas.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());
     paste_after_close(Ok(Some("Clipboard result after close".into())), true);
-    assert_eq!(view.status.text(), "Saved 1 of 1 · 0 failed");
+    assert_eq!(view.frame.status.text(), "Saved 1 of 1 · 0 failed");
     assert_eq!(canvas.pending_edits(), 0);
     assert_eq!(
         tags::read(&root.join("Album/tone.m4a"), &Custom::default())
@@ -383,9 +388,9 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
 /// The button counts the file that could not be read and the one that could not be saved.
 /// Its window leads to the rows of both. `unsaved` is the latter.
 fn issues(view: &crate::ui::View, unsaved: RecordId) {
-    wait_for(|| view.issues.count() == 2);
-    assert_eq!(view.issues.widget.tooltip_text().unwrap(), "2 issues");
-    view.issues.widget.emit_clicked();
+    wait_for(|| view.frame.issues.count() == 2);
+    assert_eq!(view.frame.issues.widget.tooltip_text().unwrap(), "2 issues");
+    view.frame.issues.widget.emit_clicked();
     let opened = issues::Opened::editor();
     let issues = opened.issues();
     let [unsaved_file, unread] = &issues[..] else {
@@ -445,7 +450,8 @@ fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
         files.collect::<Vec<_>>()
     };
     let before = files();
-    let changes = |text| wait_for(|| view.changes.is_visible() && view.changes.text() == text);
+    let changes =
+        |text| wait_for(|| view.frame.changes.is_visible() && view.frame.changes.text() == text);
     let titles = || {
         let issues = |grid: &Grid| grid.source::<Records>().unwrap().issues();
         let issues = view.canvas.read_grid(issues).into_iter();
@@ -466,9 +472,9 @@ fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     changes("Save changes 4 files without an edit");
 
     action("batch.save");
-    wait_for(|| view.status.text() == "Saved 3 of 4 · 1 failed");
-    wait_for(|| !view.changes.is_visible());
-    assert_eq!(view.info.count(), 0);
+    wait_for(|| view.frame.status.text() == "Saved 3 of 4 · 1 failed");
+    wait_for(|| !view.frame.changes.is_visible());
+    assert_eq!(view.frame.info.count(), 0);
     assert!(titles().eq(["Failed to save: linked.mp3"]));
     let after = files();
     let written = before.iter().zip(&after).filter(|(old, new)| old != new);
@@ -494,9 +500,9 @@ fn reopen(editor: &Rc<Editor>, view: &crate::ui::View, folder: &Path, issues: us
         .map(|file| folder.join(file).into())
         .collect();
     editor.open(files);
-    assert!(view.status.text().starts_with("Reading tags: 0 of "));
-    wait_for(|| view.status.text().is_empty());
-    wait_for(|| view.issues.count() == issues);
+    assert!(view.frame.status.text().starts_with("Reading tags: 0 of "));
+    wait_for(|| view.frame.status.text().is_empty());
+    wait_for(|| view.frame.issues.count() == issues);
 }
 
 fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View) {
@@ -557,8 +563,8 @@ fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View
     assert_eq!(text(0, Column::Tag(Field::TrackNumber)), "1");
     assert_eq!(text(0, Column::Tag(Field::Title)), "First");
     assert_eq!(text(1, Column::Tag(Field::Title)), "");
-    wait_for(|| view.issues.count() == 1);
-    view.issues.widget.emit_clicked();
+    wait_for(|| view.frame.issues.count() == 1);
+    view.frame.issues.widget.emit_clicked();
     let opened = issues::Opened::editor();
     let issues = opened.issues();
     assert_eq!(issues.len(), 1);
@@ -614,7 +620,7 @@ fn duplicate_targets(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui
         assert!(grid.edit(title(1), "Alias"));
     });
     action("batch.save");
-    wait_for(|| view.status.text() == "Saved 0 of 2 · 2 failed");
+    wait_for(|| view.frame.status.text() == "Saved 0 of 2 · 2 failed");
     assert_eq!(fs::read(&first).unwrap(), original);
     assert_eq!(view.canvas.pending_edits(), 2);
     view.canvas.with_grid(|grid| {
@@ -632,7 +638,7 @@ fn duplicate_targets(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui
     });
     action("batch.save");
     wait_for(|| !window.is_visible());
-    assert_eq!(view.status.text(), "Saved 2 of 2 · 0 failed");
+    assert_eq!(view.frame.status.text(), "Saved 2 of 2 · 0 failed");
     assert_eq!(
         tags::read(&first, &Custom::default()).unwrap().fields[&Field::Title],
         ["First"]
@@ -671,7 +677,7 @@ fn changed_elsewhere(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui
     tags::write(&path, &others.into(), &Custom::default()).unwrap();
 
     action("batch.save");
-    wait_for(|| view.status.text() == "Saved 0 of 1 · 1 failed");
+    wait_for(|| view.frame.status.text() == "Saved 0 of 1 · 1 failed");
     assert_eq!(texts(), ["Theirs", "Mine"]);
     assert_eq!(view.canvas.pending_edits(), 1);
     let issues = |grid: &Grid| grid.source::<Records>().unwrap().issues();

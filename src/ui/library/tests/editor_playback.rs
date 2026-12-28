@@ -16,7 +16,7 @@ use super::{
 use crate::ui::{canvas::assert_label, icons::Icon};
 
 fn controls(view: &View) -> [gtk::Button; 4] {
-    let buttons: [gtk::Button; 4] = widgets(&view.path_row).try_into().unwrap();
+    let buttons: [gtk::Button; 4] = widgets(&view.frame.path_row).try_into().unwrap();
     let icons = [Icon::Previous, Icon::Play, Icon::Stop, Icon::Next];
     for ((button, icon), label) in buttons
         .iter()
@@ -48,7 +48,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (editor, view) = open_editor(&library, 2);
     let [previous, play, stop, next] = controls(&view);
     let width = || editor.measure(gtk::Orientation::Horizontal, -1).0;
-    let controls = view.path_row.first_child().unwrap();
+    let controls = view.frame.path_row.first_child().unwrap();
     let with_buttons = width();
     controls.set_visible(false);
     assert_eq!(with_buttons, width(), "the minimum width stays the same");
@@ -65,7 +65,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| canvas.read_grid(|grid| grid.record_at(0) == Some(RecordId(1))));
     let cell = super::Position { row: 0, column };
     canvas.with_grid(|grid| grid.select(cell, Select::Replace));
-    wait_for(|| view.path.text().ends_with("b.flac"));
+    wait_for(|| view.frame.path.text().ends_with("b.flac"));
     assert!(!previous.is_sensitive() && !stop.is_sensitive() && next.is_sensitive());
     canvas.activate_action("grid.edit", None).unwrap();
     let edit = canvas.editor().unwrap();
@@ -88,7 +88,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(canvas.read_grid(Grid::cursor), Some(cell));
     assert_eq!(canvas.editor().as_ref(), Some(&edit));
     assert_eq!(edit.text(), "East wind");
-    assert!(view.path.text().ends_with("b.flac"));
+    assert!(view.frame.path.text().ends_with("b.flac"));
 
     play.emit_clicked();
     assert!(play::offers(&library, "Play") && heard("a.flac"));
@@ -136,7 +136,7 @@ fn subtracks(app: &gtk::Application, music: &Path) {
     wait_for(|| enabled(&library, "edit-tags"));
     activate(&library, "edit-tags");
     let (editor, view) = editor_dialog("Edit Tags of 1 File and 2 Subtracks");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     let [previous, play, _, next] = controls(&view);
     play.emit_clicked();
     assert!(!previous.is_sensitive() && !next.is_sensitive());
@@ -171,7 +171,7 @@ fn subtracks(app: &gtk::Application, music: &Path) {
     input::click_row(&library.canvas, file + 2);
     activate(&library, "edit-tags");
     let (editor, view) = editor_dialog("Edit Tags of 1 Subtrack");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     let [previous, play, _, next] = controls(&view);
     assert!(!previous.is_sensitive() && !next.is_sensitive());
     assert!(play.grab_focus());

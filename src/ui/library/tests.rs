@@ -12,6 +12,7 @@ use super::{refresh::tests::Opened, *};
 use crate::ui::{
     View,
     canvas::{DEFAULT_WIDTH, assert_label, input},
+    frame::Frame,
     opened,
     testing::{button, field, respond},
     wait_for, widgets,
@@ -391,7 +392,7 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
     let control_entry = indexed("b.flac");
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 2 Files");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     assert!(!enabled(library, "edit-tags"), "one editor at a time");
     let file_name = FieldId(0);
     let title = field(Column::Tag(Field::Title));
@@ -418,7 +419,7 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
 
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 2 Files");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     choose_from_library(&view);
     view.canvas
         .with_grid(|grid| assert!(grid.edit(edited(0), "Discarded")));
@@ -762,7 +763,7 @@ fn queued_addition(library: &Rc<Library>, extra: &Path, new: &Path, present: imp
     library.show_folder(extra.to_owned());
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 1 File");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     present(new.to_owned());
     wait_for(|| library.state.borrow().is_idle());
     assert_eq!(
@@ -1196,17 +1197,20 @@ fn editor_dialog(title: &str) -> (gtk::Window, View) {
     (
         dialog,
         View {
-            layout,
+            frame: Frame {
+                cells: canvas.cells().clone(),
+                layout,
+                path_row,
+                path,
+                more: gio::Menu::new(),
+                footer,
+                parts: Vec::new(),
+                status,
+                changes,
+                info: ListButton::of(info),
+                issues: ListButton::of(issues),
+            },
             canvas,
-            path_row,
-            path,
-            more: gio::Menu::new(),
-            footer,
-            parts: Vec::new(),
-            status,
-            changes,
-            info: ListButton::of(info),
-            issues: ListButton::of(issues),
         },
     )
 }

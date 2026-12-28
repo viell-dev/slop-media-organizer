@@ -135,8 +135,9 @@ impl Canvas {
 
     /// The number of edited cells that have not been saved. An open editor's text is not counted
     /// until it is committed.
+    #[cfg(test)]
     pub(super) fn pending_edits(&self) -> usize {
-        self.imp().pending_edits()
+        self.cells().grid().pending_edits()
     }
 
     #[cfg(test)]

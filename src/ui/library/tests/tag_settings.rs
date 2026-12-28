@@ -879,7 +879,7 @@ pub(super) fn open_editor(library: &Library, files: u32) -> (gtk::Window, View) 
     let noun = if files == 1 { "File" } else { "Files" };
     let (window, view) = editor_dialog(&format!("Edit Tags of {files} {noun}"));
     assert_colored(&window, Panel::Files);
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     (window, view)
 }
 
