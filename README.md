@@ -1673,8 +1673,8 @@ the file has, so that they do not contradict it. The choice of fields is opinion
 most programs and files do, so that the app works with them as it is. If your files differ, [choose
 other fields](#where-files-store-a-tag) and what happens to each.
 
-**License** also shows the link that MusicBrainz Picard stores in ID3. If you replace the link with
-words, a save takes out the old link and stores the text in its place.
+**License** also shows the link that MusicBrainz Picard stores in ID3. Editing other tags keeps a
+license name and its link together. Entering words in **License** removes the old link.
 
 **Release type** says what kind of release it is. A live EP, for example, has `ep` as its main type
 and `live` as a further type. **Release status** says how official it is, such as `official` or

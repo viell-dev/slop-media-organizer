@@ -327,7 +327,7 @@ fn id3_stores_distinct_artist_and_purchase_links_in_both_versions() -> Result<()
 }
 
 #[test]
-fn id3_license_uses_one_field_for_picard() -> Result<()> {
+fn id3_license_keeps_a_link_beside_unedited_text() -> Result<()> {
     use super::{change, edit, settings};
     use crate::tags::{Id3Version, read};
 
@@ -359,12 +359,19 @@ fn id3_license_uses_one_field_for_picard() -> Result<()> {
         assert!(!items(&data, Location::Id3).contains("WCOP"));
         assert_eq!(fs::read(&path)?[3], version);
 
-        let text = frame(*b"TXXX", 0, b"\0LICENSE\0Text");
+        let text = frame(*b"TXXX", 0, b"\0LICENSE\0CC BY 4.0");
         seed_frames(&path, version, &[link.clone(), text])?;
         let data = read(&path, &custom)?;
-        assert_eq!(data.fields[&License], ["Text"]);
+        assert_eq!(data.fields[&License], ["CC BY 4.0"]);
         let data = change(&data, &edit(Title, "Test"))?.save(&path)?;
-        assert_eq!(items(&data, Location::Id3).get("TXXX:LICENSE"), ["Text"]);
+        assert_eq!(
+            items(&data, Location::Id3).get("TXXX:LICENSE"),
+            ["CC BY 4.0"]
+        );
+        assert_eq!(items(&data, Location::Id3).get("WCOP"), [url]);
+        assert!(!plan(&data, &Fields::new(), None)?.writes());
+        let data = change(&data, &edit(License, "CC0"))?.save(&path)?;
+        assert_eq!(items(&data, Location::Id3).get("TXXX:LICENSE"), ["CC0"]);
         assert!(!items(&data, Location::Id3).contains("WCOP"));
 
         let text = frame(*b"TXXX", 0, b"\0LICENSE\0https://example.org/b");
