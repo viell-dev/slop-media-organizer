@@ -84,6 +84,11 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
     text
 }
 
+/// Whether the field has an element for a field of a song.
+pub(crate) fn has_place(field: Field) -> bool {
+    TAGS.iter().any(|(_, known, _)| *known == field)
+}
+
 /// Why the field does not hold a value of a song as it is, if so.
 pub(crate) fn misfit(field: Field, value: &str) -> Option<&'static str> {
     let known = TAGS.iter().find(|(_, known, _)| *known == field);

@@ -1,11 +1,15 @@
 //! What the library window does with the files that are selected in its list: it opens the tag editor
 //! on them, or calculates their `ReplayGain`.
 
-use std::{collections::HashSet, path::PathBuf, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    rc::Rc,
+};
 
 use gtk::{glib::object::ObjectExt as _, prelude::*};
 use media_organizer::{
-    folder::{Album, Calculation, SEPARATOR},
+    folder::{Album, Calculation, Opened, SEPARATOR},
     grid::RecordId,
     library::{Edited, Entry, FileId, Files, Song},
     tags::Custom,
@@ -20,18 +24,22 @@ use crate::ui::{
 /// The files that a window was opened on.
 pub(super) struct Selection {
     pub(super) files: Vec<(Rc<Entry>, PathBuf)>,
+    /// What is selected of each of them.
+    opened: Vec<Opened>,
     /// The live list that they are from, if they are not from a library.
     pub(super) live: Option<u64>,
 }
 
 impl Selection {
     fn for_editor(&self, custom: &Custom) -> Vec<editor::File> {
-        let files = self.files.iter().map(|(entry, path)| {
+        let files = self.files.iter().zip(&self.opened);
+        let files = files.map(|((entry, path), opened)| {
             let text = |tag| entry.values(tag, custom).join(SEPARATOR);
             editor::File {
                 path: path.clone(),
                 indexed: self.live.is_none().then(|| (entry.id, entry.kept.clone())),
                 album: Album::of(text, path),
+                opened: opened.clone(),
             }
         });
         files.collect()
@@ -42,19 +50,39 @@ impl Selection {
     }
 }
 
+/// A file with all songs within it.
+fn whole(file: &Entry) -> Opened {
+    let songs = file.songs().into_iter();
+    let songs = songs.filter_map(|song| Some(song.within?.song));
+    Opened {
+        file: true,
+        songs: songs.collect(),
+    }
+}
+
 impl Library {
     /// The files to open a window on, if one can be opened now. A song within a file stands for that.
+    /// A file comes with all songs within it.
     pub(super) fn selection(&self) -> Option<Selection> {
         let files: Vec<_> = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>()?;
-            let mut known = HashSet::new();
-            let mut selected = grid.selected_records();
-            selected.retain(|record| known.insert(files.entry(*record).id.file()));
-            let selected = selected.into_iter().map(|record| {
+            let mut known = HashMap::new();
+            let mut selected = Vec::<((Rc<Entry>, PathBuf), Opened)>::new();
+            for record in grid.selected_records() {
                 let song = files.song(record);
-                (song.entry.file(), files.path(record))
-            });
-            Some(selected.collect())
+                let place = *known.entry(song.entry.id.file()).or_insert(selected.len());
+                if place == selected.len() {
+                    let file = (song.entry.file(), files.path(record));
+                    selected.push((file, Opened::default()));
+                }
+                let (_, opened) = &mut selected[place];
+                match &song.entry.within {
+                    None => *opened = whole(&song.entry),
+                    Some(_) if opened.file => {}
+                    Some(within) => opened.songs.push(within.song.clone()),
+                }
+            }
+            Some(selected)
         })?;
         self.opening_on(files)
     }
@@ -66,13 +94,19 @@ impl Library {
             let selected = grid.selected_records().into_iter();
             let selected = selected.map(|record| files.song(record));
             let selected = selected.filter(Song::is_file);
-            let selected = selected.map(|song| (Rc::clone(&song.entry), song.path()));
+            let selected = selected.map(|song| {
+                let file = Opened {
+                    file: true,
+                    songs: Vec::new(),
+                };
+                ((Rc::clone(&song.entry), song.path()), file)
+            });
             Some(selected.collect())
         })?;
         self.opening_on(files)
     }
 
-    fn opening_on(&self, files: Vec<(Rc<Entry>, PathBuf)>) -> Option<Selection> {
+    fn opening_on(&self, files: Vec<((Rc<Entry>, PathBuf), Opened)>) -> Option<Selection> {
         if files.is_empty() || self.editor().is_some() {
             return None;
         }
@@ -80,7 +114,15 @@ impl Library {
         let mut state = self.state.borrow_mut();
         state.requested = None;
         let live = state.live.as_ref().map(|live| live.serial);
-        Some(Selection { files, live })
+        let (files, mut opened): (_, Vec<_>) = files.into_iter().unzip();
+        for file in &mut opened {
+            file.songs.sort_by_key(|song| song.number);
+        }
+        Some(Selection {
+            files,
+            opened,
+            live,
+        })
     }
 
     /// Open the tag editor on the selected files.
@@ -156,7 +198,7 @@ impl Library {
         let library = self.this.clone();
         move |versions| {
             if let Some(library) = library.upgrade() {
-                let Selection { files, live } = selection;
+                let Selection { files, live, .. } = selection;
                 let files = files.into_iter().zip(versions);
                 let files = files.map(|((entry, path), versions)| Edited {
                     file: entry.id,

@@ -277,6 +277,8 @@ pub enum Skip {
     Loading,
     /// The file could not be read, which is an issue of its own.
     Unreadable,
+    /// It is a song within a file.
+    Song,
 }
 
 impl Skip {
@@ -289,6 +291,7 @@ impl Skip {
             Self::NotText => "File name is not valid UTF-8",
             Self::Loading => "File has not been read yet",
             Self::Unreadable => "File could not be read",
+            Self::Song => "A subtrack has no file name of its own",
         }
     }
 }
@@ -417,6 +420,9 @@ impl Reader {
         let (names, text) = names(&path, count);
         let cleaned: Vec<_> = names.iter().map(|name| self.clean(name)).collect();
         let found = || {
+            if records.is_song(record) {
+                return Err(Skip::Song);
+            }
             if !text {
                 return Err(Skip::NotText);
             }

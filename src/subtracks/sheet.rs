@@ -7,7 +7,7 @@ use std::{ffi::OsStr, fmt, path::Path};
 use super::{Position, Song, Songs, put};
 use crate::tags::{Field, Fields};
 
-pub(crate) use edit::{edit, misfit};
+pub(crate) use edit::{edit, has_place, misfit};
 
 /// The largest sheet that is read. Real ones have a few kilobytes.
 pub(crate) const LARGEST: u64 = 1 << 20;

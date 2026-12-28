@@ -32,6 +32,15 @@ impl Source for Songs {
     fn subdued(&self, record: RecordId, field: FieldId) -> bool {
         record == RecordId(4) && field == FieldId(1)
     }
+
+    fn inherited(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
+        let is_song = [0, 3, 4].contains(&record.0);
+        (is_song && field == FieldId(1)).then(|| "Kim".into())
+    }
+
+    fn editable(&self, _cell: CellId) -> bool {
+        true
+    }
 }
 
 fn songs() -> Songs {
@@ -139,6 +148,35 @@ fn cell_groups_keep_their_records_and_hidden_edits_still_undo() {
         grid.selected_ranges().collect::<Vec<_>>(),
         [(at(1, 1), at(1, 1))]
     );
+}
+
+#[test]
+fn a_song_without_a_value_shows_the_pending_one_of_its_recording() {
+    let mut grid = Grid::new(Box::new(songs()));
+    grid.set_all_expanded(true);
+    let cell = |record, field| CellId {
+        record: RecordId(record),
+        field: FieldId(field),
+    };
+    let artist = |grid: &Grid, record| grid.value(cell(record, 1)).into_owned();
+    // It has the value of the recording, so there is nothing to clear.
+    assert!(grid.edit(cell(4, 1), ""));
+    assert_eq!((grid.pending_edits(), grid.undo()), (0, 0));
+    assert!(grid.edit(cell(2, 1), "Sam"));
+    assert_eq!([4, 0].map(|song| artist(&grid, song)), ["Sam", "Kim"]);
+    assert!(grid.subdued(cell(4, 1)) && !grid.is_pending(cell(4, 1)));
+    // Without its own value, the other one has that as well.
+    assert!(grid.edit(cell(0, 1), ""));
+    assert_eq!(artist(&grid, 0), "Sam");
+    assert!(grid.subdued(cell(0, 1)) && grid.is_pending(cell(0, 1)));
+    assert!(grid.edit(cell(2, 1), ""));
+    assert_eq!([2, 4, 0].map(|song| artist(&grid, song)), ["", "", ""]);
+    assert_eq!((grid.undo(), grid.undo(), grid.undo()), (1, 1, 1));
+    assert_eq!([2, 4, 0].map(|song| artist(&grid, song)), ["Kim"; 3]);
+    // Other fields are never those of the recording.
+    assert!(grid.edit(cell(4, 0), ""));
+    assert_eq!(grid.value(cell(4, 0)), "");
+    assert!(!grid.subdued(cell(4, 0)));
 }
 
 #[test]

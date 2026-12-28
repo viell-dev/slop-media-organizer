@@ -54,7 +54,7 @@ pub use names::Names;
 pub use playlist::{Playlist, Progress, Song};
 pub use refresh::{Event, Listing, Moved, Refresh, refresh, reread};
 pub use renamed::{Renamed, RenamedFiles, follow};
-pub use saving::{Job, Outcome, Saver, save_in_file};
+pub use saving::{Job, Outcome, SavedSongs, Saver, save_in_file};
 pub use search::{Query, Targets, Texts};
 pub use songs::{Songs, Within};
 pub use store::{Error, Staged, Store};
@@ -422,7 +422,7 @@ impl Entry {
                 .map(|value| Cow::Borrowed(value.as_str()))
                 .collect(),
             None => match &self.within {
-                Some(within) if in_file.is_empty() => {
+                Some(within) if self.inherits(field) => {
                     let of_file = || self.values_of_file(field, custom);
                     within.song.inherited(field, &self.kept, of_file)
                 }

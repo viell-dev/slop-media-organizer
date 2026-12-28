@@ -86,6 +86,11 @@ pub trait Source: Any {
         false
     }
 
+    /// What a valid cell shows once it has no value of its own, if that is the value of the parent.
+    fn inherited(&self, _record: RecordId, _field: FieldId) -> Option<Cow<'_, str>> {
+        None
+    }
+
     /// Return the number of fields.
     fn fields(&self) -> usize;
 
@@ -1041,8 +1046,18 @@ impl Grid {
     /// does not show.
     fn stored(&self, cell: CellId) -> Cow<'_, str> {
         match self.edits.get(cell) {
+            Some(value) if value.is_empty() => {
+                let of_parent = self.source.inherited(cell.record, cell.field);
+                of_parent.map_or(Cow::Borrowed(""), |text| {
+                    self.of_parent(cell).unwrap_or(text)
+                })
+            }
             Some(value) => Cow::Borrowed(value),
-            None => self.source.text(cell.record, cell.field),
+            None => {
+                let subdued = self.source.subdued(cell.record, cell.field);
+                let of_parent = subdued.then(|| self.of_parent(cell)).flatten();
+                of_parent.unwrap_or_else(|| self.source.text(cell.record, cell.field))
+            }
         }
     }
 
@@ -1548,6 +1563,11 @@ impl Grid {
 
     /// Edit the whole value of a cell as a step of a command, if it is another one.
     fn put(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) {
+        let follows = value.is_empty() && self.edits.get(cell).is_none();
+        if follows && self.source.subdued(cell.record, cell.field) {
+            // It has no value of its own to take away.
+            return;
+        }
         if *value != *self.stored(cell) {
             command.push((cell, self.edits.get(cell).cloned()));
             self.write(cell, value);

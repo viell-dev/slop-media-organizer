@@ -16,8 +16,9 @@ use std::{
 
 use super::{Content, Edited, Entry, FileId, Info, Presence, Stamp, Store};
 use crate::{
-    folder::Records,
-    grid::RecordId,
+    folder::{Records, SongPlan},
+    grid::{Grid, RecordId},
+    subtracks::{Beside, KeptSong, KeptSongs, SongEdits},
     tags::{
         self, Custom, Fields, KeptChanges, Metadata,
         save::{Change, Ready},
@@ -34,6 +35,51 @@ pub struct Outcome {
     pub tags: Option<Metadata>,
     /// What the library keeps now, or why the edits were not saved.
     pub result: Result<KeptChanges, String>,
+    /// What became of the songs in it, if any had edits.
+    pub songs: Option<SavedSongs>,
+}
+
+/// What became of the edits of the songs in a file. They can be saved without the file, or the file
+/// without them, if a sheet beside it lists them.
+#[derive(Debug)]
+pub struct SavedSongs {
+    /// The sheet that is beside the file now.
+    pub sheet: Option<Beside>,
+    /// What the library keeps for them now, or why the edits were not saved.
+    pub result: Result<Vec<KeptSong>, String>,
+}
+
+impl Outcome {
+    /// Show it in the grid that has the edits, and return whether all of them were saved.
+    pub fn settle(self, grid: &mut Grid) -> bool {
+        let Self {
+            record,
+            tags,
+            result,
+            songs,
+        } = self;
+        let saved = result.is_ok();
+        // The first record of a file can be a song within it, which has a result of its own.
+        let is_file = grid.update_source(|records: &mut Records| {
+            records.saved(record, tags, result);
+            !records.is_song(record)
+        });
+        if saved && is_file.unwrap_or_default() {
+            grid.mark_saved(record);
+        }
+        let Some(SavedSongs { sheet, result }) = songs else {
+            return saved;
+        };
+        let songs_saved = result.is_ok();
+        let songs = grid.update_source(|records: &mut Records| {
+            records.saved_songs(record, sheet, result);
+            records.songs_beside(record)
+        });
+        for song in songs.into_iter().flatten().filter(|_| songs_saved) {
+            grid.mark_saved(song);
+        }
+        saved && songs_saved
+    }
 }
 
 /// The edits of one file.
@@ -43,15 +89,53 @@ pub struct Job {
     path: PathBuf,
     /// The file as it was read.
     read: Info,
-    /// Whether the user has edited the file. The settings can change others as well.
+    /// Whether the user has edited the file or a song in it. The settings can change others as well.
     edited: bool,
     /// What changes in the file, if anything does, or why the edits cannot be saved.
     change: Result<Option<Change>, String>,
-    /// What changes in the library, if it has the file.
-    library: Option<(Edited, KeptChanges)>,
+    /// The file in the library, if that has it.
+    library: Option<Edited>,
+    /// What the library is to keep for the file.
+    kept: KeptChanges,
+    /// What changes for the songs in it, if any has edits.
+    songs: Option<SongJob>,
+}
+
+#[derive(Debug)]
+struct SongJob {
+    /// What is saved, or why nothing can be.
+    plan: Result<SongPlan, String>,
+    /// The sheet beside the file as it was read.
+    sheet: Option<Beside>,
 }
 
 impl Job {
+    /// What a save of the edits in a grid of [`Records`] does, as of their last review: first to
+    /// the files with edits, then to the others that it changes. `files` has what each file is in
+    /// the library, if that has it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is not one of `files` for each file.
+    #[must_use]
+    pub fn pending(grid: &Grid, files: &[Option<FileId>]) -> Vec<Self> {
+        let Some(records) = grid.source::<Records>() else {
+            return Vec::new();
+        };
+        let edits = records.by_file(records.edits(grid.changes()));
+        let mut others = records.others();
+        others.retain(|record| !edits.contains_key(record));
+        let others = others
+            .into_iter()
+            .map(|record| (record, Default::default()));
+        let jobs = edits.into_iter().chain(others);
+        let jobs = jobs.map(|(record, (edits, songs))| {
+            let file = files[records.place(record)];
+            Self::with_songs(records, record, (&edits, &songs), file)
+        });
+        jobs.collect()
+    }
+
     /// Save the edits of a file that was read, which is `file` in the library, if that has it.
     ///
     /// # Panics
@@ -59,34 +143,72 @@ impl Job {
     /// Panics if the record is not loaded.
     #[must_use]
     pub fn new(records: &Records, record: RecordId, edits: &Fields, file: Option<FileId>) -> Self {
+        Self::with_songs(records, record, (edits, &SongEdits::new()), file)
+    }
+
+    /// The same with edits of the songs in the file. `record` is the first of the file.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the record is not loaded.
+    #[must_use]
+    pub fn with_songs(
+        records: &Records,
+        record: RecordId,
+        (edits, songs): (&Fields, &SongEdits),
+        file: Option<FileId>,
+    ) -> Self {
         let data = records.metadata(record).expect("editable record");
         let path = records.path(record);
-        let edited = |file| Edited {
-            file,
-            path: path.clone(),
-            versions: records.versions(record).to_vec(),
-        };
-        let (change, library) = match records.plan(record, edits) {
-            Ok(mut plan) => {
-                let library = file.map(|file| (edited(file), mem::take(&mut plan.library)));
-                let change = plan.writes().then(|| Change::new(data, plan));
-                (Ok(change), library)
-            }
-            Err(error) => (Err(error.describe(records.columns().custom())), None),
-        };
+        let mut kept = KeptChanges::new();
+        let planned = records.plan_all(record, edits, songs);
+        let change = planned.file.transpose().map(|plan| {
+            plan.and_then(|mut plan| {
+                kept = mem::take(&mut plan.library);
+                plan.writes().then(|| Change::new(data, plan))
+            })
+        });
         Self {
             record,
-            path,
             read: data.into(),
-            edited: !edits.is_empty(),
+            edited: !edits.is_empty() || !songs.is_empty(),
             change,
-            library,
+            library: file.map(|file| Edited {
+                file,
+                path: path.clone(),
+                versions: records.versions(record).to_vec(),
+            }),
+            kept,
+            songs: planned.songs.map(|plan| SongJob {
+                plan,
+                sheet: records.sheet(record).cloned(),
+            }),
+            path,
         }
     }
 
     /// What it writes into the file, if it does.
     fn writes(&self) -> Option<&Change> {
         self.change.as_ref().ok()?.as_ref()
+    }
+
+    /// The songs that are listed in the tags of the file, and so saved together with it.
+    fn songs_in_tags(&self) -> Option<&SongPlan> {
+        let plan = self.songs.as_ref()?.plan.as_ref().ok()?;
+        plan.in_tags.then_some(plan)
+    }
+
+    /// Say that nothing of it was saved, and why.
+    fn refused(&self, reason: &str) -> Outcome {
+        Outcome {
+            record: self.record,
+            tags: None,
+            result: Err(reason.to_owned()),
+            songs: self.songs.as_ref().map(|songs| SavedSongs {
+                sheet: songs.sheet.clone(),
+                result: Err(reason.to_owned()),
+            }),
+        }
     }
 }
 
@@ -170,6 +292,10 @@ impl From<tags::Error> for Failure {
 const CHANGED: &str = "Another program has changed this file. Try again to save your changes on \
                        top of that";
 
+/// The same for the CUE sheet beside a file.
+const SHEET_CHANGED: &str = "Another program has changed the CUE sheet beside this file. Try again \
+                             to save your changes on top of that";
+
 /// How much of a file has been copied, in percent. A small one takes no time that is worth telling.
 const fn percent(copied: u64, size: u64) -> u64 {
     if size < LARGE {
@@ -249,17 +375,14 @@ impl Saver {
                 return false;
             }
             let outcome = if job.edited && edited > 1 {
-                Outcome {
-                    record: job.record,
-                    tags: None,
-                    result: Err("Multiple edited rows point to this file. Edit only one".into()),
-                }
+                job.refused("Multiple edited rows point to this file. Edit only one")
             } else if !job.edited && (edited > 0 || written.is_some()) {
                 // The file is up to the row with the edit, or another one has written it.
                 Outcome {
                     record: job.record,
                     tags: written.clone(),
                     result: Ok(KeptChanges::new()),
+                    songs: None,
                 }
             } else {
                 let outcome = self.write_job(job, custom, stop);
@@ -281,11 +404,18 @@ impl Saver {
 
     /// Write the file together with what only the library can keep. Neither changes unless both can, so
     /// that the edits can be tried again as they were. Returns nothing if `stop` was set before the
-    /// copy was done.
+    /// copy was done and nothing is written.
+    ///
+    /// What is in a sheet beside the file goes first, as the file is still the one that the library
+    /// knows by then.
     fn write_job(&self, job: &Job, custom: &Custom, stop: &AtomicBool) -> Option<Outcome> {
+        let beside = job.songs.as_ref().filter(|_| job.songs_in_tags().is_none());
+        let songs = beside.map(|songs| self.write_sheet(job, songs));
         let mut tags = None;
         let result = self.save(job, stop, &mut tags);
-        if let Err(Failure::Tags(tags::Error::Stopped)) = result {
+        if let Err(Failure::Tags(tags::Error::Stopped)) = result
+            && songs.is_none()
+        {
             return None;
         }
         let result = result.map_err(|failure| match failure {
@@ -306,11 +436,55 @@ impl Saver {
             }
             Failure::Other(error) => error,
         });
+        let songs = songs.or_else(|| {
+            let kept = &job.songs_in_tags()?.kept;
+            Some(SavedSongs {
+                sheet: job.songs.as_ref()?.sheet.clone(),
+                result: result.clone().map(|_| kept.after.clone()),
+            })
+        });
         Some(Outcome {
             record: job.record,
             tags,
             result,
+            songs,
         })
+    }
+
+    /// Save the edits of songs that a sheet beside their file lists, or say why they cannot be.
+    fn write_sheet(&self, job: &Job, songs: &SongJob) -> SavedSongs {
+        let mut sheet = songs.sheet.clone();
+        let result = songs.plan.as_ref().map_err(String::clone).and_then(|plan| {
+            let result = self.save_sheet(job, plan, sheet.as_ref());
+            // It has another stamp now, or another program has changed it.
+            sheet = Beside::read(&job.path);
+            match result {
+                Ok(()) => Ok(plan.kept.after.clone()),
+                Err(Failure::Tags(error)) if error.is_outdated() => Err(SHEET_CHANGED.to_owned()),
+                Err(Failure::Tags(error)) => Err(format!("CUE sheet: {error}")),
+                Err(Failure::Other(error)) => Err(error),
+            }
+        });
+        SavedSongs { sheet, result }
+    }
+
+    fn save_sheet(
+        &self,
+        job: &Job,
+        plan: &SongPlan,
+        known: Option<&Beside>,
+    ) -> Result<(), Failure> {
+        let ready = match &plan.sheet {
+            Some(new) => Some(Beside::rewrite(&job.path, &new.before, &new.after)?),
+            // What only the library has is for the songs that are in the sheet now.
+            None if text_of(known) != text_of(Beside::read(&job.path).as_ref()) => {
+                return Err(tags::Error::TagsChanged.into());
+            }
+            None => None,
+        };
+        let replace = ready.map(|ready| || ready.replace().map(drop));
+        let nothing = KeptChanges::new();
+        self.keep_and(job.library.as_ref(), (&nothing, &plan.kept), replace)
     }
 
     /// `tags` gets the new tags of the file once it is written.
@@ -335,10 +509,28 @@ impl Saver {
             .map_err(|error| Failure::Other(error.clone()))?
             .as_ref();
         let ready = change.map(prepare).transpose()?;
-        let kept = job.library.as_ref().filter(|(_, kept)| !kept.is_empty());
-        let Some((file, kept)) = kept else {
-            *tags = ready.map(Ready::save).transpose()?;
-            return Ok(KeptChanges::new());
+        let replace = ready.map(|ready: Ready| {
+            || {
+                *tags = Some(ready.save()?);
+                Ok(())
+            }
+        });
+        let none = KeptSongs::default();
+        let songs = job.songs_in_tags().map_or(&none, |plan| &plan.kept);
+        self.keep_and(job.library.as_ref(), (&job.kept, songs), replace)?;
+        Ok(job.kept.clone())
+    }
+
+    /// Keep values in the library for a file and for the songs in it, together with what replaces
+    /// the file or the sheet that has the others.
+    fn keep_and(
+        &self,
+        file: Option<&Edited>,
+        (kept, songs): (&KeptChanges, &KeptSongs),
+        replace: Option<impl FnOnce() -> Result<(), tags::Error>>,
+    ) -> Result<(), Failure> {
+        let Some(file) = file.filter(|_| !kept.is_empty() || songs.changes()) else {
+            return Ok(replace.map_or(Ok(()), |replace| replace())?);
         };
         // Preparing the copies can run in parallel. Keep the lock across both transactions
         // and replacement so the workers take turns with the library as before.
@@ -347,26 +539,26 @@ impl Saver {
             Some(store) => store,
             slot => slot.insert(Store::open(&self.database).map_err(|error| not_kept(&error))?),
         };
-        if let Some(ready) = ready {
-            save_together(store, file, kept, || {
-                *tags = Some(ready.save()?);
-                Ok(())
-            })?;
-        } else {
-            store
-                .stage_kept(file, kept)
-                .and_then(super::Staged::commit)
-                .map_err(|error| not_kept(&error))?;
+        if let Some(replace) = replace {
+            return save_together(store, file, (kept, songs), replace);
         }
-        Ok(kept.clone())
+        let none = KeptChanges::new();
+        store
+            .stage_after_with_songs(file, kept, &none, &songs.before, &songs.after)
+            .and_then(super::Staged::commit)
+            .map_err(|error| not_kept(&error))
     }
+}
+
+fn text_of(sheet: Option<&Beside>) -> Option<&str> {
+    sheet?.text.as_deref()
 }
 
 /// Save the values that the file cannot hold and replace the file.
 fn save_together(
     store: &mut Store,
     file: &Edited,
-    kept: &KeptChanges,
+    (kept, songs): (&KeptChanges, &KeptSongs),
     replace: impl FnOnce() -> Result<(), tags::Error>,
 ) -> Result<(), Failure> {
     // A value must reach its destination before it leaves its source, in either direction.
@@ -376,14 +568,20 @@ fn save_together(
         .clone()
         .into_iter()
         .partition(|(_, value)| value.is_some());
-    let undo = if incoming.is_empty() {
-        KeptChanges::new()
-    } else {
+    let KeptSongs {
+        before,
+        during,
+        after,
+    } = songs;
+    let takes = !incoming.is_empty() || before != during;
+    let undo = if takes {
         store
-            .take_values(file, &incoming)
+            .take_values_with_songs(file, &incoming, before, during)
             .map_err(|error| not_kept(&error))?
+    } else {
+        KeptChanges::new()
     };
-    let failure = match store.stage_after(file, &outgoing, &incoming) {
+    let failure = match store.stage_after_with_songs(file, &outgoing, &incoming, during, after) {
         Ok(staged) => match replace() {
             Ok(()) => return staged.commit().map_err(|error| not_kept(&error)),
             Err(error) => Failure::Tags(error),
@@ -391,8 +589,9 @@ fn save_together(
         Err(error) => not_kept(&error),
     };
     // Dropping the transaction canceled the removals. Undo just the incoming values.
-    if !undo.is_empty() {
-        store.stage_after(file, &undo, &incoming).and_then(super::Staged::commit)
+    if takes {
+        store.stage_after_with_songs(file, &undo, &incoming, during, before)
+            .and_then(super::Staged::commit)
             .map_err(|error| Failure::Other(format!(
                 "The file was not saved and the library could not restore its previous values: {error}"
             )))?;
@@ -744,6 +943,8 @@ mod tests {
                     edited: !edits.is_empty(),
                     change: Ok(Some(Change::new(&data, plan))),
                     library: None,
+                    kept: KeptChanges::new(),
+                    songs: None,
                 }
             });
             jobs.collect::<Vec<_>>()
@@ -913,7 +1114,9 @@ mod tests {
                     path,
                     read: (&data).into(),
                     edited: true,
-                    library: Some((file, mem::take(&mut plan.library))),
+                    library: Some(file),
+                    kept: mem::take(&mut plan.library),
+                    songs: None,
                     change: Ok(Some(Change::new(&data, plan))),
                 }
             });
@@ -1006,7 +1209,8 @@ mod tests {
             let kept = mem::take(&mut plan.library);
             assert_eq!(kept[&Title].as_ref().unwrap().values, ["Here"]);
             let ready = Change::new(&data, plan).prepare(&path, &|_| true).unwrap();
-            let _ = save_together(&mut store, &file, &kept, || {
+            let songs = KeptSongs::default();
+            let _ = save_together(&mut store, &file, (&kept, &songs), || {
                 if !dir.join("before").exists() {
                     ready.save().unwrap();
                 }
@@ -1082,7 +1286,8 @@ mod tests {
             (TrackTotal, value("12")),
             (Title, None),
         ]);
-        let result = save_together(&mut store, &file, &changes, || {
+        let songs = KeptSongs::default();
+        let result = save_together(&mut store, &file, (&changes, &songs), || {
             // Another connection sees the incoming values and still has the outgoing title.
             let during = other.kept(&[file.file]).unwrap().remove(0).1;
             assert_eq!(during.get(Artist), value("New").as_ref());
@@ -1099,11 +1304,13 @@ mod tests {
         // A refresh in the gap between commits keeps both copies. A later change must
         // neither be overwritten by a rollback nor let the file lose a value.
         let incoming = KeptChanges::from([(TrackTotal, value("12"))]);
-        let undo = store.take_values(&file, &incoming).unwrap();
+        let undo = store.take_values_with_songs(&file, &incoming, &[], &[]);
+        let undo = undo.unwrap();
         assert_eq!(scan(&mut other).kept.get(TrackTotal), value("12").as_ref());
         let next = KeptChanges::from([(TrackTotal, value("14"))]);
         other.stage_kept(&file, &next).unwrap().commit().unwrap();
-        assert!(store.stage_after(&file, &undo, &incoming).is_err());
+        let restored = store.stage_after_with_songs(&file, &undo, &incoming, &[], &[]);
+        assert!(restored.is_err());
         assert_eq!(scan(&mut other).kept.get(TrackTotal), value("14").as_ref());
     }
 
@@ -1148,7 +1355,9 @@ mod tests {
                 path: path.clone(),
                 read: (&data).into(),
                 edited: true,
-                library: Some((file, plan.library.clone())),
+                library: Some(file),
+                kept: plan.library.clone(),
+                songs: None,
                 change: Ok(Some(Change::new(&data, plan))),
             }
         };

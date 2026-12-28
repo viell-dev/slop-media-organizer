@@ -1,7 +1,10 @@
 //! One level of children. The order remains a permutation of all records. Its visible prefix
 //! contains parents with their open children, and the rest are the children of closed parents.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+};
 
 use super::{Grid, RecordId, order::Order};
 use crate::reorder::To;
@@ -162,10 +165,32 @@ impl Grid {
         }
     }
 
-    /// Whether to draw the source value lighter. A pending edit supplies its own value.
+    /// Whether to draw the value of a valid cell lighter, as it is that of the parent. A pending edit
+    /// gives it one of its own, or takes that away.
     #[must_use]
     pub fn subdued(&self, cell: super::CellId) -> bool {
-        self.source.subdued(cell.record, cell.field) && !self.is_pending(cell)
+        let whole = self
+            .source
+            .part(cell.field)
+            .map_or(cell.field, |part| part.whole);
+        let whole = super::CellId {
+            field: whole,
+            ..cell
+        };
+        match self.edits.get(whole) {
+            Some(edit) if edit.is_empty() => {
+                self.source.inherited(whole.record, whole.field).is_some()
+            }
+            Some(_) => false,
+            None => self.source.subdued(cell.record, cell.field),
+        }
+    }
+
+    /// The pending edit of the same field of the parent, whose value a cell has.
+    pub(super) fn of_parent(&self, cell: super::CellId) -> Option<Cow<'_, str>> {
+        let record = self.parent(cell.record)?;
+        let edit = self.edits.get(super::CellId { record, ..cell })?;
+        Some(Cow::Borrowed(edit))
     }
 
     fn branch(&self, parent: RecordId) -> Option<&Branch> {

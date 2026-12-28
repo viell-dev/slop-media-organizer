@@ -6,9 +6,11 @@ mod saving;
 
 use std::{
     cell::RefCell,
+    collections::HashSet,
+    mem,
     num::NonZeroUsize,
     path::{Path, PathBuf},
-    rc::{Rc, Weak},
+    rc::Rc,
     sync::{
         Arc,
         atomic::AtomicBool,
@@ -19,9 +21,10 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{
-    folder::{self, Album, Loaded, Loading, Progress, Records},
+    folder::{self, Album, Loaded, Loading, Opened, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
-    library::{FileId, Outcome},
+    library::FileId,
+    subtracks::Beside,
     tags::{self, Custom, Kept, Metadata, Version},
 };
 
@@ -58,7 +61,12 @@ pub(super) struct File {
     pub(super) indexed: Option<(FileId, Kept)>,
     /// The album that the library has it in.
     pub(super) album: Option<Album>,
+    /// Whether to open the file itself, and which of the songs within it.
+    pub(super) opened: Opened,
 }
+
+/// The tags of a file, with the sheet beside it if songs within the file are open.
+type Read = (Metadata, Option<Beside>);
 
 impl From<PathBuf> for File {
     fn from(path: PathBuf) -> Self {
@@ -66,6 +74,10 @@ impl From<PathBuf> for File {
             path,
             indexed: None,
             album: None,
+            opened: Opened {
+                file: true,
+                songs: Vec::new(),
+            },
         }
     }
 }
@@ -92,7 +104,7 @@ struct Editor {
 
 #[derive(Default)]
 struct State {
-    /// The files in the library, by record.
+    /// What the files are in the library, in the order in which they were given.
     indexed: Vec<Option<FileId>>,
     work: Option<Work>,
     loading: Option<Loading>,
@@ -130,10 +142,7 @@ pub(super) fn open_dialog(
     closed: impl FnOnce(Versions) + 'static,
 ) -> gtk::Window {
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
-    let title = match files.len() {
-        1 => "Edit Tags of 1 File".to_owned(),
-        count => format!("Edit Tags of {count} Files"),
-    };
+    let title = title(&files);
     let (width, height) = size_over(parent);
     let window = dialog::headed(parent, Icon::EditTags, &title, width);
     dialog::set_panel(&window, Panel::Files);
@@ -241,32 +250,30 @@ impl Editor {
 
     /// Show what a save would do to the files.
     fn review(&self) {
-        let (issues, files, edited, others) = self.canvas.read_grid(|grid| {
-            grid.source::<Records>().map_or((0, 0, 0, 0), |records| {
+        let (issues, files, edited) = self
+            .canvas
+            .read_grid(|grid| {
+                let records = grid.source::<Records>()?;
                 records.review(grid.changes());
-                let others = records.other_count();
-                (
-                    records.issue_count(),
-                    records.preview_count(grid.unseen_changes()),
-                    records.edited_files(),
-                    others,
-                )
+                let edited = Edited {
+                    files: records.edited_files(),
+                    songs: records.edited_songs(),
+                    others: records.other_count(),
+                };
+                let files = records.preview_count(grid.unseen_changes());
+                Some((records.issue_count(), files, edited))
             })
-        });
+            .unwrap_or_default();
         self.show_path();
         self.issues.set_count(issues);
         self.info.set_files(files);
         let state = self.state.borrow();
         // The numbers change with every file that is read or written.
         let busy = state.loading.is_some() || state.work.is_some();
-        let changes = if busy {
-            String::new()
-        } else {
-            changes(edited, others)
-        };
+        let changes = if busy { String::new() } else { changes(edited) };
         self.changes.set_visible(!changes.is_empty());
         self.changes.set_text(&changes);
-        let unsaved = edited > 0 || state.work.is_some();
+        let unsaved = edited.files + edited.songs > 0 || state.work.is_some();
         drop(state);
         let hold = &mut self.state.borrow_mut().unsaved;
         if !unsaved {
@@ -352,7 +359,10 @@ impl Editor {
         }
         self.stop();
         let custom = self.custom_tags.current();
+        let with_songs = files.iter().filter(|file| !file.opened.songs.is_empty());
+        let with_songs: HashSet<_> = with_songs.map(|file| file.path.clone()).collect();
         let (records, indexed) = records(files, custom.clone());
+        let rows = records.files();
         let files = records.paths();
         let progress = records.progress();
         self.canvas.set_grid(Grid::new(Box::new(records)));
@@ -363,12 +373,19 @@ impl Editor {
         }
 
         let (sender, receiver) = mpsc::channel();
-        let read = move |path: &Path| tags::read(path, &custom);
+        let read = move |path: &Path| {
+            let sheet = with_songs.contains(path).then(|| Beside::read(path));
+            Ok((tags::read(path, &custom)?, sheet.flatten()))
+        };
         let deliver_all = move |loaded| sender.send(loaded).is_ok();
         let loading = folder::load(files, LOADER_THREADS, read, deliver_all);
         let editor = Rc::downgrade(self);
-        let delivery =
-            glib::timeout_add_local(DELIVERY_INTERVAL, move || deliver(&editor, &receiver));
+        let delivery = glib::timeout_add_local(DELIVERY_INTERVAL, move || {
+            let Some(editor) = editor.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            editor.receive(&receiver, &rows)
+        });
         let mut state = self.state.borrow_mut();
         state.loading = Some(loading);
         state.delivery = Some(delivery);
@@ -417,8 +434,9 @@ impl Editor {
         }
     }
 
-    /// Move loaded files into the grid. Stops once every file has been delivered.
-    fn receive(&self, receiver: &Receiver<Loaded<Metadata>>) -> glib::ControlFlow {
+    /// Move loaded files into the grid. Stops once every file has been delivered. `rows` has the
+    /// first record of each file.
+    fn receive(&self, receiver: &Receiver<Loaded<Read>>, rows: &[RecordId]) -> glib::ControlFlow {
         let mut batch = Vec::new();
         let finished = loop {
             match receiver.try_recv() {
@@ -432,7 +450,12 @@ impl Editor {
         }
         let progress = self.canvas.update_source(|records: &mut Records| {
             for loaded in batch {
-                records.set(loaded.record, loaded.result);
+                let row = rows[loaded.record.0 as usize];
+                let result = loaded.result.map(|(data, sheet)| {
+                    records.set_sheet(row, sheet);
+                    data
+                });
+                records.set(row, result);
             }
             records.progress()
         });
@@ -470,16 +493,11 @@ impl Drop for Editor {
     }
 }
 
-fn deliver(editor: &Weak<Editor>, receiver: &Receiver<Loaded<Metadata>>) -> glib::ControlFlow {
-    let Some(editor) = editor.upgrade() else {
-        return glib::ControlFlow::Break;
-    };
-    editor.receive(receiver)
-}
-
-/// The records of `files`, which are still to be read, and what the files are in the library. Their
-/// folders are relative to the deepest one that has them all.
-pub(super) fn records(files: Vec<File>, custom: Custom) -> (Records, Vec<Option<FileId>>) {
+/// The records of `files` and of the songs within them, which are still to be read, and what the
+/// files are in the library. Their folders are relative to the deepest one that has them all.
+pub(super) fn records(mut files: Vec<File>, custom: Custom) -> (Records, Vec<Option<FileId>>) {
+    let opened = files.iter_mut().map(|file| mem::take(&mut file.opened));
+    let opened = opened.collect();
     let albums = files.iter().map(|file| file.album.clone()).collect();
     let (files, indexed): (Vec<_>, Vec<_>) = files
         .into_iter()
@@ -492,29 +510,15 @@ pub(super) fn records(files: Vec<File>, custom: Custom) -> (Records, Vec<Option<
         .map(|file| file.strip_prefix(&root).unwrap_or(file).to_owned())
         .collect();
     let records = Records::new(root, relative, custom);
-    (records.with_library(kept).with_albums(albums), indexed)
+    let records = records.with_library(kept).with_albums(albums);
+    (records.with_songs(opened), indexed)
 }
 
 /// The versions that the files of a grid had while it was open.
 pub(super) fn versions(grid: &Grid) -> Versions {
     let records = grid.source::<Records>().expect("the grid has the files");
-    let files = (0..records.progress().total).map(RecordId);
+    let files = records.files().into_iter();
     files.map(|file| records.versions(file).to_vec()).collect()
-}
-
-/// Take what became of the edits of a file, and return whether they were saved.
-pub(super) fn settle(grid: &mut Grid, outcome: Outcome) -> bool {
-    let Outcome {
-        record,
-        tags,
-        result,
-    } = outcome;
-    let saved = result.is_ok();
-    grid.update_source(|records: &mut Records| records.saved(record, tags, result));
-    if saved {
-        grid.mark_saved(record);
-    }
-    saved
 }
 
 /// The deepest folder containing every file, or the root of the file system.
@@ -573,21 +577,54 @@ fn status(progress: Progress) -> String {
     )
 }
 
-/// How many files a save changes: those with an edit, and others.
-fn changes(edited: usize, others: usize) -> String {
-    let edited_files = || count(edited, "edited file", "edited files");
-    match (edited, others) {
-        (0, 0) => String::new(),
-        (_, 0) => format!("Save changes {}", edited_files()),
-        (0, _) => format!(
-            "Save changes {} without an edit",
-            count(others, "file", "files")
-        ),
-        _ => format!(
-            "Save changes {} and {}",
-            edited_files(),
-            count(others, "other", "others")
-        ),
+/// The title of the window that these files are opened in.
+fn title(files: &[File]) -> String {
+    let songs = files.iter().map(|file| file.opened.songs.len()).sum();
+    let files = files.iter().filter(|file| file.opened.file).count();
+    let parts = [(files, "File", "Files"), (songs, "Subtrack", "Subtracks")].into_iter();
+    let parts = parts.filter(|(number, ..)| *number > 0);
+    let parts: Vec<_> = parts
+        .map(|(number, one, many)| count(number, one, many))
+        .collect();
+    format!("Edit Tags of {}", parts.join(" and "))
+}
+
+/// How many files and songs have an edit, and how many files a save changes without one.
+#[derive(Clone, Copy, Default)]
+struct Edited {
+    files: usize,
+    songs: usize,
+    others: usize,
+}
+
+/// What a save changes.
+fn changes(edited: Edited) -> String {
+    let Edited {
+        files,
+        songs,
+        others,
+    } = edited;
+    let parts = [
+        (files, "edited file", "edited files"),
+        (songs, "edited subtrack", "edited subtracks"),
+        (others, "other file", "other files"),
+    ];
+    let parts = parts.into_iter().filter(|(number, ..)| *number > 0);
+    let parts: Vec<_> = parts
+        .map(|(number, one, many)| count(number, one, many))
+        .collect();
+    match &parts[..] {
+        [] => String::new(),
+        [_] if files + songs == 0 => {
+            format!(
+                "Save changes {} without an edit",
+                count(others, "file", "files")
+            )
+        }
+        [first @ .., last] if !first.is_empty() => {
+            format!("Save changes {} and {last}", first.join(", "))
+        }
+        _ => format!("Save changes {}", parts.concat()),
     }
 }
 

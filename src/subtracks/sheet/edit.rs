@@ -26,9 +26,15 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
     lines.concat()
 }
 
+/// Whether a sheet has a line for a field of a song.
+pub(crate) fn has_place(field: Field) -> bool {
+    let mut known = VALUES.iter();
+    known.any(|(_, of_song, _)| *of_song == Some(field))
+}
+
 /// Why a sheet does not hold a value of a song as it is, if so.
 pub(crate) fn misfit(field: Field, value: &str) -> Option<&'static str> {
-    if !VALUES.iter().any(|(_, of_song, _)| *of_song == Some(field)) {
+    if !has_place(field) {
         return Some("The CUE sheet has no place for this tag of a subtrack");
     }
     let differs = fitting(value) != value;

@@ -27,6 +27,7 @@ mod browse;
 mod compact;
 mod definitions;
 mod deleted;
+mod edited_songs;
 mod kept;
 mod list;
 mod live;

@@ -14,10 +14,9 @@ use media_organizer::{
     folder::Records,
     grid::Grid,
     library::{Job, Saver},
-    tags::Fields,
 };
 
-use super::{super::View, DELIVERY_INTERVAL, Editor, Work, gain::CALCULATIONS, settle};
+use super::{super::View, DELIVERY_INTERVAL, Editor, Work, gain::CALCULATIONS};
 use crate::ui::replaygain;
 
 const BATCH_SIZE: usize = 128;
@@ -122,19 +121,10 @@ impl Editor {
     /// What a save does: first to the files with edits, then to the others that it changes.
     fn pending(&self) -> Vec<Job> {
         self.canvas.with_grid(|grid| {
-            let Some(records) = grid.source::<Records>() else {
-                return Vec::new();
-            };
-            let files = &self.state.borrow().indexed;
-            records.review(grid.changes());
-            let edits = records.edits(grid.changes()).into_iter();
-            let others = records.others().into_iter();
-            let others = others.map(|record| (record, Fields::new()));
-            let jobs = edits.chain(others).map(|(record, edits)| {
-                let file = files[record.0 as usize];
-                Job::new(records, record, &edits, file)
-            });
-            jobs.collect()
+            if let Some(records) = grid.source::<Records>() {
+                records.review(grid.changes());
+            }
+            Job::pending(grid, &self.state.borrow().indexed)
         })
     }
 
@@ -240,7 +230,7 @@ impl Editor {
                     Err(mpsc::TryRecvError::Disconnected) => break 'receive,
                 };
                 done += 1;
-                let saved = self.canvas.with_grid(|grid| settle(grid, outcome));
+                let saved = self.canvas.with_grid(|grid| outcome.settle(grid));
                 failed += usize::from(!saved);
             }
         }

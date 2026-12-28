@@ -8,7 +8,10 @@ use std::{
 };
 
 use super::{LARGEST, Sheet};
-use crate::encoding::decode;
+use crate::{
+    encoding::{Encoding, decode},
+    tags::{self, save::Substitute},
+};
 
 /// How the extension of a sheet is written.
 const EXTENSIONS: [&str; 3] = ["cue", "CUE", "Cue"];
@@ -63,10 +66,41 @@ impl Beside {
         })
     }
 
+    /// Prepare the sheet beside a recording to have another text, if it still has the one that is
+    /// known.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be replaced, or if another program has changed it since it was read.
+    pub(crate) fn rewrite(
+        recording: &Path,
+        known: &str,
+        text: &str,
+    ) -> Result<Substitute, tags::Error> {
+        let (path, _) = find(recording).ok_or(tags::Error::Replaced)?;
+        Substitute::with(&path, |bytes| {
+            let (encoding, now) = decode(bytes);
+            if now != known {
+                return Err(tags::Error::TagsChanged);
+            }
+            Ok(encode(encoding, text))
+        })
+    }
+
     /// The stamp of the sheet that [`read`](Self::read) would read now.
     pub(crate) fn stamp(recording: &Path) -> Option<SheetStamp> {
         find(recording).map(|(_, stamp)| stamp)
     }
+}
+
+/// Store a text as its file did so far, if that is possible.
+fn encode(encoding: Encoding, text: &str) -> Vec<u8> {
+    let bytes = encoding.encode(text);
+    if encoding.has(text) && decode(&bytes).1 == text {
+        return bytes;
+    }
+    // Without the mark, programs can take it for the encoding that they expect of a sheet.
+    format!("\u{feff}{text}").into()
 }
 
 fn find(recording: &Path) -> Option<(PathBuf, SheetStamp)> {
@@ -122,6 +156,42 @@ mod tests {
         let large = SHEET.to_owned() + &" ".repeat(usize::try_from(LARGEST).unwrap());
         fs::write(dir.path().join("a.cue"), large).unwrap();
         assert_eq!(Beside::read(&recording).unwrap().text, None);
+    }
+
+    #[test]
+    fn a_sheet_keeps_its_encoding_unless_it_lacks_a_character() {
+        let dir = tempfile::tempdir().unwrap();
+        let recording = dir.path().join("a.flac");
+        let sheet = dir.path().join("a.cue");
+        let windows = |text: &str| Encoding::Windows.encode(text);
+        let wide = |text: &str| Encoding::Utf16 { big: true }.encode(&format!("\u{feff}{text}"));
+        let utf8 = |text: &str| text.as_bytes().to_vec();
+        let marked = |text: &str| format!("\u{feff}{text}").into_bytes();
+        type Stored = fn(&str) -> Vec<u8>;
+        for (before, title, after) in [
+            (windows as Stored, "Smørrebrød", windows as Stored),
+            (windows, "Światło", marked),
+            // These two bytes would be another character in UTF-8.
+            (windows, "Ã©", marked),
+            (utf8, "Światło", utf8),
+            (marked, "Światło", marked),
+            (wide, "Światło", wide),
+        ] {
+            fs::write(&sheet, before(SHEET)).unwrap();
+            let known = Beside::read(&recording).unwrap().text.unwrap();
+            let text = known.replace("Björk", title);
+            let ready = Beside::rewrite(&recording, &known, &text).unwrap();
+            assert_eq!(fs::read(&sheet).unwrap(), before(SHEET));
+            ready.replace().unwrap();
+            assert_eq!(
+                fs::read(&sheet).unwrap(),
+                after(&SHEET.replace("Björk", title)),
+                "{title}"
+            );
+            let again = Beside::rewrite(&recording, &known, &text).unwrap_err();
+            assert!(again.is_outdated());
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
     }
 
     #[test]

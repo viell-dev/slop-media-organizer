@@ -326,12 +326,8 @@ impl Source for Files {
 
     fn subdued(&self, record: RecordId, field: FieldId) -> bool {
         let entry = self.entry(record);
-        entry.within.is_some()
-            && match self.columns.get(field) {
-                Column::Tag(tag) => entry.inherits(tag),
-                // These are about the file.
-                column => !matches!(column, Column::Duration | Column::Kept),
-            }
+        let column = self.columns.get(field);
+        entry.within.is_some() && column.of_file(|tag| !entry.inherits(tag))
     }
 
     fn fields(&self) -> usize {

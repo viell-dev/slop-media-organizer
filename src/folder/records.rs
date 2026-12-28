@@ -1,4 +1,6 @@
-//! One grid record per audio file, filled in as its tags are read.
+//! One grid record per audio file, filled in as its tags are read, and one per song within them.
+
+mod songs;
 
 use std::{
     borrow::Cow,
@@ -12,8 +14,9 @@ use std::{
 
 use super::{Album, Column, Columns, names::Skip};
 use crate::{
-    grid::{CellId, FieldId, Part, RecordId, Source, Symbols},
+    grid::{Branch, CellId, FieldId, Part, RecordId, Source, Symbols},
     issues::Issue,
+    subtracks::{Beside, KeptSong, SongEdits},
     tags::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
         Preview, Split, TagKind, Tags, ValueChange, Version,
@@ -22,13 +25,20 @@ use crate::{
 
 /// Separates the values of a multi-valued field in its cell text.
 pub use crate::tags::SEPARATOR;
+use songs::{OpenSong, SongList};
+pub use songs::{Opened, Planned, SongPlan};
 
-/// The audio files of a folder as grid records, in the order they were given.
+/// The audio files of a folder as grid records, in the order they were given. The songs within them
+/// can have records too.
 #[derive(Debug)]
 pub struct Records {
     root: PathBuf,
     columns: Columns,
+    /// The files, each once.
     entries: Vec<Entry>,
+    /// What each record shows. Those of one file are together, with that first.
+    rows: Vec<Row>,
+    branches: Vec<Branch>,
     progress: Progress,
     /// Why the last save of a file failed, until the file is edited again.
     unsaved: HashMap<RecordId, String>,
@@ -46,10 +56,21 @@ struct Outlook {
     previews: BTreeMap<RecordId, Preview>,
     /// The number of files with edits.
     edited: usize,
+    /// The songs within files with edits.
+    edited_songs: usize,
     /// The files without any that it would write.
     others: BTreeSet<RecordId>,
     /// The files that were read, edited or written since this was found.
-    stale: HashSet<RecordId>,
+    stale: HashSet<usize>,
+}
+
+/// What one record shows.
+#[derive(Debug)]
+struct Row {
+    /// Its file, among the entries.
+    file: usize,
+    /// The song within that, if it is not the file itself.
+    song: Option<OpenSong>,
 }
 
 #[derive(Debug)]
@@ -62,6 +83,12 @@ struct Entry {
     album: Option<Album>,
     /// The versions that the file has had, as each save replaces it.
     versions: Vec<Version>,
+    /// The first record of the file.
+    row: RecordId,
+    /// The CUE sheet beside the file.
+    sheet: Option<Beside>,
+    /// The songs in it, once it is read.
+    songs: Option<Box<SongList>>,
 }
 
 impl Entry {
@@ -182,16 +209,23 @@ impl Records {
         Self {
             root,
             columns: Columns::new(custom),
-            entries: files
-                .into_iter()
-                .map(|path| Entry {
+            entries: (0..)
+                .zip(files)
+                .map(|(row, path)| Entry {
                     path,
                     state: State::Loading,
                     kept: None,
                     album: None,
                     versions: Vec::new(),
+                    row: RecordId(row),
+                    sheet: None,
+                    songs: None,
                 })
                 .collect(),
+            rows: (0..total as usize)
+                .map(|file| Row { file, song: None })
+                .collect(),
+            branches: Vec::new(),
             unsaved: HashMap::new(),
             skipped: HashMap::new(),
             outlook: RefCell::default(),
@@ -210,7 +244,7 @@ impl Records {
     /// Panics if that is not the number of records.
     #[must_use]
     pub fn with_library(mut self, kept: Vec<Option<Kept>>) -> Self {
-        assert_eq!(kept.len(), self.entries.len(), "one for each record");
+        assert_eq!(kept.len(), self.entries.len(), "one for each file");
         for (entry, kept) in self.entries.iter_mut().zip(kept) {
             entry.kept = kept;
         }
@@ -224,7 +258,7 @@ impl Records {
     /// Panics if that is not the number of records.
     #[must_use]
     pub(crate) fn with_versions(mut self, versions: Vec<Vec<Version>>) -> Self {
-        assert_eq!(versions.len(), self.entries.len(), "one for each record");
+        assert_eq!(versions.len(), self.entries.len(), "one for each file");
         for (entry, versions) in self.entries.iter_mut().zip(versions) {
             entry.versions = versions;
         }
@@ -238,7 +272,7 @@ impl Records {
     /// Panics if that is not the number of records.
     #[must_use]
     pub fn with_albums(mut self, albums: Vec<Option<Album>>) -> Self {
-        assert_eq!(albums.len(), self.entries.len(), "one for each record");
+        assert_eq!(albums.len(), self.entries.len(), "one for each file");
         for (entry, album) in self.entries.iter_mut().zip(albums) {
             entry.album = album;
         }
@@ -247,21 +281,27 @@ impl Records {
 
     /// The album that the library has the file of a valid record in, if it could not be read.
     pub(super) fn lost_album(&self, record: RecordId) -> Option<&Album> {
-        let entry = &self.entries[record.0 as usize];
+        let entry = self.entry(record);
         let failed = matches!(entry.state, State::Failed(_));
         entry.album.as_ref().filter(|_| failed)
     }
 
-    /// What the library has for a valid record, or `None` if it cannot keep anything for it.
+    /// The file of a valid record.
+    fn entry(&self, record: RecordId) -> &Entry {
+        &self.entries[self.rows[record.0 as usize].file]
+    }
+
+    /// What the library has for the file of a valid record, or `None` if it cannot keep anything for
+    /// it.
     #[must_use]
     pub fn kept(&self, record: RecordId) -> Option<&Kept> {
-        self.entries[record.0 as usize].kept.as_ref()
+        self.entry(record).kept.as_ref()
     }
 
     /// The versions that the file of a valid record has had, the one of now last.
     #[must_use]
     pub fn versions(&self, record: RecordId) -> &[Version] {
-        &self.entries[record.0 as usize].versions
+        &self.entry(record).versions
     }
 
     /// The columns, which depend on the custom tags.
@@ -275,8 +315,7 @@ impl Records {
     /// [`Grid::reshape_source`](crate::grid::Grid::reshape_source).
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
         let mapping = self.columns.set_custom(custom);
-        let records = (0..self.progress.total).map(RecordId);
-        self.outlook.get_mut().stale.extend(records);
+        self.outlook.get_mut().stale.extend(0..self.entries.len());
         for entry in &mut self.entries {
             if let State::Loaded(metadata) = &mut entry.state {
                 let before = metadata.custom.clone();
@@ -290,19 +329,20 @@ impl Records {
                     kept.follow(before, after);
                 }
             }
+            entry.find_songs();
         }
         mapping
     }
 
-    /// The last metadata read for a loaded record.
+    /// The last metadata read for the file of a loaded record.
     #[must_use]
     pub fn metadata(&self, record: RecordId) -> Option<&Metadata> {
-        self.entries[record.0 as usize].metadata()
+        self.entry(record).metadata()
     }
 
     /// Whether the tags of a valid record are known, or why not.
     pub(super) fn known(&self, record: RecordId) -> Result<(), Skip> {
-        match &self.entries[record.0 as usize].state {
+        match &self.entry(record).state {
             State::Loading => Err(Skip::Loading),
             State::Loaded(_) => Ok(()),
             State::Failed(_) => Err(Skip::Unreadable),
@@ -320,40 +360,69 @@ impl Records {
 
     /// Whether a save can store a value of a tag in the file of a valid record, once that is read.
     pub(super) fn has_place(&self, record: RecordId, field: Field) -> bool {
-        let metadata = self.entries[record.0 as usize].metadata();
+        let metadata = self.metadata(record);
         metadata.is_some_and(|metadata| metadata.in_file().has_place(field))
     }
 
     /// Take the result of saving the edits of a file: its new tags if they were written, and what
-    /// the library keeps, or why the edits could not be saved.
+    /// the library keeps, or why the edits could not be saved. `record` is any of the file.
     pub fn saved(
         &mut self,
         record: RecordId,
         tags: Option<Metadata>,
         result: Result<KeptChanges, String>,
     ) {
-        self.skipped.remove(&record);
-        self.outlook.get_mut().stale.insert(record);
-        let entry = &mut self.entries[record.0 as usize];
+        let file = self.rows[record.0 as usize].file;
+        let entry = &mut self.entries[file];
         if let Some(mut data) = tags {
             data.set_custom(self.columns.custom());
             entry.versions.push(data.version);
             entry.state = State::Loaded(Box::new(data));
         }
-        match result {
-            Ok(changes) => {
-                if let Some(kept) = &mut entry.kept {
-                    kept.apply(changes);
-                }
-                self.unsaved.remove(&record);
+        let result = result.map(|changes| {
+            if let Some(kept) = &mut entry.kept {
+                kept.apply(changes);
             }
-            Err(error) => {
-                self.unsaved.insert(record, error);
+        });
+        let row = entry.row;
+        self.settle(row, result);
+        self.find_songs(file);
+    }
+
+    /// Take the result of saving the songs in the file of a valid record: what the library keeps for
+    /// them, or why their edits could not be saved. `sheet` is the one beside the file by then.
+    pub fn saved_songs(
+        &mut self,
+        record: RecordId,
+        sheet: Option<Beside>,
+        result: Result<Vec<KeptSong>, String>,
+    ) {
+        let file = self.rows[record.0 as usize].file;
+        let entry = &mut self.entries[file];
+        entry.sheet = sheet;
+        let result = result.map(|songs| {
+            if let Some(kept) = &mut entry.kept {
+                kept.set_songs(songs);
             }
+        });
+        let known = self.unsaved.get(&self.entries[file].row);
+        // One reason is enough if they are saved together with the file.
+        if result.is_ok() || known != result.as_ref().err() {
+            let first = self.songs_beside(record).into_iter().next();
+            self.settle(first.unwrap_or(record), result);
+        }
+        self.find_songs(file);
+    }
+
+    /// Say why a file or its songs were not saved, which the first record of them stands for.
+    fn settle(&mut self, record: RecordId, result: Result<(), String>) {
+        self.edited(record);
+        if let Err(error) = result {
+            self.unsaved.insert(record, error);
         }
     }
 
-    /// The edits that `changes` make to the tags of each file.
+    /// The edits that `changes` make to the tags of each file and song.
     pub fn edits<'a>(
         &self,
         changes: impl Iterator<Item = (CellId, &'a str)>,
@@ -361,15 +430,13 @@ impl Records {
         let mut edits = BTreeMap::<_, Fields>::new();
         for (cell, text) in changes {
             if let Column::Tag(field) = self.columns.get(cell.field)
-                && let Some(data) = self.metadata(cell.record)
+                && let Some((values, split)) = self.divided(cell.record, field, text)
             {
-                let entry = &self.entries[cell.record.0 as usize];
-                let (values, split) = entry.divided(data, field, text);
                 let edits = edits.entry(cell.record).or_default();
                 edits.insert(field, values);
-                let tag = field.split();
                 // A text can lose its split and stay the same.
-                let tag = tag.filter(|tag| !split.is_empty() || !entry.values(*tag).is_empty());
+                let had = |tag: &Field| !self.values_of(cell.record, *tag).is_empty();
+                let tag = field.split().filter(|tag| !split.is_empty() || had(tag));
                 edits.extend(tag.map(|tag| (tag, split)));
             }
         }
@@ -379,25 +446,35 @@ impl Records {
     /// The values that a valid cell of a loaded file with this text gives its tag.
     #[must_use]
     pub fn values(&self, record: RecordId, field: Field, text: &str) -> Vec<String> {
-        let entry = &self.entries[record.0 as usize];
-        let data = entry.metadata();
-        data.map_or_else(Vec::new, |data| entry.divided(data, field, text).0)
+        let divided = self.divided(record, field, text);
+        divided.map_or_else(Vec::new, |(values, _)| values)
     }
 
-    /// Plan what a save of a loaded record with these edits does to its file and to what the library
-    /// keeps. The file has to take all of them if the library does not have it.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if an edit cannot be saved.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the record is not loaded.
-    pub fn plan(&self, record: RecordId, edits: &Fields) -> Result<Plan, tags::Error> {
-        let entry = &self.entries[record.0 as usize];
-        let data = entry.metadata().expect("a loaded record");
-        tags::plan(data, edits, entry.kept.as_ref())
+    /// The values and the split that a cell with this text gives its tag, once the file is read.
+    fn divided(
+        &self,
+        record: RecordId,
+        field: Field,
+        text: &str,
+    ) -> Option<(Vec<String>, Vec<String>)> {
+        let entry = self.entry(record);
+        let data = entry.metadata()?;
+        if !self.is_song(record) {
+            return Some(entry.divided(data, field, text));
+        }
+        // An edit of a song that is gone counts all the same, so that a save can say so.
+        let song = self.song(record);
+        let gone = || (vec![text.to_owned()], Vec::new());
+        Some(song.map_or_else(gone, |song| song.divided(field, text)))
+    }
+
+    /// The values that a record has for a field, once the file is read.
+    fn values_of(&self, record: RecordId, field: Field) -> Vec<String> {
+        if self.is_song(record) {
+            let song = self.song(record);
+            return song.map_or_else(Vec::new, |song| song.values(field));
+        }
+        self.entry(record).values(field).to_vec()
     }
 
     /// Find out what a save of the pending `changes` would do: which [`others`](Self::others) it
@@ -412,39 +489,62 @@ impl Records {
         let mut edited = HashSet::new();
         let changes = changes.filter(|(cell, _)| {
             edited.insert(cell.record);
-            stale.contains(&cell.record)
+            stale.contains(&self.rows[cell.record.0 as usize].file)
         });
-        let mut edits = self.edits(changes);
-        outlook.edited = edited.len();
-        for record in stale {
-            outlook.issues.remove(&record);
-            outlook.others.remove(&record);
-            outlook.previews.remove(&record);
-            let Some(data) = self.metadata(record) else {
-                continue;
+        let mut edits = self.by_file(self.edits(changes));
+        let songs = edited.iter().filter(|record| self.is_song(**record));
+        outlook.edited_songs = songs.count();
+        outlook.edited = edited.len() - outlook.edited_songs;
+        for file in stale {
+            let entry = &self.entries[file];
+            outlook.issues.remove(&entry.row);
+            outlook.others.remove(&entry.row);
+            for record in self.rows_of(file) {
+                outlook.previews.remove(&record);
+            }
+            if let Some(data) = entry.metadata() {
+                let (edits, songs) = edits.remove(&entry.row).unwrap_or_default();
+                self.review_file(outlook, file, data, (&edits, &songs));
+            }
+        }
+    }
+
+    fn review_file(
+        &self,
+        outlook: &mut Outlook,
+        file: usize,
+        data: &Metadata,
+        (edits, songs): (&Fields, &SongEdits),
+    ) {
+        let record = self.entries[file].row;
+        // A save skips files with invalid edits.
+        let Planned { file: plan, songs } = self.plan_all(record, edits, songs);
+        let (plan, songs) = (plan.and_then(Result::ok), songs.and_then(Result::ok));
+        let edited = !edits.is_empty() || songs.as_ref().is_some_and(|songs| songs.in_tags);
+        for (record, library) in self.library_values(file, songs.as_ref()) {
+            let preview = Preview {
+                library,
+                ..Preview::default()
             };
-            let edits = edits.remove(&record).unwrap_or_default();
-            let other = edits.is_empty();
-            // A save skips unedited files that failed last time and files with invalid edits.
-            let skip = other && self.unsaved.contains_key(&record);
-            let plan = (!skip).then(|| self.plan(record, &edits).ok()).flatten();
-            let preview = Preview::new(data, &edits, self.kept(record), plan.as_ref());
+            outlook.previews.insert(record, preview);
+        }
+        if !self.is_song(record) || plan.is_some() {
+            let preview = Preview::new(data, edits, self.kept(record), plan.as_ref());
             if !preview.library.is_empty() || !preview.other.is_empty() {
-                outlook.previews.insert(record, preview);
+                let known = outlook.previews.entry(record).or_default();
+                known.library.extend(preview.library);
+                known.other = preview.other;
             }
-            let Some(plan) = plan else {
-                continue;
-            };
-            if other && !plan.writes() {
-                continue;
-            }
-            let found = losses(&self.path(record), data, &plan);
-            if !found.is_empty() {
-                outlook.issues.insert(record, found);
-            }
-            if other {
-                outlook.others.insert(record);
-            }
+        }
+        let Some(plan) = plan.filter(|plan| edited || plan.writes()) else {
+            return;
+        };
+        let found = losses(&self.path(record), data, &plan);
+        if !found.is_empty() {
+            outlook.issues.insert(record, found);
+        }
+        if !edited {
+            outlook.others.insert(record);
         }
     }
 
@@ -452,6 +552,12 @@ impl Records {
     #[must_use]
     pub fn edited_files(&self) -> usize {
         self.outlook.borrow().edited
+    }
+
+    /// The number of songs within files with edits, as of the last [`review`](Self::review).
+    #[must_use]
+    pub fn edited_songs(&self) -> usize {
+        self.outlook.borrow().edited_songs
     }
 
     /// The files without an edit that a save writes all the same, as the choices for metadata and
@@ -486,11 +592,10 @@ impl Records {
     ) -> Vec<(RecordId, PathBuf, Preview)> {
         let mut previews = self.outlook.borrow().previews.clone();
         for (record, edits) in self.edits(unseen) {
-            let entry = &self.entries[record.0 as usize];
             let changes = edits.into_iter().map(|(field, after)| ValueChange {
                 field,
                 tag: self.columns.custom().name(field).to_owned(),
-                before: entry.values(field).to_vec(),
+                before: self.values_of(record, field),
                 after,
             });
             // Of a text and how it is split, one can stay as it was.
@@ -517,11 +622,12 @@ impl Records {
     #[must_use]
     pub fn issues(&self) -> Vec<(Issue, RecordId)> {
         let outlook = self.outlook.borrow();
-        let records = (0..).map(RecordId).zip(&self.entries);
-        let issues = records.flat_map(|(record, entry)| {
+        let records = (0..).map(RecordId).zip(&self.rows);
+        let issues = records.flat_map(|(record, row)| {
+            let entry = &self.entries[row.file];
             let path = || self.root.join(&entry.path);
             let failed = match &entry.state {
-                State::Failed(error) => Some(Issue::new(
+                State::Failed(error) if entry.row == record => Some(Issue::new(
                     "Failed to read",
                     path(),
                     error.reason(),
@@ -549,10 +655,10 @@ impl Records {
     /// Return the full path of a valid record's file.
     #[must_use]
     pub fn path(&self, record: RecordId) -> PathBuf {
-        self.root.join(&self.entries[record.0 as usize].path)
+        self.root.join(&self.entry(record).path)
     }
 
-    /// Return the full paths of all files in record order.
+    /// Return the full paths of all files, each once, in the order they were given.
     #[must_use]
     pub fn paths(&self) -> Vec<PathBuf> {
         self.entries
@@ -568,9 +674,10 @@ impl Records {
     }
 
     /// Record the outcome of reading a valid record's file. A file is read once; later outcomes
-    /// for the same record are ignored.
+    /// for the same file are ignored.
     pub fn set(&mut self, record: RecordId, result: Result<Metadata, tags::Error>) {
-        let entry = &mut self.entries[record.0 as usize];
+        let file = self.rows[record.0 as usize].file;
+        let entry = &mut self.entries[file];
         if !matches!(entry.state, State::Loading) {
             return;
         }
@@ -580,7 +687,7 @@ impl Records {
                 metadata.set_custom(self.columns.custom());
                 entry.versions.push(metadata.version);
                 self.progress.loaded += 1;
-                self.outlook.get_mut().stale.insert(record);
+                self.outlook.get_mut().stale.insert(file);
                 State::Loaded(Box::new(metadata))
             }
             Err(error) => {
@@ -588,12 +695,30 @@ impl Records {
                 State::Failed(error)
             }
         };
+        self.find_songs(file);
     }
 }
 
 impl Source for Records {
     fn records(&self) -> u32 {
-        self.progress.total
+        u32::try_from(self.rows.len()).expect("row count fits u32")
+    }
+
+    fn branches(&self) -> &[Branch] {
+        &self.branches
+    }
+
+    fn subdued(&self, record: RecordId, field: FieldId) -> bool {
+        let column = self.columns.get(field);
+        self.song(record).is_some_and(|song| song.subdued(column))
+    }
+
+    fn inherited(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
+        let Column::Tag(field) = self.columns.get(field) else {
+            return None;
+        };
+        let text = self.song(record)?.without_value(field)?;
+        Some(printable(text.into()))
     }
 
     fn has_splits(&self, field: FieldId) -> bool {
@@ -651,14 +776,30 @@ impl Source for Records {
     }
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
-        let entry = &self.entries[record.0 as usize];
-        printable(entry.text(self.columns.get(field), self.columns.custom()))
+        let (column, custom) = (self.columns.get(field), self.columns.custom());
+        let song = self.song(record).and_then(|song| song.text(column, custom));
+        let is_unknown = self.is_song(record) && column.tag().is_some();
+        let text = song.or_else(|| is_unknown.then_some(Cow::Borrowed("")));
+        printable(text.unwrap_or_else(|| self.entry(record).text(column, custom)))
+    }
+
+    fn stand_in(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
+        let song = self.rows[record.0 as usize].song.as_ref()?;
+        let title = self.columns.get(field) == Column::Tag(Field::Title);
+        title.then(|| format!("Subtrack {}", song.number()).into())
     }
 
     fn edited(&mut self, record: RecordId) {
         self.skipped.remove(&record);
         self.unsaved.remove(&record);
-        self.outlook.get_mut().stale.insert(record);
+        if self.is_song(record) {
+            // The songs of a file are saved together.
+            for song in self.songs_beside(record) {
+                self.unsaved.remove(&song);
+            }
+        }
+        let file = self.rows[record.0 as usize].file;
+        self.outlook.get_mut().stale.insert(file);
     }
 
     fn read_only_field(&self, field: FieldId) -> bool {
@@ -669,7 +810,10 @@ impl Source for Records {
         let Column::Tag(field) = self.columns.get(cell.field) else {
             return None;
         };
-        let entry = &self.entries[cell.record.0 as usize];
+        if self.is_song(cell.record) {
+            return self.song(cell.record)?.refusal(field, text);
+        }
+        let entry = self.entry(cell.record);
         let data = entry.metadata()?;
         let (values, split) = entry.divided(data, field, text);
         let mut edits = Fields::from([(field, values)]);
@@ -683,7 +827,11 @@ impl Source for Records {
         edits: &dyn Fn(FieldId) -> Option<&'a str>,
     ) -> Option<Cow<'a, str>> {
         let column = self.columns.get(cell.field).tag()?;
-        let entry = &self.entries[cell.record.0 as usize];
+        if self.is_song(cell.record) {
+            let edit = edits(self.columns.field(Column::Tag(column.0))?);
+            return Some(self.song(cell.record)?.remark(column.0, edit)?.into());
+        }
+        let entry = self.entry(cell.record);
         let (kept, metadata) = (entry.kept.as_ref()?, entry.metadata()?);
         let edit = |field| edits(self.columns.field(Column::Tag(field))?);
         // A split changes with the text of its tag.
@@ -716,7 +864,12 @@ impl Source for Records {
         let Column::Tag(field) = self.columns.get(cell.field) else {
             return false;
         };
-        let entry = &self.entries[cell.record.0 as usize];
+        if self.is_song(cell.record) {
+            return self
+                .song(cell.record)
+                .is_some_and(|song| song.editable(field));
+        }
+        let entry = self.entry(cell.record);
         let Some(metadata) = entry.metadata() else {
             return false;
         };
