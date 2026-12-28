@@ -1,0 +1,121 @@
+//! A tab of the form with the fields in it.
+
+use std::rc::Rc;
+
+use gtk::{accessible::Property, prelude::*};
+use media_organizer::{grid::Grid, tags};
+
+use super::{
+    field::{Field, Input},
+    template::Page,
+};
+use crate::ui::TRAILING;
+
+pub(super) struct Tab {
+    pub(super) page: Page,
+    /// The name of the tab, with a mark if the file has an edit in it.
+    pub(super) label: gtk::Box,
+    mark: gtk::Box,
+    pub(super) content: gtk::ScrolledWindow,
+    pub(super) fields: Vec<Rc<Field>>,
+}
+
+impl Tab {
+    /// Lay out the tags of a page. With only one file, there is nothing to lock.
+    pub(super) fn new(page: Page, grid: &Grid, locks: bool) -> Self {
+        let fields = page.fields.iter();
+        let fields = fields.map(|(tag, id)| Rc::new(Field::new(*tag, *id, &grid.title(*id))));
+        let fields: Vec<_> = fields.collect();
+        let rows = gtk::Grid::builder()
+            .row_spacing(6)
+            .column_spacing(8)
+            .css_classes(["wizard-fields"])
+            .margin_end(TRAILING)
+            .build();
+        let mut row = 0;
+        let mut rest = fields.iter().peekable();
+        while let Some(field) = rest.next() {
+            if locks {
+                rows.attach(&field.lock, 0, row, 1, 1);
+            }
+            rows.attach(&field.label, 1, row, 1, 1);
+            let line = line(field);
+            // Such as the total beside the number that it belongs to.
+            while let Some(second) = rest.next_if(|next| goes_beside(field.tag, next.tag)) {
+                second.label.set_margin_start(16);
+                if locks {
+                    second.lock.set_margin_start(16);
+                    second.label.set_margin_start(0);
+                    line.append(&second.lock);
+                }
+                line.append(&second.label);
+                line.append(&self::line(second));
+            }
+            rows.attach(&line, 2, row, 1, 1);
+            if field.has_lines() {
+                field.lock.set_valign(gtk::Align::Start);
+                field.label.set_valign(gtk::Align::Start);
+                field.label.set_margin_top(4);
+                field.lock.set_margin_top(1);
+            }
+            row += 1;
+        }
+        let mark = gtk::Box::builder()
+            .css_classes(["tab-mark"])
+            .valign(gtk::Align::Center)
+            .visible(false)
+            .build();
+        let label = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        label.append(&gtk::Label::new(Some(&page.title)));
+        label.append(&mark);
+        let content = gtk::ScrolledWindow::builder()
+            .child(&rows)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .css_classes(["view"])
+            .build();
+        Self {
+            page,
+            label,
+            mark,
+            content,
+            fields,
+        }
+    }
+
+    pub(super) fn set_changed(&self, changed: bool) {
+        self.mark.set_visible(changed);
+        let title = &self.page.title;
+        let label = if changed {
+            format!("{title}, changed")
+        } else {
+            title.clone()
+        };
+        self.label.update_property(&[Property::Label(&label)]);
+    }
+}
+
+/// Whether the second tag has room beside the first one.
+fn goes_beside(first: tags::Field, second: tags::Field) -> bool {
+    second.number() == Some(first)
+        || (first, second) == (tags::Field::Rating, tags::Field::Favorite)
+}
+
+/// The value with the button beside it.
+fn line(field: &Field) -> gtk::Box {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let widget = &field.widget;
+    match (field.width(), &field.input) {
+        (Some(width), Input::Line(entry) | Input::Stars(entry, _)) => {
+            entry.set_width_chars(width);
+            entry.set_max_width_chars(width);
+        }
+        (Some(_), _) => {}
+        (None, _) => widget.set_hexpand(true),
+    }
+    line.append(widget);
+    if let Some((button, _)) = &field.more {
+        line.append(button);
+    }
+    line
+}

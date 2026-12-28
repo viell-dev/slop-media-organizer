@@ -104,9 +104,14 @@ impl Choice {
     }
 
     /// Apply one choice as a single undo step. Only further types take `add`: clear it to
-    /// remove the word. Return the number of cells changed.
+    /// remove the word. Return the number of cells changed. Without a word left, a cell has no
+    /// value, as with [`Grid::empty`].
     pub fn apply(self, grid: &mut Grid, cells: &[CellId], word: &str, add: bool) -> usize {
-        grid.edit_cells(cells, |text| self.change(text, word, add))
+        let change = |text: &str| self.change(text, word, add);
+        let is_last =
+            |cell: &CellId| change(&grid.value(*cell)).is_some_and(|text| text.is_empty());
+        let (last, others): (Vec<_>, Vec<_>) = cells.iter().partition(|cell| is_last(cell));
+        grid.in_one_step(|grid| grid.empty(&last) + grid.edit_cells(&others, change))
     }
 }
 

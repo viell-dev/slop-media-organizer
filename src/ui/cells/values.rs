@@ -5,7 +5,7 @@ use std::{cell::RefCell, rc::Rc};
 use gtk::{accessible::Property, glib, pango, prelude::*, subclass::prelude::*};
 use media_organizer::{folder::values, grid::CellId};
 
-use super::{Cells, entry_limit, split::song};
+use super::{Cells, entry_limit, split::songs};
 use crate::ui::{dialog, icons::Icon};
 
 /// Apply the rules to each selected cell separately, as one undoable command.
@@ -44,9 +44,9 @@ pub(in crate::ui) fn open_for(
     }
     cells.report("");
     let title = format!(
-        "Split {} of “{}”",
+        "Split {} of {}",
         grid.title(cell.field),
-        song(&grid, cell)
+        songs(&grid, cell, targets.len())
     );
     let (window, content) = dialog::titled(parent, Icon::Split, &title, 520);
     let text = grid.value(cell);

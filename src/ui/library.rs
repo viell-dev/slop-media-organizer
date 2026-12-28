@@ -123,6 +123,8 @@ pub(super) struct Paths {
     pub(super) settings: PathBuf,
     /// The templates to rename files with.
     pub(super) templates: PathBuf,
+    /// Which template the tag wizard has.
+    pub(super) wizard: PathBuf,
     /// Settings of the player.
     pub(super) player: PathBuf,
     /// How large the panels are, and which are open.
@@ -153,6 +155,7 @@ impl Paths {
             editor_columns: config.join("columns.ini"),
             settings: config.join("settings.ini"),
             templates: config.join("rename.ini"),
+            wizard: config.join("wizard.ini"),
             player: config.join("player.ini"),
             panels: config.join("panels.ini"),
             playlist: data.join("playlist.m3u8"),

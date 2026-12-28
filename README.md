@@ -71,8 +71,7 @@ does the × of each. While a [video](#playing-videos) plays, its panel **Video**
 Playing**, and there is a fourth button for it. Drag the edge between two panels to resize them. In
 a window with too little room for all, the files get smaller first, and each panel has the size that
 you chose again as soon as there is room for it. A toolbar that is too narrow for its buttons goes
-on in a second line. The app remembers which panels are shown and how large they are. **Edit Tags
-(wizard)** is not available yet.
+on in a second line. The app remembers which panels are shown and how large they are.
 
 ### The library
 
@@ -456,7 +455,8 @@ and Alt+Left show and hide them there. Selected subtracks open by themselves.
 - Type something to give a subtrack a value of its own. Clear the cell with Delete, and it has the
   value of the file again.
 - **Keep Empty** in the context menu of a cell leaves a subtrack without a value although its file
-  has one. Delete ends that too. This needs a file in your library, which has to remember it.
+  has one, as does **None** in the choices for a tag such as **Medium**, or an empty list of
+  values. Delete ends that too. This needs a file in your library, which has to remember it.
 - A save writes to the place that the subtracks come from: into the `.cue` file, or into the tags of
   the audio file. The rest of the sheet stays as it is, also what this app does not know.
 - A CUE sheet has room for the title, artist, writer, composer, genre, release date, ISRC, comment
@@ -1291,6 +1291,50 @@ Right-click a cell, or press the Menu key or Shift+F10, for **Cut**, **Copy** an
 fills all selected ranges. Bulk operations skip read-only cells and report the number
 of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
 operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
+
+### The tag wizard
+
+The tag editor is a table for quick edits. **Edit Tags (wizard)** (Ctrl+Shift+E) is for going
+through files one at a time: a form with nearly all tags of a file, on tabs. Open it with the button
+beside **Edit Tags** or from the menu of the selected files. Subtracks come after their recording.
+
+The files are at the left. Click one, choose **Previous** or **Next**, or press Page Up or Page
+Down. You stay in the same tag, and its text is selected. So you can type a title, press Page Down
+and type the next one. In a text with several lines these keys scroll, and Alt+P and Alt+N change
+the file. An orange bar marks each changed tag, its tab and its file.
+
+**Save** writes the changes to all files at once, and nothing before that. It works [as in the
+table](#saving-edits), and so do **Undo**, **Redo**, **Info**, the list of issues and the
+[buttons to listen](#the-tag-editor). Playing a song does not change which file you edit.
+
+**A closed lock gives all files the same value**, also those before the current one. Closing it
+copies the value that you see to every file, and while it is closed, each change goes to all of
+them. If the value is empty, it is emptied in all files, and subtracks do not show that of their
+recording either. Opening it changes nothing. Then each file can get its own value again. Point at a
+lock to read what closing it would replace, and press Ctrl+L to use it from the keyboard. One
+**Undo** takes the change back in all files. A file that cannot take the value is skipped, and the
+status line names it. **More** → **Unlock All** opens all locks.
+
+The button **…** beside a tag, or F4, offers what fits it: the [split of an
+artist](#songs-with-several-artists), the [list of genres, labels or
+people](#tags-with-several-values), or the choices for a release type. If the lock is closed, all
+files get the result. [Lyrics](#lyrics) have a tab with **Open File…** and **Remove Times**.
+
+**More** has [**Tags from File Name…**](#reading-tags-from-file-names) for all files,
+**Auto-number…** for the tracks, or for the discs or movements if you are at that tag, and the
+commands for upper and lower case. These change the tag that you are at, in all files if its lock is
+closed. [**Calculate ReplayGain**](#calculate-replaygain) measures all files.
+
+A **template** says which tabs there are and which tags they have. The choice is at the right above
+the tabs, and the app remembers it.
+
+- **Default** has the tags that people edit by hand.
+- **Advanced** has every tag, in smaller groups, with those for loudness. The IDs of online
+  databases are there too, once you show them under [**Tag Mapping**](#where-files-store-a-tag).
+
+If a file has a value for a tag that the template leaves out, the last tab **Not in This Template**
+shows it. [Custom tags](#more-tags-and-custom-tags) are on the tab **Custom**. Tags that you have
+hidden under **Tag Mapping** are in no tab.
 
 ### Tags with several values
 

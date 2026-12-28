@@ -1,12 +1,11 @@
-//! The rating of the current song: five stars, which a click or the arrow keys set to whole and half
-//! ones.
+//! The rating of a song: five stars, which a click or the arrow keys set to whole and half ones.
 
 use std::cell::{Cell, RefCell};
 
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use media_organizer::tags;
 
-use crate::ui::icons;
+use super::icons;
 
 /// From the start of one star to that of the next one.
 const STEP: i32 = 28;
@@ -91,7 +90,7 @@ mod imp {
 }
 
 glib::wrapper! {
-    /// The stars of the player.
+    /// The stars of the player and the tag wizard.
     pub struct Stars(ObjectSubclass<imp::Stars>)
         @extends gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
@@ -111,12 +110,12 @@ impl Stars {
     }
 
     /// Have `rated` run with the number of half stars that the user chooses. 0 is for no rating.
-    pub(in crate::ui::library) fn connect_rated(&self, rated: impl Fn(u8) + 'static) {
+    pub(super) fn connect_rated(&self, rated: impl Fn(u8) + 'static) {
         self.imp().rated.replace(Some(Box::new(rated)));
     }
 
     /// Show this rating, which is empty if there is none.
-    pub(in crate::ui::library) fn show(&self, rating: &str, whole: bool) {
+    pub(super) fn show(&self, rating: &str, whole: bool) {
         let halves = tags::half_stars(rating);
         let shown = halves.unwrap_or(0);
         self.imp().halves.set(shown);

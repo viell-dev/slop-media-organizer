@@ -6,7 +6,9 @@ use media_organizer::{
 
 use super::{Canvas, column_menu::COLUMN_MENU};
 use crate::ui::{
-    cells::{Apply, changed, entry_limit, split_selected, tags_from_name, values},
+    cells::{
+        Apply, auto_number, changed, entry, entry_limit, split_selected, tags_from_name, values,
+    },
     icons::Icon,
 };
 
@@ -98,9 +100,9 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
                 None => format!("{title} · selected cells only"),
             };
             drop(grid);
-            imp.bulk_dialog(Icon::Number, "Auto-number", |content| {
-                number_fields(content, &scope)
-            });
+            if let Some(window) = imp.window() {
+                auto_number(&imp.cells, &window, &scope);
+            }
         }),
     ],
     &[
@@ -238,21 +240,14 @@ impl Canvas {
 
     fn redo(&self) {
         if !self.step_history(false) {
-            self.run_bulk(Grid::redo);
+            self.cells.redo();
         }
     }
 
     fn undo(&self) {
-        if self.step_history(true) {
-            return;
+        if !self.step_history(true) {
+            self.cells.undo();
         }
-        self.report_bulk(|grid| {
-            Ok(match grid.undo() {
-                // Saving settles edits, so after a save there may be nothing left here.
-                0 => "No unsaved change to undo.".into(),
-                count => changed(count),
-            })
-        });
     }
 
     fn bulk_dialog(&self, icon: Icon, title: &str, fields: impl FnOnce(&gtk::Box) -> Apply) {
@@ -275,30 +270,6 @@ fn fill_fields(content: &gtk::Box) -> Apply {
         } else {
             grid.fill(&value)
         }))
-    })
-}
-
-fn number_fields(content: &gtk::Box, scope: &str) -> Apply {
-    let start = entry(content, &format!("Start value for {scope}"));
-    start.set_text("1");
-    let width = gtk::SpinButton::with_range(0.0, 20.0, 1.0);
-    let label = gtk::Label::builder()
-        .label("Minimum digits")
-        .xalign(0.0)
-        .build();
-    label.set_mnemonic_widget(Some(&width));
-    width.update_property(&[gtk::accessible::Property::Label("Minimum digits")]);
-    content.append(&label);
-    content.append(&width);
-    Box::new(move |grid| {
-        let start = start
-            .text()
-            .parse()
-            .map_err(|_| "Enter a nonnegative integer for the start value.")?;
-        Ok(changed(grid.number(
-            start,
-            usize::try_from(width.value_as_int()).unwrap_or_default(),
-        )))
     })
 }
 
@@ -334,14 +305,6 @@ fn whole_text(
         }
         Ok(entry.text())
     }
-}
-
-fn entry(content: &gtk::Box, label: &str) -> gtk::Entry {
-    let entry = gtk::Entry::builder().activates_default(true).build();
-    entry.update_property(&[gtk::accessible::Property::Label(label)]);
-    content.append(&gtk::Label::builder().label(label).xalign(0.0).build());
-    content.append(&entry);
-    entry
 }
 
 fn check(content: &gtk::Box, label: &str) -> gtk::CheckButton {

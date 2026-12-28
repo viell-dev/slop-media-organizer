@@ -178,6 +178,24 @@ stars { color: @icon_color; }
 }
 .player .transport:active { background: mix(@button_bg_color, @icon_color, 0.18); }
 
+/* The tag wizard. */
+.wizard-tabs > header { background: none; border: none; border-bottom: 1px solid @borders; }
+.wizard-tabs > header > tabs > tab {
+    background: none;
+    border: 1px solid transparent;
+    border-bottom: none;
+    color: @theme_fg_color;
+}
+.wizard-tabs > header > tabs > tab:checked {
+    /* It lies over the line below the tabs. */
+    margin-bottom: -1px;
+    background: @view_bg_color;
+    border-color: @borders;
+    font-weight: bold;
+}
+.wizard-fields .invalid { border-color: @error_color; }
+.wizard-fields .inherited, .wizard-fields .inherited > text { color: @dim_fg_color; }
+
 /* The example in the settings. The other themes show it with their own colors. */
 /* The space between its parts is a line. */
 .example, .example .lists { background: @borders; }

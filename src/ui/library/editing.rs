@@ -18,7 +18,9 @@ use media_organizer::{
 use super::{Library, editor_playback::Playback, worker::Job};
 use crate::ui::{
     editor::{self, Versions},
+    frame::Frame,
     replaygain::dialog,
+    wizard,
 };
 
 /// The files that a window was opened on.
@@ -56,15 +58,15 @@ impl Selection {
         for (id, opened) in self.ids().zip(&self.opened) {
             if opened.file {
                 let file = selected(id);
-                if opened.songs.is_empty() {
-                    songs.push(file);
-                    continue;
-                }
                 let folder = Rc::clone(&file.folder);
-                // A selected file brings all its songs, even those outside the search results.
-                let within = file.entry.songs();
+                // Those outside the search results have no record.
+                let within = file.entry.songs().into_iter();
+                let numbered = |song: Entry| Some((song.within.as_ref()?.song.number, song));
+                let mut within: HashMap<_, _> = within.filter_map(numbered).collect();
                 songs.push(file);
-                songs.extend(within.into_iter().map(|entry| Song {
+                let opened = opened.songs.iter();
+                let opened = opened.filter_map(|song| within.remove(&song.number));
+                songs.extend(opened.map(|entry| Song {
                     folder: Rc::clone(&folder),
                     entry: Rc::new(entry),
                 }));
@@ -170,9 +172,18 @@ impl Library {
         })
     }
 
-    /// Open the tag editor on the selected files.
+    /// Open the tag editor on the selected files, with all songs within them.
     pub(super) fn edit_selection(self: &Rc<Self>) {
-        let Some((window, selection)) = self.window.upgrade().zip(self.selection()) else {
+        self.edit(self.selection(), false);
+    }
+
+    /// Open the wizard on the selected files and songs, each of which is by itself there.
+    pub(super) fn edit_in_wizard(self: &Rc<Self>) {
+        self.edit(self.selected_rows(false), true);
+    }
+
+    fn edit(self: &Rc<Self>, selection: Option<Selection>, in_wizard: bool) {
+        let Some((window, selection)) = self.window.upgrade().zip(selection) else {
             return;
         };
         let files = selection.for_editor(&self.custom_tags.current());
@@ -185,37 +196,37 @@ impl Library {
         };
         let settings = self.this.clone();
         let source = self.this.clone();
-        let editor = editor::open_dialog(
-            window.upcast_ref(),
-            files,
-            &self.paths,
-            &self.custom_tags,
-            &self.settings.borrow(),
-            move |frame| {
-                let cells = &frame.cells;
-                let playback = Playback::new(&self.player, cells, songs);
-                frame.path_row.prepend(&playback.widget);
-                self.state.borrow_mut().playback = Rc::downgrade(&playback);
-                cells.connect_never_split(move |name| match settings.upgrade() {
-                    Some(library) => library.never_split(name),
-                    None => Ok(()),
-                });
-                cells.connect_library_words(move |words| {
-                    let Some(library) = source.upgrade() else {
-                        return;
-                    };
-                    let custom = library.custom_tags.current();
-                    for entry in &library.state.borrow().entries {
-                        // Open files already count, with their current edits.
-                        if !open.contains(&entry.id) {
-                            let values = entry.values(words.field, &custom);
-                            words.count(&values.join(SEPARATOR));
-                        }
+        let connect = |frame: &Frame| {
+            let cells = &frame.cells;
+            let playback = Playback::new(&self.player, cells, songs);
+            frame.path_row.prepend(&playback.widget);
+            self.state.borrow_mut().playback = Rc::downgrade(&playback);
+            cells.connect_never_split(move |name| match settings.upgrade() {
+                Some(library) => library.never_split(name),
+                None => Ok(()),
+            });
+            cells.connect_library_words(move |words| {
+                let Some(library) = source.upgrade() else {
+                    return;
+                };
+                let custom = library.custom_tags.current();
+                for entry in &library.state.borrow().entries {
+                    // Open files already count, with their current edits.
+                    if !open.contains(&entry.id) {
+                        let values = entry.values(words.field, &custom);
+                        words.count(&values.join(SEPARATOR));
                     }
-                });
-            },
-            self.when_closed(selection),
-        );
+                }
+            });
+        };
+        let (window, closed) = (window.upcast_ref(), self.when_closed(selection));
+        let (paths, custom, settings) = (&self.paths, &self.custom_tags, self.settings.borrow());
+        let editor = if in_wizard {
+            wizard::open_dialog(window, files, paths, custom, &settings, connect, closed)
+        } else {
+            editor::open_dialog(window, files, paths, custom, &settings, connect, closed)
+        };
+        drop(settings);
         self.opened(&editor);
     }
 

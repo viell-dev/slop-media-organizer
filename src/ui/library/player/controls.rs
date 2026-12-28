@@ -2,15 +2,12 @@
 
 use gtk::{accessible::Property, pango, prelude::*};
 
-use super::{
-    super::artwork::Cover,
-    FULL,
-    fields::Fields,
-    flexible::Flexible,
+use super::{super::artwork::Cover, FULL, fields::Fields, flexible::Flexible, yielding::Yielding};
+use crate::ui::{
+    appearance::Panel,
+    icons::Icon,
     stars::{self, Stars},
-    yielding::Yielding,
 };
-use crate::ui::{appearance::Panel, icons::Icon};
 
 /// The widths of the seek track and of what is at the right end.
 const SEEK: (i32, i32) = (150, 384);

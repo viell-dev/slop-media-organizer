@@ -1047,7 +1047,8 @@ impl Grid {
     }
 
     /// The current text of a valid cell as another one takes it, with its split.
-    fn carried(&self, cell: CellId) -> Cow<'_, str> {
+    #[must_use]
+    pub fn carried(&self, cell: CellId) -> Cow<'_, str> {
         self.split(cell).unwrap_or_else(|| self.value(cell))
     }
 
@@ -1073,15 +1074,18 @@ impl Grid {
     /// does not show.
     fn stored(&self, cell: CellId) -> Cow<'_, str> {
         match self.edits.get(cell) {
-            Some(value) if value.is_empty() => {
-                let of_parent = self.source.inherited(cell.record, cell.field);
-                of_parent.map_or(Cow::Borrowed(""), |text| {
-                    self.of_parent(cell).unwrap_or(text)
-                })
-            }
+            Some(value) if value.is_empty() => self.without_value(cell),
             Some(value) => plain(Cow::Borrowed(value)),
             None => plain(self.without_edit(cell)),
         }
+    }
+
+    /// What a valid cell that is no part of another one shows if it has no value of its own.
+    fn without_value(&self, cell: CellId) -> Cow<'_, str> {
+        let of_parent = self.source.inherited(cell.record, cell.field);
+        of_parent.map_or(Cow::Borrowed(""), |text| {
+            self.of_parent(cell).unwrap_or(text)
+        })
     }
 
     /// What a valid cell that is no part of another one has as long as nobody edits it.
@@ -1095,7 +1099,8 @@ impl Grid {
     }
 
     /// Whether a valid cell is empty although it would have the value of the parent.
-    fn is_kept_empty(&self, cell: CellId) -> bool {
+    #[must_use]
+    pub fn is_kept_empty(&self, cell: CellId) -> bool {
         match self.edits.get(cell) {
             Some(edit) => **edit == *NO_VALUE,
             None => self.source.text(cell.record, cell.field) == NO_VALUE,

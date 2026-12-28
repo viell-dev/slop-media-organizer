@@ -171,8 +171,9 @@ impl Library {
             (
                 Icon::Wizard,
                 "Edit Tags (wizard)",
-                "",
-                "Not available yet: edit the selected files one after the other",
+                "win.edit-in-wizard",
+                "Edit the selected files one after the other, with all of their tags \
+                 (Ctrl+Shift+E)",
             ),
             (
                 Icon::Rename,

@@ -11,6 +11,12 @@
 /* Where rows that are dragged go. */
 .column-list > row.insert-before { box-shadow: inset 0 2px currentColor; }
 .column-list > row.insert-after { box-shadow: inset 0 -2px currentColor; }
+.wizard-fields entry.locked, .wizard-fields textview.locked > text,
+.wizard-fields button.locked, .wizard-fields checkbutton.locked {
+    background-color: alpha(@theme_selected_bg_color, 0.15);
+}
+.wizard-fields entry.invalid { border-color: @error_color; }
+.wizard-fields .inherited, .wizard-fields .inherited > text { opacity: 0.6; }
 /* The space between its parts is a line. */
 .example, .example .lists { background: @borders; }
 .example, .example .columns { border-color: @borders; }
