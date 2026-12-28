@@ -31,6 +31,15 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 - Show **Pictures** in **Manage Columns** to see a file’s first picture by name and open it in
   your image viewer ([#208](https://github.com/viell-dev/slop-media-organizer/issues/208)).
 
+### Changed
+
+- The README now explains why some MP3 files cut from a longer recording can start with
+  silence and miss the first notes
+  ([#266](https://github.com/viell-dev/slop-media-organizer/issues/266)).
+- The README now explains why a short Ogg Vorbis file can end early in playback or be too
+  short to get a ReplayGain value
+  ([#267](https://github.com/viell-dev/slop-media-organizer/issues/267)).
+
 ### Fixed
 
 - The buttons in the heading of a panel that has another one above it, such as **Theater mode** for a
