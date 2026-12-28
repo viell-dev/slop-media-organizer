@@ -25,6 +25,9 @@ uses [Semantic Versioning](https://semver.org/).
 - A FLAC, Ogg, Opus or Speex file with tags in an old encoding, such as Windows-1252, is no longer
   listed as damaged. It plays and shows its tags, and a save stores them in UTF-8
   ([#423](https://github.com/viell-dev/slop-media-organizer/issues/423)).
+- An MP3 file is recognized if something is between its tag and the sound, such as the header of a
+  WAV file or the rest of an old tag
+  ([#424](https://github.com/viell-dev/slop-media-organizer/issues/424)).
 - The window for one part of a file name in **Rename Files** keeps the height that you have given
   it, and on Windows it no longer keeps an empty space above its buttons after a row goes away
   ([#415](https://github.com/viell-dev/slop-media-organizer/issues/415)).

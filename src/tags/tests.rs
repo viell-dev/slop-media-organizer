@@ -873,6 +873,47 @@ fn only_audio_makes_an_unknown_file_mpeg() -> Result<()> {
     Ok(())
 }
 
+/// Programs added a tag without taking out what was there.
+#[test]
+fn mpeg_audio_is_found_behind_the_remains_of_other_programs() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    bare_mp3(&path)?;
+    let audio = fs::read(&path)?;
+    let inner = tag(3, 0, &frame(*b"TIT2", 0, b"\0Inner"));
+    let wave = b"RIFF\0\0\x10\0WAVEfmt \x1e\0\0\0U\0\x02\0D\xac\0\0";
+    let mut ape = Vec::from(b"\x03\0\0\0\0\0\0\0Title\0Ape");
+    let size = u32::try_from(ape.len() + 32)?;
+    let end = |flags: u32| {
+        let words = [2000, size, 1, flags, 0, 0].map(u32::to_le_bytes);
+        [&b"APETAGEX"[..], words.as_flattened()].concat()
+    };
+    ape = [end(0xa000_0000), ape, end(0x8000_0000)].concat();
+    let mut junk = b"picture".repeat(33_000);
+    // A save does not replace an APE tag in this place, so it has to be left alone.
+    let custom = settings(|rules| rules.choose(Format::Mp3, Location::Ape, Use::Read));
+    // These bytes look like MPEG audio, or like AAC.
+    junk[500..504].copy_from_slice(&[0xff, 0xfb, 0x90, 0x64]);
+    junk[9000..9002].copy_from_slice(&[0xff, 0xf1]);
+    for between in [
+        [&wave[..], &vec![0; 2000], &inner].concat(),
+        [&inner, &b"PK\x03\x04\x0a"[..], &vec![0; 1200], &inner].concat(),
+        [ape, vec![0; 1500]].concat(),
+        junk,
+    ] {
+        let front = tag(4, 0, &frame(*b"TIT2", 0, b"\x03Outer"));
+        fs::write(&path, [&front[..], &between, &audio].concat())?;
+        let before = read(&path)?;
+        assert_eq!(before.format, Format::Mp3);
+        assert_eq!(before.fields[&Title], ["Outer"]);
+        super::write(&path, &edit(Title, "New"), &custom)?;
+        let after = read(&path)?;
+        assert_eq!(after.fields[&Title], ["New"]);
+        assert_eq!(after.properties, before.properties);
+        assert!(fs::read(&path)?.ends_with(&audio));
+    }
+    Ok(())
+}
+
 #[test]
 fn optional_tag_parts_are_dropped() -> Result<()> {
     let body = [frame(*b"TIT2", 0, b"\0Old"), frame(*b"TKEY", 0, b"\0Am")].concat();

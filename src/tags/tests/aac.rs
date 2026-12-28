@@ -37,6 +37,22 @@ fn milliseconds(path: &Path) -> Result<u128> {
 }
 
 #[test]
+fn silence_behind_a_tag_is_not_taken_for_mpeg_audio() -> Result<()> {
+    let (_dir, path) = fixture("aac")?;
+    // The end of this header repeats like the header of MPEG frames.
+    let silence = b"\xff\xf1\x50\x80\x01\xbf\xfc\x21\x10\x04\x60\x8c\x1c".repeat(200);
+    let front = tag(4, 0, &frame(*b"TIT2", 0, b"\x03Old"));
+    fs::write(&path, [&front, &silence[..]].concat())?;
+    let before = read(&path)?;
+    assert_eq!(before.format, Format::Aac);
+    assert_eq!(before.fields[&Title], ["Old"]);
+    write(&path, &edit(Title, "New"))?;
+    assert_eq!(read(&path)?.fields[&Title], ["New"]);
+    assert!(fs::read(&path)?.ends_with(&silence));
+    Ok(())
+}
+
+#[test]
 fn every_frame_counts_for_the_length() -> Result<()> {
     let (_dir, path) = fixture("aac")?;
     let sound = fs::read(&path)?;

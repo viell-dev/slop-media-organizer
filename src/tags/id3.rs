@@ -15,6 +15,7 @@ use super::{
 use lofty::{
     config::ParseOptions,
     id3::v2::{Id3v2Tag, invalid_encoding},
+    mpeg::are_frames,
 };
 use std::{
     collections::BTreeMap,
@@ -159,20 +160,21 @@ pub(super) fn upgraded_id(id: &str) -> Option<String> {
     String::from_utf8(convert::expand(id).to_vec()).ok()
 }
 
-/// Whether MPEG audio follows the leading tags and any amount of zero padding.
-/// Lofty's probe handles one tag and 1 KiB of padding.
+/// How far to look for MPEG audio behind the leading tags and the zeros after them. Programs have left
+/// the header of a WAV or ZIP file there, or a part of an old tag with its picture.
+const SEARCHED: usize = 1 << 20;
+
+/// Whether MPEG audio follows the leading tags, although something else can be in front of it.
+/// Lofty's probe handles one tag and 1 KiB of that.
 pub(super) fn precedes_audio(reader: &mut (impl BufRead + Seek)) -> io::Result<bool> {
     let start = front(reader)?;
     if start == 0 {
         return Ok(false);
     }
     reader.seek(SeekFrom::Start(start))?;
-    let bytes: Vec<_> = reader
-        .bytes()
-        .skip_while(|byte| matches!(byte, Ok(0)))
-        .take(2)
-        .collect::<io::Result<_>>()?;
-    Ok(bytes.try_into().is_ok_and(is_audio))
+    let bytes = reader.bytes().skip_while(|byte| matches!(byte, Ok(0)));
+    let bytes = bytes.take(SEARCHED).collect::<io::Result<Vec<_>>>()?;
+    Ok((0..bytes.len()).any(|start| are_frames(&bytes[start..])))
 }
 
 fn synchronize(bytes: &[u8]) -> Vec<u8> {
