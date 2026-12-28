@@ -6,9 +6,9 @@ use gtk::{gdk, prelude::*};
 
 use super::{
     super::{Library, video::View},
-    activate, build, enabled, paths, settled,
+    activate, build, enabled, paths,
     video::{play, press_button},
-    wait_for,
+    wait_for, wait_for_library,
 };
 use crate::ui::testing::{press_key, widgets};
 
@@ -59,7 +59,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 0, 0));
+    wait_for_library(&library, 0, 0);
     let bar = &library.player;
     let video = Rc::clone(&bar.video);
     let is_open = || (bar.visualizer.is_active(), video.panel.is_visible());

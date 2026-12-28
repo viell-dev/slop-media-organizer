@@ -14,7 +14,7 @@ use media_organizer::{
 
 use super::{
     Library, activate, build, editor_dialog, enabled, field, opened, paths, settings::Dialog,
-    settled, wait_for,
+    wait_for, wait_for_library,
 };
 use crate::ui::{canvas::Canvas, press_key, testing::button, widgets};
 
@@ -37,14 +37,14 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(dir.path().join("Music")));
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     page(&library);
     convert(&library, &files[2]);
     let title = |path: &PathBuf| {
         let fields = tags::read(path, &Custom::default()).unwrap().fields;
         fields[&Field::Title].join("; ")
     };
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     assert_eq!(files.each_ref().map(title), ["First", "Second", "Old"]);
     window.close();
     wait_for(|| !window.is_visible());
@@ -52,7 +52,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // The next start has the same rules and defaults.
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     let dialog = settings(&library);
     assert_eq!(rules(&dialog), RULES);
     assert_eq!(defaults(&dialog), [true, false, false]);

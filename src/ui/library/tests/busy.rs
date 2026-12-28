@@ -12,7 +12,7 @@ use media_organizer::library::{Content, Event, Listing, Refresh, RootId};
 
 use super::{
     super::{Job, Library},
-    build, my_library, names, paths, respond, settled, wait_for,
+    build, my_library, names, paths, respond, settled, wait_for, wait_for_library,
 };
 
 pub(super) fn round_trip(app: &gtk::Application) {
@@ -28,7 +28,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     };
     let (window, library) = build(app, &paths(dir.path()), Some(folder("A")));
     window.present();
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
     let work = |name: &str| library.navigation.work(&["My Library", name]);
     assert_eq!(work("A"), None);
 

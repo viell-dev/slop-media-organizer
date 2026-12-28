@@ -22,7 +22,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     store.add_root(first, &music).unwrap();
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     // With just one library, a change still follows us everywhere.
     assert_eq!(column(&library, Column::Tag(Field::Title)), 0);
     input::drag_column(&library.canvas, 1, -DEFAULT_WIDTH);
@@ -39,7 +39,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let second = store.libraries().unwrap()[1].id;
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     let nav = &library.navigation;
     let canvas = &library.canvas;
     let sorting = || canvas.read_grid(Grid::sorting);
@@ -72,7 +72,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     let nav = &library.navigation;
     let sorted = || library.canvas.read_grid(Grid::sorting);
     assert_eq!(sorted(), [(artist, false)]);

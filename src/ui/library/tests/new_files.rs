@@ -12,7 +12,10 @@ use media_organizer::{
     library::{Entry, Event, Listing, Presence, Refresh},
 };
 
-use super::{Pending, build, column, names, paths, refresh, row, selected, settled, wait_for};
+use super::{
+    Pending, build, column, names, paths, refresh, row, selected, settled, wait_for,
+    wait_for_library,
+};
 use crate::ui::canvas::input;
 
 pub(super) fn round_trip(app: &gtk::Application) {
@@ -26,14 +29,14 @@ pub(super) fn round_trip(app: &gtk::Application) {
     }
     let (window, library) = build(app, &paths(dir.path()), Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     assert_eq!(names(&library), ["b.flac", "d.flac", "x.flac"]);
     input::click_row(&library.canvas, row(&library, "d.flac"));
 
     add("c.flac");
     add("Side/a.flac");
     refresh(&library);
-    wait_for(|| settled(&library, 5, 0));
+    wait_for_library(&library, 5, 0);
     let expected = ["b.flac", "c.flac", "d.flac", "a.flac", "x.flac"];
     assert_eq!(names(&library), expected);
     assert_eq!(selected(&library), ["d.flac"]);
@@ -85,7 +88,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     input::click_heading(&library.canvas, name);
     add("b.flac");
     refresh(&library);
-    wait_for(|| settled(&library, 6, 0));
+    wait_for_library(&library, 6, 0);
     let waiting = ["x.flac", "e.flac", "d.flac", "c.flac", "a.flac", "b.flac"];
     assert_eq!(names(&library), waiting);
     input::click_heading(&library.canvas, name);

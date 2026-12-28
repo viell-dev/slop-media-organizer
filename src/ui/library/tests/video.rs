@@ -6,7 +6,7 @@ use gtk::{gdk, prelude::*};
 
 use super::{
     super::{live::unread_song, player::State, video::View},
-    Library, activate, build, enabled, names, paths, refresh, settled, wait_for,
+    Library, activate, build, enabled, names, paths, refresh, wait_for, wait_for_library,
 };
 use crate::ui::testing::{press_key, widgets};
 
@@ -51,7 +51,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 0, 0));
+    wait_for_library(&library, 0, 0);
     let video = Rc::clone(&library.player.video);
     let now_playing = &library.player.now_playing.widget;
     assert!(!enabled(&library, "fullscreen"));
@@ -106,7 +106,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 0, 0));
+    wait_for_library(&library, 0, 0);
     assert!(!library.player.video.toggle.is_active());
     assert!(library.player.now_playing.widget.is_visible());
     window.close();
@@ -120,7 +120,7 @@ fn without_picture(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let (window, library) = build(app, &paths(dir.path()), None);
     window.present();
-    wait_for(|| settled(&library, 0, 0));
+    wait_for_library(&library, 0, 0);
     let video = &library.player.video;
     video.go_without_picture("it is not there");
     play(&library, "playback/silent.mp4");
@@ -258,10 +258,10 @@ fn navigation(app: &gtk::Application) {
     fs::write(&paths.settings, saved).unwrap();
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     add("videos/video.mkv");
     refresh(&library);
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
     wait_for(|| names(&library) == ["tone.flac", "video.mkv"]);
     assert!(
         !library

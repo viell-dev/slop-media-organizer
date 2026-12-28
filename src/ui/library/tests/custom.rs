@@ -13,7 +13,7 @@ use media_organizer::{
 
 use super::{
     Canvas, Library, activate, build, editor_dialog, enabled, field, names, paths, row, selected,
-    settled, tag_dialog::TagDialog, tag_settings::Tags, text, wait_for,
+    tag_dialog::TagDialog, tag_settings::Tags, text, wait_for, wait_for_library,
 };
 use crate::ui::{
     canvas::{column_list, input, manage_columns_dialog},
@@ -60,7 +60,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     input::click_row(&library.canvas, row(&library, "a.flac"));
     assert!(input::press(
         &library.canvas,
@@ -108,7 +108,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     .unwrap();
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     library.canvas.read_grid(|grid| {
         assert_eq!(grid.title(grid.field(0)), "Title");
         assert_eq!(grid.fields(), list_fields(0));
@@ -140,7 +140,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     }
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
     let artist = Column::Tag(Field::Artist);
     let artists = || ["a.flac", "b.flac"].map(|name| text(&library, name, artist));
     assert_eq!(artists(), ["Björk", "Björk"]);

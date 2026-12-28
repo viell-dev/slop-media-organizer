@@ -8,7 +8,7 @@ use media_organizer::{
     library::Scope,
 };
 
-use super::{Library, build, paths, row, selected, settled, wait_for};
+use super::{Library, build, paths, row, selected, wait_for, wait_for_library};
 use crate::ui::{canvas::input, issues};
 
 /// The number of unreadable files, several times what fits in either list.
@@ -26,7 +26,7 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, FILES as usize, FILES as usize));
+    wait_for_library(&library, FILES as usize, FILES as usize);
     assert!(matches!(library.scope(), Some(Scope::Folder { .. })));
     let target = format!("{FILES}.mp3");
     wait_for(|| library.canvas.height() > 0);

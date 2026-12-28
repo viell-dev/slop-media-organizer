@@ -19,7 +19,7 @@ use super::{
     settled,
     tag_dialog::{choose, chosen, options},
     tag_settings::{edit, open_editor},
-    text, wait_for,
+    text, wait_for, wait_for_library,
 };
 use crate::ui::widgets;
 
@@ -113,7 +113,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(dir.path().join("Music")));
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     page(&library);
     follows(&library);
     saves(&library, &files[0]);

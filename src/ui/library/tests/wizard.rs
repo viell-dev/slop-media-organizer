@@ -17,7 +17,8 @@ use media_organizer::{
 };
 
 use super::{
-    activate, build, enabled, input, opened, paths, play, row, settled, title_of, wait_for, widgets,
+    activate, build, enabled, input, opened, paths, play, row, title_of, wait_for,
+    wait_for_library, widgets,
 };
 use crate::ui::{appearance::Panel, library::Library};
 use crate::ui::{
@@ -180,7 +181,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     }
     let (window, library) = build(app, &paths(dir.path()), Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     library
         .canvas
         .activate_action("grid.select-all", None)

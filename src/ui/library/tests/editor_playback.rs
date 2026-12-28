@@ -11,7 +11,7 @@ use media_organizer::{
 
 use super::{
     View, activate, build, editor_dialog, enabled, field, input, paths, play, playlist, row,
-    settled, tag_settings::open_editor, title_of, wait_for, widgets,
+    tag_settings::open_editor, title_of, wait_for, wait_for_library, widgets,
 };
 use crate::ui::{canvas::assert_label, icons::Icon};
 
@@ -43,7 +43,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     }
     let (window, library) = build(app, &paths(dir.path()), Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
     playlist::add(&library, &["a.flac"]);
     let (editor, view) = open_editor(&library, 2);
     let [previous, play, stop, next] = controls(&view);

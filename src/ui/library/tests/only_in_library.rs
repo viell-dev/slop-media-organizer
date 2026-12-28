@@ -11,9 +11,9 @@ use media_organizer::{
 };
 
 use super::{
-    Library, activate, build, field, names, paths, refresh, respond, row, settled,
+    Library, activate, build, field, names, paths, refresh, respond, row,
     tag_settings::{edit, open_editor},
-    text, wait_for,
+    text, wait_for, wait_for_library,
 };
 
 const ALBUM_ARTIST: Column = Column::Tag(Field::AlbumArtist);
@@ -55,7 +55,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
 
     // RIFF INFO has no place for most tags, so WAV files usually get an ID3v2 tag too.
     let mut custom = library.custom_tags.current();
@@ -70,7 +70,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
     assert_eq!(text(&library, "b.wav", ALBUM_ARTIST), "Various");
     change_it(&library, &files);
     lose_nothing_unasked(&library, &files[1]);
@@ -97,7 +97,7 @@ fn keep_performers_through_an_upgrade(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     let mut custom = library.custom_tags.current();
     let mut rules = custom.rules().clone();
     rules.choose(Format::Mp3, Location::Id3, Use::Read);
@@ -118,7 +118,7 @@ fn keep_performers_through_an_upgrade(app: &gtk::Application) {
     drop(index);
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     assert_eq!(text(&library, "a.mp3", PERFORMER), "June");
     let title = Column::Tag(Field::Title);
     let (editor, _) = edit(&library, 1, title, "New");
@@ -241,7 +241,7 @@ fn lose_nothing_unasked(library: &Library, path: &Path) {
         activate(library, "refresh");
         refresh::tests::opened("Refresh All").refresh.emit_clicked();
         respond(answer);
-        wait_for(|| settled(library, files, 0));
+        wait_for_library(library, files, 0);
     }
     assert_eq!(names(library), ["a.m4a"]);
 }

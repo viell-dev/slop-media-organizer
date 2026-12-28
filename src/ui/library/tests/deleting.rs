@@ -13,7 +13,7 @@ use media_organizer::{
 
 use super::{
     Library, Target, activate, build, enabled, input, menu_items, names, paths, play::tag,
-    playlist, selected, settled, wait_for,
+    playlist, selected, wait_for, wait_for_library,
 };
 use crate::{
     testing::Locked,
@@ -42,7 +42,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 6, 0));
+    wait_for_library(&library, 6, 0);
     wait_for(|| library.summary.text() == "Music · 6 files");
     assert!(!enabled(&library, "delete-files"), "nothing is selected");
     cancel(&library, &music);
@@ -58,7 +58,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 0, 0));
+    wait_for_library(&library, 0, 0);
     assert_eq!(songs(&library), Vec::<PathBuf>::new());
     window.close();
     wait_for(|| !window.is_visible());
@@ -165,7 +165,7 @@ fn while_it_plays(library: &Library, music: &Path) {
     assert_eq!(songs(library), [album("3.flac"), album("4.flac")]);
     assert!(!album("1.flac").exists() && !album("2.flac").exists());
     assert!(album("1.lrc").exists(), "nobody was asked about it");
-    wait_for(|| settled(library, 4, 0));
+    wait_for_library(library, 4, 0);
     assert_eq!(names(library), ["3.flac", "4.flac", "5.flac", "6.flac"]);
 }
 
@@ -237,7 +237,7 @@ fn what_cannot_go(library: &Library, music: &Path) {
     drop(locked);
     fs::write(&gone, song).unwrap();
     // The library does not take a file for deleted that it did not delete itself.
-    wait_for(|| settled(library, 4 - 1, 0));
+    wait_for_library(library, 4 - 1, 0);
 }
 
 fn delete_folder(library: &Library, folder: &Path) -> gtk::Window {
@@ -275,7 +275,7 @@ fn folder(library: &Library, music: &Path) {
     ));
     delete(&window);
     assert!(!music.join("Other").exists());
-    wait_for(|| settled(library, 1, 0));
+    wait_for_library(library, 1, 0);
     wait_for(|| library.navigation.target() == Some(library_target("")));
     wait_for(|| names(library) == ["3.flac"]);
 }
@@ -308,7 +308,7 @@ fn under_this_device(library: &Library, home: &Path) {
     delete(&window);
     assert!(home.exists() && !home.join("Loose").exists());
     wait_for(|| navigation.target() == Some(place(home.to_owned())));
-    wait_for(|| settled(library, 1, 0));
+    wait_for_library(library, 1, 0);
 
     // On a network drive, the row goes only because the app takes it away.
     navigation.stop_following();
@@ -324,6 +324,6 @@ fn library_folder(library: &Library, music: &Path) {
     delete(&window);
     assert!(!music.exists());
     wait_for(|| library.state.borrow().roots.is_empty());
-    wait_for(|| settled(library, 0, 0));
+    wait_for_library(library, 0, 0);
     assert_eq!(songs(library), Vec::<PathBuf>::new());
 }

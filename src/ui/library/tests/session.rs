@@ -9,7 +9,7 @@ use media_organizer::{
     tags::Field,
 };
 
-use super::{build, field, paths, respond, settled, tag_settings::open_editor, wait_for};
+use super::{build, field, paths, respond, tag_settings::open_editor, wait_for, wait_for_library};
 use crate::ui::session;
 
 /// What is typed into an open cell counts as well. The desktop asks as long as there is an edit.
@@ -20,7 +20,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     fs::copy("tests/fixtures/tone.flac", music.join("a.flac")).unwrap();
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     // The desktop asks the app before it ends the session.
     let sign_out = || app.emit_by_name::<()>("query-end", &[]);
     let asks = || session::held() == ["The tag editor has changes that are not saved"];

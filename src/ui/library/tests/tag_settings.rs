@@ -12,8 +12,8 @@ use media_organizer::{
 
 use super::{
     Library, Paths, View, activate, build, button, custom::list_fields, editor_dialog, enabled,
-    field, input, names, paths, respond, row, settings::Dialog, settled, tag_dialog::TagDialog,
-    text, wait_for,
+    field, input, names, paths, respond, row, settings::Dialog, tag_dialog::TagDialog, text,
+    wait_for, wait_for_library,
 };
 use crate::ui::{
     appearance::Panel,
@@ -158,7 +158,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     .unwrap();
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
 
     assert!(!library.custom_tags.current().hidden(Field::MbWorkId));
     assert!(library.custom_tags.current().hidden(Field::MbArtistId));
@@ -1036,7 +1036,7 @@ fn samples_of_a_field(app: &gtk::Application) {
     tags::write(&ogg, &edit, &Custom::default()).unwrap();
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
-    wait_for(|| settled(&library, 4, 0));
+    wait_for_library(&library, 4, 0);
 
     let tags = Tags::open(&library);
     let dialog = tags.edit("Label", "Edit Tag");
@@ -1115,7 +1115,7 @@ fn owner_fields(app: &gtk::Application) {
     tag.save_to_path(&other, WriteOptions::new()).unwrap();
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
     let tags = Tags::open(&library);
     let dialog = tags.edit("Private frames", "Edit Tag");
     assert_eq!(dialog.rows(), ["ID3v2 | PRIV (any other) | 4 others"]);
