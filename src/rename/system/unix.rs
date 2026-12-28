@@ -9,28 +9,15 @@ use std::{
 
 use rustix::{
     fs::{
-        Access, Advice, AtFlags, CWD, FallocateFlags, RenameFlags, StatVfs, StatVfsMountFlags,
-        StatxFlags, access, fadvise, fallocate, fstatvfs, renameat_with, statvfs, statx, syncfs,
+        Access, Advice, AtFlags, CWD, FallocateFlags, StatVfs, StatVfsMountFlags, StatxFlags,
+        access, fadvise, fallocate, fstatvfs, statvfs, statx, syncfs,
     },
     io::Errno,
 };
 
 use super::LONGEST_NAME;
+pub(in crate::rename) use crate::tags::save::rename;
 use crate::tags::{is_cd, save::user_attributes};
-
-/// Give something another path on its drive, where nothing is yet.
-pub(in crate::rename) fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
-        // Some network drives cannot look and rename in one go. Only another program that takes the
-        // same name in between would lose its file.
-        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => match to.symlink_metadata() {
-            Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
-            Err(error) => Err(error),
-        },
-        result => Ok(result?),
-    }
-}
 
 /// What tells a drive from the same one mounted at another place. Files cannot be renamed between
 /// the two.

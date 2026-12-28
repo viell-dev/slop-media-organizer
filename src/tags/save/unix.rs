@@ -9,8 +9,8 @@ use std::{
 
 use rustix::{
     fs::{
-        XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query, fremovexattr,
-        fsetxattr,
+        CWD, RenameFlags, XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query,
+        fremovexattr, fsetxattr, renameat_with,
     },
     io::Errno,
 };
@@ -32,6 +32,20 @@ fn acl(file: &File) -> io::Result<Option<Vec<u8>>> {
         }
         Err(Errno::NODATA | Errno::NOTSUP) => Ok(None),
         Err(error) => Err(error.into()),
+    }
+}
+
+/// Give something another path on its drive, where nothing is yet.
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        // Some network drives cannot look and rename in one go. Only another program that takes the
+        // same name in between would lose its file.
+        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => match to.symlink_metadata() {
+            Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
+            Err(error) => Err(error),
+        },
+        result => Ok(result?),
     }
 }
 
