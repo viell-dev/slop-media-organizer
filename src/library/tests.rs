@@ -19,7 +19,7 @@ use crate::{
         self, Container, Custom, CustomId, CustomTag, DatePart, Field, Fields, Format, Id3Version,
         Kept, Location, NativeKey, TagKind, Tags, Use,
     },
-    testing::{self, Locked, slashes},
+    testing::{self, Locked, go_back, slashes},
 };
 use std::rc::Rc;
 
@@ -146,20 +146,6 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
             within: None,
         }]
     );
-}
-
-/// Make an index one of an earlier version, from 5 on.
-fn go_back(conn: &Connection, version: i64) {
-    let columns = [
-        (16, ["sheet_size", "sheet_modified_ns", "sheet"].as_slice()),
-        (9, &["width", "height"]),
-    ];
-    let later = columns.iter().filter(|(added, _)| *added > version);
-    for column in later.flat_map(|(_, columns)| *columns) {
-        let drop = format!("ALTER TABLE files DROP COLUMN {column}");
-        conn.execute(&drop, []).unwrap();
-    }
-    conn.pragma_update(None, "user_version", version).unwrap();
 }
 
 #[test]

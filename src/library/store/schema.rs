@@ -222,11 +222,37 @@ const SCHEMA_9: &str = "
     ALTER TABLE files ADD COLUMN height INTEGER;
 ";
 
-/// Version 16 has the CUE sheet beside a file, whose text is only there if it is of use.
+/// Version 16 has the CUE sheet beside a file and the songs for which the library has values.
+/// Keep the time and title even when the file no longer lists a song. A NULL value stands for
+/// a field that the user cleared on a song that would otherwise inherit it.
 const SCHEMA_16: &str = "
     ALTER TABLE files ADD COLUMN sheet_size INTEGER;
     ALTER TABLE files ADD COLUMN sheet_modified_ns INTEGER;
     ALTER TABLE files ADD COLUMN sheet TEXT;
+
+    CREATE TABLE subtracks (
+        id INTEGER PRIMARY KEY,
+        file INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        start_ns INTEGER NOT NULL,
+        end_ns INTEGER,
+        title TEXT NOT NULL
+    );
+    CREATE INDEX subtracks_of_file ON subtracks(file);
+    CREATE TABLE subtrack_kept (
+        subtrack INTEGER NOT NULL REFERENCES subtracks(id) ON DELETE CASCADE,
+        field TEXT NOT NULL,
+        in_file INTEGER NOT NULL CHECK (in_file IN (0, 1)),
+        position INTEGER NOT NULL,
+        value TEXT,
+        PRIMARY KEY (subtrack, field, in_file, position)
+    ) WITHOUT ROWID;
+
+    CREATE VIEW kept_values AS
+        SELECT file, NULL AS song, field, in_file, position, value,
+               NULL AS start_ns, NULL AS end_ns, NULL AS title FROM kept
+        UNION ALL
+        SELECT s.file, s.id, k.field, k.in_file, k.position, k.value, s.start_ns, s.end_ns, s.title
+        FROM subtracks s JOIN subtrack_kept k ON k.subtrack = s.id;
 ";
 
 fn schema_version(conn: &Connection) -> Result<i64> {

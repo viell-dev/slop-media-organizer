@@ -10,6 +10,8 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::{
+    player::Part,
+    subtracks::KeptSong,
     tags::{Field, KeptValue},
     testing::{self, native, slashes},
 };
@@ -455,7 +457,7 @@ fn notes_that_were_cut_off_are_of_what_did_not_happen() {
         assert!(!renames.pending.exists());
     }
     // Notes by a later version are left alone.
-    fs::write(&renames.pending, "renames\t2\nready\n").unwrap();
+    fs::write(&renames.pending, "renames\t3\nready\n").unwrap();
     assert!(matches!(renames.recover(), Err(Failure::Stuck(_))));
     assert!(renames.pending.exists());
     renames.abandon().unwrap();
@@ -498,10 +500,81 @@ fn any_name_and_value_can_be_noted() {
     let notes = folder.path().join("notes");
     let journal = Journal::create(&notes, record.clone()).unwrap();
     drop(journal);
+    // Keep the journal format of alpha.34 if there are no song values.
+    assert!(fs::read(&notes).unwrap().starts_with(b"renames\t1\n"));
     let read = Record::load(&notes).unwrap();
     assert_eq!(read, record);
     let fields = [(Field::ReleaseDate, kept), (Field::Title, cleared)];
     assert_eq!(read.files[0].kept(), fields.into_iter().collect());
+}
+
+#[test]
+fn a_copy_keeps_its_song_values_and_a_change_to_one_song_prevents_undo() {
+    let place = Place::new();
+    let first = KeptSong {
+        part: Part {
+            start: Duration::from_nanos(13_333_333),
+            end: Some(Duration::from_secs(60)),
+        },
+        title: "L'été\n\t%00".into(),
+        kept: [(Field::Genre, KeptValue::default())].into_iter().collect(),
+    };
+    let last = KeptSong {
+        part: Part {
+            start: Duration::from_secs(62),
+            end: None,
+        },
+        title: String::new(),
+        kept: [(
+            Field::Artist,
+            KeptValue {
+                values: vec!["B".into(), "A".into()],
+                in_file: vec!["B\t% A".into()],
+            },
+        )]
+        .into_iter()
+        .collect(),
+    };
+    let mut original = Kept::from_iter([(Field::Composer, KeptValue::default())]);
+    original.set_songs(vec![first.clone(), last]);
+    let mut changed = original.clone();
+    changed.set_songs(vec![first]);
+    control(|control| {
+        let renames = place.renames();
+        let mut work = Work {
+            copies: true,
+            ..place.work(&place.here("New"))
+        };
+        for file in &mut work.files {
+            file.kept = original.clone();
+        }
+        let done = renames.run(&work, control).unwrap();
+        assert!(
+            fs::read(&renames.pending)
+                .unwrap()
+                .starts_with(b"renames\t2\n")
+        );
+        let record = Record::load(&renames.pending).unwrap();
+        assert_eq!(record.files[0].kept(), original);
+        assert_eq!(done.renames().files[0].kept, original);
+        renames.close(done).unwrap();
+
+        let (undo, notes) = renames
+            .undo(|copy| {
+                let kept = if copy.ends_with("1.flac") {
+                    &changed
+                } else {
+                    &original
+                };
+                Ok(Some(kept.clone()))
+            })
+            .unwrap();
+        assert_eq!(notes.len(), 1);
+        assert!(notes[0].contains("1.flac has changed"));
+        renames.close(renames.run(&undo, control).unwrap()).unwrap();
+        assert!(place.here("New/1.flac").exists());
+        assert!(!place.here("New/2.flac").exists());
+    });
 }
 
 #[test]
