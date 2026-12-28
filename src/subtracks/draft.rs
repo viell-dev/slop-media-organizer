@@ -1,11 +1,11 @@
 //! A list of songs that the user changes step by step before it is saved.
 
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
-use super::{Identity, Listed, Placed, Position, SongEdits, Songs, same_songs};
+use super::{Identity, KeptSong, Listed, Placed, Position, SongEdits, Songs, of_songs, same_songs};
 use crate::{
     player::Part,
-    tags::{Field, Fields, SEPARATOR},
+    tags::{Field, Fields, Kept, SEPARATOR},
 };
 
 /// The shortest song that a border can leave.
@@ -39,15 +39,23 @@ impl Drafted {
 pub struct Draft {
     length: Duration,
     listed: Vec<Listed>,
+    /// What only the library has for them.
+    kept: Vec<Kept>,
     songs: Vec<Drafted>,
     undo: Vec<Vec<Drafted>>,
     redo: Vec<Vec<Drafted>>,
 }
 
 impl Draft {
-    /// Start with the songs that a recording of this length has. One without any starts as one song.
+    /// Start with the songs that a recording of this length has, for which the library has what is
+    /// `kept`. One without any starts as one song.
     #[must_use]
-    pub fn new(listed: Vec<Listed>, starts: &[Position], length: Duration) -> Self {
+    pub fn new(
+        listed: Vec<Listed>,
+        starts: &[Position],
+        length: Duration,
+        kept: &[KeptSong],
+    ) -> Self {
         let songs = (1..).zip(starts).map(|(number, &start)| Drafted {
             placed: Placed {
                 was: Some(number),
@@ -61,6 +69,7 @@ impl Draft {
         }
         Self {
             length,
+            kept: of_songs(kept, &listed).0,
             listed,
             songs,
             undo: Vec::new(),
@@ -107,7 +116,11 @@ impl Draft {
     #[must_use]
     pub fn text(&self, place: usize, field: Field) -> String {
         let edited = self.songs[place].edits.get(&field);
-        let stored = || self.was(place).map(|was| self.listed[was].own(field));
+        let stored = || {
+            let was = self.was(place)?;
+            let own = self.listed[was].own(field);
+            Some(self.kept[was].values(field, own).unwrap_or(own))
+        };
         let values = edited.map(Vec::as_slice).or_else(stored);
         values.unwrap_or_default().join(SEPARATOR)
     }
@@ -232,7 +245,7 @@ impl Draft {
     }
 
     /// Take the songs of another list, such as a sheet from somewhere else, for a recording by this
-    /// artist. Those that are the same as here keep what only the library has for them.
+    /// artist. Those that are the same as here keep everything that it says nothing about.
     ///
     /// # Errors
     ///
@@ -268,19 +281,15 @@ impl Draft {
                 was[place] = Some(number);
             }
         }
-        let fields = self.listed.iter().flat_map(|song| song.own.keys());
-        let mut fields: Vec<_> = fields.copied().collect();
-        fields.sort_unstable();
-        fields.dedup();
         // The performer of a sheet is that of each song without one of its own.
         let of_all = new.shared.get(&Field::AlbumArtist);
         let of_all = of_all.filter(|of_all| of_all.join(SEPARATOR) != artist);
+        let fields = songs.iter().flat_map(|song| song.values.keys());
+        let fields: BTreeSet<_> = fields.copied().collect();
         let songs = songs.iter().zip(was).map(|(song, was)| {
-            // A sheet that has no value for something takes that of the list so far away too.
-            let mut edits: Fields = match was {
-                Some(_) => fields.iter().map(|field| (*field, Vec::new())).collect(),
-                None => Fields::new(),
-            };
+            // A song without a value for something that others have there has none.
+            let fields = fields.iter().filter(|_| was.is_some());
+            let mut edits: Fields = fields.map(|field| (*field, Vec::new())).collect();
             edits.extend(of_all.map(|of_all| (Field::Artist, of_all.clone())));
             edits.extend(song.values.clone());
             // Its number is its place in the new list.
@@ -426,7 +435,7 @@ mod tests {
         let found = find(&tags, Some(&beside), length).next();
         let songs = found.map_or_else(Vec::new, |found| found.songs.songs);
         let starts: Vec<_> = songs.iter().map(|song| song.start).collect();
-        Draft::new(list(&tags, Some(&beside), length), &starts, length)
+        Draft::new(list(&tags, Some(&beside), length), &starts, length, &[])
     }
 
     fn shown(draft: &Draft) -> Vec<String> {
@@ -540,10 +549,11 @@ mod tests {
         assert_eq!(
             draft.text(1, Field::Artist),
             "",
-            "that of the old list is gone"
+            "the sheet has artists, but none for this one"
         );
         assert_eq!(draft.text(2, Field::Artist), "Tom Reed");
-        assert_eq!(draft.text(2, Field::Genre), "");
+        assert_eq!(draft.text(2, Field::Genre), "Ambient");
+        assert!(!draft.edits()[&3].contains_key(&Field::Genre));
         let late = Songs {
             songs: other.songs[2..].to_vec(),
             ..other

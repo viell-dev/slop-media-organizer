@@ -506,8 +506,9 @@ on until the next one starts, and the last one to the end of the file.
 - **Titles and artists** can be typed or pasted here too, such as a list of titles with one in each
   line. A subtrack without an artist has that of the file, shown lighter. The [tag
   editor](#recordings-with-subtracks) has the other tags.
-- **Open CUE Sheet…** takes the starts, titles and artists from a `.cue` file anywhere, whatever
-  audio file it is for. That file stays as it is.
+- **Open CUE Sheet…** takes the subtracks from a `.cue` file anywhere, whatever audio file it is for,
+  with their titles, artists and what else it has. Subtracks that the file had already keep the tags
+  that this sheet has for none. The sheet stays as it is.
 - **Split Evenly…** divides the file into up to 99 subtracks of the same length. Those that there
   are keep their titles and artists, from the first one on.
 - **Undo** and **Redo** (Ctrl+Z and Ctrl+Shift+Z) are for all of these.
@@ -517,8 +518,10 @@ on until the next one starts, and the last one to the end of the file.
 - **Tags of the audio file** stores a CUE sheet in the field `CUESHEET` of FLAC, WavPack, Monkey's
   Audio, TAK, True Audio and Musepack files. MP3, WAV, AIFF, Ogg, Opus, Speex and M4A files get
   chapters, which other players show. A file that has one of these keeps that kind, and if it has
-  both, both change. Other formats have no place for a list and get a CUE file. The app cannot
-  replace the chapters of some files, such as those that QuickTime stores as a track. The check box
+  both, both change. When a CUE sheet becomes chapters, each gets what the sheet says about all
+  songs, such as the performer, unless the file has a tag for it. Other formats have no place for a
+  list and get a CUE file. The app does not replace the chapters of some files, such as those that
+  QuickTime stores as a track, or a CUE sheet in the tags that is for several files. The check box
   says why when you point at it, and a CUE file comes before them.
 - **CUE file beside it** stores one with the name of the audio file, such as `Harbor Sessions.cue`
   for `Harbor Sessions.flac`.

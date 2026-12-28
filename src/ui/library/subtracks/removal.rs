@@ -58,7 +58,7 @@ struct Removal {
     divided: RefCell<Vec<(usize, Divided)>>,
     /// Whether files are being saved.
     works: Cell<bool>,
-    /// Whether the window closes once the file that is being saved is done.
+    /// Whether the user has closed the window, which waits for the file that is being saved.
     leaves: Cell<bool>,
     /// The versions that the files have had.
     versions: RefCell<Versions>,
@@ -145,8 +145,8 @@ impl Removal {
         let kept = Rc::clone(&removal);
         window.connect_close_request(move |_| {
             let removal = &kept;
+            removal.leaves.set(true);
             if removal.works.get() {
-                removal.leaves.set(true);
                 return glib::Propagation::Stop;
             }
             if let Some(closed) = closed.take() {
@@ -182,7 +182,11 @@ impl Removal {
                     away,
                 })
             });
-            match found.await.expect("reading a file does not panic") {
+            let found = found.await.expect("reading a file does not panic");
+            if self.leaves.get() {
+                return;
+            }
+            match found {
                 Ok(found) => {
                     self.versions.borrow_mut()[place].push(found.version);
                     // Another program can have taken them away meanwhile.
@@ -191,9 +195,6 @@ impl Removal {
                     }
                 }
                 Err(_) => unread += 1,
-            }
-            if self.window.upgrade().is_none() {
-                return;
             }
         }
         let divided = self.divided.borrow();

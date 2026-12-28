@@ -122,7 +122,8 @@ impl Recording {
         let starts: Vec<_> = starts
             .map(|start| Position::millis(u64::try_from(start).unwrap()))
             .collect();
-        Draft::new(songs, &starts, data.properties.duration())
+        let kept = self.entry.kept.songs();
+        Draft::new(songs, &starts, data.properties.duration(), kept)
     }
 
     /// Save a draft of the songs that the recording has.
@@ -330,6 +331,7 @@ fn the_library_keeps_values_of_the_songs_that_stay() {
     );
     // The sheet can come back from where it was put.
     let mut draft = recording.draft();
+    assert_eq!(draft.text(1, Title), "The \"New\" One");
     draft.join(1).unwrap();
     assert_eq!(recording.save(&draft, BESIDE), Ok(None));
     assert_eq!(recording.listed(), [""; 0]);
