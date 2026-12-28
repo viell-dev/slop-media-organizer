@@ -3,7 +3,11 @@
 use std::rc::Rc;
 
 use gtk::{accessible::Property, prelude::*};
-use media_organizer::{grid::Grid, tags};
+use media_organizer::{
+    folder::{Records, credits},
+    grid::Grid,
+    tags,
+};
 
 use super::{
     field::{Field, Input, Tempo},
@@ -18,6 +22,8 @@ pub(super) struct Tab {
     mark: gtk::Box,
     pub(super) content: gtk::ScrolledWindow,
     pub(super) fields: Vec<Rc<Field>>,
+    /// Opens the list of all people, below the last tag that is a role.
+    pub(super) credits: Option<gtk::Button>,
 }
 
 impl Tab {
@@ -32,6 +38,13 @@ impl Tab {
             .css_classes(["wizard-fields"])
             .margin_end(TRAILING)
             .build();
+        let custom = grid
+            .source::<Records>()
+            .map(|records| records.columns().custom());
+        let is_role =
+            |field: &Rc<Field>| custom.is_some_and(|tags| credits::is_role(tags, field.tag));
+        let last_role = fields.iter().rfind(|field| is_role(field));
+        let mut credits = None;
         let mut row = 0;
         let mut rest = fields.iter().peekable();
         while let Some(field) = rest.next() {
@@ -59,6 +72,18 @@ impl Tab {
                 field.lock.set_margin_top(1);
             }
             row += 1;
+            if last_role.is_some_and(|last| last.id == field.id) {
+                let button = gtk::Button::builder()
+                    .label("Edit Credits…")
+                    .tooltip_text("Show the people of all roles in one list")
+                    .halign(gtk::Align::Start)
+                    .focus_on_click(false)
+                    .css_classes(["field-more"])
+                    .build();
+                rows.attach(&button, 2, row, 1, 1);
+                credits = Some(button);
+                row += 1;
+            }
         }
         let mark = gtk::Box::builder()
             .css_classes(["tab-mark"])
@@ -80,6 +105,7 @@ impl Tab {
             mark,
             content,
             fields,
+            credits,
         }
     }
 

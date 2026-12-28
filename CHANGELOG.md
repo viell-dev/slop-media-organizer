@@ -15,9 +15,9 @@ uses [Semantic Versioning](https://semver.org/).
   results by ear before saving. A question mark shows which ones are unsure. You can halve or double
   the tempo of several songs at once. The tag wizard has buttons for this beside **BPM**
   ([#226](https://github.com/viell-dev/slop-media-organizer/issues/226)).
-- **Edit Credits…** under **More** and in the cell menu shows everyone who worked on a song in one
-  list, with their role, name and instrument. For several files, it has the people that all of them
-  share, and leaves everyone else as they are. A custom tag can be another role, such as an executive
+- **Edit Credits…** in the table and the tag wizard shows everyone who worked on a song in one list,
+  with their role, name and instrument. For several files, it has the people that all of them share,
+  and leaves everyone else as they are. A custom tag can be another role, such as an executive
   producer ([#493](https://github.com/viell-dev/slop-media-organizer/issues/493)).
 
 ## [0.1.0-alpha.39] - 2026-12-28

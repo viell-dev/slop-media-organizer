@@ -1,5 +1,6 @@
 //! The tag wizard, from the form to the files.
 
+mod credits;
 mod tempo;
 
 use std::{fs, path::Path};
@@ -188,6 +189,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     locks(&library);
     hidden(&library);
     lists(&library);
+    credits::all_people(&library);
     lyrics(&library);
     refused(&library);
     templates(&library, &dir.path().join("config/wizard.ini"));
