@@ -169,6 +169,9 @@ other programs read and write the same values. Some need a remark:
   no other program is known to use.
 - **Work** is in `TIT1` in files from Apple Music that use movements. The app shows that frame
   as **Grouping**.
+- **BPM** holds the number of beats per minute. When you [tap or calculate the
+  tempo](../README.md#tap-or-calculate-bpm), only the number goes into the tag. The question mark
+  for an unsure result stays in the editor. The `tmpo` atom holds only whole numbers.
 - **Track gain**, **Track peak**, **Album gain** and **Album peak** are the values of ReplayGain,
   which [the app can calculate](../README.md#calculate-replaygain). When the app skips a file that
   ends too early, that file keeps its track values and the whole album keeps its album values.

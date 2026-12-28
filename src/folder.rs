@@ -5,6 +5,7 @@
 //! worker threads so the caller can fill in the rows as results arrive.
 
 mod album;
+pub mod bpm;
 mod columns;
 mod gain;
 mod load;

@@ -24,6 +24,8 @@ pub(super) struct Playback {
     player: Rc<PlayerBar>,
     cells: glib::WeakRef<Cells>,
     songs: Vec<Song>,
+    /// A Tap window follows its own song, even after stepping through the table.
+    tap: RefCell<Option<(RecordId, glib::WeakRef<gtk::Button>)>>,
     playing: RefCell<Option<Playing>>,
     current: Cell<Option<RecordId>>,
     /// After Previous or Next, Pause still works until the cursor moves to another record.
@@ -65,6 +67,7 @@ impl Playback {
             player: Rc::clone(player),
             cells: cells.downgrade(),
             songs,
+            tap: RefCell::default(),
             playing: RefCell::default(),
             current: Cell::default(),
             stepped: Cell::default(),
@@ -83,10 +86,45 @@ impl Playback {
                 }
             });
         }
+        let weak = Rc::downgrade(&buttons);
+        cells.connect_listen(move |record| Some(weak.upgrade()?.listen(record)));
         buttons.follow(player.playing().as_ref());
         let attached = Rc::clone(&buttons);
         cells.connect_changed(move || attached.update());
         buttons
+    }
+
+    /// The same player, but for just the one song whose beats are being tapped.
+    fn listen(self: &Rc<Self>, record: RecordId) -> gtk::Box {
+        let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let play = button(Icon::Play, "Play");
+        let stop = button(Icon::Stop, "Stop");
+        self.stop
+            .bind_property("sensitive", &stop, "sensitive")
+            .sync_create()
+            .build();
+        controls.append(&play);
+        controls.append(&stop);
+        let weak = Rc::downgrade(self);
+        play.connect_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                if this.current.get() == Some(record) {
+                    this.player.toggle();
+                } else {
+                    this.player.play(&this.songs[record.0 as usize]);
+                }
+                this.follow(this.player.playing().as_ref());
+            }
+        });
+        let weak = Rc::downgrade(self);
+        stop.connect_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.activate(Action::Stop);
+            }
+        });
+        self.tap.replace(Some((record, play.downgrade())));
+        self.update();
+        controls
     }
 
     /// The main player also answers to the desktop and can go on with the playlist.
@@ -143,15 +181,12 @@ impl Playback {
         self.next.set_sensitive(next);
         self.stop.set_sensitive(self.playing.borrow().is_some());
         self.play.set_sensitive(play);
-        let (icon, label) = if toggles && self.player.is(&State::Playing) {
-            (Icon::Pause, "Pause")
-        } else {
-            (Icon::Play, "Play")
-        };
-        if self.play.tooltip_text().as_deref() != Some(label) {
-            icon.show_in(&self.play);
-            self.play.set_tooltip_text(Some(label));
-            self.play.update_property(&[Property::Label(label)]);
+        let playing = self.player.is(&State::Playing);
+        show_play(&self.play, toggles && playing);
+        if let Some((record, play)) = self.tap.borrow().as_ref()
+            && let Some(play) = play.upgrade()
+        {
+            show_play(&play, self.current.get() == Some(*record) && playing);
         }
     }
 
@@ -180,5 +215,18 @@ impl Playback {
             }
         }
         self.follow(self.player.playing().as_ref());
+    }
+}
+
+fn show_play(button: &gtk::Button, playing: bool) {
+    let (icon, label) = if playing {
+        (Icon::Pause, "Pause")
+    } else {
+        (Icon::Play, "Play")
+    };
+    if button.tooltip_text().as_deref() != Some(label) {
+        icon.show_in(button);
+        button.set_tooltip_text(Some(label));
+        button.update_property(&[Property::Label(label)]);
     }
 }

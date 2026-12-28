@@ -64,6 +64,12 @@ def notices(package):
         for file in files
         if file.is_file() and NOTICE.match(file.name) and file.suffix != ".rs"
     ]
+    # The Rust bindings declare GPLv3 but leave its text out of both packages.
+    # Their sys crate ships the C library in a separate directory, with its own notices.
+    if package["name"] == "bliss-audio-aubio-sys":
+        files.extend([crate / "aubio/AUTHORS", crate / "aubio/COPYING"])
+    if package["name"] == "bliss-audio-aubio-rs" and not files:
+        files = [ROOT / "LICENSE"]
     if not files and package["name"] in LEFT_OUT:
         files = [ROOT / "packaging/licenses" / LEFT_OUT[package["name"]]]
     if not files:

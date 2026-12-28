@@ -16,6 +16,7 @@ mod issues;
 mod key_file;
 mod library;
 mod markdown;
+mod measuring;
 mod picture;
 mod presets;
 mod rename;

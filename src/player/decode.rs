@@ -44,6 +44,8 @@ pub(super) const RATE: u32 = 48_000;
 pub(crate) enum Purpose {
     /// All of them, as the file has them.
     Measure,
+    /// The whole file mixed down to one channel at the rate of the tempo detectors.
+    Tempo,
     /// Those from this position on, as one channel with [`RATE`].
     Show(Duration),
 }
@@ -92,11 +94,11 @@ pub(crate) fn decode<T: Send>(
     take: impl Fn(&mut T, &[f32]) + Send,
 ) -> Result<T, String> {
     if disc::kind(path).is_ok_and(|disc| disc.is_some()) {
-        return Err("the loudness of discs cannot be measured yet".to_owned());
+        return Err("discs cannot be measured yet".to_owned());
     }
     let unusable = || "its sound has a form that the app does not know".to_owned();
-    let measures = purpose == Purpose::Measure;
-    let dsd = measures && is_dsd(path);
+    let measures = !matches!(purpose, Purpose::Show(_));
+    let dsd = purpose == Purpose::Measure && is_dsd(path);
     let (reader, sink) = system::pipe().map_err(|error| error.to_string())?;
     let mpv = Mpv::with_initializer(|options| {
         only_sound(&options)?;
@@ -106,6 +108,10 @@ pub(crate) fn decode<T: Send>(
         options.set_option("audio-format", "float")?;
         if dsd {
             options.set_option("audio-samplerate", DSD_RATE)?;
+        }
+        if purpose == Purpose::Tempo {
+            options.set_option("audio-samplerate", i64::from(crate::tempo::RATE))?;
+            return options.set_option("audio-channels", "mono");
         }
         if let Purpose::Show(from) = purpose {
             options.set_option("start", from.as_secs_f64().to_string().as_str())?;

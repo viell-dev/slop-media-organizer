@@ -146,6 +146,9 @@ fn commands(view: &View) {
             items.filter_map(move |item| section.item_link(item, "submenu"))
         });
         let groups = submenus.next().expect("a submenu with the calculations");
+        let bpm = submenus.next().expect("the BPM submenu");
+        let action = bpm.item_attribute_value(0, "action", None).unwrap();
+        assert_eq!(action.str(), Some("batch.tap-bpm"));
         let mut names = Vec::new();
         for group in (0..groups.n_items()).filter_map(|item| groups.item_link(item, "section")) {
             names.extend((0..group.n_items()).map(|item| {

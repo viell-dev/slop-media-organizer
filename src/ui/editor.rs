@@ -3,6 +3,7 @@
 
 mod gain;
 pub(super) mod saving;
+mod tempo;
 
 use std::{
     cell::RefCell,
@@ -49,7 +50,7 @@ use super::{
 pub(super) const APP_NAME: &str = "Media Organizer";
 
 /// How often loaded files are moved into the grid while files load.
-const DELIVERY_INTERVAL: Duration = Duration::from_millis(50);
+pub(super) const DELIVERY_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Loader threads. Reading tags mostly waits on storage, so this exceeds the core count of small
 /// machines; on a network share, round trips rather than processing set the pace.
@@ -97,6 +98,14 @@ pub(super) trait Front {
     fn show_files(&self, files: &[RecordId]);
     /// The files that a calculation is for.
     fn chosen(&self) -> Vec<RecordId>;
+    /// Add calculations specific to this view to the shared menu.
+    fn add_calculations(
+        &self,
+        _editor: &Rc<Editor>,
+        _actions: &gio::SimpleActionGroup,
+        _menu: &gio::Menu,
+    ) {
+    }
     fn take_focus(&self);
     /// The window closes for good.
     fn close(&self);
@@ -176,15 +185,12 @@ pub(super) fn open_dialog(
     window
 }
 
-/// An empty table that has a column for each custom tag, also as these change, and offers the
-/// calculations in the menu of a cell.
+/// An empty table that has a column for each custom tag, also as these change.
 fn table(custom_tags: &Rc<CustomTags>) -> View {
     let view = super::build(empty_grid(&custom_tags.current()));
     view.canvas.follow_custom_tags(custom_tags, |grid, custom| {
         grid.reshape_source(|records: &mut Records| records.set_custom(custom))
     });
-    let menu = saving::calculations();
-    view.canvas.set_context_menu(move |_| menu.clone().upcast());
     view
 }
 
@@ -221,6 +227,17 @@ impl Front for Canvas {
     /// Those with a selected cell.
     fn chosen(&self) -> Vec<RecordId> {
         self.read_grid(Grid::touched_records)
+    }
+
+    fn add_calculations(
+        &self,
+        editor: &Rc<Editor>,
+        actions: &gio::SimpleActionGroup,
+        menu: &gio::Menu,
+    ) {
+        editor.tempo_menu(actions, menu);
+        let menu = menu.clone();
+        self.set_context_menu(move |_| menu.clone().upcast());
     }
 
     fn take_focus(&self) {

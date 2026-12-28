@@ -7,6 +7,7 @@ mod from_name;
 mod lyrics;
 mod number;
 mod split;
+pub(super) mod tempo;
 pub(super) mod values;
 
 pub(super) use self::{
@@ -54,7 +55,7 @@ mod imp {
         grid::Grid,
     };
 
-    use super::{KeepWhole, LibraryWords};
+    use super::{KeepWhole, LibraryWords, tempo};
 
     #[derive(Default)]
     pub struct Cells {
@@ -73,6 +74,7 @@ mod imp {
         /// Keeps a name that the user no longer wants to be split, which is up to the owner.
         pub(super) keep_whole: OnceCell<KeepWhole>,
         pub(super) library_words: OnceCell<LibraryWords>,
+        pub(super) listen: OnceCell<tempo::Listen>,
     }
 
     #[glib::object_subclass]

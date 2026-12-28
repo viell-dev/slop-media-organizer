@@ -1293,6 +1293,29 @@ fills all selected ranges. Bulk operations skip read-only cells and report the n
 of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
 operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 
+### Tap or calculate BPM
+
+Open **BPM** under **More** or in the menu of a cell in the tag editor. The number of beats per
+minute is a tag like any other. Check the edits in **Info**, undo them with Ctrl+Z or keep them with
+**Save**.
+
+- **Tap BPM…** is for the song at the cursor. Play it and press Space or click **Tap** on each beat.
+  The number appears on the second tap and follows the average of your taps. **Reset** or a pause of
+  more than three seconds starts a new count. **Apply** puts the number in the cell.
+- **Calculate BPM…** listens to each song with a selected cell, including individual subtracks. It
+  fills in empty values. Turn on **Replace existing BPM values** to change the others too. **Stop**
+  keeps the results of files already measured. If no beat was found, the old value stays.
+- **Halve BPM** and **Double BPM** change the numbers for the selected songs in one step. For
+  example, if you hear a beat on every other tap of a song marked 180 BPM, halve it to get 90.
+
+**Calculated tempos can be wildly wrong.** **Consistent** means two ways of counting the beats agree
+and three 30-second parts of the song give about the same tempo. They can all miss the beat. Check
+by ear, especially when the tempo changes.
+
+A **?** beside the row number and the BPM means **Unsure**. Use **Select Unsure BPM** to select
+those songs together. Songs shorter than 90 seconds always get this mark if a beat is found. So do
+songs over ten minutes, for which only the first ten minutes count. The mark stays in the editor.
+
 ### The tag wizard
 
 The tag editor is a table for quick edits. **Edit Tags (wizard)** (Ctrl+Shift+E) is for going

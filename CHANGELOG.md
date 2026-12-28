@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Tap along to a song to set its **BPM**, or calculate the tempo of the selected songs. Check the
+  results by ear before saving. A question mark shows which ones are unsure. You can halve or double
+  the tempo of several songs at once.
+
 ## [0.1.0-alpha.39] - 2026-12-28
 
 The new tag wizard is a form for thorough work on one file after another, with nearly all of its
