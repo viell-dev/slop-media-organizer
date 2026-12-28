@@ -734,8 +734,15 @@ pub fn fit(
 /// Give the new and changed pictures of an `ID3v2` tag other descriptions than the rest, as some
 /// programs only keep one of several that have the same.
 fn distinguish(before: &[Picture], after: &mut [Picture]) {
+    // The same picture can be there once more than before.
+    let mut known: Vec<_> = before.iter().collect();
+    let stays = after.iter().map(|picture| {
+        let place = known.iter().position(|known| *known == picture);
+        place.map(|place| known.swap_remove(place)).is_some()
+    });
+    let stays: Vec<_> = stays.collect();
     for place in 0..after.len() {
-        if before.contains(&after[place]) {
+        if stays[place] {
             continue;
         }
         let picture = &after[place];
@@ -746,7 +753,7 @@ fn distinguish(before: &[Picture], after: &mut [Picture]) {
                 .filter(|(other, _)| *other != place);
             // An earlier one has its description by now, and a later one still gets another.
             others.any(|(other, picture)| {
-                picture.description == name && (other < place || before.contains(picture))
+                picture.description == name && (other < place || stays[other])
             })
         };
         if !taken(&picture.description) {

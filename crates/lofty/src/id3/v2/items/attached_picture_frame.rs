@@ -4,6 +4,7 @@ use crate::error::TooMuchDataError;
 use crate::id3::v2::error::FrameParseError;
 use crate::id3::v2::frame::error::FrameEncodingError;
 use crate::id3::v2::header::Id3v2Version;
+use crate::id3::v2::upgrade_v2_picture;
 use crate::id3::v2::{FrameFlags, FrameHeader, FrameId};
 use crate::picture::{MimeType, Picture, PictureType};
 use crate::util::text::{TextDecodeOptions, TextEncoding};
@@ -77,10 +78,6 @@ impl<'a> AttachedPictureFrame<'a> {
 	///
 	/// * There isn't enough data present
 	/// * Unable to decode any of the text
-	///
-	/// ID3v2.2:
-	///
-	/// * The format is not "PNG" or "JPG"
 	pub fn parse<R>(
 		reader: &mut R,
 		parse_mode: ParsingMode,
@@ -105,17 +102,7 @@ impl<'a> AttachedPictureFrame<'a> {
 			if version == Id3v2Version::V2 {
 				let mut format = [0; 3];
 				reader.read_exact(&mut format)?;
-
-				match format {
-					[b'P', b'N', b'G'] => mime_type = Some(MimeType::Png),
-					[b'J', b'P', b'G'] => mime_type = Some(MimeType::Jpeg),
-					_ => {
-						return Err(FrameParseError::message(
-							Some(FRAME_ID),
-							format!("unexpected picture format \"{}\"", format.escape_ascii()),
-						));
-					},
-				}
+				mime_type = Some(MimeType::from_str(&upgrade_v2_picture(format)));
 			} else {
 				let mime_type_str = crate::util::text::decode_text(
 					reader,

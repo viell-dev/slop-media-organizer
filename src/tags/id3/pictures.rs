@@ -40,12 +40,12 @@ impl Frame {
         Some((picture, content, start))
     }
 
+    /// When Windows changes any other tag of the file, it puts a description in UTF-8, or in Latin-1
+    /// with more than ASCII, in front of the picture, which no program can show then.
     fn of_picture(picture: &Picture, bytes: &[u8], tag: &Tag) -> Option<Self> {
         let description = format!("{}\0", picture.description);
         let (encoding, description) = if description.is_ascii() {
             (0, description.into_bytes())
-        } else if tag.v4 {
-            (3, description.into_bytes())
         } else {
             (1, utf16(&description))
         };

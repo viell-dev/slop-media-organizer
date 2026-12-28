@@ -18,6 +18,32 @@ pub fn upgrade_v2(key: &str) -> Option<&'static str> {
 	V2_KEYS.get(key).copied()
 }
 
+/// Upgrade the format of an ID3v2.2 picture to a MIME type
+///
+/// ID3v2.2 only names two formats and links, but writers also use others. The later versions say that
+/// `image/` stands for a picture of an unknown format.
+///
+/// # Examples
+///
+/// ```rust
+/// use lofty::id3::v2::upgrade_v2_picture;
+///
+/// assert_eq!(upgrade_v2_picture(*b"JPG"), "image/jpeg");
+/// assert_eq!(upgrade_v2_picture(*b"gif"), "image/gif");
+/// assert_eq!(upgrade_v2_picture(*b"-->"), "-->");
+/// ```
+pub fn upgrade_v2_picture(format: [u8; 3]) -> String {
+	let format = format.to_ascii_lowercase();
+	match str::from_utf8(&format) {
+		Ok("jpg") => "image/jpeg".to_owned(),
+		Ok("-->") => "-->".to_owned(),
+		Ok(format) if format.bytes().all(|byte| byte.is_ascii_alphanumeric()) => {
+			format!("image/{format}")
+		},
+		_ => "image/".to_owned(),
+	}
+}
+
 /// Upgrade an ID3v2.3 key to an ID3v2.4 key
 ///
 /// # Examples

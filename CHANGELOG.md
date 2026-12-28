@@ -35,6 +35,7 @@ uses [Semantic Versioning](https://semver.org/).
   ([#512](https://github.com/viell-dev/slop-media-organizer/issues/512)).
 - An ID3v2 tag that has the same picture twice keeps both when you save the file. Before, a save
   dropped one of them.
+- Pictures in ID3v2.2 tags open from the **Pictures** column also if they are neither JPEG nor PNG.
 
 ## [0.1.0-alpha.40] - 2026-12-28
 

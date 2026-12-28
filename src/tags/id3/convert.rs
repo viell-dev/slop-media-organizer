@@ -6,7 +6,7 @@ use super::{
 };
 use crate::tags::iso_date;
 use lofty::{
-    id3::v2::{hour_and_minute, month_and_day, upgrade_v2},
+    id3::v2::{hour_and_minute, month_and_day, upgrade_v2, upgrade_v2_picture},
     tag::items::Timestamp,
 };
 use std::fmt::Write;
@@ -24,18 +24,7 @@ pub(super) fn v2_frames(mut rest: &[u8]) -> Option<Vec<Frame>> {
         let id = expand(short);
         let body = match (&id, body) {
             (b"APIC", [enc, a, b, c, rest @ ..]) => {
-                let mime = match &[
-                    a.to_ascii_uppercase(),
-                    b.to_ascii_uppercase(),
-                    c.to_ascii_uppercase(),
-                ] {
-                    b"JPG" => "image/jpeg".to_owned(),
-                    b"-->" => "-->".to_owned(),
-                    format => format!(
-                        "image/{}",
-                        std::str::from_utf8(format).ok()?.to_ascii_lowercase()
-                    ),
-                };
+                let mime = upgrade_v2_picture([*a, *b, *c]);
                 [&[*enc], mime.as_bytes(), &[0], rest].concat()
             }
             (b"LINK", [a, b, c, rest @ ..]) => [expand([*a, *b, *c]).as_slice(), rest].concat(),
