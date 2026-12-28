@@ -86,7 +86,7 @@ use super::{
     MAX_ROWS,
     appearance::{Appearance, Style},
     canvas::Canvas,
-    column_settings::Table,
+    column_settings::{FileView, Table},
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
     file_manager,
@@ -533,7 +533,19 @@ impl Library {
     fn show_grid(&self, mut grid: Grid) {
         let playing = self.playing.borrow().clone();
         grid.update_marks(|files: &mut Files| files.set_playing(playing));
-        self.canvas.set_grid(grid);
+        let state = self.state.borrow();
+        let view = match self.navigation.target() {
+            Some(Target::Library(id)) => FileView::Library(id),
+            Some(Target::Folder { root, .. }) => state
+                .root(root)
+                .map_or(FileView::Collection, |root| FileView::Library(root.library)),
+            Some(Target::Tagged { .. }) => FileView::Tags,
+            Some(Target::Locations | Target::Drive(_) | Target::Place(_)) => FileView::Device,
+            _ => FileView::Collection,
+        };
+        let libraries: Vec<_> = state.libraries.iter().map(|library| library.id).collect();
+        drop(state);
+        self.canvas.set_files(grid, view, &libraries);
     }
 
     /// Mark the file that is played in the list, which leaves the selection alone.

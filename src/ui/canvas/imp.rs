@@ -40,6 +40,7 @@ use gtk::{
 use media_organizer::{
     folder::names::Options,
     grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select, Source},
+    library::LibraryId,
     reorder::To,
     tags::Split,
 };
@@ -48,7 +49,7 @@ use super::{Canvas as Widget, DEFAULT_WIDTH};
 use crate::ui::{
     TRAILING,
     appearance::Panel,
-    column_settings::{MAX_WIDTH, MIN_WIDTH},
+    column_settings::{FileView, MAX_WIDTH, MIN_WIDTH},
     icons::{Icon, SIZE},
 };
 
@@ -429,7 +430,7 @@ impl WidgetImpl for Canvas {
 }
 
 impl Canvas {
-    pub(in crate::ui) fn set_grid(&self, mut grid: Grid) {
+    pub(in crate::ui) fn set_grid(&self, mut grid: Grid, files: Option<(FileView, &[LibraryId])>) {
         self.grid_generation
             .set(self.grid_generation.get().wrapping_add(1));
         if let Some(status) = self.edit_status.upgrade() {
@@ -440,7 +441,7 @@ impl Canvas {
             self.heading_drag.set(None);
             self.kept_press.set(None);
             self.stop_row_drag();
-            self.prepare_column_layout(&mut grid, &current.borrow());
+            self.prepare_column_layout(&mut grid, &current.borrow(), files);
             *current.borrow_mut() = grid;
             self.horizontal.get().set_value(0.0);
             self.vertical.get().set_value(0.0);
@@ -598,6 +599,7 @@ impl Canvas {
         };
         grid.sort_by_column(cursor.column, false);
         drop(grid);
+        self.sort_changed();
         self.reveal_cursor();
     }
 

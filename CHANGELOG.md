@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- With several libraries, **Files** remembers the columns, their order, widths and sorting
+  separately for each library, **Entire collection**, **This device** and the tag rows
+  ([#64](https://github.com/viell-dev/slop-media-organizer/issues/64)).
+
 ## [0.1.0-alpha.33] - 2026-12-28
 
 The player has an equalizer and a visualizer. A new column shows which files have pictures and opens

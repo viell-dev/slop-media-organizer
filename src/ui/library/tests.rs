@@ -26,6 +26,7 @@ mod custom;
 mod date_parts;
 mod deleting;
 mod equalizer;
+mod file_layouts;
 mod file_names;
 mod locations;
 mod long_list;
@@ -180,6 +181,7 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
 pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
     settings::round_trip(app);
+    file_layouts::round_trip(app);
 }
 
 /// Define tags in Settings.

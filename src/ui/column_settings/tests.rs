@@ -380,3 +380,70 @@ fn only_columns_with_short_texts_start_narrow() {
     }
     assert_eq!(sample("custom-3"), None);
 }
+
+/// Splitting the original layout takes its pending width, order and sort with it. An existing
+/// library is independent of later changes and a newly created one takes the view on screen.
+#[test]
+fn separate_layouts_follow_libraries_and_keep_the_survivor() {
+    use media_organizer::library::LibraryId;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library-columns.ini");
+    let tags = custom(&[4]);
+    let mut before = grid(&tags);
+    let next = grid(&tags);
+    let mut presets = Table::Files.presets();
+    let title = field(&before, "title");
+    let artist = field(&before, "artist");
+    let tag = FieldId(COLUMNS.len());
+    before.set_column_layout([(tag, true), (title, false), (artist, true)]);
+    before.set_sorting([(artist, true), (tag, false)]);
+    presets.save("One", Arrangement::of(&before));
+    let widths = HashMap::from([(tag, 135), (title, 256)]);
+    let current = Current {
+        grid: &before,
+        presets: &presets,
+        widths: &widths,
+    };
+    let mut views = FileLayouts::default();
+    let [a, b, c] = [1, 3, 5].map(LibraryId);
+    let choose = |views: &mut FileLayouts, id, ids: &[LibraryId], from: &Current<'_>| {
+        views
+            .choose(&path, FileView::Library(id), ids, from, &next)
+            .0
+            .unwrap()
+    };
+    let same = |layout: &Layout| {
+        assert_eq!(layout.widths, widths);
+        assert!(layout.order.iter().copied().eq(before.column_layout()));
+        assert_eq!(layout.sorting, [(artist, true), (tag, false)]);
+        assert_eq!(layout.presets.own_name(), Some("One"));
+    };
+    same(&choose(&mut views, b, &[a, b], &current));
+    let changed = Current {
+        grid: &next,
+        presets: &presets,
+        widths: &HashMap::from([(artist, 82)]),
+    };
+    let third = choose(&mut views, c, &[a, b, c], &changed);
+    assert_eq!(&third.widths, changed.widths);
+    assert_eq!(third.sorting, []);
+    same(&choose(&mut views, a, &[a, b, c], &changed));
+    views.save(&path, &current).unwrap();
+    // A session without an index can still change This device.
+    let mut offline = FileLayouts::default();
+    let (device, _) = offline.choose(&path, FileView::Device, &[], &current, &next);
+    same(&device.unwrap());
+    offline.save(&path, &changed).unwrap();
+    let mut reopened = FileLayouts::default();
+    let second = choose(&mut reopened, b, &[a, b, c], &current);
+    assert_eq!(&second.widths, changed.widths);
+    assert_eq!(second.sorting, []);
+    same(&choose(&mut reopened, a, &[a, c], &changed));
+    same(&choose(&mut reopened, a, &[a], &current));
+    assert!(!reopened.separate());
+    reopened.save(&path, &current).unwrap();
+    let file = key_file::read(&path);
+    assert!(!file.has_group("Layout Library 3"));
+    assert_eq!(file.integer("Widths", "title").unwrap(), 256);
+}

@@ -8,11 +8,12 @@ use std::{
 use gtk::{glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     grid::{FieldId, Grid},
+    library::LibraryId,
     tags::{Custom, Field},
 };
 
 use crate::ui::{
-    column_settings::{self, Arrangement, Layout, Table, differs},
+    column_settings::{self, Arrangement, Current, FileLayouts, FileView, Layout, Table, differs},
     custom_tags::CustomTags,
     presets::Presets,
 };
@@ -61,6 +62,7 @@ pub(super) struct Controls {
     /// The open dialog **Manage Columns**.
     pub(super) manager: glib::WeakRef<gtk::Window>,
     path: OnceCell<PathBuf>,
+    files: RefCell<FileLayouts>,
     dirty: Cell<bool>,
     scheduled: Cell<bool>,
     reported_save_error: Cell<bool>,
@@ -75,6 +77,7 @@ impl Default for Controls {
             presets: RefCell::new(table.presets()),
             manager: glib::WeakRef::new(),
             path: OnceCell::new(),
+            files: RefCell::default(),
             dirty: Cell::default(),
             scheduled: Cell::default(),
             reported_save_error: Cell::default(),
@@ -230,7 +233,39 @@ impl Canvas {
 
     /// Carry the column layout and sort over to a grid replacing one of the same kind. Fields
     /// are matched by key, as the two grids may differ in their custom tags.
-    pub(super) fn prepare_column_layout(&self, next: &mut Grid, current: &Grid) {
+    pub(super) fn prepare_column_layout(
+        &self,
+        next: &mut Grid,
+        current: &Grid,
+        files: Option<(FileView, &[LibraryId])>,
+    ) {
+        let controls = &self.column_controls;
+        if let Some((view, libraries)) = files
+            && let Some(path) = controls.path.get()
+        {
+            let (layout, changed) = controls.files.borrow_mut().choose(
+                path,
+                view,
+                libraries,
+                &Current {
+                    grid: current,
+                    presets: &controls.presets.borrow(),
+                    widths: &self.widths.borrow(),
+                },
+                next,
+            );
+            if let Some(layout) = layout {
+                self.close_manager();
+                next.start_with_layout(layout.order);
+                next.set_sorting(layout.sorting);
+                self.widths.replace(layout.widths);
+                controls.presets.replace(layout.presets);
+                if changed {
+                    self.schedule_column_save();
+                }
+                return;
+            }
+        }
         if next.has_field_keys() && current.has_field_keys() {
             let fields: HashMap<_, _> = (0..next.fields())
                 .map(FieldId)
@@ -342,6 +377,13 @@ impl Canvas {
         self.reveal_cursor();
     }
 
+    /// Only separate Files layouts keep their sorting between sessions.
+    pub(super) fn sort_changed(&self) {
+        if self.column_controls.files.borrow().separate() {
+            self.schedule_column_save();
+        }
+    }
+
     pub(super) fn schedule_column_save(&self) {
         let controls = &self.column_controls;
         if controls.path.get().is_none() || !self.grid().borrow().has_field_keys() {
@@ -372,7 +414,12 @@ impl Canvas {
         let grid = self.grid().borrow();
         if grid.has_field_keys() {
             let presets = controls.presets.borrow();
-            match Layout::save(path, &grid, &presets, &self.widths.borrow()) {
+            let current = Current {
+                grid: &grid,
+                presets: &presets,
+                widths: &self.widths.borrow(),
+            };
+            match controls.files.borrow().save(path, &current) {
                 Ok(()) => {
                     controls.dirty.set(false);
                     if let Some(status) = controls.status.upgrade() {

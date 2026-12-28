@@ -17,6 +17,7 @@ pub(super) use self::{
 const CUSTOM: &str = "Custom";
 
 /// The presets for one thing, of which one is chosen. An index counts the built-in ones first.
+#[derive(Clone)]
 pub(super) struct Presets<T> {
     built_in: Vec<(String, T)>,
     own: Vec<(String, T)>,
