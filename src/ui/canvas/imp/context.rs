@@ -35,7 +35,7 @@ impl Canvas {
         let row = self.hit_row(y);
         let column = self.hit_column(x).map(|(column, ..)| column);
         let rows = self.selects_rows();
-        {
+        let at = {
             let mut grid = self.grid_mut();
             let Some(cursor) = grid.cursor() else {
                 return;
@@ -53,15 +53,16 @@ impl Canvas {
             {
                 grid.select(target, Select::Replace);
             }
-        }
-        self.popup_menu(x, y);
+            target.unwrap_or(cursor)
+        };
+        self.popup_menu(x, y, Some(at));
     }
 
     pub(super) fn popup_menu_at_cursor(&self) {
         let cursor = self.grid().borrow().cursor();
         let Some(cursor) = cursor else {
             // A list without rows still has columns.
-            return self.popup_menu(self.gutter(), self.row_height());
+            return self.popup_menu(self.gutter(), self.row_height(), None);
         };
         self.reveal_cursor();
         let (x, y, width) = self.cell_bounds(cursor);
@@ -70,11 +71,16 @@ impl Canvas {
         } else {
             x
         };
-        self.popup_menu(x + width.min(24), y + self.row_height() / 2);
+        self.popup_menu(x + width.min(24), y + self.row_height() / 2, Some(cursor));
     }
 
-    fn popup_menu(&self, x: i32, y: i32) {
-        let own = self.own_menu.borrow().as_ref().map(|build| build());
+    /// Open the menu for what is selected, and in particular for the row of `at` if that is.
+    fn popup_menu(&self, x: i32, y: i32, at: Option<Position>) {
+        let record = at.and_then(|at| {
+            let grid = self.grid().borrow();
+            grid.is_selected(at).then(|| grid.record_at(at.row))?
+        });
+        let own = self.own_menu.borrow().as_ref().map(|menu| menu(record));
         let menu = gio::Menu::new();
         if !self.selects_rows() {
             append_commands(&menu, CELL_MENU, forward);

@@ -147,9 +147,13 @@ impl Canvas {
         self.imp().editor()
     }
 
-    /// Have the context menu of the rows or the cells offer what `menu` has each time it opens. Cells
-    /// also have commands of their own.
-    pub(super) fn set_context_menu(&self, menu: impl Fn() -> gtk::gio::MenuModel + 'static) {
+    /// Have the context menu of the rows or the cells offer what `menu` has each time it opens for a
+    /// record. That is the one that was clicked, also if others are selected with it. Cells also have
+    /// commands of their own.
+    pub(super) fn set_context_menu(
+        &self,
+        menu: impl Fn(Option<RecordId>) -> gtk::gio::MenuModel + 'static,
+    ) {
         self.imp().own_menu.replace(Some(Box::new(menu)));
     }
 

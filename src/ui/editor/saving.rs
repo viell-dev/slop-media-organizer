@@ -45,7 +45,7 @@ impl Editor {
         // After the other commands that fill in tags.
         view.more.insert_section(2, None, &calculations);
         view.canvas
-            .set_context_menu(move || calculations.clone().upcast());
+            .set_context_menu(move |_| calculations.clone().upcast());
         window.insert_action_group("batch", Some(&actions));
         let footer = &view.footer;
         footer.append(&gtk::Separator::new(gtk::Orientation::Vertical));
