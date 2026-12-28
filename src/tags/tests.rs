@@ -112,6 +112,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
             tag.insert_user_text("EXTRA".into(), "keep".into());
             tag.save_to_path(path, options)?;
         }
+        "wma" => super::asf::save(path, Some(&vec![("Extra".into(), vec!["keep".into()])]))?,
         "wv" | "mpc" | "tak" => {
             let mut tag = lofty::ape::ApeTag::new();
             tag.insert(ApeItem::new(
@@ -149,6 +150,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
 pub(super) fn assert_extra(path: &Path) -> Result<()> {
     let (at, key) = match path.extension().unwrap().to_str().unwrap() {
         "mp3" | "mp2" | "aac" | "tta" | "dsf" | "dff" => (Location::Id3, "TXXX:EXTRA"),
+        "wma" => (Location::Asf, "Extra"),
         "wv" | "mpc" | "tak" => (Location::Ape, "Extra"),
         "flac" | "oga" | "ogg" | "opus" | "spx" => (Location::Vorbis, "EXTRA"),
         "m4a" => (Location::Mp4, "----:org.example:EXTRA"),
@@ -214,6 +216,7 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
             let pos = data.windows(4).rposition(|w| w == b"DSD ").unwrap() + 4;
             &data[pos + 8..pos + 8 + usize::try_from(long(pos, u64::from_be_bytes)).unwrap()]
         }
+        "wma" => &data[usize::try_from(long(16, u64::from_le_bytes)).unwrap()..],
         "wv" => {
             let mut pos = 0;
             while data[pos..].starts_with(b"wvpk") {

@@ -23,6 +23,7 @@ encode aiff pcm_s16be
 encode aac aac 0.3
 encode tta tta
 encode wv wavpack
+encode wma wmav2 0.3
 encode mka aac
 encode webm libopus
 python3 "$directory/dsd.py" "$directory/tone.dsf" "$directory/tone.dff"

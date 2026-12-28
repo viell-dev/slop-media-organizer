@@ -79,6 +79,7 @@ const fn example(location: Location) -> &'static str {
     match location {
         Location::Id3 => "For example TXXX:Description or TRSO",
         Location::Vorbis => "For example FIELDNAME",
+        Location::Asf => "For example WM/AlbumTitle",
         Location::Ape => "For example Item Key",
         Location::Mp4 => "For example ----:com.apple.iTunes:Name",
         Location::MatroskaAudio | Location::MatroskaVideo => "For example 30:NAME",

@@ -20,7 +20,7 @@ use lofty::{
 use super::{
     Error,
     ItemContent::{Description, Value},
-    Items, Result, TagKind, aac, binary, dsd, id3, id3v1, lyrics3,
+    Items, Result, TagKind, aac, asf, binary, dsd, id3, id3v1, lyrics3,
     matroska::Matroska,
     plan::Edits,
     rf64,
@@ -36,6 +36,7 @@ pub(super) enum Native {
     Id3(Id3v2Tag),
     Vorbis(VorbisComments),
     Mp4(Ilst),
+    Asf(asf::Tag),
     Matroska(Matroska),
     Ape(ApeTag),
     Riff(RiffInfoList),
@@ -62,6 +63,7 @@ impl Native {
             Self::Mp4(tag) if tag.upgraded_genre => TagKind::Mp4Gnre,
             Self::Ape(_) => TagKind::Ape,
             Self::Mp4(_) => TagKind::Mp4,
+            Self::Asf(_) => TagKind::Asf,
             Self::Matroska(tag) => tag.kind(),
             Self::Lyrics3(_) => TagKind::Lyrics3,
             Self::Id3v1(_) => TagKind::Id3v1,
@@ -74,6 +76,7 @@ impl Native {
             TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => Self::Id3(Id3v2Tag::default()),
             TagKind::Vorbis => Self::Vorbis(VorbisComments::default()),
             TagKind::Mp4Gnre | TagKind::Mp4 => Self::Mp4(Ilst::default()),
+            TagKind::Asf => Self::Asf(asf::Tag::default()),
             TagKind::MatroskaAudio | TagKind::MatroskaVideo => Self::Matroska(Matroska::new(kind)),
             TagKind::ApeV1 | TagKind::Ape => Self::Ape(ApeTag::default()),
             TagKind::Riff => Self::Riff(RiffInfoList::default()),
@@ -92,6 +95,9 @@ impl Native {
         kind: TagKind,
         edits: &Edits,
     ) -> Result<()> {
+        if let Self::Asf(_) = self {
+            return asf::save(path, Some(edits));
+        }
         if let Self::Id3(_) = self {
             let version = if kind == TagKind::Id3v23 {
                 id3::Version::V3
@@ -139,7 +145,9 @@ impl Native {
             Self::Dsdiff(text) => text.save(path)?,
             Self::Matroska(tag) => tag.save(path)?,
             Self::Id3v1(tag) => tag.save(path)?,
-            Self::Id3(_) | Self::Lyrics3(_) => unreachable!("neither is written from here"),
+            Self::Id3(_) | Self::Asf(_) | Self::Lyrics3(_) => {
+                unreachable!("these have their own writers")
+            }
         }
         Ok(())
     }
@@ -151,6 +159,7 @@ impl Native {
             Self::Ape(tag) if tag.read_only || (&tag).into_iter().any(|item| item.read_only) => {
                 Err(Error::ReadOnly(TagKind::Ape))
             }
+            Self::Asf(_) => asf::save(path, None),
             Self::Id3(_) => id3::remove(path, format),
             Self::Lyrics3(_) => lyrics3::remove(path),
             Self::Id3v1(_) => Ok(id3v1::Tag::remove(path)?),
@@ -187,6 +196,7 @@ impl Native {
                 })
                 .collect()
             }
+            Self::Asf(tag) => tag.pictures.iter().map(Cow::Borrowed).collect(),
             Self::Matroska(tag) => tag.pictures().iter().map(Cow::Borrowed).collect(),
             Self::Ape(tag) => {
                 let items = tag.into_iter();
@@ -238,6 +248,7 @@ impl Native {
                 items.into_iter().collect()
             }
             Self::Mp4(tag) => mp4_items(tag),
+            Self::Asf(tag) => tag.items.clone(),
             Self::Matroska(tag) => tag.items(),
             Self::Riff(tag) => tag.into_iter().map(|(key, text)| (key, text)).collect(),
             Self::Aiff(tag) => {
@@ -331,7 +342,7 @@ impl Native {
                 }
             },
             Self::Dsdiff(text) => text.replace(key, first()),
-            Self::Id3(_) | Self::Lyrics3(_) | Self::Id3v1(_) => {
+            Self::Id3(_) | Self::Asf(_) | Self::Lyrics3(_) | Self::Id3v1(_) => {
                 unreachable!("these have their own ways")
             }
         }

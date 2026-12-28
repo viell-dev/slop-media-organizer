@@ -83,22 +83,23 @@ The library lists the audio and video files in the folder and its subfolders:
 
 - **Audio files** ending in `.aac`, `.aif`, `.aifc`, `.aiff`, `.ape`, `.bw64`, `.dff`, `.dsf`,
   `.flac`, `.m4a`, `.m4b`, `.mka`, `.mp+`, `.mp2`, `.mp3`, `.mp4`, `.mpc`, `.mpp`, `.oga`, `.ogg`,
-  `.opus`, `.rf64`, `.spx`, `.tak`, `.tta`, `.wav`, `.webm` or `.wv`. It reads FLAC, Vorbis, Opus
-  and Speex audio in `.oga` and `.ogg` files. `.dsf` and `.dff` files have [DSD](#dsd-files). Some
-  `.wav` files are [long recordings](#long-wav-recordings). Some other formats have [notes of their
-  own](#aac-musepack-and-speex-files) too.
+  `.opus`, `.rf64`, `.spx`, `.tak`, `.tta`, `.wav`, `.webm`, `.wma` or `.wv`. It reads FLAC, Vorbis,
+  Opus and Speex audio in `.oga` and `.ogg` files. `.dsf` and `.dff` files have [DSD](#dsd-files).
+  Some `.wav` files are [long recordings](#long-wav-recordings). Some other formats have [notes of
+  their own](#aac-musepack-and-speex-files) too.
 - **Video files** ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`, `.mp4`,
   `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.vob`, `.webm` or `.wmv`.
 - **DVDs and Blu-ray discs** that are copied to a folder or an `.iso` file. Each is [listed as one
   file](#dvds-and-blu-ray-discs).
 
-A save writes the tags of videos into `.mp4` and `.m4v` files, in the same fields as in M4A files,
-and into `.mkv` and `.webm` files, in [the fields that Matroska
-has](./docs/tag-fields.md#matroska-files). The app does not read or write tags in other kinds of
-video files yet. What you enter for those in the tag editor, their ratings and ReplayGain values
-stay in the library, as [values that only the library has](#values-that-only-the-library-has). Many
-videos have no tags, and as long as a file has no title, the column **Title** shows its file name in
-a lighter color, or the name of the folder for a disc.
+A save writes the tags of videos into `.mp4` and `.m4v` files in the same fields as in M4A files,
+into `.mkv` and `.webm` files in [the fields that Matroska
+has](./docs/tag-fields.md#matroska-files), and into [Windows Media files](#windows-media-files) in
+the same fields as in WMA files. The app does not read or write tags in other kinds of video files
+yet. What you enter for those in the tag editor, their ratings and ReplayGain values stay in the
+library, as [values that only the library has](#values-that-only-the-library-has). Many videos have
+no tags, and as long as a file has no title, the column **Title** shows its file name in a lighter
+color, or the name of the folder for a disc.
 
 The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
 file named `song.flac` plays and is saved as the Ogg file that it is, and an `.m4a` file with a
@@ -569,6 +570,19 @@ These play, get tags and are renamed like all other songs. What to know about th
   them in [**Metadata in Files**](#advanced-settings) and save the file.
 - **`.spx` files** are Speex, which was for recordings of speech before Opus. They have Vorbis
   comments, as Ogg Vorbis files do.
+
+### Windows Media files
+
+The app plays WMA 1 and 2, Pro, Lossless and Voice recordings. A Windows Media file (`.wma`, `.wmv`
+or `.asf`) with a video track goes in the list of videos. One with sound alone goes in the list of
+songs, even with a `.wmv` extension. Copy-protected files appear under **Issues** and cannot be
+played or saved.
+
+Choose what to do with the [Windows Media fields](./docs/tag-fields.md#windows-media-files)
+separately for **Windows Media audio** and **Windows Media video** under [**Metadata in
+Files**](#the-metadata-of-a-file). A save uses the free space in the header first. If it needs more,
+it moves the recording in the copy. A save refuses signed files, unfinished broadcasts and files
+with markers if the recording would have to move.
 
 ### TAK files
 
@@ -1188,6 +1202,7 @@ the fields for a new tag:
 | Vorbis comment in FLAC, Ogg, Opus    | A field name, stored in upper case | `OCCASION`                       |
 | APE in WavPack, Musepack and more    | An item key                        | `Occasion`                       |
 | MP4 in M4A                           | `----:`, a namespace and a name    | `----:com.apple.iTunes:Occasion` |
+| Windows Media in WMA, WMV and ASF    | An attribute name                  | `Occasion`                       |
 | RIFF INFO in WAV                     | Four letters or digits             | Empty at first                   |
 
 An ID3 field can also be the ID of a frame that holds plain text, a date or a web address, such as
@@ -1661,8 +1676,8 @@ only one of them. The others get what was written.
 
 For a video of many gigabytes, the copy needs as much space and takes a while, unless the file
 system shares the content of copies, as Btrfs does. To keep the tags and ratings of videos in the
-library only, choose **Read only** for **MP4 video**, **Matroska** and **WebM** under [**Metadata in
-Files**](#the-metadata-of-a-file).
+library only, choose **Read only** for **MP4 video**, **Matroska**, **WebM** and **Windows Media
+video** under [**Metadata in Files**](#the-metadata-of-a-file).
 
 Tag writes refuse read-only files and files with several hard links.
 
@@ -1759,11 +1774,11 @@ choice of their own, and so do **Matroska audio**, for `.mka` files and `.webm` 
 picture, and the videos in **Matroska** and **WebM** files. Each kind has the same six choices as [a
 single field](#where-files-store-a-tag):
 
-| Choice          | At first for                                                                                                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Read and write  | ID3v2 in MP3, AAC, TTA, AIFF, WAV and DSD files, RIFF INFO in WAV files, Vorbis comments, MP4 and Matroska in songs and videos, APEv2 in WavPack, Monkey's Audio, Musepack and TAK files   |
-| Read and update | APEv2 and ID3v1 in MP3, AAC and TTA files, the text chunks of AIFF files, and the text of DSDIFF files                                                                                     |
-| Read only       | Lyrics3 in MP3, AAC and TTA files, ID3v1 in WavPack, Monkey's Audio, Musepack and TAK files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file |
+| Choice          | At first for                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read and write  | ID3v2 in MP3, AAC, TTA, AIFF, WAV and DSD files, RIFF INFO in WAV files, Vorbis comments, MP4, Matroska and Windows Media in songs and videos, APEv2 in WavPack, Monkey's Audio, Musepack and TAK files |
+| Read and update | APEv2 and ID3v1 in MP3, AAC and TTA files, the text chunks of AIFF files, and the text of DSDIFF files                                                                                                  |
+| Read only       | Lyrics3 in MP3, AAC and TTA files, ID3v1 in WavPack, Monkey's Audio, Musepack and TAK files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file              |
 
 - **Read and write** adds the metadata to files without it, with every tag that it has a field
   for.
@@ -2076,6 +2091,11 @@ From `0.1.0-alpha.30` on, the refresh after the first start adds the `.tta`, `.t
 `.bw64` files in your library folders and tries again to read long WAV recordings and FLAC in Ogg
 files. Back up the index as above before updating if you may want to go back, as older builds cannot
 open it anymore.
+
+From `0.1.0-alpha.31` on, the first refresh adds `.wma` files and reads the tags of `.asf` and
+`.wmv` files already in the library. Your lists in **Tag Mapping** get the new Windows Media fields
+as **Default**, including lists you have changed. Back up the index as above before updating if you
+may want to go back, as older builds cannot open it anymore.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

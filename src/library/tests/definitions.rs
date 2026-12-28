@@ -119,7 +119,7 @@ fn chosen_keys_are_stored_in_order_with_their_uses() {
     let ignored = |field| {
         let keys = custom.keys(field);
         // Those in files that the app did not know at first are left to it.
-        let keys = keys.filter(|key| !key.location.is_matroska());
+        let keys = keys.filter(|key| !key.location.defaults_for_old_lists());
         keys.partition::<Vec<_>, _>(|key| key.usual(field).is_some() && key.usage == Use::Ignore)
     };
     let (more, listed) = ignored(Field::CatalogNumber);

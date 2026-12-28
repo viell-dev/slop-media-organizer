@@ -298,9 +298,13 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
             let matroska = "UPDATE files SET outdated = 1 WHERE format IN ('matroska', 'webm')";
             tx.execute(matroska, [])?;
         }
+        if version < 14 {
+            // Earlier readers listed Windows Media files as videos without tags.
+            tx.execute("UPDATE files SET outdated = 1 WHERE format = 'asf'", [])?;
+        }
         // Version 10 has discs, version 11 songs in Matroska files, version 12 AAC, Musepack and
-        // Speex, and version 13 True Audio, TAK, RF64, BW64 and Ogg FLAC. Earlier builds do not
-        // know these formats and say that the index is newer than they are.
+        // Speex, version 13 True Audio, TAK, RF64, BW64 and Ogg FLAC, and version 14 Windows Media
+        // audio. Earlier builds do not know these formats and refuse a newer index.
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }

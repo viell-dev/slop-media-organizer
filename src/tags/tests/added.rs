@@ -104,6 +104,7 @@ fn the_documentation_has_the_keys_of_every_field() {
                 Location::Ape,
                 Location::Mp4,
                 Location::Riff,
+                Location::Asf,
             ]
             .map(|location| {
                 let keys = keys::built_in(field)
@@ -123,9 +124,9 @@ fn the_documentation_has_the_keys_of_every_field() {
                 documented(location, keys.filter(|key| is_own(key) == own))
             })
         };
-        let own = own.remove(field.title()).unwrap_or(vec![""; 5]);
+        let own = own.remove(field.title()).unwrap_or(vec![""; 6]);
         assert_eq!(own, keys(true), "{field:?}");
-        let other = other.remove(field.title()).unwrap_or(vec![""; 5]);
+        let other = other.remove(field.title()).unwrap_or(vec![""; 6]);
         assert_eq!(other, keys(false), "{field:?}");
     }
     assert!(own.is_empty() && other.is_empty(), "{own:?} {other:?}");

@@ -11,6 +11,8 @@ pub(super) enum Scale {
     Fraction,
     /// From 0 to 100.
     Percent,
+    /// Windows property system (System.Rating) as stored in `WM/SharedUserRating`.
+    Windows,
     /// Up to 5 for stars, or more than that for percent. Programs do not agree on it.
     Any,
     /// The byte of an ID3 popularimeter, whatever play count follows it.
@@ -30,6 +32,19 @@ impl Scale {
                 stars_of_byte(byte.parse().ok()?).map(shown)
             };
         }
+        if self == Self::Windows {
+            return Some(
+                match text.parse::<u8>().ok()? {
+                    1..=12 => "1",
+                    13..=37 => "2",
+                    38..=62 => "3",
+                    63..=87 => "4",
+                    88..=99 => "5",
+                    _ => return None,
+                }
+                .into(),
+            );
+        }
         let number = number(text)?;
         let stars = match self {
             Self::Fraction if number <= 1.0 => number * FULL,
@@ -48,6 +63,15 @@ impl Scale {
         Some(match self {
             Self::Fraction => decimal(stars / FULL, 4),
             Self::Percent => percent(),
+            Self::Windows => match stars {
+                0.0 => return None,
+                x if x < 1.5 => "1",
+                x if x < 2.5 => "25",
+                x if x < 3.5 => "50",
+                x if x < 4.5 => "75",
+                _ => "99",
+            }
+            .to_owned(),
             // So few percent would be read as stars.
             Self::Any if (stars * 20.0).round() > FULL => {
                 let before = stored.and_then(number);

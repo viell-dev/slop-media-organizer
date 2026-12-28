@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- You can play, tag and calculate ReplayGain for Windows Media audio (`.wma`) and edit the tags of
+  Windows Media videos (`.wmv`, `.asf`). A file with sound alone appears with the songs. **Tag
+  Mapping** adds Windows Media fields as **Default** even to lists you have changed
+  ([#319](https://github.com/viell-dev/slop-media-organizer/issues/319)).
+
 ## [0.1.0-alpha.30] - 2026-12-28
 
 The app lists, plays and tags True Audio, TAK, FLAC in Ogg files, and WAV recordings over 4 GB. You
