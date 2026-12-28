@@ -52,17 +52,19 @@ fn starts(data: &[u8], rate: u32, count: usize) -> io::Result<Vec<Position>> {
     Ok(starts)
 }
 
-fn samples(sizes: &[u8], chunks: &[u8], positions: &[u64]) -> io::Result<Vec<Range<u64>>> {
-    let fixed = word(sizes, 4)?;
-    let count = word(sizes, 8)? as usize;
-    if !(2..=65_535).contains(&count) || chunks.len() != 8 + 12 * word(chunks, 4)? as usize {
+/// Visit each chunk at its file position with the sample numbers that belong to it.
+fn each_chunk(
+    chunks: &[u8],
+    positions: &[u64],
+    count: usize,
+    mut visit: impl FnMut(u64, Range<usize>) -> io::Result<()>,
+) -> io::Result<()> {
+    if chunks.len() != 8 + 12 * word(chunks, 4)? as usize {
         return Err(invalid());
     }
     let mut runs = chunks[8..].as_chunks::<12>().0.iter().copied().peekable();
-    let mut result = Vec::new();
+    let mut first = 0;
     let mut per_chunk = 0;
-    let mut total = 0_u64;
-    let mut previous_end = 0;
     for (number, &position) in (1..).zip(positions) {
         if let Some(run) = runs.peek()
             && word(run, 0)? == number
@@ -73,13 +75,67 @@ fn samples(sizes: &[u8], chunks: &[u8], positions: &[u64]) -> io::Result<Vec<Ran
             per_chunk = word(run, 4)? as usize;
             runs.next();
         }
-        if position < previous_end || per_chunk == 0 || per_chunk > count - result.len() {
+        if per_chunk == 0 || per_chunk > count - first {
+            return Err(invalid());
+        }
+        visit(position, first..first + per_chunk)?;
+        first += per_chunk;
+    }
+    if runs.next().is_some() || first != count {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+/// When the titles follow the audio in the same `mdat`, even a chunk that starts
+/// before the titles could overlap them. Check its length before replacing any bytes.
+pub(super) fn check_overlap(
+    reader: &mut Reader<'_>,
+    atoms: &[Atom],
+    positions: &[u64],
+    titles: &Range<u64>,
+) -> io::Result<()> {
+    let mut table = |name| {
+        one(atoms, name)
+            .ok_or_else(invalid)?
+            .bytes(reader, 64 << 20)
+    };
+    let sizes = table(*b"stsz")?;
+    let fixed = word(&sizes, 4)?;
+    let count = word(&sizes, 8)? as usize;
+    each_chunk(&table(*b"stsc")?, positions, count, |position, samples| {
+        let length = if fixed == 0 {
+            samples
+                .map(|i| word(&sizes, 12 + i * 4).map(u64::from))
+                .sum::<io::Result<u64>>()?
+        } else {
+            u64::from(fixed) * samples.len() as u64
+        };
+        if position < titles.end && position.checked_add(length).ok_or_else(invalid)? > titles.start
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    })
+}
+
+fn samples(sizes: &[u8], chunks: &[u8], positions: &[u64]) -> io::Result<Vec<Range<u64>>> {
+    let fixed = word(sizes, 4)?;
+    let count = word(sizes, 8)? as usize;
+    if !(2..=65_535).contains(&count) {
+        return Err(invalid());
+    }
+    let mut result = Vec::new();
+    let mut total = 0_u64;
+    let mut previous_end = 0;
+    each_chunk(chunks, positions, count, |position, samples| {
+        if position < previous_end {
             return Err(invalid());
         }
         let mut start = position;
-        for _ in 0..per_chunk {
+        for i in samples {
             let size = if fixed == 0 {
-                word(sizes, 12 + result.len() * 4)?
+                word(sizes, 12 + i * 4)?
             } else {
                 fixed
             };
@@ -92,10 +148,8 @@ fn samples(sizes: &[u8], chunks: &[u8], positions: &[u64]) -> io::Result<Vec<Ran
             start = end;
         }
         previous_end = start;
-    }
-    if runs.next().is_some() || result.len() != count {
-        return Err(invalid());
-    }
+        Ok(())
+    })?;
     Ok(result)
 }
 
@@ -192,15 +246,22 @@ impl Text {
     }
 
     pub fn changes(&self, movie: &Movie, file: &File, edits: &SongEdits) -> io::Result<Vec<Edit>> {
-        // FFmpeg puts all titles in one chunk before the sound. Do not cut into another track
-        // in a file with interleaved chunks.
+        // FFmpeg puts the titles before the sound. mp4chaps can give them an atom of
+        // their own or place them after the sound. Keep the samples together in one edit.
         let first = self.samples.first().ok_or_else(invalid)?.start;
+        let last = self.samples.last().ok_or_else(invalid)?.end;
         let media = movie
             .file
             .iter()
-            .find(|a| &a.name == b"mdat" && a.data == first)
+            .find(|a| {
+                &a.name == b"mdat"
+                    && (a.data == first || a.end == last)
+                    && a.data <= first
+                    && last <= a.end
+            })
             .ok_or_else(invalid)?;
         let mut bytes = Vec::new();
+        let mut samples = Vec::new();
         let mut sizes = vec![0; 8];
         sizes.extend(
             u32::try_from(self.samples.len())
@@ -215,6 +276,10 @@ impl Text {
             end = range.end;
             let (old, tail) = sample(file, range)?;
             let start = bytes.len();
+            let shift = (start as u64)
+                .checked_signed_diff(range.start - first)
+                .ok_or_else(invalid)?;
+            samples.push((range.start, shift));
             if let Some(text) = title(edits, number) {
                 bytes.extend(
                     u16::try_from(text.len())
@@ -237,11 +302,13 @@ impl Text {
                 range: first..end,
                 bytes,
                 parents: vec![*media],
+                samples,
             },
             Edit {
                 range: self.sizes.content(),
                 bytes: sizes,
                 parents: self.parents.clone(),
+                samples: Vec::new(),
             },
         ])
     }

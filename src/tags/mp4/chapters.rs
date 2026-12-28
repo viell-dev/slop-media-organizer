@@ -132,6 +132,7 @@ impl Lists {
                 range,
                 bytes,
                 parents,
+                samples: Vec::new(),
             }],
         )
     }
@@ -145,6 +146,7 @@ impl Lists {
                 parents: vec![self.movie.moov, *user, *atom],
                 range: atom.content(),
                 bytes,
+                samples: Vec::new(),
             });
         }
         if let Some(text) = &self.text {
