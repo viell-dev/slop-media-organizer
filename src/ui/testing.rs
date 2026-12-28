@@ -105,6 +105,25 @@ pub(super) fn write_tone(path: &Path, level: f32) {
     write_tones(path, &[level]);
 }
 
+/// Tap two beats in the window for that, and apply their tempo.
+pub(super) fn tap_tempo(dialog: &gtk::Window) {
+    let control = |label| button(dialog.upcast_ref(), label).unwrap();
+    let apply = control("Apply");
+    control("Tap").emit_clicked();
+    assert!(!apply.is_sensitive());
+    control("Reset").emit_clicked();
+    assert!(press_key(
+        dialog,
+        gdk::Key::space,
+        gdk::ModifierType::empty()
+    ));
+    assert!(!apply.is_sensitive());
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    control("Tap").emit_clicked();
+    assert!(apply.is_sensitive());
+    respond("Apply");
+}
+
 /// Half a second of each level, one after another.
 pub(super) fn write_tones(path: &Path, levels: &[f32]) {
     let rate: u32 = 8000;

@@ -16,7 +16,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use gtk::{glib, prelude::*};
+use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     folder::{Column, Records, values},
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source as _},
@@ -149,6 +149,15 @@ impl Front for Rc<Wizard> {
         (0..grid.rows())
             .filter_map(|row| grid.record_at(row))
             .collect()
+    }
+
+    fn add_calculations(
+        &self,
+        editor: &Rc<Editor>,
+        actions: &gio::SimpleActionGroup,
+        menu: &gio::Menu,
+    ) {
+        editor.offer_tempos(actions, menu);
     }
 
     fn take_focus(&self) {
@@ -736,6 +745,17 @@ impl Wizard {
         }
         let keep = on(Self::keep_empty);
         field.empty.connect_activate(move |_, _| keep());
+        if let Some(tempo) = &field.tempo {
+            let calculate = on(Self::calculate_tempo);
+            tempo.calculate.connect_clicked(move |_| calculate());
+            let calculate = on(Self::calculate_tempo);
+            let commands = &tempo.commands;
+            commands[0].connect_activate(move |_, _| calculate());
+            let halve = on(|wizard, field| wizard.scale_tempo(field, false));
+            commands[1].connect_activate(move |_, _| halve());
+            let double = on(|wizard, field| wizard.scale_tempo(field, true));
+            commands[2].connect_activate(move |_, _| double());
+        }
         let toggle = on(Self::toggle_lock);
         field.lock.connect_toggled(move |_| toggle());
         let (this, id) = (self.this.clone(), field.id);

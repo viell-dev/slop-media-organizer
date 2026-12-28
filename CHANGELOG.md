@@ -13,7 +13,7 @@ uses [Semantic Versioning](https://semver.org/).
   ([#495](https://github.com/viell-dev/slop-media-organizer/issues/495)).
 - Tap along to a song to set its **BPM**, or calculate the tempo of the selected songs. Check the
   results by ear before saving. A question mark shows which ones are unsure. You can halve or double
-  the tempo of several songs at once
+  the tempo of several songs at once. The tag wizard has buttons for this beside **BPM**
   ([#226](https://github.com/viell-dev/slop-media-organizer/issues/226)).
 - **Edit Credits…** under **More** and in the cell menu shows everyone who worked on a song in one
   list, with their role, name and instrument. For several files, it has the people that all of them

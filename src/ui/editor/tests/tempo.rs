@@ -1,6 +1,6 @@
 //! Calculated and tapped tempos are ordinary edits, including when BPM is out of sight.
 
-use gtk::{gdk, prelude::*};
+use gtk::prelude::*;
 use media_organizer::{
     folder::bpm,
     grid::{Grid, RecordId},
@@ -10,8 +10,8 @@ use media_organizer::{
 
 use super::test_editor;
 use crate::ui::{
-    opened, press_key,
-    testing::{button, respond, write_tones},
+    opened,
+    testing::{button, respond, tap_tempo, write_tones},
     wait_for, widgets,
 };
 
@@ -38,7 +38,7 @@ pub(super) fn calculate() {
         })
     };
     run("batch.tap-bpm");
-    tap(&opened("Tap BPM for “Beat.wav”"));
+    tap_tempo(&opened("Tap BPM for “Beat.wav”"));
     assert_eq!(view.canvas.pending_edits(), 1);
     assert_ne!(beats().0, "");
     assert_eq!(beats().1, None);
@@ -102,22 +102,4 @@ pub(super) fn calculate() {
     wait_for(|| !window.is_visible());
     let saved = tags::read(&song, &Custom::default()).unwrap();
     assert_eq!(saved.fields[&Field::Bpm], [text]);
-}
-
-fn tap(dialog: &gtk::Window) {
-    let control = |label| button(dialog.upcast_ref(), label).unwrap();
-    let apply = control("Apply");
-    control("Tap").emit_clicked();
-    assert!(!apply.is_sensitive());
-    control("Reset").emit_clicked();
-    assert!(press_key(
-        dialog,
-        gdk::Key::space,
-        gdk::ModifierType::empty()
-    ));
-    assert!(!apply.is_sensitive());
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    control("Tap").emit_clicked();
-    assert!(apply.is_sensitive());
-    respond("Apply");
 }

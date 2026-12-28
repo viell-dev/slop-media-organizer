@@ -9,6 +9,7 @@ use super::Editor;
 use crate::ui::cells::tempo;
 
 impl Editor {
+    /// Offer all commands in a menu of their own, for the rows of the selection.
     pub(super) fn tempo_menu(self: &Rc<Self>, actions: &gio::SimpleActionGroup, menu: &gio::Menu) {
         if self.custom_tags.current().hidden(Field::Bpm) {
             return;
@@ -21,17 +22,38 @@ impl Editor {
             ("halve", "Halve BPM"),
             ("double", "Double BPM"),
         ] {
-            let action = gio::SimpleAction::new(&format!("{name}-bpm"), None);
-            let editor = Rc::downgrade(self);
-            action.connect_activate(move |_, _| {
-                if let Some(editor) = editor.upgrade() {
-                    editor.tempo(name);
-                }
-            });
-            actions.add_action(&action);
-            bpm.append(Some(label), Some(&format!("batch.{name}-bpm")));
+            self.tempo_command(actions, &bpm, name, label);
         }
         menu.append_submenu(Some("BPM"), &bpm);
+    }
+
+    /// Only offer to calculate the tempos of all songs.
+    pub(in crate::ui) fn offer_tempos(
+        self: &Rc<Self>,
+        actions: &gio::SimpleActionGroup,
+        menu: &gio::Menu,
+    ) {
+        if !self.custom_tags.current().hidden(Field::Bpm) {
+            self.tempo_command(actions, menu, "calculate", "Calculate BPM…");
+        }
+    }
+
+    fn tempo_command(
+        self: &Rc<Self>,
+        actions: &gio::SimpleActionGroup,
+        menu: &gio::Menu,
+        name: &'static str,
+        label: &str,
+    ) {
+        let action = gio::SimpleAction::new(&format!("{name}-bpm"), None);
+        let editor = Rc::downgrade(self);
+        action.connect_activate(move |_, _| {
+            if let Some(editor) = editor.upgrade() {
+                editor.tempo(name);
+            }
+        });
+        actions.add_action(&action);
+        menu.append(Some(label), Some(&format!("batch.{name}-bpm")));
     }
 
     fn tempo(&self, name: &str) {
@@ -48,7 +70,7 @@ impl Editor {
             "tap" => {
                 if let Some(cursor) = cells.grid().cursor() {
                     let record = cells.grid().cell(cursor).record;
-                    tempo::tap(&window, cells, record);
+                    tempo::tap(&window, cells, record, &[]);
                 }
             }
             "calculate" => tempo::calculate(&window, cells, records),
