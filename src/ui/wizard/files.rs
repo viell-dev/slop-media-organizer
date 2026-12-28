@@ -17,7 +17,11 @@ use media_organizer::{
 use crate::ui::{
     cells::{Cells, song},
     dialog,
+    icons::Icon,
 };
+
+/// The size of the mark of the file that is heard, as in the tables.
+const MARK: i32 = 12;
 
 pub(super) struct Files {
     pub(super) widget: gtk::ScrolledWindow,
@@ -41,6 +45,8 @@ struct Row {
     widget: gtk::Box,
     number: gtk::Label,
     title: gtk::Label,
+    /// Marks the file that is heard.
+    heard: gtk::Image,
     unsure: gtk::Label,
 }
 
@@ -119,9 +125,15 @@ impl Shown {
         row.number.set_text(&(index + 1).to_string());
         row.title.set_text(&title);
         set_class(&row.widget, "changed", changed);
+        let mark = grid.mark(index);
+        row.heard.set_visible(mark.is_some());
         let unsure = bpm::unsure(&grid, record);
         row.unsure.set_visible(unsure);
         let mut label = title;
+        if let Some(mark) = mark {
+            label.push_str(", ");
+            label.push_str(mark.meaning);
+        }
         if changed {
             label.push_str(", changed");
         }
@@ -159,9 +171,13 @@ fn factory(shown: &Rc<Shown>) -> gtk::SignalListItemFactory {
             .build();
         let title = gtk::Label::builder().xalign(0.0).hexpand(true).build();
         dialog::shorten(&title);
+        let heard = Icon::Play.image();
+        heard.set_pixel_size(MARK);
+        heard.set_visible(false);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.append(&number);
         row.append(&title);
+        row.append(&heard);
         row.append(
             &gtk::Label::builder()
                 .label("?")
@@ -202,12 +218,14 @@ fn list_item(item: &glib::Object) -> &gtk::ListItem {
 fn row(item: &gtk::ListItem) -> Option<Row> {
     let widget = item.child().and_downcast::<gtk::Box>()?;
     let number = widget.first_child()?;
-    let title = number.next_sibling().and_downcast()?;
-    let unsure = widget.last_child().and_downcast()?;
+    let title = number.next_sibling()?;
+    let heard = title.next_sibling()?;
+    let unsure = heard.next_sibling().and_downcast()?;
     Some(Row {
         number: number.downcast().ok()?,
         widget,
-        title,
+        title: title.downcast().ok()?,
+        heard: heard.downcast().ok()?,
         unsure,
     })
 }

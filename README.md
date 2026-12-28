@@ -1331,7 +1331,8 @@ the file. An orange bar marks each changed tag, its tab and its file.
 
 **Save** writes the changes to all files at once, and nothing before that. It works [as in the
 table](#saving-edits), and so do **Undo**, **Redo**, **Info**, the list of issues and the
-[buttons to listen](#the-tag-editor). Playing a song does not change which file you edit.
+[buttons to listen](#the-tag-editor). Playing a song does not change which file you edit. A triangle
+marks the one you hear.
 
 **A closed lock gives all files the same value**, also those before the current one. Closing it
 copies the value that you see to every file, and while it is closed, each change goes to all of

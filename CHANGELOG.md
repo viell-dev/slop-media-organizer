@@ -13,6 +13,8 @@ uses [Semantic Versioning](https://semver.org/).
 - **Rename Files** on Windows copies files from a write-protected drive, such as a memory card with
   its lock on, and says so before you start. It tried to move them before, which failed at the first
   one ([#525](https://github.com/viell-dev/slop-media-organizer/issues/525)).
+- The list of files in the tag wizard marks the song that you hear, as the tag editor does
+  ([#529](https://github.com/viell-dev/slop-media-organizer/pull/529)).
 
 ## [0.1.0-alpha.42] - 2026-12-28
 
