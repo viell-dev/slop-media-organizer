@@ -13,6 +13,7 @@ use super::{LARGEST, Sheet};
 use crate::{
     delete::Away,
     encoding::{Encoding, decode},
+    paths,
     tags::{
         self,
         save::{Substitute, rename},
@@ -66,7 +67,10 @@ impl Beside {
     /// Where the sheet beside a recording is, or where it would be.
     #[must_use]
     pub fn place(recording: &Path) -> PathBuf {
-        find(recording).map_or_else(|| recording.with_extension(EXTENSIONS[0]), |(path, _)| path)
+        find(recording).map_or_else(
+            || recording.with_extension(EXTENSIONS[0]),
+            |(path, _)| paths::spelled(&path),
+        )
     }
 
     /// Read the sheet beside a recording, if it has one.
@@ -163,7 +167,7 @@ impl Beside {
         if decode(&fs::read(&path)?).1 != known {
             return Err(tags::Error::TagsChanged);
         }
-        Ok(away.put(&path)?)
+        Ok(away.put(&paths::spelled(&path))?)
     }
 
     /// The stamp of the sheet that [`read`](Self::read) would read now.
@@ -291,6 +295,20 @@ mod tests {
             assert!(again.is_outdated());
             assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_sheet_keeps_its_capitals_when_it_goes_out_of_the_way() {
+        let dir = tempfile::tempdir().unwrap();
+        let recording = dir.path().join("Live at Home.flac");
+        let sheet = dir.path().join("LIVE at home.cUE");
+        fs::write(&sheet, SHEET).unwrap();
+        let place = Beside::place(&recording);
+        assert_eq!(place.file_name(), sheet.file_name());
+        Beside::put_away(&recording, SHEET, Away::Rename).unwrap();
+        let left = fs::read_dir(dir.path()).unwrap().next().unwrap().unwrap();
+        assert_eq!(left.file_name(), "LIVE at home.cUE.bak");
     }
 
     #[test]
