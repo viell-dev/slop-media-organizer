@@ -57,7 +57,7 @@ struct Group {
 struct Found {
     going: Vec<Companion>,
     left: Vec<Left>,
-    /// Folders with lists, and whether the songs are directly in them.
+    /// Folders with CUE sheets, and whether their playlists belong to the selection too.
     folders: Vec<(PathBuf, bool)>,
     emptied: Vec<PathBuf>,
 }
@@ -200,17 +200,17 @@ impl Selection {
             }
         }
         for (folder, discs) in albums {
-            found.folders.push((folder.to_owned(), false));
+            let songs: Vec<_> = discs.iter().flat_map(|disc| &disc.songs).copied().collect();
+            let album = discs.len() >= 2 && self.are_one_album(&songs);
+            found.folders.push((folder.to_owned(), album));
             // Nothing else is in the way of removing it once its last folder has gone.
             if !self.shared.contains(folder) {
                 found.emptied.push(folder.to_owned());
             }
-            let songs: Vec<_> = discs.iter().flat_map(|disc| &disc.songs).copied().collect();
-            if template.action == Action::Rename
+            if !album
+                || template.action == Action::Rename
                 || !template.others
-                || discs.len() < 2
                 || self.shared.contains(folder)
-                || !self.are_one_album(&songs)
             {
                 continue;
             }
@@ -361,9 +361,9 @@ impl Selection {
             moved.add(&other.from, &other.to, false);
         }
         let mut lists = HashMap::new();
-        for (folder, beside) in &found.folders {
+        for (folder, playlists) in &found.folders {
             for item in self.folders.items(folder) {
-                if let Some(content) = item.list(folder, *beside) {
+                if let Some(content) = item.list(folder, *playlists) {
                     lists.insert(folder.join(&item.name), content);
                 }
             }
@@ -394,8 +394,10 @@ impl Selection {
                 let songs = plan.songs.iter().enumerate();
                 let near = songs.filter(|(_, row)| parent(&row.from) == parent(&path));
                 let near: Vec<_> = near.map(|(index, _)| index).collect();
-                let first = near.first().copied().unwrap_or_default();
-                let mut row = along(path.clone(), &path, &plan.songs[first].base);
+                // There may be no songs beside a list around the discs. Show it where it stays.
+                let mut roots = self.libraries.iter().map(PathBuf::as_path);
+                let base = roots.find(|root| path.starts_with(root));
+                let mut row = along(path.clone(), &path, base.unwrap_or_else(|| parent(&path)));
                 self.update_list(plan, &mut row, &near, content, &moved);
                 if row.follows() || !row.warnings.is_empty() {
                     others.push(row);
@@ -413,7 +415,24 @@ impl Selection {
         before: Vec<u8>,
         moved: &Moves,
     ) {
-        let find = |path: &Path, same| self.folders.find(path, same);
+        let playlist = lists::is_playlist(&row.from);
+        let mut names = None;
+        let find = |path: &Path, same| {
+            if !playlist {
+                return self.folders.find(path, same);
+            }
+            // Only a guessed encoding needs this check. Use the listing we already have.
+            let names = names.get_or_insert_with(|| {
+                let items = self.folders.items(parent(&row.from)).iter();
+                let files = items.filter(|item| !matches!(item.kind, Kind::Folder | Kind::Foreign));
+                files
+                    .map(|item| lists::key(Path::new(&item.name)).into_owned())
+                    .collect::<HashSet<_>>()
+            });
+            names
+                .get(&*lists::key(Path::new(path.file_name()?)))
+                .cloned()
+        };
         let to = row.to.as_deref().expect("a companion has a destination");
         let followed = lists::follow(&before, (&row.from, to), find, moved);
         complain(plan, row, songs, &followed);
@@ -484,6 +503,16 @@ fn complain(plan: &mut Plan, list: &mut Row, songs: &[usize], followed: &Followe
             "{name} keeps its old names because it is not UTF-8."
         ));
     }
+    if followed.unsure {
+        let warning = format!("{name} may keep old names in it, as its encoding is not known.");
+        if lists::is_playlist(&list.from) {
+            list.warnings.push(warning);
+        } else {
+            for &song in songs {
+                plan.songs[song].warnings.push(warning.clone());
+            }
+        }
+    }
     if !followed.unwritable.is_empty() {
         let (about, names): (HashSet<_>, Vec<_>) = followed.unwritable.iter().cloned().unzip();
         if lists::is_playlist(&list.from) {
@@ -506,12 +535,6 @@ fn complain(plan: &mut Plan, list: &mut Row, songs: &[usize], followed: &Followe
             if songs.contains(&index) || about.contains(&row.from) {
                 row.warnings.push(warning.clone());
             }
-        }
-    }
-    if followed.unsure {
-        let warning = format!("{name} may keep old names in it, as its encoding is not known.");
-        for &song in songs {
-            plan.songs[song].warnings.push(warning.clone());
         }
     }
 }

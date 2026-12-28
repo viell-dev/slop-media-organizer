@@ -7,9 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Rename Files** updates the names in `.m3u` and `.m3u8` playlists beside the songs, even when the
-  playlist stays in its folder. **Copy** changes only the copy. A playlist that cannot store a new
-  name is yellow in the preview
+- **Rename Files** updates `.m3u` and `.m3u8` playlists beside the songs or in the album folder
+  around the discs, even if the playlist stays there. **Copy** changes only the copy. A playlist
+  whose encoding may be wrong or cannot store a new name is yellow in the preview
   ([#330](https://github.com/viell-dev/slop-media-organizer/issues/330)).
 
 ### Fixed

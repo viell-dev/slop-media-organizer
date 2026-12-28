@@ -58,13 +58,13 @@ pub(super) enum Kind {
 }
 
 impl Item {
-    /// Playlists only take part in the folders of the selected songs. CUE sheets can also
-    /// be in a folder around the discs of an album, or go along with other files.
-    pub(super) fn list(&self, folder: &Path, beside: bool) -> Option<Vec<u8>> {
+    /// Playlists take part beside the songs and around the discs of one album.
+    /// CUE sheets can also go along with other files in a subfolder.
+    pub(super) fn list(&self, folder: &Path, playlists: bool) -> Option<Vec<u8>> {
         let Kind::List(content) = &self.kind else {
             return None;
         };
-        if !beside && !is_sheet(&self.name) {
+        if !playlists && !is_sheet(&self.name) {
             return None;
         }
         content
