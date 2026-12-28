@@ -851,6 +851,51 @@ fn a_second_sheet_keeps_nothing_of_other_songs() {
     assert_eq!(recording.in_tags(), Some(expected));
 }
 
+#[test]
+fn songs_at_the_same_places_are_the_same_whatever_they_are_called() {
+    let sheet = |[first, second]: [&str; 2], start| {
+        SHEET
+            .replace("FLAGS DCP", "FLAGS DCP\r\n    ISRC SEAAA2600001")
+            .replace("Tidewater", first)
+            .replace(
+                "Slow Signal\"",
+                &format!("{second}\"\r\n    ISRC SEAAA2600002"),
+            )
+            .replace("01:00:00", start)
+    };
+    let mut recording = with_item("CUESHEET", &sheet(["Intro", "Tidewater"], "01:00:00"));
+    fs::write(recording.path().with_extension("cue"), SHEET).unwrap();
+    let saved = recording.save_songs(two(61_000, Some(2)), SongEdits::new(), BOTH);
+    assert_eq!(saved, Ok(None));
+    let expected = sheet(["Tidewater", "Slow Signal"], "01:01:00");
+    assert_eq!(recording.in_tags().as_ref(), Some(&expected));
+
+    // What the user takes away is gone in both.
+    let untitled = SongEdits::from([(1, Fields::from([(Title, Vec::new())]))]);
+    let saved = recording.save_songs(two(61_000, Some(2)), untitled, BOTH);
+    assert_eq!(saved, Ok(None));
+    let without = |text: &str| text.replace("    TITLE \"Tidewater\"\r\n", "");
+    assert_eq!(recording.in_tags(), Some(without(&expected)));
+    let expected = without(&SHEET.replace("01:00:00", "01:01:00"));
+    assert_eq!(recording.sheet(), Some(expected));
+}
+
+#[test]
+fn a_new_song_in_a_second_sheet_has_all_lines_of_the_first() {
+    let own = SHEET
+        .replace("FLAGS DCP", "FLAGS DCP\r\n    ISRC SEAAA2600001")
+        .replace("Slow Signal", "Old Name")
+        .replace("01:00:00", "01:10:00");
+    let gap = "Signal\"\r\n    FLAGS PRE\r\n    INDEX 00 00:58:00";
+    let seen = SHEET.replace("Signal\"", gap);
+    let mut recording = with_item("CUESHEET", &own);
+    fs::write(recording.path().with_extension("cue"), &seen).unwrap();
+    let saved = recording.save_songs(two(60_000, Some(2)), SongEdits::new(), TAGS);
+    assert_eq!(saved, Ok(None));
+    let expected = seen.replace("FLAGS DCP", "FLAGS DCP\r\n    ISRC SEAAA2600001");
+    assert_eq!(recording.in_tags(), Some(expected));
+}
+
 /// Outside the library, nothing else could keep it.
 #[test]
 fn a_sheet_that_comes_first_gets_what_the_user_has_seen() {
@@ -873,7 +918,8 @@ fn a_sheet_that_comes_first_gets_what_the_user_has_seen() {
     );
     let expected = own
         .replace("Someone Else\"", "Nora Vale\"\r\nREM GENRE Folk")
-        .replace("Ada Fern", "Nora Vale");
+        .replace("PERFORMER \"Ada Fern\"", "FLAGS DCP")
+        .replace("Signal\"\r\n    PERFORMER \"Nora Vale\"", "Signal\"");
     assert_eq!(recording.in_tags(), Some(expected));
 }
 

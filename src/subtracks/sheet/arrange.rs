@@ -13,7 +13,7 @@ const IN_THE_WAY: &str = "The CUE sheet has a track that is no subtrack, such as
                           a subtrack cannot start within that or move past it";
 
 /// The lines about one track, of which the first one starts it.
-type Track = Vec<String>;
+pub(super) type Track = Vec<String>;
 
 /// Have these songs in a sheet that can be read, in this order, instead of as many of its own as are
 /// `listed`. Data tracks stay where they are, and so do songs after the end of the recording.
@@ -94,7 +94,7 @@ pub(crate) fn arrange(text: &str, songs: &[Placed], listed: usize) -> Result<Str
 }
 
 /// Split lines, the first of which starts a track, into tracks.
-fn split(lines: Vec<String>) -> Vec<Track> {
+pub(super) fn split(lines: Vec<String>) -> Vec<Track> {
     let mut tracks: Vec<Track> = Vec::new();
     for line in lines {
         match tracks.last_mut() {
@@ -194,7 +194,7 @@ fn set_start(
 }
 
 /// The number and place of a mark.
-fn index_of(line: &str) -> Option<(u32, Position)> {
+pub(super) fn index_of(line: &str) -> Option<(u32, Position)> {
     let (command, rest) = first_word(line);
     let (number, time) = first_word(rest);
     let is_index = command.eq_ignore_ascii_case("INDEX");
