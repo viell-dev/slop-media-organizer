@@ -20,6 +20,13 @@ uses [Semantic Versioning](https://semver.org/).
   and leaves everyone else as they are. A custom tag can be another role, such as an executive
   producer ([#493](https://github.com/viell-dev/slop-media-organizer/issues/493)).
 
+### Changed
+
+- **Rename Files** copies files that it cannot move, such as those on a CD, on a drive that can only
+  be read, or in a folder that you are not allowed to change. Before, a template that moves files
+  could not be used for them
+  ([#507](https://github.com/viell-dev/slop-media-organizer/issues/507)).
+
 ## [0.1.0-alpha.39] - 2026-12-28
 
 The new tag wizard is a form for thorough work on one file after another, with nearly all of its

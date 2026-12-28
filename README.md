@@ -747,8 +747,8 @@ what is on it. The player says **Opening…** while it waits for the drive:
   The app does not look names up on the internet. A CD that has files as well shows as two discs,
   one with the songs and one with the files.
 
-Nothing can be saved on a disc, but **Rename Files** can copy its songs with a
-[template](#renaming-files) that copies files. The copies of a CD are WAV files without tags.
+Nothing can be saved on a disc, but **Rename Files** can copy its songs into a
+[folder](#files-that-cannot-be-moved). The copies of a CD are WAV files without tags.
 
 The app knows a song of a CD only by its number. That is why a CD cannot be added to the library,
 and why the playlist plays the song of another CD once you have changed them.
@@ -2021,6 +2021,17 @@ Templates are kept in `$XDG_CONFIG_HOME/media-organizer/rename.ini`
 - A CUE sheet gets the new names of the files that it names, also if it stays where it is.
 - A folder that is empty afterwards is removed. Library folders stay, and so do the folder in view
   and folders such as **Music** and **Downloads**.
+
+#### Files that cannot be moved
+
+Files on a disc, or on another drive or share that can only be read, cannot leave their folder. The
+same goes for a folder that you are not allowed to change. A template that moves files into one
+folder copies them instead, and so do covers and the other files that go along. The line below the
+template and the button say so before you start.
+
+This needs all selected files to be in such a place. If some of them can be moved, the others are
+red, and you rename the two separately. A template that only renames, or that moves files inside
+their library folder, has no other place for them.
 
 #### Characters that are replaced
 

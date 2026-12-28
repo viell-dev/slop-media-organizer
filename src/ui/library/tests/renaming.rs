@@ -23,7 +23,7 @@ use super::{
     title_of, wait_for,
 };
 use crate::{
-    testing::{native, slashes},
+    testing::{Locked, native, slashes},
     ui::{
         library::renaming::new_paths, opened, press_key, session, spaces, testing::button, widgets,
     },
@@ -749,6 +749,31 @@ fn leave_the_library(library: &Library, dir: &Path) {
     assert_eq!(title_of(library, "b.flac"), "Two");
     assert_eq!(songs_of_the_playlist(library), songs("Music/Album/b.flac"));
     assert!(away.exists(), "the place of a template stays");
+    copy_from_a_read_only_place(library, dir);
+}
+
+/// The same template copies files that it cannot move, and says so.
+fn copy_from_a_read_only_place(library: &Library, dir: &Path) {
+    let album = dir.join("Music/Album");
+    let locked = Locked::unchanged(&album);
+    if fs::write(album.join("c.flac"), "").is_ok() {
+        // The tests run as root.
+        drop(locked);
+        fs::remove_file(album.join("c.flac")).unwrap();
+        return;
+    }
+    let window = open(library, &["b.flac"]);
+    wait_for(|| says(&window, "as these files are in a read-only place."));
+    assert!(says(&window, "Copies and renames"));
+    finish(library, &window, "Copy 1 File");
+    let copy = dir.join("Away/Ada Fern - Two.flac");
+    assert!(copy.exists() && album.join("b.flac").exists());
+    assert_eq!(names(library), ["a.flac", "b.flac"]);
+
+    let window = open(library, &["b.flac"]);
+    finish(library, &window, "_Undo Last Rename");
+    assert!(!copy.exists() && album.join("b.flac").exists());
+    drop(locked);
 }
 
 /// The list of a folder that is not in the library has the new names, with the same files selected.

@@ -801,6 +801,60 @@ fn what_cannot_be_moved_is_an_error() {
     assert_eq!(plan.songs[0].errors, [own, other]);
 }
 
+/// A template that moves files copies those that cannot be moved, with what belongs to them.
+#[test]
+fn files_in_a_read_only_place_are_copied() {
+    let scene = Scene::new()
+        .song("Downloads/x/1.flac", SEASON, ["", "1", "Rain"])
+        .file("Downloads/x/1.lrc", "words")
+        .file("Downloads/x/cover.jpg", "picture")
+        .song("Music/y/2.flac", SEASON, ["", "2", "Slate"]);
+    let locked = scene.at("Downloads/x");
+    let locked = Locked::unchanged(&locked);
+    if fs::write(scene.at("Downloads/x/2.flac"), "").is_ok() {
+        // The tests run as root.
+        return;
+    }
+    let into = |place: &str| Template {
+        place: Place::Folder(scene.at(place)),
+        ..albums()
+    };
+    let only = |song: usize| Scene {
+        dir: tempfile::tempdir().unwrap(),
+        songs: vec![scene.songs[song].clone()],
+    };
+    let denied = "You are not allowed to change its folder.";
+
+    let plan = only(0).plan(&into("Music"));
+    assert_eq!((plan.action(), plan.errors()), (Action::Copy, 0));
+    let album = "Music/The Quiet Hours/Low Season (2021)";
+    let expected = [
+        vec![format!("{album}/01. The Quiet Hours - Rain.flac")],
+        vec![
+            format!("{album}/01. The Quiet Hours - Rain.lrc"),
+            format!("{album}/cover.jpg"),
+        ],
+    ];
+    assert_eq!(scene.paths(&plan), expected);
+    assert!(plan.emptied.is_empty(), "its folder stays");
+    assert_eq!(plan.changed(), 1);
+    assert!(plan.work().unwrap().copies);
+
+    // Another copy in the same folder would be of no use, and nothing can be renamed there.
+    let plan = only(0).plan(&into("Downloads"));
+    assert_eq!(plan.action(), Action::Move);
+    assert_eq!(plan.songs[0].errors, [denied]);
+
+    // Together with one that can be moved, it is left to the user.
+    let plan = scene.plan(&into("Music"));
+    assert_eq!(plan.action(), Action::Move);
+    assert_eq!(plan.songs[0].errors, [denied, SEPARATELY]);
+    assert_eq!(plan.errors(), 1);
+    let plan = only(1).plan(&into("Music"));
+    assert_eq!((plan.action(), plan.errors()), (Action::Move, 0));
+    drop(locked);
+}
+
 #[test]
 fn songs_on_a_cd_can_only_be_copied() {
     let mut scene = Scene::new().song("Downloads/Track 1.wav", SEASON, ["", "1", "Rain"]);
@@ -812,16 +866,15 @@ fn songs_on_a_cd_can_only_be_copied() {
         place: Place::Folder(scene.at("Music")),
         ..albums()
     };
-    for (action, errors) in [
-        (
-            Action::Rename,
-            vec!["The songs on a CD can only be copied."],
-        ),
-        (Action::Move, vec!["The songs on a CD can only be copied."]),
-        (Action::Copy, vec![]),
+    let only = "The songs on a CD can only be copied.";
+    for (action, does, errors) in [
+        (Action::Rename, Action::Rename, vec![only]),
+        (Action::Move, Action::Copy, vec![]),
+        (Action::Copy, Action::Copy, vec![]),
     ] {
         template.action = action;
         let plan = scene.plan(&template);
+        assert_eq!(plan.action(), does);
         assert_eq!(plan.songs[0].errors, errors, "{action:?}");
         // The copy is a WAV file.
         assert!(

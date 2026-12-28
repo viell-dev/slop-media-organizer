@@ -29,6 +29,10 @@ use crate::{
     tags::{self, Custom, Format, Kept},
 };
 
+/// What to do with a file that can only be copied, if others in the selection can be moved.
+const SEPARATELY: &str =
+    "This template would copy it, but not together with files that it can move.";
+
 /// How many files a message names before it only counts them.
 const NAMED: usize = 3;
 
@@ -205,7 +209,7 @@ impl Selection {
     }
 
     /// Work out what a template does with the files. This reads their folders and those that they go
-    /// to, and changes nothing.
+    /// to, and changes nothing. If none of them can be moved, a template that does that copies them.
     pub fn plan(&mut self, template: &Template, replacements: &Replacements) -> Plan {
         if !std::mem::replace(&mut self.looked, true) {
             self.look();
@@ -213,6 +217,17 @@ impl Selection {
         if template.values().any(|value| value == Value::Quality) {
             self.hear();
         }
+        let mut access = Permissions::default();
+        let copying;
+        let template = if self.can_only_be_copied(template, &mut access) {
+            copying = Template {
+                action: Action::Copy,
+                ..template.clone()
+            };
+            &copying
+        } else {
+            template
+        };
         let mut limits = HashMap::new();
         let naming = Naming {
             template,
@@ -241,13 +256,22 @@ impl Selection {
             action: template.action,
             emptied: Vec::new(),
         };
-        self.find_errors(&mut plan);
+        self.find_errors(&mut plan, template, &mut access);
         self.find_others(&mut plan, template);
         plan
     }
 
+    /// Whether a template that moves files can only copy each of these.
+    fn can_only_be_copied(&self, template: &Template, access: &mut Permissions) -> bool {
+        let songs = self.songs.iter().zip(&self.discs);
+        // The files of a disc stay in any case.
+        let songs = songs.filter(|(_, disc)| disc.is_none());
+        let mut songs = songs.map(|(song, _)| song).peekable();
+        songs.peek().is_some() && songs.all(|song| can_only_be_copied(song, template, access))
+    }
+
     /// Find what is in the way of the new names.
-    fn find_errors(&mut self, plan: &mut Plan) {
+    fn find_errors(&mut self, plan: &mut Plan, template: &Template, access: &mut Permissions) {
         let copies = plan.action == Action::Copy;
         let mut twins = HashMap::<_, Vec<usize>>::new();
         for (index, row) in plan.songs.iter().enumerate() {
@@ -258,7 +282,6 @@ impl Selection {
         let leaving = plan.songs.iter().filter(|_| !copies);
         let leaving: HashSet<_> = leaving.map(|row| key(&row.from)).collect();
         let mut names = Names::default();
-        let mut access = Permissions::default();
         let mut links = HashMap::new();
         for index in 0..plan.songs.len() {
             let song = &self.songs[index];
@@ -308,6 +331,9 @@ impl Selection {
             } else if !copies && !access.allows(own) {
                 errors.push("You are not allowed to change its folder.".to_owned());
             }
+            if can_only_be_copied(song, template, access) {
+                errors.push(SEPARATELY.to_owned());
+            }
             if let Some(to) = &row.to {
                 let same = twins[&key(to)].iter().filter(|&&other| other != index);
                 let same: Vec<_> = same.map(|&other| plan.songs[other].place()).collect();
@@ -338,6 +364,19 @@ impl Selection {
             plan.songs[index].errors.extend(errors);
         }
     }
+}
+
+/// Whether a template that moves files into one folder can only copy this one, as it cannot leave its
+/// own. If it is in that folder already, a copy would only be the same song twice.
+fn can_only_be_copied(song: &Song, template: &Template, access: &mut Permissions) -> bool {
+    let Place::Folder(place) = &template.place else {
+        return false;
+    };
+    let info = song.entry.content.info();
+    let is_on_cd = info.is_some_and(|info| info.format == Format::Cd);
+    template.action == Action::Move
+        && !song.path.starts_with(place)
+        && (is_on_cd || !access.allows(parent(&song.path)))
 }
 
 /// What names are made with.
@@ -557,6 +596,12 @@ impl Row {
 }
 
 impl Plan {
+    /// What happens to the files. Those that cannot be moved are copied, whatever the template says.
+    #[must_use]
+    pub const fn action(&self) -> Action {
+        self.action
+    }
+
     /// How many files have an error. None can be renamed while there is one.
     #[must_use]
     pub fn errors(&self) -> usize {

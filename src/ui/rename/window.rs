@@ -49,6 +49,9 @@ pub(in crate::ui) struct RenameFiles {
     selection: RefCell<Option<Selection>>,
     /// What the chosen template does with them, once that is known.
     plan: RefCell<Option<Plan>>,
+    /// Whether they are renamed, moved or copied. If they cannot be moved, that is not what the
+    /// template says.
+    action: Cell<Action>,
     /// Whether another template was chosen while the names for the one before were worked out.
     stale: Cell<bool>,
     /// What stops the job that runs now, if one does.
@@ -255,6 +258,7 @@ pub(in crate::ui) fn open(
             opening.folders,
         ))),
         plan: RefCell::default(),
+        action: Cell::new(Action::Rename),
         stale: Cell::new(false),
         running: RefCell::default(),
         last: Cell::new(opening.last),
@@ -369,6 +373,7 @@ impl RenameFiles {
             (templates.chosen().clone(), templates.is_own())
         };
         self.widgets.delete.set_sensitive(own);
+        self.action.set(template.action);
         self.widgets.about.set_text(&self.about(&template));
         self.plan.take();
         self.widgets.commit.set_sensitive(false);
@@ -428,7 +433,10 @@ impl RenameFiles {
         } else {
             changed
         };
-        let verb = verb(self.templates.borrow().chosen().action);
+        self.action.set(plan.action());
+        let about = self.about(self.templates.borrow().chosen());
+        widgets.about.set_text(&about);
+        let verb = verb(plan.action());
         let label = format!("{verb} {}", count(names, "File", "Files"));
         widgets.commit.set_label(&label);
         widgets.count(Some(&plan));
@@ -468,7 +476,8 @@ impl RenameFiles {
 
     /// What a template does, in a line.
     fn about(&self, template: &Template) -> String {
-        let does = match template.action {
+        let action = self.action.get();
+        let does = match action {
             Action::Rename => return "Only renames. The files stay in their folders.".to_owned(),
             Action::Move => "Moves",
             Action::Copy => "Copies",
@@ -477,9 +486,12 @@ impl RenameFiles {
             return format!("{does} and renames inside the library folder that each file is in.");
         };
         let place = editor::place_name(folder, &self.folders);
+        if action != template.action {
+            return format!("{does} and renames {place}, as these files are in a read-only place.");
+        }
         let mut about = format!("{does} and renames {place}.");
         let outside = !self.folders.iter().any(|root| folder.starts_with(root));
-        if template.action == Action::Move && outside && self.in_library {
+        if action == Action::Move && outside && self.in_library {
             about.push_str(" The files leave the library.");
         }
         about
@@ -685,7 +697,7 @@ impl RenameFiles {
     }
 
     fn explain(&self, failure: &Failure) -> Message {
-        let verb = verb(self.templates.borrow().chosen().action).to_lowercase();
+        let verb = verb(self.action.get()).to_lowercase();
         let (title, text) = match failure {
             Failure::Stopped => ("Stopped".to_owned(), "Nothing was changed.".to_owned()),
             Failure::Space {
