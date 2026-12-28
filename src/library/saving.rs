@@ -293,25 +293,69 @@ impl Saver {
             .map_err(|error| Failure::Other(error.clone()))?
             .as_ref();
         let ready = change.map(prepare).transpose()?;
-        let replace = || ready.map(Ready::save).transpose();
         let kept = job.library.as_ref().filter(|(_, kept)| !kept.is_empty());
         let Some((file, kept)) = kept else {
-            *tags = replace()?;
+            *tags = ready.map(Ready::save).transpose()?;
             return Ok(KeptChanges::new());
         };
-        // The library takes the values of one file at a time. If a thread panics meanwhile, its
-        // transaction is rolled back, so the others can go on.
+        // Preparing the copies can run in parallel. Keep the lock across both transactions
+        // and replacement so the workers take turns with the library as before.
         let mut store = self.store.lock().unwrap_or_else(PoisonError::into_inner);
         let store = match &mut *store {
             Some(store) => store,
             slot => slot.insert(Store::open(&self.database).map_err(|error| not_kept(&error))?),
         };
-        let staged = store.stage_kept(file, kept);
-        let staged = staged.map_err(|error| not_kept(&error))?;
-        *tags = replace()?;
-        staged.commit().map_err(|error| not_kept(&error))?;
+        if let Some(ready) = ready {
+            save_together(store, file, kept, || {
+                *tags = Some(ready.save()?);
+                Ok(())
+            })?;
+        } else {
+            store
+                .stage_kept(file, kept)
+                .and_then(super::Staged::commit)
+                .map_err(|error| not_kept(&error))?;
+        }
         Ok(kept.clone())
     }
+}
+
+/// Save the values that the file cannot hold and replace the file.
+fn save_together(
+    store: &mut Store,
+    file: &Edited,
+    kept: &KeptChanges,
+    replace: impl FnOnce() -> Result<(), tags::Error>,
+) -> Result<(), Failure> {
+    // A value must reach its destination before it leaves its source, in either direction.
+    // The file can have its old tags until replacement. A refresh reads those or the new
+    // ones and does not change the separate values of the library.
+    let (incoming, outgoing): (KeptChanges, _) = kept
+        .clone()
+        .into_iter()
+        .partition(|(_, value)| value.is_some());
+    let undo = if incoming.is_empty() {
+        KeptChanges::new()
+    } else {
+        store
+            .take_values(file, &incoming)
+            .map_err(|error| not_kept(&error))?
+    };
+    let failure = match store.stage_after(file, &outgoing, &incoming) {
+        Ok(staged) => match replace() {
+            Ok(()) => return staged.commit().map_err(|error| not_kept(&error)),
+            Err(error) => Failure::Tags(error),
+        },
+        Err(error) => not_kept(&error),
+    };
+    // Dropping the transaction canceled the removals. Undo just the incoming values.
+    if !undo.is_empty() {
+        store.stage_after(file, &undo, &incoming).and_then(super::Staged::commit)
+            .map_err(|error| Failure::Other(format!(
+                "The file was not saved and the library could not restore its previous values: {error}"
+            )))?;
+    }
+    Err(failure)
 }
 
 /// Save values in a file without an editor, by the same rules. `entry` is what is known of the
@@ -858,6 +902,146 @@ mod tests {
             let new = title(file) == Some(format!("Second {file}"));
             assert_eq!(new, delivered.contains(&file), "{file}");
         }
+    }
+
+    /// Stop the writer without running destructors or closing the database. A refresh on the
+    /// next start must find a title that was moved out of the only tag that had it.
+    #[test]
+    fn a_title_survives_an_interrupted_save() {
+        use crate::tags::{Format, Location, Rules};
+        use std::{env, process};
+        const CHILD: &str = "MEDIA_ORGANIZER_TEST_INTERRUPTED_SAVE";
+        let custom = Custom::default();
+        let scan = |store: &mut Store| {
+            let stop = AtomicBool::new(false);
+            refresh(store, &Refresh::default(), NonZeroUsize::MIN, &stop, |_| {
+                true
+            })
+            .unwrap();
+            store.entries().unwrap().remove(0)
+        };
+        if let Some(dir) = env::var_os(CHILD) {
+            let dir = Path::new(&dir);
+            let mut store = Store::open(&dir.join("library.db")).unwrap();
+            let music = dir.join("Music");
+            store
+                .add_root(crate::library::LibraryId(1), &music)
+                .unwrap();
+            let entry = scan(&mut store);
+            let path = music.join(&entry.path);
+            let mut rules = Rules::default();
+            rules.choose(Format::Mp3, Location::Id3, Use::Take);
+            let mut take = custom;
+            take.set_rules(rules);
+            let data = tags::read(&path, &take).unwrap();
+            let file = Edited {
+                file: entry.id,
+                path: path.clone(),
+                versions: vec![data.version],
+            };
+            let mut plan = tags::plan(&data, &Fields::new(), Some(&entry.kept)).unwrap();
+            let kept = mem::take(&mut plan.library);
+            assert_eq!(kept[&Title].as_ref().unwrap().values, ["Here"]);
+            let ready = Change::new(&data, plan).prepare(&path).unwrap();
+            let _ = save_together(&mut store, &file, &kept, || {
+                if !dir.join("before").exists() {
+                    ready.save().unwrap();
+                }
+                process::exit(42);
+            });
+            panic!("did not reach replacement");
+        }
+        for before in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let music = dir.path().join("Music");
+            fs::create_dir(&music).unwrap();
+            let path = music.join("a.mp3");
+            let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+            fs::copy(fixtures.join("tone.mp3"), &path).unwrap();
+            let fields = Fields::from([(Title, vec!["Here".to_owned()])]);
+            tags::write(&path, &fields, &custom).unwrap();
+            let mut child = process::Command::new(env::current_exe().unwrap());
+            child
+                .arg("a_title_survives_an_interrupted_save")
+                .arg("--nocapture")
+                .env(CHILD, dir.path());
+            if before {
+                fs::write(dir.path().join("before"), []).unwrap();
+            }
+            assert_eq!(child.status().unwrap().code(), Some(42));
+            let read = tags::read(&path, &custom).unwrap();
+            assert_eq!(read.fields.contains_key(&Title), before);
+            let mut store = Store::open(&dir.path().join("library.db")).unwrap();
+            assert_eq!(scan(&mut store).values(Title, &custom), ["Here"]);
+        }
+    }
+
+    #[test]
+    fn refusing_a_replacement_restores_just_what_the_library_had() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Music");
+        fs::create_dir(&music).unwrap();
+        let path = music.join("a.mp3");
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        fs::copy(fixtures.join("tone.mp3"), &path).unwrap();
+        let database = dir.path().join("library.db");
+        let mut store = Store::open(&database).unwrap();
+        store
+            .add_root(crate::library::LibraryId(1), &music)
+            .unwrap();
+        let mut other = Store::open(&database).unwrap();
+        let stop = AtomicBool::new(false);
+        let scan = |store: &mut Store| {
+            let what = Refresh {
+                reread: true,
+                ..Refresh::default()
+            };
+            refresh(store, &what, NonZeroUsize::MIN, &stop, |_| true).unwrap();
+            store.entries().unwrap().remove(0)
+        };
+        let entry = scan(&mut store);
+        let file = Edited {
+            file: entry.id,
+            path,
+            versions: vec![entry.stamp.unwrap().into()],
+        };
+        let value = |text: &str| {
+            Some(tags::KeptValue {
+                values: vec![text.to_owned()],
+                in_file: Vec::new(),
+            })
+        };
+        let old = KeptChanges::from([(Artist, value("Previous")), (Title, value("Going out"))]);
+        store.stage_kept(&file, &old).unwrap().commit().unwrap();
+        let before = scan(&mut other).kept;
+        let changes = KeptChanges::from([
+            (Artist, value("New")),
+            (TrackTotal, value("12")),
+            (Title, None),
+        ]);
+        let result = save_together(&mut store, &file, &changes, || {
+            // Another connection sees the incoming values and still has the outgoing title.
+            let during = other.kept(&[file.file]).unwrap().remove(0).1;
+            assert_eq!(during.get(Artist), value("New").as_ref());
+            assert_eq!(during.get(TrackTotal), value("12").as_ref());
+            assert_eq!(during.get(Title), value("Going out").as_ref());
+            Err(tags::Error::NotWritable)
+        });
+        assert!(matches!(
+            result,
+            Err(Failure::Tags(tags::Error::NotWritable))
+        ));
+        assert_eq!(scan(&mut other).kept, before);
+
+        // A refresh in the gap between commits keeps both copies. A later change must
+        // neither be overwritten by a rollback nor let the file lose a value.
+        let incoming = KeptChanges::from([(TrackTotal, value("12"))]);
+        let undo = store.take_values(&file, &incoming).unwrap();
+        assert_eq!(scan(&mut other).kept.get(TrackTotal), value("12").as_ref());
+        let next = KeptChanges::from([(TrackTotal, value("14"))]);
+        other.stage_kept(&file, &next).unwrap().commit().unwrap();
+        assert!(store.stage_after(&file, &undo, &incoming).is_err());
+        assert_eq!(scan(&mut other).kept.get(TrackTotal), value("14").as_ref());
     }
 
     /// An MP3 file cannot hold a total without its number, so the library takes it when the number

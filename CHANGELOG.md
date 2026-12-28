@@ -11,6 +11,9 @@ uses [Semantic Versioning](https://semver.org/).
   opened in the file manager was disconnected. Recovery and **Undo Last Rename** could also report
   a drive as disconnected when it mounts on demand
   ([#338](https://github.com/viell-dev/slop-media-organizer/issues/338)).
+- A save that moved a value from a file to the library could lose it if the app stopped just
+  after replacing the file, for example with **Read and remove** for the only field with a title
+  ([#196](https://github.com/viell-dev/slop-media-organizer/issues/196)).
 
 ## [0.1.0-alpha.32] - 2026-12-28
 
