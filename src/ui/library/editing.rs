@@ -43,14 +43,16 @@ impl Selection {
 }
 
 impl Library {
-    /// The files to open a window on, if one can be opened now.
+    /// The files to open a window on, if one can be opened now. A song within a file stands for that.
     pub(super) fn selection(&self) -> Option<Selection> {
         let files: Vec<_> = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>()?;
-            let selected = grid.selected_records().into_iter();
-            let selected = selected.map(|record| {
+            let mut known = HashSet::new();
+            let mut selected = grid.selected_records();
+            selected.retain(|record| known.insert(files.entry(*record).id.file()));
+            let selected = selected.into_iter().map(|record| {
                 let song = files.song(record);
-                (song.entry, files.path(record))
+                (song.entry.file(), files.path(record))
             });
             Some(selected.collect())
         })?;

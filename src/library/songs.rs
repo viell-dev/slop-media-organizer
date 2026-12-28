@@ -98,10 +98,24 @@ impl Entry {
         songs.collect()
     }
 
-    /// Which song within which file this is, or which file.
+    /// Which of the songs within its file this is, if it is not the file.
     #[must_use]
     pub fn number(&self) -> Option<u32> {
         self.within.as_ref().map(|within| within.number)
+    }
+
+    /// The file itself, or the one that this song is in.
+    #[must_use]
+    pub fn file(self: &Rc<Self>) -> Rc<Self> {
+        let Some(within) = &self.within else {
+            return Rc::clone(self);
+        };
+        Rc::new(Self {
+            id: self.id.file(),
+            kept: within.file.clone(),
+            within: None,
+            ..Self::clone(self)
+        })
     }
 
     /// What this one is in a new state of its file: the file itself, or the song with the same number.
@@ -250,6 +264,26 @@ fn goes_with(field: Field) -> Option<Field> {
     })
 }
 
+/// The rows of a file with these songs, as [`Songs::rows`] has them.
+pub(super) fn rows(
+    file: &Rc<Entry>,
+    songs: &[Rc<Entry>],
+    below: bool,
+    mut test: impl FnMut(&Rc<Entry>) -> bool,
+) -> Vec<Rc<Entry>> {
+    if !below {
+        let rows: Vec<_> = songs.iter().filter(|song| test(song)).cloned().collect();
+        if !rows.is_empty() {
+            return rows;
+        }
+    }
+    if !test(file) {
+        return Vec::new();
+    }
+    let songs = songs.iter().filter(|_| below);
+    [file].into_iter().chain(songs).cloned().collect()
+}
+
 /// The songs of the recordings among some files.
 #[derive(Debug, Default)]
 pub struct Songs(HashMap<FileId, Vec<Rc<Entry>>>);
@@ -270,6 +304,17 @@ impl Songs {
     #[must_use]
     pub fn of(&self, file: FileId) -> &[Rc<Entry>] {
         self.0.get(&file).map_or(&[], Vec::as_slice)
+    }
+
+    /// The rows that a file has in a list for which a `test` holds: with all of its songs `below` it,
+    /// or each song by itself. Then the file is only listed if none of its songs is.
+    pub fn rows(
+        &self,
+        file: &Rc<Entry>,
+        below: bool,
+        test: impl FnMut(&Rc<Entry>) -> bool,
+    ) -> Vec<Rc<Entry>> {
+        rows(file, self.of(file.id), below, test)
     }
 
     /// These files, each followed by the songs in it.

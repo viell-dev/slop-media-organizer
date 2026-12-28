@@ -26,7 +26,7 @@ use media_organizer::{
     issues::Issue,
     library::{
         self as index, Content, Edited, Entry, FileId, Files, LibraryId, ListState, LiveEvent,
-        Presence, Root, RootId, Song, Texts,
+        Presence, Root, RootId, Song, Songs, Texts,
     },
     tags::Kept,
 };
@@ -55,6 +55,8 @@ pub(super) struct Live {
     stage: Stage,
     /// The files, in listing order.
     entries: Vec<Rc<Entry>>,
+    /// The songs within those that were read.
+    songs: Songs,
     /// How many of them the listing has read.
     read: usize,
     /// The subfolders and entries that could not be listed.
@@ -70,8 +72,11 @@ pub(super) struct Live {
     texts: Texts,
 }
 
-/// Selected files and the focused one, by their paths in the folder.
-pub(super) type Selected = (Vec<PathBuf>, Option<PathBuf>);
+/// The path of a file in the folder, and which song within it if it is one.
+pub(super) type Place = (PathBuf, Option<u32>);
+
+/// What is selected, and the focused row.
+pub(super) type Selected = (Vec<Place>, Option<Place>);
 
 enum Stage {
     Looking,
@@ -122,6 +127,7 @@ impl Live {
             subfolders,
             stage: Stage::Looking,
             entries: Vec::new(),
+            songs: Songs::default(),
             read: 0,
             unlisted: Vec::new(),
             keep,
@@ -206,9 +212,9 @@ impl Live {
         Some(Rc::clone(slot))
     }
 
-    /// The position of the file with this identity.
+    /// The position of the file with this identity, or that such a song is in.
     fn position(&self, id: FileId) -> Option<usize> {
-        let position = usize::try_from(-1 - id.0).ok()?;
+        let position = usize::try_from(-1 - id.file().0).ok()?;
         (position < self.entries.len()).then_some(position)
     }
 
@@ -383,9 +389,12 @@ impl Library {
     pub(super) fn selected(&self) -> Selected {
         let selected = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>()?;
-            let path = |record| files.entry(record).path.clone();
-            let selected = grid.selected_records().into_iter().map(path).collect();
-            Some((selected, grid.cursor_record().map(path)))
+            let place = |record| {
+                let entry = files.entry(record);
+                (entry.path.clone(), entry.number())
+            };
+            let selected = grid.selected_records().into_iter().map(place).collect();
+            Some((selected, grid.cursor_record().map(place)))
         });
         selected.unwrap_or_default()
     }
@@ -448,6 +457,14 @@ impl Library {
             LiveEvent::Read(batch) => {
                 let changed = live.take(number, batch);
                 let folder: Rc<Path> = live.folder.as_path().into();
+                let mut gone = Vec::new();
+                let mut songs = Vec::new();
+                for entry in &changed {
+                    let old = live.songs.learn(entry).into_iter();
+                    let new = live.songs.of(entry.id);
+                    gone.extend(old.skip(new.len()).map(|song| song.id));
+                    songs.extend(new.iter().cloned());
+                }
                 drop(state);
                 for entry in &changed {
                     self.player.follow(&Song {
@@ -455,9 +472,14 @@ impl Library {
                         entry: Rc::clone(entry),
                     });
                 }
-                let unlisted = changed.iter().filter(|entry| !self.lists(entry.id));
-                let found = self.found(unlisted.cloned().collect());
-                self.update_files(changed, found);
+                if gone.into_iter().any(|song| self.lists(song)) {
+                    // The recording has fewer songs now.
+                    self.show_found(self.selected());
+                    return;
+                }
+                let mut found = self.found(&changed);
+                found.retain(|row| !self.lists(row.id));
+                self.update_files(changed.into_iter().chain(songs), found);
             }
             LiveEvent::Finished => {
                 drop(state);
@@ -467,18 +489,21 @@ impl Library {
         }
     }
 
-    /// The files among `entries` of the live list that the search finds.
-    fn found(&self, mut entries: Vec<Rc<Entry>>) -> Vec<Rc<Entry>> {
+    /// The rows that these files of the live list have in it with the search as it is.
+    fn found(&self, files: &[Rc<Entry>]) -> Vec<Rc<Entry>> {
         let custom = self.custom_tags.current();
         let targets = self.targets(&custom);
         let mut state = self.state.borrow_mut();
         let state = &mut *state;
-        if let Some(live) = &mut state.live {
-            let roots = [live.root()];
-            let mut found = live.texts.filter(&state.query, &targets, &roots, &custom);
-            entries.retain(|entry| found(entry));
-        }
-        entries
+        let Some(live) = &mut state.live else {
+            return Vec::new();
+        };
+        let roots = [live.root()];
+        let mut found = live.texts.filter(&state.query, &targets, &roots, &custom);
+        let below = state.query.is_empty();
+        let rows = files.iter();
+        let rows = rows.flat_map(|file| live.songs.rows(file, below, |entry| found(entry)));
+        rows.collect()
     }
 
     /// Show the files of the live list that the search finds, with those in `keep` selected.
@@ -490,16 +515,17 @@ impl Library {
             };
             (live.root(), live.entries.clone())
         };
-        let entries = self.found(entries);
-        let records: HashMap<&Path, RecordId> = if selected.is_empty() && cursor.is_none() {
+        let entries = self.found(&entries);
+        let records: HashMap<_, RecordId> = if selected.is_empty() && cursor.is_none() {
             HashMap::new()
         } else {
             let records = (0..).map(RecordId).zip(&entries);
+            let place = |entry: &'_ Rc<Entry>| (entry.path.clone(), entry.number());
             records
-                .map(|(record, entry)| (entry.path.as_path(), record))
+                .map(|(record, entry)| (place(entry), record))
                 .collect()
         };
-        let record = |path: &PathBuf| records.get(path.as_path()).copied();
+        let record = |place: &Place| records.get(place).copied();
         let files = Files::new(&[root], entries.iter().cloned(), self.custom_tags.current());
         let mut grid = Grid::with_row_selection(Box::new(files));
         grid.select_records(

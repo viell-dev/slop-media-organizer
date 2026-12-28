@@ -263,10 +263,11 @@ impl Library {
             return;
         };
         let (selected, cursor) = self.selected();
-        let now = |path: PathBuf| {
+        let now = |(path, number): live::Place| {
             let old = folder.join(&path);
             let new = followed.get(&old).unwrap_or(&old);
-            new.strip_prefix(&folder).map_or(path, Path::to_owned)
+            let path = new.strip_prefix(&folder).map_or(path, Path::to_owned);
+            (path, number)
         };
         let selected = selected.into_iter().map(now).collect();
         let keep = (selected, cursor.map(now));

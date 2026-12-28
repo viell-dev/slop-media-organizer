@@ -5,7 +5,7 @@
 
 use std::{borrow::Borrow, collections::HashMap, rc::Rc};
 
-use super::{Entry, FileId, Files, Root, Songs};
+use super::{Entry, FileId, Files, Root, Songs, songs::rows};
 use crate::{folder::file_key, grid::Source};
 
 /// Put files in the order that a list has without a sort: by their library folder, the folder that
@@ -76,27 +76,6 @@ impl Rules<'_> {
     fn counts(&self, row: &Entry) -> bool {
         !self.below || row.within.is_none()
     }
-}
-
-/// The rows of a file with these songs for which a `test` holds. By itself, a file is only listed if
-/// none of its songs is. Below it, all of them are.
-fn rows(
-    file: &Rc<Entry>,
-    songs: &[Rc<Entry>],
-    below: bool,
-    mut test: impl FnMut(&Rc<Entry>) -> bool,
-) -> Vec<Rc<Entry>> {
-    if !below {
-        let rows: Vec<_> = songs.iter().filter(|song| test(song)).cloned().collect();
-        if !rows.is_empty() {
-            return rows;
-        }
-    }
-    if !test(file) {
-        return Vec::new();
-    }
-    let songs = songs.iter().filter(|_| below);
-    [file].into_iter().chain(songs).cloned().collect()
 }
 
 /// How to bring a list up to date.
