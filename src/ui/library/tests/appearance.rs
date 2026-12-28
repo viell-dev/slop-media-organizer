@@ -123,8 +123,8 @@ fn window_controls(library: &Library) {
     wait_for(|| !dialog.window.is_visible());
 }
 
-/// Names start at the same place in a level whether the row can be expanded or not, and those of
-/// the first level inside a group start below the name of the group.
+/// Names line up whether the row can be expanded or not. The first tag starts below its group
+/// name, a folder has an icon before its name, and each further level adds 20 pixels.
 fn names_line_up(library: &Library) {
     let navigation = &library.navigation;
     for (above, name) in [
@@ -142,6 +142,6 @@ fn names_line_up(library: &Library) {
         Some(bounds.x())
     };
     let names = ["Entire collection", "Artist", "Music", "A", "Ada", "Post"];
-    let places = [58.0, 58.0, 58.0, 58.0, 78.0, 98.0];
+    let places = [58.0, 58.0, 76.0, 58.0, 78.0, 98.0];
     wait_for(|| names.map(start) == places.map(Some));
 }

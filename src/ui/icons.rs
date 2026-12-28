@@ -26,13 +26,19 @@ enum Shape {
 use Shape::{Holed, Line, Solid, Within};
 
 /// What an icon stands for.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub(super) enum Icon {
     #[default]
     App,
     Collection,
     Library,
     Device,
+    Home,
+    FileSystem,
+    HardDisk,
+    NetworkDrive,
+    UsbDrive,
+    Disc,
     Warning,
     Artist,
     AlbumArtist,
@@ -118,6 +124,27 @@ impl Icon {
             )],
             Self::Device => &[Holed(
                 "M3 2H15L18 9H0ZM0 10H18V16H0ZM2 12H10V14H2ZM14 12H16V14H14Z",
+            )],
+            Self::Home => &[Solid(
+                "M0 8L9 0L18 8L16.5 9.5L9 3L1.5 9.5ZM2.5 10L9 4.5L15.5 10V17H11V11H7V17H2.5Z",
+            )],
+            Self::FileSystem => &[Solid(
+                "M6 1H12V6H10V8H16V12H18V17H12V12H14V10H4V12H6V17H0V12H2V8H8V6H6Z",
+            )],
+            Self::HardDisk => &[Holed(
+                "M2 0H16V18H2ZM9 2A5.5 5.5 0 1 0 9 13A5.5 5.5 0 1 0 9 2Z\
+                 M9 5.5A2 2 0 1 0 9 9.5A2 2 0 1 0 9 5.5ZM4 14H7V16H4Z",
+            )],
+            Self::NetworkDrive => &[Holed(
+                "M3 1H15L17 6V11H10V13H12V14H18V16H12V18H6V16H0V14H6V13H8V11H1V6Z\
+                 M3 6H15V9H3ZM11 7H14V8H11Z",
+            )],
+            Self::UsbDrive => &[Holed(
+                "M5 0H13V6H15V15L12 18H6L3 15V6H5ZM6.5 2H8V4H6.5ZM10 2H11.5V4H10ZM6 13H12V15H6Z",
+            )],
+            Self::Disc => &[Holed(
+                "M9 0A9 9 0 1 0 9 18A9 9 0 1 0 9 0ZM9 6A3 3 0 1 0 9 12A3 3 0 1 0 9 6Z\
+                 M9 1.5A7.5 7.5 0 0 1 14.3 3.7L12 6A4.2 4.2 0 0 0 9 4.8Z",
             )],
             Self::Warning => &[Holed("M9 1L18 17H0ZM8 6H10V12H8ZM8 13H10V15H8Z")],
             Self::Artist => &[Solid(
@@ -376,6 +403,11 @@ impl Icon {
     #[cfg(test)]
     pub(super) fn of(button: &impl IsA<gtk::Button>) -> Option<Self> {
         let image = button.child().and_downcast::<gtk::Image>()?;
+        Self::in_image(&image)
+    }
+
+    #[cfg(test)]
+    pub(super) fn in_image(image: &gtk::Image) -> Option<Self> {
         let drawing = image.paintable().and_downcast::<Drawing>()?;
         Some(drawing.imp().icon.get())
     }

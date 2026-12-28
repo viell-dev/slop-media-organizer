@@ -64,17 +64,6 @@ impl Target {
         matches!(self, Self::Locations | Self::Place(_) | Self::Drive(_))
     }
 
-    /// The icon of its group.
-    fn icon(&self) -> Icon {
-        match self {
-            Self::All => Icon::Collection,
-            Self::Library(_) | Self::Folder { .. } => Icon::Library,
-            Self::Unavailable | Self::UnavailableIn { .. } => Icon::Warning,
-            Self::Tagged { by, .. } => by.icon(),
-            Self::Locations | Self::Place(_) | Self::Drive(_) => Icon::Device,
-        }
-    }
-
     /// The group it belongs to, if `library_of` finds the library of a library folder.
     fn group(&self, library_of: impl Fn(RootId) -> Option<LibraryId>) -> Option<Group> {
         Some(match self {
@@ -130,6 +119,7 @@ impl Target {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct Node {
     target: Target,
+    icon: Option<Icon>,
     name: String,
     tooltip: String,
     /// Whether the row can never be expanded.
@@ -455,6 +445,7 @@ impl Navigation {
     pub(super) fn set_drives(&self, drives: &[(&str, &Path)]) {
         let drives = drives.iter().map(|(name, path)| Drive {
             number: None,
+            icon: Icon::HardDisk,
             name: (*name).to_owned(),
             folder: Some(path.to_path_buf()),
         });
@@ -465,6 +456,7 @@ impl Navigation {
     pub(super) fn set_drive(&self, name: &str, folder: Option<&Path>) {
         self.tree.locations.set_drives(vec![Drive {
             number: Some(0),
+            icon: Icon::NetworkDrive,
             name: name.to_owned(),
             folder: folder.map(Path::to_path_buf),
         }]);
@@ -475,26 +467,30 @@ impl Navigation {
         self.tree.locations.set_opener(opener);
     }
 
-    /// Right-click the row in view at `depth` with `name` and return its menu, if one opened.
+    /// The expander that shows the row, once it is in view.
+    fn expander(&self, depth: u32, name: &str) -> Option<gtk::TreeExpander> {
+        let position = self.row_named(depth, name)?.position();
+        let rows = crate::ui::widgets::<gtk::TreeExpander>(&self.list);
+        rows.into_iter().find(|expander| {
+            expander
+                .list_row()
+                .is_some_and(|row| row.position() == position)
+        })
+    }
+
+    /// The icon drawn before a row's name, if any.
+    pub(super) fn icon(&self, depth: u32, name: &str) -> Option<Icon> {
+        let content = self.expander(depth, name)?.child()?;
+        let image = content.first_child().and_downcast::<gtk::Image>()?;
+        image.is_visible().then(|| Icon::in_image(&image)).flatten()
+    }
+
+    /// Right-click the row in view at the given depth with this name and return its menu.
     pub(super) fn right_click(&self, depth: u32, name: &str) -> Option<gtk::PopoverMenu> {
         let position = self.row_named(depth, name).unwrap().position();
         self.list
             .scroll_to(position, gtk::ListScrollFlags::NONE, None);
-        let mut rows = Vec::new();
-        let mut pending = vec![self.list.clone().upcast::<gtk::Widget>()];
-        while let Some(widget) = pending.pop() {
-            let mut child = widget.first_child();
-            while let Some(widget) = child {
-                child = widget.next_sibling();
-                pending.push(widget.clone());
-                rows.extend(widget.downcast::<gtk::TreeExpander>().ok());
-            }
-        }
-        let expander = rows.into_iter().find(|expander| {
-            expander
-                .list_row()
-                .is_some_and(|row| row.position() == position)
-        })?;
+        let expander = self.expander(depth, name)?;
         let controllers = expander.observe_controllers();
         let clicks = (0..controllers.n_items())
             .find_map(|index| controllers.item(index).and_downcast::<gtk::GestureClick>())
@@ -607,11 +603,21 @@ fn row_factory(
         let label = label.expect("label");
         if let Some(node) = row.item().and_downcast::<glib::BoxedAnyObject>() {
             let node = node.borrow::<Node>();
-            show_icon(&content, &image, (row.depth() == 0).then(|| &node.target));
+            image.set_visible(node.icon.is_some());
+            content.set_margin_start(if node.icon.is_some() { 4 } else { 8 });
+            if let Some(icon) = node.icon {
+                let size = if row.depth() == 0 {
+                    crate::ui::icons::SIZE
+                } else {
+                    16
+                };
+                image.set_pixel_size(size);
+                icon.show(&image);
+            }
             label.set_text(&node.name);
             label.set_tooltip_text(Some(&node.tooltip));
             let dimmed = matches!(node.target, Target::Drive(_));
-            label.set_css_classes(if dimmed { &["dim-label"] } else { &[] });
+            content.set_css_classes(if dimmed { &["dim-label"] } else { &[] });
         }
         binding.bind(item);
     });
@@ -620,16 +626,6 @@ fn row_factory(
         busy.unbind(item.downcast_ref().expect("list item"));
     });
     factory
-}
-
-/// Show the icon of a group before its name. Names further down start where that of their group
-/// does, or 20 pixels further for each level, after the space for an expander.
-fn show_icon(content: &gtk::Widget, image: &gtk::Image, group: Option<&Target>) {
-    image.set_visible(group.is_some());
-    content.set_margin_start(if group.is_some() { 4 } else { 8 });
-    if let Some(icon) = group.map(Target::icon) {
-        icon.show(image);
-    }
 }
 
 /// The name of the key controller that opens the context menu.

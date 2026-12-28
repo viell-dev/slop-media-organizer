@@ -298,6 +298,10 @@ them: connected drives, network shares and other drives in `/etc/fstab`. Mounted
 need a local path to be listed. A mount the desktop does not announce is found through
 **File System**. [Discs](#discs-in-a-drive) are among the drives.
 
+A folder has a folder icon. The rows directly under **This device** have icons for **Home**, **File
+System**, a hard disk, a network drive, a USB drive or an optical disc. CDs, DVDs and Blu-ray discs
+share one icon. A drive whose kind the system does not report has the hard disk icon.
+
 A drive that is not mounted is dimmed. Choose or expand it to open it. The desktop asks
 for a password if the drive needs one, and a network share that the system mounts on
 demand only has to be opened. This can take a while for a share that does not answer,

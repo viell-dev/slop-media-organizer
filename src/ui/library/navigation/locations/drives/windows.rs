@@ -3,6 +3,7 @@
 
 use std::{
     fs,
+    os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     path::{Component, Path, Prefix},
     rc::Rc,
 };
@@ -12,12 +13,19 @@ use gdk4_win32::{Win32Display, Win32DisplayFilterHandle, Win32MessageFilterRetur
 use gtk::{gdk, gio, glib, prelude::*};
 use windows::{
     Win32::{
-        Foundation::{ERROR_NOT_READY, NO_ERROR},
+        Foundation::{ERROR_NOT_READY, HANDLE, NO_ERROR},
         NetworkManagement::WNet::WNetGetConnectionW,
-        Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, GetDriveTypeW, GetLogicalDrives},
+        Storage::FileSystem::{
+            BusTypeUsb, FILE_FLAGS_AND_ATTRIBUTES, GetDriveTypeW, GetLogicalDrives,
+        },
         System::{
             Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
-            WindowsProgramming::DRIVE_REMOTE,
+            IO::DeviceIoControl,
+            Ioctl::{
+                IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR,
+                STORAGE_PROPERTY_QUERY, StorageDeviceProperty,
+            },
+            WindowsProgramming::{DRIVE_CDROM, DRIVE_FIXED, DRIVE_REMOTE, DRIVE_REMOVABLE},
         },
         UI::{
             Shell::{SHFILEINFOW, SHGFI_DISPLAYNAME, SHGetFileInfoW},
@@ -27,7 +35,7 @@ use windows::{
     core::{HSTRING, PWSTR},
 };
 
-use super::{Drive, Locations};
+use super::{Drive, Icon, Locations};
 
 /// Tells about changes of the drives until it is dropped.
 pub(super) struct Monitor {
@@ -93,13 +101,16 @@ fn drives() -> Vec<Drive> {
         .filter_map(|letter| {
             let top = format!("{letter}\\");
             // Anything else would wait for the other computer, which can be out of reach.
-            let name = match share(&letter) {
-                Some(share) => Some(share_name(&share, &letter)),
-                None if is_remote(&top) => None,
-                None if is_empty(&top) => return None,
-                None => name(&top),
+            let (name, icon) = match share(&letter) {
+                Some(share) => (Some(share_name(&share, &letter)), Icon::NetworkDrive),
+                None => match drive_type(&top) {
+                    DRIVE_REMOTE => (None, Icon::NetworkDrive),
+                    _ if is_empty(&top) => return None,
+                    kind => (name(&top), local_icon(kind, || is_usb(&letter))),
+                },
             };
             Some(Drive {
+                icon,
                 number: None,
                 name: name.unwrap_or_else(|| top.clone()),
                 folder: Some(top.into()),
@@ -121,11 +132,56 @@ fn share(letter: &str) -> Option<String> {
     (result == NO_ERROR).then(|| String::from_utf16_lossy(share))
 }
 
-/// Whether a drive is on another computer, which also tells for a share that is not connected now.
+/// This also tells about a share that is not connected now.
 #[expect(unsafe_code, reason = "the standard library has no call for this")]
-fn is_remote(top: &str) -> bool {
+fn drive_type(top: &str) -> u32 {
     // SAFETY: The call only reads the text, which ends with a zero.
-    unsafe { GetDriveTypeW(&HSTRING::from(top)) == DRIVE_REMOTE }
+    unsafe { GetDriveTypeW(&HSTRING::from(top)) }
+}
+
+/// USB hard disks can be fixed drives and a removable drive can be a card reader.
+fn local_icon(kind: u32, usb: impl Fn() -> bool) -> Icon {
+    match kind {
+        DRIVE_CDROM => Icon::Disc,
+        DRIVE_FIXED | DRIVE_REMOVABLE if usb() => Icon::UsbDrive,
+        _ => Icon::HardDisk,
+    }
+}
+
+/// Ask for the connection of the volume, without asking for access to its contents.
+#[expect(
+    unsafe_code,
+    reason = "the standard library does not report the storage bus"
+)]
+fn is_usb(letter: &str) -> bool {
+    let path = format!(r"\\.\{letter}");
+    let Ok(volume) = fs::File::options().access_mode(0).open(path) else {
+        return false;
+    };
+    let query = STORAGE_PROPERTY_QUERY {
+        PropertyId: StorageDeviceProperty,
+        QueryType: PropertyStandardQuery,
+        ..Default::default()
+    };
+    let mut device = STORAGE_DEVICE_DESCRIPTOR::default();
+    let input = u32::try_from(size_of_val(&query)).expect("a small query");
+    let output = u32::try_from(size_of_val(&device)).expect("a small descriptor");
+    let mut returned = 0;
+    // SAFETY: The volume stays open for this synchronous call. The input and output buffers
+    // have the sizes given, and the descriptor consists only of integers.
+    let read = unsafe {
+        DeviceIoControl(
+            HANDLE(volume.as_raw_handle()),
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            Some((&raw const query).cast()),
+            input,
+            Some((&raw mut device).cast()),
+            output,
+            Some(&raw mut returned),
+            None,
+        )
+    };
+    read.is_ok() && returned >= output && device.BusType == BusTypeUsb
 }
 
 /// What the Explorer calls a share with a letter, unless the user has named it.
@@ -224,7 +280,17 @@ mod tests {
         assert!(is_local(Path::new(&top)));
         assert!(!is_local(Path::new("C:\\no such folder")), "not known");
         assert_eq!(share(&system), None);
-        assert!(!is_remote(&top));
+        assert_ne!(drive_type(&top), DRIVE_REMOTE);
+        assert!(matches!(drive.icon, Icon::HardDisk | Icon::UsbDrive));
+    }
+
+    #[test]
+    fn only_a_usb_connection_gives_a_usb_icon() {
+        for kind in [DRIVE_FIXED, DRIVE_REMOVABLE] {
+            assert_eq!(local_icon(kind, || true), Icon::UsbDrive);
+            assert_eq!(local_icon(kind, || false), Icon::HardDisk);
+        }
+        assert_eq!(local_icon(DRIVE_CDROM, || unreachable!()), Icon::Disc);
     }
 
     #[test]

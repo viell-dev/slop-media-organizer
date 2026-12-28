@@ -282,6 +282,7 @@ fn subfolder_rows(
 
 fn folder_row(folder: &Folder, path: &Path, target: fn(RootId, PathBuf) -> Target) -> Node {
     Node {
+        icon: Some(Icon::Folder),
         target: target(folder.root, folder.path.clone()),
         name: printable(&folder.name),
         tooltip: printable(&path.to_string_lossy()),
@@ -386,6 +387,7 @@ impl Indexed {
             Group::Tags(_) => format!("The files of every library by {}", name.to_lowercase()),
         };
         Some(Node {
+            icon: Some(group.icon()),
             target: group.target(),
             name: name.to_owned(),
             tooltip,
@@ -538,6 +540,7 @@ impl Indexed {
             // A group without names shows that it has nothing to expand.
             leaf: by.below(&within, &self.tags.borrow()).is_none()
                 || group && empty && !leads_to_chosen,
+            icon: None,
             target: Target::Tagged { by, within },
             tooltip,
             name,
@@ -636,6 +639,7 @@ mod tests {
 
     fn row(name: &str) -> Node {
         Node {
+            icon: Some(Icon::Folder),
             target: Target::Place(name.into()),
             name: name.to_owned(),
             tooltip: String::new(),

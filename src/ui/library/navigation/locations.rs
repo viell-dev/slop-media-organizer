@@ -27,7 +27,7 @@ use self::{
     drives::{Monitor, can_follow},
     open::{Opener, Progress},
 };
-use super::{Node, Target, printable, selection_target};
+use super::{Icon, Node, Target, printable, selection_target};
 use crate::ui::soon;
 
 /// The name of the row.
@@ -58,6 +58,7 @@ pub(in crate::ui) struct Drive {
     /// knows of a drive.
     pub(super) number: Option<u32>,
     pub(super) name: String,
+    pub(super) icon: Icon,
     /// Where it is mounted, if it is.
     pub(super) folder: Option<PathBuf>,
 }
@@ -65,9 +66,10 @@ pub(in crate::ui) struct Drive {
 impl Drive {
     fn node(&self) -> Option<Node> {
         Some(match (&self.folder, self.number) {
-            (Some(folder), _) => place(&self.name, folder),
+            (Some(folder), _) => place(&self.name, folder, self.icon),
             (None, Some(number)) => Node {
                 target: Target::Drive(number),
+                icon: Some(self.icon),
                 name: printable(&self.name),
                 tooltip: "Not mounted. Choose it to open it.".to_owned(),
                 leaf: false,
@@ -88,11 +90,11 @@ impl Places {
     }
 
     /// The places that are always there, by their names.
-    fn fixed(&self) -> impl Iterator<Item = (&'static str, &PathBuf)> {
+    fn fixed(&self) -> impl Iterator<Item = (&'static str, &PathBuf, Icon)> {
         let file_system = self.file_system.iter();
-        [("Home", &self.home)]
+        [("Home", &self.home, Icon::Home)]
             .into_iter()
-            .chain(file_system.map(|top| ("File System", top)))
+            .chain(file_system.map(|top| ("File System", top, Icon::FileSystem)))
     }
 }
 
@@ -165,9 +167,9 @@ impl Locations {
             return;
         }
         let places = &self.places;
-        for (name, path) in self.places.fixed() {
+        for (name, path, icon) in self.places.fixed() {
             self.rows
-                .append(&glib::BoxedAnyObject::new(place(name, path)));
+                .append(&glib::BoxedAnyObject::new(place(name, path, icon)));
         }
         if let Some(drives) = &places.drives {
             self.set_drives(drives.clone());
@@ -192,7 +194,7 @@ impl Locations {
         if !self.loaded.get() {
             return;
         }
-        let fixed: Vec<_> = self.places.fixed().map(|(_, folder)| folder).collect();
+        let fixed: Vec<_> = self.places.fixed().map(|(_, folder, _)| folder).collect();
         let mut wanted: Vec<Drive> = Vec::new();
         for drive in drives {
             let same = |other: &Drive| match &drive.folder {
@@ -290,9 +292,10 @@ impl Locations {
     }
 }
 
-fn place(name: &str, path: &Path) -> Node {
+fn place(name: &str, path: &Path, icon: Icon) -> Node {
     Node {
         target: Target::Place(path.to_owned()),
+        icon: Some(icon),
         name: printable(name),
         tooltip: printable(&path.to_string_lossy()),
         leaf: false,
@@ -349,7 +352,7 @@ fn subfolders(folder: &Path, hide: bool) -> gio::ListModel {
                 .filter_map(|position| ordered.item(position))
                 .map(|item| {
                     let name = info(&item).name();
-                    let row = place(&name.to_string_lossy(), &folder.join(&name));
+                    let row = place(&name.to_string_lossy(), &folder.join(&name), Icon::Folder);
                     glib::BoxedAnyObject::new(row)
                 })
                 .collect();
