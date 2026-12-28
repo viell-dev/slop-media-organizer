@@ -100,6 +100,26 @@ where
 	Ok(None)
 }
 
+/// Whether these bytes start with three frames of the same recording
+///
+/// Two bytes can look like the start of a frame by chance.
+pub fn are_frames(mut bytes: &[u8]) -> bool {
+	if !bytes.first_chunk().copied().is_some_and(verify_frame_sync) {
+		return false;
+	}
+	let mut first = None;
+	(0..3).all(|_| {
+		let Some(data) = bytes.first_chunk().map(|data| u32::from_be_bytes(*data)) else {
+			return false;
+		};
+		let Some(header) = Header::read(data) else {
+			return false;
+		};
+		bytes = bytes.get(header.len as usize..).unwrap_or_default();
+		(*first.get_or_insert(data) ^ data) & HEADER_MASK == 0
+	})
+}
+
 /// See [`cmp_header()`].
 pub(crate) enum HeaderCmpResult {
 	Equal,

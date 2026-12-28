@@ -65,6 +65,8 @@ Local changes to Lofty include the following.
   non-UTF-8 values, which one tagger wrote in one encoding: short values alone are often guessed
   wrong. Values written by an edit are UTF-8 and take no part. No guess determines the bytes
   written for an untouched item.
+- `mpeg::are_frames` tells whether bytes start with three MPEG frames that go together. The app
+  looks for the sound of an MP3 file with it.
 - The reader of Vorbis comments guesses the encoding of fields that are not UTF-8 in the same way,
   in strict mode too, and reports that with `legacy_text`. A save stores them in UTF-8. Upstream
   refuses the file in strict mode, and otherwise drops the fields, which a save then takes out of

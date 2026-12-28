@@ -1849,6 +1849,10 @@ shows them as one, with the values that other programs show: those of the first 
 last ID3v1 tag, and from the others only what that one lacks. A save that writes that kind of
 metadata leaves only one of them, and one that removes it takes them all out.
 
+Something else can be between the ID3v2 tag and the sound of an MP3 file, such as the header of a
+WAV file that the MP3 was in, or a part of an old tag. The app looks for the sound up to 1 MiB
+behind the tag, and a save leaves what is in between as it is.
+
 If the ID3v2 tag of an MP3, AAC, TTA or DSD file is damaged, the app shows the fields it can read,
 and a save leaves the others as they are in the file. Some old programs did not say how a text in an
 ID3v2 tag is stored. The app reads such a text as Latin-1, the encoding for Western European

@@ -5,7 +5,7 @@ pub(crate) mod header;
 mod properties;
 mod read;
 
-pub use header::{ChannelMode, Emphasis, Layer, MpegVersion};
+pub use header::{ChannelMode, Emphasis, Layer, MpegVersion, are_frames};
 pub use properties::MpegProperties;
 
 use crate::ape::tag::ApeTag;
