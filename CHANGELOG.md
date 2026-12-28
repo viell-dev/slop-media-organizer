@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.31] - 2026-12-28
+
+The app lists, plays and tags Windows Media files, and reads many old FLAC and MP3 files that it
+listed as damaged before. The AppImage can show itself in the menu of your desktop.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before, and the library, the custom tags, the settings, the playlist and the columns stay.
+
+**The first start converts the library index, and older builds cannot open it after that.** The
+README explains [how to back it up and go
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - You can play, tag and calculate ReplayGain for Windows Media audio (`.wma`) and edit the tags of
@@ -33,6 +47,12 @@ uses [Semantic Versioning](https://semver.org/).
 - The window for one part of a file name in **Rename Files** keeps the height that you have given
   it, and on Windows it no longer keeps an empty space above its buttons after a row goes away
   ([#415](https://github.com/viell-dev/slop-media-organizer/issues/415)).
+- With the AppImage on Wayland and an NVIDIA graphics card, tooltips are not stretched and dialogs
+  fill their frame, if the system has the library `egl-wayland2`
+  ([#431](https://github.com/viell-dev/slop-media-organizer/issues/431)).
+- **Rename Files** says that it works out the new names if that takes a while, as it can on a busy
+  network drive. The window was empty until they were there
+  ([#430](https://github.com/viell-dev/slop-media-organizer/issues/430)).
 - After an update on Windows, the app opens in front of the other windows again. The installer of the
   new version does that, so it already helps with the update to it
   ([#418](https://github.com/viell-dev/slop-media-organizer/issues/418)).
@@ -41,9 +61,6 @@ uses [Semantic Versioning](https://semver.org/).
   and custom tags of MP3 files, and the
   [README](https://github.com/viell-dev/slop-media-organizer#editing-mp3-tags-in-windows-explorer)
   has more about that ([#427](https://github.com/viell-dev/slop-media-organizer/issues/427)).
-- With the AppImage on Wayland and an NVIDIA graphics card, tooltips are not stretched and dialogs
-  fill their frame, if the system has the library `egl-wayland2`
-  ([#431](https://github.com/viell-dev/slop-media-organizer/issues/431)).
 
 ## [0.1.0-alpha.30] - 2026-12-28
 
