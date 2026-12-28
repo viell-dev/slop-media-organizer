@@ -5,6 +5,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.33] - 2026-12-28
+
+The player has an equalizer and a visualizer. A new column shows which files have pictures and opens
+them. Signing out no longer loses unsaved changes, and several bugs of the last versions are fixed.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before, and the library, the custom tags, the settings, the playlist and the columns stay.
+
+Coming from `0.1.0-alpha.31` or `0.1.0-alpha.32`, the library index stays as it is, and you can go
+back to those builds. From an older one, the first start converts the index, and the README explains
+[how to back it up and go
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - An equalizer with ten bands, a preamp and presets, for everything that the app plays. The button
