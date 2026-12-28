@@ -71,6 +71,120 @@ fn frame_edits_keep_the_gap_the_table_and_unrelated_frames() -> Result<()> {
     Ok(())
 }
 
+/// A frame of any length, as a tag of this version has it.
+fn long(version: u8, id: [u8; 4], flags: u8, body: &[u8]) -> Vec<u8> {
+    let size = tags::to_frame_len(body.len(), version == 4).unwrap();
+    [&id, size.as_slice(), &[0, flags], body].concat()
+}
+
+fn chapter_with(version: u8, name: u8, start: u32, children: &[Vec<u8>]) -> Vec<u8> {
+    let times = [start, start + 20].map(u32::to_be_bytes);
+    let header = [&[name, 0], times.as_flattened(), &[255; 8]].concat();
+    long(version, *b"CHAP", 0, &[header, children.concat()].concat())
+}
+
+fn seed_long(path: &Path, version: u8, frames: &[Vec<u8>]) -> Result<()> {
+    let frames = frames.concat();
+    let size = tags::to_frame_len(frames.len(), true).unwrap();
+    super::seed_tag(
+        path,
+        &[b"ID3", &[version, 0, 0][..], &size, &frames].concat(),
+    )
+}
+
+#[test]
+fn chapters_with_long_titles_and_pictures_can_be_saved_in_both_versions() -> Result<()> {
+    use Id3Version::{Same, V3, V4};
+    let title = "A long title ".repeat(12);
+    let text = [b"\0", title.as_bytes()].concat();
+    let picture = [b"\0image/jpeg\0\x03\0".as_slice(), &[0x55; 5000]].concat();
+    for (version, id3) in [(3, V4), (3, V3), (4, V3), (4, V4), (3, Same)] {
+        let children = [
+            long(version, *b"TIT2", 0, &text),
+            long(version, *b"APIC", 0, &picture),
+        ];
+        let frames = [
+            chapter_with(version, b'a', 0, &children),
+            chapter_with(version, b'b', 30, &children),
+        ];
+        let (_dir, path) = fixture("mp3")?;
+        seed_long(&path, version, &frames)?;
+        let custom = settings(|rules| rules.id3 = id3);
+        // The scan leaves pictures out, which must not make a difference to the save.
+        let data = tags::read(&path, &custom)?;
+        assert!(!data.tags.chapters.as_ref().unwrap().replaceable);
+        assert_eq!(list(&data)[1].own(Title), [title.trim()]);
+        let data = save(&path, &custom, &SongEdits::new(), &edit(Title, "Live"));
+        let data = data.map_err(|error| format!("{version} {id3:?}: {error}"))?;
+        assert_eq!(list(&data)[0].own(Title), [title.trim()]);
+        let edits = SongEdits::from([(2, edit(Title, "Début"))]);
+        let data = save(&path, &custom, &edits, &Fields::new())?;
+        assert_eq!(list(&data)[1].own(Title), ["Début"]);
+        let bytes = fs::read(&path)?;
+        let kept = bytes.windows(picture.len()).filter(|part| *part == picture);
+        assert_eq!(kept.count(), 2, "{version} {id3:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn chapters_follow_the_version_that_a_save_writes() -> Result<()> {
+    let children = |genre: &[u8]| {
+        [
+            frame(*b"TPE1", 0, b"\x03Ada\0Bo"),
+            frame(*b"TCON", 0, genre),
+        ]
+    };
+    let own = |data: &Metadata, field| list(data)[1].own(field).to_vec();
+    for (version, genre, id3, artists, genres) in [
+        (
+            4,
+            &b"\x03Rock\0Pop"[..],
+            Id3Version::V3,
+            &["Ada; Bo"][..],
+            &["Rock; Pop"][..],
+        ),
+        (
+            3,
+            b"\0(4)Eurodisco",
+            Id3Version::V4,
+            &["Ada", "Bo"],
+            &["4", "Eurodisco"],
+        ),
+    ] {
+        let (_dir, path) = fixture("mp3")?;
+        let frames = [
+            chapter_with(version, b'a', 0, &[]),
+            chapter_with(version, b'b', 30, &children(genre)),
+        ];
+        seed_long(&path, version, &frames)?;
+        let custom = settings(|rules| rules.id3 = id3);
+        let edits = SongEdits::from([(1, edit(Title, "Début"))]);
+        let data = save(&path, &custom, &edits, &edit(Title, "Live"))?;
+        assert_eq!(own(&data, Artist), artists);
+        assert_eq!(own(&data, Field::Genre), genres);
+        assert_eq!(list(&data)[0].own(Title), ["Début"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_chapter_without_an_end_or_with_its_length_in_front_can_be_edited() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let first = chapter(b'a', 0, 0, b"\0One");
+    let second = chapter(b'b', 30, 0, b"\0Two");
+    let content = &second[10..];
+    let size = u8::try_from(content.len())?;
+    let content = [&[0, 0, 0, size], content].concat();
+    let second = long(4, *b"CHAP", 3, &content);
+    seed_frames(&path, 4, &[first.clone(), second])?;
+    let edits = SongEdits::from([(2, edit(Title, "Début"))]);
+    let data = save(&path, &Custom::default(), &edits, &Fields::new())?;
+    assert_eq!(list(&data)[1].own(Title), ["Début"]);
+    assert!(super::contains(&fs::read(&path)?, &first));
+    Ok(())
+}
+
 #[test]
 fn title_only_lists_do_not_conflict_with_an_artist_and_keep_their_other_comments() -> Result<()> {
     let (_dir, path) = fixture("opus")?;

@@ -11,7 +11,7 @@ use lofty::{
 
 use crate::{
     subtracks::put,
-    tags::{Field, Fields, SEPARATOR},
+    tags::{Field, Fields, SEPARATOR, frame_len, to_frame_len},
 };
 
 pub(super) const IDS: [(&str, Field); 7] = [
@@ -35,25 +35,6 @@ pub(super) struct Frames<'a> {
     body: &'a [u8],
     slots: Vec<Slot>,
     padding: usize,
-}
-
-// ID3v2.4 uses only seven bits of each byte in a frame size.
-fn length(size: [u8; 4], v4: bool) -> Option<usize> {
-    if v4 {
-        size.into_iter()
-            .try_fold(0, |n, b| (b < 0x80).then_some(n << 7 | usize::from(b)))
-    } else {
-        usize::try_from(u32::from_be_bytes(size)).ok()
-    }
-}
-
-fn size(len: usize, v4: bool) -> Option<[u8; 4]> {
-    if v4 {
-        let byte = |shift: u32| u8::try_from(len >> shift & 0x7f).ok();
-        (len < 1 << 28).then_some([byte(21)?, byte(14)?, byte(7)?, byte(0)?])
-    } else {
-        Some(u32::try_from(len).ok()?.to_be_bytes())
-    }
 }
 
 fn decode(
@@ -103,7 +84,7 @@ impl<'a> Frames<'a> {
             let (id, data) = rest.split_first_chunk::<4>()?;
             let (&len, data) = data.split_first_chunk()?;
             let (&[status, format], data) = data.split_first_chunk()?;
-            let (data, next) = data.split_at_checked(length(len, v4)?)?;
+            let (data, next) = data.split_at_checked(frame_len(len, v4)?)?;
             let name = str::from_utf8(id).ok()?;
             let id = FrameId::new(name).ok()?;
             if matches!(name, "CHAP" | "CTOC") {
@@ -211,7 +192,7 @@ fn append(out: &mut Vec<u8>, id: &str, text: &str, status: u8, v4: bool) -> Opti
         let frame = TextInformationFrame::new(FrameId::new(id).ok()?, encoding, text);
         let body = frame.as_bytes(WriteOptions::default()).ok()?;
         out.extend_from_slice(id.as_bytes());
-        out.extend(size(body.len(), v4)?);
+        out.extend(to_frame_len(body.len(), v4)?);
         out.extend([status, 0]);
         out.extend(body);
     }

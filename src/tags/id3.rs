@@ -79,6 +79,23 @@ fn to_synchsafe(size: usize) -> Option<[u8; 4]> {
     (size < 1 << 28).then_some([byte(21)?, byte(14)?, byte(7)?, byte(0)?])
 }
 
+/// The length of a frame from its header. The bytes have only seven bits each in `ID3v2.4`.
+pub(crate) fn frame_len(bytes: [u8; 4], v4: bool) -> Option<usize> {
+    if v4 {
+        synchsafe(bytes)
+    } else {
+        usize::try_from(u32::from_be_bytes(bytes)).ok()
+    }
+}
+
+pub(crate) fn to_frame_len(len: usize, v4: bool) -> Option<[u8; 4]> {
+    if v4 {
+        to_synchsafe(len)
+    } else {
+        Some(u32::try_from(len).ok()?.to_be_bytes())
+    }
+}
+
 /// Length of the body and, when present, the footer after a tag header.
 fn lengths(header: [u8; HEADER]) -> Option<(usize, usize)> {
     let [b'I', b'D', b'3', version, _, flags, size @ ..] = header else {
@@ -463,17 +480,10 @@ impl Tag {
     }
 
     fn frames(body: &[u8], v4: bool, flags: u8) -> Option<Vec<Frame>> {
-        let size = |bytes| {
-            if v4 {
-                synchsafe(bytes)
-            } else {
-                usize::try_from(u32::from_be_bytes(bytes)).ok()
-            }
-        };
         let mut rest = body;
         if flags & EXTENDED != 0 {
             // The size includes its own four bytes only in v2.4.
-            let len = size(*body.first_chunk()?)?;
+            let len = frame_len(*body.first_chunk()?, v4)?;
             rest = body.get(if v4 { len } else { len.checked_add(4)? }..)?;
         }
         // Some old writers used ordinary big-endian frame sizes throughout a v2.4 tag.
@@ -490,12 +500,7 @@ impl Tag {
             let (&id, data) = rest.split_first_chunk()?;
             let (&length, data) = data.split_first_chunk()?;
             let (&flags, data) = data.split_first_chunk()?;
-            let len = if safe {
-                synchsafe(length)?
-            } else {
-                u32::from_be_bytes(length) as usize
-            };
-            let (body, next) = data.split_at_checked(len)?;
+            let (body, next) = data.split_at_checked(frame_len(length, safe)?)?;
             frames.push(Frame {
                 id,
                 flags,
@@ -671,11 +676,7 @@ impl Tag {
     fn append_frames(&self, bytes: &mut Vec<u8>) -> Option<()> {
         for Frame { id, flags, body } in &self.frames {
             bytes.extend(id);
-            bytes.extend(if self.v4 {
-                to_synchsafe(body.len())?
-            } else {
-                u32::try_from(body.len()).ok()?.to_be_bytes()
-            });
+            bytes.extend(to_frame_len(body.len(), self.v4)?);
             bytes.extend(flags);
             bytes.extend(body);
         }

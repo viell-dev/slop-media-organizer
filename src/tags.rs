@@ -57,6 +57,7 @@ pub(crate) use dsd::is_dsd;
 pub use error::Error;
 pub use field::{Field, TagGroup};
 pub use format::{Format, Id3Version, Location, TagKind, Use};
+pub(crate) use id3::{frame_len, to_frame_len};
 pub(crate) use items::{Content as ItemContent, Packer};
 pub use items::{Items, Tags};
 pub use kept::{Kept, KeptChanges, KeptValue};

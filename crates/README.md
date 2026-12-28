@@ -56,6 +56,8 @@ Local changes to Lofty include the following.
   encoder clears flags for transformations it does not apply to plain data. The editor separately
   preserves unedited frames directly in MP3, WAV, AIFF, DSF and DSDIFF because parsed tags can omit
   duplicate or unreadable frames.
+- The ID3 reader also keeps the content of a chapter or a table of contents as it was. The frames in
+  it lack those that Lofty cannot read, and pictures if it skips them.
 - `Id3v2Tag::set_original_version` marks a new tag as ID3v2.3, as if it had been read from such a
   file. The editor's own ID3 writer then writes it in that version.
 - `Id3v2Tag::read_from` reads a tag from a place in a kind of file that Lofty does not know, and

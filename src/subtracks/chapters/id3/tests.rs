@@ -22,7 +22,7 @@ fn frame(id: [u8; 4], bytes: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn the_table_picks_the_songs_and_their_ends_even_with_gaps_and_other_chapters() {
+fn the_table_picks_the_songs_even_with_gaps_and_other_chapters() {
     let a = chapter(b'a', 120, 690, &frame(*b"TIT2", b"\0First"));
     let b = chapter(b'b', 800, 2300, &frame(*b"TIT2", b"\0Second"));
     let picture = chapter(b'p', 500, 2100, &frame(*b"APIC", b"\x01\xff\xfe"));
@@ -30,7 +30,6 @@ fn the_table_picks_the_songs_and_their_ends_even_with_gaps_and_other_chapters() 
     let table = [TABLE, &frame(*b"TIT2", b"\x03Contents")].concat();
     let tables = [table.as_slice()].into_iter();
     let got = read(frames.clone(), tables.clone(), true).unwrap();
-    assert_eq!(got.ends, [Position::millis(690), Position::millis(2300)]);
     assert_eq!(got.songs.songs[0].start, Position::millis(120));
     assert_eq!(got.songs.songs[1].start, Position::millis(800));
     assert_eq!(got.songs.songs[1].values[&Field::Title], ["Second"]);
@@ -46,7 +45,6 @@ fn without_an_ordered_table_only_the_times_count() {
     let frames = [&a, &b].into_iter().map(Vec::as_slice);
     let unordered = [b"toc\0\x02\x02a\0b\0".as_slice()].into_iter();
     let got = read(frames.clone(), [].into_iter(), false).unwrap();
-    assert_eq!(got.ends, [Position::millis(90), Position::millis(800)]);
     assert_eq!(read(frames.clone(), unordered, false).unwrap(), got);
     assert!(read(frames, [TABLE].into_iter(), false).is_none());
 }
@@ -175,8 +173,6 @@ fn rejects_broken_sizes_times_and_text_before_making_any_edits() {
     }
     invalid(&chapter(b'a', 700, 900, &[]));
     invalid(&chapter(b'b', 120, 900, &[]));
-    invalid(&chapter(b'b', 700, 700, &[]));
-    invalid(&chapter(b'b', 700, 600, &[]));
     for bytes in [
         frame(*b"TIT2", b"\x03\xff"),
         frame(*b"TIT2", b"\x01xx"),

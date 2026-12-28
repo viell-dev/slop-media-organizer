@@ -48,6 +48,9 @@ pub struct ChapterFrame<'a> {
 	///
 	/// [`TextInformationFrame`]: crate::id3::v2::items::TextInformationFrame
 	pub children: FrameList<'a>,
+	/// The content of the frame as it was read, with children that `children` leaves out. It is empty
+	/// for a new frame, and [`ChapterFrame::as_bytes`] does not use it.
+	pub content: Cow<'a, [u8]>,
 }
 
 impl PartialEq for ChapterFrame<'_> {
@@ -89,6 +92,7 @@ impl<'a> ChapterFrame<'a> {
 			times,
 			offsets,
 			children,
+			content: Cow::Borrowed(&[]),
 		}
 	}
 
@@ -143,6 +147,7 @@ impl<'a> ChapterFrame<'a> {
 			times,
 			offsets,
 			children,
+			content: _,
 		} = self;
 
 		let mut content = Cursor::new(Vec::try_with_capacity_stable(id.len() + 16)?);
@@ -194,6 +199,10 @@ impl ChapterFrame<'static> {
 			return Err(FrameParseError::unsupported_version(version));
 		}
 
+		let mut content = Vec::new();
+		reader.read_to_end(&mut content)?;
+		let reader = &mut content.as_slice();
+
 		let id = decode_text(
 			reader,
 			TextDecodeOptions::new(parse_options.parsing_mode)
@@ -217,6 +226,7 @@ impl ChapterFrame<'static> {
 			times: start_time..end_time,
 			offsets: start_offset..end_offset,
 			children,
+			content: Cow::Owned(content),
 		})
 	}
 }
@@ -229,6 +239,7 @@ impl ChapterFrame<'_> {
 			times: self.times.clone(),
 			offsets: self.offsets.clone(),
 			children: self.children.borrow(),
+			content: Cow::Borrowed(&self.content),
 		}
 	}
 }
@@ -273,6 +284,7 @@ mod tests {
 			times,
 			offsets,
 			children,
+			content,
 		} = parsed_chap;
 
 		assert_eq!(header, expected.header);
@@ -280,6 +292,7 @@ mod tests {
 		assert_eq!(times, expected.times);
 		assert_eq!(offsets, expected.offsets);
 		assert_eq!(children, expected.children);
+		assert_eq!(content, cont);
 	}
 
 	#[test_log::test]
