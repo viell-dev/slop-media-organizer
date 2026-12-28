@@ -142,6 +142,15 @@ fn without_picture(app: &gtk::Application) {
         "There is no picture, as OpenGL cannot be used: it is not there"
     );
     video.change_theater();
+    // It is not said in the place of the visualizer, as when a video is to follow a song.
+    let reason = &video.places[0].reason;
+    play(&library, "playback/silence.flac");
+    wait_for(|| !video.shows());
+    library.player.visualizer.emit_clicked();
+    video.go_without_picture("it is not there");
+    assert!(video.panel.is_visible() && !reason.get_visible());
+    play(&library, "playback/concert.mkv");
+    wait_for(|| reason.is_mapped());
     window.close();
     wait_for(|| !window.is_visible());
 }
