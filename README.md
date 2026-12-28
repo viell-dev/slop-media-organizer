@@ -1611,11 +1611,55 @@ A file without a picture has a blank cell, even if the player shows a cover from
 
 Click the icon or the link to open the picture in your usual image viewer. With the column shown,
 you can also press Ctrl+I or choose **Open Picture** from the context menu. Click beside the link to
-select the row or cell as usual. The column is read-only. The viewer gets a private copy that the app
-removes when it closes. Saving in the viewer leaves the song alone.
+select the row or cell as usual. The viewer gets a private copy that the app removes when it closes.
+Saving in the viewer leaves the song alone.
 
 For files already in the library, use **Force refresh** to get picture names. Opening a picture
 reads it from the file even before that refresh.
+
+In the tag editor, **Edit Pictures…** adds, replaces and removes the pictures of the selected files.
+It is under **More**, even while the column is hidden. In the column, press Enter, F2 or F4,
+double-click a cell or use its context menu. The list has each different picture once, with its
+type, format and size, and says how many of the files have it.
+
+- **Add…** gives all of these files a JPEG or PNG picture of up to 12 MB. It starts as the front
+  cover and takes the place of the front covers that the files have. To keep those beside it, turn
+  off **Replace the front covers that the files have**.
+- **Replace…** puts another picture in the place of the selected one. It keeps the type and the
+  description.
+- **Remove** or Delete takes the selected pictures out of all of these files.
+- **Type** and **Description** below the list are about the selected picture.
+- **Open** shows the picture in your image viewer, and **Save As…** writes it to a file of its own.
+
+**Apply** changes the cells, and one **Undo** takes that back. The files get their pictures when you
+save, and [**Info**](#saving-edits) lists them before that. Pictures that you have not edited keep
+every byte.
+
+To remove all pictures from many files, select the files, open **Edit Pictures…**, press Ctrl+A and
+choose **Remove**. If you never want pictures in your files, choose **Remove** for **Pictures**
+under [**Tag Mapping**](#where-files-store-a-tag), and each save takes them out. **Clear Cells** and
+**Clear Visible Tags of Selected Files** do not touch pictures.
+
+Which pictures a file can have depends on its format:
+
+- MP3, AAC, TTA, WAV, AIFF, DSF and DFF files have pictures in their ID3v2 tag, FLAC, Ogg, Opus and
+  Speex files in their comments, and WavPack, Monkey's Audio, Musepack and TAK files in their APE
+  tag. M4A, MP4 and Windows Media files can have them too. The app cannot write pictures to
+  [Matroska and WebM files](https://github.com/viell-dev/slop-media-organizer/issues/509) yet.
+- In M4A and MP4 files, a picture has no type and no description. Programs show the first one as the
+  cover, so that is the one that a new front cover replaces.
+- An APE tag can only have one picture of each type.
+- In an ID3v2 tag, each picture needs a description of its own. If two have the same, the new one
+  gets another, such as **Cover (front) (2)**.
+- An MP3, AAC or TTA file can have pictures in an ID3v2 and an APE tag. A change goes to both, if
+  both have that picture. A new front cover goes to the ID3v2 tag, and also replaces one in the APE
+  tag. **Metadata in Files** on the [advanced settings](#advanced-settings) can change which tags a
+  save writes.
+- [Subtracks](#recordings-with-subtracks) have the pictures of their recording. Select the row of
+  the recording to edit them.
+
+The window says which files are left out, and why. If another program changes the pictures of a file
+before you save, that file stays as it is. Open the window again to edit what the file has now.
 
 ### More tags and custom tags
 

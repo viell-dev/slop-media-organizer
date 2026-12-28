@@ -3,7 +3,7 @@
 use gtk::{glib, graphene, gsk, prelude::*, subclass::prelude::*};
 use media_organizer::{
     folder::{release, values},
-    grid::{CellId, Grid, Position, Select},
+    grid::{CellId, Grid, Position, Select, Symbols},
 };
 
 use super::{Canvas, pixel, style::Palette, unit};
@@ -20,7 +20,8 @@ impl Canvas {
         let field = grid.field(at.column);
         let choose = release::tag(&grid, field).is_some();
         let has_lines = grid.has_lines(field);
-        let select = if choose || has_lines {
+        let has_pictures = grid.symbols(field) == Some(Symbols::Picture);
+        let select = if choose || has_lines || has_pictures {
             !grid.is_selected(at)
         } else {
             grid.cursor() != Some(at)
@@ -33,6 +34,8 @@ impl Canvas {
             self.choose_at(at);
         } else if has_lines {
             self.edit_lyrics(at);
+        } else if has_pictures {
+            self.edit_pictures();
         } else {
             self.split_cell();
         }

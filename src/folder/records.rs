@@ -927,7 +927,7 @@ impl Source for Records {
     }
 
     fn read_only_field(&self, field: FieldId) -> bool {
-        !self.tag_field(field)
+        !self.tag_field(field) && self.columns.get(field) != Column::Tag(Field::Pictures)
     }
 
     fn invalid_reason(&self, cell: CellId, text: &str) -> Option<&'static str> {

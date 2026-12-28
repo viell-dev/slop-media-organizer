@@ -347,14 +347,20 @@ impl Picture {
         self.mime == LINK
     }
 
-    /// What it is called in the list of pictures and in **Info**, such as `Cover (front), JPEG, 240 KB`.
+    /// What it is called in the list of pictures, such as `Cover (back) “Tray”`.
+    #[must_use]
+    pub fn name(&self) -> String {
+        let title = self.kind.title();
+        match self.own_description() {
+            "" => title,
+            description => format!("{title} “{description}”"),
+        }
+    }
+
+    /// What **Info** says about it, such as `Cover (front), JPEG, 240 KB`.
     #[must_use]
     pub fn about(&self) -> String {
-        let mut name = self.kind.title();
-        if !self.own_description().is_empty() {
-            name = format!("{name} “{}”", self.own_description());
-        }
-        format!("{name}, {}", self.format())
+        format!("{}, {}", self.name(), self.format())
     }
 
     /// The same for a picture in this kind of metadata, as MP4 files have only the picture itself.
@@ -370,12 +376,20 @@ impl Picture {
     /// The format and the size, such as `JPEG, 240 KB`.
     #[must_use]
     pub fn format(&self) -> String {
+        self.facts(None).join(", ")
+    }
+
+    /// The format, the width and height if they are known, and the size.
+    #[must_use]
+    pub fn facts(&self, pixels: Option<(i32, i32)>) -> Vec<String> {
         let encoding = if self.is_link() {
             "Link"
         } else {
             self.encoding.title()
         };
-        format!("{encoding}, {}", size(self.digest.size))
+        let pixels = pixels.map(|(width, height)| format!("{width} × {height}"));
+        let facts = [Some(encoding.to_owned()), pixels, Some(size(self.size()))];
+        facts.into_iter().flatten().collect()
     }
 
     /// The description, unless the app made it up as `ID3v2` wants a different one for each picture.

@@ -97,6 +97,7 @@ fn edit_a_grid() {
     bulk_actions();
     split::split_cells();
     credits::edit_credits();
+    crate::ui::cells::pictures::tests::edit_pictures();
     lyrics::edit_lyrics();
     choose::release_cells();
     super::row_drag::tests::drag_cells_and_rows();
@@ -625,7 +626,11 @@ fn display_settings(canvas: &Widget) {
 
 fn picture_links() {
     use lofty::{config::WriteOptions, id3::v2::Id3v2Tag, picture::Picture, tag::TagExt};
-    use media_organizer::{folder::Records, grid::RecordId, tags};
+    use media_organizer::{
+        folder::{Records, pictures::Source},
+        grid::RecordId,
+        tags,
+    };
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("song.mp3");
@@ -652,7 +657,7 @@ fn picture_links() {
     grid.set_column_layout([(pictures, true)]);
     let at = cell(0, 0);
     assert_eq!(grid.text(at), "Front");
-    assert!(grid.read_only_field(pictures));
+    assert!(!grid.read_only_field(pictures));
     assert!(!grid.editable(grid.cell(at)));
     let canvas = Widget::new(grid);
     let window = gtk::Window::builder()
@@ -667,7 +672,21 @@ fn picture_links() {
     assert_eq!(imp.picture_at(x + 12, middle), Some(at));
     assert_eq!(imp.picture_at(x + 38, middle), Some(at));
     assert_eq!(imp.picture_at(x + w - 12, middle), None);
-    assert_eq!(imp.picture_of(at), Some(path));
+    let source = imp.picture_of(at).unwrap();
+    assert!(matches!(&source, Source::First(first) if *first == path));
+    assert_eq!(&*source.read().unwrap(), &[1; 16]);
+    canvas.with_grid(|grid| grid.select(at, Select::Replace));
+    imp.popup_menu_at_cursor();
+    let model = imp.context_menu.get().unwrap().menu_model().unwrap();
+    let labels = (0..model.n_items()).filter_map(|item| {
+        let label = model.item_attribute_value(item, gio::MENU_ATTRIBUTE_LABEL, None);
+        label?.get::<String>()
+    });
+    let labels: Vec<_> = labels.collect();
+    assert_eq!(labels, ["Open Picture", "Edit Pictures…"]);
+    imp.close_menu();
+    let tip = imp.tip_at(0, 0, true).unwrap().0;
+    assert_eq!(tip, "Front\nPress Enter to edit the pictures");
     window.close();
 }
 

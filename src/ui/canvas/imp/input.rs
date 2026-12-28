@@ -1,9 +1,9 @@
 use std::{borrow::Cow, cell::Cell, rc::Rc};
 
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
-use media_organizer::grid::{Grid, Move, Position, Select};
+use media_organizer::grid::{Grid, Move, Position, Select, Symbols};
 
-use super::{Canvas, Editor, pixel};
+use super::{Canvas, Editor, picture::PICTURES, pixel};
 use crate::ui::{cells::entry_limit, soon};
 
 /// The most lines of a text that a tooltip has.
@@ -32,9 +32,9 @@ impl Canvas {
                         == gdk::ModifierType::CONTROL_MASK
                     && imp.editor.borrow().is_none()
                     && let Some(at) = imp.grid().cursor()
-                    && let Some(path) = imp.picture_of(at)
+                    && let Some(source) = imp.picture_of(at)
                 {
-                    imp.open_picture(path);
+                    imp.open_picture(source);
                     return glib::Propagation::Stop;
                 }
                 if imp.selects_rows() {
@@ -258,6 +258,9 @@ impl Canvas {
         if let Some(cursor) = cursor.filter(|_| self.cursor_has_lines()) {
             return self.edit_lyrics(cursor);
         }
+        if self.cursor_has_pictures() {
+            return self.edit_pictures();
+        }
         if let Some(entry) = self.open_editor(true) {
             entry.select_region(0, -1);
         }
@@ -285,6 +288,8 @@ impl Canvas {
             Some("This cell is split. Press Enter to change its names, or Delete to clear it")
         } else if self.cursor_has_lines() && self.cursor_is_editable() {
             Some("Press Enter to edit the lyrics, or Delete to clear them")
+        } else if self.cursor_has_pictures() {
+            Some(PICTURES)
         } else {
             None
         };
@@ -570,6 +575,10 @@ impl Canvas {
         }
         let text = if let Some(reason) = grid.invalid_reason(cell) {
             format!("Cannot save this value. {reason}")
+        } else if grid.symbols(cell.field) == Some(Symbols::Picture) {
+            let value = grid.value(cell);
+            let lines = [&*value, PICTURES];
+            lines[usize::from(value.is_empty())..].join("\n")
         } else if !grid.editable(cell) {
             format!(
                 "{} (read-only)\n{}",
@@ -687,9 +696,9 @@ impl Canvas {
             && let Some(position) = self.picture_at(x, y)
         {
             if count == 1
-                && let Some(path) = self.picture_of(position)
+                && let Some(source) = self.picture_of(position)
             {
-                self.open_picture(path);
+                self.open_picture(source);
             }
             return;
         }
