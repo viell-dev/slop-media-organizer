@@ -4,9 +4,10 @@ use std::{path::PathBuf, rc::Rc};
 
 use gtk::{accessible::Property, gdk, gio, glib, pango, prelude::*};
 use media_organizer::{
+    folder::Changed,
     grid::RecordId,
     issues::{self, Issue},
-    tags::{Preview, SaveChange, Split, TagKind},
+    tags::{SaveChange, Split, TagKind},
 };
 
 use super::{
@@ -148,7 +149,7 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
 /// One entry per file, with the same snapshot on either side of the toggle.
 pub(super) fn preview(
     parent: &gtk::Window,
-    previews: Vec<(RecordId, PathBuf, Preview)>,
+    previews: Vec<Changed>,
     settings: PathBuf,
     show: impl Fn(Vec<RecordId>) + 'static,
 ) {
@@ -162,7 +163,7 @@ pub(super) fn preview(
         .build();
     let others = previews
         .iter()
-        .filter(|(_, _, p)| !p.other.is_empty())
+        .filter(|changed| !changed.preview.other.is_empty())
         .count();
     let number = count(others, "file", "files");
     let note = gtk::Label::new(Some(&format!("({number})")));
@@ -175,7 +176,10 @@ pub(super) fn preview(
         .build();
     options.append(&toggle);
     options.append(&note);
-    let files = previews.iter().map(|(id, _, _)| Some(*id)).collect();
+    let files = previews
+        .iter()
+        .map(|changed| Some(changed.record))
+        .collect();
     let empty = gtk::Label::builder()
         .label("There are no edits in hidden columns and no values only in the library.")
         .vexpand(true)
@@ -188,7 +192,7 @@ pub(super) fn preview(
         let rows = previews
             .iter()
             .enumerate()
-            .filter_map(|(index, (_, path, preview))| Row::preview(index, path, preview, all));
+            .filter_map(|(index, changed)| Row::preview(index, changed, all));
         fill(&selection, rows);
     };
     update(active);
@@ -232,7 +236,13 @@ impl Row {
         lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
     }
 
-    fn preview(index: usize, path: &std::path::Path, preview: &Preview, all: bool) -> Option<Self> {
+    fn preview(index: usize, changed: &Changed, all: bool) -> Option<Self> {
+        let Changed {
+            path,
+            song,
+            preview,
+            ..
+        } = changed;
         let hidden = preview.hidden.iter().map(|edit| {
             let split = edit.field.is_split();
             let [before, after] = [&edit.before, &edit.after].map(|values| display(values, split));
@@ -257,7 +267,7 @@ impl Row {
         }
         Some(Self {
             index,
-            title: issues::file_title(title, path),
+            title: issues::file_title(title, path, *song),
             path: path.to_owned(),
             text: lines.join("\n").replace('\0', "␀"),
             detail: None,
@@ -839,7 +849,7 @@ fn preview_shows_words_gains_and_split_names() {
         let mut records = Records::new(dir.path().into(), vec!["song.flac".into()], custom.clone());
         records.set(RecordId(0), tags::read(&path, &custom));
         records.review(std::iter::empty());
-        let row = Row::preview(0, &path, &records.previews(std::iter::empty())[0].2, true).unwrap();
+        let row = Row::preview(0, &records.previews(std::iter::empty())[0], true).unwrap();
         let mut expected = vec![
             "Artist names (Vorbis comment · ARTISTS): (empty) → “Nora Vale”, “Tom Reed”",
             "Medium (Vorbis comment · MEDIA): (empty) → “Digital Media”",

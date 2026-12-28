@@ -64,6 +64,19 @@ struct Outlook {
     stale: HashSet<usize>,
 }
 
+/// What a save does to a record that its cells do not show.
+#[derive(Clone, Debug)]
+pub struct Changed {
+    /// The record.
+    pub record: RecordId,
+    /// The full path of its file.
+    pub path: PathBuf,
+    /// The number of the song within that, if it is one.
+    pub song: Option<u32>,
+    /// What happens to it.
+    pub preview: Preview,
+}
+
 /// What one record shows.
 #[derive(Debug)]
 struct Row {
@@ -586,10 +599,7 @@ impl Records {
     /// The files the info button lists, as of the last [`review`](Self::review), given the changes
     /// that no column shows.
     #[must_use]
-    pub fn previews<'a>(
-        &self,
-        unseen: impl Iterator<Item = (CellId, &'a str)>,
-    ) -> Vec<(RecordId, PathBuf, Preview)> {
+    pub fn previews<'a>(&self, unseen: impl Iterator<Item = (CellId, &'a str)>) -> Vec<Changed> {
         let mut previews = self.outlook.borrow().previews.clone();
         for (record, edits) in self.edits(unseen) {
             let changes = edits.into_iter().map(|(field, after)| ValueChange {
@@ -603,7 +613,15 @@ impl Records {
             previews.entry(record).or_default().hidden = changes.collect();
         }
         let previews = previews.into_iter();
-        let previews = previews.map(|(record, preview)| (record, self.path(record), preview));
+        let previews = previews.map(|(record, preview)| Changed {
+            record,
+            path: self.path(record),
+            song: self.rows[record.0 as usize]
+                .song
+                .as_ref()
+                .map(OpenSong::number),
+            preview,
+        });
         previews.collect()
     }
 
@@ -639,7 +657,9 @@ impl Records {
             let unsaved = unsaved.map(|error| Issue::new("Failed to save", path(), error, error));
             let skipped = self.skipped.get(&record);
             let skipped = skipped.map(|reason| Issue::new("Skipped", path(), &**reason, &**reason));
+            let song = row.song.as_ref().map(OpenSong::number);
             let issues = [failed, unsaved, skipped].into_iter().flatten();
+            let issues = issues.map(move |issue| issue.of_song(song));
             let losses = outlook.issues.get(&record).into_iter().flatten().cloned();
             issues.chain(losses).map(move |issue| (issue, record))
         });

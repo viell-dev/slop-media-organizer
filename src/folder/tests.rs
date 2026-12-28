@@ -949,7 +949,7 @@ fn a_total_without_a_number_is_marked() {
         records
             .previews(iter::empty())
             .into_iter()
-            .filter_map(|(id, _, preview)| (!preview.library.is_empty()).then_some(id.0))
+            .filter_map(|changed| (!changed.preview.library.is_empty()).then_some(changed.record.0))
             .collect::<Vec<_>>()
     };
     assert_eq!(listed(&grid), Vec::<u32>::new());
@@ -1067,7 +1067,7 @@ fn a_save_includes_files_without_an_edit() {
             .collect::<Vec<_>>();
         let previews = records.previews(iter::empty());
         assert_eq!(records.preview_count(iter::empty()), previews.len());
-        assert!(previews.iter().all(|(_, _, preview)| matches!(
+        assert!(previews.iter().all(|Changed { preview, .. }| matches!(
             preview.other.first(),
             Some(crate::tags::SaveChange::Convert(..))
         )));
@@ -1118,13 +1118,17 @@ fn previews_have_the_edits_that_no_column_shows() {
         records.review(grid.changes());
         let previews = records.previews(grid.unseen_changes());
         assert_eq!(records.preview_count(grid.unseen_changes()), previews.len());
-        let edits = previews.into_iter().flat_map(|(record, _, preview)| {
-            let edits = preview.hidden.into_iter();
-            edits.map(move |edit| {
-                let [before, after] = [edit.before, edit.after].map(|values| values.join("; "));
-                format!("{} {}: {before} → {after}", record.0, edit.tag)
-            })
-        });
+        let edits = previews.into_iter().flat_map(
+            |Changed {
+                 record, preview, ..
+             }| {
+                let edits = preview.hidden.into_iter();
+                edits.map(move |edit| {
+                    let [before, after] = [edit.before, edit.after].map(|values| values.join("; "));
+                    format!("{} {}: {before} → {after}", record.0, edit.tag)
+                })
+            },
+        );
         edits.collect::<Vec<_>>()
     };
     let date = Column::Tag(Field::ReleaseDate);

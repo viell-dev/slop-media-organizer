@@ -607,7 +607,11 @@ fn changes(edited: Edited) -> String {
     let parts = [
         (files, "edited file", "edited files"),
         (songs, "edited subtrack", "edited subtracks"),
-        (others, "other file", "other files"),
+        if songs == 0 {
+            (others, "other", "others")
+        } else {
+            (others, "other file", "other files")
+        },
     ];
     let parts = parts.into_iter().filter(|(number, ..)| *number > 0);
     let parts: Vec<_> = parts

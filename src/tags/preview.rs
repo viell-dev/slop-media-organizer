@@ -10,6 +10,7 @@ use super::{
     split_of, text,
     values::{get, owned},
 };
+use crate::subtracks;
 
 /// What a save does to one file that the grid does not show, and the values only the library has.
 #[derive(Clone, Debug, Default)]
@@ -265,6 +266,11 @@ fn fields(
                 after: Vec::new(),
             });
         }
+        return;
+    }
+    // The songs in the list have cells of their own, and the text of all of it helps nobody.
+    let lists_songs = subtracks::is_source(kind.location(), key);
+    if lists_songs && owners.peek().is_none() && !before.is_empty() && !after.is_empty() {
         return;
     }
     let mut push = |field: Option<Field>, before: &[Cow<'_, str>], after: &[Cow<'_, str>]| {
