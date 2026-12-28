@@ -35,6 +35,11 @@ fn acl(file: &File) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
+/// Put the copy in the place of the file.
+pub(super) fn replace(copy: &Path, target: &Path) -> io::Result<()> {
+    fs::rename(copy, target)
+}
+
 /// Give a copy the attributes that programs have set on a file.
 pub(crate) fn user_attributes(source: &File, copy: &File) -> io::Result<()> {
     let len = match flistxattr_query(source) {

@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, a song on a network share can be rated and its tags can be saved while it plays. Until
+  now, this failed with "Access is denied"
+  ([#457](https://github.com/viell-dev/slop-media-organizer/issues/457)).
+
 ## [0.1.0-alpha.33] - 2026-12-28
 
 The player has an equalizer and a visualizer. A new column shows which files have pictures and opens
