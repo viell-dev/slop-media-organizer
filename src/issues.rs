@@ -92,8 +92,13 @@ pub fn place(path: &Path) -> Option<String> {
 #[must_use]
 pub fn folder(path: &Path) -> Option<String> {
     // Joining nothing adds the slash at the end.
-    let folder = path.parent()?.join("");
-    Some(printable(folder.to_string_lossy()).into_owned())
+    Some(full(&path.parent()?.join("")))
+}
+
+/// The full path of the file or folder itself.
+#[must_use]
+pub fn full(path: &Path) -> String {
+    printable(path.to_string_lossy()).into_owned()
 }
 
 /// Why the system refused access to a file or folder, to end a short reason with.

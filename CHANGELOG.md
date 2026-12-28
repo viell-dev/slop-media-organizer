@@ -12,6 +12,12 @@ uses [Semantic Versioning](https://semver.org/).
   Mapping** adds Windows Media fields as **Default** even to lists you have changed
   ([#319](https://github.com/viell-dev/slop-media-organizer/issues/319)).
 
+### Changed
+
+- **Copy** in the lists of issues and of other changes puts the full path of each file in the text,
+  so that you can find the file by it
+  ([#419](https://github.com/viell-dev/slop-media-organizer/issues/419)).
+
 ### Fixed
 
 - The window for one part of a file name in **Rename Files** keeps the height that you have given
