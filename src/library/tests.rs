@@ -1050,6 +1050,21 @@ fn assert_listing(events: &[Event], root: RootId, to_read: usize) -> &Listing {
     listing
 }
 
+/// In the upgrade tests only the video clips have a resolution.
+fn formats(entries: &[Entry]) -> Vec<Format> {
+    entries
+        .iter()
+        .map(|entry| {
+            let info = entry.content.info().unwrap();
+            assert_eq!(
+                info.resolution.is_some(),
+                matches!(info.format, Format::Video(_))
+            );
+            info.format
+        })
+        .collect()
+}
+
 /// Versions before the ninth had videos that are named like songs as songs.
 #[test]
 fn an_upgrade_finds_the_videos_among_the_songs() {
@@ -1065,8 +1080,8 @@ fn an_upgrade_finds_the_videos_among_the_songs() {
     assert_listing(&run_refresh(&mut store), root.id, 3);
     let expected = store.entries().unwrap();
     assert_eq!(
-        expected.iter().map(Entry::is_video).collect::<Vec<_>>(),
-        [true, false, false]
+        formats(&expected),
+        [Format::Video(Container::Mp4), Format::M4a, Format::Flac]
     );
     drop(store);
 
@@ -1079,7 +1094,10 @@ fn an_upgrade_finds_the_videos_among_the_songs() {
     go_back(&conn, 8);
     drop(conn);
     let mut store = Store::open(&db).unwrap();
-    assert!(!store.entries().unwrap().iter().any(Entry::is_video));
+    assert_eq!(
+        formats(&store.entries().unwrap()),
+        [Format::M4a, Format::M4a, Format::Flac]
+    );
     assert_listing(&run_refresh(&mut store), root.id, 2);
     assert_eq!(store.entries().unwrap(), expected);
     assert_listing(&run_refresh(&mut store), root.id, 0);
@@ -1098,7 +1116,10 @@ fn an_upgrade_reads_the_tags_and_streams_of_windows_media_once() {
     let root = store.add_root(MY_LIBRARY, &music).unwrap();
     assert_listing(&run_refresh(&mut store), root.id, 3);
     let expected = store.entries().unwrap();
-    assert_eq!(expected.iter().filter(|e| e.is_video()).count(), 1);
+    assert_eq!(
+        formats(&expected),
+        [Format::Video(Container::Asf), Format::Wma, Format::Flac]
+    );
     drop(store);
 
     let conn = Connection::open(&db).unwrap();

@@ -386,13 +386,6 @@ impl Entry {
         }
     }
 
-    /// Whether the file has a video, as far as the last read could tell.
-    #[must_use]
-    pub fn is_video(&self) -> bool {
-        let info = self.content.info();
-        info.is_some_and(|info| info.resolution.is_some())
-    }
-
     /// Whether the index has the file, rather than a list of a folder outside the library.
     #[must_use]
     pub fn is_indexed(&self) -> bool {
