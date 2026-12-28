@@ -817,10 +817,8 @@ fn unsynchronized_tags() -> Result<()> {
         } else {
             assert_eq!(after[5], 0x80);
             assert!(contains(&after, &frames[1..].concat()));
-            assert!(contains(
-                &after,
-                &frame(*b"COMM", 2, "\x03eng\0é".as_bytes())
-            ));
+            let new = b"\x01eng\xff\0\xfe\0\0\xff\0\xfe\xe9\0";
+            assert!(contains(&after, &frame(*b"COMM", 2, new)));
         }
         assert!(!contains(&after, &frames[0]));
     }

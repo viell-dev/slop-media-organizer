@@ -354,6 +354,35 @@ fn edit_or_clear_each_described_field_and_binary_id() -> Result<()> {
     Ok(())
 }
 
+/// Windows does not show comments and lyrics in UTF-8, and empties them when it changes any other
+/// tag of the file.
+#[test]
+fn comments_and_lyrics_are_stored_as_windows_reads_them() -> Result<()> {
+    for version in [V3, V4] {
+        for key in ["COMM", "USLT"] {
+            let (_dir, path) = fixture("mp3")?;
+            for (text, stored) in [
+                ("Live", b"\0XXX\0Live".as_slice()),
+                ("Ä文", b"\x01XXX\xff\xfe\0\0\xff\xfe\xc4\0\x87\x65"),
+            ] {
+                save(&path, Mpeg, &edits(&[(key, text)]), version)?;
+                assert_eq!(items(&path)?.get(key), [text]);
+                assert!(contains(&fs::read(&path)?, stored));
+            }
+        }
+    }
+    // A save of another tag leaves those of other programs alone.
+    let (_dir, path) = fixture("mp3")?;
+    let others = [
+        frame(*b"COMM", 0, b"\x03eng\0Live"),
+        frame(*b"USLT", 0, "\x03deu\0Ä文".as_bytes()),
+    ];
+    seed_frames(&path, 4, &others)?;
+    save(&path, Mpeg, &edits(&[("TIT2", "New")]), V4)?;
+    assert!(contains(&fs::read(&path)?, &others.concat()));
+    Ok(())
+}
+
 #[test]
 fn headers_translate_in_both_directions_without_touching_opaque_payloads() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;

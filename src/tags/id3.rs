@@ -304,7 +304,11 @@ impl Frame {
         if id3_link(id) && id != "WXXX" {
             return Self::new(id, latin1()?, tag);
         }
-        let wide = !(tag.v4 || text.is_ascii() && description.is_ascii());
+        let language = matches!(id, "COMM" | "USLT");
+        // Windows does not show comments and lyrics in UTF-8, and empties them when it changes any
+        // other tag of the file.
+        let utf8 = tag.v4 && !language;
+        let wide = !(utf8 || text.is_ascii() && description.is_ascii());
         let encode = |value: &str| {
             if wide {
                 utf16(value)
@@ -312,14 +316,14 @@ impl Frame {
                 value.as_bytes().to_vec()
             }
         };
-        let mut body = vec![if tag.v4 { 3 } else { u8::from(wide) }];
-        if matches!(id, "COMM" | "USLT") {
+        let mut body = vec![if utf8 { 3 } else { u8::from(wide) }];
+        if language {
             let code = languages
                 .get(key)
                 .filter(|code| code.iter().all(u8::is_ascii_alphabetic));
             body.extend(code.unwrap_or(b"XXX"));
         }
-        if matches!(id, "COMM" | "USLT" | "TXXX" | "WXXX") {
+        if language || matches!(id, "TXXX" | "WXXX") {
             body.extend(encode(&format!("{description}\0")));
         }
         if id == "WXXX" {

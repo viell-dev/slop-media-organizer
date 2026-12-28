@@ -34,6 +34,11 @@ uses [Semantic Versioning](https://semver.org/).
 - After an update on Windows, the app opens in front of the other windows again. The installer of the
   new version does that, so it already helps with the update to it
   ([#418](https://github.com/viell-dev/slop-media-organizer/issues/418)).
+- Windows shows the comments that you save in MP3 files, and keeps them and the lyrics when you edit
+  another tag in its **Properties** window. Editing there still damages ratings, ReplayGain values
+  and custom tags of MP3 files, and the
+  [README](https://github.com/viell-dev/slop-media-organizer#editing-mp3-tags-in-windows-explorer)
+  has more about that ([#427](https://github.com/viell-dev/slop-media-organizer/issues/427)).
 
 ## [0.1.0-alpha.30] - 2026-12-28
 
