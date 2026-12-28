@@ -282,6 +282,10 @@ impl Source for Files {
         self.columns.symbols(field)
     }
 
+    fn has_lines(&self, field: FieldId) -> bool {
+        self.columns.has_lines(field)
+    }
+
     fn decimal(&self, field: FieldId) -> bool {
         self.columns.decimal(field)
     }

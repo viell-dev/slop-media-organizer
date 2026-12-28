@@ -188,6 +188,11 @@ impl Columns {
         }
     }
 
+    /// Whether a valid field has texts with many lines.
+    pub(crate) fn has_lines(&self, field: FieldId) -> bool {
+        matches!(self.get(field), Column::Tag(Field::Lyrics))
+    }
+
     /// Whether a valid field has decimal numbers.
     pub(crate) fn decimal(&self, field: FieldId) -> bool {
         matches!(self.get(field), Column::Tag(Field::Rating))

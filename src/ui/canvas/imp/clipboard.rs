@@ -4,10 +4,11 @@ use std::rc::Rc;
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 
-use super::{Canvas, bulk::changed};
+use super::{Canvas, bulk::changed, lyrics::in_lines};
 
-/// The format of cells with their splits, which is tab-separated text like the plain one.
-const SPLITS: &str = "application/x-media-organizer-cells";
+/// The format of cells with their splits, which is tab-separated text like the plain one. A text
+/// without it is not from these cells.
+const CELLS: &str = "application/x-media-organizer-cells";
 
 type ClipboardText = Result<Option<glib::GString>, glib::Error>;
 
@@ -36,15 +37,11 @@ impl Canvas {
         let copied = grid.copy().and_then(|text| Ok((text, grid.copy_splits()?)));
         match copied {
             Ok((text, splits)) => {
+                let cells = splits.unwrap_or_else(|| text.clone());
+                let cells = glib::Bytes::from_owned(cells.into_bytes());
                 let text = gdk::ContentProvider::for_value(&text.to_value());
-                let content = splits.map_or_else(
-                    || text.clone(),
-                    |splits| {
-                        let splits = glib::Bytes::from_owned(splits.into_bytes());
-                        let splits = gdk::ContentProvider::for_bytes(SPLITS, &splits);
-                        gdk::ContentProvider::new_union(&[splits, text.clone()])
-                    },
-                );
+                let cells = gdk::ContentProvider::for_bytes(CELLS, &cells);
+                let content = gdk::ContentProvider::new_union(&[cells, text]);
                 let set = self.obj().clipboard().set_content(Some(&content));
                 if let Err(error) = &set {
                     self.report(error.to_string());
@@ -71,18 +68,21 @@ impl Canvas {
     pub(super) fn paste(&self) {
         let canvas = self.obj();
         if canvas.is_sensitive() && canvas.is_mapped() {
-            let (request, apply) = self.paste_request();
             let clipboard = canvas.clipboard();
-            if clipboard.formats().contain_mime_type(SPLITS) {
-                read_splits(&clipboard, &request, apply);
+            let cells = clipboard.formats().contain_mime_type(CELLS);
+            let (request, apply) = self.paste_request(cells);
+            if cells {
+                read_cells(&clipboard, &request, apply);
             } else {
                 clipboard.read_text_async(Some(request.as_ref()), apply);
             }
         }
     }
 
+    /// Prepare to paste what is on the clipboard, which can be `cells` that were copied here.
     pub(in crate::ui) fn paste_request(
         &self,
+        cells: bool,
     ) -> (Rc<gio::Cancellable>, impl FnOnce(ClipboardText) + use<>) {
         let canvas = self.obj().downgrade();
         let generation = self.grid_generation.get();
@@ -105,6 +105,10 @@ impl Canvas {
                     return;
                 }
                 match text {
+                    Ok(Some(text)) if !cells && imp.cursor_has_lines() && is_one(&text) => {
+                        let text = in_lines(&text);
+                        imp.run_bulk(|grid| grid.fill(text.trim_end_matches('\n')));
+                    }
                     Ok(Some(text)) => {
                         imp.report_bulk(|grid| {
                             grid.paste(&text).map(changed).map_err(|e| e.to_string())
@@ -119,8 +123,14 @@ impl Canvas {
     }
 }
 
+/// Whether a text of another program is a single one with several lines, such as lyrics, and does not
+/// look like the cells of a spreadsheet.
+fn is_one(text: &str) -> bool {
+    !text.contains(['\t', '\0']) && !text.starts_with('"')
+}
+
 /// Read cells with their splits from the clipboard.
-fn read_splits(
+fn read_cells(
     clipboard: &gdk::Clipboard,
     request: &Rc<gio::Cancellable>,
     apply: impl FnOnce(ClipboardText) + 'static,
@@ -144,7 +154,7 @@ fn read_splits(
             },
         );
     };
-    let formats = [SPLITS];
+    let formats = [CELLS];
     clipboard.read_async(
         &formats,
         glib::Priority::DEFAULT,

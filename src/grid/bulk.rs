@@ -186,7 +186,7 @@ impl Grid {
     }
 
     /// Edit specific cells together, with the same checks as a single edit.
-    pub(crate) fn edit_cells(
+    pub fn edit_cells(
         &mut self,
         cells: &[CellId],
         mut change: impl FnMut(&str) -> Option<String>,

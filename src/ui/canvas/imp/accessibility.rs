@@ -86,7 +86,7 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
     } else {
         ""
     };
-    let mut label = format!("{title}, row {row}, {}{unsaved}", grid.value(cell));
+    let mut label = format!("{title}, row {row}, {}{unsaved}", grid.preview(cell));
     if let Some(stand_in) = grid.stand_in(cell) {
         let _ = write!(label, "empty, {stand_in}");
     }

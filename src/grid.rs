@@ -22,6 +22,7 @@ use std::{
 };
 
 use crate::{
+    lyrics,
     natural::{Natural, padded},
     reorder::To,
     tags::Split,
@@ -165,6 +166,11 @@ pub trait Source: Any {
     /// What the texts of a valid field are drawn as, if a list does not show the texts themselves.
     fn symbols(&self, _field: FieldId) -> Option<Symbols> {
         None
+    }
+
+    /// Whether the texts of a valid field can have many lines, of which a cell only shows the first.
+    fn has_lines(&self, _field: FieldId) -> bool {
+        false
     }
 
     /// Whether the texts of a valid field are decimal numbers with up to three decimals.
@@ -895,8 +901,26 @@ impl Grid {
     /// The text of a valid display position, or [what stands in](Self::stand_in) for it.
     #[must_use]
     pub fn shown(&self, position: Position) -> Cow<'_, str> {
-        let stand_in = self.stand_in(self.cell(position));
-        stand_in.unwrap_or_else(|| self.text(position))
+        let cell = self.cell(position);
+        self.stand_in(cell).unwrap_or_else(|| self.preview(cell))
+    }
+
+    /// The current text of a valid cell, or only its first line if the field [has many
+    /// lines](Self::has_lines).
+    #[must_use]
+    pub fn preview(&self, cell: CellId) -> Cow<'_, str> {
+        let text = self.value(cell);
+        if self.has_lines(cell.field) {
+            lyrics::preview(&text).into()
+        } else {
+            text
+        }
+    }
+
+    /// Whether the texts of a valid field can have many lines.
+    #[must_use]
+    pub fn has_lines(&self, field: FieldId) -> bool {
+        self.source.has_lines(field)
     }
 
     /// Return the source's longer explanation of a valid cell's text, if it has one.

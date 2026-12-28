@@ -1,10 +1,13 @@
-use std::{cell::Cell, rc::Rc};
+use std::{borrow::Cow, cell::Cell, rc::Rc};
 
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use media_organizer::grid::{Grid, Move, Position, Select};
 
 use super::{Canvas, Editor, entry_limit, pixel};
 use crate::ui::soon;
+
+/// The most lines of a text that a tooltip has.
+const TIP_LINES: usize = 16;
 
 /// Why a cell does not take the text that was put into it.
 const TOO_LONG: &str = "The cell was not changed, as the text is too long to edit there and its \
@@ -231,8 +234,8 @@ impl Canvas {
         }
     }
 
-    /// Edit the text of the cell at the cursor, or its names if it is split. Rows are never edited
-    /// in place.
+    /// Edit the text of the cell at the cursor, in a window if it is split or has lyrics. Rows are
+    /// never edited in place.
     pub(super) fn start_edit(&self) {
         if self.selects_rows() {
             return;
@@ -240,9 +243,18 @@ impl Canvas {
         if self.cursor_is_split() {
             return self.split_cell();
         }
+        if self.cursor_has_lines() {
+            return self.edit_lyrics();
+        }
         if let Some(entry) = self.open_editor(true) {
             entry.select_region(0, -1);
         }
+    }
+
+    fn cursor_is_editable(&self) -> bool {
+        let grid = self.grid().borrow();
+        let cursor = grid.cursor();
+        cursor.is_some_and(|cursor| grid.editable(grid.cell(cursor)))
     }
 
     fn cursor_is_split(&self) -> bool {
@@ -257,11 +269,16 @@ impl Canvas {
         if self.editor.borrow().is_some() || self.grid().borrow().cursor().is_none() {
             return glib::Propagation::Proceed;
         }
-        if self.cursor_is_split() {
+        let refusal = if self.cursor_is_split() {
+            Some("This cell is split. Press Enter to change its names, or Delete to clear it")
+        } else if self.cursor_has_lines() && self.cursor_is_editable() {
+            Some("Press Enter to edit the lyrics, or Delete to clear them")
+        } else {
+            None
+        };
+        if let Some(refusal) = refusal {
             self.obj().error_bell();
-            self.report(
-                "This cell is split. Press Enter to change its names, or Delete to clear it",
-            );
+            self.report(refusal);
             return glib::Propagation::Stop;
         }
         // The entry's input method must see the key press to compose a dead key or other input.
@@ -522,6 +539,8 @@ impl Canvas {
             let bounds = gdk::Rectangle::new(left, top, width, height);
             let tip = if grid.has_splits(cell.field) {
                 "Split into names (F4)"
+            } else if grid.has_lines(cell.field) {
+                "Edit the lyrics (F4)"
             } else {
                 "Choose a value (F4)"
             };
@@ -533,7 +552,7 @@ impl Canvas {
             format!(
                 "{} (read-only)\n{}",
                 grid.title(cell.field),
-                grid.value(cell)
+                first_lines(grid.value(cell))
             )
         } else {
             grid.remark(cell)?.into_owned()
@@ -569,7 +588,14 @@ impl Canvas {
         let layout = self.text_layout();
         layout.set_text(&text);
         let clipped = layout.pixel_size().0 > width - 2 * super::PADDING;
-        let lines = [clipped.then_some(text), grid.remark(grid.cell(position))];
+        let cell = grid.cell(position);
+        let has_more = grid.has_lines(cell.field) && *text != *grid.value(cell);
+        let text = if has_more {
+            first_lines(grid.value(cell))
+        } else {
+            text
+        };
+        let lines = [(clipped || has_more).then_some(text), grid.remark(cell)];
         let lines: Vec<_> = lines.into_iter().flatten().collect();
         let bounds = gdk::Rectangle::new(left, top, width, height);
         (!lines.is_empty()).then(|| (lines.join("\n"), bounds))
@@ -657,6 +683,15 @@ impl Canvas {
             self.open();
         }
     }
+}
+
+/// A text for a tooltip, which has only the first lines of a long one.
+fn first_lines(text: Cow<'_, str>) -> Cow<'_, str> {
+    if text.lines().nth(TIP_LINES).is_none() {
+        return text;
+    }
+    let lines = text.lines().take(TIP_LINES).chain(["…"]);
+    lines.collect::<Vec<_>>().join("\n").into()
 }
 
 /// Whether a key opens the context menu: the Menu key or Shift+F10.

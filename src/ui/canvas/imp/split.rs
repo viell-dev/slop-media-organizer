@@ -2,6 +2,8 @@
 
 mod dialog;
 
+pub(super) use self::dialog::song;
+
 use std::cell::RefCell;
 
 use gtk::{pango, prelude::*, subclass::prelude::*};

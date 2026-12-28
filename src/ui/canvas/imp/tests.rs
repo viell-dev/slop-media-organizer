@@ -86,6 +86,7 @@ fn edit_a_grid() {
     fill_while_typing();
     bulk_actions();
     super::split::tests::split_cells();
+    super::lyrics::tests::edit_lyrics();
     super::choose::tests::release_cells();
     super::row_drag::tests::drag_cells_and_rows();
     long_texts();

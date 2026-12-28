@@ -5,7 +5,7 @@
 
 use std::{
     fs::File,
-    io::Read,
+    io::{self, Read},
     ops::Range,
     path::{Path, PathBuf},
     time::Duration,
@@ -144,16 +144,40 @@ impl Lyrics {
     }
 }
 
-/// The LRC file that belongs to a song, with its text. It has the same name.
+/// The first line of lyrics, with its time if it has one, and a sign that there are more.
 #[must_use]
-pub fn beside(song: &Path) -> Option<(PathBuf, String)> {
-    ["lrc", "LRC"].into_iter().find_map(|extension| {
-        let path = song.with_extension(extension);
-        let mut bytes = Vec::new();
-        let file = File::open(&path).ok()?;
-        file.take(LARGEST).read_to_end(&mut bytes).ok()?;
-        Some((path, decode(&bytes).1))
-    })
+pub fn preview(text: &str) -> String {
+    let lines = text.lines().map(str::trim);
+    let mut lines = lines.filter(|line| !line.is_empty() && said(line).is_none());
+    let first = lines.next().unwrap_or_default();
+    let more = if lines.next().is_some() { " …" } else { "" };
+    format!("{first}{more}")
+}
+
+/// The LRC file that belongs to a song. It has the same name.
+#[must_use]
+pub fn beside(song: &Path) -> Option<PathBuf> {
+    let mut paths = ["lrc", "LRC"].map(|extension| song.with_extension(extension));
+    let found = paths.iter_mut().find(|path| path.is_file());
+    found.map(std::mem::take)
+}
+
+/// Read the text of a file with lyrics, whose encoding is guessed.
+///
+/// # Errors
+///
+/// Returns why it cannot be read, or that it is no text.
+pub fn read(path: &Path) -> io::Result<String> {
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take(LARGEST + 1)
+        .read_to_end(&mut bytes)?;
+    let (_, text) = decode(&bytes);
+    if u64::try_from(bytes.len()).is_ok_and(|length| length <= LARGEST) && !text.contains('\0') {
+        Ok(text)
+    } else {
+        Err(io::Error::other("It has no lyrics"))
+    }
 }
 
 /// The times at the start of a line, and what is after them.
@@ -340,6 +364,18 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_has_the_first_line_to_sing() {
+        for (text, expected) in [
+            ("", ""),
+            ("La la\r\n\r\n", "La la"),
+            ("\n [Chorus]\nLa", "[Chorus] …"),
+            ("[ti:Low]\n[00:01.00]Low\n[00:02.00]", "[00:01.00]Low …"),
+        ] {
+            assert_eq!(preview(text), expected);
+        }
+    }
+
+    #[test]
     fn only_times_are_taken_for_times() {
         for (text, expected) in [
             ("1:2.3", Some(62_300)),
@@ -366,6 +402,11 @@ mod tests {
         assert_eq!(beside(&song), None);
         let file = dir.path().join("01. Slow Tide.lrc");
         std::fs::write(&file, b"[00:01.00]Caf\xe9").unwrap();
-        assert_eq!(beside(&song), Some((file, "[00:01.00]Café".into())));
+        assert_eq!(beside(&song).as_ref(), Some(&file));
+        assert_eq!(read(&file).unwrap(), "[00:01.00]Café");
+        for other in [vec![b'a'; 2 << 20], b"\x89PNG\0\0".to_vec()] {
+            std::fs::write(&file, other).unwrap();
+            assert!(read(&file).is_err());
+        }
     }
 }
