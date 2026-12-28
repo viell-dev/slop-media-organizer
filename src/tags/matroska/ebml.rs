@@ -47,6 +47,7 @@ pub(super) mod id {
     pub const TAG_BINARY: u32 = 0x4485;
 
     pub const ATTACHED_FILE: u32 = 0x61a7;
+    pub const FILE_DESCRIPTION: u32 = 0x467e;
     pub const FILE_NAME: u32 = 0x466e;
     pub const FILE_TYPE: u32 = 0x4660;
     pub const FILE_DATA: u32 = 0x465c;
@@ -118,12 +119,28 @@ pub(super) fn element(reader: &mut (impl Read + Seek), position: u64) -> io::Res
     })
 }
 
+/// Visit the children of an element without loading it. Each must fit in its parent.
+pub(super) fn visit<R: Read + Seek>(
+    reader: &mut R,
+    parent: &Element,
+    mut child: impl FnMut(&mut R, &Element) -> io::Result<()>,
+) -> io::Result<()> {
+    let end = parent.end.ok_or_else(damaged)?;
+    let mut next = parent.content;
+    while next < end {
+        let part = element(reader, next)?;
+        next = part.end.filter(|&own| own <= end).ok_or_else(damaged)?;
+        child(reader, &part)?;
+    }
+    Ok(())
+}
+
 /// Go to a position. What was read ahead stays if the position is close, which saves a request to a
 /// network drive for most elements.
 fn go(reader: &mut (impl Read + Seek), position: u64) -> io::Result<()> {
     let now = reader.stream_position()?;
-    if let Some(ahead) = position.checked_sub(now).filter(|ahead| *ahead <= 4096) {
-        io::copy(&mut reader.take(ahead), &mut io::sink())?;
+    if let Ok(delta) = i64::try_from(i128::from(position) - i128::from(now)) {
+        reader.seek_relative(delta)?;
     } else {
         reader.seek(SeekFrom::Start(position))?;
     }
@@ -168,9 +185,13 @@ impl Part<'_> {
 
     /// The text that the content is. Zeros can fill the rest.
     pub fn text(&self) -> String {
-        let text = self.content.split(|byte| *byte == 0).next();
-        String::from_utf8_lossy(text.unwrap_or_default()).into_owned()
+        text(self.content)
     }
+}
+
+pub(super) fn text(bytes: &[u8]) -> String {
+    let text = bytes.split(|byte| *byte == 0).next();
+    String::from_utf8_lossy(text.unwrap_or_default()).into_owned()
 }
 
 /// The elements in the content of another one.

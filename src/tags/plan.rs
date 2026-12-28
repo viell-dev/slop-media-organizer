@@ -47,6 +47,11 @@ struct Work<'a> {
 }
 
 impl Work<'_> {
+    /// An attached picture has a label in the index, but is outside the tags that a save writes.
+    fn attached(&self, key: &str) -> bool {
+        self.kind.location().is_matroska() && key.eq_ignore_ascii_case(super::matroska::PICTURE)
+    }
+
     /// What an item has after the edits so far.
     fn texts(&self, key: &str) -> Vec<&str> {
         if self.usage.removes() {
@@ -73,6 +78,9 @@ impl Work<'_> {
     }
 
     fn set(&mut self, key: &str, texts: Vec<String>) {
+        if self.attached(key) {
+            return;
+        }
         let mut edits = self.edits.iter_mut();
         match edits.find(|(edited, _)| same_key(self.kind.location(), edited, key)) {
             Some((_, edited)) => *edited = texts,
@@ -125,7 +133,8 @@ impl Work<'_> {
                     Location::MatroskaAudio,
                     Location::MatroskaVideo,
                 ];
-                let empty = stays.contains(&self.kind.location()) && items.is_empty();
+                let empty = stays.contains(&self.kind.location())
+                    && items.keys().all(|key| self.attached(key));
                 self.usage.removes() && !empty || before != self.kind || !self.edits.is_empty()
             }
             None => !self.edits.is_empty(),
@@ -135,7 +144,15 @@ impl Work<'_> {
     /// What the file has of it afterwards, if anything.
     fn after(&self) -> Option<(TagKind, Items)> {
         if self.usage.removes() {
-            return None;
+            if !self.kind.location().is_matroska() {
+                return None;
+            }
+            let stay: Items = self
+                .items
+                .entries()
+                .filter(|(key, ..)| self.attached(key))
+                .collect();
+            return (!stay.is_empty()).then_some((self.kind, stay));
         }
         // Metadata that a save does not write stays as it is, also with the IDs of an older version
         // in a second ID3v2 tag.

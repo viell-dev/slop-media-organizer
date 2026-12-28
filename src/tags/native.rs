@@ -396,7 +396,7 @@ impl Native {
                     .collect()
             }
             Self::Asf(tag) => tag.items.clone(),
-            Self::Matroska(tag) => tag.items(),
+            Self::Matroska(tag) => tag.items(describe),
             Self::Riff(tag) => tag.into_iter().map(|(key, text)| (key, text)).collect(),
             Self::Aiff(tag) => {
                 let single = [

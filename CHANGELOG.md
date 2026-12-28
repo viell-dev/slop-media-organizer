@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The **Pictures** column shows attached pictures in Matroska and WebM files. The first start
+  upgrades the library index, which older builds cannot open afterwards. The next refresh reads
+  these files again ([#509](https://github.com/viell-dev/slop-media-organizer/issues/509)).
+
 ## [0.1.0-alpha.41] - 2026-12-28
 
 You can now add, replace and remove the covers and other pictures in your files, for one file or a

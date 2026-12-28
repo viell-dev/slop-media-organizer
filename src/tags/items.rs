@@ -15,6 +15,7 @@ use super::{Location, TagKind};
 ///   same field.
 /// - APE: the item key as stored.
 /// - Windows Media: the name of a fixed field or a file-level attribute.
+/// - Matroska: the tag name with its level and language, `INFO:TITLE` or `ATTACHMENTS:PICTURE`.
 /// - MP4: the four-character atom, such as `©nam`, or `----:mean:name` for a freeform atom.
 ///   Track and disc atoms hold `number/total`, with an unset half left empty.
 /// - RIFF INFO: the four-character ID as stored.
@@ -221,9 +222,11 @@ impl Tags {
                 let picture = match kind.location() {
                     Location::Id3 => matches!(key, "APIC" | "PIC"),
                     Location::Vorbis => key == super::text::PICTURE,
-                    Location::Ape | Location::Asf | Location::Mp4 => {
-                        super::keys::binary(kind.location(), key)
-                    }
+                    Location::Ape
+                    | Location::Asf
+                    | Location::Mp4
+                    | Location::MatroskaAudio
+                    | Location::MatroskaVideo => super::keys::binary(kind.location(), key),
                     _ => false,
                 };
                 picture.then_some(name)
