@@ -120,12 +120,16 @@ pub(super) fn open(canvas: &Canvas, cell: CellId) {
     dialog.start(canvas);
     window.present();
     // The handlers of the widgets do not keep the dialog, which they are a part of.
+    // As the dialog has the window, that only goes once this lets go of it.
     let kept = RefCell::new(Some(Rc::clone(&dialog)));
-    window.connect_destroy(move |_| drop(kept.take()));
+    window.connect_close_request(move |_| {
+        kept.take();
+        glib::Propagation::Proceed
+    });
 }
 
 /// What the song of a cell is called.
-fn song(grid: &Grid, cell: CellId) -> String {
+pub(in crate::ui::canvas::imp) fn song(grid: &Grid, cell: CellId) -> String {
     let records = grid.source::<Records>();
     let names = [Column::Tag(Field::Title), Column::FileName].into_iter();
     let fields = names
