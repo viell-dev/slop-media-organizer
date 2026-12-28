@@ -77,7 +77,23 @@ on in a second line. The app remembers which panels are shown and how large they
 
 The window opens on the library. Folders belong to a library, and every index starts with one
 named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder as in
-`cargo run --locked -- ~/Music`, to add a folder to it. Creating further libraries is planned.
+`cargo run --locked -- ~/Music`, to add a folder to it.
+
+To start another library, right-click **Entire collection** or a library in **Navigation** and
+choose **New Library…**. The Menu key and Shift+F10 open the same menu. Give the library a name
+of its own. It opens empty, ready for **Add Folder…** in its menu. **Rename Library…** changes
+the name at any time.
+
+When you have several libraries, **Add Folder** and a folder given on the command line go to
+the selected library or the library of the selected folder. From anywhere else, you choose a
+library by name. To change where a folder belongs, right-click the library folder and choose
+**Move to Library…**. This takes all its subfolders with it, even on a disconnected drive.
+The files stay where they are. Their tags, including [values that only the library
+has](#values-that-only-the-library-has), go with them without reading the files again.
+
+**Remove Library…** in a library’s menu removes it and all its folders from the index. The files
+stay on disk. Any values that only the library has are lost. To keep them, move the folders to
+another library first. The last library can be renamed but cannot be removed.
 
 The library lists the audio and video files in the folder and its subfolders:
 
@@ -234,8 +250,8 @@ away once a refresh finds it settled.
 The **Navigation** panel leads to the files in several ways. From the top:
 
 - **Entire collection** lists every file of every library.
-- **My Library** lists every file of that library. Below it are its library folders, and
-  under each of those its subfolders with audio or video files.
+- Each library, such as **My Library**, lists all its files. Below it are its library folders,
+  and under each of those its subfolders with audio or video files.
 - **This device** reaches folders outside the library, as described below.
 - **Unavailable files** lists the files that are missing or not reachable, and is there
   only while there are any. Below it are the folders they are in. A file leaves it when a
@@ -349,9 +365,9 @@ are read into the index as well, if their path is the one the library has. A fil
 way, such as through a link to its folder, is updated by the library's next refresh. **Add Folder**
 works as elsewhere. To refresh the library, choose a row outside **This device** first, or use the
 context menu of a library folder. Right-click a folder under **This device**, or select it and press
-the Menu key or Shift+F10, for **Add to Library**: it adds the folder to the library that was
-selected last and shows it there. For a folder that a library already has, the command reads **Show
-in Library**. Right-clicking a folder selects it first. File operations and remembering the last
+the Menu key or Shift+F10, for **Add to Library**. With several libraries, choose which one to add
+the folder to. The folder opens there. If a library already has it, the command reads **Show in
+Library**. Right-clicking a folder selects it first. File operations and remembering the last
 folder between sessions are not part of **This device** yet.
 
 The library selects whole files. Click a row to select it, Ctrl+click to add or remove one and

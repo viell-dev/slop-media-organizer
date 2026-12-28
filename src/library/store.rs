@@ -2,6 +2,7 @@
 
 mod definitions;
 mod kept;
+mod libraries;
 mod schema;
 mod upgrade;
 
@@ -19,8 +20,8 @@ use rusqlite::{
 };
 
 use super::{
-    Content, Edited, Entry, FileId, Info, Library, LibraryId, Moved, Presence, Result, Root,
-    RootId, Stamp, Update, renamed::place, sort_files,
+    Content, Edited, Entry, FileId, Info, LibraryId, Moved, Presence, Result, Root, RootId, Stamp,
+    Update, renamed::place, sort_files,
 };
 use crate::{
     folder::path_key,
@@ -51,8 +52,14 @@ pub enum Error {
     OverlappingRoot(PathBuf),
     /// The folder is a music CD, whose songs are other ones with the next CD in the drive.
     MusicCd,
-    /// The library to add a folder to no longer exists.
+    /// The requested library no longer exists.
     UnknownLibrary,
+    /// The chosen name is empty or already in use.
+    InvalidName,
+    /// A library must remain to hold new folders.
+    LastLibrary,
+    /// A folder was moved, removed or added after the user chose what to change.
+    FoldersChanged,
     /// The definition of a tag breaks a rule or conflicts with another tag.
     InvalidTag(Invalid),
     /// Something else changed the definitions of tags meanwhile.
@@ -97,6 +104,9 @@ impl fmt::Display for Error {
                  the same ones. Rename Files can copy the songs to a folder of the library.",
             ),
             Self::UnknownLibrary => f.write_str("This library has been removed."),
+            Self::InvalidName => f.write_str("Enter a name that no other library has."),
+            Self::LastLibrary => f.write_str("At least one library must remain."),
+            Self::FoldersChanged => f.write_str("The library folders have changed. Try again."),
             Self::InvalidTag(invalid) => invalid.fmt(f),
             Self::TagsChanged => f.write_str(
                 "The tags have been changed elsewhere meanwhile. Open this window again before \
@@ -177,39 +187,6 @@ impl Store {
         definitions::complete(&mut conn)?;
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
         Ok(Self { conn })
-    }
-
-    /// List the libraries in the order they were created. An index always starts with one,
-    /// named My Library.
-    ///
-    /// # Errors
-    /// Returns an error if SQLite cannot read the libraries.
-    pub fn libraries(&self) -> Result<Vec<Library>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, name FROM libraries ORDER BY id")?;
-        let libraries = stmt.query_map([], |row| {
-            Ok(Library {
-                id: LibraryId(row.get(0)?),
-                name: row.get(1)?,
-            })
-        })?;
-        Ok(libraries.collect::<rusqlite::Result<_>>()?)
-    }
-
-    /// Create an empty library with this name. The app has one library so far, and shows as many
-    /// as there are.
-    #[cfg(test)]
-    pub(super) fn add_library(&mut self, name: &str) -> Result<Library> {
-        let id = self.conn.query_row(
-            "INSERT INTO libraries (name) VALUES (?1) RETURNING id",
-            [name],
-            |row| row.get(0),
-        )?;
-        Ok(Library {
-            id: LibraryId(id),
-            name: name.to_owned(),
-        })
     }
 
     /// List the folders of every library in natural path order.

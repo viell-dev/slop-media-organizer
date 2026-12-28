@@ -1,0 +1,113 @@
+//! Navigation commands and the library of a folder, including after a restart.
+
+use super::*;
+
+pub(super) fn command(library: &Library, depth: u32, row: &str, label: &str) {
+    let menu = library.navigation.right_click(depth, row).unwrap();
+    let model = menu.menu_model().unwrap();
+    let value = |i, key| model.item_attribute_value(i, key, None);
+    let text = |i, key| value(i, key).unwrap().get::<String>().unwrap();
+    let i = (0..model.n_items())
+        .find(|&i| text(i, "label") == label)
+        .unwrap();
+    menu.activate_action(&text(i, "action"), value(i, "target").as_ref())
+        .unwrap();
+    menu.popdown();
+}
+
+pub(super) fn round_trip(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths(dir.path());
+    let folder = |name: &str| {
+        let path = dir.path().join(name);
+        fs::create_dir(&path).unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+        fs::copy(fixture, path.join(format!("{name}.flac"))).unwrap();
+        path
+    };
+    let music = folder("Music");
+    let (window, library) = build(app, &paths, Some(music.clone()));
+    window.present();
+    wait_for(|| settled(&library, 1, 0));
+    let nav = &library.navigation;
+    let original = library.state.borrow().entries[0].id;
+    assert!(!enabled(&library, "remove-library"));
+    command(&library, 0, "Entire collection", "New Library…");
+    let dialog = opened("New Library");
+    let save = button(dialog.upcast_ref(), "Create").unwrap();
+    let entry = &widgets::<gtk::Entry>(&dialog)[0];
+    for invalid in [" ", " my LIBRARY "] {
+        entry.set_text(invalid);
+        assert!(!save.is_sensitive());
+    }
+    entry.set_text(" Books ");
+    respond("Create");
+    wait_for(|| library.summary.text() == "Books · 0 files");
+    let books = nav.library().unwrap();
+    command(&library, 0, "Books", "Rename Library…");
+    let dialog = opened("Rename Library");
+    let entry = &widgets::<gtk::Entry>(&dialog)[0];
+    assert_eq!(entry.text(), "Books");
+    entry.set_text("Spoken");
+    respond("Rename");
+    wait_for(|| library.summary.text() == "Spoken · 0 files");
+    assert_eq!(nav.library(), Some(books));
+
+    // The chosen library, then its chosen folder, decide where both folders go without asking.
+    let first = folder("Books");
+    library.show_folder(first.clone());
+    wait_for(|| settled(&library, 2, 0));
+    assert_eq!(nav.name(), "Books");
+    library.show_folder(folder("Talks"));
+    wait_for(|| settled(&library, 3, 0));
+    assert_eq!(nav.below(&["Spoken"]), ["Books", "Talks"]);
+    assert!(nav.select(&Target::All));
+    assert_eq!(nav.library(), None, "the last library does not decide");
+    let more = folder("More");
+    library.show_folder(more.clone());
+    respond("Cancel");
+    assert_eq!(nav.target(), Some(Target::All));
+    library.show_folder(more);
+    let dialog = opened("Add to Library");
+    widgets::<gtk::DropDown>(&dialog)[0].set_selected(1);
+    respond("Add");
+    wait_for(|| settled(&library, 4, 0));
+    assert_eq!(nav.library(), Some(books));
+
+    // The file cannot be scanned again. Its row and identity must follow the folder as they are.
+    let file = music.join("Music.flac");
+    let hidden = dir.path().join("away");
+    fs::rename(&file, &hidden).unwrap();
+    command(&library, 1, "Music", "Move to Library…");
+    respond("Move");
+    wait_for(|| nav.library() == Some(books) && settled(&library, 4, 0));
+    assert_eq!(nav.name(), "Music");
+    assert_eq!(names(&library), ["Music.flac"]);
+    assert_eq!(nav.below(&["My Library"]), Vec::<String>::new());
+    let mut folders = nav.below(&["Spoken"]);
+    folders.sort_unstable();
+    assert_eq!(folders, ["Books", "More", "Music", "Talks"]);
+    assert!(library.state.borrow().positions.contains_key(&original));
+    fs::rename(hidden, &file).unwrap();
+    window.close();
+    wait_for(|| !window.is_visible());
+
+    let (window, library) = build(app, &paths, Some(music));
+    window.present();
+    wait_for(|| settled(&library, 4, 0));
+    assert_eq!(library.navigation.library(), Some(books));
+    command(&library, 0, "Spoken", "Remove Library…");
+    respond("Cancel");
+    assert_eq!(names(&library).len(), 4);
+    command(&library, 0, "Spoken", "Remove Library…");
+    respond("Remove Library");
+    wait_for(|| settled(&library, 0, 0));
+    assert_eq!(library.navigation.target(), Some(Target::All));
+    assert!(!enabled(&library, "remove-library"));
+    assert!(file.is_file() && first.join("Books.flac").is_file());
+    let store = Store::open(&paths.database).unwrap();
+    assert_eq!(store.libraries().unwrap().len(), 1);
+    assert_eq!(store.roots().unwrap(), []);
+    window.close();
+    wait_for(|| !window.is_visible());
+}

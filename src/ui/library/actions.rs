@@ -3,7 +3,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::{folder::Calculation, grid::Grid};
+use media_organizer::{folder::Calculation, grid::Grid, library::LibraryId};
 
 use super::{Library, Target};
 use crate::ui::replaygain;
@@ -36,6 +36,7 @@ impl Library {
         add("add-folder", &["<Control>o"], |library| {
             glib::spawn_future_local(Rc::clone(library).choose_folder());
         });
+        add("new-library", &[], |library| library.name_library(None));
         add("refresh", &["F5", "<Control>r"], |library| {
             // A folder under This device is listed again. The index is not concerned.
             if let Some(Target::Place(folder)) = library.navigation.target() {
@@ -127,8 +128,27 @@ impl Library {
         self.player.equalize();
     }
 
-    /// These are given the path of a folder, so that a menu command acts on the row it was opened for.
+    /// Use library IDs and folder paths so a menu command acts on the row it was opened for.
     fn install_folder_actions(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
+        let named = |name: &str, run: fn(&Rc<Self>, LibraryId)| {
+            let action = gio::SimpleAction::new(name, Some(&i64::static_variant_type()));
+            let library = Rc::downgrade(self);
+            action.connect_activate(move |_, id| {
+                if let Some(library) = library.upgrade()
+                    && let Some(id) = id.and_then(glib::Variant::get)
+                {
+                    run(&library, LibraryId(id));
+                }
+            });
+            window.add_action(&action);
+        };
+        named("rename-library", |library, id| {
+            library.name_library(Some(id));
+        });
+        named("remove-library", |library, id| {
+            glib::spawn_future_local(Rc::clone(library).remove_library(id));
+        });
+
         let add = |name: &str, run: fn(&Rc<Self>, PathBuf)| {
             let action = gio::SimpleAction::new(name, Some(&PathBuf::static_variant_type()));
             let library = Rc::downgrade(self);
@@ -147,6 +167,7 @@ impl Library {
             library.ask_to_refresh(&folder);
         });
         add("delete-folder", Self::delete_folder);
+        add("move-to-library", Self::move_folder);
         add("remove-from-library", |library, folder| {
             let root = library.state.borrow().locate(&folder);
             if let Some((root, _)) = root {
@@ -167,6 +188,7 @@ impl Library {
         let state = self.state.borrow();
         let free = state.editor.is_none();
         let idle = state.ready && free;
+        let change = idle && !state.is_removing() && state.changing == 0;
         let selected = self.canvas.read_grid(Grid::selected_count) > 0;
         let playlist = &self.player.playlist.canvas;
         let listed = playlist.read_grid(Grid::selected_count) > 0;
@@ -183,6 +205,10 @@ impl Library {
         self.player.stars.set_sensitive(markable);
         for (name, enabled) in [
             ("add-folder", idle),
+            ("new-library", change),
+            ("rename-library", change),
+            ("remove-library", change && state.libraries.len() > 1),
+            ("move-to-library", change && state.libraries.len() > 1),
             ("refresh", if place { free } else { refreshable }),
             ("refresh-folder", refreshable),
             ("edit-tags", editable),
@@ -193,7 +219,7 @@ impl Library {
             ("delete-from-playlist", idle && listed),
             ("delete-folder", idle),
             ("add-to-library", idle),
-            ("remove-from-library", idle && !state.is_removing()),
+            ("remove-from-library", change),
             ("add-to-playlist", addable),
             ("play-next", addable),
             ("play-pause", playable),

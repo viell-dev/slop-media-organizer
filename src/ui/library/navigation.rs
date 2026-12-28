@@ -312,10 +312,15 @@ impl Navigation {
             .map_or_else(String::new, |node| node.borrow::<Node>().name.clone())
     }
 
-    /// The library of the selected row. While **This device** is selected, it is the library that was
-    /// selected last.
+    /// Only a library or one of its folders decides where a new folder goes.
     pub(super) fn library(&self) -> Option<LibraryId> {
-        self.tree.library()
+        match self.target()? {
+            Target::Library(id) => Some(id),
+            Target::Folder { root, .. } | Target::UnavailableIn { root, .. } => {
+                self.tree.indexed.library_of(root)
+            }
+            _ => None,
+        }
     }
 
     /// The indexed files that the selected item shows, if it shows any.

@@ -27,6 +27,7 @@ mod date_parts;
 mod deleting;
 mod equalizer;
 mod file_names;
+mod libraries;
 mod locations;
 mod long_list;
 mod marks;
@@ -178,6 +179,7 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
 
 /// Browse This device, and arrange the Navigation panel in Settings.
 pub(in crate::ui) fn arrange(app: &gtk::Application) {
+    libraries::round_trip(app);
     locations::round_trip(app);
     settings::round_trip(app);
 }

@@ -888,3 +888,43 @@ fn files_whose_tags_were_not_known_are_read_again() {
     ];
     assert_eq!(shown.collect::<Vec<_>>(), expected);
 }
+
+#[test]
+fn moving_an_offline_folder_keeps_its_files_and_only_confirmed_losses_are_allowed() {
+    let dir = tempdir().unwrap();
+    let (mut store, entries) = indexed(dir.path(), &["a.flac", "b.flac"]);
+    let root = entries[0].root;
+    let [a, b] = [entries[0].id, entries[1].id];
+    keep(&mut store, a, Field::AlbumArtist, "Only here", "");
+    fs::remove_file(dir.path().join("a.flac")).unwrap();
+    for name in [" ", " my LIBRARY "] {
+        assert!(matches!(
+            store.name_library(None, name),
+            Err(Error::InvalidName)
+        ));
+    }
+    let id = store.name_library(None, " Books ").unwrap().id;
+    assert_eq!(store.libraries().unwrap()[1].name, "Books");
+    assert!(store.name_library(Some(id), "My Library").is_err());
+    let renamed = store.name_library(Some(id), "Spoken").unwrap();
+    assert_eq!(renamed.id, id);
+    store.move_root(root, id).unwrap();
+    assert_eq!(store.roots().unwrap()[0].library, id);
+    assert_eq!(store.kept_in(root).unwrap(), [a]);
+    assert_eq!(store.entries().unwrap()[0].id, a);
+    let empty = std::collections::HashSet::new();
+    assert!(matches!(
+        store.remove_library(id, &empty, &[a]),
+        Err(Error::FoldersChanged)
+    ));
+    let roots = std::collections::HashSet::from([root]);
+    keep(&mut store, b, Field::Title, "Later", "");
+    assert!(!store.remove_library(id, &roots, &[a]).unwrap());
+    assert_eq!(store.kept_in(root).unwrap(), [a, b]);
+    assert!(store.remove_library(id, &roots, &[a, b]).unwrap());
+    assert!(dir.path().join("b.flac").is_file());
+    assert!(matches!(
+        store.remove_library(MY_LIBRARY, &empty, NONE),
+        Err(Error::LastLibrary)
+    ));
+}
