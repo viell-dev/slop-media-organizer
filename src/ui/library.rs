@@ -1883,19 +1883,16 @@ impl State {
 
     /// What went wrong, each issue with the file it is about if a list can show that: with the
     /// index and the library folders, then in the folder in view under **This device**, then with
-    /// reading indexed files. A path that comes up in several of them is listed once.
+    /// indexed files. A path that comes up in several of them is listed once.
     fn issues(&self) -> Vec<(Issue, Option<FileId>)> {
         let failures = self.failures.iter().map(|(_, issue)| issue.clone());
         let failures = failures.chain(self.halfway_issue());
         let failures = failures.map(|issue| (issue, None));
         let live = self.live.iter().flat_map(Live::issues);
         let indexed = self.entries.iter().filter_map(|entry| {
-            let (reason, error) = entry.problem()?;
             let root = self.roots.iter().find(|root| root.id == entry.root)?;
-            Some((
-                Issue::new("Failed to read", root.folder(&entry.path), reason, error),
-                Some(entry.id),
-            ))
+            let issue = file_issue(entry, &self.songs, || root.folder(&entry.path))?;
+            Some((issue, Some(entry.id)))
         });
         let mut known = HashSet::new();
         failures
@@ -1904,6 +1901,19 @@ impl State {
             .filter(|(issue, _)| known.insert(issue.path().to_owned()))
             .collect()
     }
+}
+
+/// What is wrong with a file that was found: that it could not be read, or what does not fit in the
+/// lists of subtracks that it has.
+fn file_issue(entry: &Entry, songs: &Songs, path: impl FnOnce() -> PathBuf) -> Option<Issue> {
+    if let Some((reason, error)) = entry.problem() {
+        return Some(Issue::new("Failed to read", path(), reason, error));
+    }
+    let found = entry.presence == Presence::Found;
+    let mismatch = songs.mismatch(entry.id).filter(|_| found)?;
+    let reason = &*mismatch.reason;
+    let detail = mismatch.detail.as_deref().unwrap_or(reason);
+    Some(Issue::new("Check subtracks", path(), reason, detail))
 }
 
 /// The issue of a subfolder or entry of `folder` that could not be listed.

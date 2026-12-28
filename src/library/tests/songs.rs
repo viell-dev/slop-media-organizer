@@ -279,6 +279,19 @@ impl Files {
 }
 
 #[test]
+fn a_sheet_with_songs_after_the_end_is_noted() {
+    let mut all = Files::new(vec![recording(&TAGS, SHEET)]);
+    let id = all.files[0].id;
+    assert_eq!(all.songs.mismatch(id), None);
+    let late = SHEET.to_owned() + "TRACK 04 AUDIO\nINDEX 01 99:00:00\n";
+    all.songs.learn(&recording(&TAGS, &late));
+    let mismatch = all.songs.mismatch(id).unwrap();
+    assert!(mismatch.reason.starts_with("The CUE sheet beside it has"));
+    all.songs.learn(&all.files[0]);
+    assert_eq!(all.songs.mismatch(id), None);
+}
+
+#[test]
 fn songs_are_below_their_file_in_a_folder_and_by_themselves_elsewhere() {
     let single = |id| {
         let mut entry = Entry::clone(&recording(&[(Field::Artist, "Nora Vale")], ""));
