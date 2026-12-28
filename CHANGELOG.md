@@ -14,6 +14,12 @@ uses [Semantic Versioning](https://semver.org/).
   file is saved in a fraction of the time
   ([#465](https://github.com/viell-dev/slop-media-organizer/issues/465)).
 
+### Fixed
+
+- On Windows, the app no longer goes behind other programs when you close the lyrics window, or
+  another dialog, after choosing a file in it
+  ([#467](https://github.com/viell-dev/slop-media-organizer/issues/467)).
+
 ## [0.1.0-alpha.34] - 2026-12-28
 
 You can keep folders in separate libraries, each with its own columns and sorting. You can edit
