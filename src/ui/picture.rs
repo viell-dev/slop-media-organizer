@@ -1,13 +1,10 @@
-//! Open a copy of an embedded picture. The viewer never gets the song or a name taken from a tag.
+//! Open a copy of an embedded picture, or show a small one. The viewer never gets the song or a name
+//! taken from a tag.
 
-use std::{
-    cell::RefCell,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{cell::RefCell, fs, path::PathBuf};
 
-use gtk::{gdk, gio, glib, prelude::*};
-use media_organizer::{issues::full, tags};
+use gtk::{cairo, gdk, gio, glib, prelude::*};
+use media_organizer::{folder::pictures::Source, issues::full};
 use tempfile::TempDir;
 
 use super::file_manager;
@@ -21,8 +18,9 @@ pub(super) fn clear() {
     COPIES.with_borrow_mut(Vec::clear);
 }
 
-pub(super) async fn open(window: gtk::Window, path: PathBuf) {
-    let source = path.clone();
+/// Show a picture in the image viewer of the desktop.
+pub(super) async fn open(window: gtk::Window, source: Source) {
+    let path = source.path().map(full);
     let result = gio::spawn_blocking(move || copy(&source))
         .await
         .expect("reading a picture does not panic");
@@ -40,17 +38,81 @@ pub(super) async fn open(window: gtk::Window, path: PathBuf) {
         gtk::AlertDialog::builder()
             .modal(true)
             .message("Could not open the picture")
-            .detail(format!("{}: {reason}", full(&path)))
+            .detail(path.map_or(reason.clone(), |path| format!("{path}: {reason}")))
             .build()
             .show(Some(&window));
     }
 }
 
-fn copy(path: &Path) -> Result<(TempDir, PathBuf), String> {
-    let data = tags::first_picture(path)
-        .map_err(|error| error.to_string())?
-        .ok_or("The picture is missing or damaged.")?;
-    write(glib::Bytes::from_owned(data))
+fn copy(source: &Source) -> Result<(TempDir, PathBuf), String> {
+    write(glib::Bytes::from_owned(source.read()?))
+}
+
+/// A picture in the size for a list, with that of the whole one.
+#[derive(Clone)]
+pub(super) struct Preview {
+    texture: gdk::Texture,
+    size: (i32, i32),
+}
+
+impl Preview {
+    /// The most pixels on each side, which is enough for a screen that shows two for each one.
+    const MOST: i32 = 96;
+
+    /// `None` if the picture is damaged or its format is not supported.
+    pub(super) fn of(bytes: &[u8]) -> Option<Self> {
+        let texture = gdk::Texture::from_bytes(&glib::Bytes::from(bytes)).ok()?;
+        let size = (texture.width(), texture.height());
+        let texture = if size.0.max(size.1) > Self::MOST {
+            smaller(&texture, Self::MOST).ok()?
+        } else {
+            texture
+        };
+        Some(Self { texture, size })
+    }
+
+    pub(super) fn texture(&self) -> &gdk::Texture {
+        &self.texture
+    }
+
+    /// The width and height of the whole picture.
+    pub(super) fn size(&self) -> (i32, i32) {
+        self.size
+    }
+}
+
+/// A copy with at most so many pixels on each side.
+fn smaller(texture: &gdk::Texture, most: i32) -> Result<gdk::Texture, cairo::Error> {
+    let (width, height) = (texture.width(), texture.height());
+    let stride = cairo::Format::ARgb32
+        .stride_for_width(width.unsigned_abs())
+        .map_err(|_| cairo::Error::InvalidSize)?;
+    let row = stride.unsigned_abs() as usize;
+    let mut pixels = vec![0; row * height.unsigned_abs() as usize];
+    texture.download(&mut pixels, row);
+    let format = cairo::Format::ARgb32;
+    let whole = cairo::ImageSurface::create_for_data(pixels, format, width, height, stride)?;
+    let longest = width.max(height);
+    let [small_width, small_height] = [width, height].map(|side| {
+        let side = i64::from(side) * i64::from(most) / i64::from(longest);
+        i32::try_from(side).unwrap_or(most).max(1)
+    });
+    let mut small = cairo::ImageSurface::create(format, small_width, small_height)?;
+    let context = cairo::Context::new(&small)?;
+    context.scale(
+        f64::from(small_width) / f64::from(width),
+        f64::from(small_height) / f64::from(height),
+    );
+    context.set_source_surface(&whole, 0.0, 0.0)?;
+    context.paint()?;
+    drop(context);
+    small.flush();
+    let stride = small.stride().unsigned_abs() as usize;
+    let data = small.data().map_err(|_| cairo::Error::SurfaceFinished)?;
+    let data = glib::Bytes::from(&*data);
+    let format = gdk::MemoryFormat::B8g8r8a8Premultiplied;
+    let texture = gdk::MemoryTexture::new(small_width, small_height, format, &data, stride);
+    Ok(texture.upcast())
 }
 
 /// Only give the desktop a decodable image. Keep JPEG, TIFF and PNG as they are, and export other
@@ -80,6 +142,24 @@ fn write(data: glib::Bytes) -> Result<(TempDir, PathBuf), String> {
     let file = directory.path().join(name);
     fs::write(&file, bytes).map_err(|e| e.to_string())?;
     Ok((directory, file))
+}
+
+#[test]
+fn a_preview_has_the_whole_picture() {
+    // The left half is red, and the right one blue.
+    let row = [[255, 0, 0, 255], [0, 0, 255, 255]].map(|color| [color; 100].concat());
+    let pixels = glib::Bytes::from_owned(row.concat().repeat(50));
+    let format = gdk::MemoryFormat::R8g8b8a8;
+    let png = gdk::MemoryTexture::new(200, 50, format, &pixels, 800).save_to_png_bytes();
+    let preview = Preview::of(&png).unwrap();
+    assert_eq!(preview.size(), (200, 50));
+    let texture = preview.texture();
+    assert_eq!((texture.width(), texture.height()), (96, 24));
+    let mut pixels = vec![0; 96 * 24 * 4];
+    texture.download(&mut pixels, 96 * 4);
+    let pixel = |x: usize| &pixels[(12 * 96 + x) * 4..][..4];
+    assert_eq!([pixel(2), pixel(93)], [[0, 0, 255, 255], [255, 0, 0, 255]]);
+    assert!(Preview::of(&png[..60]).is_none());
 }
 
 #[test]

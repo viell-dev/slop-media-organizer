@@ -36,7 +36,7 @@ use gtk::{
     subclass::prelude::*,
 };
 use media_organizer::{
-    folder::{Records, bpm, values::available},
+    folder::{Records, bpm, pictures, values::available},
     grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select},
     library::LibraryId,
     reorder::To,
@@ -143,6 +143,8 @@ pub struct Canvas {
     chooser: OnceCell<gtk::Popover>,
     /// The context menu, created on first use.
     context_menu: OnceCell<gtk::PopoverMenu>,
+    /// The picture that the menu opens.
+    menu_picture: RefCell<Option<pictures::Source>>,
     /// Builds what the context menu has for the commands of the canvas's owner.
     pub(in crate::ui) own_menu: RefCell<Option<OwnMenu>>,
     /// What opening a row does, which is up to the canvas's owner.
@@ -172,15 +174,12 @@ impl ObjectSubclass for Canvas {
         class.install_action("grid.collapse-all", None, |canvas, _, _| {
             canvas.imp().expand(None, false);
         });
-        class.install_action(
-            "grid.picture",
-            Some(&std::path::PathBuf::static_variant_type()),
-            |canvas, _, path| {
-                if let Some(path) = path.and_then(glib::Variant::get) {
-                    canvas.imp().open_picture(path);
-                }
-            },
-        );
+        class.install_action("grid.picture", None, |canvas, _, _| {
+            let source = canvas.imp().menu_picture.take();
+            if let Some(source) = source {
+                canvas.imp().open_picture(source);
+            }
+        });
         bulk::install(class);
         class.add_binding_action(Key::F2, Mod::empty(), "grid.edit");
         for key in [Key::Return, Key::KP_Enter] {

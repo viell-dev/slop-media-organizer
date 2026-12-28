@@ -1,21 +1,24 @@
-//! A link in the Pictures column, with the same target from a menu or the keyboard.
+//! A link in the Pictures column, with the same target from a menu or the keyboard, and what edits the
+//! pictures.
 
-use std::path::PathBuf;
-
-use gtk::{gdk, graphene, pango, prelude::*, subclass::prelude::*};
+use gtk::{gdk, graphene, pango, prelude::*};
 use media_organizer::{
-    folder::Records,
+    folder::pictures::Source,
     grid::{Position, Symbols},
     library::{Files, Playlist},
 };
 
 use super::{Canvas, PADDING, label, rect, unit};
 use crate::ui::{
+    cells::pictures,
     icons::{Icon, SIZE},
     picture,
 };
 
 pub(super) const SPACE: i32 = SIZE + 5;
+
+/// What to do instead of entering a text or clearing it.
+pub(super) const PICTURES: &str = "Press Enter to edit the pictures";
 
 pub(super) fn draw(
     snapshot: &gtk::Snapshot,
@@ -81,7 +84,7 @@ impl Canvas {
     }
 
     /// The menu and shortcut also work when another column of that row has focus.
-    pub(super) fn picture_of(&self, at: Position) -> Option<PathBuf> {
+    pub(super) fn picture_of(&self, at: Position) -> Option<Source> {
         let grid = self.grid();
         let column = (0..grid.columns())
             .find(|&col| grid.symbols(grid.field(col)) == Some(Symbols::Picture))?;
@@ -90,17 +93,34 @@ impl Canvas {
         }
         let record = grid.record_at(at.row)?;
         if let Some(files) = grid.source::<Files>() {
-            Some(files.path(record))
+            Some(Source::First(files.path(record)))
         } else if let Some(list) = grid.source::<Playlist>() {
-            Some(list.song(record).path())
+            Some(Source::First(list.song(record).path()))
         } else {
-            Some(grid.source::<Records>()?.path(record))
+            Source::of_cell(&grid, record)
         }
     }
 
-    pub(super) fn open_picture(&self, path: PathBuf) {
-        if let Some(window) = self.obj().root().and_downcast::<gtk::Window>() {
-            gtk::glib::spawn_future_local(picture::open(window, path));
+    pub(super) fn open_picture(&self, source: Source) {
+        if let Some(window) = self.window() {
+            gtk::glib::spawn_future_local(picture::open(window, source));
+        }
+    }
+
+    pub(super) fn has_pictures(&self, at: Position) -> bool {
+        let grid = self.grid();
+        grid.symbols(grid.field(at.column)) == Some(Symbols::Picture)
+    }
+
+    pub(super) fn cursor_has_pictures(&self) -> bool {
+        let cursor = self.grid().cursor();
+        cursor.is_some_and(|cursor| self.has_pictures(cursor))
+    }
+
+    /// Open the window for the pictures of all files with a selected cell.
+    pub(super) fn edit_pictures(&self) {
+        if let Some(window) = self.window() {
+            pictures::open(&self.cells, &window);
         }
     }
 }

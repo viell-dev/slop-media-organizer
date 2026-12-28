@@ -1,0 +1,633 @@
+//! The pictures of one or more files: adding and removing them, what they show, and saving them as files
+//! of their own.
+
+mod reading;
+mod row;
+#[cfg(test)]
+pub(in crate::ui) mod tests;
+
+use std::{
+    cell::{Cell, RefCell},
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    rc::Rc,
+};
+
+use gtk::{accessible::Property, gdk, gio, glib, prelude::*};
+use media_organizer::{
+    folder::pictures::{Chosen, Fate, Found, Outcome, Pictures, Shown, Source},
+    grid::{CellId, FieldId, RecordId},
+    tags::pictures::{DESCRIPTION, Digest, Kind, Picture},
+};
+
+use super::{Cells, split::songs};
+use crate::ui::{dialog, icons::Icon, key_file, picture, picture::Preview};
+use reading::Reading;
+use row::Row;
+
+/// Edit the pictures of all files with a selected cell.
+pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
+    show(cells, parent);
+}
+
+fn show(cells: &Cells, parent: &gtk::Window) -> Option<Rc<Dialog>> {
+    let grid = cells.grid();
+    let chosen = Chosen::new(&grid, &grid.touched_records());
+    let chosen = match chosen {
+        Ok(chosen) => chosen,
+        Err(reason) => {
+            drop(grid);
+            parent.error_bell();
+            cells.report(reason);
+            return None;
+        }
+    };
+    let title = songs(&grid, named(chosen.files[0]), chosen.files.len());
+    let reading = Reading::start(&grid, &chosen);
+    drop(grid);
+    cells.report("");
+    let title = format!("Edit Pictures of {title}");
+    let (window, content) = dialog::titled(parent, Icon::Picture, &title, 620);
+    window.set_default_height(560);
+    let dialog = Dialog::new(cells, &window, &content);
+    window.present();
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        dialog,
+        async move {
+            let show = |text: &str| dialog.message.set_text(text);
+            let is_open = || {
+                dialog
+                    .window
+                    .upgrade()
+                    .is_some_and(|window| window.is_visible())
+            };
+            if let Some((found, previews)) = reading.finish(show, is_open).await {
+                dialog.previews.replace(previews);
+                dialog.fill(chosen, found).await;
+            }
+        }
+    ));
+    let keep = RefCell::new(Some(Rc::clone(&dialog)));
+    window.connect_close_request(move |_| {
+        keep.take();
+        glib::Propagation::Proceed
+    });
+    Some(dialog)
+}
+
+/// A cell that gives the name of its song.
+fn named(record: RecordId) -> CellId {
+    CellId {
+        record,
+        field: FieldId(0),
+    }
+}
+
+struct Dialog {
+    cells: glib::WeakRef<Cells>,
+    /// Which grid this is about.
+    generation: u64,
+    window: glib::WeakRef<gtk::Window>,
+    /// Once the files are read.
+    pictures: RefCell<Option<Pictures>>,
+    /// What they do to the files now.
+    outcome: RefCell<Outcome>,
+    previews: RefCell<HashMap<Digest, Preview>>,
+    list: gtk::ListBox,
+    /// What the list has now, in its order.
+    rows: RefCell<Vec<Row>>,
+    /// The row that the fields below the list are about.
+    described: Cell<Option<usize>>,
+    buttons: Buttons,
+    replaces: gtk::CheckButton,
+    kind: gtk::DropDown,
+    description: gtk::Entry,
+    message: gtk::Label,
+    apply: gtk::Button,
+    /// Whether the widgets change without the user.
+    is_updating: Cell<bool>,
+}
+
+struct Buttons {
+    add: gtk::Button,
+    replace: gtk::Button,
+    remove: gtk::Button,
+    open: gtk::Button,
+    save: gtk::Button,
+}
+
+impl Buttons {
+    fn new(content: &gtk::Box) -> Self {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let button = |label, tip| {
+            let button = gtk::Button::builder()
+                .label(label)
+                .use_underline(true)
+                .tooltip_text(tip)
+                .sensitive(false)
+                .build();
+            row.append(&button);
+            button
+        };
+        let add = button("_Add…", "Give all of these files another picture");
+        let replace = button("Re_place…", "Take another picture in place of this one");
+        let remove = button("_Remove", "Take the selected pictures out of the files");
+        row.append(&gtk::Box::builder().hexpand(true).build());
+        let open = button("_Open", "Show the picture in the image viewer");
+        let save = button("_Save As…", "Write the picture to a file of its own");
+        content.append(&row);
+        Self {
+            add,
+            replace,
+            remove,
+            open,
+            save,
+        }
+    }
+}
+
+impl Dialog {
+    fn new(cells: &Cells, window: &gtk::Window, content: &gtk::Box) -> Rc<Self> {
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::Multiple)
+            .show_separators(true)
+            .build();
+        list.update_property(&[Property::Label("Pictures")]);
+        let empty = gtk::Label::builder()
+            .label("There are no pictures")
+            .css_classes(["dim-label"])
+            .margin_top(24)
+            .margin_bottom(24)
+            .build();
+        let scrolled = dialog::scrolled(&list)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .min_content_height(190)
+            .vexpand(true)
+            .has_frame(true)
+            .build();
+        content.append(&scrolled);
+        let buttons = Buttons::new(content);
+        let replaces =
+            gtk::CheckButton::with_mnemonic("Replace the _front covers that the files have");
+        replaces.set_active(true);
+        replaces.set_sensitive(false);
+        content.append(&replaces);
+        let kinds: Vec<_> = Kind::all().map(Kind::title).collect();
+        let kinds: Vec<_> = kinds.iter().map(String::as_str).collect();
+        let kind = gtk::DropDown::from_strings(&kinds);
+        let description = gtk::Entry::builder()
+            .hexpand(true)
+            .activates_default(true)
+            .build();
+        let fields = gtk::Grid::builder()
+            .column_spacing(12)
+            .row_spacing(6)
+            .build();
+        let widgets: [(_, &gtk::Widget); 2] = [
+            ("_Type", kind.upcast_ref()),
+            ("_Description", description.upcast_ref()),
+        ];
+        for (row, (name, widget)) in (0..).zip(widgets) {
+            let name = gtk::Label::builder()
+                .label(name)
+                .use_underline(true)
+                .mnemonic_widget(widget)
+                .xalign(0.0)
+                .build();
+            fields.attach(&name, 0, row, 1, 1);
+            fields.attach(widget, 1, row, 1, 1);
+        }
+        content.append(&fields);
+        let dialog = Rc::new(Self {
+            cells: cells.downgrade(),
+            generation: cells.generation(),
+            window: window.downgrade(),
+            pictures: RefCell::default(),
+            outcome: RefCell::default(),
+            previews: RefCell::default(),
+            list,
+            rows: RefCell::default(),
+            described: Cell::default(),
+            buttons,
+            replaces,
+            kind,
+            description,
+            message: gtk::Label::builder()
+                .xalign(0.0)
+                .wrap(true)
+                .width_chars(50)
+                .max_width_chars(60)
+                .build(),
+            apply: gtk::Button::with_mnemonic("_Apply"),
+            is_updating: Cell::default(),
+        });
+        content.append(&dialog.message);
+        dialog::buttons(window, content, &dialog.apply);
+        dialog.list.set_placeholder(Some(&empty));
+        dialog.connect();
+        dialog.show_selected(&[]);
+        dialog.apply.set_sensitive(false);
+        dialog
+    }
+
+    fn connect(self: &Rc<Self>) {
+        self.list.connect_selected_rows_changed(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                if !dialog.is_updating.replace(true) {
+                    let (pictures, outcome) = (dialog.pictures.borrow(), dialog.outcome.borrow());
+                    let shown = pictures.iter().flat_map(|pictures| pictures.rows(&outcome));
+                    dialog.show_selected(&shown.collect::<Vec<_>>());
+                    dialog.is_updating.set(false);
+                }
+            }
+        ));
+        self.replaces.connect_toggled(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |check| dialog.changed(|pictures| pictures.set_replaces(check.is_active()))
+        ));
+        let describe = glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move || {
+                let chosen = Kind::all().nth(dialog.kind.selected() as usize);
+                let text = dialog.description.text();
+                if let (Some(kind), Some(row)) = (chosen, dialog.described.get()) {
+                    dialog.changed(|pictures| pictures.describe(row, kind, &text));
+                }
+            }
+        );
+        self.kind.connect_selected_notify({
+            let describe = describe.clone();
+            move |_| describe()
+        });
+        self.description.connect_changed(move |_| describe());
+        self.buttons.remove.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.remove()
+        ));
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                let deletes = matches!(key, gdk::Key::Delete | gdk::Key::KP_Delete);
+                if deletes && dialog.buttons.remove.is_sensitive() {
+                    dialog.remove();
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+        self.list.add_controller(keys);
+        let run = |button: &gtk::Button, command: Command| {
+            button.connect_clicked(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |_| {
+                    glib::spawn_future_local(Rc::clone(&dialog).run(command));
+                }
+            ));
+        };
+        run(&self.buttons.add, Command::Add);
+        run(&self.buttons.replace, Command::Replace);
+        run(&self.buttons.open, Command::Open);
+        run(&self.buttons.save, Command::Save);
+        self.apply.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.apply()
+        ));
+    }
+
+    fn apply(&self) {
+        if let Some(cells) = self.current()
+            && let Some(pictures) = &*self.pictures.borrow()
+        {
+            cells.run_bulk(|grid| pictures.apply(grid));
+        }
+        if let Some(window) = self.window.upgrade() {
+            window.close();
+        }
+    }
+
+    /// The cells, unless they have other files by now.
+    fn current(&self) -> Option<Cells> {
+        let cells = self.cells.upgrade()?;
+        (cells.generation() == self.generation).then_some(cells)
+    }
+
+    /// Show the pictures of the files.
+    async fn fill(&self, chosen: Chosen, found: Vec<Result<Found, &'static str>>) {
+        let Some(cells) = self.current() else {
+            return;
+        };
+        let pictures = Pictures::new(&cells.grid(), chosen, found);
+        let any = pictures.files().len() > 0;
+        self.pictures.replace(Some(pictures));
+        self.update(None);
+        // Those of an earlier edit are not in the files yet.
+        let new: Vec<_> = {
+            let (pictures, outcome) = (self.pictures.borrow(), self.outcome.borrow());
+            let shown = pictures.iter().flat_map(|pictures| pictures.rows(&outcome));
+            let new = shown.filter(|shown| shown.picture.is_new());
+            new.map(|shown| shown.picture.clone()).collect()
+        };
+        if !new.is_empty() {
+            let look = move |picture: &Picture| {
+                let preview = Preview::of(picture.bytes()?)?;
+                Some((picture.digest(), preview))
+            };
+            let looked = gio::spawn_blocking(move || new.iter().filter_map(look).collect());
+            let looked: Vec<_> = looked.await.expect("looking at pictures does not panic");
+            self.previews.borrow_mut().extend(looked);
+            self.update(None);
+        }
+        self.buttons.add.set_sensitive(any);
+        let has_focus = self.list.row_at_index(0).inspect(|row| {
+            self.list.select_row(Some(row));
+        });
+        match has_focus {
+            Some(row) => row.grab_focus(),
+            None => self.buttons.add.grab_focus(),
+        };
+    }
+
+    /// Change the pictures as the user wants, and show what that does.
+    fn changed(&self, change: impl FnOnce(&mut Pictures)) {
+        if self.is_updating.get() {
+            return;
+        }
+        if let Some(pictures) = &mut *self.pictures.borrow_mut() {
+            change(pictures);
+        }
+        self.update(None);
+    }
+
+    /// The numbers of the selected rows.
+    fn selected(&self) -> Vec<usize> {
+        let rows = self.rows.borrow();
+        let selected = self.list.selected_rows().into_iter();
+        let places = selected.filter_map(|row| usize::try_from(row.index()).ok());
+        places
+            .filter_map(|place| Some(rows.get(place)?.number))
+            .collect()
+    }
+
+    /// Select one picture.
+    fn select(&self, number: usize) {
+        let rows = self.rows.borrow();
+        let row = rows.iter().find(|row| row.number == number);
+        let row = row.map(|row| row.widget.clone());
+        drop(rows);
+        if let Some(row) = row {
+            self.list.unselect_all();
+            self.list.select_row(Some(&row));
+            row.grab_focus();
+        }
+    }
+
+    fn remove(&self) {
+        let selected = self.selected();
+        let rows = self.rows.borrow();
+        let last = rows.iter().rposition(|row| selected.contains(&row.number));
+        let is_left = |row: &&Row| !selected.contains(&row.number);
+        let after = rows.iter().skip(last.unwrap_or_default()).find(is_left);
+        let next = after.or_else(|| rows.iter().rev().find(is_left));
+        let next = next.map(|row| row.number);
+        drop(rows);
+        self.changed(|pictures| {
+            for row in &selected {
+                pictures.remove(*row);
+            }
+        });
+        if self.selected().is_empty()
+            && let Some(next) = next
+        {
+            self.select(next);
+        }
+    }
+
+    /// Show the pictures as they are to be, and what the user should know, such as this problem.
+    fn update(&self, problem: Option<&str>) {
+        let pictures = self.pictures.borrow();
+        let (Some(pictures), Some(cells)) = (&*pictures, self.current()) else {
+            return;
+        };
+        let grid = cells.grid();
+        self.outcome.replace(pictures.outcome(&grid));
+        let outcome = self.outcome.borrow();
+        let shown: Vec<_> = pictures.rows(&outcome).collect();
+        self.is_updating.set(true);
+        self.fit_rows(&shown, &cells);
+        let previews = self.previews.borrow();
+        let total = pictures.files().len();
+        for (row, shown) in self.rows.borrow().iter().zip(&shown) {
+            row.show(shown, total, previews.get(&shown.picture.digest()));
+        }
+        self.show_selected(&shown);
+        self.replaces.set_sensitive(pictures.replaces().is_some());
+        let refusal = outcome.refusal();
+        self.apply
+            .set_sensitive(refusal.is_none() && outcome.changes());
+        let text = problem.map(ToOwned::to_owned).or(refusal);
+        self.message.set_text(&text.unwrap_or_else(|| {
+            let mut notes = pictures.notes(&outcome);
+            notes.push("You can undo the edit before saving.".to_owned());
+            notes.join(" ")
+        }));
+        self.is_updating.set(false);
+    }
+
+    /// Have a row for each picture. Those that stay are always in the same order.
+    fn fit_rows(&self, shown: &[Shown<'_>], cells: &Cells) {
+        let mut rows = self.rows.borrow_mut();
+        let numbers: HashSet<_> = shown.iter().map(|shown| shown.row).collect();
+        rows.retain(|row| {
+            let stays = numbers.contains(&row.number);
+            if !stays {
+                self.list.remove(&row.widget);
+            }
+            stays
+        });
+        for (place, shown) in shown.iter().enumerate() {
+            if rows.get(place).is_some_and(|row| row.number == shown.row) {
+                continue;
+            }
+            let row = Row::new(shown.row, cells);
+            let index = i32::try_from(place).expect("a list is not that long");
+            self.list.insert(&row.widget, index);
+            rows.insert(place, row);
+        }
+    }
+
+    /// Show what can be done with the selected pictures.
+    fn show_selected(&self, shown: &[Shown<'_>]) {
+        let selected = self.selected();
+        let all = shown.iter().filter(|shown| selected.contains(&shown.row));
+        let all: Vec<_> = all.collect();
+        let one = match &all[..] {
+            [one] => Some(*one),
+            _ => None,
+        };
+        let stays = |shown: &&Shown<'_>| shown.fate == Fate::Stays;
+        let changes = one.filter(stays);
+        self.buttons.remove.set_sensitive(all.iter().any(stays));
+        self.buttons.replace.set_sensitive(changes.is_some());
+        let has_bytes = one.is_some_and(|one| !one.picture.is_link());
+        self.buttons.open.set_sensitive(has_bytes);
+        self.buttons.save.set_sensitive(has_bytes);
+        let has_type = changes.is_some_and(|one| one.has_type);
+        self.kind.set_sensitive(has_type);
+        self.description.set_sensitive(has_type);
+        let number = one.map(|one| one.row);
+        // The user can be typing there.
+        if self.described.replace(number) == number && number.is_some() {
+            return;
+        }
+        let kind = one.and_then(|one| {
+            let place = Kind::all().position(|kind| kind == one.picture.kind)?;
+            u32::try_from(place).ok()
+        });
+        self.kind
+            .set_selected(kind.unwrap_or(gtk::INVALID_LIST_POSITION));
+        let text = one.map_or("", |one| &one.picture.description);
+        let limit = text.chars().count().max(DESCRIPTION);
+        self.description
+            .set_max_length(i32::try_from(limit).unwrap_or_default());
+        self.description.set_text(text);
+    }
+}
+
+/// What a button does that takes a moment.
+#[derive(Clone, Copy)]
+enum Command {
+    Add,
+    Replace,
+    Open,
+    Save,
+}
+
+impl Dialog {
+    async fn run(self: Rc<Self>, command: Command) {
+        let (Some(window), Some(cells)) = (self.window.upgrade(), self.current()) else {
+            return;
+        };
+        let row = match &self.selected()[..] {
+            [row] => Some(*row),
+            _ => None,
+        };
+        let asked = {
+            let pictures = self.pictures.borrow();
+            let Some(pictures) = &*pictures else {
+                return;
+            };
+            let grid = cells.grid();
+            let own = row.filter(|_| !matches!(command, Command::Add));
+            let folder = pictures.folder(&grid, own);
+            let source = row.and_then(|row| pictures.source(&grid, row));
+            let outcome = self.outcome.borrow();
+            let mut shown = pictures.rows(&outcome);
+            let name = shown.find(|shown| Some(shown.row) == row).map(|shown| {
+                let kind = shown.picture.kind.file_name();
+                format!("{kind}.{}", shown.picture.encoding().extension())
+            });
+            (folder, source, name.unwrap_or_default())
+        };
+        let (folder, source, name) = asked;
+        match (command, source) {
+            (Command::Add, _) => {
+                if let Some(path) = choose(&window, "Add Picture", folder).await {
+                    self.take(path, None).await;
+                }
+            }
+            (Command::Replace, _) => {
+                if let Some(path) = choose(&window, "Replace Picture", folder).await {
+                    self.take(path, row).await;
+                }
+            }
+            (Command::Open, Some(source)) => picture::open(window, source).await,
+            (Command::Save, Some(source)) => {
+                let chooser = gtk::FileDialog::builder()
+                    .title("Save Picture As")
+                    .modal(true)
+                    .initial_name(name)
+                    .build();
+                chooser.set_initial_folder(folder.map(gio::File::for_path).as_ref());
+                let file = chooser.save_future(Some(&window)).await;
+                let Some(path) = file.ok().and_then(|file| file.path()) else {
+                    return;
+                };
+                self.save(source, path).await;
+            }
+            _ => {}
+        }
+    }
+
+    /// Give the files the picture that is in this one, or put it in place of that in a row.
+    async fn take(&self, path: PathBuf, row: Option<usize>) {
+        let read = gio::spawn_blocking(move || {
+            let picture = Picture::open(&path)?;
+            let preview = picture.bytes().and_then(|bytes| Preview::of(bytes));
+            let preview = preview.ok_or("The picture is damaged, so it cannot be added.")?;
+            Ok::<_, String>((picture, preview))
+        });
+        let (picture, preview) = match read.await.expect("reading a picture does not panic") {
+            Ok(read) => read,
+            Err(reason) => return self.update(Some(&reason)),
+        };
+        self.previews.borrow_mut().insert(picture.digest(), preview);
+        let mut number = None;
+        self.changed(|pictures| {
+            number = Some(match row {
+                Some(row) => {
+                    pictures.replace(row, &picture);
+                    row
+                }
+                None => pictures.add(&picture),
+            });
+        });
+        if let Some(number) = number {
+            self.select(number);
+        }
+    }
+
+    async fn save(&self, source: Source, path: PathBuf) {
+        let name = path.file_name().unwrap_or_default().display().to_string();
+        let write = gio::spawn_blocking(move || key_file::write(&path, &source.read()?));
+        let text = match write.await.expect("writing a picture does not panic") {
+            Ok(()) => format!("Saved the picture as {name}."),
+            Err(reason) => format!("Could not save the picture: {reason}"),
+        };
+        self.message.set_text(&text);
+    }
+}
+
+/// Have the user choose a file with a picture.
+async fn choose(window: &gtk::Window, title: &str, folder: Option<PathBuf>) -> Option<PathBuf> {
+    let filters = gio::ListStore::new::<gtk::FileFilter>();
+    let pictures = gtk::FileFilter::new();
+    pictures.set_name(Some("Pictures (.jpg, .png)"));
+    for ending in ["jpg", "jpeg", "png"] {
+        pictures.add_suffix(ending);
+    }
+    let all = gtk::FileFilter::new();
+    all.set_name(Some("All files"));
+    all.add_pattern("*");
+    filters.append(&pictures);
+    filters.append(&all);
+    let chooser = gtk::FileDialog::builder()
+        .title(title)
+        .modal(true)
+        .filters(&filters)
+        .build();
+    chooser.set_initial_folder(folder.map(gio::File::for_path).as_ref());
+    let file = chooser.open_future(Some(window)).await;
+    file.ok()?.path()
+}

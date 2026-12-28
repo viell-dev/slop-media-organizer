@@ -4,7 +4,7 @@ use media_organizer::{
     reorder::To,
 };
 
-use super::{Canvas, column_menu::COLUMN_MENU};
+use super::{Canvas, column_menu::COLUMN_MENU, picture::PICTURES};
 use crate::ui::{
     cells::{
         Apply, auto_number, changed, credits, entry, entry_limit, split_selected, tags_from_name,
@@ -134,6 +134,7 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
                 credits::open(&imp.cells, &window);
             }
         }),
+        command("Edit Pictures…", "pictures", &[], Canvas::edit_pictures),
     ],
     &[
         command("Uppercase", "upper", &[], |imp| {
@@ -165,7 +166,11 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
     ],
     &[
         command("Clear Cells", "clear", &["Delete", "KP_Delete"], |imp| {
-            imp.run_bulk(Grid::clear_selected);
+            let has_pictures = imp.cursor_has_pictures();
+            imp.report_bulk(|grid| match grid.clear_selected() {
+                0 if has_pictures => Err(PICTURES.to_owned()),
+                cells => Ok(changed(cells)),
+            });
         }),
         command(
             "Clear Visible Tags of Selected Files",

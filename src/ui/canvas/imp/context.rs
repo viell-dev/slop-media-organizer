@@ -105,10 +105,16 @@ impl Canvas {
             section.append(Some("Collapse All"), Some("grid.collapse-all"));
             menu.append_section(None, &section);
         }
-        if let Some(path) = at.and_then(|at| self.picture_of(at)) {
-            let item = gio::MenuItem::new(Some("Open Picture"), None);
-            item.set_action_and_target_value(Some("grid.picture"), Some(&path.to_variant()));
+        let picture = at.and_then(|at| self.picture_of(at));
+        if picture.is_some() {
+            let item = gio::MenuItem::new(Some("Open Picture"), Some("grid.picture"));
             item.set_attribute_value("accel", Some(&"<Control>i".to_variant()));
+            menu.append_item(&item);
+        }
+        self.menu_picture.replace(picture);
+        if !self.selects_rows() && at.is_some_and(|at| self.has_pictures(at)) {
+            let item = gio::MenuItem::new(Some("Edit Pictures…"), Some("grid.pictures"));
+            item.set_attribute_value("accel", Some(&"Return".to_variant()));
             menu.append_item(&item);
         }
         // For those who use the keyboard, what concerns the columns is here as well.

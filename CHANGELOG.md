@@ -12,6 +12,11 @@ uses [Semantic Versioning](https://semver.org/).
 - **Links & series** on **Tag Mapping** has **Release series** and links to the recording, source,
   label, radio station, purchase information and payment page. Show the tags you want to use
   ([#494](https://github.com/viell-dev/slop-media-organizer/issues/494)).
+- **Edit Pictures…** adds, replaces and removes the covers and other pictures in the selected files,
+  changes their type and description, and saves them as files of their own. A new front cover takes
+  the place of the old ones unless you want to keep them. It is under **More** in the tag editor, and
+  opens with Enter in the **Pictures** column. Matroska and WebM files are to follow
+  ([#497](https://github.com/viell-dev/slop-media-organizer/issues/497)).
 
 ### Changed
 

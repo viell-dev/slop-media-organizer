@@ -1,0 +1,253 @@
+//! The dialog for pictures, in a window. All pictures are made up.
+
+use std::path::Path;
+
+use media_organizer::{
+    folder::{Column, Records},
+    grid::{Grid, Position, Select},
+    tags::{self, Custom, Field},
+};
+
+use super::*;
+use crate::ui::{
+    canvas::Canvas,
+    opened,
+    testing::{field, press_key, wait_for},
+};
+
+/// Write a picture in one color.
+fn paint(path: &Path, color: [u8; 4]) {
+    let pixels = glib::Bytes::from_owned(color.repeat(30 * 20));
+    let format = gdk::MemoryFormat::R8g8b8a8;
+    let texture = gdk::MemoryTexture::new(30, 20, format, &pixels, 30 * 4);
+    texture.save_to_png(path).unwrap();
+}
+
+/// Wait for something that a button does.
+fn finish(task: impl Future<Output = ()> + 'static) {
+    let done = Rc::new(Cell::new(false));
+    let is_done = Rc::clone(&done);
+    glib::spawn_future_local(async move {
+        task.await;
+        is_done.set(true);
+    });
+    wait_for(|| done.get());
+}
+
+impl Dialog {
+    /// Choose a file for a button.
+    fn choose(self: &Rc<Self>, path: &Path, row: Option<usize>) {
+        let (dialog, path) = (Rc::clone(self), path.to_owned());
+        finish(async move { dialog.take(path, row).await });
+    }
+
+    /// The texts of each row.
+    fn texts(&self) -> Vec<[String; 4]> {
+        self.rows.borrow().iter().map(Row::texts).collect()
+    }
+
+    fn says(&self, text: &str) -> bool {
+        self.message.text().contains(text)
+    }
+
+    fn choose_type(&self, kind: &str) {
+        let place = Kind::all().position(|known| known.title() == kind);
+        self.kind.set_selected(place.unwrap().try_into().unwrap());
+    }
+}
+
+const SONGS: [&str; 4] = ["1.mp3", "2.flac", "3.m4a", "4.mka"];
+
+fn songs(folder: &Path) -> Grid {
+    let mut records = Records::new(
+        folder.into(),
+        SONGS.map(Into::into).into(),
+        Custom::default(),
+    );
+    for (record, name) in (0..).map(RecordId).zip(SONGS) {
+        let sound = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone");
+        let path = folder.join(name);
+        std::fs::copy(sound.with_extension(path.extension().unwrap()), &path).unwrap();
+        records.set(record, tags::read(&path, &Custom::default()));
+    }
+    let mut grid = Grid::new(Box::new(records));
+    let pictures = field(Column::Tag(Field::Pictures));
+    let others = grid.column_layout();
+    let others: Vec<_> = others.filter(|(field, _)| *field != pictures).collect();
+    grid.set_column_layout([(pictures, true)].into_iter().chain(others));
+    grid
+}
+
+/// What the column shows for the songs.
+fn labels(canvas: &Canvas) -> Vec<String> {
+    canvas.read_grid(|grid| {
+        let rows = (0..grid.rows()).map(|row| Position { row, column: 0 });
+        rows.map(|at| grid.text(at).into_owned()).collect()
+    })
+}
+
+fn select(canvas: &Canvas, [first, last]: [u32; 2]) {
+    canvas.with_grid(|grid| {
+        let [first, last] = [first, last].map(|row| Position { row, column: 0 });
+        grid.select(first, Select::Replace);
+        grid.select(last, Select::Extend);
+    });
+}
+
+fn status(canvas: &Canvas) -> String {
+    canvas.cells().status().text().into()
+}
+
+pub(in crate::ui) fn edit_pictures() {
+    let folder = tempfile::tempdir().unwrap();
+    let view = crate::ui::build(songs(folder.path()));
+    let window = gtk::Window::builder()
+        .default_width(700)
+        .default_height(400)
+        .child(&view.frame.layout)
+        .build();
+    window.present();
+    let canvas = view.canvas;
+    wait_for(|| canvas.is_drawable());
+    cells_open_the_dialog(&canvas);
+    let open = || {
+        let dialog = show(canvas.cells(), &window).unwrap();
+        wait_for(|| dialog.buttons.add.is_sensitive());
+        dialog
+    };
+    several_files(&canvas, folder.path(), &open);
+    one_file(&canvas, folder.path(), &open);
+    window.close();
+}
+
+fn cells_open_the_dialog(canvas: &Canvas) {
+    select(canvas, [0, 0]);
+    canvas.activate_action("grid.open", None).unwrap();
+    let dialog = opened("Edit Pictures of “1.mp3”");
+    dialog.close();
+    wait_for(|| !dialog.is_visible());
+    canvas.activate_action("grid.clear", None).unwrap();
+    let hint = "Press Enter to edit the pictures";
+    assert_eq!(status(canvas), hint);
+    canvas.cells().report("");
+    canvas.grab_focus();
+    assert!(press_key(canvas, gdk::Key::a, gdk::ModifierType::empty()));
+    assert_eq!(status(canvas), hint);
+
+    select(canvas, [3, 3]);
+    canvas.activate_action("grid.edit", None).unwrap();
+    let refused = "The app cannot write pictures to Matroska audio files";
+    assert_eq!(status(canvas), refused);
+}
+
+fn several_files(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) {
+    let [red, blue, broken] = ["red.png", "blue.png", "broken.png"].map(|name| folder.join(name));
+    paint(&red, [255, 0, 0, 255]);
+    paint(&blue, [0, 0, 255, 255]);
+    let bytes = std::fs::read(&red).unwrap();
+    std::fs::write(&broken, &bytes[..40]).unwrap();
+    let size = format!("PNG · 30 × 20 · {} bytes", bytes.len());
+
+    select(canvas, [0, 3]);
+    let dialog = open();
+    let window = dialog.window.upgrade().unwrap();
+    assert_eq!(window.title().as_deref(), Some("Edit Pictures of 3 Files"));
+    assert_eq!(dialog.texts(), [[""; 4]; 0]);
+    assert!(!dialog.apply.is_sensitive());
+    assert!(dialog.says("1 file is left out: the app cannot write pictures to Matroska audio"));
+    assert!(!dialog.replaces.is_sensitive() && dialog.replaces.is_active());
+    dialog.choose(&broken, None);
+    assert!(dialog.says("The picture is damaged"));
+    dialog.choose(&folder.join("1.mp3"), None);
+    assert!(dialog.says("Only JPEG and PNG files can be added"));
+    dialog.choose(&red, None);
+    let row =
+        |state: &str, count: &str| ["Cover (front)", &size, state, count].map(ToOwned::to_owned);
+    assert_eq!(dialog.texts(), [row("New", "All 3 files")]);
+    assert!(dialog.replaces.is_sensitive());
+    dialog.apply.emit_clicked();
+    let front = ["Cover (front)", "Cover (front)", "1 picture", ""];
+    let first = labels(canvas);
+    assert_eq!([&first[0], &first[1], &first[3]], [front[0], front[1], ""]);
+    assert_ne!(first[2], "");
+    assert_eq!(status(canvas), "3 cells changed");
+    canvas.cells().undo();
+    assert_eq!(labels(canvas), [""; 4]);
+    canvas.cells().redo();
+    assert_eq!(labels(canvas), first);
+
+    let dialog = open();
+    assert_eq!(dialog.texts(), [row("New", "All 3 files")]);
+    assert_eq!(dialog.selected(), [0]);
+    dialog.choose(&blue, None);
+    let states = |dialog: &Dialog| -> Vec<_> {
+        let texts = dialog.texts().into_iter();
+        texts
+            .map(|[name, _, state, _]| format!("{name}: {state}"))
+            .collect()
+    };
+    let replaced = "Cover (front): Replaced by the new cover";
+    assert_eq!(states(&dialog), ["Cover (front): New", replaced]);
+    assert_eq!(dialog.selected(), [1], "the new one is selected");
+    dialog.replaces.set_active(false);
+    assert_eq!(states(&dialog), ["Cover (front): New"; 2]);
+    dialog.replaces.set_active(true);
+    dialog.choose_type("Cover (back)");
+    assert_eq!(states(&dialog), ["Cover (back): New", "Cover (front): New"]);
+    assert!(!dialog.replaces.is_sensitive());
+    dialog.description.set_text("Tray");
+    assert_eq!(states(&dialog)[0], "Cover (back) “Tray”: New");
+    assert!(dialog.says("1 MP4 file gets only the picture"));
+    assert_eq!(
+        dialog.description.text(),
+        "Tray",
+        "and it stays while typing"
+    );
+    dialog.select(0);
+    assert_eq!(dialog.description.text(), "");
+    assert_eq!(dialog.kind.selected(), 0);
+    dialog.select(1);
+    assert_eq!(dialog.description.text(), "Tray");
+
+    // All of them go.
+    dialog.list.select_all();
+    assert!(!dialog.kind.is_sensitive() && !dialog.buttons.save.is_sensitive());
+    assert!(press_key(
+        &dialog.list,
+        gdk::Key::Delete,
+        gdk::ModifierType::empty()
+    ));
+    assert_eq!(dialog.texts(), [[""; 4]; 0]);
+    dialog.apply.emit_clicked();
+    assert_eq!(labels(canvas), [""; 4]);
+    // That is what the files have.
+    let pending = |grid: &Grid| grid.pending_edits();
+    assert_eq!(canvas.read_grid(pending), 0);
+}
+
+fn one_file(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) {
+    select(canvas, [1, 1]);
+    let dialog = open();
+    dialog.choose(&folder.join("red.png"), None);
+    assert_eq!(dialog.texts()[0][3], "", "there is only one file");
+    dialog.choose_type("Artist");
+    dialog.choose(&folder.join("blue.png"), Some(0));
+    assert_eq!(dialog.texts()[0][0], "Artist");
+
+    let copy = folder.join("copy.png");
+    let source = {
+        let pictures = dialog.pictures.borrow();
+        let grid = canvas.cells().grid();
+        pictures.as_ref().unwrap().source(&grid, 0).unwrap()
+    };
+    let (saving, path) = (Rc::clone(&dialog), copy.clone());
+    finish(async move { saving.save(source, path).await });
+    assert!(dialog.says("Saved the picture as copy.png."));
+    let [blue, copy] = [folder.join("blue.png"), copy].map(|path| std::fs::read(path).unwrap());
+    assert_eq!(blue, copy);
+
+    // The files of another folder do not get it.
+    dialog.cells.upgrade().unwrap().outdate();
+    dialog.apply.emit_clicked();
+    assert_eq!(labels(canvas), [""; 4]);
+}

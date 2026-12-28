@@ -7,6 +7,7 @@ pub(super) mod entry_limit;
 mod from_name;
 mod lyrics;
 mod number;
+pub(super) mod pictures;
 mod rows;
 mod split;
 pub(super) mod tempo;
