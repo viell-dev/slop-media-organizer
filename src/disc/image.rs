@@ -124,6 +124,12 @@ fn systems(file: &mut File) -> io::Result<(Option<Extent>, bool)> {
     Ok((top, newer))
 }
 
+/// Whether the image has ISO 9660 alone. The scanner can read that, but the DVD player needs UDF.
+pub(super) fn iso_only(path: &Path) -> bool {
+    let found = File::open(path).and_then(|mut file| systems(&mut file));
+    matches!(found, Ok((Some(_), false)))
+}
+
 /// The kind of disc that an image has.
 pub(super) fn kind(path: &Path) -> io::Result<Option<Container>> {
     let (top, newer) = systems(&mut File::open(path)?)?;
