@@ -20,6 +20,12 @@ uses [Semantic Versioning](https://semver.org/).
   separately, under **This device**. The folder menu no longer has this option
   ([#436](https://github.com/viell-dev/slop-media-organizer/issues/436)).
 
+### Fixed
+
+- Signing out or shutting down no longer ends the app without a question while the tag editor has
+  unsaved changes, or while files are renamed or measured
+  ([#351](https://github.com/viell-dev/slop-media-organizer/issues/351)).
+
 ### Removed
 
 - The **Videos** group in **Navigation**. Videos stay in their folders and in **Entire collection**

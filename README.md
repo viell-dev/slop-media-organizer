@@ -946,7 +946,9 @@ NUL characters, which are shown as `␀`. A cell with a mark in its top right co
 [value that only the library has](#values-that-only-the-library-has). Italic headings mark read-only columns. Hover
 over a heading or open **Manage Columns** to see its full name and read-only status.
 Choose **Cancel** or close the window to return to the library. The editor asks before
-discarding pending edits. The grid shows at most 1,000,000 files.
+discarding pending edits. If you sign out or shut down meanwhile, your desktop says that there are
+unsaved changes, and you can go back. Windows does that, but not every desktop on Linux. The grid
+shows at most 1,000,000 files.
 
 Set `GRID_ROWS` to an integer from 0 to 1,000,000 to show that many synthetic rows
 with 15 columns instead of a folder.

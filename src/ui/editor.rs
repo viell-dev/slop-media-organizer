@@ -35,6 +35,7 @@ use super::{
     icons::Icon,
     issues::{self, ListButton},
     library::printable,
+    session::Hold,
     settings::Settings,
     soon,
 };
@@ -96,6 +97,8 @@ struct State {
     work: Option<Work>,
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
+    /// While a sign-out would lose something.
+    unsaved: Option<Hold>,
     /// Runs once when the window has agreed to close.
     closed: Option<Box<dyn FnOnce(Versions)>>,
 }
@@ -263,6 +266,15 @@ impl Editor {
         };
         self.changes.set_visible(!changes.is_empty());
         self.changes.set_text(&changes);
+        let unsaved = edited > 0 || state.work.is_some();
+        drop(state);
+        let hold = &mut self.state.borrow_mut().unsaved;
+        if !unsaved {
+            *hold = None;
+        } else if hold.is_none() {
+            let reason = "The tag editor has changes that are not saved";
+            *hold = Some(Hold::new(self.window().as_ref(), reason));
+        }
     }
 
     /// Show the path of the file that the cursor is on.
@@ -397,7 +409,9 @@ impl Editor {
         self.canvas.discard_pastes(None);
         self.stop();
         self.canvas.flush_column_settings();
-        if let Some(closed) = self.state.borrow_mut().closed.take() {
+        let mut state = self.state.borrow_mut();
+        state.unsaved = None;
+        if let Some(closed) = state.closed.take() {
             let versions = self.canvas.read_grid(versions);
             soon(move || closed(versions));
         }

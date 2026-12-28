@@ -40,6 +40,7 @@ mod renaming;
 mod replaygain;
 mod same_name;
 mod search;
+mod session;
 mod settings;
 #[cfg(windows)]
 pub(in crate::ui) mod smtc;
@@ -186,6 +187,7 @@ pub(in crate::ui) fn define_tags(app: &gtk::Application) {
 /// Choose how tags are written, and where from.
 pub(in crate::ui) fn write_tags(app: &gtk::Application) {
     metadata::round_trip(app);
+    session::round_trip(app);
     date_parts::round_trip(app);
     replaygain::round_trip(app);
     only_in_library::round_trip(app);
