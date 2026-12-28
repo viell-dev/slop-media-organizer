@@ -228,9 +228,9 @@ value, and a save stores the value of the tag there too if the file has the fiel
 contradicts the tag, and clearing the tag clears them all.
 
 In ID3, **License** shows `TXXX:LICENSE` first, then `WCOP`. MusicBrainz Picard reads both as
-separate values, so the default settings write just one of them. If the file has a link in `WCOP`
-and the license is one ASCII web address, a save updates that link and removes `TXXX:LICENSE`.
-Otherwise it writes `TXXX:LICENSE` and removes any old link from `WCOP`.
+separate values. If the file has a link in `WCOP` and the license is one ASCII web address, a save
+updates that link and removes `TXXX:LICENSE`. Otherwise it writes `TXXX:LICENSE` and removes the
+link only if you edited **License**. This keeps a license name and its link together.
 
 | Tag                   | ID3                                                                                                              | Vorbis comment                                       | APE                                          | MP4                                                              | RIFF INFO | Windows Media                   |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------- | --------- | ------------------------------- |

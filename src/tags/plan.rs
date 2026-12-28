@@ -261,7 +261,7 @@ impl<'a> Planner<'a> {
                 (Use::Write | Use::Update, Some(values))
                     if field == Field::License && location == Location::Id3 =>
                 {
-                    write_license(work, slots, slot, usage, values)
+                    write_license(work, slots, slot, usage, values, edited)
                 }
                 (Use::Write | Use::Update, Some(values)) => {
                     // A cell gives a list one value for each musician, unless the tag loses it.
@@ -573,6 +573,7 @@ fn write_license(
     slot: &Slot,
     usage: Use,
     values: &[String],
+    edited: bool,
 ) -> Option<&'static str> {
     use gtk::glib::{Uri, UriFlags};
 
@@ -588,7 +589,8 @@ fn write_license(
             .is_some_and(|url| !url.is_empty())
     };
     if slot.key.name == "WCOP" && !link && !values.is_empty() {
-        if usage == Use::Update && !has_link() {
+        // The text can name the license that the link points to.
+        if !edited || usage == Use::Update && !has_link() {
             return None;
         }
         write(work, Field::License, slot, usage, &[]);
