@@ -35,6 +35,16 @@ pub(super) fn opens(key: gdk::Key, modifiers: gdk::ModifierType) -> bool {
     key == gdk::Key::Menu || key == gdk::Key::F10 && shift
 }
 
+/// Show no tooltip on a widget while its menu is open. On Windows, it would open over the menu.
+pub(super) fn keep_tip_off(widget: &impl IsA<gtk::Widget>, is_open: impl Fn() -> bool + 'static) {
+    widget.connect_query_tooltip(move |widget, _, _, _, _| {
+        if is_open() {
+            widget.stop_signal_emission_by_name("query-tooltip");
+        }
+        false
+    });
+}
+
 /// Open the menu with the keyboard for a row.
 pub(super) fn open_for(menu: &gtk::PopoverMenu, row: &impl IsA<gtk::Widget>) {
     open(menu, row, 24.0, f64::from(row.height()) / 2.0);

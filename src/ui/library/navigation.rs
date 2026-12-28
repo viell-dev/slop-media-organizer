@@ -30,7 +30,7 @@ pub(in crate::ui) use self::{
     locations::Places,
 };
 use super::{printable, progress::Work};
-use crate::ui::icons::Icon;
+use crate::ui::{context_menu, icons::Icon};
 
 /// What a navigation item shows.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -146,6 +146,11 @@ struct Menus {
 }
 
 impl Menus {
+    /// The open one.
+    fn opened(&self) -> Option<gtk::PopoverMenu> {
+        self.popover.borrow().clone().filter(WidgetExt::is_visible)
+    }
+
     /// Close the open one, which is about the row that was selected when it opened.
     fn close(&self) {
         if let Some(menu) = &*self.popover.borrow() {
@@ -507,6 +512,15 @@ impl Navigation {
         image.is_visible().then(|| Icon::in_image(&image)).flatten()
     }
 
+    /// Whether the row shows its tooltip under the pointer.
+    pub(super) fn has_tip(&self, depth: u32, name: &str) -> bool {
+        let content = self.expander(depth, name).unwrap().child().unwrap();
+        let labels = crate::ui::widgets::<gtk::Label>(&content);
+        let label = labels.iter().find(|label| label.text() == name).unwrap();
+        let tooltip = glib::Object::new::<gtk::Tooltip>();
+        label.emit_by_name("query-tooltip", &[&0, &0, &false, &tooltip])
+    }
+
     /// Right-click the row in view at the given depth with this name and return its menu.
     pub(super) fn right_click(&self, depth: u32, name: &str) -> Option<gtk::PopoverMenu> {
         let position = self.row_named(depth, name).unwrap().position();
@@ -544,8 +558,7 @@ impl Navigation {
     }
 
     fn open_menu(&self) -> Option<gtk::PopoverMenu> {
-        let menu = self.tree.menus.popover.borrow().clone();
-        menu.filter(WidgetExt::is_visible)
+        self.tree.menus.opened()
     }
 }
 
@@ -572,6 +585,11 @@ fn row_factory(
             let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             content.append(&Icon::default().image());
             content.append(&label);
+            let of_label = menus.clone();
+            context_menu::keep_tip_off(&label, move || {
+                let menus = of_label.upgrade();
+                menus.is_some_and(|menus| menus.opened().is_some())
+            });
             busy.add_row(item, &content);
             let expander = gtk::TreeExpander::builder().child(&content).build();
             // A right-click selects the row, so that the menu acts on what is highlighted.

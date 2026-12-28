@@ -406,7 +406,9 @@ fn add_and_show(library: &Library) {
     };
     assert!(navigation.right_click(0, "This device").is_none());
     navigation.right_click(0, "My Library").unwrap().popdown();
+    assert!(navigation.has_tip(2, "Other"));
     let menu = navigation.right_click(2, "Other").expect("a menu opens");
+    assert!(!navigation.has_tip(2, "Other"), "it could cover the menu");
     wait_for(|| library.summary.text() == "Other · 1 file");
     assert!(matches!(navigation.target(), Some(Target::Place(_))));
     assert_eq!(

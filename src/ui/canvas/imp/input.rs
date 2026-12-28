@@ -513,6 +513,11 @@ impl Canvas {
         y: i32,
         keyboard: bool,
     ) -> Option<(String, gdk::Rectangle)> {
+        let menu = self.context_menu.get();
+        if menu.is_some_and(WidgetExt::is_visible) {
+            // On Windows, it would open over the menu.
+            return None;
+        }
         if self.selects_rows() {
             return self.row_tip_at(x, y, keyboard);
         }

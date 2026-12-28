@@ -435,6 +435,10 @@ fn blocks(list: &gtk::ListView) -> gtk::SignalListItemFactory {
             if !class.is_empty() {
                 line.add_css_class(class);
             }
+            let menu = menu.downgrade();
+            context_menu::keep_tip_off(&line, move || {
+                menu.upgrade().is_some_and(|menu| menu.is_visible())
+            });
             block.append(&line);
         }
         let clicks = gtk::GestureClick::builder()
