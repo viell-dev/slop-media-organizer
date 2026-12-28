@@ -1,5 +1,6 @@
 //! CUE sheets, which list the songs of a recording with where they start.
 
+mod arrange;
 mod edit;
 
 use std::{ffi::OsStr, fmt, path::Path};
@@ -7,6 +8,7 @@ use std::{ffi::OsStr, fmt, path::Path};
 use super::{Position, Song, Songs, put};
 use crate::tags::{Field, Fields};
 
+pub(crate) use arrange::{arrange, create, heading};
 pub(crate) use edit::{edit, has_place, misfit};
 
 /// The largest sheet that is read. Real ones have a few kilobytes.

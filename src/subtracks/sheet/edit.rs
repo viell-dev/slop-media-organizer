@@ -45,7 +45,7 @@ pub(crate) fn misfit(field: Field, value: &str) -> Option<&'static str> {
 }
 
 /// A value as a sheet can have it, in which it ends with its line or the next quotation mark.
-fn fitting(value: &str) -> String {
+pub(super) fn fitting(value: &str) -> String {
     let words = value.split(['\n', '\r']).map(str::trim);
     let words: Vec<_> = words.filter(|words| !words.is_empty()).collect();
     words.join(" ").replace('"', "'")
