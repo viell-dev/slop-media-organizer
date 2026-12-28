@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Wayland, **Chapters and tracks** scrolls to the current chapter even when the list is taller
+  than the screen ([#473](https://github.com/viell-dev/slop-media-organizer/issues/473)).
+
 ## [0.1.0-alpha.35] - 2026-12-28
 
 The tag editor shows how far the save of a large file is, and **Stop** ends it at once. Large WAV
