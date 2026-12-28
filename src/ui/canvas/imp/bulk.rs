@@ -68,6 +68,13 @@ pub(super) static CELL_MENU: [&[MenuCommand]; 1] = [&[
     }),
 ]];
 
+/// What the context menu of a cell also has if the cell shows the value of the recording of a song, or
+/// would do so without a value of its own.
+pub(super) static KEEP_EMPTY_MENU: [&[MenuCommand]; 1] =
+    [&[command("Keep Empty", "keep-empty", &[], |imp| {
+        imp.run_bulk(Grid::keep_empty_selected);
+    })]];
+
 /// The menu **More** below the grid, with a separator between the groups.
 pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
     &[
@@ -154,7 +161,8 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
 ];
 
 pub(super) fn commands() -> impl Iterator<Item = &'static MenuCommand> {
-    let groups = CELL_MENU.into_iter().chain(MORE_MENU).chain(COLUMN_MENU);
+    let of_cells = CELL_MENU.into_iter().chain(KEEP_EMPTY_MENU);
+    let groups = of_cells.chain(MORE_MENU).chain(COLUMN_MENU);
     BUTTONS.iter().chain(groups.flatten())
 }
 

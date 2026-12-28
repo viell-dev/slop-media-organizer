@@ -2,7 +2,7 @@ use std::{borrow::Cow, collections::BTreeMap, ops::Range, rc::Rc};
 
 use regex::{NoExpand, RegexBuilder};
 
-use super::{CellId, Command, FieldId, Grid, Position, RecordId};
+use super::{CellId, Command, FieldId, Grid, NO_VALUE, Position, RecordId};
 use crate::tags::Split;
 
 /// Letter case to apply to selected values.
@@ -300,6 +300,17 @@ impl Grid {
     /// Clear all selected editable cells, also those that are split, and return the number changed.
     pub fn clear_selected(&mut self) -> usize {
         self.each_selected(false, |grid, command, _, cell| grid.clear(command, cell))
+    }
+
+    /// Empty the selected cells that would show the value of the parent otherwise, returning the
+    /// number changed.
+    pub fn keep_empty_selected(&mut self) -> usize {
+        self.each_selected(false, |grid, command, _, cell| {
+            if grid.can_keep_empty(cell) {
+                let whole = grid.whole(cell).map_or(cell, |(_, whole)| whole);
+                grid.put(command, whole, NO_VALUE.into());
+            }
+        })
     }
 
     /// Fill all selected editable cells, returning the number changed.

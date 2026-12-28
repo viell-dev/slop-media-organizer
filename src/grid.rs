@@ -66,6 +66,14 @@ pub struct Position {
     pub column: usize,
 }
 
+/// The text of a cell that stays empty although its parent has a value. Nobody can type it.
+pub const NO_VALUE: &str = "\0";
+
+/// What a cell with a text shows of it.
+fn plain(text: Cow<'_, str>) -> Cow<'_, str> {
+    if text == NO_VALUE { "".into() } else { text }
+}
+
 /// Original record values shown by a [`Grid`].
 ///
 /// Record IDs run from zero below [`records`](Self::records) and field IDs from zero below
@@ -89,6 +97,12 @@ pub trait Source: Any {
     /// What a valid cell shows once it has no value of its own, if that is the value of the parent.
     fn inherited(&self, _record: RecordId, _field: FieldId) -> Option<Cow<'_, str>> {
         None
+    }
+
+    /// Whether a valid cell can stay empty although the parent has a value. Its text is [`NO_VALUE`]
+    /// then.
+    fn keeps_empty(&self, _record: RecordId, _field: FieldId) -> bool {
+        false
     }
 
     /// Return the number of fields.
@@ -806,7 +820,8 @@ impl Grid {
                 }
                 let parts = parts.get(&field).into_iter().flatten();
                 let parts = parts.filter(|part| shown.contains(part));
-                let mut seen = self.source.text(record, field).into_owned();
+                let mut seen = plain(self.source.text(record, field)).into_owned();
+                let edit = &*plain(Cow::Borrowed(edit));
                 for part in parts.filter_map(|&part| self.source.part(part)) {
                     let new = part.text(Cow::Borrowed(edit));
                     if part.text(Cow::Borrowed(&seen)) != new
@@ -846,7 +861,7 @@ impl Grid {
         match self.whole(cell) {
             Some((part, whole)) => self.edits.get(whole).is_some_and(|edit| {
                 let original = self.source.text(whole.record, whole.field);
-                part.text(Cow::Borrowed(edit)) != part.text(original)
+                part.text(plain(Cow::Borrowed(edit))) != part.text(plain(original))
             }),
             None => self.edits.get(cell).is_some(),
         }
@@ -1052,13 +1067,30 @@ impl Grid {
                     self.of_parent(cell).unwrap_or(text)
                 })
             }
-            Some(value) => Cow::Borrowed(value),
+            Some(value) => plain(Cow::Borrowed(value)),
             None => {
                 let subdued = self.source.subdued(cell.record, cell.field);
                 let of_parent = subdued.then(|| self.of_parent(cell)).flatten();
-                of_parent.unwrap_or_else(|| self.source.text(cell.record, cell.field))
+                of_parent.unwrap_or_else(|| plain(self.source.text(cell.record, cell.field)))
             }
         }
+    }
+
+    /// Whether a valid cell is empty although it would have the value of the parent.
+    fn is_kept_empty(&self, cell: CellId) -> bool {
+        match self.edits.get(cell) {
+            Some(edit) => **edit == *NO_VALUE,
+            None => self.source.text(cell.record, cell.field) == NO_VALUE,
+        }
+    }
+
+    /// Whether a valid cell shows a value and can have none at all, not even that of the parent.
+    #[must_use]
+    pub fn can_keep_empty(&self, cell: CellId) -> bool {
+        let whole = self.whole(cell).map_or(cell, |(_, whole)| whole);
+        self.editable(whole)
+            && self.source.keeps_empty(whole.record, whole.field)
+            && !self.stored(whole).is_empty()
     }
 
     /// Run a command and also return why it left out cells that accept edits, as a sentence. With
@@ -1540,7 +1572,9 @@ impl Grid {
 
     /// Take the text of a cell away, also that of a split one, as a step of a command.
     fn clear(&mut self, command: &mut Command, cell: CellId) {
-        if self.editable(cell) && !self.value(cell).is_empty() {
+        let whole = self.whole(cell).map_or(cell, |(_, whole)| whole);
+        let has_value = !self.value(cell).is_empty() || self.is_kept_empty(whole);
+        if self.editable(cell) && has_value {
             self.enter(command, cell, "".into());
         }
     }
@@ -1568,7 +1602,8 @@ impl Grid {
             // It has no value of its own to take away.
             return;
         }
-        if *value != *self.stored(cell) {
+        let same = *value == *self.stored(cell) && !(value.is_empty() && self.is_kept_empty(cell));
+        if !same {
             command.push((cell, self.edits.get(cell).cloned()));
             self.write(cell, value);
         }
@@ -1576,7 +1611,13 @@ impl Grid {
 
     fn write(&mut self, cell: CellId, value: Rc<str>) {
         self.edited(cell);
-        let original = self.source.text(cell.record, cell.field);
+        let follows = value.is_empty() && self.source.subdued(cell.record, cell.field);
+        let original = if follows {
+            // It has no value of its own, as before.
+            Cow::Borrowed("")
+        } else {
+            self.source.text(cell.record, cell.field)
+        };
         self.edits.set(cell, value, &original);
     }
 
