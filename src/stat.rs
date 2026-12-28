@@ -45,7 +45,7 @@ impl Stat {
 #[cfg(test)]
 mod tests {
     use std::{
-        fs,
+        fs, thread,
         time::{Duration, UNIX_EPOCH},
     };
 
@@ -84,6 +84,8 @@ mod tests {
             assert!((0..1_000_000_000).contains(&nanoseconds));
         }
 
+        // The clock of Windows can stand still for 16 ms.
+        thread::sleep(Duration::from_millis(50));
         let moved = dir.path().join("c");
         fs::rename(&path, &moved).unwrap();
         assert_eq!(Stat::at(&moved).unwrap().id, first.id);
