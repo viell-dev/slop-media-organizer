@@ -148,7 +148,9 @@ impl Chosen {
         let files = records.files();
         for &record in &all {
             let reason = if records.is_song(record) {
-                if all.contains(&files[records.place(record)]) {
+                // Without a row of its own, a file has that of its first subtrack.
+                let file = files[records.place(record)];
+                if !records.is_song(file) && all.contains(&file) {
                     continue;
                 }
                 SUBTRACK.to_owned()
@@ -283,6 +285,8 @@ pub struct Outcome {
     refused: BTreeMap<&'static str, usize>,
     /// How many files get none of the new pictures, as the settings do not let a save write it.
     without_new: usize,
+    /// How many files keep a picture that changes in others, for the same reason.
+    kept: usize,
     /// How many MP4 files get a picture without the type or the description that it has here.
     plain: usize,
 }
@@ -290,6 +294,20 @@ pub struct Outcome {
 impl Row {
     fn is_new(&self) -> bool {
         self.was.is_none()
+    }
+
+    /// Whether files are to have it with another type or description than they have, or a new one with
+    /// anything but the usual.
+    fn is_described(&self) -> bool {
+        let known = self.was.as_ref();
+        let known = known.map_or((Kind::FRONT, ""), |was| (was.kind, &was.description));
+        known != (self.picture.kind, &self.picture.description)
+    }
+
+    /// Whether the files that have it are to have it as it is.
+    fn is_unchanged(&self) -> bool {
+        let was = self.was.as_ref();
+        was.is_some_and(|was| was.digest() == self.picture.digest()) && !self.is_described()
     }
 
     /// Whether a new front cover takes the place of this picture of a file. Players show the first
@@ -309,9 +327,7 @@ impl Row {
             return self.picture.clone();
         };
         let same_bytes = was.digest() == self.picture.digest();
-        let same_type =
-            was.kind == self.picture.kind && was.description == self.picture.description;
-        if same_bytes && (same_type || location == Location::Mp4) {
+        if same_bytes && (!self.is_described() || location == Location::Mp4) {
             picture.clone()
         } else if same_bytes {
             picture.described(self.picture.kind, &self.picture.description)
@@ -364,7 +380,15 @@ impl Store {
                 if picture != entry.picture && !writable(file, location, &picture) {
                     return Err(NO_PLACE);
                 }
-                after.push(picture);
+                // A file does not get a picture that it has already.
+                let twin = after.iter().position(|other: &Picture| {
+                    (other.is_new() || picture.is_new()) && same(location, other, &picture)
+                });
+                match twin {
+                    None => after.push(picture),
+                    Some(twin) if !picture.is_new() => after[twin] = picture,
+                    Some(_) => {}
+                }
             }
         }
         let mut front = place.unwrap_or_else(|| {
@@ -385,7 +409,12 @@ impl Store {
         for (number, row) in new.take(limit) {
             note(number, Fate::Stays);
             let is_same = |other: &Picture| same(location, &row.picture, other);
-            if after.iter().any(is_same) {
+            if let Some(known) = after.iter().position(is_same) {
+                // Only the place in an MP4 file makes a picture the cover.
+                if location == Location::Mp4 && replaces_now && is_front(row) && known >= front {
+                    after[front..=known].rotate_right(1);
+                    front += 1;
+                }
                 continue;
             }
             let known = gone.iter().find(|picture| is_same(picture));
@@ -621,18 +650,19 @@ impl Pictures {
             };
             let mut fates = BTreeMap::new();
             let mut is_plain = false;
+            let mut keeps = false;
             let mut refused = None;
             let mut lists = Vec::new();
             for store in &file.stores {
                 let note = |row: usize, fate: Fate| {
                     let fates = fates.entry(row).or_insert(fate);
                     *fates = fate.max(*fates);
-                    let picture = &self.rows[row].picture;
-                    let is_new = picture.is_new() && fate == Fate::Stays;
-                    let is_typed = picture.kind != Kind::FRONT || !picture.description.is_empty();
-                    let is_plain_row = self.rows[row].is_plain;
+                    let row = &self.rows[row];
+                    let is_mp4 = store.location == Location::Mp4;
                     is_plain |=
-                        store.location == Location::Mp4 && is_new && is_typed && !is_plain_row;
+                        is_mp4 && fate == Fate::Stays && !row.is_plain && row.is_described();
+                    let is_locked = matches!(fate, Fate::Locked(_));
+                    keeps |= is_locked && !row.is_removed && !row.is_unchanged();
                 };
                 match store.after(data.in_file(), &self.rows, self.replaces, note) {
                     Ok(after) => lists.push(List {
@@ -644,6 +674,7 @@ impl Pictures {
                 }
             }
             outcome.plain += usize::from(is_plain);
+            outcome.kept += usize::from(keeps);
             let has_all = new.iter().all(|row| fates.contains_key(row));
             outcome.without_new += usize::from(!has_all && refused.is_none());
             for (row, fate) in fates {
@@ -661,7 +692,8 @@ impl Pictures {
                 outcome.edits.push((record, edit));
             }
         }
-        for fates in &mut outcome.rows {
+        let unchanged = self.rows.iter().map(Row::is_unchanged);
+        for (fates, _) in outcome.rows.iter_mut().zip(unchanged).filter(|row| row.1) {
             let locked = |fate: &Fate| matches!(fate, Fate::Locked(_));
             let has_any = fates.contains_key(&Fate::Stays);
             // A file has a locked one afterwards as well.
@@ -705,10 +737,16 @@ impl Pictures {
                 "{files} not get the new picture, as the settings let no save write it there."
             ));
         }
-        if outcome.plain > 0 {
-            let files = count(outcome.plain, "MP4 file gets", "MP4 files get");
+        if outcome.kept > 0 {
+            let files = count(outcome.kept, "file keeps", "files keep");
             notes.push(format!(
-                "{files} only the picture, without its type and description."
+                "{files} the picture as it was, as the settings let no save change it there."
+            ));
+        }
+        if outcome.plain > 0 {
+            let files = count(outcome.plain, "MP4 file does", "MP4 files do");
+            notes.push(format!(
+                "{files} not get the type and the description, as pictures have none there."
             ));
         }
         notes
@@ -725,7 +763,7 @@ impl Pictures {
         };
         let edits = outcome.edits.into_iter().map(|(record, edit)| {
             let label = edit.and_then(|edit| {
-                let label = edit.label(records.metadata(record)?.in_file());
+                let label = edit.label(records.metadata(record)?, records.kept(record));
                 Some((edit, label))
             });
             (record, label)

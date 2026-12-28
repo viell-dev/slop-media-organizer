@@ -11,7 +11,7 @@ use media_organizer::{
 use super::*;
 use crate::ui::{
     canvas::Canvas,
-    opened,
+    issues, opened,
     testing::{field, press_key, wait_for},
 };
 
@@ -171,6 +171,7 @@ fn several_files(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) 
     assert_eq!([&first[0], &first[1], &first[3]], [front[0], front[1], ""]);
     assert_ne!(first[2], "");
     assert_eq!(status(canvas), "3 cells changed");
+    info_lists_the_pictures(canvas, folder, &window);
     canvas.cells().undo();
     assert_eq!(labels(canvas), [""; 4]);
     canvas.cells().redo();
@@ -197,7 +198,7 @@ fn several_files(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) 
     assert!(!dialog.replaces.is_sensitive());
     dialog.description.set_text("Tray");
     assert_eq!(states(&dialog)[0], "Cover (back) “Tray”: New");
-    assert!(dialog.says("1 MP4 file gets only the picture"));
+    assert!(dialog.says("1 MP4 file does not get the type and the description"));
     assert_eq!(
         dialog.description.text(),
         "Tray",
@@ -225,14 +226,43 @@ fn several_files(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) 
     assert_eq!(canvas.read_grid(pending), 0);
 }
 
+/// The list shows them without its other changes.
+fn info_lists_the_pictures(canvas: &Canvas, folder: &Path, window: &gtk::Window) {
+    let previews = canvas.read_grid(|grid| {
+        let records = grid.source::<Records>().unwrap();
+        records.review(grid.changes());
+        records.previews(grid.unseen_changes())
+    });
+    issues::preview(window, previews, folder.join("settings.ini"), |_| ());
+    let list = issues::Opened::preview();
+    let shown = list.issues();
+    assert_eq!(shown.len(), 3);
+    assert_eq!(shown[0][0], "Pictures: 1.mp3");
+    let text = "Pictures (ID3v2.4 · APIC): (empty) → “Cover (front), PNG, ";
+    assert!(shown[0][2].starts_with(text), "{}", shown[0][2]);
+    assert!(!shown[0][2].contains("Other changes"));
+    list.window.close();
+}
+
 fn one_file(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) {
     select(canvas, [1, 1]);
     let dialog = open();
     dialog.choose(&folder.join("red.png"), None);
     assert_eq!(dialog.texts()[0][3], "", "there is only one file");
     dialog.choose_type("Artist");
-    dialog.choose(&folder.join("blue.png"), Some(0));
+    // Nothing else can be done while a picture is read.
+    let (reading, blue) = (Rc::clone(&dialog), folder.join("blue.png"));
+    glib::spawn_future_local(async move { reading.take(blue, Some(0)).await });
+    wait_for(|| dialog.says("Reading the picture…"));
+    assert!(!dialog.apply.is_sensitive() && !dialog.description.is_sensitive());
+    assert!(!dialog.list.is_sensitive() && !dialog.buttons.add.is_sensitive());
+    wait_for(|| dialog.apply.is_sensitive());
+    assert!(dialog.buttons.add.is_sensitive() && dialog.says("You can undo"));
+    assert_eq!(dialog.selected(), [0]);
     assert_eq!(dialog.texts()[0][0], "Artist");
+    dialog.choose(&folder.join("broken.png"), Some(0));
+    assert!(dialog.says("The picture is damaged") && dialog.apply.is_sensitive());
+    assert_eq!(dialog.selected(), [0]);
 
     let copy = folder.join("copy.png");
     let source = {

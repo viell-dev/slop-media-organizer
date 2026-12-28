@@ -76,7 +76,8 @@ impl ListButton {
         self.update(
             files,
             &format!(
-                "Edits in hidden columns, values only in the library and other changes on save · {n}"
+                "Edits in hidden columns, pictures, values only in the library and other changes on \
+                 save · {n}"
             ),
         );
     }
@@ -181,7 +182,9 @@ pub(super) fn preview(
         .map(|changed| Some(changed.record))
         .collect();
     let empty = gtk::Label::builder()
-        .label("There are no edits in hidden columns and no values only in the library.")
+        .label(
+            "There are no edits in hidden columns or pictures and no values only in the library.",
+        )
         .vexpand(true)
         .css_classes(["dim-label"])
         .build();
@@ -253,6 +256,7 @@ impl Row {
             let [values, file] = [&entry.values, &entry.in_file].map(|v| display(v, split));
             format!("{}: {values} · File: {file}\n{}.", entry.tag, entry.reason)
         });
+        let pictures = preview.pictures.iter().map(change);
         let joined = preview.joined.iter().map(|edit| {
             format!(
                 "{} · This tag holds one value. Save writes {}.",
@@ -263,6 +267,7 @@ impl Row {
         let other = preview.other.iter().filter(|_| all).map(change);
         let sections = [
             ("Edits in hidden columns", hidden.collect::<Vec<_>>()),
+            ("Pictures", pictures.collect()),
             ("Only in the library", library.collect()),
             ("Values saved together", joined.collect()),
             ("Other changes", other.collect()),

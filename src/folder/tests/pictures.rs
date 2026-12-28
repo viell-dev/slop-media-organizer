@@ -11,6 +11,8 @@ use crate::tags::{
 };
 
 const FRONT: Kind = Kind::FRONT;
+const NO_TYPE: &str =
+    "1 MP4 file does not get the type and the description, as pictures have none there.";
 
 fn back() -> Kind {
     let mut kinds = Kind::all();
@@ -177,8 +179,7 @@ fn a_new_cover_takes_the_place_of_the_old_ones() {
             .clone()
             .all(|(_, fate, files)| fate == Fate::Stays && files == 5)
     );
-    let note = "1 MP4 file gets only the picture, without its type and description.";
-    assert_eq!(pictures.notes(&outcome), [note]);
+    assert_eq!(pictures.notes(&outcome), [NO_TYPE]);
     pictures.describe(row, FRONT, "");
     assert_eq!(pictures.notes(&pictures.outcome(&grid)), [""; 0]);
 
@@ -250,6 +251,70 @@ fn files_that_have_the_new_cover_get_no_edit() {
     let front = |fate| ("Cover (front)".to_owned(), fate, 3);
     let both = [front(Fate::Stays), front(Fate::Replaced)];
     assert_eq!(shown(&pictures, &outcome), both);
+}
+
+#[test]
+fn a_new_cover_that_an_mp4_file_has_further_back_goes_first() {
+    let songs = Songs::new(&["a.m4a"]);
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    for number in 1..=4 {
+        pictures.add(&picture(number));
+    }
+    pictures.apply(&mut grid);
+    save_all(&grid);
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    let row = pictures.add(&picture(3));
+    pictures.set_replaces(false);
+    assert!(!pictures.outcome(&grid).changes(), "it has that already");
+    pictures.set_replaces(true);
+    pictures.describe(row, back(), "");
+    assert!(!pictures.outcome(&grid).changes());
+    pictures.describe(row, FRONT, "");
+    pictures.apply(&mut grid);
+    save_all(&grid);
+    let expected = [3, 2, 4].map(|number| (Location::Mp4, format!("Other {number}")));
+    assert_eq!(songs.stored("a.m4a"), expected);
+}
+
+#[test]
+fn no_file_gets_a_picture_twice() {
+    let songs = Songs::new(&["a.mp3", "b.flac", "c.m4a"]);
+    let covers = |numbers: [u8; 2]| {
+        let mut grid = songs.grid();
+        let mut pictures = open(&grid);
+        pictures.remove(0);
+        for number in numbers {
+            let row = pictures.add(&picture(number));
+            pictures.describe(row, FRONT, "");
+        }
+        pictures.apply(&mut grid);
+        save_all(&grid);
+    };
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    pictures.add(&picture(9));
+    pictures.apply(&mut grid);
+    save_all(&grid);
+    // One is replaced with the other, which can come before or after it.
+    for (row, number) in [(0, 2), (1, 1)] {
+        covers([1, 2]);
+        let mut grid = songs.grid();
+        let mut pictures = open(&grid);
+        assert_eq!(pictures.rows(&pictures.outcome(&grid)).count(), 2);
+        pictures.replace(row, &picture(number));
+        assert_eq!(pictures.apply(&mut grid), 3);
+        save_all(&grid);
+        for (name, location, kind) in [
+            ("a.mp3", Location::Id3, "Cover (front)"),
+            ("b.flac", Location::Vorbis, "Cover (front)"),
+            ("c.m4a", Location::Mp4, "Other"),
+        ] {
+            let expected = [(location, format!("{kind} {number}"))];
+            assert_eq!(songs.stored(name), expected, "{name}");
+        }
+    }
 }
 
 #[test]
@@ -412,6 +477,42 @@ fn the_settings_can_lock_a_picture() {
     assert_eq!(refusal.as_deref(), Some(expected));
 }
 
+/// A picture can change in some files and stay in others.
+#[test]
+fn the_dialog_says_which_files_keep_what_they_have() {
+    let mut songs = Songs::new(&["a.mp3", "b.flac"]);
+    with_covers(&songs, 1, 2);
+    songs.choose(Format::Mp3, Location::Id3, Use::Ignore);
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    let stays = |kind: &str, files| (kind.to_owned(), Fate::Stays, files);
+    let outcome = pictures.outcome(&grid);
+    let both = [stays("Cover (front)", 2), stays("Cover (back)", 2)];
+    assert_eq!(shown(&pictures, &outcome), both);
+    assert_eq!(pictures.notes(&outcome), [""; 0]);
+    pictures.replace(0, &picture(3));
+    let outcome = pictures.outcome(&grid);
+    let one = [stays("Cover (front)", 1), stays("Cover (back)", 2)];
+    assert_eq!(shown(&pictures, &outcome), one);
+    let note = "1 file keeps the picture as it was, as the settings let no save change it there.";
+    assert_eq!(pictures.notes(&outcome), [note]);
+    assert_eq!(pictures.apply(&mut grid), 1);
+
+    // An MP4 file has no place for a type or a description.
+    let songs = Songs::new(&["a.mp3", "b.m4a"]);
+    with_covers(&songs, 1, 2);
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    pictures.replace(1, &picture(4));
+    assert_eq!(pictures.notes(&pictures.outcome(&grid)), [""; 0]);
+    pictures.describe(0, Kind::OTHER, "Disc");
+    assert_eq!(pictures.notes(&pictures.outcome(&grid)), [NO_TYPE]);
+    assert_eq!(pictures.apply(&mut grid), 2);
+    save_all(&grid);
+    let expected = [1, 4].map(|number| (Location::Mp4, format!("Other {number}")));
+    assert_eq!(songs.stored("b.m4a"), expected);
+}
+
 #[test]
 fn a_refused_list_says_why() {
     let songs = Songs::new(&["a.wv", "b.wv", "c.mp3"]);
@@ -439,7 +540,7 @@ fn files_without_a_place_for_pictures_are_left_out() {
     let chosen = Chosen::new(&grid, &all(&grid)).unwrap();
     assert_eq!(chosen.files, [1, 3, 4].map(RecordId));
     // Another program breaks one of them.
-    let file = fs::File::options().append(true).open(songs.path("e.flac"));
+    let file = fs::File::options().write(true).open(songs.path("e.flac"));
     file.unwrap().set_len(20).unwrap();
     let found = found(&grid, &chosen);
     let mut pictures = Pictures::new(&grid, chosen, found);
@@ -508,16 +609,33 @@ fn the_info_lists_the_pictures() {
     assert_eq!(records.preview_count(grid.unseen_changes()), 2);
     let changed = records.previews(grid.unseen_changes());
     assert!(changed.iter().all(|file| file.preview.hidden.is_empty()));
-    let fields = changed[0].preview.other.iter();
-    let fields = fields.filter_map(|change| match change {
-        SaveChange::Field {
-            key, before, after, ..
-        } => Some((key.as_str(), before, after)),
-        _ => None,
-    });
-    let fields: Vec<_> = fields.collect();
     let about = vec!["Cover (front), JPEG, 51 bytes".to_owned()];
-    assert!(fields.contains(&("APIC", &about, &about)), "{fields:?}");
+    for (file, expected) in changed.iter().zip(["APIC", "METADATA_BLOCK_PICTURE"]) {
+        let [
+            SaveChange::Field {
+                key, before, after, ..
+            },
+        ] = &file.preview.pictures[..]
+        else {
+            panic!("{:?}", file.preview.pictures);
+        };
+        assert_eq!((key.as_str(), before, after), (expected, &about, &about));
+        assert_eq!(file.preview.other, [], "it is no other change");
+    }
+
+    // The tag goes with its last picture.
+    let mut pictures = open(&grid);
+    for row in 0..2 {
+        pictures.remove(row);
+    }
+    pictures.apply(&mut grid);
+    let records = grid.source::<Records>().unwrap();
+    records.review(grid.changes());
+    let changed = records.previews(grid.unseen_changes());
+    let [preview, _] = [0, 1].map(|file: usize| &changed[file].preview);
+    assert_eq!(preview.pictures.len(), 1);
+    let is_picture = |change: &SaveChange| format!("{change:?}").contains("APIC");
+    assert!(!preview.other.iter().any(is_picture), "{:?}", preview.other);
 }
 
 #[test]

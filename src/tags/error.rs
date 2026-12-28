@@ -68,7 +68,11 @@ impl Error {
     pub(crate) const fn is_outdated(&self) -> bool {
         matches!(
             self,
-            Self::Replaced | Self::TagsChanged | Self::SizeChanged | Self::ChangedDuringSave
+            Self::Replaced
+                | Self::TagsChanged
+                | Self::PicturesChanged
+                | Self::SizeChanged
+                | Self::ChangedDuringSave
         )
     }
 

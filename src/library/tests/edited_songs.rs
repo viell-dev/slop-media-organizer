@@ -356,16 +356,35 @@ fn songs_share_the_pictures_of_their_recording() {
     add_cover(&mut open, &[2, 0, 1], 1);
     open.edit(0, Album, "Harbor");
     open.edit(1, Title, "Pier");
-    let shown = [0, 1, 2].map(|row| open.value(row, Field::Pictures));
-    assert_eq!(shown[0], "Cover (front)");
+    let shown = |open: &Open| [0, 1, 2].map(|row| open.value(row, Field::Pictures));
+    assert_eq!(shown(&open), ["Cover (front)", "", ""]);
     assert_eq!(open.save(), [true]);
     assert_eq!(open.issues(), [""; 0]);
     assert_eq!(open.grid.changes().count(), 0);
-    assert_eq!(open.value(0, Field::Pictures), "Cover (front)");
+    assert_eq!(shown(&open), ["Cover (front)", "", ""]);
     assert_eq!(covers(&open.files[0]), [1]);
     assert_eq!(open.sheet(), SHEET.replace("Tidewater", "Pier"));
     let saved = read(&open.files[0], &Custom::default()).unwrap();
     assert_eq!(saved.fields[&Album], ["Harbor"]);
+}
+
+#[test]
+fn a_song_without_the_row_of_its_recording_is_left_out() {
+    let dir = with_sheet(&[(Album, "Harbor Sessions")]);
+    recording(&dir.path().join("b.flac"), &[(Title, "Encore")]);
+    let open = Open::new(dir, &["a.flac", "b.flac"], |mut rows| {
+        if !rows.songs.is_empty() {
+            rows.file = false;
+            rows.songs.remove(0);
+        }
+        rows
+    });
+    let chosen = Chosen::new(&open.grid, &[RecordId(0), RecordId(1)]).unwrap();
+    assert_eq!(chosen.files, [RecordId(1)]);
+    let found = vec![pictures::read(&open.files[1], |_, _| {})];
+    let pictures = Pictures::new(&open.grid, chosen, found);
+    let note = "1 subtrack is left out: the app edits the pictures of the whole recording.";
+    assert_eq!(pictures.notes(&pictures.outcome(&open.grid)), [note]);
 }
 
 #[test]
@@ -385,9 +404,16 @@ fn a_file_that_fails_keeps_its_edit_of_the_pictures() {
     let cover = bytes.windows(40).position(|bytes| bytes == [1; 40]);
     bytes[cover.unwrap()..][..40].fill(9);
     fs::write(&path, bytes).unwrap();
+    let title = Fields::from([(Title, vec!["Pier".to_owned()])]);
+    crate::tags::write(&path, &title, &Custom::default()).unwrap();
     assert_eq!(open.save(), [true, false, true]);
-    assert_eq!(open.issues().len(), 1);
+    let expected = "Another program has changed the pictures in this file. Edit them again";
+    assert_eq!(open.issues(), [format!("1: {expected}")]);
     assert_eq!(covers(&path), [9]);
+    assert_eq!(open.value(1, Title), "Pier");
+    // Saving again would lose the picture of the other program.
+    assert_eq!(open.save(), [false]);
+    assert_eq!(open.issues(), [format!("1: {expected}")]);
     // The dialog starts from what the file has now.
     add_cover(&mut open, &[1], 2);
     assert_eq!(open.save(), [true]);

@@ -94,6 +94,8 @@ struct Dialog {
     /// What they do to the files now.
     outcome: RefCell<Outcome>,
     previews: RefCell<HashMap<Digest, Preview>>,
+    /// Everything that changes the pictures. While some are being read, the user can only cancel.
+    editing: gtk::Box,
     list: gtk::ListBox,
     /// What the list has now, in its order.
     rows: RefCell<Vec<Row>>,
@@ -154,11 +156,9 @@ impl Dialog {
             .show_separators(true)
             .build();
         list.update_property(&[Property::Label("Pictures")]);
-        let empty = gtk::Label::builder()
-            .label("There are no pictures")
-            .css_classes(["dim-label"])
-            .margin_top(24)
-            .margin_bottom(24)
+        let editing = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(content.spacing())
             .build();
         let scrolled = dialog::scrolled(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -166,13 +166,13 @@ impl Dialog {
             .vexpand(true)
             .has_frame(true)
             .build();
-        content.append(&scrolled);
-        let buttons = Buttons::new(content);
+        editing.append(&scrolled);
+        let buttons = Buttons::new(&editing);
         let replaces =
             gtk::CheckButton::with_mnemonic("Replace the _front covers that the files have");
         replaces.set_active(true);
         replaces.set_sensitive(false);
-        content.append(&replaces);
+        editing.append(&replaces);
         let kinds: Vec<_> = Kind::all().map(Kind::title).collect();
         let kinds: Vec<_> = kinds.iter().map(String::as_str).collect();
         let kind = gtk::DropDown::from_strings(&kinds);
@@ -198,7 +198,8 @@ impl Dialog {
             fields.attach(&name, 0, row, 1, 1);
             fields.attach(widget, 1, row, 1, 1);
         }
-        content.append(&fields);
+        editing.append(&fields);
+        content.append(&editing);
         let dialog = Rc::new(Self {
             cells: cells.downgrade(),
             generation: cells.generation(),
@@ -206,6 +207,7 @@ impl Dialog {
             pictures: RefCell::default(),
             outcome: RefCell::default(),
             previews: RefCell::default(),
+            editing,
             list,
             rows: RefCell::default(),
             described: Cell::default(),
@@ -224,11 +226,17 @@ impl Dialog {
         });
         content.append(&dialog.message);
         dialog::buttons(window, content, &dialog.apply);
-        dialog.list.set_placeholder(Some(&empty));
         dialog.connect();
         dialog.show_selected(&[]);
-        dialog.apply.set_sensitive(false);
+        dialog.set_busy(true);
         dialog
+    }
+
+    fn set_busy(&self, is_busy: bool) {
+        self.editing.set_sensitive(!is_busy);
+        if is_busy {
+            self.apply.set_sensitive(false);
+        }
     }
 
     fn connect(self: &Rc<Self>) {
@@ -331,6 +339,13 @@ impl Dialog {
         let pictures = Pictures::new(&cells.grid(), chosen, found);
         let any = pictures.files().len() > 0;
         self.pictures.replace(Some(pictures));
+        let empty = gtk::Label::builder()
+            .label("There are no pictures")
+            .css_classes(["dim-label"])
+            .margin_top(24)
+            .margin_bottom(24)
+            .build();
+        self.list.set_placeholder(Some(&empty));
         self.update(None);
         // Those of an earlier edit are not in the files yet.
         let new: Vec<_> = {
@@ -347,8 +362,9 @@ impl Dialog {
             let looked = gio::spawn_blocking(move || new.iter().filter_map(look).collect());
             let looked: Vec<_> = looked.await.expect("looking at pictures does not panic");
             self.previews.borrow_mut().extend(looked);
-            self.update(None);
         }
+        self.set_busy(false);
+        self.update(None);
         self.buttons.add.set_sensitive(any);
         let has_focus = self.list.row_at_index(0).inspect(|row| {
             self.list.select_row(Some(row));
@@ -434,8 +450,8 @@ impl Dialog {
         self.show_selected(&shown);
         self.replaces.set_sensitive(pictures.replaces().is_some());
         let refusal = outcome.refusal();
-        self.apply
-            .set_sensitive(refusal.is_none() && outcome.changes());
+        let is_ready = self.editing.get_sensitive() && refusal.is_none() && outcome.changes();
+        self.apply.set_sensitive(is_ready);
         let text = problem.map(ToOwned::to_owned).or(refusal);
         self.message.set_text(&text.unwrap_or_else(|| {
             let mut notes = pictures.notes(&outcome);
@@ -572,15 +588,26 @@ impl Dialog {
 
     /// Give the files the picture that is in this one, or put it in place of that in a row.
     async fn take(&self, path: PathBuf, row: Option<usize>) {
+        self.message.set_text("Reading the picture…");
+        self.set_busy(true);
         let read = gio::spawn_blocking(move || {
             let picture = Picture::open(&path)?;
             let preview = picture.bytes().and_then(|bytes| Preview::of(bytes));
             let preview = preview.ok_or("The picture is damaged, so it cannot be added.")?;
             Ok::<_, String>((picture, preview))
         });
-        let (picture, preview) = match read.await.expect("reading a picture does not panic") {
+        let read = read.await.expect("reading a picture does not panic");
+        self.set_busy(false);
+        let (picture, preview) = match read {
             Ok(read) => read,
-            Err(reason) => return self.update(Some(&reason)),
+            Err(reason) => {
+                self.update(Some(&reason));
+                match row {
+                    Some(row) => self.select(row),
+                    None => _ = self.buttons.add.grab_focus(),
+                }
+                return;
+            }
         };
         self.previews.borrow_mut().insert(picture.digest(), preview);
         let mut number = None;
