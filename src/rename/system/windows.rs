@@ -76,7 +76,12 @@ fn open(folder: &Path, right: u32) -> io::Result<File> {
 
 /// Fails if the user may not change what is in a folder.
 pub(in crate::rename) fn can_change(folder: &Path) -> io::Result<()> {
-    open(folder, FILE_ADD_FILE.0).map(drop)
+    let folder = open(folder, FILE_ADD_FILE.0)?;
+    // Windows opens it on a drive that is write-protected as well, and only refuses the change.
+    if drive_has(&folder, FILE_READ_ONLY_VOLUME).unwrap_or_default() {
+        return Err(io::ErrorKind::ReadOnlyFilesystem.into());
+    }
+    Ok(())
 }
 
 /// Make a new file for what is in another one, or for what takes its place if it is `rewritten`.
@@ -362,6 +367,46 @@ mod tests {
             drop(create(path, (&source, &sheet), rewritten).unwrap());
             assert_eq!(icacls(path, &[]) == icacls(&sheet, &[]), rewritten);
         }
+    }
+
+    #[test]
+    #[ignore = "it mounts a drive, which only an administrator can do"]
+    fn a_mounted_drive_that_is_write_protected_cannot_be_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let [image, script, place] =
+            ["drive.vhdx", "script.txt", "Drive"].map(|name| dir.path().join(name));
+        let succeed = |command: &mut Command| {
+            let output = command.output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+        };
+        let mount = |what: &str| {
+            let command = format!("{what} $env:IMAGE | Out-Null");
+            let mut powershell = Command::new("powershell");
+            succeed(
+                powershell
+                    .args(["-NoProfile", "-Command", &command])
+                    .env("IMAGE", &image),
+            );
+        };
+        fs::create_dir(&place).unwrap();
+        let commands = format!(
+            "create vdisk file=\"{0}\" maximum=50\nselect vdisk file=\"{0}\"\nattach vdisk\n\
+             create partition primary\nformat fs=ntfs quick\nassign mount=\"{1}\"",
+            image.display(),
+            place.display()
+        );
+        fs::write(&script, commands).unwrap();
+        succeed(Command::new("diskpart").arg("/s").arg(&script));
+        let album = place.join("Album");
+        fs::create_dir(&album).unwrap();
+        let before = can_change(&album);
+        mount("Dismount-DiskImage");
+        mount("Mount-DiskImage -Access ReadOnly");
+        let after = can_change(&album);
+        mount("Dismount-DiskImage");
+        before.unwrap();
+        let after = after.unwrap_err();
+        assert_eq!(after.kind(), io::ErrorKind::ReadOnlyFilesystem);
     }
 
     #[test]

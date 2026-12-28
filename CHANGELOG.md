@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Save As…** in **Edit Pictures…** gives a picture the extension of its format on Windows, such as
   `.jpg`, if you type a name without one. Such a file did not open with a double-click before
   ([#526](https://github.com/viell-dev/slop-media-organizer/issues/526)).
+- **Rename Files** on Windows copies files from a write-protected drive, such as a memory card with
+  its lock on, and says so before you start. It tried to move them before, which failed at the first
+  one ([#525](https://github.com/viell-dev/slop-media-organizer/issues/525)).
 
 ## [0.1.0-alpha.42] - 2026-12-28
 
