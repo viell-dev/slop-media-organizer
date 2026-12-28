@@ -24,6 +24,7 @@ pub(crate) struct Tracks {
 
 struct Movie {
     file: Vec<Atom>,
+    complete: bool,
     moov: Atom,
     atoms: Vec<Atom>,
     tracks: Vec<Track>,
@@ -40,7 +41,7 @@ struct Track {
 impl Movie {
     fn read(reader: &mut (impl Read + Seek)) -> io::Result<Option<Self>> {
         let end = reader.seek(SeekFrom::End(0))?;
-        let file = Atom::file(end).children(reader)?;
+        let (file, complete) = Atom::file(reader, end)?;
         let Some(moov) = one(&file, *b"moov") else {
             return Ok(None);
         };
@@ -51,6 +52,7 @@ impl Movie {
             .collect::<io::Result<_>>()?;
         Ok(Some(Self {
             file,
+            complete,
             moov,
             atoms,
             tracks,
