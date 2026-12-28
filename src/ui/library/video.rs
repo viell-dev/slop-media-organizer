@@ -224,6 +224,9 @@ fn open_at_choice(menu: &gtk::PopoverMenu) {
     let (Some(window), Some(pages)) = (window, pages) else {
         return;
     };
+    // On Wayland the menu can grow taller than the screen. Limit the list so it can scroll to
+    // the current chapter.
+    window.set_max_content_height(480);
     // The menu gets the size of the new page at once. Below a widget that is not made for menus, it
     // only does if it is told to.
     pages.set_interpolate_size(false);
