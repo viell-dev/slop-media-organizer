@@ -17,6 +17,9 @@ uses [Semantic Versioning](https://semver.org/).
 - The window for one part of a file name in **Rename Files** keeps the height that you have given
   it, and on Windows it no longer keeps an empty space above its buttons after a row goes away
   ([#415](https://github.com/viell-dev/slop-media-organizer/issues/415)).
+- After an update on Windows, the app opens in front of the other windows again. The installer of the
+  new version does that, so it already helps with the update to it
+  ([#418](https://github.com/viell-dev/slop-media-organizer/issues/418)).
 
 ## [0.1.0-alpha.30] - 2026-12-28
 

@@ -50,12 +50,9 @@ function Update-App([string] $File) {
     [void] $setup.Handle
     if (-not $setup.WaitForExit(120000)) { throw "$File waits for something" }
     if ($setup.ExitCode) { throw "$File ends with $($setup.ExitCode)" }
-    $end = (Get-Date).AddSeconds(60)
-    do {
-        if ((Get-Date) -gt $end) { throw "The installer does not open the app" }
-        Start-Sleep -Milliseconds 200
-        $app = Get-Process media-organizer -ErrorAction Ignore | Select-Object -First 1
-    } while ($app.MainWindowTitle -ne "Media Organizer")
+    # The installer only ends once the app shows, which is in front then.
+    $app = Get-Process media-organizer -ErrorAction Ignore | Select-Object -First 1
+    if ($app.MainWindowTitle -ne "Media Organizer") { throw "The installer does not open the app" }
     if ($app.Path -ne "$folder\bin\media-organizer.exe") { throw "This is another app: $($app.Path)" }
     [void] $app.Handle
     [void] $app.CloseMainWindow()
