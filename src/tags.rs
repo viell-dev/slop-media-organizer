@@ -16,6 +16,7 @@
 
 mod aac;
 mod asf;
+mod avi;
 mod binary;
 mod cd;
 mod custom;
@@ -540,10 +541,14 @@ fn open_video(path: &Path, mut format: Format, read_art: bool) -> Result<Opened>
     let matroska =
         |kind| Matroska::read(path, kind, read_art).map(|tags| tags.map(Native::Matroska));
     let natives = match format {
-        Format::Video(Container::Mp4) => {
+        Format::Video(Container::Mp4 | Container::QuickTime) => {
             let mut reader = BufReader::new(File::open(path)?);
             let options = options(FileType::Mp4, read_art).read_properties(false);
             self::natives(&mut reader, &mut format, options)?.1
+        }
+        Format::Video(Container::Avi) => {
+            let list = avi::read(&File::open(path)?, options(avi::AVI, read_art))?;
+            list.map(Native::Riff).into_iter().collect()
         }
         Format::Wma | Format::Video(Container::Asf) => windows.into_iter().collect(),
         Format::MatroskaAudio => matroska(TagKind::MatroskaAudio)?.into_iter().collect(),
