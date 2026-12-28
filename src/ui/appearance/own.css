@@ -165,9 +165,9 @@ bars { color: @now_playing_active; }
 .now_playing-toggle:checked:hover .app-icon { color: mix(@now_playing_active, @icon_color, 0.37); }
 
 .player { background: @window_bg_color; }
-.player .icon-only, .player .icon-only:hover, .player .icon-only:active,
-.player .icon-only:checked, .player .icon-only:disabled { background: none; border-color: transparent; }
-.player .icon-only:hover { opacity: 0.62; }
+button.icon-only, button.icon-only:hover, button.icon-only:active,
+button.icon-only:checked, button.icon-only:disabled { background: none; border-color: transparent; }
+button.icon-only:hover { opacity: 0.62; }
 .player .icon-only:checked .app-icon { color: @playlist_active; }
 .player .icon-only.favorite:checked:hover { opacity: 1; }
 .player .icon-only.favorite:checked:hover .app-icon { color: mix(@favorite_color, @icon_color, 0.37); }

@@ -10,6 +10,7 @@ mod actions;
 mod artwork;
 mod deleting;
 mod editing;
+mod editor_playback;
 mod equalizer;
 mod instance;
 mod libraries;
@@ -336,6 +337,7 @@ struct State {
     /// Whether the index could not be opened.
     unavailable: bool,
     editor: Option<glib::WeakRef<gtk::Window>>,
+    playback: std::rc::Weak<editor_playback::Playback>,
     renames: Renames,
     /// The dialog that asks how to delete files, if it is open.
     deleting: std::rc::Weak<Deleting>,
@@ -546,6 +548,10 @@ impl Library {
     /// Mark the file that is played in the list, which leaves the selection alone.
     fn mark_playing(&self) {
         let playing = self.player.playing();
+        let playback = self.state.borrow().playback.upgrade();
+        if let Some(playback) = playback {
+            playback.follow(playing.as_ref());
+        }
         if *self.playing.borrow() == playing {
             return;
         }

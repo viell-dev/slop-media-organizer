@@ -15,7 +15,7 @@ use media_organizer::{
     tags::Custom,
 };
 
-use super::{Library, worker::Job};
+use super::{Library, editor_playback::Playback, worker::Job};
 use crate::ui::{
     editor::{self, Versions},
     replaygain::dialog,
@@ -47,6 +47,37 @@ impl Selection {
 
     fn ids(&self) -> impl Iterator<Item = FileId> {
         self.files.iter().map(|(entry, _)| entry.id)
+    }
+
+    /// The songs in record order, before any sort or closing of branches in the editor.
+    fn songs(&self, files: &Files) -> Vec<Song> {
+        let mut songs = Vec::with_capacity(self.files.len());
+        let selected = |id| files.song(files.record(id).expect("a selected row"));
+        for (id, opened) in self.ids().zip(&self.opened) {
+            if opened.file {
+                let file = selected(id);
+                if opened.songs.is_empty() {
+                    songs.push(file);
+                    continue;
+                }
+                let folder = Rc::clone(&file.folder);
+                // A selected file brings all its songs, even those outside the search results.
+                let within = file.entry.songs();
+                songs.push(file);
+                songs.extend(within.into_iter().map(|entry| Song {
+                    folder: Rc::clone(&folder),
+                    entry: Rc::new(entry),
+                }));
+            } else {
+                songs.extend(
+                    opened
+                        .songs
+                        .iter()
+                        .map(|song| selected(id.song(song.number))),
+                );
+            }
+        }
+        songs
     }
 }
 
@@ -145,6 +176,9 @@ impl Library {
             return;
         };
         let files = selection.for_editor(&self.custom_tags.current());
+        let songs = self.canvas.read_grid(|grid| {
+            selection.songs(grid.source::<Files>().expect("a selection of files"))
+        });
         let open: HashSet<_> = match selection.live {
             Some(_) => HashSet::new(),
             None => selection.ids().collect(),
@@ -157,7 +191,11 @@ impl Library {
             &self.paths,
             &self.custom_tags,
             &self.settings.borrow(),
-            move |cells| {
+            move |view| {
+                let cells = view.canvas.cells();
+                let playback = Playback::new(&self.player, cells, songs);
+                view.path_row.prepend(&playback.widget);
+                self.state.borrow_mut().playback = Rc::downgrade(&playback);
                 cells.connect_never_split(move |name| match settings.upgrade() {
                     Some(library) => library.never_split(name),
                     None => Ok(()),

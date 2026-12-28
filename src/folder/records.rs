@@ -14,7 +14,7 @@ use std::{
 
 use super::{Album, Column, Columns, names::Skip};
 use crate::{
-    grid::{Branch, CellId, FieldId, NO_VALUE, Part, RecordId, Source, Symbols},
+    grid::{Branch, CellId, FieldId, Mark, NO_VALUE, Part, RecordId, Source, Symbols},
     issues::Issue,
     subtracks::{Beside, KeptSong, SongEdits, is_none},
     tags::{
@@ -39,6 +39,7 @@ pub struct Records {
     /// What each record shows. Those of one file are together, with that first.
     rows: Vec<Row>,
     branches: Vec<Branch>,
+    playing: Option<(RecordId, Mark)>,
     progress: Progress,
     /// Why the last save of a file failed, until the file is edited again.
     unsaved: HashMap<RecordId, String>,
@@ -239,6 +240,7 @@ impl Records {
                 .map(|file| Row { file, song: None })
                 .collect(),
             branches: Vec::new(),
+            playing: None,
             unsaved: HashMap::new(),
             skipped: HashMap::new(),
             outlook: RefCell::default(),
@@ -675,6 +677,11 @@ impl Records {
         &self.root
     }
 
+    /// Mark the song that is playing, including while it is paused.
+    pub fn set_playing(&mut self, playing: Option<(RecordId, Mark)>) {
+        self.playing = playing;
+    }
+
     /// Return the full path of a valid record's file.
     #[must_use]
     pub fn path(&self, record: RecordId) -> PathBuf {
@@ -729,6 +736,13 @@ impl Source for Records {
 
     fn branches(&self) -> &[Branch] {
         &self.branches
+    }
+
+    fn mark(&self, record: RecordId) -> Option<Mark> {
+        let (song, mark) = self.playing?;
+        // The file keeps the mark when the songs within it are out of sight.
+        let file = !self.is_song(record) && self.place(record) == self.place(song);
+        (song == record || file).then_some(mark)
     }
 
     fn subdued(&self, record: RecordId, field: FieldId) -> bool {
