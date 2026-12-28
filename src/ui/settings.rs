@@ -15,12 +15,13 @@ mod search;
 mod subtracks;
 mod tags;
 mod updates;
+mod values;
 
 use std::{path::Path, rc::Rc};
 
 use gtk::glib;
 use media_organizer::{
-    folder::{names::Options, splitting::Rules},
+    folder::{names::Options, splitting::Rules, values::Rules as ValueRules},
     library::Library,
     menu_entry::{MenuEntry, Opens},
     player::ReplayGain,
@@ -78,6 +79,8 @@ pub(super) struct Settings {
     pub(super) replacements: Replacements,
     /// How the tag editor splits texts with several artists.
     pub(super) splitting: Rules,
+    /// How to divide the other tags into values.
+    pub(super) values: ValueRules,
     /// Whether the Subtrack Editor saves new subtracks beside the audio file rather than in its tags.
     pub(super) subtracks_beside: bool,
     /// Whether to look for newer versions of the app, if it can update itself.
@@ -105,6 +108,7 @@ impl Default for Settings {
             names: Options::default(),
             replacements: Replacements::default(),
             splitting: Rules::default(),
+            values: ValueRules::default(),
             subtracks_beside: false,
             updates: true,
             in_menu: false,
@@ -131,6 +135,7 @@ impl Settings {
             names: names::load(&file),
             replacements: files::load(&file),
             splitting: artists::load(&file),
+            values: values::load(&file),
             subtracks_beside: subtracks::load(&file).unwrap_or(default.subtracks_beside),
             updates: updates::load(&file).unwrap_or(default.updates),
             in_menu: default.in_menu,
@@ -168,6 +173,7 @@ impl Settings {
         names::store(&self.names, &file);
         files::store(&self.replacements, &file);
         artists::store(&self.splitting, &file);
+        values::store(&self.values, &file);
         subtracks::store(self.subtracks_beside, &file);
         updates::store(self.updates, &file);
         file
@@ -185,6 +191,7 @@ impl Settings {
             names: self.names.clone(),
             replacements: self.replacements.complete(),
             splitting: artists::tidy(&self.splitting),
+            values: self.values.clone(),
             subtracks_beside: self.subtracks_beside,
             updates: self.updates,
             in_menu: (known.menu_entry.as_ref()).is_some_and(|entry| entry.opens() == Opens::This),

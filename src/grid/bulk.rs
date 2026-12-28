@@ -223,17 +223,24 @@ impl Grid {
         &mut self,
         mut text: impl FnMut(&Self, CellId) -> Option<String>,
     ) -> usize {
-        let mut texts = Vec::new();
-        for row in self.selected_rows().into_iter().flatten() {
-            for column in 0..self.columns() {
-                let position = Position { row, column };
-                let cell = self.cell(position);
-                if self.is_selected(position) && self.editable(cell) {
-                    texts.extend(text(self, cell).map(|text| (cell, text)));
-                }
-            }
-        }
+        let cells = self.selected_cells().filter(|&cell| self.editable(cell));
+        let texts: Vec<_> = cells
+            .filter_map(|cell| Some((cell, text(self, cell)?)))
+            .collect();
         self.resplit(texts)
+    }
+
+    /// Each selected cell once, even in overlapping ranges.
+    pub(crate) fn selected_cells(&self) -> impl Iterator<Item = CellId> + '_ {
+        self.selected_rows()
+            .into_iter()
+            .flatten()
+            .flat_map(move |row| {
+                (0..self.columns()).filter_map(move |column| {
+                    let position = Position { row, column };
+                    self.is_selected(position).then(|| self.cell(position))
+                })
+            })
     }
 
     fn transform(

@@ -38,6 +38,7 @@ fn songs() -> Grid {
             (Field::Title, &[title][..]),
             (Field::Artist, artists),
             (Field::ArtistSort, &[sort]),
+            (Field::Genre, &["Rock/Pop;R&B/Hip-Hop"]),
         ] {
             let values = values.iter().map(|&value| value.to_owned());
             data.fields
@@ -49,6 +50,7 @@ fn songs() -> Grid {
         Column::Tag(Field::Artist),
         Column::Tag(Field::ArtistSort),
         Column::Format,
+        Column::Tag(Field::Genre),
     ];
     let shown = shown.map(|column| records.columns().field(column).unwrap());
     let mut grid = Grid::new(Box::new(records));
@@ -193,6 +195,7 @@ pub(super) fn split_cells() {
     never_split(&window);
     many(&window);
     sort_order(&window);
+    value_list(&window);
     window.window.close();
 }
 
@@ -460,4 +463,55 @@ fn sort_order(window: &Window) {
     dialog.press("_Split");
     let split = window.split(at(0, SORT));
     assert_eq!(split.as_deref(), Some("|Vale, Nora| ft. |Reed, Tom|"));
+}
+
+/// A list edits one cell, and the command without a dialog edits the selection in one step.
+fn value_list(window: &Window) {
+    let first = at(0, 3);
+    window.select(first);
+    window.canvas.imp().reveal_cursor();
+    let (x, y, width) = window.canvas.imp().cell_bounds(first);
+    let (x, y) = (x + width - 5, y + 5);
+    assert_eq!(
+        window.canvas.imp().tip_at(x, y, false).unwrap().0,
+        "Split into values (F4)"
+    );
+    click(&window.canvas, 1, x, y);
+    let dialog = Dialog::opened("Genre", "One");
+    assert_eq!(dialog.rows(), "Rock|Pop|R&B/Hip-Hop");
+    dialog.select(1);
+    dialog.button("Move _Up").emit_clicked();
+    assert_eq!(dialog.rows(), "Pop|Rock|R&B/Hip-Hop");
+    assert!(dialog.button("_Remove").is_sensitive());
+    dialog.button("_Add").emit_clicked();
+    assert_eq!(dialog.rows(), "Pop||Rock|R&B/Hip-Hop");
+    assert!(!dialog.button("_Apply").is_sensitive());
+    dialog.entry(1).set_text("Soul");
+    dialog.select(2);
+    dialog.button("_Remove").emit_clicked();
+    assert_eq!(dialog.rows(), "Pop|Soul|R&B/Hip-Hop");
+    assert!(dialog.button("_Apply").is_sensitive());
+    dialog.press("_Apply");
+    assert_eq!(window.text(first), "Pop; Soul; R&B/Hip-Hop");
+    assert!(press_key(
+        &window.canvas,
+        gdk::Key::F4,
+        gdk::ModifierType::empty()
+    ));
+    let dialog = Dialog::opened("Genre", "One");
+    assert_eq!(dialog.rows(), "Pop|Soul|R&B/Hip-Hop");
+    dialog.entry(1).set_text("Another");
+    dialog.press("Cancel");
+    assert_eq!(window.text(first), "Pop; Soul; R&B/Hip-Hop");
+    window.run("grid.undo");
+    window.select(first);
+    window
+        .canvas
+        .with_grid(|grid| grid.select(at(1, 3), Select::Extend));
+    window.run("grid.split-selected-values");
+    assert_eq!(window.text(first), "Rock; Pop; R&B/Hip-Hop");
+    assert_eq!(window.text(at(1, 3)), window.text(first));
+    window.run("grid.undo");
+    assert_eq!(window.text(first), "Rock/Pop;R&B/Hip-Hop");
+    assert_eq!(window.text(at(1, 3)), window.text(first));
 }

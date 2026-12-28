@@ -328,6 +328,9 @@ impl<'a> Song<'a> {
     /// The values that a cell with this text gives its tag, and the split that it has, if the text
     /// is one. The list has one text for each field.
     pub(super) fn divided(&self, field: Field, text: &str) -> (Vec<String>, Vec<String>) {
+        if let Some(values) = crate::folder::values::edited(text, || false) {
+            return (values, Vec::new());
+        }
         if let Some(split) = field.split().and_then(|_| Split::new(text)) {
             return (vec![split.text()], vec![text.to_owned()]);
         }

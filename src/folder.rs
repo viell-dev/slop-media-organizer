@@ -13,6 +13,7 @@ mod records;
 pub mod release;
 mod scan;
 pub mod splitting;
+pub mod values;
 
 pub use self::{
     album::Album,

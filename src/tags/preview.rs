@@ -19,6 +19,8 @@ pub struct Preview {
     ///
     /// [records]: crate::folder::Records::previews
     pub hidden: Vec<ValueChange>,
+    /// Lists entered in cells whose tags can only store one value.
+    pub joined: Vec<ValueChange>,
     /// Each value that only the library has, and why.
     pub library: Vec<LibraryValue>,
     /// Changes to the file beyond what the user typed.

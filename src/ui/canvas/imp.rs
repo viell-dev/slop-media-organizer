@@ -571,6 +571,17 @@ impl Canvas {
         }
     }
 
+    /// Edit the values of the cell at the cursor.
+    fn split_values(&self) {
+        let grid = self.grid();
+        let cell = grid.cursor().map(|cursor| grid.cell(cursor));
+        drop(grid);
+        if let (Some(cell), Some(window)) = (cell, self.window()) {
+            self.reveal_cursor();
+            crate::ui::cells::values::open(&self.cells, &window, cell);
+        }
+    }
+
     /// Whether the cell at the cursor has lyrics, which are edited in a window.
     fn cursor_has_lines(&self) -> bool {
         let grid = self.grid();

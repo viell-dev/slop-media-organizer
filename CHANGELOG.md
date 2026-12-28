@@ -9,6 +9,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Listen while you edit tags. The buttons beside **Filepath** play, pause and stop a song or play
   the previous or next row without moving the cursor or closing the cell you are editing.
+- **Split Values…** edits a tag such as **Genre** or **Label** as a list. **Split Values** divides
+  the selected cells in one step. Choose the separators and names to keep whole under **Settings →
+  Multiple Values**. **Info** shows which tags save the values together.
 
 ## [0.1.0-alpha.38] - 2026-12-28
 

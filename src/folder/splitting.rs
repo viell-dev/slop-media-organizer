@@ -152,6 +152,8 @@ const JOINERS: [(&str, &[&str]); 8] = [
 /// does not bring back one that the user has removed.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct WholeNames {
+    /// Other text tags have a separate, much smaller set of names.
+    for_values: bool,
     /// The names that the user has added, by how they are compared.
     added: BTreeMap<String, String>,
     /// The ones of the app that the user has removed, as they are compared.
@@ -167,7 +169,31 @@ static WELL_KNOWN: LazyLock<BTreeMap<String, &str>> = LazyLock::new(|| {
     names.map(|name| (folded(name), name)).collect()
 });
 
+static WHOLE_VALUES: LazyLock<BTreeMap<String, &str>> = LazyLock::new(|| {
+    ["AC/DC", "R&B/Hip-Hop", "M/A/R/R/S"]
+        .into_iter()
+        .map(|name| (folded(name), name))
+        .collect()
+});
+
 impl WholeNames {
+    fn known(&self) -> &'static BTreeMap<String, &'static str> {
+        if self.for_values {
+            &WHOLE_VALUES
+        } else {
+            &WELL_KNOWN
+        }
+    }
+
+    /// Names kept together in the other tags, independently of artist settings.
+    #[must_use]
+    pub fn values() -> Self {
+        Self {
+            for_values: true,
+            ..Self::default()
+        }
+    }
+
     /// The names of the app with the changes of the user.
     #[must_use]
     pub fn new<T: AsRef<str>>(added: &[T], removed: &[T]) -> Self {
@@ -189,13 +215,13 @@ impl WholeNames {
     /// The names of the app that the user has removed.
     pub fn removed(&self) -> impl Iterator<Item = &str> {
         let removed = self.removed.iter();
-        removed.filter_map(|name| WELL_KNOWN.get(name).copied())
+        removed.filter_map(|name| self.known().get(name).copied())
     }
 
     /// All names, in alphabetical order.
     #[must_use]
     pub fn all(&self) -> Vec<&str> {
-        let known = WELL_KNOWN.iter();
+        let known = self.known().iter();
         let known = known.filter(|(name, _)| !self.removed.contains(*name));
         let mut all: BTreeMap<&str, &str> =
             known.map(|(key, name)| (key.as_str(), *name)).collect();
@@ -218,7 +244,7 @@ impl WholeNames {
     pub fn contains(&self, name: &str) -> bool {
         let name = folded(name.trim());
         self.added.contains_key(&name)
-            || WELL_KNOWN.contains_key(&name) && !self.removed.contains(&name)
+            || self.known().contains_key(&name) && !self.removed.contains(&name)
     }
 
     /// Add a name, without the space around it. Nothing happens if it is there.
@@ -226,7 +252,7 @@ impl WholeNames {
         let name = name.trim();
         let key = folded(name);
         self.removed.remove(&key);
-        if !name.is_empty() && !WELL_KNOWN.contains_key(&key) {
+        if !name.is_empty() && !self.known().contains_key(&key) {
             self.added.entry(key).or_insert_with(|| name.to_owned());
         }
     }
@@ -235,7 +261,7 @@ impl WholeNames {
     pub fn remove(&mut self, name: &str) {
         let key = folded(name.trim());
         self.added.remove(&key);
-        if WELL_KNOWN.contains_key(&key) {
+        if self.known().contains_key(&key) {
             self.removed.insert(key);
         }
     }
@@ -261,7 +287,7 @@ pub struct Splitter<'a> {
     /// Where the first of the joiners for each text is, by how it is compared.
     places: HashMap<String, usize>,
     /// The names that stay whole by their first character.
-    whole: HashMap<char, Vec<Vec<char>>>,
+    whole: Protected,
 }
 
 /// A joiner of the rules, ready to look for it.
@@ -286,16 +312,11 @@ impl<'a> Splitter<'a> {
         for (place, joiner) in rules.joiners.iter().enumerate() {
             places.entry(folded(&joiner.text)).or_insert(place);
         }
-        let mut whole = HashMap::<_, Vec<_>>::new();
-        for name in rules.whole.all() {
-            let name: Vec<_> = folded(name).chars().collect();
-            whole.entry(name[0]).or_default().push(name);
-        }
         Self {
             rules,
             joiners: joiners.collect(),
             places,
-            whole,
+            whole: Protected::new(&rules.whole),
         }
     }
 
@@ -370,7 +391,7 @@ impl<'a> Splitter<'a> {
             let mut ends = [range.start, range.end].into_iter();
             ends.all(|end| end == 0 || place(end) != place(end - 1))
         };
-        let whole = self.whole_in(&characters);
+        let whole = self.whole.in_text(&characters);
         let joiners = joiners.filter(|joiner| !joiner.is_empty());
         let found = joiners.flat_map(|joiner| find(&characters, joiner));
         let found = found.filter(|range| !whole.iter().any(|name| overlap(name, range)));
@@ -412,14 +433,38 @@ impl<'a> Splitter<'a> {
         let complete = Split::new(&stored).is_some_and(|split| split.is_of(text));
         complete.then_some(stored)
     }
+}
+
+/// An index of the names to keep together, shared by both splitting commands.
+pub(super) struct Protected(HashMap<char, Vec<Vec<char>>>);
+
+impl Protected {
+    pub(super) fn new(names: &WholeNames) -> Self {
+        let mut whole = HashMap::<_, Vec<_>>::new();
+        for name in names.all() {
+            let name: Vec<_> = folded(name).chars().collect();
+            whole.entry(name[0]).or_default().push(name);
+        }
+        Self(whole)
+    }
+
+    /// Byte ranges in the original spelling, even when a letter folds to several characters.
+    pub(super) fn ranges(&self, text: &str) -> Vec<Range<usize>> {
+        let (places, characters): (Vec<_>, Vec<_>) = folded_characters(text).unzip();
+        let byte = |index: usize| places.get(index).copied().unwrap_or(text.len());
+        self.in_text(&characters)
+            .into_iter()
+            .map(|range| byte(range.start)..byte(range.end))
+            .collect()
+    }
 
     /// Where the names that stay whole are. They are no parts of longer words.
-    fn whole_in(&self, text: &[char]) -> Vec<Range<usize>> {
+    fn in_text(&self, text: &[char]) -> Vec<Range<usize>> {
         let letter = |index: usize| text.get(index).is_some_and(|c| c.is_alphanumeric());
         let cut = |index: usize| index > 0 && letter(index - 1) && letter(index);
         let starts = (0..text.len()).filter(|start| !cut(*start));
         let found = starts.flat_map(|start| {
-            let names = self.whole.get(&text[start]).into_iter().flatten();
+            let names = self.0.get(&text[start]).into_iter().flatten();
             let names = names.filter(move |name| text[start..].starts_with(name));
             names.map(move |name| start..start + name.len())
         });
