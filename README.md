@@ -465,6 +465,9 @@ be:
   `BDMV`. The recordings of a camera can be in a folder `BDMV` too, and they are listed as videos.
 - **An image** ending in `.iso`. Images with anything else, such as a program, are left out.
 
+The player needs the UDF file system to open a DVD image. If the image has only ISO 9660, unpack it
+and use **Add Folder** to open the `VIDEO_TS` folder.
+
 A disc can have several videos, which are called titles, such as a concert and an interview. It
 plays the main one, which is the longest, and that is also the one whose duration and resolution the
 columns show. **Titles** in the menu [**Chapters and tracks**](#playing-videos) has the others, but

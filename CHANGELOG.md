@@ -19,6 +19,8 @@ uses [Semantic Versioning](https://semver.org/).
 - **Copy** in the lists of issues and of other changes puts the full path of each file in the text,
   so that you can find the file by it
   ([#419](https://github.com/viell-dev/slop-media-organizer/issues/419)).
+- When a DVD image has no UDF file system, **Issues** explains how to open the unpacked `VIDEO_TS`
+  folder ([#425](https://github.com/viell-dev/slop-media-organizer/issues/425)).
 
 ### Fixed
 

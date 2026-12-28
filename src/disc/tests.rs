@@ -291,6 +291,32 @@ fn kind_of(path: &Path) -> Option<Container> {
 }
 
 #[test]
+fn a_dvd_image_without_udf_points_to_the_unpacked_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Concert.ISO");
+    let mut dvd = fs::read(disc("dvd.iso")).unwrap();
+    // Leave the ISO 9660 directory and the files intact. Remove the UDF anchors, including
+    // the copies at the end of the image, so that the DVD library cannot open it.
+    for sector in dvd.chunks_mut(2048) {
+        if sector.starts_with(&[2, 0, 2, 0]) {
+            sector.fill(0);
+        }
+    }
+    fs::write(&path, &dvd).unwrap();
+    let reason = tags::summary(&path).err().unwrap().reason();
+    assert!(!reason.contains("no UDF"), "{reason}");
+
+    // Now remove the UDF volume recognition sequence too.
+    dvd[18 * 2048..21 * 2048].fill(0);
+    fs::write(&path, dvd).unwrap();
+    assert_eq!(found(dir.path(), false), ["Concert.ISO"]);
+    assert_eq!(kind_of(&path), Some(Container::Dvd));
+    let reason = tags::summary(&path).err().unwrap().reason();
+    assert!(reason.contains("no UDF"), "{reason}");
+    assert!(reason.contains("open the VIDEO_TS folder"), "{reason}");
+}
+
+#[test]
 fn other_images_are_no_discs() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("image.iso");
