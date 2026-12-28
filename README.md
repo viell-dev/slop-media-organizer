@@ -346,8 +346,8 @@ its rows as they are. A row whose folder changes its permissions or other proper
 disk may collapse.
 
 Choose a folder under **This device** to list its files at once, with the tags filled in as they are
-read. Nothing is added to the index. The columns, sorting, selection and custom tags are the
-library's. Folders here list only their own files by default. To list the files in their subfolders
+read. Nothing is added to the index. Selection and custom tags work as in the library.
+Folders here list only their own files by default. To list the files in their subfolders
 too, turn on **Include subfolders under This device** in [**Settings**](#settings). Choosing a drive
 then searches the whole drive. Links to folders are skipped during the search. Choose the link
 itself to list the files there. A listing of **File System** passes by `/proc`, `/sys` and `/dev`.
@@ -1171,6 +1171,16 @@ The files, the playlist and the tag editor each have their own columns, which th
 Right-click a heading for **Manage Columns…** and **Reset Columns**, which are in the context menu of
 the rows as well. The title of either window
 names the table that it changes.
+
+With one library, the **Files** table has one layout. When you add a second library, each
+library starts with the columns, order, widths and sorting you see. From then on, each library
+and its folders share a layout of their own. **Entire collection** (including **Unavailable
+files**), **This device** and the tag rows as a group each have their own layout too. Search
+keeps the layout of the view you search.
+
+Each further library starts with the layout in view. Renaming a library keeps its layout.
+If you remove all but one library, its layout becomes the one for all of **Files** again.
+Presets, custom tags and other settings are shared.
 
 **Manage Columns** lists the columns in order, from left to right. Changes apply at once, and
 **Close** keeps them.

@@ -14,11 +14,16 @@ use gtk::{
 use media_organizer::{
     folder::{names::Options, release::Words, splitting},
     grid::{FieldId, Grid, RecordId, Source},
+    library::LibraryId,
     reorder::To,
     tags::Custom,
 };
 
-use super::{appearance::Panel, column_settings::Table, soon};
+use super::{
+    appearance::Panel,
+    column_settings::{FileView, Table},
+    soon,
+};
 
 pub(crate) const MAX_ROWS: u32 = 1_000_000;
 
@@ -45,7 +50,7 @@ impl Canvas {
     pub(super) fn new(grid: Grid) -> Self {
         check_rows(&grid);
         let canvas: Self = glib::Object::new();
-        canvas.imp().set_grid(grid);
+        canvas.imp().set_grid(grid, None);
         canvas
     }
 
@@ -61,7 +66,13 @@ impl Canvas {
     /// Panics if the grid has more than [`MAX_ROWS`] rows.
     pub(super) fn set_grid(&self, grid: Grid) {
         check_rows(&grid);
-        self.imp().set_grid(grid);
+        self.imp().set_grid(grid, None);
+    }
+
+    /// Use the columns of the view that contains these files.
+    pub(super) fn set_files(&self, grid: Grid, view: FileView, libraries: &[LibraryId]) {
+        check_rows(&grid);
+        self.imp().set_grid(grid, Some((view, libraries)));
     }
 
     pub(super) fn scrolled(&self) -> gtk::ScrolledWindow {
