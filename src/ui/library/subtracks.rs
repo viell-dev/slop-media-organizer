@@ -18,7 +18,7 @@ use media_organizer::{
     grid::{self, CellId, Grid, RecordId, Select, Source as _},
     library::{Edited, Entry, Files, Song, save_new_list},
     subtracks::{
-        self, Beside, ChapterKind, Draft, Found, InTags, Listed, MOST, NewList, Places, Position,
+        self, Beside, ChapterKind, Draft, Found, InTags, Known, MOST, NewList, Places, Position,
         Sheet, place_text, read_place,
     },
     tags::{self, Custom, Field, Metadata, Version, is_cd},
@@ -90,7 +90,8 @@ struct State {
 /// What is known of the file, and what the user has made of its songs.
 struct Read {
     draft: Draft,
-    listed: Vec<Listed>,
+    /// Every list that it has.
+    known: Known,
     /// Where it has a list now.
     places: Places,
     /// Where the window has started to save it.
@@ -472,7 +473,7 @@ impl SubtrackEditor {
         prefers_beside: bool,
     ) {
         let length = data.properties.duration();
-        let listed = subtracks::list(&data.tags, sheet, length);
+        let known = Known::new(data, sheet);
         let found = subtracks::find(&data.tags, sheet, length).next();
         let starts = found.iter().flat_map(|found| &found.songs.songs);
         let starts: Vec<_> = starts.map(|song| song.start).collect();
@@ -497,8 +498,8 @@ impl SubtrackEditor {
         let mut state = self.state.borrow_mut();
         state.versions = vec![data.version];
         state.read = Some(Read {
-            draft: Draft::new(listed.clone(), &starts, length),
-            listed,
+            draft: Draft::new(known.songs.clone(), &starts, length),
+            known,
             places,
             offered,
             possible,
@@ -601,7 +602,7 @@ impl SubtrackEditor {
         let state = self.state.borrow();
         let read = state.read.as_ref();
         read.is_some_and(|read| {
-            let divided = !read.listed.is_empty();
+            let divided = !read.known.songs.is_empty();
             read.draft.is_changed() || divided && self.wanted() != read.offered
         })
     }
@@ -636,7 +637,7 @@ impl SubtrackEditor {
             self.enable(name, enabled);
         }
         let somewhere = !divides || wanted.tags || wanted.beside;
-        let moves = !read.listed.is_empty() && wanted != read.places;
+        let moves = !read.known.songs.is_empty() && wanted != read.places;
         let differs = read.draft.is_changed() || moves;
         self.save.set_enabled(differs && somewhere);
         if !changed {
@@ -918,7 +919,7 @@ impl SubtrackEditor {
             return;
         };
         let path = self.file.path();
-        let (listed, new, edited) = {
+        let (known, new, edited) = {
             let mut state = self.state.borrow_mut();
             let versions = state.versions.clone();
             let Some(read) = &state.read else { return };
@@ -933,9 +934,9 @@ impl SubtrackEditor {
                 path,
                 versions,
             };
-            let listed = read.listed.clone();
+            let known = read.known.clone();
             state.saving = true;
-            (listed, new, edited)
+            (known, new, edited)
         };
         self.content.set_sensitive(false);
         // It is saved to the end if the app is closed meanwhile.
@@ -948,7 +949,7 @@ impl SubtrackEditor {
         let database = library.custom_tags.database().to_owned();
         let custom = self.custom.clone();
         let saved = gio::spawn_blocking(move || {
-            save_new_list(database, &entry, edited, (&listed, &new), &custom)
+            save_new_list(database, &entry, edited, (&known, &new), &custom)
         });
         let saved = saved.await.expect("saving a file does not panic");
         drop(running);
@@ -1056,7 +1057,7 @@ fn select(grid: &mut Grid, song: usize) {
 fn note(read: &Read, wanted: Places) -> String {
     let divides = read.draft.count() > 1;
     let mut notes = Vec::new();
-    let had = !read.listed.is_empty();
+    let had = !read.known.songs.is_empty();
     if !divides {
         notes.push(if had {
             "The file is one song again.".to_owned()

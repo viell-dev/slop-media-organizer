@@ -42,7 +42,7 @@ pub fn list(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Vec<Liste
 
 impl Found {
     /// List the songs, each of which goes on until the next one starts.
-    fn list(self) -> Vec<Listed> {
+    pub(super) fn list(self) -> Vec<Listed> {
         let shared = Arc::new(self.songs.shared);
         let mut songs = self.songs.songs;
         // CUE sheets count the songs, while chapters are only in order.
@@ -122,6 +122,23 @@ impl Listed {
         });
         let shared = shared.into_iter().flatten();
         shared.map(|value| value.as_str().into()).collect()
+    }
+
+    /// What the list has for this song, by itself or for all of them together. The latter only counts
+    /// where the `file` has nothing. What names a disc says nothing about a song.
+    pub(super) fn listed(&self, file: &Fields) -> Fields {
+        let mut values = self.own.clone();
+        let shared = self.shared.keys().copied().chain([Field::Artist]);
+        for field in shared.filter(|field| ![Field::DiscId, Field::Barcode].contains(field)) {
+            if values.contains_key(&field) || file.get(&field).is_some_and(|own| !own.is_empty()) {
+                continue;
+            }
+            let shared = self.inherited(field, &Kept::default(), Vec::new);
+            if !shared.is_empty() {
+                values.insert(field, shared.into_iter().map(Cow::into_owned).collect());
+            }
+        }
+        values
     }
 
     /// What tells it from the others.
