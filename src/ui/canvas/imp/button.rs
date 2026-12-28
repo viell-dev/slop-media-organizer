@@ -16,7 +16,7 @@ const ICON: i32 = 14;
 impl Canvas {
     /// A click acts on the pointed cell. Alt+Down acts on the cursor.
     pub(super) fn open_button(&self, at: Position) {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let field = grid.field(at.column);
         let choose = release::tag(&grid, field).is_some();
         let has_lines = grid.has_lines(field);
@@ -79,7 +79,7 @@ impl Canvas {
         let row = self.hit_row(y)?;
         let (column, left, width) = self.hit_column(x)?;
         let position = Position { row, column };
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         has_button(
             &grid,
             grid.cell(position),

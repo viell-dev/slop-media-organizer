@@ -9,11 +9,9 @@ use media_organizer::{
     tags::{self, Custom, Field, Location, NativeKey, Use},
 };
 
-use super::{
-    super::{Widget, tests::click},
-    Asked, Dialog,
-};
+use super::{Widget, click};
 use crate::ui::{
+    cells::{self, Asked},
     opened, press_key,
     testing::{button, respond},
     wait_for, widgets,
@@ -101,7 +99,7 @@ impl Shown {
     }
 }
 
-pub(in crate::ui::canvas::imp) fn edit_lyrics() {
+pub(super) fn edit_lyrics() {
     let dir = tempfile::tempdir().unwrap();
     let view = crate::ui::build(songs(dir.path()));
     let window = gtk::Window::builder()
@@ -142,7 +140,7 @@ fn cells(canvas: &Widget) {
 
     canvas.with_grid(|grid| grid.select(at(2), Select::Replace));
     press(canvas, gdk::Key::a);
-    let status = imp.edit_status.upgrade().unwrap().text();
+    let status = imp.cells.status().text();
     assert_eq!(
         status,
         "Press Enter to edit the lyrics, or Delete to clear them"
@@ -324,7 +322,8 @@ fn paste(canvas: &Widget) {
 /// The text of a file takes the place of what is there. A file without a text changes nothing.
 fn from_file(canvas: &Widget, file: &Path) {
     let asked = canvas.read_grid(|grid| Asked::at(grid, at(2)));
-    let dialog = Dialog::open(canvas.imp(), asked.unwrap()).unwrap();
+    let parent = canvas.root().and_downcast::<gtk::Window>().unwrap();
+    let dialog = cells::edit_lyrics(canvas.cells(), &parent, asked.unwrap());
     let window = Shown::opened("“Three”");
     let take = || glib::MainContext::default().block_on(dialog.take(file));
     std::fs::write(file, b"[00:01.00]Caf\xe9\r\n[00:02.00]Bar").unwrap();

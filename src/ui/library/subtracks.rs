@@ -180,7 +180,7 @@ impl SubtrackEditor {
         };
         let message = label(&[]);
         dialog::shorten(&message);
-        canvas.set_edit_status(&message);
+        canvas.cells().set_status(&message);
         let check = gtk::CheckButton::with_mnemonic;
         let editor = Rc::new(Self {
             library: Rc::downgrade(library),

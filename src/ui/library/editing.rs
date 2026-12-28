@@ -157,12 +157,12 @@ impl Library {
             &self.paths,
             &self.custom_tags,
             &self.settings.borrow(),
-            move |canvas| {
-                canvas.connect_never_split(move |name| match settings.upgrade() {
+            move |cells| {
+                cells.connect_never_split(move |name| match settings.upgrade() {
                     Some(library) => library.never_split(name),
                     None => Ok(()),
                 });
-                canvas.connect_library_words(move |words| {
+                cells.connect_library_words(move |words| {
                     let Some(library) = source.upgrade() else {
                         return;
                     };

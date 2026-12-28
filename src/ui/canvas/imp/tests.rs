@@ -1,3 +1,6 @@
+mod choose;
+mod lyrics;
+mod split;
 mod tree;
 
 use std::{path::Path, rc::Rc};
@@ -89,9 +92,9 @@ fn edit_a_grid() {
     super::column_dialog::tests::arrange_columns();
     fill_while_typing();
     bulk_actions();
-    super::split::tests::split_cells();
-    super::lyrics::tests::edit_lyrics();
-    super::choose::tests::release_cells();
+    split::split_cells();
+    lyrics::edit_lyrics();
+    choose::release_cells();
     super::row_drag::tests::drag_cells_and_rows();
     long_texts();
     crate::ui::editor::tests::open_files();
@@ -149,10 +152,7 @@ fn edit_a_grid() {
     )
     .unwrap();
     assert!((1..=max_columns * max_rows).contains(&paint.get().1));
-    assert_eq!(
-        canvas.imp().grid().borrow().cursor(),
-        Some(cell(49_999, 14))
-    );
+    assert_eq!(canvas.imp().grid().cursor(), Some(cell(49_999, 14)));
     window.close();
 }
 
@@ -179,8 +179,8 @@ fn cancel_first_edit() {
 /// Sort, move, resize and fit columns with the pointer on their headings.
 fn headings(canvas: &Widget) {
     let edge = |column: i32| GUTTER + column * DEFAULT_WIDTH;
-    let sort = |column| canvas.imp().grid().borrow().sort(column);
-    let before = canvas.imp().grid().borrow().cursor();
+    let sort = |column| canvas.imp().grid().sort(column);
+    let before = canvas.imp().grid().cursor();
 
     let width = || {
         let widths = canvas.imp().widths.borrow();
@@ -204,7 +204,7 @@ fn headings(canvas: &Widget) {
         drag_heading(canvas, edge(1) + 20, 2);
         assert_eq!(sort(1).map(|sort| sort.descending), descending);
     }
-    assert_eq!(canvas.imp().grid().borrow().cursor(), before);
+    assert_eq!(canvas.imp().grid().cursor(), before);
 
     // Ctrl adds a column to the sort. Shift selects all from the first one.
     let release = |column, modifiers| {
@@ -226,7 +226,7 @@ fn headings(canvas: &Widget) {
     // Past the middle of the last column.
     drag_heading(canvas, edge(1) + 20, 11 * DEFAULT_WIDTH / 4);
     let fields = || {
-        let grid = canvas.imp().grid().borrow();
+        let grid = canvas.imp().grid();
         [0, 1, 2, 3].map(|column| grid.field(column).0)
     };
     assert_eq!(fields(), [0, 2, 3, 1]);
@@ -240,7 +240,7 @@ fn headings(canvas: &Widget) {
     assert_eq!(fields(), [0, 1, 2, 3]);
 
     canvas.activate_action("grid.sort-column", None).unwrap();
-    let column = canvas.imp().grid().borrow().cursor().unwrap().column;
+    let column = canvas.imp().grid().cursor().unwrap().column;
     assert!(sort(column).is_some());
 }
 
@@ -527,9 +527,8 @@ fn scroll_accessibility(canvas: &Widget) {
     };
     let original = rows()[1].clone();
     // In-place changes must reach the accessible rows even without a scroll.
-    let synced = || {
-        canvas.imp().accessible_rows.borrow()[1].revision == Some(canvas.imp().grid_revision.get())
-    };
+    let synced =
+        || canvas.imp().accessible_rows.borrow()[1].revision == Some(canvas.cells().revision());
     canvas.with_grid(|grid| grid.select(cell(0, 1), Select::Replace));
     wait_for(synced);
     canvas.update_source::<Synthetic, _>(|source| *source = Synthetic::new(1_000_000));
@@ -679,7 +678,7 @@ fn first_fit() {
     wait_for(|| canvas.is_drawable());
     let imp = canvas.imp();
     let total = FieldId(6);
-    let bounds = || imp.columns(&imp.grid().borrow()).bounds(6, 0);
+    let bounds = || imp.columns(&imp.grid()).bounds(6, 0);
     let (x, width) = bounds();
     assert!(width < DEFAULT_WIDTH, "a number needs little room");
     click(&canvas, 2, x + width, 10);
@@ -765,16 +764,13 @@ fn bulk_actions() {
     canvas.with_grid(|grid| grid.select(cell(2, 1), Select::Replace));
     canvas.activate_action("grid.paste", None).unwrap();
     wait_for(|| canvas.with_grid(|grid| grid.text(cell(3, 1)) == "Second sentence. Next"));
-    assert_eq!(
-        canvas.imp().edit_status.upgrade().unwrap().text(),
-        "2 cells changed"
-    );
+    assert_eq!(canvas.cells().status().text(), "2 cells changed");
     canvas.activate_action("grid.undo", None).unwrap();
     assert!(canvas.with_grid(|grid| grid.text(cell(3, 1)) != "Second sentence. Next"));
     canvas.activate_action("grid.redo", None).unwrap();
     assert!(canvas.with_grid(|grid| grid.text(cell(3, 1)) == "Second sentence. Next"));
 
-    let status = || canvas.imp().edit_status.upgrade().unwrap().text();
+    let status = || canvas.cells().status().text();
     let selected =
         |canvas: &Widget| canvas.with_grid(|grid| grid.selected_ranges().collect::<Vec<_>>());
     canvas.activate_action("grid.select-all", None).unwrap();
@@ -802,7 +798,7 @@ fn long_texts() {
     let window = gtk::Window::builder().child(&view.layout).build();
     window.present();
     wait_for(|| window.is_active() && canvas.is_drawable());
-    let status = || canvas.imp().edit_status.upgrade().unwrap().text();
+    let status = || canvas.cells().status().text();
     let value = || canvas.with_grid(|grid| grid.text(cell(0, 1)).into_owned());
     let set = |text: &str| {
         canvas.with_grid(|grid| {
@@ -902,7 +898,7 @@ fn cell_menu(canvas: &Widget) {
     menu.popdown();
     assert!(canvas.with_grid(|grid| grid.text(cell(2, 2)).is_empty()));
     assert_eq!(
-        canvas.imp().edit_status.upgrade().unwrap().text(),
+        canvas.cells().status().text(),
         "Cut active range · 1 cell changed"
     );
     canvas.with_grid(|grid| grid.select(cell(3, 2), Select::Replace));
@@ -971,7 +967,7 @@ fn empty_grid() {
         .imp()
         .press(2, f64::from(GUTTER + 10), 10.0, Mod::empty());
     assert!(canvas.editor().is_none(), "no editor without cells");
-    assert_eq!(canvas.imp().grid().borrow().cursor(), None);
+    assert_eq!(canvas.imp().grid().cursor(), None);
     paint.set((u32::MAX, usize::MAX));
     canvas.queue_draw();
     wait_for(|| paint.get() == (0, 0));
@@ -1002,13 +998,13 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, undo: &gtk::Button) {
     entry.set_text("Tab commit");
     assert!(editor_key(&entry, Key::Tab, Mod::empty()));
     assert_finished(canvas, cell(0, 1), "Tab commit");
-    assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(0, 2)));
+    assert_eq!(canvas.imp().grid().cursor(), Some(cell(0, 2)));
 
     let entry = edit(canvas);
     entry.set_text("BackTab commit");
     assert!(editor_key(&entry, Key::ISO_Left_Tab, Mod::SHIFT_MASK));
     assert_finished(canvas, cell(0, 2), "BackTab commit");
-    assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(0, 1)));
+    assert_eq!(canvas.imp().grid().cursor(), Some(cell(0, 1)));
 
     typing(canvas);
 
@@ -1027,22 +1023,13 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, undo: &gtk::Button) {
         gtk::prelude::RootExt::focus(window),
         Some(undo.clone().upcast())
     );
-    assert_eq!(
-        canvas.imp().grid().borrow().text(cell(1, 1)),
-        "Track 000002"
-    );
+    assert_eq!(canvas.imp().grid().text(cell(1, 1)), "Track 000002");
 
     key(canvas, Key::Down, Mod::SHIFT_MASK);
     canvas.activate_action("grid.fill-down", None).unwrap();
-    assert_eq!(
-        canvas.imp().grid().borrow().text(cell(1, 1)),
-        "Focus leave commit"
-    );
+    assert_eq!(canvas.imp().grid().text(cell(1, 1)), "Focus leave commit");
     undo.emit_clicked();
-    assert_eq!(
-        canvas.imp().grid().borrow().text(cell(1, 1)),
-        "Track 000002"
-    );
+    assert_eq!(canvas.imp().grid().text(cell(1, 1)), "Track 000002");
     key(canvas, Key::Up, Mod::empty());
 
     let entry = edit(canvas);
@@ -1064,7 +1051,7 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, undo: &gtk::Button) {
         Mod::empty(),
     );
     assert_finished(canvas, cell(0, 1), "Click commit");
-    assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(0, 2)));
+    assert_eq!(canvas.imp().grid().cursor(), Some(cell(0, 2)));
 
     let grid_focused = || gtk::prelude::RootExt::focus(window) == Some(canvas.clone().upcast());
     let entry = edit(canvas);
@@ -1098,14 +1085,14 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, undo: &gtk::Button) {
 fn typing(canvas: &Widget) {
     use gdk::{Key, ModifierType as Mod};
 
-    let before = canvas.imp().grid().borrow().text(cell(0, 1)).into_owned();
+    let before = canvas.imp().grid().text(cell(0, 1)).into_owned();
     for start in [Key::x, Key::dead_acute] {
         key(canvas, start, Mod::empty());
         let entry = canvas.editor().expect("typing opens the editor");
         assert_eq!(entry.text(), "");
         assert!(editor_key(&entry, Key::Down, Mod::empty()));
         assert_finished(canvas, cell(0, 1), &before);
-        assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(1, 1)));
+        assert_eq!(canvas.imp().grid().cursor(), Some(cell(1, 1)));
         key(canvas, Key::Up, Mod::empty());
     }
     assert_eq!(
@@ -1127,17 +1114,17 @@ fn click_selection(canvas: &Widget) {
     let second_column = GUTTER + DEFAULT_WIDTH + 10;
     let third_row = canvas.imp().row_height() + 2 * canvas.imp().row_height() + 10;
     click(canvas, 1, second_column, third_row);
-    assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(2, 1)));
+    assert_eq!(canvas.imp().grid().cursor(), Some(cell(2, 1)));
 
     click(canvas, 1, 10, third_row);
-    assert!(canvas.imp().grid().borrow().is_selected(cell(2, 14)));
-    assert!(!canvas.imp().grid().borrow().is_selected(cell(3, 14)));
+    assert!(canvas.imp().grid().is_selected(cell(2, 14)));
+    assert!(!canvas.imp().grid().is_selected(cell(3, 14)));
 
     // Headings sort, so a click on one leaves the selection alone.
     for x in [second_column, 10] {
         click(canvas, 1, x, 10);
-        assert!(canvas.imp().grid().borrow().is_selected(cell(2, 14)));
-        assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(2, 1)));
+        assert!(canvas.imp().grid().is_selected(cell(2, 14)));
+        assert_eq!(canvas.imp().grid().cursor(), Some(cell(2, 1)));
     }
 }
 
@@ -1155,22 +1142,22 @@ fn keyboard_navigation(canvas: &Widget) {
         glib::Propagation::Proceed
     );
     key(canvas, Key::Down, Mod::CONTROL_MASK);
-    assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(49_999, 1)));
-    assert!(!canvas.imp().grid().borrow().is_selected(cell(2, 1)));
+    assert_eq!(canvas.imp().grid().cursor(), Some(cell(49_999, 1)));
+    assert!(!canvas.imp().grid().is_selected(cell(2, 1)));
     key(canvas, Key::Up, Mod::CONTROL_MASK | Mod::SHIFT_MASK);
-    assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(0, 1)));
-    assert!(canvas.imp().grid().borrow().is_selected(cell(25_000, 1)));
-    assert!(!canvas.imp().grid().borrow().is_selected(cell(25_000, 0)));
+    assert_eq!(canvas.imp().grid().cursor(), Some(cell(0, 1)));
+    assert!(canvas.imp().grid().is_selected(cell(25_000, 1)));
+    assert!(!canvas.imp().grid().is_selected(cell(25_000, 0)));
     key(canvas, Key::Right, Mod::CONTROL_MASK);
-    assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(0, 14)));
+    assert_eq!(canvas.imp().grid().cursor(), Some(cell(0, 14)));
     key(canvas, Key::Left, Mod::CONTROL_MASK);
-    assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(0, 0)));
+    assert_eq!(canvas.imp().grid().cursor(), Some(cell(0, 0)));
 
     key(canvas, Key::Down, Mod::SHIFT_MASK);
     key(canvas, Key::space, Mod::SHIFT_MASK);
     key(canvas, Key::Down, Mod::SHIFT_MASK);
-    assert!(canvas.imp().grid().borrow().is_selected(cell(2, 14)));
-    assert!(!canvas.imp().grid().borrow().is_selected(cell(3, 14)));
+    assert!(canvas.imp().grid().is_selected(cell(2, 14)));
+    assert!(!canvas.imp().grid().is_selected(cell(3, 14)));
     key(canvas, Key::Right, Mod::empty());
 }
 
@@ -1189,7 +1176,7 @@ fn edit(canvas: &Widget) -> gtk::Entry {
 
 fn assert_finished(canvas: &Widget, cell: Position, text: &str) {
     assert!(canvas.editor().is_none(), "editor must be removed");
-    assert_eq!(canvas.imp().grid().borrow().text(cell), text);
+    assert_eq!(canvas.imp().grid().text(cell), text);
 }
 
 fn editor_key(entry: &gtk::Entry, key: gdk::Key, modifiers: gdk::ModifierType) -> bool {
@@ -1242,7 +1229,7 @@ fn scroll_and_clip(viewport: &gtk::ScrolledWindow, canvas: &Widget) {
     wait_for(|| vertical.value() > 0.0);
     vertical.set_value(0.0);
 
-    let cursor = canvas.imp().grid().borrow().cursor();
+    let cursor = canvas.imp().grid().cursor();
     click(canvas, 2, GUTTER + 10, canvas.imp().row_height() + 10);
     let entry = canvas.editor().expect("double-click opened editor");
     entry.set_text("Discarded after scrolling");
@@ -1268,8 +1255,7 @@ fn scroll_and_clip(viewport: &gtk::ScrolledWindow, canvas: &Widget) {
     vertical.set_value(0.0);
     canvas
         .imp()
-        .grid()
-        .borrow_mut()
+        .grid_mut()
         .select(cursor.unwrap(), Select::Replace);
 }
 

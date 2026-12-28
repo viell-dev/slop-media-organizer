@@ -10,7 +10,6 @@ use gtk::{
     accessible::{Property, Relation, State},
     glib, pango,
     prelude::*,
-    subclass::prelude::*,
 };
 use media_organizer::{
     folder::{
@@ -22,7 +21,7 @@ use media_organizer::{
 };
 
 use super::{
-    super::{Canvas, Widget, bulk::changed},
+    super::{Cells, changed},
     joiners,
 };
 use crate::ui::{TRAILING, announce, close_on_escape, dialog, editor::count, icons::Icon, spaces};
@@ -44,7 +43,7 @@ enum Part {
 }
 
 struct Dialog {
-    canvas: glib::WeakRef<Widget>,
+    cells: Cells,
     /// The grid that was there when the dialog was opened.
     generation: u64,
     cell: CellId,
@@ -87,18 +86,14 @@ struct Widgets {
 }
 
 /// Open the dialog for a valid cell that can be split.
-pub(super) fn open(canvas: &Canvas, cell: CellId) {
-    let obj = canvas.obj();
-    let Some(parent) = obj.root().and_downcast::<gtk::Window>() else {
-        return;
-    };
-    let grid = canvas.grid().borrow();
+pub(super) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId) {
+    let grid = cells.grid();
     let title = grid.title(cell.field).into_owned();
     let heading = format!("Split {title} of “{}”", song(&grid, cell));
-    let window = dialog::headed(&parent, Icon::Split, &heading, 620);
+    let window = dialog::headed(parent, Icon::Split, &heading, 620);
     let dialog = Rc::new(Dialog {
-        canvas: obj.downgrade(),
-        generation: canvas.grid_generation.get(),
+        cells: cells.clone(),
+        generation: cells.generation(),
         cell,
         title,
         text: grid.value(cell).into_owned(),
@@ -117,7 +112,7 @@ pub(super) fn open(canvas: &Canvas, cell: CellId) {
     window.set_default_widget(Some(&dialog.widgets.split));
     close_on_escape(window);
     dialog.connect();
-    dialog.start(canvas);
+    dialog.start();
     window.present();
     // The handlers of the widgets do not keep the dialog, which they are a part of.
     // As the dialog has the window, that only goes once this lets go of it.
@@ -129,7 +124,7 @@ pub(super) fn open(canvas: &Canvas, cell: CellId) {
 }
 
 /// What the song of a cell is called.
-pub(in crate::ui::canvas::imp) fn song(grid: &Grid, cell: CellId) -> String {
+pub(in crate::ui::cells) fn song(grid: &Grid, cell: CellId) -> String {
     let records = grid.source::<Records>();
     let names = [Column::Tag(Field::Title), Column::FileName].into_iter();
     let fields = names
@@ -269,8 +264,7 @@ impl Dialog {
 
     /// What the column with the names of a sort order is called.
     fn sort_order_of(&self) -> Option<String> {
-        let canvas = self.canvas.upgrade()?;
-        let grid = canvas.imp().grid().borrow();
+        let grid = self.cells.grid();
         let columns = grid.source::<Records>()?.columns();
         let Column::Tag(field) = columns.get(self.cell.field) else {
             return None;
@@ -383,12 +377,12 @@ impl Dialog {
     }
 
     /// Fill the dialog with the first guess.
-    fn start(&self, canvas: &Canvas) {
+    fn start(&self) {
         self.filling.set(true);
-        self.guess(canvas);
-        let is_split = canvas.grid().borrow().split(self.cell).is_some();
+        self.guess();
+        let is_split = self.cells.grid().split(self.cell).is_some();
         // What is split already has the joiners that the user wants.
-        let replace = canvas.splitting.rules.borrow().replace && !is_split;
+        let replace = self.cells.split_rules().replace && !is_split;
         self.widgets.replace.set_active(replace);
         self.widgets.unsplit.set_visible(is_split);
         self.widgets.origin.set_selected(0);
@@ -407,9 +401,9 @@ impl Dialog {
     }
 
     /// Find out what the names can be.
-    fn guess(&self, canvas: &Canvas) {
-        let grid = canvas.grid().borrow();
-        let rules = canvas.splitting.rules.borrow();
+    fn guess(&self) {
+        let grid = self.cells.grid();
+        let rules = self.cells.split_rules();
         let splitter = Splitter::new(&rules);
         let guesses = splitting::guesses(&grid, self.cell, &splitter);
         let origins = guesses.iter().map(|guess| match guess.origin {
@@ -446,10 +440,7 @@ impl Dialog {
 
     /// Write the replacements of joiners or not, as chosen.
     fn replace_joiners(&self) {
-        let Some(canvas) = self.canvas.upgrade() else {
-            return;
-        };
-        let rules = canvas.imp().splitting.rules.borrow();
+        let rules = self.cells.split_rules();
         let splitter = Splitter::new(&rules);
         let replace = self.widgets.replace.is_active();
         let mut draft = self.draft.borrow_mut();
@@ -721,12 +712,9 @@ impl Dialog {
 
     /// Put a text or a split into the cell and close the dialog.
     fn accept(&self, text: String) {
-        if let Some(canvas) = self.canvas.upgrade()
-            && canvas.imp().grid_generation.get() == self.generation
-        {
+        if self.cells.generation() == self.generation {
             let cell = self.cell;
-            canvas
-                .imp()
+            self.cells
                 .report_bulk(|grid| Ok(changed(grid.resplit([(cell, text)]))));
         }
         self.window.close();
@@ -734,11 +722,8 @@ impl Dialog {
 
     /// Ask for a name that stays whole from now on.
     fn ask_for_whole_name(&self) {
-        let Some(canvas) = self.canvas.upgrade() else {
-            return;
-        };
         let name = {
-            let rules = canvas.imp().splitting.rules.borrow();
+            let rules = self.cells.split_rules();
             let draft = self.draft.borrow();
             let name = draft.rows()[self.current()].name();
             // A name without a joiner is never split anyway.
@@ -760,16 +745,9 @@ impl Dialog {
 
     /// Have a name stay whole from now on, and guess again.
     fn keep_whole(&self, name: &str) -> Result<(), String> {
-        let Some(canvas) = self.canvas.upgrade() else {
-            return Ok(());
-        };
-        let canvas = canvas.imp();
-        if let Some(keep) = &*canvas.splitting.keep_whole.borrow() {
-            keep(name)?;
-        }
-        canvas.splitting.rules.borrow_mut().whole.insert(name);
+        self.cells.keep_whole(name)?;
         self.filling.set(true);
-        self.guess(canvas);
+        self.guess();
         // The joiners are the last guess, which is the only one that this changes.
         let last = self.guesses.borrow().len().saturating_sub(1);
         self.widgets

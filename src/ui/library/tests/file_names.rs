@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use gtk::{gdk, prelude::*, subclass::prelude::ObjectSubclassIsExt};
+use gtk::{gdk, prelude::*};
 use media_organizer::{
     folder::Column,
     grid::{CellId, RecordId},
@@ -228,7 +228,7 @@ fn convert(library: &Library, other: &Path) {
         };
         canvas.read_grid(|grid| grid.value(cell).into_owned())
     };
-    let status = || canvas.imp().edit_status.upgrade().unwrap().text();
+    let status = || canvas.cells().status().text();
 
     // Without a pattern there are only the names.
     let run = Run::open(canvas);

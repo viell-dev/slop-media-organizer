@@ -8,21 +8,21 @@ use std::{
     time::Duration,
 };
 
-use gtk::{accessible::Property, gdk, gio, glib, prelude::*, subclass::prelude::*};
+use gtk::{accessible::Property, gdk, gio, glib, prelude::*};
 use media_organizer::{
     folder::Records,
     grid::{CellId, Grid, Position},
     lyrics::{self, Lyrics, in_lines},
 };
 
-use super::{Canvas, Widget, split::song};
+use super::{Cells, split::song};
 use crate::ui::{dialog, icons::Icon};
 
 /// How long to look for the file beside a song before the user can choose one.
 const PATIENCE: Duration = Duration::from_secs(1);
 
 /// What the user asked for when the window was opened.
-struct Asked {
+pub(in crate::ui) struct Asked {
     /// The cells that get the text.
     cells: Vec<CellId>,
     /// The lyrics of the cell at the cursor, or of the next one if that has none.
@@ -35,8 +35,8 @@ struct Asked {
     path: Option<PathBuf>,
 }
 
-struct Dialog {
-    canvas: glib::WeakRef<Widget>,
+pub(in crate::ui) struct Dialog {
+    cells: Cells,
     /// The grid that was there when the dialog was opened.
     generation: u64,
     asked: Asked,
@@ -52,31 +52,15 @@ struct Dialog {
     done: Cell<bool>,
 }
 
-impl Canvas {
-    /// Whether the cell at the cursor has lyrics, which are edited in a window.
-    pub(super) fn cursor_has_lines(&self) -> bool {
-        let grid = self.grid().borrow();
-        let field = grid.cursor().map(|cursor| grid.field(cursor.column));
-        field.is_some_and(|field| grid.has_lines(field))
-    }
-
-    /// Open the window for the lyrics in this cell, and for those that are selected with it.
-    pub(super) fn edit_lyrics(&self, at: Position) {
-        // The text that is on its way would come to the cells behind the window.
-        self.discard_pastes(None);
-        let asked = Asked::at(&self.grid().borrow(), at);
-        let Some(asked) = asked else {
-            self.obj().error_bell();
-            return self.report("This cell is read-only");
-        };
-        self.reveal_cursor();
-        self.report("");
-        Dialog::open(self, asked);
-    }
+/// Open the window for the lyrics that were [asked for](Asked) over `parent`.
+pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, asked: Asked) -> Rc<Dialog> {
+    cells.report("");
+    Dialog::open(cells, parent, asked)
 }
 
 impl Asked {
-    fn at(grid: &Grid, at: Position) -> Option<Self> {
+    /// The lyrics in this cell, and in those that are selected with it, if they can be edited.
+    pub(in crate::ui) fn at(grid: &Grid, at: Position) -> Option<Self> {
         let first = grid.cell(at);
         if !grid.has_lines(first.field) || !grid.editable(first) {
             return None;
@@ -100,7 +84,7 @@ impl Asked {
 }
 
 /// A cell and, if it is selected, all others of its column that are, as far as they can be edited.
-pub(super) fn together(grid: &Grid, at: Position) -> Vec<CellId> {
+pub(in crate::ui) fn together(grid: &Grid, at: Position) -> Vec<CellId> {
     let others = (0..grid.rows()).filter(|row| *row != at.row && grid.is_selected(at));
     let others = others.map(|row| Position { row, ..at });
     let others = others.filter(|other| grid.is_selected(*other));
@@ -109,15 +93,13 @@ pub(super) fn together(grid: &Grid, at: Position) -> Vec<CellId> {
 }
 
 impl Dialog {
-    fn open(canvas: &Canvas, asked: Asked) -> Option<Rc<Self>> {
-        let obj = canvas.obj();
-        let parent = obj.root().and_downcast::<gtk::Window>()?;
+    fn open(cells: &Cells, parent: &gtk::Window, asked: Asked) -> Rc<Self> {
         let files = asked.cells.len();
         let title = match files {
             1 => format!("Lyrics of “{}”", asked.song),
             _ => format!("Lyrics of {files} Files"),
         };
-        let window = dialog::headed(&parent, Icon::EditTags, &title, 560);
+        let window = dialog::headed(parent, Icon::EditTags, &title, 560);
         window.set_default_height(620);
         let label = |text: &str, class| {
             gtk::Label::builder()
@@ -151,8 +133,8 @@ impl Dialog {
             "Take the times such as [01:23.45] out, for players that show them",
         );
         let dialog = Rc::new(Self {
-            canvas: obj.downgrade(),
-            generation: canvas.grid_generation.get(),
+            cells: cells.clone(),
+            generation: cells.generation(),
             asked,
             window: window.clone(),
             view: gtk::TextView::with_buffer(&buffer),
@@ -187,7 +169,7 @@ impl Dialog {
         dialog.update();
         window.present();
         dialog.view.grab_focus();
-        Some(dialog)
+        dialog
     }
 
     /// Show the text, with the cursor before the first line.
@@ -295,7 +277,7 @@ impl Dialog {
     }
 
     /// Keep the text as it is until another one is there, or let the user go on with it.
-    fn wait(&self, waits: bool) {
+    pub(in crate::ui) fn wait(&self, waits: bool) {
         self.view.set_sensitive(!waits);
         self.from_file.set_sensitive(!waits);
         self.ok.set_sensitive(!waits);
@@ -313,10 +295,8 @@ impl Dialog {
             return;
         }
         let text = self.text();
-        if let Some(canvas) = self.canvas.upgrade()
-            && canvas.imp().grid_generation.get() == self.generation
-        {
-            canvas.imp().run_bulk(|grid| {
+        if self.cells.generation() == self.generation {
+            self.cells.run_bulk(|grid| {
                 grid.edit_cells(&self.asked.cells, |now| {
                     (in_lines(now) != text).then(|| text.clone())
                 })
@@ -380,7 +360,7 @@ impl Dialog {
         }
     }
 
-    async fn take(&self, path: &Path) {
+    pub(in crate::ui) async fn take(&self, path: &Path) {
         let file = path.to_owned();
         self.wait(true);
         let read = gio::spawn_blocking(move || lyrics::read(&file)).await;
@@ -395,6 +375,3 @@ impl Dialog {
         }
     }
 }
-
-#[cfg(test)]
-pub(super) mod tests;

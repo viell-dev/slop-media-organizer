@@ -9,7 +9,7 @@ use media_organizer::{
     tags::{self, Custom, Field},
 };
 
-use super::super::{Widget, tests::click};
+use super::{Widget, click};
 use crate::ui::{opened, press_key, wait_for, widgets};
 
 const ARTIST: usize = 0;
@@ -81,7 +81,7 @@ impl Window {
     }
 
     fn status(&self) -> String {
-        let status = self.canvas.imp().edit_status.upgrade().unwrap();
+        let status = self.canvas.cells().status();
         status.text().into()
     }
 
@@ -173,7 +173,7 @@ impl Dialog {
     }
 }
 
-pub(in crate::ui::canvas::imp) fn split_cells() {
+pub(super) fn split_cells() {
     let view = crate::ui::build(songs());
     let window = gtk::Window::builder()
         .default_width(700)
@@ -368,7 +368,7 @@ fn never_split(window: &Window) {
             Ok(())
         }
     };
-    window.canvas.connect_never_split(keep);
+    window.canvas.cells().connect_never_split(keep);
     window.select(at(2, ARTIST));
     window.run("grid.split");
     let dialog = Dialog::opened("Artist", "Three");

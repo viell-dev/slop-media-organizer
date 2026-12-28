@@ -1,0 +1,76 @@
+//! Editing the names in a split cell and setting the text between them apart.
+
+mod dialog;
+
+pub(super) use self::dialog::song;
+
+use gtk::{pango, prelude::*};
+use media_organizer::{
+    folder::splitting::{self, Splitter},
+    grid::CellId,
+    tags::Split,
+};
+
+use super::Cells;
+use crate::ui::editor::count;
+
+/// How opaque the text between names is.
+const JOINER_ALPHA: u16 = u16::MAX / 10 * 7;
+
+/// Open the dialog for a cell over `parent`, or say why it cannot be split.
+pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId) {
+    let grid = cells.grid();
+    if grid.can_split(cell) {
+        drop(grid);
+        cells.report("");
+        return dialog::open(cells, parent, cell);
+    }
+    let reason = if grid.has_splits(cell.field) {
+        "This cell is read-only"
+    } else {
+        "Only artists, album artists and their sort orders can be split"
+    };
+    drop(grid);
+    parent.error_bell();
+    cells.report(reason);
+}
+
+/// Split the selected cells by the best guess for each.
+pub(in crate::ui) fn split_selected(cells: &Cells) {
+    let outcome = {
+        let rules = cells.split_rules();
+        let splitter = Splitter::new(&rules);
+        splitting::split_selected(&mut cells.grid_mut(), &splitter)
+    };
+    let split = match outcome.split {
+        0 => "No cells split".to_owned(),
+        split => format!("{} split", count(split, "cell", "cells")),
+    };
+    let message = if outcome.several > 0 {
+        let several = count(outcome.several, "cell", "cells");
+        format!("{split}. {several} with separate values skipped, as these need the dialog")
+    } else {
+        split
+    };
+    cells.report(message);
+}
+
+/// How the text of a split looks, in which the text between the names is set apart.
+pub(in crate::ui) fn joiners(split: Split<'_>) -> pango::AttrList {
+    let attributes = pango::AttrList::new();
+    let mut start = 0;
+    for (index, part) in split.parts().enumerate() {
+        let end = start + u32::try_from(part.len()).expect("a text fits in a layout");
+        if index % 2 == 0 && start < end {
+            let italic: pango::Attribute = pango::AttrInt::new_style(pango::Style::Italic).upcast();
+            let lighter = pango::AttrInt::new_foreground_alpha(JOINER_ALPHA).upcast();
+            for mut attribute in [italic, lighter] {
+                attribute.set_start_index(start);
+                attribute.set_end_index(end);
+                attributes.insert(attribute);
+            }
+        }
+        start = end;
+    }
+    attributes
+}

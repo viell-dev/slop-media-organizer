@@ -139,7 +139,7 @@ fn first_widths(canvas: &Canvas) {
     let width = |title: &str| {
         let column = columns(canvas).iter().position(|t| t == title).unwrap();
         let imp = canvas.imp();
-        imp.columns(&imp.grid().borrow()).bounds(column, 0).1
+        imp.columns(&imp.grid()).bounds(column, 0).1
     };
     let text = |text| canvas.create_pango_layout(Some(text)).pixel_size().0 + 16;
     assert_eq!(width("Artist"), DEFAULT_WIDTH);

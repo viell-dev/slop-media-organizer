@@ -2,6 +2,7 @@
 
 mod appearance;
 mod canvas;
+mod cells;
 mod check_list;
 mod column_settings;
 mod context_menu;
@@ -287,7 +288,7 @@ fn build(grid: Grid) -> View {
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
-    canvas.set_edit_status(&edit_status);
+    canvas.cells().set_status(&edit_status);
     let status = gtk::Label::builder()
         .ellipsize(gtk::pango::EllipsizeMode::Start)
         .build();

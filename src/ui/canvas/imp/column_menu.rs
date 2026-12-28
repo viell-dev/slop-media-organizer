@@ -161,7 +161,7 @@ impl Canvas {
             let canvas = canvas.upgrade()?;
             // Text still in an editor would be committed as the columns change.
             canvas.imp().finish_edit(true);
-            let grid = canvas.imp().grid().borrow();
+            let grid = canvas.imp().grid();
             let field = tag_field(&grid, field);
             Some(grid.changes().any(|(cell, _)| Some(cell.field) == field))
         });
@@ -195,7 +195,7 @@ impl Canvas {
         // Titles may have changed even where the fields have not.
         self.fields_changed();
         self.columns_changed();
-        let same = mapping.len() == self.grid().borrow().fields()
+        let same = mapping.len() == self.grid().fields()
             && mapping
                 .iter()
                 .enumerate()
@@ -208,8 +208,7 @@ impl Canvas {
     /// Drop pastes that are on their way after columns were shown, hidden or replaced, as their
     /// cells can be elsewhere now.
     fn fields_changed(&self) {
-        self.grid_generation
-            .set(self.grid_generation.get().wrapping_add(1));
+        self.cells.outdate();
     }
 
     /// Show the default preset, or what the settings have.
@@ -304,7 +303,7 @@ impl Canvas {
             self.fields_changed();
             self.columns_changed();
             self.schedule_column_save();
-        } else if !shown && self.grid().borrow().columns() == 1 {
+        } else if !shown && self.grid().columns() == 1 {
             self.report("At least one column must stay visible.");
             return true;
         }
@@ -334,17 +333,14 @@ impl Canvas {
 
     /// Whether the columns are not as the chosen preset has them.
     pub(super) fn differs_from_preset(&self) -> bool {
-        differs(
-            &self.grid().borrow(),
-            &self.column_controls.presets.borrow(),
-        )
+        differs(&self.grid(), &self.column_controls.presets.borrow())
     }
 
     /// Show the columns of the chosen preset. Their widths stay.
     pub(super) fn apply_preset(&self) {
         let layout = {
             let presets = self.column_controls.presets.borrow();
-            presets.chosen().layout(&self.grid().borrow())
+            presets.chosen().layout(&self.grid())
         };
         self.set_column_layout(layout);
     }
@@ -386,7 +382,7 @@ impl Canvas {
 
     pub(super) fn schedule_column_save(&self) {
         let controls = &self.column_controls;
-        if controls.path.get().is_none() || !self.grid().borrow().has_field_keys() {
+        if controls.path.get().is_none() || !self.grid().has_field_keys() {
             return;
         }
         controls.dirty.set(true);
@@ -411,7 +407,7 @@ impl Canvas {
             .path
             .get()
             .expect("dirty layout has a settings path");
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         if grid.has_field_keys() {
             let presets = controls.presets.borrow();
             let current = Current {

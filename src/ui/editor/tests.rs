@@ -340,7 +340,7 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     paste_after_failure(Ok(Some("Another late clipboard result".into())), true);
     assert_eq!(artist_text(), "First; Second");
     assert_eq!(
-        canvas.imp().edit_status.upgrade().unwrap().text(),
+        canvas.cells().status().text(),
         "Paste discarded because a save started"
     );
     assert_eq!(
@@ -501,7 +501,6 @@ fn reopen(editor: &Rc<Editor>, view: &crate::ui::View, folder: &Path, issues: us
 
 fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View) {
     use crate::ui::apply_dialog;
-    use gtk::subclass::prelude::ObjectSubclassIsExt;
     use media_organizer::tags;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -551,7 +550,7 @@ fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View
     };
     import();
     assert_eq!(
-        canvas.imp().edit_status.upgrade().unwrap().text(),
+        canvas.cells().status().text(),
         "2 cells changed · 1 file skipped"
     );
     assert_eq!(canvas.pending_edits(), 2);

@@ -56,7 +56,7 @@ impl Canvas {
     pub(super) fn picture_at(&self, x: i32, y: i32) -> Option<Position> {
         let row = self.hit_row(y)?;
         let (column, left, width) = self.hit_column(x)?;
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         if grid.symbols(grid.field(column)) != Some(Symbols::Picture) {
             return None;
         }
@@ -82,7 +82,7 @@ impl Canvas {
 
     /// The menu and shortcut also work when another column of that row has focus.
     pub(super) fn picture_of(&self, at: Position) -> Option<PathBuf> {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let column = (0..grid.columns())
             .find(|&col| grid.symbols(grid.field(col)) == Some(Symbols::Picture))?;
         if grid.text(Position { column, ..at }).is_empty() {

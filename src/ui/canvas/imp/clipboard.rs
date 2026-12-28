@@ -5,7 +5,8 @@ use std::rc::Rc;
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use media_organizer::lyrics::in_lines;
 
-use super::{Canvas, bulk::changed, lyrics::together};
+use super::Canvas;
+use crate::ui::cells::{changed, together};
 
 /// The format of cells with their splits, which is tab-separated text like the plain one. A text
 /// without it is not from these cells.
@@ -18,7 +19,7 @@ type ClipboardText = Result<Option<glib::GString>, glib::Error>;
 
 impl Canvas {
     pub(super) fn copy(&self) {
-        if self.grid().borrow().cursor().is_some() && self.copy_range() {
+        if self.grid().cursor().is_some() && self.copy_range() {
             self.report("Copied active range");
         }
     }
@@ -37,7 +38,7 @@ impl Canvas {
 
     /// Put the active range on the clipboard, or say why it cannot be.
     fn copy_range(&self) -> bool {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let copied = grid.copy().and_then(|text| Ok((text, grid.copy_splits()?)));
         match copied {
             Ok((text, splits)) => {
@@ -98,8 +99,8 @@ impl Canvas {
         impl FnOnce(ClipboardText, bool) + use<>,
     ) {
         let canvas = self.obj().downgrade();
-        let generation = self.grid_generation.get();
-        let selection = self.grid().borrow().selection_for_paste();
+        let generation = self.cells.generation();
+        let selection = self.grid().selection_for_paste();
         let request = Rc::clone(&self.paste_reads.borrow());
         let apply = {
             let request = Rc::clone(&request);
@@ -111,9 +112,9 @@ impl Canvas {
                 if request.is_cancelled()
                     || !canvas.is_mapped()
                     || !canvas.is_sensitive()
-                    || generation != imp.grid_generation.get()
+                    || generation != imp.cells.generation()
                     || imp.editor.borrow().is_some()
-                    || selection != imp.grid().borrow().selection_for_paste()
+                    || selection != imp.grid().selection_for_paste()
                 {
                     return;
                 }

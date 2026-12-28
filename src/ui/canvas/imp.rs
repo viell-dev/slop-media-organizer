@@ -1,21 +1,16 @@
 mod accessibility;
 mod bulk;
 mod button;
-mod choose;
 mod clipboard;
 mod column_dialog;
 mod column_menu;
 mod columns;
 mod context;
-mod entry_limit;
-mod from_name;
 mod heading;
 mod input;
-mod lyrics;
 mod picture;
 mod row_drag;
 mod scroll;
-mod split;
 mod style;
 mod symbols;
 mod tree;
@@ -28,7 +23,7 @@ use self::{
 };
 
 use std::{
-    cell::{Cell as Value, OnceCell, RefCell},
+    cell::{Cell as Value, OnceCell, Ref, RefCell, RefMut},
     collections::HashMap,
     rc::Rc,
 };
@@ -40,8 +35,7 @@ use gtk::{
     subclass::prelude::*,
 };
 use media_organizer::{
-    folder::names::Options,
-    grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select, Source},
+    grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select},
     library::LibraryId,
     reorder::To,
     tags::Split,
@@ -51,6 +45,7 @@ use super::{Canvas as Widget, DEFAULT_WIDTH};
 use crate::ui::{
     TRAILING,
     appearance::Panel,
+    cells::{Asked, Cells, Choices, edit_lyrics, joiners, split_cell},
     column_settings::{FileView, MAX_WIDTH, MIN_WIDTH},
     icons::{Icon, SIZE},
 };
@@ -114,7 +109,7 @@ pub struct Canvas {
     samples: RefCell<(u32, HashMap<&'static str, i32>)>,
     settings_handler: RefCell<Option<(gtk::Settings, glib::SignalHandlerId)>>,
     scale_handler: RefCell<Option<(gdk::Surface, glib::SignalHandlerId)>>,
-    grid: OnceCell<RefCell<Grid>>,
+    pub(in crate::ui) cells: Cells,
     horizontal: Axis,
     vertical: Axis,
     hpolicy: Value<Option<gtk::ScrollablePolicy>>,
@@ -137,19 +132,12 @@ pub struct Canvas {
     paint_sample: OnceCell<PaintSample>,
     /// Shared by clipboard reads that are still allowed to apply their text.
     paste_reads: RefCell<Rc<gio::Cancellable>>,
-    pub(in crate::ui) grid_generation: Value<u64>,
-    pub(in crate::ui) grid_revision: Value<u64>,
     /// The revision at which text that lost the focus was refused.
     refused: Value<Option<u64>>,
-    pub(in crate::ui) edit_status: glib::WeakRef<gtk::Label>,
-    /// How **Tags from File Name** starts.
-    pub(in crate::ui) name_options: RefCell<Options>,
-    pub(in crate::ui) splitting: split::Splitting,
     /// Where the pointer is.
     pointer: Value<Option<(i32, i32)>>,
     /// The release choices, reused so that closing does not dispose the active button.
     chooser: OnceCell<gtk::Popover>,
-    pub(in crate::ui) library_words: OnceCell<choose::LibraryWords>,
     /// The context menu, created on first use.
     context_menu: OnceCell<gtk::PopoverMenu>,
     /// Builds what the context menu has for the commands of the canvas's owner.
@@ -216,14 +204,6 @@ impl ObjectImpl for Canvas {
         &PROPERTIES
     }
 
-    fn signals() -> &'static [glib::subclass::Signal] {
-        static SIGNALS: std::sync::LazyLock<Vec<glib::subclass::Signal>> =
-            std::sync::LazyLock::new(|| {
-                vec![glib::subclass::Signal::builder("grid-changed").build()]
-            });
-        &SIGNALS
-    }
-
     fn set_property(&self, _id: usize, value: &glib::Value, spec: &glib::ParamSpec) {
         let obj = self.obj();
         match spec.name() {
@@ -282,6 +262,12 @@ impl ObjectImpl for Canvas {
         self.horizontal.ensure(&canvas);
         self.vertical.ensure(&canvas);
         self.install_controllers();
+        // Every change needs allocation for accessibility sync as well as a redraw.
+        self.cells.connect_changing(glib::clone!(
+            #[weak]
+            canvas,
+            move || canvas.refresh()
+        ));
     }
 
     fn dispose(&self) {
@@ -394,7 +380,7 @@ impl WidgetImpl for Canvas {
         }
 
         if let Some(editor) = &*self.editor.borrow() {
-            let position = self.grid().borrow().position(editor.cell);
+            let position = self.grid().position(editor.cell);
             editor.clip.set_child_visible(position.is_some());
             if let Some(position) = position {
                 let (x, y, editor_width) = self.editor_bounds(position, width);
@@ -443,34 +429,26 @@ impl WidgetImpl for Canvas {
 
 impl Canvas {
     pub(in crate::ui) fn set_grid(&self, mut grid: Grid, files: Option<(FileView, &[LibraryId])>) {
-        self.grid_generation
-            .set(self.grid_generation.get().wrapping_add(1));
-        if let Some(status) = self.edit_status.upgrade() {
-            status.set_text("");
-        }
-        if let Some(current) = self.grid.get() {
+        if self.cells.has_grid() {
             self.finish_edit(false);
             self.heading_drag.set(None);
             self.kept_press.set(None);
             self.stop_row_drag();
-            self.prepare_column_layout(&mut grid, &current.borrow(), files);
-            *current.borrow_mut() = grid;
+            self.prepare_column_layout(&mut grid, &self.grid(), files);
             self.horizontal.get().set_value(0.0);
             self.vertical.get().set_value(0.0);
             self.obj().queue_resize();
-        } else {
-            self.grid.set(RefCell::new(grid)).ok();
         }
-        self.notify_grid_changed();
+        self.cells.replace(grid);
         self.navigation
-            .replace(accessibility::Navigation::new(&self.grid().borrow()));
+            .replace(accessibility::Navigation::new(&self.grid()));
         self.apply_selection_mode();
         self.update_grid_accessibility();
     }
 
     /// Whether the grid selects whole rows, as the library does, rather than cells to edit.
     pub(in crate::ui) fn selects_rows(&self) -> bool {
-        self.grid().borrow().selects_rows()
+        self.grid().selects_rows()
     }
 
     /// Enable the commands that apply to the grid's kind of selection.
@@ -486,7 +464,7 @@ impl Canvas {
     }
 
     fn update_grid_accessibility(&self) {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let help = if grid.selects_rows() {
             "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move \
              without selecting and Ctrl+Space to add or remove a row."
@@ -517,7 +495,7 @@ impl Canvas {
 
     pub(in crate::ui) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
         let shape = || {
-            let grid = self.grid().borrow();
+            let grid = self.grid();
             (grid.rows(), grid.has_branches())
         };
         let previous = shape();
@@ -530,14 +508,7 @@ impl Canvas {
     }
 
     pub(in crate::ui) fn pending_edits(&self) -> usize {
-        self.grid().borrow().pending_edits()
-    }
-
-    pub(in crate::ui) fn update_source<T: Source, R>(
-        &self,
-        update: impl FnOnce(&mut T) -> R,
-    ) -> Option<R> {
-        self.grid_mut().update_source(update)
+        self.grid().pending_edits()
     }
 
     #[cfg(test)]
@@ -553,23 +524,70 @@ impl Canvas {
         Rc::clone(self.paint_sample.get_or_init(Rc::default))
     }
 
-    fn grid_mut(&self) -> std::cell::RefMut<'_, Grid> {
-        let grid = self.grid().borrow_mut();
-        self.notify_grid_changed();
-        grid
+    pub(in crate::ui) fn grid(&self) -> Ref<'_, Grid> {
+        self.cells.grid()
     }
 
-    // Listeners must defer grid access until the mutation has finished.
-    fn notify_grid_changed(&self) {
-        // Every grid mutation needs allocation for accessibility sync as well as a redraw.
-        self.obj().refresh();
-        self.grid_revision
-            .set(self.grid_revision.get().wrapping_add(1));
-        self.obj().emit_by_name::<()>("grid-changed", &[]);
+    fn grid_mut(&self) -> RefMut<'_, Grid> {
+        self.cells.grid_mut()
     }
 
-    pub(in crate::ui) fn grid(&self) -> &RefCell<Grid> {
-        self.grid.get().expect("Canvas::new sets the grid")
+    fn report(&self, message: impl AsRef<str>) {
+        self.cells.report(message);
+    }
+
+    /// The window that has the table.
+    fn window(&self) -> Option<gtk::Window> {
+        self.obj().root().and_downcast()
+    }
+
+    /// Open the choices for the cell at `at`.
+    fn choose_at(&self, at: Position) {
+        let popup = self.chooser.get_or_init(|| {
+            let popup = gtk::Popover::new();
+            self.attach_popup(&popup);
+            popup
+        });
+        let (x, y, width) = self.cell_bounds(at);
+        popup.set_pointing_to(Some(&gdk::Rectangle::new(x, y, width, self.row_height())));
+        if !Choices::show(&self.cells, popup, at, self.obj().height()) {
+            self.obj().error_bell();
+            self.report("Choose an editable cell in Release type, Release status or Medium");
+        }
+    }
+
+    /// Open the dialog that splits the cell at the cursor.
+    fn split_cell(&self) {
+        let grid = self.grid();
+        let cell = grid.cursor().map(|cursor| grid.cell(cursor));
+        let can_split = cell.is_some_and(|cell| grid.can_split(cell));
+        drop(grid);
+        if let (Some(cell), Some(window)) = (cell, self.window()) {
+            if can_split {
+                self.reveal_cursor();
+            }
+            split_cell(&self.cells, &window, cell);
+        }
+    }
+
+    /// Whether the cell at the cursor has lyrics, which are edited in a window.
+    fn cursor_has_lines(&self) -> bool {
+        let grid = self.grid();
+        let field = grid.cursor().map(|cursor| grid.field(cursor.column));
+        field.is_some_and(|field| grid.has_lines(field))
+    }
+
+    /// Open the window for the lyrics in this cell, and for those that are selected with it.
+    fn edit_lyrics(&self, at: Position) {
+        // The text that is on its way would come to the cells behind the window.
+        self.discard_pastes(None);
+        let asked = Asked::at(&self.grid(), at);
+        let (Some(asked), Some(window)) = (asked, self.window()) else {
+            self.obj().error_bell();
+            return self.report("This cell is read-only");
+        };
+        self.reveal_cursor();
+        edit_lyrics(&self.cells, &window, asked);
     }
 
     /// Both cell choices and context menus hand focus back to the grid when they close.
@@ -655,7 +673,7 @@ impl Canvas {
 
     /// The width for the largest row number and, beside whole rows, for a mark.
     fn measure_gutter(&self) -> i32 {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let mut digits = grid.top_level_rows().max(100).ilog10() + 1;
         if let Some(extra) = grid.largest_child_number().checked_ilog10() {
             // Reserve the dot and the longest suffix even when closed, so nothing shifts.
@@ -698,7 +716,7 @@ impl Canvas {
         let palette = Palette::new(&self.obj(), self.panel.get());
         let rules = Rules::for_widget(&self.obj());
         let area = Viewport::new(&self.obj());
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let layout = self.text_layout();
 
         snapshot.append_color(&palette.background, &rect(0, 0, area.width, area.height));
@@ -909,7 +927,7 @@ impl Canvas {
         });
         if !drawn {
             let split = grid.split(cell);
-            let joiners = split.as_deref().and_then(Split::new).map(split::joiners);
+            let joiners = split.as_deref().and_then(Split::new).map(joiners);
             layout.set_attributes(joiners.as_ref());
             if let Some(stand_in) = grid.stand_in(cell) {
                 let subdued = if inherited {
@@ -978,7 +996,7 @@ impl Canvas {
     }
 
     fn configure_adjustments(&self, width: i32, height: i32) {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let scroll_width = self.columns(&grid).extent() + TRAILING;
         let scroll_height = row_number(grid.rows()) * self.row_height() + TRAILING;
         drop(grid);
@@ -997,7 +1015,7 @@ impl Canvas {
     }
 
     fn reveal_cursor(&self) {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let Some(cursor) = grid.cursor() else {
             return;
         };
@@ -1011,7 +1029,7 @@ impl Canvas {
 
     /// Scroll a valid column into view.
     fn reveal_column(&self, column: usize) {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let (x, width) = self.columns(&grid).bounds(column, 0);
         let last = column + 1 == grid.columns();
         drop(grid);
@@ -1021,7 +1039,7 @@ impl Canvas {
 
     /// Scroll a record's row to the middle, or as far as the rows reach.
     fn center(&self, record: RecordId) {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let row = grid.visible_row(record);
         drop(grid);
         if let Some(row) = row {
@@ -1032,7 +1050,7 @@ impl Canvas {
     }
 
     fn hit_column(&self, x: i32) -> Option<(usize, i32, i32)> {
-        self.columns(&self.grid().borrow()).hit(x, self.offsets().0)
+        self.columns(&self.grid()).hit(x, self.offsets().0)
     }
 
     fn hit_row(&self, y: i32) -> Option<u32> {
@@ -1044,7 +1062,7 @@ impl Canvas {
                 )
                 .expect("nonnegative pixel coordinates fit in a row index")
             })
-            .filter(|&row| row < self.grid().borrow().rows())
+            .filter(|&row| row < self.grid().rows())
     }
 
     fn select_hit(&self, x: i32, y: i32, how: Select) -> bool {
@@ -1095,7 +1113,7 @@ impl Canvas {
     }
 
     fn cell_bounds(&self, position: Position) -> (i32, i32, i32) {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let (left, top) = self.offsets();
         let (x, width) = self.columns(&grid).bounds(position.column, left);
         (x, row_y(self.row_height(), position.row, top), width)
@@ -1106,7 +1124,7 @@ impl Canvas {
     /// A narrow cell's editor is wider than the cell, and shifts left to stay in view.
     fn editor_bounds(&self, position: Position, canvas_width: i32) -> (i32, i32, i32) {
         let (x, y, width) = self.cell_bounds(position);
-        let (x, width) = self.content_bounds(&self.grid().borrow(), position, x, width);
+        let (x, width) = self.content_bounds(&self.grid(), position, x, width);
         if width >= EDITOR_WIDTH || x >= canvas_width {
             return (x, y, width.max(EDITOR_WIDTH));
         }
