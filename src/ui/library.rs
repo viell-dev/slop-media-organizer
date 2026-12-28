@@ -480,6 +480,9 @@ impl Library {
         let weak = self.this.clone();
         self.canvas.set_context_menu(move |record| {
             let (selected, song) = weak.upgrade().map_or((0, None), |library| {
+                // The click can have selected the first file just now, and an entry that is not
+                // available yet does not get the focus.
+                library.update_actions();
                 library.canvas.read_grid(|grid| {
                     let files = grid.source::<Files>().zip(record);
                     let song = files.map(|(files, record)| files.song(record));

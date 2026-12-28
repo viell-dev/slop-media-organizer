@@ -96,7 +96,9 @@ fn add_and_play(library: &Library) {
     assert!(panel.widget.is_visible());
     wait_for(|| panel.summary.text() == "Playlist · 3 files · 2:00");
     assert_eq!(listed(library), ["long1", "short1", "long2"]);
+    assert!(!panel.actions.is_action_enabled("move-up"));
     let menu = input::right_click_row(&panel.canvas, 1);
+    assert!(panel.actions.is_action_enabled("move-up"));
     let shown = file_manager::target(&menu).unwrap();
     assert_eq!(shown.file_name().unwrap(), "short1.mp3");
     menu.popdown();

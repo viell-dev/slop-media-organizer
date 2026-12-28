@@ -196,10 +196,13 @@ impl PlaylistPanel {
         self.widget
             .insert_action_group("playlist", Some(&self.actions));
         self.canvas.add_controller(keys);
-        let canvas = self.canvas.downgrade();
+        let panel = Rc::downgrade(self);
         self.canvas.set_context_menu(move |record| {
-            let song = canvas.upgrade().zip(record).and_then(|(canvas, record)| {
-                canvas.read_grid(|grid| Some(grid.source::<Playlist>()?.song(record).clone()))
+            let song = panel.upgrade().and_then(|panel| {
+                // The first entry only gets the focus if it is available when the menu opens.
+                panel.changed();
+                let song = |grid: &Grid| Some(grid.source::<Playlist>()?.song(record?).clone());
+                panel.canvas.read_grid(song)
             });
             menu.remove(place);
             menu.insert_item(place, &file_manager::song_item(song.as_ref()));
