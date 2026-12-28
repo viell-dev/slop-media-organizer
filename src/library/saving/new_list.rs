@@ -52,7 +52,8 @@ enum Step {
     Sheet,
 }
 
-/// Give a recording this list of songs. `edited` says where it is and which versions it has had so
+/// Give a recording this list of songs, unless `stop` is set while the file is copied, which `saver`
+/// tells about. `edited` says where it is and which versions it has had so
 /// far, and `known` are the lists that the user has seen in it. `entry` can be one of its songs.
 ///
 /// # Errors
@@ -63,13 +64,14 @@ enum Step {
 ///
 /// Never. The plan has what each step writes.
 pub fn save_new_list(
-    database: PathBuf,
+    saver: Saver,
     entry: &Entry,
     edited: Edited,
     (known, new): (&Known, &NewList),
     custom: &Custom,
+    stop: &AtomicBool,
 ) -> Result<SavedList, String> {
-    let (mut entry, data) = current(&database, entry, &edited, custom)?;
+    let (mut entry, data) = current(&saver.database, entry, &edited, custom)?;
     let path = edited.path.clone();
     let sheet = Beside::read(&path).map_err(|error| error.reason())?;
     if Known::new(&data, sheet.as_ref()) != *known {
@@ -85,7 +87,8 @@ pub fn save_new_list(
     } = planned;
 
     let mut saving = Saving {
-        saver: Saver::new(database),
+        saver,
+        stop,
         library: indexed.then_some(edited),
         path,
         data,
@@ -271,8 +274,9 @@ impl Failure {
 }
 
 /// A file while its lists are saved.
-struct Saving {
+struct Saving<'a> {
     saver: Saver,
+    stop: &'a AtomicBool,
     /// The file in the library, if that has it.
     library: Option<Edited>,
     path: PathBuf,
@@ -283,7 +287,7 @@ struct Saving {
     changes: KeptChanges,
 }
 
-impl Saving {
+impl Saving<'_> {
     fn write_tags(&mut self, mut plan: Plan, songs: KeptSongs) -> Result<(), Failure> {
         let kept = std::mem::take(&mut plan.library);
         let change = plan.writes().then(|| Change::new(&self.data, plan));
@@ -305,7 +309,7 @@ impl Saving {
             }),
         };
         let mut tags = None;
-        self.changes = self.saver.save(&job, &AtomicBool::new(false), &mut tags)?;
+        self.changes = self.saver.save(&job, self.stop, &mut tags)?;
         if let Some(data) = tags {
             // The library is to know the file again.
             if let Some(library) = &mut self.library {

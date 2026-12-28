@@ -8,6 +8,10 @@ use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
     rc::{Rc, Weak},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -16,7 +20,7 @@ use media_organizer::{
     delete::Away,
     folder::Opened,
     grid::{self, CellId, Grid, RecordId, Select, Source as _},
-    library::{Edited, Entry, Files, Left, Song, save_new_list},
+    library::{Edited, Entry, Files, Left, Saver, Song, save_new_list},
     subtracks::{
         self, Beside, ChapterKind, Draft, Found, InTags, Known, MOST, NewList, Places, Position,
         Sheet, place_text, read_place,
@@ -37,7 +41,7 @@ use crate::ui::{
     appearance::Panel,
     canvas::{BUTTONS, Canvas},
     dialog,
-    editor::Versions,
+    editor::{Versions, saving::copying},
     icons::Icon,
     session::Hold,
     show_hand, soon,
@@ -46,6 +50,7 @@ use crate::ui::{
 
 /// How often the place that is heard is looked up.
 const TICK: Duration = Duration::from_millis(50);
+const CANCEL: &str = "_Cancel";
 const STEPS: &str = "A CUE sheet has starts in steps of 1/75 second.";
 const ONLY_TITLES: &str = "The tags of this file only have room for the titles.";
 const NO_LENGTH: &str = "It is not known how long this file is, so it cannot be divided.";
@@ -57,8 +62,11 @@ pub(super) struct SubtrackEditor {
     /// The whole file.
     file: Song,
     custom: Custom,
-    /// Everything that waits for the file to be read or saved.
-    content: gtk::Box,
+    /// Everything that waits for the file to be read or saved: how it is divided, and where to save
+    /// that.
+    parts: [gtk::Box; 2],
+    /// Closes the window, or stops a save.
+    cancel: gtk::Button,
     pub(super) strip: Strip,
     pub(super) canvas: Canvas,
     pub(super) message: gtk::Label,
@@ -84,7 +92,8 @@ struct State {
     read: Option<Read>,
     /// The versions that the file had since it was read.
     versions: Vec<Version>,
-    saving: bool,
+    /// While it is saved. The save stops once this is set.
+    saving: Option<Arc<AtomicBool>>,
     /// While a sign-out would lose something.
     unsaved: Option<Hold>,
     closed: Option<Box<dyn FnOnce(Versions)>>,
@@ -176,7 +185,11 @@ impl SubtrackEditor {
             window: window.downgrade(),
             file,
             custom: library.custom_tags.current(),
-            content: dialog::content(8),
+            parts: [
+                gtk::Box::new(gtk::Orientation::Vertical, 8),
+                gtk::Box::new(gtk::Orientation::Horizontal, 12),
+            ],
+            cancel: gtk::Button::with_mnemonic(CANCEL),
             strip: Strip::new(),
             canvas,
             message,
@@ -255,7 +268,7 @@ impl SubtrackEditor {
 
         let table = self.canvas.scrolled();
         table.add_css_class("editor-table");
-        let places = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let [body, places] = &self.parts;
         places.append(&gtk::Label::new(Some("Save in")));
         for place in &self.places {
             places.append(place);
@@ -263,8 +276,17 @@ impl SubtrackEditor {
         places.set_hexpand(true);
         self.places[2].set_visible(false);
         self.note.set_wrap(true);
-        let cancel = gtk::Button::with_mnemonic("_Cancel");
-        dialog::close_on_click(&cancel, window);
+        let editor = Rc::downgrade(self);
+        self.cancel.connect_clicked(glib::clone!(
+            #[weak]
+            window,
+            move |_| {
+                let editor = editor.upgrade();
+                if !editor.is_some_and(|editor| editor.stop()) {
+                    window.close();
+                }
+            }
+        ));
         let save = gtk::Button::builder()
             .label("_Save")
             .use_underline(true)
@@ -272,22 +294,41 @@ impl SubtrackEditor {
             .css_classes(["suggested-action"])
             .build();
         let end = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        end.append(&places);
-        end.append(&cancel);
+        end.append(places);
+        end.append(&self.cancel);
         end.append(&save);
 
+        body.append(&toolbar);
+        body.append(&self.strip);
+        body.append(&table);
+        let content = dialog::content(8);
         for part in [
-            toolbar.upcast_ref::<gtk::Widget>(),
-            self.strip.upcast_ref(),
-            table.upcast_ref(),
+            body.upcast_ref::<gtk::Widget>(),
             self.message.upcast_ref(),
             end.upcast_ref(),
             self.note.upcast_ref(),
         ] {
-            self.content.append(part);
+            content.append(part);
         }
-        self.content.set_sensitive(false);
-        window.set_child(Some(&self.content));
+        self.lock(true);
+        window.set_child(Some(&content));
+    }
+
+    fn lock(&self, locked: bool) {
+        for part in &self.parts {
+            part.set_sensitive(!locked);
+        }
+        self.save.set_enabled(!locked);
+    }
+
+    /// Stop a save, and return whether there is one. It can already have come too far for that.
+    fn stop(&self) -> bool {
+        let state = self.state.borrow();
+        if let Some(stop) = &state.saving {
+            stop.store(true, Ordering::Relaxed);
+            self.cancel.set_sensitive(false);
+        }
+        state.saving.is_some()
     }
 
     fn add_actions(self: &Rc<Self>, window: &gtk::Window) {
@@ -309,7 +350,7 @@ impl SubtrackEditor {
             action.connect_activate(move |_, _| {
                 // What was typed is an edit of its own.
                 if let Some(editor) = editor.upgrade()
-                    && !editor.state.borrow().saving
+                    && !editor.is_saving()
                     && editor.settle()
                 {
                     run(&editor);
@@ -413,7 +454,7 @@ impl SubtrackEditor {
         // The window keeps the editor for as long as it is open.
         let editor = Rc::clone(self);
         window.connect_close_request(move |_| {
-            if editor.state.borrow().saving {
+            if editor.is_saving() {
                 return glib::Propagation::Stop;
             }
             let taken = editor.settle();
@@ -527,7 +568,7 @@ impl SubtrackEditor {
             away,
         });
         drop(state);
-        self.content.set_sensitive(true);
+        self.lock(false);
         self.show(Some(0));
         self.follow_player();
         self.canvas.grab_focus();
@@ -689,9 +730,8 @@ impl SubtrackEditor {
         }
     }
 
-    #[cfg(test)]
     pub(super) fn is_saving(&self) -> bool {
-        self.state.borrow().saving
+        self.state.borrow().saving.is_some()
     }
 
     /// Whether a command can be used.
@@ -876,7 +916,7 @@ impl SubtrackEditor {
         let sheet = sheet.expect("reading a sheet does not panic");
         let taken = sheet.map_err(|error| error.to_string()).and_then(|sheet| {
             let mut state = self.state.borrow_mut();
-            if state.saving {
+            if state.saving.is_some() {
                 return Ok(());
             }
             let Some(read) = &mut state.read else {
@@ -971,10 +1011,11 @@ impl SubtrackEditor {
         let path = self.file.path();
         let started = "Paste discarded because a save started";
         self.canvas.discard_pastes(Some(started));
+        let stop = Arc::<AtomicBool>::default();
         let (known, new, edited) = {
             let mut state = self.state.borrow_mut();
             let versions = state.versions.clone();
-            let Some(read) = state.read.as_ref().filter(|_| !state.saving) else {
+            let Some(read) = state.read.as_ref().filter(|_| state.saving.is_none()) else {
                 return;
             };
             if !read.draft.is_changed() && self.wanted() == read.known.places {
@@ -996,10 +1037,12 @@ impl SubtrackEditor {
                 versions,
             };
             let known = read.known.clone();
-            state.saving = true;
+            state.saving = Some(Arc::clone(&stop));
             (known, new, edited)
         };
-        self.content.set_sensitive(false);
+        self.lock(true);
+        self.cancel.set_label("Stop");
+        self.message.set_text("Saving…");
         // It is saved to the end if the app is closed meanwhile.
         let app = library
             .window
@@ -1007,15 +1050,27 @@ impl SubtrackEditor {
             .and_then(|window| window.application());
         let running = app.map(|app| app.hold());
         let entry = Entry::clone(&self.file.entry);
-        let database = library.custom_tags.database().to_owned();
-        let custom = self.custom.clone();
+        let writer = Saver::new(library.custom_tags.database().to_owned());
+        let (copied, message) = (writer.copied(), self.message.clone());
+        let progress = glib::timeout_add_local(TICK, move || {
+            if let Some(copying) = copying(copied.load(Ordering::Relaxed)) {
+                message.set_text(&copying);
+            }
+            glib::ControlFlow::Continue
+        });
+        let (custom, stopping) = (self.custom.clone(), Arc::clone(&stop));
         let saved = gio::spawn_blocking(move || {
-            save_new_list(database, &entry, edited, (&known, &new), &custom)
+            save_new_list(writer, &entry, edited, (&known, &new), &custom, &stopping)
         });
         let saved = saved.await.expect("saving a file does not panic");
+        progress.remove();
         drop(running);
-        self.state.borrow_mut().saving = false;
-        self.content.set_sensitive(true);
+        self.state.borrow_mut().saving = None;
+        self.message.set_text("");
+        self.cancel.set_label(CANCEL);
+        self.cancel.set_sensitive(true);
+        self.lock(false);
+        self.canvas.grab_focus();
         match saved {
             Ok(saved) => {
                 // The library reads the file again once the window is closed.
@@ -1037,6 +1092,7 @@ impl SubtrackEditor {
                     window.close();
                 }
             }
+            Err(reason) if stop.load(Ordering::Relaxed) => self.message.set_text(&reason),
             Err(reason) => self.tell("Could not save the subtracks", &reason).await,
         }
     }
