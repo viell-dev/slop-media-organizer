@@ -71,7 +71,9 @@ fn changed(path: &Path, from: Equalizer, to: Equalizer) -> Vec<f32> {
     let dir = tempfile::tempdir().unwrap();
     let samples = dir.path().join("samples");
     let (mut engine, inbox) = waiting(path, &samples, from);
+    let filters = engine.filters.get();
     set(&mut engine, to);
+    assert_eq!(engine.filters.get(), filters, "they do not start again");
     rest(engine, &inbox, &samples)
 }
 
@@ -226,7 +228,8 @@ fn files_with_fewer_samples_are_played() {
         for (from, to) in [(all, all), (FLAT, all)] {
             let heard = changed(&path, from, to);
             assert_eq!(heard.len(), 2 * RATE as usize);
-            let end = heard[RATE as usize..].iter();
+            // The change comes in the second half.
+            let end = heard[heard.len() - 10_000..].iter();
             let loudest = end.fold(0.0, |most: f32, sample| most.max(sample.abs()));
             assert!((0.1..0.3).contains(&loudest), "{rate}: {loudest}");
         }

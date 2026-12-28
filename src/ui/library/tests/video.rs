@@ -145,7 +145,7 @@ fn without_picture(app: &gtk::Application) {
     // It is not said in the place of the visualizer, as when a video is to follow a song.
     let reason = &video.places[0].reason;
     play(&library, "playback/silence.flac");
-    wait_for(|| !video.shows());
+    wait_for(|| !video.shows() && enabled(&library, "visualizer"));
     library.player.visualizer.emit_clicked();
     video.go_without_picture("it is not there");
     assert!(video.panel.is_visible() && !reason.get_visible());
