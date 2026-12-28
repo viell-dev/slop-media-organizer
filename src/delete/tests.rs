@@ -3,7 +3,7 @@ use std::slice;
 use std::{env, process::Command};
 
 use super::*;
-use crate::testing::symlink;
+use crate::testing::{Locked, symlink};
 
 fn write(path: &Path, size: usize) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -142,6 +142,23 @@ fn files_go_without_what_is_beside_them() {
     assert_eq!(reasons(&deleted), [(songs[1].as_path(), "gone")]);
     let kept = ["1.lrc", "folder.flac/", "folder.flac/new.flac"];
     assert_eq!(left(dir.path()), kept);
+}
+
+#[test]
+fn a_file_that_nobody_may_delete_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let song = dir.path().join("Album/1.flac");
+    write(&song, 1);
+    let locked = Locked::kept(song.parent().unwrap());
+    if fs::write(dir.path().join("Album/new"), "").is_ok() {
+        // The tests run as root.
+        return;
+    }
+    let deleted = delete(find(files(slice::from_ref(&song)), &Guard::default()).unwrap());
+    drop(locked);
+    assert!(deleted.gone.is_empty());
+    assert_eq!(reasons(&deleted), [(song.as_path(), "refused")]);
+    assert!(song.exists());
 }
 
 #[test]

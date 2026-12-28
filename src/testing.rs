@@ -122,7 +122,7 @@ pub(crate) struct Locked<'a> {
 impl<'a> Locked<'a> {
     pub(crate) fn new(path: &'a Path) -> Self {
         #[cfg(windows)]
-        let denied = "(RD)";
+        let denied = &["(RD)"];
         #[cfg(not(windows))]
         let denied = 0;
         Self::with(path, denied)
@@ -131,15 +131,25 @@ impl<'a> Locked<'a> {
     /// Let nobody change what is in a folder.
     pub(crate) fn unchanged(path: &'a Path) -> Self {
         #[cfg(windows)]
-        let denied = "(WD,AD)";
+        let denied = &["(WD,AD)"];
         #[cfg(not(windows))]
         let denied = 0o555;
         Self::with(path, denied)
     }
 
+    /// The same, but let nobody delete the files in it either. Windows also asks the file about that.
+    pub(crate) fn kept(path: &'a Path) -> Self {
+        #[cfg(windows)]
+        return Self::with(path, &["(WD,AD,DC)", "(OI)(CI)(IO)(DE)"]);
+        #[cfg(not(windows))]
+        Self::unchanged(path)
+    }
+
     #[cfg(windows)]
-    fn with(path: &'a Path, denied: &str) -> Self {
-        icacls(path, "/deny", &format!("*S-1-1-0:{denied}"));
+    fn with(path: &'a Path, denied: &[&str]) -> Self {
+        for denied in denied {
+            icacls(path, "/deny", &format!("*S-1-1-0:{denied}"));
+        }
         Self { path }
     }
 
