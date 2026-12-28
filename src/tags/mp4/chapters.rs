@@ -9,7 +9,7 @@ use std::{
 
 use super::{
     Atom, Movie,
-    atoms::{invalid, one},
+    atoms::{invalid, one, unique},
     quicktime::Text,
     rewrite::Edit,
 };
@@ -35,15 +35,6 @@ impl Lists {
             None => Movie::read(&mut reader)?.ok_or_else(invalid)?,
         };
         let mut nero = None;
-        let unique = |atoms: &[Atom], name| {
-            let mut matching = atoms.iter().filter(|atom| atom.name == name);
-            let first = matching.next().copied();
-            matching
-                .next()
-                .is_none()
-                .then_some(first)
-                .ok_or_else(invalid)
-        };
         if let Some(user) = unique(&movie.atoms, *b"udta")?
             && let Some(atom) = unique(&user.children(&mut reader)?, *b"chpl")?
         {
