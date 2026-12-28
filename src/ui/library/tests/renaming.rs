@@ -24,7 +24,9 @@ use super::{
 };
 use crate::{
     testing::{native, slashes},
-    ui::{library::renaming::new_paths, opened, press_key, spaces, testing::button, widgets},
+    ui::{
+        library::renaming::new_paths, opened, press_key, session, spaces, testing::button, widgets,
+    },
 };
 
 const MIXED: [&str; 3] = ["Ada Fern - One.flac", "Ada Fern - Two.flac", "three.flac"];
@@ -236,7 +238,9 @@ fn is_offered(window: &gtk::Window, label: &str) -> bool {
 #[track_caller]
 fn finish(library: &Library, window: &gtk::Window, label: &str) {
     press(window, label);
+    assert_eq!(session::held(), ["Files are being renamed"]);
     wait_for(|| !window.is_visible());
+    assert_eq!(session::held(), [""; 0]);
     wait_for(|| library.state.borrow().is_idle());
 }
 

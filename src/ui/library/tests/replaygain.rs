@@ -20,6 +20,7 @@ use crate::ui::{
     appearance::Panel,
     issues,
     replaygain::dialog,
+    session,
     testing::{assert_colored, press_key, write_tone},
 };
 
@@ -178,8 +179,10 @@ fn ends_early(library: &Library) {
     assert!(gtk::prelude::GtkWindowExt::focus(&dialog).is_none());
     dialog.emit_activate_default();
     assert!(says(&dialog, "Measured 0 of 1 file"));
+    assert_eq!(session::held(), ["ReplayGain is being calculated"]);
     press(&dialog, "Stop");
     wait_for(|| says(&dialog, "Stopped. 0 of 1 file has all its new values."));
+    assert_eq!(session::held(), [""; 0]);
     press(&dialog, "Close");
     wait_for(|| !dialog.is_visible() && enabled(library, "edit-tags"));
 

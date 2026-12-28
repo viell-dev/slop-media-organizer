@@ -26,6 +26,9 @@ uses [Semantic Versioning](https://semver.org/).
 - A save that moved a value from a file to the library could lose it if the app stopped just
   after replacing the file, for example with **Read and remove** for the only field with a title
   ([#196](https://github.com/viell-dev/slop-media-organizer/issues/196)).
+- Signing out or shutting down no longer ends the app without a question while the tag editor has
+  unsaved changes, or while files are renamed or measured
+  ([#351](https://github.com/viell-dev/slop-media-organizer/issues/351)).
 
 ## [0.1.0-alpha.32] - 2026-12-28
 
