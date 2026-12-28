@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-use super::{Format, matroska, mp4::tracks};
+use super::{Format, matroska, mp4};
 use crate::disc;
 
 /// How many bytes at the start of a file tell its kind.
@@ -204,14 +204,24 @@ pub(crate) fn is_video(path: &Path) -> io::Result<bool> {
     Ok(Container::of(&start_of(path)?) == Some(Container::MpegTs))
 }
 
+pub(super) struct Inspection {
+    pub format: Option<Format>,
+    pub audio: Option<(File, mp4::Movie)>,
+}
+
 /// The kind of video that a file is, or `None` for other files. One that starts in an unknown way
 /// counts as what it is named like, as recordings can have a damaged start.
 ///
 /// Songs and videos can both be in MP4 and Matroska files, so there the tracks tell, whatever the name
 /// is. A video that is named like a song would be saved as one otherwise. Songs in Matroska files are
 /// also found here, as only the player knows their length.
-pub(crate) fn format(path: &Path) -> io::Result<Option<Format>> {
-    let video = |kind: Option<Container>| Ok(kind.map(Format::Video));
+pub(super) fn inspect(path: &Path) -> io::Result<Inspection> {
+    let video = |kind: Option<Container>| {
+        Ok(Inspection {
+            format: kind.map(Format::Video),
+            audio: None,
+        })
+    };
     if disc::is_image(path) || disc::index(path).is_some() {
         return video(disc::kind(path)?);
     }
@@ -229,7 +239,10 @@ pub(crate) fn format(path: &Path) -> io::Result<Option<Format>> {
             .is_some_and(|own| own.eq_ignore_ascii_case("mka"));
         // Without a list of its tracks, the name is all there is.
         return if !tracks.video && (tracks.sound || song) {
-            Ok(Some(Format::MatroskaAudio))
+            Ok(Inspection {
+                format: Some(Format::MatroskaAudio),
+                audio: None,
+            })
         } else {
             video(found)
         };
@@ -242,10 +255,16 @@ pub(crate) fn format(path: &Path) -> io::Result<Option<Format>> {
         None => either,
     };
     if mp4 && (either || named.is_none()) {
-        let tracks = tracks(path)?;
+        let audio = mp4::inspect(path)?;
+        let tracks = audio.as_ref().map_or_default(|(_, movie)| movie.tracks());
         // Without a list of its tracks, the name is all there is.
-        let video = tracks.video || either && !tracks.sound;
-        return Ok(found.or(named).filter(|_| video).map(Format::Video));
+        if tracks.video || either && !tracks.sound {
+            return video(found.or(named));
+        }
+        return Ok(Inspection {
+            format: None,
+            audio,
+        });
     }
     video(named.map(|named| found.unwrap_or(named)))
 }

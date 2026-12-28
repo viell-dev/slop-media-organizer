@@ -313,13 +313,13 @@ fn tracks_before_a_broken_tail_are_read_but_not_rewritten() -> Result<()> {
     ] {
         let mp4 = dir.path().join("book.mp4");
         fs::write(&mp4, &bytes)?;
-        assert_eq!(tags::video::format(&mp4)?, None);
+        assert_eq!(tags::video::inspect(&mp4)?.format, None);
         fs::write(&path, &bytes)?;
         if bytes.len() < book.len() {
             // The chapter samples come before the missing audio. The properties reader
             // needs the entire audio, so check the chapters separately in this case.
             let file = fs::File::open(&path)?;
-            let binary = tags::mp4::chapters::read(&file).unwrap();
+            let binary = tags::mp4::chapters::read(&file, None).unwrap();
             assert_eq!(binary.songs.songs[1].values[&Title], ["Two"]);
         } else {
             assert_eq!(list(&read(&path)?)[1].own(Title), ["Two"]);
@@ -343,7 +343,7 @@ fn conflicting_chapters_and_tracks_with_a_different_timeline_stay_alone() -> Res
         bytes[index] += 1;
         fs::write(&path, &bytes)?;
         let file = fs::File::open(&path)?;
-        assert!(!tags::mp4::chapters::read(&file).unwrap().replaceable);
+        assert!(!tags::mp4::chapters::read(&file, None).unwrap().replaceable);
         let edits = SongEdits::from([(1, edit(Title, "New"))]);
         assert!(
             tags::mp4::chapters::write(&path, &subtracks::chapters::Write::Edit(edits)).is_err()

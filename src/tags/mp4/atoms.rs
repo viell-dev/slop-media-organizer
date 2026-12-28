@@ -1,7 +1,7 @@
 //! Bounded reads of the atoms that describe a movie and its tracks.
 
 use std::{
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, Read, Seek},
     ops::Range,
 };
 
@@ -17,34 +17,20 @@ pub(super) fn invalid() -> io::Error {
     io::ErrorKind::InvalidData.into()
 }
 
-impl Atom {
-    /// A partial download can have a complete movie index before the end of its data.
-    /// Keep the bytes that are present for reading. A writer needs the whole file.
-    pub fn file(reader: &mut (impl Read + Seek), end: u64) -> io::Result<(Vec<Self>, bool)> {
-        let mut atoms = Vec::new();
-        let mut start = 0;
-        while let Some(mut atom) = Self::at(reader, start, end)? {
-            if atoms.len() >= 65_536 {
-                return Err(invalid());
-            }
-            if atom.end > end {
-                if &atom.name == b"mdat" {
-                    atom.end = end;
-                    atoms.push(atom);
-                }
-                break;
-            }
-            start = atom.end;
-            atoms.push(atom);
-        }
-        Ok((atoms, start == end))
-    }
+/// Seeking from the start discards even bytes that are already in the buffer.
+pub(super) fn seek(reader: &mut impl Seek, at: u64) -> io::Result<()> {
+    let by = at
+        .checked_signed_diff(reader.stream_position()?)
+        .ok_or_else(invalid)?;
+    reader.seek_relative(by)
+}
 
-    fn at(reader: &mut (impl Read + Seek), start: u64, end: u64) -> io::Result<Option<Self>> {
+impl Atom {
+    pub fn at(reader: &mut (impl Read + Seek), start: u64, end: u64) -> io::Result<Option<Self>> {
         if end - start < 8 {
             return Ok(None);
         }
-        reader.seek(SeekFrom::Start(start))?;
+        seek(reader, start)?;
         let mut header = [0; 8];
         reader.read_exact(&mut header)?;
         let [a, b, c, d, name @ ..] = header;
@@ -75,7 +61,7 @@ impl Atom {
         if size > limit {
             return Err(invalid());
         }
-        reader.seek(SeekFrom::Start(self.data))?;
+        seek(reader, self.data)?;
         let mut bytes = vec![0; size];
         reader.read_exact(&mut bytes)?;
         Ok(bytes)
