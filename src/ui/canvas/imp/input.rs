@@ -577,7 +577,12 @@ impl Canvas {
                 first_lines(grid.value(cell))
             )
         } else {
-            grid.remark(cell)?.into_owned()
+            let hint = crate::ui::cells::tempo::hint(&grid, cell);
+            match (hint, grid.remark(cell)) {
+                (Some(hint), Some(remark)) => format!("{hint}\n{remark}"),
+                (Some(hint), None) => hint.to_owned(),
+                (None, remark) => remark?.into_owned(),
+            }
         };
         let (left, top, width) = self.cell_bounds(position);
         Some((text, gdk::Rectangle::new(left, top, width, height)))

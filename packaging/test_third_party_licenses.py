@@ -64,6 +64,15 @@ class ThirdPartyLicensesTest(unittest.TestCase):
         package = self.package("dasp_frame", {"LICENSE": "Own"})
         self.assertEqual(licenses.notices(package), ["Own"])
 
+    def test_bindings_and_the_bundled_aubio_library(self):
+        bindings = self.package("bliss-audio-aubio-rs", {"README.md": "Read me"})
+        self.assertIn("GNU GENERAL PUBLIC LICENSE", licenses.notices(bindings)[0])
+        library = self.package(
+            "bliss-audio-aubio-sys",
+            {"aubio/AUTHORS": "Authors", "aubio/COPYING": "Terms"},
+        )
+        self.assertCountEqual(licenses.notices(library), ["Authors", "Terms"])
+
     def test_a_crate_without_a_text_is_an_error(self):
         package = self.package("bare", {"README.md": "Read me"})
         with self.assertRaisesRegex(ValueError, "bare 1.0.0 ships no license text"):

@@ -656,25 +656,7 @@ fn a_failure_is_noticed_however_late_the_events_are_taken() {
     }
 }
 
-/// Write a WAV file with these samples.
-pub(super) fn write_samples(path: &Path, samples: &[i16]) {
-    let size = u32::try_from(samples.len() * 2).unwrap();
-    let mut file = Vec::new();
-    for (name, number) in [(b"RIFF", 36 + size), (b"WAVE", 0), (b"fmt ", 16)] {
-        file.extend(name);
-        if name != b"WAVE" {
-            file.extend(number.to_le_bytes());
-        }
-    }
-    // PCM with one channel, at 44.1 kHz with 16 bits.
-    file.extend([1, 1].map(u16::to_le_bytes).concat());
-    file.extend([44_100, 88_200].map(u32::to_le_bytes).concat());
-    file.extend([2, 16].map(u16::to_le_bytes).concat());
-    file.extend(b"data");
-    file.extend(size.to_le_bytes());
-    file.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
-    fs::write(path, file).unwrap();
-}
+pub(super) use testing::write_samples;
 
 pub(super) fn tone(samples: u16) -> Vec<i16> {
     let tone = (0..samples).map(|index| (f32::from(index) / 10.0).sin() * 20_000.0);

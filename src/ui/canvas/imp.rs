@@ -35,11 +35,12 @@ use gtk::{
     subclass::prelude::*,
 };
 use media_organizer::{
-    folder::{Records, values::available},
+    folder::{Records, bpm, values::available},
     grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select},
     library::LibraryId,
     reorder::To,
     tags::Split,
+    tempo::Level,
 };
 
 use super::{Canvas as Widget, DEFAULT_WIDTH};
@@ -677,6 +678,10 @@ impl Canvas {
     fn measure_gutter(&self) -> i32 {
         let grid = self.grid();
         let mut digits = grid.top_level_rows().max(100).ilog10() + 1;
+        if grid.source::<Records>().is_some_and(Records::has_tempos) {
+            // Room for an unsure tempo beside the number, even in a long list.
+            digits += 2;
+        }
         if let Some(extra) = grid.largest_child_number().checked_ilog10() {
             // Reserve the dot and the longest suffix even when closed, so nothing shifts.
             digits += 2 + extra;
@@ -863,7 +868,17 @@ impl Canvas {
                 self.draw_arrow(snapshot, &foreground, y, open);
             }
             let bounds = (0, y, edge - mark_space(grid), height);
-            label(snapshot, layout, &foreground, &number, bounds);
+            if grid.record_at(row).is_some_and(|id| bpm::unsure(grid, id)) {
+                label(
+                    snapshot,
+                    layout,
+                    &foreground,
+                    &format!("{number} ?"),
+                    bounds,
+                );
+            } else {
+                label(snapshot, layout, &foreground, &number, bounds);
+            }
             if let Some(mark) = grid.mark(row) {
                 let x = edge - MARK - PADDING;
                 match mark.kind {
@@ -934,6 +949,8 @@ impl Canvas {
                     foreground.with_alpha(foreground.alpha() * SUBDUED)
                 };
                 label(snapshot, layout, &subdued, &stand_in, bounds);
+            } else if bpm::level(grid, cell) == Some(Level::Unsure) {
+                label(snapshot, layout, &foreground, &format!("{text} ?"), bounds);
             } else {
                 label(snapshot, layout, &foreground, &text, bounds);
             }

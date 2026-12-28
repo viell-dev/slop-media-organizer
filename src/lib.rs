@@ -25,6 +25,7 @@ mod stat;
 pub mod subtracks;
 pub mod synthetic;
 pub mod tags;
+pub mod tempo;
 #[cfg(test)]
 mod testing;
 pub mod update;

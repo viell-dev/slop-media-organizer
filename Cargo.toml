@@ -9,6 +9,7 @@ repository = "https://github.com/viell-dev/slop-media-organizer"
 publish = false
 
 [dependencies]
+aubio = { package = "bliss-audio-aubio-rs", version = "0.2.4", features = ["builtin", "check-size"] }
 ebur128 = "0.1.11"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 fastrand = "2"
@@ -22,6 +23,7 @@ csv = "1"
 rusqlite = { version = "0.43", features = ["bundled"] }
 semver = "1"
 serde_json = "1"
+stratum-dsp = { version = "2.2.0", default-features = false }
 tempfile = "3"
 unicode-normalization = "0.1.26"
 

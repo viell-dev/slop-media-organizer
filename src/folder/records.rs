@@ -45,6 +45,8 @@ pub struct Records {
     unsaved: HashMap<RecordId, String>,
     /// Why the last bulk edit skipped a file, until the file is edited.
     skipped: HashMap<RecordId, Cow<'static, str>>,
+    /// Calculated tempos in this editor only, even when the column is hidden.
+    pub(super) tempos: HashMap<RecordId, crate::tempo::Tempo>,
     outlook: RefCell<Outlook>,
 }
 
@@ -249,6 +251,7 @@ impl Records {
             playing: None,
             unsaved: HashMap::new(),
             skipped: HashMap::new(),
+            tempos: HashMap::new(),
             outlook: RefCell::default(),
             progress: Progress {
                 total,
@@ -329,6 +332,12 @@ impl Records {
     #[must_use]
     pub fn columns(&self) -> &Columns {
         &self.columns
+    }
+
+    /// Whether this editor has calculated any tempos, even if an edit has hidden their marks.
+    #[must_use]
+    pub fn has_tempos(&self) -> bool {
+        !self.tempos.is_empty()
     }
 
     /// Show the columns for another set of custom tags, taking their values from what was

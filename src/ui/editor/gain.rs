@@ -9,8 +9,8 @@ use media_organizer::{
     grid::Grid,
 };
 
-use super::{DELIVERY_INTERVAL, Editor};
-use crate::ui::replaygain::{Measuring, count_rows};
+use super::Editor;
+use crate::ui::measuring::Measuring;
 
 /// The calculations that the editor offers.
 pub(super) static CALCULATIONS: [&[Calculation]; 2] = [&Calculation::BY_TAGS, &Calculation::AS_ONE];
@@ -25,21 +25,20 @@ impl Editor {
         let stop = self.begin("calculation");
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let start = |grid: &Grid| {
-                let measured = Measured::new(calculation, grid, &records);
-                let measuring = Measuring::start(grid, &measured, &stop);
-                let with_songs = grid.source::<Records>().is_some_and(Records::has_songs);
-                let total = count_rows(measured.files().len(), with_songs);
-                (measured, measuring, total)
+            let (mut measured, measuring) = {
+                let grid = editor.cells.grid();
+                let measured = Measured::new(calculation, &grid, &records);
+                let measuring = Measuring::start(&grid, &measured, &stop);
+                (measured, measuring)
             };
-            let (mut measured, mut measuring, total) = start(&editor.cells.grid());
-            while !measuring.receive(&mut measured) && !stop.load(Ordering::Relaxed) {
-                let done = measuring.done;
-                editor
-                    .status
-                    .set_text(&format!("Measuring {done} of {total}"));
-                glib::timeout_future(DELIVERY_INTERVAL).await;
-            }
+            measuring
+                .run(
+                    &editor.cells,
+                    &stop,
+                    |text| editor.status.set_text(text),
+                    |row, result| measured.add(row, result),
+                )
+                .await;
             measured.apply(&mut editor.cells.grid_mut());
             let result = measured.result();
             let hidden =

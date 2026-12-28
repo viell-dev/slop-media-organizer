@@ -1,3 +1,5 @@
+mod tempo;
+
 use std::{fs, path::Path};
 
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
@@ -50,6 +52,7 @@ pub(in crate::ui) fn open_files() {
     wait_for(|| !window.is_visible());
 
     super::gain::tests::calculate();
+    tempo::calculate();
 }
 
 pub(super) fn test_editor() -> (gtk::Window, Rc<Editor>, crate::ui::View) {

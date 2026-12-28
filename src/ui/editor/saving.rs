@@ -37,8 +37,12 @@ impl Editor {
                 editor.calculate(calculation);
             }
         }));
+        let calculations = gio::Menu::new();
+        let action = "batch.calculate-replaygain";
+        replaygain::append_menu(&calculations, action, &CALCULATIONS);
+        self.front.add_calculations(self, &actions, &calculations);
         // After the other commands that fill in tags.
-        frame.more.insert_section(2, None, &calculations());
+        frame.more.insert_section(2, None, &calculations);
         window.insert_action_group("batch", Some(&actions));
         let footer = &frame.footer;
         footer.append(&gtk::Separator::new(gtk::Orientation::Vertical));
@@ -249,13 +253,6 @@ impl Editor {
         self.status.set_text(&summary);
         !interrupted && succeeded == total
     }
-}
-
-/// The menu with the calculations.
-pub(super) fn calculations() -> gio::Menu {
-    let menu = gio::Menu::new();
-    replaygain::append_menu(&menu, "batch.calculate-replaygain", &CALCULATIONS);
-    menu
 }
 
 /// How far the copy of a large file is, given in percent, for the status of a save.

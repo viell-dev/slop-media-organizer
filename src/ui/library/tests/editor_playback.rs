@@ -67,6 +67,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     canvas.with_grid(|grid| grid.select(cell, Select::Replace));
     wait_for(|| view.frame.path.text().ends_with("b.flac"));
     assert!(!previous.is_sensitive() && !stop.is_sensitive() && next.is_sensitive());
+    tapping(&editor, &library, &music);
     canvas.activate_action("grid.edit", None).unwrap();
     let edit = canvas.editor().unwrap();
     edit.set_text("East wind");
@@ -119,6 +120,29 @@ pub(super) fn round_trip(app: &gtk::Application) {
     player.stop();
     window.close();
     subtracks(app, &music);
+}
+
+fn tapping(editor: &gtk::Window, library: &super::Library, music: &Path) {
+    editor.activate_action("batch.tap-bpm", None).unwrap();
+    let tap = crate::ui::opened("Tap BPM for “East”");
+    let action = |name| {
+        widgets::<gtk::Button>(&tap)
+            .into_iter()
+            .find(|button| button.tooltip_text().as_deref() == Some(name))
+            .unwrap()
+    };
+    action("Play").emit_clicked();
+    wait_for(|| {
+        library
+            .player
+            .playing()
+            .is_some_and(|song| song.path == music.join("b.flac"))
+    });
+    action("Pause").emit_clicked();
+    wait_for(|| play::offers(library, "Play"));
+    action("Stop").emit_clicked();
+    wait_for(|| library.player.playing().is_none());
+    tap.close();
 }
 
 fn subtracks(app: &gtk::Application, music: &Path) {
