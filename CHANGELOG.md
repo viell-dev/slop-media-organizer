@@ -23,6 +23,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Choose in **Settings** under **Navigation** whether to include subfolders of library folders and,
   separately, under **This device**. The folder menu no longer has this option
   ([#436](https://github.com/viell-dev/slop-media-organizer/issues/436)).
+- The README now explains why a short Ogg Vorbis file can end early in playback or be too
+  short to get a ReplayGain value
+  ([#267](https://github.com/viell-dev/slop-media-organizer/issues/267)).
 
 ### Removed
 

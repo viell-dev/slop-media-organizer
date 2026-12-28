@@ -114,6 +114,11 @@ file once. If the streams are all FLAC, all Vorbis, all Opus or all Speex, **Dur
 **Bitrate** cover the whole recording. If the format changes from one stream to the next, those
 columns stay blank. The app reads and edits the Vorbis comments of the first stream only.
 
+With some versions of FFmpeg, playback and [**Calculate ReplayGain**](#calculate-replaygain)
+miss the last few milliseconds of a short Ogg Vorbis file whose sound fits on one Ogg page.
+This can leave a file of exactly 400 milliseconds too short to get a gain. The file itself
+still has all the sound.
+
 The library shows FLAC in an Ogg file as **Ogg FLAC**. It has its own row in **Metadata in Files**.
 The app reads the layout that the `flac` program and FFmpeg write, with the Vorbis comment right
 after the stream information. In some recordings playback can skip or stop where two streams meet.
