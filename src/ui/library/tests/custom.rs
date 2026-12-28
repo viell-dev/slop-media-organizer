@@ -146,7 +146,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     assert_eq!(artists(), ["Björk", "Björk"]);
 
     input::click_row(&library.canvas, row(&library, "a.flac"));
-    library.add_to_playlist(false);
+    library.add_to_playlist(library.selected_songs(false), false);
     input::double_click_row(&library.canvas, row(&library, "a.flac"));
     let playing = || library.player.text.text().contains("Zoë");
     let listed = || {

@@ -87,6 +87,12 @@ pub fn find(tags: &Tags, beside: Option<&Beside>, length: Duration) -> impl Iter
     })
 }
 
+/// Whether a tag with this key lists the songs of a recording.
+pub(crate) fn is_source(location: Location, key: &str) -> bool {
+    let mut keys = SHEETS.iter().chain(&HELIUM);
+    keys.any(|(place, known)| *place == location && known.eq_ignore_ascii_case(key))
+}
+
 /// What the tags have under any of these keys, in any case.
 fn stored<'a>(
     tags: &'a Tags,

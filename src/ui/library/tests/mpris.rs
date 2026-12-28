@@ -196,9 +196,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
 fn play(desktop: &Desktop, library: &Library, music: &Path) -> ObjectPath {
     input::click_row(&library.canvas, row(library, "a.flac"));
-    library.add_to_playlist(false);
+    library.add_to_playlist(library.selected_songs(false), false);
     input::click_row(&library.canvas, row(library, "ü c.flac"));
-    library.add_to_playlist(false);
+    library.add_to_playlist(library.selected_songs(false), false);
     wait_for(|| desktop.offers([false, true, true, true]));
     desktop.press("Play");
     wait_for(|| desktop.status("Playing") && desktop.title().as_deref() == Some("a"));
@@ -393,7 +393,7 @@ fn artwork(desktop: &Desktop, library: &Library, music: &Path) {
     // Start the covered song and then call Next before GTK can consume either artwork result.
     input::double_click_row(&library.canvas, row(library, "a.flac"));
     input::click_row(&library.canvas, row(library, "b.flac"));
-    library.add_to_playlist(false);
+    library.add_to_playlist(library.selected_songs(false), false);
     library.player.next();
     library.player.next();
     library.player.next();

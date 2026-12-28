@@ -25,10 +25,10 @@ pub fn read(text: &str) -> Option<Songs> {
     let mut start = 0_u64;
     for (number, track) in (1..).zip(elements(text, "Track")) {
         let mut values = Fields::new();
-        for (name, field, _) in TAGS {
+        for (name, field, is_number) in TAGS {
             // It writes a zero for a number that is not known.
             let value = elements(track, name).next().map(plain);
-            if let Some(value) = value.filter(|value| value != "0") {
+            if let Some(value) = value.filter(|value| !is_number || value != "0") {
                 put(&mut values, field, &value);
             }
         }

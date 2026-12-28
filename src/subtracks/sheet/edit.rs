@@ -100,8 +100,8 @@ fn set(lines: &mut Vec<String>, track: Range<usize>, wanted: usize, value: &str)
     let start = &lines[track.start];
     let end = &start[start.trim_end_matches(['\n', '\r']).len()..];
     let like = lines.get(first).unwrap_or(start);
-    let line = new(like, end);
-    lines.insert(place, line);
+    let added = new(like, end);
+    lines.insert(place, added);
 }
 
 #[cfg(test)]

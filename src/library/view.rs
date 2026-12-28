@@ -15,7 +15,7 @@ use super::{
 use crate::{
     disc,
     folder::{Column, Columns, SEPARATOR, duration, megabytes, path_key, printable, resolution},
-    grid::{CellId, FieldId, Mark, MarkKind, Part, RecordId, Source, Symbols},
+    grid::{Branch, CellId, FieldId, Mark, MarkKind, Part, RecordId, Source, Symbols},
     tags::{Custom, Field},
 };
 
@@ -125,6 +125,13 @@ pub struct Files {
     entries: Vec<Rc<Entry>>,
     records: HashMap<FileId, RecordId>,
     playing: Option<Playing>,
+    /// Whether the songs within a file are below it, rather than among the files.
+    below: bool,
+    /// How many of the entries are such songs.
+    songs: u32,
+    /// The files with songs below them, and where they are in there.
+    branches: Vec<Branch>,
+    branch_of: HashMap<RecordId, usize>,
 }
 
 /// The file that is played, or that playing was paused in.
@@ -152,6 +159,30 @@ impl Files {
         entries: impl IntoIterator<Item = Rc<Entry>>,
         custom: Custom,
     ) -> Self {
+        Self::with(roots, entries, custom, false)
+    }
+
+    /// The same with the songs within a file below it, where they can be opened. They have to come
+    /// after the file, in the order in which they are heard.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are more entries than fit in a `u32`.
+    #[must_use]
+    pub fn with_songs_below(
+        roots: &[Root],
+        entries: impl IntoIterator<Item = Rc<Entry>>,
+        custom: Custom,
+    ) -> Self {
+        Self::with(roots, entries, custom, true)
+    }
+
+    fn with(
+        roots: &[Root],
+        entries: impl IntoIterator<Item = Rc<Entry>>,
+        custom: Custom,
+        below: bool,
+    ) -> Self {
         let entries = entries.into_iter();
         let (expected, _) = entries.size_hint();
         let mut files = Self {
@@ -164,6 +195,10 @@ impl Files {
             entries: Vec::with_capacity(expected),
             records: HashMap::with_capacity(expected),
             playing: None,
+            below,
+            songs: 0,
+            branches: Vec::new(),
+            branch_of: HashMap::new(),
         };
         for entry in entries {
             files.push(entry);
@@ -245,8 +280,29 @@ impl Files {
             self.records.insert(entry.id, record).is_none(),
             "a file is shown once"
         );
+        if let Some(number) = entry.number() {
+            self.songs += 1;
+            let file = self.record(entry.id.file()).filter(|_| self.below);
+            if let Some(parent) = file {
+                let branch = *self.branch_of.entry(parent).or_insert_with(|| {
+                    self.branches.push(Branch {
+                        key: entry.id.file().0,
+                        parent,
+                        children: Vec::new(),
+                    });
+                    self.branches.len() - 1
+                });
+                self.branches[branch].children.push((record, number));
+            }
+        }
         self.entries.push(entry);
         Some(record)
+    }
+
+    /// How many of the records are songs within a file.
+    #[must_use]
+    pub fn songs(&self) -> u32 {
+        self.songs
     }
 
     /// Show the new state of a file, if it is shown, and return whether it is.
@@ -262,6 +318,20 @@ impl Files {
 impl Source for Files {
     fn records(&self) -> u32 {
         u32::try_from(self.entries.len()).expect("file count fits u32")
+    }
+
+    fn branches(&self) -> &[Branch] {
+        &self.branches
+    }
+
+    fn subdued(&self, record: RecordId, field: FieldId) -> bool {
+        let entry = self.entry(record);
+        entry.within.is_some()
+            && match self.columns.get(field) {
+                Column::Tag(tag) => entry.inherits(tag),
+                // These are about the file.
+                column => !matches!(column, Column::Duration | Column::Kept),
+            }
     }
 
     fn fields(&self) -> usize {

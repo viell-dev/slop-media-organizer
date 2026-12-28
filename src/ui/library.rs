@@ -26,6 +26,7 @@ mod progress;
 mod refresh;
 mod remote;
 mod renaming;
+mod rows;
 mod samples;
 mod search;
 #[cfg(windows)]
@@ -51,7 +52,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{
-    grid::{Grid, RecordId},
+    grid::{Grid, RecordId, Source},
     issues::{Issue, access_reason},
     library::{
         self as index, Change, Entry, Event, FileId, Files, ListState, Listing, Moved, Names,
@@ -92,7 +93,6 @@ use super::{
     editor::{self, APP_NAME, count},
     file_manager,
     issues::{self, ListButton},
-    replaygain,
     settings::{self, Known, Settings},
     soon,
 };
@@ -481,33 +481,13 @@ impl Library {
         });
         let weak = self.this.clone();
         self.canvas.set_context_menu(move |record| {
-            let (selected, song) = weak.upgrade().map_or((0, None), |library| {
-                // The click can have selected the first file just now, and an entry that is not
-                // available yet does not get the focus.
-                library.update_actions();
-                library.canvas.read_grid(|grid| {
-                    let files = grid.source::<Files>().zip(record);
-                    let song = files.map(|(files, record)| files.song(record));
-                    (grid.selected_count(), song)
-                })
-            });
-            let menu = gio::Menu::new();
-            let files = count(selected, "File", "Files");
-            menu.append(
-                Some(&format!("Edit Tags of {files}…")),
-                Some("win.edit-tags"),
-            );
-            menu.append(Some(&format!("Rename {files}…")), Some("win.rename-files"));
-            replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
-            menu.append(
-                Some(&format!("Add {files} to Playlist")),
-                Some("win.add-to-playlist"),
-            );
-            menu.append(Some(&format!("Play {files} Next")), Some("win.play-next"));
-            menu.append_item(&file_manager::song_item(song.as_ref()));
-            menu.append(Some("Select All"), Some("grid.select-all"));
-            menu.append(Some(&format!("Delete {files}…")), Some("win.delete-files"));
-            menu.upcast()
+            let Some(library) = weak.upgrade() else {
+                return gio::Menu::new().upcast();
+            };
+            // The click can have selected the first file just now, and an entry that is not
+            // available yet does not get the focus.
+            library.update_actions();
+            library.canvas.read_grid(|grid| rows::menu(grid, record))
         });
         let weak = self.this.clone();
         self.player.now_playing.connect_followed(move |by, value| {
@@ -912,7 +892,7 @@ impl Library {
         let place = |entry: &Entry| (state.positions.get(&entry.id.file()), entry.id);
         self.canvas.with_grid(|grid| {
             let order = grid.source::<Files>().map(|files| {
-                let mut records: Vec<_> = (0..grid.rows()).map(RecordId).collect();
+                let mut records: Vec<_> = (0..files.records()).map(RecordId).collect();
                 records.sort_by_key(|&record| place(files.entry(record)));
                 records
             });
@@ -992,7 +972,7 @@ impl Library {
         let mut state = self.state.borrow_mut();
         let state = &mut *state;
         let in_scope = scope.filter(&state.roots, &state.entries, &state.songs, &mut order);
-        let below = state.query.is_empty() && !matches!(scope, index::Scope::Tagged(_));
+        let below = state.lists_below(scope);
         let found = state
             .texts
             .filter(&state.query, &targets, &state.roots, &custom);
@@ -1132,7 +1112,7 @@ impl Library {
             _ => {}
         }
         // Leaving This device ends its listing.
-        self.state.borrow_mut().live = None;
+        let was_live = self.state.borrow_mut().live.take().is_some();
         let scope = self.scope();
         let (selected, cursor) = self.canvas.read_grid(|grid| {
             let Some(files) = grid.source::<Files>() else {
@@ -1149,10 +1129,21 @@ impl Library {
             Vec::new()
         };
         let custom = self.custom_tags.current();
-        let files = Files::new(&self.state.borrow().roots, shown, custom);
+        let files = {
+            let state = self.state.borrow();
+            if scope.is_some_and(|scope| state.lists_below(&scope)) {
+                Files::with_songs_below(&state.roots, shown, custom)
+            } else {
+                Files::new(&state.roots, shown, custom)
+            }
+        };
         let records: Vec<_> = selected.iter().filter_map(|id| files.record(*id)).collect();
         let cursor = cursor.and_then(|id| files.record(id));
         let mut grid = Grid::with_row_selection(Box::new(files));
+        if !was_live {
+            self.canvas
+                .read_grid(|before| grid.restore_expansion(before));
+        }
         grid.select_records(records, cursor);
         self.show_grid(grid);
         self.update_summary();
@@ -1534,15 +1525,10 @@ impl Library {
         live::read_songs(unknown, Rc::downgrade(&self.player));
     }
 
-    /// Add the selected files to the playlist in the order they are listed: at its end, or to be
+    /// Add what is selected to the playlist in the order in which it is listed: at its end, or to be
     /// played next.
-    fn add_to_playlist(&self, next: bool) {
-        let songs = self.canvas.read_grid(|grid| {
-            let files = grid.source::<Files>();
-            let selected = grid.selected_records().into_iter();
-            files.map(|files| selected.map(|record| files.song(record)).collect())
-        });
-        if !self.player.playlist.add(songs.unwrap_or_default(), next)
+    fn add_to_playlist(&self, songs: Vec<Song>, next: bool) {
+        if !self.player.playlist.add(songs, next)
             && let Some(window) = self.window.upgrade()
         {
             gtk::AlertDialog::builder()
@@ -1555,26 +1541,14 @@ impl Library {
     }
 
     fn update_summary(&self) {
-        let (selected, total) = self
-            .canvas
-            .read_grid(|grid| (grid.selected_count(), grid.rows()));
         let state = self.state.borrow();
         let name = self.navigation.name();
         let target = self.navigation.target();
         let in_scope = state.live.as_ref().map_or(state.list.in_scope, Live::total);
         let searched = (!state.query.is_empty()).then_some(in_scope);
-        let listed = match (selected, searched) {
-            (0, None) => format!("{name} · {}", count(total, "file", "files")),
-            (0, Some(all)) => format!("{name} · {total} of {} found", count(all, "file", "files")),
-            (_, None) => {
-                let files = count(total, "file", "files");
-                format!("{name} · {selected} of {files} selected")
-            }
-            (_, Some(_)) => {
-                let files = count(total, "found file", "found files");
-                format!("{name} · {selected} of {files} selected")
-            }
-        };
+        let listed = self
+            .canvas
+            .read_grid(|grid| rows::summary(grid, &name, searched));
         let opening = !state.ready && state.jobs.is_some();
         let text = if target.is_some_and(|target| target.in_locations()) {
             let text = match &state.live {
@@ -1730,6 +1704,12 @@ impl State {
     fn is_removing(&self) -> bool {
         let mut pending = self.pending.iter();
         pending.any(|(kind, _)| *kind == Pending::Remove)
+    }
+
+    /// Whether the list of a scope has the songs within a file below it. Where files are looked for
+    /// by what they have, each song is a row of its own.
+    fn lists_below(&self, scope: &index::Scope) -> bool {
+        self.query.is_empty() && !matches!(scope, index::Scope::Tagged(_))
     }
 
     fn index_positions(&mut self) {

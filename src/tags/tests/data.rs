@@ -938,6 +938,29 @@ fn release_type_text_is_copied_unless_ignored() -> Result<()> {
 }
 
 #[test]
+fn lists_of_songs_stay_when_unmapped_tags_go() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    let lists = [("CUESHEET", "sheet"), ("H2_SUBTRACKS", "list")];
+    let unmapped = [("SOMETHING_ELSE", "goes")];
+    fields::seed_comments(&path, &[&lists[..], &unmapped[..]].concat())?;
+    let mut custom = settings(|rules| rules.remove_unmapped = true);
+    save(&path, &custom)?;
+    let after = read(&path)?;
+    assert!(!vorbis(&after).contains("SOMETHING_ELSE"));
+    for (key, text) in lists {
+        assert_eq!(vorbis(&after).get(key), [text]);
+    }
+
+    // A tag of the user that takes the field out of the files still does so.
+    let sheet = NativeKey::new(Location::Vorbis, "CUESHEET").with(Use::Remove);
+    custom.choose(Field::Comment, Some(vec![sheet]));
+    let custom = custom.checked(&Custom::default()).unwrap();
+    save(&path, &custom)?;
+    assert!(!vorbis(&read(&path)?).contains("CUESHEET"));
+    Ok(())
+}
+
+#[test]
 fn picture_mime_type_is_never_a_library_value() -> Result<()> {
     let (_dir, path) = fixture("ogg")?;
     fields::seed_comments(&path, &[("COVERARTMIME", "image/jpeg")])?;

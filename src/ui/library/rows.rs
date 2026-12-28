@@ -1,0 +1,198 @@
+//! What the rows of the file list are, which can be files and songs within them: how the summary
+//! counts them, and what the context menu offers for those that are selected.
+
+use std::{collections::HashSet, rc::Rc};
+
+use gtk::{gio, prelude::*};
+use media_organizer::{
+    grid::{Grid, RecordId, Source as _},
+    library::{Files, Playlist, Song},
+};
+
+use super::{super::editor::count, Library, actions};
+use crate::ui::{file_manager, replaygain};
+
+/// How many rows are files and how many are songs within one.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Rows {
+    files: u32,
+    songs: u32,
+}
+
+impl Rows {
+    /// Those of a playlist.
+    pub(super) fn of_playlist(playlist: &Playlist) -> Self {
+        let songs = (0..playlist.records()).map(|song| playlist.song(RecordId(song)));
+        let mut rows = Self::default();
+        songs.for_each(|song| rows.add(song.is_file()));
+        rows
+    }
+
+    fn add(&mut self, is_file: bool) {
+        if is_file {
+            self.files += 1;
+        } else {
+            self.songs += 1;
+        }
+    }
+
+    /// Those of a list, also where they are out of sight below their file.
+    fn of(grid: &Grid) -> Self {
+        let Some(files) = grid.source::<Files>() else {
+            return Self::default();
+        };
+        let songs = files.songs();
+        let shown = if grid.has_branches() {
+            grid.top_level_rows()
+        } else {
+            grid.rows() - songs
+        };
+        Self {
+            files: shown,
+            songs,
+        }
+    }
+
+    fn count(self, [file, files]: [&str; 2], [song, songs]: [&str; 2]) -> String {
+        match self {
+            Self { songs: 0, .. } => count(self.files, file, files),
+            Self { files: 0, .. } => count(self.songs, song, songs),
+            _ => format!(
+                "{}, {}",
+                count(self.files, file, files),
+                count(self.songs, song, songs)
+            ),
+        }
+    }
+
+    pub(super) fn text(self) -> String {
+        self.count(["file", "files"], ["subtrack", "subtracks"])
+    }
+
+    fn title(self) -> String {
+        self.count(["File", "Files"], ["Subtrack", "Subtracks"])
+    }
+}
+
+/// How many rows a list with this name has and how many of them are selected. If it was searched,
+/// that found them among `searched` files.
+pub(super) fn summary(grid: &Grid, name: &str, searched: Option<usize>) -> String {
+    let rows = Rows::of(grid);
+    let selected = grid.selected_count();
+    let what = if rows.songs > 0 {
+        let found = searched.map_or("", |_| " found");
+        match (selected, searched) {
+            (0, None) => rows.text(),
+            (0, Some(all)) => format!("{} of {all} found", rows.text()),
+            _ => format!("{selected} selected of {}{found}", rows.text()),
+        }
+    } else {
+        match (selected, searched) {
+            (0, None) => rows.text(),
+            (0, Some(all)) => {
+                format!("{} of {} found", rows.files, count(all, "file", "files"))
+            }
+            (_, None) => format!("{selected} of {} selected", rows.text()),
+            (_, Some(_)) => {
+                let files = count(rows.files, "found file", "found files");
+                format!("{selected} of {files} selected")
+            }
+        }
+    };
+    format!("{name} · {what}")
+}
+
+/// The selected rows without those songs whose file is selected with them. What is done with that
+/// covers them.
+fn uncovered(grid: &Grid, files: &Files) -> Vec<RecordId> {
+    let mut selected = grid.selected_records();
+    let whole: HashSet<_> = selected.iter().copied().collect();
+    selected.retain(|&record| {
+        let entry = files.entry(record);
+        let file = entry.number().and(files.record(entry.id.file()));
+        file.is_none_or(|file| !whole.contains(&file))
+    });
+    selected
+}
+
+/// The context menu of the list, which was opened on a row or beside them.
+pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
+    let list = grid.source::<Files>();
+    let song = list.zip(record).map(|(files, record)| files.song(record));
+    let (mut selected, mut playable) = (Rows::default(), Rows::default());
+    let mut recordings = HashSet::new();
+    let mut opens = false;
+    if let Some(files) = list {
+        for record in grid.selected_records() {
+            let entry = files.entry(record);
+            selected.add(entry.within.is_none());
+            opens |= !entry.songs().is_empty();
+            recordings.insert(entry.id.file());
+        }
+        for record in uncovered(grid, files) {
+            playable.add(files.entry(record).within.is_none());
+        }
+    }
+    let menu = gio::Menu::new();
+    let rows = selected.title();
+    menu.append(
+        Some(&format!("Edit Tags of {rows}…")),
+        Some("win.edit-tags"),
+    );
+    // Names and places on the drive are those of files.
+    let files = count(recordings.len(), "File", "Files");
+    menu.append(Some(&format!("Rename {files}…")), Some("win.rename-files"));
+    replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
+    let rows = playable.title();
+    menu.append(
+        Some(&format!("Add {rows} to Playlist")),
+        Some("win.add-to-playlist"),
+    );
+    if opens {
+        menu.append(
+            Some("Add Subtracks to Playlist"),
+            Some("win.add-subtracks-to-playlist"),
+        );
+    }
+    menu.append(Some(&format!("Play {rows} Next")), Some("win.play-next"));
+    menu.append_item(&file_manager::song_item(song.as_ref()));
+    menu.append(Some("Select All"), Some("grid.select-all"));
+    if selected.files > 0 || selected.songs == 0 {
+        let files = count(selected.files, "File", "Files");
+        menu.append(Some(&format!("Delete {files}…")), Some("win.delete-files"));
+    }
+    menu.upcast()
+}
+
+impl Library {
+    /// Whether a file of the list is selected, rather than only songs within some.
+    pub(super) fn selects_files(&self) -> bool {
+        self.canvas.read_grid(|grid| {
+            let files = grid.source::<Files>();
+            files.is_some_and(|files| grid.selects(|record| files.entry(record).within.is_none()))
+        })
+    }
+
+    /// The selected rows of the list as songs for the playlist, or the songs `within` those files.
+    pub(super) fn selected_songs(&self, within: bool) -> Vec<Song> {
+        self.canvas.read_grid(|grid| {
+            let Some(files) = grid.source::<Files>() else {
+                return Vec::new();
+            };
+            let selected = uncovered(grid, files).into_iter();
+            let selected = selected.map(|record| files.song(record));
+            if !within {
+                return selected.collect();
+            }
+            let selected = selected.flat_map(|song| {
+                let folder = song.folder;
+                let songs = song.entry.songs().into_iter();
+                songs.map(move |entry| Song {
+                    folder: Rc::clone(&folder),
+                    entry: Rc::new(entry),
+                })
+            });
+            selected.collect()
+        })
+    }
+}
