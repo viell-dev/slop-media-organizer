@@ -24,12 +24,12 @@ impl Mounts {
 
     /// The folder where the drive of a path is mounted: a letter, a network share, or a folder of
     /// another drive.
-    pub(crate) fn of<'a>(&'a self, path: &'a Path) -> &'a Path {
+    pub(crate) fn of(&self, path: &Path) -> PathBuf {
         let mut around = path.ancestors().skip_while(|folder| !folder.exists());
         let nearest = around.next().unwrap_or(path);
         let drive = number(nearest);
         let around = around.take_while(|folder| number(folder) == drive);
-        around.last().unwrap_or(nearest)
+        around.last().unwrap_or(nearest).to_owned()
     }
 
     /// Whether a drive is mounted at this folder.
@@ -82,8 +82,8 @@ mod tests {
         assert_eq!(root.parent(), None, "{}", root.display());
         let gone = dir.join("gone").join("Album");
         assert_eq!(mounts.of(&gone), root);
-        assert!(mounts.has(root) && !mounts.has(&gone));
-        assert!(number(root).is_some() && number(root) == number(&dir));
+        assert!(mounts.has(&root) && !mounts.has(&gone));
+        assert!(number(&root).is_some() && number(&root) == number(&dir));
         assert_eq!(number(&gone), None);
     }
 }

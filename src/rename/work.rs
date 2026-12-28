@@ -378,9 +378,8 @@ impl Renames {
         }
         let at_notes = |error: io::Error| Failure::Stuck(access_reason(&error));
         let record = Record::load(&self.pending).map_err(at_notes)?;
-        let mounts = Mounts::now();
-        if let Some(missing) = record.mounts.iter().find(|mount| !mount.is_there(&mounts)) {
-            let missing = missing.folder.display();
+        if let Some(missing) = record.missing(false).next() {
+            let missing = missing.display();
             let reason = format!("the drive at {missing} is not connected");
             return Err(Failure::Stuck(reason));
         }
@@ -445,13 +444,8 @@ impl Renames {
     ) -> Result<(Work, Vec<String>), Vec<String>> {
         let record = Record::load(&self.last).map_err(|error| vec![access_reason(&error)])?;
         let record = in_real_folders(record);
-        let mounts = Mounts::now();
-        let missing = record
-            .mounts
-            .iter()
-            .filter(|mount| !mount.is_there(&mounts));
-        let missing = missing.map(|mount| mount.folder.display());
-        let missing = missing.map(|at| format!("The drive at {at} is not connected."));
+        let missing = record.missing(false);
+        let missing = missing.map(|at| format!("The drive at {} is not connected.", at.display()));
         let missing: Vec<_> = missing.collect();
         if !missing.is_empty() {
             return Err(missing);
