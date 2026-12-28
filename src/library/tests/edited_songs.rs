@@ -576,13 +576,17 @@ fn a_rating_stays_with_a_renamed_song_that_shared_its_title() {
     open.edit(1, Rating, "4");
     assert_eq!(open.save(), [true]);
 
-    fs::write(&path, sheet.replacen("Intro", "Opening", 1)).unwrap();
-    let open = Open::from_library(open.dir, &["a.flac"]);
-    assert_eq!(
-        [1, 2].map(|row| open.value(row, Title)),
-        ["Opening", "Intro"]
-    );
-    assert_eq!([1, 2].map(|row| open.value(row, Rating)), ["4", ""]);
+    // The border between them can be corrected at the same time.
+    for second in ["01:00:00", "01:00:01"] {
+        let renamed = sheet.replacen("Intro", "Opening", 1);
+        fs::write(&path, renamed.replace("01:00:00", second)).unwrap();
+        open = Open::from_library(open.dir, &["a.flac"]);
+        assert_eq!(
+            [1, 2].map(|row| open.value(row, Title)),
+            ["Opening", "Intro"]
+        );
+        assert_eq!([1, 2].map(|row| open.value(row, Rating)), ["4", ""]);
+    }
 }
 
 #[test]
