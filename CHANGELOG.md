@@ -25,6 +25,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Folders and file** always shows at least four rows in the template of **Rename Files**. It got
   too low for two of them with **Move and rename**
   ([#531](https://github.com/viell-dev/slop-media-organizer/issues/531)).
+- **Add Tag** keeps its name in the windows for templates and computed columns if your text is
+  larger than usual. With text at 150%, only dots were left of it on Linux
+  ([#532](https://github.com/viell-dev/slop-media-organizer/pull/532)).
 
 ## [0.1.0-alpha.42] - 2026-12-28
 

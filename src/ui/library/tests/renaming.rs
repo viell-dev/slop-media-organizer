@@ -433,6 +433,8 @@ fn texts(parts: &[gtk::ToggleButton]) -> Vec<String> {
 pub(super) fn add_tag(editor: &gtk::Window, search: &str, title: &str) -> gtk::Window {
     let mut menus = widgets::<gtk::MenuButton>(editor).into_iter();
     let menu = menus.next().unwrap();
+    let (least, whole, ..) = menu.measure(gtk::Orientation::Horizontal, -1);
+    assert_eq!(least, whole, "the name of the button has no fixed room");
     menu.popup();
     let popover = menu.popover().unwrap();
     wait_for(|| popover.is_mapped());

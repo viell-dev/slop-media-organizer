@@ -108,6 +108,8 @@ impl Parts {
                 move |value| this.edit_part(None, Part::value(value))
             ),
         );
+        // Its name is short and stays the same, unlike that of a chosen tag.
+        tag.label.set_ellipsize(gtk::pango::EllipsizeMode::None);
         buttons.append(&tag.button);
         let text = gtk::Button::with_label("Add Text…");
         text.connect_clicked(glib::clone!(
