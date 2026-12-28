@@ -176,6 +176,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     seek(&desktop, &library, &first);
     change_how(&desktop, &library);
     artwork(&desktop, &library, &music);
+    recording(&desktop, &library, &music);
 
     assert!(desktop.0.name_owner().is_some());
     desktop.press("Next");
@@ -192,6 +193,58 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let current = library.player.playlist.current();
     assert_eq!(current, place, "nothing was played that could be stopped");
     window.close();
+}
+
+/// The desktop and the window follow the song, with one track and clock for the whole file.
+fn recording(desktop: &Desktop, library: &Library, music: &Path) {
+    let sheet = "FILE \"a.flac\" WAVE\n\
+        TRACK 01 AUDIO\n TITLE \"Harbor\"\n PERFORMER \"Ada\"\n INDEX 01 00:02:00\n\
+        TRACK 02 AUDIO\n TITLE \"Tide\"\n INDEX 01 00:30:00\n";
+    fs::write(music.join("a.cue"), sheet).unwrap();
+    fs::write(music.join("a.lrc"), "[00:00.00]Intro").unwrap();
+    refresh(library);
+    input::double_click_row(&library.canvas, row(library, "a.flac"));
+    let player = &library.player;
+    let panel = &player.now_playing;
+    wait_for(|| panel.lyrics.source().is_some() && desktop.knows("CanSeek", &true));
+    let track = desktop.track();
+    let art = cover(desktop, 3);
+    wait_for(|| desktop.title().as_deref() == Some("Harbor"));
+    assert_eq!(player.text.text(), "Ada · Harbor · Homogenic");
+    assert!(panel.fields().contains(&("Duration", vec!["0:28".into()])));
+    assert!(panel.lyrics.text().is_none());
+    assert_eq!(
+        player.favorite.tooltip_text().as_deref(),
+        Some("Favorite for the whole file")
+    );
+    assert_eq!(
+        player.stars.tooltip_text().as_deref(),
+        Some("Rating of the whole file · Not rated")
+    );
+    assert_eq!(
+        desktop.metadata()["xesam:artist"]
+            .get::<Vec<String>>()
+            .unwrap(),
+        ["Ada"]
+    );
+    assert_eq!(
+        desktop.metadata()["mpris:length"].get::<i64>(),
+        Some(60_000_000)
+    );
+    assert_eq!(cover(desktop, 3), art);
+    desktop.press("Pause");
+    desktop.set_position(&track, 30_000_000);
+    wait_for(|| desktop.title().as_deref() == Some("Tide"));
+    assert_eq!(player.text.text(), "Björk · Tide · Homogenic");
+    assert_eq!(player.time.text(), "0:30 / 1:00");
+    assert!(panel.fields().contains(&("Title", vec!["Tide".into()])));
+    assert!(player.played.borrow().as_ref().unwrap().song.is_file());
+    desktop.set_position(&track, 0);
+    wait_for(|| desktop.title().as_deref() == Some("a") && panel.lyrics.text().is_some());
+    assert_eq!(desktop.track(), track);
+    assert_eq!(player.favorite.tooltip_text().as_deref(), Some("Favorite"));
+    assert_eq!(player.stars.tooltip_text().as_deref(), Some("Not rated"));
+    desktop.press("Stop");
 }
 
 fn play(desktop: &Desktop, library: &Library, music: &Path) -> ObjectPath {

@@ -197,11 +197,12 @@ impl Smtc {
 
     fn describe(&self, played: &Played) -> Shown {
         let custom = self.remote.player.playlist.custom();
-        let entry = &played.song.entry;
+        let song = played.heard();
+        let entry = &song.entry;
         let values = |field| printable(&entry.values(field, &custom).join(SEPARATOR));
         Shown {
             video: self.remote.player.playable(&played.song).video,
-            title: printable(&played.song.title(&custom)),
+            title: printable(&song.title(&custom)),
             artist: values(Field::Artist),
             album: values(Field::Album),
             art: self.remote.player.artwork.export(),

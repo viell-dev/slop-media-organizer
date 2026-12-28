@@ -8,6 +8,7 @@
 mod controls;
 mod fields;
 mod flexible;
+mod recording;
 mod stars;
 mod yielding;
 
@@ -34,6 +35,7 @@ use media_organizer::{
 
 use controls::Controls;
 use fields::Field;
+use recording::Recording;
 #[cfg(test)]
 pub(super) use yielding::Yielding;
 
@@ -106,6 +108,8 @@ pub(super) struct PlayerBar {
     spectrum: RefCell<Spectrum>,
     /// The chapters that have a mark on the track.
     chapters: RefCell<Vec<Duration>>,
+    /// When another song in the same recording begins or ends.
+    boundary: Cell<Option<glib::SourceId>>,
     /// Whether nothing is heard, whatever the volume is.
     muted: Cell<bool>,
     /// The position previewed on the seek track while the pointer holds it.
@@ -143,6 +147,7 @@ pub(super) struct Played {
     /// Whether it was played as a song of the playlist.
     listed: bool,
     pub(super) song: Song,
+    recording: Recording,
     pub(super) state: State,
     /// The last known position, and since when the file has been going on from there.
     position: Duration,
@@ -240,6 +245,7 @@ impl PlayerBar {
             equalizing: Equalizing::new(&settings),
             spectrum: RefCell::default(),
             chapters: RefCell::default(),
+            boundary: Cell::default(),
             muted: Cell::default(),
             sought: Cell::default(),
             held: Cell::default(),
@@ -263,8 +269,10 @@ impl PlayerBar {
         bar.connect_visualizer();
         let weak = Rc::downgrade(&bar);
         bar.now_playing.lyrics.connect_chosen(move |position| {
-            if let Some(bar) = weak.upgrade() {
-                bar.seek_to(position);
+            if let Some(bar) = weak.upgrade()
+                && let Some(played) = &*bar.played.borrow()
+            {
+                bar.seek_to(played.recording.start() + position);
             }
         });
         if kept.visualizer {
@@ -856,6 +864,7 @@ impl PlayerBar {
             && (song.path() == path || !played.song.is_other_than(song))
         {
             played.song = played.song.in_file(song);
+            played.recording = Recording::of(&played.song);
         } else {
             return;
         }
@@ -948,6 +957,7 @@ impl PlayerBar {
             number: 0,
             listed,
             song: song.clone(),
+            recording: Recording::of(song),
             state: State::Playing,
             position: Duration::ZERO,
             since: None,
@@ -1032,7 +1042,8 @@ impl PlayerBar {
                     played.length = length;
                     played.seekable = seekable;
                     self.show_details(played);
-                    self.show_time(played);
+                    drop(current);
+                    self.show_time();
                     self.changed();
                 }
                 return;
@@ -1041,15 +1052,16 @@ impl PlayerBar {
                 // Buffering after a seek can still give mpv a clock behind the destination.
                 if !played.paused_seek {
                     played.set_position(played.position.max(position));
-                    self.show_time(played);
+                    drop(current);
+                    self.show_time();
                 }
                 return;
             }
             Event::Sought(position) => {
                 played.set_position(position);
                 played.paused_seek = paused;
-                self.show_time(played);
                 drop(current);
+                self.show_time();
                 for jumped in &*self.jumped.borrow() {
                     jumped(position);
                 }
@@ -1058,7 +1070,8 @@ impl PlayerBar {
             Event::Ended if paused => {
                 // It was still heard while the sound faded out.
                 played.state = State::PausedAtEnd;
-                self.show_time(played);
+                drop(current);
+                self.show_time();
                 self.changed();
                 return;
             }
@@ -1172,6 +1185,9 @@ impl PlayerBar {
         self.button
             .set_tooltip_text(Some(&format!("{label} (Ctrl+P)")));
         self.button.update_property(&[Property::Label(label)]);
+        if let Some(played) = &*played {
+            self.follow_song(played);
+        }
         self.show_marks();
         let Some(played) = &*played else {
             return;
@@ -1191,7 +1207,7 @@ impl PlayerBar {
         } else {
             self.show_song(played);
         }
-        self.show_time(played);
+        self.show_clock(played);
     }
 
     /// Have a place for the picture while a video plays. It stays until it is known whether the next
@@ -1241,7 +1257,8 @@ impl PlayerBar {
     /// there.
     fn show_song(&self, played: &Played) {
         let custom = self.playlist.custom();
-        let entry = &played.song.entry;
+        let song = played.heard();
+        let entry = &song.entry;
         let text = |field| {
             if custom.hidden(field) {
                 return String::new();
@@ -1256,10 +1273,7 @@ impl PlayerBar {
         });
         line.extend(place.map(|place| Field::new(2, place)));
         line.push(Field::new(1, text(TagField::Artist)));
-        line.push(Field::new(
-            0,
-            printable_string(played.song.title(&custom).trim()),
-        ));
+        line.push(Field::new(0, printable_string(song.title(&custom).trim())));
         let album = text(TagField::Album);
         if !album.is_empty() {
             line.push(Field::new(3, album));
@@ -1284,12 +1298,26 @@ impl PlayerBar {
 
     fn show_details(&self, played: &Played) {
         let custom = self.playlist.custom();
-        let length = played.length.as_secs();
+        let length = played.recording.length(played.length);
         self.now_playing
-            .show(played.number, &played.song, &custom, length);
+            .show(played.number, played.heard(), &custom, length.as_secs());
     }
 
-    fn show_time(&self, played: &Played) {
+    fn show_time(&self) {
+        let current = self.played.borrow();
+        let Some(played) = &*current else {
+            return;
+        };
+        if self.follow_song(played) {
+            self.show_marks();
+            self.show_details(played);
+            self.show_song(played);
+            self.changed();
+        }
+        self.show_clock(played);
+    }
+
+    fn show_clock(&self, played: &Played) {
         let active = played.in_progress() && played.length.as_secs() > 0;
         if self.seek.is_sensitive() != active {
             self.seek.set_sensitive(active);
@@ -1302,7 +1330,11 @@ impl PlayerBar {
         let position = self.sought.get().unwrap_or(played.position);
         self.show_position(played.length, position);
         let place = Place {
-            position: self.sought.get().unwrap_or_else(|| played.position()),
+            position: self
+                .sought
+                .get()
+                .unwrap_or_else(|| played.position())
+                .saturating_sub(played.recording.start()),
             // A file that is still being opened stays where it is.
             moves: played.state == State::Playing
                 && played.since.is_some()

@@ -399,7 +399,7 @@ fn metadata(
     custom: &Custom,
     art: Option<glib::GString>,
 ) -> BTreeMap<&'static str, glib::Variant> {
-    let song = &played.song;
+    let song = played.heard();
     let values = |field| {
         let values = song.entry.values(field, custom).into_iter();
         values.map(|value| printable(&value)).collect::<Vec<_>>()

@@ -8,7 +8,7 @@ use std::{
     rc::Rc,
 };
 
-use gtk::{gio, glib, prelude::*};
+use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::{
     library::{Edited, FileId, Song, Stamp, save_in_file},
     tags::{self, FAVORITE, Field, Fields, SEPARATOR, Version},
@@ -135,12 +135,23 @@ impl PlayerBar {
 
     pub(super) fn show_marks(&self) {
         let custom = self.playlist.custom();
+        let current = self.played.borrow();
+        let whole = current
+            .as_ref()
+            .is_some_and(|played| played.song.is_file() && !played.heard().is_file());
+        let label = if whole {
+            "Favorite for the whole file"
+        } else {
+            "Favorite"
+        };
+        self.favorite.set_tooltip_text(Some(label));
+        self.favorite.update_property(&[Property::Label(label)]);
         self.favorite.set_visible(!custom.hidden(Field::Favorite));
         let favorite = self.mark(Field::Favorite) == FAVORITE;
         self.favorite.set_active(favorite);
         Icon::Heart(favorite).show_in(&self.favorite);
         self.stars.set_visible(!custom.hidden(Field::Rating));
-        self.stars.show(&self.mark(Field::Rating));
+        self.stars.show(&self.mark(Field::Rating), whole);
     }
 }
 

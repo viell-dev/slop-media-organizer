@@ -4,7 +4,7 @@ use std::{
     borrow::Cow,
     cell::{Cell, OnceCell, RefCell},
     ops::Range,
-    path::Path,
+    path::PathBuf,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -33,7 +33,7 @@ pub(in crate::ui::library) struct Place {
 #[derive(Default)]
 struct Asked {
     /// The number of its news from the player.
-    number: u64,
+    number: Option<u64>,
     /// The lyrics in its tags. There are none if the user hides them everywhere.
     tags: Option<Vec<String>>,
     /// Those of the file beside it, with its name, once that was read.
@@ -128,7 +128,13 @@ impl Words {
 
     /// Show the lyrics that the tags of a song have, or those of the file beside it. The player has
     /// this number for the song. There are no `tags` if the user hides lyrics everywhere.
-    pub(super) fn show(self: &Rc<Self>, number: u64, song: &Path, tags: Option<Vec<Cow<'_, str>>>) {
+    pub(super) fn show(
+        self: &Rc<Self>,
+        number: u64,
+        file: Option<PathBuf>,
+        tags: Option<Vec<Cow<'_, str>>>,
+    ) {
+        let number = file.as_ref().map(|_| number);
         let tags = tags.map(|tags| tags.into_iter().map(Cow::into_owned).collect());
         let other = {
             let mut asked = self.asked.borrow_mut();
@@ -144,8 +150,7 @@ impl Words {
             other && asked.tags.is_some()
         };
         self.update();
-        if other {
-            let song = song.to_owned();
+        if other && let Some(song) = file {
             let reading = gio::spawn_blocking(move || {
                 let path = lyrics::beside(&song)?;
                 let text = lyrics::read(&path).ok()?;
