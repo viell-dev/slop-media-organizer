@@ -18,6 +18,8 @@ uses [Semantic Versioning](https://semver.org/).
 - **Stop** in the tag editor also works once a large file is copied and the drive is still writing the
   copy. The file then stays as it was
   ([#485](https://github.com/viell-dev/slop-media-organizer/issues/485)).
+- On Windows, the app no longer goes behind other programs when you close a window with **Discard
+  Edits** or after another question ([#478](https://github.com/viell-dev/slop-media-organizer/issues/478)).
 
 ## [0.1.0-alpha.35] - 2026-12-28
 
