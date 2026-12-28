@@ -565,6 +565,50 @@ fn a_song_can_stay_empty() {
 }
 
 #[test]
+fn a_rating_stays_with_a_renamed_song_that_shared_its_title() {
+    let dir = with_sheet(&[]);
+    let sheet = SHEET
+        .replace("Tidewater", "Intro")
+        .replace("Slow Signal", "Intro");
+    let path = dir.path().join("a.cue");
+    fs::write(&path, &sheet).unwrap();
+    let mut open = Open::from_library(dir, &["a.flac"]);
+    open.edit(1, Rating, "4");
+    assert_eq!(open.save(), [true]);
+
+    fs::write(&path, sheet.replacen("Intro", "Opening", 1)).unwrap();
+    let open = Open::from_library(open.dir, &["a.flac"]);
+    assert_eq!(
+        [1, 2].map(|row| open.value(row, Title)),
+        ["Opening", "Intro"]
+    );
+    assert_eq!([1, 2].map(|row| open.value(row, Rating)), ["4", ""]);
+}
+
+#[test]
+fn a_rating_follows_a_song_when_a_border_moves_or_a_song_is_inserted() {
+    let dir = with_sheet(&[]);
+    let mut open = Open::from_library(dir, &["a.flac"]);
+    open.edit(1, Rating, "4");
+    assert_eq!(open.save(), [true]);
+
+    let path = open.dir.path().join("a.cue");
+    let later = SHEET.replace("01:00:00", "01:05:00");
+    fs::write(&path, &later).unwrap();
+    let open = Open::from_library(open.dir, &["a.flac"]);
+    assert_eq!([1, 2].map(|row| open.value(row, Rating)), ["4", ""]);
+
+    let intro = later.replace("00:00:00", "00:20:00").replace(
+        "TRACK 01 AUDIO",
+        "TRACK 00 AUDIO\r\nTITLE \"Intro\"\r\nINDEX 01 00:00:00\r\nTRACK 01 AUDIO",
+    );
+    fs::write(path, intro).unwrap();
+    let open = Open::from_library(open.dir, &["a.flac"]);
+    assert_eq!(open.value(2, Title), "Tidewater");
+    assert_eq!([1, 2, 3].map(|row| open.value(row, Rating)), ["", "4", ""]);
+}
+
+#[test]
 fn a_song_is_rated_without_an_editor() {
     let dir = with_sheet(&[(Album, "Harbor Sessions")]);
     let index = dir.path().join("index");
