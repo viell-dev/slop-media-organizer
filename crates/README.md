@@ -125,6 +125,9 @@ Local changes to Lofty include the following.
   gets none.
 - Saving an APE tag only writes the tag and what follows it. Upstream reads the whole file, empties
   it and writes it again.
+- Saving the RIFF INFO list of a WAV file or the text chunks of an AIFF file only writes them and
+  what has to move. Upstream reads the whole file, empties it and writes it again. What moves goes in
+  steps of 1 MiB instead of 64 KiB, for all formats, as each step takes a request on a network share.
 - An ID3v1 tag without a year does not keep WavPack and APE files from being read in strict mode.
 - Relaxed MPEG reading can skip a trailing APE tag with an invalid item size when a readable ID3v2
   tag and a valid APE footer establish the metadata and audio boundary.

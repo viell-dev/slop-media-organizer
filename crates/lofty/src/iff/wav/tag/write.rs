@@ -8,10 +8,10 @@ use crate::iff::error::ChunkParseError;
 use crate::iff::wav::error::WavParseError;
 use crate::iff::wav::read::verify_wav;
 use crate::iff::wav::tag::error::RiffInfoListEncodingError;
-use crate::io::{Truncate, VerifiedFile};
+use crate::io::{Length, VerifiedFile};
 use crate::util::io::FileLike;
 
-use std::io::{Cursor, Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
 
 use byteorder::{LittleEndian, WriteBytesExt};
@@ -35,70 +35,38 @@ where
 	let mut riff_info_bytes = Vec::new();
 	create_riff_info(&mut tag.items, &mut riff_info_bytes).map_err(TagEncodingError::from)?;
 
-	file.rewind()?;
-
-	let mut file_bytes = Cursor::new(Vec::new());
-	file.read_to_end(file_bytes.get_mut())?;
+	let stream_length = u64::from(original_stream_length) + u64::from(IFF_CHUNK_HEADER_SIZE);
 
 	// File is lying about its length
-	if file_bytes.get_ref().len() < (original_stream_length + IFF_CHUNK_HEADER_SIZE) as usize {
+	let Some(chunks_length) = stream_length.checked_sub(u64::from(FIRST_CHUNK_LEN)) else {
+		return Err(SizeMismatchError.into());
+	};
+	if file.len()? < stream_length {
 		return Err(SizeMismatchError.into());
 	}
 
-	file_bytes.seek(SeekFrom::Start(u64::from(FIRST_CHUNK_LEN)))?;
+	file.seek(SeekFrom::Start(u64::from(FIRST_CHUNK_LEN)))?;
 
-	let Some(original_info_list) = find_info_list(
-		&mut file_bytes,
-		u64::from(original_stream_length - 4),
+	// Without an existing tag, the new one goes to the end of the stream
+	let original_info_list = find_info_list(
+		&mut file,
+		chunks_length,
 		write_options.parse_options.parsing_mode,
 	)
 	.map_err(FileParseError::from)?
-	else {
-		// Simply append the info list to the end of the file and update the file size
+	.unwrap_or(stream_length..stream_length);
 
-		let new_stream_length = riff_info_bytes.len() as u64 + u64::from(original_stream_length);
-		if new_stream_length > u64::from(u32::MAX) {
-			return Err(TooMuchDataError.into());
-		}
-
-		file_bytes.rewind()?;
-
-		let tag_position = (original_stream_length + IFF_CHUNK_HEADER_SIZE) as usize;
-		file_bytes.seek(SeekFrom::Start(tag_position as u64))?;
-
-		file_bytes
-			.get_mut()
-			.splice(tag_position..tag_position, riff_info_bytes.iter().copied());
-
-		file_bytes.seek(SeekFrom::Start(4))?;
-		file_bytes.write_u32::<LittleEndian>(new_stream_length as u32)?;
-
-		file.rewind()?;
-		file.truncate(0)?;
-		file.write_all(file_bytes.get_ref())?;
-
-		return Ok(());
+	let new_stream_length = u64::from(original_stream_length)
+		- (original_info_list.end - original_info_list.start)
+		+ riff_info_bytes.len() as u64;
+	let Ok(new_stream_length) = u32::try_from(new_stream_length) else {
+		return Err(TooMuchDataError.into());
 	};
 
-	// Replace the existing tag
+	file.splice(original_info_list, &riff_info_bytes)?;
 
-	let new_stream_length = riff_info_bytes.len() as u64
-		+ (u64::from(original_stream_length) - original_info_list.len() as u64);
-	if new_stream_length > u64::from(u32::MAX) {
-		return Err(TooMuchDataError.into());
-	}
-
-	let _ = file_bytes
-		.get_mut()
-		.splice(original_info_list, riff_info_bytes);
-
-	let _ = file_bytes
-		.get_mut()
-		.splice(4..8, (new_stream_length as u32).to_le_bytes());
-
-	file.rewind()?;
-	file.truncate(0)?;
-	file.write_all(file_bytes.get_ref())?;
+	file.seek(SeekFrom::Start(4))?;
+	file.write_u32::<LittleEndian>(new_stream_length)?;
 
 	Ok(())
 }
@@ -107,7 +75,7 @@ fn find_info_list<R>(
 	data: &mut R,
 	file_size: u64,
 	parse_mode: ParsingMode,
-) -> Result<Option<Range<usize>>, WavParseError>
+) -> Result<Option<Range<u64>>, WavParseError>
 where
 	R: Read + Seek,
 {
@@ -139,7 +107,7 @@ where
 
 			let start = chunk.start() + u64::from(FIRST_CHUNK_LEN);
 			let end = start + u64::from(IFF_CHUNK_HEADER_SIZE) + chunk.size();
-			info = Some(start as usize..end as usize);
+			info = Some(start..end);
 		}
 	}
 

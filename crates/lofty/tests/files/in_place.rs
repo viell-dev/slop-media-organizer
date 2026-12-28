@@ -8,6 +8,8 @@ use lofty::ape::ApeTag;
 use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::flac::FlacFile;
+use lofty::iff::aiff::AiffTextChunks;
+use lofty::iff::wav::RiffInfoList;
 use lofty::io::{Length, Truncate};
 use lofty::ogg::tag::VorbisComments;
 use lofty::probe::Probe;
@@ -271,5 +273,121 @@ fn ape_tags_are_written_alone() {
 			assert_eq!(tag.title().unwrap().len(), title);
 		}
 		remove(&mut file);
+	}
+}
+
+/// The bytes of a chunk, with this size in front of the content
+fn chunk(name: &str, size: [u8; 4], content: &[u8]) -> Vec<u8> {
+	let padding = &[0][..content.len() % 2];
+	[name.as_bytes(), &size, content, padding].concat()
+}
+
+fn riff_chunk(name: &str, content: &[u8]) -> Vec<u8> {
+	chunk(name, (content.len() as u32).to_le_bytes(), content)
+}
+
+fn aiff_chunk(name: &str, content: &[u8]) -> Vec<u8> {
+	chunk(name, (content.len() as u32).to_be_bytes(), content)
+}
+
+/// Audio with an odd number of bytes, so that its chunk gets padding
+fn samples() -> Vec<u8> {
+	(0..200_001_u32).map(|at| (at ^ (at >> 7)) as u8).collect()
+}
+
+fn counted(content: Vec<u8>) -> Counted {
+	Counted {
+		content: Cursor::new(content),
+		written: 0,
+	}
+}
+
+#[test_log::test]
+fn riff_info_is_written_without_the_audio() {
+	let format = [1, 0, 1, 0, 64, 31, 0, 0, 64, 31, 0, 0, 1, 0, 8, 0];
+	let (format, audio) = (riff_chunk("fmt ", &format), riff_chunk("data", &samples()));
+	let info = |title: usize| match title {
+		0 => Vec::new(),
+		_ => {
+			let title = riff_chunk("INAM", &[&*vec![b'x'; title], b"\0"].concat());
+			riff_chunk("LIST", &[b"INFO", &*title].concat())
+		},
+	};
+	let save = |file: &mut Counted, title: usize| {
+		file.count(|file| {
+			let mut tag = RiffInfoList::new();
+			if title != 0 {
+				tag.set_title("x".repeat(title));
+			}
+			tag.save_to(file, WriteOptions::new()).unwrap();
+		})
+	};
+
+	// What follows the end of the chunks stays there.
+	for junk in [&b""[..], b"Junk!"] {
+		let wav = |chunks: &[&[u8]]| {
+			let chunks = [b"WAVE", &*chunks.concat()].concat();
+			[&*riff_chunk("RIFF", &chunks), junk].concat()
+		};
+		let mut file = counted(wav(&[&format, &audio]));
+		for title in [10, 1000, 21, 21, 0] {
+			let old = file.data().len();
+			let written = save(&mut file, title);
+			assert!(file.data() == wav(&[&format, &audio, &info(title)]));
+			assert!(written < 2 * old.max(file.data().len()) - 2 * audio.len());
+		}
+
+		// The new list goes where the old one was.
+		let mut file = counted(wav(&[&format, &info(30), &audio]));
+		for title in [10, 1000, 21, 21, 100_000, 0] {
+			save(&mut file, title);
+			assert!(file.data() == wav(&[&format, &info(title), &audio]));
+		}
+	}
+}
+
+#[test_log::test]
+fn aiff_text_chunks_are_replaced_in_place() {
+	let common = [0, 1, 0, 3, 13, 65, 0, 8, 64, 11, 250, 0, 0, 0, 0, 0, 0, 0];
+	let common = aiff_chunk("COMM", &common);
+	let audio = aiff_chunk("SSND", &[&[0; 8], &*samples()].concat());
+	let aiff = |chunks: &[&[u8]]| {
+		let chunks = [b"AIFF", &*chunks.concat()].concat();
+		aiff_chunk("FORM", &chunks)
+	};
+	let text = |name: &str, size: usize| match size {
+		0 => Vec::new(),
+		_ => aiff_chunk(name, &vec![b'x'; size]),
+	};
+	let (name, author, note) = (text("NAME", 5), text("AUTH", 6), text("ANNO", 7));
+
+	// The chunks in front of the audio, and those behind it
+	for (front, end) in [
+		(vec![], vec![]),
+		(vec![&name, &author], vec![]),
+		(vec![&name, &author], vec![&note, &note]),
+		(vec![], vec![&name, &author, &note]),
+	] {
+		let chunks = |chunks: &[&Vec<u8>]| chunks.iter().copied().flatten().copied().collect();
+		let (front, end): (Vec<u8>, Vec<u8>) = (chunks(&front), chunks(&end));
+		let is_behind = front.is_empty() && !end.is_empty();
+		let mut file = counted(aiff(&[&common, &front, &audio, &end]));
+		for title in [10, 1000, 21, 21, 100_000] {
+			let mut tag = AiffTextChunks::default();
+			tag.set_title("x".repeat(title));
+			file.count(|file| tag.save_to(file, WriteOptions::new()).unwrap());
+			let new = &*text("NAME", title);
+			let (front, end) = if is_behind {
+				(&[][..], new)
+			} else {
+				(new, &[][..])
+			};
+			assert!(file.data() == aiff(&[&common, front, &audio, end]));
+		}
+		file.count(|file| {
+			let none = AiffTextChunks::default();
+			none.save_to(file, WriteOptions::new()).unwrap();
+		});
+		assert!(file.data() == aiff(&[&common, &audio]));
 	}
 }

@@ -8,7 +8,7 @@ use crate::iff::aiff::error::AiffParseError;
 use crate::iff::aiff::read::parse_comments;
 use crate::iff::aiff::tag::error::AiffTextChunksEncodingError;
 use crate::iff::chunk::{Chunks32, IFF_CHUNK_HEADER_SIZE};
-use crate::io::{Length, Truncate, VerifiedFile};
+use crate::io::{Length, VerifiedFile};
 use crate::tag::{
 	Accessor, CompanionTag, ItemKey, ItemValue, MergeTag, SplitTag, Tag, TagExt, TagItem, TagRef,
 	TagRefExt, TagType, TagWriteExt,
@@ -17,10 +17,10 @@ use crate::util::io::FileLike;
 
 use std::borrow::Cow;
 use std::convert::TryFrom;
-use std::io::{Read, Seek, Write};
+use std::io::{Seek, SeekFrom, Write};
 use std::ops::Range;
 
-use byteorder::BigEndian;
+use byteorder::{BigEndian, WriteBytesExt};
 use lofty_attr::tag;
 
 /// Represents an AIFF `COMT` chunk
@@ -476,36 +476,32 @@ where
 		let text_chunks = Self::create_text_chunks(tag).map_err(TagEncodingError::from)?;
 
 		let ExistingChunks {
-			text_chunks: mut existing_text_chunks,
+			text_chunks: existing_text_chunks,
 			comm_end_pos,
 		} = find_text_chunks(&mut file, file_len, write_options.parse_options)
 			.map_err(FileParseError::from)?;
-		file.rewind()?;
 
-		let mut file_bytes = Vec::new();
-		file.read_to_end(&mut file_bytes)?;
+		let removed: u64 = existing_text_chunks
+			.iter()
+			.map(|range| range.end - range.start)
+			.sum();
+		let total_size =
+			file.len()? - u64::from(IFF_CHUNK_HEADER_SIZE) - removed + text_chunks.len() as u64;
+		let Ok(total_size) = u32::try_from(total_size) else {
+			return Err(TooMuchDataError.into());
+		};
 
-		if existing_text_chunks.is_empty() {
-			file_bytes.splice(comm_end_pos as usize..comm_end_pos as usize, text_chunks);
-		} else {
-			existing_text_chunks.sort_unstable_by_key(|range| range.start);
-			existing_text_chunks.reverse();
-
-			let first = existing_text_chunks.pop().unwrap(); // Infallible
-
-			for range in existing_text_chunks {
-				file_bytes.drain(range);
-			}
-
-			file_bytes.splice(first, text_chunks);
+		// The new chunks go where the first ones were, or behind `COMM`. The others are removed from
+		// the end on, so that the ranges in front of them stay right.
+		let mut existing_text_chunks = existing_text_chunks.into_iter();
+		let first = existing_text_chunks.next();
+		for range in existing_text_chunks.rev() {
+			file.splice(range, &[])?;
 		}
+		file.splice(first.unwrap_or(comm_end_pos..comm_end_pos), &text_chunks)?;
 
-		let total_size = ((file_bytes.len() - IFF_CHUNK_HEADER_SIZE as usize) as u32).to_be_bytes();
-		file_bytes.splice(4..8, total_size.to_vec());
-
-		file.rewind()?;
-		file.truncate(0)?;
-		file.write_all(&file_bytes)?;
+		file.seek(SeekFrom::Start(4))?;
+		file.write_u32::<BigEndian>(total_size)?;
 
 		Ok(())
 	}
@@ -515,7 +511,8 @@ where
 const FIRST_CHUNK_LEN: u64 = (IFF_CHUNK_HEADER_SIZE as u64) + 4;
 
 struct ExistingChunks {
-	text_chunks: Vec<Range<usize>>,
+	/// These are in the order of the file, and those that touch are one.
+	text_chunks: Vec<Range<u64>>,
 	comm_end_pos: u64,
 }
 
@@ -527,7 +524,7 @@ fn find_text_chunks<F>(
 where
 	F: FileLike,
 {
-	let mut text_chunks = Vec::new();
+	let mut text_chunks: Vec<Range<u64>> = Vec::new();
 	let mut found = Vec::new();
 	let mut comm_end_pos = None;
 
@@ -565,7 +562,10 @@ where
 
 				let end = chunks.stream_position() + FIRST_CHUNK_LEN;
 
-				text_chunks.push(start as usize..end as usize)
+				match text_chunks.last_mut() {
+					Some(Range { end: last, .. }) if *last == start => *last = end,
+					_ => text_chunks.push(start..end),
+				}
 			},
 			b"COMM" => {
 				chunks.skip()?;

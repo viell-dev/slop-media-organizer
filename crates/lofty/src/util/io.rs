@@ -378,7 +378,7 @@ where
 
 impl<T> FileLike for T where T: Read + Write + Seek + Truncate + Length {}
 
-const MOVE_BUFFER_SIZE: usize = 64 * 1024;
+const MOVE_BUFFER_SIZE: usize = 1024 * 1024;
 
 fn replace_range<F>(
 	file: &mut F,
