@@ -86,6 +86,7 @@ use super::{
     column_settings::Table,
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
+    file_manager,
     issues::{self, ListButton},
     replaygain,
     settings::{self, Known, Settings},
@@ -173,6 +174,7 @@ fn build(
     let library = Library::new(&window, paths);
     library.state.borrow_mut().deferred = folder;
     library.install_actions(app, &window);
+    file_manager::install(&window);
     library.connect_search();
     library.connect_samples();
     library.fill_header();
@@ -456,10 +458,14 @@ impl Library {
             }
         });
         let weak = self.this.clone();
-        self.canvas.set_context_menu(move |_| {
-            let selected = weak
-                .upgrade()
-                .map_or(0, |library| library.canvas.read_grid(Grid::selected_count));
+        self.canvas.set_context_menu(move |record| {
+            let (selected, song) = weak.upgrade().map_or((0, None), |library| {
+                library.canvas.read_grid(|grid| {
+                    let files = grid.source::<Files>().zip(record);
+                    let song = files.map(|(files, record)| files.song(record));
+                    (grid.selected_count(), song)
+                })
+            });
             let menu = gio::Menu::new();
             let files = count(selected, "File", "Files");
             menu.append(
@@ -473,6 +479,7 @@ impl Library {
                 Some("win.add-to-playlist"),
             );
             menu.append(Some(&format!("Play {files} Next")), Some("win.play-next"));
+            menu.append_item(&file_manager::song_item(song.as_ref()));
             menu.append(Some("Select All"), Some("grid.select-all"));
             menu.upcast()
         });
@@ -1747,6 +1754,7 @@ impl State {
             Target::Folder { root, path } | Target::UnavailableIn { root, path } => {
                 let folder = self.root(*root)?.folder(path);
                 menu.append_item(&item("Refresh…", "win.refresh-folder", &folder));
+                menu.append_item(&file_manager::open_item(&folder));
                 if path.as_os_str().is_empty() {
                     // Not in a section of its own. GTK adds the line between sections once the
                     // menu has its size, which then is too small.
@@ -1763,6 +1771,7 @@ impl State {
                     "Add to Library"
                 };
                 menu.append_item(&item(label, "win.add-to-library", folder));
+                menu.append_item(&file_manager::open_item(folder));
             }
             _ => return None,
         }

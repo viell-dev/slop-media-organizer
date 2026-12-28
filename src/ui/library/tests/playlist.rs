@@ -10,7 +10,7 @@ use media_organizer::{
 };
 
 use super::{
-    super::super::{canvas::Canvas, key_file},
+    super::super::{canvas::Canvas, file_manager, key_file},
     DEFAULT_WIDTH, Library, MAX_ROWS, Paths, activate, build, enabled, input, paths,
     play::{offers, tag},
     refresh, row, wait_for,
@@ -96,6 +96,10 @@ fn add_and_play(library: &Library) {
     assert!(panel.widget.is_visible());
     wait_for(|| panel.summary.text() == "Playlist · 3 files · 2:00");
     assert_eq!(listed(library), ["long1", "short1", "long2"]);
+    let menu = input::right_click_row(&panel.canvas, 1);
+    let shown = file_manager::target(&menu).unwrap();
+    assert_eq!(shown.file_name().unwrap(), "short1.mp3");
+    menu.popdown();
     // Adding plays nothing. Playing starts with the first song.
     assert!(shows(library, "Double-click a file to play it"));
     assert_eq!(available(library), [true, true, false, true]);

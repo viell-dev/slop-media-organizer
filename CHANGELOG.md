@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Icons for folders in **Navigation** and for **Home**, **File System** and the different kinds of
   drives under **This device**
   ([#434](https://github.com/viell-dev/slop-media-organizer/issues/434)).
+- **Show in File Manager**, or **Show in Explorer** on Windows, in the context menus of files,
+  folders and issues opens the folder with the file selected
+  ([#432](https://github.com/viell-dev/slop-media-organizer/issues/432)).
 
 ### Changed
 
