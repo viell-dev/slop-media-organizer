@@ -17,6 +17,8 @@ use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 pub(super) struct ContextualAtom {
 	pub(crate) info: AtomInfo,
 	pub(crate) children: Vec<ContextualAtom>,
+	/// Whether this is a `meta` atom with the positions of other data in the file
+	locates_items: bool,
 }
 
 const META_ATOM_IDENT: AtomIdent<'_> = AtomIdent::Fourcc(*b"meta");
@@ -55,11 +57,13 @@ impl ContextualAtom {
 			_ => {
 				*reader_len = reader_len.saturating_sub(info.len);
 
-				// We don't care about the atom's contents
+				// Otherwise, we don't care about the atom's contents
+				let locates_items = info.ident == META_ATOM_IDENT && locates_items(reader, &info)?;
 				skip_atom(reader, info.extended, info.len)?;
 				return Ok(Some(ContextualAtom {
 					info,
 					children: Vec::new(),
+					locates_items,
 				}));
 			},
 		}
@@ -91,7 +95,11 @@ impl ContextualAtom {
 
 		*reader_len = reader_len.saturating_sub(info.len);
 		// reader.seek(SeekFrom::Current(*reader_len as i64))?; // Skip any remaining bytes
-		Ok(Some(ContextualAtom { info, children }))
+		Ok(Some(ContextualAtom {
+			info,
+			children,
+			locates_items: false,
+		}))
 	}
 
 	/// This finds all instances of the `expected` fourcc within the atom's children
@@ -111,9 +119,47 @@ impl ContextualAtom {
 	}
 }
 
+/// Whether a `meta` atom has an `iloc` atom, which leaves the reader where it was
+///
+/// That has the positions of items, such as embedded XML documents, which can be anywhere in the file.
+fn locates_items<R>(reader: &mut R, info: &AtomInfo) -> Result<bool, AtomParseError>
+where
+	R: Read + Seek,
+{
+	let start = reader.stream_position()?;
+	let mut len = info.data_len();
+	// It is too short to have any
+	if len < 2 * ATOM_HEADER_LEN {
+		return Ok(false);
+	}
+	if meta_is_full(reader)? {
+		len -= 4;
+	}
+	let mut found = false;
+	while !found && len >= ATOM_HEADER_LEN {
+		let Ok(Some(child)) = AtomInfo::read(reader, len, ParsingMode::Relaxed) else {
+			break;
+		};
+		found = child.ident == AtomIdent::Fourcc(*b"iloc");
+		len = len.saturating_sub(child.len);
+		skip_atom(reader, child.extended, child.len)?;
+	}
+	reader.seek(SeekFrom::Start(start))?;
+	Ok(found)
+}
+
 pub(super) struct ContextualAtoms(Vec<ContextualAtom>);
 
 impl ContextualAtoms {
+	/// Whether the file has positions of items, which would be wrong if anything moves
+	fn locates_items(&self) -> bool {
+		fn any(atoms: &[ContextualAtom]) -> bool {
+			let mut atoms = atoms.iter();
+			atoms.any(|atom| atom.locates_items || any(&atom.children))
+		}
+		any(&self.0)
+	}
+
 	pub(super) fn find_atom(&self, fourcc: [u8; 4]) -> Option<&ContextualAtom> {
 		self.0
 			.iter()
@@ -474,7 +520,8 @@ impl AtomWriterCompanion<'_> {
 	/// one that shrinks does not need to move anything.
 	pub(super) fn can_shrink(&self) -> bool {
 		let atoms = self.atoms;
-		atoms.find_atom(*b"moof").is_none()
+		!atoms.locates_items()
+			&& atoms.find_atom(*b"moof").is_none()
 			&& atoms.find_atom(*b"moov").is_some_and(|moov| {
 				let has = |ident| moov.find_all_children(ident, true).next().is_some();
 				!has(*b"mvex") && !has(*b"saio")
@@ -504,6 +551,14 @@ impl AtomWriterCompanion<'_> {
 		if difference == 0 {
 			// Contents didn't shift at all
 			return Ok(());
+		}
+
+		if self.atoms.locates_items() {
+			return Err(FileEncodingError::new(
+				FileType::Mp4,
+				"Moving the media in this file could break other data that is embedded in it"
+					.into(),
+			));
 		}
 
 		let Some(moov) = self.atoms.find_atom(*b"moov") else {

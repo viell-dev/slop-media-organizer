@@ -435,12 +435,13 @@ impl<'a> Planner<'a> {
             let mut list = list.clone();
             let mut works = self.works.iter_mut();
             let work = works.find(|work| work.kind.location() == list.location);
-            let Some(work) = work.filter(|work| work.usage.writes()) else {
+            // Not what the settings say, as it stays if something in it has no other place.
+            let usage = work.as_ref().map_or(Use::Ignore, |work| work.usage);
+            let Some(work) = work.filter(|_| usage.writes()) else {
                 if list.changes() {
                     return None;
                 }
-                let rules = self.file.custom.rules();
-                if rules.of(self.file.format, list.location).removes() {
+                if usage.removes() {
                     list.after.clear();
                 }
                 lists.push(list);
@@ -450,7 +451,9 @@ impl<'a> Planner<'a> {
             let locked = |picture: &&pictures::Picture| {
                 !pictures::writable(self.file, list.location, picture)
             };
-            if gone.iter().chain(&new).any(locked) {
+            // Metadata that a save only updates gets new ones only in place of others.
+            let grows = usage == Use::Update && new.len() > gone.len();
+            if grows || gone.iter().chain(&new).any(locked) {
                 return None;
             }
             if list.changes() {

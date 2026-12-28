@@ -89,7 +89,7 @@ fn plan_of(data: &Metadata, edits: &Fields, edit: &Edit) -> std::result::Result<
 /// Save an edit of the pictures, and check that the file has them and that the label was right.
 fn save_edit(path: &Path, custom: &Custom, edits: &Fields, edit: &Edit) -> Result<Metadata> {
     let data = crate::tags::read(path, custom)?;
-    let label = edit.label(data.in_file());
+    let label = edit.label(&data, None);
     if edits.is_empty() && edit.is_empty() {
         assert_eq!(data.tags.picture_text(), label);
         return Ok(data);
@@ -445,7 +445,7 @@ fn id3v2_pictures_get_different_descriptions() -> Result<()> {
     set(&path, Location::Id3, two)?;
     let names = stored(&path, Location::Id3)?;
     assert_eq!(names[0].description, long);
-    assert_eq!(names[1].description, format!("{long} (2)"));
+    assert_eq!(names[1].description, format!("{} (2)", "Ä".repeat(60)));
 
     // So does the same picture once more, but not two of them that a file has.
     let twice = || vec![picture(100, Kind::FRONT); 2];
@@ -562,6 +562,150 @@ fn an_mp4_file_without_its_picture_is_small_again() -> Result<()> {
     Ok(())
 }
 
+/// Such a file says where other data in it is, such as a document. That is not updated, so nothing can
+/// move.
+#[test]
+fn an_mp4_file_with_items_keeps_them_in_place() -> Result<()> {
+    let atom = |id: &[u8; 4], parts: &[&[u8]]| -> Vec<u8> {
+        let body = parts.concat();
+        let size = u32::try_from(body.len() + 8).unwrap();
+        [&size.to_be_bytes()[..], id, &body].concat()
+    };
+    let (_dir, path) = fixture("m4a")?;
+    let cover = |size| vec![new(&jpeg(size), Kind::FRONT, "")];
+    set(&path, Location::Mp4, cover(200_000))?;
+    let mut file = fs::read(&path)?;
+    let item = b"<metadata>kept</metadata>";
+    let [place, size] = [file.len() + 8, item.len()].map(|n| u32::try_from(n).unwrap());
+    let handler = atom(b"hdlr", &[&[0; 8], b"meta", &[0; 13]]);
+    let version = b"\0\0\0\0\x44\0\0\x01\0\x01\0\0\0\x01";
+    let places = [place.to_be_bytes(), size.to_be_bytes()].concat();
+    let places = atom(b"iloc", &[version, &places]);
+    file.extend(atom(b"mdat", &[item]));
+    file.extend(atom(b"meta", &[&[0; 4], &handler, &places]));
+    fs::write(&path, &file)?;
+
+    let place = usize::try_from(place)?;
+    for size in [100_000, 0] {
+        let after = if size > 0 { cover(size) } else { Vec::new() };
+        set(&path, Location::Mp4, after)?;
+        let file = fs::read(&path)?;
+        assert_eq!(&file[place..place + item.len()], item);
+        assert!(contains(&file, &places));
+    }
+    let before = fs::read(&path)?;
+    assert!(set(&path, Location::Mp4, cover(300_000)).is_err());
+    assert!(fs::read(&path)? == before);
+    Ok(())
+}
+
+fn ape_picture(key: &str, data: &[u8]) -> ApeItem {
+    let value = ItemValue::Binary([key.as_bytes(), b".jpg\0", data].concat());
+    ApeItem::new(key.into(), value).unwrap()
+}
+
+#[test]
+fn an_ape_tag_keeps_the_letters_of_its_keys() -> Result<()> {
+    let (_dir, path) = fixture("wv")?;
+    let mut tag = lofty::ape::ApeTag::new();
+    tag.insert(ape_picture("COVER ART (FRONT)", &jpeg(200)));
+    tag.save_to_path(&path, WriteOptions::new())?;
+    let mut after = stored(&path, Location::Ape)?;
+    after.push(new(&jpeg(300), BACK, "Back"));
+    set(&path, Location::Ape, after)?;
+    let key = b"COVER ART (FRONT)\0COVER ART (FRONT).jpg";
+    assert!(contains(&fs::read(&path)?, key));
+    // A new one gets the usual key.
+    set(&path, Location::Ape, vec![new(&jpeg(70), Kind::FRONT, "")])?;
+    assert!(!contains(&fs::read(&path)?, b"COVER ART"));
+    Ok(())
+}
+
+/// Many MP3 files have an APE tag for one purpose.
+#[test]
+fn metadata_that_is_only_updated_gets_no_more_pictures() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let mut tag = lofty::ape::ApeTag::new();
+    let gain = ItemValue::Text("-5 dB".into());
+    tag.insert(ApeItem::new("REPLAYGAIN_TRACK_GAIN".into(), gain)?);
+    tag.save_to_path(&path, WriteOptions::new())?;
+    let front = || new(&jpeg(100), Kind::FRONT, "");
+    let edit = edit_of(&read(&path)?, &path, Location::Ape, vec![front()])?;
+    assert!(plan_of(&read(&path)?, &Fields::new(), &edit).is_err());
+
+    tag.insert(ape_picture("Cover Art (Front)", &jpeg(200)));
+    tag.save_to_path(&path, WriteOptions::new())?;
+    let two = vec![front(), new(&jpeg(90), BACK, "")];
+    let edit = edit_of(&read(&path)?, &path, Location::Ape, two)?;
+    assert!(plan_of(&read(&path)?, &Fields::new(), &edit).is_err());
+    set(&path, Location::Ape, vec![front()])?;
+    Ok(())
+}
+
+/// Outside of the library, a tag that is to be removed stays if a value has no other place.
+#[test]
+fn a_tag_that_stays_keeps_its_pictures() -> Result<()> {
+    use crate::tags::{CustomId, CustomTag};
+
+    let (_dir, path) = fixture("mp3")?;
+    let mut tag = lofty::ape::ApeTag::new();
+    let only = ItemValue::Text("Only here".into());
+    tag.insert(ApeItem::new("MyField".into(), only)?);
+    tag.insert(ape_picture("Cover Art (Front)", &jpeg(100)));
+    tag.save_to_path(&path, WriteOptions::new())?;
+    let mut custom = settings(|rules| rules.choose(Format::Mp3, Location::Ape, Use::Take));
+    let mut mine = CustomTag::named(CustomId(1), "Mine");
+    mine.keys = vec![NativeKey::new(Location::Ape, "MyField").with(Use::Read)];
+    custom.insert(mine);
+    let custom = custom.checked(&Custom::default()).unwrap();
+
+    let data = crate::tags::read(&path, &custom)?;
+    let ape = stored(&path, Location::Ape)?;
+    let new = vec![new(&jpeg(120), Kind::FRONT, "")];
+    let mut edit = edit_of(&data, &path, Location::Id3, new)?;
+    edit.lists
+        .extend(edit_of(&data, &path, Location::Ape, ape.clone())?.lists);
+    save_edit(&path, &custom, &Fields::new(), &edit)?;
+    assert_eq!(stored(&path, Location::Ape)?, ape);
+    Ok(())
+}
+
+/// The file says how large a picture is, and only a new one gets that from its bytes.
+#[test]
+fn a_flac_picture_that_stays_keeps_its_size() -> Result<()> {
+    use lofty::{ogg::OggPictureStorage, picture::PictureInformation};
+
+    let (_dir, path) = fixture("flac")?;
+    let art = jpeg(80);
+    let widths = |path: &Path| -> Result<Vec<u32>> {
+        let Native::Vorbis(tag) = native(path, true, Location::Vorbis)? else {
+            unreachable!()
+        };
+        let pictures = tag.pictures().iter();
+        Ok(pictures.map(|(_, size)| size.width).collect())
+    };
+    let Native::Vorbis(mut tag) = native(&path, true, Location::Vorbis)? else {
+        unreachable!()
+    };
+    for (kind, width) in [(Kind::FRONT, 0), (BACK, 500)] {
+        let size = PictureInformation {
+            width,
+            ..PictureInformation::default()
+        };
+        let picture = new(&art, kind, "").build(art.clone());
+        tag.insert_picture(picture, Some(size))?;
+    }
+    tag.save_to_path(&path, WriteOptions::new())?;
+    assert_eq!(widths(&path)?, [0, 500]);
+    let list = stored(&path, Location::Vorbis)?;
+    set(&path, Location::Vorbis, list[1..].to_vec())?;
+    assert_eq!(widths(&path)?, [500]);
+    let other = list[1].described(BACK, "Other");
+    set(&path, Location::Vorbis, vec![other])?;
+    assert_eq!(widths(&path)?, [500]);
+    Ok(())
+}
+
 /// The settings have the last word, also those that change after the edit.
 #[test]
 fn the_settings_can_keep_pictures_as_they_are() -> Result<()> {
@@ -594,6 +738,30 @@ fn the_settings_can_keep_pictures_as_they_are() -> Result<()> {
     let plan = plan_of(&data, &Fields::new(), &same)?;
     Change::new(&data, plan).save(&path)?;
     assert_eq!(stored(&path, Location::Vorbis)?, []);
+
+    // Only those of one type go, and the label knows that.
+    let (_dir, path) = fixture("wv")?;
+    let both = [(80, Kind::FRONT), (90, BACK)];
+    let both = both.map(|(size, kind)| new(&jpeg(size), kind, ""));
+    set(&path, Location::Ape, both.to_vec())?;
+    let mut custom = Custom::default();
+    let keys = custom.keys(Field::Pictures).cloned();
+    let keys = keys.map(|key| match key.name.as_str() {
+        "Cover Art (Back)" => key.with(Use::Remove),
+        _ => key,
+    });
+    let keys = keys.collect();
+    custom.choose(Field::Pictures, Some(keys));
+    let custom = custom.checked(&Custom::default()).unwrap();
+    let data = crate::tags::read(&path, &custom)?;
+    let mut after = stored(&path, Location::Ape)?;
+    let front = after.iter().position(|one| one.kind == Kind::FRONT);
+    after[front.unwrap()] = new(&jpeg(100), Kind::FRONT, "");
+    let edit = edit_of(&data, &path, Location::Ape, after)?;
+    let label = edit.label(&data, None);
+    let saved = Change::new(&data, plan_of(&data, &Fields::new(), &edit)?).save(&path)?;
+    assert_eq!(saved.tags.picture_text(), "Cover (front)");
+    assert_eq!(label, "Cover (front)");
     Ok(())
 }
 
@@ -610,6 +778,32 @@ fn a_picture_that_cannot_be_read_stays() -> Result<()> {
         set(&path, Location::Id3, after)?;
         assert!(contains(&fs::read(&path)?, &encrypted));
     }
+    Ok(())
+}
+
+/// A compressed one can be read, and stays compressed.
+#[test]
+fn a_compressed_picture_can_stay_change_and_go() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let packed = [
+        0, 0, 0, 18, 120, 156, 99, 200, 204, 77, 76, 79, 213, 207, 42, 72, 77, 103, 96, 102, 248,
+        127, 227, 255, 77, 0, 57, 161, 7, 139,
+    ];
+    let packed = frame(*b"APIC", 9, &packed);
+    seed_frames(&path, 4, std::slice::from_ref(&packed))?;
+    let mut after = stored(&path, Location::Id3)?;
+    assert_eq!(after.len(), 1);
+    after.push(new(&jpeg(70), BACK, ""));
+    let data = read(&path)?;
+    let edit = edit_of(&data, &path, Location::Id3, after.clone())?;
+    // A scan does not unpack it, so the label is another one than after a save.
+    Change::new(&data, plan_of(&data, &Fields::new(), &edit)?).save(&path)?;
+    assert_eq!(stored(&path, Location::Id3)?.len(), 2);
+    assert!(contains(&fs::read(&path)?, &packed));
+    after[0] = after[0].described(Kind::FRONT, "Front");
+    set(&path, Location::Id3, after)?;
+    assert!(!contains(&fs::read(&path)?, &packed));
+    set(&path, Location::Id3, Vec::new())?;
     Ok(())
 }
 

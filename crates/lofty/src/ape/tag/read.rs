@@ -98,7 +98,9 @@ where
 
 		let key = utf8_decode(key).map_err(ApeTagItemParseError::from)?;
 
-		if APE_PICTURE_TYPES.contains(&&*key) && !parse_options.read_cover_art {
+		let mut picture_types = APE_PICTURE_TYPES.iter();
+		let is_picture = picture_types.any(|known| known.eq_ignore_ascii_case(&key));
+		if is_picture && !parse_options.read_cover_art {
 			let mut prefix = [0; crate::picture::PictureHeader::LIMIT];
 			let len = prefix.len().min(value_size as usize);
 			reader.read_exact(&mut prefix[..len])?;

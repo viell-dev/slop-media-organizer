@@ -14,12 +14,12 @@ struct Stored {
 
 impl Frame {
     /// The picture that the frame holds, and where that starts in its content. There is none if the
-    /// frame is compressed or encrypted, or cannot be read.
+    /// frame is encrypted or cannot be read.
     fn picture(&self, tag: &Tag) -> Option<(Picture, Vec<u8>, usize)> {
         if self.id != *b"APIC" {
             return None;
         }
-        let content = self.content(tag).ok()?;
+        let content = self.decompressed(tag)?;
         let (&encoding, rest) = content.split_first()?;
         let end = rest.iter().position(|&byte| byte == 0)?;
         let mime: String = rest[..end].iter().copied().map(char::from).collect();

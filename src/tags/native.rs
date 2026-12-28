@@ -13,7 +13,7 @@ use lofty::{
     },
     mp4::{Atom, AtomData, AtomIdent, DataType, Ilst},
     ogg::{OggPictureStorage, tag::VorbisComments},
-    picture::{Picture, PictureHeader, PictureInformation, PictureType},
+    picture::{Picture, PictureHeader, PictureInformation},
     tag::{Accessor, ItemValue, TagExt},
 };
 
@@ -247,20 +247,23 @@ impl Native {
         match self {
             Self::Vorbis(tag) => {
                 let old = tag.remove_pictures();
+                let mut left: Vec<_> = (0..old.len()).collect();
                 for picture in &list.after {
-                    let same = |own: &pictures::Picture| own.digest() == picture.digest();
-                    // One that only gets another type still has the same size.
-                    let known = stored.iter().position(same).map(|place| old[place].1);
-                    let place = stored.iter().position(|own| own == picture);
-                    let new = if let Some(place) = place {
-                        old[place].0.clone()
+                    let place = left.iter().position(|place| stored[*place] == *picture);
+                    let (new, information) = if let Some(place) = place {
+                        old[left.remove(place)].clone()
                     } else {
-                        let old = old.iter().map(|(picture, _)| picture.data());
-                        picture.build(picture.data(stored.iter().zip(old))?.to_vec())
+                        let bytes = old.iter().map(|(picture, _)| picture.data());
+                        let new = picture.build(picture.data(stored.iter().zip(bytes))?.to_vec());
+                        // One that only gets another type still has the same size.
+                        let mut same = stored.iter().zip(&old);
+                        let same = same.find(|(own, _)| own.digest() == picture.digest());
+                        let information = same.map_or_else(
+                            || PictureInformation::from_picture(&new).unwrap_or_default(),
+                            |(_, (_, information))| *information,
+                        );
+                        (new, information)
                     };
-                    let information = known.unwrap_or_else(|| {
-                        PictureInformation::from_picture(&new).unwrap_or_default()
-                    });
                     tag.insert_picture(new, Some(information))
                         .map_err(|error| Error::Write(error.into()))?;
                 }
@@ -371,12 +374,8 @@ impl Native {
                     }
                 }
                 items.extend(tag.skipped_pictures.iter().map(|(key, name)| {
-                    let name = pictures::ape_description(key, name);
-                    (
-                        key.as_str(),
-                        binary::caption(PictureType::from_ape_key(key), name),
-                        Description,
-                    )
+                    let caption = pictures::ape_caption(key, name);
+                    (key.as_str(), caption, Description)
                 }));
                 items.into_iter().collect()
             }
