@@ -12,12 +12,15 @@ use crate::{
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Binary {
     pub kind: Kind,
+    pub replaceable: bool,
     pub songs: Songs,
 }
 
 impl Binary {
     pub(crate) fn stored(&self) -> (&'static str, String) {
         let kind = match self.kind {
+            Kind::Id3 if !self.replaceable => "id3-fixed",
+            Kind::Nero if !self.replaceable => "nero-fixed",
             Kind::Id3 => "id3",
             Kind::Nero => "nero",
             Kind::QuickTime => "quicktime",
@@ -39,9 +42,10 @@ impl Binary {
 
     pub(crate) fn load(kind: &str, text: &str) -> Option<Self> {
         type Row = (u64, u32, Vec<(String, Vec<String>)>);
+        let replaceable = matches!(kind, "id3" | "nero");
         let kind = match kind {
-            "id3" => Kind::Id3,
-            "nero" => Kind::Nero,
+            "id3" | "id3-fixed" => Kind::Id3,
+            "nero" | "nero-fixed" => Kind::Nero,
             "quicktime" => Kind::QuickTime,
             _ => return None,
         };
@@ -58,15 +62,75 @@ impl Binary {
             }
             songs.songs.push(Song { start, values });
         }
-        Some(Self { kind, songs })
+        Some(Self {
+            kind,
+            replaceable,
+            songs,
+        })
     }
 }
 
-/// A change to a list of chapters. Vorbis comments are ordinary edits to text fields.
+/// A change to the chapters of a recording.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Change {
+pub struct Change {
+    pub(crate) kind: Kind,
+    pub(crate) write: Write,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Write {
     Comments(Vec<(String, Vec<String>)>),
-    Chapters(Kind, SongEdits),
+    Edit(SongEdits),
+    Id3(Option<super::id3::Created>),
+    Nero(Option<Vec<u8>>),
+}
+
+impl Write {
+    /// Read generated frames with the same parser as the file, including its rounding and encoding.
+    pub(crate) fn after(&self, before: Option<&Binary>, tag: TagKind) -> Option<Arc<Binary>> {
+        let (kind, songs) = match self {
+            Self::Comments(_) => unreachable!("comments already have items"),
+            Self::Edit(edits) => return Some(before?.edited(edits, tag)),
+            Self::Id3(list) => (
+                Kind::Id3,
+                list.as_ref()?.read(tag == TagKind::Id3v24)?.songs,
+            ),
+            Self::Nero(list) => (Kind::Nero, super::nero::read(list.as_ref()?)?),
+        };
+        Some(Arc::new(Binary {
+            kind,
+            replaceable: true,
+            songs,
+        }))
+    }
+}
+
+/// A title edit changes only NAME, even if a chapter has several links or other comments.
+pub(super) fn changed_comments(
+    tags: &Tags,
+    after: &[(String, String)],
+    whole: bool,
+) -> Vec<(String, Vec<String>)> {
+    let before = tags.get(Location::Vorbis).map(|(_, items)| items);
+    let include = |key| match vorbis::key(key) {
+        Some((_, "NAME")) => true,
+        Some((_, "")) => whole,
+        _ => false,
+    };
+    let mut changes = Vec::new();
+    for (key, value) in after {
+        if include(key) && before.is_none_or(|items| items.get(key) != [value.as_str()]) {
+            changes.push((key.clone(), vec![value.clone()]));
+        }
+    }
+    if let Some(items) = before {
+        for key in items.keys().filter(|key| include(key)) {
+            if !after.iter().any(|(name, _)| name == key) {
+                changes.push((key.to_owned(), Vec::new()));
+            }
+        }
+    }
+    changes
 }
 
 impl Change {
@@ -75,22 +139,11 @@ impl Change {
             let (_, items) = tags.get(Location::Vorbis)?;
             let pairs = items.entries().map(|(key, value, _)| (key, value));
             let after = vorbis::edit(pairs, edits)?;
-            let mut names = Vec::new();
-            for (key, title) in &after {
-                if matches!(vorbis::key(key), Some((_, "NAME")))
-                    && items.get(key) != [title.as_str()]
-                {
-                    names.push((key.clone(), vec![title.clone()]));
-                }
-            }
-            for key in items.keys() {
-                if let Some((_, "NAME")) = vorbis::key(key)
-                    && !after.iter().any(|(name, _)| name == key)
-                {
-                    names.push((key.to_owned(), Vec::new()));
-                }
-            }
-            return (!names.is_empty()).then_some(Self::Comments(names));
+            let names = changed_comments(tags, &after, false);
+            return (!names.is_empty()).then_some(Self {
+                kind,
+                write: Write::Comments(names),
+            });
         }
         let mut changes = SongEdits::new();
         let list = tags.chapters.as_ref()?;
@@ -119,7 +172,10 @@ impl Change {
                 }
             }
         }
-        (!changes.is_empty()).then_some(Self::Chapters(kind, changes))
+        (!changes.is_empty()).then_some(Self {
+            kind,
+            write: Write::Edit(changes),
+        })
     }
 }
 

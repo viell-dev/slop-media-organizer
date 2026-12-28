@@ -1,7 +1,7 @@
 //! Replace the space occupied by leading tags or by ID3 chunks.
 
 use super::{Edits, Error, Languages, MAX_JUNK, Result, Tag, Version, is_audio};
-use crate::subtracks::SongEdits;
+use crate::subtracks::chapters::Write;
 use crate::tags::{
     aac,
     dsd::{self, Dsdiff, Dsf},
@@ -18,7 +18,7 @@ pub(in crate::tags) fn save(
     format: FileType,
     edits: &Edits,
     version: Version,
-    chapters: Option<&SongEdits>,
+    chapters: Option<&Write>,
 ) -> Result<()> {
     rewrite(path, format, Some((edits, version, chapters)))
 }
@@ -28,7 +28,7 @@ pub(in crate::tags) fn remove(path: &Path, format: FileType) -> Result<()> {
     rewrite(path, format, None)
 }
 
-type Change<'a> = Option<(&'a Edits, Version, Option<&'a SongEdits>)>;
+type Change<'a> = Option<(&'a Edits, Version, Option<&'a Write>)>;
 
 fn rewrite(path: &Path, format: FileType, change: Change<'_>) -> Result<()> {
     let mut file = File::options().read(true).write(true).open(path)?;
@@ -88,7 +88,7 @@ fn encode(mut tags: Vec<Tag>, change: Change<'_>) -> Result<Vec<u8>> {
     let mut tag = Tag::merge(tags, version)?;
     tag.insert(edits, &languages)?;
     if let Some(chapters) = chapters {
-        tag.edit_chapters(chapters)?;
+        tag.write_chapters(chapters)?;
     }
     tag.encode().ok_or(Error::Id3Layout)
 }

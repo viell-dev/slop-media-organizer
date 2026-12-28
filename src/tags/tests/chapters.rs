@@ -161,10 +161,146 @@ fn conflicting_chapters_and_tracks_with_a_different_timeline_stay_alone() -> Res
         bytes[index] += 1;
         fs::write(&path, &bytes)?;
         let file = fs::File::open(&path)?;
-        assert!(tags::mp4::chapters::read(&file).is_none());
+        assert!(!tags::mp4::chapters::read(&file).unwrap().replaceable);
         let edits = SongEdits::from([(1, edit(Title, "New"))]);
-        assert!(tags::mp4::chapters::edit(&path, &edits).is_err());
+        assert!(
+            tags::mp4::chapters::write(&path, &subtracks::chapters::Write::Edit(edits)).is_err()
+        );
         assert_eq!(fs::read(&path)?, bytes);
     }
+    Ok(())
+}
+
+fn arrange(path: &Path, custom: &Custom, starts: &[u64], edits: &SongEdits) -> Result<Metadata> {
+    let data = tags::read(path, custom)?;
+    let positions = starts.iter().copied().map(subtracks::Position::millis);
+    let change = subtracks::ChapterChange::arrange(&data, positions, edits)
+        .unwrap()
+        .unwrap();
+    let plan = tags::plan_with_songs(&data, &Fields::new(), None, None, Some(&change))?;
+    Ok(Change::new(&data, plan).save(path)?)
+}
+
+#[test]
+fn the_editor_can_add_replace_and_remove_chapters() -> Result<()> {
+    for ext in [
+        "mp3", "mp2", "wav", "aiff", "ogg", "opus", "spx", "oga", "m4a",
+    ] {
+        let (_dir, path) = fixture(ext)?;
+        let custom = Custom::default();
+        let original = fs::read(&path)?;
+        let mut first = edit(Title, "Début");
+        first.insert(Artist, vec!["Kim".into()]);
+        let edits = SongEdits::from([(1, first), (2, edit(Title, "二"))]);
+        let data = arrange(&path, &custom, &[0, 20], &edits)?;
+        let songs = list(&data);
+        assert_eq!(songs.len(), 2, "{ext}");
+        assert_eq!(songs[1].part.start.as_millis(), 20);
+        assert_eq!(songs[1].own(Title), ["二"]);
+        if matches!(ext, "mp3" | "mp2" | "wav" | "aiff") {
+            assert_eq!(songs[0].own(Artist), ["Kim"]);
+        } else {
+            assert_eq!(songs[0].own(Artist), &[] as &[String]);
+        }
+        let data = arrange(&path, &custom, &[0, 15, 30], &edits)?;
+        let songs = list(&data);
+        assert_eq!(songs.len(), 3);
+        assert_eq!(songs[1].part.start.as_millis(), 15);
+        assert_eq!(songs[2].own(Title), &[] as &[String]);
+        let data = arrange(&path, &custom, &[], &SongEdits::new())?;
+        assert_eq!(list(&data), []);
+        assert_eq!(
+            payload(ext, &original),
+            payload(ext, &fs::read(&path)?),
+            "{ext}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_editor_leaves_chapter_tracks_tables_and_extra_fields_in_place() -> Result<()> {
+    use crate::subtracks::chapters::possible;
+    let (_dir, path) = fixture("m4a")?;
+    fs::write(&path, include_bytes!("chapters.m4b"))?;
+    assert!(possible(&read(&path)?).unwrap_err().contains("QuickTime"));
+    let (_dir, path) = fixture("mp3")?;
+    let first = chapter(b'a', 0, 15, b"\0One");
+    let second = chapter(b'b', 30, 60, b"\0Two");
+    seed_frames(&path, 4, &[first, second])?;
+    assert!(possible(&read(&path)?).is_err()); // Both have PRIV frames.
+    let nested = frame(*b"CTOC", 0, b"toc\0\x03\x01other\0");
+    let inner = frame(*b"CTOC", 0, b"other\0\x01\x02a\0b\0");
+    seed_frames(&path, 4, &[nested, inner])?;
+    assert!(possible(&read(&path)?).is_err());
+    let (_dir, path) = fixture("opus")?;
+    seed_comments(
+        &path,
+        &[
+            ("CHAPTER000", "00:00:00.000"),
+            ("CHAPTER001", "00:00:00.020"),
+            ("CHAPTER000URL", "example"),
+        ],
+    )?;
+    assert!(possible(&read(&path)?).is_err());
+    Ok(())
+}
+
+#[test]
+fn the_editor_uses_the_chosen_id3_version_and_the_end_of_the_recording() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let custom = settings(|rules| rules.id3 = Id3Version::V3);
+    let edits = SongEdits::from([(1, edit(Title, "Début")), (2, edit(Title, "二"))]);
+    let data = arrange(&path, &custom, &[0, 30], &edits)?;
+    assert_eq!(list(&data)[0].own(Title), ["Début"]);
+    let bytes = fs::read(&path)?;
+    assert_eq!(&bytes[..4], b"ID3\x03");
+    let end = u32::try_from((data.properties.duration().as_nanos() + 500_000) / 1_000_000)?;
+    let at = bytes
+        .windows(4)
+        .rposition(|window| window == b"ch2\0")
+        .unwrap();
+    assert_eq!(&bytes[at + 4..at + 8], &30_u32.to_be_bytes());
+    assert_eq!(&bytes[at + 8..at + 12], &end.to_be_bytes());
+    let custom =
+        settings(|rules| rules.choose(tags::Format::Mp3, tags::Location::Id3, tags::Use::Read));
+    assert!(subtracks::chapters::possible(&tags::read(&path, &custom)?).is_err());
+    Ok(())
+}
+
+#[test]
+fn the_editor_keeps_an_explicit_end_until_a_border_moves() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let custom = Custom::default();
+    let starts = [0, 30];
+    arrange(&path, &custom, &starts, &SongEdits::new())?;
+    let mut bytes = fs::read(&path)?;
+    let end = bytes
+        .windows(4)
+        .rposition(|window| window == b"ch1\0")
+        .unwrap()
+        + 8;
+    bytes[end..end + 4].copy_from_slice(&15_u32.to_be_bytes());
+    fs::write(&path, bytes)?;
+    let edits = SongEdits::from([(1, edit(Title, "Début"))]);
+    let data = arrange(&path, &custom, &starts, &edits)?;
+    assert_eq!(list(&data)[0].own(Title), ["Début"]);
+    assert_eq!(&fs::read(&path)?[end..end + 4], &15_u32.to_be_bytes());
+    arrange(&path, &custom, &[0, 40], &edits)?;
+    assert_eq!(&fs::read(&path)?[end..end + 4], &40_u32.to_be_bytes());
+    Ok(())
+}
+
+#[test]
+fn chapter_starts_must_be_distinct_in_the_file_and_before_its_end() -> Result<()> {
+    use subtracks::{ChapterChange, Position};
+    let (_dir, path) = fixture("opus")?;
+    let data = read(&path)?;
+    let starts = [Position::START, Position::ticks(1, 48_000)];
+    let edits = SongEdits::new();
+    assert!(ChapterChange::arrange(&data, starts, &edits).is_err());
+    let starts = [Position::START, Position::millis(60_000)];
+    assert!(ChapterChange::arrange(&data, starts, &edits).is_err());
+    assert!(ChapterChange::arrange(&data, [], &edits).unwrap().is_none());
     Ok(())
 }

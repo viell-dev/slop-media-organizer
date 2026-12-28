@@ -95,7 +95,7 @@ impl Native {
         format: FileType,
         kind: TagKind,
         edits: &Edits,
-        chapters: Option<&crate::subtracks::SongEdits>,
+        chapters: Option<&crate::subtracks::chapters::Write>,
     ) -> Result<()> {
         if let Self::Asf(_) = self {
             return asf::save(path, Some(edits));
@@ -118,7 +118,7 @@ impl Native {
             self.write(path, format)?;
         }
         if let Some(chapters) = chapters {
-            super::mp4::chapters::edit(path, chapters)?;
+            super::mp4::chapters::write(path, chapters)?;
         }
         Ok(())
     }

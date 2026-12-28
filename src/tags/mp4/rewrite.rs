@@ -86,19 +86,22 @@ impl Offsets {
 }
 
 impl Movie {
-    pub(super) fn write(&self, file: &File, mut edits: Vec<Edit>) -> io::Result<()> {
+    pub(super) fn ordinary(&self) -> bool {
         // Relative offsets in fragments, encryption tables and compressed indexes need a
         // different writer. Do not move any of their data.
-        if self.file.iter().any(|a| {
+        !self.file.iter().any(|a| {
             !matches!(
                 &a.name,
                 b"ftyp" | b"moov" | b"mdat" | b"wide" | b"free" | b"skip"
             )
-        }) || self
+        }) && !self
             .atoms
             .iter()
             .any(|a| matches!(&a.name, b"cmov" | b"mvex"))
-        {
+    }
+
+    pub(super) fn write(&self, file: &File, mut edits: Vec<Edit>) -> io::Result<()> {
+        if !self.ordinary() {
             return Err(invalid());
         }
         let mut reader = BufReader::new(file);

@@ -19,7 +19,7 @@ use std::{cmp::Ordering, time::Duration};
 use crate::tags::{Field, Fields};
 
 pub use beside::{Beside, SheetStamp};
-pub use chapters::Kind as ChapterKind;
+pub use chapters::{Change as ChapterChange, Kind as ChapterKind};
 pub use check::{Mismatch, check};
 pub use draft::{Draft, MOST, place_text, read_place};
 pub use found::{Found, Key, Source, find};

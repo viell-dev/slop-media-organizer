@@ -131,6 +131,18 @@ impl<'a> Frames<'a> {
         })
     }
 
+    /// Whether a new set of text frames can represent the entire contents.
+    pub fn plain(&self, header: usize) -> bool {
+        self.slots.iter().all(|slot| slot.status == 0)
+            && header
+                + self
+                    .slots
+                    .iter()
+                    .map(|slot| slot.range.len())
+                    .sum::<usize>()
+                == self.padding
+    }
+
     pub fn edit(&self, edits: &Fields, v4: bool) -> Option<Vec<u8>> {
         let mut changes = BTreeMap::new();
         for (id, field) in IDS {

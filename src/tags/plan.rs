@@ -16,7 +16,7 @@ use super::{
     text::{self, Fit, converted, converted_key, encode, fit, mistake, names, read, texts},
     values::{first, get, owned, within},
 };
-use crate::subtracks::{self, Key, SongEdits, chapters};
+use crate::subtracks::{self, Key, chapters};
 
 /// Why clearing a tag leaves a value in a file.
 const READ_ONLY: &str = "The file still has a value in a field that a save leaves alone";
@@ -39,7 +39,7 @@ struct Work<'a> {
     /// What the file has, as a tag of that kind holds it.
     items: Cow<'a, Items>,
     edits: Edits,
-    chapters: Option<SongEdits>,
+    chapters: Option<chapters::Write>,
 }
 
 impl Work<'_> {
@@ -310,10 +310,7 @@ impl<'a> Planner<'a> {
     }
 
     fn chapters(&mut self, change: &chapters::Change) {
-        let location = match change {
-            chapters::Change::Comments(_) => Location::Vorbis,
-            chapters::Change::Chapters(kind, _) => kind.location(),
-        };
+        let location = change.kind.location();
         let work = self
             .works
             .iter_mut()
@@ -321,13 +318,34 @@ impl<'a> Planner<'a> {
         let Some(work) = work.filter(|work| work.usage.writes()) else {
             return;
         };
-        match change {
-            chapters::Change::Comments(items) => {
+        match &change.write {
+            chapters::Write::Comments(items) => {
                 for (key, texts) in items {
                     work.set(key, texts.clone());
                 }
             }
-            chapters::Change::Chapters(_, edits) => work.chapters = Some(edits.clone()),
+            chapters::Write::Id3(list) => {
+                let mut frames = Vec::new();
+                if let Some(list) = list {
+                    let description = super::ItemContent::Description;
+                    frames.push(("CTOC", super::binary::data(list.table.len()), description));
+                    frames.extend(
+                        list.frames
+                            .iter()
+                            .map(|frame| ("CHAP", super::binary::data(frame.len()), description)),
+                    );
+                }
+                let items = work
+                    .items
+                    .entries()
+                    .filter(|(key, _, _)| !matches!(*key, "CHAP" | "CTOC"));
+                let frames = frames
+                    .iter()
+                    .map(|(key, value, content)| (*key, value.as_str(), *content));
+                work.items = Cow::Owned(items.chain(frames).collect());
+                work.chapters = Some(change.write.clone());
+            }
+            write => work.chapters = Some(write.clone()),
         }
     }
 
@@ -598,7 +616,7 @@ pub(super) struct Step {
     pub(super) kind: TagKind,
     /// What changes, or `None` to take all of it out.
     pub(super) edits: Option<Edits>,
-    pub(super) chapters: Option<SongEdits>,
+    pub(super) chapters: Option<chapters::Write>,
 }
 
 /// What a save does with a file.
@@ -917,14 +935,17 @@ impl Planner<'_> {
         plan.after.chapters.clone_from(&self.file.tags.chapters);
         for work in self.works.iter().filter(|work| work.changes()) {
             let removed = work.before.filter(|_| work.usage.removes());
-            if let Some(list) = &self.file.tags.chapters
-                && list.kind.location() == work.kind.location()
+            if let Some(write) = &work.chapters {
+                plan.after.chapters = write.after(self.file.tags.chapters.as_deref(), work.kind);
+            } else if removed.is_some()
+                && work.kind.location() == Location::Id3
+                && plan
+                    .after
+                    .chapters
+                    .as_ref()
+                    .is_some_and(|list| list.kind == subtracks::ChapterKind::Id3)
             {
-                if let Some(edits) = &work.chapters {
-                    plan.after.chapters = Some(list.edited(edits, work.kind));
-                } else if removed.is_some() && work.kind.location() == Location::Id3 {
-                    plan.after.chapters = None;
-                }
+                plan.after.chapters = None;
             }
             plan.steps.push(Step {
                 chapters: work.chapters.clone(),

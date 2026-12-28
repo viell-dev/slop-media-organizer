@@ -14,8 +14,8 @@ use super::{
 };
 use crate::{
     subtracks::{
-        SongEdits,
-        chapters::{Binary, Kind, nero},
+        SongEdits, Songs,
+        chapters::{Binary, Kind, Write, nero},
     },
     tags::{Error, Result},
 };
@@ -31,8 +31,17 @@ impl Lists {
         let mut reader = BufReader::new(file);
         let movie = Movie::read(&mut reader)?.ok_or_else(invalid)?;
         let mut nero = None;
-        if let Some(user) = one(&movie.atoms, *b"udta")
-            && let Some(atom) = one(&user.children(&mut reader)?, *b"chpl")
+        let unique = |atoms: &[Atom], name| {
+            let mut matching = atoms.iter().filter(|atom| atom.name == name);
+            let first = matching.next().copied();
+            matching
+                .next()
+                .is_none()
+                .then_some(first)
+                .ok_or_else(invalid)
+        };
+        if let Some(user) = unique(&movie.atoms, *b"udta")?
+            && let Some(atom) = unique(&user.children(&mut reader)?, *b"chpl")?
         {
             nero = Some((user, atom, atom.bytes(&mut reader, 1 << 20)?));
         }
@@ -76,13 +85,55 @@ impl Lists {
             }
             return Some(Binary {
                 kind: Kind::Nero,
+                replaceable: self.can_replace(),
                 songs,
             });
         }
         Some(Binary {
             kind: Kind::QuickTime,
+            replaceable: false,
             songs: self.text.as_ref()?.songs.clone(),
         })
+    }
+
+    fn can_replace(&self) -> bool {
+        self.movie.ordinary() && self.movie.tracks.iter().all(|t| t.chapters.is_empty())
+    }
+
+    fn replace(&self, file: &File, list: Option<&[u8]>) -> io::Result<()> {
+        if !self.can_replace() {
+            return Err(invalid());
+        }
+        let atom = |kind: &[u8; 4], bytes: &[u8]| -> io::Result<Vec<u8>> {
+            let size = u32::try_from(bytes.len() + 8).map_err(|_| invalid())?;
+            Ok([&size.to_be_bytes()[..], kind, bytes].concat())
+        };
+        let moov = self.movie.moov;
+        let mut bytes = list
+            .map(|data| atom(b"chpl", data))
+            .transpose()?
+            .unwrap_or_default();
+        let mut parents = vec![moov];
+        let range = if let Some((user, old, data)) = &self.nero {
+            nero::read(data).ok_or_else(invalid)?;
+            parents.push(*user);
+            old.start..old.end
+        } else if let Some(user) = one(&self.movie.atoms, *b"udta") {
+            parents.push(user);
+            user.data..user.data
+        } else {
+            bytes = atom(b"udta", &bytes)?;
+            let at = one(&self.movie.atoms, *b"mvhd").ok_or_else(invalid)?.end;
+            at..at
+        };
+        self.movie.write(
+            file,
+            vec![Edit {
+                range,
+                bytes,
+                parents,
+            }],
+        )
     }
 
     fn edit(&self, file: &File, edits: &SongEdits) -> io::Result<()> {
@@ -104,13 +155,30 @@ impl Lists {
 }
 
 pub(in crate::tags) fn read(file: &File) -> Option<Binary> {
-    Lists::read(file).ok()?.list()
+    if let Ok(lists) = Lists::read(file) {
+        if let Some(list) = lists.list() {
+            return Some(list);
+        }
+        if lists.nero.is_none() && lists.can_replace() {
+            return None;
+        }
+    }
+    // A conflicting or unrecognized chapter structure is not an empty place for a new list.
+    Some(Binary {
+        kind: Kind::Nero,
+        replaceable: false,
+        songs: Songs::default(),
+    })
 }
 
-pub(in crate::tags) fn edit(path: &Path, edits: &SongEdits) -> Result<()> {
+pub(in crate::tags) fn write(path: &Path, write: &Write) -> Result<()> {
     let file = File::options().read(true).write(true).open(path)?;
     Lists::read(&file)
-        .and_then(|lists| lists.edit(&file, edits))
+        .and_then(|lists| match write {
+            Write::Edit(edits) => lists.edit(&file, edits),
+            Write::Nero(list) => lists.replace(&file, list.as_deref()),
+            _ => Err(invalid()),
+        })
         .map_err(|error| {
             if error.kind() == io::ErrorKind::InvalidData {
                 Error::Write("The app cannot safely move the chapters in this MP4 file".into())
