@@ -24,6 +24,8 @@ pub(super) struct Table {
     rows: Vec<[String; TITLES.len()]>,
     /// The artist of the recording, which songs without one have.
     artist: String,
+    /// The songs that have none all the same.
+    without: Vec<bool>,
 }
 
 /// Which tag a column has, if it is one.
@@ -44,9 +46,11 @@ impl Table {
             let [start, end, length]: [String; 3] = [start, end, length].map(place_text);
             [start, end, length, text(Field::Title), text(Field::Artist)]
         });
+        let without = (0..draft.count()).map(|song| draft.stays_empty(song, Field::Artist));
         Self {
             rows: rows.collect(),
             artist: artist.to_owned(),
+            without: without.collect(),
         }
     }
 
@@ -55,7 +59,10 @@ impl Table {
     }
 
     fn follows(&self, record: RecordId, field: FieldId) -> bool {
-        field == ARTIST && self.own(record, field).is_empty() && !self.artist.is_empty()
+        field == ARTIST
+            && self.own(record, field).is_empty()
+            && !self.artist.is_empty()
+            && !self.without[record.0 as usize]
     }
 }
 

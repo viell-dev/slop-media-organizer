@@ -125,6 +125,16 @@ impl Draft {
         values.unwrap_or_default().join(SEPARATOR)
     }
 
+    /// Whether the library has it empty, although the recording has a value for all of its songs.
+    #[must_use]
+    pub fn stays_empty(&self, place: usize, field: Field) -> bool {
+        let kept = || {
+            let was = self.was(place)?;
+            self.kept[was].values(field, self.listed[was].own(field))
+        };
+        !self.songs[place].edits.contains_key(&field) && kept().is_some_and(<[_]>::is_empty)
+    }
+
     /// The song that is heard at a time.
     #[must_use]
     pub fn at(&self, time: Duration) -> Option<usize> {
@@ -420,7 +430,7 @@ mod tests {
     use super::*;
     use crate::{
         subtracks::{Beside, Sheet, find, list},
-        tags::Tags,
+        tags::{KeptValue, Tags},
     };
 
     const SHEET: &str = "FILE \"a.wav\" WAVE\n\
@@ -448,6 +458,26 @@ mod tests {
 
     fn at(text: &str) -> Position {
         read_place(text).unwrap()
+    }
+
+    #[test]
+    fn a_song_can_be_without_the_artist_of_the_recording() {
+        let Draft { length, listed, .. } = draft(SHEET);
+        let starts = ["0:00", "5:00.480", "9:00"].map(at);
+        let mut kept = Kept::default();
+        kept.apply([(Field::Artist, Some(KeptValue::default()))].into());
+        let song = KeptSong {
+            part: listed[1].part,
+            title: "Slow Signal".into(),
+            kept,
+        };
+        let mut draft = Draft::new(listed, &starts, length, &[song]);
+        let empty = |draft: &Draft| [0, 1, 2].map(|song| draft.stays_empty(song, Field::Artist));
+        assert_eq!(empty(&draft), [false, true, false]);
+        draft
+            .edit(&[], &[(1, Field::Artist, "Kim".into())])
+            .unwrap();
+        assert_eq!(empty(&draft), [false; 3]);
     }
 
     #[test]
