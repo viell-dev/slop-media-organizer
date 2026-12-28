@@ -49,6 +49,7 @@ mod session;
 mod settings;
 #[cfg(windows)]
 pub(in crate::ui) mod smtc;
+mod subtracks;
 mod tag_dialog;
 mod tag_settings;
 mod updates;
@@ -255,6 +256,11 @@ pub(in crate::ui) fn rename_files(app: &gtk::Application) {
 /// Delete files and folders.
 pub(in crate::ui) fn delete_files(app: &gtk::Application) {
     deleting::round_trip(app);
+}
+
+/// Divide recordings into songs.
+pub(in crate::ui) fn divide_recordings(app: &gtk::Application) {
+    subtracks::round_trip(app);
 }
 
 pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {
@@ -486,18 +492,20 @@ fn context_menu(library: &Library, music: &Path) {
     );
     assert_eq!(label(&menu, 0), "Edit Tags of 1 File…");
     assert_eq!(attribute(&menu, 0, "action"), "win.edit-tags");
-    assert_eq!(label(&menu, 1), "Rename 1 File…");
-    assert_eq!(attribute(&menu, 1, "action"), "win.rename-files");
-    assert_eq!(label(&menu, 2), "Calculate ReplayGain");
-    assert_eq!(label(&menu, 3), "Add 1 File to Playlist");
-    assert_eq!(attribute(&menu, 3, "action"), "win.add-to-playlist");
-    assert_eq!(label(&menu, 4), "Play 1 File Next");
-    assert_eq!(attribute(&menu, 4, "action"), "win.play-next");
+    assert_eq!(label(&menu, 1), "Edit Subtracks…");
+    assert_eq!(attribute(&menu, 1, "action"), "win.edit-subtracks");
+    assert_eq!(label(&menu, 2), "Rename 1 File…");
+    assert_eq!(attribute(&menu, 2, "action"), "win.rename-files");
+    assert_eq!(label(&menu, 3), "Calculate ReplayGain");
+    assert_eq!(label(&menu, 4), "Add 1 File to Playlist");
+    assert_eq!(attribute(&menu, 4, "action"), "win.add-to-playlist");
+    assert_eq!(label(&menu, 5), "Play 1 File Next");
+    assert_eq!(attribute(&menu, 5, "action"), "win.play-next");
     assert_eq!(file_manager::target(&menu), path("b.flac"));
-    assert_eq!(label(&menu, 6), "Select All");
-    assert_eq!(label(&menu, 7), "Delete 1 File…");
+    assert_eq!(label(&menu, 7), "Select All");
+    assert_eq!(label(&menu, 8), "Delete 1 File…");
     // The menu's own action names reach the window and the grid from where the menu sits.
-    menu.activate_action(&attribute(&menu, 6, "action"), None)
+    menu.activate_action(&attribute(&menu, 7, "action"), None)
         .unwrap();
     menu.popdown();
     let menu = input::right_click_heading(canvas);

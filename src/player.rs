@@ -238,6 +238,8 @@ pub struct Playable {
     /// What is played of the file, if it is not all of it. News about it have the length, the
     /// positions and the chapters within this part, and so has a jump.
     pub part: Option<Part>,
+    /// How far into that it begins. The user can go back to what is before it.
+    pub from: Duration,
 }
 
 impl From<PathBuf> for Playable {
@@ -248,6 +250,7 @@ impl From<PathBuf> for Playable {
             levels: Levels::default(),
             length: None,
             part: None,
+            from: Duration::ZERO,
         }
     }
 }
@@ -330,7 +333,7 @@ impl Player {
         }
     }
 
-    /// Play a file from its start instead of the current one. Return the number that news about it
+    /// Play a file instead of the current one. Return the number that news about it
     /// have, which grows with each file.
     #[must_use = "news about another file is not to be taken for news about this one"]
     pub fn play(&self, file: impl Into<Playable>) -> u64 {
@@ -1007,7 +1010,7 @@ impl Engine {
                 News::Opened(opened) => {
                     self.stated.set(self.stated_length());
                     // Without it, the whole file is played.
-                    let _ = part::choose(&self.mpv, self.file.part);
+                    let _ = part::choose(&self.mpv, &self.file);
                     // Without it, the file plays with that of the file before.
                     let _ = self.start_level(&self.opened_track());
                     opened.go_on(&self.mpv);

@@ -170,6 +170,32 @@ fn parts_are_told_of_like_files() {
 }
 
 #[test]
+fn a_file_can_begin_later_without_losing_what_is_before() {
+    let (_dir, path) = silence(60);
+    let whole = Playable::from(path.clone());
+    for file in [whole, part(&path, SECOND * 10, Some(SECOND * 50))] {
+        let length = file.part.map_or(60, |_| 40);
+        let from = Duration::from_secs(20);
+        let (player, events) = player();
+        let number = player.play(Playable { from, ..file });
+        let seen = wait(&events, number, |event| matches!(event, Event::Position(_)));
+        let length = Duration::from_secs(length);
+        let is_length = |event: &Event| matches!(event, Event::Length(told, _) if *told == length);
+        assert!(seen.iter().any(is_length), "{seen:?}");
+        let Some(&Event::Position(first)) = seen.last() else {
+            unreachable!();
+        };
+        assert!(
+            first >= from && first < from + Duration::from_secs(1),
+            "{first:?}"
+        );
+        let start = Duration::from_secs(1);
+        player.seek(number, start);
+        wait(&events, number, |event| *event == Event::Sought(start));
+    }
+}
+
+#[test]
 fn a_jump_stays_within_the_part() {
     let (_dir, path) = silence(60);
     let (player, events) = player();

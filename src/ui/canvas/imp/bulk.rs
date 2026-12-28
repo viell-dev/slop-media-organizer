@@ -52,9 +52,7 @@ pub(in crate::ui) static BUTTONS: [MenuCommand; 2] = [
         "Redo",
         "redo",
         &["<Control><Shift>z", "<Control>y"],
-        |imp| {
-            imp.run_bulk(Grid::redo);
-        },
+        Canvas::redo,
     ),
 ];
 
@@ -241,7 +239,23 @@ impl Canvas {
         self.reveal_cursor();
     }
 
+    /// Have the owner go a step back or forward, if it does that itself.
+    fn step_history(&self, back: bool) -> bool {
+        let history = self.history.borrow();
+        let step = history.as_ref();
+        step.map(|step| step(back)).is_some()
+    }
+
+    fn redo(&self) {
+        if !self.step_history(false) {
+            self.run_bulk(Grid::redo);
+        }
+    }
+
     fn undo(&self) {
+        if self.step_history(true) {
+            return;
+        }
         self.report_bulk(|grid| {
             Ok(match grid.undo() {
                 // Saving settles edits, so after a save there may be nothing left here.

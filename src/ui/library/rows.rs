@@ -139,6 +139,12 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
         Some(&format!("Edit Tags of {rows}…")),
         Some("win.edit-tags"),
     );
+    if recordings.len() == 1 {
+        menu.append(Some("Edit Subtracks…"), Some("win.edit-subtracks"));
+    }
+    if opens {
+        menu.append(Some("Remove Subtracks…"), Some("win.remove-subtracks"));
+    }
     // Names and places on the drive are those of files.
     let files = count(recordings.len(), "File", "Files");
     menu.append(Some(&format!("Rename {files}…")), Some("win.rename-files"));

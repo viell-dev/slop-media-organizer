@@ -51,6 +51,8 @@ impl Library {
             }
         });
         add("edit-tags", &["<Control>e"], Self::edit_selection);
+        add("edit-subtracks", &[], Self::edit_subtracks);
+        add("remove-subtracks", &[], Self::remove_subtracks);
         add("rename-files", &["F2"], Self::rename_selection);
         add("delete-files", &[], Self::delete_selection);
         add("delete-from-playlist", &[], Self::delete_listed);
@@ -229,6 +231,8 @@ impl Library {
             ("refresh", if place { free } else { refreshable }),
             ("refresh-folder", refreshable),
             ("edit-tags", editable),
+            ("edit-subtracks", editable && self.selects_recording()),
+            ("remove-subtracks", editable && files),
             ("calculate-replaygain", editable),
             // Without the index, nothing would do it.
             ("rename-files", idle && selected),

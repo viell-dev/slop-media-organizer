@@ -97,6 +97,8 @@ type RowActivated = Box<dyn Fn(RecordId)>;
 
 /// Moves the selected rows to where they were dropped.
 type RowsDropped = Box<dyn Fn(To)>;
+/// Undoes a change, or redoes one if it is `false`.
+type History = Box<dyn Fn(bool)>;
 
 #[derive(Default)]
 pub struct Canvas {
@@ -154,6 +156,8 @@ pub struct Canvas {
     pub(in crate::ui) own_menu: RefCell<Option<OwnMenu>>,
     /// What opening a row does, which is up to the canvas's owner.
     pub(in crate::ui) row_activated: RefCell<Option<RowActivated>>,
+    /// Undoes a change, or redoes one, if the canvas's owner has a history of its own.
+    pub(in crate::ui) history: RefCell<Option<History>>,
     /// What dropping whole rows does, if the user can move them.
     pub(in crate::ui) rows_dropped: RefCell<Option<RowsDropped>>,
 }

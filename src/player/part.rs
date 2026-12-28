@@ -58,13 +58,16 @@ fn seconds(moment: Duration) -> String {
     (moment + shift).as_secs_f64().to_string()
 }
 
-/// Have libmpv play this part of the file that it has just opened, or all of it.
-pub(super) fn choose(mpv: &Mpv, part: Option<Part>) -> Result<(), Error> {
-    let Some(part) = part else {
+/// Have libmpv play what is wanted of the file that it has just opened, which can be all of it.
+pub(super) fn choose(mpv: &Mpv, file: &Playable) -> Result<(), Error> {
+    let start = file.part.map_or(Duration::ZERO, |part| part.start) + file.from;
+    if file.part.is_some() || !start.is_zero() {
+        mpv.set_property("file-local-options/start", seconds(start).as_str())?;
+    }
+    if file.part.is_none() {
         return Ok(());
-    };
-    mpv.set_property("file-local-options/start", seconds(part.start).as_str())?;
-    set_end(mpv, Some(part))
+    }
+    set_end(mpv, file.part)
 }
 
 /// Have libmpv play the open file to the end of this part.

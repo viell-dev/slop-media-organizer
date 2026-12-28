@@ -481,9 +481,58 @@ that start after their end.
 subtracks that it knows, and [**Library issues**](#issues) says why. Edits of them cannot be saved
 until the file can be read. Each refresh tries that again.
 
-You cannot set where subtracks start yet, and chapters in the tags of a file are not shown. [What is
-to come](https://github.com/viell-dev/slop-media-organizer/issues/258) is in the issue for
-subtracks.
+Chapters in the tags of a file are not shown yet. [What is to
+come](https://github.com/viell-dev/slop-media-organizer/issues/258) is in the issue for subtracks.
+
+### The Subtrack Editor
+
+The Subtrack Editor sets where the songs in a recording start. Open it with **Edit Subtracks…** in
+the context menu of a file or of its subtracks. It always shows the whole file: a strip from its
+start to its end, and below it a table with a row for each subtrack. The sound of the file never
+changes.
+
+**To mark the songs of a recording**, choose **Play from Here** and press **Split at Playback
+Position** (Ctrl+T) at the start of each song. Ctrl+P pauses and goes on. While the file plays or is
+paused, a click in the strip goes to that place, and a line there moves along with what is heard. A
+double-click plays from there, also if something else was playing.
+
+**To correct a start**, drag its border in the strip, or type another one in the column **Start**,
+such as `5:12.480` or `312.48`. The subtrack before it then ends there. With Shift, a border moves
+20 times slower than the pointer. **End** and **Length** follow by themselves, as each subtrack goes
+on until the next one starts, and the last one to the end of the file.
+
+- **Join with Previous** has the subtrack before the selected one go on through it.
+- **Titles and artists** can be typed or pasted here too, such as a list of titles with one in each
+  line. A subtrack without an artist has that of the file, shown lighter. The [tag
+  editor](#recordings-with-subtracks) has the other tags.
+- **Open CUE Sheet…** takes the starts, titles and artists from a `.cue` file anywhere, whatever
+  audio file it is for. That file stays as it is.
+- **Split Evenly…** divides the file into up to 99 subtracks of the same length. Those that there
+  are keep their titles and artists, from the first one on.
+- **Undo** and **Redo** (Ctrl+Z and Ctrl+Shift+Z) are for all of these.
+
+**Save in** has the places for the list. Several can have it, so that each program finds one:
+
+- **Tags of the audio file** stores a CUE sheet in the field `CUESHEET`. That is possible in FLAC,
+  WavPack, Monkey's Audio, TAK, True Audio and Musepack files. Other formats have no place for
+  one, and get a CUE file.
+- **CUE file beside it** stores one with the name of the audio file, such as `Harbor Sessions.cue`
+  for `Harbor Sessions.flac`.
+- **List of Helium, as it is** is only there for a file with one. Uncheck it to remove that list.
+  The app does not write such lists, so it has the old starts after a change.
+
+The line below says what else a save does. A list goes where its check mark is taken away: the CUE
+sheet in the tags is removed, and a `.cue` file is moved to the trash, or gets `.bak` at the end of
+its name on a drive without one. **Save** (Ctrl+S) stores the starts in steps of 1/75 of a second,
+as CUE sheets have no smaller ones. Starts from a sheet that you do not change stay exact.
+
+New subtracks go into the tags at first, if the format has a place for them. **Subtracks** in
+[**Settings**](#settings) chooses a CUE file instead. Files that have subtracks keep them where they
+are until you change that in the editor.
+
+**Remove Subtracks…** in the context menu of a file takes its lists away, also for several files at
+once. A window says what happens to them before you agree. Values that only the library had for the
+subtracks come back if the same list does, such as from the trash.
 
 ### Playing files
 
@@ -1011,6 +1060,9 @@ Mapping** under [**Advanced**](#advanced-settings).
 
 **Search**, the placeholders for file names and the column **Only in the library** list tags
 in this order. The columns of a table have an order of their own.
+
+**Subtracks** chooses where [the Subtrack Editor](#the-subtrack-editor) saves the subtracks of a
+file that had none: in its tags, or in a CUE file beside it.
 
 **File Names** is about [reading tags from file names](#reading-tags-from-file-names). The
 **cleanup rules** tidy a name up before its tags are read, from the top down:
