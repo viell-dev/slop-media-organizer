@@ -20,7 +20,7 @@ use crate::disc::Disc;
 
 use super::{
     BUFFER, CLOSE_TIME, Core, Engine, Event, FADE, Kind, MARGIN, Message, Output, Playable,
-    ReplayGain, Stage, contents, reason,
+    Settings, Stage, contents, reason,
 };
 
 /// How long before a crossfade the next song is opened.
@@ -145,8 +145,7 @@ impl Progress {
 pub(super) struct Decks {
     output: Output,
     wake: Sender<Message>,
-    volume: f64,
-    replay_gain: ReplayGain,
+    settings: Settings,
     paused: bool,
     /// The one with the current song. It starts with the first one.
     current: Option<Engine>,
@@ -165,8 +164,7 @@ impl Decks {
         Self {
             output,
             wake,
-            volume: 100.0,
-            replay_gain: ReplayGain::default(),
+            settings: Settings::default(),
             paused: false,
             current: None,
             other: None,
@@ -193,7 +191,7 @@ impl Decks {
             None => Core::sound(self.output)?,
         };
         let wake = self.wake.clone();
-        Engine::start(core, video, self.volume, self.replay_gain, wake)
+        Engine::start(core, video, self.settings, wake)
     }
 
     /// Have the player of this kind play a file, or wait at its start if playing is paused. No
@@ -403,16 +401,11 @@ impl Decks {
             .map_or(Ok(()), |current| current.choose_title(title, send))
     }
 
-    pub fn set_volume(&mut self, volume: f64) -> Result<(), Error> {
-        self.volume = volume;
-        self.engines()
-            .try_for_each(|engine| engine.set_volume(volume))
-    }
-
-    pub fn set_replay_gain(&mut self, replay_gain: ReplayGain) -> Result<(), Error> {
-        self.replay_gain = replay_gain;
-        self.engines()
-            .try_for_each(|engine| engine.set_replay_gain(replay_gain))
+    /// Change how files sound.
+    pub fn set(&mut self, change: impl FnOnce(&mut Settings)) -> Result<(), Error> {
+        change(&mut self.settings);
+        let settings = self.settings;
+        self.engines().try_for_each(|engine| engine.set(settings))
     }
 
     /// Take the news of the players.
