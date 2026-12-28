@@ -7,8 +7,8 @@ use std::{
     mem,
     path::PathBuf,
     sync::{
-        Mutex, PoisonError, RwLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex, PoisonError, RwLock,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc::{self, SyncSender},
     },
     thread,
@@ -170,24 +170,47 @@ impl From<tags::Error> for Failure {
 const CHANGED: &str = "Another program has changed this file. Try again to save your changes on \
                        top of that";
 
+/// How much of a file has been copied, in percent. A small one takes no time that is worth telling.
+const fn percent(copied: u64, size: u64) -> u64 {
+    if size < LARGE {
+        return 0;
+    }
+    // The other streams that a file can have on Windows are not part of its size.
+    if copied >= size {
+        100
+    } else {
+        copied * 100 / size
+    }
+}
+
 /// Writes files, and opens the library database once the first file needs it.
 pub struct Saver {
     database: PathBuf,
     store: Mutex<Option<Store>>,
+    copied: Arc<AtomicU64>,
 }
 
 impl Saver {
     /// Keep what does not fit into the files in the library `database`.
     #[must_use]
-    pub const fn new(database: PathBuf) -> Self {
+    pub fn new(database: PathBuf) -> Self {
         Self {
             database,
             store: Mutex::new(None),
+            copied: Arc::default(),
         }
+    }
+
+    /// Where it says how much of a large file has been copied, in percent. It is 0 while there is
+    /// no such file.
+    #[must_use]
+    pub fn copied(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.copied)
     }
 
     /// Write the files until `stop` is set or `deliver` returns false, several at once. Those with
     /// edits come first. Every file that is written until then is delivered, if `deliver` takes it.
+    /// One that is still being copied when `stop` is set stays as it was.
     ///
     /// # Panics
     ///
@@ -239,7 +262,12 @@ impl Saver {
                     result: Ok(KeptChanges::new()),
                 }
             } else {
-                self.write_job(job, custom)
+                let outcome = self.write_job(job, custom, stop);
+                self.copied.store(0, Ordering::Relaxed);
+                let Some(outcome) = outcome else {
+                    return false;
+                };
+                outcome
             };
             if rows.len() > 1 && written.is_none() {
                 written.clone_from(&outcome.tags);
@@ -252,10 +280,14 @@ impl Saver {
     }
 
     /// Write the file together with what only the library can keep. Neither changes unless both can, so
-    /// that the edits can be tried again as they were.
-    fn write_job(&self, job: &Job, custom: &Custom) -> Outcome {
+    /// that the edits can be tried again as they were. Returns nothing if `stop` was set before the
+    /// file was copied.
+    fn write_job(&self, job: &Job, custom: &Custom, stop: &AtomicBool) -> Option<Outcome> {
         let mut tags = None;
-        let result = self.save(job, &mut tags);
+        let result = self.save(job, stop, &mut tags);
+        if let Err(Failure::Tags(tags::Error::Stopped)) = result {
+            return None;
+        }
         let result = result.map_err(|failure| match failure {
             Failure::Tags(error) => {
                 let now = error
@@ -274,17 +306,27 @@ impl Saver {
             }
             Failure::Other(error) => error,
         });
-        Outcome {
+        Some(Outcome {
             record: job.record,
             tags,
             result,
-        }
+        })
     }
 
     /// `tags` gets the new tags of the file once it is written.
-    fn save(&self, job: &Job, tags: &mut Option<Metadata>) -> Result<KeptChanges, Failure> {
+    fn save(
+        &self,
+        job: &Job,
+        stop: &AtomicBool,
+        tags: &mut Option<Metadata>,
+    ) -> Result<KeptChanges, Failure> {
         let prepare = |change: &Change| {
-            std::panic::catch_unwind(|| change.prepare(&job.path))
+            let copying = |copied| {
+                let percent = percent(copied, change.size());
+                self.copied.store(percent, Ordering::Relaxed);
+                !stop.load(Ordering::Relaxed)
+            };
+            std::panic::catch_unwind(|| change.prepare(&job.path, &copying))
                 .map_err(|_| Failure::Other("Metadata writer panicked".to_owned()))
                 .and_then(|ready| ready.map_err(Failure::Tags))
         };
@@ -640,7 +682,9 @@ mod tests {
         let mut save = |title: &str| {
             let edits = Fields::from([(Title, text(title))]);
             let job = Job::new(&records, record, &edits, None);
-            let outcome = Saver::new(PathBuf::new()).write_job(&job, &custom);
+            let saver = Saver::new(PathBuf::new());
+            let outcome = saver.write_job(&job, &custom, &AtomicBool::new(false));
+            let outcome = outcome.unwrap();
             let result = outcome.result.clone().map(|_| ());
             records.saved(record, outcome.tags, outcome.result);
             let shown = records.metadata(record).unwrap().fields.clone();
@@ -719,6 +763,11 @@ mod tests {
 
         let both = jobs([None; 2]);
         assert!(run(&both, true).is_empty());
+        // The user can also stop the save during the copy.
+        let saver = Saver::new(PathBuf::new());
+        let stopped = saver.write_job(&both[0], &custom, &AtomicBool::new(true));
+        assert!(stopped.is_none());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
         let outcomes = run(&both, false);
         assert_eq!(outcomes.iter().map(title).collect::<Vec<_>>(), [None, None]);
         let written = tags::read(&path, &custom).unwrap();
@@ -748,6 +797,19 @@ mod tests {
             true
         });
         assert_eq!(titles, [new(), new()]);
+    }
+
+    #[test]
+    fn only_the_copy_of_a_large_file_says_how_far_it_is() {
+        for (copied, size, shown) in [
+            (LARGE / 2, LARGE - 1, 0),
+            (0, LARGE, 0),
+            (LARGE / 2, LARGE, 50),
+            (LARGE - 1, LARGE, 99),
+            (LARGE + 5, LARGE, 100),
+        ] {
+            assert_eq!(percent(copied, size), shown);
+        }
     }
 
     #[test]
@@ -942,7 +1004,7 @@ mod tests {
             let mut plan = tags::plan(&data, &Fields::new(), Some(&entry.kept)).unwrap();
             let kept = mem::take(&mut plan.library);
             assert_eq!(kept[&Title].as_ref().unwrap().values, ["Here"]);
-            let ready = Change::new(&data, plan).prepare(&path).unwrap();
+            let ready = Change::new(&data, plan).prepare(&path, &|_| true).unwrap();
             let _ = save_together(&mut store, &file, &kept, || {
                 if !dir.join("before").exists() {
                     ready.save().unwrap();
@@ -1089,7 +1151,11 @@ mod tests {
                 change: Ok(Some(Change::new(&data, plan))),
             }
         };
-        let save = |job: &Job| Saver::new(database.clone()).write_job(job, &custom);
+        let save = |job: &Job| {
+            let saver = Saver::new(database.clone());
+            let outcome = saver.write_job(job, &custom, &AtomicBool::new(false));
+            outcome.unwrap()
+        };
         let original = fs::read(&path).unwrap();
         let refused = |job: &Job, reason: &str| {
             let outcome = save(job);

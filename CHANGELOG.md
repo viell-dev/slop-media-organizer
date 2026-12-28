@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- While the tag editor saves a file of 256 MiB or more, such as a long video, it says how much of it
+  has been copied. **Stop** no longer waits for the copy to finish, and the file stays as it was
+  ([#362](https://github.com/viell-dev/slop-media-organizer/issues/362)).
+
 ## [0.1.0-alpha.34] - 2026-12-28
 
 You can keep folders in separate libraries, each with its own columns and sorting. You can edit
