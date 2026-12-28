@@ -1,4 +1,5 @@
 use crate::config::global_options;
+use crate::mp4::quicktime::is_first;
 use crate::resolve::CUSTOM_RESOLVERS;
 use crate::tag::{TagSupport, TagType};
 
@@ -374,7 +375,9 @@ impl FileType {
 				None
 			},
 			b'w' if buf.len() >= 4 && &buf[..4] == b"wvpk" => Some(Self::WavPack),
-			_ if buf.len() >= 8 && &buf[4..8] == b"ftyp" => Some(Self::Mp4),
+			_ if buf.len() >= 8 && (&buf[4..8] == b"ftyp" || is_first(&buf[4..8])) => {
+				Some(Self::Mp4)
+			},
 			_ => None,
 		}
 	}

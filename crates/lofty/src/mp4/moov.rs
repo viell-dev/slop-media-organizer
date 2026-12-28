@@ -1,13 +1,14 @@
-use super::atom_info::{AtomIdent, AtomInfo};
+use super::atom_info::{ATOM_HEADER_LEN, AtomIdent, AtomInfo};
 use super::ilst::Ilst;
 use super::ilst::read::parse_ilst;
+use super::quicktime;
 use super::read::{AtomReader, find_child_atom, meta_is_full, skip_atom};
 use crate::config::ParseOptions;
 use crate::error::TagParseError;
 use crate::mp4::error::Mp4ParseError;
 use crate::mp4::ilst::error::IlstParseError;
 
-use std::io::{Read, Seek};
+use std::io::{Read, Seek, SeekFrom};
 
 pub(crate) struct Moov {
 	// Represents the trak.mdia atom
@@ -40,6 +41,7 @@ impl Moov {
 	pub(super) fn parse<R>(
 		reader: &mut AtomReader<R>,
 		parse_options: ParseOptions,
+		is_quicktime: bool,
 	) -> Result<Self, Mp4ParseError>
 	where
 		R: Read + Seek,
@@ -65,8 +67,9 @@ impl Moov {
 						}
 					},
 					b"udta" if parse_options.read_tags => {
-						let ilst_parsed = ilst_from_udta(reader, parse_options, atom.data_len())
-							.map_err(TagParseError::from)?;
+						let ilst_parsed =
+							ilst_from_udta(reader, parse_options, atom.data_len(), is_quicktime)
+								.map_err(TagParseError::from)?;
 						if let Some(ilst_parsed) = ilst_parsed {
 							let Some(mut existing_ilst) = ilst else {
 								ilst = Some(ilst_parsed);
@@ -98,68 +101,71 @@ impl Moov {
 	}
 }
 
+/// Read the tag in a `udta` atom, and leave the reader at the end of that
 fn ilst_from_udta<R>(
 	reader: &mut AtomReader<R>,
 	parse_options: ParseOptions,
-	len: u64,
+	mut len: u64,
+	is_quicktime: bool,
 ) -> Result<Option<Ilst>, IlstParseError>
 where
 	R: Read + Seek,
 {
-	let mut read = 8;
 	let mut found_meta = false;
-	let mut meta_atom_size = 0;
+	let mut ilst = None;
+	let mut texts = Vec::new();
 
-	while read < len {
+	// `QuickTime` can end the list with four zeros
+	while len >= ATOM_HEADER_LEN {
 		let Some(atom) = reader.next()? else {
 			break;
 		};
+		len = len.saturating_sub(atom.len);
 
-		if atom.ident == AtomIdent::Fourcc(*b"meta") {
+		if atom.ident == AtomIdent::Fourcc(*b"meta") && !found_meta {
 			found_meta = true;
-			meta_atom_size = atom.len;
-			break;
+			ilst = ilst_from_meta(reader, parse_options, atom.data_len())?;
+		} else if is_quicktime {
+			texts.extend(quicktime::read(reader, &atom)?);
+		} else {
+			skip_atom(reader, atom.extended, atom.len)?;
 		}
-
-		read += atom.len;
-		skip_atom(reader, atom.extended, atom.len)?;
 	}
+	reader.seek(SeekFrom::Current(len as i64))?;
 
-	if !found_meta {
-		return Ok(None);
-	}
+	quicktime::fill_in(&mut ilst, &texts);
+	Ok(ilst)
+}
 
+/// Read the tag in a `meta` atom, and leave the reader at the end of that
+fn ilst_from_meta<R>(
+	reader: &mut AtomReader<R>,
+	parse_options: ParseOptions,
+	mut len: u64,
+) -> Result<Option<Ilst>, IlstParseError>
+where
+	R: Read + Seek,
+{
 	// It's possible for the `meta` atom to be non-full,
 	// so we have to check for that case
-	let full_meta_atom = meta_is_full(reader)?;
-
-	if full_meta_atom {
-		read = 12;
-	} else {
-		read = 8;
+	if meta_is_full(reader)? {
+		len = len.saturating_sub(4);
 	}
 
-	let mut found_ilst = false;
-	let mut ilst_atom_size = 0;
-
-	while read < meta_atom_size {
+	let mut ilst = None;
+	while len >= ATOM_HEADER_LEN {
 		let Some(atom) = reader.next()? else {
 			break;
 		};
+		len = len.saturating_sub(atom.len);
 
 		if atom.ident == AtomIdent::Fourcc(*b"ilst") {
-			found_ilst = true;
-			ilst_atom_size = atom.data_len();
+			ilst = Some(parse_ilst(reader, parse_options, atom.data_len())?);
 			break;
 		}
-
-		read += atom.len;
 		skip_atom(reader, atom.extended, atom.len)?;
 	}
+	reader.seek(SeekFrom::Current(len as i64))?;
 
-	if found_ilst {
-		return parse_ilst(reader, parse_options, ilst_atom_size).map(Some);
-	}
-
-	Ok(None)
+	Ok(ilst)
 }

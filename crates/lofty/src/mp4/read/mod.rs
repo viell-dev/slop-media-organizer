@@ -4,6 +4,7 @@ use super::Mp4File;
 use super::atom_info::{ATOM_HEADER_LEN, AtomIdent, AtomInfo, EXTENDED_ATOM_HEADER_LEN};
 use super::moov::Moov;
 use super::properties::Mp4Properties;
+use super::quicktime;
 use crate::config::{ParseOptions, ParsingMode};
 use crate::error::{NotEnoughDataError, TooMuchDataError, UnknownFormatError};
 use crate::mp4::error::{AtomParseError, Mp4ParseError};
@@ -26,6 +27,10 @@ where
 	};
 
 	if atom.ident != AtomIdent::Fourcc(*b"ftyp") {
+		if matches!(&atom.ident, AtomIdent::Fourcc(name) if quicktime::is_first(name)) {
+			reader.rewind()?;
+			return Ok(quicktime::BRAND.to_owned());
+		}
 		return Err(UnknownFormatError.into());
 	}
 
@@ -64,7 +69,7 @@ where
 	let moov_info = Moov::find(&mut reader)?;
 	reader.reset_bounds(moov_info.data_start(), moov_info.data_len());
 
-	let moov = Moov::parse(&mut reader, parse_options)?;
+	let moov = Moov::parse(&mut reader, parse_options, ftyp == quicktime::BRAND)?;
 
 	let mut properties = if parse_options.read_properties {
 		// Remove the length restriction

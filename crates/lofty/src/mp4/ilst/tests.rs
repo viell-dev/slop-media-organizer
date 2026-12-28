@@ -682,3 +682,132 @@ fn picture_roundtrip() {
 	let ilst: Ilst = tag.into();
 	assert_eq!(ilst.pictures().unwrap().count(), 2);
 }
+
+fn atom(name: [u8; 4], contents: &[&[u8]]) -> Vec<u8> {
+	let contents = contents.concat();
+	let len = u32::try_from(contents.len() + 8).unwrap();
+	[&len.to_be_bytes(), &name[..], &contents].concat()
+}
+
+/// A text of `QuickTime` in UTF-8, or in the encoding of a Macintosh
+fn quicktime_text(name: [u8; 4], language: u16, text: &[u8]) -> Vec<u8> {
+	let len = u16::try_from(text.len()).unwrap();
+	atom(name, &[&len.to_be_bytes(), &language.to_be_bytes(), text])
+}
+
+fn quicktime_file(moov: &[&[u8]]) -> Cursor<Vec<u8>> {
+	Cursor::new(
+		[
+			atom(*b"wide", &[]),
+			atom(*b"moov", moov),
+			atom(*b"mdat", &[b"video"]),
+		]
+		.concat(),
+	)
+}
+
+#[test_log::test]
+fn quicktime_texts() {
+	const UTF_8: u16 = 0x55C4;
+	let mut both = quicktime_text(*b"\xa9wrt", 0, b"One");
+	both.extend(quicktime_text(*b"\xa9wrt", 1, b"Un").split_off(8));
+	let len = u32::try_from(both.len()).unwrap();
+	both[..4].copy_from_slice(&len.to_be_bytes());
+
+	let mut tag = Ilst::default();
+	tag.set_title(String::from("In the tag"));
+	let mut ilst = Vec::new();
+	tag.dump_to(&mut ilst, WriteOptions::new()).unwrap();
+	let meta = atom(*b"meta", &[&[0; 4], &ilst]);
+
+	let texts = [
+		quicktime_text(*b"\xa9nam", UTF_8, b"Beside the tag"),
+		quicktime_text(*b"\xa9ART", UTF_8, "Beyonc\u{e9}".as_bytes()),
+		quicktime_text(*b"\xa9alb", 0, b"\x83t\x8e"),
+		quicktime_text(*b"\xa9gen", 11, b"\x89\xb9"),
+		quicktime_text(*b"\xa9cmt", UTF_8, b"A comment"),
+		quicktime_text(*b"\xa9des", UTF_8, b"A comment"),
+		quicktime_text(*b"\xa9cpy", UTF_8, b"Somebody"),
+		// Not for a tag, and in several languages
+		quicktime_text(*b"\xa9swr", UTF_8, b"A program"),
+		both.clone(),
+	]
+	.concat();
+	let mut file = quicktime_file(&[&atom(*b"udta", &[&texts, &meta, &[0; 4]])]);
+
+	let options = ParseOptions::new()
+		.read_properties(false)
+		.parsing_mode(ParsingMode::Strict);
+	let read = |file: &mut Cursor<Vec<u8>>| {
+		file.rewind().unwrap();
+		let file = Mp4File::read_from(file, options).unwrap();
+		file.ilst().cloned()
+	};
+	let expected = [
+		(*b"\xa9nam", "In the tag"),
+		(*b"\xa9ART", "Beyonc\u{e9}"),
+		(*b"\xa9alb", "\u{c9}t\u{e9}"),
+		(*b"\xa9gen", "\u{97f3}"),
+		(*b"\xa9cmt", "A comment"),
+		(*b"cprt", "Somebody"),
+	];
+	let verify = |tag: &Ilst| {
+		for (name, text) in expected {
+			verify_atom(tag, name, &AtomData::UTF8(String::from(text)));
+		}
+		assert_eq!(tag.into_iter().count(), expected.len());
+	};
+	let tag = read(&mut file).unwrap();
+	verify(&tag);
+
+	file.rewind().unwrap();
+	tag.save_to(&mut file, WriteOptions::new()).unwrap();
+	verify(&read(&mut file).unwrap());
+	let count = |file: &Cursor<Vec<u8>>, part: &[u8]| {
+		let bytes = file.get_ref();
+		bytes
+			.windows(part.len())
+			.filter(|other| *other == part)
+			.count()
+	};
+	assert_eq!(count(&file, b"Beside the tag"), 0);
+	assert_eq!(count(&file, b"A comment"), 1);
+	assert_eq!((count(&file, b"A program"), count(&file, &both)), (1, 1));
+
+	// Nothing is left without a tag
+	file.rewind().unwrap();
+	TagType::Mp4Ilst
+		.remove_from(&mut file, WriteOptions::new())
+		.unwrap();
+	assert!(read(&mut file).is_none_or(|tag| tag.is_empty()));
+	assert_eq!((count(&file, b"A program"), count(&file, &both)), (1, 1));
+	assert_eq!(&file.get_ref()[file.get_ref().len() - 5..], b"video");
+}
+
+#[test_log::test]
+fn quicktime_texts_in_mp4() {
+	let text = quicktime_text(*b"\xa9nam", 0x55C4, b"Beside the tag");
+	let ftyp = atom(*b"ftyp", &[b"isom", &[0; 4]]);
+	let moov = atom(*b"moov", &[&atom(*b"udta", &[&text])]);
+	let mut file = Cursor::new([ftyp, moov].concat());
+	let options = ParseOptions::new().read_properties(false);
+	let mp4 = Mp4File::read_from(&mut file, options).unwrap();
+	assert!(mp4.ilst().is_none());
+
+	let mut tag = Ilst::default();
+	tag.set_artist(String::from("Somebody"));
+	file.rewind().unwrap();
+	tag.save_to(&mut file, WriteOptions::new()).unwrap();
+	let texts = file.get_ref().windows(text.len());
+	assert_eq!(texts.filter(|other| *other == text).count(), 1);
+}
+
+#[test_log::test]
+fn compressed_quicktime_index() {
+	let mut file = quicktime_file(&[&atom(*b"cmov", &[&[0; 12]])]);
+	let before = file.get_ref().clone();
+	let mut tag = Ilst::default();
+	tag.set_title(String::from("A title"));
+	tag.save_to(&mut file, WriteOptions::new()).unwrap_err();
+	assert_eq!(*file.get_ref(), before);
+}
