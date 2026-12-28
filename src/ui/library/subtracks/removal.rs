@@ -12,7 +12,7 @@ use media_organizer::{
     delete::Away,
     folder::Opened,
     library::{Edited, Entry, Files, save_new_list},
-    subtracks::{Listed, NewList, Places, SongEdits},
+    subtracks::{Known, NewList, Places, SongEdits},
     tags::{Custom, Version},
 };
 
@@ -36,7 +36,7 @@ type File = (Rc<Entry>, PathBuf);
 
 /// What is known of a file that is to be one song again.
 struct Divided {
-    listed: Vec<Listed>,
+    known: Known,
     version: Version,
     places: Places,
     sheet: String,
@@ -174,9 +174,8 @@ impl Removal {
             let (path, custom) = (path.clone(), self.custom.clone());
             let found = gio::spawn_blocking(move || {
                 let (data, beside, sheet, away) = read(&path, &custom)?;
-                let length = data.properties.duration();
                 Ok::<_, String>(Divided {
-                    listed: media_organizer::subtracks::list(&data.tags, beside.as_ref(), length),
+                    known: Known::new(&data, beside.as_ref()),
                     version: data.version,
                     places: Places::of(&data, beside.as_ref()),
                     sheet,
@@ -187,7 +186,7 @@ impl Removal {
                 Ok(found) => {
                     self.versions.borrow_mut()[place].push(found.version);
                     // Another program can have taken them away meanwhile.
-                    if !found.listed.is_empty() {
+                    if !found.known.songs.is_empty() {
                         self.divided.borrow_mut().push((place, found));
                     }
                 }
@@ -254,7 +253,7 @@ impl Removal {
             let entry = Entry::clone(entry);
             let (database, custom) = (self.database.clone(), self.custom.clone());
             let saved = gio::spawn_blocking(move || {
-                save_new_list(database, &entry, edited, (&found.listed, &nothing), &custom)
+                save_new_list(database, &entry, edited, (&found.known, &nothing), &custom)
             });
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             match saved.await.expect("saving a file does not panic") {

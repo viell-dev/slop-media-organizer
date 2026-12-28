@@ -13,7 +13,8 @@ use crate::{
     folder::SongPlan,
     grid::RecordId,
     subtracks::{
-        self, Arranged, Beside, KeptSong, KeptSongs, Listed, NewList, SheetChange, kept_in_new,
+        self, Arranged, Beside, KeptSong, KeptSongs, Known, Listed, NewList, SheetChange,
+        kept_in_new,
     },
     tags::{self, Custom, Error, Fields, Kept, KeptChanges, Metadata, Plan, save::Change},
 };
@@ -42,7 +43,7 @@ enum Step {
 }
 
 /// Give a recording this list of songs. `edited` says where it is and which versions it has had so
-/// far, and `known` are the songs that the user has seen in it. `entry` can be one of them.
+/// far, and `known` are the lists that the user has seen in it. `entry` can be one of its songs.
 ///
 /// # Errors
 ///
@@ -55,19 +56,18 @@ pub fn save_new_list(
     database: PathBuf,
     entry: &Entry,
     edited: Edited,
-    (known, new): (&[Listed], &NewList),
+    (known, new): (&Known, &NewList),
     custom: &Custom,
 ) -> Result<SavedList, String> {
     let (mut entry, data) = current(&database, entry, &edited, custom)?;
     let path = edited.path.clone();
     let sheet = Beside::read(&path).map_err(|error| error.reason())?;
-    let length = data.properties.duration();
-    if subtracks::list(&data.tags, sheet.as_ref(), length) != known {
+    if Known::new(&data, sheet.as_ref()) != *known {
         return Err(OUTDATED.to_owned());
     }
     let indexed = entry.is_indexed();
     let kept = indexed.then_some(&entry.kept);
-    let planned = plan(&path, &data, sheet.as_ref(), (known, new), kept)?;
+    let planned = plan(&path, &data, sheet.as_ref(), (&known.songs, new), kept)?;
     let Planned {
         arranged,
         tags,
@@ -105,12 +105,9 @@ pub fn save_new_list(
     }
     let mut tags = tags;
     for (number, step) in steps.iter().enumerate() {
-        // What the library has fits both the old list and the new one until every place has that.
-        let to = if number + 1 == steps.len() {
-            &kept.after
-        } else {
-            &kept.during
-        };
+        // As long as the old sheet is beside the file, that one counts.
+        let counts = *step == Step::Sheet || number + 1 == steps.len();
+        let to = if counts { &kept.after } else { &kept.before };
         let around = KeptSongs {
             before: songs.clone(),
             during: kept.during.clone(),
@@ -166,7 +163,14 @@ fn plan(
 ) -> Result<Planned, String> {
     let name = path.file_name().unwrap_or_default();
     let known = kept.map_or(&[][..], Kept::songs);
-    let arranged = subtracks::arrange(data, name, beside, new, known)?;
+    let mut file = data.fields.clone();
+    for (field, _) in kept.into_iter().flat_map(Kept::iter) {
+        let own = file.entry(field).or_default();
+        if let Some(values) = kept.and_then(|kept| kept.values(field, own)) {
+            *own = values.to_vec();
+        }
+    }
+    let arranged = subtracks::arrange(data, (name, &file), beside, new, known)?;
     let lists = arranged.tags.iter();
     let lists: Vec<_> = lists.map(|(key, text)| (key, text.as_deref())).collect();
     let chapters = arranged.chapters.as_ref();
@@ -195,7 +199,7 @@ fn plan(
     if after.len() != wanted || !done {
         return Err(NOT_TAKEN.to_owned());
     }
-    let songs = kept_in_new([before, &after], &new.songs, known, &new.edits);
+    let songs = kept_in_new([before, &after], &new.songs, known, (&new.edits, &file));
     if kept.is_none() {
         let source = subtracks::find(written, sheet.as_ref(), data.properties.duration()).next();
         let reason = source.and_then(|found| lost(&songs.after, &found.source, data));

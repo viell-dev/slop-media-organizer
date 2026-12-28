@@ -7,7 +7,7 @@ use crate::{
     delete::Away,
     library::{SavedList, save_new_list},
     subtracks::{
-        self, Beside, Draft, KeptSong, Listed, NewList, Placed, Places, Position, SongEdits,
+        self, Beside, Draft, KeptSong, Known, Listed, NewList, Placed, Places, Position, SongEdits,
     },
     tags::{
         CustomId, CustomTag,
@@ -106,10 +106,13 @@ impl Recording {
         &self.file.path
     }
 
-    fn songs(&self) -> Vec<Listed> {
+    fn known(&self) -> Known {
         let data = read(self.path(), &self.custom).unwrap();
-        let sheet = Beside::read(self.path()).unwrap();
-        subtracks::list(&data.tags, sheet.as_ref(), data.properties.duration())
+        Known::new(&data, Beside::read(self.path()).unwrap().as_ref())
+    }
+
+    fn songs(&self) -> Vec<Listed> {
+        self.known().songs
     }
 
     fn draft(&self) -> Draft {
@@ -143,9 +146,17 @@ impl Recording {
             places,
             away: Away::Rename,
         };
-        let known = self.songs();
+        self.save_as(&new, &self.known())
+    }
+
+    /// Save a list for what was known of the recording.
+    fn save_as(
+        &mut self,
+        new: &NewList,
+        known: &Known,
+    ) -> std::result::Result<Option<String>, String> {
         let (entry, file) = (self.entry.clone(), self.file.clone());
-        let saved = save_new_list(self.index(), &entry, file, (&known, &new), &self.custom)?;
+        let saved = save_new_list(self.index(), &entry, file, (known, new), &self.custom)?;
         let SavedList { entry, file, left } = saved;
         // What it returns is what a refresh would find.
         if entry.is_indexed() {
@@ -396,25 +407,31 @@ fn the_list_of_helium_becomes_a_sheet() {
 #[test]
 fn what_another_program_has_changed_is_left_alone() {
     let mut recording = Recording::new(&[], Some(SHEET));
-    let known = recording.songs();
+    let known = recording.known();
     let changed = SHEET.replace("Slow Signal", "Signal");
     fs::write(recording.path().with_extension("cue"), &changed).unwrap();
-    let new = NewList {
-        songs: Vec::new(),
-        edits: subtracks::SongEdits::new(),
-        places: TAGS,
+    let new = |songs, places| NewList {
+        songs,
+        edits: SongEdits::new(),
+        places,
         away: Away::Rename,
     };
-    let (entry, file) = (recording.entry.clone(), recording.file.clone());
-    let refused = save_new_list(
-        recording.index(),
-        &entry,
-        file,
-        (&known, &new),
-        &recording.custom,
-    );
+    let refused = recording.save_as(&new(Vec::new(), TAGS), &known);
     assert!(refused.unwrap_err().contains("Open this window again"));
     assert_eq!(recording.sheet(), Some(changed));
+
+    // The list that does not count is as much worth.
+    let mut in_tags = with_item("CUESHEET", SHEET);
+    let known = in_tags.known();
+    let other = SHEET.replace("DCP", "PRE");
+    fs::write(in_tags.path().with_extension("cue"), &other).unwrap();
+    assert_eq!(in_tags.songs(), known.songs);
+    for places in [TAGS, BOTH] {
+        let refused = in_tags.save_as(&new(two(61_000, Some(2)), places), &known);
+        assert!(refused.unwrap_err().contains("Open this window again"));
+    }
+    assert_eq!(in_tags.sheet(), Some(other));
+    assert_eq!(in_tags.in_tags().as_deref(), Some(SHEET));
 
     // A sheet for several files is not for this one.
     let album = "FILE \"1.wav\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n\
@@ -444,6 +461,70 @@ fn settings_can_keep_a_save_from_the_tags() {
     let draft = recording.draft();
     assert!(recording.save(&draft, TAGS).is_err());
     assert_eq!(recording.sheet().as_deref(), Some(SHEET));
+
+    // A list in there stays, and the one beside the file comes before it.
+    let mut in_tags = with_item("CUESHEET", SHEET);
+    in_tags.custom = recording.custom.clone();
+    let mut draft = in_tags.draft();
+    draft.edit(&[], &[(1, Title, "Encore".into())]).unwrap();
+    assert_eq!(in_tags.save(&draft, BOTH), Ok(None));
+    assert_eq!(in_tags.listed(), ["0 Tidewater", "60 Encore"]);
+    assert_eq!(in_tags.in_tags().as_deref(), Some(SHEET));
+    let mut draft = in_tags.draft();
+    draft.join(1).unwrap();
+    assert!(in_tags.save(&draft, BOTH).is_err());
+    assert!(in_tags.sheet().is_some());
+}
+
+#[test]
+fn a_sheet_in_the_tags_that_cannot_be_used_stays() {
+    let album = "FILE \"1.wav\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n\
+        FILE \"2.wav\" WAVE\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n";
+    let mut recording = with_item("CUESHEET", album);
+    let mut draft = recording.draft();
+    draft.divide(2).unwrap();
+    let refused = recording.save(&draft, TAGS).unwrap_err();
+    assert!(refused.contains("does not divide this file"), "{refused}");
+    assert_eq!(recording.save(&draft, BESIDE), Ok(None));
+    assert_eq!(recording.listed(), ["0 ", "60 "]);
+    assert_eq!(recording.in_tags().as_deref(), Some(album));
+}
+
+/// The ratings and titles of the songs for which the library has values.
+fn kept(recording: &Recording) -> Vec<String> {
+    let songs = recording.entry.kept.songs().iter();
+    let songs = songs.map(|song| {
+        let values = song.kept.iter().map(|(_, value)| value.values.concat());
+        format!("{}: {}", song.title, values.collect::<Vec<_>>().join(", "))
+    });
+    songs.collect()
+}
+
+#[test]
+fn a_list_that_is_only_half_saved_counts_for_the_library() {
+    let sheet = "FILE a.wav WAVE\nTRACK 01 AUDIO\nTITLE One\nINDEX 01 00:00:00\n\
+        TRACK 02 AUDIO\nTITLE Intro\nINDEX 01 00:30:00\n\
+        TRACK 03 AUDIO\nTITLE Intro\nINDEX 01 01:00:00\n";
+    let mut recording = Recording::new(&[], Some(sheet)).in_library();
+    let edits = SongEdits::from([(2, Fields::from([(Rating, vec!["4".to_owned()])]))]);
+    let all = recording.draft().placed();
+    assert_eq!(recording.save_songs(all, edits, BESIDE), Ok(None));
+    assert_eq!(kept(&recording), ["Intro: 4"]);
+
+    // The song before it goes on through the one with a rating, and the other one is called the same.
+    let mut draft = recording.draft();
+    draft.join(1).unwrap();
+    let set_read_only = |path: &Path, read_only| {
+        let mut permissions = fs::metadata(path).unwrap().permissions();
+        permissions.set_readonly(read_only);
+        fs::set_permissions(path, permissions).unwrap();
+    };
+    set_read_only(recording.path(), true);
+    let left = recording.save(&draft, BOTH).unwrap();
+    set_read_only(recording.path(), false);
+    assert!(left.unwrap().contains("tags could not be changed"));
+    assert_eq!(recording.listed(), ["0 One", "60 Intro"]);
+    assert_eq!(kept(&recording), [""; 0]);
 }
 
 /// What a program finds in chapters: where they start in milliseconds, and the titles and artists.
@@ -556,6 +637,95 @@ fn chapters_take_what_the_sheet_had_no_place_for() {
     assert_eq!(chapters(&recording), expected);
     assert_eq!(recording.sheet(), None);
     assert_eq!(recording.entry.kept.songs(), []);
+}
+
+#[test]
+fn chapters_stay_where_the_sheet_beside_them_is_as_before() {
+    let mut recording = Recording::with("a.mp3", &fixture("tone.mp3"));
+    let texts = |fields: &[(Field, &str)]| {
+        let fields = fields.iter();
+        fields
+            .map(|(field, text)| (*field, vec![(*text).to_owned()]))
+            .collect::<Fields>()
+    };
+    let edits = SongEdits::from([
+        (1, texts(&[(Title, "One")])),
+        (2, texts(&[(Title, "Two"), (Artist, "Ada Fern")])),
+    ]);
+    // This is not a whole number of the steps in a sheet, which does not say either who plays.
+    assert_eq!(recording.save_songs(two(29, None), edits, TAGS), Ok(None));
+    let sheet = "FILE \"a.mp3\" MP3\nTRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
+        TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:00:02\n";
+    fs::write(recording.path().with_extension("cue"), sheet).unwrap();
+    recording = recording.in_library();
+    let known = recording.songs();
+    assert_eq!(known[1].part.start, Position::frames(2).time());
+
+    // Another title moves nothing, and neither does another song.
+    let title = SongEdits::from([(1, texts(&[(Title, "First")]))]);
+    let frames = |frames| Placed {
+        start: Position::frames(frames),
+        was: Some(if frames > 0 { 2 } else { 1 }),
+    };
+    let same = vec![frames(0), frames(2)];
+    assert_eq!(recording.save_songs(same, title, BOTH), Ok(None));
+    let encore = "Some(\"Two\") Some(\"Ada Fern\")";
+    assert_eq!(
+        chapters(&recording),
+        ["0 Some(\"First\") None".to_owned(), format!("29 {encore}")]
+    );
+    let new = Placed {
+        start: Position::millis(50),
+        was: None,
+    };
+    let more = vec![frames(0), frames(2), new];
+    assert_eq!(recording.save_songs(more, SongEdits::new(), BOTH), Ok(None));
+    assert_eq!(
+        chapters(&recording),
+        [
+            "0 Some(\"First\") None".to_owned(),
+            format!("29 {encore}"),
+            "50 None None".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn songs_keep_what_a_sheet_says_about_all_of_them() {
+    let sheet = "REM GENRE Folk\nREM DISCID 860B640B\nPERFORMER \"Nora Vale\"\nTITLE \"Harbor\"\n\
+        FILE \"a.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
+        TRACK 02 AUDIO\nTITLE \"Two\"\nPERFORMER \"Ada Fern\"\nINDEX 01 00:00:02\n";
+    for (name, kept_too) in [
+        ("tone.mp3", "Nora Vale"),
+        ("tone.opus", "Folk, Harbor, Nora Vale, Nora Vale"),
+    ] {
+        let mut recording = Recording::with(name, &fixture(name));
+        fs::write(recording.path().with_extension("cue"), sheet).unwrap();
+        recording = recording.in_library();
+        let all = || two(27, Some(2));
+        let saved = recording.save_songs(all(), SongEdits::new(), TAGS);
+        assert_eq!((saved, recording.sheet()), (Ok(None), None));
+        let songs = recording.songs();
+        let shown = |song: usize, field| {
+            let kept = recording.entry.kept.songs().iter();
+            let mut kept = kept.filter(|kept| kept.part == songs[song].part);
+            let kept = kept.next().and_then(|kept| kept.kept.get(field));
+            kept.map_or_else(
+                || songs[song].own(field).concat(),
+                |kept| kept.values.concat(),
+            )
+        };
+        for (song, artist) in [(0, "Nora Vale"), (1, "Ada Fern")] {
+            assert_eq!(shown(song, Artist), artist, "{name}");
+            assert_eq!(shown(song, Album), "Harbor", "{name}");
+            assert_eq!(shown(song, Field::Genre), "Folk", "{name}");
+            assert_eq!(shown(song, Field::DiscId), "", "{name}");
+        }
+        let mut first: Vec<_> = recording.entry.kept.songs()[0].kept.iter().collect();
+        first.sort_by_key(|(_, value)| value.values.concat());
+        let first = first.iter().map(|(_, value)| value.values.concat());
+        assert_eq!(first.collect::<Vec<_>>().join(", "), kept_too);
+    }
 }
 
 #[test]

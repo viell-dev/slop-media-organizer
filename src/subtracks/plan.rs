@@ -195,14 +195,15 @@ pub fn kept_after(
 }
 
 /// What the library is to keep for the `songs` of a new list, which are listed like this `after` a
-/// save, given how they were listed `before` it and what it has `kept` so far. If there are none any
-/// more, it keeps everything, as the user can take the list out of the trash.
+/// save, given how they were listed `before` it and what it has `kept` so far. The `file` has these
+/// values for the whole recording. If there are no songs any more, the library keeps everything, as
+/// the user can take the list out of the trash.
 #[must_use]
 pub(crate) fn kept_in_new(
     [before, after]: [&[Listed]; 2],
     songs: &[Placed],
     kept: &[KeptSong],
-    edits: &SongEdits,
+    (edits, file): (&SongEdits, &Fields),
 ) -> KeptSongs {
     if after.is_empty() {
         let [before, during, after] = [(); 3].map(|()| kept.to_vec());
@@ -216,19 +217,20 @@ pub(crate) fn kept_in_new(
     let none = Fields::new();
     let all = songs;
     let songs = songs.iter().zip(after).map(|(placed, now)| {
-        let was = placed.was.and_then(|was| usize::try_from(was).ok());
-        let was = was.and_then(|was| was.checked_sub(1));
+        let was = placed.place_before();
         let known = was.and_then(|was| known.get(was)).cloned();
         let known = known.unwrap_or_default();
         let song = was.and_then(|was| before.get(was)).unwrap_or(now);
         let edits = edits.get(&now.number).unwrap_or(&none);
         let mut changes = kept_song(song, &known, edits, |field| now.own(field));
         // The new list can have no place for something that the old one had.
-        for (&field, values) in song.own.iter().filter(|_| was.is_some()) {
-            let decided = edits.contains_key(&field) || known.values(field, values).is_some();
-            let differs = !same_text(values, now.own(field));
+        let listed = now.listed(file);
+        for (field, values) in song.listed(file).into_iter().filter(|_| was.is_some()) {
+            let own = song.own(field);
+            let decided = edits.contains_key(&field) || known.values(field, own).is_some();
+            let differs = !same_text(&values, listed.get(&field).map_or(&[], Vec::as_slice));
             if differs && !decided && carries(field, all, before) {
-                let (values, in_file) = (values.clone(), now.own(field).to_vec());
+                let in_file = now.own(field).to_vec();
                 changes.insert(field, Some(KeptValue { values, in_file }));
             }
         }

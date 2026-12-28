@@ -28,7 +28,7 @@ pub use helium::read as read_helium;
 pub(crate) use listed::of_songs;
 pub use listed::{Identity, KeptSong, Listed, list, same_songs};
 pub(crate) use new_list::{Arranged, SheetChange, arrange, is_writable};
-pub use new_list::{InTags, NewList, Places};
+pub use new_list::{InTags, Known, NewList, Places};
 pub(crate) use plan::kept_in_new;
 pub use plan::{KeptSongs, Rewritten, SongEdits, is_none, kept_after};
 pub(crate) use sheet::{LARGEST, file_name, is_sheet};
@@ -114,6 +114,13 @@ pub struct Placed {
     pub was: Option<u32>,
     /// Where it starts.
     pub start: Position,
+}
+
+impl Placed {
+    /// Its place in the list so far.
+    fn place_before(&self) -> Option<usize> {
+        usize::try_from(self.was?).ok()?.checked_sub(1)
+    }
 }
 
 /// One of the songs in a recording. It goes on until the next one starts.

@@ -100,8 +100,7 @@ impl Draft {
     /// Which song of the stored list it is, by its place in there.
     #[must_use]
     pub fn was(&self, place: usize) -> Option<usize> {
-        let was = usize::try_from(self.songs[place].placed.was?).ok()?;
-        was.checked_sub(1)
+        self.songs[place].placed.place_before()
     }
 
     /// The text that it has for a field by itself, or nothing if it has that of the recording.
