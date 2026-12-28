@@ -28,6 +28,8 @@ pub struct Opened {
     pub file: bool,
     /// The songs within it that have one.
     pub songs: Vec<Listed>,
+    /// Whether those are shown at first if the file has a row.
+    pub expanded: bool,
 }
 
 /// A song that has a row.

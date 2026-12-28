@@ -508,27 +508,6 @@ impl Store {
         Ok(undo)
     }
 
-    pub(super) fn stage_after_with_songs(
-        &mut self,
-        edited: &Edited,
-        changes: &KeptChanges,
-        expected: &KeptChanges,
-        _before: &[crate::subtracks::KeptSong],
-        _after: &[crate::subtracks::KeptSong],
-    ) -> Result<Staged<'_>> {
-        self.stage_after(edited, changes, expected)
-    }
-
-    pub(super) fn take_values_with_songs(
-        &mut self,
-        edited: &Edited,
-        incoming: &KeptChanges,
-        _before: &[crate::subtracks::KeptSong],
-        _after: &[crate::subtracks::KeptSong],
-    ) -> Result<KeptChanges> {
-        self.take_values(edited, incoming)
-    }
-
     /// Check the file under the write lock. A refresh can have run since the last transaction.
     fn for_kept(&mut self, edited: &Edited, changes: &KeptChanges) -> Result<Transaction<'_>> {
         let tx = self

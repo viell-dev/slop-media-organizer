@@ -57,6 +57,7 @@ fn whole(file: &Entry) -> Opened {
     Opened {
         file: true,
         songs: songs.collect(),
+        expanded: false,
     }
 }
 
@@ -77,7 +78,10 @@ impl Library {
                 }
                 let (_, opened) = &mut selected[place];
                 match &song.entry.within {
-                    None => *opened = whole(&song.entry),
+                    None => {
+                        *opened = whole(&song.entry);
+                        opened.expanded = grid.is_expanded(record).unwrap_or_default();
+                    }
                     Some(_) if opened.file => {}
                     Some(within) => opened.songs.push(within.song.clone()),
                 }
@@ -97,7 +101,7 @@ impl Library {
             let selected = selected.map(|song| {
                 let file = Opened {
                     file: true,
-                    songs: Vec::new(),
+                    ..Opened::default()
                 };
                 ((Rc::clone(&song.entry), song.path()), file)
             });

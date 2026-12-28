@@ -29,14 +29,18 @@ pub(super) struct Marks {
     versions: RefCell<HashMap<PathBuf, Vec<Version>>>,
 }
 
+/// Whether two are the same file, or the same song within one.
+fn is_same(one: &Song, other: &Song) -> bool {
+    one.path() == other.path() && one.entry.number() == other.entry.number()
+}
+
 impl Marks {
     /// Add the value of a tag, or have it removed with none. Returns whether nothing else is being
     /// saved.
     fn add(&self, song: &Song, field: Field, value: String) -> bool {
         let mut songs = self.waiting.borrow_mut();
         let idle = songs.is_empty();
-        let path = song.path();
-        let known = songs.iter().position(|(other, _)| other.path() == path);
+        let known = songs.iter().position(|(other, _)| is_same(other, song));
         let place = known.unwrap_or_else(|| {
             songs.push((song.clone(), Fields::new()));
             songs.len() - 1
@@ -68,8 +72,8 @@ impl Marks {
     }
 
     fn get(&self, song: &Song, field: Field) -> Option<String> {
-        let (songs, path) = (self.waiting.borrow(), song.path());
-        let (_, fields) = songs.iter().find(|(other, _)| other.path() == path)?;
+        let songs = self.waiting.borrow();
+        let (_, fields) = songs.iter().find(|(other, _)| is_same(other, song))?;
         fields.get(&field).map(|value| value.concat())
     }
 
@@ -93,7 +97,7 @@ impl Marks {
             last.is_some_and(|(last, now)| last.is_same_file(&now))
         });
         Edited {
-            file: song.entry.id,
+            file: song.entry.id.file(),
             versions: known.cloned().unwrap_or_else(|| now.into_iter().collect()),
             path,
         }
@@ -110,13 +114,13 @@ impl PlayerBar {
     fn marked(&self) -> Option<Song> {
         let played = self.played.borrow();
         let played = played.as_ref()?;
-        let within = played.song.entry.within.is_some();
-        (!within && !matches!(played.state, State::Failed(_))).then(|| played.song.clone())
+        (!matches!(played.state, State::Failed(_))).then(|| played.song.clone())
     }
 
-    /// Whether there is a song that can be a favorite.
-    pub(super) fn has_song(&self) -> bool {
-        self.marked().is_some()
+    /// Whether there is a song that can have a value for one of the tags that are shown here.
+    pub(super) fn can_mark(&self, field: Field) -> bool {
+        let song = self.marked();
+        song.is_some_and(|song| song.entry.has_place(field))
     }
 
     /// What the current song has for a tag, or is about to have.
@@ -158,7 +162,7 @@ impl Library {
     }
 
     fn mark(self: &Rc<Self>, field: Field, value: String) {
-        let song = self.player.marked();
+        let song = self.player.marked().filter(|_| self.player.can_mark(field));
         if let Some(song) = song.filter(|_| self.editor().is_none())
             && self.player.mark(field) != value
             && self.player.marks.add(&song, field, value)
@@ -179,10 +183,11 @@ impl Library {
         let mut files = Vec::new();
         while let Some((song, fields)) = self.player.marks.first() {
             match self.save_mark(&song, &fields).await {
-                Ok((file, song)) => {
+                Ok((file, saved)) => {
                     files.push(file);
-                    self.player.follow(&song);
-                    self.player.marks.done(&fields, song);
+                    self.player.follow(&saved);
+                    let entry = song.entry.in_file(&saved.entry);
+                    self.player.marks.done(&fields, Song { entry, ..song });
                 }
                 Err(reason) => {
                     self.not_marked(&song, &fields, &reason);
@@ -194,7 +199,7 @@ impl Library {
         self.reread_marked(files);
     }
 
-    /// Save the values of a song. Returns its file and how the song is now.
+    /// Save the values of a song. Returns its file, and how that is now.
     async fn save_mark(&self, song: &Song, fields: &Fields) -> Result<(Edited, Song), String> {
         let (file, fields) = (self.player.marks.file(song), fields.clone());
         let entry = song.entry.as_ref().clone();
