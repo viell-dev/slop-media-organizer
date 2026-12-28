@@ -2,12 +2,14 @@
 //! follow the files.
 
 use std::{
+    cell::Cell,
     fs,
     path::{Path, PathBuf},
+    rc::Rc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use gtk::{gdk, gio, prelude::*};
+use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::{
     grid::RecordId,
     library::{Playlist, Renamed, RenamedFiles},
@@ -442,6 +444,16 @@ fn make_a_template(library: &Library) {
     press(&track, "OK");
     wait_for(|| !track.is_visible());
     assert_eq!(texts(&parts(&editor)), ["{Track}"]);
+    // The rows for the conditions show from the start now, and go away with the first change.
+    press(&editor, "Edit…");
+    let track = opened("Track");
+    // A desktop confirms the size of a new window after its first frame.
+    draw(&track);
+    let height = track.height();
+    choose(&track, "Always");
+    wait_for(|| track.height() < height);
+    press(&track, "Cancel");
+    wait_for(|| !track.is_visible());
     press(&editor, "Add Text…");
     let text = opened("Text");
     let field = &widgets::<gtk::Entry>(&text)[0];
@@ -457,45 +469,74 @@ fn make_a_template(library: &Library) {
     wait_for(|| !editor.is_visible());
 }
 
+/// Take one of the choices in the window of a part.
+fn choose(window: &gtk::Window, label: &str) {
+    let mut choices = widgets::<gtk::CheckButton>(window).into_iter();
+    let choice = choices.find(|choice| choice.label().as_deref() == Some(label));
+    choice.unwrap().set_active(true);
+}
+
+const OTHER_TAG: &str = "Use another tag";
+const LEAVE_OUT: &str = "Leave it out, with the text before and after it";
+
 /// The window of a part is as high as the rows that show, and its fields use its width.
 fn resize_a_part(window: &gtk::Window) {
-    let choose = |label: &str| {
-        let mut choices = widgets::<gtk::CheckButton>(window).into_iter();
-        let choice = choices.find(|choice| choice.label().as_deref() == Some(label));
-        choice.unwrap().set_active(true);
-    };
     assert!(window.is_resizable());
     wait_for(|| window.height() > 0);
     let height = window.height();
-    choose("Use another tag");
+    choose(window, OTHER_TAG);
     wait_for(|| window.height() > height);
     let mut fields = widgets::<gtk::Entry>(window);
     fields.retain(WidgetExt::is_mapped);
     // The one in case that the other tag is missing too.
     let last = fields.pop().unwrap();
     wait_for(|| last.width() > 200);
-    let shorter = "Leave it out, with the text before and after it";
-    if cfg!(windows) {
-        // GDK keeps the size of an open window there, unless its contents need more.
-        choose(shorter);
-        return;
+    choose(window, LEAVE_OUT);
+    wait_for(|| window.height() == height);
+    // Only the user can give an open window another size on Windows.
+    if !cfg!(windows) {
+        keep_the_size_of_the_user(window, &last);
     }
+}
+
+/// The window stays as wide and as high as the user makes it. `last` shows with another tag.
+fn keep_the_size_of_the_user(window: &gtk::Window, last: &gtk::Entry) {
+    let height = window.height();
+    choose(window, OTHER_TAG);
+    wait_for(|| window.height() > height);
     let (before, field) = (window.width(), last.width());
     window.set_default_size(before + 200, window.height());
     // The frame of the window can be part of its default size.
     wait_for(|| window.width() > before + 150);
     let wide = window.width();
     wait_for(|| last.width() - field == wide - before);
-    choose(shorter);
+    choose(window, LEAVE_OUT);
     wait_for(|| window.height() == height);
     assert_eq!(window.width(), wide);
+
+    window.set_default_height(height + 150);
+    wait_for(|| window.height() > height + 100);
+    let high = window.height();
+    choose(window, OTHER_TAG);
+    choose(window, LEAVE_OUT);
+    draw(window);
+    assert_eq!(window.height(), high);
+}
+
+/// Wait until the window has drawn a few frames.
+fn draw(window: &gtk::Window) {
+    let frames = Rc::new(Cell::new(0));
+    let drawn = frames.clone();
+    window.add_tick_callback(move |_, _| {
+        drawn.set(drawn.get() + 1);
+        glib::ControlFlow::Continue
+    });
+    wait_for(|| frames.get() > 3);
 }
 
 /// Use a part for more than one disc or if there is an album. Only the second is true here.
 fn set_two_conditions(window: &gtk::Window) {
-    let mut choices = widgets::<gtk::CheckButton>(window).into_iter();
-    let only_if = choices.find(|choice| choice.label().as_deref() == Some("Only if"));
-    only_if.unwrap().set_active(true);
+    choose(window, "Only if");
     // The tests, and how they go together.
     let lists = || {
         let mut lists = widgets::<gtk::DropDown>(window);
