@@ -56,7 +56,7 @@ impl Dialog {
     }
 }
 
-const SONGS: [&str; 4] = ["1.mp3", "2.flac", "3.m4a", "4.mka"];
+const SONGS: [&str; 4] = ["1.mp3", "2.flac", "3.m4a", "4.webm"];
 
 fn songs(folder: &Path) -> Grid {
     let mut records = Records::new(
@@ -137,7 +137,7 @@ fn cells_open_the_dialog(canvas: &Canvas) {
 
     select(canvas, [3, 3]);
     canvas.activate_action("grid.edit", None).unwrap();
-    let refused = "The app cannot write pictures to Matroska audio files";
+    let refused = "The WebM guidelines do not support attachments. You can only remove pictures from WebM files";
     assert_eq!(status(canvas), refused);
 }
 
@@ -155,7 +155,7 @@ fn several_files(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) 
     assert_eq!(window.title().as_deref(), Some("Edit Pictures of 3 Files"));
     assert_eq!(dialog.texts(), [[""; 4]; 0]);
     assert!(!dialog.apply.is_sensitive());
-    assert!(dialog.says("1 file is left out: the app cannot write pictures to Matroska audio"));
+    assert!(dialog.says("1 file is left out: the WebM guidelines do not support attachments"));
     assert!(!dialog.replaces.is_sensitive() && dialog.replaces.is_active());
     dialog.choose(&broken, None);
     assert!(dialog.says("The picture is damaged"));

@@ -105,7 +105,7 @@ fn with_list(elements: &[Vec<u8>]) -> Vec<Vec<u8>> {
 
 fn attachment(name: &str, mime: &str, description: &str, data: &[u8], uid: u8) -> Vec<u8> {
     let fields = [
-        build(0x46ae, &[uid]),
+        build(id::FILE_UID, &[uid]),
         build(id::FILE_DATA, data),
         build(id::FILE_NAME, name.as_bytes()),
         build(id::FILE_TYPE, mime.as_bytes()),
@@ -247,6 +247,10 @@ fn a_picture_in_the_column_opens_and_stays_on_a_save() {
             let data = read(&path, &custom).unwrap();
             let change = plan(&data, &tags::Fields::new(), Some(&Kept::default())).unwrap();
             assert!(change.writes());
+            assert!(
+                !change.lost.iter().any(|lost| lost.name == PICTURE
+                    || lost.values.iter().any(|value| value == "Sleeve"))
+            );
             assert_eq!(change.stuck, [], "it does not have to move out of the tags");
             let after = Change::new(&data, change).save(&path).unwrap();
             assert_eq!(after.tags.picture_text(), "Sleeve");
@@ -258,6 +262,26 @@ fn a_picture_in_the_column_opens_and_stays_on_a_save() {
                     .any(|p| p == art)
             );
         }
+
+        // The Pictures choice is independent of the one above, also for WebM and unknown images.
+        let mut keys: Vec<_> = custom.keys(Field::Pictures).cloned().collect();
+        for key in &mut keys {
+            if key.location == Location::MatroskaVideo {
+                key.usage = Use::Remove;
+            }
+        }
+        custom.choose(Field::Pictures, Some(keys));
+        let data = read(&path, &custom).unwrap();
+        let change = plan(&data, &tags::Fields::new(), Some(&Kept::default())).unwrap();
+        assert_eq!(change.lost.len(), 1);
+        assert_eq!(change.lost[0].name, "Pictures");
+        assert_eq!(change.lost[0].values, ["Sleeve"]);
+        let preview = tags::Preview::new(&data, &tags::Fields::new(), None, Some(&change));
+        assert!(!format!("{preview:?}").contains(PICTURE));
+        let after = Change::new(&data, change).save(&path).unwrap();
+        assert_eq!(after.tags.picture_text(), "");
+        let list = index(&mut File::open(&path).unwrap()).unwrap();
+        assert!(!list.elements.iter().any(|e| e.id == id::ATTACHMENTS));
     }
 }
 
@@ -474,10 +498,11 @@ fn other_values_stay() {
         &[build(id::TARGET_PARTS[0], &[1])],
         &[simple("BPS", "9", &[])],
     );
-    let all_tracks = build(id::TARGET_PARTS[0], &[0]);
+    // Zero stands for all of a kind, so this is about the whole file.
+    let all = id::TARGET_PARTS.map(|part| build(part, &[0])).concat();
     let tags = [
         tag(
-            &[level(50), all_tracks],
+            &[level(50), all],
             &[
                 simple("title", "Der Film", &german),
                 simple("Title", "The Film", std::slice::from_ref(&inside)),
@@ -911,4 +936,136 @@ fn a_key_has_a_level_and_a_name() {
     ] {
         assert!(normalize(typed).is_err(), "{typed}");
     }
+}
+
+fn edit_list(path: &Path) -> (Matroska, crate::tags::pictures::List) {
+    use crate::tags::{Native, pictures::List};
+    let tags = Matroska::read(path, AUDIO, true).unwrap().unwrap();
+    let native = Native::Matroska(tags);
+    let before = native.listed();
+    let Native::Matroska(tags) = native else {
+        unreachable!()
+    };
+    (
+        tags,
+        List {
+            location: Location::MatroskaAudio,
+            after: before.clone(),
+            before,
+        },
+    )
+}
+
+#[test]
+fn an_edit_keeps_the_other_attached_files_and_the_right_targets() {
+    use crate::tags::pictures::{Kind, Picture};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("art.mka");
+    let font = attachment("BACK.PNG", "font/ttf", "", b"font", 3);
+    let small = attachment("small_cover.jpg", "image/jpeg", "", b"image", 4);
+    let unknown = build(0x4675, b"private");
+    let first = attachment("cover.jpg", "image/jpeg", "Main", b"image", 1);
+    let data = [unknown.clone(), parts(&first).unwrap()[0].content.to_vec()].concat();
+    let first = build(id::ATTACHED_FILE, &[checksum(&data), data].concat());
+    let other = attachment("cover-2.jpg", "image/jpeg", "Main", b"image", 2);
+    let data = [first, font.clone(), small.clone(), other].concat();
+    let files = build(id::ATTACHMENTS, &[checksum(&data), data].concat());
+    let target = |uid| build(id::TAG_ATTACHMENT_UID, &[uid]);
+    let about = |name, targets: &[Vec<u8>]| tag(targets, &[simple("ARTIST", name, &[])]);
+    let kept = about("First", &[target(1)]);
+    let track = build(id::TARGET_PARTS[0], &[8]);
+    let tags = [
+        kept.clone(),
+        about("Second", &[target(2), track.clone()]),
+        about("Both", &[target(1), target(2)]),
+        about("All", &[target(2), target(0), track]),
+        about("Every picture", &[target(1), target(0)]),
+    ];
+    let before = file(&with_list(&[
+        void(100),
+        info(""),
+        tracks(),
+        cluster(1),
+        files,
+        build(id::CUES, &[]),
+        build(id::CHAPTERS, &[]),
+        cluster(2),
+        build(id::TAGS, &tags.concat()),
+    ]));
+    fs::write(&path, &before).unwrap();
+    let (mut tags, mut list) = edit_list(&path);
+    assert_eq!(list.before[1].name(), "Other (small_cover.jpg)");
+    assert_eq!(list.before[1].description, "");
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), &[9; 2000]].concat();
+    list.after[0] = Picture::with(&png)
+        .unwrap()
+        .described(Kind::of_code(4), "New")
+        .replacing(&list.before[0]);
+    list.after.pop();
+    tags.attached.prepare(&mut list).unwrap();
+    assert_eq!(tags.attached.losses(&list).len(), 3);
+    tags.save_with(&path, Some(&list)).unwrap();
+    check(&path, &before);
+    let bytes = fs::read(&path).unwrap();
+    let contains = |piece: &[u8]| bytes.windows(piece.len()).any(|part| part == piece);
+    for other in [font, small, unknown, kept, about("Both", &[target(1)])] {
+        assert!(contains(&other), "{other:?}");
+    }
+    assert!(!contains(b"Second") && !contains(b"All"));
+    let (mut tags, mut stored) = edit_list(&path);
+    assert_eq!(stored.before, list.after);
+    let file = &tags.attached.pictures[0];
+    assert_eq!((file.uid, file.name.as_str()), (1, "back-2.png"));
+    stored.after.clear();
+    tags.attached.prepare(&mut stored).unwrap();
+    tags.save_with(&path, Some(&stored)).unwrap();
+    check(&path, &before);
+    let (tags, stored) = edit_list(&path);
+    assert_eq!(stored.before, []);
+    assert_eq!(tags.attached.targets, [[0; 0]; 0]);
+    assert_eq!(tags.items(binary::name).get("ARTIST"), [] as [&str; 0]);
+}
+
+#[test]
+fn an_edit_needs_distinct_numbers_and_cannot_break_a_track_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("art.mka");
+    for number in [0, 1, 2] {
+        let font = attachment("text", "font/ttf", "", b"font", number);
+        let art = attachment("drawing", "image/svg+xml", "", b"<svg/>", 1);
+        let files = build(id::ATTACHMENTS, &[font, art].concat());
+        let link = build(id::TRACK, &build(id::ATTACHMENT_LINK, &[1]));
+        let tracks = build(id::TRACKS, &link);
+        fs::write(&path, file(&[info(""), tracks, files])).unwrap();
+        let (tags, mut list) = edit_list(&path);
+        list.after.clear();
+        let why = tags.attached.prepare(&mut list).unwrap_err();
+        assert_eq!(why.contains("track"), number == 2);
+    }
+}
+
+#[test]
+fn the_first_picture_also_has_to_share_names_with_other_files() {
+    use crate::tags::pictures::Picture;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("art.mka");
+    let font = attachment("Cover.JPG", "font/ttf", "", b"font", 9);
+    let list = build(id::ATTACHMENTS, &font);
+    fs::write(
+        &path,
+        file(&[info(""), tracks(), list, void(100), cluster(1)]),
+    )
+    .unwrap();
+    let (mut tags, mut list) = edit_list(&path);
+    list.after
+        .push(Picture::with(&[0xff, 0xd8, 0xff, 0xe0]).unwrap());
+    tags.attached.prepare(&mut list).unwrap();
+    tags.save_with(&path, Some(&list)).unwrap();
+    let (tags, stored) = edit_list(&path);
+    assert_eq!(stored.before, list.after);
+    let added = &tags.attached.pictures[0];
+    assert_eq!(added.name, "cover-2.jpg");
+    assert!(![0, 9].contains(&added.uid));
+    let bytes = fs::read(&path).unwrap();
+    assert!(bytes.windows(font.len()).any(|part| part == font));
 }

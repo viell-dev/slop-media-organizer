@@ -124,6 +124,9 @@ impl Native {
         }
         if chapters.is_none() || pictures.is_some() || !edits.is_empty() {
             self.edit(edits)?;
+            if let Self::Matroska(mut tag) = self {
+                return tag.save_with(path, pictures);
+            }
             if let Some(list) = pictures {
                 self.set_pictures(list)?;
             }
@@ -166,9 +169,8 @@ impl Native {
             Self::Riff(tag) => tag.save_to_path(path, options)?,
             Self::Aiff(tag) => tag.save_to_path(path, options)?,
             Self::Dsdiff(text) => text.save(path)?,
-            Self::Matroska(tag) => tag.save(path)?,
             Self::Id3v1(tag) => tag.save(path)?,
-            Self::Id3(_) | Self::Asf(_) | Self::Lyrics3(_) => {
+            Self::Id3(_) | Self::Asf(_) | Self::Matroska(_) | Self::Lyrics3(_) => {
                 unreachable!("these have their own writers")
             }
         }
@@ -177,7 +179,12 @@ impl Native {
 
     /// Take the metadata out of a file, unless something would be lost that the user does not know
     /// of.
-    pub(super) fn remove(self, path: &Path, format: FileType) -> Result<()> {
+    pub(super) fn remove(
+        self,
+        path: &Path,
+        format: FileType,
+        pictures: Option<&pictures::List>,
+    ) -> Result<()> {
         match self {
             Self::Ape(tag) if tag.read_only || (&tag).into_iter().any(|item| item.read_only) => {
                 Err(Error::ReadOnly(TagKind::Ape))
@@ -189,7 +196,7 @@ impl Native {
             Self::Id3v1(_) => Ok(id3v1::Tag::remove(path)?),
             Self::Matroska(mut tag) => {
                 tag.clear();
-                tag.save(path)
+                tag.save_with(path, pictures)
             }
             // Writing it without any items removes it, after the same checks as any other save.
             _ => Self::empty(self.kind()).write(path, format),
@@ -237,8 +244,17 @@ impl Native {
         let pictures = self.pictures();
         let pictures = pictures.iter();
         pictures
-            .map(|picture| pictures::Picture::of(picture))
+            .enumerate()
+            .map(|(index, picture)| self.describe(index, picture))
             .collect()
+    }
+
+    pub(super) fn describe(&self, index: usize, picture: &Picture) -> pictures::Picture {
+        let mut result = pictures::Picture::of(picture);
+        if let Self::Matroska(tag) = self {
+            result.attachment = tag.attached.pictures.get(index).cloned();
+        }
+        result
     }
 
     /// Have the pictures that a list is to have, and leave those alone that stay.

@@ -247,11 +247,23 @@ fn pictures(file: InFile<'_>, plan: &Plan) -> Vec<SaveChange> {
             }
         }
         let name = file.custom.name(Field::Pictures);
+        if let Some(attached) = &file.tags.attached {
+            let losses = attached.losses(list);
+            if !losses.is_empty() {
+                changes.push(SaveChange::Field {
+                    kind: step.kind,
+                    tag: None,
+                    key: "Tags about pictures".to_owned(),
+                    before: losses,
+                    after: Vec::new(),
+                });
+            }
+        }
         let fields = fields.into_iter();
         changes.extend(fields.map(|(key, [before, after])| SaveChange::Field {
             kind: step.kind,
             tag: Some((Field::Pictures, name.to_owned())),
-            key: key.to_owned(),
+            key: if at.is_matroska() { "Attachments" } else { key }.to_owned(),
             before,
             after,
         }));

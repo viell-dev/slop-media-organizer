@@ -1416,7 +1416,9 @@ pub(in crate::ui) fn use_title(usage: Option<Use>) -> &'static str {
 }
 
 fn field_name(key: &NativeKey) -> String {
-    if let Some(id) = key.empty_owner() {
+    if key.location.is_matroska() && key.holds_picture() {
+        "Pictures".to_owned()
+    } else if let Some(id) = key.empty_owner() {
         format!("{id} (no owner)")
     } else if key.catch_all() {
         format!("{} (any other)", key.name)
@@ -1491,7 +1493,16 @@ fn rule(
             "A save changes a field of the sample file to the value that is shown.".to_owned(),
         );
     }
+    if field == Field::Pictures {
+        rule.push(
+            "In Matroska and WebM files, only Pictures decides what happens to attached pictures."
+                .into(),
+        );
+    }
     let Some(format) = format else {
+        if field == Field::Pictures {
+            return rule.join("\n");
+        }
         rule.push("What Metadata in Files has for a kind of metadata comes first.".into());
         return rule.join("\n");
     };
@@ -1499,6 +1510,9 @@ fn rule(
     let mut first = Vec::new();
     for usage in Use::ALL {
         let locations = Location::ALL.into_iter().filter(|location| {
+            if field == Field::Pictures && location.is_matroska() {
+                return false;
+            }
             let mut keys = keys.iter().filter(|key| key.location == *location);
             // This limits only a field that a save adds to files.
             let limits = |key: &&NativeKey| usage != Use::Update || key.usage == Use::Write;

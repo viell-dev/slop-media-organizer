@@ -18,6 +18,7 @@ use super::{
 /// Every part of a file on the first level.
 struct Layout {
     segment: Element,
+    webm: bool,
     /// Where the file ends, and the segment with it.
     end: u64,
     elements: Vec<Element>,
@@ -119,6 +120,7 @@ fn layout(reader: &mut (impl Read + Seek)) -> Result<Layout> {
     }
     Ok(Layout {
         segment: index.segment,
+        webm: index.webm,
         end,
         elements,
         known: index.elements,
@@ -151,7 +153,7 @@ fn without(whole: &[u8], ids: &[u32]) -> io::Result<(Vec<u8>, bool)> {
 }
 
 /// An element of the first level, with a checksum if the one before it had one.
-fn element_with(id: u32, content: &[u8], sum: bool) -> Vec<u8> {
+pub(super) fn element_with(id: u32, content: &[u8], sum: bool) -> Vec<u8> {
     let sum = if sum {
         ebml::checksum(content)
     } else {
@@ -268,15 +270,53 @@ impl Matroska {
     /// Store the tags in a file in place of those that it has. Nothing is written if the file is
     /// built in a way that this cannot keep. It can end in the middle of a write, so it needs a
     /// copy.
+    #[cfg(test)]
     pub(crate) fn save(&self, path: &Path) -> Result<()> {
+        self.store(path, None)
+    }
+
+    pub(in crate::tags) fn save_with(
+        &mut self,
+        path: &Path,
+        pictures: Option<&crate::tags::pictures::List>,
+    ) -> Result<()> {
+        if let Some(list) = pictures {
+            self.remove_targets(list)?;
+        }
+        self.store(path, pictures)
+    }
+
+    fn store(&self, path: &Path, pictures: Option<&crate::tags::pictures::List>) -> Result<()> {
         let mut file = File::options().read(true).write(true).open(path)?;
         let mut reader = BufReader::new(&file);
         let layout = layout(&mut reader)?;
-        let mut rooms = self.arrange(&mut reader, &layout, false)?;
+        let attachments = if let Some(list) = pictures {
+            if layout.webm && !list.difference().1.is_empty() {
+                return Err(refused(super::attachments::WEBM));
+            }
+            let hidden = layout.elements.iter().any(|e| {
+                matches!(e.id, id::ATTACHMENTS | id::TAGS | id::TRACKS) && !layout.known.contains(e)
+            });
+            let mut files = layout.known.iter().filter(|e| e.id == id::ATTACHMENTS);
+            let first = files.next();
+            if hidden || files.next().is_some() {
+                return Err(refused(
+                    "its list of contents does not identify all the attachments and their links",
+                ));
+            }
+            let before = first
+                .map(|e| content(&mut reader, e, super::MOST_ATTACHED))
+                .transpose()?;
+            Some(self.rewritten(before.as_deref().unwrap_or_default(), list)?)
+        } else {
+            None
+        };
+        let attached = attachments.as_deref();
+        let mut rooms = self.arrange(&mut reader, &layout, attached, false)?;
         if rooms.is_none() {
             // Downloads often have no filler at all. This part can be anywhere, and frees its
             // place.
-            rooms = self.arrange(&mut reader, &layout, true)?;
+            rooms = self.arrange(&mut reader, &layout, attached, true)?;
         }
         let rooms = rooms.ok_or_else(|| refused("there is no room for them"))?;
         let resized = rooms.iter().find(|room| room.end.is_none());
@@ -293,7 +333,7 @@ impl Matroska {
         file.seek(SeekFrom::Start(layout.segment.content - width as u64))?;
         file.write_all(&size)?;
         file.flush()?;
-        check(&file, &layout)
+        check(&file, &layout, attached, &self.tags)
     }
 
     /// Work out what goes where, or return `None` if there is not enough room. The part with the
@@ -302,9 +342,20 @@ impl Matroska {
         &self,
         reader: &mut (impl Read + Seek),
         layout: &Layout,
+        attachments: Option<&[u8]>,
         moves: bool,
     ) -> Result<Option<Vec<Room>>> {
         let (new, mut replaced) = self.new_parts(reader, &layout.known, moves)?;
+        let mut new: Vec<_> = new
+            .iter()
+            .map(|(id, bytes)| (*id, bytes.as_slice()))
+            .collect();
+        if let Some(bytes) = attachments {
+            replaced.extend(layout.known.iter().filter(|e| e.id == id::ATTACHMENTS));
+            if !bytes.is_empty() {
+                new.push((id::ATTACHMENTS, bytes));
+            }
+        }
         let lists: Vec<_> = layout
             .known
             .iter()
@@ -440,15 +491,58 @@ fn rooms_of(layout: &Layout, gone: &[Element]) -> Vec<Room> {
 }
 
 /// Whether a file still makes sense, and has everything where it was but what is made anew.
-fn check(file: &File, before: &Layout) -> Result<()> {
+fn check(
+    file: &File,
+    before: &Layout,
+    attachments: Option<&[u8]>,
+    tags: &[super::Tag],
+) -> Result<()> {
     let mut reader = BufReader::new(file);
     let after = layout(&mut reader)?;
+    if let Some(bytes) = attachments {
+        let mut files = after.elements.iter().filter(|e| e.id == id::ATTACHMENTS);
+        let found = files.next();
+        if files.next().is_some() || found.is_some() == bytes.is_empty() {
+            return Err(Error::Verification);
+        }
+        if let Some(found) = found {
+            // Room::take can lengthen the size by one byte. Compare the complete payload.
+            let expected = parts(bytes)?[0].content;
+            if !after.known.contains(found)
+                || found.end != Some(found.content + expected.len() as u64)
+            {
+                return Err(Error::Verification);
+            }
+            reader.seek(SeekFrom::Start(found.content))?;
+            let mut block = [0; 8192];
+            for chunk in expected.chunks(block.len()) {
+                reader.read_exact(&mut block[..chunk.len()])?;
+                if chunk != &block[..chunk.len()] {
+                    return Err(Error::Verification);
+                }
+            }
+        }
+        let mut expected = tags.iter();
+        for element in after.elements.iter().filter(|e| e.id == id::TAGS) {
+            if !after.known.contains(element) {
+                return Err(Error::Verification);
+            }
+            let bytes = content(&mut reader, element, super::MOST)?;
+            for tag in parts(&bytes)?.iter().filter(|p| p.id == id::TAG) {
+                if expected.next().is_none_or(|t| t.bytes() != tag.whole) {
+                    return Err(Error::Verification);
+                }
+            }
+        }
+        if expected.next().is_some() {
+            return Err(Error::Verification);
+        }
+    }
     let others = |layout: &Layout| {
         let own = [id::VOID, id::CRC, id::SEEK_HEAD, id::INFO, id::TAGS];
-        let others = layout
-            .elements
-            .iter()
-            .filter(|part| !own.contains(&part.id));
+        let others = layout.elements.iter().filter(|part| {
+            !(own.contains(&part.id) || attachments.is_some() && part.id == id::ATTACHMENTS)
+        });
         others.copied().collect::<Vec<_>>()
     };
     if others(before) != others(&after) {
@@ -463,7 +557,10 @@ fn check(file: &File, before: &Layout) -> Result<()> {
             let start = after.segment.content + position;
             let mut others = after.elements.iter();
             let leads = others.any(|element| element.start == start && element.id == id);
-            if !leads && matches!(id, id::INFO | id::TAGS) {
+            if !leads
+                && (matches!(id, id::INFO | id::TAGS)
+                    || attachments.is_some() && id == id::ATTACHMENTS)
+            {
                 return Err(Error::Verification);
             }
         }

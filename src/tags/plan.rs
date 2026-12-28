@@ -210,7 +210,8 @@ impl<'a> Planner<'a> {
                     Use::Read
                 };
             }
-            if before.is_none() && usage != Use::Write {
+            let attaches = location.is_matroska() && file.format.writes(location);
+            if before.is_none() && usage != Use::Write && !attaches {
                 return None;
             }
             let (kind, items) = match before {
@@ -876,6 +877,9 @@ pub(crate) fn plan_with(
         let lists = lists.transpose();
         let lists = lists.map_err(|reason| Error::invalid(Field::Pictures, reason))?;
         let mut lists = lists.unwrap_or_default();
+        planner
+            .attached_pictures(data.pictures.as_deref(), &mut lists)
+            .map_err(|reason| Error::invalid(Field::Pictures, reason))?;
         let mut more = planner.move_pictures(data.pictures.as_deref(), &mut lists);
         more |= kept.is_none() && planner.leave_more(&values);
         if !more {
@@ -1160,6 +1164,11 @@ impl Planner<'_> {
         };
         let saved = after.get(work.kind.location());
         for key in items.keys() {
+            if work.attached(key)
+                && pictures::attached_use(self.file, kind.location()) != Use::Remove
+            {
+                continue;
+            }
             let mut texts = items.values(key);
             // The key in the file after a save, which can convert the tag to another version.
             let now = matched_key(key, kind, work.kind, items, saved.map(|(_, items)| items));
@@ -1171,7 +1180,7 @@ impl Planner<'_> {
             let mut owners = self.file.custom.owners(kind, &original).peekable();
             // Musicians can go into the credits, and from there with another edit.
             let merged = musicians::merge(key, kind, work.kind);
-            if !removed && !merged && !work.edited(&now) {
+            if !removed && !merged && !work.edited(&now) && !work.attached(key) {
                 // A conversion to another version can still shorten a date that no edit replaces,
                 // such as one in a field that its tag ignores. A tag with a value keeps it in
                 // another way, or has it listed.

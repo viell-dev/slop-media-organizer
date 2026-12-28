@@ -30,7 +30,7 @@ fn songs(music: &Path) {
     for (name, sound) in [
         ("a.mp3", "fixtures/tone.mp3"),
         ("b.flac", "playback/silence.flac"),
-        ("c.mka", "fixtures/tone.mka"),
+        ("c.webm", "fixtures/tone.webm"),
         ("d.mp3", "fixtures/tone.mp3"),
     ] {
         fs::copy(Path::new("tests").join(sound), to(name)).unwrap();
@@ -142,7 +142,7 @@ fn each_file(library: &Library) {
     assert!(form.has_focus("Pictures"));
     form.next();
     form.shows_none();
-    form.refuses("The app cannot write pictures to Matroska audio files");
+    form.refuses("The WebM guidelines do not support attachments. You can only remove pictures from WebM files");
     form.next();
     form.shows_none();
     for _ in 0..3 {

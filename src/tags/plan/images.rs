@@ -7,6 +7,7 @@ use super::{Planner, Work};
 use crate::tags::{
     InFile, Location, TagKind, Use,
     keys::same_key,
+    matroska::Attached,
     pictures::{self, Edit, Encoding, Kind, LIMIT, List, Picture},
 };
 
@@ -49,6 +50,10 @@ impl Planner<'_> {
         let file = self.file;
         let mut lists = Vec::new();
         for list in &edit.lists {
+            if list.location.is_matroska() {
+                lists.push(list.clone());
+                continue;
+            }
             let mut list = list.clone();
             let changes = list.changes();
             let mut works = self.works.iter_mut();
@@ -99,6 +104,49 @@ impl Planner<'_> {
         Ok(lists)
     }
 
+    /// Matroska attachments stay when the tags go. Only Pictures can change them.
+    pub(super) fn attached_pictures(
+        &mut self,
+        read: Option<&[(Location, Picture)]>,
+        lists: &mut Vec<List>,
+    ) -> Result<(), &'static str> {
+        let Some(work) = self
+            .works
+            .iter_mut()
+            .find(|work| work.kind.location().is_matroska())
+        else {
+            return Ok(());
+        };
+        let location = work.kind.location();
+        let usage = pictures::attached_use(self.file, location);
+        let mut list = match lists.iter().find(|list| list.location == location) {
+            Some(list) if list.changes() => {
+                if !usage.writes() || usage == Use::Update && list.after.len() > list.before.len() {
+                    return Err(KEPT);
+                }
+                list.clone()
+            }
+            _ if usage == Use::Remove => {
+                let mut list = listed(self.file, location, read, lists).ok_or(NOT_READ)?;
+                list.after.clear();
+                list
+            }
+            _ => return Ok(()),
+        };
+        if list.changes() {
+            self.file
+                .tags
+                .attached
+                .as_deref()
+                .unwrap_or(&Attached::default())
+                .prepare(&mut list)?;
+            work.items = Cow::Owned(pictures::replaced(&list, &work.items));
+            work.pictures = Some(list.clone());
+            put(lists, list);
+        }
+        Ok(())
+    }
+
     /// Move the pictures out of metadata that is to be read and removed. `read` has those of the
     /// file, unless they are not read yet, and `lists` what an edit makes of them.
     ///
@@ -110,8 +158,11 @@ impl Planner<'_> {
         lists: &mut Vec<List>,
     ) -> bool {
         let goes = self.works.iter().enumerate();
-        let goes = goes
-            .filter(|(_, work)| work.usage == Use::Take && pictures::holds(work.kind.location()));
+        let goes = goes.filter(|(_, work)| {
+            work.usage == Use::Take
+                && !work.kind.location().is_matroska()
+                && pictures::holds(work.kind.location())
+        });
         let goes: Vec<_> = goes.map(|(place, _)| place).collect();
         let mut more = false;
         for source in goes {

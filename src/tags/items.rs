@@ -205,6 +205,8 @@ pub struct Tags {
     pub(crate) chapters: Option<std::sync::Arc<crate::subtracks::chapters::Binary>>,
     /// Only a fresh read sets this for the Subtrack Editor. It is not metadata in the index.
     pub(crate) mp4_layout_blocks_chapters: bool,
+    /// File names, IDs and links for edits. An audio-only `WebM` file also needs its header here.
+    pub(super) attached: Option<std::sync::Arc<super::matroska::Attached>>,
 }
 
 impl PartialEq for Tags {

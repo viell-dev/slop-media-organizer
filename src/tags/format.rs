@@ -368,7 +368,8 @@ pub enum Location {
 
 impl Location {
     /// Whether it is that of a Matroska file, with or without a video.
-    pub(crate) const fn is_matroska(self) -> bool {
+    #[must_use]
+    pub const fn is_matroska(self) -> bool {
         matches!(self, Self::MatroskaAudio | Self::MatroskaVideo)
     }
 

@@ -7,6 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Edit Pictures…** adds, replaces and removes attached pictures in Matroska files. In WebM files
+  you can remove them. Only **Pictures** under **Tag Mapping** can remove them on each save
+  ([#509](https://github.com/viell-dev/slop-media-organizer/issues/509)).
 - The **Pictures** column shows attached pictures in Matroska and WebM files. The first start
   upgrades the library index, which older builds cannot open afterwards. The next refresh reads
   these files again ([#509](https://github.com/viell-dev/slop-media-organizer/issues/509)).

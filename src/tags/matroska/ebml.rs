@@ -37,7 +37,7 @@ pub(super) mod id {
     pub const TARGET_LEVEL: u32 = 0x68ca;
     pub const TARGET_TYPE: u32 = 0x63ca;
     /// A track, an edition, a chapter and an attachment that a tag can be about.
-    pub const TARGET_PARTS: [u32; 4] = [0x63c5, 0x63c9, 0x63c4, 0x63c6];
+    pub const TARGET_PARTS: [u32; 4] = [0x63c5, 0x63c9, 0x63c4, TAG_ATTACHMENT_UID];
     pub const SIMPLE_TAG: u32 = 0x67c8;
     pub const TAG_NAME: u32 = 0x45a3;
     pub const TAG_LANGUAGE: u32 = 0x447a;
@@ -48,6 +48,9 @@ pub(super) mod id {
 
     pub const ATTACHED_FILE: u32 = 0x61a7;
     pub const FILE_DESCRIPTION: u32 = 0x467e;
+    pub const FILE_UID: u32 = 0x46ae;
+    pub const ATTACHMENT_LINK: u32 = 0x7446;
+    pub const TAG_ATTACHMENT_UID: u32 = 0x63c6;
     pub const FILE_NAME: u32 = 0x466e;
     pub const FILE_TYPE: u32 = 0x4660;
     pub const FILE_DATA: u32 = 0x465c;
