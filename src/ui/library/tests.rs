@@ -29,6 +29,7 @@ mod equalizer;
 mod file_names;
 mod locations;
 mod long_list;
+mod lyrics;
 mod marks;
 mod menu_entry;
 mod metadata;
@@ -217,6 +218,7 @@ pub(in crate::ui) fn play_files(app: &gtk::Application) {
     #[cfg(unix)]
     play::slow(app);
     play::crossfade(app);
+    lyrics::round_trip(app);
     #[cfg(not(windows))]
     mpris::round_trip(app);
     #[cfg(windows)]
