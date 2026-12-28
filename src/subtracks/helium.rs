@@ -84,6 +84,22 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
     text
 }
 
+/// Why the field does not hold a value of a song as it is, if so.
+pub(crate) fn misfit(field: Field, value: &str) -> Option<&'static str> {
+    let known = TAGS.iter().find(|(_, known, _)| *known == field);
+    let Some((_, _, is_number)) = known else {
+        return Some("The list of Helium has no place for this tag of a subtrack");
+    };
+    let is_whole = !value.is_empty() && value.bytes().all(|digit| digit.is_ascii_digit());
+    if field == Field::RecordingDate && !(is_whole && value.len() <= 4) {
+        Some("The list of Helium has only the year")
+    } else if *is_number && (!is_whole || value == "0") {
+        Some("The list of Helium has only whole numbers, and none for 0")
+    } else {
+        None
+    }
+}
+
 /// A text as Helium writes it, also with an escape for each space.
 fn escaped(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
