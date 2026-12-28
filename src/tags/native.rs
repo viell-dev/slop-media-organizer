@@ -20,7 +20,7 @@ use lofty::{
 use super::{
     Error,
     ItemContent::{Description, Value},
-    Items, Result, TagKind, aac, asf, binary, dsd, id3, id3v1, lyrics3,
+    Items, Result, TagKind, aac, asf, avi, binary, dsd, id3, id3v1, lyrics3,
     matroska::Matroska,
     plan::Edits,
     rf64,
@@ -161,6 +161,7 @@ impl Native {
                 Err(Error::ReadOnly(TagKind::Ape))
             }
             Self::Asf(_) => asf::save(path, None),
+            Self::Riff(_) if format == avi::AVI => avi::remove(path),
             Self::Id3(_) => id3::remove(path, format),
             Self::Lyrics3(_) => lyrics3::remove(path),
             Self::Id3v1(_) => Ok(id3v1::Tag::remove(path)?),

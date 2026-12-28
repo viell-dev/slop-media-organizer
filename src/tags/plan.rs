@@ -365,7 +365,9 @@ impl<'a> Planner<'a> {
     fn reason(&self, field: Field, wanted: &[String]) -> &'static str {
         match self.file.format {
             Format::Cd => return IS_CD,
-            format if format.metadata().is_empty() => return IS_VIDEO,
+            format if !format.metadata().iter().any(|own| format.writes(own.0)) => {
+                return IS_VIDEO;
+            }
             _ => {}
         }
         if wanted.is_empty() {

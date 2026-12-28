@@ -108,14 +108,15 @@ The library lists the audio and video files in the folder and its subfolders:
 - **DVDs and Blu-ray discs** that are copied to a folder or an `.iso` file. Each is [listed as one
   file](#dvds-and-blu-ray-discs).
 
-A save writes the tags of videos into `.mp4` and `.m4v` files in the same fields as in M4A files,
-into `.mkv` and `.webm` files in [the fields that Matroska
+A save writes the tags of videos into `.mp4`, `.m4v` and [`.mov`](#quicktime-and-avi-files) files
+in the same fields as in M4A files, into `.mkv` and `.webm` files in [the fields that Matroska
 has](./docs/tag-fields.md#matroska-files), and into [Windows Media files](#windows-media-files) in
-the same fields as in WMA files. The app does not read or write tags in other kinds of video files
-yet. What you enter for those in the tag editor, their ratings and ReplayGain values stay in the
-library, as [values that only the library has](#values-that-only-the-library-has). Many videos have
-no tags, and as long as a file has no title, the column **Title** shows its file name in a lighter
-color, or the name of the folder for a disc.
+the same fields as in WMA files. The app only reads the tags of [`.avi`](#quicktime-and-avi-files)
+files, and neither reads nor writes tags in other kinds of video files. What you enter for all of
+those in the tag editor, their ratings and ReplayGain values stay in the library, as [values that
+only the library has](#values-that-only-the-library-has). Many videos have no tags, and as long as a
+file has no title, the column **Title** shows its file name in a lighter color, or the name of the
+folder for a disc.
 
 The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
 file named `song.flac` plays and is saved as the Ogg file that it is, and an `.m4a` file with a
@@ -673,6 +674,22 @@ separately for **Windows Media audio** and **Windows Media video** under [**Meta
 Files**](#the-metadata-of-a-file). A save uses the free space in the header first. If it needs more,
 it moves the recording in the copy. Markers stay at the same points in the recording. A save refuses
 signed files, incomplete recordings and broadcasts.
+
+### QuickTime and AVI files
+
+A save writes the tags of QuickTime videos (`.mov`) in the [same fields as in MP4
+files](./docs/tag-fields.md#fields-of-the-app). QuickTime and FFmpeg can also keep a few texts of
+their own beside those, such as the title and the artist. The app shows such a text if the file has
+no field for it. The next save puts them into the fields, as many players would otherwise show both.
+Phones and cameras note the place and time of a recording and the name of the device in another way.
+The app does not show that, and a save leaves it as it is. Very old files with a compressed index
+cannot be saved.
+
+In AVI videos, the app reads the RIFF INFO fields but does not write any. Programs do not agree on
+the encoding of these fields, so letters outside of English come out wrong in many of them. To take
+the fields out of a file, choose **Remove** for **RIFF INFO** under **AVI** in [**Metadata in
+Files**](#the-metadata-of-a-file) and save it. If you want tags in the file, repack the video as
+`.mkv`, for example with MKVToolNix, which keeps the picture and the sound as they are.
 
 ### TAK files
 
@@ -1843,8 +1860,8 @@ only one of them. The others get what was written.
 
 For a video of many gigabytes, the copy needs as much space and takes a while, unless the file
 system shares the content of copies, as Btrfs does. To keep the tags and ratings of videos in the
-library only, choose **Read only** for **MP4 video**, **Matroska**, **WebM** and **Windows Media
-video** under [**Metadata in Files**](#the-metadata-of-a-file).
+library only, choose **Read only** for **MP4 video**, **QuickTime**, **Matroska**, **WebM** and
+**Windows Media video** under [**Metadata in Files**](#the-metadata-of-a-file).
 
 Tag writes refuse read-only files and files with several hard links.
 
@@ -1939,14 +1956,14 @@ The **Metadata in Files** page of the [advanced settings](#advanced-settings) ch
 of metadata in each file format what the app reads, and what a save does with it. **MPEG audio** is
 for MP3 and MP2 files, and **Raw AAC** for `.aac` files. **MP4 audio** and **MP4 video** each have a
 choice of their own, and so do **Matroska audio**, for `.mka` files and `.webm` files without a
-picture, and the videos in **Matroska** and **WebM** files. Each kind has the same six choices as [a
-single field](#where-files-store-a-tag):
+picture, and the videos in **QuickTime**, **Matroska** and **WebM** files. Each kind has the same
+six choices as [a single field](#where-files-store-a-tag):
 
-| Choice          | At first for                                                                                                                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read and write  | ID3v2 in MP3, AAC, TTA, AIFF, WAV and DSD files, RIFF INFO in WAV files, Vorbis comments, MP4, Matroska and Windows Media in songs and videos, APEv2 in WavPack, Monkey's Audio, Musepack and TAK files |
-| Read and update | APEv2 and ID3v1 in MP3, AAC and TTA files, the text chunks of AIFF files, and the text of DSDIFF files                                                                                                  |
-| Read only       | Lyrics3 in MP3, AAC and TTA files, ID3v1 in WavPack, Monkey's Audio, Musepack and TAK files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file              |
+| Choice          | At first for                                                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Read and write  | ID3v2 in MP3, AAC, TTA, AIFF, WAV and DSD files, RIFF INFO in WAV files, Vorbis comments, MP4, Matroska and Windows Media in songs and videos, APEv2 in WavPack, Monkey's Audio, Musepack and TAK files            |
+| Read and update | APEv2 and ID3v1 in MP3, AAC and TTA files, the text chunks of AIFF files, and the text of DSDIFF files                                                                                                             |
+| Read only       | Lyrics3 in MP3, AAC and TTA files, ID3v1 in WavPack, Monkey's Audio, Musepack and TAK files, RIFF INFO in AVI files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file |
 
 - **Read and write** adds the metadata to files without it, with every tag that it has a field
   for.
@@ -1958,8 +1975,9 @@ single field](#where-files-store-a-tag):
   remove**, the tags keep the values that were there. Outside the library, if a value has
   nowhere else to go, the whole kind of metadata stays. **Save leaves values** lists why.
   Choose **Remove** to take it out anyway.
-- Lyrics3, ID3v1 outside of MP3, AAC and TTA files, and metadata that does not belong can only be
-  read, removed or ignored. One choice is for all metadata that does not belong in its format.
+- Lyrics3, ID3v1 outside of MP3, AAC and TTA files, RIFF INFO in AVI files, and metadata that does
+  not belong can only be read, removed or ignored. One choice is for all metadata that does not
+  belong in its format.
 
 Choose **Remove** for everything but one kind to have a single tag in each file, or **Read and
 write** for ID3v1 tags if an old player or car radio needs them.

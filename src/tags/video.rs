@@ -143,7 +143,15 @@ impl Container {
             return Some(if webm { Self::WebM } else { Self::Matroska });
         }
         // Older files of QuickTime start with one of these.
-        let atoms: [&[u8]; 6] = [b"ftypqt  ", b"moov", b"mdat", b"wide", b"free", b"skip"];
+        let atoms: [&[u8]; 7] = [
+            b"ftypqt  ",
+            b"moov",
+            b"mdat",
+            b"wide",
+            b"free",
+            b"skip",
+            b"pnot",
+        ];
         Some(if atoms.into_iter().any(|atom| at(4, atom)) {
             Self::QuickTime
         } else if at(4, b"ftyp") {
@@ -209,8 +217,9 @@ pub(crate) fn format(path: &Path) -> io::Result<Option<Format>> {
     }
     let named = Container::named(path);
     let found = Container::of(&start_of(path)?);
-    // The Windows Media reader checks the streams and copy protection before playback.
-    if found == Some(Container::Asf) {
+    // The start tells enough, also in the copy that a save works on, which has no such name. The Windows
+    // Media reader checks the streams and copy protection before playback.
+    if let Some(Container::Asf | Container::Avi) = found {
         return video(found);
     }
     if let Some(Container::Matroska | Container::WebM) = found {
