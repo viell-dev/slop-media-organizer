@@ -1,5 +1,7 @@
 //! The tag wizard, from the form to the files.
 
+mod tempo;
+
 use std::{fs, path::Path};
 
 use gtk::{
@@ -208,17 +210,12 @@ pub(super) fn round_trip(app: &gtk::Application) {
     single(&library);
     window.close();
     subtracks(app, &music);
+    tempo::round_trip(app);
 }
 
 /// What is typed is an edit once the user goes on, and each file has its own values.
 fn entering(library: &Library) {
     let form = Form::open(library);
-    // Sharing the editor does not give the wizard the table's BPM commands.
-    assert!(
-        form.window
-            .activate_action("batch.calculate-bpm", None)
-            .is_err()
-    );
     assert_eq!(
         form.details(),
         "1 of 3|a.flac|FLAC · 0:00 · 44100 Hz|Template"

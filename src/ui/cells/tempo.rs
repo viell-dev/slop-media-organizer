@@ -45,15 +45,7 @@ const WORKERS: usize = 2;
 /// Warn before every calculation. Keep Stop available even when the caller has no progress bar.
 pub(in crate::ui) fn calculate(parent: &gtk::Window, cells: &Cells, records: Vec<RecordId>) {
     let (window, content) = dialog::titled(parent, Icon::Warning, "Calculate BPM", 430);
-    let note = gtk::Label::builder()
-        .wrap(true)
-        .xalign(0.0)
-        .label(
-            "Calculated tempos can be wildly wrong. Consistent means the estimates agree. \
-             Even halving or doubling the number may miss the beat. Check by ear before saving.\n\n\
-             A question mark beside a row and its BPM means the result is unsure.",
-        )
-        .build();
+    let note = explanation(records.len());
     content.append(&note);
     let replace = gtk::CheckButton::with_label("Replace existing BPM values");
     let existing = records
@@ -142,6 +134,27 @@ pub(in crate::ui) fn calculate(parent: &gtk::Window, cells: &Cells, records: Vec
         }
     ));
     window.present();
+}
+
+/// What to know before a calculation for so many songs.
+fn explanation(songs: usize) -> gtk::Label {
+    let songs = match songs {
+        1 => "one song".to_owned(),
+        songs => format!("{songs} songs"),
+    };
+    gtk::Label::builder()
+        .wrap(true)
+        .xalign(0.0)
+        .yalign(0.0)
+        // The buttons stay where they are when the progress takes its place.
+        .vexpand(true)
+        .label(format!(
+            "This calculates the tempo of {songs} from the sound.\n\n\
+             Calculated tempos can be wildly wrong. Consistent means the estimates agree. \
+             Even halving or doubling the number may miss the beat. Check by ear before saving.\n\n\
+             A question mark beside a row and its BPM means the result is unsure."
+        ))
+        .build()
 }
 
 /// The text in a tooltip and for a screen reader. A question mark is never part of a tag.

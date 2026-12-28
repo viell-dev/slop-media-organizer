@@ -2,6 +2,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    iter,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -48,7 +49,13 @@ impl Taps {
     }
 }
 
-pub(in crate::ui) fn open(parent: &gtk::Window, cells: &Cells, record: RecordId) {
+/// Set the BPM of a song to the rate at which the user taps, and of `others` to the same.
+pub(in crate::ui) fn open(
+    parent: &gtk::Window,
+    cells: &Cells,
+    record: RecordId,
+    others: &[RecordId],
+) {
     let Some(cell) = bpm::cell(&cells.grid(), record) else {
         return;
     };
@@ -56,6 +63,10 @@ pub(in crate::ui) fn open(parent: &gtk::Window, cells: &Cells, record: RecordId)
         cells.report("BPM is read-only");
         return;
     }
+    let all = iter::once(&record).chain(others);
+    let all: Vec<_> = all
+        .filter_map(|&record| bpm::cell(&cells.grid(), record))
+        .collect();
     let title = split::song(&cells.grid(), cell);
     let title = format!("Tap BPM for “{title}”");
     let taps = Rc::new(RefCell::new(Taps::default()));
@@ -82,7 +93,9 @@ pub(in crate::ui) fn open(parent: &gtk::Window, cells: &Cells, record: RecordId)
         let taps = Rc::clone(&taps);
         Box::new(move |grid| {
             let bpm = taps.borrow().bpm().ok_or("Tap at least twice")?;
-            Ok(changed(grid.resplit([(cell, bpm)])))
+            Ok(changed(
+                grid.resplit(all.iter().map(|&cell| (cell, bpm.clone()))),
+            ))
         })
     });
     let update = glib::clone!(

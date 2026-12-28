@@ -9,7 +9,7 @@ use std::{
 
 use gtk::{accessible::Property, glib, prelude::*};
 use media_organizer::{
-    folder::{Column, Records},
+    folder::{Column, Records, bpm},
     grid::{CellId, Grid, RecordId},
     tags::Field,
 };
@@ -41,6 +41,7 @@ struct Row {
     widget: gtk::Box,
     number: gtk::Label,
     title: gtk::Label,
+    unsure: gtk::Label,
 }
 
 impl Files {
@@ -118,11 +119,15 @@ impl Shown {
         row.number.set_text(&(index + 1).to_string());
         row.title.set_text(&title);
         set_class(&row.widget, "changed", changed);
-        let label = if changed {
-            format!("{title}, changed")
-        } else {
-            title
-        };
+        let unsure = bpm::unsure(&grid, record);
+        row.unsure.set_visible(unsure);
+        let mut label = title;
+        if changed {
+            label.push_str(", changed");
+        }
+        if unsure {
+            label.push_str(", unsure BPM");
+        }
         row.widget.update_property(&[Property::Label(&label)]);
     }
 }
@@ -157,6 +162,13 @@ fn factory(shown: &Rc<Shown>) -> gtk::SignalListItemFactory {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.append(&number);
         row.append(&title);
+        row.append(
+            &gtk::Label::builder()
+                .label("?")
+                .tooltip_text("Unsure BPM")
+                .visible(false)
+                .build(),
+        );
         list_item(item).set_child(Some(&row));
     });
     let filled = Rc::downgrade(shown);
@@ -189,11 +201,13 @@ fn list_item(item: &glib::Object) -> &gtk::ListItem {
 
 fn row(item: &gtk::ListItem) -> Option<Row> {
     let widget = item.child().and_downcast::<gtk::Box>()?;
-    let number = widget.first_child().and_downcast()?;
-    let title = widget.last_child().and_downcast()?;
+    let number = widget.first_child()?;
+    let title = number.next_sibling().and_downcast()?;
+    let unsure = widget.last_child().and_downcast()?;
     Some(Row {
+        number: number.downcast().ok()?,
         widget,
-        number,
         title,
+        unsure,
     })
 }

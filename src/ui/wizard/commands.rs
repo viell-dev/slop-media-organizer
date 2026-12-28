@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::{
-    folder::{Column, Records, values},
-    grid::{CellId, FieldId, Grid, LetterCase, Select},
+    folder::{Column, Records, bpm, values},
+    grid::{CellId, FieldId, Grid, LetterCase, RecordId, Select},
     tags::Field as Tag,
 };
 
@@ -14,7 +14,7 @@ use super::{
     field::{Field, More},
     locks,
 };
-use crate::ui::cells::{self, Choices, auto_number, split_cell, tags_from_name};
+use crate::ui::cells::{self, Choices, auto_number, split_cell, tags_from_name, tempo};
 
 /// A command of the menu or a button: its action, its name, its key, and what it does once the text
 /// that was typed is entered.
@@ -287,12 +287,12 @@ impl Wizard {
             return;
         };
         match more {
+            More::Tap => {
+                let songs = self.songs(cell);
+                tempo::tap(&window, &self.cells, cell.record, &songs[1..]);
+            }
             More::Split | More::Values => {
-                let mut cells = vec![cell];
-                if self.locks.borrow().is_closed(field.id) {
-                    let targets = locks::targets(&self.cells.grid(), field.id);
-                    cells.extend(targets.into_iter().filter(|other| *other != cell));
-                }
+                let mut cells = self.targets(cell);
                 if *more == More::Values {
                     cells::values::open_for(&self.cells, &window, cell, cells);
                 } else {
@@ -317,6 +317,43 @@ impl Wizard {
                     window.error_bell();
                 }
             }
+        }
+    }
+
+    /// This cell, and after it those of the other files if its tag is locked.
+    fn targets(&self, cell: CellId) -> Vec<CellId> {
+        let mut cells = vec![cell];
+        if self.locks.borrow().is_closed(cell.field) {
+            let targets = locks::targets(&self.cells.grid(), cell.field);
+            cells.extend(targets.into_iter().filter(|other| *other != cell));
+        }
+        cells
+    }
+
+    /// The same, but the songs.
+    fn songs(&self, cell: CellId) -> Vec<RecordId> {
+        let cells = self.targets(cell).into_iter();
+        cells.map(|cell| cell.record).collect()
+    }
+
+    /// Calculate the tempo of the song, or of each one if the tag is locked. They have their own
+    /// values then, which opens the lock.
+    pub(super) fn calculate_tempo(&self, field: &Rc<Field>) {
+        if !self.commit() {
+            return;
+        }
+        field.main().grab_focus();
+        if let (Some(cell), Some(window)) = (field.cell(), self.window()) {
+            tempo::calculate(&window, &self.cells, self.songs(cell));
+        }
+    }
+
+    pub(super) fn scale_tempo(&self, field: &Rc<Field>, double: bool) {
+        if self.commit()
+            && let Some(cell) = field.cell()
+        {
+            let songs = self.songs(cell);
+            self.cells.run_bulk(|grid| bpm::scale(grid, &songs, double));
         }
     }
 

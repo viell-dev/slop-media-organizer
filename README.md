@@ -1297,7 +1297,7 @@ operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 
 Open **BPM** under **More** or in the menu of a cell in the tag editor. The number of beats per
 minute is a tag like any other. Check the edits in **Info**, undo them with Ctrl+Z or keep them with
-**Save**.
+**Save**. The [tag wizard](#the-tag-wizard) has buttons for this beside the BPM of a song.
 
 - **Tap BPM…** is for the song at the cursor. Play it and press Space or click **Tap** on each beat.
   The number appears on the second tap and follows the average of your taps. **Reset** or a pause of
@@ -1343,6 +1343,12 @@ The button **…** beside a tag, or F4, offers what fits it: the [split of an
 artist](#songs-with-several-artists), the [list of genres, labels or
 people](#tags-with-several-values), or the choices for a release type. If the lock is closed, all
 files get the result. [Lyrics](#lyrics) have a tab with **Open File…** and **Remove Times**.
+
+Beside **BPM**, **Tap…** and **Calculate…** find [the tempo of the song](#tap-or-calculate-bpm). A
+**?** there and in the list of files means that a calculated tempo is unsure. The context menu of
+the field can halve or double the number. If the lock is closed, all files get the tempo that you
+tap. **Calculate…** then measures each file, and the lock opens if they differ. **More** →
+**Calculate BPM…** always measures all files.
 
 **More** has [**Tags from File Name…**](#reading-tags-from-file-names) for all files,
 **Auto-number…** for the tracks, or for the discs or movements if you are at that tag, and the

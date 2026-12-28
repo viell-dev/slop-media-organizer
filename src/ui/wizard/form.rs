@@ -6,7 +6,7 @@ use gtk::{accessible::Property, prelude::*};
 use media_organizer::{grid::Grid, tags};
 
 use super::{
-    field::{Field, Input},
+    field::{Field, Input, Tempo},
     template::Page,
 };
 use crate::ui::TRAILING;
@@ -116,6 +116,9 @@ fn line(field: &Field) -> gtk::Box {
     line.append(widget);
     if let Some((button, _)) = &field.more {
         line.append(button);
+    }
+    for widget in field.tempo.iter().flat_map(Tempo::widgets) {
+        line.append(widget);
     }
     line
 }

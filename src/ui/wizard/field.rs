@@ -12,14 +12,15 @@ use gtk::{
     prelude::*,
 };
 use media_organizer::{
-    folder::{Records, values},
+    folder::{Records, bpm, values},
     grid::{CellId, FieldId, Grid},
     tags::{self, Field as Tag, Split},
+    tempo::Level,
 };
 
 use super::files::set_class;
 use crate::ui::{
-    cells::{LyricsText, entry_limit, joiners},
+    cells::{LyricsText, entry_limit, joiners, tempo},
     dialog,
     icons::Icon,
     stars::Stars,
@@ -60,7 +61,24 @@ pub(super) enum More {
     Values,
     /// The choices for it.
     Choices,
+    /// The window that counts the beats which the user taps.
+    Tap,
 }
+
+/// What only the tempo has beside its value.
+pub(super) struct Tempo {
+    pub(super) calculate: gtk::Button,
+    /// The commands of the context menu, in the order of [`TEMPO`].
+    pub(super) commands: [gio::SimpleAction; 3],
+    /// Says that a calculated value is unsure.
+    unsure: gtk::Label,
+}
+
+const TEMPO: [(&str, &str); 3] = [
+    ("calculate", "Calculate BPM…"),
+    ("halve", "Halve BPM"),
+    ("double", "Double BPM"),
+];
 
 pub(super) struct Field {
     pub(super) tag: Tag,
@@ -71,6 +89,7 @@ pub(super) struct Field {
     /// What is in the form for the input.
     pub(super) widget: gtk::Widget,
     pub(super) more: Option<(gtk::Button, More)>,
+    pub(super) tempo: Option<Tempo>,
     /// The command **Keep Empty** of the context menu, which only some values of subtracks have.
     pub(super) empty: gio::SimpleAction,
     shown: RefCell<State>,
@@ -100,6 +119,8 @@ pub(super) struct State {
     /// What to show in place of an empty text.
     stand_in: String,
     tip: Option<String>,
+    /// Whether it is a calculated tempo that can be wrong.
+    unsure: bool,
     editable: bool,
     /// Whether it can be empty and not have the value of the recording.
     keeps_empty: bool,
@@ -126,7 +147,10 @@ impl State {
             None if read && !editable => {
                 Some(grid.no_place(cell).unwrap_or("Read-only").to_owned())
             }
-            None => grid.remark(cell).map(Cow::into_owned),
+            None => match tempo::hint(grid, cell) {
+                Some(hint) => Some(hint.to_owned()),
+                None => grid.remark(cell).map(Cow::into_owned),
+            },
         };
         let stand_in = match grid.stand_in(cell) {
             Some(text) => text.into_owned(),
@@ -139,6 +163,7 @@ impl State {
             split: grid.split(cell).map(Cow::into_owned),
             stand_in,
             tip,
+            unsure: bpm::level(grid, cell) == Some(Level::Unsure),
             editable,
             keeps_empty: grid.can_keep_empty(cell),
             lock: lock.filter(|closed| *closed || editable),
@@ -169,22 +194,14 @@ impl Field {
         lock.update_property(&[Property::Label(&format!("{title}: the same in all files"))]);
         let more = match tag {
             Tag::ReleaseType | Tag::ReleaseStatus | Tag::Medium => {
-                Some((More::Choices, "Choose a value (F4)"))
+                Some((More::Choices, "…", "Choose a value (F4)"))
             }
-            tag if tag.split().is_some() => Some((More::Split, "Split into names (F4)")),
-            tag if values::is_list(tag) => Some((More::Values, "Split into values (F4)")),
+            Tag::Bpm => Some((More::Tap, "Tap…", "Tap along to the song (F4)")),
+            tag if tag.split().is_some() => Some((More::Split, "…", "Split into names (F4)")),
+            tag if values::is_list(tag) => Some((More::Values, "…", "Split into values (F4)")),
             _ => None,
         };
-        let more = more.map(|(more, tip)| {
-            let button = gtk::Button::builder()
-                .label("…")
-                .tooltip_text(tip)
-                .focusable(false)
-                .css_classes(["field-more"])
-                .build();
-            button.update_property(&[Property::Label(tip)]);
-            (button, more)
-        });
+        let more = more.map(|(more, label, tip)| (beside(label, tip), more));
         let empty = gio::SimpleAction::new("keep-empty", None);
         empty.set_enabled(false);
         let actions = gio::SimpleActionGroup::new();
@@ -194,6 +211,7 @@ impl Field {
         item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
         let menu = gio::Menu::new();
         menu.append_item(&item);
+        let tempo = (tag == Tag::Bpm).then(|| Tempo::new(&actions, &menu));
         if let Some(entry) = input.entry() {
             entry.set_extra_menu(Some(&menu));
         } else if let Some(view) = main.downcast_ref::<gtk::TextView>() {
@@ -210,6 +228,7 @@ impl Field {
             widget: input.widget(),
             input,
             more,
+            tempo,
             shown: RefCell::default(),
             untouched: RefCell::default(),
             filling: Cell::default(),
@@ -410,6 +429,10 @@ impl Field {
         if let Some((button, _)) = &self.more {
             button.set_sensitive(state.editable);
         }
+        if let Some(tempo) = &self.tempo {
+            tempo.calculate.set_sensitive(state.editable);
+            tempo.unsure.set_visible(state.unsure);
+        }
         self.empty.set_enabled(state.keeps_empty);
         let closed = state.lock == Some(true);
         self.filling.set(true);
@@ -436,6 +459,41 @@ impl Field {
             _ => None,
         }
     }
+}
+
+impl Tempo {
+    fn new(actions: &gio::SimpleActionGroup, menu: &gio::Menu) -> Self {
+        let commands = TEMPO.map(|(name, label)| {
+            let action = gio::SimpleAction::new(name, None);
+            actions.add_action(&action);
+            menu.append(Some(label), Some(&format!("field.{name}")));
+            action
+        });
+        let tip = "Calculate the tempo from the sound. Check it by ear";
+        let unsure = gtk::Label::builder().label("? Unsure").visible(false);
+        Self {
+            calculate: beside("Calculate…", tip),
+            commands,
+            unsure: unsure.build(),
+        }
+    }
+
+    /// What is beside the value and the button to tap.
+    pub(super) fn widgets(&self) -> [&gtk::Widget; 2] {
+        [self.calculate.upcast_ref(), self.unsure.upcast_ref()]
+    }
+}
+
+/// A button beside a value. Tab goes from value to value, so there is another way with the keyboard.
+fn beside(label: &str, tip: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .label(label)
+        .tooltip_text(tip)
+        .focusable(false)
+        .css_classes(["field-more"])
+        .build();
+    button.update_property(&[Property::Label(tip)]);
+    button
 }
 
 impl Input {
