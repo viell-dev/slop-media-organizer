@@ -19,6 +19,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Choose in **Settings** under **Navigation** whether to include subfolders of library folders and,
   separately, under **This device**. The folder menu no longer has this option
   ([#436](https://github.com/viell-dev/slop-media-organizer/issues/436)).
+- The README now explains why some MP3 files cut from a longer recording can start with
+  silence and miss the first notes
+  ([#266](https://github.com/viell-dev/slop-media-organizer/issues/266)).
 
 ### Removed
 
