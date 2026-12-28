@@ -12,6 +12,12 @@ uses [Semantic Versioning](https://semver.org/).
   Mapping** adds Windows Media fields as **Default** even to lists you have changed
   ([#319](https://github.com/viell-dev/slop-media-organizer/issues/319)).
 
+### Fixed
+
+- The window for one part of a file name in **Rename Files** keeps the height that you have given
+  it, and on Windows it no longer keeps an empty space above its buttons after a row goes away
+  ([#415](https://github.com/viell-dev/slop-media-organizer/issues/415)).
+
 ## [0.1.0-alpha.30] - 2026-12-28
 
 The app lists, plays and tags True Audio, TAK, FLAC in Ogg files, and WAV recordings over 4 GB. You

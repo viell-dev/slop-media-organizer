@@ -296,8 +296,6 @@ pub(super) fn open(
         if !draft.is_text {
             dialog.set_title(Some(&draft.written.value.title(&custom)));
         }
-        // It is as high as the rows that show now.
-        dialog.set_default_height(-1);
     });
     this.show();
     dialog::buttons(&dialog, &content, &this.commit);
@@ -316,6 +314,11 @@ pub(super) fn open(
         }
     ));
     dialog.present();
+    // It is as high as the rows that show, unless the user makes it higher.
+    let height = Cell::new(dialog::fit_height(&dialog, 0));
+    this.follow(&dialog, move |dialog, _| {
+        height.set(dialog::fit_height(dialog, height.get()));
+    });
     // The window holds what it edits.
     let held = Cell::new(Some(this));
     dialog.connect_destroy(move |_| drop(held.take()));
