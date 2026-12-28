@@ -22,6 +22,7 @@ pub mod player;
 pub mod rename;
 pub mod reorder;
 mod stat;
+pub mod subtracks;
 pub mod synthetic;
 pub mod tags;
 #[cfg(test)]

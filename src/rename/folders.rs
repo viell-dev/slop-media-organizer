@@ -7,13 +7,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::sheet;
 use crate::{
     disc,
     folder::{is_media, is_trash},
     issues::access_reason,
     paths,
     stat::Stat,
+    subtracks::{LARGEST, is_sheet},
     tags::save::is_replaced,
 };
 
@@ -177,8 +177,8 @@ fn list(folder: &Path) -> io::Result<Vec<Item>> {
             }
         } else if file && is_media(&path) {
             Kind::Song
-        } else if file && sheet::is_sheet(&name) {
-            let small = fs::metadata(&path).is_ok_and(|sheet| sheet.len() <= sheet::LARGEST);
+        } else if file && is_sheet(&name) {
+            let small = fs::metadata(&path).is_ok_and(|sheet| sheet.len() <= LARGEST);
             let sheet = small.then_some(&path);
             sheet
                 .and_then(|path| fs::read(path).ok())

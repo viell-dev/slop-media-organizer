@@ -9,16 +9,8 @@ use std::{
 use crate::{
     encoding::{Encoding, decode},
     paths,
+    subtracks::file_name,
 };
-
-/// The largest sheet that is read. Real ones have a few kilobytes.
-pub(super) const LARGEST: u64 = 1 << 20;
-
-/// Whether a file is a sheet, by its name.
-pub(super) fn is_sheet(name: &OsStr) -> bool {
-    let extension = Path::new(name).extension();
-    extension.is_some_and(|extension| extension.eq_ignore_ascii_case("cue"))
-}
 
 /// A sheet that gets other names in it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -113,24 +105,6 @@ pub(super) fn follow(
 
 fn folder(path: &Path) -> &Path {
     path.parent().unwrap_or(path)
-}
-
-/// Where the name of the file is in a line such as `FILE "Some name.flac" WAVE`, if it has one.
-fn file_name(line: &str) -> Option<(usize, usize)> {
-    let text = line.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
-    let (command, rest) = text.split_at_checked(4)?;
-    if !command.eq_ignore_ascii_case("FILE") || !rest.starts_with([' ', '\t']) {
-        return None;
-    }
-    let rest = rest.trim_start();
-    let start = line.len() - rest.len();
-    if let Some(quoted) = rest.strip_prefix('"') {
-        let end = quoted.find('"')?;
-        return (end > 0).then_some((start + 1, start + 1 + end));
-    }
-    // The kind of the file is the last word.
-    let end = rest.trim_end().rfind([' ', '\t'])?;
-    Some((start, start + rest[..end].trim_end().len()))
 }
 
 /// A path without `.` and `..`.
