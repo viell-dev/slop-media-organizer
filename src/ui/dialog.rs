@@ -10,7 +10,10 @@ use gtk::{
 #[cfg(windows)]
 use {
     gdk4_win32::Win32Surface,
-    windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::SetForegroundWindow},
+    windows::Win32::{
+        Foundation::HWND,
+        UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow},
+    },
 };
 
 use super::{
@@ -31,35 +34,34 @@ pub(super) fn modal(parent: &gtk::Window, title: &str, width: i32) -> gtk::Windo
         .default_width(width)
         .build();
     #[cfg(windows)]
-    window.connect_is_active_notify(return_to_parent);
+    window.connect_realize(return_to_parent);
     window
 }
 
-/// Have the window behind one that closes come to the front. Once a file dialog has opened from the
-/// one that closes, Windows takes that of another program instead.
+/// Have the window behind one that closes come to the front before that one is gone. Windows can
+/// choose that of another program otherwise, such as after an alert or a file dialog.
 #[cfg(windows)]
 fn return_to_parent(window: &gtk::Window) {
-    // It is still visible if the user goes to another window.
-    if window.is_active() || window.is_visible() {
-        return;
-    }
-    let Some(parent) = window.transient_for() else {
-        return;
-    };
-    let parent = parent.downgrade();
-    // Windows chooses the next window when this one is gone.
-    glib::idle_add_local_once(move || {
-        let windows = gtk::Window::list_toplevels();
-        let mut windows = windows.iter().filter_map(|window| window.downcast_ref());
-        if windows.any(gtk::Window::is_active) {
+    let surface = window.surface().and_downcast::<Win32Surface>();
+    let surface = surface.expect("the window is realized");
+    let window = window.downgrade();
+    // GDK tells it just before it hides the window.
+    surface.connect_mapped_notify(move |surface| {
+        if surface.is_mapped() {
             return;
         }
-        let surface = parent.upgrade().and_then(|parent| parent.surface());
-        if let Some(surface) = surface.and_downcast::<Win32Surface>() {
-            // Presenting the window is not enough while another program is in front.
-            #[expect(unsafe_code, reason = "GTK has no call for this")]
-            // SAFETY: the window belongs to this process, and is there while it has a surface.
-            let _ = unsafe { SetForegroundWindow(HWND(surface.handle().0)) };
+        let parent = window.upgrade().and_then(|window| window.transient_for());
+        let parent = parent.and_then(|parent| parent.surface());
+        let Some(parent) = parent.and_downcast::<Win32Surface>() else {
+            return;
+        };
+        // GTK can hear later than this that the window is active again after an alert.
+        #[expect(unsafe_code, reason = "GTK has no call for this")]
+        // SAFETY: the windows belong to this process, and are there while they have a surface.
+        unsafe {
+            if GetForegroundWindow() == HWND(surface.handle().0) {
+                let _ = SetForegroundWindow(HWND(parent.handle().0));
+            }
         }
     });
 }

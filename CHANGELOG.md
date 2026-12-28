@@ -9,6 +9,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 - On Wayland, **Chapters and tracks** scrolls to the current chapter even when the list is taller
   than the screen ([#473](https://github.com/viell-dev/slop-media-organizer/issues/473)).
+- On Windows, the app no longer goes behind other programs when you close a window with **Discard
+  Edits** or after another question ([#478](https://github.com/viell-dev/slop-media-organizer/issues/478)).
 
 ## [0.1.0-alpha.35] - 2026-12-28
 
