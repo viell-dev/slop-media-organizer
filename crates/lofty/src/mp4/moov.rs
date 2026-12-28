@@ -115,8 +115,14 @@ where
 	let mut ilst = None;
 	let mut texts = Vec::new();
 
-	// `QuickTime` can end the list with four zeros
-	while len >= ATOM_HEADER_LEN {
+	// The texts of `QuickTime` can be on both sides of `meta`
+	while len >= ATOM_HEADER_LEN && (is_quicktime || !found_meta) {
+		// A size of zero ends the list, whatever is after that
+		let is_end = reader.read_u32()? == 0;
+		reader.seek(SeekFrom::Current(-4))?;
+		if is_end {
+			break;
+		}
 		let Some(atom) = reader.next()? else {
 			break;
 		};

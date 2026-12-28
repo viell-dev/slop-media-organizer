@@ -803,6 +803,42 @@ fn quicktime_texts_in_mp4() {
 }
 
 #[test_log::test]
+fn room_after_the_tag() {
+	let mut tag = Ilst::default();
+	tag.set_title(String::from("In the tag"));
+	let mut ilst = Vec::new();
+	tag.dump_to(&mut ilst, WriteOptions::new()).unwrap();
+	let meta = atom(*b"meta", &[&[0; 4], &ilst]);
+	let text = quicktime_text(*b"\xa9ART", 0x55C4, b"Somebody");
+	let options = ParseOptions::new()
+		.read_properties(false)
+		.parsing_mode(ParsingMode::Strict);
+
+	let rooms: [&[u8]; 5] = [&[0; 4], &[0; 8], &[0; 11], &[0; 64], b"\0\0\0\x01other"];
+	for (brand, artist) in [(b"isom", None), (b"qt  ", Some("Somebody"))] {
+		for room in rooms {
+			if artist.is_some() && room[3] != 0 {
+				continue;
+			}
+			let ftyp = atom(*b"ftyp", &[brand, &[0; 4]]);
+			let udta = atom(*b"udta", &[&text, &meta, room]);
+			// The tag after it is still found
+			let mut other = Ilst::default();
+			other.set_album(String::from("In another"));
+			let mut ilst = Vec::new();
+			other.dump_to(&mut ilst, WriteOptions::new()).unwrap();
+			let another = atom(*b"udta", &[&atom(*b"meta", &[&[0; 4], &ilst])]);
+			let mut file = Cursor::new([ftyp, atom(*b"moov", &[&udta, &another])].concat());
+			let mp4 = Mp4File::read_from(&mut file, options).unwrap();
+			let tag = mp4.ilst().unwrap();
+			assert_eq!(tag.title().as_deref(), Some("In the tag"), "{room:?}");
+			assert_eq!(tag.album().as_deref(), Some("In another"), "{room:?}");
+			assert_eq!(tag.artist().as_deref(), artist, "{room:?}");
+		}
+	}
+}
+
+#[test_log::test]
 fn compressed_quicktime_index() {
 	let mut file = quicktime_file(&[&atom(*b"cmov", &[&[0; 12]])]);
 	let before = file.get_ref().clone();

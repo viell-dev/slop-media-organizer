@@ -2213,7 +2213,8 @@ start upgrades it, and older builds cannot open it afterwards. Close the app and
 data folder. On Linux this is `~/.local/share/media-organizer` or `$XDG_DATA_HOME/media-organizer`.
 On Windows it is `%LOCALAPPDATA%\media-organizer`.
 
-To go back, close the app and replace those files with your copies before starting the older build.
+To go back, close the app, move all files whose names start with `library.sqlite3` out of that
+folder, and put your copies there before starting the older build.
 
 ### The AppImage
 
