@@ -3,6 +3,7 @@
 
 use std::{
     cell::Cell,
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -17,7 +18,8 @@ use std::{
 use media_organizer::{
     delete::{Deleted, Deletion, Way},
     library::{
-        self, Edited, Entry, Event, FileId, Library, Refresh, RenamedFiles, Root, RootId, Store,
+        self, Edited, Entry, Event, FileId, Library, LibraryId, Refresh, RenamedFiles, Root,
+        RootId, Store,
     },
     player::Closed,
     rename::{Control, Done, Failure, Last, Progress, Recovered, Renames},
@@ -44,6 +46,8 @@ pub(super) enum Job {
     /// Forget a library folder and its files. The library has values that are nowhere else for
     /// these of them, as the user knows.
     Remove(RootId, Vec<FileId>),
+    /// Forget a library with precisely these folders and their confirmed losses.
+    RemoveLibrary(LibraryId, HashSet<RootId>, Vec<FileId>),
     /// Forget those of these files that are missing.
     Forget(Vec<FileId>),
     /// Read files again after the editor may have saved them.
@@ -81,6 +85,10 @@ pub(super) enum Message {
     Removed(RootId),
     /// A library folder is still there, as more would be lost with it than the user knows.
     NotRemoved(RootId),
+    /// All of these folders were removed together with their library.
+    RemovedLibrary(LibraryId, HashSet<RootId>),
+    /// New values would be lost. Ask again.
+    NotRemovedLibrary(LibraryId),
     /// How far the writing of files has got.
     Writing(Progress),
     /// Files have other names now, which the index is about to follow.
@@ -165,6 +173,15 @@ fn run(
                 };
                 let _ = out.send(message(root));
             }),
+            Job::RemoveLibrary(id, roots, lost) => {
+                store.remove_library(id, &roots, &lost).map(|removed| {
+                    let _ = out.send(if removed {
+                        Message::RemovedLibrary(id, roots)
+                    } else {
+                        Message::NotRemovedLibrary(id)
+                    });
+                })
+            }
             Job::Forget(files) => store.forget(&files).map(|files| {
                 send(Event::Forgotten(files));
             }),

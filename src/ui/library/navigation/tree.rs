@@ -6,7 +6,6 @@ use std::{
 };
 
 use gtk::{glib, prelude::*};
-use media_organizer::library::LibraryId;
 
 use super::{
     Menus, Node, Places, Target, indexed::Indexed, layout::Layout, locations::Locations, row_node,
@@ -33,8 +32,6 @@ pub(super) struct Tree {
     quiet: Cell<bool>,
     /// Set while the rows change, when the selection can go through others.
     changing: Cell<bool>,
-    /// The library selected last, itself or through one of its folders.
-    library: Cell<Option<LibraryId>>,
     /// The selected row and the rows above it.
     trail: RefCell<Trail>,
     /// The name of a selected folder under **This device** that went away, until it is asked for.
@@ -77,7 +74,6 @@ impl Tree {
             locations_row: RefCell::default(),
             quiet: Cell::default(),
             changing: Cell::default(),
-            library: Cell::default(),
             trail: RefCell::default(),
             gone: RefCell::default(),
             changed: RefCell::default(),
@@ -113,10 +109,6 @@ impl Tree {
 
     pub(super) fn target(&self) -> Option<Target> {
         selection_target(&self.selection)
-    }
-
-    pub(super) fn library(&self) -> Option<LibraryId> {
-        self.library.get()
     }
 
     pub(super) fn take_gone(&self) -> Option<String> {
@@ -304,10 +296,6 @@ impl Tree {
         }
         if !self.quiet.get() && self.follow_removal(&previous) {
             return;
-        }
-        let top = self.trail.borrow().last().map(trail_target);
-        if let Some(Target::Library(library)) = top {
-            self.library.set(Some(library));
         }
         if !self.quiet.get() {
             self.changed();

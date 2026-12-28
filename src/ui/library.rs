@@ -12,6 +12,7 @@ mod deleting;
 mod editing;
 mod equalizer;
 mod instance;
+mod libraries;
 mod live;
 mod marks;
 #[cfg(not(windows))]
@@ -53,9 +54,9 @@ use media_organizer::{
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
-        self as index, Change, Entry, Event, FileId, Files, LibraryId, ListState, Listing, Moved,
-        Names, Playing, Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song,
-        SortOrder, Step, Store, Texts, choices, folders, unavailable_folders,
+        self as index, Change, Entry, Event, FileId, Files, ListState, Listing, Moved, Names,
+        Playing, Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song, SortOrder,
+        Step, Texts, choices, folders, unavailable_folders,
     },
     menu_entry::MenuEntry,
     player::Output,
@@ -304,8 +305,8 @@ struct State {
     /// A folder to show once the index has opened, the editor has closed and no library folder is
     /// being removed, as that one can be in its way.
     deferred: Option<PathBuf>,
-    /// How many folders are being added to a library.
-    adding: usize,
+    /// Changes to libraries or folders running alongside the index thread.
+    changing: usize,
     /// What the search field asks for, and the searched text of the indexed files.
     query: Query,
     texts: Texts,
@@ -354,7 +355,7 @@ impl Pending {
     fn of(job: &Job) -> Self {
         match job {
             Job::Refresh(what) => Self::Refresh(what.clone()),
-            Job::Remove(..) => Self::Remove,
+            Job::Remove(..) | Job::RemoveLibrary(..) => Self::Remove,
             Job::Forget(_) => Self::Forget,
             Job::Reread(_) => Self::Reread,
             Job::Rename(_) => Self::Rename,
@@ -638,18 +639,16 @@ impl Library {
                 self.update_summary();
             }
             Message::Event(event) => self.apply(event),
-            Message::Removed(root) => {
-                {
-                    let mut state = self.state.borrow_mut();
-                    state.roots.retain(|known| known.id != root);
-                    state.failures.retain(|(known, _)| *known != Some(root));
-                    state.forget(|entry| entry.root == root);
-                }
-                self.show_names();
-                self.show_folders();
-                self.refresh_values(true);
-                // Any scope may have listed the forgotten files, so list it again.
-                self.show_scope();
+            Message::Removed(root) => self.removed_folders(&HashSet::from([root])),
+            Message::RemovedLibrary(id, roots) => {
+                self.state
+                    .borrow_mut()
+                    .libraries
+                    .retain(|known| known.id != id);
+                self.removed_folders(&roots);
+            }
+            Message::NotRemovedLibrary(id) => {
+                glib::spawn_future_local(Rc::clone(self).remove_library(id));
             }
             Message::NotRemoved(root) => {
                 if let Some(library) = self.this.upgrade() {
@@ -1143,20 +1142,23 @@ impl Library {
             self.state.borrow_mut().deferred = Some(folder);
             return;
         }
-        // The folder is shown whole, whatever the search asks for.
-        self.end_search();
         let found = self.state.borrow().locate(&folder);
         let Some((root, path)) = found else {
-            let library = self
-                .navigation
-                .library()
-                .or_else(|| Some(self.state.borrow().libraries.first()?.id));
-            if let Some(library) = library {
-                self.state.borrow_mut().requested = Some(folder.clone());
-                self.add_folder(library, folder);
+            let destination = self.navigation.library().or_else(|| {
+                match self.state.borrow().libraries.as_slice() {
+                    [one] => Some(one.id),
+                    _ => None,
+                }
+            });
+            if let Some(id) = destination {
+                self.add_folder(id, folder);
+            } else {
+                self.choose_library(folder, None);
             }
             return;
         };
+        // The folder is shown whole, whatever the search asks for.
+        self.end_search();
         if self.navigation.select(&Target::Folder { root, path }) {
             return;
         }
@@ -1178,38 +1180,6 @@ impl Library {
         if let Some(folder) = deferred {
             self.show_folder(folder);
         }
-    }
-
-    /// Add a folder to a library, then have it refreshed.
-    ///
-    /// Only the refresh waits for the index thread. The folder is added through a connection of its
-    /// own, so that it is in the library at once, or refused at once.
-    fn add_folder(self: &Rc<Self>, library: LibraryId, folder: PathBuf) {
-        self.state.borrow_mut().adding += 1;
-        let database = self.paths.database.clone();
-        let adding = gio::spawn_blocking(move || {
-            let mut store = Store::open(&database)?;
-            store.add_root(library, &folder)
-        });
-        let library = Rc::clone(self);
-        glib::spawn_future_local(async move {
-            let added = adding.await.expect("adding a folder does not panic");
-            library.state.borrow_mut().adding -= 1;
-            match added {
-                Ok(root) => library.added_folder(root),
-                Err(error) => {
-                    library.state.borrow_mut().requested = None;
-                    if let Some(window) = library.window.upgrade() {
-                        gtk::AlertDialog::builder()
-                            .modal(true)
-                            .message("Could not add the folder")
-                            .detail(error.to_string())
-                            .build()
-                            .show(Some(&window));
-                    }
-                }
-            }
-        });
     }
 
     fn added_folder(self: &Rc<Self>, root: Root) {
@@ -1463,8 +1433,12 @@ impl Library {
         }
         // A refresh may still be writing entries of the folder. Stop it first and start it
         // again once the folder is gone.
+        self.remove(Job::Remove(root, lost));
+    }
+
+    fn remove(self: &Rc<Self>, job: Job) {
         let interrupted = self.interrupt_refreshes();
-        self.send(Job::Remove(root, lost));
+        self.send(job);
         for what in interrupted {
             self.send(Job::Refresh(what));
         }
@@ -1717,7 +1691,7 @@ impl Library {
 impl State {
     /// Whether nothing is being done with the index.
     fn is_idle(&self) -> bool {
-        self.pending.is_empty() && self.adding == 0
+        self.pending.is_empty() && self.changing == 0
     }
 
     /// Whether a library folder is to be removed.
@@ -1758,8 +1732,7 @@ impl State {
         self.values_changed = true;
     }
 
-    /// The context menu of a navigation item, if it has one. Its commands name the folder. That can be
-    /// `deletable`.
+    /// The context menu of a navigation item. A folder under This device can be deletable.
     fn menu(&self, target: &Target, deletable: bool) -> Option<gio::Menu> {
         let item = |label: &str, action: &str, folder: &Path| {
             let item = gio::MenuItem::new(Some(label), None);
@@ -1768,6 +1741,21 @@ impl State {
         };
         let menu = gio::Menu::new();
         match target {
+            Target::All | Target::Library(_) => {
+                menu.append(Some("New Library…"), Some("win.new-library"));
+                if let Target::Library(id) = target {
+                    menu.append(Some("Add Folder…"), Some("win.add-folder"));
+                    let command = |label, action| {
+                        let item = gio::MenuItem::new(Some(label), None);
+                        item.set_action_and_target_value(Some(action), Some(&id.0.to_variant()));
+                        menu.append_item(&item);
+                    };
+                    command("Rename Library…", "win.rename-library");
+                    if self.libraries.len() > 1 {
+                        command("Remove Library…", "win.remove-library");
+                    }
+                }
+            }
             Target::Folder { root, path } | Target::UnavailableIn { root, path } => {
                 let folder = self.root(*root)?.folder(path);
                 menu.append_item(&item("Refresh…", "win.refresh-folder", &folder));
@@ -1775,6 +1763,9 @@ impl State {
                 if path.as_os_str().is_empty() {
                     // Not in a section of its own. GTK adds the line between sections once the
                     // menu has its size, which then is too small.
+                    if self.libraries.len() > 1 {
+                        menu.append_item(&item("Move to Library…", "win.move-to-library", &folder));
+                    }
                     let label = "Remove Folder from Library…";
                     menu.append_item(&item(label, "win.remove-from-library", &folder));
                 }

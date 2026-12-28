@@ -74,19 +74,27 @@ impl Top {
         self.layout.replace(layout);
     }
 
-    /// Bring the rows up to date with the layout and the groups there are. A row that moves
-    /// keeps the ones below it that are expanded.
+    /// Bring the rows up to date with the layout and the groups there are. A row that moves or
+    /// changes its name keeps the ones below it that are expanded.
     pub(super) fn update(&self, tree: &gtk::TreeListModel, indexed: &Indexed) {
         let rows = self.nodes(indexed);
-        let old = self.targets();
-        let new: Vec<_> = rows.iter().map(|row| &row.target).collect();
-        let stay = old.iter().filter(|target| new.contains(target));
-        let moves = !stay.eq(new.iter().copied().filter(|target| old.contains(target)));
-        let expanded = if moves {
+        let old: Vec<_> = self
+            .rows
+            .iter::<glib::BoxedAnyObject>()
+            .flatten()
+            .map(|node| node.borrow::<Node>().clone())
+            .collect();
+        let stay = old
+            .iter()
+            .filter(|old| rows.iter().any(|row| row.target == old.target));
+        let remain = rows
+            .iter()
+            .filter(|row| old.iter().any(|old| old.target == row.target));
+        let expanded = if stay.eq(remain) {
+            Vec::new()
+        } else {
             let rows = (0..self.rows.n_items()).filter_map(|index| tree.child_row(index));
             rows.filter_map(|row| self.hold(&row)).collect()
-        } else {
-            Vec::new()
         };
         update(&self.rows, &rows, &HashSet::new());
         let places = (0..).zip(&rows);
