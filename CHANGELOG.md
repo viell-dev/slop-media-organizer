@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - The README now explains why some MP3 files cut from a longer recording can start with
   silence and miss the first notes
   ([#266](https://github.com/viell-dev/slop-media-organizer/issues/266)).
+- The README now explains why a short Ogg Vorbis file can end early in playback or be too
+  short to get a ReplayGain value
+  ([#267](https://github.com/viell-dev/slop-media-organizer/issues/267)).
 
 ### Fixed
 
