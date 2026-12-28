@@ -5,6 +5,7 @@
 
 use std::{
     cell::Cell,
+    fmt::{self, Display, Formatter},
     fs::File,
     path::PathBuf,
     sync::{
@@ -31,6 +32,7 @@ use crate::{
 mod contents;
 mod decks;
 mod decode;
+mod equalizer;
 mod level;
 mod opened;
 mod probe;
@@ -40,6 +42,8 @@ mod source;
 pub use contents::{Chapter, Contents, DiscTitle, Kind, Track};
 use decks::{Decks, Next};
 pub(crate) use decode::{Format, decode};
+use equalizer::Bands;
+pub use equalizer::{BANDS, Equalizer, MOST};
 pub use level::{Level, Levels, ReplayGain};
 use opened::News;
 pub(crate) use probe::{opens, probe};
@@ -71,23 +75,68 @@ const FADE: Duration = Duration::from_millis(30);
 /// Time for the sound system to take up the silence after a fade.
 const MARGIN: Duration = Duration::from_millis(40);
 
-/// What libmpv does to the sound of a file that is to be this much louder or softer, and is to
-/// start with a crossfade of this length if it has one.
+/// How the user wants all files to sound.
+#[derive(Clone, Copy, Debug)]
+struct Settings {
+    volume: f64,
+    replay_gain: ReplayGain,
+    equalizer: Equalizer,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            volume: 100.0,
+            replay_gain: ReplayGain::default(),
+            equalizer: Equalizer::default(),
+        }
+    }
+}
+
+/// What libmpv does to the sound of a file that is to be this much louder or softer, also in each
+/// band, and is to start with a crossfade of this length if it has one.
 ///
 /// Its own use of the stored gain is for all sound that it still has ready, so that the end of a
 /// file would already have the gain of the next one.
 ///
-/// The other two filters fade. libmpv's own volume is the same for a whole block of sound, about
-/// 20 ms, so that a fade with it consists of a few audible steps. These take 16 samples at a time,
-/// which `done` relies on.
-fn filters(gain: f64, crossfade: Option<Duration>) -> String {
-    let start = crossfade.map_or_else(|| "1".to_owned(), rising);
-    format!(
-        "@level:lavfi=[volume@gain=volume={gain}:precision=float,\
-         asetnsamples=n=16:p=0,\
-         volume@crossfade=volume='{start}':eval=frame:precision=float,\
-         volume@fade=volume=1:eval=frame:precision=float]"
-    )
+/// The last two filters fade. libmpv's own volume is the same for a whole block of sound, about
+/// 20 ms, so that a fade with it consists of a few audible steps. All filters with a volume take 16
+/// samples at a time, which `done` relies on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Filters {
+    gain: f64,
+    bands: Bands,
+    crossfade: Option<Duration>,
+}
+
+impl Default for Filters {
+    fn default() -> Self {
+        Self {
+            gain: 1.0,
+            bands: Bands::default(),
+            crossfade: None,
+        }
+    }
+}
+
+impl Display for Filters {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let start = self.crossfade.map_or_else(|| "1".to_owned(), rising);
+        write!(
+            f,
+            "@level:lavfi=[{}asetnsamples=n=16:p=0,\
+             volume@gain=volume={}:eval=frame:precision=float,\
+             volume@crossfade=volume='{start}':eval=frame:precision=float,\
+             volume@fade=volume=1:eval=frame:precision=float]",
+            equalizer::filters(self.bands),
+            self.gain
+        )
+    }
+}
+
+/// The levels between two gains, one after the other. Without them, a change would click.
+fn between(before: f64, after: f64) -> String {
+    format!("{before}+({after}-({before}))*{}", done(FADE))
 }
 
 /// How much of a fade of this length is done, for the volume of a filter that starts now.
@@ -220,6 +269,7 @@ enum Message {
     Close(Sender<()>),
     Volume(f64),
     ReplayGain(ReplayGain),
+    Equalizer(Equalizer),
     /// libmpv has events.
     Wake,
     Quit,
@@ -353,6 +403,11 @@ impl Player {
         self.send(Message::ReplayGain(gain));
     }
 
+    /// Make parts of the sound louder or softer from now on.
+    pub fn set_equalizer(&self, equalizer: Equalizer) {
+        self.send(Message::Equalizer(equalizer));
+    }
+
     fn send(&self, message: Message) {
         // The thread runs until it is told to quit.
         let _ = self.messages.send(message);
@@ -392,8 +447,11 @@ fn run(
                 decks.set_screen(core);
                 Ok(())
             }
-            Some(Message::Volume(volume)) => decks.set_volume(volume),
-            Some(Message::ReplayGain(gain)) => decks.set_replay_gain(gain),
+            Some(Message::Volume(volume)) => decks.set(|settings| settings.volume = volume),
+            Some(Message::ReplayGain(gain)) => decks.set(|settings| settings.replay_gain = gain),
+            Some(Message::Equalizer(equalizer)) => {
+                decks.set(|settings| settings.equalizer = equalizer)
+            }
             // Each file that is heard takes the time of a fade. Of several that wait, only the
             // last one is to be heard.
             Some(Message::Play(number, _)) if number < newest.load(Ordering::Relaxed) => Ok(()),
@@ -443,14 +501,15 @@ struct Engine {
     followed: bool,
     /// The destination of a jump requested by the player bar or desktop, until mpv confirms it.
     seeking: Option<Duration>,
-    replay_gain: ReplayGain,
+    settings: Settings,
     /// How many times as loud as it is libmpv plays the file that it opened last.
     gain: Cell<f64>,
+    /// How much louder it plays each band of that.
+    bands: Cell<Bands>,
     /// The crossfade that the file to open is to start with.
     crossfade: Cell<Option<Duration>>,
-    /// What the [`filters`] are made of that a file starts with, and goes on with from each place
-    /// that the player goes to.
-    filters: Cell<(f64, Option<Duration>)>,
+    /// What a file starts with, and goes on with from each place that the player goes to.
+    filters: Cell<Filters>,
 }
 
 /// How far the current file has come, as far as events have told.
@@ -488,12 +547,11 @@ impl Engine {
     fn start(
         core: Core,
         video: bool,
-        volume: f64,
-        replay_gain: ReplayGain,
+        settings: Settings,
         wake: Sender<Message>,
     ) -> Result<Self, Error> {
         let Core { mut mpv, running } = core;
-        mpv.set_property("volume", volume)?;
+        mpv.set_property("volume", settings.volume)?;
         opened::wait(&mpv)?;
         // As a whole number, this only comes when another second begins.
         mpv.observe_property("time-pos", Property::Int64, 0)?;
@@ -520,19 +578,24 @@ impl Engine {
             queued: false,
             followed: false,
             seeking: None,
-            replay_gain,
+            settings,
             gain: Cell::new(1.0),
+            bands: Cell::default(),
             crossfade: Cell::default(),
-            filters: Cell::new((1.0, None)),
+            filters: Cell::default(),
         })
     }
 
-    /// Have one of the [`filters`] use this volume from what is added to the buffer next. It is a
-    /// number or an expression.
-    fn change_filter(&self, name: &str, volume: &str) -> Result<(), Error> {
-        let filter = format!("volume@{name}");
+    /// Have one of the [`Filters`] use this value for an option from what is added to the buffer
+    /// next.
+    fn change_filter(&self, filter: &str, option: &str, value: &str) -> Result<(), Error> {
         self.mpv
-            .command("af-command", &["level", "volume", volume, &filter])
+            .command("af-command", &["level", option, value, filter])
+    }
+
+    /// The same with the volume of one of them, which is a number or an expression.
+    fn change_level(&self, name: &str, volume: &str) -> Result<(), Error> {
+        self.change_filter(&format!("volume@{name}"), "volume", volume)
     }
 
     /// Have the sound go from silence to its level or the other way round, from what is added to
@@ -540,7 +603,7 @@ impl Engine {
     fn fade(&self, up: bool) -> Result<(), Error> {
         let done = done(FADE);
         let level = if up { done } else { format!("1-{done}") };
-        self.change_filter("fade", &level)
+        self.change_level("fade", &level)
     }
 
     /// Have the sound go down to silence, if there is any, and return whether it does. Without
@@ -552,12 +615,12 @@ impl Engine {
 
     /// Have the sound go down to silence over a crossfade.
     fn fade_away(&self, length: Duration) -> Result<(), Error> {
-        self.change_filter("crossfade", &falling(length))
+        self.change_level("crossfade", &falling(length))
     }
 
     /// Have the file that waits at its start begin with a crossfade of this length.
     fn fade_in(&self, length: Duration) -> Result<(), Error> {
-        if self.filters.get().1 == Some(length) {
+        if self.filters.get().crossfade == Some(length) {
             return Ok(());
         }
         // The sound that is ready has the start of another one.
@@ -597,7 +660,7 @@ impl Engine {
 
     /// Go to this position, with the file's own level or with a crossfade from there.
     fn go_to(&self, position: Duration, crossfade: Option<Duration>) -> Result<(), Error> {
-        self.set_filters(self.gain.get(), crossfade)?;
+        self.set_filters(crossfade)?;
         let seconds = position.as_secs_f64().to_string();
         self.mpv.command("seek", &[&seconds, "absolute+exact"])
     }
@@ -740,56 +803,70 @@ impl Engine {
         let track = track.map_or_else(|| "no".to_owned(), |track| track.to_string());
         self.mpv.set_property(kind.property(), track.as_str())?;
         // Each track can have a gain of its own.
-        self.change_gain()
+        self.change_sound()
     }
 
-    fn set_volume(&self, volume: f64) -> Result<(), Error> {
-        self.mpv.set_property("volume", volume)
-    }
-
-    fn set_replay_gain(&mut self, replay_gain: ReplayGain) -> Result<(), Error> {
-        self.replay_gain = replay_gain;
+    fn set(&mut self, settings: Settings) -> Result<(), Error> {
+        let before = std::mem::replace(&mut self.settings, settings);
+        if before.volume.to_bits() != settings.volume.to_bits() {
+            self.mpv.set_property("volume", settings.volume)?;
+        }
         if self.stage != Stage::Playing {
-            // The file gets it when it is opened, or once it plays.
+            // The file gets the others when it is opened, or once it plays.
             return Ok(());
         }
-        self.change_gain()
+        self.change_sound()
     }
 
     /// Have the file with this track start with its own gain.
     fn start_level(&self, track: &str) -> Result<(), Error> {
-        let gain = self.factor(track);
-        self.gain.set(gain);
+        self.gain.set(self.factor(track));
+        self.bands.set(self.settings.equalizer.bands);
         let crossfade = self.crossfade.take().map(|crossfade| {
             let most = self.length().map(|length| length / decks::PART);
             most.map_or(crossfade, |most| crossfade.min(most))
         });
-        self.set_filters(gain, crossfade)
+        self.set_filters(crossfade)
     }
 
     /// How many times as loud the file is to be with this track.
     fn factor(&self, track: &str) -> f64 {
-        self.replay_gain.factor(self.file.levels, &self.mpv, track)
+        let Settings {
+            replay_gain,
+            equalizer,
+            ..
+        } = self.settings;
+        replay_gain.factor(self.file.levels, &self.mpv, track) * equalizer.factor()
     }
 
-    /// Give the file that plays its gain, if the setting or the track has changed. A fade goes on
-    /// meanwhile.
-    fn change_gain(&self) -> Result<(), Error> {
+    /// Give the file that plays its gain and its bands, if a setting or the track has changed. A
+    /// fade goes on meanwhile.
+    fn change_sound(&self) -> Result<(), Error> {
         let gain = self.factor(CURRENT);
-        if gain.to_bits() == self.gain.replace(gain).to_bits() {
-            return Ok(());
-        }
+        let gain_before = self.gain.replace(gain);
+        let bands = self.settings.equalizer.bands;
+        let bands_before = self.bands.replace(bands);
+        let change = || {
+            if gain.to_bits() != gain_before.to_bits() {
+                self.change_level("gain", &between(gain_before, gain))?;
+            }
+            equalizer::changes(bands_before, bands)
+                .try_for_each(|(filter, option, value)| self.change_filter(&filter, option, &value))
+        };
         // The filters take no command before they had some sound.
-        self.change_filter("gain", &gain.to_string())
-            .or_else(|_| self.set_filters(gain, self.filters.get().1))
+        change().or_else(|_| self.set_filters(self.filters.get().crossfade))
     }
 
-    /// Have the file that plays or is opened start again with these [`filters`].
-    fn set_filters(&self, gain: f64, crossfade: Option<Duration>) -> Result<(), Error> {
-        if self.filters.get() != (gain, crossfade) {
-            self.mpv
-                .set_property("af", filters(gain, crossfade).as_str())?;
-            self.filters.set((gain, crossfade));
+    /// Have the file that plays or is opened start again with these [`Filters`].
+    fn set_filters(&self, crossfade: Option<Duration>) -> Result<(), Error> {
+        let filters = Filters {
+            gain: self.gain.get(),
+            bands: self.bands.get(),
+            crossfade,
+        };
+        if self.filters.get() != filters {
+            self.mpv.set_property("af", filters.to_string().as_str())?;
+            self.filters.set(filters);
         }
         Ok(())
     }
@@ -840,7 +917,7 @@ impl Engine {
                         self.title = Some(Title::opened(&self.mpv, disc)?);
                     }
                     // The setting can have changed since the file was opened.
-                    self.change_gain()?;
+                    self.change_sound()?;
                     // A short file can be over soon.
                     self.queue(send)?;
                     send(
@@ -976,7 +1053,7 @@ fn core(output: Output, picture: bool) -> Result<Mpv, Error> {
     Mpv::with_initializer(|options| {
         options.set_option("audio-client-name", "Media Organizer")?;
         options.set_option("audio-buffer", BUFFER.as_secs_f64())?;
-        options.set_option("af", filters(1.0, None).as_str())?;
+        options.set_option("af", Filters::default().to_string().as_str())?;
         // The sound device stays open from one file to the next of the same format, and the next one
         // is opened while the current one still plays.
         options.set_option("gapless-audio", "weak")?;
