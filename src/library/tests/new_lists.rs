@@ -355,17 +355,22 @@ fn a_file_outside_the_library_has_to_take_everything() {
     assert_eq!(recording.sheet().as_deref(), Some(SHEET));
 }
 
-/// A FLAC file with this item in its Vorbis comments.
-fn with_item(key: &str, value: &str) -> Recording {
-    let mut recording = Recording::new(&[], None);
-    let path = recording.path().to_owned();
+/// Put this tag into a file, whatever its format is.
+fn put_tag(path: &Path, key: &str, value: &str) {
     let mut custom = Custom::default();
     let id = CustomId(1);
     custom.insert(CustomTag::named(id, key));
     let value = Fields::from([(Field::Custom(id), vec![value.to_owned()])]);
-    crate::tags::write(&path, &value, &custom).unwrap();
+    crate::tags::write(path, &value, &custom).unwrap();
+}
+
+/// A FLAC file with this item in its Vorbis comments.
+fn with_item(key: &str, value: &str) -> Recording {
+    let mut recording = Recording::new(&[], None);
+    let path = recording.path().to_owned();
+    put_tag(&path, key, value);
     let data = read(&path, &recording.custom).unwrap();
-    let expected = Items::from_iter([(key, value[&Field::Custom(id)][0].as_str())]);
+    let expected = Items::from_iter([(key, value)]);
     assert_eq!(
         data.tags.get(Location::Vorbis),
         Some((TagKind::Vorbis, &expected))
@@ -821,7 +826,7 @@ fn a_second_sheet_keeps_what_only_that_one_has() {
     assert!(in_tags.ends_with("  TRACK 02 AUDIO\r\n    INDEX 01 01:30:00\r\n"));
     assert!(!recording.sheet().unwrap().contains("ISRC"));
 
-    // With other songs, there is nothing that belongs to these.
+    // Without any of the songs, there is nothing that belongs to these.
     let other = SHEET.replace("01:00:00", "01:10:00");
     fs::write(recording.path().with_extension("cue"), &other).unwrap();
     let draft = recording.draft();
@@ -830,17 +835,70 @@ fn a_second_sheet_keeps_what_only_that_one_has() {
     assert_eq!(recording.in_tags(), Some(other));
 }
 
+/// A song is the same by its title or place, as another one can be where it goes.
+#[test]
+fn a_second_sheet_keeps_nothing_of_other_songs() {
+    let code = |number| format!("FLAGS DCP\r\n    ISRC SEAAA260000{number}");
+    let own = SHEET
+        .replace("FLAGS DCP", &code(1))
+        .replace("Slow Signal\"", &format!("Encore\"\r\n    {}", code(2)))
+        .replace("01:00:00", "01:10:00");
+    let mut recording = with_item("CUESHEET", &own);
+    fs::write(recording.path().with_extension("cue"), SHEET).unwrap();
+    let saved = recording.save_songs(two(70_000, Some(2)), SongEdits::new(), BOTH);
+    assert_eq!(saved, Ok(None));
+    let expected = SHEET
+        .replace("FLAGS DCP", &code(1))
+        .replace("01:00:00", "01:10:00");
+    assert_eq!(recording.in_tags(), Some(expected));
+}
+
+/// Outside the library, nothing else could keep it.
+#[test]
+fn a_sheet_that_comes_first_gets_what_the_user_has_seen() {
+    let own = SHEET
+        .replace("Nora Vale", "Someone Else")
+        .replace(
+            "FLAGS DCP",
+            "ISRC SEAAA2600001\r\n    PERFORMER \"Ada Fern\"",
+        )
+        .replace(
+            "\"Slow Signal\"",
+            "\"Slow Signal\"\r\n    PERFORMER \"Nora Vale\"",
+        );
+    let seen = SHEET.replace("FILE", "REM GENRE Folk\r\nFILE");
+    let mut recording = with_item("CUESHEET", &own);
+    fs::write(recording.path().with_extension("cue"), &seen).unwrap();
+    assert_eq!(
+        recording.save_songs(two(60_000, Some(2)), SongEdits::new(), TAGS),
+        Ok(None)
+    );
+    let expected = own
+        .replace("Someone Else\"", "Nora Vale\"\r\nREM GENRE Folk")
+        .replace("Ada Fern", "Nora Vale");
+    assert_eq!(recording.in_tags(), Some(expected));
+}
+
 #[test]
 fn chapters_keep_their_own_artists_behind_a_sheet() {
     let sheet = "PERFORMER \"Nora Vale\"\nFILE \"a.mp3\" MP3\nTRACK 01 AUDIO\nTITLE \"One\"\n\
         INDEX 01 00:00:00\nTRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:00:02\n";
-    for (places, artist) in [(BOTH, "Ada Fern"), (TAGS, "Nora Vale")] {
+    for (places, in_tags, artist) in [
+        (BOTH, false, "Ada Fern"),
+        (TAGS, false, "Nora Vale"),
+        (TAGS, true, "Ada Fern"),
+    ] {
         let mut recording = Recording::with("a.mp3", &fixture("tone.mp3"));
         give_chapters(&mut recording, &[(0, "One"), (29, "Two")]);
         let artists = [(2, Fields::from([(Artist, vec!["Ada Fern".to_owned()])]))];
         let saved = recording.save_songs(two(29, Some(2)), artists.into(), TAGS);
         assert_eq!(saved, Ok(None));
-        fs::write(recording.path().with_extension("cue"), sheet).unwrap();
+        if in_tags {
+            put_tag(recording.path(), "CUESHEET", sheet);
+            recording = Recording::open(recording.dir, recording.file.path);
+        } else {
+            fs::write(recording.path().with_extension("cue"), sheet).unwrap();
+        }
         recording = recording.in_library();
 
         // The sheet says that all songs are by someone else. That is what the user sees, so the
@@ -915,6 +973,8 @@ fn a_save_that_is_only_half_done_can_be_tried_again() {
     // The other name of the sheet would be too long for the drive.
     let path = dir.path().join("a".repeat(250) + ".flac");
     super::edited_songs::recording(&path, &[]);
+    let own = SHEET.replace("FLAGS DCP", "FLAGS PRE\r\n    ISRC SEAAA2600001");
+    put_tag(&path, "CUESHEET", &own);
     fs::write(path.with_extension("cue"), SHEET).unwrap();
     let mut recording = Recording::open(dir, path).in_library();
     let known = recording.songs();
@@ -930,15 +990,18 @@ fn a_save_that_is_only_half_done_can_be_tried_again() {
     let again = recording.again.take().unwrap();
     assert_eq!((&again.songs, again.places), (&known, BOTH));
 
+    // The user can change more before the second try.
     let new = NewList {
-        songs,
+        songs: two(62_000, Some(2)),
         edits: rated,
         places: BOTH,
         away: Away::Rename,
     };
     assert_eq!(recording.save_as(&new, &again), Ok(None));
-    assert_eq!(recording.listed(), ["0 Tidewater", "61 Slow Signal"]);
+    assert_eq!(recording.listed(), ["0 Tidewater", "62 Slow Signal"]);
     assert_eq!(kept(&recording), ["Slow Signal: 4"]);
+    let own = own.replace("01:00:00", "01:02:00");
+    assert_eq!(recording.in_tags(), Some(own));
 
     let left = recording.save_songs(Vec::new(), SongEdits::new(), TAGS);
     let left = left.unwrap().unwrap();

@@ -67,6 +67,20 @@ pub fn find(tags: &Tags, beside: Option<&Beside>, length: Duration) -> impl Iter
 }
 
 impl Found {
+    /// What a source lists for a recording of this length, if that is known.
+    pub(super) fn new(source: Source, mut songs: Songs, length: Duration) -> Self {
+        let listed = songs.songs.len();
+        if !length.is_zero() {
+            songs.songs.retain(|song| song.start.time() < length);
+        }
+        let beyond = listed - songs.songs.len();
+        Self {
+            source,
+            songs,
+            beyond,
+        }
+    }
+
     /// Whether it says anything about this recording: one song is as good as none.
     pub(super) fn is_usable(&self) -> bool {
         self.songs.songs.len() > 1
@@ -92,18 +106,7 @@ pub(super) fn all(
         .filter_map(|(key, text)| Some((Source::Helium(key), read_helium(text)?)));
     let chapters = chapters::lists(tags).map(|(kind, songs)| (Source::Chapters(kind), songs));
     let all = beside.chain(sheets).chain(chapters).chain(helium);
-    all.map(move |(source, mut songs)| {
-        let listed = songs.songs.len();
-        if !length.is_zero() {
-            songs.songs.retain(|song| song.start.time() < length);
-        }
-        let beyond = listed - songs.songs.len();
-        Found {
-            source,
-            songs,
-            beyond,
-        }
-    })
+    all.map(move |(source, songs)| Found::new(source, songs, length))
 }
 
 /// Every tag that is there to list the songs of a recording, with its text.
