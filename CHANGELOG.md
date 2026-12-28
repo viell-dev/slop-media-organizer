@@ -5,14 +5,29 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.42] - 2026-12-28
+
+You can now see and edit the covers in Matroska files too, and remove those in WebM files. **Read
+and remove** also moves pictures to the metadata that stays, where a save used to drop them.
+
+**The first start upgrades the library index, and older builds cannot open it afterwards.** Your
+files, playlists, column layouts, settings and the values that only the library has stay in place.
+If you may want to go back, close the app and [back up the
+index](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build) before you update.
+The first refresh then reads Matroska and WebM files again.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before.
+
 ### Added
 
 - **Edit Pictures…** adds, replaces and removes attached pictures in Matroska files. In WebM files
   you can remove them. Only **Pictures** under **Tag Mapping** can remove them on each save
   ([#509](https://github.com/viell-dev/slop-media-organizer/issues/509)).
-- The **Pictures** column shows attached pictures in Matroska and WebM files. The first start
-  upgrades the library index, which older builds cannot open afterwards. The next refresh reads
-  these files again ([#509](https://github.com/viell-dev/slop-media-organizer/issues/509)).
+- The **Pictures** column shows attached pictures in Matroska and WebM files
+  ([#509](https://github.com/viell-dev/slop-media-organizer/issues/509)).
 
 ### Changed
 
