@@ -2897,6 +2897,9 @@ of every program:
 - **Comments and lyrics** become empty if they are stored as UTF-8, and Windows does not show those
   either. From `0.1.0-alpha.31` on, the app stores new and changed ones so that Windows shows and
   keeps them. Those from older versions and other programs stay as they are until you change them.
+- **Pictures** get extra bytes at their start if their description is stored as UTF-8, even if it is
+  empty, and most programs do not show them then. The app stores new pictures so that Windows keeps
+  them. Only a description with letters such as `ä` or `é` is safe for just one change in Windows.
 
 Looking at the properties changes nothing. FLAC, M4A and WMA files keep all their tags. The app
 cannot bring lost values back. [Calculate ReplayGain](#calculate-replaygain) again, and enter the

@@ -20,7 +20,9 @@ pub(crate) mod write;
 // Exports
 
 pub use header::{Id3v2TagFlags, Id3v2Version};
-pub use util::upgrade::{hour_and_minute, month_and_day, upgrade_v2, upgrade_v3};
+pub use util::upgrade::{
+	hour_and_minute, month_and_day, upgrade_v2, upgrade_v2_picture, upgrade_v3,
+};
 
 pub use tag::Id3v2Tag;
 

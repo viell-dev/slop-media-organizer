@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::tags::{
-    Field, Metadata, NativeKey, Others, Plan,
+    Field, Id3Version, Metadata, NativeKey, Others, Plan,
     pictures::{DESCRIPTION, Edit, Kind, LIMIT, List, Picture, fit, takes_new, writable},
     plan_with, summary,
 };
@@ -362,6 +362,65 @@ fn an_id3v2_picture_that_stays_keeps_its_frame() -> Result<()> {
             assert!(contains(&file, kept));
         }
         assert!(!contains(&file, b"\xff\xd8\xff\xd8"));
+        // Windows would damage a picture with a description in UTF-8.
+        assert!(contains(&file, b"\x01image/jpeg\0\x03\xff\xfe\xdc\0n\0"));
+    }
+    Ok(())
+}
+
+/// A save converts such a tag, and its pictures have to be the same ones before and after that.
+#[test]
+fn pictures_in_an_id3v2_2_tag_stay_change_and_go() -> Result<()> {
+    let art = |head: &[u8], bytes: &[u8]| id3::old(*b"PIC", &[head, bytes].concat());
+    let title = id3::old(*b"TT2", b"\0Old");
+    let frames = [
+        title,
+        art(b"\0JPG\x03Vorn\xe9\0", &jpeg(200)),
+        art(b"\x01PNG\x04\xff\xfeR\0\xfc\0\0\0", &png(210)),
+        art(b"\x01PNG\x05\xfe\xff\0B\0\0", &png(220)),
+        art(b"\0JPG\x06\0", &jpeg(230)),
+    ];
+    for version in [Id3Version::V3, Id3Version::V4, Id3Version::Same] {
+        let (_dir, path) = fixture("mp3")?;
+        seed_tag(&path, &tag(2, 0, &frames.concat()))?;
+        let custom = settings(|rules| rules.id3 = version);
+        let before = stored(&path, Location::Id3)?;
+        let names: Vec<_> = before.iter().map(|one| one.description.as_str()).collect();
+        assert_eq!(names, ["Vorné", "Rü", "B", ""]);
+
+        let mut after = before.clone();
+        after[1] = new(&jpeg(300), BACK, "New");
+        after[2] = after[2].described(Kind::OTHER, "Bü");
+        after.pop();
+        let edit = edit_of(&read(&path)?, &path, Location::Id3, after.clone())?;
+        save_edit(&path, &custom, &Fields::new(), &edit)?;
+        assert_eq!(stored(&path, Location::Id3)?, after, "{version:?}");
+        assert_eq!(read(&path)?.fields[&Title], ["Old"]);
+        set(&path, Location::Id3, Vec::new())?;
+    }
+    Ok(())
+}
+
+/// Only two formats and links are known there, but programs also write others.
+#[test]
+fn an_id3v2_2_tag_can_have_pictures_in_other_formats() -> Result<()> {
+    let art = |head: &[u8], bytes: &[u8]| id3::old(*b"PIC", &[head, bytes].concat());
+    for (head, data) in [
+        (&b"\0GIF\x03A\0"[..], &b"GIF89a"[..]),
+        (b"\0jpg\x03A\0", b"\xff\xd8\xff\xd9"),
+        (b"\0-->\x03A\0", b"https://example.org/cover.jpg"),
+        (b"\0\0\0\0\x03A\0", b"\x89PNG\r\n\x1a\n"),
+    ] {
+        let (_dir, path) = fixture("mp3")?;
+        let frames = [art(head, data), art(b"\0JPG\x04\0", &jpeg(200))];
+        seed_tag(&path, &tag(2, 0, &frames.concat()))?;
+        let mut after = stored(&path, Location::Id3)?;
+        assert_eq!(after.len(), 2);
+        assert_eq!(after[0].is_link(), head.contains(&b'>'));
+        assert_eq!(read(&path)?.tags.picture_text(), "A (+1)");
+        after[1] = new(&jpeg(300), BACK, "New");
+        set(&path, Location::Id3, after)?;
+        assert!(contains(&fs::read(&path)?, data));
     }
     Ok(())
 }
@@ -387,6 +446,15 @@ fn id3v2_pictures_get_different_descriptions() -> Result<()> {
     let names = stored(&path, Location::Id3)?;
     assert_eq!(names[0].description, long);
     assert_eq!(names[1].description, format!("{long} (2)"));
+
+    // So does the same picture once more, but not two of them that a file has.
+    let twice = || vec![picture(100, Kind::FRONT); 2];
+    let names = |before: &[Picture]| -> Vec<_> {
+        let after = fit(Format::Mp3, Location::Id3, before, twice()).unwrap();
+        after.into_iter().map(|one| one.description).collect()
+    };
+    assert_eq!(names(&twice()[..1]), ["", "Cover (front)"]);
+    assert_eq!(names(&twice()), ["", ""]);
     Ok(())
 }
 
