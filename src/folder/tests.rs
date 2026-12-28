@@ -344,6 +344,7 @@ pub(super) fn tagged(tag: TagKind, fields: Fields) -> Metadata {
         fields: Fields::new(),
         tags: Tags::default(),
         custom: Custom::default(),
+        pictures: None,
     };
     let items: Items = if location == Location::Vorbis {
         // These can also have what a save refuses.

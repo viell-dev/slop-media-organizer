@@ -7,6 +7,11 @@ use std::{
 };
 
 use gtk::{gdk, prelude::*};
+use lofty::{
+    ape::{ApeItem, ApeTag},
+    config::WriteOptions,
+    tag::{ItemValue, TagExt},
+};
 use media_organizer::{
     folder::{Column, Records},
     grid::{CellId, RecordId},
@@ -135,6 +140,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     dialog.finish();
     removes(&library, &files[0]);
     strips(&library, &files[0]);
+    moves(&library, &files[0]);
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -320,4 +326,60 @@ fn strips(library: &Library, files: &[PathBuf; 3]) {
     window.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());
     assert_eq!(extra(&files[0]), 0);
+}
+
+/// The cover in an APE tag goes to the `ID3v2` tag, or the issues say why it stays.
+fn moves(library: &Library, files: &[PathBuf; 3]) {
+    let cover = [b"\xff\xd8\xff\xe0", "A made-up picture".as_bytes()].concat();
+    let front = "Cover Art (Front)";
+    for (path, key) in files.iter().zip([front, "Lyrics"]) {
+        let mut tag = ApeTag::new();
+        let picture = [b"cover.jpg\0", &cover[..]].concat();
+        let item = if key == front {
+            ItemValue::Binary(picture)
+        } else {
+            ItemValue::Text("New".to_owned())
+        };
+        tag.insert(ApeItem::new(key.to_owned(), item).unwrap());
+        tag.save_to_path(path, WriteOptions::new()).unwrap();
+    }
+    wait_for(|| enabled(library, "settings"));
+    let dialog = open(library);
+    let ape = choice(&dialog, Format::Mp3, Location::Ape);
+    choose(&ape, "Read and remove");
+    dialog.finish();
+    let (window, view) = open_editor(library, 3);
+    wait_for(|| view.frame.changes.text() == "Save changes 2 files without an edit");
+    assert_eq!(view.frame.issues.count(), 0);
+    window.activate_action("batch.save", None).unwrap();
+    wait_for(|| !window.is_visible());
+    let pictures = |path: &Path| {
+        let mut found = Vec::new();
+        tags::each_picture(path, |location, picture, bytes| {
+            found.push((location, picture.name(), bytes.to_owned()));
+        })
+        .unwrap();
+        found
+    };
+    let expected = (Location::Id3, "Cover (front) “cover.jpg”".to_owned(), cover);
+    assert_eq!(pictures(&files[0]), [expected]);
+    for path in files {
+        let tags = tags::read(path, &Custom::default()).unwrap().tags;
+        assert!(tags.get(Location::Ape).is_none());
+    }
+
+    // Now the ID3v2 tag has a cover, so that another one has no place.
+    let mut tag = ApeTag::new();
+    let picture = ItemValue::Binary(b"cover.jpg\0\xff\xd8\xff\xe0Another one".to_vec());
+    tag.insert(ApeItem::new(front.to_owned(), picture).unwrap());
+    tag.save_to_path(&files[0], WriteOptions::new()).unwrap();
+    let (window, view) = open_editor(library, 3);
+    wait_for(|| view.frame.issues.count() == 1);
+    let issues = view
+        .canvas
+        .read_grid(|grid| grid.source::<Records>().unwrap().issues());
+    assert_eq!(issues[0].0.title(), "Save leaves values: a.mp3");
+    window.close();
+    wait_for(|| !window.is_visible());
+    assert_eq!(pictures(&files[0]).len(), 2);
 }

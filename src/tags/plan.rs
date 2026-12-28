@@ -1,6 +1,8 @@
 //! What a save makes of a file: what it writes to each kind of metadata and takes out of it, and
 //! what the library has to keep, as the file has no place for it.
 
+mod images;
+
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
@@ -19,6 +21,7 @@ use super::{
     values::{first, get, owned, within},
 };
 use crate::subtracks::{self, Key, chapters};
+pub use images::Stuck;
 
 /// Why clearing a tag leaves a value in a file.
 const READ_ONLY: &str = "The file still has a value in a field that a save leaves alone";
@@ -28,7 +31,6 @@ const COMMENT_STAYS: &str = "The comment is in its place, and the settings leave
 const IS_DATA: &str = "This field cannot store text";
 const IS_VIDEO: &str = "The app cannot write tags to this kind of video";
 const IS_CD: &str = "Nothing can be saved on a CD";
-const KEPT_PICTURES: &str = "The settings leave pictures alone in this kind of metadata now";
 
 /// New texts of items by their key. An item without any goes.
 pub(super) type Edits = Vec<(String, Vec<String>)>;
@@ -172,14 +174,16 @@ impl Work<'_> {
     }
 }
 
-/// What to leave in a file outside the library although it is to be read and removed, as nothing
-/// else has a place for it.
+/// What to leave in a file although it is to be read and removed, as nothing else has a place for it.
 #[derive(Default)]
 struct Stays {
     locations: BTreeSet<Location>,
     keys: Vec<(Location, String)>,
-    /// The tags that have their values there.
+    /// The tags that have their values there. The library can take those.
     fields: Vec<Field>,
+    pictures: Vec<Stuck>,
+    /// Whether the user has edited the file.
+    edited: bool,
 }
 
 struct Planner<'a> {
@@ -199,7 +203,12 @@ impl<'a> Planner<'a> {
             let before = file.tags.get(location);
             let mut usage = rules.of(file.format, location);
             if usage == Use::Take && stays.locations.contains(&location) {
-                usage = Use::Read;
+                // Without this, other programs could still show what an edit has replaced.
+                usage = if stays.edited && file.format.writes(location) {
+                    Use::Update
+                } else {
+                    Use::Read
+                };
             }
             if before.is_none() && usage != Use::Write {
                 return None;
@@ -444,50 +453,6 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Change the pictures as an edit says. Returns what the file is to have in each kind of metadata,
-    /// or that the settings no longer let a save change them.
-    fn pictures(&mut self, edit: &pictures::Edit) -> Option<pictures::Edit> {
-        let mut lists = Vec::new();
-        for list in &edit.lists {
-            let mut list = list.clone();
-            let mut works = self.works.iter_mut();
-            let work = works.find(|work| work.kind.location() == list.location);
-            // Not what the settings say, as it stays if something in it has no other place.
-            let usage = work.as_ref().map_or(Use::Ignore, |work| work.usage);
-            let Some(work) = work.filter(|_| usage.writes()) else {
-                if list.changes() {
-                    return None;
-                }
-                if usage.removes() {
-                    list.after.clear();
-                }
-                lists.push(list);
-                continue;
-            };
-            let (gone, new) = list.difference();
-            let locked = |picture: &&pictures::Picture| {
-                !pictures::writable(self.file, list.location, picture)
-            };
-            // Metadata that a save only updates gets new ones only in place of others.
-            let grows = usage == Use::Update && new.len() > gone.len();
-            if grows || gone.iter().chain(&new).any(locked) {
-                return None;
-            }
-            if list.changes() {
-                work.items = Cow::Owned(pictures::replaced(&list, &work.items));
-            }
-            // Those in fields that a save removes go as well.
-            let stays = |picture: &pictures::Picture| {
-                pictures::usage(self.file, work.kind, picture) != Use::Remove
-            };
-            let changes = list.changes();
-            list.after.retain(stays);
-            work.pictures = changes.then(|| list.clone());
-            lists.push(list);
-        }
-        Some(pictures::Edit { lists })
-    }
-
     /// Store the split of a tag, if it is one of the text that the file has, and tell other
     /// programs the names in it.
     fn split(&mut self, tag: Field, values: &Values<'_>) {
@@ -612,10 +577,9 @@ impl Stays {
             return false;
         }
         self.fields.push(field);
+        self.keys.push((key.location, key.name.clone()));
         if file.custom.rules().of(file.format, key.location) == Use::Take {
             self.locations.insert(key.location);
-        } else {
-            self.keys.push((key.location, key.name.clone()));
         }
         true
     }
@@ -809,7 +773,7 @@ pub struct Plan {
     pub(super) steps: Vec<Step>,
     /// What the file has afterwards.
     pub(super) after: Tags,
-    /// Its pictures before and after an edit of them.
+    /// Its pictures before and after the save, for each kind of metadata in which that matters.
     pub(super) pictures: pictures::Edit,
     /// What changes in the library.
     pub library: KeptChanges,
@@ -819,6 +783,8 @@ pub struct Plan {
     pub lost: Vec<Found>,
     /// What stays in the file, as nothing else has a place for it.
     pub stays: Vec<Found>,
+    /// The pictures that stay in the file, each with its own reason.
+    pub stuck: Vec<Stuck>,
 }
 
 impl Plan {
@@ -893,9 +859,11 @@ pub(crate) fn plan_with(
         edits,
     };
     let fields: Vec<_> = file.custom.fields().collect();
-    let mut stays = Stays::default();
-    let mut pictures = pictures::Edit::default();
-    let planner = loop {
+    let mut stays = Stays {
+        edited: !edits.is_empty() || others.pictures.is_some(),
+        ..Stays::default()
+    };
+    let (planner, lists) = loop {
         let mut planner = Planner::new(file, stays);
         planner.run(&values, &fields);
         for (key, text) in others.songs {
@@ -904,12 +872,14 @@ pub(crate) fn plan_with(
         if let Some(change) = others.chapters {
             planner.chapters(change);
         }
-        if let Some(edit) = others.pictures {
-            let lists = planner.pictures(edit);
-            pictures = lists.ok_or(Error::invalid(Field::Pictures, KEPT_PICTURES))?;
-        }
-        if kept.is_some() || !planner.leave_more(&values) {
-            break planner;
+        let lists = others.pictures.map(|edit| planner.edit_pictures(edit));
+        let lists = lists.transpose();
+        let lists = lists.map_err(|reason| Error::invalid(Field::Pictures, reason))?;
+        let mut lists = lists.unwrap_or_default();
+        let mut more = planner.move_pictures(data.pictures.as_deref(), &mut lists);
+        more |= kept.is_none() && planner.leave_more(&values);
+        if !more {
+            break (planner, lists);
         }
         stays = planner.stays;
     };
@@ -919,7 +889,7 @@ pub(crate) fn plan_with(
         return Err(Error::invalid(field, reason));
     }
     let mut plan = planner.finish(&values);
-    plan.pictures = pictures;
+    plan.pictures = pictures::Edit { lists };
     if kept.is_some() {
         plan.library
             .extend(forgotten.into_iter().map(|field| (field, None)));
@@ -1138,6 +1108,7 @@ impl Planner<'_> {
         });
         let mut plan = Plan {
             stays: stays.chain(self.data.iter().cloned()).collect(),
+            stuck: self.stays.pictures.clone(),
             ..Plan::default()
         };
         if !self.works.iter().any(Work::changes) {
@@ -1223,7 +1194,11 @@ impl Planner<'_> {
             let shown = musicians::shown(key, &texts);
             let mut texts: Vec<_> = shown.iter().map(|text| &**text).collect();
             let data = items.descriptions(kind.location(), key);
-            if !data.is_empty() {
+            // Pictures have moved by then.
+            let moved = work.usage == Use::Take
+                && pictures::pictured(kind.location(), key)
+                && pictures::chosen(self.file, kind, key).reads();
+            if !data.is_empty() && !moved {
                 let owner = owners
                     .peek()
                     .map(|(field, _)| self.file.custom.name(*field));

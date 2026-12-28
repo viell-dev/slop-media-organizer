@@ -239,18 +239,25 @@ fn a_picture_in_the_column_opens_and_stays_on_a_save() {
         let change = plan(&data, &edits, Some(&Kept::default())).unwrap();
         let after = Change::new(&data, change).save(&path).unwrap();
         assert_eq!(after.tags.picture_text(), "Sleeve");
-        rules.choose(after.format, Location::MatroskaVideo, Use::Remove);
-        custom.set_rules(rules);
-        let data = read(&path, &custom).unwrap();
-        let change = plan(&data, &tags::Fields::new(), Some(&Kept::default())).unwrap();
-        let after = Change::new(&data, change).save(&path).unwrap();
-        assert_eq!(after.tags.picture_text(), "Sleeve");
-        assert!(
-            fs::read(&path)
-                .unwrap()
-                .windows(art.len())
-                .any(|p| p == art)
-        );
+        let tagged = fs::read(&path).unwrap();
+        for usage in [Use::Remove, Use::Take] {
+            fs::write(&path, &tagged).unwrap();
+            rules.choose(after.format, Location::MatroskaVideo, usage);
+            custom.set_rules(rules.clone());
+            let data = read(&path, &custom).unwrap();
+            let change = plan(&data, &tags::Fields::new(), Some(&Kept::default())).unwrap();
+            assert!(change.writes());
+            assert_eq!(change.stuck, [], "it does not have to move out of the tags");
+            let after = Change::new(&data, change).save(&path).unwrap();
+            assert_eq!(after.tags.picture_text(), "Sleeve");
+            assert_eq!(after.fields.get(&Field::Title), None);
+            assert!(
+                fs::read(&path)
+                    .unwrap()
+                    .windows(art.len())
+                    .any(|p| p == art)
+            );
+        }
     }
 }
 

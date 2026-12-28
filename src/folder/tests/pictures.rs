@@ -475,6 +475,110 @@ fn a_change_goes_to_each_tag_that_has_the_picture() {
     assert_eq!(songs.stored("a.mp3"), expected);
 }
 
+/// A tag on **Read and remove** hands its pictures over, as they are after an edit.
+#[test]
+fn pictures_can_be_edited_before_they_move() {
+    let mut songs = Songs::new(&["a.mp3", "b.mp3"]);
+    songs.choose(Format::Mp3, Location::Ape, Use::Write);
+    songs.choose(Format::Mp3, Location::Id3, Use::Ignore);
+    with_covers(&songs, 1, 2);
+    songs.choose(Format::Mp3, Location::Ape, Use::Take);
+    songs.choose(Format::Mp3, Location::Id3, Use::Write);
+    let of = |location, pictures: &[&str]| -> Vec<_> {
+        let pictures = pictures.iter();
+        pictures
+            .map(|text| (location, (*text).to_owned()))
+            .collect()
+    };
+    let old = of(Location::Ape, &["Cover (front) 1", "Cover (back) 2"]);
+    let mut before = songs.stored("a.mp3");
+    before.sort_by_key(|(_, text)| text.contains("back"));
+    assert_eq!(before, old);
+
+    // They are a reason to save the files without an edit.
+    let mut grid = songs.grid();
+    let records = grid.source::<Records>().unwrap();
+    records.review(grid.changes());
+    assert_eq!(records.others(), all(&grid));
+    assert_eq!(records.issues(), []);
+    let changed = records.previews(grid.unseen_changes());
+    assert_eq!(changed[0].preview.pictures.len(), 3);
+
+    let mut pictures = open(&grid);
+    let outcome = pictures.outcome(&grid);
+    let stays = |kind: &str| (kind.to_owned(), Fate::Stays, 2);
+    let both = [stays("Cover (front)"), stays("Cover (back)")];
+    assert_eq!(shown(&pictures, &outcome), both);
+    pictures.add(&picture(3));
+    let outcome = pictures.outcome(&grid);
+    let fates: Vec<_> = pictures.rows(&outcome).map(|row| row.fate).collect();
+    assert_eq!(fates, [Fate::Stays, Fate::Replaced, Fate::Stays]);
+    assert_eq!(pictures.notes(&outcome), [""; 0]);
+    assert_eq!(pictures.apply(&mut grid), 2);
+    assert_eq!(labels(&grid), ["Cover (front) (+1)"; 2]);
+    let new = picture(3).bytes().unwrap().clone();
+    let first = Source::of_cell(&grid, RecordId(0));
+    assert_eq!(
+        first,
+        Some(Source::New(new)),
+        "the label is about the new one"
+    );
+    save_all(&grid);
+    let new = of(Location::Id3, &["Cover (front) 3", "Cover (back) 2"]);
+    for name in ["a.mp3", "b.mp3"] {
+        assert_eq!(songs.stored(name), new);
+    }
+}
+
+/// A picture without another place keeps its tag, and the issues say so also without an edit.
+#[test]
+fn a_picture_that_cannot_move_is_an_issue() {
+    let mut songs = Songs::new(&["a.mp3", "b.mp3"]);
+    songs.choose(Format::Mp3, Location::Ape, Use::Write);
+    songs.choose(Format::Mp3, Location::Id3, Use::Ignore);
+    with_covers(&songs, 1, 2);
+    // The ID3v2 tag of the first file has another front cover, and the same picture on the back.
+    songs.names = vec!["a.mp3"];
+    songs.choose(Format::Mp3, Location::Ape, Use::Ignore);
+    songs.choose(Format::Mp3, Location::Id3, Use::Write);
+    with_covers(&songs, 3, 2);
+    songs.names = vec!["a.mp3", "b.mp3"];
+    songs.choose(Format::Mp3, Location::Ape, Use::Take);
+
+    let mut grid = songs.grid();
+    let records = grid.source::<Records>().unwrap();
+    records.review(grid.changes());
+    assert_eq!(records.others(), [RecordId(1)]);
+    let expected = "Save leaves values: The file has another picture of this type in its other \
+                    tag. All of the APEv2 tag stays";
+    let issues = records.issues();
+    let [(issue, RecordId(0))] = &issues[..] else {
+        panic!("{issues:?}");
+    };
+    assert_eq!(issue.detail().as_deref(), Some("Pictures: Cover (front)"));
+    let said = format!("{}: {}", issue.title(), issue.reason());
+    assert_eq!(said.replace(": a.mp3", ""), expected);
+
+    // Without the other one, nothing is in its way.
+    let mut pictures = open(&grid);
+    let outcome = pictures.outcome(&grid);
+    let rows = pictures.rows(&outcome);
+    let mut own = rows.filter(|row| row.files == [RecordId(0)]);
+    let other = own.next().unwrap();
+    assert_eq!(other.picture.digest(), picture(3).digest());
+    let row = other.row;
+    drop(own);
+    pictures.remove(row);
+    pictures.apply(&mut grid);
+    let records = grid.source::<Records>().unwrap();
+    records.review(grid.changes());
+    assert_eq!(records.issues(), []);
+    save_all(&grid);
+    let expected = ["Cover (front) 1", "Cover (back) 2"];
+    let expected = expected.map(|text| (Location::Id3, text.to_owned()));
+    assert_eq!(songs.stored("a.mp3"), expected);
+}
+
 #[test]
 fn the_settings_can_lock_a_picture() {
     let mut songs = Songs::new(&["a.mp3", "b.flac"]);

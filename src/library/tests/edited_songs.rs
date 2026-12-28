@@ -407,7 +407,8 @@ fn a_file_that_fails_keeps_its_edit_of_the_pictures() {
     let title = Fields::from([(Title, vec!["Pier".to_owned()])]);
     crate::tags::write(&path, &title, &Custom::default()).unwrap();
     assert_eq!(open.save(), [true, false, true]);
-    let expected = "Another program has changed the pictures in this file. Edit them again";
+    let expected = "Another program has changed the pictures in this file. Save again, or edit \
+                    them again if you had done that";
     assert_eq!(open.issues(), [format!("1: {expected}")]);
     assert_eq!(covers(&path), [9]);
     assert_eq!(open.value(1, Title), "Pier");

@@ -11,6 +11,23 @@ uses [Semantic Versioning](https://semver.org/).
   upgrades the library index, which older builds cannot open afterwards. The next refresh reads
   these files again ([#509](https://github.com/viell-dev/slop-media-organizer/issues/509)).
 
+### Changed
+
+- **Read and remove** under **Metadata in Files** now moves the pictures along with the text, for
+  example from the APE tag of an MP3 file to its ID3v2 tag, or from an ID3v2 tag in a FLAC file to
+  its comments. **Info** lists them before you save, and **Edit Pictures…** can change them on their
+  way. A picture without another place, such as a second front cover, keeps its whole tag in the
+  file, and the issues of the tag editor say why. Before this, a save removed such pictures. To let
+  them go, choose **Remove**
+  ([#510](https://github.com/viell-dev/slop-media-organizer/issues/510)).
+
+### Fixed
+
+- **Edit Pictures…** can give a picture in an APE tag a description like the name of its field, such
+  as `Cover Art (Front)`. The save failed before. Such a description says nothing that the type does
+  not say, so it is left out
+  ([#521](https://github.com/viell-dev/slop-media-organizer/pull/521)).
+
 ## [0.1.0-alpha.41] - 2026-12-28
 
 You can now add, replace and remove the covers and other pictures in your files, for one file or a

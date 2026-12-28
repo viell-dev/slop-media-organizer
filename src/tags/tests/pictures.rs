@@ -1,5 +1,7 @@
 //! Edits of pictures, in each kind of metadata that holds them. The pictures are made up.
 
+mod moved;
+
 use super::*;
 use crate::tags::{
     Field, Id3Version, Metadata, NativeKey, Others, Plan,
