@@ -56,6 +56,13 @@ impl Form {
         labels.next().unwrap_or_else(|| panic!("no {text}"))
     }
 
+    /// Listen to the file that is shown.
+    fn play(&self) {
+        let buttons = widgets::<gtk::Button>(&self.layout).into_iter();
+        let has_tip = |button: &gtk::Button| button.tooltip_text().is_some_and(|tip| tip == "Play");
+        buttons.filter(has_tip).for_each(|play| play.emit_clicked());
+    }
+
     /// The label of a tag, with the lock before it and the value behind it.
     fn tag(&self, name: &str) -> gtk::Label {
         let labels = widgets::<gtk::Label>(&self.notebook).into_iter();
@@ -707,9 +714,7 @@ fn together(library: &Library, music: &Path) {
     assert!(form.details().starts_with("1 of 2"));
     form.next();
     assert_eq!(form.value("Title"), "Two");
-    let buttons = widgets::<gtk::Button>(&form.layout).into_iter();
-    let has_tip = |button: &gtk::Button| button.tooltip_text().is_some_and(|tip| tip == "Play");
-    buttons.filter(has_tip).for_each(|play| play.emit_clicked());
+    form.play();
     let playing = library.player.playing().unwrap();
     assert_eq!(playing.path, music.join("a.flac"));
     assert_eq!(playing.number, Some(2));
@@ -733,6 +738,16 @@ fn together(library: &Library, music: &Path) {
     let form = Form::open(library);
     form.press(Key::Page_Down, Mod::empty());
     assert_eq!(form.value("Genre"), "");
+    let marks = || {
+        let files: gtk::ListView = widgets(&form.window).remove(0);
+        let marks = widgets::<gtk::Image>(&files).into_iter();
+        marks.map(|mark| mark.is_visible()).collect::<Vec<_>>()
+    };
+    assert_eq!(marks(), [false, false]);
+    form.play();
+    wait_for(|| marks() == [false, true]);
+    library.player.stop();
+    wait_for(|| marks() == [false, false]);
     form.entry("Genre").grab_focus();
     assert!(form.press(Key::l, Mod::CONTROL_MASK));
     assert!(form.says("Genre changed in 1 song"));
