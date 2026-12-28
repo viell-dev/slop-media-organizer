@@ -52,8 +52,8 @@ enum Step {
     Sheet,
 }
 
-/// Give a recording this list of songs, unless `stop` is set while the file is copied, which `saver`
-/// tells about. `edited` says where it is and which versions it has had so
+/// Give a recording this list of songs, unless `stop` is set before the copy of the file is done.
+/// `saver` tells how far that is. `edited` says where the file is and which versions it has had so
 /// far, and `known` are the lists that the user has seen in it. `entry` can be one of its songs.
 ///
 /// # Errors

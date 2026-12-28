@@ -535,13 +535,14 @@ Recycle Bin on Windows, or gets `.bak` at the end of its name on a drive without
 and of 1/1000 second in chapters. Starts that you do not change stay exact.
 
 A save into the tags of a large file can take a while, and the window shows how far it is. **Stop**
-in place of **Cancel** ends it. A file that is still being copied then stays as it was.
+in place of **Cancel** ends it, and the file stays as it was. This can take a while too once the
+file is copied, until the drive has written the copy.
 
 A list in a second place gets the starts, titles and other values of the one that counts. It keeps
 what only this list has for a song, such as an ISRC. A song is the same in both if it has the same
-title or place. A sheet with none of the songs is replaced. **Save** also does this if you
-changed nothing and the lists differ. If only one of two places can be changed, a message says why,
-and the window stays open so that you can try again.
+title or place. A sheet with none of the songs is replaced. **Save** also does this if you changed
+nothing and the lists differ. If only one of two places can be changed, a message says why, and the
+window stays open so that you can try again.
 
 New subtracks go into the tags at first, if the format has a place for them. **Subtracks** in
 [**Settings**](#settings) chooses a CUE file instead. Files that have subtracks keep them where they
