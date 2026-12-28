@@ -208,6 +208,7 @@ mod tests {
             libraries: Vec::new(),
             custom: Custom::default(),
             updates: None,
+            menu_entry: None,
         });
         settings.subfolders = false;
         settings.store(&default, &path).unwrap();
