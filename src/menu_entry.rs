@@ -1,0 +1,274 @@
+//! The entry of the app in the application menu. An AppImage does not get one by itself.
+
+use std::{
+    env, fs, io,
+    path::{Path, PathBuf},
+};
+
+use gtk::glib::{self, FileError, KeyFile, KeyFileFlags};
+
+use crate::{APP_ID, issues::access_reason, update};
+
+const GROUP: &str = "Desktop Entry";
+
+/// Only an entry that the app has made has this key, which other programs pass over.
+const MADE: &str = "X-MediaOrganizer-AppImage";
+
+/// What the tarball installs, which finds the program by its name.
+const ENTRY: &str = include_str!("../packaging/io.github.viell_dev.MediaOrganizer.desktop");
+const ICON: &[u8] = include_bytes!("../packaging/io.github.viell_dev.MediaOrganizer.svg");
+
+/// The entry that the user can have for the AppImage that runs. It is named after the ID of the app,
+/// as desktops find the icon of a window by that. So there is only one, whichever copy it opens.
+#[derive(Clone, Debug)]
+pub struct MenuEntry {
+    app: PathBuf,
+    /// Whether the AppImage has to unpack itself, as the system cannot mount it.
+    unpacks: bool,
+    entry: PathBuf,
+    icon: PathBuf,
+}
+
+/// What the entry of the app opens.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Opens {
+    /// There is no entry.
+    Nothing,
+    /// The copy that runs, by an entry that the app has made.
+    This,
+    /// This program. It is another copy, or someone else has made the entry.
+    Other(String),
+}
+
+impl MenuEntry {
+    /// The one for the AppImage that this process runs from, if it does.
+    #[must_use]
+    pub fn running() -> Option<Self> {
+        let app = update::appimage()?;
+        let unpacks = env::var_os("APPIMAGE_EXTRACT_AND_RUN").is_some();
+        Some(Self::new(app, unpacks, &glib::user_data_dir()))
+    }
+
+    /// The one for the AppImage `app`, which `unpacks` itself if the system cannot mount it, with
+    /// the folder that has the menu entries and the icons.
+    #[must_use]
+    pub fn new(app: PathBuf, unpacks: bool, data: &Path) -> Self {
+        Self {
+            app,
+            unpacks,
+            entry: data.join(format!("applications/{APP_ID}.desktop")),
+            icon: data.join(format!("icons/hicolor/scalable/apps/{APP_ID}.svg")),
+        }
+    }
+
+    /// The AppImage.
+    #[must_use]
+    pub fn app(&self) -> &Path {
+        &self.app
+    }
+
+    /// What it opens now.
+    #[must_use]
+    pub fn opens(&self) -> Opens {
+        let file = KeyFile::new();
+        let read = file.load_from_file(&self.entry, KeyFileFlags::NONE);
+        if read.is_err_and(|error| error.matches(FileError::Noent)) {
+            return Opens::Nothing;
+        }
+        match program(&file) {
+            Some(program)
+                if Path::new(&program) == self.app
+                    && file.has_key(GROUP, MADE).is_ok_and(|made| made) =>
+            {
+                Opens::This
+            }
+            program => Opens::Other(program.unwrap_or_else(|| self.entry.display().to_string())),
+        }
+    }
+
+    /// Have an entry that opens this copy, in the place of any other. Or delete it, but no other.
+    /// Then `store` the settings. If that fails, what was there before is back.
+    ///
+    /// # Errors
+    /// Returns what could not be written, deleted or stored, and why.
+    pub fn set_with(
+        &self,
+        wanted: bool,
+        store: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let before = [&self.icon, &self.entry].map(|path| (path, fs::read(path).ok()));
+        self.set(wanted).and_then(|()| store()).inspect_err(|_| {
+            for (path, content) in before {
+                // The user is told what failed first.
+                let _ = match content {
+                    Some(content) => write(path, &content),
+                    None => delete(path),
+                };
+            }
+        })
+    }
+
+    fn set(&self, wanted: bool) -> Result<(), String> {
+        if wanted {
+            let app = self.app.to_str().filter(|app| !app.contains(['%', '=']));
+            let Some(app) = app else {
+                let reason = "Desktops cannot open a program with “%”, “=” or text that is not \
+                              Unicode in its path. Rename it, or move it to another folder";
+                return Err(format!("{}: {reason}", self.app.display()));
+            };
+            // The icon is there before a desktop looks for it.
+            write(&self.icon, ICON)?;
+            write(&self.entry, entry(app, self.unpacks).as_bytes())
+        } else if self.opens() == Opens::This {
+            delete(&self.entry)?;
+            delete(&self.icon)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// The text of an entry that opens this program.
+fn entry(program: &str, unpacks: bool) -> glib::GString {
+    let file = KeyFile::new();
+    file.load_from_data(ENTRY, KeyFileFlags::NONE)
+        .expect("the entry of the tarball is valid");
+    // Desktops do not show the entry while the file is not there.
+    file.set_string(GROUP, "TryExec", program);
+    let option = if unpacks {
+        " --appimage-extract-and-run"
+    } else {
+        ""
+    };
+    file.set_string(GROUP, "Exec", &(command(program) + option));
+    file.set_boolean(GROUP, MADE, true);
+    file.to_data()
+}
+
+/// A program as the command of an entry, as the Desktop Entry Specification has it.
+fn command(program: &str) -> String {
+    let mut command = String::from("\"");
+    for character in program.chars() {
+        if ['"', '`', '$', '\\'].contains(&character) {
+            command.push('\\');
+        }
+        command.push(character);
+    }
+    command + "\""
+}
+
+/// The program that an entry opens, if that can be read.
+fn program(file: &KeyFile) -> Option<String> {
+    let command = file.string(GROUP, "Exec").ok()?;
+    let command = glib::shell_parse_argv(command).ok()?;
+    Some(command.first()?.to_str()?.to_owned())
+}
+
+fn write(path: &Path, content: &[u8]) -> Result<(), String> {
+    let made = path.parent().map_or(Ok(()), fs::create_dir_all);
+    made.map_err(|error| access_reason(&error))
+        .and_then(|()| glib::file_set_contents(path, content).map_err(|error| error.to_string()))
+        .map_err(|reason| format!("Could not write {}: {reason}", path.display()))
+}
+
+fn delete(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(format!(
+            "Could not delete {}: {}",
+            path.display(),
+            access_reason(&error)
+        )),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_opens_programs_with_any_name() {
+        for path in [
+            "/home/ada/Applications/Media_Organizer-x86_64.AppImage",
+            "/mnt/a \"b\" 'c' $HOME `d` \\e\\\\f.AppImage",
+            "/mnt/Mīdia – 音楽;x#1&2|3/\ttab and\nline",
+        ] {
+            let file = KeyFile::new();
+            file.load_from_data(&entry(path, true), KeyFileFlags::NONE)
+                .unwrap();
+            assert_eq!(program(&file).as_deref(), Some(path));
+            assert_eq!(file.string(GROUP, "TryExec").unwrap(), path);
+            assert_eq!(file.string(GROUP, "Icon").unwrap(), APP_ID);
+        }
+    }
+
+    #[test]
+    fn an_entry_only_goes_with_its_own_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = |app: &str| MenuEntry::new(dir.path().join(app), false, dir.path());
+        let (one, other) = (entry("one.AppImage"), entry("another one"));
+        assert_eq!(one.opens(), Opens::Nothing);
+        one.set(false).unwrap();
+        one.set(true).unwrap();
+        assert_eq!(one.opens(), Opens::This);
+        assert_eq!(fs::read(&one.icon).unwrap(), ICON);
+        let opens = |entry: &MenuEntry| Opens::Other(entry.app.display().to_string());
+        assert_eq!(other.opens(), opens(&one));
+        other.set(false).unwrap();
+        assert_eq!(one.opens(), Opens::This);
+        other.set(true).unwrap();
+        assert_eq!(one.opens(), opens(&other));
+        other.set(false).unwrap();
+        assert_eq!(one.opens(), Opens::Nothing);
+        assert!(!one.icon.exists());
+
+        fs::write(&one.entry, ENTRY).unwrap();
+        assert_eq!(one.opens(), Opens::Other("media-organizer".into()));
+        // The user can have made one with more in it.
+        let own = KeyFile::new();
+        let program = command(one.app.to_str().unwrap());
+        own.set_string(GROUP, "Exec", &(program + " /music"));
+        own.save_to_file(&one.entry).unwrap();
+        assert_eq!(one.opens(), opens(&one));
+        one.set(false).unwrap();
+        assert!(one.entry.exists());
+        fs::write(&one.entry, "no entry").unwrap();
+        assert_eq!(
+            one.opens(),
+            Opens::Other(one.entry.display().to_string()),
+            "it is not lost without a word"
+        );
+    }
+
+    #[test]
+    fn an_entry_only_changes_together_with_the_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = |app: &str| MenuEntry::new(dir.path().join(app), false, dir.path());
+        let (one, other) = (entry("one.AppImage"), entry("another one"));
+        let refuse = || Err("The disk is full".to_owned());
+        assert_eq!(one.set_with(true, refuse), refuse());
+        assert_eq!(one.opens(), Opens::Nothing);
+        assert!(!one.icon.exists());
+
+        other.set_with(true, || Ok(())).unwrap();
+        fs::write(&other.icon, "another icon").unwrap();
+        let content = || [&other.entry, &other.icon].map(|path| fs::read(path).unwrap());
+        let before = content();
+        assert_eq!(one.set_with(true, refuse), refuse());
+        assert_eq!(content(), before);
+        assert_eq!(other.set_with(false, refuse), refuse());
+        assert_eq!(content(), before);
+    }
+
+    #[test]
+    fn what_does_not_work_has_a_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = MenuEntry::new("/100% new/app".into(), false, dir.path());
+        assert!(entry.set(true).unwrap_err().starts_with("/100% new/app: "));
+        fs::write(dir.path().join("icons"), "a file").unwrap();
+        let entry = MenuEntry::new("/app".into(), false, dir.path());
+        let error = entry.set(true).unwrap_err();
+        assert!(error.starts_with("Could not write "), "{error}");
+        assert_eq!(entry.opens(), Opens::Nothing);
+    }
+}

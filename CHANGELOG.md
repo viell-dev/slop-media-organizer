@@ -11,6 +11,8 @@ uses [Semantic Versioning](https://semver.org/).
   Windows Media videos (`.wmv`, `.asf`). A file with sound alone appears with the songs. **Tag
   Mapping** adds Windows Media fields as **Default** even to lists you have changed
   ([#319](https://github.com/viell-dev/slop-media-organizer/issues/319)).
+- **Application Menu** in **Settings** shows the AppImage in the menu of your desktop, without
+  another tool ([#333](https://github.com/viell-dev/slop-media-organizer/issues/333)).
 
 ### Changed
 

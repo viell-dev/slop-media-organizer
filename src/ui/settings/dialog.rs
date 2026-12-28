@@ -8,8 +8,8 @@ use std::{cell::RefCell, path::Path, rc::Rc};
 use gtk::{accessible::Property, glib, prelude::*};
 
 use super::{
-    Known, Settings, advanced::Lock, artists, audio, files, mapping, metadata, names, navigation,
-    search, tags, updates,
+    Known, Settings, advanced::Lock, artists, audio, files, mapping, menu_entry, metadata, names,
+    navigation, search, tags, updates,
 };
 use crate::ui::{
     appearance::{self, Appearance, Panel},
@@ -175,6 +175,8 @@ pub(in crate::ui) fn open(
 fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[Page]> {
     let updates = known.updates.as_ref();
     let updates = updates.map(|updates| updates::page(draft, updates));
+    let entry = known.menu_entry.as_ref();
+    let entry = entry.map(|entry| menu_entry::page(draft, entry));
     [
         appearance::page(draft),
         navigation::page(draft, &known.libraries),
@@ -187,6 +189,7 @@ fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[
     ]
     .into_iter()
     .chain(updates)
+    .chain(entry)
     .chain([metadata::page(draft), mapping::page(draft, custom_tags)])
     .collect()
 }

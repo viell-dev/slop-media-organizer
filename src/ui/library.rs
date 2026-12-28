@@ -55,6 +55,7 @@ use media_organizer::{
         Names, Playing, Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song,
         SortOrder, Step, Store, Texts, choices, folders, unavailable_folders,
     },
+    menu_entry::MenuEntry,
     player::Output,
     tags::is_cd,
 };
@@ -133,6 +134,8 @@ pub(super) struct Paths {
     pub(super) places: Places,
     /// The copy of the app that runs, if it is one that can hear of newer versions.
     pub(super) copy: Option<App>,
+    /// Its entry in the application menu, if it can have one.
+    pub(super) menu_entry: Option<MenuEntry>,
 }
 
 impl Paths {
@@ -154,6 +157,7 @@ impl Paths {
             portal: "org.freedesktop.portal.Desktop",
             places: Places::system(),
             copy: App::running(),
+            menu_entry: MenuEntry::running(),
         })
     }
 }
@@ -1292,6 +1296,7 @@ impl Library {
             libraries: self.state.borrow().libraries.clone(),
             custom: self.custom_tags.current(),
             updates: self.updates.clone(),
+            menu_entry: self.paths.menu_entry.clone(),
         };
         // This decides nothing new, so what then differs on Apply is what the user changed.
         let settings = self.settings.borrow().complete(&known);
@@ -1325,7 +1330,13 @@ impl Library {
     /// cannot be stored. Returned are the settings as they are kept.
     fn apply_settings(&self, from: &Settings, to: &Settings) -> Result<Settings, String> {
         let mut settings = to.clone();
-        let store = || to.store(&self.settings.borrow(), &self.paths.settings);
+        let store = || {
+            let store = || to.store(&self.settings.borrow(), &self.paths.settings);
+            match &self.paths.menu_entry {
+                Some(entry) if to.in_menu != from.in_menu => entry.set_with(to.in_menu, store),
+                _ => store(),
+            }
+        };
         if to.tags == from.tags {
             store()?;
         } else {

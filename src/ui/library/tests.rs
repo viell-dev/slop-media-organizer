@@ -28,6 +28,7 @@ mod file_names;
 mod locations;
 mod long_list;
 mod marks;
+mod menu_entry;
 mod metadata;
 #[cfg(not(windows))]
 mod mpris;
@@ -70,6 +71,7 @@ fn paths(dir: &Path) -> Paths {
             drives: Some(Vec::new()),
         },
         copy: None,
+        menu_entry: None,
     }
 }
 
@@ -201,6 +203,7 @@ pub(in crate::ui) fn look(app: &gtk::Application) {
 pub(in crate::ui) fn update(app: &gtk::Application) {
     updates::round_trip(app);
     updates::by_hand(app);
+    menu_entry::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
