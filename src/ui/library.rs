@@ -175,6 +175,14 @@ fn build(
         .default_width(1440)
         .default_height(900)
         .build();
+    if cfg!(windows) {
+        // GTK keeps the default size when Windows maximizes the window, such as from its menu.
+        window.connect_maximized_notify(|window| {
+            if window.is_maximized() {
+                window.maximize();
+            }
+        });
+    }
     let library = Library::new(&window, paths);
     library.state.borrow_mut().deferred = folder;
     library.install_actions(app, &window);

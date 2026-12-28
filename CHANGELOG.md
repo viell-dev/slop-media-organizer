@@ -19,6 +19,8 @@ uses [Semantic Versioning](https://semver.org/).
 - On Windows, the app no longer goes behind other programs when you close the lyrics window, or
   another dialog, after choosing a file in it
   ([#467](https://github.com/viell-dev/slop-media-organizer/issues/467)).
+- On Windows, **Maximize** in the menu of the window fills the screen, as the button does
+  ([#468](https://github.com/viell-dev/slop-media-organizer/issues/468)).
 
 ## [0.1.0-alpha.34] - 2026-12-28
 
