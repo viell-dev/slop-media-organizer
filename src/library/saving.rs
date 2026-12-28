@@ -437,12 +437,17 @@ impl Saver {
     }
 
     /// Write the file together with what only the library can keep. Neither changes unless both can, so
-    /// that the edits can be tried again as they were. Returns nothing if `stop` was set before the
-    /// copy was done and nothing is written.
+    /// that the edits can be tried again as they were.
     ///
     /// What is in a sheet beside the file goes first, as the file is still the one that the library
-    /// knows by then.
-    fn write_job(&self, job: &Job, custom: &Custom, stop: &AtomicBool) -> Option<Outcome> {
+    /// knows by then. Returns nothing if `stop` was set before the copy was done, unless the sheet has
+    /// its edits by then.
+    pub(super) fn write_job(
+        &self,
+        job: &Job,
+        custom: &Custom,
+        stop: &AtomicBool,
+    ) -> Option<Outcome> {
         if let Some(refused) = job.outdated(custom) {
             return Some(refused);
         }

@@ -130,19 +130,21 @@ impl Open {
 
     /// Save everything, and return whether that worked for each file with edits.
     fn save(&mut self) -> Vec<bool> {
-        self.records().review(self.grid.changes());
-        let jobs = Job::pending(&self.grid, &self.indexed);
-        let mut outcomes = Vec::new();
-        let writer = Saver::new(self.dir.path().join("index"));
-        writer.write(
-            &jobs,
-            &Custom::default(),
-            &AtomicBool::new(false),
-            |outcome| {
+        self.save_with(|writer, jobs| {
+            let mut outcomes = Vec::new();
+            let stop = AtomicBool::new(false);
+            writer.write(jobs, &Custom::default(), &stop, |outcome| {
                 outcomes.push(outcome);
                 true
-            },
-        );
+            });
+            outcomes
+        })
+    }
+
+    fn save_with(&mut self, write: impl Fn(&Saver, &[Job]) -> Vec<Outcome>) -> Vec<bool> {
+        self.records().review(self.grid.changes());
+        let jobs = Job::pending(&self.grid, &self.indexed);
+        let mut outcomes = write(&Saver::new(self.dir.path().join("index")), &jobs);
         outcomes.sort_by_key(|outcome| outcome.record);
         let outcomes = outcomes.into_iter();
         let saved = outcomes.map(|outcome: Outcome| outcome.settle(&mut self.grid));
@@ -208,6 +210,29 @@ fn a_sheet_gets_the_edits_of_its_songs() {
     open.edit(1, Title, "Tidewater");
     assert_eq!(open.save(), [true]);
     assert_eq!(open.sheet(), expected.replace(" (Live)", ""));
+    let saved = read(&open.files[0], &Custom::default()).unwrap();
+    assert_eq!(saved.fields[&Album], ["Harbor"]);
+}
+
+#[test]
+fn a_save_can_be_stopped_after_the_sheet() {
+    let mut open = Open::new(with_sheet(&[]), &["a.flac"], |rows| rows);
+    let audio = fs::read(&open.files[0]).unwrap();
+    open.edit(0, Album, "Harbor");
+    open.edit(1, Title, "Pier");
+    let saved = open.save_with(|writer, jobs| {
+        let stop = AtomicBool::new(true);
+        let outcome = writer.write_job(&jobs[0], &Custom::default(), &stop);
+        outcome.into_iter().collect()
+    });
+    assert_eq!(saved, [false]);
+    let expected = SHEET.replace("Tidewater", "Pier");
+    assert_eq!(open.sheet(), expected);
+    assert_eq!(fs::read(&open.files[0]).unwrap(), audio);
+    // Only the edit of the file is left.
+    assert_eq!(open.grid.changes().count(), 1);
+    assert_eq!(open.save(), [true]);
+    assert_eq!(open.sheet(), expected);
     let saved = read(&open.files[0], &Custom::default()).unwrap();
     assert_eq!(saved.fields[&Album], ["Harbor"]);
 }
