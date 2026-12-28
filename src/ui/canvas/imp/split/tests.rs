@@ -167,6 +167,9 @@ impl Dialog {
     fn press(self, label: &str) {
         self.button(label).emit_clicked();
         wait_for(|| !self.0.is_visible());
+        let window = self.0.downgrade();
+        drop(self);
+        wait_for(|| window.upgrade().is_none());
     }
 }
 
