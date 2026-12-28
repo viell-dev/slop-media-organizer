@@ -91,6 +91,8 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // What cannot be saved does not stay, and the user is told why. The player needs a good file, so it
     // has to have opened it by now, and it keeps the one that it has open.
     wait_for(|| !player.time.text().starts_with("0:00"));
+    // Closing the editor starts a reread. Let it finish while the file still has its rating.
+    wait_for(|| library.state.borrow().is_idle());
     let damaged = dir.path().join("damaged");
     fs::write(&damaged, b"not audio").unwrap();
     fs::rename(damaged, &second).unwrap();
