@@ -339,7 +339,7 @@ impl RenameFiles {
         self.tree.connect_selected(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |song| this.show_song(song)
+            move |file| this.show_file(file)
         ));
     }
 
@@ -457,10 +457,10 @@ impl RenameFiles {
         self.present();
     }
 
-    /// Show what is wrong with a song, if anything is.
-    fn show_song(&self, song: Option<usize>) {
+    /// Show what is wrong with a file, if anything is.
+    fn show_file(&self, file: Option<usize>) {
         let plan = self.plan.borrow();
-        let Some(row) = song.and_then(|song| plan.as_ref()?.songs.get(song)) else {
+        let Some(row) = file.and_then(|index| plan.as_ref()?.rows().nth(index)) else {
             self.widgets.say("", &[]);
             return;
         };

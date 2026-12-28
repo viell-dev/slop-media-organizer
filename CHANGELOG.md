@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Rename Files** updates the names in `.m3u` and `.m3u8` playlists beside the songs, even when the
+  playlist stays in its folder. **Copy** changes only the copy. A playlist that cannot store a new
+  name is yellow in the preview
+  ([#330](https://github.com/viell-dev/slop-media-organizer/issues/330)).
+
 ### Fixed
 
 - **Save As…** in **Edit Pictures…** gives a picture the extension of its format on Windows, such as

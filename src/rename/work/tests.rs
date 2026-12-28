@@ -286,6 +286,8 @@ enum Kind {
     Copy,
     /// Two files take each other's names, and nothing else happens.
     Trade,
+    /// Two files trade names and a playlist gets the new ones without leaving its folder.
+    Playlist,
     Undo,
     UndoCopy,
 }
@@ -303,7 +305,7 @@ impl Scene {
                 fs::create_dir(target.path().join("New")).unwrap();
                 fs::write(target.path().join("New/3.FLAC"), "other").unwrap();
             }
-            Kind::Trade => {
+            Kind::Trade | Kind::Playlist => {
                 let [first, second] = ["Old/1.flac", "Old/2.flac"].map(|path| place.here(path));
                 work = Work {
                     files: vec![
@@ -314,6 +316,20 @@ impl Scene {
                 };
                 let traded = [("Old/2.flac", "one"), ("Old/1.flac", "two")];
                 after = files(&[&FILES[2..], &traded].concat());
+                if matches!(kind, Kind::Playlist) {
+                    let name = "Old/songs.m3u";
+                    let path = place.here(name);
+                    let mut list = Place::file(path.clone(), path.clone());
+                    let text = "2.flac\r\n1.flac";
+                    let before = b"1.flac\r\n2.flac".to_vec();
+                    fs::write(path, &before).unwrap();
+                    list.sheet = Some(Rewrite {
+                        before,
+                        after: text.as_bytes().to_vec(),
+                    });
+                    work.files.push(list);
+                    after.insert(name.to_owned(), Some(text.to_owned()));
+                }
             }
             Kind::Copy => after = files(&[FILES, RENAMED].concat()),
             Kind::Undo | Kind::UndoCopy => {
@@ -402,6 +418,7 @@ fn a_crash_at_any_point_leaves_the_old_files_or_the_new_ones() {
             Kind::BlockedThere,
             Kind::Copy,
             Kind::Trade,
+            Kind::Playlist,
             Kind::Undo,
             Kind::UndoCopy,
         ] {

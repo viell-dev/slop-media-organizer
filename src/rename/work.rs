@@ -20,8 +20,9 @@ use self::{
     sync::sync,
 };
 use super::{
-    existing, key, parent,
-    sheet::{self, Rewrite},
+    existing, key,
+    lists::{self, Rewrite},
+    parent,
 };
 use crate::{
     issues::access_reason,
@@ -69,7 +70,7 @@ pub(super) struct File {
     /// The folder at the top of the new path.
     pub base: PathBuf,
     pub song: bool,
-    /// What changes in it, if it is a sheet.
+    /// What changes in the text of a CUE sheet or playlist.
     pub sheet: Option<Rewrite>,
     /// What only the library has for it.
     pub kept: Kept,
@@ -554,14 +555,14 @@ fn paired_name(file: &Moved) -> Option<String> {
 fn reversed(file: &Moved, record: &Record, found: Mark) -> io::Result<File> {
     let rewrite = |before: &Vec<u8>| {
         let now = fs::read(&file.to)?;
-        let sheet = |after| Rewrite {
+        let changed = |after| Rewrite {
             before: now.clone(),
             after,
         };
         if file.mark.fits(found) {
-            return Ok(Some(sheet(before.clone())));
+            return Ok(Some(changed(before.clone())));
         }
-        // Someone has changed the sheet since, so only the names in it are put back.
+        // Someone changed the text since. Put back only the names in the current text.
         let there = |path: &Path, same: bool| {
             let mut files = record.files.iter().map(|file| file.to.as_path());
             let alike = |to: &Path| {
@@ -577,14 +578,14 @@ fn reversed(file: &Moved, record: &Record, found: Mark) -> io::Result<File> {
             });
             found.map(Path::to_owned)
         };
-        let back = |path: &Path| {
-            let file = record.files.iter().find(|file| file.to == path);
-            file.map_or_else(|| path.to_owned(), |file| file.from.clone())
-        };
-        let followed = sheet::follow(&now, (&file.to, &file.from), there, back);
-        Ok(followed.sheet.map(sheet))
+        let mut back = lists::Moves::default();
+        for moved in &record.files {
+            back.add(&moved.to, &moved.from, moved.song);
+        }
+        let followed = lists::follow(&now, (&file.to, &file.from), there, &back);
+        Ok(followed.after.map(changed))
     };
-    let sheet = file
+    let rewrite = file
         .sheet
         .as_ref()
         .map_or(Ok(None), rewrite)
@@ -599,7 +600,7 @@ fn reversed(file: &Moved, record: &Record, found: Mark) -> io::Result<File> {
         to: file.from.clone(),
         base,
         song: file.song,
-        sheet,
+        sheet: rewrite,
         kept: file.kept(),
     })
 }
@@ -670,9 +671,9 @@ impl Prepared {
                     self.add_delete(&file.from, mark, &file.to, Mark::default());
                 }
             }
-            if let Some(sheet) = &file.sheet {
+            if let Some(rewrite) = &file.sheet {
                 let now = fs::read(&file.from).map_err(|error| Trouble::at(&file.from, &error))?;
-                if now != sheet.before {
+                if now != rewrite.before {
                     return Err(Trouble::changed(&file.from));
                 }
             }
@@ -688,7 +689,7 @@ impl Prepared {
                 base: file.base.clone(),
                 song: file.song,
                 was,
-                sheet: file.sheet.as_ref().map(|sheet| sheet.before.clone()),
+                sheet: file.sheet.as_ref().map(|rewrite| rewrite.before.clone()),
                 ..Moved::with_kept(&file.kept)
             });
         }
@@ -742,8 +743,8 @@ impl Prepared {
     fn add_fill(&mut self, file: &File, mark: Mark, copies: bool) {
         let from = file.from.clone();
         let is_link = || fs::symlink_metadata(&from).is_ok_and(|found| found.is_symlink());
-        let (source, size, mark) = if let Some(sheet) = &file.sheet {
-            let text = sheet.after.clone();
+        let (source, size, mark) = if let Some(rewrite) = &file.sheet {
+            let text = rewrite.after.clone();
             let mark = Stat::at(&from).map_or(mark, |found| Mark::from(&found));
             let size = text.len() as u64;
             (Source::Text(from, text), size, mark)

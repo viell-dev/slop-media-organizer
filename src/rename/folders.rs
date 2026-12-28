@@ -4,9 +4,12 @@ use std::{
     collections::HashMap,
     ffi::OsString,
     fs, io,
+    io::Read as _,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
+use super::lists::is_playlist;
 use crate::{
     disc,
     folder::{is_media, is_trash},
@@ -43,8 +46,8 @@ pub(super) struct Item {
 pub(super) enum Kind {
     /// An audio file.
     Song,
-    /// A CUE sheet, with what is in it.
-    Sheet(Vec<u8>),
+    /// A CUE sheet or playlist. Only read it if it can take part in the rename.
+    List(OnceLock<Option<Vec<u8>>>),
     /// Any other file.
     Other,
     Folder,
@@ -52,6 +55,27 @@ pub(super) enum Kind {
     Disc,
     /// Something that belongs to the drive or the system.
     Foreign,
+}
+
+impl Item {
+    /// Playlists only take part in the folders of the selected songs. CUE sheets can also
+    /// be in a folder around the discs of an album, or go along with other files.
+    pub(super) fn list(&self, folder: &Path, beside: bool) -> Option<Vec<u8>> {
+        let Kind::List(content) = &self.kind else {
+            return None;
+        };
+        if !beside && !is_sheet(&self.name) {
+            return None;
+        }
+        content
+            .get_or_init(|| {
+                let file = fs::File::open(folder.join(&self.name)).ok()?;
+                let mut bytes = Vec::new();
+                let size = file.take(LARGEST + 1).read_to_end(&mut bytes).ok()?;
+                (size as u64 <= LARGEST).then_some(bytes)
+            })
+            .clone()
+    }
 }
 
 /// What a folder beside songs has.
@@ -129,10 +153,10 @@ impl Folders {
                         pending.push(path);
                     }
                     Kind::Foreign => return Within::Unknown("a part of it is another drive"),
-                    Kind::Sheet(_) | Kind::Other if item.tied => {
+                    Kind::List(_) | Kind::Other if item.tied => {
                         return Within::Unknown("it has a link to another file");
                     }
-                    Kind::Sheet(_) | Kind::Other => files.push(path),
+                    Kind::List(_) | Kind::Other => files.push(path),
                 }
             }
             if files.len() + pending.len() > MANY {
@@ -177,12 +201,8 @@ fn list(folder: &Path) -> io::Result<Vec<Item>> {
             }
         } else if file && is_media(&path) {
             Kind::Song
-        } else if file && is_sheet(&name) {
-            let small = fs::metadata(&path).is_ok_and(|sheet| sheet.len() <= LARGEST);
-            let sheet = small.then_some(&path);
-            sheet
-                .and_then(|path| fs::read(path).ok())
-                .map_or(Kind::Other, Kind::Sheet)
+        } else if file && is_sheet(&name) || kind.is_file() && is_playlist(&path) {
+            Kind::List(OnceLock::new())
         } else {
             Kind::Other
         };

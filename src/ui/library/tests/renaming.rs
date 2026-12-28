@@ -301,22 +301,41 @@ fn wait_for_the_names(library: &Library) {
 /// Two songs get the name of each other. The playlist and the selection stay with the songs.
 fn trade_names(library: &Library, music: &Path) {
     let mixed = music.join("Mixed");
+    let order = mixed.join("order.m3u");
+    let bad = mixed.join("bad.m3u8");
+    let before = format!("{}\n{}\n", MIXED[0], MIXED[2]);
+    fs::write(&order, &before).unwrap();
+    fs::write(&bad, b"# Caf\xe9\nthree.flac").unwrap();
     let songs = |names: [&str; 2]| names.map(|name| mixed.join(name));
     assert_eq!(songs_of_the_playlist(library), songs([MIXED[2], MIXED[0]]));
     let window = open(library, &MIXED);
     assert_tree(
         &window,
         &[
-            (0, "Music", ""),
-            (1, "Mixed", ""),
+            (0, "Music", "warning"),
+            (1, "Mixed", "warning"),
             (2, RENAMED[0], ""),
             (2, RENAMED[1], ""),
             (2, RENAMED[2], ""),
+            (2, "bad.m3u8", "warning"),
+            (2, "order.m3u", "dim-label"),
         ],
     );
+    press(&window, "1 file with warnings");
+    wait_for(|| {
+        says(
+            &window,
+            "bad.m3u8 keeps its old names because it is not UTF-8.",
+        )
+    });
     assert!(!is_offered(&window, "_Undo Last Rename"));
     assert!(!is_offered(&window, "_Delete"), "it comes with the app");
     finish(library, &window, "Rename 3 Files");
+    assert_eq!(
+        fs::read_to_string(&order).unwrap(),
+        format!("{}\n{}\n", RENAMED[2], RENAMED[1])
+    );
+    assert_eq!(fs::read(&bad).unwrap(), b"# Caf\xe9\nthree.flac");
     assert_eq!(names(library)[2..], RENAMED);
     assert_eq!(selected(library), RENAMED);
     assert_eq!(title_of(library, RENAMED[0]), "One");
@@ -331,6 +350,9 @@ fn trade_names(library: &Library, music: &Path) {
     wait_for(|| says(&window, "All files have these names already."));
     assert!(!is_offered(&window, "Rename 3 Files"));
     finish(library, &window, "_Undo Last Rename");
+    assert_eq!(fs::read_to_string(&order).unwrap(), before);
+    fs::remove_file(order).unwrap();
+    fs::remove_file(bad).unwrap();
     assert_eq!(names(library)[2..], MIXED);
     assert_eq!(title_of(library, MIXED[0]), "Two");
     assert_eq!(songs_of_the_playlist(library), songs([MIXED[2], MIXED[0]]));

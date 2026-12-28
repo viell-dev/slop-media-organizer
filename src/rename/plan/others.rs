@@ -10,8 +10,9 @@ use std::{
 use super::{
     super::{
         folders::{Folders, Item, Kind, Within},
-        key, parent,
-        sheet::{self, Followed, Rewrite},
+        key,
+        lists::{self, Followed, Moves, Rewrite},
+        parent,
         system::LONGEST_NAME,
         template::{Action, Place, Template},
     },
@@ -56,8 +57,8 @@ struct Group {
 struct Found {
     going: Vec<Companion>,
     left: Vec<Left>,
-    /// Folders with sheets that can name the songs.
-    sheets: Vec<PathBuf>,
+    /// Folders with lists, and whether the songs are directly in them.
+    folders: Vec<(PathBuf, bool)>,
     emptied: Vec<PathBuf>,
 }
 
@@ -88,12 +89,12 @@ impl Selection {
             {
                 self.follow_folder(plan, group, &mut found);
             }
-            found.sheets.push(group.folder.clone());
+            found.folders.push((group.folder.clone(), true));
             found.emptied.push(group.folder.clone());
         }
         self.follow_discs(plan, template, &groups, &mut found);
         self.settle(plan, &mut found);
-        self.follow_sheets(plan, &found);
+        self.follow_lists(plan, &found);
         warn(plan, found.left);
         if template.action == Action::Move {
             plan.emptied = self.emptied(found.emptied, &template.place);
@@ -199,7 +200,7 @@ impl Selection {
             }
         }
         for (folder, discs) in albums {
-            found.sheets.push(folder.to_owned());
+            found.folders.push((folder.to_owned(), false));
             // Nothing else is in the way of removing it once its last folder has gone.
             if !self.shared.contains(folder) {
                 found.emptied.push(folder.to_owned());
@@ -348,78 +349,80 @@ impl Selection {
         }
     }
 
-    /// Add the other files to the plan, with the sheets that name songs, also those that stay.
-    fn follow_sheets(&mut self, plan: &mut Plan, found: &Found) {
-        let rows = plan
-            .songs
-            .iter()
-            .filter_map(|row| Some((row.from.clone(), row.to.clone()?)));
-        let going = found.going.iter();
-        let mut moved: HashMap<_, _> = rows.collect();
-        moved.extend(going.map(|other| (other.from.clone(), other.to.clone())));
-        let mut sheets = HashMap::new();
-        for folder in &found.sheets {
+    /// Add the other files, including CUE sheets and playlists whose names change only inside.
+    fn follow_lists(&mut self, plan: &mut Plan, found: &Found) {
+        let mut moved = Moves::default();
+        for row in &plan.songs {
+            if let Some(to) = &row.to {
+                moved.add(&row.from, to, true);
+            }
+        }
+        for other in &found.going {
+            moved.add(&other.from, &other.to, false);
+        }
+        let mut lists = HashMap::new();
+        for (folder, beside) in &found.folders {
             for item in self.folders.items(folder) {
-                if let Kind::Sheet(content) = &item.kind {
-                    sheets.insert(folder.join(&item.name), content.clone());
+                if let Some(content) = item.list(folder, *beside) {
+                    lists.insert(folder.join(&item.name), content);
                 }
             }
         }
         let mut others = Vec::new();
         for other in &found.going {
-            let to = &other.to;
-            let content = sheets.remove(&other.from);
-            let content = content.or_else(|| self.sheet(&other.from));
-            let sheet = content.and_then(|content| {
-                let followed = self.follow_sheet(&content, (&other.from, to), &moved);
-                complain(plan, &other.from, &other.songs, &followed);
-                rewrite(content, followed)
+            let from = &other.from;
+            let mut row = along(from.clone(), &other.to, &other.base);
+            let content = lists.remove(from).or_else(|| {
+                // A sheet in a subfolder can go along too.
+                if !crate::subtracks::is_sheet(from.as_os_str()) {
+                    return None;
+                }
+                let folder = parent(from);
+                let mut items = self.folders.items(folder).iter();
+                let item = items.find(|item| from.file_name() == Some(&item.name))?;
+                item.list(folder, false)
             });
-            others.push(along(other.from.clone(), to, &other.base, sheet));
+            if let Some(content) = content {
+                self.update_list(plan, &mut row, &other.songs, content, &moved);
+            }
+            others.push(row);
         }
         if plan.action != Action::Copy {
-            let mut stay: Vec<_> = sheets.into_iter().collect();
+            let mut stay: Vec<_> = lists.into_iter().collect();
             stay.sort_unstable();
             for (path, content) in stay {
-                let followed = self.follow_sheet(&content, (&path, &path), &moved);
                 let songs = plan.songs.iter().enumerate();
                 let near = songs.filter(|(_, row)| parent(&row.from) == parent(&path));
                 let near: Vec<_> = near.map(|(index, _)| index).collect();
-                complain(plan, &path, &near, &followed);
-                if let Some(sheet) = rewrite(content, followed) {
-                    let first = near.first().copied().unwrap_or_default();
-                    let base = plan.songs[first].base.clone();
-                    others.push(along(path.clone(), &path, &base, Some(sheet)));
+                let first = near.first().copied().unwrap_or_default();
+                let mut row = along(path.clone(), &path, &plan.songs[first].base);
+                self.update_list(plan, &mut row, &near, content, &moved);
+                if row.follows() || !row.warnings.is_empty() {
+                    others.push(row);
                 }
             }
         }
         plan.others = others;
     }
 
-    /// What is in a file, if it is a sheet.
-    fn sheet(&mut self, path: &Path) -> Option<Vec<u8>> {
-        let items = self.folders.items(parent(path)).iter();
-        let mut items = items.filter(|item| path.file_name() == Some(&item.name));
-        match &items.next()?.kind {
-            Kind::Sheet(content) => Some(content.clone()),
-            _ => None,
-        }
-    }
-
-    fn follow_sheet(
+    fn update_list(
         &mut self,
-        content: &[u8],
-        paths: (&Path, &Path),
-        moved: &HashMap<PathBuf, PathBuf>,
-    ) -> Followed {
+        plan: &mut Plan,
+        row: &mut Row,
+        songs: &[usize],
+        before: Vec<u8>,
+        moved: &Moves,
+    ) {
         let find = |path: &Path, same| self.folders.find(path, same);
-        let to = |path: &Path| moved.get(path).cloned().unwrap_or_else(|| path.to_owned());
-        sheet::follow(content, paths, find, to)
+        let to = row.to.as_deref().expect("a companion has a destination");
+        let followed = lists::follow(&before, (&row.from, to), find, moved);
+        complain(plan, row, songs, &followed);
+        row.rewrite = followed.after.map(|after| Rewrite { before, after });
     }
 }
 
 fn is_other(item: &Item) -> bool {
-    matches!(item.kind, Kind::Other | Kind::Sheet(_))
+    matches!(item.kind, Kind::Other | Kind::List(_))
 }
 
 /// The names of the songs in a folder.
@@ -453,13 +456,7 @@ fn after<'a>(name: &'a OsStr, start: &OsStr) -> Option<&'a [u8]> {
     same.then_some(rest.as_str().as_bytes())
 }
 
-/// What changes in a sheet with this content, if anything does.
-fn rewrite(before: Vec<u8>, followed: Followed) -> Option<Rewrite> {
-    let after = followed.sheet?;
-    Some(Rewrite { before, after })
-}
-
-fn along(from: PathBuf, to: &Path, base: &Path, sheet: Option<Rewrite>) -> Row {
+fn along(from: PathBuf, to: &Path, base: &Path) -> Row {
     let folder = parent(to);
     Row {
         from,
@@ -469,7 +466,7 @@ fn along(from: PathBuf, to: &Path, base: &Path, sheet: Option<Rewrite>) -> Row {
         to: Some(to.to_owned()),
         errors: Vec::new(),
         warnings: Vec::new(),
-        sheet,
+        rewrite: None,
         kept: Kept::default(),
     }
 }
@@ -479,11 +476,28 @@ fn name_of(path: &Path) -> String {
     name.unwrap_or_default().to_string_lossy().into_owned()
 }
 
-/// Say what a sheet does not follow, at the `songs` that it belongs to and at those that it names.
-fn complain(plan: &mut Plan, sheet: &Path, songs: &[usize], followed: &Followed) {
-    let name = name_of(sheet);
+/// Warn on the playlist itself. A sheet has its warnings on the songs that it belongs to.
+fn complain(plan: &mut Plan, list: &mut Row, songs: &[usize], followed: &Followed) {
+    let name = name_of(&list.from);
+    if followed.invalid {
+        list.warnings.push(format!(
+            "{name} keeps its old names because it is not UTF-8."
+        ));
+    }
     if !followed.unwritable.is_empty() {
         let (about, names): (HashSet<_>, Vec<_>) = followed.unwritable.iter().cloned().unzip();
+        if lists::is_playlist(&list.from) {
+            let what = if names.len() == 1 {
+                "an old name"
+            } else {
+                "old names"
+            };
+            list.warnings.push(format!(
+                "The playlist keeps {what} because its encoding cannot store {}.",
+                listed(&names)
+            ));
+            return;
+        }
         let warning = format!(
             "{name} keeps an old name in it, as its encoding does not have all characters of {}.",
             listed(&names)

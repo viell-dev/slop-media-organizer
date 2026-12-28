@@ -630,6 +630,194 @@ fn extensions_are_corrected_only_if_wanted() {
 }
 
 #[test]
+fn an_album_playlist_gets_the_new_names_of_the_songs_beside_it() {
+    let playlist = "\u{feff}#EXTM3U\r\n#EXTINF:42,01.flac\n01.flac\r\n02.flac\n01.mp3";
+    let scene = Scene::new()
+        .song("Music/x/01.flac", SEASON, ["", "1", "Rain"])
+        .file("Music/x/02.flac", "")
+        .file("Music/x/album.M3U8", playlist)
+        .file("Music/x/list.pls", "File1=01.flac")
+        .file("Music/all.m3u", "x/01.flac");
+    let plan = scene.plan(&loose());
+    assert_eq!(plan.warnings(), 0);
+    run(plan);
+    let read = |path: &str| fs::read_to_string(scene.at(path)).unwrap();
+    assert!(scene.at("Music/x/The Quiet Hours - Rain.flac").is_file());
+    assert_eq!(
+        read("Music/x/album.M3U8"),
+        "\u{feff}#EXTM3U\r\n#EXTINF:42,01.flac\nThe Quiet Hours - Rain.flac\r\n02.flac\n01.mp3"
+    );
+    assert_eq!(read("Music/x/list.pls"), "File1=01.flac");
+    assert_eq!(read("Music/all.m3u"), "x/01.flac");
+}
+
+#[test]
+fn only_small_regular_lists_get_new_names() {
+    let scene = Scene::new()
+        .song("Music/x/01.flac", &[], ["", "", "Rain"])
+        .file("Music/other.m3u", "01.flac\n")
+        .file("Music/x/large.m3u", "01.flac\n")
+        .file("Music/x/limit.m3u", "01.flac\n");
+    symlink("../other.m3u", scene.at("Music/x/link.m3u")).unwrap();
+    for (name, extra) in [("limit.m3u", 0), ("large.m3u", 1)] {
+        let path = scene.at("Music/x").join(name);
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_len(crate::subtracks::LARGEST + extra).unwrap();
+    }
+    let plan = scene.plan(&loose());
+    assert_eq!(scene.paths(&plan)[1], ["Music/x/limit.m3u"]);
+    assert!(plan.others[0].follows());
+}
+
+#[test]
+fn a_playlist_can_move_stay_or_be_copied_with_the_album() {
+    for (action, along) in [
+        (Action::Move, true),
+        (Action::Move, false),
+        (Action::Copy, true),
+        (Action::Copy, false),
+    ] {
+        let scene = Scene::new()
+            .song("Music/x/old 1.flac", SEASON, ["", "1", "Rain"])
+            .song("Music/x/2.flac", SEASON, ["", "2", "Last Light"])
+            .file("Music/x/Scans/other.m3u", "../2.flac");
+        let playlist = "Music/x/order.m3u";
+        let target = "Music/The Quiet Hours/Low Season (2021)";
+        let one = "01. The Quiet Hours - Rain.flac";
+        let two = "02. The Quiet Hours - Last Light.flac";
+        let address = |path: &str| gtk::glib::filename_to_uri(scene.at(path), None).unwrap();
+        let before = format!(
+            "2.flac\n{} \r\n.\\old 1.flac\n{}\n../x/2.flac\n",
+            address("Music/x/old 1.flac"),
+            scene.at("Music/x/2.flac").display()
+        );
+        assert!(before.contains("old%201.flac"));
+        fs::write(scene.at(playlist), &before).unwrap();
+        let plan = scene.plan(&Template {
+            action,
+            others: along,
+            ..albums()
+        });
+        let copies = action == Action::Copy;
+        assert_eq!(plan.warnings(), 0);
+        let notes = tempfile::tempdir().unwrap();
+        let renames = Renames::new(notes.path());
+        let control = Control {
+            stop: &AtomicBool::new(false),
+            progress: &|_| {},
+        };
+        let work = plan.work().unwrap();
+        renames
+            .close(renames.run(&work, &control).unwrap())
+            .unwrap();
+        let read = |path: &str| fs::read_to_string(scene.at(path)).unwrap();
+        if copies {
+            assert_eq!(read(playlist), before);
+        }
+        let new = format!("{target}/order.m3u");
+        if along || !copies {
+            let up = if along {
+                ""
+            } else {
+                "../The Quiet Hours/Low Season (2021)/"
+            };
+            let expected = format!(
+                "{up}{two}\n{} \r\n{}{one}\n{}\n{up}{two}\n",
+                address(&format!("{target}/{one}")),
+                up.replace('/', "\\"),
+                scene.at(&format!("{target}/{two}")).display()
+            );
+            assert_eq!(read(if along { &new } else { playlist }), expected);
+        } else {
+            assert!(!scene.at(&new).exists());
+        }
+        let folder = if along { target } else { "Music/x" };
+        assert_eq!(read(&format!("{folder}/Scans/other.m3u")), "../2.flac");
+        let renames = Renames::new(notes.path());
+        let (undo, warnings) = renames.undo(|_| Ok(None)).unwrap();
+        assert_eq!(warnings, [""; 0]);
+        renames
+            .close(renames.run(&undo, &control).unwrap())
+            .unwrap();
+        assert_eq!(read(playlist), before);
+        assert!(!scene.at(&new).exists());
+    }
+}
+
+#[test]
+fn an_unwritable_entry_stays_and_the_playlist_has_the_warning() {
+    let scene = Scene::new()
+        .song("Music/x/01.flac", &[], ["", "", "雨"])
+        .song("Music/x/02.flac", &[], ["", "", "Été"]);
+    let latin = b"# Caf\xe9\r\n01.flac\r\n02.flac";
+    let paths = ["Music/x/all.m3u", "Music/x/bad.m3u8"].map(|file| scene.at(file));
+    for path in &paths {
+        fs::write(path, latin).unwrap();
+    }
+    let plan = scene.plan(&loose());
+    assert_eq!((plan.errors(), plan.warnings()), (0, 2));
+    assert!(plan.others[0].warnings[0].contains("雨.flac"));
+    assert!(plan.others[0].follows());
+    assert!(plan.others[1].warnings[0].contains("UTF-8"));
+    assert!(!plan.others[1].follows());
+    run(plan);
+    assert_eq!(
+        fs::read(&paths[0]).unwrap(),
+        b"# Caf\xe9\r\n01.flac\r\n\xc9t\xe9.flac"
+    );
+    assert_eq!(fs::read(&paths[1]).unwrap(), latin);
+}
+
+#[test]
+fn a_playlist_changed_after_the_preview_stops_the_rename() {
+    let scene = Scene::new()
+        .song("Music/x/01.flac", &[], ["", "", "Rain"])
+        .file("Music/x/all.m3u", "01.flac\n");
+    let work = scene.plan(&loose()).work().unwrap();
+    let notes = tempfile::tempdir().unwrap();
+    let renames = Renames::new(notes.path());
+    let control = Control {
+        stop: &AtomicBool::new(false),
+        progress: &|_| {},
+    };
+    let list = scene.at("Music/x/all.m3u");
+    fs::write(&list, "02.flac\n").unwrap();
+    let error = renames.run(&work, &control).unwrap_err();
+    assert!(matches!(error, crate::rename::Failure::Failed { path, .. } if path == list));
+    assert_eq!(fs::read_to_string(list).unwrap(), "02.flac\n");
+    assert!(scene.at("Music/x/01.flac").is_file());
+    assert!(!scene.at("Music/x/Rain.flac").exists());
+}
+
+#[test]
+fn undo_keeps_later_edits_to_the_playlist() {
+    let scene = Scene::new()
+        .song("Music/x/01.flac", &[], ["", "", "Rain"])
+        .file("Music/x/01.m3u", "01.flac\n");
+    let work = scene.plan(&loose()).work().unwrap();
+    let notes = tempfile::tempdir().unwrap();
+    let renames = Renames::new(notes.path());
+    let control = Control {
+        stop: &AtomicBool::new(false),
+        progress: &|_| {},
+    };
+    renames
+        .close(renames.run(&work, &control).unwrap())
+        .unwrap();
+    let path = scene.at("Music/x/Rain.m3u");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "Rain.flac\n");
+    fs::write(&path, "# Rain.flac\nRain.flac\nRain.wav\n").unwrap();
+    let (undo, _) = renames.undo(|_| Ok(None)).unwrap();
+    renames
+        .close(renames.run(&undo, &control).unwrap())
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(scene.at("Music/x/01.m3u")).unwrap(),
+        "# Rain.flac\n01.flac\nRain.wav\n"
+    );
+}
+
+#[test]
 fn sheets_name_the_files_as_they_are_called_now() {
     let sheet = "\u{feff}REM Å\r\nFILE \"01.flac\" WAVE\r\n  TRACK 01 AUDIO\r\nFILE \"02.wav\" WAVE\r\n\
                  FILE \"03.flac\" WAVE\r\n";
