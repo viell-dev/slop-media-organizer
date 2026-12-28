@@ -210,7 +210,7 @@ impl Navigation {
 impl Canvas {
     pub(super) fn sync_accessibility(&self) {
         let canvas = self.obj();
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let area = Viewport::new(&canvas);
         let height = self.row_height();
         let (left, top) = self.offsets();
@@ -253,7 +253,7 @@ impl Canvas {
             let y = index.map_or(0, |r| row_y(height, r, top));
             row.widget
                 .allocate(area.width, height, -1, Some(translation(0, y)));
-            let revision = Some(self.grid_revision.get());
+            let revision = Some(self.cells.revision());
             let update = row.index != index || row.revision != revision;
             row.index = index;
             row.revision = revision;

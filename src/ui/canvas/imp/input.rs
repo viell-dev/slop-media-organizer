@@ -3,8 +3,8 @@ use std::{borrow::Cow, cell::Cell, rc::Rc};
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use media_organizer::grid::{Grid, Move, Position, Select};
 
-use super::{Canvas, Editor, entry_limit, pixel};
-use crate::ui::soon;
+use super::{Canvas, Editor, pixel};
+use crate::ui::{cells::entry_limit, soon};
 
 /// The most lines of a text that a tooltip has.
 const TIP_LINES: usize = 16;
@@ -31,7 +31,7 @@ impl Canvas {
                     && modifiers & gtk::accelerator_get_default_mod_mask()
                         == gdk::ModifierType::CONTROL_MASK
                     && imp.editor.borrow().is_none()
-                    && let Some(at) = imp.grid().borrow().cursor()
+                    && let Some(at) = imp.grid().cursor()
                     && let Some(path) = imp.picture_of(at)
                 {
                     imp.open_picture(path);
@@ -64,7 +64,7 @@ impl Canvas {
         use gdk::{Key, ModifierType as Mod};
         use glib::Propagation::{Proceed, Stop};
 
-        let Some(cursor) = self.grid().borrow().cursor() else {
+        let Some(cursor) = self.grid().cursor() else {
             // An empty grid has nothing to navigate, so keys such as Tab move focus onward.
             return Proceed;
         };
@@ -129,7 +129,7 @@ impl Canvas {
             _ => return Proceed,
         };
         let last = {
-            let grid = self.grid().borrow();
+            let grid = self.grid();
             Position {
                 row: grid.rows() - 1,
                 column: grid.columns() - 1,
@@ -167,7 +167,7 @@ impl Canvas {
             self.popup_menu_at_cursor();
             return Stop;
         }
-        let Some(cursor) = self.grid().borrow().cursor() else {
+        let Some(cursor) = self.grid().cursor() else {
             return Proceed;
         };
         if (modifiers & gtk::accelerator_get_default_mod_mask()).is_empty()
@@ -237,7 +237,7 @@ impl Canvas {
         if !self.selects_rows() {
             return self.start_edit();
         }
-        let record = self.grid().borrow().cursor_record();
+        let record = self.grid().cursor_record();
         if let Some(record) = record
             && let Some(activated) = &*self.row_activated.borrow()
         {
@@ -254,7 +254,7 @@ impl Canvas {
         if self.cursor_is_split() {
             return self.split_cell();
         }
-        let cursor = self.grid().borrow().cursor();
+        let cursor = self.grid().cursor();
         if let Some(cursor) = cursor.filter(|_| self.cursor_has_lines()) {
             return self.edit_lyrics(cursor);
         }
@@ -264,13 +264,13 @@ impl Canvas {
     }
 
     fn cursor_is_editable(&self) -> bool {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let cursor = grid.cursor();
         cursor.is_some_and(|cursor| grid.editable(grid.cell(cursor)))
     }
 
     fn cursor_is_split(&self) -> bool {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let cell = grid.cursor().map(|cursor| grid.cell(cursor));
         cell.is_some_and(|cell| grid.can_split(cell) && grid.split(cell).is_some())
     }
@@ -278,7 +278,7 @@ impl Canvas {
     /// Replace the text of the cell at the cursor with what is typed, starting with the key
     /// press that `keys` is handling.
     fn type_into_cell(&self, keys: &gtk::EventControllerKey) -> glib::Propagation {
-        if self.editor.borrow().is_some() || self.grid().borrow().cursor().is_none() {
+        if self.editor.borrow().is_some() || self.grid().cursor().is_none() {
             return glib::Propagation::Proceed;
         }
         let refusal = if self.cursor_is_split() {
@@ -308,7 +308,7 @@ impl Canvas {
             return None;
         }
         self.reveal_cursor();
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let cursor = grid.cursor()?;
         let cell = grid.cell(cursor);
         let obj = self.obj();
@@ -474,7 +474,7 @@ impl Canvas {
     /// go on then, as it would use the old value and hide the reason.
     pub(in crate::ui) fn finish_edit(&self, commit: bool) -> bool {
         // A click on a button takes the focus from the text first, which commits it before this.
-        let accepted = self.refused.take() != Some(self.grid_revision.get());
+        let accepted = self.refused.take() != Some(self.cells.revision());
         let Some(Editor {
             cell,
             changed,
@@ -514,7 +514,7 @@ impl Canvas {
     /// Remember whether text was refused, for a command that the user gave by leaving it. Any
     /// change to the grid or its selection makes it irrelevant.
     pub(in crate::ui) fn note_refusal(&self, accepted: bool) {
-        let revision = self.grid_revision.get();
+        let revision = self.cells.revision();
         self.refused.set((!accepted).then_some(revision));
     }
 
@@ -535,7 +535,7 @@ impl Canvas {
         if self.selects_rows() {
             return self.row_tip_at(x, y, keyboard);
         }
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let height = self.row_height();
         let position = if keyboard {
             grid.cursor()?
@@ -584,7 +584,7 @@ impl Canvas {
     /// Nothing in a row grid is editable, so its tips show headings, the longer explanation a
     /// cell has, and otherwise clipped text in full and what there is to know about the value.
     fn row_tip_at(&self, x: i32, y: i32, keyboard: bool) -> Option<(String, gdk::Rectangle)> {
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let height = self.row_height();
         let position = if keyboard {
             grid.cursor()?

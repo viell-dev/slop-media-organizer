@@ -11,7 +11,6 @@ use gtk::{
     gio, glib,
     pango::EllipsizeMode,
     prelude::*,
-    subclass::prelude::*,
 };
 use media_organizer::{
     folder::{
@@ -23,7 +22,7 @@ use media_organizer::{
     tags::Field,
 };
 
-use super::{super::Canvas as Widget, Canvas, bulk::changed};
+use super::{Cells, changed};
 use crate::ui::{TRAILING, dialog, editor::count, icons::Icon};
 
 /// How long to count what would change before letting other work run.
@@ -51,7 +50,7 @@ struct Text {
 }
 
 struct Preview {
-    canvas: glib::WeakRef<Widget>,
+    cells: Cells,
     /// The rows with a selected cell.
     records: Rc<[RecordId]>,
     choices: Choices,
@@ -61,7 +60,7 @@ struct Preview {
     tags: RefCell<Vec<(Field, gtk::ColumnViewColumn)>>,
     cleaned: gtk::ColumnViewColumn,
     /// The cells in view, whose text follows each change.
-    cells: RefCell<Vec<(gtk::ListItem, Part)>>,
+    items: RefCell<Vec<(gtk::ListItem, Part)>>,
     summary: gtk::Label,
     /// Can be chosen while the preview is up to date, so it does what the preview shows.
     apply: glib::WeakRef<gtk::Button>,
@@ -75,17 +74,19 @@ struct Choices {
     overwrite: gtk::CheckButton,
 }
 
-pub(super) fn open(imp: &Canvas) {
-    let options = imp.name_options.borrow().clone();
+/// Open the dialog over `parent` for the files with a selected cell.
+pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
+    let options = cells.name_options();
     let mut controls = None;
-    let dialog = imp.build_dialog(Icon::Rename, "Tags from File Name", |content| {
-        let (pattern, status) = pattern_row(content, imp);
-        let choices = Choices::new(content, &options);
-        let preview = Preview::new(content, imp, choices, options);
-        controls = Some((pattern, status, Rc::clone(&preview)));
-        Box::new(move |grid| Ok(preview.apply(grid)))
-    });
-    let (Some((dialog, apply)), Some((pattern, status, preview))) = (dialog, controls) else {
+    let (dialog, apply) =
+        cells.build_dialog(parent, Icon::Rename, "Tags from File Name", |content| {
+            let (pattern, status) = pattern_row(content, cells);
+            let choices = Choices::new(content, &options);
+            let preview = Preview::new(content, cells, choices, options);
+            controls = Some((pattern, status, Rc::clone(&preview)));
+            Box::new(move |grid| Ok(preview.apply(grid)))
+        });
+    let Some((pattern, status, preview)) = controls else {
         return;
     };
     dialog.set_default_size(1000, 600);
@@ -121,21 +122,20 @@ pub(super) fn open(imp: &Canvas) {
             move |_| update()
         ));
     }
-    follow_grid(&dialog, &imp.obj(), &preview);
+    follow_grid(&dialog, cells, &preview);
     dialog.present();
 }
 
 /// Show what changes in the grid while the dialog is open, as more files are read.
-fn follow_grid(dialog: &gtk::Window, canvas: &Widget, preview: &Rc<Preview>) {
+fn follow_grid(dialog: &gtk::Window, cells: &Cells, preview: &Rc<Preview>) {
     let weak = Rc::downgrade(preview);
-    let at_once = canvas.connect_local("grid-changed", false, move |_| {
+    let at_once = cells.connect_changing(move || {
         if let Some(preview) = weak.upgrade() {
             preview.invalidate();
         }
-        None
     });
     let weak = Rc::downgrade(preview);
-    let after = canvas.connect_grid_changed(move || {
+    let after = cells.connect_changed(move || {
         if let Some(preview) = weak.upgrade() {
             preview.refresh();
         }
@@ -143,10 +143,10 @@ fn follow_grid(dialog: &gtk::Window, canvas: &Widget, preview: &Rc<Preview>) {
     let handlers = Cell::new(Some([at_once, after]));
     dialog.connect_destroy(glib::clone!(
         #[weak]
-        canvas,
+        cells,
         move |_| {
             for handler in handlers.take().into_iter().flatten() {
-                canvas.disconnect(handler);
+                cells.disconnect(handler);
             }
         }
     ));
@@ -154,7 +154,7 @@ fn follow_grid(dialog: &gtk::Window, canvas: &Widget, preview: &Rc<Preview>) {
 
 /// The field for the pattern with a menu of the tags, and the line below it that says what the
 /// pattern lacks.
-fn pattern_row(content: &gtk::Box, canvas: &Canvas) -> (gtk::Entry, gtk::Label) {
+fn pattern_row(content: &gtk::Box, cells: &Cells) -> (gtk::Entry, gtk::Label) {
     let pattern = gtk::Entry::builder()
         .activates_default(true)
         .hexpand(true)
@@ -169,7 +169,7 @@ fn pattern_row(content: &gtk::Box, canvas: &Canvas) -> (gtk::Entry, gtk::Label) 
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     row.append(&pattern);
     let tags: Vec<_> = {
-        let grid = canvas.grid().borrow();
+        let grid = cells.grid();
         let records = grid.source::<Records>().into_iter();
         let tags = records.flat_map(|records| names::placeholders(records.columns().custom()));
         tags.map(|(name, placeholder)| (name.to_owned(), placeholder))
@@ -358,8 +358,8 @@ impl Choices {
 }
 
 impl Preview {
-    fn new(content: &gtk::Box, canvas: &Canvas, choices: Choices, options: Options) -> Rc<Self> {
-        let records: Rc<[RecordId]> = canvas.grid().borrow().touched_records().into();
+    fn new(content: &gtk::Box, cells: &Cells, choices: Choices, options: Options) -> Rc<Self> {
+        let records: Rc<[RecordId]> = cells.grid().touched_records().into();
         let items = records
             .iter()
             .map(|record| glib::BoxedAnyObject::new(*record));
@@ -381,14 +381,14 @@ impl Preview {
             let cleaned = column("After cleanup", Part::Cleaned, 220);
             column("Result", Part::Result, 200);
             Self {
-                canvas: canvas.obj().downgrade(),
+                cells: cells.clone(),
                 records,
                 choices,
                 reader: RefCell::new(Reader::without_pattern(options)),
                 list: list.clone(),
                 tags: RefCell::default(),
                 cleaned,
-                cells: RefCell::default(),
+                items: RefCell::default(),
                 summary,
                 apply: glib::WeakRef::new(),
                 counting: Cell::default(),
@@ -410,15 +410,14 @@ impl Preview {
     /// Read the names by these options. Returns what is wrong with the pattern, or why there is
     /// none yet.
     fn update(self: &Rc<Self>, pattern: &str) -> Option<String> {
-        let canvas = self.canvas.upgrade()?;
         let options = Options {
             cleanup: self.choices.cleanup.is_active(),
             folders: self.choices.folders.is_active(),
             overwrite: self.choices.overwrite.is_active(),
-            ..canvas.imp().name_options.borrow().clone()
+            ..self.cells.name_options()
         };
         self.cleaned.set_visible(options.cleanup);
-        let reader = canvas.read_grid(|grid| Reader::new(grid, pattern, options.clone()));
+        let reader = Reader::new(&self.cells.grid(), pattern, options.clone());
         let (reader, problem) = match reader {
             Ok(reader) => (reader, None),
             Err(_) if pattern.is_empty() => {
@@ -430,14 +429,15 @@ impl Preview {
                 (Reader::without_pattern(options), Some(problem))
             }
         };
-        let fields: Vec<_> = canvas.read_grid(|grid| {
+        let fields: Vec<_> = {
+            let grid = self.cells.grid();
             let records = grid.source::<Records>();
             let name = |field| records.map(|records| records.columns().custom().name(field));
             let fields = reader.fields().iter();
             fields
                 .filter_map(|&field| Some((field, name(field)?.to_owned())))
                 .collect()
-        });
+        };
         self.reader.replace(reader);
         let mut tags = self.tags.borrow_mut();
         let shown = tags.iter().map(|(field, _)| *field);
@@ -460,7 +460,7 @@ impl Preview {
 
     /// Show what the cells in view have now, and count again.
     fn refresh(self: &Rc<Self>) {
-        for (item, part) in &*self.cells.borrow() {
+        for (item, part) in &*self.items.borrow() {
             self.fill(item, *part);
         }
         self.count();
@@ -469,9 +469,8 @@ impl Preview {
     fn fill(&self, item: &gtk::ListItem, part: Part) {
         let record = item.item().and_downcast::<glib::BoxedAnyObject>();
         let reading = record.and_then(|record| {
-            let canvas = self.canvas.upgrade()?;
             let record = *record.borrow::<RecordId>();
-            canvas.read_grid(|grid| self.reader.borrow().read(grid, record))
+            self.reader.borrow().read(&self.cells.grid(), record)
         });
         let pattern = !self.reader.borrow().fields().is_empty();
         let text = reading.map(|reading| text(&reading, part, pattern));
@@ -520,23 +519,19 @@ impl Preview {
     /// Count for a moment, from the file at `next` on. Returns whether all are counted, which makes
     /// the preview complete.
     fn count_on(&self, next: &mut usize, total: &mut Conversion) -> bool {
-        let Some(canvas) = self.canvas.upgrade() else {
-            return true;
-        };
         let end = Instant::now() + SLICE;
         let reader = self.reader.borrow();
-        let done = canvas.read_grid(|grid| {
-            while let Some(record) = self.records.get(*next) {
-                if let Some(reading) = reader.read(grid, *record) {
-                    total.add(&reading);
-                }
-                *next += 1;
-                if Instant::now() > end {
-                    break;
-                }
+        let grid = self.cells.grid();
+        while let Some(record) = self.records.get(*next) {
+            if let Some(reading) = reader.read(&grid, *record) {
+                total.add(&reading);
             }
-            *next == self.records.len()
-        });
+            *next += 1;
+            if Instant::now() > end {
+                break;
+            }
+        }
+        let done = *next == self.records.len();
         if done {
             let cells = match total.changed {
                 0 => "No cells would change".to_owned(),
@@ -615,14 +610,14 @@ fn column(preview: &Weak<Preview>, title: &str, part: Part) -> gtk::ColumnViewCo
     factory.connect_bind(move |_, object| {
         if let (Some(preview), Some(item)) = (weak.upgrade(), item(object)) {
             preview.fill(&item, part);
-            preview.cells.borrow_mut().push((item, part));
+            preview.items.borrow_mut().push((item, part));
         }
     });
     let weak = Weak::clone(preview);
     factory.connect_unbind(move |_, object| {
         if let (Some(preview), Some(item)) = (weak.upgrade(), item(object)) {
             preview
-                .cells
+                .items
                 .borrow_mut()
                 .retain(|(other, _)| *other != item);
         }

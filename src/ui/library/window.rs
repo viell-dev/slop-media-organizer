@@ -151,7 +151,7 @@ impl Library {
     }
 
     fn files_panel(&self, toggles: &[gtk::ToggleButton]) -> gtk::Box {
-        self.canvas.set_edit_status(&self.report);
+        self.canvas.cells().set_status(&self.report);
         let panel = column(Panel::Files);
         panel.append(&heading(&self.summary, &[]));
         let toolbar = Toolbar::new("Files");

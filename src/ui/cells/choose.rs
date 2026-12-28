@@ -7,7 +7,6 @@ use gtk::{
     accessible::{Property, State},
     gdk, glib,
     prelude::*,
-    subclass::prelude::*,
 };
 use media_organizer::{
     folder::release::{Choice, Words},
@@ -15,28 +14,38 @@ use media_organizer::{
     tags::{Field, release::FURTHER},
 };
 
-use super::Canvas;
+use super::Cells;
 
-pub(in crate::ui) type LibraryWords = Box<dyn Fn(&mut Words)>;
+/// The choices for the cell of a release tag, and for those of the tag that are selected with it.
+pub(in crate::ui) struct Choices {
+    cells: Cells,
+    popup: gtk::Popover,
+}
 
-impl Canvas {
-    pub(super) fn choose_at(&self, at: Position) {
-        let Some((mut words, cells)) = Words::at(&self.grid().borrow(), at) else {
-            self.obj().error_bell();
-            self.report("Choose an editable cell in Release type, Release status or Medium");
-            return;
+impl Choices {
+    /// Show the choices in this popover, which is up to `room` high. It returns `false` if the cell
+    /// has none or cannot be edited.
+    pub(in crate::ui) fn show(
+        cells: &Cells,
+        popup: &gtk::Popover,
+        at: Position,
+        room: i32,
+    ) -> bool {
+        let Some((mut words, chosen)) = Words::at(&cells.grid(), at) else {
+            return false;
         };
-        if let Some(count) = self.library_words.get() {
-            count(&mut words);
-        }
-        let popup = self.chooser.get_or_init(|| {
-            let popup = gtk::Popover::new();
-            self.attach_popup(&popup);
-            popup
-        });
-        self.report("");
-        let (x, y, width) = self.cell_bounds(at);
-        popup.set_pointing_to(Some(&gdk::Rectangle::new(x, y, width, self.row_height())));
+        cells.count_library_words(&mut words);
+        cells.report("");
+        let choices = Self {
+            cells: cells.clone(),
+            popup: popup.clone(),
+        };
+        choices.fill(words, chosen, room);
+        true
+    }
+
+    fn fill(&self, words: Words, cells: Vec<CellId>, room: i32) {
+        let popup = &self.popup;
         let tag = words.field.title();
         let title = match cells.len() {
             1 => tag.to_owned(),
@@ -53,7 +62,7 @@ impl Canvas {
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
-            .max_content_height((self.obj().height() - 96).clamp(96, 420))
+            .max_content_height((room - 96).clamp(96, 420))
             .width_request(220)
             .propagate_natural_width(true)
             .child(&view)
@@ -112,7 +121,7 @@ impl Canvas {
                 if choice != Choice::Further {
                     button.set_group(buttons.first());
                 }
-                let state = choice.state(&self.grid().borrow(), cells, word);
+                let state = choice.state(&self.cells.grid(), cells, word);
                 button.set_active(state == Some(true));
                 if state.is_none() {
                     button.set_inconsistent(true);
@@ -155,9 +164,12 @@ impl Canvas {
         choice: Choice,
         word: String,
     ) {
+        let popup = &self.popup;
         button.connect_toggled(glib::clone!(
-            #[weak(rename_to = canvas)]
-            self.obj(),
+            #[weak(rename_to = all)]
+            self.cells,
+            #[weak]
+            popup,
             #[strong]
             cells,
             move |button| {
@@ -177,12 +189,8 @@ impl Canvas {
                 } else {
                     button.set_inconsistent(false);
                 }
-                canvas
-                    .imp()
-                    .run_bulk(|grid| choice.apply(grid, &cells, &word, add));
-                if choice == Choice::Single
-                    && let Some(popup) = canvas.imp().chooser.get()
-                {
+                all.run_bulk(|grid| choice.apply(grid, &cells, &word, add));
+                if choice == Choice::Single {
                     popup.popdown();
                 }
             }
@@ -190,13 +198,9 @@ impl Canvas {
         if choice == Choice::Single && button.is_active() {
             // The current value won't toggle. GTK emits activate for keys but not clicks.
             let close = glib::clone!(
-                #[weak(rename_to = canvas)]
-                self.obj(),
-                move || {
-                    if let Some(popup) = canvas.imp().chooser.get() {
-                        popup.popdown();
-                    }
-                }
+                #[weak]
+                popup,
+                move || popup.popdown()
             );
             let click = gtk::GestureClick::new();
             click.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -259,6 +263,3 @@ fn navigate(content: &gtk::Box, buttons: Vec<gtk::CheckButton>) {
     });
     content.add_controller(keys);
 }
-
-#[cfg(test)]
-pub(super) mod tests;

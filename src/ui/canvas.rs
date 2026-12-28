@@ -8,11 +8,10 @@ pub(super) use imp::{BUTTONS, MORE_MENU, MenuCommand};
 
 use gtk::{
     glib,
-    prelude::{ObjectExt, RootExt, WidgetExt},
+    prelude::{RootExt, WidgetExt},
     subclass::prelude::ObjectSubclassIsExt,
 };
 use media_organizer::{
-    folder::{names::Options, release::Words, splitting},
     grid::{FieldId, Grid, RecordId, Source},
     library::LibraryId,
     reorder::To,
@@ -21,8 +20,8 @@ use media_organizer::{
 
 use super::{
     appearance::Panel,
+    cells::Cells,
     column_settings::{FileView, Table},
-    soon,
 };
 
 pub(crate) use media_organizer::grid::MAX_ROWS;
@@ -43,8 +42,9 @@ impl Canvas {
         self.queue_draw();
     }
 
-    pub(super) fn set_edit_status(&self, label: &gtk::Label) {
-        self.imp().edit_status.set(Some(label));
+    /// The cells, which the dialogs that change them have in common with other views.
+    pub(super) fn cells(&self) -> &Cells {
+        &self.imp().cells
     }
 
     pub(super) fn new(grid: Grid) -> Self {
@@ -129,31 +129,6 @@ impl Canvas {
         }
     }
 
-    /// Set how **Tags from File Name** starts.
-    pub(super) fn set_name_options(&self, options: Options) {
-        self.imp().name_options.replace(options);
-    }
-
-    /// Count words from the library when the user asks for choices in a release column.
-    pub(super) fn connect_library_words(&self, count: impl Fn(&mut Words) + 'static) {
-        self.imp()
-            .library_words
-            .set(Box::new(count))
-            .unwrap_or_else(|_| unreachable!());
-    }
-
-    /// Set how cells with several artists are split.
-    pub(super) fn set_split_rules(&self, rules: splitting::Rules) {
-        self.imp().splitting.rules.replace(rules);
-    }
-
-    /// Call `keep` with a name that the user no longer wants to be split. It says why that cannot
-    /// be kept.
-    pub(super) fn connect_never_split(&self, keep: impl Fn(&str) -> Result<(), String> + 'static) {
-        let keep_whole = &self.imp().splitting.keep_whole;
-        keep_whole.replace(Some(Box::new(keep)));
-    }
-
     pub(super) fn discard_pastes(&self, message: Option<&str>) {
         self.imp().discard_pastes(message);
     }
@@ -191,19 +166,7 @@ impl Canvas {
         &self,
         changed: impl Fn() + 'static,
     ) -> glib::SignalHandlerId {
-        let changed = std::rc::Rc::new(changed);
-        let scheduled = std::rc::Rc::new(std::cell::Cell::new(false));
-        self.connect_local("grid-changed", false, move |_| {
-            // The signal arrives while the grid is borrowed for the change.
-            if !scheduled.replace(true) {
-                let (changed, scheduled) = (changed.clone(), scheduled.clone());
-                soon(move || {
-                    scheduled.set(false);
-                    changed();
-                });
-            }
-            None
-        })
+        self.cells().connect_changed(changed)
     }
 
     /// Scroll the focused row or cell into view once the grid has its size, which a grid set
@@ -245,7 +208,7 @@ impl Canvas {
 
     /// Read the grid without changing it, so no change is announced.
     pub(super) fn read_grid<R>(&self, f: impl FnOnce(&Grid) -> R) -> R {
-        f(&self.imp().grid().borrow())
+        f(&self.cells().grid())
     }
 
     /// Mutate the grid and announce the change. Nested calls panic.
@@ -262,7 +225,7 @@ impl Canvas {
         &self,
         update: impl FnOnce(&mut T) -> R,
     ) -> Option<R> {
-        self.imp().update_source(update)
+        self.cells().update_source(update)
     }
 }
 

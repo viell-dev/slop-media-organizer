@@ -69,14 +69,14 @@ impl Canvas {
         if !(self.gutter() - ARROW..self.gutter()).contains(&x) {
             return None;
         }
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let record = grid.record_at(self.hit_row(y)?)?;
         Some((record, grid.is_expanded(record)?))
     }
 
     pub(super) fn arrow_tip(&self, x: i32, y: i32) -> Option<(String, gdk::Rectangle)> {
         let (record, open) = self.arrow_at(x, y)?;
-        let row = self.grid().borrow().row_of(record);
+        let row = self.grid().row_of(record);
         let height = self.row_height();
         let top = row_y(height, row, self.offsets().1);
         let area = gdk::Rectangle::new(self.gutter() - ARROW, top, ARROW, height);
@@ -99,7 +99,7 @@ impl Canvas {
             Key::Right | Key::KP_Right => !self.mirrored(),
             _ => return false,
         };
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         if !grid.has_branches() {
             return false;
         }
@@ -133,7 +133,7 @@ impl Canvas {
         });
         if changed {
             self.discard_pastes(Some("Paste cancelled because the visible rows changed"));
-        } else if open && self.grid().borrow().has_closed_branches() {
+        } else if open && self.grid().has_closed_branches() {
             let message = "Cannot expand beyond one million visible rows. Filter the list first.";
             self.report(message);
             crate::ui::announce(&*self.obj(), message);

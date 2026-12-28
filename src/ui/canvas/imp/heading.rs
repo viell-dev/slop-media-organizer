@@ -90,8 +90,7 @@ impl Canvas {
         if y >= self.row_height() {
             return None;
         }
-        self.columns(&self.grid().borrow())
-            .handle(x, self.offsets().0)
+        self.columns(&self.grid()).handle(x, self.offsets().0)
     }
 
     fn press_heading(&self, x: i32, y: i32) {
@@ -100,7 +99,7 @@ impl Canvas {
         }
         self.finish_edit(true);
         let drag = if let Some(column) = self.resize_handle(x, y) {
-            let grid = self.grid().borrow();
+            let grid = self.grid();
             let (_, width) = self.columns(&grid).bounds(column, 0);
             Some(Drag::Resize {
                 field: grid.field(column),
@@ -189,7 +188,7 @@ impl Canvas {
             }
             Some(Drag::Move { column, x, .. }) => {
                 let target = {
-                    let grid = self.grid().borrow();
+                    let grid = self.grid();
                     self.columns(&grid).drop_target(column, x, self.offsets().0)
                 };
                 if let Some((target, _)) = target {
@@ -245,7 +244,7 @@ impl Canvas {
     pub(in crate::ui) fn fit_column(&self, column: usize) {
         // The second press of the double click may also have started a resize.
         self.heading_drag.set(None);
-        let grid = self.grid().borrow();
+        let grid = self.grid();
         let layout = self.text_layout();
         let measure = |text: &str| {
             layout.set_text(text);

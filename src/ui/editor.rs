@@ -32,6 +32,7 @@ use super::{
     View,
     appearance::Panel,
     canvas::Canvas,
+    cells::Cells,
     column_settings::{self, Table},
     custom_tags::CustomTags,
     dialog,
@@ -138,7 +139,7 @@ pub(super) fn open_dialog(
     paths: &super::library::Paths,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
-    connect: impl FnOnce(&Canvas),
+    connect: impl FnOnce(&Cells),
     closed: impl FnOnce(Versions) + 'static,
 ) -> gtk::Window {
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
@@ -157,7 +158,7 @@ pub(super) fn open_dialog(
         settings,
         paths.settings.clone(),
     );
-    connect(&view.canvas);
+    connect(view.canvas.cells());
     // The settings name the custom tags' columns, which the grid has by now.
     view.canvas
         .configure_column_settings(Table::EditTags, paths.editor_columns.clone());
@@ -206,8 +207,8 @@ impl Editor {
         canvas.follow_custom_tags(custom_tags, |grid, custom| {
             grid.reshape_source(|records: &mut Records| records.set_custom(custom))
         });
-        canvas.set_name_options(settings.names.clone());
-        canvas.set_split_rules(settings.splitting.clone());
+        canvas.cells().set_name_options(settings.names.clone());
+        canvas.cells().set_split_rules(settings.splitting.clone());
         let editor = Rc::new(Self {
             window: window.downgrade(),
             canvas,

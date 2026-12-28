@@ -4,8 +4,11 @@ use media_organizer::{
     reorder::To,
 };
 
-use super::{Canvas, column_menu::COLUMN_MENU, entry_limit, from_name};
-use crate::ui::{dialog, editor::count, icons::Icon};
+use super::{Canvas, column_menu::COLUMN_MENU};
+use crate::ui::{
+    cells::{Apply, changed, entry_limit, split_selected, tags_from_name},
+    icons::Icon,
+};
 
 /// A command of a button or a menu, installed on the canvas as the action `grid.<name>`.
 pub(in crate::ui) struct MenuCommand {
@@ -84,7 +87,7 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
             imp.bulk_dialog(Icon::Fill, "Fill with Value", fill_fields);
         }),
         command("Auto-number…", "number", &[], |imp| {
-            let grid = imp.grid().borrow();
+            let grid = imp.grid();
             let Some(cursor) = grid.cursor() else {
                 imp.report("Select a column to number");
                 return;
@@ -105,17 +108,16 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
             imp.bulk_dialog(Icon::Search, "Find and Replace", replace_fields);
         }),
         command("Tags from File Name…", "from-name", &[], |imp| {
-            from_name::open(imp);
+            if let Some(window) = imp.window() {
+                tags_from_name(&imp.cells, &window);
+            }
         }),
     ],
     &[
         command("Split Cell…", "split", &[], Canvas::split_cell),
-        command(
-            "Split Multiple Artists",
-            "split-selected",
-            &[],
-            Canvas::split_selected,
-        ),
+        command("Split Multiple Artists", "split-selected", &[], |imp| {
+            split_selected(&imp.cells);
+        }),
     ],
     &[
         command("Uppercase", "upper", &[], |imp| {
@@ -205,32 +207,12 @@ pub(super) fn install(class: &mut <Canvas as ObjectSubclass>::Class) {
 }
 
 impl Canvas {
-    pub(super) fn report(&self, message: impl AsRef<str>) {
-        if let Some(status) = self.edit_status.upgrade() {
-            status.set_text(message.as_ref());
-        }
-    }
-
     pub(in crate::ui) fn run_bulk(&self, apply: impl FnOnce(&mut Grid) -> usize) {
-        self.report_bulk(|grid| Ok(changed(apply(grid))));
+        self.cells.run_bulk(apply);
     }
 
     pub(super) fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) {
-        let message = self.apply_bulk(apply).unwrap_or_else(|error| error);
-        self.report(message);
-    }
-
-    /// Run a command, and add to its message why it left out cells.
-    fn apply_bulk(
-        &self,
-        apply: impl FnOnce(&mut Grid) -> Result<String, String>,
-    ) -> Result<String, String> {
-        let (result, refusal) = self.grid_mut().refusals(apply);
-        let with_refusal = |message| match refusal {
-            Some(reason) => format!("{message}. {reason}"),
-            None => message,
-        };
-        result.map(with_refusal)
+        self.cells.report_bulk(apply);
     }
 
     /// Move the rows with a selected cell by one.
@@ -266,66 +248,10 @@ impl Canvas {
     }
 
     fn bulk_dialog(&self, icon: Icon, title: &str, fields: impl FnOnce(&gtk::Box) -> Apply) {
-        if let Some((dialog, _)) = self.build_dialog(icon, title, fields) {
+        if let Some(window) = self.window() {
+            let (dialog, _) = self.cells.build_dialog(&window, icon, title, fields);
             dialog.present();
         }
-    }
-
-    /// Build a dialog for a command. Returned with it is its **Apply** button.
-    pub(super) fn build_dialog(
-        &self,
-        icon: Icon,
-        title: &str,
-        fields: impl FnOnce(&gtk::Box) -> Apply,
-    ) -> Option<(gtk::Window, gtk::Button)> {
-        let canvas = self.obj();
-        let window = canvas.root().and_downcast::<gtk::Window>()?;
-        let (dialog, content) = dialog::titled(&window, icon, title, 420);
-        content.set_spacing(6);
-        let apply = fields(&content);
-        let error = gtk::Label::builder()
-            .wrap(true)
-            .xalign(0.0)
-            .visible(false)
-            .build();
-        content.append(&error);
-        let commit = gtk::Button::with_label("Apply");
-        dialog::buttons(&dialog, &content, &commit);
-        let generation = self.grid_generation.get();
-        commit.connect_clicked(glib::clone!(
-            #[weak]
-            canvas,
-            #[weak]
-            dialog,
-            move |_| {
-                let imp = canvas.imp();
-                if generation == imp.grid_generation.get() {
-                    match imp.apply_bulk(&apply) {
-                        Ok(message) => {
-                            imp.report(message);
-                        }
-                        Err(message) => {
-                            error.set_text(&message);
-                            error.set_visible(true);
-                            return;
-                        }
-                    }
-                }
-                dialog.close();
-            }
-        ));
-        Some((dialog, commit))
-    }
-}
-
-/// What a dialog does to the grid, with the message for the status line or what is wrong.
-pub(super) type Apply = Box<dyn Fn(&mut Grid) -> Result<String, String>>;
-
-/// The status message after a command changed this number of `cells`.
-pub(super) fn changed(cells: usize) -> String {
-    match cells {
-        0 => "No cells changed".into(),
-        _ => format!("{} changed", count(cells, "cell", "cells")),
     }
 }
 

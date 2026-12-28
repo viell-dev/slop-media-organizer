@@ -11,13 +11,13 @@ use gtk::prelude::*;
 const LONGEST: usize = 65_530;
 
 /// Whether a field can hold the whole text.
-pub(super) fn fits(text: &str) -> bool {
+pub(in crate::ui) fn fits(text: &str) -> bool {
     text.len() <= LONGEST
 }
 
 /// Keep track of whether a field may have left something out. That stays missing when other text is
 /// deleted, until all of it is.
-pub(super) fn watch(entry: &gtk::Entry) -> Rc<Cell<bool>> {
+pub(in crate::ui) fn watch(entry: &gtk::Entry) -> Rc<Cell<bool>> {
     let cut = Rc::new(Cell::new(false));
     entry.connect_changed({
         let cut = cut.clone();

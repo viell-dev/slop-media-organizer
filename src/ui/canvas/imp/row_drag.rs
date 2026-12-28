@@ -83,7 +83,7 @@ impl Canvas {
     /// released, as it can be the start of moving all selected rows.
     pub(super) fn keeps_selection(&self, x: i32, y: i32) -> bool {
         let row = self.hit_row(y).filter(|_| self.moves_rows(x, y));
-        row.is_some_and(|row| self.grid().borrow().is_row_selected(row))
+        row.is_some_and(|row| self.grid().is_row_selected(row))
     }
 
     fn press_row(&self, x: i32, y: i32) {
@@ -120,7 +120,7 @@ impl Canvas {
             let stays = match &mut drag.does {
                 Does::Select => self.editor.borrow().is_none(),
                 Does::Move(span) => {
-                    let grid = self.grid().borrow();
+                    let grid = self.grid();
                     let rows = grid.touched_rows();
                     let together = rows.array_windows().all(|[row, next]| row + 1 == *next);
                     let ends = rows.first().zip(rows.last()).filter(|_| together);
@@ -193,7 +193,7 @@ impl Canvas {
         };
         let height = i64::from(self.row_height());
         let y = i64::from(y) - height + i64::from(self.offsets().1);
-        let rows = i64::from(self.grid().borrow().rows());
+        let rows = i64::from(self.grid().rows());
         let gap = ((y + height / 2) / height).clamp(0, rows);
         let gap = u32::try_from(gap).expect("it is one of the rows");
         let stays = span.is_some_and(|(first, end)| (first..=end).contains(&gap));
@@ -217,7 +217,7 @@ impl Canvas {
         let obj = self.obj();
         let y = y.min(obj.height() - 1).max(self.row_height());
         let target = {
-            let grid = self.grid().borrow();
+            let grid = self.grid();
             let Some(cursor) = grid.cursor() else {
                 return;
             };

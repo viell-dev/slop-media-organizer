@@ -56,7 +56,7 @@ fn show(canvas: &Canvas, columns: [&str; 2]) {
 
 /// A command that follows refused text does not go on with the old value.
 fn refused_text_stops_commands(canvas: &Canvas, month: CellId) {
-    let status = || canvas.imp().edit_status.upgrade().unwrap().text();
+    let status = || canvas.cells().status().text();
     let refusal = "Enter the month as a number from 1 to 12.";
     for action in ["grid.fill-down", "batch.save"] {
         canvas.with_grid(|grid| {
@@ -110,7 +110,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
         record: RecordId(record),
         field: field(column),
     };
-    let status = || canvas.imp().edit_status.upgrade().unwrap().text();
+    let status = || canvas.cells().status().text();
     let values = |record| {
         let cells = [DATE, MONTH].map(|column| cell(record, column));
         canvas.read_grid(|grid| cells.map(|cell| grid.value(cell).into_owned()))

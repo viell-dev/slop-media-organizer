@@ -12,7 +12,7 @@ use media_organizer::{
     tags::{self, Custom, Field},
 };
 
-use super::super::tests::{assert_label, click};
+use super::{assert_label, click};
 use crate::ui::{press_key, wait_for, widgets};
 
 fn songs() -> Grid {
@@ -60,7 +60,7 @@ fn choice(popup: &gtk::Popover, word: &str) -> gtk::CheckButton {
     label.parent().and_downcast().unwrap()
 }
 
-pub(in crate::ui::canvas::imp) fn release_cells() {
+pub(super) fn release_cells() {
     let view = crate::ui::build(songs());
     let window = gtk::Window::builder()
         .default_width(730)
@@ -68,7 +68,7 @@ pub(in crate::ui::canvas::imp) fn release_cells() {
         .child(&view.layout)
         .build();
     let canvas = &view.canvas;
-    canvas.connect_library_words(|words| {
+    canvas.cells().connect_library_words(|words| {
         if words.field == Field::ReleaseType {
             words.count("encore");
         }

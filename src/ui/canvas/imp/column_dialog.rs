@@ -52,9 +52,7 @@ impl Canvas {
         let manager = Rc::new(Manager::new(&canvas, &list, &together));
         let presets = Row::new(Rc::downgrade(&manager));
         // The columns of generated rows have no names to keep them by.
-        presets
-            .widget
-            .set_visible(self.grid().borrow().has_field_keys());
+        presets.widget.set_visible(self.grid().has_field_keys());
         content.append(&presets.widget);
         content.append(
             &dialog::scrolled(&list)
@@ -171,7 +169,7 @@ impl Canvas {
 impl Manager {
     /// List the columns in their order.
     fn new(canvas: &Widget, list: &gtk::ListBox, together: &Rc<Together>) -> Self {
-        let grid = canvas.imp().grid().borrow();
+        let grid = canvas.imp().grid();
         let mut rows = Vec::new();
         for (field, _) in grid.column_layout().filter(|(f, _)| grid.available(*f)) {
             let mut title = grid.title(field);
@@ -197,7 +195,7 @@ impl Manager {
 
     /// Select the row of the column with the focus, or the first one in a table without rows.
     fn select_focused(&self) {
-        let grid = self.canvas.imp().grid().borrow();
+        let grid = self.canvas.imp().grid();
         let focused = grid.cursor().map(|cursor| grid.field(cursor.column));
         drop(grid);
         let mut rows = self.rows.iter();
@@ -215,7 +213,7 @@ impl Manager {
         let mut fields = rows.into_iter().map(|(field, _)| field);
         let canvas = self.canvas.imp();
         let layout: Vec<_> = {
-            let grid = canvas.grid().borrow();
+            let grid = canvas.grid();
             let before: Vec<_> = grid.column_layout().collect();
             let layout = before.iter().map(|&(field, _)| {
                 if grid.available(field) {
@@ -239,7 +237,7 @@ impl Presettable for Manager {
     }
 
     fn current(&self) -> Arrangement {
-        Arrangement::of(&self.canvas.imp().grid().borrow())
+        Arrangement::of(&self.canvas.imp().grid())
     }
 
     fn changed(&self) -> bool {
@@ -250,7 +248,7 @@ impl Presettable for Manager {
         let canvas = self.canvas.imp();
         canvas.apply_preset();
         let order: Vec<_> = {
-            let grid = canvas.grid().borrow();
+            let grid = canvas.grid();
             grid.column_layout().map(|(field, _)| field).collect()
         };
         let mut rows = self.rows.clone();
@@ -271,7 +269,7 @@ impl Presettable for Manager {
 }
 
 fn is_shown(canvas: &Widget, field: FieldId) -> bool {
-    let grid = canvas.imp().grid().borrow();
+    let grid = canvas.imp().grid();
     (0..grid.columns()).any(|column| grid.field(column) == field)
 }
 
