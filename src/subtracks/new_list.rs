@@ -85,6 +85,16 @@ pub(crate) enum SheetChange {
     PutAway,
 }
 
+impl SheetChange {
+    /// The text that it has then, if it is still there.
+    pub(crate) fn text(&self) -> Option<&str> {
+        match self {
+            Self::Rewrite(text) | Self::Create(text) => Some(text),
+            Self::PutAway => None,
+        }
+    }
+}
+
 /// What a save of a [`NewList`] writes.
 #[derive(Debug)]
 pub(crate) struct Arranged {
