@@ -57,7 +57,7 @@ fn preset(dialog: &gtk::Window) -> (String, bool) {
 }
 
 /// Open the choice and press one of its rows.
-fn choose(dialog: &gtk::Window, name: &str) {
+pub(in crate::ui) fn choose(dialog: &gtk::Window, name: &str) {
     let choice = widgets::<gtk::MenuButton>(dialog).remove(0);
     choice.popup();
     let popover = choice.popover().unwrap();

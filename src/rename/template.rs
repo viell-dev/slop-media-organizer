@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use super::value::Value;
-use crate::tags::{DatePart, Field};
+use crate::tags::{Custom, DatePart, Field};
 
 /// How files are named, and where they go.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -160,7 +160,25 @@ pub enum Test {
     DiffersFrom(Value),
 }
 
+/// The parts as text, with the tags by the names of their columns.
+#[must_use]
+pub fn outline(parts: &[Part], custom: &Custom) -> String {
+    parts.iter().map(|part| part.outline(custom)).collect()
+}
+
 impl Part {
+    /// The part as text, with the tag by the name of its column.
+    #[must_use]
+    pub fn outline(&self, custom: &Custom) -> String {
+        match &self.content {
+            Content::Text(text) => text.clone(),
+            Content::Value(written) => {
+                let title = written.value.title(custom);
+                format!("{}{{{title}}}{}", written.before, written.after)
+            }
+        }
+    }
+
     /// A part with the same text for every file.
     #[must_use]
     pub fn text(text: impl Into<String>) -> Self {

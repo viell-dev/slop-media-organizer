@@ -17,6 +17,7 @@ use media_organizer::{
 
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
+pub(in crate::ui) use super::column_dialog::tests::choose as choose_preset;
 use super::{DEFAULT_WIDTH, GUTTER, Widget, visible_rows};
 use crate::ui::{opened, testing::field, wait_for};
 
@@ -1295,7 +1296,10 @@ pub(in crate::ui) mod input {
     use gtk::{gdk, prelude::*, subclass::prelude::*};
     use media_organizer::grid::Position;
 
-    use super::{super::style::Palette, Widget, button, click, drag_heading, emit_drag, grid_key};
+    use super::{
+        super::{accessibility::cell_data, style::Palette},
+        Widget, button, click, drag_heading, emit_drag, grid_key,
+    };
 
     /// The middle of a cell, in widget coordinates.
     fn point(canvas: &Widget, row: u32, column: usize) -> (i32, i32) {
@@ -1383,6 +1387,17 @@ pub(in crate::ui) mod input {
     pub(in crate::ui) fn tip(canvas: &Widget, row: u32, column: usize) -> Option<String> {
         let (x, y) = point(canvas, row, column);
         canvas.imp().tip_at(x, y, false).map(|(text, _)| text)
+    }
+
+    /// The tip of the heading of a display column.
+    pub(in crate::ui) fn heading_tip(canvas: &Widget, column: usize) -> Option<String> {
+        let (x, _) = point(canvas, 0, column);
+        canvas.imp().tip_at(x, 2, false).map(|(text, _)| text)
+    }
+
+    /// What a screen reader says for a cell.
+    pub(in crate::ui) fn spoken(canvas: &Widget, row: u32, column: usize) -> String {
+        cell_data(&canvas.imp().grid(), Position { row, column }).label
     }
 
     /// Press a key in the canvas and return whether the canvas handled it.

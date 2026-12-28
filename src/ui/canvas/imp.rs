@@ -23,6 +23,7 @@ use self::{
 };
 
 use std::{
+    borrow::Cow,
     cell::{Cell as Value, OnceCell, Ref, RefCell, RefMut},
     collections::HashMap,
     rc::Rc,
@@ -1148,10 +1149,28 @@ impl Canvas {
     }
 }
 
-/// Return a column's title with an arrow for the sort direction, hollow when an edit has left
-/// the sort stale. With several sort columns, a number gives their priority.
-fn column_heading(grid: &Grid, column: usize) -> std::borrow::Cow<'_, str> {
-    let title = grid.title(grid.field(column));
+/// What the title of a computed column ends with, and how a screen reader says it.
+const COMPUTED: &str = " ƒ";
+const SPOKEN: &str = ", computed";
+
+/// Return a column's title with a mark if it is computed, and an arrow for the sort direction, hollow
+/// when an edit has left the sort stale. With several sort columns, a number gives their priority.
+fn column_heading(grid: &Grid, column: usize) -> Cow<'_, str> {
+    heading_with(grid, column, COMPUTED)
+}
+
+/// The title of a field, with `computed` after it if it is that.
+fn title_with<'a>(grid: &'a Grid, field: FieldId, computed: &str) -> Cow<'a, str> {
+    let mut title = grid.title(field);
+    if grid.formula(field).is_some() {
+        title.to_mut().push_str(computed);
+    }
+    title
+}
+
+/// The heading of a column, with `computed` after its title if it is that.
+fn heading_with<'a>(grid: &'a Grid, column: usize, computed: &str) -> Cow<'a, str> {
+    let title = title_with(grid, grid.field(column), computed);
     match grid.sort(column) {
         Some(sort) => {
             let arrow = match (sort.descending, sort.stale) {

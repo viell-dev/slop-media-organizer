@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{
     disc,
-    folder::{Album, Column, Columns, printable},
+    folder::{Album, Column, Columns, Computed, printable},
     grid::{CellId, FieldId, Grid, Mark, MarkKind, Part, RecordId, Source, Symbols},
     player::{Level, Levels, Playable},
     reorder::To,
@@ -200,11 +200,11 @@ pub struct Playlist {
 }
 
 impl Playlist {
-    /// An empty playlist, with a column for each custom tag in `custom` after the fixed ones.
+    /// An empty playlist with these columns, or with the usual ones and those of custom tags.
     #[must_use]
-    pub fn new(custom: Custom) -> Self {
+    pub fn new(columns: impl Into<Columns>) -> Self {
         Self {
-            columns: Columns::new(custom),
+            columns: columns.into(),
             songs: Vec::new(),
             records: HashMap::new(),
             failures: HashMap::new(),
@@ -225,6 +225,11 @@ impl Playlist {
     /// [`Files::set_custom`](super::Files::set_custom) does.
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
         self.columns.set_custom(custom)
+    }
+
+    /// Show these computed columns, and return the same as [`set_custom`](Self::set_custom).
+    pub fn set_computed(&mut self, computed: &Rc<[Computed]>) -> Vec<Option<FieldId>> {
+        self.columns.set_computed(computed)
     }
 
     /// Call library folders by these names in the songs' folders.
@@ -649,7 +654,7 @@ impl Playlist {
             }
             Place::Before(record) => Place::Before(record.and_then(|record| first_from(record.0))),
         };
-        let mut playlist = Self::new(self.custom().clone());
+        let mut playlist = Self::new(self.columns.clone());
         playlist.add(songs);
         playlist.place = place;
         playlist.shuffled = self.shuffled.as_ref().map(|order| order.moved(&now));
@@ -686,6 +691,10 @@ impl Source for Playlist {
 
     fn title(&self, field: FieldId) -> Cow<'_, str> {
         self.columns.title(field)
+    }
+
+    fn formula(&self, field: FieldId) -> Option<Cow<'_, str>> {
+        self.columns.formula(field)
     }
 
     fn field_key(&self, field: FieldId) -> Option<Cow<'_, str>> {

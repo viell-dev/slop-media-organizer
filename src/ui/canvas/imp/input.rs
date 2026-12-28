@@ -598,7 +598,10 @@ impl Canvas {
         } else {
             let (column, left, width) = self.hit_column(x)?;
             if y < height {
-                let title = super::column_heading(&grid, column).into_owned();
+                let mut title = super::column_heading(&grid, column).into_owned();
+                if let Some(formula) = grid.formula(grid.field(column)) {
+                    title.extend(["\n", &*formula]);
+                }
                 return Some((title, gdk::Rectangle::new(left, 0, width, height)));
             }
             Position {

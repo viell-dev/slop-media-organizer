@@ -392,7 +392,7 @@ fn texts(parts: &[gtk::ToggleButton]) -> Vec<String> {
 }
 
 /// Search the list of tags for one, and take it with Enter. Returns the window for the new part.
-fn add_tag(editor: &gtk::Window, search: &str, title: &str) -> gtk::Window {
+pub(super) fn add_tag(editor: &gtk::Window, search: &str, title: &str) -> gtk::Window {
     let mut menus = widgets::<gtk::MenuButton>(editor).into_iter();
     let menu = menus.next().unwrap();
     menu.popup();
@@ -459,9 +459,19 @@ fn make_a_template(library: &Library) {
     assert!(press_key(&list, gdk::Key::Down, alt));
     assert_eq!(steps(&editor).1, now);
 
+    // A selected part stays so with another action, but not once another row is selected.
+    let go_to = |row| list.select_row(list.row_at_index(row).as_ref());
+    go_to(4);
+    parts(&editor)[0].set_active(true);
+    for other in [2, 1] {
+        action.set_selected(other);
+        assert!(is_offered(&editor, "Edit…"));
+    }
+    go_to(1);
+    assert!(!is_offered(&editor, "Edit…"));
+    go_to(4);
+
     // Without a file name there is nothing to save.
-    let row = list.row_at_index(4).unwrap();
-    list.select_row(Some(&row));
     for left in [1, 0] {
         parts(&editor)[0].set_active(true);
         press(&editor, "Remove");

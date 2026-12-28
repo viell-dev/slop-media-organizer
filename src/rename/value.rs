@@ -108,11 +108,14 @@ impl Value {
         parts.find(|value| value.key() == key)
     }
 
-    /// What the column with the same is called.
+    /// What the column with the same is called. A custom tag that was removed since has no name.
     #[must_use]
     pub fn title(self, custom: &Custom) -> Cow<'_, str> {
         match self {
-            Self::Tag(field) => custom.name(field).into(),
+            Self::Tag(field) => match custom.name(field) {
+                "" => "Removed tag".into(),
+                name => name.into(),
+            },
             Self::DatePart(date, part) => date.part_title(part).into(),
             Self::FileName => "File name".into(),
             Self::Format => "File format".into(),

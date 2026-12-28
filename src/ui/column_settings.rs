@@ -13,6 +13,7 @@ use std::{
 
 use gtk::glib;
 use media_organizer::{
+    folder::Column,
     grid::{FieldId, Grid},
     tags::Field,
 };
@@ -93,6 +94,22 @@ impl Arrangement {
             columns: columns.collect(),
             others: true,
         }
+    }
+
+    /// The same with the computed columns that `former` also has, each after the column that it is
+    /// after there.
+    pub(super) fn with_computed_of(mut self, former: &Self) -> Self {
+        for (index, column) in former.columns.iter().enumerate() {
+            let place = |key: &str| self.columns.iter().position(|(known, _)| known == key);
+            if !Column::is_computed(&column.0) || place(&column.0).is_some() {
+                continue;
+            }
+            let mut before = former.columns[..index].iter().rev();
+            let before = before.find_map(|(key, _)| place(key));
+            self.columns
+                .insert(before.map_or(0, |before| before + 1), column.clone());
+        }
+        self
     }
 
     /// The layout for all fields of `grid`. A column that it lacks is left out, such as that of a

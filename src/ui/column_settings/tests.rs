@@ -211,6 +211,42 @@ fn a_preset_of_the_users_own_is_there_for_all_tables() {
     assert_eq!(load(), None);
 }
 
+/// The tag editor offers the presets of the other tables, but it has no computed columns.
+#[test]
+fn a_preset_keeps_computed_columns_that_a_table_does_not_have() {
+    let arrangement = |columns: &[(&str, bool)]| Arrangement {
+        columns: columns
+            .iter()
+            .map(|(key, shown)| ((*key).to_owned(), *shown))
+            .collect(),
+        others: true,
+    };
+    let former = arrangement(&[
+        ("computed-3", true),
+        ("artist", true),
+        ("computed-1", true),
+        ("computed-2", false),
+        ("custom-4", true),
+        ("title", false),
+        ("computed-5", true),
+    ]);
+    let current = arrangement(&[("title", true), ("genre", true), ("artist", false)]);
+    let expected = [
+        ("computed-3", true),
+        ("title", true),
+        ("computed-5", true),
+        ("genre", true),
+        ("artist", false),
+        ("computed-1", true),
+        ("computed-2", false),
+    ];
+    assert_eq!(current.with_computed_of(&former), arrangement(&expected));
+    // One that is already there stays where it is now.
+    let current = arrangement(&[("computed-1", false), ("title", true)]);
+    let one = arrangement(&[("title", true), ("computed-1", true)]);
+    assert_eq!(current.clone().with_computed_of(&one), current);
+}
+
 #[test]
 fn custom_tag_columns_are_saved_by_identity_and_ignored_once_removed() {
     let mut saved = grid(&custom(&[3, 7]));

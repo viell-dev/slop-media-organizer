@@ -1,9 +1,11 @@
 //! The **Rename Files** window, which shows what the selected files are going to be called with a
-//! template, and the windows in which templates are made.
+//! template, and the windows in which templates are made. The parts of a computed column are edited
+//! in the same way.
 
 mod editor;
 mod part;
-mod picker;
+pub(super) mod parts;
+pub(super) mod picker;
 mod templates;
 mod tree;
 mod window;

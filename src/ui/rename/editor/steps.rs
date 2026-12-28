@@ -6,8 +6,9 @@ use std::{
 };
 
 use gtk::{accessible::Property, glib, prelude::*};
+use media_organizer::rename::{Level, outline};
 
-use super::{Editor, shown};
+use super::Editor;
 use crate::ui::{dialog, icons::Icon, remove_rows, reorder::Reorder, show_hand};
 
 /// How much further in a step is than the one before.
@@ -73,7 +74,7 @@ impl Steps {
         remove_rows(&self.list);
         let folders = editor.folders();
         let draft = editor.draft.borrow();
-        let text = |level| shown(level, &editor.custom).trim().to_owned();
+        let text = |level: &Level| outline(level, &editor.custom).trim().to_owned();
         for (index, level) in draft.folders.iter().take(folders).enumerate() {
             let row = step(index, Icon::Folder, &text(level), false);
             let remove = gtk::Button::builder()

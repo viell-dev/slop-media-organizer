@@ -30,6 +30,7 @@ use super::{
     super::{
         appearance::Panel,
         canvas::{Canvas, MAX_ROWS},
+        computed::ComputedColumns,
         custom_tags::CustomTags,
         file_manager, key_file,
     },
@@ -102,12 +103,18 @@ impl Stored {
 impl PlaylistPanel {
     /// An empty playlist. It is stored in `file`, and its place in
     /// `settings`, once [`restore`](Self::restore) was called.
-    pub(super) fn new(custom_tags: &Rc<CustomTags>, file: PathBuf, settings: PathBuf) -> Rc<Self> {
+    pub(super) fn new(
+        custom_tags: &Rc<CustomTags>,
+        computed: &Rc<ComputedColumns>,
+        file: PathBuf,
+        settings: PathBuf,
+    ) -> Rc<Self> {
         let playlist = Playlist::new(custom_tags.current());
         let canvas = Canvas::new(Grid::with_row_selection(Box::new(playlist)));
         canvas.follow_custom_tags(custom_tags, |grid, custom| {
             grid.reshape_source(|playlist: &mut Playlist| playlist.set_custom(custom))
         });
+        canvas.follow_computed::<Playlist>(computed);
         canvas.set_panel(Panel::Playlist);
         let summary = gtk::Label::new(None);
         let problem = gtk::Label::builder()

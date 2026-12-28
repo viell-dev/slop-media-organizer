@@ -4,8 +4,11 @@ use std::{slice, time::Duration};
 
 use super::*;
 use crate::{
-    library::{Change, ListState, Playlist, Rules, Song, Songs, SortOrder, Step},
-    player::Part,
+    folder::{Columns, Computed, ComputedId},
+    grid::Grid,
+    library::{self, Change, ListState, Playlist, Rules, Song, Songs, SortOrder, Step},
+    player,
+    rename::{Part, Value, Written},
     subtracks::{Beside, KeptSong},
     tags::KeptValue,
 };
@@ -106,7 +109,7 @@ fn a_song_has_its_own_values_and_those_of_its_file() {
     let part = |song: &Entry| song.within.as_ref().unwrap().song.part;
     let start = Duration::from_secs(5 * 60 + 12) + Duration::from_millis(480);
     let end = Some(Duration::from_mins(15));
-    assert_eq!(part(second), Part { start, end });
+    assert_eq!(part(second), player::Part { start, end });
     let length = Duration::from_secs(9 * 60 + 47) + Duration::from_millis(520);
     assert_eq!(second.length(), Some(length));
     assert_eq!(part(third).end, None);
@@ -131,7 +134,7 @@ fn a_song_has_what_only_the_library_has_for_it() {
         (field, KeptValue { values, in_file })
     };
     let song = |title: &str, start, end, kept: &[(Field, KeptValue)]| KeptSong {
-        part: Part {
+        part: player::Part {
             start: Duration::from_secs(start),
             end: Some(Duration::from_secs(end)),
         },
@@ -508,4 +511,95 @@ fn a_playlist_keeps_songs_while_their_file_changes() {
         (third.path(), third.entry.length()),
         (moved.path(), songs[2].length())
     );
+}
+
+#[test]
+fn a_computed_column_has_the_own_values_of_a_song_and_outlasts_other_changes() {
+    let version = |text: &str| Written {
+        before: " (".to_owned(),
+        after: ")".to_owned(),
+        ..Written::new(Value::Tag(Field::from_key(text).unwrap()))
+    };
+    let column = |id, name: &str, parts| Computed {
+        id: ComputedId(id),
+        name: name.to_owned(),
+        parts,
+    };
+    let title = || Part::value(Value::Tag(Field::Title));
+    let genre: Rc<[_]> = [
+        column(4, "With genre", vec![title(), version("genre").into()]),
+        column(9, "Only a text", vec![Part::text("Listen")]),
+    ]
+    .into();
+    let file = recording(&TAGS, SHEET);
+    let entries = [Rc::clone(&file)].into_iter();
+    let entries = entries.chain(file.songs().into_iter().map(Rc::new));
+    let root = Root {
+        id: RootId(1),
+        library: MY_LIBRARY,
+        path: "/music".into(),
+    };
+    let columns = Columns::default().with_computed(Rc::clone(&genre));
+    let mut files = library::Files::with_songs_below(&[root], entries, columns);
+    let field = |files: &dyn Source, key| {
+        let mut fields = (0..files.fields()).map(FieldId);
+        fields.find(|field| files.field_key(*field).unwrap() == key)
+    };
+    let texts = |files: &dyn Source, key| {
+        let field = field(files, key).unwrap();
+        let records = (0..files.records()).map(RecordId);
+        let texts = records.map(|record| files.text(record, field).into_owned());
+        texts.collect::<Vec<_>>()
+    };
+    let with_genre = [
+        "Harbor Sessions (Folk)",
+        "Tidewater (Folk)",
+        "Slow Signal (Ambient)",
+        // It has no title. What the list shows for that is no value.
+        "(Folk)",
+    ];
+    assert_eq!(texts(&files, "computed-4"), with_genre);
+    assert_eq!(texts(&files, "computed-9"), ["Listen"; 4]);
+    let computed = field(&files, "computed-4").unwrap();
+    assert_eq!(files.title(computed), "With genre");
+    assert_eq!(files.formula(computed).unwrap(), "{Title} ({Genre})");
+    assert_eq!(files.formula(FieldId(0)), None);
+    assert!(!files.shown_by_default(computed));
+    let folder = field(&files, "folder").unwrap();
+    assert!(files.subdued(RecordId(1), folder) && !files.subdued(RecordId(1), computed));
+
+    // A new tag comes before them, and a removed one is not taken for another.
+    let id = CustomId(1);
+    let custom: Custom = [CustomTag::named(id, "Occasion")].into_iter().collect();
+    let moved = files.set_custom(&custom);
+    assert_eq!(moved[computed.0], Some(FieldId(computed.0 + 1)));
+    assert_eq!(texts(&files, "computed-4"), with_genre);
+    let mut other = column(
+        4,
+        "By occasion",
+        vec![Part::value(Value::Tag(Field::Custom(id)))],
+    );
+    let moved = files.set_computed(&[other.clone()].into());
+    let now = field(&files, "computed-4");
+    assert_eq!(moved[computed.0 + 1..], [now, None], "one is gone");
+    assert_eq!(files.formula(now.unwrap()).unwrap(), "{Occasion}");
+    files.set_custom(&Custom::default());
+    let now = field(&files, "computed-4").unwrap();
+    assert_eq!(files.formula(now).unwrap(), "{Removed tag}");
+    assert_eq!(texts(&files, "computed-4"), [""; 4]);
+
+    // A playlist has them too, also after it was made again without some of its songs.
+    other.parts = vec![title()];
+    let columns = Columns::default().with_computed([other].into());
+    let mut playlist = Playlist::new(columns);
+    playlist.add((0..4).map(|record| files.song(RecordId(record))));
+    let mut grid = Grid::with_row_selection(Box::new(playlist));
+    let titles = |grid: &Grid| texts(grid.source::<Playlist>().unwrap(), "computed-4");
+    assert_eq!(
+        titles(&grid),
+        ["Harbor Sessions", "Tidewater", "Slow Signal", ""]
+    );
+    grid.select_records([RecordId(0), RecordId(3)], None);
+    let grid = Playlist::without_selected(&grid).unwrap();
+    assert_eq!(titles(&grid), ["Tidewater", "Slow Signal"]);
 }

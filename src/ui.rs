@@ -5,6 +5,7 @@ mod canvas;
 mod cells;
 mod check_list;
 mod column_settings;
+mod computed;
 mod context_menu;
 mod custom_tags;
 mod dialog;
