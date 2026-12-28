@@ -265,6 +265,18 @@ fn one_file(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) {
     assert!(dialog.says("The picture is damaged") && dialog.apply.is_sensitive());
     assert_eq!(dialog.selected(), [0]);
 
+    // Windows takes the extension from the filter.
+    for (encoding, name, filter) in [
+        (Encoding::Jpeg, "cover.jpg", Some("JPEG (.jpg)")),
+        (Encoding::Unknown, "cover.bin", None),
+    ] {
+        let chooser = saving(Kind::FRONT, encoding);
+        assert_eq!(chooser.initial_name().unwrap(), name);
+        let first = chooser.filters().and_then(|filters| filters.item(0));
+        let first = first.and_downcast::<gtk::FileFilter>();
+        let first = first.and_then(|filter| filter.name());
+        assert_eq!(first.as_deref(), filter);
+    }
     let copy = folder.join("copy.png");
     let source = {
         let pictures = dialog.pictures.borrow();
