@@ -630,7 +630,8 @@ file is not rated, which is not the same as `0`.
 
 Other programs do not agree on where a rating is and how it counts, so what they have stored starts
 out as ignored and stays as it is. [Ratings of other
-programs](./docs/tag-fields.md#favorites-and-ratings) says how to use it.
+programs](./docs/tag-fields.md#favorites-and-ratings) says how to use it. On Windows, editing the
+tags of an MP3 file in the Explorer [loses the rating](#editing-mp3-tags-in-windows-explorer).
 
 ### Now Playing
 
@@ -1716,7 +1717,8 @@ are a year or a full date, and sort fields use the ID3v2.4 frames that other tag
 ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their name. The editor refuses to
 change read-only frames or save a tag it could only keep in part. Only a conversion to ID3v2.3
 shortens a read-only date, such as an original date with a month. [**Save removes
-values**](#saving-edits) lists that, unless the library keeps the whole date.
+values**](#saving-edits) lists that, unless the library keeps the whole date. On Windows, [editing
+an MP3 file in the Explorer](#editing-mp3-tags-in-windows-explorer) damages some of these frames.
 
 An MP3 with a readable ID3v2 tag can still open when a trailing APE item has an invalid size.
 Saving leaves the APE tag alone.
@@ -2210,6 +2212,25 @@ Windows as well. To forget the library, the playlist, the column layouts and the
 folder while the app is closed. This leaves audio and video files alone.
 
 Screen readers cannot read the app on Windows, as the GTK in the package was built without that.
+
+#### Editing MP3 tags in Windows Explorer
+
+Change the tags of MP3 files in this app or in another tag editor, and not in the **Properties**
+window of Windows. If you change something there, such as the title or the stars, Windows also
+writes the other tags again and [damages some of
+them](https://github.com/viell-dev/slop-media-organizer/issues/427). That happens to the MP3 files
+of every program:
+
+- **Ratings of this app, ReplayGain and custom tags** lose their values, and so do other fields that
+  start with `TXXX:`. **Tag Mapping** shows which tags have such fields.
+- **People with a role**, such as producers, lose their names.
+- **Comments and lyrics** become empty if they are stored as UTF-8, and Windows does not show those
+  either. From `0.1.0-alpha.32` on, the app stores new and changed ones so that Windows shows and
+  keeps them. Those from older versions and other programs stay as they are until you change them.
+
+To look at the properties changes nothing. FLAC, M4A and WMA files keep all their tags. The app
+cannot bring lost values back. [Calculate ReplayGain](#calculate-replaygain) again, and enter the
+rest again or copy the files from a backup.
 
 ## Contributing and reporting problems
 
