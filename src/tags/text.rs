@@ -275,7 +275,7 @@ pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
         return false;
     }
     if matches!(slot.form, Form::Number | Form::Total) {
-        return kind == TagKind::Vorbis;
+        return kind.location() == Location::Vorbis;
     }
     match kind {
         TagKind::Id3v23 => key.starts_with(CREDIT),
@@ -284,7 +284,9 @@ pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
             !one.iter().any(|frame| key.starts_with(frame)) && !id3_timestamp(key) && !id3_link(key)
         }
         TagKind::Mp4 | TagKind::Mp4Gnre => key != FLAG && !mp4_integer(key),
-        TagKind::Vorbis | TagKind::Asf | TagKind::Ape | TagKind::ApeV1 => true,
+        TagKind::VorbisLegacy | TagKind::Vorbis | TagKind::Asf | TagKind::Ape | TagKind::ApeV1 => {
+            true
+        }
         TagKind::MatroskaAudio | TagKind::MatroskaVideo => key != matroska::TITLE,
         TagKind::Aiff => key == ANNOTATION,
         TagKind::Riff | TagKind::Dsdiff | TagKind::Lyrics3 | TagKind::Id3v1 => false,

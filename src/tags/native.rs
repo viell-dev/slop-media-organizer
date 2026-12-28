@@ -58,6 +58,7 @@ impl Native {
             Self::Riff(_) => TagKind::Riff,
             Self::Aiff(_) => TagKind::Aiff,
             Self::Dsdiff(_) => TagKind::Dsdiff,
+            Self::Vorbis(tag) if tag.legacy_text => TagKind::VorbisLegacy,
             Self::Vorbis(_) => TagKind::Vorbis,
             Self::Ape(tag) if tag.was_v1 => TagKind::ApeV1,
             Self::Mp4(tag) if tag.upgraded_genre => TagKind::Mp4Gnre,
@@ -74,7 +75,7 @@ impl Native {
     pub(super) fn empty(kind: TagKind) -> Self {
         match kind {
             TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => Self::Id3(Id3v2Tag::default()),
-            TagKind::Vorbis => Self::Vorbis(VorbisComments::default()),
+            TagKind::VorbisLegacy | TagKind::Vorbis => Self::Vorbis(VorbisComments::default()),
             TagKind::Mp4Gnre | TagKind::Mp4 => Self::Mp4(Ilst::default()),
             TagKind::Asf => Self::Asf(asf::Tag::default()),
             TagKind::MatroskaAudio | TagKind::MatroskaVideo => Self::Matroska(Matroska::new(kind)),

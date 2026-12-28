@@ -1376,6 +1376,7 @@ fn upgrade(
         let upgrade = match at {
             Location::Ape => super::SaveChange::Convert(TagKind::ApeV1, TagKind::Ape),
             Location::Mp4 => super::SaveChange::Mp4Genre,
+            Location::Vorbis => super::SaveChange::Convert(TagKind::VorbisLegacy, TagKind::Vorbis),
             _ => unreachable!(),
         };
         assert_eq!(preview.other, usage.writes().then_some(upgrade).as_slice());
@@ -1383,6 +1384,40 @@ fn upgrade(
             let after = Change::new(&data, save).save(path)?;
             assert_eq!(after.fields[&field], [value]);
             assert!(!plan(&after, &Fields::new(), None)?.writes());
+        }
+    }
+    Ok(())
+}
+
+/// Old programs stored the text in the encoding of their system.
+#[test]
+fn vorbis_comments_in_another_encoding_are_upgraded() -> Result<()> {
+    let windows: &[(&str, &[u8])] = &[("Blåbärsöl", b"Bl\xe5b\xe4rs\xf6l"), ("Rosé", b"Ros\xe9")];
+    let shift_jis: &[(&str, &[u8])] = &[("テスト曲", b"\x83\x65\x83\x58\x83\x67\x8b\xc8")];
+    for texts in [windows, shift_jis] {
+        let (_dir, path) = fixture("flac")?;
+        let fill = |i: usize, new: &[u8]| ["x", "y"][i].repeat(new.len());
+        let texts: Vec<_> = texts.iter().zip([Title, Artist]).enumerate().collect();
+        let fields = texts.iter();
+        let fields = fields.map(|(i, ((_, new), field))| (*field, vec![fill(*i, new)]));
+        write(&path, &fields.collect())?;
+        let mut bytes = fs::read(&path)?;
+        for (i, ((_, new), _)) in &texts {
+            let old = fill(*i, new);
+            let at = bytes.windows(old.len()).position(|w| w == old.as_bytes());
+            bytes[at.unwrap()..][..old.len()].copy_from_slice(new);
+        }
+        for (_, ((text, _), field)) in &texts {
+            fs::write(&path, &bytes)?;
+            upgrade(&path, Format::Flac, Location::Vorbis, *field, text)?;
+        }
+        // An edit of another field does not lose them.
+        fs::write(&path, &bytes)?;
+        write(&path, &edit(Album, "New"))?;
+        let saved = fs::read(&path)?;
+        for (_, ((text, new), field)) in &texts {
+            assert_eq!(read(&path)?.fields[field], [*text]);
+            assert!(contains(&saved, text.as_bytes()) && !contains(&saved, new));
         }
     }
     Ok(())

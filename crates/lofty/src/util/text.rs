@@ -5,6 +5,7 @@ use std::str::Utf8Error;
 use std::string::{FromUtf8Error, FromUtf16Error};
 
 use byteorder::ReadBytesExt;
+use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 
 /// Errors that can occur while encoding text
 #[derive(Copy, Clone, Debug)]
@@ -308,6 +309,33 @@ impl TextDecodeOptions {
 		self.bom = bom;
 		self
 	}
+}
+
+/// Decode texts that are not UTF-8, in the legacy encoding of the program that wrote them
+///
+/// It is guessed once from all of them, as a short text alone carries too little signal.
+pub(crate) fn decode_legacy<T>(texts: &[T]) -> impl Iterator<Item = String>
+where
+	T: AsRef<[u8]>,
+{
+	let mut detector = EncodingDetector::new(Iso2022JpDetection::Deny);
+	for text in texts {
+		detector.feed(text.as_ref(), false);
+		// Keep the end of one text from pairing with the start of the next.
+		detector.feed(b"\n", false);
+	}
+	detector.feed(&[], true);
+	let encoding: &'static encoding_rs::Encoding = detector.guess(None, Utf8Detection::Deny);
+	texts.iter().map(move |text| {
+		let (text, _) = encoding.decode_without_bom_handling(text.as_ref());
+		trim_end_nulls_str(&text).to_owned()
+	})
+}
+
+/// A text that should be UTF-8, or whatever its legacy encoding makes of it
+pub(crate) fn utf8_or_legacy(bytes: Vec<u8>) -> String {
+	utf8_decode(bytes.clone())
+		.unwrap_or_else(|_| decode_legacy(&[bytes]).next().unwrap_or_default())
 }
 
 pub(crate) fn decode_text<R>(

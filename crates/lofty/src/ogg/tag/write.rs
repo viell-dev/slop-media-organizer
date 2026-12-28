@@ -14,6 +14,7 @@ use crate::ogg::tag::read::verify_comments;
 use crate::ogg::verify_signature;
 use crate::picture::{Picture, PictureInformation};
 use crate::util::io::FileLike;
+use crate::util::text::utf8_or_legacy;
 
 use std::borrow::Cow;
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
@@ -80,17 +81,7 @@ where
 	md_reader.read_exact(&mut vendor)?;
 	verify_comments(md_reader).map_err(TagParseError::from)?;
 
-	let vendor_str;
-	match String::from_utf8(vendor) {
-		Ok(s) => vendor_str = Cow::Owned(s),
-		Err(_) => {
-			// TODO: Error on strict?
-			log::warn!("OGG vendor string is not valid UTF-8, not re-using");
-			vendor_str = Cow::Borrowed("");
-		},
-	}
-
-	tag.vendor = vendor_str;
+	tag.vendor = Cow::Owned(utf8_or_legacy(vendor));
 
 	let add_framing_bit = format == FileType::Vorbis;
 	let new_metadata_packet = if format == FileType::OggFlac {
