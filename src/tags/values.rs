@@ -222,6 +222,7 @@ impl<'a> InFile<'a> {
             Location::Mp4 => TagKind::Mp4,
             Location::MatroskaAudio => TagKind::MatroskaAudio,
             Location::MatroskaVideo => TagKind::MatroskaVideo,
+            Location::Asf => TagKind::Asf,
             Location::Ape => TagKind::Ape,
             Location::Riff => TagKind::Riff,
             Location::Aiff => TagKind::Aiff,

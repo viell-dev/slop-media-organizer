@@ -87,7 +87,7 @@ impl Custom {
                     continue;
                 }
                 // The app came to know these files when every list already had all default keys.
-                let new = usual.location.is_matroska()
+                let new = usual.location.defaults_for_old_lists()
                     && !chosen.iter().any(|key| key.location == usual.location);
                 let missing = if new {
                     usual.clone()

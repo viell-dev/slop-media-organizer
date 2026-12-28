@@ -62,12 +62,22 @@ fn every_kind_of_file_plays_to_its_end() {
     let (player, events) = player();
     for kind in [
         "aac", "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "mpc", "oga", "ogg",
-        "opus", "spx", "tak", "tta", "wav", "webm", "wv",
+        "opus", "spx", "tak", "tta", "wav", "webm", "wma", "wv",
     ] {
         let number = player.play(fixture(&format!("tone.{kind}")));
         // They are so short that they can be over before their length and position are asked for.
         let seen = wait(&events, number, over);
         assert_eq!(seen.last(), Some(&Event::Ended), "{kind}: {seen:?}");
+    }
+}
+
+#[test]
+fn the_windows_encoders_play_to_the_end() {
+    let (player, events) = player();
+    for file in ["tagged", "voice-short", "lossless-short", "pro-short"] {
+        let number = player.play(fixture(&format!("../windows-media/{file}.wma")));
+        let seen = wait(&events, number, over);
+        assert_eq!(seen.last(), Some(&Event::Ended), "{file}: {seen:?}");
     }
 }
 

@@ -44,7 +44,7 @@ impl Location {
         match self {
             Self::Id3 => Some(format!("TXXX:{name}")),
             Self::Vorbis => Some(name.to_uppercase()),
-            Self::Ape => Some(name.to_owned()),
+            Self::Asf | Self::Ape => Some(name.to_owned()),
             Self::Mp4 => Some(format!("----:com.apple.iTunes:{name}")),
             Self::MatroskaAudio | Self::MatroskaVideo => {
                 Some(name.to_uppercase().replace(' ', "_"))
@@ -75,6 +75,17 @@ impl Location {
                     return Ok(text::PICTURE.to_owned());
                 }
                 Ok(key)
+            }
+            Self::Asf => {
+                if typed.contains('\0') || !(1..32767).contains(&typed.encode_utf16().count()) {
+                    return Err(
+                        "Use a name that fits in 65,534 bytes of UTF-16 including its end.",
+                    );
+                }
+                if text && binary(self, typed) {
+                    return Err("This field holds a picture. It can only be ignored or removed.");
+                }
+                Ok(fixed(typed, &super::asf::FIXED).unwrap_or_else(|| typed.to_owned()))
             }
             Self::Ape => {
                 if !(2..=255).contains(&typed.len()) {

@@ -46,7 +46,7 @@ fn each_kind_of_video_is_read() {
         let title = data.fields.get(&Field::Title);
         let read = matches!(
             container,
-            Container::Mp4 | Container::Matroska | Container::WebM
+            Container::Mp4 | Container::Matroska | Container::WebM | Container::Asf
         );
         let expected = read.then(|| vec!["A title".to_owned()]);
         assert_eq!(title, expected.as_ref(), "{extension}");
@@ -168,6 +168,9 @@ fn a_save_writes_the_tags_of_a_video() {
         ("Clip.mka", "mkv", Container::Matroska),
         ("Clip.webm", "webm", Container::WebM),
         ("Clip.ogg", "webm", Container::WebM),
+        ("Clip.wmv", "wmv", Container::Asf),
+        ("Clip.wma", "wmv", Container::Asf),
+        ("Clip.asf", "wmv", Container::Asf),
     ] {
         let path = dir.path().join(name);
         fs::copy(folder().join(format!("video.{source}")), &path).unwrap();
@@ -437,7 +440,7 @@ fn a_save_leaves_other_videos_alone() {
         (Field::Title, vec!["Another title".to_owned()]),
         (Field::Album, vec!["An album".to_owned()]),
     ]);
-    for extension in ["avi", "flv", "m2ts", "mov", "mpg", "ogv", "ts", "wmv"] {
+    for extension in ["avi", "flv", "m2ts", "mov", "mpg", "ogv", "ts"] {
         let data = read(&folder().join(format!("video.{extension}")), &custom).unwrap();
         let plan = plan(&data, &edits, Some(&Kept::default())).unwrap();
         assert!(plan.steps.is_empty(), "{extension}: {:?}", plan.steps);

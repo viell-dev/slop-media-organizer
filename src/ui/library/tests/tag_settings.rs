@@ -447,6 +447,7 @@ fn choose_fields(library: &Library) {
         "ID3v2 | TSRC",
         "Vorbis comment | ISRC",
         "MP4 | ----:com.apple.iTunes:ISRC",
+        "Windows Media | WM/ISRC",
         "Matroska audio | ISRC",
         "Matroska audio | 30:ISRC",
         "Matroska video | ISRC",

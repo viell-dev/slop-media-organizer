@@ -439,7 +439,7 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
         let usual = Custom::default().keys(Field::ArtistNames).count();
         assert_eq!(names().count(), usual);
         assert!(names().all(|key| key.default || key.usage == Use::Ignore));
-        assert!(names().all(|key| key.default == key.location.is_matroska()));
+        assert!(names().all(|key| key.default == key.location.defaults_for_old_lists()));
         assert!(
             custom
                 .keys(track)
@@ -807,19 +807,20 @@ fn library_ratings_become_stars_on_upgrade() {
     assert_eq!(conn.query_row(up_to_date, [], |row| row.get(0)), Ok(0));
 }
 
-/// Earlier versions knew no tags in Matroska files, so the next refresh reads these again. What it
-/// finds does not replace what the user entered meanwhile.
+/// The first refresh that knows the tags of Matroska and Windows Media files reads them again.
+/// What it finds does not replace what the user entered meanwhile.
 #[test]
 fn files_whose_tags_were_not_known_are_read_again() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
-    let paths = ["a.mkv", "b.webm", "c.mp4", "d.flac"].map(PathBuf::from);
+    let paths = ["a.mkv", "b.webm", "c.wmv", "d.mp4", "e.flac"].map(PathBuf::from);
     let files = store.insert_files(root.id, &paths).unwrap();
     let formats = [
         Format::Video(Container::Matroska),
         Format::Video(Container::WebM),
+        Format::Video(Container::Asf),
         Format::Video(Container::Mp4),
         Format::Flac,
     ];
@@ -836,6 +837,7 @@ fn files_whose_tags_were_not_known_are_read_again() {
         store.apply(&[read]).unwrap();
     }
     keep(&mut store, files[0], Field::Title, "Entered", "");
+    keep(&mut store, files[2], Field::Title, "My video", "");
     drop(store);
     let conn = Connection::open(&db).unwrap();
     conn.pragma_update(None, "user_version", 10).unwrap();
@@ -846,16 +848,24 @@ fn files_whose_tags_were_not_known_are_read_again() {
         let paths = paths.query_map([], |row| row.get::<_, String>(0)).unwrap();
         paths.collect::<rusqlite::Result<Vec<_>>>().unwrap()
     };
-    assert_eq!(outdated(), ["a.mkv", "b.webm"]);
+    assert_eq!(outdated(), ["a.mkv", "b.webm", "c.wmv"]);
 
-    for (&id, format) in files.iter().zip(&formats[..2]) {
+    for (&id, format) in files.iter().zip(&formats[..3]) {
         let mut content = readable(Fields::new());
         if let Content::Readable(info) = &mut content {
             info.format = *format;
-            let items = [("INFO:TITLE", "In the file"), ("50:ARTIST", "Somebody")];
-            info.tags = [(TagKind::MatroskaVideo, items.into_iter().collect())]
-                .into_iter()
-                .collect();
+            let (kind, items) = if *format == Format::Video(Container::Asf) {
+                (
+                    TagKind::Asf,
+                    [("Title", "In the file"), ("Author", "Somebody")],
+                )
+            } else {
+                (
+                    TagKind::MatroskaVideo,
+                    [("INFO:TITLE", "In the file"), ("50:ARTIST", "Somebody")],
+                )
+            };
+            info.tags = [(kind, items.into_iter().collect())].into_iter().collect();
         }
         let read = Update::Read {
             id,
@@ -867,10 +877,14 @@ fn files_whose_tags_were_not_known_are_read_again() {
     assert_eq!(outdated(), [""; 0]);
     let custom = store.custom_tags().unwrap();
     let entries = store.entries().unwrap();
-    let shown = entries[..2].iter().map(|entry| {
+    let shown = entries[..3].iter().map(|entry| {
         let fields = [Field::Title, Field::Artist];
         fields.map(|field| entry.values(field, &custom).concat())
     });
-    let expected = [["Entered", "Somebody"], ["In the file", "Somebody"]];
+    let expected = [
+        ["Entered", "Somebody"],
+        ["In the file", "Somebody"],
+        ["My video", "Somebody"],
+    ];
     assert_eq!(shown.collect::<Vec<_>>(), expected);
 }

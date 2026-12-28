@@ -311,6 +311,7 @@ pub(super) fn tagged(tag: TagKind, fields: Fields) -> Metadata {
         Location::Vorbis => Format::Flac,
         Location::Id3 => Format::Mp3,
         Location::Mp4 => Format::M4a,
+        Location::Asf => Format::Wma,
         Location::MatroskaAudio => Format::MatroskaAudio,
         Location::MatroskaVideo => Format::Video(Container::Matroska),
         Location::Ape => Format::MonkeysAudio,
@@ -631,10 +632,11 @@ fn a_file_is_what_it_has_inside() {
         ("tta", "TTA"),
         ("wav", "WAV"),
         ("webm", "MKA"),
+        ("wma", "WMA"),
         ("wv", "WV"),
     ] {
         for wrong in [
-            "flac", "mp3", "ogg", "m4a", "ape", "aac", "mpc", "tak", "tta",
+            "flac", "mp3", "ogg", "m4a", "ape", "aac", "mpc", "tak", "tta", "wma",
         ] {
             let path = dir.path().join(extension).with_extension(wrong);
             fs::copy(fixtures.join("tone").with_extension(extension), &path).unwrap();
@@ -659,7 +661,7 @@ fn loading_reads_every_file_and_reports_failures() {
     let mut files = scan(&fixtures, false).unwrap().files;
     let expected = [
         "AAC", "AIFF", "DFF", "DSF", "FLAC", "M4A", "MKA", "MP2", "MP3", "MPC", "Ogg FLAC", "Ogg",
-        "Opus", "SPX", "TAK", "TTA", "WAV", "MKA", "WV",
+        "Opus", "SPX", "TAK", "TTA", "WAV", "MKA", "WMA", "WV",
     ];
     assert_eq!(files.len(), expected.len());
     let count = u32::try_from(expected.len()).unwrap();

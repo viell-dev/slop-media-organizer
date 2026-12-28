@@ -211,7 +211,7 @@ fn fixture_folder() -> tempfile::TempDir {
         let path = entry.unwrap().path();
         // The checks know the files by their places in the list, which has none of these.
         let others = [
-            "sh", "py", "aac", "dff", "dsf", "mpc", "oga", "spx", "tak", "tta",
+            "sh", "py", "aac", "dff", "dsf", "mpc", "oga", "spx", "tak", "tta", "wma",
         ]
         .map(Some);
         if !others.contains(&path.extension().and_then(|extension| extension.to_str())) {
