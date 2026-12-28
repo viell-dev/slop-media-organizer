@@ -956,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "media-organizer"
-version = "0.1.0-alpha.38"
+version = "0.1.0-alpha.39"
 dependencies = [
  "csv",
  "ebur128",
