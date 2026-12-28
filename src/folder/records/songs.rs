@@ -5,16 +5,18 @@ use std::{borrow::Cow, collections::BTreeMap, time::Duration};
 use super::{Entry, Records, Row, State};
 use crate::{
     folder::{Column, SEPARATOR, duration},
-    grid::{Branch, RecordId},
+    grid::{Branch, NO_VALUE, RecordId},
     subtracks::{
-        self, Beside, KeptSong, KeptSongs, Listed, Rewritten, SongEdits, Source, kept_after,
-        same_songs,
+        self, Beside, KeptSong, KeptSongs, Listed, Rewritten, SongEdits, Source, is_none,
+        kept_after, same_songs,
     },
     tags::{self, Custom, Error, Field, Fields, Kept, LibraryValue, Metadata, Plan, Split},
 };
 
 const NOT_WRITTEN: &str = "The settings do not let a save write the list of subtracks in this file";
 const NOT_YET: &str = "The list of subtracks can hold it by now, and gets it once it is edited";
+/// Why the library has to know that a song has no value.
+const EMPTY: &str = "A list of subtracks cannot say that one has no value where its file has one";
 /// The number under which edits are for a song that the file does not have any more.
 const GONE_SONG: u32 = 0;
 /// Why those cannot be saved.
@@ -159,7 +161,7 @@ impl Entry {
         songs: &SongEdits,
     ) -> Result<(Option<Plan>, SongPlan), Error> {
         for edits in songs.values() {
-            if let Some((field, reason)) = tags::mistakes(data.in_file(), edits) {
+            if let Some((field, reason)) = tags::mistakes(data.in_file(), &with_values(edits)) {
                 return Err(Error::invalid(field, reason));
             }
         }
@@ -203,8 +205,7 @@ impl Entry {
         if self.kept.is_none()
             && let Some((field, value)) = kept.after.iter().find_map(|song| song.kept.iter().next())
         {
-            let reason = list.misfit(field, &value.values.join(SEPARATOR));
-            return Err(Error::invalid(field, reason.unwrap_or(NOT_YET)));
+            return Err(Error::invalid(field, list.reason(field, &value.values)));
         }
         let in_tags = plan.is_some();
         let sheet = (!in_tags && new.changes()).then_some(new);
@@ -233,6 +234,23 @@ impl SongList {
         let unwritable = (!self.writable).then_some(NOT_WRITTEN);
         unwritable.or_else(|| self.source.misfit(field, value))
     }
+
+    /// Why only the library has these values of a song.
+    fn reason(&self, field: Field, values: &[String]) -> &'static str {
+        if values.is_empty() {
+            return EMPTY;
+        }
+        let reason = self.misfit(field, &values.join(SEPARATOR));
+        reason.unwrap_or(NOT_YET)
+    }
+}
+
+/// The edits that give a song a value.
+fn with_values(edits: &Fields) -> Fields {
+    let edits = edits.iter().filter(|(_, values)| !is_none(values));
+    edits
+        .map(|(field, values)| (*field, values.clone()))
+        .collect()
 }
 
 impl<'a> Song<'a> {
@@ -272,6 +290,7 @@ impl<'a> Song<'a> {
     pub(super) fn text(&self, column: Column, custom: &Custom) -> Option<Cow<'a, str>> {
         Some(match column {
             Column::Tag(Field::Pictures) => return None,
+            Column::Tag(field) if self.is_kept_empty(field) => NO_VALUE.into(),
             Column::Tag(field) => Self::shown(field, |field| self.values(field)).into(),
             Column::Duration => self
                 .length()
@@ -296,6 +315,18 @@ impl<'a> Song<'a> {
         column.of_file(|field| self.listed.has(field, self.kept))
     }
 
+    /// Whether it has no value although it would have that of the file.
+    fn is_kept_empty(&self, field: Field) -> bool {
+        self.listed.has(field, self.kept)
+            && self.own(field).is_empty()
+            && self.listed.follows(field, self.kept)
+    }
+
+    /// Whether it can be.
+    pub(super) fn keeps_empty(&self, field: Field) -> bool {
+        self.entry.kept.is_some() && self.listed.follows(field, self.kept)
+    }
+
     /// What the cell of a field shows without a value of its own, if that is what the file has.
     pub(super) fn without_value(&self, field: Field) -> Option<String> {
         let follows = self.listed.follows(field, self.kept);
@@ -307,6 +338,9 @@ impl<'a> Song<'a> {
     pub(super) fn divided(&self, field: Field, text: &str) -> (Vec<String>, Vec<String>) {
         if let Some(split) = field.split().and_then(|_| Split::new(text)) {
             return (vec![split.text()], vec![text.to_owned()]);
+        }
+        if text == NO_VALUE {
+            return (vec![String::new()], Vec::new());
         }
         let values = self.values(field);
         if text.is_empty() || values.join(SEPARATOR) != text {
@@ -320,6 +354,9 @@ impl<'a> Song<'a> {
     pub(super) fn refusal(&self, field: Field, text: &str) -> Option<&'static str> {
         let data = self.entry.metadata()?;
         let (values, split) = self.divided(field, text);
+        if is_none(&values) {
+            return self.entry.kept.is_none().then_some(EMPTY);
+        }
         let mut edits = Fields::from([(field, values)]);
         edits.extend(field.split().map(|field| (field, split)));
         if let Some((_, reason)) = tags::mistakes(data.in_file(), &edits) {
@@ -338,17 +375,18 @@ impl<'a> Song<'a> {
         self.entry.kept.as_ref()?;
         let reason = match edit {
             Some("") => return None,
+            Some(NO_VALUE) => EMPTY,
             Some(text) => {
                 let (values, _) = self.divided(field, text);
                 self.list.misfit(field, &values.join(SEPARATOR))?
             }
             None => {
                 let listed = self.listed.own(field);
-                let kept = self.kept.values(field, listed)?.join(SEPARATOR);
-                if kept == listed.join(SEPARATOR) {
+                let kept = self.kept.values(field, listed)?;
+                if !kept.is_empty() && kept.join(SEPARATOR) == listed.join(SEPARATOR) {
                     return None;
                 }
-                self.list.misfit(field, &kept).unwrap_or(NOT_YET)
+                self.list.reason(field, kept)
             }
         };
         Some(tags::only_kept(field, reason))
@@ -563,13 +601,12 @@ impl Records {
             let kept = planned.unwrap_or(Some(song.kept))?;
             let values = kept.iter().filter_map(|(field, value)| {
                 let values = kept.values(field, &value.in_file)?;
-                let text = values.join(SEPARATOR);
                 Some(LibraryValue {
                     field,
                     tag: custom.name(field).to_owned(),
                     values: values.to_vec(),
                     in_file: value.in_file.clone(),
-                    reason: song.list.misfit(field, &text).unwrap_or(NOT_YET),
+                    reason: song.list.reason(field, values),
                 })
             });
             Some((record, values.collect()))

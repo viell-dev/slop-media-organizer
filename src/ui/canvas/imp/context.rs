@@ -8,7 +8,12 @@ use media_organizer::grid::{Position, Select};
 
 use crate::ui::{append_commands, dialog::after_layout};
 
-use super::{Canvas, bulk::CELL_MENU, column_menu::COLUMN_MENU, pixel};
+use super::{
+    Canvas,
+    bulk::{CELL_MENU, KEEP_EMPTY_MENU},
+    column_menu::COLUMN_MENU,
+    pixel,
+};
 
 impl Canvas {
     pub(super) fn install_context_menu(&self) {
@@ -85,6 +90,9 @@ impl Canvas {
         let menu = gio::Menu::new();
         if !self.selects_rows() {
             append_commands(&menu, CELL_MENU, forward);
+            if at.is_some_and(|at| self.can_keep_empty(at)) {
+                append_commands(&menu, KEEP_EMPTY_MENU, forward);
+            }
         } else if own.is_none() && !branches {
             return;
         }
@@ -106,6 +114,11 @@ impl Canvas {
         // For those who use the keyboard, what concerns the columns is here as well.
         append_commands(&menu, COLUMN_MENU, forward);
         self.popup(&menu.upcast(), x, y);
+    }
+
+    fn can_keep_empty(&self, at: Position) -> bool {
+        let grid = self.grid().borrow();
+        grid.can_keep_empty(grid.cell(at))
     }
 
     pub(in crate::ui) fn close_menu(&self) {

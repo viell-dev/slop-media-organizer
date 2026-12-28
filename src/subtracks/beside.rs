@@ -160,6 +160,7 @@ mod tests {
 
     #[test]
     fn a_sheet_keeps_its_encoding_unless_it_lacks_a_character() {
+        type Stored = fn(&str) -> Vec<u8>;
         let dir = tempfile::tempdir().unwrap();
         let recording = dir.path().join("a.flac");
         let sheet = dir.path().join("a.cue");
@@ -167,7 +168,6 @@ mod tests {
         let wide = |text: &str| Encoding::Utf16 { big: true }.encode(&format!("\u{feff}{text}"));
         let utf8 = |text: &str| text.as_bytes().to_vec();
         let marked = |text: &str| format!("\u{feff}{text}").into_bytes();
-        type Stored = fn(&str) -> Vec<u8>;
         for (before, title, after) in [
             (windows as Stored, "Smørrebrød", windows as Stored),
             (windows, "Światło", marked),

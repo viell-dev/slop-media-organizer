@@ -7,8 +7,15 @@ use super::{Beside, KeptSong, Key, Listed, Source, find, helium, of_songs, same_
 use crate::tags::{Field, Fields, Kept, KeptChanges, KeptValue, SEPARATOR, Tags};
 
 /// The values that songs are to have, by their number. A song without values for a field follows its
-/// file there again.
+/// file there again, unless it is to [have none](is_none).
 pub type SongEdits = BTreeMap<u32, Fields>;
+
+/// Whether these values of an edit, which are one empty text, are for a song that is to have no value
+/// although its file has one.
+#[must_use]
+pub fn is_none(values: &[String]) -> bool {
+    matches!(values, [value] if value.is_empty())
+}
 
 /// Where the songs of a recording are listed, and the text that this has with other values.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -174,6 +181,12 @@ fn kept_song<'a>(
 ) -> KeptChanges {
     let value = |field, values: &[String]| {
         let in_list = in_list(field);
+        if is_none(values) {
+            return Some(KeptValue {
+                values: Vec::new(),
+                in_file: in_list.to_vec(),
+            });
+        }
         // Without a value of its own, it has that of its file.
         let differs = !same_text(values, in_list);
         differs.then(|| KeptValue {

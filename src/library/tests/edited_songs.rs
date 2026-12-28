@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::{
     folder::{Column, Opened, Records},
-    grid::{CellId, Grid, RecordId},
+    grid::{CellId, Grid, RecordId, Select},
     library::{Job, Outcome, Saver, save_in_file},
     subtracks::{self, Beside},
     tags::{
@@ -106,6 +106,7 @@ impl Open {
             records.set(row, Ok(data));
         }
         self.grid = Grid::new(Box::new(records));
+        self.grid.set_all_expanded(true);
     }
 
     fn records(&self) -> &Records {
@@ -132,8 +133,8 @@ impl Open {
         self.records().review(self.grid.changes());
         let jobs = Job::pending(&self.grid, &self.indexed);
         let mut outcomes = Vec::new();
-        let saver = Saver::new(self.dir.path().join("index"));
-        saver.write(
+        let writer = Saver::new(self.dir.path().join("index"));
+        writer.write(
             &jobs,
             &Custom::default(),
             &AtomicBool::new(false),
@@ -386,6 +387,74 @@ fn a_library_keeps_what_the_sheet_has_no_place_for() {
     assert_eq!((&*first.title, &*second.title), ("Tide", "Signal"));
     let values: Vec<_> = second.kept.iter().map(|(field, _)| field).collect();
     assert_eq!(values, [Mood], "the sheet has the title");
+}
+
+/// An empty cell of a song shows what its recording has, unless the library is to know better.
+#[test]
+fn a_song_can_stay_empty() {
+    let dir = with_sheet(&[(Album, "Harbor Sessions"), (Genre, "Folk")]);
+    let mut open = Open::from_library(dir, &["a.flac"]);
+    let keep_empty = |open: &mut Open, row, field| {
+        let cell = open.cell(row, field);
+        let position = open.grid.position(cell).unwrap();
+        open.grid.select(position, Select::Replace);
+        assert!(open.grid.can_keep_empty(cell));
+        assert_eq!(open.grid.keep_empty_selected(), 1);
+        assert!(!open.grid.can_keep_empty(cell));
+    };
+    for (row, field) in [(0, Genre), (1, Title), (1, Mood)] {
+        let cell = open.cell(row, field);
+        assert!(!open.grid.can_keep_empty(cell), "{row} {field:?}");
+    }
+    keep_empty(&mut open, 1, Album);
+    keep_empty(&mut open, 2, Genre);
+    let cells = [(1, Album), (2, Album), (1, Genre), (2, Genre)];
+    let shown = |open: &Open| cells.map(|(row, field)| open.value(row, field));
+    let expected = ["", "Harbor Sessions", "Folk", ""];
+    assert_eq!(shown(&open), expected);
+    let remark = |open: &Open| open.grid.remark(open.cell(1, Album)).unwrap().into_owned();
+    assert!(remark(&open).starts_with("Only in the library: A list"));
+    open.records().review(open.grid.changes());
+    let previews = open.records().previews(open.grid.changes());
+    let [first, second] = &previews[..] else {
+        panic!("{previews:?}");
+    };
+    assert_eq!(first.preview.hidden[0].before, ["Harbor Sessions"]);
+    assert_eq!(first.preview.hidden[0].after, [""; 0]);
+    assert_eq!(second.preview.library[0].values, [""; 0]);
+
+    assert_eq!(open.save(), [true]);
+    assert_eq!(open.issues(), [""; 0]);
+    assert_eq!(open.sheet(), SHEET.replace("    REM GENRE Ambient\r\n", ""));
+    let mut open = Open::from_library(open.dir, &["a.flac"]);
+    assert_eq!(shown(&open), expected);
+    assert!(remark(&open).starts_with("Only in the library: A list"));
+    let store = Store::open(&open.dir.path().join("index")).unwrap();
+    let songs = store.entries().unwrap().remove(0).songs();
+    let genres = songs
+        .iter()
+        .map(|song| song.values(Genre, &Custom::default()).join(""));
+    assert_eq!(genres.collect::<Vec<_>>(), ["Folk", ""]);
+
+    // Other edits leave that alone, and clearing the cell shows the value of the recording again.
+    open.edit(1, Title, "Tide");
+    assert_eq!(open.save(), [true]);
+    assert_eq!(shown(&open), expected);
+    open.edit(1, Album, "");
+    assert_eq!(open.value(1, Album), "", "the text was not edited");
+    let position = open.grid.position(open.cell(1, Album)).unwrap();
+    open.grid.select(position, Select::Replace);
+    assert_eq!(open.grid.clear_selected(), 1);
+    open.edit(2, Genre, "Jazz");
+    let expected = ["Harbor Sessions", "Harbor Sessions", "Folk", "Jazz"];
+    assert_eq!(shown(&open), expected);
+    assert_eq!(open.grid.undo(), 1);
+    assert_eq!(open.grid.redo(), 1);
+    assert_eq!(open.save(), [true]);
+    let open = Open::from_library(open.dir, &["a.flac"]);
+    assert_eq!(shown(&open), expected);
+    let store = Store::open(&open.dir.path().join("index")).unwrap();
+    assert!(store.kept_at(&open.files[0]).unwrap().unwrap().is_empty());
 }
 
 #[test]

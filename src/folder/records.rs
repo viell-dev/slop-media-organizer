@@ -14,9 +14,9 @@ use std::{
 
 use super::{Album, Column, Columns, names::Skip};
 use crate::{
-    grid::{Branch, CellId, FieldId, Part, RecordId, Source, Symbols},
+    grid::{Branch, CellId, FieldId, NO_VALUE, Part, RecordId, Source, Symbols},
     issues::Issue,
-    subtracks::{Beside, KeptSong, SongEdits},
+    subtracks::{Beside, KeptSong, SongEdits, is_none},
     tags::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
         Preview, Split, TagKind, Tags, ValueChange, Version,
@@ -606,7 +606,7 @@ impl Records {
                 field,
                 tag: self.columns.custom().name(field).to_owned(),
                 before: self.values_of(record, field),
-                after,
+                after: if is_none(&after) { Vec::new() } else { after },
             });
             // Of a text and how it is split, one can stay as it was.
             let changes = changes.filter(|change| change.before != change.after);
@@ -741,6 +741,14 @@ impl Source for Records {
         Some(printable(text.into()))
     }
 
+    fn keeps_empty(&self, record: RecordId, field: FieldId) -> bool {
+        let Column::Tag(field) = self.columns.get(field) else {
+            return false;
+        };
+        let song = self.song(record);
+        song.is_some_and(|song| song.keeps_empty(field))
+    }
+
     fn has_splits(&self, field: FieldId) -> bool {
         matches!(self.columns.get(field), Column::Tag(field) if field.split().is_some())
     }
@@ -799,8 +807,11 @@ impl Source for Records {
         let (column, custom) = (self.columns.get(field), self.columns.custom());
         let song = self.song(record).and_then(|song| song.text(column, custom));
         let is_unknown = self.is_song(record) && column.tag().is_some();
-        let text = song.or_else(|| is_unknown.then_some(Cow::Borrowed("")));
-        printable(text.unwrap_or_else(|| self.entry(record).text(column, custom)))
+        match song.or_else(|| is_unknown.then_some(Cow::Borrowed(""))) {
+            Some(text) if text == NO_VALUE => text,
+            Some(text) => printable(text),
+            None => printable(self.entry(record).text(column, custom)),
+        }
     }
 
     fn stand_in(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
