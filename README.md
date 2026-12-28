@@ -1314,9 +1314,16 @@ groups **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store IDs*
 tags you already show as columns or search stay available. The app gathers each group at its
 first tag and keeps the order within it.
 
-Text and numbers in these additional tags start as **Read only**. To store edits in your
-files, choose the fields to write under **Tag Mapping**. **Favorite** and **Rating** need no such
-choice. Lyrics are plain text where the file stores them that way.
+Most text and numbers in these additional tags start as **Read only**. To store edits in your
+files, choose the fields to write under **Tag Mapping**. **Favorite**, **Rating** and **Lyrics**
+already have fields for edits.
+
+**Lyrics** keeps line breaks, semicolons and times such as `[01:23.45]` as part of the text.
+A save puts an edit in the [main field for lyrics](./docs/tag-fields.md#fields-of-the-app).
+Another field may hold a version with or without times, so it stays as it is by default.
+Editing another tag leaves the lyrics alone. In ID3, an edit changes the first language in the
+field and leaves the others. **Info** lists the changes. To update another version too, set its
+field to **Read and update** under [**Tag Mapping**](#where-files-store-a-tag).
 
 The gains and peaks of **ReplayGain** are stored without a change of the settings, as the app [can
 calculate them](#calculate-replaygain). **Track gain** and **Album gain** also show the R128 values

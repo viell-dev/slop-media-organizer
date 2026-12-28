@@ -173,7 +173,7 @@ const fn shared(field: Field) -> &'static [&'static str] {
         ArtistNames => &["30:ARTISTS"],
         AlbumArtistNames => &["30:ALBUMARTISTS"],
         Field::PlayCount => &["PLAY_COUNTER", "30:PLAY_COUNTER"],
-        Field::Lyrics => &["LYRICS", "50:LYRICS", "30:LYRICS"],
+        Field::Lyrics => &["50:LYRICS", "30:LYRICS"],
         Field::MbRecordingId => &["MUSICBRAINZ_TRACKID", "30:MUSICBRAINZ_TRACKID"],
         Field::MbReleaseTrackId => &["MUSICBRAINZ_RELEASETRACKID",
             "30:MUSICBRAINZ_RELEASETRACKID"],

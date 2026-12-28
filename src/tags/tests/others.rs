@@ -1829,7 +1829,11 @@ fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
             ("Lyrics", "Line"),
         ],
     )?;
-    let data = mp3(&path, &[(Location::Ape, Use::Take)])?;
+    let mut custom = choices(Format::Mp3, &[(Location::Ape, Use::Take)]);
+    // Only the APE field supplies lyrics here, so there is no other place for them.
+    let lyrics = NativeKey::new(Location::Ape, "Lyrics");
+    custom.choose(Field::Lyrics, Some(vec![lyrics]));
+    let data = tags::read(&path, &custom)?;
     let outside = plan(&data, &Fields::new(), None)?;
     assert!(!outside.writes());
     assert_eq!(outside.stays.len(), 2);
@@ -1866,12 +1870,17 @@ fn removed_foreign_frames_are_listed_in_the_library() -> Result<()> {
     custom.choose(Title, Some(vec![NativeKey::new(Location::Id3, "TIT2")]));
     let data = tags::read(&path, &custom)?;
     let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
-    for field in [Field::MbReleaseId, Field::Lyrics, Title] {
+    for field in [Field::MbReleaseId, Title] {
         assert!(
             inside.lost.iter().any(|entry| entry.name == field.title()),
             "{field:?}"
         );
     }
+    // Read and remove moves lyrics to the main field of the file.
+    assert!(!inside.lost.iter().any(|entry| entry.name == "Lyrics"));
+    let saved = verify(&path, &data, inside)?;
+    assert!(saved.tags.get(Location::Id3).is_none());
+    assert_eq!(vorbis(&saved).get("LYRICS"), ["Line"]);
     Ok(())
 }
 

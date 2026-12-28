@@ -207,7 +207,7 @@ fn round_trip(ext: &str) -> Result<()> {
     for field in [Artist, AlbumArtist, ArtistSort, AlbumArtistSort] {
         edits.insert(field, vec![value(field).to_owned()]);
     }
-    assert_eq!(edits.len(), 69);
+    assert_eq!(edits.len(), 70);
     let after = super::change(&before, &edits)?.save(&path)?;
     for field in added() {
         let expected = if field.is_names() {

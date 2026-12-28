@@ -16,6 +16,7 @@ pub(super) const fn own(field: Field, fallback: &'static str) -> &'static str {
         Title => "Title",
         Artist => "Author",
         Comment => "Description",
+        Lyrics => "WM/Lyrics",
         Copyright => "Copyright",
         Album => "WM/AlbumTitle",
         AlbumArtist => "WM/AlbumArtist",
@@ -70,7 +71,6 @@ pub(super) const fn others(field: Field) -> &'static [&'static str] {
         ReleaseDate => &["date"],
         OriginalDate => &["WM/OriginalReleaseYear"],
         Pictures => &["WM/Picture"],
-        Lyrics => &["WM/Lyrics"],
         // The fixed field Rating is an audience classification.
         Rating => &["WM/SharedUserRating"],
         ReplayGainAlbumRange => &["REPLAYGAIN_ALBUM_RANGE"],

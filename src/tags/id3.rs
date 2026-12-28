@@ -31,9 +31,10 @@ pub(super) enum Version {
 }
 
 /// New text by frame ID, description or credit role, as in the native items.
-/// Empty text removes the item. A bare ID removes all its frames except that
+/// `None` removes the item in all languages. An empty text clears the first language
+/// of a `USLT`. A bare ID removes all its frames except that
 /// `COMM` and `USLT` name only those without a description.
-pub(super) type Edits = BTreeMap<String, String>;
+pub(super) type Edits = BTreeMap<String, Option<String>>;
 
 // Tag flags. Unsynchronization covers the whole body in v2.3 and each frame in v2.4.
 const UNSYNCHRONIZED: u8 = 0x80;
@@ -504,8 +505,8 @@ impl Tag {
         rest.iter().all(|&byte| byte == 0).then_some(frames)
     }
 
-    /// Remove all languages of an edited comment or lyric, remembering the first. `v4` is whether
-    /// the tag becomes one of `ID3v2.4`.
+    /// Remember the first language of each comment or lyric. Keep translations of edited
+    /// lyrics. `v4` is whether the tag becomes one of `ID3v2.4`.
     fn remove(&mut self, edits: &Edits, languages: &mut Languages, v4: bool) -> Result<()> {
         let merged = self.merges_musicians(v4);
         let mut kept = Vec::new();
@@ -538,11 +539,16 @@ impl Tag {
                     .keys()
                     .any(|key| key.as_bytes().starts_with(&frame.id))
                 && let Some((key, language)) = frame.described(self)?
-                && edits.contains_key(&key)
+                && let Some(edit) = edits.get(&key)
             {
+                // The reader takes the first language of this description. A later tag can
+                // repeat that language. Replace those copies too, keeping the other languages.
                 replaced = true;
                 if let Some(code) = language {
-                    languages.entry(key).or_insert(code);
+                    let first = languages.entry(key).or_insert(code);
+                    if frame.id == *b"USLT" && edit.is_some() {
+                        replaced = *first == code;
+                    }
                 }
             }
             if replaced {
@@ -637,7 +643,10 @@ impl Tag {
     }
 
     fn insert(&mut self, edits: &Edits, languages: &Languages) -> Result<()> {
-        let edits = edits.iter().filter(|(_, text)| !text.is_empty());
+        let edits = edits
+            .iter()
+            .filter_map(|(id, text)| text.as_ref().map(|text| (id, text)))
+            .filter(|(_, text)| !text.is_empty());
         let (credits, texts): (Vec<_>, Vec<_>) = edits.partition(|(id, _)| id.starts_with(CREDIT));
         let credits = credits.into_iter().flat_map(|(id, text)| {
             let names = text.split('\0');
