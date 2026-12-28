@@ -9,7 +9,7 @@ use gtk::{accessible::Property, glib, prelude::*};
 
 use super::{
     Known, Settings, advanced::Lock, artists, audio, files, mapping, menu_entry, metadata, names,
-    navigation, search, subtracks, tags, updates,
+    navigation, search, subtracks, tags, updates, values,
 };
 use crate::ui::{
     appearance::{self, Appearance, Panel},
@@ -185,6 +185,7 @@ fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[
         names::page(draft),
         files::page(draft),
         artists::page(draft),
+        values::page(draft),
         subtracks::page(draft),
         audio::page(draft),
     ]

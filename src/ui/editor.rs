@@ -208,6 +208,7 @@ impl Editor {
         });
         canvas.cells().set_name_options(settings.names.clone());
         canvas.cells().set_split_rules(settings.splitting.clone());
+        canvas.cells().set_value_rules(settings.values.clone());
         let editor = Rc::new(Self {
             window: window.downgrade(),
             canvas,

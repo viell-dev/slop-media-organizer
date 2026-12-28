@@ -1,4 +1,4 @@
-//! **Multiple Artists** in the settings, and what the tag editor makes of it.
+//! **Multiple Artists** and **Multiple Values** in the settings, and what the tag editor makes of it.
 
 use std::{fs, path::Path};
 
@@ -24,7 +24,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let song = music.join("a.flac");
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
     fs::copy(fixture, &song).unwrap();
-    let tags = [(Field::Title, "One"), (Field::Artist, ARTIST)];
+    let tags = [
+        (Field::Title, "One"),
+        (Field::Artist, ARTIST),
+        (Field::Genre, "Folk/Rock,Blues;Jazz"),
+    ];
     let tags = tags.map(|(field, text)| (field, vec![text.to_owned()]));
     tags::write(&song, &Fields::from(tags), &Custom::default()).unwrap();
     let paths = paths(dir.path());
@@ -35,6 +39,8 @@ pub(super) fn round_trip(app: &gtk::Application) {
     names(&library);
     kept(&library, &paths);
     split(&library, &paths, &song);
+    wait_for(|| super::enabled(&library, "settings"));
+    other_values(&library, &paths, &song);
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -192,4 +198,39 @@ fn split(library: &Library, paths: &Paths, song: &Path) {
     assert_eq!(fields[&Field::ArtistNames], ["Paper & Glass", "Kim"]);
     let shown = text(library, "a.flac", Column::Tag(Field::Artist));
     assert_eq!(shown, ARTIST, "the library shows the text");
+}
+
+/// A second set of rules, independent of the artists, reaches the editor and the file.
+fn other_values(library: &Library, paths: &Paths, song: &Path) {
+    let dialog = Dialog::open(library);
+    dialog.choose("Multiple Values");
+    let entries = dialog.page::<gtk::Entry>();
+    assert_eq!(entries[0].text(), ";/|");
+    entries[0].set_text(",/");
+    entries[1].set_text("Folk/Rock");
+    entries[1].emit_activate();
+    assert!(listed(&dialog).contains(&"Folk/Rock".to_owned()));
+    dialog.finish();
+    let settings = Settings::load(&paths.settings);
+    assert!(settings.values.whole.contains("folk/rock"));
+    assert!(!settings.splitting.whole.contains("folk/rock"));
+    assert!(settings.splitting.whole.contains("Paper & Glass"));
+
+    let (window, view) = open_editor(library, 1);
+    view.canvas.with_grid(|grid| {
+        let genre = CellId {
+            record: RecordId(0),
+            field: field(Column::Tag(Field::Genre)),
+        };
+        grid.set_column_visible(genre.field, true);
+        grid.select(grid.position(genre).unwrap(), Select::Replace);
+    });
+    view.canvas
+        .activate_action("grid.split-selected-values", None)
+        .unwrap();
+    window.activate_action("batch.save", None).unwrap();
+    wait_for(|| !window.is_visible());
+    let fields = tags::read(song, &Custom::default()).unwrap().fields;
+    assert_eq!(fields[&Field::Genre], ["Folk/Rock", "Blues;Jazz"]);
+    assert_eq!(fields[&Field::Artist], [ARTIST]);
 }

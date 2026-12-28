@@ -2,7 +2,7 @@
 
 use gtk::{glib, graphene, gsk, prelude::*, subclass::prelude::*};
 use media_organizer::{
-    folder::release,
+    folder::{release, values},
     grid::{CellId, Grid, Position, Select},
 };
 
@@ -20,6 +20,7 @@ impl Canvas {
         let field = grid.field(at.column);
         let choose = release::tag(&grid, field).is_some();
         let has_lines = grid.has_lines(field);
+        let artist = grid.has_splits(field);
         let select = if choose || has_lines {
             !grid.is_selected(at)
         } else {
@@ -33,8 +34,10 @@ impl Canvas {
             self.choose_at(at);
         } else if has_lines {
             self.edit_lyrics(at);
-        } else {
+        } else if artist {
             self.split_cell();
+        } else {
+            self.split_values();
         }
     }
 
@@ -135,7 +138,9 @@ impl Canvas {
 pub(super) fn button_width(grid: &Grid, cell: CellId) -> i32 {
     let field = cell.field;
     let has_choice = release::tag(grid, field).is_some();
-    if (grid.has_splits(field) || has_choice || grid.has_lines(field)) && grid.editable(cell) {
+    if (grid.has_splits(field) || has_choice || grid.has_lines(field)) && grid.editable(cell)
+        || values::available(grid, cell)
+    {
         BUTTON
     } else {
         0

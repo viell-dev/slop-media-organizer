@@ -18,7 +18,7 @@ const NO_FIELD: &str = "The settings give this tag no field that a save writes i
 pub(super) const SPLIT: &str = "␟Nora Vale␟ feat. ␟Tom Reed␟";
 
 /// A grid with one FLAC file for each list of tags.
-fn songs<const N: usize>(songs: [&[(Field, &[&str])]; N]) -> Grid {
+pub(super) fn songs<const N: usize>(songs: [&[(Field, &[&str])]; N]) -> Grid {
     songs_with(TagKind::Vorbis, songs)
 }
 
@@ -32,7 +32,7 @@ pub(super) fn as_they_are() -> Custom {
     custom
 }
 
-fn songs_with<const N: usize>(tag: TagKind, songs: [&[(Field, &[&str])]; N]) -> Grid {
+pub(super) fn songs_with<const N: usize>(tag: TagKind, songs: [&[(Field, &[&str])]; N]) -> Grid {
     let names = (0..N).map(|song| PathBuf::from(format!("{song}.flac")));
     let mut records = Records::new(PathBuf::new(), names.collect(), as_they_are());
     for (song, tags) in (0..).zip(songs) {
@@ -53,7 +53,7 @@ fn cell(song: u32, tag: Field) -> CellId {
 }
 
 /// What the unsaved edits of the first song write.
-fn edits(grid: &Grid) -> Fields {
+pub(super) fn edits(grid: &Grid) -> Fields {
     let records = grid.source::<Records>().unwrap();
     let mut edits = records.edits(grid.changes());
     edits.remove(&RecordId(0)).unwrap_or_default()

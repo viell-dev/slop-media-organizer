@@ -1179,10 +1179,10 @@ In the bottom row, **Undo**, **Redo** and **More** are at the left, and **Cancel
 the right. Two buttons beside them light up when there is something to show.
 
 - **Info** opens **Save Information**. Its tooltip counts each file once if it has edits in hidden
-  columns or [values that only the library has](#values-that-only-the-library-has), or if a save
-  makes [other changes](#saving-edits). **Edits in hidden columns** lists the old and the new values
-  of these tags. **Only in the library** lists the tags and their values, what the file has or gets
-  instead and why, even for hidden columns.
+  columns, [values that only the library has](#values-that-only-the-library-has) or [values saved
+  together](#tags-with-several-values), or if a save makes [other changes](#saving-edits).
+  **Edits in hidden columns** lists the old and the new values of these tags. **Only in the library**
+  lists the tags and their values, what the file has or gets instead and why, even for hidden columns.
 - The warning button opens **Tag editor issues**. It lists files that could not be read or saved,
   files that a bulk edit skipped and what a save would remove for good.
 
@@ -1192,7 +1192,8 @@ editor. **Copy** in the context menu, or Ctrl+C, copies the text of the selected
 closes the window without changing the selection.
 
 File names, folders and file properties are read-only, and so are tag values containing
-NUL characters, which are shown as `␀`. A cell with a mark in its top right corner has a
+NUL characters, which are shown as `␀`. [Split Values](#tags-with-several-values) can separate
+text at a NUL character before you edit it. A cell with a mark in its top right corner has a
 [value that only the library has](#values-that-only-the-library-has). Italic headings mark read-only columns. Hover
 over a heading or open **Manage Columns** to see its full name and read-only status.
 Choose **Cancel** or close the window to return to the library. The editor asks before
@@ -1290,6 +1291,32 @@ Right-click a cell, or press the Menu key or Shift+F10, for **Cut**, **Copy** an
 fills all selected ranges. Bulk operations skip read-only cells and report the number
 of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
 operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
+
+### Tags with several values
+
+To list a song under both Rock and Pop when its **Genre** is `Rock/Pop`, choose **Split Values…**
+under **More** or in the cell menu. Each row in the window is one value. Edit the rows, add or
+remove one, or move one up or down. **Apply** puts the list into the cell. Even when the text looks
+the same, the colored bar shows that the values have changed.
+
+**Split Values** without the dots does this for the selection without opening a window. It looks
+inside each value the file already has. Check the edits before saving. Ctrl+Z undoes them together.
+
+Both commands work on text tags such as **Genre**, **Label**, **Composer**, **Lyricist**,
+**Producer**, **Mood**, **Language**, **Keywords** and custom tags. The button at the right of a
+cell or F4 opens the list. **Release type**, **Release status** and **Medium** still offer their
+choices there. Use the menu for their lists. [Artists](#songs-with-several-artists), their sort
+orders and [lyrics](#lyrics) have their own commands.
+
+Choose the separators under **Settings → Multiple Values**. At first each semicolon, slash, vertical
+bar, line break or NUL character separates values. Spaces around them go away. A comma stays in the
+name. Add a name such as `R&B/Hip-Hop` to **Never split** to keep it whole, even among other values.
+The list starts with that name, `AC/DC` and `M/A/R/R/S`. Letter case makes no difference.
+
+Where a tag holds just one value, **Save** joins the rows with a semicolon and a space. **Info**
+shows the text under **Values saved together**. For a file in the library, the library can still
+list the song under each value. See [how files store several
+values](docs/tag-fields.md#several-values).
 
 ### Songs with several artists
 
@@ -2010,8 +2037,9 @@ Once the files have loaded, choose **Save** (Ctrl+S) to commit the open cell and
 all pending edits. It writes them at once and asks nothing, so look at the marks in the
 grid and at the [issues](#the-tag-editor) before. An empty cell clears the field. For fields
 that accept multiple values, a semicolon followed by one space separates values. `A; B`
-writes two values and `A;B` writes one. There is no escape for a literal separator
-in these fields. A trailing separator creates an empty value and fails validation.
+writes two values and `A;B` writes one. To keep a literal semicolon and space inside one value,
+enter it in a single row of [Split Values…](#tags-with-several-values). When typing in the cell,
+a trailing separator creates an empty value and fails validation.
 Other whitespace stays intact. In [**Lyrics**](#lyrics) and custom tags that write to lyrics
 fields, a semicolon and a space are always part of the text.
 

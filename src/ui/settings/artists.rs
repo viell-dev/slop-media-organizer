@@ -131,9 +131,7 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         "These names stay whole, also where they are in a longer text. Many come with the \
          program. One that you remove does not come back with an update.",
     ));
-    let names = Names::new(draft, &title);
-    content.append(&lists::frame(&names.view, NAMES_HEIGHT));
-    content.append(&names.controls);
+    let names = Names::new(draft, &title, &content, For::Artists);
 
     let show = glib::clone!(
         #[weak]
@@ -401,17 +399,28 @@ impl Columns {
 }
 
 /// The names that stay whole, with the field that finds and adds them.
-struct Names {
+pub(super) struct Names {
     draft: Rc<Draft>,
+    target: For,
     view: gtk::ListView,
     selection: gtk::MultiSelection,
-    controls: gtk::Box,
     name: gtk::Entry,
     add: gtk::Button,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum For {
+    Artists,
+    Values,
+}
+
 impl Names {
-    fn new(draft: &Rc<Draft>, title: &gtk::Label) -> Rc<Self> {
+    pub(super) fn new(
+        draft: &Rc<Draft>,
+        title: &gtk::Label,
+        content: &gtk::Box,
+        target: For,
+    ) -> Rc<Self> {
         let selection = gtk::MultiSelection::new(None::<gtk::StringList>);
         let view = gtk::ListView::builder()
             .model(&selection)
@@ -437,11 +446,13 @@ impl Names {
         controls.append(&name);
         controls.append(&add);
         controls.append(&remove);
+        content.append(&lists::frame(&view, NAMES_HEIGHT));
+        content.append(&controls);
         let names = Rc::new(Self {
+            target,
             draft: Rc::clone(draft),
             view,
             selection,
-            controls,
             name,
             add,
         });
@@ -479,11 +490,14 @@ impl Names {
     }
 
     /// List the names that have the text of the field in them.
-    fn fill(&self) {
+    pub(super) fn fill(&self) {
         let text = self.name.text();
         let text = text.trim();
         self.draft.read(|settings| {
-            let names = &settings.splitting.whole;
+            let names = match self.target {
+                For::Artists => &settings.splitting.whole,
+                For::Values => &settings.values.whole,
+            };
             let model = gtk::StringList::new(&names.with(text));
             self.selection.set_model(Some(&model));
             let new = !text.is_empty() && !names.contains(text);
@@ -493,8 +507,7 @@ impl Names {
 
     fn add(&self) {
         let name = self.name.text();
-        self.draft
-            .change(|settings| settings.splitting.whole.insert(&name));
+        self.change(|names| names.insert(&name));
         // All names show again, with the new one in view.
         self.name.set_text("");
         let name = name.trim();
@@ -519,12 +532,21 @@ impl Names {
             Some(item.and_downcast::<gtk::StringObject>()?.string())
         });
         let selected: Vec<_> = selected.collect();
-        self.draft.change(|settings| {
+        self.change(|names| {
             for name in &selected {
-                settings.splitting.whole.remove(name);
+                names.remove(name);
             }
         });
         self.fill();
+    }
+
+    fn change(&self, change: impl FnOnce(&mut WholeNames)) {
+        self.draft.change(|settings| {
+            change(match self.target {
+                For::Artists => &mut settings.splitting.whole,
+                For::Values => &mut settings.values.whole,
+            });
+        });
     }
 }
 

@@ -253,10 +253,18 @@ impl Row {
             let [values, file] = [&entry.values, &entry.in_file].map(|v| display(v, split));
             format!("{}: {values} · File: {file}\n{}.", entry.tag, entry.reason)
         });
+        let joined = preview.joined.iter().map(|edit| {
+            format!(
+                "{} · This tag holds one value. Save writes {}.",
+                edit.tag,
+                display(&edit.after, false)
+            )
+        });
         let other = preview.other.iter().filter(|_| all).map(change);
         let sections = [
             ("Edits in hidden columns", hidden.collect::<Vec<_>>()),
             ("Only in the library", library.collect()),
+            ("Values saved together", joined.collect()),
             ("Other changes", other.collect()),
         ];
         let mut sections = sections.into_iter().filter(|(_, lines)| !lines.is_empty());

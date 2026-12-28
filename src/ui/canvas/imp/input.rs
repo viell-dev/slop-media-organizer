@@ -561,8 +561,10 @@ impl Canvas {
                 "Split into names (F4)"
             } else if grid.has_lines(cell.field) {
                 "Edit the lyrics (F4)"
-            } else {
+            } else if media_organizer::folder::release::tag(&grid, cell.field).is_some() {
                 "Choose a value (F4)"
+            } else {
+                "Split into values (F4)"
             };
             return Some((tip.to_owned(), bounds));
         }

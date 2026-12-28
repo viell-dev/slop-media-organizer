@@ -142,6 +142,12 @@ impl Entry {
     /// The text that the tag has stands for its own values. In another one, the separator is between
     /// two if the file can hold several, although a single value can have it too.
     fn divided(&self, data: &Metadata, field: Field, text: &str) -> (Vec<String>, Vec<String>) {
+        // Even where the file can only take one text, a library can index the values separately.
+        if let Some(values) = super::values::edited(text, || {
+            self.kept.is_some() || data.in_file().multiple(field)
+        }) {
+            return (values, Vec::new());
+        }
         let (values, split) = if let Some(split) = field.split().and_then(|_| Split::new(text)) {
             (vec![split.text()], vec![text.to_owned()])
         } else if self.joined(field) == text {
@@ -487,7 +493,7 @@ impl Records {
     }
 
     /// The values that a record has for a field, once the file is read.
-    fn values_of(&self, record: RecordId, field: Field) -> Vec<String> {
+    pub(super) fn values_of(&self, record: RecordId, field: Field) -> Vec<String> {
         if self.is_song(record) {
             let song = self.song(record);
             return song.map_or_else(Vec::new, |song| song.values(field));
@@ -505,9 +511,14 @@ impl Records {
             return;
         }
         let mut edited = HashSet::new();
-        let changes = changes.filter(|(cell, _)| {
+        let mut joined = Vec::new();
+        let changes = changes.filter(|(cell, text)| {
             edited.insert(cell.record);
-            stale.contains(&self.rows[cell.record.0 as usize].file)
+            let review = stale.contains(&self.rows[cell.record.0 as usize].file);
+            if review && let Some(values) = super::values::joined(self, *cell, text) {
+                joined.push((cell.record, values));
+            }
+            review
         });
         let mut edits = self.by_file(self.edits(changes));
         let songs = edited.iter().filter(|record| self.is_song(**record));
@@ -524,6 +535,14 @@ impl Records {
                 let (edits, songs) = edits.remove(&entry.row).unwrap_or_default();
                 self.review_file(outlook, file, data, (&edits, &songs));
             }
+        }
+        for (record, values) in joined {
+            outlook
+                .previews
+                .entry(record)
+                .or_default()
+                .joined
+                .push(values);
         }
     }
 

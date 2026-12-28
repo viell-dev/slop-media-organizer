@@ -447,6 +447,15 @@ Programs that spread the numbers evenly write 51, 102, 153 and 204 for one to fo
 app reads as such. Any other number counts for whole stars: up to 31 for one, up to 95 for two, up to
 159 for three, up to 223 for four and more than that for five. 0 is not rated.
 
+## Several values
+
+[Split Values](../README.md#tags-with-several-values) lets you give a tag several values. For
+example, **Label** can have `Pine Records` and `Birch Music` on separate rows. A FLAC file gets
+two Vorbis comments for the label. With ID3v2.4 the two values go in the same `TPUB` frame.
+With ID3v2.3 that frame holds one text, `Pine Records; Birch Music`. **Info** lists such edits
+under **Values saved together**. The choice of fields in **Tag Mapping** and the version in
+**Metadata in Files** determine what a file can hold.
+
 ## Several artists
 
 **Artist**, **Album artist**, **Artist sort** and **Album artist sort** can have a split, which says

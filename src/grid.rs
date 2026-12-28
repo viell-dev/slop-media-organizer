@@ -26,7 +26,7 @@ use crate::{
     lyrics,
     natural::{Natural, padded},
     reorder::To,
-    tags::Split,
+    tags::{SEPARATOR, Split},
 };
 
 pub use self::bulk::LetterCase;
@@ -68,6 +68,14 @@ pub struct Position {
 
 /// The text of a cell that stays empty although its parent has a value. Nobody can type it.
 pub const NO_VALUE: &str = "\0";
+
+/// A list the user edited as individual values. As with `NO_VALUE`, its prefix cannot be
+/// entered as text. Keeping the boundaries in the edit also keeps them through undo and redo.
+const LIST: &str = "\0\0";
+
+pub(crate) fn list(text: &str) -> Option<impl Iterator<Item = &str>> {
+    Some(text.strip_prefix(LIST)?.split('\0'))
+}
 
 /// What a cell with a text shows of it.
 fn plain(text: Cow<'_, str>) -> Cow<'_, str> {
@@ -1009,7 +1017,11 @@ impl Grid {
         }
         let split = self.split(cell);
         let text = split.and_then(|split| Some(Split::new(&split)?.text()));
-        text.map_or_else(|| self.stored(cell), Cow::Owned)
+        let text = text.map_or_else(|| self.stored(cell), Cow::Owned);
+        if let Some(values) = text.strip_prefix(LIST) {
+            return values.replace('\0', SEPARATOR).into();
+        }
+        text
     }
 
     /// Whether the texts of a valid field can be divided into names.
@@ -1135,6 +1147,26 @@ impl Grid {
             if self.editable(cell) {
                 self.put(&mut command, cell, text.into());
             }
+        }
+        self.record(command)
+    }
+
+    /// The list that the user entered, even if it looks exactly like the previous text.
+    pub(crate) fn values_edit(&self, cell: CellId) -> Option<Vec<String>> {
+        let stored = self.stored(cell);
+        Some(list(&stored)?.map(str::to_owned).collect())
+    }
+
+    /// Apply checked lists in one undo step. None restores the original value.
+    pub(crate) fn set_lists(&mut self, edits: Vec<(CellId, Option<Vec<String>>)>) -> usize {
+        let mut command = Command::new();
+        for (cell, values) in edits {
+            let text = match values {
+                None => self.without_edit(cell).into_owned(),
+                Some(values) if values.is_empty() => String::new(),
+                Some(values) => format!("{LIST}{}", values.join("\0")),
+            };
+            self.put(&mut command, cell, text.into());
         }
         self.record(command)
     }
