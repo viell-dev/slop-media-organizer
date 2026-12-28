@@ -8,7 +8,7 @@ use std::{borrow::Cow, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 use super::{Entry, FileId, Info};
 use crate::{
     player::Part,
-    subtracks::{self, Listed, same_songs},
+    subtracks::{self, Listed, Mismatch, same_songs},
     tags::{Custom, Field, Kept},
 };
 
@@ -76,6 +76,12 @@ impl Entry {
             })),
         });
         songs.collect()
+    }
+
+    fn mismatch(&self) -> Option<Mismatch> {
+        let info = self.content.info().filter(|_| self.within.is_none())?;
+        let length = Duration::from_millis(info.duration_ms);
+        subtracks::check(&info.tags, info.sheet.as_deref(), length)
     }
 
     /// Which of the songs within its file this is, if it is not the file.
@@ -204,24 +210,37 @@ pub(super) fn rows(
 
 /// The songs of the recordings among some files.
 #[derive(Debug, Default)]
-pub struct Songs(HashMap<FileId, Vec<Rc<Entry>>>);
+pub struct Songs {
+    songs: HashMap<FileId, Vec<Rc<Entry>>>,
+    mismatches: HashMap<FileId, Mismatch>,
+}
 
 impl Songs {
     /// Find the songs of a file that is new or has changed, and return those that it had.
     pub fn learn(&mut self, file: &Entry) -> Vec<Rc<Entry>> {
+        match file.mismatch() {
+            Some(mismatch) => self.mismatches.insert(file.id, mismatch),
+            None => self.mismatches.remove(&file.id),
+        };
         let songs: Vec<_> = file.songs().into_iter().map(Rc::new).collect();
         let old = if songs.is_empty() {
-            self.0.remove(&file.id)
+            self.songs.remove(&file.id)
         } else {
-            self.0.insert(file.id, songs)
+            self.songs.insert(file.id, songs)
         };
         old.unwrap_or_default()
+    }
+
+    /// What does not fit in the lists of songs that a file has.
+    #[must_use]
+    pub fn mismatch(&self, file: FileId) -> Option<&Mismatch> {
+        self.mismatches.get(&file)
     }
 
     /// The songs in a file, in the order in which they are heard.
     #[must_use]
     pub fn of(&self, file: FileId) -> &[Rc<Entry>] {
-        self.0.get(&file).map_or(&[], Vec::as_slice)
+        self.songs.get(&file).map_or(&[], Vec::as_slice)
     }
 
     /// The rows that a file has in a list for which a `test` holds: with all of its songs `below` it,

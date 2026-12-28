@@ -33,7 +33,7 @@ use media_organizer::{
 
 use super::{
     super::editor::{LOADER_THREADS, count},
-    Library,
+    Library, file_issue,
     player::PlayerBar,
     unlisted_issue,
     worker::Job,
@@ -260,19 +260,11 @@ impl Live {
     pub(super) fn issues(&self) -> impl Iterator<Item = (Issue, Option<FileId>)> {
         let unlisted = self.unlisted.iter();
         let unlisted = unlisted.map(|item| (unlisted_issue(&self.folder, item), None));
-        let unreadable = self.entries.iter().filter_map(|entry| {
-            let (reason, error) = entry.problem()?;
-            Some((
-                Issue::new(
-                    "Failed to read",
-                    self.folder.join(&entry.path),
-                    reason,
-                    error,
-                ),
-                Some(entry.id),
-            ))
+        let of_files = self.entries.iter().filter_map(|entry| {
+            let issue = file_issue(entry, &self.songs, || self.folder.join(&entry.path))?;
+            Some((issue, Some(entry.id)))
         });
-        unlisted.chain(unreadable)
+        unlisted.chain(of_files)
     }
 }
 

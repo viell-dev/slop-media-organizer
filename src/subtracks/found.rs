@@ -61,6 +61,22 @@ pub struct Found {
 /// The sheet beside it comes first: it is there because someone made it for this file, and it is
 /// easier to change than what programs have put into the tags.
 pub fn find(tags: &Tags, beside: Option<&Beside>, length: Duration) -> impl Iterator<Item = Found> {
+    all(tags, beside, length).filter(Found::is_usable)
+}
+
+impl Found {
+    /// Whether it says anything about this recording: one song is as good as none.
+    pub(super) fn is_usable(&self) -> bool {
+        self.songs.songs.len() > 1
+    }
+}
+
+/// Everything that lists songs, also if none of them are in the recording.
+pub(super) fn all(
+    tags: &Tags,
+    beside: Option<&Beside>,
+    length: Duration,
+) -> impl Iterator<Item = Found> {
     let sheet = |text: &str| Sheet::new(text).ok().map(|sheet| sheet.songs);
     let beside = beside.and_then(|beside| beside.text.as_deref());
     let beside = beside
@@ -73,17 +89,17 @@ pub fn find(tags: &Tags, beside: Option<&Beside>, length: Duration) -> impl Iter
     let helium = stored(tags, &HELIUM)
         .filter_map(|(key, text)| Some((Source::Helium(key), read_helium(text)?)));
     let all = beside.chain(sheets).chain(helium);
-    all.filter_map(move |(source, mut songs)| {
+    all.map(move |(source, mut songs)| {
         let listed = songs.songs.len();
         if !length.is_zero() {
             songs.songs.retain(|song| song.start.time() < length);
         }
         let beyond = listed - songs.songs.len();
-        (songs.songs.len() > 1).then_some(Found {
+        Found {
             source,
             songs,
             beyond,
-        })
+        }
     })
 }
 

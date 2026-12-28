@@ -4,6 +4,7 @@
 //! they are called, each in its own way. [`Songs`] is what they have in common.
 
 mod beside;
+mod check;
 mod found;
 mod helium;
 mod listed;
@@ -15,6 +16,7 @@ use std::{cmp::Ordering, time::Duration};
 use crate::tags::{Field, Fields};
 
 pub use beside::{Beside, SheetStamp};
+pub use check::{Mismatch, check};
 pub(crate) use found::is_source;
 pub use found::{Found, Key, Source, find};
 pub use helium::read as read_helium;
