@@ -14,7 +14,7 @@ use crate::{
     tags::{Field, Fields, SEPARATOR},
 };
 
-const IDS: [(&str, Field); 7] = [
+pub(super) const IDS: [(&str, Field); 7] = [
     ("TIT2", Field::Title),
     ("TPE1", Field::Artist),
     ("TALB", Field::Album),

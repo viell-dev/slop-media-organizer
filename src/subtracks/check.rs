@@ -74,6 +74,7 @@ impl Source {
         match self {
             Self::Beside => "CUE sheet beside it",
             Self::Sheet(_) => "CUE sheet in its tags",
+            Self::Chapters(_) => "list of chapters in its tags",
             Self::Helium(_) => "list of Helium Music Manager in its tags",
         }
     }

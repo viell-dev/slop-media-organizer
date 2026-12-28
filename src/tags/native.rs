@@ -95,6 +95,7 @@ impl Native {
         format: FileType,
         kind: TagKind,
         edits: &Edits,
+        chapters: Option<&crate::subtracks::SongEdits>,
     ) -> Result<()> {
         if let Self::Asf(_) = self {
             return asf::save(path, Some(edits));
@@ -110,10 +111,16 @@ impl Native {
                 let text = (!texts.is_empty()).then(|| texts.join("\0"));
                 (key.clone(), text)
             });
-            return id3::save(path, format, &edits.collect(), version);
+            return id3::save(path, format, &edits.collect(), version, chapters);
         }
-        self.edit(edits)?;
-        self.write(path, format)
+        if chapters.is_none() || !edits.is_empty() {
+            self.edit(edits)?;
+            self.write(path, format)?;
+        }
+        if let Some(chapters) = chapters {
+            super::mp4::chapters::edit(path, chapters)?;
+        }
+        Ok(())
     }
 
     fn write(&self, path: &Path, format: FileType) -> Result<()> {
@@ -226,6 +233,7 @@ impl Native {
     }
 
     /// Native values and descriptions, including a description for each picture.
+    #[cfg(test)]
     pub(super) fn items(&self) -> Items {
         self.items_with(binary::picture)
     }

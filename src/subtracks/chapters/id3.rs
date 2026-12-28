@@ -5,7 +5,11 @@ mod text;
 
 use std::{borrow::Cow, collections::BTreeMap};
 
-use super::{Fields, Position, Song, Songs};
+use super::{Field, Fields, Position, Song, Songs};
+
+pub(super) fn has_place(field: Field) -> bool {
+    field == Field::TrackTotal || text::IDS.iter().any(|&(_, tag)| tag == field)
+}
 
 /// A chapter can end before the next song starts.
 #[derive(Debug, Eq, PartialEq)]

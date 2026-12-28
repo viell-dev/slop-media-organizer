@@ -336,12 +336,26 @@ struct Opened {
     /// How many bytes it has. For a disc, those are not only the ones of its index.
     size: u64,
     natives: Vec<Native>,
+    chapters: Option<std::sync::Arc<crate::subtracks::chapters::Binary>>,
 }
 
 impl Opened {
     fn tags(&self) -> Tags {
+        self.tags_with(binary::picture)
+    }
+
+    fn tags_with(&self, describe: fn(&lofty::picture::Picture) -> String) -> Tags {
         let natives = self.natives.iter();
-        natives.map(|tag| (tag.kind(), tag.items())).collect()
+        let mut tags: Tags = natives
+            .map(|tag| (tag.kind(), tag.items_with(describe)))
+            .collect();
+        tags.chapters = self.chapters.clone().or_else(|| {
+            self.natives.iter().find_map(|tag| match tag {
+                Native::Id3(tag) => id3::chapters::read(tag).map(Into::into),
+                _ => None,
+            })
+        });
+        tags
     }
 
     fn metadata(&self, custom: &Custom) -> Metadata {
@@ -352,11 +366,7 @@ impl Opened {
             size: self.size,
             version: Version::of(&self.stat),
             fields: Fields::new(),
-            tags: self
-                .natives
-                .iter()
-                .map(|tag| (tag.kind(), tag.items_with(binary::name)))
-                .collect(),
+            tags: self.tags_with(binary::name),
             custom: custom.clone(),
         };
         metadata.fields = metadata.in_file().fields();
@@ -374,7 +384,9 @@ impl Opened {
             let native = found.map(|found| natives.swap_remove(found));
             let native = native.unwrap_or_else(|| Native::empty(step.kind));
             match &step.edits {
-                Some(edits) => native.save(path, format, step.kind, edits)?,
+                Some(edits) => {
+                    native.save(path, format, step.kind, edits, step.chapters.as_ref())?;
+                }
                 None => native.remove(path, format)?,
             }
         }
@@ -562,6 +574,7 @@ fn open_video(path: &Path, mut format: Format, read_art: bool) -> Result<Opened>
         format,
         properties: FileProperties::new(length, rate, None, video.rate, None, video.channels, None),
         resolution: video.resolution,
+        chapters: None,
         size: disc::size(path, stat.size),
         stat,
         natives,
@@ -578,6 +591,7 @@ fn open_cd(path: &Path, tag: Id3v2Tag) -> Result<Opened> {
         resolution: None,
         size: stat.size,
         stat,
+        chapters: None,
         natives: vec![Native::Id3(tag)],
     })
 }
@@ -618,6 +632,7 @@ fn open_dsd(file: &File, stat: Stat, format: Format, read_art: bool) -> Result<O
         size: stat.size,
         stat,
         natives,
+        chapters: None,
     })
 }
 
@@ -653,6 +668,11 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         natives.extend(lyrics3::read(&mut reader)?.map(Native::Lyrics3));
         natives.push(Native::Id3v1(legacy));
     }
+    let chapters = if format == Format::M4a {
+        mp4::chapters::read(reader.get_ref()).map(Into::into)
+    } else {
+        None
+    };
     Ok(Opened {
         format,
         properties,
@@ -660,6 +680,7 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         size: stat.size,
         stat,
         natives,
+        chapters,
     })
 }
 

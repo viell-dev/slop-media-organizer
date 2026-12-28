@@ -181,7 +181,8 @@ impl<'a> InFile<'a> {
         });
         items.filter(move |(kind, key, _)| {
             let mut slots = self.custom.slots(field).iter();
-            !slots.any(|slot| slot.key.names(*kind, key))
+            !crate::subtracks::is_chapter(kind.location(), key)
+                && !slots.any(|slot| slot.key.names(*kind, key))
         })
     }
 

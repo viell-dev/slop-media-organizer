@@ -169,7 +169,7 @@ fn plan(
     let lists = arranged.tags.iter();
     let lists: Vec<_> = lists.map(|(key, text)| (key, text.as_deref())).collect();
     let tags = (!lists.is_empty())
-        .then(|| tags::plan_with_songs(data, &Fields::new(), kept, &lists))
+        .then(|| tags::plan_with_songs(data, &Fields::new(), kept, &lists, None))
         .transpose()
         .map_err(|error| error.describe(&data.custom))?;
 

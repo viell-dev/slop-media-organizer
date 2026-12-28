@@ -22,6 +22,7 @@ use std::{
 
 mod aac;
 mod added;
+mod chapters;
 mod data;
 mod dates;
 mod dsd;

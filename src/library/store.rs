@@ -35,7 +35,7 @@ use crate::{
 
 /// The form of the index. A build cannot read an index with a format of files that it does not know, so
 /// a release with new formats has a new version too.
-const VERSION: i64 = 16;
+const VERSION: i64 = 17;
 
 /// The free pages, of 4 KiB each, from which on compacting an index can be worth it.
 const MANY_FREE: i64 = 1024;
@@ -765,7 +765,7 @@ fn read_format(row: &Row<'_>, column: usize) -> rusqlite::Result<Format> {
 
 /// Give each entry the items of its metadata. The entries are in the order of their IDs.
 fn attach_items(conn: &Connection, entries: &mut [Entry], only: &str) -> rusqlite::Result<()> {
-    let mut attach = |(file, location): (FileId, Option<Location>), items| {
+    let attach = |entries: &mut [Entry], (file, location): (FileId, Option<Location>), items| {
         if let Some(location) = location
             && let Ok(index) = entries.binary_search_by_key(&file, |entry| entry.id)
             && let Some(info) = entries[index].content.info_mut()
@@ -782,12 +782,25 @@ fn attach_items(conn: &Connection, entries: &mut [Entry], only: &str) -> rusqlit
     let mut packer = Packer::default();
     let mut last = None;
     while let Some(row) = rows.next()? {
-        let location = Location::from_code(row.get_ref(1)?.as_str()?);
+        let code = row.get_ref(1)?.as_str()?;
+        if code == "chapters" {
+            let file = FileId(row.get(0)?);
+            if let Ok(index) = entries.binary_search_by_key(&file, |entry| entry.id)
+                && let Some(info) = entries[index].content.info_mut()
+            {
+                let key = row.get_ref(2)?.as_str()?;
+                let text = row.get_ref(3)?.as_str()?;
+                info.tags.chapters =
+                    crate::subtracks::chapters::Binary::load(key, text).map(Into::into);
+            }
+            continue;
+        }
+        let location = Location::from_code(code);
         let tag = (FileId(row.get(0)?), location);
         if let Some(done) = last.replace(tag)
             && done != tag
         {
-            attach(done, packer.finish());
+            attach(entries, done, packer.finish());
         }
         let key = row.get_ref(2)?.as_str()?;
         // SQLite preserves a BLOB in a TEXT column. Descriptions have their own storage
@@ -802,7 +815,7 @@ fn attach_items(conn: &Connection, entries: &mut [Entry], only: &str) -> rusqlit
         }
     }
     if let Some(done) = last {
-        attach(done, packer.finish());
+        attach(entries, done, packer.finish());
     }
     Ok(())
 }
@@ -1011,6 +1024,10 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
         let mut insert = conn.prepare_cached(
             "INSERT INTO items (file, metadata, key, position, value) VALUES (?1, ?2, ?3, ?4, ?5)",
         )?;
+        if let Some(chapters) = &info.tags.chapters {
+            let (kind, text) = chapters.stored();
+            insert.execute(params![id.0, "chapters", kind, 0, text])?;
+        }
         for (kind, items) in info.tags.iter() {
             let code = kind.location().code();
             for (position, (key, text, content)) in (0_i64..).zip(items.entries()) {

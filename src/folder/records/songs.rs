@@ -98,8 +98,8 @@ impl Entry {
         let (kept, _) = subtracks::of_songs(kept, &listed);
         Some(SongList {
             writable: source
-                .key()
-                .is_none_or(|key| subtracks::is_writable(data, key)),
+                .location()
+                .is_none_or(|location| subtracks::is_writable(data, location)),
             source,
             songs: listed.into_iter().zip(kept).collect(),
         })
@@ -141,7 +141,7 @@ impl Entry {
                 let in_tags = self
                     .songs
                     .as_ref()
-                    .is_some_and(|list| list.source.key().is_some());
+                    .is_some_and(|list| list.source.location().is_some());
                 Planned {
                     // Its new tags would lack the edits of the songs.
                     file: if in_tags {
@@ -174,18 +174,18 @@ impl Entry {
         let (beside, length) = (self.sheet.as_ref(), data.properties.duration());
         let list = self.songs.as_deref().ok_or_else(gone)?;
         let new = Rewritten::new(&data.tags, beside, length, songs).ok_or_else(gone)?;
-        let plan = match new.source.key() {
-            Some(key) => {
-                let songs = new.changes().then_some((key, Some(&*new.after)));
-                let songs = songs.as_slice();
-                Some(tags::plan_with_songs(
-                    data,
-                    edits,
-                    self.kept.as_ref(),
-                    songs,
-                )?)
-            }
-            None => None,
+        let plan = if new.source.location().is_some() {
+            let key = new.source.key().filter(|_| new.changes());
+            let text = key.map(|key| (key, Some(&*new.after)));
+            Some(tags::plan_with_songs(
+                data,
+                edits,
+                self.kept.as_ref(),
+                text.as_slice(),
+                new.chapters.as_ref(),
+            )?)
+        } else {
+            None
         };
         let after = {
             let written = plan.as_ref().and_then(Plan::tags);

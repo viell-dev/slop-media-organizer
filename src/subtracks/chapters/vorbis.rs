@@ -12,7 +12,7 @@ struct Chapter<'a> {
 }
 
 /// The part after the three digits may also be URL or a field that we do not know.
-fn key(name: &str) -> Option<(u16, &str)> {
+pub(crate) fn key(name: &str) -> Option<(u16, &str)> {
     let (prefix, rest) = name.split_at_checked(7)?;
     if !prefix.eq_ignore_ascii_case("CHAPTER") {
         return None;
@@ -106,34 +106,12 @@ pub fn read<'a>(comments: impl Iterator<Item = (&'a str, &'a str)>) -> Option<So
     })
 }
 
-/// Return just the chapter comments in their original order. If they cannot be read, keep
-/// them unchanged. Use [`try_edit`] to distinguish an unreadable list.
+/// Return the chapter comments in their original order, or nothing for an unreadable list.
 pub fn edit<'a>(
     comments: impl Iterator<Item = (&'a str, &'a str)>,
     edits: &BTreeMap<u32, Fields>,
-) -> Vec<(String, String)> {
+) -> Option<Vec<(String, String)>> {
     let comments: Vec<_> = comments.collect();
-    write(&comments, edits).unwrap_or_else(|| {
-        comments
-            .into_iter()
-            .filter(|(name, _)| key(name).is_some())
-            .map(|(name, value)| (name.to_owned(), value.to_owned()))
-            .collect()
-    })
-}
-
-/// Like [`edit`], returning `None` if the list cannot be read.
-pub fn try_edit<'a>(
-    comments: impl Iterator<Item = (&'a str, &'a str)>,
-    edits: &BTreeMap<u32, Fields>,
-) -> Option<Vec<(String, String)>> {
-    write(&comments.collect::<Vec<_>>(), edits)
-}
-
-fn write(
-    comments: &[(&str, &str)],
-    edits: &BTreeMap<u32, Fields>,
-) -> Option<Vec<(String, String)>> {
     let chapters = chapters(comments.iter().copied())?;
     let mut changes = BTreeMap::new();
     for (number, (id, chapter)) in (1..).zip(chapters) {
@@ -142,7 +120,7 @@ fn write(
         }
     }
     let mut result = Vec::new();
-    for &(name, value) in comments {
+    for (name, value) in comments {
         let Some((id, suffix)) = key(name) else {
             continue;
         };
@@ -191,7 +169,7 @@ mod tests {
         let mut changes = edits(1, Field::Title, "Début");
         changes.extend(edits(2, Field::Title, "Embarcadère"));
         changes.extend(edits(3, Field::Title, "Not there"));
-        let got = edit(COMMENTS.into_iter(), &changes);
+        let got = edit(COMMENTS.into_iter(), &changes).unwrap();
         let pairs = got.iter().map(|(k, v)| (k.as_str(), v.as_str()));
         assert_eq!(
             pairs.clone().collect::<Vec<_>>(),
@@ -214,6 +192,7 @@ mod tests {
     fn clearing_and_unsupported_edits_leave_the_other_comments_alone() {
         let edit_with = |changes| {
             edit(COMMENTS.into_iter(), &changes)
+                .unwrap()
                 .into_iter()
                 .map(|(key, value)| format!("{key}={value}"))
                 .collect::<Vec<_>>()
@@ -243,11 +222,7 @@ mod tests {
         ] {
             let input = [first, other].into_iter();
             assert!(read(input.clone()).is_none(), "{other:?}");
-            assert!(try_edit(input.clone(), &edits(1, Field::Title, "New")).is_none());
-            assert_eq!(
-                edit(input.clone(), &edits(1, Field::Title, "New")),
-                edit(input, &BTreeMap::new())
-            );
+            assert!(edit(input, &edits(1, Field::Title, "New")).is_none());
         }
     }
 }

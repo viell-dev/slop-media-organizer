@@ -740,3 +740,29 @@ fn a_song_is_rated_without_an_editor() {
     let refused = save_in_file(index, &outside, edited, &edits, &custom);
     assert!(refused.unwrap_err().contains("no place"));
 }
+
+#[test]
+fn the_index_keeps_chapter_titles_and_the_artists_they_have_no_place_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("book.m4b");
+    fs::write(&path, include_bytes!("../../tags/tests/chapters.m4b")).unwrap();
+    let mut open = Open::from_library(dir, &["book.m4b"]);
+    assert_eq!(open.value(1, Title), "One");
+    assert_eq!(open.value(2, Title), "Two");
+    open.edit(2, Artist, "Kim");
+    open.edit(1, Title, "Beginning");
+    let info = open.grid.remark(open.cell(2, Artist)).unwrap();
+    assert!(info.contains("only for titles"), "{info}");
+    assert_eq!(open.save(), [true]);
+    assert_eq!(open.issues(), [""; 0]);
+    let open = Open::from_library(open.dir, &["book.m4b"]);
+    let store = Store::open(&open.dir.path().join("index")).unwrap();
+    let songs = store.entries().unwrap().remove(0).songs();
+    let custom = Custom::default();
+    assert_eq!(songs[0].values(Title, &custom).join(""), "Beginning");
+    assert_eq!(songs[1].values(Artist, &custom).join(""), "Kim");
+    let file = read(&path, &custom).unwrap();
+    let listed = subtracks::list(&file.tags, None, file.properties.duration());
+    assert_eq!(listed[0].own(Title), ["Beginning"]);
+    assert_eq!(listed[1].own(Artist), [""; 0]);
+}
