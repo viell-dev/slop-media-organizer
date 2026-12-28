@@ -297,7 +297,7 @@ fn targets(library: &Library, music: &Path, home: &Path) {
     assert_eq!(library.summary.text(), "My Library · 1 of 5 files found");
     assert_eq!(names(library), ["a.flac"]);
     // The tooltip names ten of the searched columns, including File name and Folder.
-    let more = Custom::default().columns().count() + 2 - 10;
+    let more = Custom::default().text_columns().count() + 2 - 10;
     assert!(tip().contains(&format!(" and {more} more.")), "{}", tip());
 
     // A custom tag that is defined later is searched only if that was asked for.

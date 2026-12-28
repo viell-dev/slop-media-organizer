@@ -154,7 +154,7 @@ fn an_edit_reaches_the_tags_that_are_there() -> Result<()> {
     // Nothing is added to a tag that is only updated.
     let kept = [
         ("Artist", vec!["Artist"]),
-        ("Cover Art (Front)", vec!["Picture"]),
+        ("Cover Art (Front)", vec!["Cover (front)"]),
         ("Extra", vec!["keep"]),
         ("Title", vec!["New"]),
         ("Track", vec!["3/13"]),
@@ -487,7 +487,7 @@ fn other_tags_are_removed() -> Result<()> {
     }
     // Another artist than the shown one is no loss.
     let expected = [
-        found(TagKind::Ape, "Pictures", "Picture"),
+        found(TagKind::Ape, "Pictures", "Cover (front)"),
         found(TagKind::Ape, "Extra", "keep"),
         found(TagKind::Id3v1, "Album", "Old album"),
         found(TagKind::Id3v1, "Comment", "Comment"),
@@ -615,7 +615,7 @@ fn only_values_without_another_copy_are_lost() -> Result<()> {
         (TrackNumber, texts(&["4"])),
     ]);
     // The rating is in a field that the app ignores.
-    let lost = [("Pictures", "Picture"), ("Rating", "4")];
+    let lost = [("Pictures", "Cover (front)"), ("Rating", "4")];
     let lost = lost.map(|(name, value)| found(TagKind::Ape, name, value));
     assert_eq!(plan(&data, &edits, None)?.lost, lost);
     let pending = change(&data, &edits)?;
@@ -1837,7 +1837,7 @@ fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
     assert_eq!(
         inside.lost,
         [
-            found(TagKind::Ape, "Pictures", "Picture"),
+            found(TagKind::Ape, "Pictures", "Cover (front)"),
             found(TagKind::Ape, "Lyrics", "Line"),
             found(TagKind::Ape, "MP3Gain undo", "+004,+004,N"),
         ]
@@ -1967,7 +1967,7 @@ fn preview_names_the_distinct_artist_of_removed_metadata() -> Result<()> {
         TagKind::Ape,
         Some(Field::Pictures),
         "Cover Art (Front)",
-        &["Picture"],
+        &["Cover (front)"],
         &[]
     )));
     assert!(

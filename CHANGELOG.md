@@ -13,6 +13,8 @@ uses [Semantic Versioning](https://semver.org/).
 - A visualizer with moving bars for the low, middle and high tones of a song, in the panel that
   videos have, in the whole window or on the whole screen. The button in the player opens it
   ([#233](https://github.com/viell-dev/slop-media-organizer/issues/233)).
+- Show **Pictures** in **Manage Columns** to see a file’s first picture by name and open it in
+  your image viewer ([#208](https://github.com/viell-dev/slop-media-organizer/issues/208)).
 
 ### Fixed
 

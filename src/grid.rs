@@ -190,6 +190,8 @@ pub enum Symbols {
     Heart,
     /// The five stars of a [rating](crate::tags::half_stars).
     Stars,
+    /// A link to an embedded picture.
+    Picture,
 }
 
 /// How a field shows a part of a value, such as the month of a date.

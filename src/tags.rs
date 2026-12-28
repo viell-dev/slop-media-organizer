@@ -243,6 +243,21 @@ pub fn sample(path: &Path) -> Result<(Format, Tags)> {
     Ok((opened.format, opened.tags()))
 }
 
+/// The picture shown in the Pictures column, in the same tag and key order as the index.
+///
+/// # Errors
+/// Returns an error if the metadata cannot be read with its pictures.
+pub fn first_picture(path: &Path) -> Result<Option<Vec<u8>>> {
+    let mut opened = open(path, true)?;
+    opened.natives.sort_by_key(|tag| tag.kind().location());
+    for tag in &opened.natives {
+        if let Some(pic) = tag.first_picture() {
+            return Ok(Some(pic.data().to_vec()));
+        }
+    }
+    Ok(None)
+}
+
 /// The picture of a file as it is stored, such as a JPEG image: the front cover, or else the first
 /// one. `None` if the file has none.
 ///
@@ -335,7 +350,11 @@ impl Opened {
             size: self.size,
             version: Version::of(&self.stat),
             fields: Fields::new(),
-            tags: self.tags(),
+            tags: self
+                .natives
+                .iter()
+                .map(|tag| (tag.kind(), tag.items_with(binary::name)))
+                .collect(),
             custom: custom.clone(),
         };
         metadata.fields = metadata.in_file().fields();
@@ -641,8 +660,11 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
 /// The Vorbis comment writer of a plain FLAC file replaces its separate picture blocks too.
 fn flac(mut file: FlacFile) -> Result<(FileProperties, Vec<Native>)> {
     let mut comments = file.remove_vorbis_comments();
-    if file.skipped_pictures() > 0 {
-        comments.get_or_insert_default().skipped_pictures += file.skipped_pictures();
+    if !file.skipped_pictures().is_empty() {
+        comments
+            .get_or_insert_default()
+            .skipped_pictures
+            .extend_from_slice(file.skipped_pictures());
     }
     for (picture, info) in file.pictures() {
         let comments = comments.get_or_insert_default();

@@ -99,8 +99,16 @@ where
 		let key = utf8_decode(key).map_err(ApeTagItemParseError::from)?;
 
 		if APE_PICTURE_TYPES.contains(&&*key) && !parse_options.read_cover_art {
-			reader.seek(SeekFrom::Current(i64::from(value_size)))?;
-			tag.skipped_pictures.push(key);
+			let mut prefix = [0; crate::picture::PictureHeader::LIMIT];
+			let len = prefix.len().min(value_size as usize);
+			reader.read_exact(&mut prefix[..len])?;
+			let description = prefix[..len]
+				.iter()
+				.position(|byte| *byte == 0)
+				.and_then(|end| std::str::from_utf8(&prefix[..end]).ok())
+				.unwrap_or_default();
+			reader.seek(SeekFrom::Current(i64::from(value_size) - len as i64))?;
+			tag.skipped_pictures.push((key, description.into()));
 			continue;
 		}
 

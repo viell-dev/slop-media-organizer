@@ -14,6 +14,52 @@ use std::io::{Cursor, Read, Seek, SeekFrom};
 use byteorder::{BigEndian, ReadBytesExt as _};
 use data_encoding::BASE64;
 
+/// The kind and description of a picture whose data is skipped during a scan.
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub struct PictureHeader {
+	/// What the picture shows.
+	pub kind: PictureType,
+	/// The text supplied with it, if any.
+	pub description: String,
+}
+
+impl Default for PictureHeader {
+	fn default() -> Self {
+		Self {
+			kind: PictureType::Other,
+			description: String::new(),
+		}
+	}
+}
+
+impl PictureHeader {
+	/// Limit how much a scan takes from a picture, including one with no terminator.
+	pub(crate) const LIMIT: usize = 4096;
+
+	/// A FLAC picture block or the start of one, including those in Vorbis comments.
+	pub(crate) fn flac(bytes: &[u8]) -> Self {
+		let bytes = &bytes[..bytes.len().min(Self::LIMIT)];
+		let word = |at: usize| {
+			Some(u32::from_be_bytes(
+				bytes.get(at..at.checked_add(4)?)?.try_into().ok()?,
+			))
+		};
+		let kind = word(0)
+			.and_then(|n| u8::try_from(n).ok())
+			.map_or(PictureType::Other, PictureType::from_u8);
+		let description = || {
+			let at = 8_usize.checked_add(word(4)? as usize)?;
+			let len = word(at)? as usize;
+			let data = bytes.get(at + 4..)?.get(..len)?;
+			std::str::from_utf8(data).ok()
+		};
+		Self {
+			kind,
+			description: description().unwrap_or_default().into(),
+		}
+	}
+}
+
 /// Common picture item keys for APE
 pub const APE_PICTURE_TYPES: [&str; 21] = [
 	"Cover Art (Other)",
@@ -909,40 +955,16 @@ impl Picture {
 	/// This function will return [`PictureParseError`]
 	/// if at any point it's unable to parse the data
 	pub fn from_ape_bytes(key: &str, bytes: &[u8]) -> Result<Self, PictureParseError> {
-		if bytes.is_empty() {
-			return Err(NotEnoughDataError::new(None).into());
-		}
-
+		let end = bytes
+			.iter()
+			.position(|&b| b == 0)
+			.ok_or_else(|| NotEnoughDataError::new(None))?;
+		let description =
+			(end > 0).then(|| Cow::Owned(String::from_utf8_lossy(&bytes[..end]).into_owned()));
+		let data = &bytes[end + 1..];
 		let pic_type = PictureType::from_ape_key(key);
-
-		let reader = &mut &*bytes;
-		let mut pos = 0;
-
-		let mut description = None;
-		let mut desc_text = String::new();
-
-		while let Ok(ch) = reader.read_u8() {
-			pos += 1;
-
-			if ch == b'\0' {
-				break;
-			}
-
-			desc_text.push(char::from(ch));
-		}
-
-		if !desc_text.is_empty() {
-			description = Some(Cow::from(desc_text));
-		}
-
-		let mime_type = {
-			let mut identifier = [0; 8];
-			reader.read_exact(&mut identifier)?;
-
-			Self::mimetype_from_bin(&identifier[..])?
-		};
-
-		let data = Cow::from(bytes[pos..].to_vec());
+		let mime_type = Self::mimetype_from_bin(data)?;
+		let data = Cow::from(data.to_vec());
 
 		Ok(Picture {
 			pic_type,

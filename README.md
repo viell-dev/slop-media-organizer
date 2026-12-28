@@ -1199,6 +1199,21 @@ and the numbers and totals of tracks and discs get the room that their values ne
 **Reset Columns** restores the default preset of the table, the widths of all columns or both. Your
 own presets stay.
 
+### Pictures
+
+Check **Pictures** in [**Manage Columns**](#columns-and-presets) to see which files have a picture
+in them. The column shows the description of the first picture, or its type, such as **Cover
+(front)**, or **Image** if neither is known. A number in parentheses tells how many more there are.
+A file without a picture has a blank cell, even if the player shows a cover from its folder.
+
+Click the icon or the link to open the picture in your usual image viewer. With the column shown,
+you can also press Ctrl+I or choose **Open Picture** from the context menu. Click beside the link to
+select the row or cell as usual. The column is read-only. The viewer gets a private copy that the app
+removes when it closes. Saving in the viewer leaves the song alone.
+
+For files already in the library, use **Force refresh** to get picture names. Opening a picture
+reads it from the file even before that refresh.
+
 ### More tags and custom tags
 
 In **Manage Columns**, check a tag to show its column. Beyond the usual ones there are tags
@@ -1376,8 +1391,8 @@ only**, **Read and remove**, **Remove** and **Ignore**. The menu says why a choi
 as **Default** for a custom tag, which has none. To write or update values, use **Edit Tag…** to
 choose individual fields for each tag. **Apply** keeps the settings.
 
-**Pictures**, **Private frames**, **Unique file identifiers** and **CD identifier** have no
-column, so **Hidden** stays checked. You can still use **Edit Tag…**. **Relative volume** and
+**Private frames**, **Unique file identifiers** and **CD identifier** have no column, so **Hidden**
+stays checked. You can still use **Edit Tag…**. [**Pictures**](#pictures), **Relative volume** and
 **iTunes album ID** can have columns.
 
 For ID3v2 frames with an owner, **Other fields of the sample file** lists each owner separately.

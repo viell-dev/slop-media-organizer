@@ -8,6 +8,7 @@ use crate::id3::v2::tag::ATTACHED_PICTURE_ID;
 use crate::id3::v2::util::synchsafe::{SynchsafeInteger, UnsynchronizedStream};
 use crate::id3::v2::{BinaryFrame, FrameFlags, FrameHeader, FrameId, Id3v2TagFlags};
 use crate::macros::try_vec;
+use crate::picture::PictureHeader;
 use crate::util::text::TextEncoding;
 
 use std::borrow::Cow;
@@ -20,7 +21,7 @@ pub(crate) enum ParsedFrame<'a> {
 	Skip,
 	/// A picture that was not read, as [`ParseOptions::read_cover_art`] is off or the frame is
 	/// too short
-	Picture,
+	Picture(PictureHeader),
 	Eof,
 }
 
@@ -28,7 +29,7 @@ impl ParsedFrame<'_> {
 	/// What a frame with this ID is when it is skipped
 	fn skipped(id: &FrameId<'_>) -> Self {
 		if *id == ATTACHED_PICTURE_ID {
-			Self::Picture
+			Self::Picture(PictureHeader::default())
 		} else {
 			Self::Skip
 		}
@@ -73,14 +74,35 @@ impl ParsedFrame<'static> {
 			},
 		};
 
-		if !parse_options.read_cover_art && id == ATTACHED_PICTURE_ID {
-			skip_frame(Some(id), reader, size)?;
-			return Ok(Self::Picture);
-		}
-
-		// See `parse_id3v2()`
+		// See parse_id3v2().
 		if tag_flags.unsynchronisation && version > Id3v2Version::V3 {
 			flags.unsynchronisation = true;
+		}
+
+		if !parse_options.read_cover_art && id == ATTACHED_PICTURE_ID {
+			let mut frame = reader.take(u64::from(size));
+			let mut header = PictureHeader::default();
+			// The usual APIC parser understands all three versions and their text encodings.
+			// A damaged or compressed picture should not prevent reading the rest of the tag.
+			if !flags.compression && flags.encryption.is_none() {
+				let limit = size.min(PictureHeader::LIMIT as u32);
+				let mut prefix = frame.by_ref().take(u64::from(limit));
+				if let Ok(Self::Next(Frame::Picture(pic))) = Self::read_content(
+					&mut prefix,
+					limit,
+					id.clone(),
+					flags,
+					version,
+					parse_options,
+				) {
+					header = PictureHeader {
+						kind: pic.picture.pic_type(),
+						description: pic.picture.description().unwrap_or_default().to_owned(),
+					};
+				}
+			}
+			skip_frame(Some(id), &mut frame, size)?;
+			return Ok(Self::Picture(header));
 		}
 
 		if size == 0 {

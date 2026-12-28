@@ -1,6 +1,6 @@
 //! The items of the metadata in a file, as stored.
 
-use std::{fmt, iter};
+use std::{borrow::Cow, fmt, iter};
 
 use super::{Location, TagKind};
 
@@ -200,6 +200,31 @@ impl<K: AsRef<str>, V: AsRef<str>> FromIterator<(K, V, Content)> for Items {
 pub struct Tags(Box<[(TagKind, Items)]>);
 
 impl Tags {
+    /// The label of the first embedded picture, followed by the number of others.
+    pub(crate) fn picture_text(&self) -> Cow<'_, str> {
+        let mut names = self.iter().flat_map(|(kind, items)| {
+            items.descriptions.iter().filter_map(move |&i| {
+                let (key, name) = items.pairs(i).next()?;
+                let picture = match kind.location() {
+                    Location::Id3 => matches!(key, "APIC" | "PIC"),
+                    Location::Vorbis => key == super::text::PICTURE,
+                    Location::Ape | Location::Asf | Location::Mp4 => {
+                        super::keys::binary(kind.location(), key)
+                    }
+                    _ => false,
+                };
+                picture.then_some(name)
+            })
+        });
+        let Some(first) = names.next() else {
+            return "".into();
+        };
+        match names.count() {
+            0 => first.into(),
+            more => format!("{first} (+{more})").into(),
+        }
+    }
+
     /// What the file has of one kind of metadata, with its version.
     #[must_use]
     pub fn get(&self, location: Location) -> Option<(TagKind, &Items)> {

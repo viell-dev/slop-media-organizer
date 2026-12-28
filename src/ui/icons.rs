@@ -83,6 +83,7 @@ pub(super) enum Icon {
     Equalizer,
     Visualizer,
     Video,
+    Picture,
     /// A picture that fills the window.
     Theater,
     /// A heart, filled or as an outline.
@@ -295,6 +296,10 @@ impl Icon {
             Self::Visualizer => &[Solid(
                 "M0 10H2V18H0ZM4 4H6V18H4ZM8 7H10V18H8ZM12 1H14V18H12ZM16 8H18V18H16Z",
             )],
+            Self::Picture => &[
+                Holed("M0 2H18V16H0ZM2 4V14H16V4Z"),
+                Solid("M2 12L6 8L9 11L12 7L16 12V14H2ZM6 5A1.3 1.3 0 1 0 6 7.6A1.3 1.3 0 1 0 6 5Z"),
+            ],
             Self::Video => &[Holed("M0 2H18V16H0ZM2 4V14H16V4ZM7 6L13 9L7 12Z")],
             Self::Theater => &[Holed("M0 3H18V15H0ZM2 5V13H16V5Z")],
             Self::Heart(false) => &[Line(

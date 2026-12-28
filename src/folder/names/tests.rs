@@ -113,7 +113,7 @@ fn numbers_lose_leading_zeros() {
 }
 
 #[test]
-fn every_tag_has_a_placeholder() {
+fn every_text_column_has_a_placeholder() {
     let mut custom = custom(&[
         "Occasion",
         "Live set",
@@ -128,8 +128,10 @@ fn every_tag_has_a_placeholder() {
     // They are listed in the user's order, which does not change them.
     custom.move_field(custom.order().len() - 1, 0);
     let mut all = HashSet::new();
-    assert_eq!(placeholders(&custom).count(), custom.columns().count());
-    for (field, (name, placeholder)) in custom.columns().zip(placeholders(&custom)) {
+    assert!(custom.columns().any(|field| field == Field::Pictures));
+    assert!(!placeholders(&custom).any(|(name, _)| name == "Pictures"));
+    assert_eq!(placeholders(&custom).count(), custom.text_columns().count());
+    for (field, (name, placeholder)) in custom.text_columns().zip(placeholders(&custom)) {
         assert_eq!(name, custom.name(field));
         let pattern = Pattern::parse(&placeholder, false, &custom).unwrap();
         assert_eq!(pattern.fields, [field], "{placeholder}");

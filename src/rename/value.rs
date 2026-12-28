@@ -58,7 +58,7 @@ impl Value {
     /// ones. The parts of a date follow it.
     #[must_use]
     pub fn tags(custom: &Custom) -> Vec<Self> {
-        let values = custom.columns().flat_map(|field| {
+        let values = custom.text_columns().flat_map(|field| {
             let parts = DatePart::ALL.map(|part| Self::DatePart(field, part));
             let parts = parts.into_iter().filter(move |_| field.is_date());
             std::iter::once(Self::Tag(field)).chain(parts)

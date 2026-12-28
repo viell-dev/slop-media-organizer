@@ -3,7 +3,7 @@ use crate::error::SizeMismatchError;
 use crate::ogg::tag::VorbisComments;
 use crate::ogg::tag::error::VorbisCommentsParseError;
 use crate::picture::error::PictureParseError;
-use crate::picture::{MimeType, Picture, PictureInformation, PictureType};
+use crate::picture::{MimeType, Picture, PictureHeader, PictureInformation, PictureType};
 use crate::tag::Accessor;
 use crate::util::text::{decode_legacy, utf8_decode, utf8_or_legacy};
 
@@ -51,7 +51,7 @@ where
 		vendor,
 		items: Vec::with_capacity(number_of_items as usize),
 		pictures: Vec::new(),
-		skipped_pictures: 0,
+		skipped_pictures: Vec::new(),
 		legacy_text: false,
 	};
 	let mut texts = Vec::with_capacity(number_of_items as usize);
@@ -83,7 +83,12 @@ where
 		match key {
 			k if k.eq_ignore_ascii_case(b"METADATA_BLOCK_PICTURE") => {
 				if !parse_options.read_cover_art {
-					tag.skipped_pictures += 1;
+					let prefix = &value[..value.len().min(PictureHeader::LIMIT)];
+					let header = BASE64
+						.decode(prefix)
+						.ok()
+						.map_or_else(PictureHeader::default, |bytes| PictureHeader::flac(&bytes));
+					tag.skipped_pictures.push(header);
 					continue;
 				}
 
@@ -101,7 +106,7 @@ where
 			},
 			k if k.eq_ignore_ascii_case(b"COVERART") => {
 				if !parse_options.read_cover_art {
-					tag.skipped_pictures += 1;
+					tag.skipped_pictures.push(PictureHeader::default());
 					continue;
 				}
 

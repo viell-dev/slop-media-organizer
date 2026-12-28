@@ -81,6 +81,7 @@ fn edit_a_grid() {
     empty_grid();
     accessible_grid();
     first_fit();
+    picture_links();
     super::column_dialog::tests::arrange_columns();
     fill_while_typing();
     bulk_actions();
@@ -611,6 +612,54 @@ fn display_settings(canvas: &Widget) {
     assert_eq!(palette.line, gdk::RGBA::parse("#abcdef").unwrap());
     gtk::style_context_remove_provider_for_display(&display, &provider);
     settings.set_gtk_theme_name(theme.as_deref());
+}
+
+fn picture_links() {
+    use lofty::{config::WriteOptions, id3::v2::Id3v2Tag, picture::Picture, tag::TagExt};
+    use media_organizer::{folder::Records, grid::RecordId, tags};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.mp3");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.mp3");
+    std::fs::copy(fixture, &path).unwrap();
+    let mut tag = Id3v2Tag::new();
+    tag.insert_picture(
+        Picture::unchecked(vec![1; 16])
+            .description("Front".to_owned())
+            .build(),
+    );
+    tag.save_to_path(&path, WriteOptions::new()).unwrap();
+    let custom = Custom::default();
+    let mut files = Records::new(dir.path().into(), vec!["song.mp3".into()], custom.clone())
+        .with_library(vec![Some(Kept::default())]);
+    files.set(RecordId(0), tags::read(&path, &custom));
+    let mut grid = Grid::new(Box::new(files));
+    let pictures = field(Column::Tag(Field::Pictures));
+    assert!(grid.available(pictures));
+    assert!(
+        grid.column_layout()
+            .any(|(f, shown)| f == pictures && !shown)
+    );
+    grid.set_column_layout([(pictures, true)]);
+    let at = cell(0, 0);
+    assert_eq!(grid.text(at), "Front");
+    assert!(grid.read_only_field(pictures));
+    assert!(!grid.editable(grid.cell(at)));
+    let canvas = Widget::new(grid);
+    let window = gtk::Window::builder()
+        .child(&canvas)
+        .default_width(500)
+        .build();
+    window.present();
+    wait_for(|| canvas.is_drawable());
+    let imp = canvas.imp();
+    let (x, y, w) = imp.cell_bounds(at);
+    let middle = y + imp.row_height() / 2;
+    assert_eq!(imp.picture_at(x + 12, middle), Some(at));
+    assert_eq!(imp.picture_at(x + 38, middle), Some(at));
+    assert_eq!(imp.picture_at(x + w - 12, middle), None);
+    assert_eq!(imp.picture_of(at), Some(path));
+    window.close();
 }
 
 fn first_fit() {

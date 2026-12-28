@@ -350,6 +350,10 @@ pub(super) fn file_text<'a>(
     let text: Cow<'_, str> = match columns.get(field) {
         Column::FileName => name(entry),
         Column::Folder => names.folder_of(root, &entry.path),
+        Column::Tag(Field::Pictures) => entry
+            .content
+            .info()
+            .map_or(Cow::Borrowed(""), |info| info.tags.picture_text()),
         Column::Tag(field) => entry.values(field, custom).join(SEPARATOR).into(),
         Column::Kept => entry.kept_names(custom).into(),
         column => entry

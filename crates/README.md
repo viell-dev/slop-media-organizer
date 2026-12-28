@@ -124,10 +124,11 @@ Local changes to Lofty include the following.
 - An ID3v1 tag without a year does not keep WavPack and APE files from being read in strict mode.
 - Relaxed MPEG reading can skip a trailing APE tag with an invalid item size when a readable ID3v2
   tag and a valid APE footer establish the metadata and audio boundary.
-- An ID3v2 tag, an MP4 `ilst`, Vorbis comments and a FLAC file that are read without pictures
-  count the pictures they skip in `skipped_pictures`, so that a caller can tell that the metadata
-  has some. A single MP4 `covr` atom can hold several pictures. The reader counts its `data`
-  atoms in the buffered metadata. Upstream gives no sign of skipped pictures.
+- When skipping pictures, the ID3v2, FLAC, Vorbis comment and APE readers keep their types or
+  keys and any descriptions that fit in the first 4 KiB in `skipped_pictures`. The MP4 reader
+  counts the `data` atoms of `covr` in the buffered metadata, as one atom can hold several pictures.
+  Upstream gives no sign of skipped pictures. APE picture descriptions are read as UTF-8 both
+  with and without the picture.
 - Vorbis comments with an empty value, such as `GROUP=`, are written. Upstream drops them.
 - The format of a picture is recognized from fewer than 8 bytes, as an old `COVERART` field can
   hold. Upstream panics.

@@ -421,10 +421,15 @@ impl Field {
             .is_some_and(|group| group != TagGroup::ReplayGain)
     }
 
-    /// Whether the tag has a column. Splits and names accompany another tag, and binary data
-    /// has no text to show or edit.
+    /// Pictures link to a viewer. The other columns hold text.
     #[must_use]
     pub fn has_column(self) -> bool {
+        self == Self::Pictures || self.has_text_column()
+    }
+
+    /// Splits and names accompany another tag, and binary data has no text to edit.
+    #[must_use]
+    pub fn has_text_column(self) -> bool {
         matches!(self, Self::Custom(_))
             || self.companion_of().is_none()
                 && keys::built_in(self).iter().any(|key| !key.is_binary())
