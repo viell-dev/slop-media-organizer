@@ -14,9 +14,10 @@ use std::{
 use super::{
     existing,
     folders::{Folders, Kind, Listing},
-    key, name, parent,
+    key,
+    lists::Rewrite,
+    name, parent,
     replace::{Replacements, shorten},
-    sheet::Rewrite,
     system::{self, LONGEST_PATH},
     template::{Action, Content, Place, Template},
     value::{Value, is_lossless},
@@ -100,8 +101,8 @@ pub struct Row {
     pub errors: Vec<String>,
     /// What else there is to know.
     pub warnings: Vec<String>,
-    /// What changes in the file, if it is a sheet that names other ones.
-    sheet: Option<Rewrite>,
+    /// What changes in the file, if it names other files.
+    rewrite: Option<Rewrite>,
     /// What only the library has for it.
     kept: Kept,
 }
@@ -429,7 +430,7 @@ impl Naming<'_> {
             to,
             errors,
             warnings: Vec::new(),
-            sheet: None,
+            rewrite: None,
             kept: song.entry.kept.clone(),
         }
     }
@@ -572,7 +573,7 @@ impl Row {
                 "It {what} the disc {}. The files and folders of a disc stay as they are.",
                 disc.file_name().unwrap_or_default().display()
             )],
-            sheet: None,
+            rewrite: None,
             kept: Kept::default(),
         }
     }
@@ -583,15 +584,15 @@ impl Row {
         path.unwrap_or(&self.from).display().to_string()
     }
 
-    /// Whether the file is a sheet that gets the new names of the files that it names.
+    /// Whether the file gets new names in its text.
     #[must_use]
     pub fn follows(&self) -> bool {
-        self.sheet.is_some()
+        self.rewrite.is_some()
     }
 
     /// Whether anything happens to the file, other than that it is copied.
     fn changes(&self) -> bool {
-        self.sheet.is_some() || self.to.as_ref().is_some_and(|to| *to != self.from)
+        self.rewrite.is_some() || self.to.as_ref().is_some_and(|to| *to != self.from)
     }
 }
 
@@ -611,10 +612,15 @@ impl Plan {
             .count()
     }
 
+    /// All the files shown in the preview, including playlists that stay in their folder.
+    pub fn rows(&self) -> impl Iterator<Item = &Row> {
+        self.songs.iter().chain(&self.others)
+    }
+
     /// How many files have a warning.
     #[must_use]
     pub fn warnings(&self) -> usize {
-        let warned = self.songs.iter().filter(|row| !row.warnings.is_empty());
+        let warned = self.rows().filter(|row| !row.warnings.is_empty());
         warned.count()
     }
 
@@ -648,7 +654,7 @@ impl Plan {
                 from: row.from,
                 base: row.base,
                 song,
-                sheet: row.sheet,
+                sheet: row.rewrite,
                 kept: row.kept,
             })
         });

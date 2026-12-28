@@ -82,7 +82,7 @@ pub(super) struct Moved {
     pub song: bool,
     /// What it was like in its old place.
     pub was: Mark,
-    /// What the file had before, if it is a sheet that got other names in it.
+    /// The original bytes of a CUE sheet or playlist. The journal keeps the old key "sheet".
     pub sheet: Option<Vec<u8>>,
     /// What only the library has for it, by the names under which fields are stored.
     pub kept: Fields,
@@ -271,8 +271,8 @@ impl Record {
             let mark = mark.each_ref().map(String::as_bytes);
             let [from, to, base] = paths;
             add(&mut text, "file", &[song, from, to, base, mark[0], mark[1]]);
-            if let Some(sheet) = &file.sheet {
-                add(&mut text, "sheet", &[sheet]);
+            if let Some(rewrite) = &file.sheet {
+                add(&mut text, "sheet", &[rewrite]);
             }
             add_fields(&mut text, &file.kept);
             for song in &file.songs {

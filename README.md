@@ -2094,8 +2094,8 @@ a missing album artist. The window starts with the template that you used last.
 - A **red** file has an error, and then no file can be renamed: its new name is empty, another file
   has it or would get it, or the file or its folder cannot be changed. Names that only differ in
   capitals count as the same, as they do on Windows and macOS. Files can take each other's names.
-- A **yellow** file can be renamed, but something that belongs to it stays behind, such as a cover,
-  or a CUE sheet keeps its old name.
+- A **yellow** file can be renamed, but something stays behind, such as a cover, or a CUE sheet or
+  playlist keeps an old name in it.
 
 Folders have the color of what is in them. Select a file with a color to see what is wrong with it
 below the tree. The numbers at the bottom lead from one such file to the next.
@@ -2147,8 +2147,23 @@ Templates are kept in `$XDG_CONFIG_HOME/media-organizer/rename.ini`
   an album has a folder for each disc, the files beside those go along too. Turn **Take the other
   files of a folder along** off in a template to leave them.
 - A CUE sheet gets the new names of the files that it names, also if it stays where it is.
+- A playlist (`.m3u` or `.m3u8`) beside the songs gets their new names too. **Copy** changes only
+  the copy of the playlist. **Undo Last Rename** puts the old names back.
 - A folder that is empty afterwards is removed. Library folders stay, and so do the folder in view
   and folders such as **Music** and **Downloads**.
+
+#### Playlists beside songs
+
+The app looks for playlists up to 1 MiB in the folders of the selected files. It changes only
+entries that name a file being renamed. A full path stays a full path. A relative path starts from
+the folder where the playlist will be, even if the playlist stays and the songs move. A path to
+another drive on Windows needs the drive letter. The app also updates local `file://` addresses. The
+order, comments, line endings and links to the Internet stay as they are.
+
+A `.m3u8` file needs to be UTF-8. For `.m3u`, the app reads UTF-16 with a byte order mark, then
+tries UTF-8 and otherwise uses Windows-1252. It keeps the encoding. If a new name has a character
+that the playlist cannot store, the entry keeps its old name. The playlist is yellow in the preview,
+as is a `.m3u8` file that the app cannot read as UTF-8.
 
 #### Files that cannot be moved
 

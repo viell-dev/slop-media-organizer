@@ -56,7 +56,7 @@ enum Kind {
     /// The song at this place in the plan.
     Song(usize),
     /// A file that comes along.
-    Other,
+    Other(usize),
 }
 
 /// A folder or file.
@@ -113,17 +113,19 @@ impl Folder {
 fn nodes(plan: &Plan, libraries: &[PathBuf]) -> Vec<Rc<Node>> {
     let mut tops: Vec<(&Path, Folder)> = Vec::new();
     let mut places = HashMap::new();
-    let songs = plan.songs.iter().enumerate();
-    let songs = songs.map(|(index, row)| (row, Kind::Song(index)));
-    let others = plan.others.iter().map(|row| (row, Kind::Other));
-    for (row, kind) in songs.chain(others) {
+    for (index, row) in plan.rows().enumerate() {
+        let kind = if index < plan.songs.len() {
+            Kind::Song(index)
+        } else {
+            Kind::Other(index)
+        };
         let place = *places.entry(row.base.as_path()).or_insert_with(|| {
             tops.push((&row.base, Folder::default()));
             tops.len() - 1
         });
         let mut tooltip = format!("Now: {}", printable(&row.from.to_string_lossy()));
         if row.follows() {
-            tooltip.push_str("\nThe files that it names have their new names in it.");
+            tooltip.push_str("\nUpdates the file names inside.");
         }
         let file = Node {
             name: printable(&row.name),
@@ -213,13 +215,13 @@ impl Tree {
         self.selection.set_selected(gtk::INVALID_LIST_POSITION);
     }
 
-    /// Call `changed` with the place in the plan of the song that is selected, if one is.
+    /// Call `changed` with the place in the plan of the file that is selected, if one is.
     pub(super) fn connect_selected(&self, changed: impl Fn(Option<usize>) + 'static) {
         self.selection
-            .connect_selected_item_notify(move |selection| changed(song(selection)));
+            .connect_selected_item_notify(move |selection| changed(file(selection)));
     }
 
-    /// Select the next song with this state after the selected row, or else the first one, and
+    /// Select the next file with this state after the selected row, or else the first one, and
     /// scroll to it. Folders on the way to it are opened.
     pub(super) fn go_to_next(&self, state: State) {
         let Some(model) = self.selection.model().and_downcast::<gtk::TreeListModel>() else {
@@ -250,17 +252,17 @@ impl Tree {
     }
 }
 
-/// The song that is selected.
-fn song(selection: &gtk::SingleSelection) -> Option<usize> {
+/// The file that is selected.
+fn file(selection: &gtk::SingleSelection) -> Option<usize> {
     let row = selection.selected_item().and_downcast()?;
     match node_of(&row)?.kind {
-        Kind::Song(index) => Some(index),
+        Kind::Song(index) | Kind::Other(index) => Some(index),
         _ => None,
     }
 }
 
-/// Looks for a song in the order of the tree. A trail has the place of each folder on the way, and
-/// then that of the song.
+/// Looks for a file in the order of the tree. A trail has the place of each folder on the way, and
+/// then that of the file.
 struct Search {
     state: State,
     /// The row to start after, and whether that has come.
@@ -278,7 +280,7 @@ impl Search {
                 return;
             }
             self.at.push(index);
-            if matches!(node.kind, Kind::Song(_)) && node.state == self.state {
+            if matches!(node.kind, Kind::Song(_) | Kind::Other(_)) && node.state == self.state {
                 let found = if self.passed {
                     &mut self.next
                 } else {
@@ -326,12 +328,12 @@ fn factory() -> gtk::SignalListItemFactory {
             Kind::Place => Icon::Device,
             Kind::Folder => Icon::Folder,
             Kind::Song(_) => Icon::Genre,
-            Kind::Other => Icon::File,
+            Kind::Other(_) => Icon::File,
         };
         icon.show(&content.first_child().and_downcast().expect("icon"));
         let label = content.last_child().and_downcast::<gtk::Label>();
         label.expect("label").set_text(&node.name);
-        let dimmed = (node.kind == Kind::Other).then_some("dim-label");
+        let dimmed = matches!(node.kind, Kind::Other(_)).then_some("dim-label");
         let class = node.state.class().or(dimmed);
         content.set_css_classes(&class.into_iter().collect::<Vec<_>>());
         content.set_tooltip_text(node.tooltip.as_deref());
