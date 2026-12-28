@@ -12,13 +12,13 @@ use gtk::{
     prelude::*,
 };
 use media_organizer::{
-    folder::{Records, bpm, values},
+    folder::{Records, bpm, pictures::Summary, values},
     grid::{CellId, FieldId, Grid},
     tags::{self, Field as Tag, Split},
     tempo::Level,
 };
 
-use super::files::set_class;
+use super::{files::set_class, pictures::Line as Pictures};
 use crate::ui::{
     cells::{LyricsText, entry_limit, joiners, tempo},
     dialog,
@@ -43,6 +43,8 @@ pub(super) enum Input {
     Lyrics(LyricsText),
     Heart(gtk::ToggleButton),
     Check(gtk::CheckButton),
+    /// Nothing, as these have a window of their own.
+    Pictures(Rc<Pictures>),
 }
 
 /// What is in an input before it is entered.
@@ -127,6 +129,7 @@ pub(super) struct State {
     /// Whether the lock is closed, or `None` if it cannot be used.
     lock: Option<bool>,
     classes: Vec<&'static str>,
+    pictures: Summary,
 }
 
 impl State {
@@ -168,6 +171,30 @@ impl State {
             keeps_empty: grid.can_keep_empty(cell),
             lock: lock.filter(|closed| *closed || editable),
             classes: classes.map(|(class, _)| class).collect(),
+            pictures: Summary::default(),
+        }
+    }
+
+    /// The pictures of a file. They have no lock, as files with the same cover can have other pictures
+    /// too.
+    pub(super) fn of_pictures(grid: &Grid, cell: CellId) -> Self {
+        let pictures = Summary::new(grid, cell.record);
+        let invalid = grid.invalid_reason(cell);
+        let is_song = |records: &Records| records.is_song(cell.record);
+        let classes = [
+            ("changed", grid.is_pending(cell)),
+            ("invalid", invalid.is_some()),
+            ("inherited", grid.source::<Records>().is_some_and(is_song)),
+        ];
+        let classes = classes.into_iter().filter(|(_, has)| *has);
+        let invalid = invalid.map(|reason| format!("Cannot save this edit. {reason}"));
+        Self {
+            cell: Some(cell),
+            text: pictures.text.clone(),
+            tip: invalid.or_else(|| pictures.refusal.clone()),
+            classes: classes.map(|(class, _)| class).collect(),
+            pictures,
+            ..Self::default()
         }
     }
 
@@ -177,9 +204,10 @@ impl State {
 }
 
 impl Field {
-    pub(super) fn new(tag: Tag, id: FieldId, title: &str) -> Self {
+    /// The field of a form for so many files.
+    pub(super) fn new(tag: Tag, id: FieldId, title: &str, files: usize) -> Self {
         let label = gtk::Label::builder().label(title).xalign(0.0).build();
-        let input = Input::of(tag);
+        let input = Input::of(tag, files);
         let main = input.main();
         main.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
         let lock = gtk::ToggleButton::builder()
@@ -251,6 +279,10 @@ impl Field {
     /// Whether the text can have several lines, in which some keys go from one to another.
     pub(super) fn has_lines(&self) -> bool {
         matches!(self.input, Input::Lines(_) | Input::Lyrics(_))
+    }
+
+    pub(super) fn has_pictures(&self) -> bool {
+        matches!(self.input, Input::Pictures(_))
     }
 
     pub(super) fn has_focus(&self) -> bool {
@@ -362,7 +394,7 @@ impl Field {
                 let buffer = buffer.expect("the text has a view").buffer();
                 buffer.place_cursor(&buffer.start_iter());
             }
-            Input::Heart(_) | Input::Check(_) => {}
+            Input::Heart(_) | Input::Check(_) | Input::Pictures(_) => {}
         }
     }
 
@@ -397,8 +429,12 @@ impl Field {
 
     fn decorate(&self, state: &State) {
         let main = self.main();
+        let marked = match &self.input {
+            Input::Pictures(line) => line.text.clone().upcast(),
+            _ => main.clone(),
+        };
         for class in ["changed", "invalid", "locked", "inherited"] {
-            set_class(&main, class, state.classes.contains(&class));
+            set_class(&marked, class, state.classes.contains(&class));
         }
         let fits = entry_limit::fits(&state.text) || self.input.entry().is_none();
         let tip = if fits {
@@ -424,6 +460,7 @@ impl Field {
             Input::Check(button) => {
                 button.set_inconsistent(!["", "0", ON].contains(&&*state.text));
             }
+            Input::Pictures(line) => line.show(&state.pictures),
             Input::Line(_) | Input::Lines(_) | Input::Lyrics(_) => {}
         }
         if let Some((button, _)) = &self.more {
@@ -498,8 +535,9 @@ fn beside(label: &str, tip: &str) -> gtk::Button {
 
 impl Input {
     /// The input for a tag.
-    fn of(tag: Tag) -> Self {
+    fn of(tag: Tag, files: usize) -> Self {
         match tag {
+            Tag::Pictures => Self::Pictures(Pictures::new(files)),
             Tag::Rating => {
                 let stars = Stars::new();
                 // The arrow keys are for the number beside it.
@@ -538,12 +576,14 @@ impl Input {
             Self::Lyrics(text) => text.view.clone().upcast(),
             Self::Heart(button) => button.clone().upcast(),
             Self::Check(button) => button.clone().upcast(),
+            Self::Pictures(line) => line.edit.clone().upcast(),
         }
     }
 
     /// All of it.
     fn widget(&self) -> gtk::Widget {
         match self {
+            Self::Pictures(line) => line.widget.clone().upcast(),
             Self::Stars(entry, stars) => {
                 let both = gtk::Box::new(gtk::Orientation::Horizontal, 2);
                 both.append(entry);
@@ -642,6 +682,7 @@ impl Input {
             Self::Lyrics(text) => text.get(),
             Self::Heart(button) => switched(button.is_active()),
             Self::Check(button) => switched(button.is_active()),
+            Self::Pictures(_) => shown.to_owned(),
         }
     }
 
@@ -658,6 +699,7 @@ impl Input {
             Self::Lyrics(lyrics) => lyrics.show(text),
             Self::Heart(button) => button.set_active(text == ON),
             Self::Check(button) => button.set_active(text == ON),
+            Self::Pictures(_) => {}
         }
     }
 
@@ -673,6 +715,8 @@ impl Input {
             }
             Self::Heart(button) => button.set_sensitive(editable),
             Self::Check(button) => button.set_sensitive(editable),
+            // The button keeps the focus while the user goes through the files, and says why.
+            Self::Pictures(_) => {}
         }
     }
 }

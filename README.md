@@ -1354,6 +1354,11 @@ tap. **Calculate…** then measures each file, and the lock opens if they differ
 **Edit Credits…**, below the tags for people and under **More**, shows [everyone who worked on the
 song](#credits) in one list. Tags with a closed lock get the same people in all files.
 
+**Pictures**, on the tab **Album**, shows the first [picture](#pictures) of the file and says how
+many more there are. **Edit…**, or F4 there, adds, replaces and removes the pictures of this file.
+To give a whole album the same cover, choose **Edit for All _n_ Files…** beside it, or **More** →
+**Edit Pictures…**. There is no lock for this.
+
 **More** has [**Tags from File Name…**](#reading-tags-from-file-names) for all files,
 **Auto-number…** for the tracks, or for the discs or movements if you are at that tag, and the
 commands for upper and lower case. These change the tag that you are at, in all files if its lock is
@@ -1620,8 +1625,9 @@ reads it from the file even before that refresh.
 
 In the tag editor, **Edit Pictures…** adds, replaces and removes the pictures of the selected files.
 It is under **More**, even while the column is hidden. In the column, press Enter, F2 or F4,
-double-click a cell or use its context menu. The list has each different picture once, with its
-type, format and size, and says how many of the files have it.
+double-click a cell or use its context menu. The [tag wizard](#the-tag-wizard) shows the first
+picture of each file, with buttons to edit those of one file or of all. The list has each different
+picture once, with its type, format and size, and says how many of the files have it.
 
 - **Add…** gives all of these files a JPEG or PNG picture of up to 12 MB. It starts as the front
   cover and takes the place of the front covers that the files have. To keep those beside it, turn

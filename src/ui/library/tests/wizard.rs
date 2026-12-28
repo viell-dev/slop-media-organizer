@@ -1,6 +1,7 @@
 //! The tag wizard, from the form to the files.
 
 mod credits;
+mod pictures;
 mod tempo;
 
 use std::{fs, path::Path};
@@ -213,6 +214,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.close();
     subtracks(app, &music);
     tempo::round_trip(app);
+    pictures::round_trip(app);
 }
 
 /// What is typed is an edit once the user goes on, and each file has its own values.

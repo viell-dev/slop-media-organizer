@@ -15,8 +15,10 @@ uses [Semantic Versioning](https://semver.org/).
 - **Edit Pictures…** adds, replaces and removes the covers and other pictures in the selected files,
   changes their type and description, and saves them as files of their own. A new front cover takes
   the place of the old ones unless you want to keep them. It is under **More** in the tag editor, and
-  opens with Enter in the **Pictures** column. Matroska and WebM files are to follow
-  ([#497](https://github.com/viell-dev/slop-media-organizer/issues/497)).
+  opens with Enter in the **Pictures** column. The tag wizard shows the first picture of each file on
+  the tab **Album**, with buttons to edit those of one file or of all. With a template of your own,
+  it is on **Not in This Template** until you add **Pictures** to it. Matroska and WebM files are to
+  follow ([#497](https://github.com/viell-dev/slop-media-organizer/issues/497)).
 
 ### Changed
 

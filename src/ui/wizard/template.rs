@@ -22,8 +22,8 @@ use media_organizer::{
             FileOwner, Genre, Grouping, Isrc, Key, Keywords, Label, LabelCode, LabelWebsite,
             Language, License, Lyricist, Lyrics, Medium, Mixer, Mood, MovementName, MovementNumber,
             MovementTotal, OriginalAlbum, OriginalArtist, OriginalDate, OriginalFileName,
-            OriginalLyricist, PaymentWebsite, Performer, PlayCount, Producer, PurchaseInfo,
-            RadioStation, RadioWebsite, Rating, RecordingCopyright, RecordingDate,
+            OriginalLyricist, PaymentWebsite, Performer, Pictures, PlayCount, Producer,
+            PurchaseInfo, RadioStation, RadioWebsite, Rating, RecordingCopyright, RecordingDate,
             RecordingLocation, RecordingWebsite, RelativeVolume, ReleaseCountry, ReleaseDate,
             ReleaseSeries, ReleaseStatus, ReleaseType, Remixer, SourceWebsite, Subtitle, Title,
             TitleSort, TrackNumber, TrackTotal, Version, Website, Work, Writer,
@@ -121,6 +121,7 @@ fn default() -> Template {
                 ReleaseDate,
                 ReleaseType,
                 Compilation,
+                Pictures,
                 Label,
                 CatalogNumber,
                 Barcode,
@@ -176,7 +177,7 @@ fn sort_and_original() -> Vec<Field> {
 fn advanced() -> Template {
     let grouped = |groups: &[TagGroup]| {
         let of_group = |tag: &Field| tag.group().is_some_and(|group| groups.contains(&group));
-        let tags = Field::ALL.into_iter().filter(|tag| is_text(*tag));
+        let tags = Field::ALL.into_iter().filter(|tag| tag.has_column());
         tags.filter(of_group).collect::<Vec<_>>()
     };
     let mut loudness = grouped(&[TagGroup::ReplayGain, TagGroup::Mp3Gain, TagGroup::Playback]);
@@ -232,6 +233,7 @@ fn advanced() -> Template {
                 DiscTotal,
                 DiscSubtitle,
                 Compilation,
+                Pictures,
             ],
         ),
         Tab::new(
@@ -353,7 +355,7 @@ impl Template {
         let placed = self.placed();
         let has_custom = self.entries().any(|entry| entry == Entry::OtherCustom);
         let custom = columns.custom().iter().map(|tag| Field::Custom(tag.id));
-        let tags = Field::ALL.into_iter().filter(|tag| is_text(*tag));
+        let tags = Field::ALL.into_iter().filter(|tag| tag.has_column());
         let tags = tags.chain(custom.filter(|_| !has_custom));
         let fields = tags
             .filter(|tag| !placed.contains(tag))
@@ -372,11 +374,6 @@ impl Template {
     }
 }
 
-/// Whether a tag has a text that a form can show, unlike pictures.
-pub(super) fn is_text(tag: Field) -> bool {
-    tag.has_text_column()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,7 +383,7 @@ mod tests {
         for (name, template) in built_in() {
             let entries: Vec<_> = template.entries().collect();
             for entry in &entries {
-                assert!(!matches!(entry, Entry::Tag(tag) if !is_text(*tag)));
+                assert!(!matches!(entry, Entry::Tag(tag) if !tag.has_column()));
                 let places = entries.iter().filter(|other| *other == entry).count();
                 assert_eq!(places, 1, "{name}: {entry:?}");
             }
@@ -397,7 +394,7 @@ mod tests {
     #[test]
     fn the_advanced_template_has_every_tag() {
         let placed = advanced().placed();
-        let missing = Field::ALL.into_iter().filter(|tag| is_text(*tag));
+        let missing = Field::ALL.into_iter().filter(|tag| tag.has_column());
         let missing: Vec<_> = missing.filter(|tag| !placed.contains(tag)).collect();
         assert_eq!(missing, []);
     }

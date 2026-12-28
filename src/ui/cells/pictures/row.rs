@@ -11,9 +11,6 @@ use media_organizer::{
 use super::{super::split::song, named};
 use crate::ui::{cells::Cells, dialog, icons::Icon, picture::Preview};
 
-/// The width and height of the previews.
-const PREVIEW: i32 = 48;
-
 /// The most songs that a tooltip names.
 const MOST_NAMES: usize = 20;
 
@@ -64,7 +61,7 @@ impl Row {
             place.append(label);
         }
         let image = gtk::Image::builder()
-            .pixel_size(PREVIEW)
+            .pixel_size(Preview::SIDE)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
         let content = gtk::Box::builder()

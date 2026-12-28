@@ -13,7 +13,7 @@ use super::{Column, Records};
 use crate::{
     grid::{CellId, Grid, RecordId},
     tags::{
-        self, Field, Format, InFile, Location,
+        self, Field, Format, InFile, Location, Version,
         pictures::{Digest, Edit, Kind, List, Picture, fit, holds, lock, takes_new, writable},
     },
 };
@@ -44,7 +44,7 @@ pub fn read(path: &Path, mut look: impl FnMut(&Picture, &[u8])) -> Result<Found,
 }
 
 /// Where the bytes of a picture are.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Source {
     /// The first picture of a file, which the **Pictures** column names.
     First(PathBuf),
@@ -108,6 +108,61 @@ impl Source {
         let bytes = read.map_err(|error| error.to_string())?;
         let bytes = bytes.ok_or("The picture is missing or damaged.")?;
         Ok(bytes.into())
+    }
+}
+
+/// The first picture of a file.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct First {
+    /// Where it can be read.
+    pub source: Source,
+    /// The file as it was read last, as another version of it can have another picture there.
+    version: Version,
+}
+
+/// What a form says about the pictures of a file, or of its recording for a subtrack.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Summary {
+    /// What the **Pictures** column shows for the file.
+    pub text: String,
+    /// The one that the text names, unless there is none or only a link.
+    pub first: Option<First>,
+    /// Why they cannot be edited here, as a sentence without a full stop.
+    pub refusal: Option<String>,
+}
+
+impl Summary {
+    /// The one for a valid record.
+    #[must_use]
+    pub fn new(grid: &Grid, record: RecordId) -> Self {
+        let refusal = Chosen::new(grid, &[record]).err();
+        let Some(records) = grid.source::<Records>() else {
+            return Self::default();
+        };
+        let file = records.files()[records.place(record)];
+        let Some(data) = records.metadata(file) else {
+            return Self {
+                refusal,
+                ..Self::default()
+            };
+        };
+        let field = records.columns().field(Column::Tag(Field::Pictures));
+        let text = match field {
+            Some(field) if !records.is_song(file) => grid.value(CellId {
+                record: file,
+                field,
+            }),
+            _ => data.tags.picture_text(),
+        };
+        let source = (!text.is_empty()).then(|| Source::of_cell(grid, file));
+        Self {
+            first: source.flatten().map(|source| First {
+                source,
+                version: data.version,
+            }),
+            text: text.into_owned(),
+            refusal,
+        }
     }
 }
 
