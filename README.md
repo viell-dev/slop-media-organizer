@@ -221,9 +221,10 @@ in view does not have them all, **Entire collection** is shown instead. That has
 outside the library, so show issues under **This device** and in the library one after the other.
 **Close** or Escape closes the window and leaves the library as it was. **Copy** in the context
 menu, or Ctrl+C, copies the text of the selected issues with the full path of each file. Take out
-what is private in the path before you report an issue. The window shows the issues there were when
-it opened, and at most the first 1,000,000 of them. An issue goes away once a refresh finds it
-settled.
+what is private in the path before you report an issue. [**Show in File
+Manager**](#files-in-the-file-manager) shows the file of the issue that you clicked. The window
+shows the issues there were when it opened, and at most the first 1,000,000 of them. An issue goes
+away once a refresh finds it settled.
 
 The **Navigation** panel leads to the files in several ways. From the top:
 
@@ -363,7 +364,8 @@ describes how to choose which columns show.
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
 [**Rename _n_ Files…**](#renaming-files), [**Calculate ReplayGain**](#calculate-replaygain),
-**Add _n_ Files to Playlist**, **Play _n_ Files Next**, **Select All** and the commands for
+**Add _n_ Files to Playlist**, **Play _n_ Files Next**, [**Show in File
+Manager**](#files-in-the-file-manager), **Select All** and the commands for
 [columns](#columns-and-presets).
 Right-clicking a file outside the selection selects it first. Of the library commands, only
 **Calculate ReplayGain** writes to audio files. Only **Rename Files** moves, copies and renames
@@ -372,6 +374,17 @@ The editor reads the files again and has its own column layout. Close it to retu
 with the same selection. The library
 then reads the edited files again: saved values appear and sort into place, and
 discarded edits never reach the index.
+
+#### Files in the file manager
+
+**Show in File Manager** opens the folder of a file in the file manager of the system and selects
+the file there. On Windows, the command is **Show in Explorer**. It is in the context menus of the
+files, [the playlist](#the-playlist) and [the issues](#issues). With several of them selected, it
+shows the one that you clicked. In the context menu of a folder in the **Navigation** panel, the
+command opens that folder.
+
+It is off for a file that is [missing](#files-that-are-not-found) and for a song of a music CD,
+which is not in a folder. Some file managers cannot select a file and only open the folder.
 
 ### Playing files
 

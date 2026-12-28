@@ -8,6 +8,7 @@ mod context_menu;
 mod custom_tags;
 mod dialog;
 mod editor;
+mod file_manager;
 mod icons;
 mod issues;
 mod key_file;

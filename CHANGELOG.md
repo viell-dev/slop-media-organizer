@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Show in File Manager**, or **Show in Explorer** on Windows, in the context menus of files,
+  folders and issues opens the folder with the file selected
+  ([#432](https://github.com/viell-dev/slop-media-organizer/issues/432)).
+
 ## [0.1.0-alpha.31] - 2026-12-28
 
 The app lists, plays and tags Windows Media files, and reads many old FLAC and MP3 files that it

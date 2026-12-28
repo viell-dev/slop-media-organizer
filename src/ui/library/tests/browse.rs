@@ -101,7 +101,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     // Forgetting the files takes their values along, but not the letters.
     let menu = navigation.right_click(1, "Music").expect("a menu opens");
-    let (_, action, target) = super::menu_items(&menu.menu_model().unwrap()).remove(1);
+    let (_, action, target) = super::menu_items(&menu.menu_model().unwrap()).remove(2);
     menu.activate_action(&action, Some(&target)).unwrap();
     respond("Remove from Library");
     wait_for(|| library.state.borrow().roots.is_empty());

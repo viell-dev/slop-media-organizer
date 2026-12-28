@@ -10,15 +10,13 @@ use std::{
 use futures_channel::mpsc;
 use gdk4_win32::{Win32Display, Win32DisplayFilterHandle, Win32MessageFilterReturn};
 use gtk::{gdk, gio, glib, prelude::*};
+use media_organizer::apartment::Apartment;
 use windows::{
     Win32::{
         Foundation::{ERROR_NOT_READY, NO_ERROR},
         NetworkManagement::WNet::WNetGetConnectionW,
         Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, GetDriveTypeW, GetLogicalDrives},
-        System::{
-            Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
-            WindowsProgramming::DRIVE_REMOTE,
-        },
+        System::WindowsProgramming::DRIVE_REMOTE,
         UI::{
             Shell::{SHFILEINFOW, SHGFI_DISPLAYNAME, SHGetFileInfoW},
             WindowsAndMessaging::{DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE, WM_DEVICECHANGE},
@@ -159,32 +157,6 @@ fn name(top: &str) -> Option<String> {
     };
     let name = info.szDisplayName.split(|&unit| unit == 0).next()?;
     (found != 0 && !name.is_empty()).then(|| String::from_utf16_lossy(name))
-}
-
-/// Lets a thread ask the Explorer's part of Windows, until it is dropped.
-struct Apartment {
-    entered: bool,
-}
-
-impl Apartment {
-    #[expect(unsafe_code, reason = "the crate has no safe way")]
-    fn new() -> Self {
-        // SAFETY: The thread leaves the apartment again below.
-        let entered = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        Self {
-            entered: entered.is_ok(),
-        }
-    }
-}
-
-impl Drop for Apartment {
-    #[expect(unsafe_code, reason = "the crate has no safe way")]
-    fn drop(&mut self) {
-        if self.entered {
-            // SAFETY: This goes with the successful call above, on the same thread.
-            unsafe { CoUninitialize() };
-        }
-    }
 }
 
 /// Whether changes to a folder can be followed, which is so on a drive that is known to be local.

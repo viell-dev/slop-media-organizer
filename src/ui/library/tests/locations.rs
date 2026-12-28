@@ -504,9 +504,9 @@ fn add_and_show(library: &Library) {
 /// An attribute of the first item in a context menu, which only **Include Subfolders** follows.
 fn menu_value(menu: &gtk::PopoverMenu, name: &str) -> glib::Variant {
     let model = menu.menu_model().unwrap();
-    assert_eq!(model.n_items(), 2);
-    let last = model.item_attribute_value(1, gio::MENU_ATTRIBUTE_ACTION, None);
-    assert_eq!(last.unwrap().str(), Some("win.include-subfolders"));
+    assert_eq!(model.n_items(), 3);
+    let subfolders = model.item_attribute_value(1, gio::MENU_ATTRIBUTE_ACTION, None);
+    assert_eq!(subfolders.unwrap().str(), Some("win.include-subfolders"));
     model.item_attribute_value(0, name, None).unwrap()
 }
 

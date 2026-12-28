@@ -4,7 +4,7 @@ use gtk::gdk;
 use media_organizer::{
     folder::Column,
     grid::{CellId, FieldId, Position, RecordId},
-    library::{Content, Store},
+    library::{Content, Song, Store},
     tags::{self, Custom, Field, Fields},
 };
 
@@ -120,7 +120,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     select_with_input(&library);
     sort_and_move_columns(&library);
     edit_round_trip(&library, &music, &paths.database);
-    context_menu(&library);
+    context_menu(&library, &music);
     navigation(&library);
     library_rows(&library);
     row_limit(&library);
@@ -436,8 +436,9 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
     assert!(titles.contains(&("c.flac".into(), "Bravo".into())));
 }
 
-fn context_menu(library: &Library) {
+fn context_menu(library: &Library, music: &Path) {
     let canvas = &library.canvas;
+    let path = |name: &str| Some(crate::testing::native(&music.join("Album").join(name)));
     let attribute = |menu: &gtk::PopoverMenu, item, name| {
         let model = menu.menu_model().unwrap();
         // What is about the rows comes first, and what is about the columns after it.
@@ -462,22 +463,28 @@ fn context_menu(library: &Library) {
     assert_eq!(attribute(&menu, 3, "action"), "win.add-to-playlist");
     assert_eq!(label(&menu, 4), "Play 1 File Next");
     assert_eq!(attribute(&menu, 4, "action"), "win.play-next");
-    assert_eq!(label(&menu, 5), "Select All");
+    assert_eq!(file_manager::target(&menu), path("b.flac"));
+    assert_eq!(label(&menu, 6), "Select All");
     // The menu's own action names reach the window and the grid from where the menu sits.
-    menu.activate_action(&attribute(&menu, 5, "action"), None)
+    menu.activate_action(&attribute(&menu, 6, "action"), None)
         .unwrap();
     menu.popdown();
     let menu = input::right_click_heading(canvas);
     assert_eq!(label(&menu, 0), "Manage Columns…");
     assert_eq!(attribute(&menu, 1, "action"), "grid.reset-columns");
     menu.popdown();
-    let menu = input::right_click_row(canvas, row(library, "b.flac"));
+    let menu = input::right_click_row(canvas, row(library, "c.flac"));
     assert_eq!(
         selected(library).len(),
         5,
         "right-click inside the selection keeps it"
     );
     assert_eq!(label(&menu, 0), "Edit Tags of 5 Files…");
+    assert_eq!(
+        file_manager::target(&menu),
+        path("c.flac"),
+        "the file that was clicked"
+    );
     menu.popdown();
     assert!(input::press(
         canvas,
@@ -485,6 +492,17 @@ fn context_menu(library: &Library) {
         gdk::ModifierType::empty()
     ));
     assert!(menu.is_visible(), "the Menu key opens the menu");
+    assert_eq!(
+        file_manager::target(&menu),
+        path("b.flac"),
+        "the file with the focus"
+    );
+    // What is gone since is not shown, and the app says so.
+    for action in ["file-manager.select", "file-manager.open"] {
+        let gone = music.join("gone").to_variant();
+        menu.activate_action(action, Some(&gone)).unwrap();
+        respond("_Close");
+    }
     menu.popdown();
 }
 
@@ -751,6 +769,22 @@ fn missing_files(library: &Library, music: &Path) {
     let folders = [(1, "Music"), (2, "Album"), (2, "Other")];
     let files = (0, "Unavailable files");
     assert_eq!(navigation.rows(), tree(&folders, &[files]));
+    // Only a file that is there can be shown.
+    let song = |name| {
+        let row = row(library, name);
+        library.canvas.read_grid(|grid| {
+            let record = grid.record_at(row).unwrap();
+            grid.source::<Files>().unwrap().song(record)
+        })
+    };
+    let offered = |song: &Song| {
+        let item = file_manager::song_item(Some(song));
+        item.attribute_value("target", None).is_some()
+    };
+    let mut on_cd = song("broken.mp3");
+    assert!(offered(&on_cd) && !offered(&song("d.flac")));
+    on_cd.folder = Path::new("/run/user/1000/gvfs/cdda:host=sr0").into();
+    assert!(!offered(&on_cd));
     let note = |name| detail(library, name, Column::FileName);
     let gone = note("d.flac").unwrap();
     assert!(gone.starts_with("Missing: the last refresh"), "{gone}");
@@ -809,8 +843,8 @@ fn unavailable_files(library: &Library, find_again: impl Fn()) {
     let menu = navigation.right_click(2, "Other").expect("a menu opens");
     assert_eq!(
         menu_items(&menu.menu_model().unwrap()).len(),
-        1,
-        "a refresh"
+        2,
+        "a refresh and the file manager"
     );
     menu.popdown();
 
@@ -874,12 +908,17 @@ fn refresh_dialogs(library: &Library, music: &Path) {
         let model = menu.menu_model().unwrap();
         (menu, menu_items(&model))
     };
-    let (_, items) = labels(1, "Music");
+    let (menu, items) = labels(1, "Music");
     let names: Vec<_> = items.iter().map(|item| item.0.as_str()).collect();
-    assert_eq!(names, ["Refresh…", "Remove Folder from Library…"]);
+    let [_, show, _] = names[..] else {
+        panic!("a library folder has three commands, not {names:?}");
+    };
+    assert_eq!(names, ["Refresh…", show, "Remove Folder from Library…"]);
+    assert_eq!(file_manager::target(&menu).unwrap(), music);
     let (menu, items) = labels(2, "Other");
-    let [(label, action, target)] = &items[..] else {
-        panic!("a subfolder can only be refreshed, not {items:?}");
+    assert_eq!(file_manager::target(&menu).unwrap(), music.join("Other"));
+    let [(label, action, target), _] = &items[..] else {
+        panic!("a subfolder can only be refreshed and shown, not {items:?}");
     };
     assert_eq!(label, "Refresh…");
     menu.activate_action(action, Some(target)).unwrap();
@@ -1007,7 +1046,7 @@ fn issue_list(library: &Library, music: &Path) {
     assert_eq!(library.summary.text(), "Album · 1 of 3 files selected");
     assert_eq!(selected(library), ["c.flac"]);
 
-    show_in_list(library);
+    show_in_list(library, music);
     // The next refresh of the folder finds the issue settled.
     fs::remove_file(&link).unwrap();
     refresh(library);
@@ -1032,11 +1071,13 @@ fn issue_lines(list: &gtk::ListView) -> Vec<Vec<gtk::Label>> {
 
 /// Show in List selects the files of the chosen issues, moving to all files when the folder in
 /// view lacks them.
-fn show_in_list(library: &Library) {
+fn show_in_list(library: &Library, music: &Path) {
     library.issues.widget.emit_clicked();
     let opened = issues::Opened::library();
     opened.list.model().unwrap().select_all();
     assert!(opened.show.is_sensitive());
+    let clicked = file_manager::target(&opened.right_click()).unwrap();
+    assert_eq!(clicked, music.join("Album/nowhere.flac"));
     opened.show.emit_clicked();
     wait_for(|| !opened.window.is_visible());
     wait_for(|| library.summary.text() == "Entire collection · 1 of 5 files selected");
@@ -1079,7 +1120,7 @@ fn remove_folder(library: &Library, music: &Path, database: &Path) {
     }));
     assert!(enabled(library, "remove-from-library"));
     let menu = library.navigation.right_click(1, "Music").unwrap();
-    let (label, action, target) = menu_items(&menu.menu_model().unwrap()).remove(1);
+    let (label, action, target) = menu_items(&menu.menu_model().unwrap()).remove(2);
     assert_eq!(label, "Remove Folder from Library…");
     menu.activate_action(&action, Some(&target)).unwrap();
     respond("Remove from Library");

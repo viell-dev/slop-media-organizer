@@ -5,12 +5,7 @@ use gtk::{gdk, gio, glib, graphene::Point, prelude::*};
 /// A menu with these commands, which belongs to `parent`. That cannot be a `gtk::ListBox`, which
 /// never finishes to remove its children if one of them is not a row.
 pub(super) fn new(parent: &impl IsA<gtk::Widget>, commands: &[gio::MenuItem]) -> gtk::PopoverMenu {
-    let model = gio::Menu::new();
-    for command in commands {
-        model.append_item(command);
-    }
     let menu = gtk::PopoverMenu::builder()
-        .menu_model(&model)
         .has_arrow(false)
         .halign(gtk::Align::Start)
         .css_classes(["menu", "short"])
@@ -21,7 +16,17 @@ pub(super) fn new(parent: &impl IsA<gtk::Widget>, commands: &[gio::MenuItem]) ->
         menu,
         move |_| menu.unparent()
     ));
+    set(&menu, commands);
     menu
+}
+
+/// Have the menu offer these commands instead.
+pub(super) fn set(menu: &gtk::PopoverMenu, commands: &[gio::MenuItem]) {
+    let model = gio::Menu::new();
+    for command in commands {
+        model.append_item(command);
+    }
+    menu.set_menu_model(Some(&model));
 }
 
 /// Whether a key opens context menus: the Menu key or Shift+F10.
