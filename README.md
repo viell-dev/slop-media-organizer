@@ -470,9 +470,10 @@ both, the sound of a recording counts once for its album. The values of a track 
 subtracks are listed. A CUE sheet has no place for the album gain of a single song, so only the
 library has that one.
 
-**Rename Files** and **Delete** are for whole files. A `.cue` file with the same name goes along
-with its file. [**Library issues**](#issues) lists files whose tags have other subtracks than the
-CUE sheet beside them, and those with subtracks that start after their end.
+**Rename Files** and **Delete** are for whole files. **Rename Files** takes a `.cue` file with the
+same name along, and **Delete _n_ Files…** leaves it where it is. [**Library issues**](#issues)
+lists files whose tags have other subtracks than the CUE sheet beside them, and those with subtracks
+that start after their end.
 
 You cannot set where subtracks start yet, and chapters in the tags of a file are not shown. [What is
 to come](https://github.com/viell-dev/slop-media-organizer/issues/258) is in the issue for
