@@ -25,6 +25,7 @@ mod busy;
 mod custom;
 mod date_parts;
 mod deleting;
+mod equalizer;
 mod file_names;
 mod locations;
 mod long_list;
@@ -217,6 +218,10 @@ pub(in crate::ui) fn play_files(app: &gtk::Application) {
     mpris::round_trip(app);
     #[cfg(windows)]
     smtc::round_trip(app);
+}
+
+pub(in crate::ui) fn equalize(app: &gtk::Application) {
+    equalizer::round_trip(app);
 }
 
 pub(in crate::ui) fn play_videos(app: &gtk::Application) {

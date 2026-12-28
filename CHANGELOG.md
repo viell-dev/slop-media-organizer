@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- An equalizer with ten bands, a preamp and presets, for everything that the app plays. The button
+  in the player opens it, and it is off until you turn it on
+  ([#232](https://github.com/viell-dev/slop-media-organizer/issues/232)).
+
 ### Fixed
 
 - On Linux, recovering an interrupted rename could leave files under temporary names if the share

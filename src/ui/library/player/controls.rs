@@ -27,6 +27,7 @@ pub(in crate::ui::library) struct Controls {
     pub(in crate::ui::library) shuffle: gtk::ToggleButton,
     pub(in crate::ui::library) repeat: gtk::ToggleButton,
     pub(in crate::ui::library) crossfade: gtk::ToggleButton,
+    pub(in crate::ui::library) equalizer: gtk::ToggleButton,
     pub(in crate::ui::library) seek: gtk::Scale,
     pub(in crate::ui::library) time: gtk::Label,
     pub(in crate::ui::library) cover: Cover,
@@ -69,6 +70,7 @@ impl Controls {
         let shuffle = icon("win.shuffle", "Shuffle (Ctrl+U)", Icon::Shuffle);
         let repeat = icon("win.repeat", "Repeat", Icon::Repeat);
         let crossfade = icon("win.crossfade", "Crossfade", Icon::Crossfade);
+        let equalizer = icon("win.equalizer", "Equalizer", Icon::Equalizer);
         let mute = icon("win.mute", "Mute (Ctrl+M)", Icon::Speaker(3));
         let seek = track("Position", 1.0);
         seek.set_increments(STEPS.0, STEPS.1);
@@ -84,7 +86,7 @@ impl Controls {
         below.keep(&shuffle);
         below.keep(&repeat);
         below.keep(&crossfade);
-        below.yielding(1, &planned(Icon::Equalizer, "equalizer"));
+        below.yielding(1, &equalizer);
         below.yielding(2, &planned(Icon::Visualizer, "visualizer"));
         below.yielding(0, &time);
         let place = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -123,6 +125,7 @@ impl Controls {
             shuffle,
             repeat,
             crossfade,
+            equalizer,
             seek,
             time,
             cover,

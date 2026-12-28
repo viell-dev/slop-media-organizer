@@ -410,6 +410,8 @@ one. Playing another file replaces the current one.
   repeats until you turn that off or play another one, also if it is not in the playlist.
 - **Crossfade**: the next song starts while the current one ends. It is off until you turn it
   on. [The playlist](#the-playlist) describes it.
+- **Equalizer**: opens the window for [changing the sound](#equalizer). The button shows whether the
+  equalizer is on.
 
 The position bar in the player shows how far the file is. Click or drag on it to go to another place
 in the file. The player goes there when you let go. With the keyboard, focus the position bar and
@@ -435,7 +437,7 @@ has read them. While the tag editor is open, the bar cannot be reached, but
 [media keys](#media-keys-and-the-desktops-player-controls) still work. Closing the window
 ends playing.
 
-The equalizer and the visualizer in the bar are not available yet.
+The visualizer in the bar is not available yet.
 
 If a file cannot be played, the bar says why, such as that it was not found or that
 there is no sound device. Files are played with mpv's library, without the settings you
@@ -446,6 +448,28 @@ Some programs that split an MP3 without encoding it again leave extra sound befo
 mark how much to skip. When you start such a file directly, you may hear a short silence and miss
 the first notes. [**Calculate ReplayGain**](#calculate-replaygain) can miss them too. Playing
 through the cut from the preceding file in the playlist can avoid this.
+
+### Equalizer
+
+The equalizer makes low, middle or high tones louder or softer in everything that the app plays,
+also in videos. It does not change your files. The button with the three sliders in the player opens
+its window, which can stay open while you do something else.
+
+- **Enabled** turns the equalizer on and off. It is off until you turn it on, and what you have set
+  stays while it is off.
+- **Preset** has settings for different kinds of music. Move the sliders for your own, and **Save**
+  them under a name to have them in this list too. **Delete** removes one of your own presets.
+- Each **slider** changes the tones around the frequency below it, from 31 Hz for the deepest bass
+  to 16 kHz for the highest treble, by up to 12 dB in both directions. The arrow keys move a slider
+  by 1 dB. The curve shows all of them together.
+- **Preamp** changes how loud everything is. If a part is louder than the format allows, it is
+  distorted. To prevent that, lower the preamp by as much as the highest slider is raised, as the
+  presets do.
+- **Reset to Flat** sets everything to 0, which leaves the sound as it is in the file.
+
+You hear each change at once. The equalizer works together with ReplayGain and **Crossfade**. What
+is set is kept for the next start in `player.ini`, beside the volume, and your own presets are in
+`equalizer-presets.ini` in the same folder.
 
 ### Playing videos
 

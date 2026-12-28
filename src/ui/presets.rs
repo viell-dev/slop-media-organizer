@@ -5,9 +5,13 @@
 //! to it does not change the preset, so the [row](row::Row) with the choice also shows whether the
 //! two differ.
 
+mod file;
 mod row;
 
-pub(super) use self::row::{Presettable, Row};
+pub(super) use self::{
+    file::groups,
+    row::{Presettable, Row},
+};
 
 /// What the choice shows while the settings are not those of a preset.
 const CUSTOM: &str = "Custom";
@@ -62,7 +66,7 @@ impl<T> Presets<T> {
     }
 
     /// What to call the working configuration, which differs from the chosen preset if `changed`.
-    fn label(&self, changed: bool) -> String {
+    pub(super) fn label(&self, changed: bool) -> String {
         match self.own_name() {
             Some(name) if changed => format!("{name} (changed)"),
             None if changed => CUSTOM.to_owned(),

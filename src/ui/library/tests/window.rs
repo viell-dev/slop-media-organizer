@@ -117,7 +117,7 @@ fn give_way(window: &gtk::ApplicationWindow, library: &Library) {
     assert_eq!(shown(), [panels::WIDTH, chosen]);
 }
 
-/// In a narrow window, the player first leaves out what the app only plans to have, and then the
+/// In a narrow window, the player first leaves out the visualizer and the equalizer, and then the
 /// time. The seek track stays, however long the song is.
 fn leave_out(window: &gtk::ApplicationWindow, library: &Library) {
     let (seek, time) = (&library.player.seek, &library.player.time);
