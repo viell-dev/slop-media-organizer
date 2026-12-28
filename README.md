@@ -12,7 +12,7 @@ are to follow over time.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.33`, which reads [all the
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.34`, which reads [all the
 metadata of a file](#the-metadata-of-a-file), lets you choose what a save writes and what it
 removes, down to [single fields](#where-files-store-a-tag), and [shows what a save
 changes](#saving-edits) before you save. It can also [name files after their
@@ -111,9 +111,9 @@ The library lists the audio and video files in the folder and its subfolders:
 A save writes the tags of videos into `.mp4`, `.m4v` and [`.mov`](#quicktime-and-avi-files) files
 in the same fields as in M4A files, into `.mkv` and `.webm` files in [the fields that Matroska
 has](./docs/tag-fields.md#matroska-files), and into [Windows Media files](#windows-media-files) in
-the same fields as in WMA files. The app only reads the tags of [`.avi`](#quicktime-and-avi-files)
-files, and neither reads nor writes tags in other kinds of video files. What you enter for all of
-those in the tag editor, their ratings and ReplayGain values stay in the library, as [values that
+the same fields as in WMA files. For [`.avi` files](#quicktime-and-avi-files), the app can
+read or remove the tags. For other kinds of video files, it neither reads nor writes tags. In both
+cases your edits, ratings and ReplayGain values stay in the library, as [values that
 only the library has](#values-that-only-the-library-has). Many videos have no tags, and as long as a
 file has no title, the column **Title** shows its file name in a lighter color, or the name of the
 folder for a disc.
@@ -679,8 +679,8 @@ signed files, incomplete recordings and broadcasts.
 
 A save writes the tags of QuickTime videos (`.mov`) in the [same fields as in MP4
 files](./docs/tag-fields.md#fields-of-the-app). QuickTime and FFmpeg can also keep a few texts of
-their own beside those, such as the title and the artist. The app shows such a text if the file has
-no field for it. The next save puts them into the fields, as many players would otherwise show both.
+their own beside those, such as the title and the artist. The app shows these texts when the corresponding
+fields are empty. The next save moves them into those fields, so players show them only once.
 Phones and cameras note the place and time of a recording and the name of the device in another way.
 The app does not show that, and a save leaves it as it is. Very old files with a compressed index
 cannot be saved.
@@ -1060,11 +1060,13 @@ row, and Shift+click a heading to select its column. Another Shift+click selects
 that one. Shift+Space expands the active range to whole rows and Ctrl+Space expands it to whole
 columns. Ctrl+Tab and Ctrl+Shift+Tab move focus out of the grid.
 
-Press F2 or Enter, or double-click a cell, to edit it. Typing on a cell replaces its
-text. A cell with [several artists](#songs-with-several-artists) or with [lyrics](#lyrics) has a
-window for that. Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down
-commit and move to the neighbouring cell. Clicking elsewhere or moving focus out of
-the editor also commits. A colored bar and tint mark unsaved edits. A red bar and
+Press F2 or Enter, or double-click a cell, to edit it. Typing on a cell replaces its text.
+[Several artists](#songs-with-several-artists) and [lyrics](#lyrics) have their own windows.
+In the lyrics window, Enter starts a new line and Ctrl+Enter accepts the text.
+
+When editing directly in a cell, Enter commits the edit and Escape cancels it. Tab, Shift+Tab,
+Up and Down commit and move to the neighbouring cell. Clicking elsewhere or moving focus out
+of the editor also commits. A colored bar and tint mark unsaved edits. A red bar and
 underline flag values that cannot be stored, such as `Spring 2023` as a date, and dates
 that no calendar has, such as `2004-02-31`. Hover over the cell for the reason. Save checks the complete set of changes, including fields that depend on
 each other.
@@ -1193,23 +1195,32 @@ them like any other text. What changes a split cell:
 
 ### Lyrics
 
-Turn on **Lyrics** in **Manage Columns**, or choose the preset **Tag Editor Advanced**. The cell has
-the first line, with its time if it has one. The button at its right, F4, F2, Enter or a double-click
-opens a window with all of them:
+Turn on **Lyrics** in **Manage Columns**, or choose the preset **Tag Editor Advanced**. Each cell
+shows the first line, including its time if it has one. Click the button at the right of the cell,
+double-click the cell or press F4, F2 or Enter to open the lyrics window. Its title names the song
+or says how many files you are editing.
 
-- The text is what the file has, with the times of the lines, such as `[01:23.45]`. If a player shows
-  those as text, **Remove Times** takes them out, together with lines at the start such as
-  `[ar:Artist]`.
-- **Open File…** takes the text of an `.lrc` or `.txt` file and leaves that file as it is. It suggests
-  the one that has the name of the song.
-- **OK**, or Ctrl+Enter, puts the text into the cell, and Ctrl+Z in the table takes it out again. As
-  for all tags, **Save** writes it to the file.
-- If several **Lyrics** cells are selected, all of them get the text.
+- **Open File…** reads an `.lrc` or `.txt` file and leaves it as it is. It suggests the file with
+  the name of the song.
+- **Remove Times** takes out times such as `[01:23.45]` and lines at the start such as `[ar:Artist]`
+  for players that show them as text.
+- **OK** or Ctrl+Enter puts the text into the selected editable **Lyrics** cells. Ctrl+Z in the
+  table undoes that change.
 
-You can also paste lyrics from another program into the cell. All lines go into it, unless they come
-from the cells of a spreadsheet.
+You can also paste lyrics into a cell. All lines go into that cell unless you copied several cells
+from a spreadsheet or the tag editor.
 
-While a song plays, [**Now Playing**](#now-playing) moves along with lyrics that have times.
+**Save** writes the text to the [main field for lyrics](./docs/tag-fields.md#fields-of-the-app)
+with the default settings. Line breaks, semicolons and times stay in the text. In ID3, an edit
+changes the first language in the field and leaves the others. **Info** lists the fields that
+change.
+
+Other fields can hold another version, for example one without times. An edit leaves these
+versions alone by default. To update one too, set its field to **Read and update** under
+[**Tag Mapping**](#where-files-store-a-tag).
+
+While a song plays, [**Now Playing**](#now-playing) follows the lines that have times. It can
+also show lyrics from an `.lrc` file beside the song. **Save** only changes the tags in the song.
 
 ### Columns and presets
 
@@ -1315,15 +1326,8 @@ tags you already show as columns or search stay available. The app gathers each 
 first tag and keeps the order within it.
 
 Most text and numbers in these additional tags start as **Read only**. To store edits in your
-files, choose the fields to write under **Tag Mapping**. **Favorite**, **Rating** and **Lyrics**
-already have fields for edits.
-
-**Lyrics** keeps line breaks, semicolons and times such as `[01:23.45]` as part of the text.
-A save puts an edit in the [main field for lyrics](./docs/tag-fields.md#fields-of-the-app).
-Another field may hold a version with or without times, so it stays as it is by default.
-Editing another tag leaves the lyrics alone. In ID3, an edit changes the first language in the
-field and leaves the others. **Info** lists the changes. To update another version too, set its
-field to **Read and update** under [**Tag Mapping**](#where-files-store-a-tag).
+files, choose the fields to write under **Tag Mapping**. **Favorite**, **Rating** and
+[**Lyrics**](#lyrics) already have fields for edits.
 
 The gains and peaks of **ReplayGain** are stored without a change of the settings, as the app [can
 calculate them](#calculate-replaygain). **Track gain** and **Album gain** also show the R128 values
@@ -1857,7 +1861,8 @@ grid and at the [issues](#the-tag-editor) before. An empty cell clears the field
 that accept multiple values, a semicolon followed by one space separates values. `A; B`
 writes two values and `A;B` writes one. There is no escape for a literal separator
 in these fields. A trailing separator creates an empty value and fails validation.
-Other whitespace stays intact.
+Other whitespace stays intact. In [**Lyrics**](#lyrics) and custom tags that write to lyrics
+fields, a semicolon and a space are always part of the text.
 
 Single-value fields keep the text together. For example, `A; B` is one value in
 ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A stores
@@ -1878,7 +1883,8 @@ changes**. The toggle starts off and remembers your choice. The number beside it
 such changes, including files you edited. The list shows what metadata a save adds, removes or
 converts, and the old and new values of fields that change. For example, if you edit **Artist**, a
 field that gets exactly what you entered needs no entry, but you see what fits in ID3v1 if the name
-is too long. A field without a tag has just its key. Values that the file loses are also listed in
+is too long. For **Lyrics**, the list includes even the exact edit, as the cell shows only the
+first line. A field without a tag has just its key. Values that the file loses are also listed in
 **Tag editor issues**.
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
@@ -1924,7 +1930,8 @@ two programs save the same file at the same moment.
 On Windows, a network share does not let a file be replaced while it plays. A save then renames the
 old file first, for example from `Song.flac` to `Song.flac~old-x7Kp2a`, puts the new one in its place
 and removes the old one, whose name goes when the song ends. If the computer stops in between, the
-old file can stay. Delete it if `Song.flac` is there, and otherwise give it its name back.
+old file can stay. If `Song.flac` is missing, give the old file its name back. If both are there,
+check the new file before deleting the old one.
 
 While you edit, the warning button lights up if a file would lose something that you cannot see in
 the grid. The **Tag editor issues** window then has these entries:
@@ -1947,11 +1954,12 @@ of an edit.
 
 An edit goes into every field of the tag that a save [writes](#where-files-store-a-tag), in all
 [metadata of the file](#the-metadata-of-a-file). The other tags of the file are stored in the
-same way, so that each has its value in all its fields.
+same way, except that a save does not copy an alternative version of [**Lyrics**](#lyrics) to
+the main field by default.
 
 In the ID3v2 tag of an MP3, AAC, TTA, WAV, AIFF or DSD file, a save replaces only the frames that
-get another value, including the `TXXX` frame of a custom tag. The default fields for pictures,
-lyrics and the ratings of other programs stay as stored until you choose otherwise. ID3v2.3 dates
+get another value, including the `TXXX` frame of a custom tag. By default, a save leaves pictures,
+synchronized lyrics (`SYLT`) and the ratings of other programs as they are. ID3v2.3 dates
 are a year or a full date, and sort fields use the ID3v2.4 frames that other taggers also put in
 ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their name. The editor refuses to
 change read-only frames or save a tag it could only keep in part. Only a conversion to ID3v2.3
@@ -2190,7 +2198,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds use prerelease versions such as `0.1.0-alpha.33`. Stable versions omit the suffix. There
+Test builds use prerelease versions such as `0.1.0-alpha.34`. Stable versions omit the suffix. There
 are builds for [Windows](#windows), and for x86-64 Linux, where each one comes in two forms:
 
 - The [AppImage](#the-appimage) is one file that has everything in it, and it can update itself. Use
@@ -2198,6 +2206,14 @@ are builds for [Windows](#windows), and for x86-64 Linux, where each one comes i
 - The [tarball](#the-tarball) has only the app, which then uses the GTK and the mpv of your system.
 
 Both use the same library and settings, so you can change from one to the other at any time.
+
+**Before updating to `0.1.0-alpha.34`**, back up the index if you may want to go back. The first
+start upgrades it, and older builds cannot open it afterwards. Close the app and copy
+`library.sqlite3` and any files whose names start with `library.sqlite3` from the app’s
+data folder. On Linux this is `~/.local/share/media-organizer` or `$XDG_DATA_HOME/media-organizer`.
+On Windows it is `%LOCALAPPDATA%\media-organizer`.
+
+To go back, close the app and replace those files with your copies before starting the older build.
 
 ### The AppImage
 
@@ -2264,7 +2280,7 @@ Download the tarball and matching `.sha256` file. In your download directory, su
 version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.33
+version=0.1.0-alpha.34
 archive="Media_Organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -2348,6 +2364,11 @@ From `0.1.0-alpha.31` on, the first refresh adds `.wma` files and reads the tags
 earlier builds listed as damaged. Your lists in **Tag Mapping** get the new Windows Media fields
 as **Default**, including lists you have changed. Back up the index as above before updating if you
 may want to go back, as older builds cannot open it anymore.
+
+From `0.1.0-alpha.34` on, the first start upgrades the index. The next refresh reads the tags of
+[QuickTime and AVI files](#quicktime-and-avi-files) already in the library. Your files, playlists,
+column layouts and values that only the library has stay in place. Older builds cannot open the
+upgraded index. If you may want to go back, [back it up before updating](#installing-a-test-build).
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from
@@ -2461,7 +2482,7 @@ Download `Media_Organizer-<version>-x86_64-windows.zip` and the matching `.sha25
 substitute the version in PowerShell. The last line says `True` if it is intact:
 
 ```powershell
-$archive = "Media_Organizer-0.1.0-alpha.33-x86_64-windows.zip"
+$archive = "Media_Organizer-0.1.0-alpha.34-x86_64-windows.zip"
 (Get-FileHash $archive).Hash -eq (Get-Content "$archive.sha256").Split()[0]
 ```
 
