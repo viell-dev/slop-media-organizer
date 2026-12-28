@@ -713,6 +713,31 @@ fn lists_of_an_earlier_version_follow_the_defaults_where_they_are_the_same() {
     assert!(uses(&custom, label).contains(&("PUBLISHER", Use::Remove, false)));
 }
 
+#[test]
+fn existing_lyrics_follow_the_new_default_only_where_left_to_the_app() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    drop(Store::open(&db).unwrap());
+    let conn = Connection::open(&db).unwrap();
+    for (usage, expected) in [
+        ("default", Use::Write),
+        ("read", Use::Read),
+        ("ignore", Use::Ignore),
+    ] {
+        conn.execute_batch("DELETE FROM tag_fields").unwrap();
+        conn.execute(
+            "INSERT INTO tag_fields VALUES ('lyrics',0,'vorbis','LYRICS',?1),
+               ('lyrics',1,'vorbis','UNSYNCEDLYRICS','update')",
+            [usage],
+        )
+        .unwrap();
+        let custom = Store::open(&db).unwrap().custom_tags().unwrap();
+        let fields = uses(&custom, Field::Lyrics);
+        assert!(fields.contains(&("LYRICS", expected, usage == "default")));
+        assert!(fields.contains(&("UNSYNCEDLYRICS", Use::Update, false)));
+    }
+}
+
 /// A later version can have other fields for a tag by default, and do something else with them.
 #[test]
 fn changed_and_unchanged_tags_follow_the_defaults_of_another_version() {

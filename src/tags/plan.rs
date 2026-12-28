@@ -49,9 +49,21 @@ impl Work<'_> {
         let mut edits = self.edits.iter();
         let edited = edits.find(|(edited, _)| same_key(self.kind.location(), edited, key));
         match edited {
-            Some((_, texts)) => texts.iter().map(String::as_str).collect(),
+            Some((_, texts)) => self.replaced(key, texts).collect(),
             None => texts(self.kind, &self.items, key),
         }
+    }
+
+    /// An edit of `USLT` replaces the first language. An empty list removes all languages
+    /// on Tag Mapping. An empty first text clears only the one shown.
+    fn replaced<'a>(&'a self, key: &str, edited: &'a [String]) -> impl Iterator<Item = &'a str> {
+        let lyrics = self.kind.location() == Location::Id3 && key.starts_with("USLT");
+        let later = (lyrics && !edited.is_empty()).then(|| self.items.values(key));
+        edited
+            .iter()
+            .map(String::as_str)
+            .filter(move |text| !lyrics || !text.is_empty())
+            .chain(later.into_iter().flatten().skip(1))
     }
 
     fn set(&mut self, key: &str, texts: Vec<String>) {
@@ -108,8 +120,8 @@ impl Work<'_> {
         }
         let stay = self.items.entries().filter(|(key, _, _)| !self.edited(key));
         let new = self.edits.iter().flat_map(|(key, texts)| {
-            let texts = texts.iter();
-            texts.map(move |text| (key.as_str(), text.as_str(), super::ItemContent::Value))
+            self.replaced(key, texts)
+                .map(move |text| (key.as_str(), text, super::ItemContent::Value))
         });
         let items: Items = stay.chain(new).collect();
         (!items.is_empty()).then_some((self.kind, items))
@@ -252,7 +264,7 @@ impl<'a> Planner<'a> {
     fn run(&mut self, values: &Values<'_>, fields: &[Field]) {
         let whole = |field: &&Field| field.companion_of().is_none();
         for field in fields.iter().filter(whole) {
-            self.store(*field, values.wanted.get(field).map(Vec::as_slice));
+            self.store(*field, values.for_save(self.file, *field));
         }
         for tag in SPLITTABLE.into_iter().filter(|tag| fields.contains(tag)) {
             self.split(tag, values);
@@ -457,7 +469,14 @@ fn write(
     if unchanged {
         return fit.reason;
     }
-    let encoded = encode(work.kind, slot, &stored, fit);
+    let mut encoded = encode(work.kind, slot, &stored, fit);
+    if slot.key.location == Location::Id3
+        && key.starts_with("USLT")
+        && encoded.values.is_empty()
+        && stored.len() > 1
+    {
+        encoded.values.push(String::new());
+    }
     let same = matches!(slot.form, Form::Rating(_)) && stored == encoded.values;
     if !(same || encoded.values.is_empty() && stored.is_empty()) {
         work.set(key, encoded.values);
@@ -489,6 +508,29 @@ struct Values<'a> {
 }
 
 impl Values<'_> {
+    fn for_save(&self, file: InFile<'_>, field: Field) -> Option<&[String]> {
+        let wanted = self.wanted.get(&field)?.as_slice();
+        if self.asked(field) {
+            return Some(wanted);
+        }
+        // A cleared cell kept in the library must not clear the next language on every save.
+        if wanted.is_empty() && file.lyrics(field) {
+            return None;
+        }
+        // Do not copy a fallback to the main field on an unrelated save. Earlier edits kept
+        // in the library and fields the user chose to move or write still count.
+        if field == Field::Lyrics && self.before.get(&field).is_some_and(|old| old == wanted) {
+            let chosen = file.custom.keys(field).any(|key| {
+                let usage = file.usage(key);
+                usage == Use::Take || !key.default && usage.writes()
+            });
+            if !chosen {
+                return None;
+            }
+        }
+        Some(wanted)
+    }
+
     fn asked(&self, field: Field) -> bool {
         self.edits.contains_key(&field)
     }

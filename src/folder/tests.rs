@@ -786,6 +786,34 @@ fn first(column: Column) -> CellId {
 }
 
 #[test]
+fn lyrics_cells_keep_the_separator_as_text_also_in_a_custom_tag() {
+    let mut records = Records::new(PathBuf::new(), paths(&["song.flac"]), Custom::default());
+    let row = RecordId(0);
+    records.set(row, Ok(tagged(TagKind::Vorbis, Fields::new())));
+    let text = "One; two\n[01:23.45]Three; four";
+    let lyrics = first(Column::Tag(Field::Lyrics));
+    assert!(records.editable(lyrics));
+    assert_eq!(records.values(row, Field::Lyrics, text), [text]);
+    let mut read_only = Custom::default();
+    let key = tags::NativeKey::new(Location::Vorbis, "LYRICS");
+    read_only.choose(Field::Lyrics, Some(vec![key.with(tags::Use::Read)]));
+    records.set_custom(&read_only);
+    assert!(!records.editable(lyrics));
+    assert_eq!(
+        records.values(row, Field::Artist, "One; two"),
+        ["One", "two"]
+    );
+
+    let mut custom = Custom::default();
+    let mut tag = tags::CustomTag::named(tags::CustomId(3), "Timed text");
+    let field = Field::Custom(tag.id);
+    tag.keys = vec![tags::NativeKey::new(Location::Vorbis, "UNSYNCEDLYRICS")];
+    custom.insert(tag);
+    records.set_custom(&custom);
+    assert_eq!(records.values(row, field, text), [text]);
+}
+
+#[test]
 fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
     let mut records = Records::new(
         "music".into(),

@@ -731,6 +731,10 @@ fn the_new_mappings_accept_each_use() {
             let expected_use = |key: &NativeKey| {
                 if key.is_binary() {
                     key.usage == Use::Ignore
+                } else if field == Field::Lyrics {
+                    let main = super::super::keys::own_key(field, key.location);
+                    let own = main == Some(key.name.as_str());
+                    key.usage == if own { Use::Write } else { Use::Read }
                 } else {
                     key.usage.writes() == replay_gain
                 }

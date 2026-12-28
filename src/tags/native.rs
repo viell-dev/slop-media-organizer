@@ -106,7 +106,10 @@ impl Native {
                 id3::Version::V4
             };
             let edits = edits.iter();
-            let edits = edits.map(|(key, texts)| (key.clone(), texts.join("\0")));
+            let edits = edits.map(|(key, texts)| {
+                let text = (!texts.is_empty()).then(|| texts.join("\0"));
+                (key.clone(), text)
+            });
             return id3::save(path, format, &edits.collect(), version);
         }
         self.edit(edits)?;

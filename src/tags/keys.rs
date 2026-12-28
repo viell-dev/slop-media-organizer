@@ -105,6 +105,7 @@ const KEYS: &[Keys] = &[
     row(Genre,               "TCON",             "GENRE",              "Genre",           "©gen", "IGNR"),
     row(Composer,            "TCOM",             "COMPOSER",           "Composer",        "©wrt", "IMUS"),
     row(Comment,             "COMM",             "COMMENT",            "Comment",         "©cmt", "ICMT"),
+    row(Field::Lyrics,       "USLT",             "LYRICS",             "Lyrics",          "©lyr", ""),
     row(TitleSort,           "TSOT",             "TITLESORT",          "Titlesort",       "sonm", ""),
     row(ArtistSort,          "TSOP",             "ARTISTSORT",         "Artistsort",      "soar", ""),
     row(AlbumSort,           "TSOA",             "ALBUMSORT",          "Albumsort",       "soal", ""),
@@ -281,7 +282,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Field::PrivateFrames => &["PRIV"],
         Field::PlayCount => &["PCNT", "TXXX:FMPS_Playcount", "TXXX:FMPS_PlayCount", "TXXX:FMPS_PLAYCOUNT"],
         Field::Rating => &["TXXX:FMPS_RATING", "TXXX:RATING", "TXXX:Rating", "TXXX:rating", "POPM"],
-        Field::Lyrics => &["USLT", "USLT:Unsynchronized Lyrics", "SYLT", "TXXX:LYRICS", "TXXX:UNSYNCEDLYRICS"],
+        Field::Lyrics => &["USLT:Unsynchronized Lyrics", "SYLT", "TXXX:LYRICS", "TXXX:UNSYNCEDLYRICS"],
         Field::UniqueFileIds => &["UFID"],
         Field::CdIdentifier => &["MCDI"],
         Field::CdToc => &["TXXX:CDTOC"],
@@ -369,7 +370,7 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         Field::Pictures => &["METADATA_BLOCK_PICTURE", "COVERARTMIME"],
         Field::PlayCount => &["PLAYCOUNT", "FMPS_PLAYCOUNT"],
         Field::Rating => &["RATING"],
-        Field::Lyrics => &["LYRICS", "UNSYNCEDLYRICS"],
+        Field::Lyrics => &["UNSYNCEDLYRICS"],
         Field::DiscId => &["DISCID", "CDDB DISC ID"],
         Field::ItunesCddb => &["ITUNES_CDDB_IDS"],
         Field::ItunesCddbData => &["ITUNES_CDDB_1"],
@@ -404,7 +405,7 @@ const fn other_ape_keys(field: Field) -> &'static [&'static str] {
         Field::Pictures => &lofty::picture::APE_PICTURE_TYPES,
         Field::PlayCount => &["PlayCount", "FMPS_PLAYCOUNT"],
         Field::Rating => &["Rating"],
-        Field::Lyrics => &["Lyrics", "UnsyncedLyrics"],
+        Field::Lyrics => &["UnsyncedLyrics"],
         Field::DiscId => &["DiscID"],
         Field::AcoustId => &["Acoustid_Id"],
         Field::AcoustFingerprint => &["Acoustid_Fingerprint"],
@@ -443,7 +444,6 @@ const fn other_mp4_keys(field: Field) -> &'static [&'static str] {
         Field::GaplessAlbum => &["pgap"],
         Field::Pictures => &["covr"],
         Field::Rating => &[freeform!("FMPS_RATING"), "rate", freeform!("RATING"), freeform!("Rating")],
-        Field::Lyrics => &["©lyr"],
         Field::CdToc => &[freeform!("CDTOC")],
         Field::DiscId => &[freeform!("DISCID"), freeform!("DiscID")],
         Field::AccurateRipDiscId => &[freeform!("ACCURATERIPDISCID"), freeform!("AccurateRipDiscID")],
@@ -619,7 +619,8 @@ fn other_use(location: Location, key: &str, field: Field) -> Use {
     let unclear = field == Field::Rating && rating_scale(location, key) != Scale::Fraction;
     if binary(location, key) || unclear {
         Use::Ignore
-    } else if !written || FOREIGN.contains(&key) || SIMILAR.contains(&key) {
+    } else if field == Field::Lyrics || !written || FOREIGN.contains(&key) || SIMILAR.contains(&key)
+    {
         Use::Read
     } else {
         Use::Update

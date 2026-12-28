@@ -289,7 +289,9 @@ fn fields(
         let exact = edits
             .get(&field)
             .is_some_and(|values| same_text(stars.as_ref().unwrap_or(&after), values));
-        if before == after || exact || added && file.values(field) == after {
+        // The cell shows only the first line. Include even the exact edit of a lyrics field.
+        let lyrics = field == Field::Lyrics || slot.key.lyrics();
+        if before == after || !lyrics && (exact || added && file.values(field) == after) {
             continue;
         }
         push(Some(field), &before, &after);

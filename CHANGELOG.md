@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Save **Lyrics** without changing **Tag Mapping** first. Line breaks, times and semicolons stay
+  in the text, and editing one language in ID3 leaves the others in the file
+  ([#165](https://github.com/viell-dev/slop-media-organizer/issues/165)).
+
 ## [0.1.0-alpha.33] - 2026-12-28
 
 The player has an equalizer and a visualizer. A new column shows which files have pictures and opens
