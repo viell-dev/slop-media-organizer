@@ -6,6 +6,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     rc::Rc,
+    sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -51,6 +52,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(app.accels_for_action("win.rename-files"), ["F2"]);
     assert!(!enabled(&library, "rename-files"), "nothing is selected");
     playlist::add(&library, &["three.flac", MIXED[0]]);
+    wait_for_the_names(&library);
     trade_names(&library, &music);
     clash(&library, &music);
     make_a_template(&library);
@@ -266,6 +268,30 @@ fn files(folder: &Path) -> Vec<String> {
     }
     found.sort();
     found
+}
+
+/// While a slow drive keeps the names from being worked out, the window says so.
+fn wait_for_the_names(library: &Library) {
+    let working = "Working out the new names…";
+    let slow = Arc::new(Mutex::new(()));
+    let held = slow.lock().unwrap();
+    // GLib only adds more threads one after the other.
+    for _ in 0..100 {
+        let slow = Arc::clone(&slow);
+        gio::spawn_blocking(move || drop(slow.lock()));
+    }
+    let window = open(library, &MIXED[2..]);
+    wait_for(|| says(&window, working));
+    assert_eq!(tree(&window), []);
+    assert!(!is_offered(&window, "Rename"));
+    drop(held);
+    assert_tree(
+        &window,
+        &[(0, "Music", ""), (1, "Mixed", ""), (2, RENAMED[1], "")],
+    );
+    assert!(!says(&window, working));
+    window.close();
+    wait_for(|| !window.is_visible());
 }
 
 /// Two songs get the name of each other. The playlist and the selection stay with the songs.
