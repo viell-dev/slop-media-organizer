@@ -111,14 +111,22 @@ impl Entry {
         let Some(within) = &self.within else {
             return Rc::clone(file);
         };
-        let before = self.file().songs();
-        let here = before.iter().position(|song| song.id == self.id);
-        let before: Vec<_> = before.iter().filter_map(Self::listed).collect();
-        let (before, here) = match here {
-            Some(here) => (before, here),
-            // It was not read, or the file had no such song before either.
-            None => (vec![&within.song], 0),
+        // An unread playlist entry has only the file's id and the stored interval.
+        let previous = if self.id == self.id.file() {
+            Vec::new()
+        } else {
+            self.file().songs()
         };
+        let mut before: Vec<_> = previous.iter().filter_map(Self::listed).collect();
+        // After a refresh the number can already belong to another song. Keep that song in
+        // the comparison too, so it can still claim its own title and interval.
+        let here = before
+            .iter()
+            .position(|song| **song == within.song)
+            .unwrap_or_else(|| {
+                before.push(&within.song);
+                before.len() - 1
+            });
         let mut songs = file.songs();
         let same = same_songs(
             &before.into_iter().map(Listed::identity).collect::<Vec<_>>(),

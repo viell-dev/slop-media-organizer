@@ -241,6 +241,33 @@ fn a_song_is_found_again_after_another_program_changed_the_sheet() {
 }
 
 #[test]
+fn a_missing_playlist_song_keeps_its_interval_until_it_returns() {
+    for sheet in [
+        SHEET.to_owned(),
+        SHEET.replace("TRACK 03 AUDIO", "TRACK 03 AUDIO\nTITLE \"Slow Signal\""),
+    ] {
+        let file = recording(&TAGS, &sheet);
+        let middle = Rc::new(file.songs().remove(1));
+        let (first, rest) = sheet.split_once("TRACK 02 AUDIO").unwrap();
+        let (_, last) = rest.split_once("TRACK 03").unwrap();
+        let fewer = recording(&TAGS, &format!("{first}TRACK 03{last}"));
+        let mut song = Rc::clone(&middle);
+        for _ in 0..2 {
+            song = song.in_file(&fewer);
+            assert_eq!(song.listed(), middle.listed());
+        }
+
+        let back = song.in_file(&file);
+        assert_eq!(back.listed(), middle.listed());
+        if sheet == SHEET {
+            let later = recording(&TAGS, &sheet.replace("05:12:36", "06:00:00"));
+            let back = song.in_file(&later);
+            assert_eq!(back.listed(), later.songs()[1].listed());
+        }
+    }
+}
+
+#[test]
 fn songs_have_numbers_beside_that_of_their_file() {
     for file in [FileId(-1), FileId(0), FileId(1), FileId(1 << 38)] {
         let songs = [1, 2, u32::from(u16::MAX)].map(|number| file.song(number));
