@@ -29,18 +29,20 @@ pub(super) struct Tab {
 impl Tab {
     /// Lay out the tags of a page. With only one file, there is nothing to lock.
     pub(super) fn new(page: Page, grid: &Grid, locks: bool) -> Self {
+        let records = grid.source::<Records>();
+        let shown = (0..grid.rows()).filter_map(|row| grid.record_at(row));
+        let is_file = |record: &_| records.is_some_and(|records| !records.is_song(*record));
+        let files = shown.filter(is_file).count();
         let fields = page.fields.iter();
-        let fields = fields.map(|(tag, id)| Rc::new(Field::new(*tag, *id, &grid.title(*id))));
-        let fields: Vec<_> = fields.collect();
+        let fields = fields.map(|(tag, id)| Field::new(*tag, *id, &grid.title(*id), files));
+        let fields: Vec<_> = fields.map(Rc::new).collect();
         let rows = gtk::Grid::builder()
             .row_spacing(6)
             .column_spacing(8)
             .css_classes(["wizard-fields"])
             .margin_end(TRAILING)
             .build();
-        let custom = grid
-            .source::<Records>()
-            .map(|records| records.columns().custom());
+        let custom = records.map(|records| records.columns().custom());
         let is_role =
             |field: &Rc<Field>| custom.is_some_and(|tags| credits::is_role(tags, field.tag));
         let last_role = fields.iter().rfind(|field| is_role(field));
@@ -48,7 +50,7 @@ impl Tab {
         let mut row = 0;
         let mut rest = fields.iter().peekable();
         while let Some(field) = rest.next() {
-            if locks {
+            if locks && !field.has_pictures() {
                 rows.attach(&field.lock, 0, row, 1, 1);
             }
             rows.attach(&field.label, 1, row, 1, 1);
@@ -65,7 +67,7 @@ impl Tab {
                 line.append(&self::line(second));
             }
             rows.attach(&line, 2, row, 1, 1);
-            if field.has_lines() {
+            if field.has_lines() || field.has_pictures() {
                 field.lock.set_valign(gtk::Align::Start);
                 field.label.set_valign(gtk::Align::Start);
                 field.label.set_margin_top(4);

@@ -40,6 +40,7 @@ static MENU: [&[Command]; 3] = [
         }),
         ("number", "Auto-number…", None, Wizard::number),
         ("credits", "Edit Credits…", None, Wizard::credits),
+        ("pictures", "Edit Pictures…", None, Wizard::all_pictures),
     ],
     &[
         ("upper", "Uppercase", None, |wizard| {
@@ -176,8 +177,10 @@ impl Wizard {
                 true
             }
             (Key::F4, Mod::NO_MODIFIER_MASK) => {
-                if let Some(field) = field.filter(|field| field.more.is_some()) {
-                    self.open_more(&field);
+                match field {
+                    Some(field) if field.has_pictures() => self.pictures(&field),
+                    Some(field) if field.more.is_some() => self.open_more(&field),
+                    _ => {}
                 }
                 true
             }
@@ -264,6 +267,29 @@ impl Wizard {
         drop((grid, locks));
         if let Some(cell) = field.and_then(|field| field.cell()) {
             cells::credits::open_for(&self.cells, &window, cell, targets);
+        }
+    }
+
+    /// Edit the pictures of this file.
+    pub(super) fn pictures(&self, field: &Rc<Field>) {
+        if !self.commit() {
+            return;
+        }
+        field.main().grab_focus();
+        if let (Some(cell), Some(window)) = (field.cell(), self.window()) {
+            cells::pictures::open_for(&self.cells, &window, &[cell.record]);
+        }
+    }
+
+    /// Edit the pictures of all files together.
+    pub(super) fn all_pictures(&self) {
+        let files: Vec<_> = {
+            let grid = self.cells.grid();
+            let rows = 0..grid.rows();
+            rows.filter_map(|row| grid.record_at(row)).collect()
+        };
+        if let Some(window) = self.window() {
+            cells::pictures::open_for(&self.cells, &window, &files);
         }
     }
 

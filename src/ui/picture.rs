@@ -56,8 +56,11 @@ pub(super) struct Preview {
 }
 
 impl Preview {
+    /// The width and height that it is shown in.
+    pub(super) const SIDE: i32 = 48;
+
     /// The most pixels on each side, which is enough for a screen that shows two for each one.
-    const MOST: i32 = 96;
+    const MOST: i32 = 2 * Self::SIDE;
 
     /// `None` if the picture is damaged or its format is not supported.
     pub(super) fn of(bytes: &[u8]) -> Option<Self> {

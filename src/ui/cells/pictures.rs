@@ -27,12 +27,18 @@ use row::Row;
 
 /// Edit the pictures of all files with a selected cell.
 pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
-    show(cells, parent);
+    let files = cells.grid().touched_records();
+    show(cells, parent, &files);
 }
 
-fn show(cells: &Cells, parent: &gtk::Window) -> Option<Rc<Dialog>> {
+/// Edit the pictures of these files.
+pub(in crate::ui) fn open_for(cells: &Cells, parent: &gtk::Window, files: &[RecordId]) {
+    show(cells, parent, files);
+}
+
+fn show(cells: &Cells, parent: &gtk::Window, files: &[RecordId]) -> Option<Rc<Dialog>> {
     let grid = cells.grid();
-    let chosen = Chosen::new(&grid, &grid.touched_records());
+    let chosen = Chosen::new(&grid, files);
     let chosen = match chosen {
         Ok(chosen) => chosen,
         Err(reason) => {

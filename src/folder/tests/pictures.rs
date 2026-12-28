@@ -1,7 +1,7 @@
 //! The pictures of several files at once. All pictures are made up.
 
 use super::{
-    super::pictures::{Chosen, Fate, Found, Outcome, Pictures, Source, read},
+    super::pictures::{Chosen, Fate, Found, Outcome, Pictures, Source, Summary, read},
     *,
 };
 use crate::tags::{
@@ -364,6 +364,47 @@ fn an_edit_can_go_on_and_be_undone() {
         songs.stored("a.mp3"),
         [(Location::Id3, "Cover (back) 4".to_owned())]
     );
+}
+
+#[test]
+fn a_form_shows_the_first_picture() {
+    let songs = Songs::new(&["a.mp3", "b.mka"]);
+    with_covers(&songs, 1, 2);
+    let mut grid = songs.grid();
+    let shown = |grid: &Grid| {
+        let summary = Summary::new(grid, RecordId(0));
+        assert_eq!(summary.refusal, None);
+        let first = summary
+            .first
+            .map(|first| (first.source.read().unwrap(), first));
+        let number = first.as_ref().map(|(bytes, _)| *bytes.last().unwrap());
+        (summary.text, number, first.map(|(_, first)| first))
+    };
+    let (text, number, stored) = shown(&grid);
+    assert_eq!((&*text, number), ("Cover (front) (+1)", Some(1)));
+    assert_eq!(shown(&grid).2, stored);
+
+    let mut pictures = open(&grid);
+    pictures.remove(0);
+    pictures.apply(&mut grid);
+    let (text, number, edited) = shown(&grid);
+    assert_eq!((&*text, number), ("Cover (back)", Some(2)));
+    assert_ne!(edited, stored);
+    let mut pictures = open(&grid);
+    pictures.remove(0);
+    pictures.apply(&mut grid);
+    assert_eq!(shown(&grid), (String::new(), None, None));
+
+    // Another program puts another picture in the same place.
+    with_covers(&songs, 3, 2);
+    let (text, number, changed) = shown(&songs.grid());
+    assert_eq!((&*text, number), ("Cover (front) (+1)", Some(3)));
+    assert_ne!(changed, stored);
+
+    let summary = Summary::new(&grid, RecordId(1));
+    let reason = "The app cannot write pictures to Matroska audio files";
+    assert_eq!((&*summary.text, &summary.first), ("", &None));
+    assert_eq!(summary.refusal.as_deref(), Some(reason));
 }
 
 #[test]

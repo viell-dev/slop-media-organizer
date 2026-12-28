@@ -158,6 +158,8 @@ row:selected .drag-handle { opacity: 0.75; }
 /* What is not saved yet has a bar in front of it. */
 .wizard-files > row > .changed, .wizard-fields .changed { box-shadow: inset 4px 0 @warning_color; }
 .wizard-fields entry.changed { padding-left: 12px; }
+.wizard-fields label.changed { padding-left: 10px; }
+.wizard-fields label.invalid { color: @error_color; }
 .wizard-fields textview.changed > text {
     background-image: linear-gradient(to right, @warning_color 4px, transparent 4px);
 }

@@ -6,6 +6,7 @@ mod field;
 mod files;
 mod form;
 mod locks;
+mod pictures;
 mod template;
 
 use std::{
@@ -474,7 +475,11 @@ impl Wizard {
                 record,
                 field: field.id,
             };
-            Some(State::read(&grid, cell, can_lock.then_some(is_closed)))
+            Some(if field.has_pictures() {
+                State::of_pictures(&grid, cell)
+            } else {
+                State::read(&grid, cell, can_lock.then_some(is_closed))
+            })
         };
         let tabs = Rc::clone(&self.tabs.borrow());
         let states: Vec<Vec<_>> = tabs
@@ -512,7 +517,7 @@ impl Wizard {
             let tag = columns.map(|columns| columns.get(*field));
             !shown.contains(field)
                 && grid.available(*field)
-                && matches!(tag, Some(Column::Tag(tag)) if template::is_text(tag))
+                && matches!(tag, Some(Column::Tag(tag)) if tag.has_column())
         };
         others.extend(edited.into_iter().filter(is_missing));
         others.len() > before
@@ -707,46 +712,8 @@ impl Wizard {
             });
         });
         field.main().add_controller(focus);
-        let on = |run: fn(&Self, &Rc<Field>)| {
-            let (this, field) = (self.this.clone(), Rc::downgrade(field));
-            move || {
-                if let (Some(wizard), Some(field)) = (this.upgrade(), field.upgrade())
-                    && !field.is_filling()
-                {
-                    run(&wizard, &field);
-                }
-            }
-        };
-        let enter = on(|wizard, _| {
-            wizard.commit();
-        });
-        match &field.input {
-            Input::Line(entry) | Input::Stars(entry, _) => {
-                let next = on(|wizard, field| {
-                    if wizard.commit() {
-                        wizard.go_on_from(field);
-                    }
-                });
-                entry.connect_activate(move |_| next());
-            }
-            Input::Heart(button) => {
-                button.connect_toggled(move |_| enter());
-            }
-            Input::Check(button) => {
-                button.connect_toggled(move |_| enter());
-            }
-            Input::Lines(_) => {}
-            Input::Lyrics(text) => self.connect_lyrics(field, text),
-        }
-        if let Input::Stars(_, stars) = &field.input {
-            let (this, field) = (self.this.clone(), Rc::downgrade(field));
-            stars.connect_rated(move |halves| {
-                if let (Some(wizard), Some(field)) = (this.upgrade(), field.upgrade()) {
-                    field.set_text(&field::stars(halves));
-                    wizard.commit();
-                }
-            });
-        }
+        self.connect_input(field);
+        let on = |run| self.on(field, run);
         if let Some((button, _)) = &field.more {
             let open = on(Self::open_more);
             button.connect_clicked(move |_| open());
@@ -787,6 +754,58 @@ impl Wizard {
                 tooltip.set_text(Some(&locks::explain(&grid, cell, typed, closed)));
                 true
             });
+    }
+
+    /// Something that the user does at a field, unless the form is being filled.
+    fn on(&self, field: &Rc<Field>, run: fn(&Self, &Rc<Field>)) -> impl Fn() + 'static {
+        let (this, field) = (self.this.clone(), Rc::downgrade(field));
+        move || {
+            if let (Some(wizard), Some(field)) = (this.upgrade(), field.upgrade())
+                && !field.is_filling()
+            {
+                run(&wizard, &field);
+            }
+        }
+    }
+
+    fn connect_input(&self, field: &Rc<Field>) {
+        let on = |run| self.on(field, run);
+        let enter = on(|wizard, _| {
+            wizard.commit();
+        });
+        match &field.input {
+            Input::Line(entry) | Input::Stars(entry, _) => {
+                let next = on(|wizard, field| {
+                    if wizard.commit() {
+                        wizard.go_on_from(field);
+                    }
+                });
+                entry.connect_activate(move |_| next());
+            }
+            Input::Heart(button) => {
+                button.connect_toggled(move |_| enter());
+            }
+            Input::Check(button) => {
+                button.connect_toggled(move |_| enter());
+            }
+            Input::Lines(_) => {}
+            Input::Lyrics(text) => self.connect_lyrics(field, text),
+            Input::Pictures(line) => {
+                let edit = on(Self::pictures);
+                line.edit.connect_clicked(move |_| edit());
+                let edit = on(|wizard, _| wizard.run(Self::all_pictures));
+                line.all.connect_clicked(move |_| edit());
+            }
+        }
+        if let Input::Stars(_, stars) = &field.input {
+            let (this, field) = (self.this.clone(), Rc::downgrade(field));
+            stars.connect_rated(move |halves| {
+                if let (Some(wizard), Some(field)) = (this.upgrade(), field.upgrade()) {
+                    field.set_text(&field::stars(halves));
+                    wizard.commit();
+                }
+            });
+        }
     }
 
     fn connect_lyrics(&self, field: &Rc<Field>, text: &LyricsText) {

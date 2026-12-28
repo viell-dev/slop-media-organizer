@@ -111,7 +111,8 @@ pub(in crate::ui) fn edit_pictures() {
     wait_for(|| canvas.is_drawable());
     cells_open_the_dialog(&canvas);
     let open = || {
-        let dialog = show(canvas.cells(), &window).unwrap();
+        let files = canvas.cells().grid().touched_records();
+        let dialog = show(canvas.cells(), &window, &files).unwrap();
         wait_for(|| dialog.buttons.add.is_sensitive());
         dialog
     };

@@ -5,7 +5,7 @@ use std::{collections::HashSet, path::PathBuf};
 use gtk::glib;
 use media_organizer::tags::Field;
 
-use super::{Entry, Tab, Template, built_in, is_text};
+use super::{Entry, Tab, Template, built_in};
 use crate::ui::{
     key_file,
     presets::{self, Presets},
@@ -143,7 +143,7 @@ fn load(file: &glib::KeyFile, group: &str) -> Option<Template> {
             if key == OTHER_CUSTOM {
                 return Some(Entry::OtherCustom);
             }
-            let tag = Field::from_key(&key).filter(|tag| is_text(*tag));
+            let tag = Field::from_key(&key).filter(|tag| tag.has_column());
             tag.map(Entry::Tag)
         });
         Some(Tab {

@@ -12,7 +12,7 @@ use media_organizer::{
     tags::Field,
 };
 
-use super::{Entry, Tab, Template, is_text};
+use super::{Entry, Tab, Template};
 use crate::ui::{
     dialog,
     icons::Icon,
@@ -124,7 +124,7 @@ pub(in crate::ui::wizard) fn open(
 /// Everything that can be in a tab, in the order of the titles, with what is hidden at the end.
 fn known(columns: &Columns) -> Vec<Known> {
     let custom = columns.custom();
-    let tags = Field::ALL.into_iter().filter(|tag| is_text(*tag));
+    let tags = Field::ALL.into_iter().filter(|tag| tag.has_column());
     let tags = tags.chain(custom.iter().map(|tag| Field::Custom(tag.id)));
     let tags = tags.filter_map(|tag| {
         let field = columns.field(Column::Tag(tag))?;
