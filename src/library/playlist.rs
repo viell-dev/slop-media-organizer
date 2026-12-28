@@ -88,6 +88,7 @@ impl Song {
             path,
             levels,
             length: info.map(|info| Duration::from_millis(info.duration_ms)),
+            part: None,
         }
     }
 
@@ -842,6 +843,7 @@ mod tests {
             video: false,
             levels,
             length: Some(Duration::from_secs(1)),
+            part: None,
         };
         assert_eq!(found, expected);
         let odd = [(ReplayGainTrackGain, "loud"), (ReplayGainAlbumPeak, "0.5")];

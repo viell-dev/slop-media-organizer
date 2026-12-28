@@ -4,7 +4,7 @@ use std::{path::Path, time::Duration};
 
 use libmpv2::Mpv;
 
-use super::{tracks, video_tracks};
+use super::{Part, Playable, tracks, video_tracks};
 
 /// What a file has, as far as libmpv tells once it has opened it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -101,19 +101,19 @@ pub struct DiscTitle {
     pub chosen: bool,
 }
 
-/// Ask for what the open file at `path` has.
-pub(super) fn read(mpv: &Mpv, path: &Path) -> Contents {
+/// Ask for what this file has, which is open.
+pub(super) fn read(mpv: &Mpv, file: &Playable) -> Contents {
     let picture = video_tracks(mpv).next().is_some();
     let of = |kind: Kind| -> Vec<_> {
         let tracks = tracks(mpv, kind.name()).filter(|_| picture);
         tracks
-            .filter_map(|track| read_track(mpv, &track, path))
+            .filter_map(|track| read_track(mpv, &track, &file.path))
             .collect()
     };
     Contents {
         picture,
         titles: titles(mpv),
-        chapters: chapters(mpv),
+        chapters: within(chapters(mpv), file.part),
         audio: of(Kind::Audio),
         subtitles: of(Kind::Subtitles),
     }
@@ -172,6 +172,23 @@ fn chapters(mpv: &Mpv) -> Vec<Chapter> {
         })
     });
     chapters.collect()
+}
+
+/// The chapters of a part. A single one is the part itself.
+fn within(chapters: Vec<Chapter>, part: Option<Part>) -> Vec<Chapter> {
+    let Some(part) = part else {
+        return chapters;
+    };
+    let chapters = chapters.into_iter().filter_map(|chapter| {
+        let start = part.place(chapter.start)?;
+        Some(Chapter { start, ..chapter })
+    });
+    let chapters: Vec<_> = chapters.collect();
+    if chapters.len() < 2 {
+        Vec::new()
+    } else {
+        chapters
+    }
 }
 
 fn read_track(mpv: &Mpv, track: &str, path: &Path) -> Option<Track> {

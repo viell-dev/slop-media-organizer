@@ -20,7 +20,7 @@ use crate::disc::Disc;
 
 use super::{
     BUFFER, CLOSE_TIME, Core, Engine, Event, FADE, Kind, MARGIN, Message, Output, Playable,
-    Settings, Stage, contents, reason,
+    Settings, Stage, reason,
 };
 
 /// How long before a crossfade the next song is opened.
@@ -374,10 +374,7 @@ impl Decks {
         let current = current.filter(|current| current.number == number);
         if let Some(current) = current.filter(|current| current.stage == Stage::Playing) {
             current.choose(kind, track)?;
-            send(
-                number,
-                Event::Opened(contents::read(&current.mpv, &current.file.path)),
-            );
+            send(number, Event::Opened(current.contents()));
         }
         Ok(())
     }
@@ -468,8 +465,16 @@ impl Decks {
             {
                 self.free();
             }
+            let flow = self.current.as_mut();
+            let flow = flow.map_or(Ok(None), |current| current.flow(send));
+            let part = flow.as_ref().ok().copied().flatten();
+            let part = part.filter(|_| !self.paused);
             let result = match self.step() {
-                Step::Wait(time) => return time.map(|time| time.max(TICK)),
+                _ if let Err(error) = flow => Err(error),
+                Step::Wait(time) => {
+                    let time = time.into_iter().chain(part).min();
+                    return time.map(|time| time.max(TICK));
+                }
                 Step::Open => self.open().or_else(|_| self.leave_it(send)),
                 Step::Cross(length) => self.cross(length, send),
                 Step::Start => self.start(send),
@@ -589,13 +594,7 @@ impl Decks {
         };
         send(current.number, Event::Follows);
         current.set_paused(self.paused)?;
-        // There were news about these before it was the current one.
-        send(
-            current.number,
-            Event::Opened(contents::read(&current.mpv, &current.file.path)),
-        );
-        current.tell("duration", send);
-        current.tell("time-pos", send);
+        current.introduce(send);
         Ok(())
     }
 

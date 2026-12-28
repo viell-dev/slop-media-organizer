@@ -35,6 +35,7 @@ mod decode;
 mod equalizer;
 mod level;
 mod opened;
+mod part;
 mod probe;
 mod screen;
 mod source;
@@ -47,6 +48,7 @@ use equalizer::Bands;
 pub use equalizer::{BANDS, Equalizer, MOST};
 pub use level::{Level, Levels, ReplayGain};
 use opened::News;
+pub use part::Part;
 pub(crate) use probe::{opens, probe};
 use screen::Core;
 pub use screen::{Address, Screen};
@@ -231,8 +233,11 @@ pub struct Playable {
     pub video: bool,
     /// How loud it is, as stored in the library.
     pub levels: Levels,
-    /// How long it is, as stored in the library. Used for raw AAC and Ogg recordings.
+    /// How long the whole file is, as stored in the library. Used for raw AAC and Ogg recordings.
     pub length: Option<Duration>,
+    /// What is played of the file, if it is not all of it. News about it have the length, the
+    /// positions and the chapters within this part, and so has a jump.
+    pub part: Option<Part>,
 }
 
 impl From<PathBuf> for Playable {
@@ -242,6 +247,7 @@ impl From<PathBuf> for Playable {
             path,
             levels: Levels::default(),
             length: None,
+            part: None,
         }
     }
 }
@@ -510,8 +516,7 @@ struct Engine {
     stage: Stage,
     /// The number of the file to play after the current one, and that file.
     next: Option<(u64, Playable)>,
-    /// Whether libmpv goes on with it by itself.
-    queued: bool,
+    queued: Queued,
     /// Whether another player has what follows the current file. The end of that is not reported
     /// then, and the file waits as [`Stage::Ended`].
     followed: bool,
@@ -526,6 +531,19 @@ struct Engine {
     crossfade: Cell<Option<Duration>>,
     /// What a file starts with, and goes on with from each place that the player goes to.
     filters: Cell<Filters>,
+}
+
+/// What libmpv does by itself at the end of the current file.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum Queued {
+    /// It stops.
+    #[default]
+    Nothing,
+    /// It goes on with the next one.
+    File,
+    /// It does not come to that end, as the next one is the part of the same file right after this
+    /// one, see [`flow`](Engine::flow).
+    Part,
 }
 
 /// How far the current file has come, as far as events have told.
@@ -591,7 +609,7 @@ impl Engine {
             cause: Cell::default(),
             stage: Stage::Over,
             next: None,
-            queued: false,
+            queued: Queued::Nothing,
             followed: false,
             seeking: None,
             settings,
@@ -647,14 +665,32 @@ impl Engine {
         self.mpv.set_property("pause", paused)
     }
 
-    /// Where the player is in the file, in seconds.
-    fn position(&self) -> f64 {
-        let position = self.mpv.get_property("time-pos").unwrap_or(0.0);
+    /// Where the player is in what is played of the file, in seconds, if there is any sound yet.
+    fn known_position(&self) -> Option<f64> {
+        let position = self.mpv.get_property("time-pos").ok()?;
         let title = self.title.as_ref();
-        title.map_or(position, |title| title.position(position))
+        let position = title.map_or(position, |title| title.position(position));
+        Some((position - self.origin().as_secs_f64()).max(0.0))
     }
 
+    fn position(&self) -> f64 {
+        self.known_position().unwrap_or(0.0)
+    }
+
+    /// Where in the file the part of it starts that is played.
+    fn origin(&self) -> Duration {
+        self.file.part.unwrap_or_default().start
+    }
+
+    /// The length of what is played of the file.
     fn length(&self) -> Option<Duration> {
+        self.file
+            .part
+            .unwrap_or_default()
+            .length(self.whole_length())
+    }
+
+    fn whole_length(&self) -> Option<Duration> {
         let known = self.title.as_ref().map(|title| title.length);
         if let Some(length) = known.or(self.stated.get()) {
             return Some(length);
@@ -677,14 +713,14 @@ impl Engine {
     /// Go to this position, with the file's own level or with a crossfade from there.
     fn go_to(&self, position: Duration, crossfade: Option<Duration>) -> Result<(), Error> {
         self.set_filters(crossfade)?;
-        let seconds = position.as_secs_f64().to_string();
+        let seconds = (self.origin() + position).as_secs_f64().to_string();
         self.mpv.command("seek", &[&seconds, "absolute+exact"])
     }
 
     /// Have libmpv not go on with the next file, as a file stops. That would start at its full
     /// level while the sound goes down.
     fn end_queue(&self) -> Result<(), Error> {
-        if self.queued {
+        if self.queued == Queued::File {
             self.mpv.command("playlist-clear", &[])?;
         }
         Ok(())
@@ -695,7 +731,7 @@ impl Engine {
         self.close_file()?;
         self.stage = Stage::Over;
         self.next = None;
-        self.queued = false;
+        self.queued = Queued::Nothing;
         self.followed = false;
         Ok(())
     }
@@ -781,14 +817,21 @@ impl Engine {
     /// that one cannot, it may not be wanted any more.
     fn queue(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
         let ended = self.stage == Stage::Ended;
-        if self.queued || !ended && self.stage != Stage::Playing {
+        if self.queued != Queued::Nothing || !ended && self.stage != Stage::Playing {
             return Ok(());
         }
-        if let Some((_, file)) = &self.next {
+        let in_time = !ended && self.left().is_some_and(|left| left > part::DECIDED);
+        if let Some((_, file)) = &self.next
+            && in_time
+            && self.file.goes_on_in(file)
+        {
+            part::set_end(&self.mpv, file.part)?;
+            self.queued = Queued::Part;
+        } else if let Some((_, file)) = &self.next {
             // If the current file has just come to its end, this starts the next one.
             self.mpv
                 .command("loadfile", &[&source::address(&file.path), "append-play"])?;
-            self.queued = true;
+            self.queued = Queued::File;
             if ended {
                 self.stage = Stage::Waiting;
             }
@@ -802,16 +845,62 @@ impl Engine {
     /// Have libmpv stop after the current file. It may already have gone on to the next one, which
     /// is the current one then.
     fn unqueue(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
-        if self.queued {
-            self.mpv.command("playlist-clear", &[])?;
-            self.take_events(send)?;
-            // The start of the next one would be among the events.
-            if self.queued && self.stage == Stage::Waiting {
-                self.stage = Stage::Ended;
+        match self.queued {
+            Queued::Nothing => {}
+            Queued::File => {
+                self.mpv.command("playlist-clear", &[])?;
+                self.take_events(send)?;
+                // The start of the next one would be among the events.
+                if self.queued == Queued::File && self.stage == Stage::Waiting {
+                    self.stage = Stage::Ended;
+                }
             }
-            self.queued = false;
+            Queued::Part => part::set_end(&self.mpv, self.file.part)?,
+        }
+        self.queued = Queued::Nothing;
+        Ok(())
+    }
+
+    /// Have the next part of the file be the current one as soon as the player has come to it.
+    /// Return how long that takes, if it plays on into one.
+    fn flow(&mut self, send: &impl Fn(u64, Event)) -> Result<Option<Duration>, Error> {
+        // After a jump, it takes a moment until the position is the new one.
+        let settled = self.stage == Stage::Playing && self.seeking.is_none();
+        if self.queued != Queued::Part || !settled {
+            return Ok(None);
+        }
+        // What changes the sound is heard that much later.
+        let left = self.left().map(|left| left.saturating_sub(BUFFER));
+        if left.is_some_and(|left| left.is_zero()) {
+            self.follow(send)?;
+            return Ok(None);
+        }
+        Ok(left)
+    }
+
+    /// The next part of the file is the current one from now on.
+    fn follow(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        self.queued = Queued::Nothing;
+        if let Some((number, file)) = self.next.take() {
+            self.number = number;
+            self.file = file;
+            send(number, Event::Follows);
+            self.introduce(send);
+            // It can have a gain of its own.
+            self.change_sound()?;
         }
         Ok(())
+    }
+
+    /// Tell of a file or a part that was already open before it was the current one.
+    fn introduce(&self, send: &impl Fn(u64, Event)) {
+        send(self.number, Event::Opened(self.contents()));
+        self.tell("duration", send);
+        self.tell("time-pos", send);
+    }
+
+    fn contents(&self) -> Contents {
+        contents::read(&self.mpv, &self.file)
     }
 
     /// Play this track, or none of its kind.
@@ -917,6 +1006,8 @@ impl Engine {
                 }
                 News::Opened(opened) => {
                     self.stated.set(self.stated_length());
+                    // Without it, the whole file is played.
+                    let _ = part::choose(&self.mpv, self.file.part);
                     // Without it, the file plays with that of the file before.
                     let _ = self.start_level(&self.opened_track());
                     opened.go_on(&self.mpv);
@@ -944,10 +1035,7 @@ impl Engine {
                     self.change_sound()?;
                     // A short file can be over soon.
                     self.queue(send)?;
-                    send(
-                        self.number,
-                        Event::Opened(contents::read(&self.mpv, &self.file.path)),
-                    );
+                    send(self.number, Event::Opened(self.contents()));
                     self.tell("duration", send);
                 }
                 Ok(MpvEvent::Seek) if self.stage == Stage::Playing => {
@@ -974,14 +1062,14 @@ impl Engine {
                     let title = self.title.as_mut().zip(value);
                     if title.is_some_and(|(title, value)| title.is_over(&name, value)) {
                         self.close_file()?;
-                        self.ended(send);
+                        self.ended(send)?;
                     } else {
                         // The event can still have what the file before had.
                         self.tell(&name, send);
                     }
                 }
                 Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof)) if self.stage.current() => {
-                    self.ended(send);
+                    self.ended(send)?;
                 }
                 // Nothing else that is asked of libmpv answers with an error event.
                 Err(error) if self.stage.current() => {
@@ -996,8 +1084,14 @@ impl Engine {
     }
 
     /// The file has come to its end.
-    fn ended(&mut self, send: &impl Fn(u64, Event)) {
-        if self.queued {
+    fn ended(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        if self.queued == Queued::Part {
+            // It was too late for playing on into the next one.
+            self.queued = Queued::Nothing;
+            self.stage = Stage::Ended;
+            return self.queue(send);
+        }
+        if self.queued == Queued::File {
             self.stage = Stage::Waiting;
         } else if self.followed {
             self.stage = Stage::Ended;
@@ -1006,6 +1100,7 @@ impl Engine {
             self.next = None;
             send(self.number, Event::Ended);
         }
+        Ok(())
     }
 
     /// Report the length of the file or the position in it, by the name of the property.
@@ -1017,19 +1112,15 @@ impl Engine {
             let seekable = self.mpv.get_property("seekable").unwrap_or(false);
             Event::Length(length, seekable)
         } else {
-            let Some(position) = self.played_position() else {
+            let position = self.known_position();
+            let Some(position) =
+                position.and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
+            else {
                 return;
             };
             Event::Position(position)
         };
         send(self.number, news);
-    }
-
-    fn played_position(&self) -> Option<Duration> {
-        let seconds = self.mpv.get_property("time-pos").ok()?;
-        let title = self.title.as_ref();
-        let seconds = title.map_or(seconds, |title| title.position(seconds));
-        Duration::try_from_secs_f64(seconds).ok()
     }
 
     /// A file was started: the current one, or the next one after it.
@@ -1040,7 +1131,7 @@ impl Engine {
         self.stage = Stage::Opening;
         self.stated.set(None);
         self.seeking = None;
-        if std::mem::take(&mut self.queued)
+        if std::mem::take(&mut self.queued) == Queued::File
             && let Some((number, file)) = self.next.take()
         {
             self.number = number;

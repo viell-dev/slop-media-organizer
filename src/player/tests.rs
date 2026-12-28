@@ -18,7 +18,7 @@ pub(super) fn player() -> (Player, Receiver<(u64, Event)>) {
     (player, events)
 }
 
-fn engine(replay_gain: ReplayGain, wake: Sender<Message>) -> Result<Engine, Error> {
+pub(super) fn engine(replay_gain: ReplayGain, wake: Sender<Message>) -> Result<Engine, Error> {
     let settings = Settings {
         replay_gain,
         ..Settings::default()
@@ -328,7 +328,7 @@ impl Engine {
     }
 
     /// Have the sound go into a file.
-    fn record(&self, samples: &Path) {
+    pub(super) fn record(&self, samples: &Path) {
         for (name, value) in [
             ("ao", "pcm"),
             ("ao-pcm-file", samples.to_str().unwrap()),
@@ -340,7 +340,7 @@ impl Engine {
     }
 }
 
-fn read_samples(path: &Path) -> Vec<f32> {
+pub(super) fn read_samples(path: &Path) -> Vec<f32> {
     let samples = fs::read(path).unwrap();
     let (samples, _) = samples.as_chunks();
     let samples = samples.iter().map(|sample| f32::from_ne_bytes(*sample));
@@ -676,7 +676,7 @@ pub(super) fn write_samples(path: &Path, samples: &[i16]) {
     fs::write(path, file).unwrap();
 }
 
-fn tone(samples: u16) -> Vec<i16> {
+pub(super) fn tone(samples: u16) -> Vec<i16> {
     let tone = (0..samples).map(|index| (f32::from(index) / 10.0).sin() * 20_000.0);
     #[expect(clippy::cast_possible_truncation, reason = "they are in range")]
     tone.map(|sample| sample as i16).collect()
@@ -798,7 +798,7 @@ fn a_file_can_end_while_what_follows_is_taken_out() {
         engine
             .set_next(1, Some((2, path.clone().into())), false, &news)
             .unwrap();
-        while !engine.queued {
+        while engine.queued != Queued::File {
             inbox.recv_timeout(TIMEOUT).unwrap();
             engine.take_events(&news).unwrap();
         }
