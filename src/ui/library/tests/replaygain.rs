@@ -111,7 +111,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     ends_early(&library);
     does_not_take_another_file(&library, dir.path());
     saves_one_after_another(&library, dir.path());
-    fails(&library);
+    fails(&library, &music);
     keeps_in_the_library(&library, &music);
     asks_about_what_it_read(&library, &music);
     #[cfg(not(windows))]
@@ -193,7 +193,7 @@ fn ends_early(library: &Library) {
 }
 
 /// The dialog stays for files without their new values, and lists why.
-fn fails(library: &Library) {
+fn fails(library: &Library, music: &Path) {
     let dialog = choose(library, &["c.wav", "d.wav"], "Tracks");
     press(&dialog, "Calculate and Save");
     wait_for(|| says(&dialog, "1 of 2 files have all their new values."));
@@ -213,7 +213,9 @@ fn fails(library: &Library) {
     assert_eq!(issues[1][0], "Failed to save: f.wav");
     list.select(1);
     let text = list.copy();
-    assert!(text.starts_with("Failed to save: f.wav\nPath: "), "{text}");
+    let path = music.join("f.wav");
+    let start = format!("Failed to save: f.wav\nPath: {}\n", path.display());
+    assert!(text.starts_with(&start), "{text}");
     assert!(text.contains(&issues[1][2]), "{text}");
     list.show.emit_clicked();
     wait_for(|| !list.window.is_visible() && !dialog.is_visible());

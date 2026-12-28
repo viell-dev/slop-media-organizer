@@ -220,9 +220,10 @@ and scrolls to the first, so that you can inspect them or open them in the tag e
 in view does not have them all, **Entire collection** is shown instead. That has no files from
 outside the library, so show issues under **This device** and in the library one after the other.
 **Close** or Escape closes the window and leaves the library as it was. **Copy** in the context
-menu, or Ctrl+C, copies the text of the selected issues, for example to report one. The window shows
-the issues there were when it opened, and at most the first 1,000,000 of them. An issue goes away
-once a refresh finds it settled.
+menu, or Ctrl+C, copies the text of the selected issues with the full path of each file. Take out
+what is private in the path before you report an issue. The window shows the issues there were when
+it opened, and at most the first 1,000,000 of them. An issue goes away once a refresh finds it
+settled.
 
 The **Navigation** panel leads to the files in several ways. From the top:
 
