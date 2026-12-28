@@ -19,7 +19,9 @@ pub use self::{
     columns::{COLUMNS, Column, Columns},
     gain::{Calculated, Calculation, Measured},
     load::{Loaded, Loading, load},
-    records::{Opened, Planned, Progress, Records, SEPARATOR, SongPlan, clock, printable_string},
+    records::{
+        Changed, Opened, Planned, Progress, Records, SEPARATOR, SongPlan, clock, printable_string,
+    },
     scan::{EXTENSIONS, Scan, scan, scan_until},
 };
 

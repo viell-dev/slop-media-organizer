@@ -85,7 +85,8 @@ impl<'a> Cell<'a> {
     /// The split by the names that another program has stored. A single one in a longer text does
     /// not say that there are no others.
     fn by_names(&self) -> Option<String> {
-        let data = self.records.metadata(self.id.record)?;
+        let record = Some(self.id.record).filter(|record| !self.records.is_song(*record))?;
+        let data = self.records.metadata(record)?;
         let names = data.fields.get(&self.field.names()?)?;
         let split = tags::locate(&self.text(), names)?;
         let several = Split::new(&split)?.names().nth(1).is_some();

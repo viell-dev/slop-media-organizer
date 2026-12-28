@@ -11,7 +11,7 @@ use crate::{
     tags::{
         CustomId, CustomTag,
         Field::{Album, Artist, Composer, Genre, Mood, Title},
-        read,
+        SaveChange, read,
     },
 };
 
@@ -239,6 +239,18 @@ fn a_sheet_in_the_tags_is_saved_with_the_file() {
     let mut open = Open::new(dir, &["a.flac"], |rows| rows);
     open.edit(0, Album, "Harbor");
     open.edit(2, Title, "Slow");
+    open.records().review(open.grid.changes());
+    let edited = (open.records().edited_files(), open.records().edited_songs());
+    assert_eq!(edited, (1, 1));
+    let unseen = open.grid.changes().filter(|(cell, _)| cell.record.0 > 0);
+    let previews = open.records().previews(unseen);
+    let song = previews.iter().find(|changed| changed.song.is_some());
+    let song = song.unwrap();
+    assert_eq!((song.record.0, song.song), (2, Some(2)));
+    assert_eq!(song.preview.hidden[0].before, ["Slow Signal"]);
+    let other = previews.iter().flat_map(|changed| &changed.preview.other);
+    let is_sheet = |change: &&SaveChange| format!("{change:?}").contains("CUESHEET");
+    assert_eq!(other.filter(is_sheet).count(), 0, "it is no other change");
     assert_eq!(open.save(), [true]);
     assert_eq!(open.issues(), [""; 0]);
     let saved = read(&open.files[0], &Custom::default()).unwrap();

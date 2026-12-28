@@ -13,6 +13,8 @@ use crate::folder::{printable, root_name};
 pub struct Issue {
     failure: &'static str,
     path: PathBuf,
+    /// The song within the file, if it is about that.
+    song: Option<u32>,
     reason: String,
     detail: Option<String>,
 }
@@ -31,9 +33,16 @@ impl Issue {
         Self {
             failure,
             path: path.into(),
+            song: None,
             detail: (detail != reason).then_some(detail),
             reason,
         }
+    }
+
+    /// The same for a song within the file, by its number.
+    #[must_use]
+    pub fn of_song(self, song: Option<u32>) -> Self {
+        Self { song, ..self }
     }
 
     /// The full path of the file or folder.
@@ -45,7 +54,7 @@ impl Issue {
     /// What failed, with the name of the file or folder.
     #[must_use]
     pub fn title(&self) -> String {
-        file_title(self.failure, &self.path)
+        file_title(self.failure, &self.path, self.song)
     }
 
     /// Why it failed, in plain language.
@@ -62,11 +71,15 @@ impl Issue {
     }
 }
 
-/// A list entry heading with the name of the file or folder.
+/// A list entry heading with the name of the file or folder, and with the number of the song within
+/// the file if it is about that.
 #[must_use]
-pub fn file_title(heading: &str, path: &Path) -> String {
+pub fn file_title(heading: &str, path: &Path, song: Option<u32>) -> String {
     let name = printable(root_name(path).to_string_lossy());
-    format!("{heading}: {name}")
+    match song {
+        Some(song) => format!("{heading}: Subtrack {song} of {name}"),
+        None => format!("{heading}: {name}"),
+    }
 }
 
 /// The folder it is in by its name and the one of the folder above, such as

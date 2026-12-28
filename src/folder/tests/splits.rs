@@ -146,7 +146,7 @@ fn a_split_that_the_file_cannot_have_is_remarked() {
     records.review(grid.changes());
     assert_eq!(records.preview_count(iter::empty()), 1);
     let previews = records.previews(iter::empty());
-    assert_eq!(previews[0].2.library[0].values, [SPLIT]);
+    assert_eq!(previews[0].preview.library[0].values, [SPLIT]);
     let remark = grid.remark(artist).unwrap();
     assert!(
         remark.starts_with("The split is only in the library: "),
