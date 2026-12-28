@@ -210,7 +210,7 @@ impl Saver {
 
     /// Write the files until `stop` is set or `deliver` returns false, several at once. Those with
     /// edits come first. Every file that is written until then is delivered, if `deliver` takes it.
-    /// One that is still being copied when `stop` is set stays as it was.
+    /// One that is not done when `stop` is set stays as it was.
     ///
     /// # Panics
     ///
@@ -281,7 +281,7 @@ impl Saver {
 
     /// Write the file together with what only the library can keep. Neither changes unless both can, so
     /// that the edits can be tried again as they were. Returns nothing if `stop` was set before the
-    /// file was copied.
+    /// copy was done.
     fn write_job(&self, job: &Job, custom: &Custom, stop: &AtomicBool) -> Option<Outcome> {
         let mut tags = None;
         let result = self.save(job, stop, &mut tags);

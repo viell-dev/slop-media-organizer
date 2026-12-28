@@ -30,7 +30,8 @@ pub(crate) fn is_replaced(name: &OsStr) -> bool {
     parts.is_some_and(|(_, own)| own.len() == 6 && own.bytes().all(|c| c.is_ascii_alphanumeric()))
 }
 
-/// Is told how much of a file has been copied so far, in bytes, and returns whether to go on.
+/// Is told how much of a file has been copied so far, in bytes, and once more when the copy is on the
+/// drive. Returns whether to go on.
 pub type Copying<'a> = dyn Fn(u64) -> bool + 'a;
 
 /// What a save changes in one file, and what it expects there.
@@ -169,6 +170,10 @@ impl Change {
             return Err(Error::Verification);
         }
         system::finish(&source, &copy)?;
+        // The drive can take longer to write a large copy than it took to make it.
+        if !copying(stat.size) {
+            return Err(Error::Stopped);
+        }
         Ok(Ready {
             path: path.to_owned(),
             target,
@@ -483,6 +488,24 @@ mod tests {
         });
         assert_eq!(copied.get(), original.len() as u64);
         assert_eq!(ready?.save()?.fields[&Title], ["Changed"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_can_be_stopped_until_the_copy_is_done() -> Result<(), Failure> {
+        let (dir, path) = fixture("flac")?;
+        let original = fs::read(&path)?;
+        let has_new_tags = || {
+            let mut files = fs::read_dir(dir.path()).unwrap().map(|file| file.unwrap());
+            files.any(|file| {
+                let data = read(&file.path()).ok();
+                data.is_some_and(|data| data.fields.get(&Title) == Some(&vec!["Changed".into()]))
+            })
+        };
+        let stopped = title(&read(&path)?).prepare(&path, &|_| !has_new_tags());
+        assert!(matches!(stopped, Err(Error::Stopped)));
+        assert_eq!(fs::read(&path)?, original);
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
         Ok(())
     }
 
