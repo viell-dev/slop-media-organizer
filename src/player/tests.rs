@@ -1,5 +1,7 @@
 use std::{cell::RefCell, fs, path::Path, time::Instant};
 
+mod equalizer;
+
 use super::*;
 use crate::{
     tags::{self, Custom, CustomId, CustomTag, Field},
@@ -16,8 +18,12 @@ pub(super) fn player() -> (Player, Receiver<(u64, Event)>) {
     (player, events)
 }
 
-fn engine(gain: ReplayGain, wake: Sender<Message>) -> Result<Engine, Error> {
-    Engine::start(Core::sound(Output::Silent)?, false, 100.0, gain, wake)
+fn engine(replay_gain: ReplayGain, wake: Sender<Message>) -> Result<Engine, Error> {
+    let settings = Settings {
+        replay_gain,
+        ..Settings::default()
+    };
+    Engine::start(Core::sound(Output::Silent)?, false, settings, wake)
 }
 
 /// Wait for an event that `found` accepts, and return it with those before it. All have to be
@@ -314,6 +320,13 @@ fn the_sound_can_fade_while_a_file_is_played() {
 }
 
 impl Engine {
+    fn set_gain(&mut self, replay_gain: ReplayGain) -> Result<(), Error> {
+        self.set(Settings {
+            replay_gain,
+            ..self.settings
+        })
+    }
+
     /// Have the sound go into a file.
     fn record(&self, samples: &Path) {
         for (name, value) in [
@@ -342,7 +355,7 @@ fn heard(files: &[&Path], start: ReplayGain, gain: ReplayGain) -> Vec<f32> {
     let (wake, inbox) = mpsc::channel();
     let mut engine = engine(start, wake).unwrap();
     if gain != start {
-        engine.set_replay_gain(gain).unwrap();
+        engine.set_gain(gain).unwrap();
     }
     engine.record(&samples);
     // The files are so short that one can be over before the next one is known. The sound device
@@ -549,7 +562,7 @@ fn the_gain_changes_while_a_file_plays() {
     engine.record(&samples);
     engine.load(1, path.into(), true).unwrap();
     wait_until_ready(&mut engine, &inbox);
-    engine.set_replay_gain(ReplayGain::Album).unwrap();
+    engine.set_gain(ReplayGain::Album).unwrap();
     engine.set_paused(false).unwrap();
     while engine.stage != Stage::Over {
         inbox.recv_timeout(TIMEOUT).unwrap();
@@ -564,9 +577,13 @@ fn the_gain_changes_while_a_file_plays() {
     let [before, after] = [-12.0, -6.0].map(|gain: f32| 0.5 * 10f32.powf(gain / 20.0));
     let is = |level: f32| move |sample: &&f32| (**sample - level).abs() < 1e-4;
     let old = samples.iter().take_while(is(before)).count();
-    let new = samples[old..].iter().take_while(is(after)).count();
+    let new = samples.iter().rev().take_while(is(after)).count();
     assert!(old > 0 && new > 0, "{old} {new}");
-    assert_eq!(old + new, samples.len());
+    // It gets there in the time of a fade, without a jump.
+    let between = &samples[old..samples.len() - new];
+    assert!((1000..=1323).contains(&between.len()), "{}", between.len());
+    let steps = samples.windows(2).map(|pair| (pair[1] - pair[0]).abs());
+    assert!(steps.fold(0.0, f32::max) < 0.01);
 }
 
 /// Open a file of three seconds with a crossfade of a length, start it with one of another length, and
@@ -937,8 +954,8 @@ fn another_track_is_played_with_its_own_gain() {
     is(&engine, -3.0);
     engine.choose(Kind::Audio, Some(2)).unwrap();
     is(&engine, -3.0);
-    engine.set_replay_gain(ReplayGain::Album).unwrap();
+    engine.set_gain(ReplayGain::Album).unwrap();
     is(&engine, 6.0206);
-    engine.set_replay_gain(ReplayGain::Off).unwrap();
+    engine.set_gain(ReplayGain::Off).unwrap();
     is(&engine, 0.0);
 }
