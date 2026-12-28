@@ -16,6 +16,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The buttons in the heading of a panel that has another one above it, such as **Theater mode** for a
+  video, only reacted to clicks on their lower half. The line above, which resizes the panel, took
+  the others ([#451](https://github.com/viell-dev/slop-media-organizer/issues/451)).
 - On Linux, recovering an interrupted rename could leave files under temporary names if the share
   opened in the file manager was disconnected. Recovery and **Undo Last Rename** could also report
   a drive as disconnected when it mounts on demand

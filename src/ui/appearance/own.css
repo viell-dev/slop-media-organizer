@@ -111,9 +111,6 @@ columnview > header > button {
 }
 frame, scrolledwindow.frame { border: 1px solid @borders; }
 separator { background: @borders; }
-/* The handle is wide enough to grab and lies over the panels. Only the edge itself is painted. */
-paned.horizontal > separator { background: image(@borders) left / 1px 100% no-repeat; }
-paned.vertical > separator { background: image(@borders) top / 100% 1px no-repeat; }
 scrollbar, scrollbar > range > trough { background: none; border: none; }
 scrollbar > range > trough > slider { background-color: alpha(@theme_fg_color, 0.4); }
 scrollbar > range > trough > slider:hover { background-color: alpha(@theme_fg_color, 0.6); }
