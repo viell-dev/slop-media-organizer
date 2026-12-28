@@ -221,7 +221,7 @@ fn button(window: &Window) {
     window.run("grid.split");
     assert_eq!(
         window.status(),
-        "Only artists, album artists and their sort orders can be split"
+        "Choose a cell of artists, or of a tag with several values such as Genre or Label"
     );
     click(&window.canvas, 1, right, middle);
     let dialog = Dialog::opened("Artist", "One");

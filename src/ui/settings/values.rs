@@ -42,9 +42,9 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     content.append(&heading("Separators"));
     content.append(&note(
-        "Split Values in the tag editor divides a text such as Rock/Pop at any of these \
-         characters. It leaves out spaces around them. Artist and Album artist have their \
-         own settings under Multiple Artists.",
+        "Split Cell and Split Multiple Values in the tag editor divide a text such as Rock/Pop at \
+         any of these characters. Spaces around them are left out. Artists have settings of their \
+         own under Multiple Artists.",
     ));
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let label = gtk::Label::with_mnemonic("Separate at each _character");

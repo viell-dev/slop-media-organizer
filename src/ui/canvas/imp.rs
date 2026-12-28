@@ -35,7 +35,7 @@ use gtk::{
     subclass::prelude::*,
 };
 use media_organizer::{
-    folder::Records,
+    folder::{Records, values::available},
     grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select},
     library::LibraryId,
     reorder::To,
@@ -46,7 +46,7 @@ use super::{Canvas as Widget, DEFAULT_WIDTH};
 use crate::ui::{
     TRAILING,
     appearance::Panel,
-    cells::{Asked, Cells, Choices, edit_lyrics, joiners, split_cell},
+    cells::{Asked, Cells, Choices, edit_lyrics, joiners, split_cell, values},
     column_settings::{FileView, MAX_WIDTH, MIN_WIDTH},
     icons::{Icon, SIZE},
 };
@@ -557,28 +557,22 @@ impl Canvas {
         }
     }
 
-    /// Open the dialog that splits the cell at the cursor.
+    /// Open the dialog that splits the cell at the cursor, into names or into values.
     fn split_cell(&self) {
         let grid = self.grid();
         let cell = grid.cursor().map(|cursor| grid.cell(cursor));
-        let can_split = cell.is_some_and(|cell| grid.can_split(cell));
+        let has_names = cell.is_some_and(|cell| grid.has_splits(cell.field));
+        let can_split = cell.is_some_and(|cell| grid.can_split(cell) || available(&grid, cell));
         drop(grid);
         if let (Some(cell), Some(window)) = (cell, self.window()) {
             if can_split {
                 self.reveal_cursor();
             }
-            split_cell(&self.cells, &window, cell);
-        }
-    }
-
-    /// Edit the values of the cell at the cursor.
-    fn split_values(&self) {
-        let grid = self.grid();
-        let cell = grid.cursor().map(|cursor| grid.cell(cursor));
-        drop(grid);
-        if let (Some(cell), Some(window)) = (cell, self.window()) {
-            self.reveal_cursor();
-            crate::ui::cells::values::open(&self.cells, &window, cell);
+            if has_names {
+                split_cell(&self.cells, &window, cell);
+            } else {
+                values::open(&self.cells, &window, cell);
+            }
         }
     }
 

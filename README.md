@@ -1191,15 +1191,15 @@ its list. Select entries and choose **Show in List** or press Enter to select th
 editor. **Copy** in the context menu, or Ctrl+C, copies the text of the selected entries. Escape
 closes the window without changing the selection.
 
-File names, folders and file properties are read-only, and so are tag values containing
-NUL characters, which are shown as `␀`. [Split Values](#tags-with-several-values) can separate
-text at a NUL character before you edit it. A cell with a mark in its top right corner has a
-[value that only the library has](#values-that-only-the-library-has). Italic headings mark read-only columns. Hover
-over a heading or open **Manage Columns** to see its full name and read-only status.
-Choose **Cancel** or close the window to return to the library. The editor asks before
-discarding pending edits. If you sign out or shut down meanwhile, your desktop says that there are
-unsaved changes, and you can go back. Windows does that, but not every desktop on Linux. The grid
-shows at most 1,000,000 files.
+File names, folders and file properties are read-only, and so are tag values containing NUL
+characters, which are shown as `␀`. [Split Cell…](#tags-with-several-values) can separate text at a
+NUL character before you edit it. A cell with a mark in its top right corner has a [value that only
+the library has](#values-that-only-the-library-has). Italic headings mark read-only columns. Hover
+over a heading or open **Manage Columns** to see its full name and read-only status. Choose
+**Cancel** or close the window to return to the library. The editor asks before discarding pending
+edits. If you sign out or shut down meanwhile, your desktop says that there are unsaved changes, and
+you can go back. Windows does that, but not every desktop on Linux. The grid shows at most 1,000,000
+files.
 
 Set `GRID_ROWS` to an integer from 0 to 1,000,000 to show that many synthetic rows
 with 15 columns instead of a folder.
@@ -1294,24 +1294,27 @@ operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 
 ### Tags with several values
 
-To list a song under both Rock and Pop when its **Genre** is `Rock/Pop`, choose **Split Values…**
-under **More** or in the cell menu. Each row in the window is one value. Edit the rows, add or
-remove one, or move one up or down. **Apply** puts the list into the cell. Even when the text looks
-the same, the colored bar shows that the values have changed.
+To list a song under both Rock and Pop when its **Genre** is `Rock/Pop`, choose **Split Cell…** (F4)
+under **More** or in the cell menu, or the button at the right of the cell. Each row in the window
+is one value. Edit the rows, add or remove one, or move one up or down. **Apply** puts the list into
+the cell. Even when the text looks the same, the colored bar shows that the values have changed.
 
-**Split Values** without the dots does this for the selection without opening a window. It looks
-inside each value the file already has. Check the edits before saving. Ctrl+Z undoes them together.
+**Split Multiple Values** does this for all selected cells without opening a window. It looks inside
+each value the file already has. Check the edits before saving. Ctrl+Z undoes them together.
 
-Both commands work on text tags such as **Genre**, **Label**, **Composer**, **Lyricist**,
-**Producer**, **Mood**, **Language**, **Keywords** and custom tags. The button at the right of a
-cell or F4 opens the list. **Release type**, **Release status** and **Medium** still offer their
-choices there. Use the menu for their lists. [Artists](#songs-with-several-artists), their sort
-orders and [lyrics](#lyrics) have their own commands.
+Both work on the tags that often have several values: **Genre**, **Grouping**, **Mood**, **Key**,
+**Keywords**, **Language**, **Label**, **Catalog number** and the other tags of a release, all
+people such as **Composer** or **Producer**, MusicBrainz IDs, and custom tags. Other tags stay as
+they are, so a slash in a title does no harm when you select whole rows. For **Release type**,
+**Release status** and **Medium**, the button and F4 offer their choices, and only the menu opens
+the list. [Artists](#songs-with-several-artists) and their sort orders are split into names, with
+joiners between them.
 
 Choose the separators under **Settings → Multiple Values**. At first each semicolon, slash, vertical
 bar, line break or NUL character separates values. Spaces around them go away. A comma stays in the
-name. Add a name such as `R&B/Hip-Hop` to **Never split** to keep it whole, even among other values.
-The list starts with that name, `AC/DC` and `M/A/R/R/S`. Letter case makes no difference.
+name, and so does what is in parentheses, as in `Nora Vale (guitar/bass)`. Add a name such as
+`R&B/Hip-Hop` to **Never split** to keep it whole, even among other values. The list starts with
+that name, `AC/DC` and `M/A/R/R/S`. Letter case makes no difference.
 
 Where a tag holds just one value, **Save** joins the rows with a semicolon and a space. **Info**
 shows the text under **Values saved together**. For a file in the library, the library can still
@@ -2038,7 +2041,7 @@ all pending edits. It writes them at once and asks nothing, so look at the marks
 grid and at the [issues](#the-tag-editor) before. An empty cell clears the field. For fields
 that accept multiple values, a semicolon followed by one space separates values. `A; B`
 writes two values and `A;B` writes one. To keep a literal semicolon and space inside one value,
-enter it in a single row of [Split Values…](#tags-with-several-values). When typing in the cell,
+enter it in a single row of [Split Cell…](#tags-with-several-values). When typing in the cell,
 a trailing separator creates an empty value and fails validation.
 Other whitespace stays intact. In [**Lyrics**](#lyrics) and custom tags that write to lyrics
 fields, a semicolon and a space are always part of the text.

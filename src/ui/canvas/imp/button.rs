@@ -20,7 +20,6 @@ impl Canvas {
         let field = grid.field(at.column);
         let choose = release::tag(&grid, field).is_some();
         let has_lines = grid.has_lines(field);
-        let artist = grid.has_splits(field);
         let select = if choose || has_lines {
             !grid.is_selected(at)
         } else {
@@ -34,10 +33,8 @@ impl Canvas {
             self.choose_at(at);
         } else if has_lines {
             self.edit_lyrics(at);
-        } else if artist {
-            self.split_cell();
         } else {
-            self.split_values();
+            self.split_cell();
         }
     }
 

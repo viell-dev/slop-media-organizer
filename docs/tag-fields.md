@@ -449,7 +449,7 @@ app reads as such. Any other number counts for whole stars: up to 31 for one, up
 
 ## Several values
 
-[Split Values](../README.md#tags-with-several-values) lets you give a tag several values. For
+[Split Cell…](../README.md#tags-with-several-values) lets you give a tag several values. For
 example, **Label** can have `Pine Records` and `Birch Music` on separate rows. A FLAC file gets
 two Vorbis comments for the label. With ID3v2.4 the two values go in the same `TPUB` frame.
 With ID3v2.3 that frame holds one text, `Pine Records; Birch Music`. **Info** lists such edits

@@ -25,14 +25,9 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId) {
         cells.report("");
         return dialog::open(cells, parent, cell);
     }
-    let reason = if grid.has_splits(cell.field) {
-        "This cell is read-only"
-    } else {
-        "Only artists, album artists and their sort orders can be split"
-    };
     drop(grid);
     parent.error_bell();
-    cells.report(reason);
+    cells.report("This cell is read-only");
 }
 
 /// Split the selected cells by the best guess for each.
