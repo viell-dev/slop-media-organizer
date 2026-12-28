@@ -7,6 +7,11 @@ use gtk::{
     gdk, glib,
     prelude::*,
 };
+#[cfg(windows)]
+use {
+    gdk4_win32::Win32Surface,
+    windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::SetForegroundWindow},
+};
 
 use super::{
     TRAILING,
@@ -18,13 +23,45 @@ use super::{
 
 /// A modal window without a heading.
 pub(super) fn modal(parent: &gtk::Window, title: &str, width: i32) -> gtk::Window {
-    gtk::Window::builder()
+    let window = gtk::Window::builder()
         .title(title)
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
         .default_width(width)
-        .build()
+        .build();
+    #[cfg(windows)]
+    window.connect_is_active_notify(return_to_parent);
+    window
+}
+
+/// Have the window behind one that closes come to the front. Once a file dialog has opened from the
+/// one that closes, Windows takes that of another program instead.
+#[cfg(windows)]
+fn return_to_parent(window: &gtk::Window) {
+    // It is still visible if the user goes to another window.
+    if window.is_active() || window.is_visible() {
+        return;
+    }
+    let Some(parent) = window.transient_for() else {
+        return;
+    };
+    let parent = parent.downgrade();
+    // Windows chooses the next window when this one is gone.
+    glib::idle_add_local_once(move || {
+        let windows = gtk::Window::list_toplevels();
+        let mut windows = windows.iter().filter_map(|window| window.downcast_ref());
+        if windows.any(gtk::Window::is_active) {
+            return;
+        }
+        let surface = parent.upgrade().and_then(|parent| parent.surface());
+        if let Some(surface) = surface.and_downcast::<Win32Surface>() {
+            // Presenting the window is not enough while another program is in front.
+            #[expect(unsafe_code, reason = "GTK has no call for this")]
+            // SAFETY: the window belongs to this process, and is there while it has a surface.
+            let _ = unsafe { SetForegroundWindow(HWND(surface.handle().0)) };
+        }
+    });
 }
 
 /// A modal window with the app's own heading, which stays in place and shows the title of the
