@@ -33,7 +33,7 @@ use windows::{
     core::HSTRING,
 };
 
-use super::Error;
+use super::{Error, OLD};
 use crate::paths;
 
 /// Open the file that is to be replaced. No other program can write to it until it is closed, and
@@ -154,7 +154,7 @@ fn make_room(target: &Path) -> io::Result<PathBuf> {
     };
     // It still says which file this is, should the app end before the copy is in its place.
     let mut prefix = name.to_owned();
-    prefix.push("~old-");
+    prefix.push(OLD);
     let mut names = Builder::new();
     names.prefix(&prefix).disable_cleanup(true);
     let old = names.make_in(folder, |old| rename(target, old))?;
@@ -327,7 +327,10 @@ mod tests {
     };
 
     use super::{
-        super::tests::{Failure, read, title},
+        super::{
+            is_replaced,
+            tests::{Failure, read, title},
+        },
         *,
     };
     use crate::{
@@ -527,6 +530,7 @@ mod tests {
         let copy = dir.path().join("copy");
         let old = make_room(&path)?;
         assert_eq!(names(dir.path())?, [old.file_name().unwrap()]);
+        assert!(is_replaced(old.file_name().unwrap()) && !is_replaced(name));
         let missing = fill(&path, &copy, &old).unwrap_err();
         assert_eq!(missing.kind(), io::ErrorKind::NotFound);
         assert_eq!(names(dir.path())?, [name]);

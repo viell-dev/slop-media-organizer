@@ -292,6 +292,21 @@ fn renaming_leaves_files_in_their_folders() {
 }
 
 #[test]
+fn what_a_save_has_replaced_does_not_go_along() {
+    let scene = Scene::new()
+        .song("Music/New/1.flac", LANTERNS, ["1", "1", "Song"])
+        .file("Music/New/1.flac~old-x7Kp2a", "")
+        .file("Music/New/1.flac~old-notes.txt", "");
+    for template in [loose(), albums()] {
+        let plan = scene.plan(&template);
+        assert_eq!((plan.errors(), plan.warnings()), (0, 0));
+        let [_, others] = scene.paths(&plan);
+        assert_eq!(others.len(), 1);
+        assert!(others[0].ends_with("~old-notes.txt"), "{others:?}");
+    }
+}
+
+#[test]
 fn files_that_stay_are_named_with_the_reason() {
     let scene = Scene::new()
         .song("Music/quiet/1.mp3", SEASON, ["", "1", "Rain"])

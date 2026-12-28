@@ -14,6 +14,7 @@ use crate::{
     issues::access_reason,
     paths,
     stat::Stat,
+    tags::save::is_replaced,
 };
 
 /// The most files that a folder without songs can have to go along with the songs beside it. More
@@ -150,6 +151,10 @@ fn list(folder: &Path) -> io::Result<Vec<Item>> {
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let (name, path) = (entry.file_name(), entry.path());
+        // It goes by itself, and Windows does not rename it until then.
+        if is_replaced(&name) {
+            continue;
+        }
         let kind = entry.file_type()?;
         let mut tied = false;
         let mut file = kind.is_file();
