@@ -109,7 +109,7 @@ mod tests {
                 .unwrap()
                 .1
                 .get("METADATA_BLOCK_PICTURE"),
-            ["Picture"]
+            ["Image"]
         );
     }
 

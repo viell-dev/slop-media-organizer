@@ -87,7 +87,10 @@ impl Canvas {
     }
 
     fn press_row(&self, x: i32, y: i32) {
-        let does = if self.in_editor(x, y) || self.cell_button_at(x, y).is_some() {
+        let does = if self.in_editor(x, y)
+            || self.cell_button_at(x, y).is_some()
+            || self.picture_at(x, y).is_some()
+        {
             None
         } else if self.moves_rows(x, y) {
             Some(Does::Move(None))

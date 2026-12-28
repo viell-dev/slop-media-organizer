@@ -101,7 +101,7 @@ impl Attribute<'_> {
     }
 }
 
-fn picture(mut data: &[u8]) -> Result<Picture> {
+fn picture(mut data: &[u8], art: bool) -> Result<Picture> {
     let kind = PictureType::from_u8(take(&mut data, 1)?[0]);
     let size = u32::from_le_bytes(array(&mut data)?) as usize;
     let mut string = || {
@@ -118,11 +118,13 @@ fn picture(mut data: &[u8]) -> Result<Picture> {
     if data.len() != size {
         return Err(damaged());
     }
-    Ok(Picture::unchecked(data.to_vec())
-        .pic_type(kind)
-        .mime_type(MimeType::from_str(&mime))
-        .description(description)
-        .build())
+    Ok(
+        Picture::unchecked(if art { data.to_vec() } else { Vec::new() })
+            .pic_type(kind)
+            .mime_type(MimeType::from_str(&mime))
+            .description(description)
+            .build(),
+    )
 }
 
 pub(super) fn read(header: &Header, art: bool) -> Result<Tag> {
@@ -152,12 +154,14 @@ pub(super) fn read(header: &Header, art: bool) -> Result<Tag> {
                 }
                 (value, Value)
             } else if attribute.kind == 1 && key.eq_ignore_ascii_case("WM/Picture") {
-                if art && let Ok(pic) = picture(attribute.data) {
-                    let description = binary::picture(&pic);
-                    pictures.push(pic);
-                    (description, Description)
+                if let Ok(pic) = picture(attribute.data, art) {
+                    let name = binary::name(&pic);
+                    if art {
+                        pictures.push(pic);
+                    }
+                    (name, Description)
                 } else {
-                    ("Picture".into(), Description)
+                    ("Image".into(), Description)
                 }
             } else {
                 (binary::data(attribute.data.len()), Description)

@@ -3,7 +3,7 @@
 use lofty::{
     config::WriteOptions,
     id3::v2::{ChannelType, Frame, Id3v2Version},
-    picture::Picture,
+    picture::{Picture, PictureType},
 };
 
 use super::{
@@ -38,6 +38,28 @@ fn size(n: usize) -> String {
 
 pub(super) fn data(n: usize) -> String {
     format!("Binary data, {}", size(n))
+}
+
+/// The name shown beside the icon. Never use a name from a tag as a path.
+pub(super) fn caption(kind: PictureType, name: &str) -> String {
+    let name = name.trim();
+    if !name.is_empty() {
+        return name.to_owned();
+    }
+    match kind {
+        PictureType::CoverFront => "Cover (front)",
+        PictureType::CoverBack => "Cover (back)",
+        PictureType::Other => "Image",
+        _ => kind
+            .as_ape_key()
+            .and_then(|key| key.strip_prefix("Cover Art (")?.strip_suffix(')'))
+            .unwrap_or("Image"),
+    }
+    .into()
+}
+
+pub(super) fn name(pic: &Picture) -> String {
+    caption(pic.pic_type(), pic.description().unwrap_or_default())
 }
 
 pub(super) fn picture(pic: &Picture) -> String {
@@ -115,7 +137,11 @@ fn count(bytes: &[u8]) -> Option<String> {
 }
 
 /// One ID3 item per owner. The unqualified frame ID in a mapping is the catch-all.
-pub(super) fn frame(frame: &Frame<'_>, version: Id3v2Version) -> (String, String, ItemContent) {
+pub(super) fn frame(
+    frame: &Frame<'_>,
+    version: Id3v2Version,
+    describe: fn(&Picture) -> String,
+) -> (String, String, ItemContent) {
     let id = frame.id_str();
     let named = |owner: &str| format!("{id}:{owner}");
     let item = |key: String, value: Option<String>, size| match value {
@@ -164,7 +190,7 @@ pub(super) fn frame(frame: &Frame<'_>, version: Id3v2Version) -> (String, String
                 .collect();
             (named(&f.identification), texts.join(", "), Value)
         }
-        Frame::Picture(f) => (id.into(), picture(&f.picture), Description),
+        Frame::Picture(f) => (id.into(), describe(&f.picture), Description),
         Frame::Binary(f) => {
             let value = if id == "PCNT" {
                 count(&f.data)

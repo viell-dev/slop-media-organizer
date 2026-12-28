@@ -121,11 +121,11 @@ pub struct Id3v2Tag {
 	flags: Id3v2TagFlags,
 	pub(super) original_version: Id3v2Version,
 	pub(crate) frames: FrameList<'static>,
-	/// The number of pictures that were not read, as [`ParseOptions::read_cover_art`] was off or
+	/// Headers of pictures that were not read, as [`ParseOptions::read_cover_art`] was off or
 	/// their frames were too short
 	///
 	/// [`ParseOptions::read_cover_art`]: crate::config::ParseOptions::read_cover_art
-	pub skipped_pictures: usize,
+	pub skipped_pictures: Vec<crate::picture::PictureHeader>,
 }
 
 impl IntoIterator for Id3v2Tag {
@@ -152,7 +152,7 @@ impl Default for Id3v2Tag {
 			flags: Id3v2TagFlags::default(),
 			original_version: Id3v2Version::V4,
 			frames: FrameList::new(),
-			skipped_pictures: 0,
+			skipped_pictures: Vec::new(),
 		}
 	}
 }
@@ -217,7 +217,7 @@ impl Id3v2Tag {
 	/// Add the frames of another tag of the same file that this one does not have
 	pub fn fill_in(&mut self, other: Self) {
 		self.frames.fill_in(other.frames);
-		self.skipped_pictures += other.skipped_pictures;
+		self.skipped_pictures.extend(other.skipped_pictures);
 	}
 }
 
@@ -606,7 +606,7 @@ impl TagExt for Id3v2Tag {
 
 	fn clear(&mut self) {
 		self.frames.clear();
-		self.skipped_pictures = 0;
+		self.skipped_pictures.clear();
 	}
 }
 

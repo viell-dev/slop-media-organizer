@@ -181,6 +181,7 @@ impl Columns {
     #[must_use]
     pub(crate) fn symbols(&self, field: FieldId) -> Option<Symbols> {
         match self.get(field) {
+            Column::Tag(Field::Pictures) => Some(Symbols::Picture),
             Column::Tag(Field::Favorite) => Some(Symbols::Heart),
             Column::Tag(Field::Rating) => Some(Symbols::Stars),
             _ => None,

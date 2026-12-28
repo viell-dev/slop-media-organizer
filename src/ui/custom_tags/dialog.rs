@@ -1371,7 +1371,7 @@ impl Row {
 fn unused(field: Field, fields: &[Stored], position: usize) -> Option<String> {
     let found = &fields[position];
     // Data such as pictures has no value that could count.
-    let valued = field.has_column() || field.companion_of().is_some();
+    let valued = field.has_text_column() || field.companion_of().is_some();
     if found.shown || found.values.is_empty() || !valued {
         return None;
     }

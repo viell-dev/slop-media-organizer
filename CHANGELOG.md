@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Show **Pictures** in **Manage Columns** to see a file’s first picture by name and open it in
+  your image viewer ([#208](https://github.com/viell-dev/slop-media-organizer/issues/208)).
+
 ## [0.1.0-alpha.32] - 2026-12-28
 
 You can delete files and folders in the app, permanently or to the trash or Recycle Bin, and show

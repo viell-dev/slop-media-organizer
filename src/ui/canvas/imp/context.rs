@@ -90,6 +90,12 @@ impl Canvas {
         if let Some(own) = &own {
             menu.append_section(None, own);
         }
+        if let Some(path) = at.and_then(|at| self.picture_of(at)) {
+            let item = gio::MenuItem::new(Some("Open Picture"), None);
+            item.set_action_and_target_value(Some("grid.picture"), Some(&path.to_variant()));
+            item.set_attribute_value("accel", Some(&"<Control>i".to_variant()));
+            menu.append_item(&item);
+        }
         // For those who use the keyboard, what concerns the columns is here as well.
         append_commands(&menu, COLUMN_MENU, forward);
         self.popup(&menu.upcast(), x, y);

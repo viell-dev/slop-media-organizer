@@ -127,6 +127,7 @@ impl Entry {
                 .parent()
                 .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
             (_, None) => "".into(),
+            (Column::Tag(Field::Pictures), Some(data)) => data.tags.picture_text(),
             (Column::Tag(field), _) => {
                 let split = field.split().map_or(&[][..], |split| self.values(split));
                 let split = tags::split_of(self.values(field), split);
@@ -600,10 +601,11 @@ impl Source for Records {
     }
 
     fn tag_field(&self, field: FieldId) -> bool {
-        matches!(
-            self.columns.get(field),
-            Column::Tag(_) | Column::DatePart(..)
-        )
+        match self.columns.get(field) {
+            Column::Tag(tag) => tag.has_text_column(),
+            Column::DatePart(..) => true,
+            _ => false,
+        }
     }
 
     fn part(&self, field: FieldId) -> Option<Part> {
@@ -714,6 +716,9 @@ impl Source for Records {
         let Some(metadata) = entry.metadata() else {
             return false;
         };
+        if field == Field::Pictures {
+            return false;
+        }
         // A value with NUL characters cannot be shown in a text field, so editing it would
         // replace a value the user never saw.
         (entry.kept.is_some() || metadata.in_file().has_place(field))

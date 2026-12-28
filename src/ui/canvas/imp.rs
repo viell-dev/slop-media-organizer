@@ -11,6 +11,7 @@ mod entry_limit;
 mod from_name;
 mod heading;
 mod input;
+mod picture;
 mod row_drag;
 mod scroll;
 mod split;
@@ -167,6 +168,15 @@ impl ObjectSubclass for Canvas {
         class.set_accessible_role(gtk::AccessibleRole::Grid);
         class.install_action("grid.edit", None, |canvas, _, _| canvas.imp().start_edit());
         class.install_action("grid.open", None, |canvas, _, _| canvas.imp().open());
+        class.install_action(
+            "grid.picture",
+            Some(&std::path::PathBuf::static_variant_type()),
+            |canvas, _, path| {
+                if let Some(path) = path.and_then(glib::Variant::get) {
+                    canvas.imp().open_picture(path);
+                }
+            },
+        );
         bulk::install(class);
         class.add_binding_action(Key::F2, Mod::empty(), "grid.edit");
         for key in [Key::Return, Key::KP_Enter] {
@@ -844,6 +854,10 @@ impl Canvas {
         let (text, foreground) = (grid.text(position), self.obj().color());
         let bounds = (x, y, room, height);
         let drawn = grid.symbols(cell.field).is_some_and(|symbols| {
+            if symbols == media_organizer::grid::Symbols::Picture {
+                picture::draw(snapshot, layout, &palette.cursor, &text, bounds);
+                return true;
+            }
             let colors = (&foreground, &palette.favorite);
             symbols::draw(snapshot, symbols, &text, colors, bounds)
         });

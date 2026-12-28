@@ -87,13 +87,13 @@ pub struct VorbisComments {
 	pub(crate) items: Vec<(String, String)>,
 	/// A collection of all pictures
 	pub(crate) pictures: Vec<(Picture, PictureInformation)>,
-	/// The number of pictures that were not read, as [`ParseOptions::read_cover_art`] was off
+	/// Headers of pictures that were not read, as [`ParseOptions::read_cover_art`] was off
 	///
 	/// [`ParseOptions::read_cover_art`]: crate::config::ParseOptions::read_cover_art
 	///
 	/// These are the `METADATA_BLOCK_PICTURE` and `COVERART` fields, or the picture blocks of a
 	/// FLAC file.
-	pub skipped_pictures: usize,
+	pub skipped_pictures: Vec<crate::picture::PictureHeader>,
 	/// Whether a text was not UTF-8, so that the reader had to guess its encoding
 	///
 	/// The file has all of it in UTF-8 once the tag is saved.
@@ -495,7 +495,7 @@ impl TagExt for VorbisComments {
 	fn clear(&mut self) {
 		self.items.clear();
 		self.pictures.clear();
-		self.skipped_pictures = 0;
+		self.skipped_pictures.clear();
 		self.legacy_text = false;
 	}
 }

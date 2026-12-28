@@ -78,9 +78,62 @@ fn add_pictures(path: &Path, at: Location) -> Result<()> {
 }
 
 #[test]
+fn a_picture_name_is_for_display_only_and_survives_a_save() -> Result<()> {
+    for (ext, at) in [
+        ("mp3", Location::Id3),
+        ("flac", Location::Vorbis),
+        ("ogg", Location::Vorbis),
+        ("wv", Location::Ape),
+    ] {
+        let (_dir, path) = fixture(ext)?;
+        let mut bytes = vec![0xff, 0xd8, 0xff];
+        bytes.resize(100_000, 1);
+        let pic = Picture::unchecked(bytes.clone())
+            .mime_type(MimeType::Jpeg)
+            .pic_type(PictureType::CoverBack)
+            .description("  Häfte.jpg  ".to_owned())
+            .build();
+        let options = WriteOptions::new();
+        match at {
+            Location::Id3 => {
+                let mut tag = Id3v2Tag::new();
+                tag.insert_picture(pic);
+                tag.save_to_path(&path, options)?;
+            }
+            Location::Vorbis => {
+                let Native::Vorbis(mut tag) = native(&path, true, at)? else {
+                    unreachable!()
+                };
+                tag.insert_picture(pic, Some(PictureInformation::default()))?;
+                tag.save_to_path(&path, options)?;
+            }
+            Location::Ape => {
+                let mut tag = ApeTag::new();
+                tag.insert(ApeItem::new(
+                    "Cover Art (Back)".to_owned(),
+                    ItemValue::Binary(pic.as_ape_bytes()),
+                )?);
+                tag.save_to_path(&path, options)?;
+            }
+            _ => unreachable!(),
+        }
+        let before = read(&path)?;
+        assert_eq!(before.tags.picture_text(), "Häfte.jpg", "{ext}");
+        assert!(!before.fields.contains_key(&Field::Pictures));
+        assert_eq!(tags::first_picture(&path)?.unwrap(), bytes);
+        let saved = change(&before, &edit(Title, "New"))?.save(&path)?;
+        assert_eq!(saved.tags.picture_text(), "Häfte.jpg", "{ext}");
+        assert_eq!(tags::summary(&path)?.tags.picture_text(), "Häfte.jpg");
+    }
+    Ok(())
+}
+
+#[test]
 fn the_front_cover_comes_before_other_pictures() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     assert_eq!(tags::picture(&path)?, None);
+    assert_eq!(tags::first_picture(&path)?, None);
+    assert!(read(&path)?.tags.picture_text().is_empty());
     let pictures = [
         (PictureType::CoverBack, b"\xff\xd8\xffback".to_vec()),
         (PictureType::CoverFront, b"\xff\xd8\xfffront".to_vec()),
@@ -95,6 +148,7 @@ fn the_front_cover_comes_before_other_pictures() -> Result<()> {
         }
         tag.save_to_path(&path, WriteOptions::new())?;
         assert_eq!(tags::picture(&path)?, Some(pictures[count - 1].1.clone()));
+        assert_eq!(tags::first_picture(&path)?, Some(pictures[0].1.clone()));
     }
     Ok(())
 }
@@ -144,7 +198,14 @@ fn pictures_have_a_type_format_and_size() -> Result<()> {
         let light = read(&path)?.tags;
         assert_eq!(light, tags::summary(&path)?.tags);
         let skipped = light.get(at).unwrap().1.get(key);
-        assert_eq!(skipped, ["Picture"; 2], "{ext}");
+        if at == Location::Mp4 {
+            assert_eq!(skipped, ["Image"; 2], "{ext}");
+            assert_eq!(light.picture_text(), "Image (+1)");
+        } else {
+            assert_eq!(skipped, ["Cover (front)", "Cover (back)"], "{ext}");
+            assert_eq!(light.picture_text(), "Cover (front) (+1)");
+        }
+        assert_eq!(tags::first_picture(&path)?.unwrap().len(), 4, "{ext}");
         let full = open(&path, true)?.tags();
         let (_, items) = full.get(at).unwrap();
         let pictures = items.get(key);
@@ -391,7 +452,7 @@ fn separate_cover_atoms_are_one_item() -> Result<()> {
     let light = read(&path)?.tags;
     assert_eq!(
         light.get(Location::Mp4).unwrap().1.get("covr"),
-        ["Picture"; 2]
+        ["Image"; 2]
     );
     assert_eq!(
         open(&path, true)?
@@ -478,7 +539,7 @@ fn pictures_that_go_are_listed_whatever_their_tag_keeps() -> Result<()> {
     custom.add_key(Title, &cover)?;
     let custom = custom.checked(&Custom::default()).unwrap();
     let plan = save(&path, &custom)?;
-    assert_eq!(plan.lost, [data(TagKind::Ape, "Title", &["Picture"])]);
+    assert_eq!(plan.lost, [data(TagKind::Ape, "Title", &["Cover (front)"])]);
     assert_eq!(
         keys(&path, Location::Ape)?,
         ["Extra", "REPLAYGAIN_TRACK_GAIN", "Title"]
@@ -882,6 +943,7 @@ fn picture_mime_type_is_never_a_library_value() -> Result<()> {
     fields::seed_comments(&path, &[("COVERARTMIME", "image/jpeg")])?;
     let before = read(&path)?;
     assert!(!before.fields.contains_key(&Field::Pictures));
+    assert!(before.tags.picture_text().is_empty());
     assert!(before.in_file().has_item(Field::Pictures));
     let mut custom = Custom::default();
     let mime = NativeKey::new(Location::Vorbis, "COVERARTMIME").with(Use::Remove);
@@ -1322,6 +1384,7 @@ fn damaged_picture_does_not_hide_the_title_in_the_library_or_editor() -> Result<
     bytes[mime] = 0xff;
     fs::write(&path, bytes)?;
     assert!(open(&path, true).is_err());
+    assert!(tags::first_picture(&path).is_err());
     let summary = tags::summary(&path)?;
     assert_eq!(
         summary.tags.get(Location::Vorbis).unwrap().1.get("TITLE"),

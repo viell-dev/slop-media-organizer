@@ -166,7 +166,7 @@ pub(super) fn read_all_frames_into_list(
 	flags: Id3v2TagFlags,
 	parse_options: ParseOptions,
 ) -> Result<FrameList<'static>, FrameParseError> {
-	read_frames(reader, version, flags, parse_options, &mut 0)
+	read_frames(reader, version, flags, parse_options, &mut Vec::new())
 }
 
 /// Read frames, and count the pictures that are skipped
@@ -175,7 +175,7 @@ fn read_frames(
 	version: Id3v2Version,
 	flags: Id3v2TagFlags,
 	parse_options: ParseOptions,
-	skipped_pictures: &mut usize,
+	skipped_pictures: &mut Vec<crate::picture::PictureHeader>,
 ) -> Result<FrameList<'static>, FrameParseError> {
 	let mut list = FrameList::default();
 
@@ -206,7 +206,7 @@ fn read_frames(
 			},
 			// No frame content found or ignored due to errors, but we can expect more frames
 			ParsedFrame::Skip => {},
-			ParsedFrame::Picture => *skipped_pictures += 1,
+			ParsedFrame::Picture(header) => skipped_pictures.push(header),
 			// No frame content found, and we can expect there are no more frames
 			ParsedFrame::Eof => break,
 		}

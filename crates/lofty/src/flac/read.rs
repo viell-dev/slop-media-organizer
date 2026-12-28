@@ -8,7 +8,7 @@ use crate::flac::error::FlacParseError;
 use crate::id3::v2::read::parse_id3v2;
 use crate::id3::{ID3FindResults, find_id3v2};
 use crate::ogg::tag::read::read_comments;
-use crate::picture::Picture;
+use crate::picture::{Picture, PictureHeader};
 
 use std::io::{Read, Seek, SeekFrom};
 
@@ -48,7 +48,7 @@ where
 		id3v2_tag: None,
 		vorbis_comments_tag: None,
 		pictures: Vec::new(),
-		skipped_pictures: 0,
+		skipped_pictures: Vec::new(),
 		properties: FlacProperties::default(),
 	};
 
@@ -85,7 +85,15 @@ where
 		last_block = block.last;
 
 		if block.ty == BLOCK_ID_PICTURE && !parse_options.read_cover_art {
-			flac_file.skipped_pictures += 1;
+			let start = block.start + 4;
+			let mut prefix = [0; PictureHeader::LIMIT];
+			let length = prefix.len().min((block.end - start) as usize);
+			data.seek(SeekFrom::Start(start))?;
+			data.read_exact(&mut prefix[..length])?;
+			data.seek(SeekFrom::Start(block.end))?;
+			flac_file
+				.skipped_pictures
+				.push(PictureHeader::flac(&prefix[..length]));
 			continue;
 		}
 
