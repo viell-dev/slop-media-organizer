@@ -3,6 +3,8 @@
 //! CUE sheets, chapters and the field of Helium Music Manager all say where songs start and what
 //! they are called, each in its own way. [`Songs`] is what they have in common.
 
+mod beside;
+mod found;
 mod helium;
 mod sheet;
 
@@ -10,6 +12,8 @@ use std::{cmp::Ordering, time::Duration};
 
 use crate::tags::{Field, Fields};
 
+pub use beside::{Beside, Stamp};
+pub use found::{Found, Key, Source, find};
 pub use helium::read as read_helium;
 pub(crate) use sheet::{LARGEST, file_name, is_sheet};
 pub use sheet::{Sheet, Unusable};
