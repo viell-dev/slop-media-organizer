@@ -868,11 +868,13 @@ impl Engine {
         let before = self.gain.replace(gain);
         let bands = self.settings.equalizer.bands;
         let bands_before = self.bands.replace(bands);
+        let rate = self.mpv.get_property("audio-params/samplerate");
+        let rate = rate.unwrap_or(f64::INFINITY);
         let change = || {
             if gain.to_bits() != before.to_bits() {
                 self.change_level("gain", &toward(gain))?;
             }
-            equalizer::changes(bands_before, bands)
+            equalizer::changes(bands_before, bands, rate)
                 .try_for_each(|(filter, option, value)| self.change_filter(&filter, option, &value))
         };
         // The filters take no command before they had some sound.

@@ -54,16 +54,20 @@ pub(super) fn filters(bands: Bands) -> String {
     filters
 }
 
-/// Which option of which filter gets which value to go from one to the other bands.
+/// Which option of which filter gets which value to go from one to the other bands, in a file with
+/// this many samples a second. The filter of a band that is too high for it takes no command.
 ///
 /// A filter that was in use stays so without a gain. What it has added fades away then, while the
 /// sound would jump if the filter was left out.
 pub(super) fn changes(
     before: Bands,
     after: Bands,
+    rate: f64,
 ) -> impl Iterator<Item = (String, &'static str, String)> {
     let bands = before.into_iter().zip(after).enumerate();
-    let changed = bands.filter(|(_, (before, after))| before != after);
+    let changed = bands.filter(move |(index, (before, after))| {
+        before != after && BANDS[*index] * ABOVE < rate / 2.0
+    });
     changed.flat_map(|(index, (_, gain))| {
         [("gain", gain.to_string()), ("enable", "1".to_owned())]
             .map(|(option, value)| (format!("equalizer@{index}"), option, value))
