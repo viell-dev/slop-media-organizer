@@ -52,6 +52,12 @@ pub struct Song {
 }
 
 impl Song {
+    /// Whether this is all of a file, rather than one of the songs within it.
+    #[must_use]
+    pub fn is_file(&self) -> bool {
+        self.entry.within.is_none()
+    }
+
     /// The full path of the file.
     #[must_use]
     pub fn path(&self) -> PathBuf {

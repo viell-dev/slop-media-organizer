@@ -31,10 +31,10 @@ use super::{
         appearance::Panel,
         canvas::{Canvas, MAX_ROWS},
         custom_tags::CustomTags,
-        editor::count,
         file_manager, key_file,
     },
     panels::{close_button, heading},
+    rows::Rows,
 };
 
 /// How long after a change it is stored, along with others made meanwhile.
@@ -281,8 +281,8 @@ impl PlaylistPanel {
         self.summary.set_text(&if songs == 0 {
             "The playlist is empty. Select files and press Ctrl+Enter to add them.".to_owned()
         } else {
-            let files = count(songs, "file", "files");
-            format!("Playlist · {files} · {}", length(seconds))
+            let songs = self.read(Rows::of_playlist).text();
+            format!("Playlist · {songs} · {}", length(seconds))
         });
         for (_, name, _) in COMMANDS {
             let action = self.actions.lookup_action(name);

@@ -142,6 +142,52 @@ fn a_song_has_what_only_the_library_has_for_its_file() {
 }
 
 #[test]
+fn a_song_is_found_again_after_another_program_changed_the_sheet() {
+    let file = recording(&TAGS, SHEET);
+    let songs: Vec<_> = file.songs().into_iter().map(Rc::new).collect();
+    let after = |sheet: &str| {
+        let file = recording(&TAGS, sheet);
+        let now = songs.iter().map(|song| song.in_file(&file));
+        now.map(|song| (song.number().unwrap(), value(&song, Field::Title)))
+            .collect::<Vec<_>>()
+    };
+    let titled = |songs: [(u32, &str); 3]| songs.map(|(number, title)| (number, title.to_owned()));
+    let known = titled([(1, "Tidewater"), (2, "Slow Signal"), (3, "")]);
+    assert_eq!(after(SHEET), known);
+    // Starts can be stored in other steps.
+    let rounded = SHEET.replace("05:12:36", "05:13:00");
+    assert_eq!(after(&rounded), known);
+    // A title that was corrected, and one that has another place.
+    let renamed = SHEET.replace("Slow Signal", "Slow Signals");
+    assert_eq!(after(&renamed)[1], (2, "Slow Signals".to_owned()));
+    let later = SHEET.replace("05:12:36", "07:00:00");
+    assert_eq!(after(&later), known);
+    // The introduction has the number and the start of the song that it was a part of.
+    let (start, songs) = SHEET.split_once("TRACK 01 AUDIO\n").unwrap();
+    let songs = songs.replacen("00:00:00", "01:30:00", 1);
+    let with_intro = format!(
+        "{start}TRACK 00 AUDIO\nTITLE \"Intro\"\nINDEX 01 00:00:00\nTRACK 01 AUDIO\n{songs}"
+    );
+    assert_eq!(
+        after(&with_intro),
+        titled([(2, "Tidewater"), (3, "Slow Signal"), (4, "")])
+    );
+    // One that is gone stays as it was.
+    let (start, rest) = SHEET.split_once("TRACK 02 AUDIO\n").unwrap();
+    let (_, end) = rest.split_once("TRACK 03").unwrap();
+    let without = format!("{start}TRACK 03{end}");
+    assert_eq!(
+        after(&without),
+        titled([(1, "Tidewater"), (2, "Slow Signal"), (2, "")])
+    );
+    // Without a title or an end that is known, nothing says which of them is meant.
+    let twice = SHEET
+        .replace("Slow Signal", "Tidewater")
+        .replace("05:12:36", "06:00:00");
+    assert_eq!(after(&twice)[1], (2, "Slow Signal".to_owned()));
+}
+
+#[test]
 fn songs_have_numbers_beside_that_of_their_file() {
     for file in [FileId(-1), FileId(0), FileId(1), FileId(1 << 38)] {
         let songs = [1, 2, u32::from(u16::MAX)].map(|number| file.song(number));

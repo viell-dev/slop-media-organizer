@@ -225,7 +225,7 @@ impl Library {
 
     /// Ask how to delete the selected files of the list.
     pub(super) fn delete_selection(self: &Rc<Self>) {
-        if let Some(selection) = self.selection() {
+        if let Some(selection) = self.selected_files() {
             self.ask_to_delete(Asked::Files(selection.files), Panel::Files);
         }
     }
@@ -235,11 +235,11 @@ impl Library {
         let files = self.player.playlist.canvas.read_grid(|grid| {
             let playlist = grid.source::<Playlist>()?;
             let selected = grid.selected_records().into_iter();
-            let songs = selected.map(|record| {
-                let song = playlist.song(record);
-                (Rc::clone(&song.entry), song.path())
-            });
-            Some(songs.collect::<Vec<_>>())
+            let songs = selected.map(|record| playlist.song(record));
+            // Deleting a song within a file would delete the others in it too.
+            let files = songs.filter(|song| song.is_file());
+            let files = files.map(|song| (Rc::clone(&song.entry), song.path()));
+            Some(files.collect::<Vec<_>>())
         });
         if let Some(files) = files.filter(|files| !files.is_empty()) {
             self.ask_to_delete(Asked::Files(files), Panel::Playlist);

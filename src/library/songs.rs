@@ -118,15 +118,31 @@ impl Entry {
         })
     }
 
-    /// What this one is in a new state of its file: the file itself, or the song with the same number.
-    /// If the file has no such song now, it still is the same part of it.
+    /// What this one is in a new state of its file: the file itself, or the same song. If the file
+    /// has no such song now, it still is the same part of it.
     #[must_use]
-    pub fn in_file(&self, file: &Rc<Self>) -> Rc<Self> {
+    pub fn in_file(self: &Rc<Self>, file: &Rc<Self>) -> Rc<Self> {
         let Some(within) = &self.within else {
             return Rc::clone(file);
         };
-        let mut songs = file.songs().into_iter();
-        let song = songs.find(|song| song.number() == Some(within.number));
+        let before = self.file().songs();
+        let here = before.iter().position(|song| song.id == self.id);
+        let before: Vec<_> = before
+            .iter()
+            .filter_map(|song| song.within.as_deref())
+            .collect();
+        let (before, here) = match here {
+            Some(here) => (before, here),
+            // It was not read, or the file had no such song before either.
+            None => (vec![&**within], 0),
+        };
+        let mut songs = file.songs();
+        let now = songs.iter().filter_map(|song| song.within.as_deref());
+        let same = same_songs(
+            &before.into_iter().map(Within::identity).collect::<Vec<_>>(),
+            &now.map(Within::identity).collect::<Vec<_>>(),
+        );
+        let song = same[here].map(|song| songs.swap_remove(song));
         Rc::new(song.unwrap_or_else(|| Self {
             id: file.id.song(within.number),
             within: self.within.clone(),
@@ -195,7 +211,68 @@ impl Entry {
     }
 }
 
+/// What tells a song from the others in its recording once these have changed.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Identity<'a> {
+    pub(super) part: Part,
+    /// The title that it has where it is listed.
+    pub(super) title: &'a str,
+}
+
+impl Identity<'_> {
+    /// Whether two are about the same part of the recording. Formats count in steps of up to a
+    /// second.
+    fn has_part_of(&self, other: &Self) -> bool {
+        let near = |a: Duration, b: Duration| a.abs_diff(b) < Duration::from_secs(1);
+        near(self.part.start, other.part.start)
+            && match (self.part.end, other.part.end) {
+                (Some(a), Some(b)) => near(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            }
+    }
+
+    fn is_called(&self, other: &Self) -> bool {
+        !self.title.is_empty() && self.title == other.title
+    }
+}
+
+/// Which of the songs of now each song of before is, if any. No two are the same one.
+///
+/// The number says nothing, as another program can have put a song before it. A song is the same if
+/// it has both the title and the place, or else one of them: the title, if no other song is called
+/// that, or the place from start to end.
+pub(super) fn same_songs(before: &[Identity<'_>], now: &[Identity<'_>]) -> Vec<Option<usize>> {
+    let mut same = vec![None; before.len()];
+    let mut taken = vec![false; now.len()];
+    let mut find = |test: &dyn Fn(usize, usize) -> bool| {
+        for old in 0..before.len() {
+            if same[old].is_none()
+                && let Some(new) = (0..now.len()).find(|&new| !taken[new] && test(old, new))
+            {
+                (same[old], taken[new]) = (Some(new), true);
+            }
+        }
+    };
+    let called = |old: usize, new: usize| before[old].is_called(&now[new]);
+    let there = |old: usize, new: usize| before[old].has_part_of(&now[new]);
+    find(&|old, new| called(old, new) && there(old, new));
+    let only = |song: &Identity<'_>, songs: &[Identity<'_>]| {
+        songs.iter().filter(|other| other.is_called(song)).count() == 1
+    };
+    find(&|old, new| called(old, new) && only(&now[new], now) && only(&before[old], before));
+    find(&there);
+    same
+}
+
 impl Within {
+    fn identity(&self) -> Identity<'_> {
+        let title = self.own.get(&Field::Title).and_then(|title| title.first());
+        Identity {
+            part: self.part,
+            title: title.map_or("", String::as_str),
+        }
+    }
+
     /// What is stored for a field of this song alone.
     pub(super) fn own(&self, field: Field) -> Vec<Cow<'_, str>> {
         let values = self.own.get(&field);

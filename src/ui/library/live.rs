@@ -526,8 +526,16 @@ impl Library {
                 .collect()
         };
         let record = |place: &Place| records.get(place).copied();
-        let files = Files::new(&[root], entries.iter().cloned(), self.custom_tags.current());
+        let custom = self.custom_tags.current();
+        let rows = entries.iter().cloned();
+        let files = if self.state.borrow().query.is_empty() {
+            Files::with_songs_below(&[root], rows, custom)
+        } else {
+            Files::new(&[root], rows, custom)
+        };
         let mut grid = Grid::with_row_selection(Box::new(files));
+        self.canvas
+            .read_grid(|before| grid.restore_expansion(before));
         grid.select_records(
             selected.iter().filter_map(record),
             cursor.as_ref().and_then(record),

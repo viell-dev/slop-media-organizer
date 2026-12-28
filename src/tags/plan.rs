@@ -16,6 +16,7 @@ use super::{
     text::{self, Fit, converted, converted_key, encode, fit, mistake, names, read, texts},
     values::{first, get, owned, within},
 };
+use crate::subtracks;
 
 /// Why clearing a tag leaves a value in a file.
 const READ_ONLY: &str = "The file still has a value in a field that a save leaves alone";
@@ -281,10 +282,11 @@ impl<'a> Planner<'a> {
             return;
         }
         for work in self.works.iter_mut().filter(|work| work.usage.writes()) {
-            let keys = work
-                .items
-                .keys()
-                .filter(|key| file.custom.owners(work.kind, key).next().is_none());
+            let keys = work.items.keys().filter(|key| {
+                // No tag has the list of the songs in a recording, but the app uses it.
+                file.custom.owners(work.kind, key).next().is_none()
+                    && !subtracks::is_source(work.kind.location(), key)
+            });
             work.remove_keys(keys.map(str::to_owned).collect());
         }
     }

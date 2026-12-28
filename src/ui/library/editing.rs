@@ -7,7 +7,7 @@ use gtk::{glib::object::ObjectExt as _, prelude::*};
 use media_organizer::{
     folder::{Album, Calculation, SEPARATOR},
     grid::RecordId,
-    library::{Edited, Entry, FileId, Files},
+    library::{Edited, Entry, FileId, Files, Song},
     tags::Custom,
 };
 
@@ -56,6 +56,23 @@ impl Library {
             });
             Some(selected.collect())
         })?;
+        self.opening_on(files)
+    }
+
+    /// The same without the files of which only songs are selected.
+    pub(super) fn selected_files(&self) -> Option<Selection> {
+        let files = self.canvas.read_grid(|grid| {
+            let files = grid.source::<Files>()?;
+            let selected = grid.selected_records().into_iter();
+            let selected = selected.map(|record| files.song(record));
+            let selected = selected.filter(Song::is_file);
+            let selected = selected.map(|song| (Rc::clone(&song.entry), song.path()));
+            Some(selected.collect())
+        })?;
+        self.opening_on(files)
+    }
+
+    fn opening_on(&self, files: Vec<(Rc<Entry>, PathBuf)>) -> Option<Selection> {
         if files.is_empty() || self.editor().is_some() {
             return None;
         }
@@ -110,7 +127,7 @@ impl Library {
 
     /// Ask whether to calculate this for the selected files, and save it in them.
     pub(super) fn calculate(self: &Rc<Self>, calculation: Calculation) {
-        let Some((window, selection)) = self.window.upgrade().zip(self.selection()) else {
+        let Some((window, selection)) = self.window.upgrade().zip(self.selected_files()) else {
             return;
         };
         let files = selection.for_editor(&self.custom_tags.current());

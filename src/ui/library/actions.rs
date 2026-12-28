@@ -3,7 +3,11 @@
 use std::{path::PathBuf, rc::Rc};
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::{folder::Calculation, grid::Grid, library::LibraryId};
+use media_organizer::{
+    folder::Calculation,
+    grid::Grid,
+    library::{LibraryId, Playlist},
+};
 
 use super::{Library, Target};
 use crate::ui::replaygain;
@@ -64,13 +68,16 @@ impl Library {
         add(
             "add-to-playlist",
             &["<Control>Return", "<Control>KP_Enter"],
-            |library| library.add_to_playlist(false),
+            |library| library.add_to_playlist(library.selected_songs(false), false),
         );
         add(
             "play-next",
             &["<Control><Shift>Return", "<Control><Shift>KP_Enter"],
-            |library| library.add_to_playlist(true),
+            |library| library.add_to_playlist(library.selected_songs(false), true),
         );
+        add("add-subtracks-to-playlist", &[], |library| {
+            library.add_to_playlist(library.selected_songs(true), false);
+        });
         add("play-pause", &["<Control>p"], |library| {
             library.player.toggle();
         });
@@ -191,7 +198,13 @@ impl Library {
         let change = idle && !state.is_removing() && state.changing == 0;
         let selected = self.canvas.read_grid(Grid::selected_count) > 0;
         let playlist = &self.player.playlist.canvas;
-        let listed = playlist.read_grid(Grid::selected_count) > 0;
+        // Only whole files can be deleted, and a song within one is a part of it.
+        let files = self.selects_files();
+        let listed = playlist.read_grid(|grid| {
+            let songs = grid.source::<Playlist>();
+            let is_file = |record| songs.is_some_and(|songs| songs.song(record).is_file());
+            grid.selects(is_file)
+        });
         let target = self.navigation.target();
         // A folder or drive under This device needs no index.
         let place = matches!(target, Some(Target::Place(_) | Target::Drive(_)));
@@ -212,15 +225,16 @@ impl Library {
             ("refresh", if place { free } else { refreshable }),
             ("refresh-folder", refreshable),
             ("edit-tags", editable),
-            ("calculate-replaygain", editable),
+            ("calculate-replaygain", editable && files),
             // Without the index, nothing would do it.
             ("rename-files", idle && selected),
-            ("delete-files", idle && selected),
+            ("delete-files", idle && files),
             ("delete-from-playlist", idle && listed),
             ("delete-folder", idle),
             ("add-to-library", idle),
             ("remove-from-library", change),
             ("add-to-playlist", addable),
+            ("add-subtracks-to-playlist", addable),
             ("play-next", addable),
             ("play-pause", playable),
             ("stop", stoppable),

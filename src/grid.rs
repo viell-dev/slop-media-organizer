@@ -455,6 +455,12 @@ impl Grid {
         records
     }
 
+    /// Whether a row selection has a record for which a `test` holds.
+    pub fn selects(&self, test: impl FnMut(RecordId) -> bool) -> bool {
+        let rows = self.rows.as_ref();
+        rows.is_some_and(|rows| rows.records().any(test))
+    }
+
     /// Return whether a valid row is selected from its first cell to the last.
     #[must_use]
     pub fn is_row_selected(&self, row: u32) -> bool {

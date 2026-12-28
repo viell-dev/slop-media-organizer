@@ -140,7 +140,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     for name in ["a.flac", "ü c.flac"] {
         input::click_row(&library.canvas, row(&library, name));
-        library.add_to_playlist(false);
+        library.add_to_playlist(library.selected_songs(false), false);
     }
     wait_for(|| desktop.session().is_some());
     wait_for(|| desktop.offers([false, true]));
