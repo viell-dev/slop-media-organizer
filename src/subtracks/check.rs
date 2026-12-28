@@ -68,6 +68,14 @@ pub fn check(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Option<M
     })
 }
 
+/// Whether a recording has lists of other songs than the one to go by.
+#[must_use]
+pub fn differ(tags: &Tags, beside: Option<&Beside>, length: Duration) -> bool {
+    let mut usable = all(tags, beside, length).filter(Found::is_usable);
+    let used = usable.next();
+    used.is_some_and(|used| usable.any(|other| !used.differences(&other).is_empty()))
+}
+
 impl Source {
     /// What it is to someone who looks at the file.
     const fn name(&self) -> &'static str {
@@ -147,7 +155,10 @@ mod tests {
         let tags = tags.iter();
         let tags = tags.map(|(kind, key, text)| (*kind, Items::from_iter([(*key, *text)])));
         let length = Duration::from_mins(minutes);
-        let found = check(&tags.collect(), beside.as_ref(), length);
+        let tags = tags.collect();
+        let found = check(&tags, beside.as_ref(), length);
+        let has_two = found.as_ref().is_some_and(|found| found.detail.is_some());
+        assert_eq!(differ(&tags, beside.as_ref(), length), has_two);
         found.map_or_else(Default::default, |found| {
             [found.reason, found.detail.unwrap_or_default()]
         })

@@ -539,8 +539,9 @@ in place of **Cancel** ends it. A file that is still being copied then stays as 
 
 A list in a second place gets the starts, titles and other values of the one that counts. It keeps
 what only this list has for a song, such as an ISRC. A song is the same in both if it has the same
-title or place. A sheet with none of the songs is replaced. If the old list cannot be taken away once the new one is saved, a message says
-why, and the window stays open so that you can try again.
+title or place. A sheet with none of the songs is replaced. **Save** also does this if you
+changed nothing and the lists differ. If only one of two places can be changed, a message says why,
+and the window stays open so that you can try again.
 
 New subtracks go into the tags at first, if the format has a place for them. **Subtracks** in
 [**Settings**](#settings) chooses a CUE file instead. Files that have subtracks keep them where they

@@ -1,7 +1,7 @@
 //! The Subtrack Editor and **Remove Subtracks**.
 
 use std::{
-    fs,
+    fs::{self, Permissions},
     path::Path,
     pin::pin,
     rc::Rc,
@@ -356,6 +356,54 @@ fn saves_the_other_half(library: &Rc<Library>, long: &str) {
     wait_for(|| songs(library, long) == ["One", "The \"Encore\""]);
 }
 
+/// Go on after a save that has reached the sheet, but not the tags.
+fn saves_the_tags_later(library: &Rc<Library>, recording: &Path) {
+    let free = fs::metadata(recording).unwrap().permissions();
+    let mut locked = free.clone();
+    locked.set_readonly(true);
+    let lock = |permissions: &Permissions| {
+        fs::set_permissions(recording, permissions.clone()).unwrap();
+    };
+    let titles = || {
+        let data = tags::read(recording, &Custom::default()).unwrap();
+        let songs = subtracks::list(&data.tags, None, data.properties.duration());
+        let titles = songs.iter().map(|song| song.own(Field::Title).concat());
+        titles.collect::<Vec<_>>()
+    };
+    let name = recording.file_name().unwrap().to_str().unwrap();
+    let differ = "The lists of subtracks differ. Save makes them the same.";
+    for (title, opens_again) in [("First", false), ("Second", true)] {
+        let before = titles();
+        lock(&locked);
+        // Root can write to it all the same.
+        if fs::File::options().write(true).open(recording).is_ok() {
+            return;
+        }
+        let mut editor = open(library, name);
+        assert!(!editor.note.text().contains(differ));
+        let window = editor.window.upgrade().unwrap();
+        type_in(&editor, 0, TITLE, title);
+        editor.save.activate(None);
+        respond("Close");
+        wait_for(|| editor.note.text().contains(differ));
+        assert!(window.is_visible());
+        assert_eq!(session::held(), [""; 0]);
+        assert_eq!(column(&editor, TITLE), [title, "The \"Encore\""]);
+        assert_eq!(titles(), before);
+        lock(&free);
+        if opens_again {
+            window.close();
+            wait_for(|| !window.is_visible() && enabled(library, "edit-tags"));
+            editor = open(library, name);
+            assert!(editor.note.text().contains(differ));
+        }
+        // There is no change, and still something to save.
+        save(library, &editor);
+        // A sheet cannot have the quotation marks that the library keeps.
+        assert_eq!(titles(), [title, "The 'Encore'"]);
+    }
+}
+
 /// Type into a cell without leaving it.
 fn write_in(editor: &SubtrackEditor, row: u32, field: FieldId, text: &str) {
     let cell = Position {
@@ -395,5 +443,6 @@ pub(super) fn round_trip(app: &gtk::Application) {
     moves_and_removes(&library, &music);
     takes_a_sheet(&library, &music);
     saves_the_other_half(&library, &long);
+    saves_the_tags_later(&library, &music.join(&long));
     window.close();
 }
