@@ -2,7 +2,7 @@
 
 mod dialog;
 
-pub(super) use self::dialog::song;
+pub(in crate::ui) use self::dialog::{song, songs};
 
 use gtk::{pango, prelude::*};
 use media_organizer::{
@@ -17,13 +17,14 @@ use crate::ui::editor::count;
 /// How opaque the text between names is.
 const JOINER_ALPHA: u16 = u16::MAX / 10 * 7;
 
-/// Open the dialog for a cell over `parent`, or say why it cannot be split.
-pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId) {
+/// Open the dialog for the cell `at` over `parent`, or say why it cannot be split. The `others` get the
+/// same text.
+pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, at: CellId, others: Vec<CellId>) {
     let grid = cells.grid();
-    if grid.can_split(cell) {
+    if grid.can_split(at) {
         drop(grid);
         cells.report("");
-        return dialog::open(cells, parent, cell);
+        return dialog::open(cells, parent, at, others);
     }
     drop(grid);
     parent.error_bell();

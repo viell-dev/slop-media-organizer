@@ -9,7 +9,6 @@ mod controls;
 mod fields;
 mod flexible;
 mod recording;
-mod stars;
 mod yielding;
 
 use std::{

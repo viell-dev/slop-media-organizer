@@ -325,17 +325,21 @@ fn from_file(canvas: &Widget, file: &Path) {
     let parent = canvas.root().and_downcast::<gtk::Window>().unwrap();
     let dialog = cells::edit_lyrics(canvas.cells(), &parent, asked.unwrap());
     let window = Shown::opened("“Three”");
-    let take = || glib::MainContext::default().block_on(dialog.take(file));
+    let text = &dialog.text;
+    let take = || {
+        let read = glib::MainContext::default().block_on(text.read(file));
+        read.inspect(|read| text.replace(read));
+    };
     std::fs::write(file, b"[00:01.00]Caf\xe9\r\n[00:02.00]Bar").unwrap();
     take();
     assert_eq!(window.text(), "[00:01.00]Café\n[00:02.00]Bar");
     // Until the text is there, nothing else changes it or takes it.
-    dialog.wait(true);
+    text.wait(true);
     let [ok, open] = ["_OK", "Open _File…"].map(|label| window.button(label));
     assert!(!ok.is_sensitive() && !open.is_sensitive());
     press_key(&window.0, gdk::Key::Return, gdk::ModifierType::CONTROL_MASK);
     assert!(window.0.is_visible());
-    dialog.wait(false);
+    text.wait(false);
     assert!(ok.is_sensitive() && open.is_sensitive());
     std::fs::write(file, b"\x89PNG\0").unwrap();
     take();

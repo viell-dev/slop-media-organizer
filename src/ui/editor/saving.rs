@@ -79,15 +79,15 @@ impl Editor {
                 ));
                 return glib::Propagation::Stop;
             }
-            editor.front.commit_edit();
-            if editor.cells.grid().pending_edits() == 0 {
+            let edits = editor.unsaved();
+            if edits == 0 {
                 editor.closing();
                 return glib::Propagation::Proceed;
             }
             let editor = Rc::clone(&editor);
             let window = window.clone();
             glib::spawn_future_local(async move {
-                if editor.confirm_discard().await {
+                if editor.confirm_discard(edits).await {
                     editor.closing();
                     window.destroy();
                 }
@@ -193,6 +193,10 @@ impl Editor {
     }
 
     fn lock(&self, locked: bool) {
+        if locked && let Some(window) = self.window() {
+            // GTK 4.14 has a field go on as if it had the focus when it becomes insensitive with it.
+            GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
+        }
         for part in &self.parts {
             part.set_sensitive(!locked);
         }

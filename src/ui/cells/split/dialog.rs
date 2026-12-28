@@ -47,6 +47,8 @@ struct Dialog {
     /// The grid that was there when the dialog was opened.
     generation: u64,
     cell: CellId,
+    /// Other cells that get the same text.
+    others: Vec<CellId>,
     /// What the column of the cell is called.
     title: String,
     /// The text of the cell.
@@ -86,15 +88,16 @@ struct Widgets {
 }
 
 /// Open the dialog for a valid cell that can be split.
-pub(super) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId) {
+pub(super) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId, others: Vec<CellId>) {
     let grid = cells.grid();
     let title = grid.title(cell.field).into_owned();
-    let heading = format!("Split {title} of “{}”", song(&grid, cell));
+    let heading = format!("Split {title} of {}", songs(&grid, cell, others.len() + 1));
     let window = dialog::headed(parent, Icon::Split, &heading, 620);
     let dialog = Rc::new(Dialog {
         cells: cells.clone(),
         generation: cells.generation(),
         cell,
+        others,
         title,
         text: grid.value(cell).into_owned(),
         sorted: RefCell::default(),
@@ -123,8 +126,16 @@ pub(super) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId) {
     });
 }
 
+/// What the title of a dialog calls the songs whose cells it changes, of which `cell` is one.
+pub(in crate::ui) fn songs(grid: &Grid, cell: CellId, number: usize) -> String {
+    match number {
+        1 => format!("“{}”", song(grid, cell)),
+        _ => format!("{number} Files"),
+    }
+}
+
 /// What the song of a cell is called.
-pub(in crate::ui::cells) fn song(grid: &Grid, cell: CellId) -> String {
+pub(in crate::ui) fn song(grid: &Grid, cell: CellId) -> String {
     let records = grid.source::<Records>();
     let names = [Column::Tag(Field::Title), Column::FileName].into_iter();
     let fields = names
@@ -334,12 +345,12 @@ impl Dialog {
             (&widgets.never, Self::ask_for_whole_name),
             (&widgets.cancel, |dialog| dialog.window.close()),
             (&widgets.unsplit, |dialog| {
-                dialog.accept(dialog.text.clone());
+                dialog.accept(&dialog.text);
             }),
             (&widgets.split, |dialog| {
                 let finished = dialog.draft.borrow().finished();
                 if let Some(text) = finished {
-                    dialog.accept(text);
+                    dialog.accept(&text);
                 }
             }),
         ];
@@ -711,11 +722,12 @@ impl Dialog {
     }
 
     /// Put a text or a split into the cell and close the dialog.
-    fn accept(&self, text: String) {
+    fn accept(&self, text: &str) {
         if self.cells.generation() == self.generation {
-            let cell = self.cell;
+            let all = [self.cell].into_iter().chain(self.others.iter().copied());
+            let texts = all.map(|cell| (cell, text.to_owned()));
             self.cells
-                .report_bulk(|grid| Ok(changed(grid.resplit([(cell, text)]))));
+                .report_bulk(|grid| Ok(changed(grid.resplit(texts))));
         }
         self.window.close();
     }

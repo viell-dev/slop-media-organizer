@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::{
-    folder::{Column, Opened, Records},
+    folder::{Column, Opened, Records, release::Choice, values},
     grid::{CellId, Grid, RecordId, Select},
     library::{Job, Outcome, Saver, Songs, save_in_file},
     subtracks::{self, Beside},
@@ -647,6 +647,73 @@ fn a_song_can_stay_empty() {
     assert_eq!(shown(&open), expected);
     let store = Store::open(&open.dir.path().join("index")).unwrap();
     assert!(store.kept_at(&open.files[0]).unwrap().unwrap().is_empty());
+}
+
+/// The wizard gives all chosen files the value of one of them, which can be none.
+/// Several cells get the same, none at all, unless one would show the value of its recording.
+#[test]
+fn no_value_for_several_songs_is_that_of_no_recording() {
+    let files = || {
+        let dir = with_sheet(&[(Genre, "Folk")]);
+        recording(&dir.path().join("b.flac"), &[(Genre, "Jazz")]);
+        dir
+    };
+    let genres = |open: &Open| [0, 1, 2, 3].map(|row| open.value(row, Genre));
+    // Outside of the library, nothing can remember it. The song keeps what it has then.
+    let mut open = Open::new(files(), &["a.flac", "b.flac"], |rows| rows);
+    let songs = [1, 2, 3].map(|row| open.cell(row, Genre));
+    assert_eq!(genres(&open), ["Folk", "Folk", "Ambient", "Jazz"]);
+    for _ in 0..2 {
+        assert_eq!(open.grid.empty(&songs), 1);
+        assert_eq!(genres(&open), ["Folk", "Folk", "Ambient", ""]);
+        open.grid.undo();
+        // Without the value of the recording, there is nothing to show in its place.
+        let all = [0, 1, 2, 3].map(|row| open.cell(row, Genre));
+        assert_eq!(open.grid.empty(&all), 3);
+        assert_eq!(genres(&open), [""; 4]);
+        open.grid.undo();
+    }
+
+    let mut open = Open::from_library(files(), &["a.flac", "b.flac"]);
+    let songs = [1, 2, 3].map(|row| open.cell(row, Genre));
+    // A list that the user has made empty says the same.
+    assert_eq!(values::apply(&mut open.grid, &songs, &[]), 3);
+    assert_eq!(genres(&open), ["Folk", "", "", ""]);
+    assert_eq!(open.grid.undo(), 3);
+    // So does the choice of none.
+    assert_eq!(Choice::Single.apply(&mut open.grid, &songs, "", true), 3);
+    assert_eq!(genres(&open), ["Folk", "", "", ""]);
+    assert_eq!(Choice::Single.apply(&mut open.grid, &songs, "", true), 0);
+    assert_eq!(open.save(), [true, true]);
+    assert_eq!(genres(&open), ["Folk", "", "", ""]);
+}
+
+#[test]
+fn songs_and_recordings_take_no_value_together() {
+    let dir = with_sheet(&[(Genre, "Folk"), (Mood, "Calm"), (Album, "Harbor")]);
+    let mut open = Open::from_library(dir, &["a.flac"]);
+    let of = |open: &Open, rows: &[u32], field| -> Vec<_> {
+        rows.iter().map(|&row| open.cell(row, field)).collect()
+    };
+    let songs = of(&open, &[1, 2], Mood);
+    assert_eq!(open.grid.empty(&songs), 2);
+    assert_eq!(open.grid.empty(&songs), 0);
+    // A song that follows its recording has no value either once that has none.
+    let all = of(&open, &[2, 1, 0], Genre);
+    assert_eq!(open.grid.empty(&all), 2);
+    assert!(!open.grid.is_kept_empty(all[0]) && !open.grid.is_kept_empty(all[1]));
+    assert_eq!(open.grid.undo(), 2);
+    assert_eq!(open.grid.empty(&all), 2);
+    // An empty value is for the songs of a recording that is not among them too.
+    open.edit(1, Album, "");
+    let songs = of(&open, &[1, 2], Album);
+    assert_eq!(open.grid.empty(&songs), 2);
+    let shown =
+        |open: &Open| [Mood, Genre, Album].map(|field| [0, 1, 2].map(|row| open.value(row, field)));
+    let expected = [["Calm", "", ""], ["", "", ""], ["Harbor", "", ""]];
+    assert_eq!(shown(&open), expected);
+    assert_eq!(open.save(), [true]);
+    assert_eq!(shown(&Open::from_library(open.dir, &["a.flac"])), expected);
 }
 
 #[test]

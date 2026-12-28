@@ -147,6 +147,55 @@ pub fn is_list(field: Field) -> bool {
         )
 }
 
+/// Give other cells of a column the value of this one, with its split or its separate values, as a
+/// single undo step. Return the number changed. Those that cannot have it are left as they are, or get
+/// what they can have of it, as [`same`] tells.
+pub fn share(grid: &mut Grid, from: CellId, to: &[CellId]) -> usize {
+    let text = grid.carried(from).into_owned();
+    if text.is_empty() {
+        return grid.empty(to);
+    }
+    let list = separated(grid, from);
+    // The text alone would become other values there, such as one of which the text has a separator.
+    let needs_list = |cell: &CellId| {
+        let read = read(grid, *cell, &text);
+        list.is_some() && read.is_some() && read != list
+    };
+    let (lists, texts): (Vec<_>, Vec<_>) = to.iter().partition(|cell| needs_list(cell));
+    grid.in_one_step(|grid| {
+        let changed = list.map_or(0, |list| apply(grid, &lists, &list));
+        changed + grid.spread(&texts, &text)
+    })
+}
+
+/// Whether two cells of a column have the same value, also with the same separate values.
+#[must_use]
+pub fn same(grid: &Grid, one: CellId, other: CellId) -> bool {
+    let lists = || separated(grid, one).zip(separated(grid, other));
+    grid.carried(one) == grid.carried(other) && lists().is_none_or(|(one, other)| one == other)
+}
+
+/// Whether a cell has what another one of its column gets with this text.
+#[must_use]
+pub fn has(grid: &Grid, cell: CellId, other: CellId, text: &str) -> bool {
+    let lists = || read(grid, other, text).zip(separated(grid, cell));
+    grid.carried(cell) == text && lists().is_none_or(|(one, other)| one == other)
+}
+
+/// The values that a text gives a cell of which the file can have several.
+fn read(grid: &Grid, cell: CellId, text: &str) -> Option<Vec<String>> {
+    let records = grid.source::<Records>()?;
+    let field = tag(records, cell).filter(|field| separate(records, cell, *field))?;
+    Some(records.values(cell.record, field, text))
+}
+
+/// The values of a cell if they are more than its text: the file can have several, or the user has
+/// said where they end.
+fn separated(grid: &Grid, cell: CellId) -> Option<Vec<String>> {
+    let is_list = multiple(grid, cell) || grid.values_edit(cell).is_some();
+    is_list.then(|| current(grid, cell)).flatten()
+}
+
 /// The tag of a cell that has a list of values, once its file is read.
 fn tag(records: &Records, cell: CellId) -> Option<Field> {
     let Column::Tag(field) = records.columns().get(cell.field) else {
@@ -230,8 +279,12 @@ fn change(grid: &Grid, cell: CellId, values: &[String]) -> Option<(CellId, Optio
     Some((cell, (values != original).then(|| values.to_vec())))
 }
 
-/// Apply one list to one or more target cells in a single undo step.
+/// Apply one list to one or more target cells in a single undo step. An empty one leaves none of them
+/// with a value, as [`Grid::empty`] does.
 pub fn apply(grid: &mut Grid, cells: &[CellId], values: &[String]) -> usize {
+    if values.is_empty() {
+        return grid.empty(cells);
+    }
     let edits = cells
         .iter()
         .filter_map(|&cell| change(grid, cell, values))

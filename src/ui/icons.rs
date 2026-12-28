@@ -88,6 +88,8 @@ pub(super) enum Icon {
     Theater,
     /// A heart, filled or as an outline.
     Heart(bool),
+    /// A lock, closed or open.
+    Lock(bool),
     /// A star with this many of its halves filled, from 0 to 2.
     Star(u8),
     Columns,
@@ -302,6 +304,14 @@ impl Icon {
             ],
             Self::Video => &[Holed("M0 2H18V16H0ZM2 4V14H16V4ZM7 6L13 9L7 12Z")],
             Self::Theater => &[Holed("M0 3H18V15H0ZM2 5V13H16V5Z")],
+            Self::Lock(true) => &[
+                Solid("M2 8H16V17H2Z"),
+                Line(2.0, "M5 8V5.5A4 4 0 0 1 13 5.5V8"),
+            ],
+            Self::Lock(false) => &[
+                Holed("M2 8H16V17H2ZM3.6 9.6V15.4H14.4V9.6Z"),
+                Line(1.6, "M5 8.4V5A4 4 0 0 1 12.6 3.4"),
+            ],
             Self::Heart(false) => &[Line(
                 1.7,
                 "M9 15.8L2.3 9C-1.9 4.6 4.1 -1.4 9 4.4C13.9 -1.4 19.9 4.6 15.7 9Z",

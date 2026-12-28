@@ -221,3 +221,23 @@ fn cells_are_split_and_put_together_again() {
     assert_eq!(changed, 1);
     assert_eq!(artists(&grid), [SPLIT, "␟Kim␟ live", "", "␟A␟ & ␟B␟"]);
 }
+
+#[test]
+fn one_text_goes_into_several_cells_and_takes_the_place_of_splits() {
+    let mut grid = songs();
+    let cells: Vec<_> = (0..4).map(|row| grid.cell(at(row, 1))).collect();
+    assert_eq!(grid.spread(&cells, "Kim"), 3, "one of them has it already");
+    assert_eq!(artists(&grid), ["Kim"; 4]);
+    assert_eq!(grid.spread(&cells[1..], SPLIT), 3);
+    assert_eq!(artists(&grid), ["Kim", SPLIT, SPLIT, SPLIT]);
+    // The same text without the split is another one.
+    assert_eq!(grid.spread(&cells[1..2], TEXT), 1);
+    assert_eq!(artists(&grid)[1], TEXT);
+    assert_eq!(grid.empty(&cells), 4);
+    assert_eq!(artists(&grid), [""; 4]);
+    // Each of them is one step.
+    for _ in 0..4 {
+        grid.undo();
+    }
+    assert_eq!(artists(&grid), [SPLIT, "Kim", "", "␟A␟ & ␟B␟"]);
+}

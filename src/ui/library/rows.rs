@@ -139,6 +139,7 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
         Some(&format!("Edit Tags of {rows}…")),
         Some("win.edit-tags"),
     );
+    menu.append(Some("Edit Tags (wizard)…"), Some("win.edit-in-wizard"));
     if recordings.len() == 1 {
         menu.append(Some("Edit Subtracks…"), Some("win.edit-subtracks"));
     }

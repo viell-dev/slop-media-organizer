@@ -4,7 +4,9 @@ use super::{
     splits::{edits, songs, songs_with},
     *,
 };
-use crate::folder::values::{Rules, apply, available, is_list, multiple, proposed, split_selected};
+use crate::folder::values::{
+    Rules, apply, available, has, is_list, multiple, proposed, same, share, split_selected,
+};
 
 fn genre() -> CellId {
     first(Column::Tag(Field::Genre))
@@ -111,6 +113,80 @@ fn a_list_can_have_a_literal_separator_and_go_to_several_targets() {
     assert_eq!(apply(&mut grid, &cells, &[]), 2);
     assert_eq!(grid.value(genre()), "");
     assert_eq!(edits(&grid)[&Field::Genre], [""; 0]);
+}
+
+/// A value of one song goes to the others as what it is, and not as what its text looks like.
+#[test]
+fn one_song_shares_its_separate_values_with_others() {
+    let genre_of = |song| CellId {
+        record: RecordId(song),
+        ..genre()
+    };
+    let others = [1, 2, 3].map(genre_of);
+    let mut grid = songs([
+        &[(Field::Genre, &["Rock; Pop"])],
+        &[(Field::Genre, &["Rock", "Pop"])],
+        &[(Field::Genre, &["Jazz"])],
+        &[],
+    ]);
+    let alike = |grid: &Grid| others.map(|other| same(grid, genre(), other));
+    let values = |grid: &Grid, cell: CellId| {
+        let changes = grid.source::<Records>().unwrap().edits(grid.changes());
+        changes[&cell.record][&Field::Genre].clone()
+    };
+    assert_eq!(
+        alike(&grid),
+        [false; 3],
+        "the text of the second is the same"
+    );
+    assert_eq!(share(&mut grid, genre(), &others), 3);
+    assert_eq!(alike(&grid), [true; 3]);
+    assert!(edits(&grid).is_empty(), "the first one has it already");
+    for other in others {
+        assert_eq!(values(&grid, other), ["Rock; Pop"]);
+    }
+    assert_eq!(grid.undo(), 3, "it is one step");
+    assert_eq!(alike(&grid), [false; 3]);
+
+    // A text becomes two values where it is typed, unless it is there already.
+    let get = |grid: &Grid, at, text| {
+        [genre(), others[0], others[1]].map(|other| has(grid, other, at, text))
+    };
+    assert_eq!(get(&grid, others[2], "Rock; Pop"), [false, true, false]);
+    assert_eq!(get(&grid, genre(), "Rock; Pop"), [true, false, false]);
+    assert_eq!(get(&grid, others[2], "Jazz"), [false, false, true]);
+
+    // What the user has said about the values counts as well, and a text is enough where it says
+    // the same.
+    assert!(grid.edit(genre(), "Folk; Soul"));
+    assert_eq!(share(&mut grid, genre(), &others), 3);
+    assert!(others.iter().all(|cell| grid.values_edit(*cell).is_none()));
+    assert_eq!(apply(&mut grid, &[genre()], &["Folk; Soul".into()]), 1);
+    assert_eq!(alike(&grid), [false; 3]);
+    assert_eq!(share(&mut grid, genre(), &others), 3);
+    assert_eq!(alike(&grid), [true; 3]);
+    assert_eq!(values(&grid, others[2]), ["Folk; Soul"]);
+    grid.undo();
+    assert_eq!(values(&grid, others[2]), ["Folk", "Soul"]);
+}
+
+/// With ID3v2.3, there is only one value, so that the text is all that can be the same.
+#[test]
+fn songs_with_one_value_share_the_text() {
+    let mut grid = songs_with(
+        TagKind::Id3v23,
+        [&[(Field::Genre, &["Rock; Pop"])], &[], &[]],
+    );
+    let [second, third] = [1, 2].map(|song| CellId {
+        record: RecordId(song),
+        ..genre()
+    });
+    let list = ["Rock".into(), "Pop".into()];
+    assert_eq!(apply(&mut grid, &[second], &list), 1);
+    assert!(same(&grid, genre(), second));
+    assert_eq!(share(&mut grid, second, &[genre(), third]), 1);
+    assert_eq!(grid.value(third), "Rock; Pop");
+    assert!(same(&grid, second, third));
 }
 
 #[test]

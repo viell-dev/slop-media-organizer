@@ -73,6 +73,18 @@ impl Grid {
         count
     }
 
+    /// Have all commands that `run` consists of be a single step for undo and redo.
+    pub fn in_one_step<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
+        self.forget_settled();
+        let before = self.undo.len();
+        let result = run(self);
+        let steps: Command = self.undo.drain(before..).flatten().collect();
+        if !steps.is_empty() {
+            self.undo.push(steps);
+        }
+        result
+    }
+
     /// Drop the history steps of cells settled since the history was last used.
     fn forget_settled(&mut self) {
         if self.settled.is_empty() {
@@ -195,6 +207,46 @@ impl Grid {
         for &cell in cells {
             if let Some(value) = change(&self.value(cell)) {
                 self.change(&mut command, cell, value.into());
+            }
+        }
+        self.record(command)
+    }
+
+    /// Enter one text in valid cells as one command, also in place of a split one. It can have a
+    /// split itself, as [`carried`](Self::carried) returns it. Returned is the number changed.
+    pub fn spread(&mut self, cells: &[CellId], text: &str) -> usize {
+        let text = Rc::<str>::from(text);
+        let mut command = Command::new();
+        for &cell in cells {
+            if self.editable(cell) {
+                self.enter(&mut command, cell, Rc::clone(&text));
+            }
+        }
+        self.record(command)
+    }
+
+    /// Have no value in valid cells, as one command, and return the number changed. Those that would
+    /// show the value of the parent then are kept empty. If they cannot be, they stay as they are.
+    pub fn empty(&mut self, cells: &[CellId]) -> usize {
+        let mut command = Command::new();
+        let whole = |grid: &Self, cell| grid.whole(cell).map_or(cell, |(_, whole)| whole);
+        let (children, others): (Vec<_>, Vec<_>) = cells.iter().partition(|cell| {
+            let whole = whole(self, **cell);
+            self.source.inherited(whole.record, whole.field).is_some()
+        });
+        // What a child shows then depends on its parent, which can be among them.
+        for cell in others {
+            self.clear(&mut command, cell);
+        }
+        for cell in children {
+            let whole = whole(self, cell);
+            if self.is_kept_empty(whole) {
+                continue;
+            }
+            if self.without_value(whole).is_empty() {
+                self.clear(&mut command, cell);
+            } else if self.can_keep_empty(cell) {
+                self.put(&mut command, whole, NO_VALUE.into());
             }
         }
         self.record(command)

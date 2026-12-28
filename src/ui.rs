@@ -24,9 +24,11 @@ mod replaygain;
 mod session;
 mod settings;
 mod spaces;
+mod stars;
 #[cfg(test)]
 mod testing;
 mod toolbar;
+mod wizard;
 
 pub(crate) use canvas::MAX_ROWS;
 

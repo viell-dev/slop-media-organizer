@@ -410,3 +410,14 @@ fn saving_settles_both() {
     assert_eq!(values(&grid), pairs(&[("2004-07", "07")]));
     assert_eq!(grid.undo(), 0);
 }
+
+#[test]
+fn one_date_goes_into_several_cells() {
+    let mut grid = grid(&["2004-06-17", "", "May 2004", "2003"]);
+    let cells: Vec<_> = (0..4).map(|row| cell(row, DATE)).collect();
+    assert_eq!(grid.refusals(|grid| grid.spread(&cells, "2003")), (3, None));
+    assert_eq!(grid.undo(), 3);
+    let (changed, reason) = grid.refusals(|grid| grid.spread(&cells, "XXXX-06"));
+    assert_eq!(changed, 0);
+    assert!(reason.unwrap().contains("in its own column"));
+}

@@ -5,13 +5,15 @@ mod choose;
 pub(super) mod entry_limit;
 mod from_name;
 mod lyrics;
+mod number;
 mod split;
 pub(super) mod values;
 
 pub(super) use self::{
     choose::Choices,
-    lyrics::{Asked, open as edit_lyrics, together},
-    split::{joiners, open as split_cell, split_selected},
+    lyrics::{Asked, Text as LyricsText, open as edit_lyrics, together},
+    number::open as auto_number,
+    split::{joiners, open as split_cell, song, split_selected},
 };
 pub(super) use from_name::open as tags_from_name;
 
@@ -20,7 +22,7 @@ use std::{
     rc::Rc,
 };
 
-use gtk::{glib, prelude::*, subclass::prelude::*};
+use gtk::{accessible::Property, glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     folder::{names::Options, release::Words, splitting},
     grid::{Grid, Source},
@@ -215,6 +217,20 @@ impl Cells {
         }
     }
 
+    pub(super) fn undo(&self) {
+        self.report_bulk(|grid| {
+            Ok(match grid.undo() {
+                // Saving settles edits, so after a save there may be nothing left here.
+                0 => "No unsaved change to undo.".into(),
+                count => changed(count),
+            })
+        });
+    }
+
+    pub(super) fn redo(&self) {
+        self.run_bulk(Grid::redo);
+    }
+
     /// Run a command that changes cells, and report how many.
     pub(super) fn run_bulk(&self, apply: impl FnOnce(&mut Grid) -> usize) {
         self.report_bulk(|grid| Ok(changed(apply(grid))));
@@ -334,6 +350,15 @@ impl Cells {
         self.imp().split_rules.borrow_mut().whole.insert(name);
         Ok(())
     }
+}
+
+/// Add a text field with its label to a dialog, in which Enter applies all of it.
+pub(super) fn entry(content: &gtk::Box, label: &str) -> gtk::Entry {
+    let entry = gtk::Entry::builder().activates_default(true).build();
+    entry.update_property(&[Property::Label(label)]);
+    content.append(&gtk::Label::builder().label(label).xalign(0.0).build());
+    content.append(&entry);
+    entry
 }
 
 /// The status message after a command changed this number of `cells`.

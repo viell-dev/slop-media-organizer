@@ -51,6 +51,11 @@ impl Library {
             }
         });
         add("edit-tags", &["<Control>e"], Self::edit_selection);
+        add(
+            "edit-in-wizard",
+            &["<Control><Shift>e"],
+            Self::edit_in_wizard,
+        );
         add("edit-subtracks", &[], Self::edit_subtracks);
         add("remove-subtracks", &[], Self::remove_subtracks);
         add("rename-files", &["F2"], Self::rename_selection);
@@ -231,6 +236,7 @@ impl Library {
             ("refresh", if place { free } else { refreshable }),
             ("refresh-folder", refreshable),
             ("edit-tags", editable),
+            ("edit-in-wizard", editable),
             ("edit-subtracks", editable && self.selects_recording()),
             ("remove-subtracks", editable && files),
             ("calculate-replaygain", editable),

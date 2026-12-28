@@ -58,6 +58,7 @@ mod updates;
 mod video;
 mod visualizer;
 mod window;
+mod wizard;
 
 /// Data, settings and the places of **This device** inside a test's own folder, so that no test lists
 /// a real one, and no sound.
@@ -69,6 +70,7 @@ fn paths(dir: &Path) -> Paths {
         editor_columns: dir.join("config/columns.ini"),
         settings: dir.join("config/settings.ini"),
         templates: dir.join("config/rename.ini"),
+        wizard: dir.join("config/wizard.ini"),
         player: dir.join("config/player.ini"),
         panels: dir.join("config/panels.ini"),
         playlist: dir.join("data/playlist.m3u8"),
@@ -204,6 +206,11 @@ pub(in crate::ui) fn write_tags(app: &gtk::Application) {
     only_in_library::round_trip(app);
     file_names::round_trip(app);
     artists::round_trip(app);
+}
+
+/// Edit files one after the other.
+pub(in crate::ui) fn fill_in_tags(app: &gtk::Application) {
+    wizard::round_trip(app);
 }
 
 /// Choose how the app looks, and have it follow the desktop.
@@ -495,20 +502,22 @@ fn context_menu(library: &Library, music: &Path) {
     );
     assert_eq!(label(&menu, 0), "Edit Tags of 1 File…");
     assert_eq!(attribute(&menu, 0, "action"), "win.edit-tags");
-    assert_eq!(label(&menu, 1), "Edit Subtracks…");
-    assert_eq!(attribute(&menu, 1, "action"), "win.edit-subtracks");
-    assert_eq!(label(&menu, 2), "Rename 1 File…");
-    assert_eq!(attribute(&menu, 2, "action"), "win.rename-files");
-    assert_eq!(label(&menu, 3), "Calculate ReplayGain");
-    assert_eq!(label(&menu, 4), "Add 1 File to Playlist");
-    assert_eq!(attribute(&menu, 4, "action"), "win.add-to-playlist");
-    assert_eq!(label(&menu, 5), "Play 1 File Next");
-    assert_eq!(attribute(&menu, 5, "action"), "win.play-next");
+    assert_eq!(label(&menu, 1), "Edit Tags (wizard)…");
+    assert_eq!(attribute(&menu, 1, "action"), "win.edit-in-wizard");
+    assert_eq!(label(&menu, 2), "Edit Subtracks…");
+    assert_eq!(attribute(&menu, 2, "action"), "win.edit-subtracks");
+    assert_eq!(label(&menu, 3), "Rename 1 File…");
+    assert_eq!(attribute(&menu, 3, "action"), "win.rename-files");
+    assert_eq!(label(&menu, 4), "Calculate ReplayGain");
+    assert_eq!(label(&menu, 5), "Add 1 File to Playlist");
+    assert_eq!(attribute(&menu, 5, "action"), "win.add-to-playlist");
+    assert_eq!(label(&menu, 6), "Play 1 File Next");
+    assert_eq!(attribute(&menu, 6, "action"), "win.play-next");
     assert_eq!(file_manager::target(&menu), path("b.flac"));
-    assert_eq!(label(&menu, 7), "Select All");
-    assert_eq!(label(&menu, 8), "Delete 1 File…");
+    assert_eq!(label(&menu, 8), "Select All");
+    assert_eq!(label(&menu, 9), "Delete 1 File…");
     // The menu's own action names reach the window and the grid from where the menu sits.
-    menu.activate_action(&attribute(&menu, 7, "action"), None)
+    menu.activate_action(&attribute(&menu, 8, "action"), None)
         .unwrap();
     menu.popdown();
     let menu = input::right_click_heading(canvas);

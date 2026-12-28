@@ -47,6 +47,16 @@ REGION row:selected, REGION .navigation-sidebar > row:selected {
     background: linear-gradient(to bottom, @PANEL_selected_top, @PANEL_selected);
     color: @theme_fg_color;
 }
+REGION .wizard-tabs > header > tabs > tab:hover:not(:checked) {
+    box-shadow: inset 0 3px alpha(@PANEL_control, 0.35);
+}
+REGION .wizard-tabs > header > tabs > tab:checked { box-shadow: inset 0 3px @PANEL_control; }
+REGION .wizard-fields .lock:checked .app-icon { color: @PANEL_control; }
+REGION .wizard-fields entry.locked, REGION .wizard-fields textview.locked > text,
+REGION .wizard-fields button.locked, REGION .wizard-fields checkbutton.locked {
+    background-color: mix(@view_bg_color, @PANEL_selected, 0.4);
+}
+REGION .wizard-fields entry.locked { border-color: mix(@borders, @PANEL_control, 0.4); }
 REGION popover.menu modelbutton:hover, REGION popover.menu modelbutton:selected {
     background: linear-gradient(to bottom, @PANEL_selected_top, @PANEL_selected);
     color: @theme_fg_color;

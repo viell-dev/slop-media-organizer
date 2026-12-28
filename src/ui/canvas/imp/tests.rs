@@ -48,6 +48,7 @@ fn gtk_smoke() {
         ("arranging", crate::ui::library::tests::arrange),
         ("defining", crate::ui::library::tests::define_tags),
         ("tagging", crate::ui::library::tests::write_tags),
+        ("filling", crate::ui::library::tests::fill_in_tags),
         ("looking", crate::ui::library::tests::look),
         ("playing", crate::ui::library::tests::play_files),
         ("equalizing", crate::ui::library::tests::equalize),

@@ -565,7 +565,7 @@ impl Canvas {
                 self.reveal_cursor();
             }
             if has_names {
-                split_cell(&self.cells, &window, cell);
+                split_cell(&self.cells, &window, cell, Vec::new());
             } else {
                 values::open(&self.cells, &window, cell);
             }

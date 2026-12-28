@@ -1,0 +1,374 @@
+//! Which tabs the wizard has, and which tags are in them.
+
+use std::collections::{BTreeSet, HashSet};
+
+use media_organizer::{
+    folder::{Column, Records},
+    grid::{CellId, FieldId, Grid},
+    tags::{
+        Field::{
+            self, Album, AlbumArtist, AlbumArtistSort, AlbumSort, AlbumSubtitle, AlbumVersion,
+            Arranger, Artist, ArtistSort, Barcode, Bpm, CatalogNumber, Comment, Compilation,
+            Composer, ComposerSort, Conductor, Contact, Copyright, Description, DiscNumber,
+            DiscSubtitle, DiscTotal, DjMixer, EncodedBy, Encoder, Engineer, Ensemble, Favorite,
+            FileOwner, Genre, Grouping, Isrc, Key, Keywords, Label, LabelCode, Language, License,
+            Lyricist, Lyrics, Medium, Mixer, Mood, MovementName, MovementNumber, MovementTotal,
+            OriginalAlbum, OriginalArtist, OriginalDate, OriginalFileName, OriginalLyricist,
+            Performer, PlayCount, Producer, RadioStation, Rating, RecordingCopyright,
+            RecordingDate, RecordingLocation, RelativeVolume, ReleaseCountry, ReleaseDate,
+            ReleaseStatus, ReleaseType, Remixer, Subtitle, Title, TitleSort, TrackNumber,
+            TrackTotal, Version, Website, Work, Writer,
+        },
+        TagGroup,
+    },
+};
+
+/// The last tab, with the tags of the files that are in no other one.
+pub(super) const REST: &str = "Not in This Template";
+
+/// A set of tabs.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Template {
+    pub(super) tabs: Vec<Tab>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Tab {
+    pub(super) title: String,
+    pub(super) tags: Vec<Field>,
+    /// Whether the custom tags that are in no other tab are here, also those to come.
+    pub(super) custom: bool,
+}
+
+/// A tab as the files need it.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) struct Page {
+    pub(super) title: String,
+    pub(super) fields: Vec<(Field, FieldId)>,
+}
+
+impl Tab {
+    fn new(title: &str, tags: &[Field]) -> Self {
+        Self {
+            title: title.to_owned(),
+            tags: tags.to_vec(),
+            custom: false,
+        }
+    }
+
+    fn custom() -> Self {
+        Self {
+            custom: true,
+            ..Self::new("Custom", &[])
+        }
+    }
+}
+
+/// The templates that come with the app. The first one is the default.
+pub(super) fn built_in() -> [(&'static str, Template); 2] {
+    [("Default", default()), ("Advanced", advanced())]
+}
+
+/// What most people edit by hand, with room to see all of a tab at once.
+fn default() -> Template {
+    let tabs = vec![
+        Tab::new(
+            "Song",
+            &[
+                Title,
+                Subtitle,
+                Version,
+                Artist,
+                Genre,
+                Mood,
+                Key,
+                TrackNumber,
+                TrackTotal,
+                Bpm,
+                RecordingDate,
+                Rating,
+                Favorite,
+                Comment,
+            ],
+        ),
+        Tab::new(
+            "Album",
+            &[
+                Album,
+                AlbumSubtitle,
+                AlbumVersion,
+                AlbumArtist,
+                DiscNumber,
+                DiscTotal,
+                DiscSubtitle,
+                ReleaseDate,
+                ReleaseType,
+                Compilation,
+                Label,
+                CatalogNumber,
+                Barcode,
+                Copyright,
+            ],
+        ),
+        Tab::new(
+            "People",
+            &[
+                Composer, Lyricist, Writer, Arranger, Performer, Conductor, Ensemble, Producer,
+                Engineer, Mixer, DjMixer, Remixer,
+            ],
+        ),
+        Tab::new("Lyrics", &[Lyrics]),
+        Tab::new("Sort & Original", &sort_and_original()),
+        Tab::new(
+            "Other",
+            &[
+                Grouping,
+                Keywords,
+                Description,
+                Language,
+                Isrc,
+                RecordingLocation,
+                Website,
+                Contact,
+                License,
+                EncodedBy,
+                Encoder,
+            ],
+        ),
+        Tab::custom(),
+    ];
+    Template { tabs }
+}
+
+fn sort_and_original() -> Vec<Field> {
+    vec![
+        TitleSort,
+        ArtistSort,
+        AlbumSort,
+        AlbumArtistSort,
+        ComposerSort,
+        OriginalArtist,
+        OriginalLyricist,
+        OriginalAlbum,
+        OriginalDate,
+    ]
+}
+
+/// Every tag that can be edited, in smaller groups.
+#[expect(clippy::too_many_lines, reason = "it is a list")]
+fn advanced() -> Template {
+    let grouped = |groups: &[TagGroup]| {
+        let of_group = |tag: &Field| tag.group().is_some_and(|group| groups.contains(&group));
+        let tags = Field::ALL.into_iter().filter(|tag| is_text(*tag));
+        tags.filter(of_group).collect::<Vec<_>>()
+    };
+    let mut loudness = grouped(&[TagGroup::ReplayGain, TagGroup::Mp3Gain, TagGroup::Playback]);
+    loudness.push(RelativeVolume);
+    let identifiers = grouped(&[
+        TagGroup::MusicBrainz,
+        TagGroup::AcoustId,
+        TagGroup::Cd,
+        TagGroup::Store,
+    ]);
+    let tabs = vec![
+        Tab::new(
+            "Song",
+            &[
+                Title,
+                Subtitle,
+                Version,
+                Artist,
+                TrackNumber,
+                TrackTotal,
+                Genre,
+                Grouping,
+                Mood,
+                Key,
+                Bpm,
+                Language,
+                Rating,
+                Favorite,
+                PlayCount,
+            ],
+        ),
+        Tab::new(
+            "Recording",
+            &[
+                RecordingDate,
+                RecordingLocation,
+                Isrc,
+                RecordingCopyright,
+                RadioStation,
+                Keywords,
+                Description,
+                Comment,
+            ],
+        ),
+        Tab::new(
+            "Album",
+            &[
+                Album,
+                AlbumSubtitle,
+                AlbumVersion,
+                AlbumArtist,
+                DiscNumber,
+                DiscTotal,
+                DiscSubtitle,
+                Compilation,
+            ],
+        ),
+        Tab::new(
+            "Release",
+            &[
+                ReleaseDate,
+                ReleaseType,
+                ReleaseStatus,
+                ReleaseCountry,
+                Medium,
+                Label,
+                LabelCode,
+                CatalogNumber,
+                Barcode,
+                Copyright,
+            ],
+        ),
+        Tab::new(
+            "People",
+            &[
+                Performer, Conductor, Ensemble, Composer, Lyricist, Writer, Arranger, Remixer,
+                Producer, Engineer, Mixer, DjMixer,
+            ],
+        ),
+        Tab::new("Work", &[Work, MovementName, MovementNumber, MovementTotal]),
+        Tab::new("Lyrics", &[Lyrics]),
+        Tab::new("Sort & Original", &sort_and_original()),
+        Tab::new(
+            "Links & File",
+            &[
+                Website,
+                Contact,
+                License,
+                FileOwner,
+                EncodedBy,
+                Encoder,
+                OriginalFileName,
+            ],
+        ),
+        Tab::new("Loudness", &loudness),
+        Tab::new("Identifiers", &identifiers),
+        Tab::custom(),
+    ];
+    Template { tabs }
+}
+
+impl Template {
+    /// The tabs for the files of a grid. Tags that the user has hidden are in none, and a tab
+    /// without a tag is left out. The [last one](REST) has what is in the files but not in the
+    /// template.
+    ///
+    /// `others` are the fields of that.
+    pub(super) fn pages(&self, grid: &Grid, others: &BTreeSet<FieldId>) -> Vec<Page> {
+        let Some(columns) = grid.source::<Records>().map(Records::columns) else {
+            return Vec::new();
+        };
+        let placed = self.placed();
+        let known = |tag: Field| {
+            let field = columns.field(Column::Tag(tag))?;
+            grid.available(field).then_some((tag, field))
+        };
+        let custom = || columns.custom().iter().map(|tag| Field::Custom(tag.id));
+        let mut pages: Vec<_> = self
+            .tabs
+            .iter()
+            .map(|tab| {
+                let further = custom().filter(|tag| tab.custom && !placed.contains(tag));
+                let tags = tab.tags.iter().copied().chain(further);
+                Page {
+                    title: tab.title.clone(),
+                    fields: tags.filter_map(known).collect(),
+                }
+            })
+            .collect();
+        let shown: HashSet<_> = pages
+            .iter()
+            .flat_map(|page| &page.fields)
+            .copied()
+            .collect();
+        let rest = Field::ALL.into_iter().chain(custom());
+        let rest = rest.filter_map(known);
+        let rest =
+            rest.filter(|(tag, field)| !shown.contains(&(*tag, *field)) && others.contains(field));
+        pages.push(Page {
+            title: REST.to_owned(),
+            fields: rest.collect(),
+        });
+        pages.retain(|page| !page.fields.is_empty());
+        pages
+    }
+
+    /// The tags with a place in one of the tabs, without the custom tags that come by themselves.
+    fn placed(&self) -> HashSet<Field> {
+        self.tabs
+            .iter()
+            .flat_map(|tab| &tab.tags)
+            .copied()
+            .collect()
+    }
+
+    /// The fields of tags that are in no tab although one of the files has a value for them.
+    pub(super) fn others(&self, grid: &Grid) -> BTreeSet<FieldId> {
+        let Some(columns) = grid.source::<Records>().map(Records::columns) else {
+            return BTreeSet::new();
+        };
+        let placed = self.placed();
+        let has_custom = self.tabs.iter().any(|tab| tab.custom);
+        let custom = columns.custom().iter().map(|tag| Field::Custom(tag.id));
+        let tags = Field::ALL.into_iter().filter(|tag| is_text(*tag));
+        let tags = tags.chain(custom.filter(|_| !has_custom));
+        let fields = tags
+            .filter(|tag| !placed.contains(tag))
+            .filter_map(|tag| columns.field(Column::Tag(tag)));
+        let fields = fields.filter(|field| grid.available(*field));
+        let has_value = |field: &FieldId| {
+            let mut rows = (0..grid.rows()).filter_map(|row| grid.record_at(row));
+            rows.any(|record| {
+                !grid.is_blank(CellId {
+                    record,
+                    field: *field,
+                })
+            })
+        };
+        fields.filter(has_value).collect()
+    }
+}
+
+/// Whether a tag has a text that a form can show, unlike pictures.
+pub(super) fn is_text(tag: Field) -> bool {
+    tag.has_text_column()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_tag_has_one_place_at_most() {
+        for (name, template) in built_in() {
+            let tags: Vec<_> = template.tabs.iter().flat_map(|tab| &tab.tags).collect();
+            for tag in &tags {
+                assert!(is_text(**tag), "{name}: {tag:?}");
+                let places = tags.iter().filter(|other| *other == tag).count();
+                assert_eq!(places, 1, "{name}: {tag:?}");
+            }
+            assert_eq!(template.tabs.iter().filter(|tab| tab.custom).count(), 1);
+        }
+    }
+
+    #[test]
+    fn the_advanced_template_has_every_tag() {
+        let placed = advanced().placed();
+        let missing = Field::ALL.into_iter().filter(|tag| is_text(*tag));
+        let missing: Vec<_> = missing.filter(|tag| !placed.contains(tag)).collect();
+        assert_eq!(missing, []);
+    }
+}

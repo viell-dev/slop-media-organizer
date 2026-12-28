@@ -459,16 +459,16 @@ impl Editor {
         self.window.upgrade()
     }
 
-    async fn confirm_discard(&self) -> bool {
-        if self.state.borrow().work.is_some() {
-            return false;
-        }
-        // Text typed into an open editor counts as an edit, as it would on clicking elsewhere.
-        self.front.commit_edit();
-        let edits = self.cells.grid().pending_edits();
-        if edits == 0 {
-            return true;
-        }
+    /// The number of values that closing the window would lose.
+    fn unsaved(&self) -> usize {
+        // Text that is still being typed counts as an edit, as it would on clicking elsewhere, and
+        // also if it cannot be entered.
+        let refused = !self.front.commit_edit();
+        self.cells.grid().pending_edits() + usize::from(refused)
+    }
+
+    /// Ask whether to lose so many values.
+    async fn confirm_discard(&self, edits: usize) -> bool {
         let dialog = gtk::AlertDialog::builder()
             .modal(true)
             .message("Discard unsaved edits?")
