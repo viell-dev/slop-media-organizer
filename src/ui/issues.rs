@@ -224,6 +224,13 @@ impl Row {
         ]
     }
 
+    /// The text to copy. It has the full path, so that the file can be found by it.
+    fn copied(&self) -> String {
+        let mut lines = self.lines();
+        lines[1] = Some(format!("Path: {}", issues::full(&self.path)));
+        lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
+    }
+
     fn preview(index: usize, path: &std::path::Path, preview: &Preview, all: bool) -> Option<Self> {
         let hidden = preview.hidden.iter().map(|edit| {
             let split = edit.field.is_split();
@@ -551,10 +558,8 @@ fn connect_copy(
         #[weak]
         selection,
         move |_, _| {
-            let texts = selected(&selection).into_iter().map(|item| {
-                let lines = item.borrow::<Row>().lines();
-                lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
-            });
+            let texts = selected(&selection).into_iter();
+            let texts = texts.map(|item| item.borrow::<Row>().copied());
             let texts = texts.collect::<Vec<_>>();
             if !texts.is_empty() {
                 window.clipboard().set_text(&texts.join("\n\n"));

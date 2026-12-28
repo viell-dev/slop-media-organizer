@@ -141,10 +141,12 @@ fn save_information(root: &Path) {
         |label| label.is_visible() && label.text().starts_with("There are no edits in hidden")
     ));
     toggle.set_active(true);
-    let [title, place, text] = &list.issues()[0];
+    let [title, _, text] = &list.issues()[0];
     assert!(text.contains("Convert ID3v2.3 to ID3v2.4"));
     list.select(0);
-    assert_eq!(list.copy(), format!("{title}\nPath: {place}\n{text}"));
+    let path = crate::testing::native(&mp3);
+    let copied = format!("{title}\nPath: {}\n{text}", path.display());
+    assert_eq!(list.copy(), copied);
     list.window.close();
 
     let track = CellId {

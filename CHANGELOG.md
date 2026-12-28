@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Copy** in the lists of issues and of other changes puts the full path of each file in the text,
+  so that you can find the file by it
+  ([#419](https://github.com/viell-dev/slop-media-organizer/issues/419)).
+
 ## [0.1.0-alpha.30] - 2026-12-28
 
 The app lists, plays and tags True Audio, TAK, FLAC in Ogg files, and WAV recordings over 4 GB. You

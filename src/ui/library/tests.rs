@@ -973,16 +973,22 @@ fn issue_list(library: &Library, music: &Path) {
         "the full path shows on hover"
     );
     assert!(!opened.show.is_sensitive(), "no list has the unlisted file");
-    let shown = issue_lines(&opened.list).into_iter().map(|lines| {
-        let lines: Vec<_> = lines.iter().map(gtk::Label::text).collect();
+    // The copied text says where the files are.
+    let copied = ["Album/nowhere.flac", "broken.mp3"]
+        .into_iter()
+        .zip(issue_lines(&opened.list));
+    let copied = copied.map(|(name, lines)| {
+        let mut lines: Vec<_> = lines.iter().map(|line| line.text().to_string()).collect();
+        let path = crate::testing::native(&music.join(name));
+        lines[1] = format!("Path: {}", path.display());
         lines.join("\n")
     });
-    let shown: Vec<_> = shown.collect();
+    let copied: Vec<_> = copied.collect();
     let model = opened.list.model().unwrap();
     opened.select(1);
-    assert_eq!(opened.copy(), shown[1]);
+    assert_eq!(opened.copy(), copied[1]);
     model.select_all();
-    assert_eq!(opened.copy(), shown.join("\n\n"));
+    assert_eq!(opened.copy(), copied.join("\n\n"));
     model.unselect_all();
     assert_eq!(
         opened.window.default_widget().as_ref(),
