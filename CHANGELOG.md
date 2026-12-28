@@ -5,6 +5,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.35] - 2026-12-28
+
+The tag editor shows how far the save of a large file is, and **Stop** ends it at once. Large WAV
+and AIFF files need far less memory for a save. On Windows, windows, menus and tooltips no longer
+get in each other's way.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before, and the library, the custom tags, the settings, the playlist and the columns stay.
+
+Coming from `0.1.0-alpha.34`, the library index stays as it is, and you can go back to that build.
+From an older one, the first start upgrades the index, and the README explains [how to back it up
+and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Changed
 
 - While the tag editor saves a file of 256 MiB or more, such as a long video, it says how much of it
