@@ -1,5 +1,7 @@
 //! The values that only the index has for a file.
 
+mod songs;
+
 use super::{definitions::define, *};
 use crate::tags::{Container, Kept, KeptChanges, KeptValue};
 

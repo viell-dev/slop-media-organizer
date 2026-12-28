@@ -6,6 +6,8 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::{
+    player::Part,
+    subtracks::KeptSong,
     tags::{Kept, KeptValue},
     testing::native,
 };
@@ -855,6 +857,44 @@ fn files_that_the_app_renames_keep_their_identity() {
     let files = music.files();
     assert_eq!(files.last(), Some(&(7, "A/3.flac".to_owned(), true)));
     assert_eq!(music.store.kept(&[FileId(7)]).unwrap()[0].1, kept);
+}
+
+#[test]
+fn a_song_alone_travels_with_its_recording_and_survives_replaying_the_notes() {
+    let mut music = Moving::new(&["A/1.flac"]);
+    let song = KeptSong {
+        part: Part {
+            start: Duration::from_nanos(13_333_333),
+            end: None,
+        },
+        title: "First".into(),
+        kept: [(Field::Artist, KeptValue::default())]
+            .into_iter()
+            .collect(),
+    };
+    let mut kept = Kept::default();
+    kept.set_songs(vec![song]);
+    music.store.keep(&[(FileId(1), &kept)]).unwrap();
+    follow_app(&mut music, &[("A/1.flac", "B/2.flac")], |_| {});
+    assert_eq!(
+        music.store.kept_at(&music.path("B/2.flac")).unwrap(),
+        Some(kept.clone())
+    );
+    let events = follow_app(&mut music, &[("B/2.flac", "A/3.flac")], |renames| {
+        renames.copies = true;
+    });
+    let updated = events.iter().find_map(|event| match event {
+        Event::Kept(files) => Some(files),
+        _ => None,
+    });
+    assert_eq!(updated.unwrap(), &[(FileId(2), kept.clone())]);
+    assert_eq!(music.store.kept_count(Field::Artist).unwrap(), 2);
+    let copy = music.path("A/3.flac");
+    assert_eq!(music.store.kept_at(&copy).unwrap(), Some(kept.clone()));
+    fs::remove_file(&copy).unwrap();
+    follow_app(&mut music, &[], |renames| renames.deleted.push(copy));
+    assert_eq!(music.store.kept_count(Field::Artist).unwrap(), 1);
+    assert_eq!(music.store.kept(&[FileId(1)]).unwrap(), [(FileId(1), kept)]);
 }
 
 #[test]

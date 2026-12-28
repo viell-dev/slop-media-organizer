@@ -23,11 +23,14 @@ use super::{
 use crate::{
     mounts::{self, Mounts},
     paths,
+    player::Part,
     stat::Stat,
+    subtracks::KeptSong,
     tags::{Field, Kept, KeptValue},
 };
 
-const VERSION: &str = "1";
+const ORIGINAL: &[u8] = b"renames\t1\n";
+const WITH_SONGS: &[u8] = b"renames\t2\n";
 
 /// The line that says that all files are out of the way.
 const PLACING: &[u8] = b"placing\n";
@@ -60,6 +63,15 @@ pub(super) enum Act {
     Undo,
 }
 
+type Fields = Vec<(String, KeptValue)>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Song {
+    part: Part,
+    title: String,
+    kept: Fields,
+}
+
 /// A file with its old and new paths.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct Moved {
@@ -73,7 +85,8 @@ pub(super) struct Moved {
     /// What the file had before, if it is a sheet that got other names in it.
     pub sheet: Option<Vec<u8>>,
     /// What only the library has for it, by the names under which fields are stored.
-    pub kept: Vec<(String, KeptValue)>,
+    pub kept: Fields,
+    pub songs: Vec<Song>,
     /// What it is like in its new place, once it is there.
     pub mark: Mark,
     /// When it was [touched] last by then.
@@ -205,6 +218,17 @@ fn add_marked(text: &mut Vec<u8>, word: &str, paths: &[&Path], mark: Option<Mark
     add(text, word, &values);
 }
 
+fn add_fields(text: &mut Vec<u8>, fields: &Fields) {
+    for (field, kept) in fields {
+        add(text, "kept", &[field.as_bytes()]);
+        for (in_file, values) in [(false, &kept.values), (true, &kept.in_file)] {
+            for value in values {
+                add(text, "value", &[flag(in_file), value.as_bytes()]);
+            }
+        }
+    }
+}
+
 impl Record {
     /// The files that get out of the way, and the other renames, which come after those.
     pub(super) fn steps(&self) -> (&[Rename], &[Rename]) {
@@ -215,8 +239,10 @@ impl Record {
 
     /// The first lines, up to `ready`.
     fn start(&self) -> Vec<u8> {
-        let mut text = Vec::new();
-        add(&mut text, "renames", &[VERSION.as_bytes()]);
+        // An older build must refuse notes with songs before starting recovery. It would
+        // take an unknown line before "ready" for an interrupted first write.
+        let songs = self.files.iter().any(|file| !file.songs.is_empty());
+        let mut text = if songs { WITH_SONGS } else { ORIGINAL }.to_vec();
         let act = match self.act {
             Act::Move => "move",
             Act::Copy => "copy",
@@ -248,13 +274,19 @@ impl Record {
             if let Some(sheet) = &file.sheet {
                 add(&mut text, "sheet", &[sheet]);
             }
-            for (field, kept) in &file.kept {
-                add(&mut text, "kept", &[field.as_bytes()]);
-                for (in_file, values) in [(false, &kept.values), (true, &kept.in_file)] {
-                    for value in values {
-                        add(&mut text, "value", &[flag(in_file), value.as_bytes()]);
-                    }
-                }
+            add_fields(&mut text, &file.kept);
+            for song in &file.songs {
+                let start = song.part.start.as_nanos().to_string();
+                let end = song
+                    .part
+                    .end
+                    .map_or_else(String::new, |time| time.as_nanos().to_string());
+                add(
+                    &mut text,
+                    "song",
+                    &[start.as_bytes(), end.as_bytes(), song.title.as_bytes()],
+                );
+                add_fields(&mut text, &song.kept);
             }
         }
         add(&mut text, "ready", &[]);
@@ -292,12 +324,26 @@ impl Record {
                 ..Moved::default()
             }),
             b"sheet" => self.files.last_mut()?.sheet = Some(values.0.next()?),
+            b"song" => {
+                let start = Duration::from_nanos(values.text()?.parse().ok()?);
+                let end = values.text()?;
+                let end = if end.is_empty() {
+                    None
+                } else {
+                    Some(Duration::from_nanos(end.parse().ok()?))
+                };
+                self.files.last_mut()?.songs.push(Song {
+                    part: Part { start, end },
+                    title: values.text()?,
+                    kept: Vec::new(),
+                });
+            }
             b"kept" => {
-                let kept = &mut self.files.last_mut()?.kept;
+                let kept = self.files.last_mut()?.fields();
                 kept.push((values.text()?, KeptValue::default()));
             }
             b"value" => {
-                let (_, kept) = self.files.last_mut()?.kept.last_mut()?;
+                let (_, kept) = self.files.last_mut()?.fields().last_mut()?;
                 let in_file = values.flag()?;
                 let list = if in_file {
                     &mut kept.in_file
@@ -349,10 +395,8 @@ impl Record {
         let mut record = Self::default();
         let mut length = 0;
         let mut lines = text.split_inclusive(|&byte| byte == b'\n');
-        let mut first = Vec::new();
-        add(&mut first, "renames", &[VERSION.as_bytes()]);
         match lines.next() {
-            Some(line) if line == first => length += line.len(),
+            Some(line @ (ORIGINAL | WITH_SONGS)) => length += line.len(),
             // A crash has kept the first line from being written, so nothing has happened either.
             Some(line) if !line.ends_with(b"\n") || line.contains(&0) => return Ok((record, 0)),
             None => return Ok((record, 0)),
@@ -518,9 +562,41 @@ impl Journal {
 }
 
 impl Moved {
+    pub(super) fn with_kept(kept: &Kept) -> Self {
+        let fields = |kept: &Kept| {
+            kept.iter()
+                .map(|(field, value)| (field.key().into(), value.clone()))
+                .collect()
+        };
+        let songs = kept.songs().iter().map(|song| Song {
+            part: song.part,
+            title: song.title.clone(),
+            kept: fields(&song.kept),
+        });
+        Self {
+            kept: fields(kept),
+            songs: songs.collect(),
+            ..Self::default()
+        }
+    }
+
+    /// File fields come before the first song. Each song starts a new group of fields.
+    fn fields(&mut self) -> &mut Fields {
+        self.songs
+            .last_mut()
+            .map_or(&mut self.kept, |song| &mut song.kept)
+    }
+
     pub(super) fn kept(&self) -> Kept {
         // A later build can have fields that this one does not know.
         let known = |(key, kept): &(String, KeptValue)| Some((Field::from_key(key)?, kept.clone()));
-        self.kept.iter().filter_map(known).collect()
+        let mut kept: Kept = self.kept.iter().filter_map(known).collect();
+        let songs = self.songs.iter().map(|song| KeptSong {
+            part: song.part,
+            title: song.title.clone(),
+            kept: song.kept.iter().filter_map(known).collect(),
+        });
+        kept.set_songs(songs.collect());
+        kept
     }
 }

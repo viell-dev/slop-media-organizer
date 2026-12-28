@@ -61,14 +61,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
     // The first refresh of a version 5 index reads every file again. The playlist
     // must reopen with the same songs, position and columns through that refresh.
-    rusqlite::Connection::open(&paths.database)
-        .unwrap()
-        .execute_batch(
-            "ALTER TABLE files DROP COLUMN width;
-             ALTER TABLE files DROP COLUMN height;
-             PRAGMA user_version = 5;",
-        )
-        .unwrap();
+    crate::testing::go_back(&rusqlite::Connection::open(&paths.database).unwrap(), 5);
     start_again(app, &paths, &music);
     start_again_shuffled(app, &paths);
     start_with_a_damaged_playlist(app, &paths);

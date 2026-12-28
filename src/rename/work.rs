@@ -656,10 +656,6 @@ impl Prepared {
             } else {
                 mark
             };
-            let kept = file
-                .kept
-                .iter()
-                .map(|(field, kept)| (field.key().into(), kept.clone()));
             self.record.files.push(Moved {
                 from: file.from.clone(),
                 to: file.to.clone(),
@@ -667,8 +663,7 @@ impl Prepared {
                 song: file.song,
                 was,
                 sheet: file.sheet.as_ref().map(|sheet| sheet.before.clone()),
-                kept: kept.collect(),
-                ..Moved::default()
+                ..Moved::with_kept(&file.kept)
             });
         }
         for unwanted in &work.unwanted {

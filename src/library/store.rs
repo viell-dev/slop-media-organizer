@@ -26,7 +26,7 @@ use super::{
 use crate::{
     folder::path_key,
     paths::{self, to_bytes},
-    subtracks::{Beside, SheetStamp},
+    subtracks::{Beside, KeptSong, SheetStamp},
     tags::{
         Custom, CustomId, Field, Format, Invalid, Items, Kept, KeptChanges, Location, Packer,
         TagKind, Tags, is_cd,
@@ -73,6 +73,24 @@ pub enum Error {
 /// index until then.
 #[derive(Debug)]
 pub struct Staged<'a>(Transaction<'a>);
+
+/// All the songs with values, even ones that no longer have a match in the recording.
+struct SongChanges<'a> {
+    before: &'a [KeptSong],
+    after: &'a [KeptSong],
+}
+
+impl SongChanges<'_> {
+    fn apply(self, tx: &Transaction<'_>, file: FileId, now: &Kept) -> Result<()> {
+        if self.before != now.songs() {
+            return Err(Error::UnknownFile);
+        }
+        if self.after != self.before {
+            kept::set_songs(tx, file, self.after)?;
+        }
+        Ok(())
+    }
+}
 
 impl Staged<'_> {
     /// Keep the changes.
@@ -474,14 +492,45 @@ impl Store {
         changes: &KeptChanges,
         expected: &KeptChanges,
     ) -> Result<Staged<'_>> {
-        let tx = self.for_kept(edited, changes)?;
-        if !expected.is_empty() {
+        self.stage(edited, changes, expected, None)
+    }
+
+    /// Stage the replacement of the songs' values along with the changes for the file.
+    /// For a rollback, `after` is what the library had before the first commit.
+    pub(super) fn stage_after_with_songs(
+        &mut self,
+        edited: &Edited,
+        changes: &KeptChanges,
+        expected: &KeptChanges,
+        before: &[KeptSong],
+        after: &[KeptSong],
+    ) -> Result<Staged<'_>> {
+        self.stage(
+            edited,
+            changes,
+            expected,
+            Some(SongChanges { before, after }),
+        )
+    }
+
+    fn stage(
+        &mut self,
+        edited: &Edited,
+        changes: &KeptChanges,
+        expected: &KeptChanges,
+        songs: Option<SongChanges<'_>>,
+    ) -> Result<Staged<'_>> {
+        let tx = self.for_kept(edited, changes, songs.is_some())?;
+        if songs.is_some() || !expected.is_empty() {
             let now = kept::of(&tx, edited.file)?;
             if expected
                 .iter()
                 .any(|(&field, value)| now.get(field) != value.as_ref())
             {
                 return Err(Error::UnknownFile);
+            }
+            if let Some(songs) = songs {
+                songs.apply(&tx, edited.file, &now)?;
             }
         }
         kept::apply(&tx, edited.file, changes)?;
@@ -497,8 +546,32 @@ impl Store {
         edited: &Edited,
         incoming: &KeptChanges,
     ) -> Result<KeptChanges> {
-        let tx = self.for_kept(edited, incoming)?;
+        self.take(edited, incoming, None)
+    }
+
+    /// Commit the values needed while the file can still be either version. The caller
+    /// keeps `before` to restore the songs along with the returned file values on failure.
+    pub(super) fn take_values_with_songs(
+        &mut self,
+        edited: &Edited,
+        incoming: &KeptChanges,
+        before: &[KeptSong],
+        after: &[KeptSong],
+    ) -> Result<KeptChanges> {
+        self.take(edited, incoming, Some(SongChanges { before, after }))
+    }
+
+    fn take(
+        &mut self,
+        edited: &Edited,
+        incoming: &KeptChanges,
+        songs: Option<SongChanges<'_>>,
+    ) -> Result<KeptChanges> {
+        let tx = self.for_kept(edited, incoming, songs.is_some())?;
         let before = kept::of(&tx, edited.file)?;
+        if let Some(songs) = songs {
+            songs.apply(&tx, edited.file, &before)?;
+        }
         let undo = incoming
             .keys()
             .map(|&field| (field, before.get(field).cloned()))
@@ -509,7 +582,12 @@ impl Store {
     }
 
     /// Check the file under the write lock. A refresh can have run since the last transaction.
-    fn for_kept(&mut self, edited: &Edited, changes: &KeptChanges) -> Result<Transaction<'_>> {
+    fn for_kept(
+        &mut self,
+        edited: &Edited,
+        changes: &KeptChanges,
+        songs: bool,
+    ) -> Result<Transaction<'_>> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -521,7 +599,7 @@ impl Store {
                 edited.is(&folder.join(&known.path), known.stamp)
             }
             // There is nothing left to forget.
-            None => changes.values().all(Option::is_none),
+            None => !songs && changes.values().all(Option::is_none),
         };
         if !same {
             return Err(Error::UnknownFile);
@@ -537,6 +615,9 @@ impl Store {
         for (file, kept) in files {
             for (field, value) in kept.iter() {
                 kept::set(&tx, *file, field, Some(value))?;
+            }
+            if !kept.songs().is_empty() {
+                kept::set_songs(&tx, *file, kept.songs())?;
             }
         }
         Ok(tx.commit()?)
@@ -618,7 +699,7 @@ fn query_roots(conn: &Connection) -> rusqlite::Result<Vec<Root>> {
 fn query_files(conn: &Connection, with_kept: bool) -> rusqlite::Result<Vec<Entry>> {
     let only = |column| {
         if with_kept {
-            format!("WHERE {column} IN (SELECT file FROM kept)")
+            format!("WHERE {column} IN (SELECT file FROM kept_values)")
         } else {
             String::new()
         }

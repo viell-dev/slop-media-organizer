@@ -6,6 +6,26 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Make an index one of an earlier version, from 5 on.
+pub(crate) fn go_back(conn: &rusqlite::Connection, version: i64) {
+    if version < 16 {
+        conn.execute_batch(
+            "DROP VIEW kept_values; DROP TABLE subtrack_kept; DROP TABLE subtracks;",
+        )
+        .unwrap();
+    }
+    let columns = [
+        (16, ["sheet_size", "sheet_modified_ns", "sheet"].as_slice()),
+        (9, &["width", "height"]),
+    ];
+    let later = columns.iter().filter(|(added, _)| *added > version);
+    for column in later.flat_map(|(_, columns)| *columns) {
+        let drop = format!("ALTER TABLE files DROP COLUMN {column}");
+        conn.execute(&drop, []).unwrap();
+    }
+    conn.pragma_update(None, "user_version", version).unwrap();
+}
+
 /// Make a symbolic link to a file or folder. Windows only lets administrators do this, unless its
 /// developer mode is on.
 pub(crate) fn symlink(to: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
