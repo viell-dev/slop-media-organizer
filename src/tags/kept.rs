@@ -251,7 +251,7 @@ pub fn remark_on_edit(
 }
 
 /// What to know about a value that only the library has, given why.
-fn only_kept(field: Field, reason: &str) -> String {
+pub(crate) fn only_kept(field: Field, reason: &str) -> String {
     if field.is_split() {
         format!("The split is only in the library: {reason}")
     } else {

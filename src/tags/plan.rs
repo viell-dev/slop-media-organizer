@@ -16,7 +16,7 @@ use super::{
     text::{self, Fit, converted, converted_key, encode, fit, mistake, names, read, texts},
     values::{first, get, owned, within},
 };
-use crate::subtracks;
+use crate::subtracks::{self, Key};
 
 /// Why clearing a tag leaves a value in a file.
 const READ_ONLY: &str = "The file still has a value in a field that a save leaves alone";
@@ -288,6 +288,17 @@ impl<'a> Planner<'a> {
                     && !subtracks::is_source(work.kind.location(), key)
             });
             work.remove_keys(keys.map(str::to_owned).collect());
+        }
+    }
+
+    /// Replace the list of the songs in the recording, unless this save takes it out.
+    fn list_songs(&mut self, key: &Key, text: &str) {
+        let mut works = self.works.iter_mut();
+        let work = works.find(|work| work.kind.location() == key.location && work.usage.writes());
+        if let Some(work) = work
+            && !work.texts(&key.name).is_empty()
+        {
+            work.set(&key.name, vec![text.to_owned()]);
         }
     }
 
@@ -611,6 +622,20 @@ impl Plan {
 /// Returns an error if a value is a mistake, which neither of them takes, or if the library does
 /// not have the file and the file cannot hold all of an edit.
 pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan, Error> {
+    plan_with_songs(data, edits, kept, None)
+}
+
+/// The same with another text for the list of the songs in the recording, which is under this key.
+/// The file only gets it if the settings let a save write this kind of metadata.
+///
+/// # Errors
+/// Returns the errors of [`plan`].
+pub(crate) fn plan_with_songs(
+    data: &Metadata,
+    edits: &Fields,
+    kept: Option<&Kept>,
+    songs: Option<(&Key, &str)>,
+) -> Result<Plan, Error> {
     let file = data.in_file();
     if let Some((field, reason)) = mistakes(file, edits) {
         return Err(Error::invalid(field, reason));
@@ -630,6 +655,9 @@ pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan
     let planner = loop {
         let mut planner = Planner::new(file, stays);
         planner.run(&values, &fields);
+        if let Some((key, text)) = songs {
+            planner.list_songs(key, text);
+        }
         if kept.is_some() || !planner.leave_more(&values) {
             break planner;
         }
@@ -734,7 +762,7 @@ fn beside(fields: impl Iterator<Item = Field>) -> Vec<Field> {
 }
 
 /// The first edit with a value that is a mistake in any file, and why.
-fn mistakes(file: InFile<'_>, edits: &Fields) -> Option<(Field, &'static str)> {
+pub(crate) fn mistakes(file: InFile<'_>, edits: &Fields) -> Option<(Field, &'static str)> {
     let mut values = edits
         .iter()
         .flat_map(|(field, values)| values.iter().map(move |value| (*field, value)));

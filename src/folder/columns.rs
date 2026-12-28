@@ -56,6 +56,15 @@ impl Column {
         })
     }
 
+    /// Whether a song within a file shows here what the file has. `has` says whether the song has a
+    /// value of its own for a tag.
+    pub(crate) fn of_file(self, has: impl Fn(Field) -> bool) -> bool {
+        match self.tag() {
+            Some((field, _)) => !has(field),
+            None => !matches!(self, Self::Duration | Self::Kept),
+        }
+    }
+
     /// The tag field that the column shows, with the part if it shows one of its date.
     pub(crate) const fn tag(self) -> Option<(Field, Option<DatePart>)> {
         match self {

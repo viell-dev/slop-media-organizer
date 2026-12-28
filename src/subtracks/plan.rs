@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeMap, time::Duration};
 
-use super::{Beside, KeptSong, Listed, Source, find, helium, of_songs, same_songs, sheet};
+use super::{Beside, KeptSong, Key, Listed, Source, find, helium, of_songs, same_songs, sheet};
 use crate::tags::{Field, Fields, Kept, KeptChanges, KeptValue, SEPARATOR, Tags};
 
 /// The values that songs are to have, by their number. A song without values for a field follows its
@@ -64,6 +64,22 @@ impl Source {
         }
     }
 
+    /// The kind of metadata that has it, if it is not the sheet beside the file.
+    pub(crate) fn key(&self) -> Option<&Key> {
+        match self {
+            Self::Beside => None,
+            Self::Sheet(key) | Self::Helium(key) => Some(key),
+        }
+    }
+
+    /// Whether it has a place for a field of a song.
+    pub(crate) fn has_place(&self, field: Field) -> bool {
+        match self {
+            Self::Beside | Self::Sheet(_) => sheet::has_place(field),
+            Self::Helium(_) => helium::has_place(field),
+        }
+    }
+
     /// Why it does not hold a value of a song as it is, if so.
     #[must_use]
     pub fn misfit(&self, field: Field, value: &str) -> Option<&'static str> {
@@ -71,6 +87,25 @@ impl Source {
             Self::Beside | Self::Sheet(_) => sheet::misfit(field, value),
             Self::Helium(_) => helium::misfit(field, value),
         }
+    }
+}
+
+/// What the library keeps for the songs of a recording around a save.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct KeptSongs {
+    /// Before it.
+    pub before: Vec<KeptSong>,
+    /// While the sheet or file can still have either its old values or the new ones.
+    pub during: Vec<KeptSong>,
+    /// Once that has the new ones.
+    pub after: Vec<KeptSong>,
+}
+
+impl KeptSongs {
+    /// Whether the library changes.
+    #[must_use]
+    pub fn changes(&self) -> bool {
+        self.before != self.after
     }
 }
 
@@ -88,7 +123,7 @@ pub fn kept_after(
     after: &[Listed],
     kept: &[KeptSong],
     edits: &SongEdits,
-) -> Vec<KeptSong> {
+) -> KeptSongs {
     let identities = |songs: &[Listed]| songs.iter().map(|song| song.part).collect::<Vec<_>>();
     // The app never moves songs, and a new title does not make a song another one.
     let places = if identities(before) == identities(after) {
@@ -100,20 +135,35 @@ pub fn kept_after(
     let (each, others) = of_songs(kept, before);
     let none = Fields::new();
     let songs = before.iter().zip(each).zip(places);
-    let songs = songs.map(|((song, mut kept), place)| {
+    let songs = songs.map(|((song, known), place)| {
         let now = place.map(|place| &after[place]);
         let in_list = |field| now.map_or(&[][..], |song| song.own(field));
         let edits = edits.get(&song.number).unwrap_or(&none);
-        let changes = kept_song(song, &kept, edits, in_list);
-        kept.apply(changes);
-        let Listed { part, .. } = *now.unwrap_or(song);
-        let title = now.unwrap_or(song).identity().title.to_owned();
-        KeptSong { part, title, kept }
+        let changes = kept_song(song, &known, edits, in_list);
+        let (mut during, mut after) = (known.clone(), known);
+        let new = changes.iter().filter(|(_, value)| value.is_some());
+        during.apply(new.map(|(field, value)| (*field, value.clone())).collect());
+        after.apply(changes);
+        let song = now.unwrap_or(song);
+        [during, after].map(|kept| KeptSong {
+            part: song.part,
+            title: song.identity().title.to_owned(),
+            kept,
+        })
     });
-    let songs = songs.chain(others).filter(|song| !song.kept.is_empty());
-    let mut songs: Vec<_> = songs.collect();
-    songs.sort_by_key(|song| song.part.start);
-    songs
+    let all: Vec<_> = songs.collect();
+    let [during, after] = [0, 1].map(|state| {
+        let songs = all.iter().map(|states| &states[state]).chain(&others);
+        let songs = songs.filter(|song| !song.kept.is_empty()).cloned();
+        let mut songs: Vec<_> = songs.collect();
+        songs.sort_by_key(|song| song.part.start);
+        songs
+    });
+    KeptSongs {
+        before: kept.to_vec(),
+        during,
+        after,
+    }
 }
 
 fn kept_song<'a>(
@@ -189,7 +239,8 @@ mod tests {
         let rewritten = Rewritten::new(&tags, Some(&before), HOUR, edits).unwrap();
         let after = beside(&rewritten.after);
         let [before, now] = [&before, &after].map(|sheet| list(&tags, Some(sheet), HOUR));
-        (rewritten.after, kept_after(&before, &now, kept, edits))
+        let kept = kept_after(&before, &now, kept, edits);
+        (rewritten.after, kept.after)
     }
 
     fn shown(kept: &[KeptSong]) -> Vec<String> {

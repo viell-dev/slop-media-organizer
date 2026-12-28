@@ -6,7 +6,7 @@ mod system;
 
 use std::{
     ffi::OsStr,
-    fs::File,
+    fs::{self, File},
     io,
     path::{Path, PathBuf},
 };
@@ -48,9 +48,9 @@ pub struct Change {
     version: Version,
 }
 
-/// A verified copy of a file with its new tags, ready to take the file's place.
+/// A copy of a file, to take its place once it has something else in it.
 #[derive(Debug)]
-pub struct Ready {
+pub(crate) struct Substitute {
     /// The path the file was given by, which can be a link.
     path: PathBuf,
     target: PathBuf,
@@ -58,6 +58,86 @@ pub struct Ready {
     source: File,
     stat: Stat,
     copy: TempPath,
+}
+
+impl Substitute {
+    /// Copy the file that a path leads to. `check` can refuse to before that.
+    fn new(
+        path: &Path,
+        copying: &Copying<'_>,
+        check: impl FnOnce(&Stat) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
+        let target = path.canonicalize()?;
+        // Replacement only requires directory access. Require write access to the original too.
+        let source = system::open(&target).map_err(|error| match error.kind() {
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+                Error::NotWritable
+            }
+            io::ErrorKind::IsADirectory => Error::FileKind,
+            _ => error.into(),
+        })?;
+        let stat = Stat::of(&source)?;
+        check(&stat)?;
+        system::check_kind(&source.metadata()?)?;
+        if stat.links != 1 {
+            return Err(Error::FileKind);
+        }
+        let copy = system::copy(&source, &target, copying)?;
+        Ok(Self {
+            path: path.to_owned(),
+            target,
+            source,
+            stat,
+            copy,
+        })
+    }
+
+    /// Prepare a small file that is to have the bytes that `content` makes of those it has.
+    ///
+    /// # Errors
+    /// Fails if the file cannot be replaced, on I/O errors, and if `content` does.
+    pub(crate) fn with(
+        path: &Path,
+        content: impl FnOnce(&[u8]) -> Result<Vec<u8>, Error>,
+    ) -> Result<Self, Error> {
+        let new = Self::new(path, &|_| true, |_| Ok(()))?;
+        fs::write(&new.copy, content(&fs::read(&new.copy)?)?)?;
+        new.finish()?;
+        Ok(new)
+    }
+
+    /// Give the copy everything that the file has besides its content.
+    fn finish(&self) -> io::Result<()> {
+        system::finish(&self.source, &self.copy)
+    }
+
+    /// Replace the file and return where it is. This is quick even if the file is large.
+    ///
+    /// # Errors
+    /// Fails before replacement if the file has changed since it was copied, or on I/O errors.
+    pub(crate) fn replace(self) -> Result<PathBuf, Error> {
+        let Self {
+            path,
+            target,
+            source,
+            stat,
+            mut copy,
+        } = self;
+        if path.canonicalize()? != target || Stat::at(&target)? != stat {
+            return Err(Error::ChangedDuringSave);
+        }
+        // SMB servers may refuse replacement while a handle to the target is open.
+        drop(source);
+        system::replace(&copy, &target)?;
+        copy.disable_cleanup(true);
+        Ok(target)
+    }
+}
+
+/// A verified copy of a file with its new tags, ready to take the file's place.
+#[derive(Debug)]
+pub struct Ready {
+    file: Substitute,
     tags: Metadata,
 }
 
@@ -67,21 +147,8 @@ impl Ready {
     /// # Errors
     /// Fails before replacement if the file has changed since it was copied, or on I/O errors.
     pub fn save(self) -> Result<Metadata, Error> {
-        let Self {
-            path,
-            target,
-            source,
-            stat,
-            mut copy,
-            mut tags,
-        } = self;
-        if path.canonicalize()? != target || Stat::at(&target)? != stat {
-            return Err(Error::ChangedDuringSave);
-        }
-        // SMB servers may refuse replacement while a handle to the target is open.
-        drop(source);
-        system::replace(&copy, &target)?;
-        copy.disable_cleanup(true);
+        let Self { file, mut tags } = self;
+        let target = file.replace()?;
         // On some drives the number of a file goes with its place.
         if let Ok(now) = Stat::at(&target)
             && (now.size, now.modified) == (tags.version.size, tags.version.modified)
@@ -142,46 +209,25 @@ impl Change {
         copying: &Copying<'_>,
         writer: impl FnOnce(&Path, Opened) -> super::Result<()>,
     ) -> Result<Ready, Error> {
-        let target = path.canonicalize()?;
-        // Replacement only requires directory access. Require write access to the original too.
-        let source = system::open(&target).map_err(|error| match error.kind() {
-            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
-                Error::NotWritable
-            }
-            io::ErrorKind::IsADirectory => Error::FileKind,
-            _ => error.into(),
+        let file = Substitute::new(path, copying, |stat| {
+            let is_same = Version::of(stat).is_same_file(&self.version);
+            is_same.then_some(()).ok_or(Error::Replaced)
         })?;
-        let stat = Stat::of(&source)?;
-        if !Version::of(&stat).is_same_file(&self.version) {
-            return Err(Error::Replaced);
-        }
-        system::check_kind(&source.metadata()?)?;
-        if stat.links != 1 {
-            return Err(Error::FileKind);
-        }
-        let copy = system::copy(&source, &target, copying)?;
-        let opened = open(&copy, true)?;
+        let opened = open(&file.copy, true)?;
         if !opened.tags().same(&self.before) {
             return Err(Error::TagsChanged);
         }
-        writer(&copy, opened)?;
-        let after = open(&copy, true)?.metadata(&self.custom);
+        writer(&file.copy, opened)?;
+        let after = open(&file.copy, true)?.metadata(&self.custom);
         if after.format != self.format || !after.tags.same(&self.after) {
             return Err(Error::Verification);
         }
-        system::finish(&source, &copy)?;
+        file.finish()?;
         // The drive can take longer to write a large copy than it took to make it.
-        if !copying(stat.size) {
+        if !copying(file.stat.size) {
             return Err(Error::Stopped);
         }
-        Ok(Ready {
-            path: path.to_owned(),
-            target,
-            source,
-            stat,
-            copy,
-            tags: after,
-        })
+        Ok(Ready { file, tags: after })
     }
 }
 

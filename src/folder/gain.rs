@@ -261,7 +261,9 @@ impl Measured {
         let mut lost = HashSet::new();
         if self.calculation.by_album() {
             for &record in records {
-                if let Some(album) = source.lost_album(record) {
+                if !source.is_song(record)
+                    && let Some(album) = source.lost_album(record)
+                {
                     let reason = "Not read, so its album has no new values";
                     self.skipped.insert(record, reason.into());
                     lost.insert(album);
@@ -270,6 +272,11 @@ impl Measured {
         }
         let mut albums = HashMap::new();
         for &record in records {
+            if source.is_song(record) {
+                let reason = "ReplayGain is only calculated for whole files";
+                self.skipped.insert(record, reason.into());
+                continue;
+            }
             let next = self.groups.len();
             let mut lacks_album = false;
             let (group, shares) = match self.calculation {

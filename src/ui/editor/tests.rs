@@ -113,9 +113,8 @@ fn save_information(root: &Path) {
             .into_iter()
             .zip(1..)
             .map(|(path, id)| File {
-                path,
                 indexed: Some((FileId(id), Kept::default())),
-                album: None,
+                ..path.into()
             })
             .collect(),
     );

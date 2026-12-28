@@ -482,7 +482,7 @@ mod tests {
             assert_ne!(before, folder, "{arguments:?}");
             let change = title(&read(&path)?);
             let ready = change.prepare(&path, &|_| true)?;
-            assert_eq!(access(&ready.copy)?, before, "{arguments:?}");
+            assert_eq!(access(&ready.file.copy)?, before, "{arguments:?}");
             ready.save()?;
             assert_eq!(access(&path)?, before, "{arguments:?}");
             assert_eq!(read(&path)?.fields[&Title], ["Changed"]);

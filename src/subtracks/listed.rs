@@ -85,8 +85,15 @@ impl Listed {
         !self.own(field).is_empty() || kept.get(field).is_some()
     }
 
-    /// The values that this song has from its recording, given what is `kept` for the song and what
-    /// the file has for this field.
+    /// Whether this song has the value of its recording for a field as long as it has none itself,
+    /// given what is `kept` for the song.
+    #[must_use]
+    pub fn follows(&self, field: Field, kept: &Kept) -> bool {
+        shares(field) && !goes_with(field).is_some_and(|name| self.has(name, kept))
+    }
+
+    /// The values that this song has from its recording while it has none for this field, given what
+    /// is `kept` for the song and what the file has.
     #[must_use]
     pub fn inherited<'a>(
         &'a self,
@@ -94,8 +101,7 @@ impl Listed {
         kept: &Kept,
         of_file: impl FnOnce() -> Vec<Cow<'a, str>>,
     ) -> Vec<Cow<'a, str>> {
-        let has = |field| self.has(field, kept);
-        if has(field) || !shares(field) || goes_with(field).is_some_and(has) {
+        if !self.follows(field, kept) {
             return Vec::new();
         }
         let values = of_file();
@@ -168,11 +174,14 @@ pub fn same_songs(before: &[Identity<'_>], now: &[Identity<'_>]) -> Vec<Option<u
     let mut same = vec![None; before.len()];
     let mut taken = vec![false; now.len()];
     let mut find = |test: &dyn Fn(usize, usize) -> bool| {
-        for old in 0..before.len() {
-            if same[old].is_none()
-                && let Some(new) = (0..now.len()).find(|&new| !taken[new] && test(old, new))
-            {
-                (same[old], taken[new]) = (Some(new), true);
+        for (old, same) in same
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, same)| same.is_none())
+        {
+            *same = (0..now.len()).find(|&new| !taken[new] && test(old, new));
+            if let Some(new) = *same {
+                taken[new] = true;
             }
         }
     };

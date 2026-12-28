@@ -20,7 +20,7 @@ pub use found::{Found, Key, Source, find};
 pub use helium::read as read_helium;
 pub(crate) use listed::of_songs;
 pub use listed::{Identity, KeptSong, Listed, list, same_songs};
-pub use plan::{Rewritten, SongEdits, kept_after};
+pub use plan::{KeptSongs, Rewritten, SongEdits, kept_after};
 pub(crate) use sheet::{LARGEST, file_name, is_sheet};
 pub use sheet::{Sheet, Unusable};
 

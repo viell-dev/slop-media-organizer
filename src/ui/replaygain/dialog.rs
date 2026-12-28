@@ -496,7 +496,7 @@ impl Run {
         let mut grid = self.grid.borrow_mut();
         for outcome in outcomes {
             let record = outcome.record;
-            if !editor::settle(&mut grid, outcome) {
+            if !outcome.settle(&mut grid) {
                 // Nothing tries again.
                 grid.mark_saved(record);
                 measured.not_saved(record);

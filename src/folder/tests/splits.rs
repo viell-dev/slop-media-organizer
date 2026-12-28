@@ -8,7 +8,10 @@ use super::{
     },
     *,
 };
-use crate::tags::{Format, Id3Version, Items, Location, NativeKey, Split, Use};
+use crate::{
+    subtracks::SongEdits,
+    tags::{Format, Id3Version, Items, Location, NativeKey, Split, Use},
+};
 
 const NO_FIELD: &str = "The settings give this tag no field that a save writes in such files";
 
@@ -179,7 +182,8 @@ fn a_clear_that_would_show_another_value_is_refused() {
         let records = grid.source::<Records>().unwrap();
         let mut edits = records.edits(grid.changes());
         let edits = edits.remove(&RecordId(0)).unwrap();
-        assert_eq!(records.plan(RecordId(0), &edits).is_ok(), in_library);
+        let planned = records.plan_all(RecordId(0), &edits, &SongEdits::new());
+        assert_eq!(planned.file.unwrap().is_ok(), in_library);
     }
 }
 

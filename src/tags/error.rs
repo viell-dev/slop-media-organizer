@@ -66,7 +66,7 @@ impl Error {
         )
     }
 
-    pub(super) fn invalid(field: Field, reason: &'static str) -> Self {
+    pub(crate) fn invalid(field: Field, reason: &'static str) -> Self {
         Self::InvalidValue { field, reason }
     }
 
