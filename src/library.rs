@@ -54,7 +54,7 @@ pub use names::Names;
 pub use playlist::{Playlist, Progress, Song};
 pub use refresh::{Event, Listing, Moved, Refresh, refresh, reread};
 pub use renamed::{Renamed, RenamedFiles, follow};
-pub use saving::{Job, Outcome, SavedSongs, Saver, save_in_file};
+pub use saving::{Job, Outcome, SavedList, SavedSongs, Saver, save_in_file, save_new_list};
 pub use search::{Query, Targets, Texts};
 pub use songs::{Songs, Within};
 pub use store::{Error, Staged, Store};

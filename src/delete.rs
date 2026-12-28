@@ -263,6 +263,52 @@ impl Deletion {
     }
 }
 
+/// How a file is taken out of the way that has nothing left to say, without deleting it for good.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Away {
+    /// It goes to the trash of the system.
+    Trash,
+    /// Its name gets `.bak` at the end.
+    Rename,
+}
+
+impl Away {
+    /// What is possible for a file. Not every drive has a trash.
+    #[must_use]
+    pub fn of(path: &Path) -> Self {
+        if system::has_trash(path) {
+            Self::Trash
+        } else {
+            Self::Rename
+        }
+    }
+
+    /// Take the file out of the way.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be moved.
+    pub fn put(self, path: &Path) -> io::Result<()> {
+        if self == Self::Trash {
+            return system::trash(path);
+        }
+        let mut number = 1;
+        let free = loop {
+            let mut name = path.as_os_str().to_owned();
+            name.push(".bak");
+            if number > 1 {
+                name.push(number.to_string());
+            }
+            match fs::symlink_metadata(&name) {
+                Err(error) if error.kind() == ErrorKind::NotFound => break name,
+                Err(error) => return Err(error),
+                Ok(_) => number += 1,
+            }
+        };
+        fs::rename(path, free)
+    }
+}
+
 impl Deleted {
     fn has_left(&self, folder: &Path) -> bool {
         self.left.iter().any(|(left, _)| left.starts_with(folder))

@@ -32,6 +32,7 @@ mod kept;
 mod list;
 mod live;
 mod moves;
+mod new_lists;
 mod search;
 mod songs;
 

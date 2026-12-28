@@ -11,6 +11,7 @@ use crate::{
 /// The shortest song that a border can leave.
 const SHORTEST: Duration = Duration::from_millis(100);
 const TOO_NEAR: &str = "A subtrack has to last a tenth of a second";
+const NOT_IN_ORDER: &str = "Each subtrack has to start after the one before it, and before the end";
 const FIRST: &str = "There is no subtrack before the first one";
 /// The most songs that a recording can be divided into. CUE sheets have two digits for the number.
 pub const MOST: usize = 99;
@@ -164,6 +165,39 @@ impl Draft {
         Ok(())
     }
 
+    /// Have songs start elsewhere and give them texts for a field, all in one step. An empty text
+    /// is that of the recording.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the starts cannot be these. Nothing changes then.
+    pub fn edit(
+        &mut self,
+        starts: &[(usize, Position)],
+        texts: &[(usize, Field, String)],
+    ) -> Result<(), &'static str> {
+        let mut songs = self.songs.clone();
+        for &(place, at) in starts {
+            songs[place].placed.start = at;
+        }
+        let mut times = songs.iter().map(|song| song.placed.start.time());
+        if !times.clone().is_sorted() || times.any(|time| time > self.length) {
+            return Err(NOT_IN_ORDER);
+        }
+        let times = songs.iter().map(|song| song.placed.start.time());
+        let ends = times.clone().skip(1).chain([self.length]);
+        for (start, end) in times.zip(ends) {
+            fits(None, start, end)?;
+        }
+        for (place, field, text) in texts {
+            let text = Some(text).filter(|text| !text.is_empty());
+            let values = text.cloned().into_iter().collect();
+            songs[*place].edits.insert(*field, values);
+        }
+        self.change(|now| *now = songs);
+        Ok(())
+    }
+
     /// The place nearest to this one at which a song can start without changing the others.
     #[must_use]
     pub fn nearest(&self, place: usize, at: Duration) -> Duration {
@@ -171,13 +205,6 @@ impl Draft {
         let first = before.map_or(Duration::ZERO, |before| before + SHORTEST);
         let last = self.end(place).saturating_sub(SHORTEST);
         at.min(last).max(first)
-    }
-
-    /// Give a song a text for a field, or that of the recording if it is empty.
-    pub fn set_text(&mut self, place: usize, field: Field, text: &str) {
-        let text = Some(text).filter(|text| !text.is_empty());
-        let values = text.map(str::to_owned).into_iter().collect();
-        self.change(|songs| drop(songs[place].edits.insert(field, values)));
     }
 
     /// Divide the recording into this many songs of the same length. Those that there are already keep
@@ -194,24 +221,24 @@ impl Draft {
         if self.length / number < SHORTEST {
             return Err(TOO_NEAR);
         }
-        let step = self.length / number;
+        let length = self.length.as_millis();
         self.change(|songs| {
             songs.resize_with(count.max(1), || Drafted::new(Position::START));
-            for (number, song) in (0..).zip(songs) {
-                let start = (step * number).as_millis();
+            for (before, song) in (0..).zip(songs) {
+                let start = length * before / u128::from(number);
                 song.placed.start = Position::millis(u64::try_from(start).unwrap_or(0));
             }
         });
         Ok(())
     }
 
-    /// Take the songs of another list, such as a sheet from somewhere else. Those that are the same as
-    /// here keep what only the library has for them.
+    /// Take the songs of another list, such as a sheet from somewhere else, for a recording by this
+    /// artist. Those that are the same as here keep what only the library has for them.
     ///
     /// # Errors
     ///
     /// Returns why that cannot be.
-    pub fn take(&mut self, new: &Songs) -> Result<(), &'static str> {
+    pub fn take(&mut self, new: &Songs, artist: &str) -> Result<(), &'static str> {
         let songs: Vec<_> = new.songs.iter().collect();
         let within = songs.iter().filter(|song| song.start.time() < self.length);
         let count = within.count();
@@ -246,12 +273,16 @@ impl Draft {
         let mut fields: Vec<_> = fields.copied().collect();
         fields.sort_unstable();
         fields.dedup();
+        // The performer of a sheet is that of each song without one of its own.
+        let of_all = new.shared.get(&Field::AlbumArtist);
+        let of_all = of_all.filter(|of_all| of_all.join(SEPARATOR) != artist);
         let songs = songs.iter().zip(was).map(|(song, was)| {
             // A sheet that has no value for something takes that of the list so far away too.
             let mut edits: Fields = match was {
                 Some(_) => fields.iter().map(|field| (*field, Vec::new())).collect(),
                 None => Fields::new(),
             };
+            edits.extend(of_all.map(|of_all| (Field::Artist, of_all.clone())));
             edits.extend(song.values.clone());
             // Its number is its place in the new list.
             edits.remove(&Field::TrackNumber);
@@ -338,7 +369,7 @@ fn fits(before: Option<Duration>, at: Duration, after: Duration) -> Result<(), &
 /// A place as the user sees it, such as `5:12.480`.
 #[must_use]
 pub fn place_text(at: Duration) -> String {
-    let millis = at.as_millis();
+    let millis = (at + Duration::from_micros(500)).as_millis();
     let (seconds, millis) = (millis / 1000, millis % 1000);
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     if hours > 0 {
@@ -380,7 +411,7 @@ pub fn read_place(text: &str) -> Option<Position> {
 mod tests {
     use super::*;
     use crate::{
-        subtracks::{Beside, Sheet, SheetStamp, find, list},
+        subtracks::{Beside, Sheet, find, list},
         tags::Tags,
     };
 
@@ -391,13 +422,7 @@ mod tests {
 
     fn draft(sheet: &str) -> Draft {
         let length = Duration::from_mins(12);
-        let beside = Beside {
-            stamp: SheetStamp {
-                size: 1,
-                modified_ns: 1,
-            },
-            text: Some(sheet.into()),
-        };
+        let beside = Beside::planned(sheet);
         let tags = Tags::default();
         let found = find(&tags, Some(&beside), length).next();
         let songs = found.map_or_else(Vec::new, |found| found.songs.songs);
@@ -424,7 +449,9 @@ mod tests {
         assert_eq!(draft.placed(), []);
         assert_eq!(draft.split(at("5:00")), Ok(1));
         assert_eq!(draft.split(at("2:30.5")), Ok(1));
-        draft.set_text(1, Field::Title, "Pier");
+        draft
+            .edit(&[], &[(1, Field::Title, "Pier".into())])
+            .unwrap();
         assert_eq!(shown(&draft), ["0:00.000", "2:30.500 Pier", "5:00.000"]);
         assert_eq!(draft.end(1), Duration::from_mins(5));
         assert_eq!(draft.end(2), Duration::from_mins(12));
@@ -451,7 +478,9 @@ mod tests {
         assert_eq!(shown(&draft), ["0:00.000", "2:30.500", "5:00.000"]);
         assert!(draft.redo());
         assert_eq!(draft.steps(), [true, true]);
-        draft.set_text(0, Field::Title, "Tidewater");
+        draft
+            .edit(&[], &[(0, Field::Title, "Tidewater".into())])
+            .unwrap();
         assert!(!draft.redo());
         while draft.undo() {}
         assert!(!draft.is_changed());
@@ -473,7 +502,9 @@ mod tests {
         assert_eq!(was, [Some(1), None, Some(3)]);
         assert_eq!(draft.was(2), Some(2));
         assert_eq!(draft.text(0, Field::Artist), "Nora Vale");
-        draft.set_text(0, Field::Artist, "");
+        draft
+            .edit(&[], &[(0, Field::Artist, String::new())])
+            .unwrap();
         assert_eq!(draft.text(0, Field::Artist), "");
         assert_eq!(
             draft.edits()[&1],
@@ -498,7 +529,7 @@ mod tests {
             TRACK 03 AUDIO\nTITLE \"Slow Signal\"\nPERFORMER \"Tom Reed\"\nINDEX 01 05:00:36\n\
             TRACK 04 AUDIO\nTITLE \"Too late\"\nINDEX 01 20:00:00\n";
         let other = Sheet::new(other).unwrap().songs;
-        draft.take(&other).unwrap();
+        draft.take(&other, "").unwrap();
         let expected = [
             "0:00.000 Intro",
             "0:20.000 Tidewater",
@@ -518,7 +549,7 @@ mod tests {
             songs: other.songs[2..].to_vec(),
             ..other
         };
-        assert!(draft.take(&late).is_err());
+        assert!(draft.take(&late, "").is_err());
     }
 
     #[test]

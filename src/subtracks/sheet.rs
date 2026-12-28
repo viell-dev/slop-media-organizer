@@ -3,12 +3,21 @@
 mod arrange;
 mod edit;
 
-use std::{ffi::OsStr, fmt, path::Path};
+use std::{
+    ffi::OsStr,
+    fmt,
+    fs::File,
+    io::{self, Read as _},
+    path::Path,
+};
 
 use super::{Position, Song, Songs, put};
-use crate::tags::{Field, Fields};
+use crate::{
+    encoding::decode,
+    tags::{Field, Fields},
+};
 
-pub(crate) use arrange::{arrange, create, heading};
+pub(super) use arrange::{arrange, create, heading, name_file};
 pub(crate) use edit::{edit, has_place, misfit};
 
 /// The largest sheet that is read. Real ones have a few kilobytes.
@@ -108,6 +117,22 @@ const VALUES: [(&str, Option<Field>, Option<Field>); 19] = {
 };
 
 impl Sheet {
+    /// Read the sheet in a file, whatever its encoding is.
+    ///
+    /// # Errors
+    /// Fails if it cannot be read, is far too large, or does not divide a recording into songs.
+    pub fn read(path: &Path) -> io::Result<Self> {
+        let mut bytes = Vec::new();
+        File::open(path)?
+            .take(LARGEST + 1)
+            .read_to_end(&mut bytes)?;
+        if u64::try_from(bytes.len()).is_ok_and(|size| size > LARGEST) {
+            return Err(io::Error::other("It is too large to be a CUE sheet."));
+        }
+        let (_, text) = decode(&bytes);
+        Self::new(&text).map_err(io::Error::other)
+    }
+
     /// Read the text of a sheet.
     ///
     /// # Errors
@@ -118,7 +143,7 @@ impl Sheet {
         // The songs, with where they start as far as that is known. There is no sound of data tracks.
         let mut songs: Vec<(Option<Position>, Fields)> = Vec::new();
         let mut is_audio = true;
-        for line in text.trim_start_matches('\u{feff}').lines() {
+        for line in split_mark(text).1.lines() {
             if let Some((start, end)) = file_name(line) {
                 if file.replace(line[start..end].to_owned()).is_some() {
                     return Err(Unusable::SeveralFiles);
@@ -168,6 +193,12 @@ impl Sheet {
             songs: Songs { shared, songs },
         })
     }
+}
+
+/// Split off the mark that says how a file is encoded, which belongs to no line.
+fn split_mark(text: &str) -> (&str, &str) {
+    let sheet = text.trim_start_matches('\u{feff}');
+    text.split_at(text.len() - sheet.len())
 }
 
 /// Split off the first word of a line.

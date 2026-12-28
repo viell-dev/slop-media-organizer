@@ -9,6 +9,7 @@ mod draft;
 mod found;
 mod helium;
 mod listed;
+mod new_list;
 mod plan;
 mod sheet;
 
@@ -24,6 +25,9 @@ pub use found::{Found, Key, Source, find};
 pub use helium::read as read_helium;
 pub(crate) use listed::of_songs;
 pub use listed::{Identity, KeptSong, Listed, list, same_songs};
+pub(crate) use new_list::{Arranged, SheetChange, arrange, is_writable};
+pub use new_list::{NewList, Places};
+pub(crate) use plan::kept_in_new;
 pub use plan::{KeptSongs, Rewritten, SongEdits, is_none, kept_after};
 pub(crate) use sheet::{LARGEST, file_name, is_sheet};
 pub use sheet::{Sheet, Unusable};

@@ -97,7 +97,9 @@ impl Entry {
         let kept = self.kept.as_ref().map_or(&[][..], Kept::songs);
         let (kept, _) = subtracks::of_songs(kept, &listed);
         Some(SongList {
-            writable: is_writable(data, &source),
+            writable: source
+                .key()
+                .is_none_or(|key| subtracks::is_writable(data, key)),
             source,
             songs: listed.into_iter().zip(kept).collect(),
         })
@@ -174,7 +176,8 @@ impl Entry {
         let new = Rewritten::new(&data.tags, beside, length, songs).ok_or_else(gone)?;
         let plan = match new.source.key() {
             Some(key) => {
-                let songs = new.changes().then_some((key, &*new.after));
+                let songs = new.changes().then_some((key, Some(&*new.after)));
+                let songs = songs.as_slice();
                 Some(tags::plan_with_songs(
                     data,
                     edits,
@@ -215,14 +218,6 @@ impl Entry {
             },
         ))
     }
-}
-
-/// Whether a save of the file writes what lists its songs.
-fn is_writable(data: &Metadata, source: &Source) -> bool {
-    source.key().is_none_or(|key| {
-        let usage = data.custom.rules().of(data.format, key.location);
-        usage.writes() && data.format.writes(key.location)
-    })
 }
 
 impl SongList {

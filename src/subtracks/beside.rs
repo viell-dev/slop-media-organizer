@@ -2,13 +2,16 @@
 
 use std::{
     fs::{self, File},
-    io::{self, Read as _},
+    io::{self, Read as _, Write as _},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
 
+use tempfile::{Builder, TempPath};
+
 use super::{LARGEST, Sheet};
 use crate::{
+    delete::Away,
     encoding::{Encoding, decode},
     tags::{self, save::Substitute},
 };
@@ -57,6 +60,12 @@ pub struct Beside {
 }
 
 impl Beside {
+    /// Where the sheet beside a recording is, or where it would be.
+    #[must_use]
+    pub fn place(recording: &Path) -> PathBuf {
+        find(recording).map_or_else(|| recording.with_extension(EXTENSIONS[0]), |(path, _)| path)
+    }
+
     /// Read the sheet beside a recording, if it has one.
     ///
     /// # Errors
@@ -122,9 +131,59 @@ impl Beside {
         })
     }
 
+    /// Prepare a sheet with this text for a recording that has none.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be written.
+    pub(crate) fn create(recording: &Path, text: &str) -> io::Result<NewSheet> {
+        let path = recording.with_extension(EXTENSIONS[0]);
+        let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        // Unlike other temporary files, this gets the access rights of any new file.
+        let mut copy = Builder::new().make_in(folder, |path| File::create_new(path))?;
+        let encoding = Encoding::Utf8;
+        let marked = !text.is_ascii() && !text.starts_with('\u{feff}');
+        let mark = if marked { "\u{feff}" } else { "" };
+        copy.write_all(&encoding.encode(&format!("{mark}{text}")))?;
+        copy.as_file().sync_all()?;
+        let copy = copy.into_temp_path();
+        Ok(NewSheet { copy, path })
+    }
+
+    /// Take the sheet beside a recording away, if it still has the text that is known.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be moved, or if another program has changed it since it was read.
+    pub(crate) fn put_away(recording: &Path, known: &str, away: Away) -> Result<(), tags::Error> {
+        let (path, _) = find(recording).ok_or(tags::Error::Replaced)?;
+        if decode(&fs::read(&path)?).1 != known {
+            return Err(tags::Error::TagsChanged);
+        }
+        Ok(away.put(&path)?)
+    }
+
     /// The stamp of the sheet that [`read`](Self::read) would read now.
     pub(crate) fn stamp(recording: &Path) -> Option<SheetStamp> {
         find(recording).map(|(_, stamp)| stamp)
+    }
+}
+
+/// A sheet that is written, but has another name so far.
+#[derive(Debug)]
+pub(crate) struct NewSheet {
+    copy: TempPath,
+    path: PathBuf,
+}
+
+impl NewSheet {
+    /// Give it its name, unless something else has got that.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is something else now, and on I/O errors.
+    pub(crate) fn place(self) -> io::Result<()> {
+        Ok(self.copy.persist_noclobber(self.path)?)
     }
 }
 

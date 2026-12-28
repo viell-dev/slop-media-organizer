@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, ops::Range};
 
-use super::{VALUES, first_word, value};
+use super::{VALUES, first_word, split_mark, value};
 use crate::tags::{Field, Fields, SEPARATOR};
 
 /// Give songs these values, by their number. A sheet has no place for every field. What cannot be
@@ -10,9 +10,7 @@ use crate::tags::{Field, Fields, SEPARATOR};
 ///
 /// `text` is a sheet that can be read.
 pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
-    // The mark says how the file is encoded, and belongs to no line.
-    let sheet = text.trim_start_matches('\u{feff}');
-    let mark = &text[..text.len() - sheet.len()];
+    let (mark, sheet) = split_mark(text);
     let mut lines: Vec<_> = sheet.split_inclusive('\n').map(str::to_owned).collect();
     for (number, fields) in edits {
         for (field, values) in fields {
