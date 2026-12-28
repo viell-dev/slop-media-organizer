@@ -20,7 +20,7 @@ use crate::tags::{Field, Fields};
 
 pub use beside::{Beside, SheetStamp};
 pub use chapters::{Change as ChapterChange, Kind as ChapterKind};
-pub use check::{Mismatch, check};
+pub use check::{Mismatch, check, differ};
 pub use draft::{Draft, MOST, place_text, read_place};
 pub use found::{Found, Key, Source, find};
 pub(crate) use found::{is_chapter, is_source};

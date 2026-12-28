@@ -104,6 +104,8 @@ struct Read {
     draft: Draft,
     /// Every list that it has.
     known: Known,
+    /// Whether these are not the same, so that a save has something to do without a change.
+    differ: bool,
     /// Where the window has started to save it.
     offered: Places,
     possible: [Result<(), &'static str>; 3],
@@ -217,7 +219,8 @@ impl SubtrackEditor {
         editor.build(&window);
         editor.connect(&window);
         window.present();
-        glib::spawn_future_local(Rc::clone(&editor).read());
+        let kept = editor.file.entry.kept.clone();
+        glib::spawn_future_local(Rc::clone(&editor).read(kept));
         editor
     }
 
@@ -496,8 +499,8 @@ impl SubtrackEditor {
         }
     }
 
-    /// Read the file, which can have changed since the library did.
-    async fn read(self: Rc<Self>) {
+    /// Read the file, which can have changed since the library did. That has `kept` these values.
+    async fn read(self: Rc<Self>, kept: Kept) {
         let (path, custom) = (self.file.path(), self.custom.clone());
         let read = gio::spawn_blocking(move || read(&path, &custom))
             .await
@@ -511,7 +514,7 @@ impl SubtrackEditor {
             }
             let beside = self.library.upgrade();
             let beside = beside.is_some_and(|library| library.settings.borrow().subtracks_beside);
-            self.take_file(&data, sheet.as_ref(), (name, away), beside);
+            self.take_file((&data, &kept), sheet.as_ref(), (name, away), beside);
             Ok(())
         });
         if let Err(reason) = read {
@@ -526,7 +529,7 @@ impl SubtrackEditor {
     /// Take what the file has. A new list goes beside it if `prefers_beside` and that is possible.
     fn take_file(
         &self,
-        data: &Metadata,
+        (data, kept): (&Metadata, &Kept),
         sheet: Option<&Beside>,
         (name, away): (String, Away),
         prefers_beside: bool,
@@ -554,12 +557,15 @@ impl SubtrackEditor {
         for (check, possible) in self.places.iter().zip(possible) {
             check.set_tooltip_text(possible.err());
         }
-        let kept = &self.file.entry.kept;
         let mut state = self.state.borrow_mut();
-        state.versions = vec![data.version];
+        if !state.versions.contains(&data.version) {
+            state.versions.push(data.version);
+        }
+        let is_first = state.read.is_none();
         state.read = Some(Read {
             draft: Draft::new(known.songs.clone(), &starts, length, kept.songs()),
             known,
+            differ: subtracks::differ(&data.tags, sheet, length),
             offered,
             possible,
             in_tags: InTags::of(data).ok(),
@@ -569,7 +575,7 @@ impl SubtrackEditor {
         });
         drop(state);
         self.lock(false);
-        self.show(Some(0));
+        self.show(is_first.then_some(0));
         self.follow_player();
         self.canvas.grab_focus();
     }
@@ -1018,7 +1024,7 @@ impl SubtrackEditor {
             let Some(read) = state.read.as_ref().filter(|_| state.saving.is_none()) else {
                 return;
             };
-            if !read.draft.is_changed() && self.wanted() == read.known.places {
+            if !read.draft.is_changed() && self.wanted() == read.known.places && !read.differ {
                 drop(state);
                 if let Some(window) = self.window.upgrade() {
                     window.close();
@@ -1075,17 +1081,8 @@ impl SubtrackEditor {
             Ok(saved) => {
                 // The library reads the file again once the window is closed.
                 self.state.borrow_mut().versions = saved.file.versions;
-                if let Some(Left { reason, known }) = saved.left {
-                    let known = known.map(|known| {
-                        let mut state = self.state.borrow_mut();
-                        state.read.as_mut().expect("it was saved").known = known;
-                    });
-                    self.update();
-                    self.tell("Not everything was saved", &reason).await;
-                    if known.is_some() {
-                        // What was typed is still here, and only here.
-                        return;
-                    }
+                if let Some(left) = saved.left {
+                    return self.go_on(left, saved.entry.kept).await;
                 }
                 self.done.set(true);
                 if let Some(window) = self.window.upgrade() {
@@ -1095,6 +1092,33 @@ impl SubtrackEditor {
             Err(reason) if stop.load(Ordering::Relaxed) => self.message.set_text(&reason),
             Err(reason) => self.tell("Could not save the subtracks", &reason).await,
         }
+    }
+
+    /// Stay open after a save that is only half done, so that the user can do the rest.
+    async fn go_on(self: Rc<Self>, Left { reason, known }: Left, kept: Kept) {
+        let is_old = known.is_some();
+        if let Some(known) = known {
+            // What was typed is still here, and only here.
+            let mut state = self.state.borrow_mut();
+            state.read.as_mut().expect("it was saved").known = known;
+        }
+        self.update();
+        self.tell("Not everything was saved", &reason).await;
+        if is_old {
+            return;
+        }
+        // The list that counts has it all. The other one is still to get it.
+        let wanted = self.wanted();
+        self.lock(true);
+        Rc::clone(&self).read(kept).await;
+        let [tags, beside, helium] = &self.places;
+        tags.set_active(wanted.tags);
+        beside.set_active(wanted.beside);
+        helium.set_active(wanted.helium);
+        if let Some(read) = &mut self.state.borrow_mut().read {
+            read.differ = true;
+        }
+        self.update();
     }
 
     async fn tell(&self, message: &str, detail: &str) {
@@ -1202,6 +1226,9 @@ fn note(read: &Read, wanted: Places) -> String {
         }
     } else {
         notes.push("Choose where to save the subtracks.".to_owned());
+    }
+    if divides && read.differ && wanted == read.known.places {
+        notes.push("The lists of subtracks differ. Save makes them the same.".to_owned());
     }
     let keeps = |place: bool| divides && place;
     if read.known.places.beside && had && !keeps(wanted.beside) {
