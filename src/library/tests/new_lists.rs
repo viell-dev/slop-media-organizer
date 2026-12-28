@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::{
     delete::Away,
-    library::{SavedList, save_new_list},
+    library::{SavedList, Saver, save_new_list},
     subtracks::{
         self, Beside, Draft, KeptSong, Known, Listed, NewList, Placed, Places, Position, SongEdits,
     },
@@ -44,6 +44,8 @@ struct Recording {
     custom: Custom,
     /// What it had once the last save was only half done.
     again: Option<Known>,
+    /// Whether the user stops a save as soon as they can.
+    stops: AtomicBool,
 }
 
 impl Recording {
@@ -89,6 +91,7 @@ impl Recording {
             file,
             custom,
             again: None,
+            stops: AtomicBool::new(false),
         }
     }
 
@@ -160,7 +163,8 @@ impl Recording {
         known: &Known,
     ) -> std::result::Result<Option<String>, String> {
         let (entry, file) = (self.entry.clone(), self.file.clone());
-        let saved = save_new_list(self.index(), &entry, file, (known, new), &self.custom)?;
+        let (writer, lists) = (Saver::new(self.index()), (known, new));
+        let saved = save_new_list(writer, &entry, file, lists, &self.custom, &self.stops)?;
         let SavedList { entry, file, left } = saved;
         // What it returns is what a refresh would find.
         if entry.is_indexed() {
@@ -1009,4 +1013,24 @@ fn a_save_that_is_only_half_done_can_be_tried_again() {
         left.starts_with("The tags have no subtracks any more, but"),
         "{left}"
     );
+}
+
+#[test]
+fn a_save_can_be_stopped_while_the_file_is_copied() {
+    let mut recording = Recording::new(&[], Some(SHEET));
+    recording.stops = AtomicBool::new(true);
+    let before = fs::read(recording.path()).unwrap();
+    let songs = two(61_000, Some(2));
+    let refused = recording.save_songs(songs.clone(), SongEdits::new(), TAGS);
+    assert_eq!(refused.unwrap_err(), "The save was stopped");
+    assert_eq!(recording.sheet().as_deref(), Some(SHEET));
+    // The sheet that counts comes first, and is written at once.
+    let left = recording.save_songs(songs, SongEdits::new(), BOTH);
+    let left = left.unwrap().unwrap();
+    assert!(
+        left.ends_with("could not be changed: The save was stopped"),
+        "{left}"
+    );
+    assert_eq!(recording.listed(), ["0 Tidewater", "61 Slow Signal"]);
+    assert_eq!(fs::read(recording.path()).unwrap(), before);
 }

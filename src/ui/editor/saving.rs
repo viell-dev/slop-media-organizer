@@ -219,6 +219,7 @@ impl Editor {
         let mut failed = 0;
         'receive: while done < total {
             let copying = copying(copied.load(Ordering::Relaxed));
+            let copying = copying.map_or_else(String::new, |copying| format!(" · {copying}"));
             self.status.set_text(&format!(
                 "Saving {done} of {total}{copying} · {failed} failed"
             ));
@@ -250,11 +251,11 @@ impl Editor {
 }
 
 /// How far the copy of a large file is, given in percent, for the status of a save.
-fn copying(percent: u64) -> String {
+pub(in crate::ui) fn copying(percent: u64) -> Option<String> {
     match percent {
-        0 => String::new(),
+        0 => None,
         // A drive can still be writing the copy for a while.
-        100 => " · Finishing a large file".to_owned(),
-        _ => format!(" · Copying a large file: {percent}%"),
+        100 => Some("Finishing a large file".to_owned()),
+        _ => Some(format!("Copying a large file: {percent}%")),
     }
 }

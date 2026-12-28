@@ -2,7 +2,7 @@
 //! modal window on the selected files.
 
 mod gain;
-mod saving;
+pub(super) mod saving;
 
 use std::{
     cell::RefCell,

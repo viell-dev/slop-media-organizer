@@ -4,6 +4,10 @@ use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
     rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -11,7 +15,7 @@ use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     delete::Away,
     folder::Opened,
-    library::{Edited, Entry, Files, save_new_list},
+    library::{Edited, Entry, Files, Saver, save_new_list},
     subtracks::{Known, NewList, Places, SongEdits},
     tags::{Custom, Version},
 };
@@ -58,8 +62,8 @@ struct Removal {
     divided: RefCell<Vec<(usize, Divided)>>,
     /// Whether files are being saved.
     works: Cell<bool>,
-    /// Whether the user has closed the window, which waits for the file that is being saved.
-    leaves: Cell<bool>,
+    /// Whether the user has closed the window. A file that is being copied then stays as it was.
+    leaves: Arc<AtomicBool>,
     /// The versions that the files have had.
     versions: RefCell<Versions>,
 }
@@ -132,7 +136,7 @@ impl Removal {
             remove,
             divided: RefCell::default(),
             works: Cell::default(),
-            leaves: Cell::default(),
+            leaves: Arc::default(),
         });
         let weak = Rc::downgrade(&removal);
         removal.remove.connect_clicked(move |_| {
@@ -145,7 +149,7 @@ impl Removal {
         let kept = Rc::clone(&removal);
         window.connect_close_request(move |_| {
             let removal = &kept;
-            removal.leaves.set(true);
+            removal.leaves.store(true, Ordering::Relaxed);
             if removal.works.get() {
                 return glib::Propagation::Stop;
             }
@@ -160,7 +164,7 @@ impl Removal {
         let slow = Rc::downgrade(&removal);
         glib::timeout_add_local_once(PATIENCE, move || {
             if let Some(removal) = slow.upgrade()
-                && !removal.leaves.get()
+                && !removal.leaves()
                 && let Some(window) = removal.window.upgrade()
                 && !window.is_visible()
             {
@@ -187,7 +191,7 @@ impl Removal {
                 })
             });
             let found = found.await.expect("reading a file does not panic");
-            if self.leaves.get() {
+            if self.leaves() {
                 return;
             }
             match found {
@@ -217,6 +221,10 @@ impl Removal {
         }
         self.say(&text, &notes);
         self.remove.set_sensitive(!divided.is_empty());
+    }
+
+    fn leaves(&self) -> bool {
+        self.leaves.load(Ordering::Relaxed)
     }
 
     fn say(&self, text: &str, notes: &[String]) {
@@ -256,9 +264,11 @@ impl Removal {
                 away: found.away,
             };
             let entry = Entry::clone(entry);
-            let (database, custom) = (self.database.clone(), self.custom.clone());
+            let writer = Saver::new(self.database.clone());
+            let (custom, stop) = (self.custom.clone(), Arc::clone(&self.leaves));
             let saved = gio::spawn_blocking(move || {
-                save_new_list(database, &entry, edited, (&found.known, &nothing), &custom)
+                let lists = (&found.known, &nothing);
+                save_new_list(writer, &entry, edited, lists, &custom, &stop)
             });
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             match saved.await.expect("saving a file does not panic") {
@@ -268,14 +278,14 @@ impl Removal {
                 }
                 Err(reason) => failed.push((name, reason)),
             }
-            if self.leaves.get() {
+            if self.leaves() {
                 break;
             }
         }
         drop(held);
         self.works.set(false);
         self.bar.set_visible(false);
-        if !failed.is_empty() && !self.leaves.get() {
+        if !failed.is_empty() && !self.leaves() {
             let files = count(failed.len(), "file", "files");
             let text = format!("The subtracks of {files} could not be removed.");
             let more = failed.len().saturating_sub(LISTED);

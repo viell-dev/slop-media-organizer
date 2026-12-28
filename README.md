@@ -534,6 +534,9 @@ Recycle Bin on Windows, or gets `.bak` at the end of its name on a drive without
 (Ctrl+S) stores the starts in steps of 1/75 of a second in a CUE sheet, which has no smaller ones,
 and of 1/1000 second in chapters. Starts that you do not change stay exact.
 
+A save into the tags of a large file can take a while, and the window shows how far it is. **Stop**
+in place of **Cancel** ends it. A file that is still being copied then stays as it was.
+
 A list in a second place gets the starts, titles and other values of the one that counts. It keeps
 what only this list has for a song, such as an ISRC. A song is the same in both if it has the same
 title or place. A sheet with none of the songs is replaced. If the old list cannot be taken away once the new one is saved, a message says
