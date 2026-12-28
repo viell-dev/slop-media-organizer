@@ -748,6 +748,7 @@ mod tests {
                 resolution: None,
                 size: 0,
                 tags: Tags::default(),
+                sheet: None,
             }))
         });
         Song {

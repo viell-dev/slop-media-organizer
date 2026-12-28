@@ -64,6 +64,7 @@ fn readable(fields: Fields) -> Content {
         resolution: Some((1920, 1080)),
         size: u64::MAX - 10,
         tags: Tags::from_iter([(TagKind::Vorbis, items)]),
+        sheet: None,
     }))
 }
 
@@ -105,7 +106,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        15
+        16
     );
     // One new version is enough for all new formats of a release.
     assert_eq!(
@@ -149,8 +150,15 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
 
 /// Make an index one of an earlier version, from 5 on.
 fn go_back(conn: &Connection, version: i64) {
-    let columns = "ALTER TABLE files DROP COLUMN width; ALTER TABLE files DROP COLUMN height;";
-    conn.execute_batch(columns).unwrap();
+    let columns = [
+        (16, ["sheet_size", "sheet_modified_ns", "sheet"].as_slice()),
+        (9, &["width", "height"]),
+    ];
+    let later = columns.iter().filter(|(added, _)| *added > version);
+    for column in later.flat_map(|(_, columns)| *columns) {
+        let drop = format!("ALTER TABLE files DROP COLUMN {column}");
+        conn.execute(&drop, []).unwrap();
+    }
     conn.pragma_update(None, "user_version", version).unwrap();
 }
 
@@ -163,7 +171,7 @@ fn newer_schema_is_refused_without_modifying_database() {
         conn.pragma_update(None, "journal_mode", journal).unwrap();
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
             .unwrap();
-        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 16;")
+        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 17;")
             .unwrap();
         drop(conn);
         let wal = dir.path().join(format!("{journal}.db-wal"));
@@ -174,8 +182,8 @@ fn newer_schema_is_refused_without_modifying_database() {
         let Err(error) = Store::open(&db) else {
             panic!("newer library schema was accepted");
         };
-        assert!(matches!(error, Error::NewerSchema(16)));
-        assert!(error.to_string().contains("version 16"));
+        assert!(matches!(error, Error::NewerSchema(17)));
+        assert!(error.to_string().contains("version 17"));
         assert!(
             fs::read(&db).unwrap() == original_db,
             "{journal} database bytes changed"
@@ -558,7 +566,7 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        15
+        16
     );
     assert!(
         conn.prepare("SELECT * FROM tags").is_err(),
@@ -769,7 +777,7 @@ fn the_upgrade_from_the_second_version_keeps_references_and_used_ids() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        15
+        16
     );
     let dangling = conn
         .prepare("PRAGMA foreign_key_check")
@@ -1130,12 +1138,64 @@ fn an_upgrade_reads_the_tags_and_streams_of_windows_media_once() {
     let conn = Connection::open(&db).unwrap();
     conn.execute("UPDATE files SET format = 'asf' WHERE format = 'wma'", [])
         .unwrap();
-    conn.pragma_update(None, "user_version", 13).unwrap();
+    go_back(&conn, 13);
     drop(conn);
     let mut store = Store::open(&db).unwrap();
     assert_listing(&run_refresh(&mut store), root.id, 2);
     assert_eq!(store.entries().unwrap(), expected);
     assert_listing(&run_refresh(&mut store), root.id, 0);
+}
+
+#[test]
+fn a_refresh_reads_a_file_again_if_the_sheet_beside_it_changed() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir_all(music.join("Live")).unwrap();
+    fixture("tone.flac", &music.join("Live/Set.flac"));
+    fixture("tone.flac", &music.join("Live/Other.flac"));
+    fixture("tone.flac", &music.join("Single.flac"));
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 3);
+    let sheets = |store: &Store| {
+        let entries = store.entries().unwrap();
+        let sheet = |entry: &Entry| entry.content.info()?.sheet.as_deref()?.text.clone();
+        entries.iter().filter_map(sheet).collect::<Vec<_>>()
+    };
+    assert!(sheets(&store).is_empty());
+
+    let path = music.join("Live/Set.cue");
+    let text = |title: &str| {
+        format!(
+            "FILE \"Set.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"{title}\"\nINDEX 01 00:00:00\n\
+             TRACK 02 AUDIO\nINDEX 01 00:00:20\n"
+        )
+    };
+    for title in ["One", "Another"] {
+        fs::write(&path, text(title)).unwrap();
+        assert_listing(&run_refresh(&mut store), root.id, 1);
+        assert_eq!(sheets(&store), [text(title).into()]);
+        assert_listing(&run_refresh(&mut store), root.id, 0);
+    }
+    // One that is of no use is not looked at each time either.
+    fs::write(&path, "FILE a.wav WAVE\nFILE b.wav WAVE\n").unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 1);
+    assert!(sheets(&store).is_empty());
+    assert_listing(&run_refresh(&mut store), root.id, 0);
+    fs::remove_file(&path).unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 1);
+    assert_listing(&run_refresh(&mut store), root.id, 0);
+
+    // An older index knows of no sheets.
+    drop(store);
+    fs::write(&path, text("One")).unwrap();
+    let conn = Connection::open(&db).unwrap();
+    go_back(&conn, 15);
+    drop(conn);
+    let mut store = Store::open(&db).unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 1);
+    assert_eq!(sheets(&store), [text("One").into()]);
 }
 
 /// What is in a file tells whether it is a recording or source code, but only once.

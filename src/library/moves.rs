@@ -15,7 +15,7 @@ use super::{
     absence::{Absences, is_gone},
     store::Tracked,
 };
-use crate::{disc, paths, stat::Stat};
+use crate::{disc, paths, stat::Stat, subtracks::SheetStamp};
 
 /// A folder that was looked through.
 pub(super) struct Scanned<'a> {
@@ -35,6 +35,8 @@ pub(super) struct File {
     pub path: PathBuf,
     /// The stamp, if that could be read.
     pub stamp: Option<Stamp>,
+    /// The CUE sheet beside it.
+    pub sheet: Option<SheetStamp>,
     /// Which of the known files this is, as [`recognize`] finds out.
     pub known: Option<usize>,
 }

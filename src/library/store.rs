@@ -26,6 +26,7 @@ use super::{
 use crate::{
     folder::path_key,
     paths::{self, to_bytes},
+    subtracks::{Beside, SheetStamp},
     tags::{
         Custom, CustomId, Field, Format, Invalid, Items, Kept, KeptChanges, Location, Packer,
         TagKind, Tags, is_cd,
@@ -34,7 +35,7 @@ use crate::{
 
 /// The form of the index. A build cannot read an index with a format of files that it does not know, so
 /// a release with new formats has a new version too.
-const VERSION: i64 = 15;
+const VERSION: i64 = 16;
 
 /// The free pages, of 4 KiB each, from which on compacting an index can be worth it.
 const MANY_FREE: i64 = 1024;
@@ -148,6 +149,8 @@ pub(super) struct Tracked {
     pub path: PathBuf,
     /// The file as it was when it was last read, if it ever was.
     pub stamp: Option<Stamp>,
+    /// The CUE sheet beside it as it was then.
+    pub sheet: Option<SheetStamp>,
     /// Whether the last read succeeded and got all that this version reads.
     pub readable: bool,
     pub presence: Presence,
@@ -634,7 +637,8 @@ fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> 
     let mut stmt = conn.prepare(&format!(
         "SELECT id, root, path, missing, size, modified_ns, device, inode,
                 state, error, format, duration_ms, bitrate_kbps, sample_rate, channels, info_size,
-                COALESCE(reason, error), metadata, width, height
+                COALESCE(reason, error), metadata, width, height,
+                sheet_size, sheet_modified_ns, sheet
          FROM files {only} ORDER BY id",
     ))?;
     stmt.query_map([], |row| {
@@ -649,6 +653,7 @@ fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> 
                 resolution: row.get(18).ok().zip(row.get(19).ok()),
                 size: decode_u64(row.get(15)?),
                 tags: read_kinds(row, 17)?,
+                sheet: read_sheet(row, 20)?.map(Box::new),
             })),
             2 => Content::Unreadable {
                 reason: row.get::<_, String>(16)?.into_boxed_str(),
@@ -667,6 +672,27 @@ fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> 
         })
     })?
     .collect()
+}
+
+fn read_sheet(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<Beside>> {
+    let Some(stamp) = read_sheet_stamp(row, column)? else {
+        return Ok(None);
+    };
+    let text = row.get::<_, Option<String>>(column + 2)?;
+    Ok(Some(Beside {
+        stamp,
+        text: text.map(String::into_boxed_str),
+    }))
+}
+
+fn read_sheet_stamp(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<SheetStamp>> {
+    let Some(size) = row.get::<_, Option<i64>>(column)? else {
+        return Ok(None);
+    };
+    Ok(Some(SheetStamp {
+        size: decode_u64(size),
+        modified_ns: row.get(column + 1)?,
+    }))
 }
 
 /// The kinds of metadata that a file has, still without their items.
@@ -734,7 +760,8 @@ fn attach_items(conn: &Connection, entries: &mut [Entry], only: &str) -> rusqlit
 }
 
 const TRACKED: &str =
-    "SELECT id, root, path, size, modified_ns, device, inode, state = 1 AND NOT outdated, missing
+    "SELECT id, root, path, size, modified_ns, device, inode, state = 1 AND NOT outdated, missing,
+            sheet_size, sheet_modified_ns
      FROM files";
 
 fn read_tracked(row: &Row<'_>) -> rusqlite::Result<Tracked> {
@@ -743,6 +770,7 @@ fn read_tracked(row: &Row<'_>) -> rusqlite::Result<Tracked> {
         root: RootId(row.get(1)?),
         path: read_path(row, 2)?,
         stamp: read_stamp(row, 3)?,
+        sheet: read_sheet_stamp(row, 9)?,
         readable: row.get(7)?,
         presence: read_presence(row, 8)?,
     })
@@ -889,12 +917,14 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
     if let Some(info) = info {
         upgrade::follow_read(conn, id, stamp, info)?;
     }
+    let sheet = info.and_then(|info| info.sheet.as_deref());
     let changed = conn
         .prepare_cached(
             "UPDATE files SET missing = 0, size = ?2, modified_ns = ?3, device = ?4, inode = ?5,
                           state = ?6, error = ?7, format = ?8, duration_ms = ?9, bitrate_kbps = ?10,
                           sample_rate = ?11, channels = ?12, info_size = ?13, metadata = ?14,
-                          reason = ?15, width = ?16, height = ?17, outdated = 0
+                          reason = ?15, width = ?16, height = ?17, sheet_size = ?18,
+                          sheet_modified_ns = ?19, sheet = ?20, outdated = 0
          WHERE id = ?1",
         )?
         .execute(params![
@@ -917,6 +947,9 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
                 .map(|(width, _)| width),
             info.and_then(|info| info.resolution)
                 .map(|(_, height)| height),
+            sheet.map(|sheet| encode_u64(sheet.stamp.size)),
+            sheet.map(|sheet| sheet.stamp.modified_ns),
+            sheet.and_then(|sheet| sheet.text.as_deref()),
         ])?;
     if changed == 0 {
         return Ok(());

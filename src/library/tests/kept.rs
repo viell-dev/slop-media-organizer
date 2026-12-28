@@ -845,7 +845,7 @@ fn files_whose_tags_were_not_known_are_read_again() {
     keep(&mut store, files[2], Field::Title, "My video", "");
     drop(store);
     let conn = Connection::open(&db).unwrap();
-    conn.pragma_update(None, "user_version", 10).unwrap();
+    go_back(&conn, 10);
     let mut store = Store::open(&db).unwrap();
     let outdated = || {
         let paths = "SELECT CAST(path AS TEXT) FROM files WHERE outdated ORDER BY path";

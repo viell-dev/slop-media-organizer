@@ -23,7 +23,7 @@ use super::{
     store::{Tracked, let_others_write},
 };
 use crate::{
-    folder::{self, Errors, file_key, path_key},
+    folder::{self, Errors, Media, file_key, path_key},
     paths,
     tags::{self, Kept, Version},
 };
@@ -510,10 +510,15 @@ fn scan_all<'a>(
                 Stamp::of(&root.path.join(path)).is_ok_and(|stamp| stamp.seems_unchanged(known))
             })
         };
-        let take = |path: PathBuf, version: Option<Version>| {
+        let take = |file: Media| {
             if stopped() {
                 return;
             }
+            let Media {
+                path,
+                version,
+                sheet,
+            } = file;
             let version = version.map_or_else(|| Version::at(&root.path.join(&path)), Ok);
             let stamp = match version.and_then(|version| Stamp::of_version(&version)) {
                 Ok(stamp) => {
@@ -528,6 +533,7 @@ fn scan_all<'a>(
             scanned.files.push(File {
                 path,
                 stamp,
+                sheet,
                 known: None,
             });
         };
@@ -554,7 +560,7 @@ fn scan(
     folder: &Path,
     unchanged: impl Fn(&Path) -> bool,
     stopped: impl Fn() -> bool,
-    mut take: impl FnMut(PathBuf, Option<Version>),
+    mut take: impl FnMut(Media),
 ) -> io::Result<Option<Errors>> {
     let whole = folder.as_os_str().is_empty();
     let within = |path: PathBuf| if whole { path } else { folder.join(path) };
@@ -564,7 +570,10 @@ fn scan(
         &[],
         |path| unchanged(&folder.join(path)),
         stopped,
-        |path, version| take(within(path), version),
+        |file| {
+            let path = within(file.path);
+            take(Media { path, ..file });
+        },
     );
     match errors {
         Err(error) if !whole && is_gone(&error) => Ok(Some(Errors::new())),
@@ -728,7 +737,13 @@ impl<Stopped: Fn() -> bool> Found<'_, Stopped> {
         let mut changed = Vec::new();
         let mut new = Vec::new();
         let mut to_read = 0;
-        for File { path, stamp, known } in scan.files {
+        for file in scan.files {
+            let File {
+                path,
+                stamp,
+                sheet,
+                known,
+            } = file;
             let reread = self.what.reread && is_in(self.asked, root.id, &path);
             let Some(known) = known.map(|known| &self.known[known]) else {
                 to_read += usize::from(stamp.is_some());
@@ -737,7 +752,7 @@ impl<Stopped: Fn() -> bool> Found<'_, Stopped> {
             };
             let in_place = (known.root, &known.path) == (root.id, &path);
             if let Some(stamp) = stamp {
-                if reread || is_news(known, &stamp, in_place) {
+                if reread || known.sheet != sheet || is_news(known, &stamp, in_place) {
                     to_read += 1;
                     self.reads.push((root.path.join(&path), (known.id, stamp)));
                 } else if known.stamp.is_some_and(|old| old.inode != stamp.inode) {
