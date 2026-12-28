@@ -24,6 +24,9 @@ uses [Semantic Versioning](https://semver.org/).
   **Remove** to take them all out.
 - **Artist website** and **Purchase information** keep several links in ID3. The first refresh reads
   files with these links again to find further addresses.
+- **License** shows the link that MusicBrainz Picard stores in ID3. Editing the license no longer
+  leaves an old link in the file
+  ([#512](https://github.com/viell-dev/slop-media-organizer/issues/512)).
 
 ## [0.1.0-alpha.40] - 2026-12-28
 

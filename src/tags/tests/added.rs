@@ -327,6 +327,112 @@ fn id3_stores_distinct_artist_and_purchase_links_in_both_versions() -> Result<()
 }
 
 #[test]
+fn id3_license_uses_one_field_for_picard() -> Result<()> {
+    use super::{change, edit, settings};
+    use crate::tags::{Id3Version, read};
+
+    let url = "https://example.org/a";
+    let other = "https://example.org/b";
+    let link = frame(*b"WCOP", 0, url.as_bytes());
+    let custom = settings(|rules| {
+        rules.id3 = Id3Version::Same;
+        rules.remove_unmapped = true;
+    });
+    for version in [3, 4] {
+        let (_dir, path) = fixture("mp3")?;
+        seed_frames(&path, version, std::slice::from_ref(&link))?;
+        let data = read(&path, &custom)?;
+        assert_eq!(data.fields[&License], [url]);
+        let data = change(&data, &edit(Title, "Test"))?.save(&path)?;
+        assert_eq!(items(&data, Location::Id3).get("WCOP"), [url]);
+        assert!(!items(&data, Location::Id3).contains("TXXX:LICENSE"));
+        let data = change(&data, &edit(License, other))?.save(&path)?;
+        assert_eq!(items(&data, Location::Id3).get("WCOP"), [other]);
+        assert!(!items(&data, Location::Id3).contains("TXXX:LICENSE"));
+        assert!(!plan(&data, &Fields::new(), None)?.writes());
+
+        let data = change(&data, &edit(License, "Public domain"))?.save(&path)?;
+        assert_eq!(
+            items(&data, Location::Id3).get("TXXX:LICENSE"),
+            ["Public domain"]
+        );
+        assert!(!items(&data, Location::Id3).contains("WCOP"));
+        assert_eq!(fs::read(&path)?[3], version);
+
+        let text = frame(*b"TXXX", 0, b"\0LICENSE\0Text");
+        seed_frames(&path, version, &[link.clone(), text])?;
+        let data = read(&path, &custom)?;
+        assert_eq!(data.fields[&License], ["Text"]);
+        let data = change(&data, &edit(Title, "Test"))?.save(&path)?;
+        assert_eq!(items(&data, Location::Id3).get("TXXX:LICENSE"), ["Text"]);
+        assert!(!items(&data, Location::Id3).contains("WCOP"));
+
+        let text = frame(*b"TXXX", 0, b"\0LICENSE\0https://example.org/b");
+        seed_frames(&path, version, &[link.clone(), text])?;
+        let data = read(&path, &custom)?;
+        assert_eq!(data.fields[&License], [other]);
+        let data = change(&data, &Fields::new())?.save(&path)?;
+        assert_eq!(items(&data, Location::Id3).get("WCOP"), [other]);
+        assert!(!items(&data, Location::Id3).contains("TXXX:LICENSE"));
+        let data = change(&data, &Fields::from([(License, Vec::new())]))?.save(&path)?;
+        assert!(!data.fields.contains_key(&License));
+    }
+    Ok(())
+}
+
+#[test]
+fn id3_license_needs_text_for_more_than_one_address() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let url = "https://example.org/a";
+    let other = "https://example.org/b";
+    seed_frames(&path, 4, &[frame(*b"WCOP", 0, url.as_bytes())])?;
+    let data = read(&path)?;
+    for values in [
+        vec![url, other],
+        vec!["https://example.org/å"],
+        vec!["https://"],
+    ] {
+        let edits = Fields::from([(License, values.iter().copied().map(str::to_owned).collect())]);
+        let planned = plan(&data, &edits, None)?;
+        let after = planned.tags().unwrap().get(Location::Id3).unwrap().1;
+        assert_eq!(after.get("TXXX:LICENSE"), values);
+        assert!(!after.contains("WCOP"));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_custom_tag_keeps_its_license_link() -> Result<()> {
+    use crate::tags::{CustomId, CustomTag, NativeKey};
+
+    let (_dir, path) = fixture("mp3")?;
+    let url = "https://example.org/a";
+    seed_frames(&path, 4, &[frame(*b"WCOP", 0, url.as_bytes())])?;
+    let mut tag = CustomTag::named(CustomId(1), "Rights");
+    let rights = Field::Custom(tag.id);
+    tag.keys = vec![NativeKey::new(Location::Id3, "WCOP")];
+    let mut custom = Custom::default();
+    custom.insert(tag);
+    let data = crate::tags::read(&path, &custom)?;
+    assert_eq!(data.fields[&rights], [url]);
+    assert!(!data.fields.contains_key(&License));
+    let other = "https://example.org/b";
+    let data = super::change(&data, &super::edit(License, other))?.save(&path)?;
+    assert_eq!(items(&data, Location::Id3).get("WCOP"), [url]);
+    assert_eq!(items(&data, Location::Id3).get("TXXX:LICENSE"), [other]);
+
+    let mut custom = Custom::default();
+    let link = NativeKey::new(Location::Id3, "WCOP");
+    let text = NativeKey::new(Location::Id3, "TXXX:LICENSE");
+    custom.choose(License, Some(vec![text, link.with(Use::Read)]));
+    let data = crate::tags::read(&path, &custom)?;
+    let data = super::change(&data, &super::edit(License, "Words"))?.save(&path)?;
+    assert_eq!(items(&data, Location::Id3).get("WCOP"), [url]);
+    assert_eq!(items(&data, Location::Id3).get("TXXX:LICENSE"), ["Words"]);
+    Ok(())
+}
+
+#[test]
 fn every_key_of_other_programs_is_read_and_follows_an_edit() {
     let mut others = 0;
     for (ext, location, kind) in [
@@ -374,6 +480,8 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                 others += 1;
                 let (old, raw) = if name.starts_with("R128_") {
                     ("5.00 dB", "0")
+                } else if name == "WCOP" {
+                    ("https://example.org", "https://example.org")
                 } else if release {
                     match field {
                         ReleaseType => ("live", "7"),
@@ -408,12 +516,8 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                     edits
                 };
                 let planned = plan(&data, &edits, Some(&crate::tags::Kept::default())).unwrap();
-                let after = planned
-                    .tags()
-                    .unwrap_or(&data.tags)
-                    .get(location)
-                    .unwrap()
-                    .1;
+                let tags = planned.tags().unwrap_or(&data.tags);
+                let after = tags.get(location).unwrap().1;
                 let expected = if shared {
                     "1/9"
                 } else if key.usage == Use::Read {
@@ -423,7 +527,9 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                 } else {
                     stored(field, name, new)
                 };
-                assert_eq!(after.get(name), [expected], "{name}");
+                // The new license is text, so its old link goes.
+                let updated = (name != "WCOP").then_some(expected);
+                assert_eq!(after.get(name), updated.as_slice(), "{name}");
                 if let Some(own) = own {
                     assert_eq!(after.get(own), [stored(field, own, new)], "{name} -> {own}");
                 }

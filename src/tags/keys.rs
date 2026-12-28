@@ -272,6 +272,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Mood => &["TXXX:MOOD", "TXXX:mood"],
         Grouping => &["GRP1"],
         Work => &["TXXX:Work"],
+        License => &["WCOP"],
         AlbumVersion => &["TXXX:MusicBrainz Album Comment"],
         Field::ReleaseSeries => &["TXXX:Series"],
         ArtistNames => &["TXXX:Artists"],

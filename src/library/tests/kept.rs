@@ -681,6 +681,14 @@ fn repeated_links_are_read_once_more_without_taking_over_custom_tags() {
         (Field::ReleaseSeries, vec!["Blue hills".into()]),
     ]);
     tags::write(&path, &edits, &Custom::default()).unwrap();
+    // The old index already has this link, even though no tag showed it then.
+    let mut mapping = Custom::default();
+    mapping.choose(
+        Field::License,
+        Some(vec![NativeKey::new(Location::Id3, "WCOP")]),
+    );
+    let license = Fields::from([(Field::License, vec![urls[0].to_owned()])]);
+    tags::write(&music.join("other.mp3"), &license, &mapping).unwrap();
     let mut store = Store::open(&db).unwrap();
     let root = store.add_root(MY_LIBRARY, &music).unwrap();
     assert_listing(&run_refresh(&mut store), root.id, 2);
@@ -707,6 +715,7 @@ fn repeated_links_are_read_once_more_without_taking_over_custom_tags() {
     assert_eq!(custom.name(purchase), "Purchase information");
     let before = store.entries().unwrap();
     assert_eq!(before[0].values(purchase, &custom), ["My link"]);
+    assert_eq!(before[1].values(Field::License, &custom), [urls[0]]);
     assert_eq!(
         before[0].values(Field::ReleaseSeries, &custom),
         ["Blue hills"]
