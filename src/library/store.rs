@@ -74,10 +74,11 @@ pub enum Error {
 #[derive(Debug)]
 pub struct Staged<'a>(Transaction<'a>);
 
-/// All the songs with values, even ones that no longer have a match in the recording.
-struct SongChanges<'a> {
-    before: &'a [KeptSong],
-    after: &'a [KeptSong],
+/// What the library has for the songs in a file before a change and what it gets. These are all songs
+/// with values, even ones that no longer have a match in the recording.
+pub(super) struct SongChanges<'a> {
+    pub before: &'a [KeptSong],
+    pub after: &'a [KeptSong],
 }
 
 impl SongChanges<'_> {
@@ -481,39 +482,13 @@ impl Store {
     /// Returns an error if SQLite cannot write the values, or if what the index has for the file
     /// can be that of another one.
     pub fn stage_kept(&mut self, edited: &Edited, changes: &KeptChanges) -> Result<Staged<'_>> {
-        self.stage_after(edited, changes, &KeptChanges::new())
+        self.stage_after(edited, changes, &KeptChanges::new(), None)
     }
 
     /// Check that the library still has the values of the first commit. A different writer
-    /// might have changed them or removed the file while the lock was released.
+    /// might have changed them or removed the file while the lock was released. For a rollback,
+    /// what `songs` get is what the library had before that commit.
     pub(super) fn stage_after(
-        &mut self,
-        edited: &Edited,
-        changes: &KeptChanges,
-        expected: &KeptChanges,
-    ) -> Result<Staged<'_>> {
-        self.stage(edited, changes, expected, None)
-    }
-
-    /// Stage the replacement of the songs' values along with the changes for the file.
-    /// For a rollback, `after` is what the library had before the first commit.
-    pub(super) fn stage_after_with_songs(
-        &mut self,
-        edited: &Edited,
-        changes: &KeptChanges,
-        expected: &KeptChanges,
-        before: &[KeptSong],
-        after: &[KeptSong],
-    ) -> Result<Staged<'_>> {
-        self.stage(
-            edited,
-            changes,
-            expected,
-            Some(SongChanges { before, after }),
-        )
-    }
-
-    fn stage(
         &mut self,
         edited: &Edited,
         changes: &KeptChanges,
@@ -539,29 +514,10 @@ impl Store {
         Ok(Staged(tx))
     }
 
-    /// Keep what is coming out of the file before replacing it. Return exactly what to
-    /// restore if replacement fails, including which tags had nothing in the library.
+    /// Keep what is coming out of the file before replacing it, while the file can still be either
+    /// version. Return exactly what to restore if replacement fails, including which tags had
+    /// nothing in the library. The caller knows what its `songs` had.
     pub(super) fn take_values(
-        &mut self,
-        edited: &Edited,
-        incoming: &KeptChanges,
-    ) -> Result<KeptChanges> {
-        self.take(edited, incoming, None)
-    }
-
-    /// Commit the values needed while the file can still be either version. The caller
-    /// keeps `before` to restore the songs along with the returned file values on failure.
-    pub(super) fn take_values_with_songs(
-        &mut self,
-        edited: &Edited,
-        incoming: &KeptChanges,
-        before: &[KeptSong],
-        after: &[KeptSong],
-    ) -> Result<KeptChanges> {
-        self.take(edited, incoming, Some(SongChanges { before, after }))
-    }
-
-    fn take(
         &mut self,
         edited: &Edited,
         incoming: &KeptChanges,

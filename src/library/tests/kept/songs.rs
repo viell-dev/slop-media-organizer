@@ -1,7 +1,11 @@
 //! Library values of individual songs, including ones no longer listed in the recording.
 
 use super::*;
-use crate::{player::Part, subtracks::KeptSong};
+use crate::{library::store::SongChanges, player::Part, subtracks::KeptSong};
+
+const fn change<'a>(before: &'a [KeptSong], after: &'a [KeptSong]) -> SongChanges<'a> {
+    SongChanges { before, after }
+}
 
 fn song(start: u64, field: Field, value: KeptValue) -> KeptSong {
     KeptSong {
@@ -169,19 +173,24 @@ fn both_commits_and_a_rollback_compare_and_change_the_file_and_its_songs_togethe
 
     // Replacing the file fails. Dropping the staged removals keeps the union.
     let undo = store
-        .take_values_with_songs(&file, &incoming, original.songs(), &both)
+        .take_values(&file, &incoming, Some(change(original.songs(), &both)))
         .unwrap();
     let union = now(&other);
     assert_eq!(union.songs(), both);
     assert_eq!(union.get(Field::Composer), Some(&several()));
     drop(
         store
-            .stage_after_with_songs(&file, &none, &incoming, &both, &after)
+            .stage_after(&file, &none, &incoming, Some(change(&both, &after)))
             .unwrap(),
     );
     assert_eq!(now(&other), union);
     store
-        .stage_after_with_songs(&file, &undo, &incoming, &both, original.songs())
+        .stage_after(
+            &file,
+            &undo,
+            &incoming,
+            Some(change(&both, original.songs())),
+        )
         .unwrap()
         .commit()
         .unwrap();
@@ -189,20 +198,25 @@ fn both_commits_and_a_rollback_compare_and_change_the_file_and_its_songs_togethe
 
     // A changed song prevents even the file values from getting overwritten.
     assert!(matches!(
-        store.take_values_with_songs(&file, &incoming, &[], &both),
+        store.take_values(&file, &incoming, Some(change(&[], &both))),
         Err(Error::UnknownFile)
     ));
     assert_eq!(now(&other), original);
     store
-        .take_values_with_songs(&file, &incoming, original.songs(), &both)
+        .take_values(&file, &incoming, Some(change(original.songs(), &both)))
         .unwrap();
     other
-        .stage_after_with_songs(&file, &none, &none, &both, &after)
+        .stage_after(&file, &none, &none, Some(change(&both, &after)))
         .unwrap()
         .commit()
         .unwrap();
     assert!(matches!(
-        store.stage_after_with_songs(&file, &undo, &incoming, &both, original.songs()),
+        store.stage_after(
+            &file,
+            &undo,
+            &incoming,
+            Some(change(&both, original.songs()))
+        ),
         Err(Error::UnknownFile)
     ));
     let kept = now(&store);
@@ -212,21 +226,21 @@ fn both_commits_and_a_rollback_compare_and_change_the_file_and_its_songs_togethe
     // A change to a file field can prevent the removal of song values as well.
     keep(&mut other, id, Field::Composer, "New", "");
     assert!(matches!(
-        store.stage_after_with_songs(&file, &none, &incoming, &after, &[]),
+        store.stage_after(&file, &none, &incoming, Some(change(&after, &[]))),
         Err(Error::UnknownFile)
     ));
     assert_eq!(now(&store).songs(), after);
     keep_all(&mut store, id, &undo);
     assert_eq!(now(&other).songs(), after);
     store
-        .stage_after_with_songs(&file, &none, &none, &after, &[])
+        .stage_after(&file, &none, &none, Some(change(&after, &[])))
         .unwrap()
         .commit()
         .unwrap();
     assert!(now(&other).is_empty());
     assert!(other.remove_root(root, &[]).unwrap());
     assert!(matches!(
-        store.take_values_with_songs(&file, &none, &[], &both),
+        store.take_values(&file, &none, Some(change(&[], &both))),
         Err(Error::UnknownFile)
     ));
 }

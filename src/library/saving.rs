@@ -15,7 +15,7 @@ use std::{
     thread,
 };
 
-use super::{Content, Edited, Entry, FileId, Info, Presence, Stamp, Store};
+use super::{Content, Edited, Entry, FileId, Info, Presence, Stamp, Store, store::SongChanges};
 use crate::{
     folder::{Opened, Records, SongPlan},
     grid::{Grid, RecordId},
@@ -485,7 +485,7 @@ impl Saver {
         };
         let replace = ready.map(|ready| || ready.replace().map(drop));
         let nothing = KeptChanges::new();
-        self.keep_and(job.library.as_ref(), (&nothing, &plan.kept), replace)
+        self.keep_and(job.library.as_ref(), (&nothing, Some(&plan.kept)), replace)
     }
 
     /// `tags` gets the new tags of the file once it is written.
@@ -516,21 +516,21 @@ impl Saver {
                 Ok(())
             }
         });
-        let none = KeptSongs::default();
-        let songs = job.songs_in_tags().map_or(&none, |plan| &plan.kept);
+        let songs = job.songs_in_tags().map(|plan| &plan.kept);
         self.keep_and(job.library.as_ref(), (&job.kept, songs), replace)?;
         Ok(job.kept.clone())
     }
 
-    /// Keep values in the library for a file and for the songs in it, together with what replaces
-    /// the file or the sheet that has the others.
+    /// Keep values in the library for a file and for the songs in it, if any has edits, together
+    /// with what replaces the file or the sheet that has the others.
     fn keep_and(
         &self,
         file: Option<&Edited>,
-        (kept, songs): (&KeptChanges, &KeptSongs),
+        (kept, songs): (&KeptChanges, Option<&KeptSongs>),
         replace: Option<impl FnOnce() -> Result<(), tags::Error>>,
     ) -> Result<(), Failure> {
-        let Some(file) = file.filter(|_| !kept.is_empty() || songs.changes()) else {
+        let changes = !kept.is_empty() || songs.is_some_and(KeptSongs::changes);
+        let Some(file) = file.filter(|_| changes) else {
             return Ok(replace.map_or(Ok(()), |replace| replace())?);
         };
         // Preparing the copies can run in parallel. Keep the lock across both transactions
@@ -543,12 +543,16 @@ impl Saver {
         if let Some(replace) = replace {
             return save_together(store, file, (kept, songs), replace);
         }
-        let none = KeptChanges::new();
+        let songs = songs.map(|songs| from_to(&songs.before, &songs.after));
         store
-            .stage_after_with_songs(file, kept, &none, &songs.before, &songs.after)
+            .stage_after(file, kept, &KeptChanges::new(), songs)
             .and_then(super::Staged::commit)
             .map_err(|error| not_kept(&error))
     }
+}
+
+const fn from_to<'a>(before: &'a [KeptSong], after: &'a [KeptSong]) -> SongChanges<'a> {
+    SongChanges { before, after }
 }
 
 fn text_of(sheet: Option<&Beside>) -> Option<&str> {
@@ -559,7 +563,7 @@ fn text_of(sheet: Option<&Beside>) -> Option<&str> {
 fn save_together(
     store: &mut Store,
     file: &Edited,
-    (kept, songs): (&KeptChanges, &KeptSongs),
+    (kept, songs): (&KeptChanges, Option<&KeptSongs>),
     replace: impl FnOnce() -> Result<(), tags::Error>,
 ) -> Result<(), Failure> {
     // A value must reach its destination before it leaves its source, in either direction.
@@ -569,20 +573,18 @@ fn save_together(
         .clone()
         .into_iter()
         .partition(|(_, value)| value.is_some());
-    let KeptSongs {
-        before,
-        during,
-        after,
-    } = songs;
-    let takes = !incoming.is_empty() || before != during;
+    let taken = songs.map(|songs| from_to(&songs.before, &songs.during));
+    let done = songs.map(|songs| from_to(&songs.during, &songs.after));
+    let undone = songs.map(|songs| from_to(&songs.during, &songs.before));
+    let takes = !incoming.is_empty() || songs.is_some_and(|songs| songs.before != songs.during);
     let undo = if takes {
         store
-            .take_values_with_songs(file, &incoming, before, during)
+            .take_values(file, &incoming, taken)
             .map_err(|error| not_kept(&error))?
     } else {
         KeptChanges::new()
     };
-    let failure = match store.stage_after_with_songs(file, &outgoing, &incoming, during, after) {
+    let failure = match store.stage_after(file, &outgoing, &incoming, done) {
         Ok(staged) => match replace() {
             Ok(()) => return staged.commit().map_err(|error| not_kept(&error)),
             Err(error) => Failure::Tags(error),
@@ -591,7 +593,7 @@ fn save_together(
     };
     // Dropping the transaction canceled the removals. Undo just the incoming values.
     if takes {
-        store.stage_after_with_songs(file, &undo, &incoming, during, before)
+        store.stage_after(file, &undo, &incoming, undone)
             .and_then(super::Staged::commit)
             .map_err(|error| Failure::Other(format!(
                 "The file was not saved and the library could not restore its previous values: {error}"
@@ -1240,8 +1242,7 @@ mod tests {
             let kept = mem::take(&mut plan.library);
             assert_eq!(kept[&Title].as_ref().unwrap().values, ["Here"]);
             let ready = Change::new(&data, plan).prepare(&path, &|_| true).unwrap();
-            let songs = KeptSongs::default();
-            let _ = save_together(&mut store, &file, (&kept, &songs), || {
+            let _ = save_together(&mut store, &file, (&kept, None), || {
                 if !dir.join("before").exists() {
                     ready.save().unwrap();
                 }
@@ -1317,8 +1318,7 @@ mod tests {
             (TrackTotal, value("12")),
             (Title, None),
         ]);
-        let songs = KeptSongs::default();
-        let result = save_together(&mut store, &file, (&changes, &songs), || {
+        let result = save_together(&mut store, &file, (&changes, None), || {
             // Another connection sees the incoming values and still has the outgoing title.
             let during = other.kept(&[file.file]).unwrap().remove(0).1;
             assert_eq!(during.get(Artist), value("New").as_ref());
@@ -1335,12 +1335,12 @@ mod tests {
         // A refresh in the gap between commits keeps both copies. A later change must
         // neither be overwritten by a rollback nor let the file lose a value.
         let incoming = KeptChanges::from([(TrackTotal, value("12"))]);
-        let undo = store.take_values_with_songs(&file, &incoming, &[], &[]);
+        let undo = store.take_values(&file, &incoming, None);
         let undo = undo.unwrap();
         assert_eq!(scan(&mut other).kept.get(TrackTotal), value("12").as_ref());
         let next = KeptChanges::from([(TrackTotal, value("14"))]);
         other.stage_kept(&file, &next).unwrap().commit().unwrap();
-        let restored = store.stage_after_with_songs(&file, &undo, &incoming, &[], &[]);
+        let restored = store.stage_after(&file, &undo, &incoming, None);
         assert!(restored.is_err());
         assert_eq!(scan(&mut other).kept.get(TrackTotal), value("14").as_ref());
     }
