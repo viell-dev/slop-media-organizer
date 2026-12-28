@@ -187,6 +187,21 @@ pub fn same_songs(before: &[Identity<'_>], now: &[Identity<'_>]) -> Vec<Option<u
     same
 }
 
+/// What is `kept` for each of these songs, and what is for others, which are not there any more.
+pub(crate) fn of_songs(kept: &[KeptSong], songs: &[Listed]) -> (Vec<Kept>, Vec<KeptSong>) {
+    let mut each = vec![Kept::default(); songs.len()];
+    let mut others = Vec::new();
+    let before: Vec<_> = kept.iter().map(KeptSong::identity).collect();
+    let now: Vec<_> = songs.iter().map(Listed::identity).collect();
+    for (kept, song) in kept.iter().zip(same_songs(&before, &now)) {
+        match song {
+            Some(song) => each[song] = kept.kept.clone(),
+            None => others.push(kept.clone()),
+        }
+    }
+    (each, others)
+}
+
 /// Whether all songs of a recording can have the same value for a field, so that they have that of
 /// the file. Others name or measure one recording, or tell what someone thinks of it.
 fn shares(field: Field) -> bool {

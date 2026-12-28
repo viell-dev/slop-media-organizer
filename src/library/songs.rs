@@ -8,7 +8,7 @@ use std::{borrow::Cow, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 use super::{Entry, FileId};
 use crate::{
     player::Part,
-    subtracks::{self, KeptSong, Listed, same_songs},
+    subtracks::{self, Listed, same_songs},
     tags::{Custom, Field, Kept},
 };
 
@@ -60,7 +60,7 @@ impl Entry {
         };
         let length = Duration::from_millis(info.duration_ms);
         let songs = subtracks::list(&info.tags, info.sheet.as_deref(), length);
-        let kept = of_songs(self.kept.songs(), &songs);
+        let (kept, _) = subtracks::of_songs(self.kept.songs(), &songs);
         let file = Arc::new(self.kept.clone());
         let songs = songs.into_iter().zip(kept).map(|(song, kept)| Self {
             id: self.id.song(song.number),
@@ -166,20 +166,6 @@ impl Entry {
     pub(super) fn listed(&self) -> Option<&Listed> {
         self.within.as_deref().map(|within| &within.song)
     }
-}
-
-/// What is `kept` for each of these songs. The values of songs that are not there any more are for
-/// none of them.
-pub(crate) fn of_songs(kept: &[KeptSong], songs: &[Listed]) -> Vec<Kept> {
-    let mut each = vec![Kept::default(); songs.len()];
-    let before: Vec<_> = kept.iter().map(KeptSong::identity).collect();
-    let now: Vec<_> = songs.iter().map(Listed::identity).collect();
-    for (kept, song) in kept.iter().zip(same_songs(&before, &now)) {
-        if let Some(song) = song {
-            each[song] = kept.kept.clone();
-        }
-    }
-    each
 }
 
 /// The rows of a file with these songs, as [`Songs::rows`] has them.

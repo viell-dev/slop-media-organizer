@@ -3,17 +3,13 @@
 use std::{collections::BTreeMap, ops::Range};
 
 use super::{VALUES, first_word, value};
-use crate::tags::{Fields, SEPARATOR};
+use crate::tags::{Field, Fields, SEPARATOR};
 
-/// Give songs these values, by their number. A sheet has no place for every field, and `has` says
-/// whether its encoding has a text. What cannot be written stays as it was.
+/// Give songs these values, by their number. A sheet has no place for every field. What cannot be
+/// written stays as it was.
 ///
 /// `text` is a sheet that can be read.
-pub(crate) fn edit(
-    text: &str,
-    edits: &BTreeMap<u32, Fields>,
-    has: impl Fn(&str) -> bool,
-) -> String {
+pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
     let mut lines: Vec<_> = text.split_inclusive('\n').map(str::to_owned).collect();
     for (number, fields) in edits {
         for (field, values) in fields {
@@ -22,14 +18,21 @@ pub(crate) fn edit(
                 continue;
             };
             let value = fitting(&values.join(SEPARATOR));
-            if has(&value)
-                && let Some(track) = track(&lines, *number)
-            {
+            if let Some(track) = track(&lines, *number) {
                 set(&mut lines, track, known, &value);
             }
         }
     }
     lines.concat()
+}
+
+/// Why a sheet does not hold a value of a song as it is, if so.
+pub(crate) fn misfit(field: Field, value: &str) -> Option<&'static str> {
+    if !VALUES.iter().any(|(_, of_song, _)| *of_song == Some(field)) {
+        return Some("The CUE sheet has no place for this tag of a subtrack");
+    }
+    let differs = fitting(value) != value;
+    differs.then_some("The CUE sheet has it in one line, without quotation marks in it")
 }
 
 /// A value as a sheet can have it, in which it ends with its line or the next quotation mark.
@@ -107,7 +110,6 @@ fn set(lines: &mut Vec<String>, track: Range<usize>, wanted: usize, value: &str)
 #[cfg(test)]
 mod tests {
     use super::{super::Sheet, *};
-    use crate::tags::Field;
 
     const SHEET: &str = "\u{feff}REM DATE 2019\r\nTITLE \"Low Season\"\r\n\
         FILE \"Low Season.wav\" WAVE\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n\
@@ -165,7 +167,7 @@ mod tests {
             (Field::TrackNumber, "9", "", ""),
             (Field::Isrc, "", "", ""),
         ] {
-            let edited = edit(SHEET, &edits(&[(1, field, value)]), |_| true);
+            let edited = edit(SHEET, &edits(&[(1, field, value)]));
             assert_eq!(edited, SHEET.replacen(from, to, 1), "{field:?} {value}");
         }
         let second = edits(&[
@@ -174,7 +176,7 @@ mod tests {
             (2, Field::ReplayGainTrackGain, "-6.00 dB"),
             (3, Field::Title, "There is none"),
         ]);
-        let edited = edit(SHEET, &second, |_| true);
+        let edited = edit(SHEET, &second);
         let (start, _) = SHEET.split_once("\t\tINDEX 00").unwrap();
         let expected = "\t\tTITLE \"Pier\"\n\t\tISRC USABC1900002\n\t\tINDEX 00 04:01:00\n\
             \t\tINDEX 01 04:03:74\n\t\tREM REPLAYGAIN_TRACK_GAIN -6.00 dB";
@@ -183,12 +185,5 @@ mod tests {
         for (field, values) in &second[&2] {
             assert_eq!(songs[1].values[field], *values);
         }
-    }
-
-    #[test]
-    fn a_text_that_the_encoding_does_not_have_is_left_out() {
-        let edits = edits(&[(1, Field::Title, "音"), (1, Field::Genre, "Folk")]);
-        let edited = edit(SHEET, &edits, str::is_ascii);
-        assert_eq!(edited, SHEET.replace("GENRE Jazz", "GENRE Folk"));
     }
 }
