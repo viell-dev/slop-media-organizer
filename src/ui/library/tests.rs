@@ -15,7 +15,7 @@ use crate::ui::{
     frame::Frame,
     opened,
     testing::{button, field, respond},
-    wait_for, widgets,
+    wait_for, wait_or_tell, widgets,
 };
 
 mod advanced;
@@ -123,7 +123,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
 
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 5, 1));
+    wait_for_library(&library, 5, 1);
     wait_for(|| library.summary.text() == "Music · 5 files");
     assert_eq!(app.accels_for_action("win.edit-tags"), ["<Control>e"]);
     assert_eq!(app.accels_for_action("batch.save"), ["<Control>s"]);
@@ -153,7 +153,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     instance.present(app, || Some(paths.clone()), Some(music.join("New")));
     let library = instance.library.borrow().upgrade().unwrap();
     wait_for(|| library.summary.text() == "New · 1 file");
-    wait_for(|| settled(&library, 6, 1));
+    wait_for_library(&library, 6, 1);
     // Starting again presents the same window, showing the folder asked for.
     instance.present(app, || Some(paths.clone()), Some(music.join("Album")));
     wait_for(|| library.summary.text() == "Album · 3 files");
@@ -983,7 +983,7 @@ fn refresh_dialogs(library: &Library, music: &Path) {
     assert_eq!(opened.labels[1], other.display().to_string());
     assert_eq!(active(&opened), [true, false]);
     opened.refresh.emit_clicked();
-    wait_for(|| settled(library, 4, 1));
+    wait_for_library(library, 4, 1);
     assert_eq!(navigation.name(), "Music", "the folder has no files left");
     wait_for(|| library.summary.text() == "Music · 4 files");
 
@@ -991,7 +991,7 @@ fn refresh_dialogs(library: &Library, music: &Path) {
     fs::rename(&held, &path).unwrap();
     let opened = open("refresh");
     opened.refresh.emit_clicked();
-    wait_for(|| settled(library, 5, 1));
+    wait_for_library(library, 5, 1);
     assert_eq!(title_of(library, "d.flac"), "Delta");
     assert!(navigation.select(&my_library(library)));
     wait_for(|| library.summary.text() == "My Library · 5 files");
@@ -1018,7 +1018,7 @@ fn issue_list(library: &Library, music: &Path) {
     let link = music.join("Album/nowhere.flac");
     crate::testing::symlink("nowhere", &link).unwrap();
     refresh(library);
-    wait_for(|| settled(library, 5, 2));
+    wait_for_library(library, 5, 2);
     let root = library.state.borrow().roots[0].id;
     assert!(library.navigation.select(&Target::Folder {
         root,
@@ -1106,7 +1106,7 @@ fn issue_list(library: &Library, music: &Path) {
     // The next refresh of the folder finds the issue settled.
     fs::remove_file(&link).unwrap();
     refresh(library);
-    wait_for(|| settled(library, 5, 1));
+    wait_for_library(library, 5, 1);
 }
 
 /// The lines in view of each issue, from the top.
@@ -1314,6 +1314,27 @@ fn settled(library: &Library, files: usize, issues: usize) -> bool {
         && library.status.text().is_empty()
         && state.entries.len() == files
         && library.issues.count() == issues
+}
+
+/// Wait until the library is [`settled`], or tell what is missing.
+#[track_caller]
+fn wait_for_library(library: &Library, files: usize, issues: usize) {
+    wait_or_tell(
+        || settled(library, files, issues),
+        || {
+            let state = library.state.borrow();
+            format!(
+                "The library did not settle with {files} files and {issues} issues: it has {} \
+                 files and {} issues, the status line says {:?}, {} changes are being made and \
+                 these jobs are left: {:?}",
+                state.entries.len(),
+                library.issues.count(),
+                library.status.text(),
+                state.changing,
+                state.pending,
+            )
+        },
+    );
 }
 
 fn title_of(library: &Library, name: &str) -> String {

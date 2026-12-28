@@ -6,7 +6,8 @@ use gtk::prelude::*;
 use media_organizer::menu_entry::{MenuEntry, Opens};
 
 use super::{
-    Instance, Library, button, paths, respond, settings::Dialog, settled, wait_for, widgets,
+    Instance, Library, button, paths, respond, settings::Dialog, wait_for, wait_for_library,
+    widgets,
 };
 
 pub(super) fn round_trip(app: &gtk::Application) {
@@ -19,7 +20,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let instance = Instance::default();
     instance.present(app, || Some(paths.clone()), None);
     let library = instance.library.borrow().upgrade().unwrap();
-    wait_for(|| settled(&library, 0, 0));
+    wait_for_library(&library, 0, 0);
     // GTK 4.14 crashes if a dialog that was closed is held for longer than the window behind it.
     show_and_hide(&library, &paths.settings, &share, [&entry, &other]);
     library.window.upgrade().unwrap().close();

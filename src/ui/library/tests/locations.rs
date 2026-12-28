@@ -18,7 +18,7 @@ use media_organizer::{
 
 use super::{
     Grid, Library, Paths, Target, activate, build, editor_dialog, enabled, field, names, paths,
-    refresh, row, selected, settled, title_of, wait_for,
+    refresh, row, selected, settled, title_of, wait_for, wait_for_library,
 };
 use crate::{
     testing::{Locked, name, symlink},
@@ -437,7 +437,7 @@ fn add_and_show(library: &Library) {
     wait_for(|| library.state.borrow().roots.len() == 2);
     wait_for(|| matches!(navigation.target(), Some(Target::Folder { .. })));
     wait_for(|| library.summary.text() == "Other · 1 file");
-    wait_for(|| settled(library, 2, 0));
+    wait_for_library(library, 2, 0);
     let folders = navigation.below(&["My Library"]);
     assert_eq!(folders, ["Lib", "Other"]);
     assert!(

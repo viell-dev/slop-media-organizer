@@ -8,7 +8,7 @@ use media_organizer::tags::{self, Custom, Field, Fields};
 
 use super::{
     Library, Paths, Target, activate, advanced, build, enabled, names, opened, paths, respond,
-    selected, settled, wait_for,
+    selected, wait_for, wait_for_library,
 };
 use crate::ui::{
     appearance::Panel,
@@ -218,7 +218,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
         !enabled(&library, "settings"),
         "the libraries are not known yet"
     );
-    wait_for(|| settled(&library, 5, 1));
+    wait_for_library(&library, 5, 1);
     wait_for(|| library.summary.text() == "Music · 5 files");
     assert_eq!(app.accels_for_action("win.settings"), ["<Control>comma"]);
 
@@ -238,7 +238,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // The next start has the same groups, and shows every file first where it can.
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 5, 1));
+    wait_for_library(&library, 5, 1);
     assert_eq!(top(&library), groups);
     wait_for(|| library.summary.text() == "My Library · 5 files");
     let dialog = Dialog::open(&library);

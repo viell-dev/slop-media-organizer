@@ -8,7 +8,7 @@ use media_organizer::{
     grid::{CellId, FieldId, Grid},
 };
 
-use super::{activate, build, enabled, field, paths, respond, settled, tree, wait_for};
+use super::{activate, build, enabled, field, paths, respond, tree, wait_for, wait_for_library};
 use crate::ui::{canvas::Canvas, library::Target};
 
 pub(super) fn round_trip(app: &gtk::Application) {
@@ -22,7 +22,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     };
     let (window, library) = build(app, &paths(dir.path()), Some(music("old")));
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     let navigation = &library.navigation;
     assert_eq!(navigation.name(), "Music");
     navigation.expand(1, "Music", true);
@@ -40,7 +40,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let new = music("new");
     assert!(navigation.select(&Target::All));
     library.show_folder(new.clone());
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
     wait_for(|| navigation.name() == "Music (new)");
     let both = [(1, "Music (old)"), (2, "Ada"), (1, "Music (new)")];
     assert_eq!(navigation.rows(), tree(&both, &[]), "one stays expanded");
@@ -52,7 +52,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let remove = library.action("remove-from-library").unwrap();
     remove.activate(Some(&new.to_variant()));
     respond("Remove from Library");
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     assert_eq!(navigation.rows(), tree(&[(1, "Music"), (2, "Ada")], &[]));
     let shown = [&library.canvas, songs].map(|canvas| folders(canvas, folder));
     assert_eq!(shown, [["Music/Ada"]; 2]);

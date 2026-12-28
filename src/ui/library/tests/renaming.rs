@@ -20,7 +20,7 @@ use media_organizer::{
 
 use super::{
     Library, Paths, activate, build, enabled, input, names, paths, playlist, selected, settled,
-    title_of, wait_for,
+    title_of, wait_for, wait_for_library,
 };
 use crate::{
     testing::{Locked, native, slashes},
@@ -134,7 +134,7 @@ pub(super) fn outside(app: &gtk::Application) {
     fs::write(&pending, notes).unwrap();
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, 2, 1));
+    wait_for_library(&library, 2, 1);
     halfway(&library, &pending);
     window.close();
     wait_for(|| !window.is_visible());
@@ -148,7 +148,7 @@ fn start(
 ) -> (gtk::ApplicationWindow, std::rc::Rc<Library>) {
     let (window, library) = build(app, paths, Some(music.to_owned()));
     window.present();
-    wait_for(|| settled(&library, files, 0));
+    wait_for_library(&library, files, 0);
     wait_for(|| library.summary.text() == format!("Music · {files} files"));
     (window, library)
 }

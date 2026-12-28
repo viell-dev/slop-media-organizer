@@ -13,7 +13,7 @@ use media_organizer::{
 
 use super::{
     Library, build, button, enabled, input, menu_items, opened, paths, row, selected, settled,
-    text, wait_for, widgets,
+    text, wait_for, wait_for_library, widgets,
 };
 use crate::testing::symlink;
 use crate::ui::{
@@ -111,7 +111,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 6, 0));
+    wait_for_library(&library, 6, 0);
     saves(&library, &music);
     ends_early(&library);
     does_not_take_another_file(&library, dir.path());

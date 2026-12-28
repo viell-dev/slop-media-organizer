@@ -9,8 +9,8 @@ use media_organizer::{
 };
 
 use super::{
-    Canvas, Library, activate, build, enabled, input, paths, renaming::add_tag, settled,
-    tag_settings::open_editor,
+    Canvas, Library, activate, build, enabled, input, paths, renaming::add_tag,
+    tag_settings::open_editor, wait_for_library,
 };
 use crate::ui::{
     canvas::{assert_label, choose_preset, column_list, manage_columns_dialog},
@@ -125,7 +125,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     show_the_one_of_the_app(&library);
     change_it(&library);
     make_another(&library);
@@ -136,7 +136,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // Both are there the next time, where they were.
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     let shown = columns(&library.canvas);
     let ends = [shown.first(), shown.last()].map(|title| title.unwrap().as_str());
     assert_eq!(ends, ["Full title", "Name"]);

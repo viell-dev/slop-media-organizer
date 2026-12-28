@@ -41,7 +41,7 @@ use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::{APP_ID, PROGRAM, grid::Grid, player, synthetic::Synthetic};
 
 #[cfg(test)]
-use self::testing::{opened, press_key, wait_for, widgets};
+use self::testing::{opened, press_key, wait_for, wait_or_tell, widgets};
 use self::{canvas::Canvas, editor::APP_NAME, frame::Frame};
 
 /// Free space after the end of what scrolls, as wide as a scrollbar that the pointer is near. The

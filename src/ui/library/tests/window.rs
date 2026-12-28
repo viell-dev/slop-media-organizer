@@ -26,7 +26,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 0, 0));
+    wait_for_library(&library, 0, 0);
     let sides = &library.panels.get().unwrap().sides;
     let [navigation, lists] = [0, 1].map(|side: usize| sides[side].pair.paned());
     let playlist = &library.player.playlist.widget;
@@ -94,7 +94,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 0, 0));
+    wait_for_library(&library, 0, 0);
     assert!(toggle(&window, "Navigation").is_active());
     let playlist = &library.player.playlist.widget;
     assert!(!playlist.is_visible());

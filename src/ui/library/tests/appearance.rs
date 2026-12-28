@@ -40,7 +40,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
 
     let portal = Portal::start(&library, &paths);
     follow_the_desktop(&library, &portal);
@@ -53,7 +53,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     wait_for(|| looks_dark(&library));
     window.close();
     wait_for(|| !window.is_visible());

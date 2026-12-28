@@ -1,6 +1,8 @@
 //! What the GTK tests use to look at windows and to wait for them.
 
 use std::{
+    io::{self, Write},
+    panic::Location,
     path::Path,
     time::{Duration, Instant},
 };
@@ -14,18 +16,33 @@ use media_organizer::{
 
 use super::{TRAILING, appearance::Panel};
 
-/// Run the main loop until `condition` holds, failing after five seconds.
+/// How long a test waits before it fails. Most waits end at once, but the drive of a busy runner
+/// can take seconds for a single flush, and the first opening of a library needs several.
+const LIMIT: Duration = Duration::from_secs(30);
+
+/// A wait that takes longer than this is written to the log, although the test goes on.
+const LONG: Duration = Duration::from_secs(5);
+
+/// Run the main loop until `condition` holds, failing after [`LIMIT`].
 #[track_caller]
 pub(super) fn wait_for(condition: impl Fn() -> bool) {
+    wait_or_tell(condition, || "GTK did not update".to_owned());
+}
+
+/// Run the main loop until `condition` holds, failing after [`LIMIT`] with what `state` tells.
+#[track_caller]
+pub(super) fn wait_or_tell(condition: impl Fn() -> bool, state: impl Fn() -> String) {
     let context = glib::MainContext::default();
     let start = Instant::now();
     while !condition() {
-        assert!(
-            start.elapsed() < Duration::from_secs(5),
-            "GTK did not update"
-        );
+        assert!(start.elapsed() < LIMIT, "{}", state());
         context.iteration(false);
         std::thread::sleep(Duration::from_millis(5));
+    }
+    let took = start.elapsed();
+    if took > LONG {
+        // The log of a test that passes leaves out what `eprintln!` writes.
+        let _ = writeln!(io::stderr(), "{} waited {took:.1?}", Location::caller());
     }
 }
 

@@ -43,7 +43,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     }
     let (window, library) = build(app, &paths(dir.path()), Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     library
         .canvas
         .activate_action("grid.select-all", None)

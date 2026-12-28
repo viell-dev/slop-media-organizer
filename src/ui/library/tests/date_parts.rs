@@ -10,8 +10,8 @@ use media_organizer::{
 };
 
 use super::{
-    Canvas, Library, activate, build, editor_dialog, enabled, field, paths, settled,
-    tag_settings::open_editor, text, wait_for,
+    Canvas, Library, activate, build, editor_dialog, enabled, field, paths,
+    tag_settings::open_editor, text, wait_for, wait_for_library,
 };
 use crate::ui::{
     canvas::{column_list, manage_columns_dialog},
@@ -95,7 +95,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     });
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
     let months = || ["a.flac", "b.flac"].map(|name| text(&library, name, MONTH));
     assert_eq!(months(), ["01", ""]);
     let select_all = |canvas: &Canvas| canvas.activate_action("grid.select-all", None).unwrap();

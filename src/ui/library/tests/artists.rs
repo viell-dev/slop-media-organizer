@@ -10,8 +10,8 @@ use media_organizer::{
 };
 
 use super::{
-    Library, build, field, paths, settings::Dialog, settled, tag_settings::open_editor, text,
-    wait_for,
+    Library, build, field, paths, settings::Dialog, tag_settings::open_editor, text, wait_for,
+    wait_for_library,
 };
 use crate::ui::{library::Paths, opened, settings::Settings, widgets};
 
@@ -34,7 +34,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     joiners(&library);
     names(&library);
     kept(&library, &paths);

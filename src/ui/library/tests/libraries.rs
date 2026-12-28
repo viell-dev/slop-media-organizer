@@ -28,7 +28,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let music = folder("Music");
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for_library(&library, 1, 0);
     let nav = &library.navigation;
     let original = library.state.borrow().entries[0].id;
     assert!(!enabled(&library, "remove-library"));
@@ -56,10 +56,10 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // The chosen library, then its chosen folder, decide where both folders go without asking.
     let first = folder("Books");
     library.show_folder(first.clone());
-    wait_for(|| settled(&library, 2, 0));
+    wait_for_library(&library, 2, 0);
     assert_eq!(nav.name(), "Books");
     library.show_folder(folder("Talks"));
-    wait_for(|| settled(&library, 3, 0));
+    wait_for_library(&library, 3, 0);
     assert_eq!(nav.below(&["Spoken"]), ["Books", "Talks"]);
     assert!(nav.select(&Target::All));
     assert_eq!(nav.library(), None, "the last library does not decide");
@@ -71,7 +71,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let dialog = opened("Add to Library");
     widgets::<gtk::DropDown>(&dialog)[0].set_selected(1);
     respond("Add");
-    wait_for(|| settled(&library, 4, 0));
+    wait_for_library(&library, 4, 0);
     assert_eq!(nav.library(), Some(books));
 
     // The file cannot be scanned again. Its row and identity must follow the folder as they are.
@@ -94,14 +94,14 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, 4, 0));
+    wait_for_library(&library, 4, 0);
     assert_eq!(library.navigation.library(), Some(books));
     command(&library, 0, "Spoken", "Remove Library…");
     respond("Cancel");
     assert_eq!(names(&library).len(), 4);
     command(&library, 0, "Spoken", "Remove Library…");
     respond("Remove Library");
-    wait_for(|| settled(&library, 0, 0));
+    wait_for_library(&library, 0, 0);
     assert_eq!(library.navigation.target(), Some(Target::All));
     assert!(!enabled(&library, "remove-library"));
     assert!(file.is_file() && first.join("Books.flac").is_file());
