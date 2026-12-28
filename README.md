@@ -1838,11 +1838,10 @@ While files are measured, the status line counts them and nothing else can be do
 **Stop** ends it, and keeps the values of the tracks and the albums that are done.
 
 A file that is silent or shorter than 0.4 seconds has no loudness, so it only gets values together
-with others. A file that ends too early, as damaged ones do, is not measured. This is noticed in
-formats that store the length at the start, such as FLAC, Musepack and DSD, but not in MP3, AAC, Ogg
-and WAV files. If one of the files that count as one cannot be read or measured, they get no values
-for what they have in common. The warning button opens a list of the files that were skipped, and
-why.
+with others. The app skips a file if it ends more than two seconds before its stated length. It can
+tell in formats that store the length at the start, such as FLAC, Musepack and DSD, but not in MP3,
+AAC, Ogg and WAV files. If one of the files that count as one cannot be read or measured, they get
+no new values for what they have in common. The warning button lists the skipped files and why.
 
 [**Settings**](#settings) has which gain the player uses.
 

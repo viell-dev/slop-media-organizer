@@ -14,7 +14,11 @@ use std::{
 
 use libmpv2::{Error, Mpv, events::Event, mpv_error};
 
-use super::{only_sound, reason, source};
+use super::{
+    only_sound,
+    opened::{self, News},
+    reason, source,
+};
 use crate::{
     disc,
     folder::clock,
@@ -116,6 +120,11 @@ pub(crate) fn decode<T: Send>(
     if stop.load(Ordering::Relaxed) {
         return Err("it is not needed any more".to_owned());
     }
+    if measures {
+        // By the time the FileLoaded event is read, the file can be closed again and its
+        // length gone. Have libmpv wait for us to read it.
+        opened::wait(&mpv).map_err(|error| reason(&error))?;
+    }
     thread::scope(|scope| {
         let reading = scope.spawn(move || read(reader, stop, start, take));
         mpv.command("loadfile", &[&source::address(path)])
@@ -125,18 +134,18 @@ pub(crate) fn decode<T: Send>(
             if stop.load(Ordering::Relaxed) {
                 break Ok(());
             }
-            match mpv.wait_event(LOOK) {
-                Some(Ok(Event::EndFile(_))) => break Ok(()),
+            match opened::next(&mpv, LOOK) {
+                Some(News::Opened(opened)) => {
+                    length = stated_length(&mpv, path);
+                    opened.go_on(&mpv);
+                }
+                Some(News::Event(Ok(Event::EndFile(_)))) => break Ok(()),
                 // It can still have a picture, which is not asked for here.
-                Some(Err(Error::Raw(mpv_error::NothingToPlay))) => {
+                Some(News::Event(Err(Error::Raw(mpv_error::NothingToPlay)))) => {
                     break Err("it has no sound that can be played".to_owned());
                 }
-                Some(Err(error)) => break Err(reason(&error)),
-                // Some files are read as a whole for that.
-                Some(Ok(Event::FileLoaded)) if measures => {
-                    length = stated_length(&mpv, path);
-                }
-                Some(Ok(_)) | None => {}
+                Some(News::Event(Err(error))) => break Err(reason(&error)),
+                Some(_) | None => {}
             }
         };
         // Nothing can write any more after these, so that the reading comes to its end.
