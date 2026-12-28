@@ -308,29 +308,31 @@ fn migrate_values(conn: &Connection, previous: &Custom, custom: &Custom) -> Resu
 }
 
 /// An unchanged file can supply a value for the first time after an upgrade. Follow
-/// that change just as for a change of mapping, preserving any library override.
+/// that change just as for a change of mapping, preserving any library override. Returns whether there
+/// is one that does.
 pub(super) fn follow_read(
     conn: &Connection,
     file: FileId,
     stamp: Stamp,
     info: &Info,
-) -> Result<()> {
+) -> Result<bool> {
     let mut pending = conn.prepare_cached(
         "SELECT 1 FROM files WHERE id = ?1 AND outdated
          AND EXISTS (SELECT 1 FROM kept WHERE file = ?1)",
     )?;
     if !pending.exists([file.0])? {
-        return Ok(());
+        return Ok(false);
     }
     let mut entries = query_entries(conn, &format!("WHERE id = {}", file.0))?;
     if entries[0].stamp != Some(stamp) {
-        return Ok(());
+        return Ok(false);
     }
     attach_items(conn, &mut entries, &format!("WHERE file = {}", file.0))?;
-    if let Some(old) = entries[0].content.info() {
-        let custom = definitions::query(conn)?;
-        let changes = kept::of(conn, file)?.follow(old.in_file(&custom), info.in_file(&custom));
-        kept::apply(conn, file, &changes)?;
-    }
-    Ok(())
+    let Some(old) = entries[0].content.info() else {
+        return Ok(false);
+    };
+    let custom = definitions::query(conn)?;
+    let changes = kept::of(conn, file)?.follow(old.in_file(&custom), info.in_file(&custom));
+    kept::apply(conn, file, &changes)?;
+    Ok(!changes.is_empty())
 }

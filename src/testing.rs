@@ -26,6 +26,21 @@ pub(crate) fn go_back(conn: &rusqlite::Connection, version: i64) {
     conn.pragma_update(None, "user_version", version).unwrap();
 }
 
+/// Have an index list these instruments and names for all MP3 files, as one before version 18 did. It
+/// had each instrument on its own, so that it did not know the order of the musicians.
+pub(crate) fn separate_musicians(conn: &rusqlite::Connection, musicians: &[(&str, &str)]) {
+    conn.execute("DELETE FROM items WHERE key = 'TMCL'", [])
+        .unwrap();
+    for (position, (instrument, name)) in (0_i64..).zip(musicians) {
+        conn.execute(
+            "INSERT INTO items (file, metadata, key, position, value)
+             SELECT id, 'id3', 'TMCL:' || ?1, ?2, ?3 FROM files WHERE format = 'mp3'",
+            rusqlite::params![instrument, position, name],
+        )
+        .unwrap();
+    }
+}
+
 /// Make a symbolic link to a file or folder. Windows only lets administrators do this, unless its
 /// developer mode is on.
 pub(crate) fn symlink(to: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {

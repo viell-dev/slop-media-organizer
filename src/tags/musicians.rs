@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use super::{
-    Items, TagKind,
+    Items, SEPARATOR, TagKind,
     text::{CREDIT, role},
 };
 
@@ -16,6 +16,9 @@ pub(super) const LIST: &str = "TMCL";
 /// What stands for the instrument of someone without one. `MusicBrainz` Picard writes it too, and
 /// some programs skip the list if it has an empty text instead.
 const NO_INSTRUMENT: &str = "performer";
+
+/// Why a tag of `ID3v2.3` does not have the list.
+pub(super) const NO_LIST: &str = "ID3v2.3 has no list for the musicians alone";
 
 pub(super) fn item(instrument: &str, name: &str) -> String {
     format!("{instrument}\0{name}")
@@ -67,6 +70,46 @@ fn parse(value: &str) -> String {
     with_instrument.unwrap_or_else(|| item(NO_INSTRUMENT, value))
 }
 
+/// The texts of the single musicians. One text can have all of them, as from a file that can only hold
+/// one. If it says the same as the list, that tells them apart. Several texts are apart already.
+pub(super) fn apart(stored: &[&str], values: &[String]) -> Vec<String> {
+    let [value] = values else {
+        return values.to_vec();
+    };
+    let listed = stored.iter().map(|item| text(item).into_owned());
+    let listed: Vec<_> = listed.filter(|text| !text.is_empty()).collect();
+    if listed.join(SEPARATOR) == *value {
+        return listed;
+    }
+    if listed.contains(value) {
+        return values.to_vec();
+    }
+    let single = divide(value).into_iter();
+    let single = single.filter(|text| !text.is_empty());
+    single.map(str::to_owned).collect()
+}
+
+/// Divide a text at its separators. One in parentheses belongs to the name before them, such as
+/// between two instruments.
+fn divide(value: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut from = 0;
+    let mut depth = 0_u32;
+    for (at, c) in value.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if depth == 0 && at >= from && value[at..].starts_with(SEPARATOR) {
+            parts.push(&value[from..at]);
+            from = at + SEPARATOR.len();
+        }
+    }
+    parts.push(&value[from..]);
+    parts
+}
+
 /// The items for these texts. Those that the file has already stay as they are, as a name can have
 /// parentheses too.
 pub(super) fn replace(stored: &[&str], values: &[String]) -> Vec<String> {
@@ -87,6 +130,11 @@ pub(super) fn merge(key: &str, from: TagKind, to: TagKind) -> bool {
 /// The key and the name that an item has in the credits.
 pub(super) fn credit(item: &str) -> (String, &str) {
     let (instrument, name) = parts(item);
+    let instrument = if instrument.is_empty() {
+        NO_INSTRUMENT
+    } else {
+        instrument
+    };
     (format!("{CREDIT}{}", role(instrument)), name)
 }
 
@@ -140,6 +188,35 @@ mod tests {
             let parsed = parse(value);
             assert_eq!(parts(&parsed), (instrument, name), "{value}");
             assert_eq!(text(&parsed), value);
+        }
+    }
+
+    #[test]
+    fn a_text_with_several_musicians_is_divided() {
+        let stored = [item("piano", "Tess; Kim"), item("bass", "Nia")];
+        let stored: Vec<_> = stored.iter().map(String::as_str).collect();
+        for (value, expected) in [
+            // It is the same list, in which one name has the separator.
+            (
+                "Tess; Kim (piano); Nia (bass)",
+                &["Tess; Kim (piano)", "Nia (bass)"][..],
+            ),
+            ("Tess; Kim (piano)", &["Tess; Kim (piano)"]),
+            ("Nia (bass); Ann", &["Nia (bass)", "Ann"]),
+            (
+                "Nia (bass; cello); Ann (drums)",
+                &["Nia (bass; cello)", "Ann (drums)"],
+            ),
+            ("Drone O))); Ann", &["Drone O)))", "Ann"]),
+            ("; Ann; ; ", &["Ann"]),
+            ("Nia;Ann", &["Nia;Ann"]),
+            ("", &[]),
+        ] {
+            assert_eq!(apart(&stored, &[value.to_owned()]), expected, "{value}");
+        }
+        for values in [&["Ann; Tom", "Nia (bass)"][..], &[]] {
+            let values: Vec<_> = values.iter().map(|&value| value.to_owned()).collect();
+            assert_eq!(apart(&stored, &values), values);
         }
     }
 

@@ -233,8 +233,15 @@ fn previous_items<'a>(
     let mut previous = BTreeMap::<_, Vec<_>>::new();
     for (key, values) in before.iter() {
         if musicians::merge(key, old, kind) {
-            for (role, name) in values.into_iter().map(musicians::credit) {
-                previous.entry(role.into()).or_default().push(name);
+            for item in values {
+                let (role, name) = musicians::credit(item);
+                // Those who are not there any more go from their own list.
+                let (key, text) = if musicians::credited(after, item) {
+                    (role.into(), name)
+                } else {
+                    (key.into(), item)
+                };
+                previous.entry(key).or_default().push(text);
             }
             continue;
         }

@@ -60,13 +60,16 @@ impl Kept {
     }
 
     /// The values of a field that only the library has, if the file has `in_file`. When another
-    /// program has given the file other values since, those count instead.
+    /// program has given the file other values since, those count instead. The same ones in another
+    /// order do not, as an upgraded index may not know the order until the file is read again.
     #[must_use]
     pub fn values(&self, field: Field, in_file: &[impl AsRef<str>]) -> Option<&[String]> {
         let kept = self.fields.get(&field)?;
-        let in_file = in_file.iter().map(AsRef::as_ref);
-        let same = in_file.len() == 0 || in_file.eq(kept.in_file.iter());
-        same.then_some(&kept.values)
+        let mut in_file: Vec<_> = in_file.iter().map(AsRef::as_ref).collect();
+        let mut known: Vec<_> = kept.in_file.iter().map(String::as_str).collect();
+        in_file.sort_unstable();
+        known.sort_unstable();
+        (in_file.is_empty() || in_file == known).then_some(&kept.values)
     }
 
     /// The names of the tags with a value that counts, given what the file has for a field. A date

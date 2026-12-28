@@ -109,7 +109,9 @@ pub enum Event {
     Listed(Listing),
     /// The results of these reads have been committed.
     Read(Vec<(FileId, Stamp, Content)>),
-    /// What the index has for the files of a [`reread`] beside what is in them.
+    /// What the index has for these files beside what is in them: for all of a [`reread`], and for
+    /// those of which this version of the app reads more than the one before. This comes before the
+    /// [`Event::Read`] with them.
     Kept(Vec<(FileId, Kept)>),
     /// The index has forgotten these files, as they are missing.
     Forgotten(Vec<FileId>),
@@ -905,7 +907,10 @@ fn record_read(
             content,
         })
         .collect();
-    store.apply(&updates)?;
+    let followed = store.apply(&updates)?;
+    if !followed.is_empty() && !emit(Event::Kept(store.kept(&followed)?)) {
+        return Ok(false);
+    }
     let batch = batch.into_iter();
     let batch = batch.map(|((id, stamp), content)| (id, stamp, content));
     Ok(emit(Event::Read(batch.collect())))

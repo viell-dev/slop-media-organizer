@@ -10,7 +10,7 @@ mod storage;
 pub(super) use storage::{remove, save};
 
 use super::{
-    Error, Result, TagKind, musicians,
+    Error, Result, TagKind,
     text::{CREDIT, id3_link, role},
 };
 use lofty::{
@@ -378,20 +378,11 @@ impl Frame {
         }))
     }
 
-    fn is_of_musicians(&self) -> bool {
-        self.id == *musicians::LIST.as_bytes()
-    }
-
     /// The people that the frame lists with their roles, if it is such a list.
     fn credited(&self, tag: &Tag) -> Result<Option<Credits>> {
         if !CREDITS.contains(&&self.id) {
             return Ok(None);
         }
-        self.listed(tag).map(Some)
-    }
-
-    /// The pairs of texts in a list of people, such as their roles or instruments and their names.
-    fn listed(&self, tag: &Tag) -> Result<Credits> {
         let content = self.content(tag)?;
         let texts = match content.split_first() {
             Some((&encoding, texts)) => self::texts(encoding, texts).ok_or(Error::Id3Layout)?,
@@ -401,7 +392,7 @@ impl Frame {
             let name = credit.get(1).cloned();
             (credit[0].clone(), name.unwrap_or_default())
         });
-        Ok(credits.collect())
+        Ok(Some(credits.collect()))
     }
 
     /// Store a text that does not say how it is encoded as Latin-1, which is how it was read.
@@ -514,17 +505,15 @@ impl Tag {
     }
 
     /// Remember the first language of each comment or lyric. Keep translations of edited
-    /// lyrics. `v4` is whether the tag becomes one of `ID3v2.4`.
-    fn remove(&mut self, edits: &Edits, languages: &mut Languages, v4: bool) -> Result<()> {
-        let merged = self.merges_musicians(v4);
+    /// lyrics.
+    fn remove(&mut self, edits: &Edits, languages: &mut Languages) -> Result<()> {
         let mut kept = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
-            let credits = CREDITS.contains(&&frame.id) || merged && frame.is_of_musicians();
             let mut replaced = edits.keys().any(|key| match key.as_str() {
                 "COMM" | "USLT" => false,
                 "TDRC" => [b"TDRC", b"TYER", b"TDAT", b"TIME"].contains(&&frame.id),
                 "TDOR" => [b"TDOR", b"TORY"].contains(&&frame.id),
-                "TIPL" => credits,
+                "TIPL" => CREDITS.contains(&&frame.id),
                 id => id.as_bytes() == frame.id,
             });
             if !replaced
@@ -566,13 +555,7 @@ impl Tag {
             }
         }
         self.frames = kept;
-        self.uncredit(edits, v4)
-    }
-
-    /// Whether the list of musicians goes into the credits, as an `ID3v2.4` tag becomes one of
-    /// `ID3v2.3`. A tag of that version that has one keeps it as it is.
-    fn merges_musicians(&self, v4: bool) -> bool {
-        self.v4 && !v4
+        self.uncredit(edits)
     }
 
     /// Refuse to change or remove a frame that is marked as read-only.
@@ -587,9 +570,8 @@ impl Tag {
         }))
     }
 
-    /// Take the people with an edited role out of the credits. Musicians are credits too if [their
-    /// list goes there](Self::merges_musicians).
-    fn uncredit(&mut self, edits: &Edits, v4: bool) -> Result<()> {
+    /// Take the people with an edited role out of the credits.
+    fn uncredit(&mut self, edits: &Edits) -> Result<()> {
         let roles = edits.keys().filter_map(|key| key.strip_prefix(CREDIT));
         let roles: Vec<_> = roles.collect();
         if roles.is_empty() {
@@ -597,12 +579,10 @@ impl Tag {
         }
         let mut frames = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
-            let merged = self.merges_musicians(v4) && frame.is_of_musicians();
-            if !merged && !CREDITS.contains(&&frame.id) {
+            let Some(credits) = frame.credited(self)? else {
                 frames.push(frame);
                 continue;
-            }
-            let credits = frame.listed(self)?;
+            };
             let mut kept = credits.clone();
             kept.retain(|(text, _)| !roles.contains(&role(text)));
             if kept.len() == credits.len() {
