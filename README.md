@@ -1350,6 +1350,9 @@ the field can halve or double the number. If the lock is closed, all files get t
 tap. **Calculate…** then measures each file, and the lock opens if they differ. **More** →
 **Calculate BPM…** always measures all files.
 
+**Edit Credits…**, below the tags for people and under **More**, shows [everyone who worked on the
+song](#credits) in one list. Tags with a closed lock get the same people in all files.
+
 **More** has [**Tags from File Name…**](#reading-tags-from-file-names) for all files,
 **Auto-number…** for the tracks, or for the discs or movements if you are at that tag, and the
 commands for upper and lower case. These change the tag that you are at, in all files if its lock is
@@ -1405,9 +1408,9 @@ values](docs/tag-fields.md#several-values).
 
 ### Credits
 
-In the table, **Edit Credits…** under **More** or in the cell menu shows everyone who worked on a
-song in one list, with their role, their name and what they play. The columns of these tags can stay
-hidden.
+**Edit Credits…** shows everyone who worked on a song in one list, with their role, their name and
+what they play. In the table, it is under **More** and in the cell menu, and the columns of these
+tags can stay hidden. The [tag wizard](#the-tag-wizard) has a button for it.
 
 **Add** makes a row below the selected one, with the same role. Someone who sings and plays the
 guitar has two rows with the same name. **Remove**, **Move Up** and **Move Down** change the list,

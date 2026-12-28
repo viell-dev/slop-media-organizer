@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::{
-    folder::{Column, Records, bpm, values},
+    folder::{Column, Records, bpm, credits, values},
     grid::{CellId, FieldId, Grid, LetterCase, RecordId, Select},
     tags::Field as Tag,
 };
@@ -39,6 +39,7 @@ static MENU: [&[Command]; 3] = [
             }
         }),
         ("number", "Auto-number…", None, Wizard::number),
+        ("credits", "Edit Credits…", None, Wizard::credits),
     ],
     &[
         ("upper", "Uppercase", None, |wizard| {
@@ -106,7 +107,7 @@ impl Wizard {
     }
 
     /// Run a command on the values, and go back to the field that the user was at.
-    fn run(&self, command: fn(&Self)) {
+    pub(super) fn run(&self, command: fn(&Self)) {
         if !self.commit() {
             return;
         }
@@ -235,6 +236,35 @@ impl Wizard {
         fields
             .first()
             .is_some_and(|field| self.select(field.id, true))
+    }
+
+    /// Edit the people of this file. Locked tags get the same people in all files.
+    pub(super) fn credits(&self) {
+        let Some(window) = self.window() else { return };
+        let is_role = |grid: &Grid, field| {
+            let records = grid.source::<Records>();
+            records.is_some_and(|records| match records.columns().get(field) {
+                Column::Tag(tag) => credits::is_role(records.columns().custom(), tag),
+                _ => false,
+            })
+        };
+        let grid = self.cells.grid();
+        let last = self.last_field();
+        let field = last.clone().filter(|field| is_role(&grid, field.id));
+        let field = field.or_else(|| {
+            let tabs = self.tabs.borrow();
+            let mut fields = tabs.get(self.open_tab())?.fields.iter();
+            fields.find(|field| is_role(&grid, field.id)).cloned()
+        });
+        let field = field.or(last).or_else(|| self.first_field());
+        let locks = self.locks.borrow();
+        let locked = locks.closed().filter(|field| is_role(&grid, *field));
+        let targets = locked.flat_map(|field| locks::targets(&grid, field));
+        let targets: Vec<_> = targets.collect();
+        drop((grid, locks));
+        if let Some(cell) = field.and_then(|field| field.cell()) {
+            cells::credits::open_for(&self.cells, &window, cell, targets);
+        }
     }
 
     /// Number the tag that the user is at, if it is one for a number, or else the tracks.

@@ -563,6 +563,14 @@ impl Wizard {
             for field in &tab.fields {
                 self.connect_field(field);
             }
+            if let Some(credits) = &tab.credits {
+                let this = self.this.clone();
+                credits.connect_clicked(move |_| {
+                    if let Some(wizard) = this.upgrade() {
+                        wizard.run(Self::credits);
+                    }
+                });
+            }
             self.notebook.append_page(&tab.content, Some(&tab.label));
         }
         self.tabs.replace(tabs);

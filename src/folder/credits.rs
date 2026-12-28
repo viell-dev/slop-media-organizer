@@ -241,22 +241,29 @@ impl Credits {
     }
 }
 
-/// The tags for people that the user has not hidden. A custom tag is one if its field in ID3 is a
-/// role in the list of all people, or the list of musicians.
+/// Whether a tag is a role that people can have. A custom tag is one if its field in ID3 is a role in
+/// the list of all people, or the list of musicians.
+#[must_use]
+pub fn is_role(custom: &Custom, tag: Field) -> bool {
+    let is_own = |key: &NativeKey| key.is_role() || key.is_musicians();
+    ROLES.contains(&tag) || (matches!(tag, Field::Custom(_)) && in_id3(custom, tag, is_own))
+}
+
+/// Whether a tag is read from an ID3 field for which this is true.
+fn in_id3(custom: &Custom, tag: Field, test: impl Fn(&NativeKey) -> bool) -> bool {
+    let mut keys = custom.keys(tag);
+    keys.any(|key| key.usage.reads() && test(key))
+}
+
+/// The tags for people that the user has not hidden.
 fn roles(custom: &Custom) -> Vec<Role> {
-    let in_id3 = |tag, test: fn(&NativeKey) -> bool| {
-        let mut keys = custom.keys(tag);
-        keys.any(|key| key.usage.reads() && test(key))
-    };
-    let own = custom.columns().filter(|tag| {
-        let is_custom = matches!(tag, Field::Custom(_));
-        is_custom && in_id3(*tag, |key| key.is_role() || key.is_musicians())
-    });
+    let own = custom.columns().filter(|tag| !ROLES.contains(tag));
+    let own = own.filter(|tag| is_role(custom, *tag));
     let shown = ROLES.into_iter().filter(|tag| !custom.hidden(*tag));
     let roles = shown.chain(own).map(|tag| Role {
         tag,
         name: custom.name(tag).to_owned(),
-        has_instrument: tag == Field::Performer || in_id3(tag, NativeKey::is_musicians),
+        has_instrument: tag == Field::Performer || in_id3(custom, tag, NativeKey::is_musicians),
     });
     roles.collect()
 }

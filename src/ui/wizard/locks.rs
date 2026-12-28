@@ -26,6 +26,11 @@ impl Locks {
         self.0.contains_key(&field)
     }
 
+    /// The tags with a closed lock.
+    pub(super) fn closed(&self) -> impl Iterator<Item = FieldId> + '_ {
+        self.0.keys().copied()
+    }
+
     /// Have the files that have the same value as this cell share it.
     pub(super) fn close(&mut self, grid: &Grid, at: CellId) {
         let mut cells = targets(grid, at.field);
