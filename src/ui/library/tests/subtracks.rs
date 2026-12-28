@@ -4,7 +4,7 @@ use std::{fs, path::Path, rc::Rc};
 
 use gtk::{glib, prelude::*};
 use media_organizer::{
-    grid::{CellId, FieldId, RecordId},
+    grid::{CellId, FieldId, Position, RecordId, Select},
     subtracks,
     tags::{self, Custom, Field, Fields},
 };
@@ -14,6 +14,7 @@ use super::{
 };
 use crate::ui::{library::subtracks::SubtrackEditor, session};
 
+const START: FieldId = FieldId(0);
 const TITLE: FieldId = FieldId(3);
 const ARTIST: FieldId = FieldId(4);
 
@@ -41,6 +42,8 @@ fn open(library: &Rc<Library>, name: &str) -> Rc<SubtrackEditor> {
 
 fn save(library: &Library, editor: &SubtrackEditor) {
     let window = editor.window.upgrade().unwrap();
+    // The second one comes while the file is being saved.
+    editor.save.activate(None);
     editor.save.activate(None);
     wait_for(|| !window.is_visible());
     wait_for(|| library.state.borrow().is_idle() && enabled(library, "edit-tags"));
@@ -91,6 +94,11 @@ fn marks_what_is_heard(library: &Rc<Library>, music: &Path) {
     let checked = || [0, 1, 2].map(|place| editor.places[place].is_active());
     assert_eq!(checked(), [true, false, false]);
     assert!(!editor.save.is_enabled() && !editor.offers("split") && !editor.offers("join"));
+    // One song has no place for a title of its own.
+    type_in(&editor, 0, TITLE, "Tidewater");
+    wait_for(|| editor.strip.songs() == ["0 Tidewater"]);
+    assert!(!editor.save.is_enabled());
+    editor.run("undo");
 
     editor.run("play");
     wait_for(|| editor.offers("split"));
@@ -166,8 +174,12 @@ fn marks_what_is_heard(library: &Rc<Library>, music: &Path) {
 fn moves_and_removes(library: &Rc<Library>, music: &Path) {
     let path = music.join("a.flac");
     let sheet = path.with_extension("cue");
+    // Without a change, it only closes.
+    let before = fs::read(&path).unwrap();
     let editor = open(library, "a.flac");
-    assert!(!editor.save.is_enabled());
+    save(library, &editor);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let editor = open(library, "a.flac");
     editor.places[1].set_active(true);
     assert!(editor.save.is_enabled());
     editor.places[0].set_active(false);
@@ -184,17 +196,37 @@ fn moves_and_removes(library: &Rc<Library>, music: &Path) {
     );
     assert!(!editor.save.is_enabled());
     editor.places[1].set_active(true);
+    type_in(&editor, 1, TITLE, "The \"Encore\"");
     save(library, &editor);
     assert_eq!(in_tags(&path).len(), 0);
     let text = fs::read_to_string(&sheet).unwrap();
     assert!(
-        text.contains("TITLE \"Encore\"\r\n    PERFORMER \"Milo Reyes\""),
+        text.contains("TITLE \"The 'Encore'\"\r\n    PERFORMER \"Milo Reyes\""),
         "{text}"
     );
+    // The library has the marks that a sheet has no place for, and the editor shows them.
+    wait_for(|| songs(library, "a.flac") == ["Tidewater", "The \"Encore\""]);
+    let editor = open(library, "a.flac");
+    assert_eq!(column(&editor, TITLE), ["Tidewater", "The \"Encore\""]);
+    write_in(&editor, 1, TITLE, "Encore");
+    save(library, &editor);
     wait_for(|| songs(library, "a.flac") == ["Tidewater", "Encore"]);
 
     let items = ["Edit Subtracks…", "Remove Subtracks…"];
     assert_eq!(menu(library, "a.flac"), items);
+    wait_for(|| enabled(library, "remove-subtracks"));
+    super::activate(library, "remove-subtracks");
+    // Closed before the file is read, it says nothing more.
+    let all = gtk::Window::list_toplevels().into_iter();
+    let mut all = all.filter_map(|window| window.downcast::<gtk::Window>().ok());
+    let early = all.find(|window| {
+        window
+            .title()
+            .is_some_and(|title| title == "Remove Subtracks")
+    });
+    let early = early.unwrap();
+    assert!(!early.emit_by_name::<bool>("close-request", &[]));
+    early.destroy();
     wait_for(|| enabled(library, "remove-subtracks"));
     super::activate(library, "remove-subtracks");
     let question = opened("Remove Subtracks");
@@ -230,16 +262,56 @@ fn takes_a_sheet(library: &Rc<Library>, music: &Path) {
     take("long.txt");
     respond("Close");
     assert_eq!(editor.strip.songs().len(), 2);
-    // A list of titles can be pasted, but not more than there are rows.
-    type_in(&editor, 1, FieldId(0), "2:00");
+    type_in(&editor, 1, START, "2:00");
     wait_for(|| editor.message.text().contains("before the end"));
-    assert_eq!(column(&editor, FieldId(0))[1], "0:45.000");
+    assert_eq!(column(&editor, START)[1], "0:45.000");
+    type_in(&editor, 1, START, "1:23:456");
+    wait_for(|| editor.message.text() == "Type a time such as 5:12.480");
+    assert_eq!(column(&editor, START)[1], "0:45.000");
+    // A save does not go on without what was typed last.
+    write_in(&editor, 1, START, "9:00");
+    editor.save.activate(None);
+    wait_for(|| editor.message.text().contains("before the end"));
     let window = editor.window.upgrade().unwrap();
+    assert!(window.is_visible() && editor.save.is_enabled());
+
+    // Nothing is there before the first song, which can be heard all the same.
+    take("gap.cue");
+    wait_for(|| editor.strip.songs() == ["20 One", "40 Two"]);
+    editor.strip.press(0.1, 2);
+    let place = || library.player.place_in(&music.join("a.flac"));
+    wait_for(|| place().is_some_and(|(place, _)| (6..12).contains(&place.as_secs())));
+    library.player.stop();
+
+    // What is typed into an open cell counts once the session ends.
+    editor.run("undo");
+    editor.run("undo");
+    wait_for(|| editor.strip.songs() == ["0 "] && session::held().is_empty());
+    write_in(&editor, 0, TITLE, "Tidewater");
+    assert_eq!(session::held(), [""; 0]);
+    let app = window.application().unwrap();
+    app.emit_by_name::<()>("query-end", &[]);
+    assert_eq!(
+        session::held(),
+        ["The Subtrack Editor has changes that are not saved"]
+    );
     window.close();
     respond("Discard Changes");
     wait_for(|| !window.is_visible() && enabled(library, "edit-tags"));
     assert_eq!(session::held(), [""; 0]);
     library.settings.borrow_mut().subtracks_beside = false;
+}
+
+/// Type into a cell without leaving it.
+fn write_in(editor: &SubtrackEditor, row: u32, field: FieldId, text: &str) {
+    let cell = Position {
+        row,
+        column: field.0,
+    };
+    let canvas = &editor.canvas;
+    canvas.with_grid(|grid| grid.select(cell, Select::Replace));
+    canvas.activate_action("grid.edit", None).unwrap();
+    canvas.editor().expect("cell editor").set_text(text);
 }
 
 pub(super) fn round_trip(app: &gtk::Application) {
@@ -252,6 +324,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let artist = Fields::from([(Field::Artist, vec!["Nora Vale".to_owned()])]);
     tags::write(&recording, &artist, &Custom::default()).unwrap();
     fs::write(music.join("long.txt"), "No sheet").unwrap();
+    let gap = "FILE a.wav WAVE\nTRACK 01 AUDIO\nTITLE One\nINDEX 01 00:20:00\n\
+        TRACK 02 AUDIO\nTITLE Two\nINDEX 01 00:40:00\n";
+    fs::write(music.join("gap.cue"), gap).unwrap();
     let (window, library) = build(app, &paths(dir.path()), Some(music.clone()));
     window.present();
     wait_for(|| library.summary.text() == "Music · 1 file");

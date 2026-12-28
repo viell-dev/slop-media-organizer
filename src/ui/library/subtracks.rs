@@ -21,7 +21,7 @@ use media_organizer::{
         self, Beside, ChapterKind, Draft, Found, InTags, Known, MOST, NewList, Places, Position,
         Sheet, place_text, read_place,
     },
-    tags::{self, Custom, Field, Metadata, Version, is_cd},
+    tags::{self, Custom, Field, Kept, Metadata, Version, is_cd},
 };
 
 use self::{
@@ -63,6 +63,8 @@ pub(super) struct SubtrackEditor {
     pub(super) message: gtk::Label,
     /// The last reason why something could not be done.
     refused: Cell<&'static str>,
+    /// Whether that was about what was typed last.
+    rejected: Cell<bool>,
     pause: gtk::Button,
     /// Where to save the list: in the tags, beside the file, and whether that of Helium stays.
     pub(super) places: [gtk::CheckButton; 3],
@@ -180,6 +182,7 @@ impl SubtrackEditor {
             canvas,
             message,
             refused: Cell::default(),
+            rejected: Cell::default(),
             pause: gtk::Button::builder()
                 .action_name("subtracks.pause")
                 .focus_on_click(false)
@@ -305,11 +308,11 @@ impl SubtrackEditor {
         let connect = |action: &gio::SimpleAction, run: Run| {
             let editor = Rc::downgrade(self);
             action.connect_activate(move |_, _| {
+                // What was typed is an edit of its own.
                 if let Some(editor) = editor.upgrade()
-                    && editor.canvas.commit_edit()
+                    && !editor.state.borrow().saving
+                    && editor.settle()
                 {
-                    // What was typed is an edit of its own.
-                    editor.take_edits();
                     run(&editor);
                 }
             });
@@ -394,14 +397,27 @@ impl SubtrackEditor {
             }
         ));
         window.add_controller(escape);
+        if let Some(app) = window.application() {
+            let editor = Rc::downgrade(self);
+            let ending = glib::closure_local!(
+                #[watch]
+                window,
+                move |_app: gtk::Application| {
+                    let _ = window;
+                    if let Some(editor) = editor.upgrade() {
+                        editor.settle();
+                    }
+                }
+            );
+            app.connect_closure("query-end", false, ending);
+        }
         // The window keeps the editor for as long as it is open.
         let editor = Rc::clone(self);
         window.connect_close_request(move |_| {
             if editor.state.borrow().saving {
                 return glib::Propagation::Stop;
             }
-            let taken = editor.canvas.commit_edit();
-            editor.take_edits();
+            let taken = editor.settle();
             if editor.done.get() || taken && !editor.is_changed() {
                 editor.closing();
                 return glib::Propagation::Proceed;
@@ -446,6 +462,9 @@ impl SubtrackEditor {
         let read = gio::spawn_blocking(move || read(&path, &custom))
             .await
             .expect("reading a file does not panic");
+        if self.state.borrow().closed.is_none() {
+            return;
+        }
         let read = read.and_then(|(data, sheet, name, away)| {
             if data.properties.duration().is_zero() {
                 return Err(NO_LENGTH.to_owned());
@@ -495,16 +514,17 @@ impl SubtrackEditor {
         for (check, possible) in self.places.iter().zip(possible) {
             check.set_tooltip_text(possible.err());
         }
+        let kept = &self.file.entry.kept;
         let mut state = self.state.borrow_mut();
         state.versions = vec![data.version];
         state.read = Some(Read {
-            draft: Draft::new(known.songs.clone(), &starts, length),
+            draft: Draft::new(known.songs.clone(), &starts, length, kept.songs()),
             known,
             places,
             offered,
             possible,
             in_tags: InTags::of(data).ok(),
-            artist: artist_of(data, found.as_ref()),
+            artist: artist_of(data, found.as_ref(), kept),
             sheet: name,
             away,
         });
@@ -536,6 +556,16 @@ impl SubtrackEditor {
         }
     }
 
+    /// Take what is typed into an open cell, and return whether it could be.
+    fn settle(&self) -> bool {
+        self.rejected.set(false);
+        if !self.canvas.commit_edit() {
+            return false;
+        }
+        self.take_edits();
+        !self.rejected.get()
+    }
+
     /// Take what was typed or pasted into the table.
     fn take_edits(&self) {
         let edits: Vec<_> = self.canvas.read_grid(|grid| {
@@ -547,15 +577,24 @@ impl SubtrackEditor {
         }
         let mut starts = Vec::new();
         let mut texts = Vec::new();
+        let mut is_time = true;
         for (CellId { record, field }, text) in edits {
             let song = record.0 as usize;
             if field == table::START {
-                starts.extend(read_place(&text).map(|start| (song, start)));
+                let start = read_place(&text);
+                is_time &= start.is_some();
+                starts.extend(start.map(|start| (song, start)));
             } else if let Some(tag) = table::field(field) {
                 texts.push((song, tag, text));
             }
         }
-        self.change(|draft| draft.edit(&starts, &texts));
+        let taken = self.change(|draft| {
+            if !is_time {
+                return Err(table::NO_TIME);
+            }
+            draft.edit(&starts, &texts)
+        });
+        self.rejected.set(taken.is_none());
         self.show(None);
     }
 
@@ -636,10 +675,12 @@ impl SubtrackEditor {
         ] {
             self.enable(name, enabled);
         }
-        let somewhere = !divides || wanted.tags || wanted.beside;
-        let moves = !read.known.songs.is_empty() && wanted != read.places;
-        let differs = read.draft.is_changed() || moves;
-        self.save.set_enabled(differs && somewhere);
+        // It does not wait for a change, which can still be in an open cell.
+        self.save.set_enabled(if divides {
+            wanted.tags || wanted.beside
+        } else {
+            !read.known.songs.is_empty()
+        });
         if !changed {
             *unsaved = None;
         } else if unsaved.is_none() {
@@ -749,11 +790,12 @@ impl SubtrackEditor {
     fn touched(&self, touch: &Touch) {
         match *touch {
             Touch::Pressed { song, at, twice } => {
-                if !self.canvas.commit_edit() {
+                if !self.settle() {
                     return;
                 }
-                self.take_edits();
-                self.select(song);
+                if let Some(song) = song {
+                    self.select(song);
+                }
                 if twice {
                     self.play_from(at);
                 } else if let Some(library) = self.library.upgrade() {
@@ -829,6 +871,9 @@ impl SubtrackEditor {
         let sheet = sheet.expect("reading a sheet does not panic");
         let taken = sheet.map_err(|error| error.to_string()).and_then(|sheet| {
             let mut state = self.state.borrow_mut();
+            if state.saving {
+                return Ok(());
+            }
             let Some(read) = &mut state.read else {
                 return Ok(());
             };
@@ -919,10 +964,21 @@ impl SubtrackEditor {
             return;
         };
         let path = self.file.path();
+        let started = "Paste discarded because a save started";
+        self.canvas.discard_pastes(Some(started));
         let (known, new, edited) = {
             let mut state = self.state.borrow_mut();
             let versions = state.versions.clone();
-            let Some(read) = &state.read else { return };
+            let Some(read) = state.read.as_ref().filter(|_| !state.saving) else {
+                return;
+            };
+            if !read.draft.is_changed() && self.wanted() == read.places {
+                drop(state);
+                if let Some(window) = self.window.upgrade() {
+                    window.close();
+                }
+                return;
+            }
             let new = NewList {
                 songs: read.draft.placed(),
                 edits: read.draft.edits(),
@@ -1004,12 +1060,15 @@ fn read(path: &Path, custom: &Custom) -> Result<(Metadata, Option<Beside>, Strin
     Ok((data, beside, name.into_owned(), away))
 }
 
-/// The artist that songs without one of their own have.
-fn artist_of(data: &Metadata, found: Option<&Found>) -> String {
-    let artist = data.fields.get(&Field::Artist);
+/// The artist that songs without one of their own have, given what the library keeps for the file.
+fn artist_of(data: &Metadata, found: Option<&Found>, kept: &Kept) -> String {
+    let own = data.fields.get(&Field::Artist);
+    let own = own.map_or(&[][..], Vec::as_slice);
     let of_all = || found?.songs.shared.get(&Field::AlbumArtist);
-    let artist = artist.or_else(of_all);
-    artist.map_or_else(String::new, |values| values.join(tags::SEPARATOR))
+    match kept.values(Field::Artist, own).unwrap_or(own) {
+        [] => of_all().map_or_else(String::new, |values| values.join(tags::SEPARATOR)),
+        values => values.join(tags::SEPARATOR),
+    }
 }
 
 /// Show these songs in the grid. As long as there are as many, the selection stays.

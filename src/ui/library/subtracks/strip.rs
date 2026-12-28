@@ -6,9 +6,10 @@ use gtk::{glib, prelude::*, subclass::prelude::*};
 
 /// What the user does with the strip.
 pub(super) enum Touch {
-    /// They have pressed this place in this song, once or twice in a row. A border is at its start.
+    /// They have pressed this place, once or twice in a row, and the song there if there is one. A
+    /// border is at its start.
     Pressed {
-        song: usize,
+        song: Option<usize>,
         at: Duration,
         twice: bool,
     },
@@ -268,15 +269,16 @@ mod imp {
                 let Some(strip) = strip.upgrade() else { return };
                 let imp = strip.imp();
                 let at = imp.time(x);
-                if let Some(song) = imp.border_at(x).or_else(|| imp.song_at(at)) {
-                    let twice = presses == 2;
-                    // A press on a border is to move it.
-                    let at = match imp.border_at(x) {
-                        Some(song) => imp.songs.borrow()[song].start,
-                        None => at,
-                    };
-                    imp.touch(Touch::Pressed { song, at, twice });
+                if imp.length.get().is_zero() {
+                    return;
                 }
+                let twice = presses == 2;
+                // A press on a border is to move it.
+                let (song, at) = match imp.border_at(x) {
+                    Some(song) => (Some(song), imp.songs.borrow()[song].start),
+                    None => (imp.song_at(at), at),
+                };
+                imp.touch(Touch::Pressed { song, at, twice });
             });
             self.obj().add_controller(click);
         }

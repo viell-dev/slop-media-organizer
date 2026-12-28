@@ -8,7 +8,7 @@ use media_organizer::{
     tags::Field,
 };
 
-const NO_TIME: &str = "Type a time such as 5:12.480";
+pub(super) const NO_TIME: &str = "Type a time such as 5:12.480";
 
 /// The columns, in this order.
 pub(super) const START: FieldId = FieldId(0);
