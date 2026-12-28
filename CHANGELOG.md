@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - While the tag editor saves a file of 256 MiB or more, such as a long video, it says how much of it
   has been copied. **Stop** no longer waits for the copy to finish, and the file stays as it was
   ([#362](https://github.com/viell-dev/slop-media-organizer/issues/362)).
+- Saving a large WAV or AIFF file no longer takes as much memory as the file is large, and a WAV
+  file is saved in a fraction of the time
+  ([#465](https://github.com/viell-dev/slop-media-organizer/issues/465)).
 
 ## [0.1.0-alpha.34] - 2026-12-28
 
