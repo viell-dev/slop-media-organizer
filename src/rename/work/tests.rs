@@ -872,6 +872,37 @@ fn a_sheet_that_has_changed_since_is_not_written() {
     assert!(place.here("Old/1.flac").exists() && !place.here("New").exists());
 }
 
+/// An automount needs an open even to appear in the list of mounts. An ordinary folder
+/// that opens but is still not mounted must keep the notes for later.
+#[cfg(target_os = "linux")]
+#[test]
+fn recovery_and_undo_try_to_mount_the_drive() {
+    use rustix::fs::inotify;
+    use std::mem::MaybeUninit;
+
+    let place = Place::new();
+    let renames = place.renames();
+    let folder = place.here.path();
+    let notify = inotify::init(inotify::CreateFlags::NONBLOCK).unwrap();
+    inotify::add_watch(&notify, folder, inotify::WatchFlags::OPEN).unwrap();
+    let mut buffer = [MaybeUninit::uninit(); 512];
+    let mut events = inotify::Reader::new(notify, &mut buffer);
+    let record = Record {
+        mounts: vec![Mount {
+            folder: folder.into(),
+            number: None,
+        }],
+        ..Record::default()
+    };
+    drop(Journal::create(&renames.pending, record).unwrap());
+    assert!(matches!(renames.recover(), Err(Failure::Stuck(_))));
+    assert!(events.next().is_ok(), "recovery opens the folder");
+    fs::rename(&renames.pending, &renames.last).unwrap();
+    let errors = renames.undo(not_listed).unwrap_err();
+    assert!(errors[0].ends_with("is not connected."));
+    assert!(events.next().is_ok(), "undo opens the folder");
+}
+
 #[test]
 fn an_interrupted_rename_waits_for_its_drive() {
     let place = Place::new();

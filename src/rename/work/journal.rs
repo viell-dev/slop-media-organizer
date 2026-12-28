@@ -102,7 +102,7 @@ pub(super) struct Mount {
 impl Mount {
     /// Where the drive of a folder is mounted.
     pub(super) fn of(mounts: &Mounts, folder: &Path) -> Self {
-        let folder = mounts.of(folder).to_owned();
+        let folder = mounts.of(folder);
         let number = mounts::number(&folder);
         Self { folder, number }
     }

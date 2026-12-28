@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Linux, recovering an interrupted rename could leave files under temporary names if the share
+  opened in the file manager was disconnected. Recovery and **Undo Last Rename** could also report
+  a drive as disconnected when it mounts on demand
+  ([#338](https://github.com/viell-dev/slop-media-organizer/issues/338)).
+
 ## [0.1.0-alpha.32] - 2026-12-28
 
 You can delete files and folders in the app, permanently or to the trash or Recycle Bin, and show

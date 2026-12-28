@@ -22,6 +22,8 @@ struct Mount {
     folder: PathBuf,
     /// Whether this only stands for a drive, which is mounted there once the folder is opened.
     automatic: bool,
+    /// The desktop mounts its shares as separate folders under one FUSE mount.
+    gvfs: bool,
 }
 
 /// The drives in `/etc/fstab`, none if that cannot be read.
@@ -53,18 +55,41 @@ impl Mounts {
     }
 
     /// The folder where the drive of a path is mounted.
-    pub(crate) fn of<'a>(&'a self, path: &'a Path) -> &'a Path {
+    pub(crate) fn of(&self, path: &Path) -> PathBuf {
         let path = real_path(path);
-        let around = self.0.iter().map(|mount| mount.folder.as_path());
-        let around = around.filter(|folder| path.starts_with(folder));
-        let nearest = around.max_by_key(|folder| folder.as_os_str().len());
-        nearest.unwrap_or(Path::new("/"))
+        let around = self
+            .0
+            .iter()
+            .filter(|mount| path.starts_with(&mount.folder));
+        let Some(mount) = around.max_by_key(|mount| mount.folder.as_os_str().len()) else {
+            return "/".into();
+        };
+        if mount.gvfs
+            && let Some(share) = share(&mount.folder, &path)
+        {
+            return share;
+        }
+        mount.folder.clone()
     }
 
     /// Whether a drive is mounted at this folder.
     pub(crate) fn has(&self, folder: &Path) -> bool {
-        folder == Path::new("/") || is_mounted(folder, &self.0)
+        folder == Path::new("/")
+            || is_mounted(folder, &self.0)
+            || folder.parent().is_some_and(|parent| self.is_gvfs(parent)) && folder.is_dir()
     }
+
+    pub(crate) fn is_gvfs(&self, folder: &Path) -> bool {
+        self.0
+            .iter()
+            .any(|mount| mount.gvfs && mount.folder == folder)
+    }
+}
+
+/// The first folder under the common mount identifies the share, also when the album is gone.
+pub(crate) fn share(root: &Path, path: &Path) -> Option<PathBuf> {
+    let name = path.strip_prefix(root).ok()?.iter().next()?;
+    Some(root.join(name))
 }
 
 /// The folder of a drive that is mounted in `folder`, which is to be a real path, or that is mounted
@@ -205,8 +230,10 @@ fn mounts(list: &[u8]) -> Vec<Mount> {
         let folder = fields.nth(4)?;
         // The type follows a lone dash, which comes after a varying number of fields.
         let mut rest = fields.skip_while(|field| *field != b"-");
+        let kind = rest.nth(1)?;
         Some(Mount {
-            automatic: rest.nth(1)? == b"autofs",
+            automatic: kind == b"autofs",
+            gvfs: kind == b"fuse.gvfsd-fuse",
             folder: unescape(folder, b'\\', 3, 8).into(),
         })
     });
@@ -317,7 +344,32 @@ mod tests {
         }
         assert!(mounts.has(Path::new("/")) && mounts.has(Path::new("/mnt/other")));
         assert!(!mounts.has(Path::new("/mnt/My Music")));
-        assert!(Mounts::now().has(Mounts::now().of(Path::new("/proc"))));
+        assert!(Mounts::now().has(&Mounts::now().of(Path::new("/proc"))));
+    }
+
+    #[test]
+    fn each_desktop_share_is_a_drive_until_it_goes_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(dir.path()).unwrap();
+        let root = base.join("gvfs");
+        let share = root.join("smb-share:server=nas,share=music");
+        let album = share.join("Album");
+        fs::create_dir_all(&album).unwrap();
+        let link = base.join("link");
+        std::os::unix::fs::symlink(&album, &link).unwrap();
+        let folder = root.to_str().unwrap().replace(' ', r"\040");
+        let list = format!("1 1 0:1 / {folder} rw shared:1 - fuse.gvfsd-fuse gvfsd-fuse rw");
+        let mounts = Mounts(mounts(list.as_bytes()));
+        assert_eq!(mounts.of(&link), share);
+        assert!(mounts.has(&share));
+        fs::remove_dir(&album).unwrap();
+        assert!(mounts.has(&share), "the user can delete an album");
+        fs::remove_dir(&share).unwrap();
+        fs::create_dir(root.join("another")).unwrap();
+        assert!(mounts.has(&root));
+        assert!(!mounts.has(&share));
+        fs::create_dir(&share).unwrap();
+        assert!(mounts.has(&share));
     }
 
     #[test]

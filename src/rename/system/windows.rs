@@ -247,7 +247,7 @@ pub(in crate::rename) fn symlink(other: &Path, link: &Path) -> io::Result<()> {
 /// to make folders there is enough, and most users have it.
 fn sync_drive(folder: &Path) -> io::Result<()> {
     let mounts = Mounts::now();
-    open(mounts.of(folder), FILE_ADD_SUBDIRECTORY.0)?.sync_all()
+    open(&mounts.of(folder), FILE_ADD_SUBDIRECTORY.0)?.sync_all()
 }
 
 /// Have the names in a folder survive a power cut.
