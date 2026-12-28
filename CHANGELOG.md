@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.43] - 2026-12-29
+
+**Rename Files** keeps the playlists of an album working when its songs get new names. On Windows,
+it also copies files from a write-protected drive instead of failing to move them.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before, and the library, the custom tags, the settings, the playlist and the columns stay.
+
+Coming from `0.1.0-alpha.42`, the library index stays as it is, and you can go back to that build.
+From an older one, the first start upgrades the index, and the README explains [how to back it up
+and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Rename Files** updates `.m3u` and `.m3u8` playlists beside the songs or in the album folder
