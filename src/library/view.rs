@@ -132,6 +132,8 @@ pub struct Files {
 pub struct Playing {
     /// Its full path.
     pub path: PathBuf,
+    /// Which song of the file it is, if it is not all of it.
+    pub number: Option<u32>,
     /// Whether the playlist has it.
     pub listed: bool,
 }
@@ -330,7 +332,9 @@ impl Source for Files {
         let playing = self.playing.as_ref()?;
         let entry = self.entry(record);
         let path = playing.path.strip_prefix(&self.roots[&entry.root]);
-        (path == Ok(&entry.path)).then_some(Mark {
+        // A file has the mark too while one of its songs is played, as those can be out of sight.
+        let plays = entry.within.is_none() || entry.number() == playing.number;
+        (path == Ok(&entry.path) && plays).then_some(Mark {
             kind: MarkKind::Current,
             meaning: "current song",
             highlighted: playing.listed,

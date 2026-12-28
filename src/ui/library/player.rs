@@ -25,7 +25,7 @@ use media_organizer::{
     disc,
     folder::{clock, printable_string},
     grid::{RecordId, Source},
-    library::{Content, Entry, Playing, Playlist, Song},
+    library::{Playing, Playlist, Song},
     player::{
         Chapter, Closed, Contents, Event, Output, Playable, Player, ReplayGain, Sight, Spectrum,
     },
@@ -526,12 +526,15 @@ impl PlayerBar {
     pub(super) fn playing(&self) -> Option<Playing> {
         let played = self.played.borrow();
         let played = played.as_ref()?;
-        let path = match played.state {
-            State::Playing | State::Paused | State::PausedAtEnd => played.song.path(),
+        let song = match played.state {
+            State::Playing | State::Paused | State::PausedAtEnd => &played.song,
             State::Stopped | State::Ended | State::Failed(_) => return None,
         };
-        let listed = self.playlist.read(|playlist| playlist.contains(&path));
-        Some(Playing { path, listed })
+        Some(Playing {
+            path: song.path(),
+            number: song.entry.number(),
+            listed: self.playlist.read(|playlist| playlist.contains_song(song)),
+        })
     }
 
     fn pause(&self, pause: bool) {
@@ -631,7 +634,8 @@ impl PlayerBar {
         let played = self.played.borrow();
         let song = &played.as_ref()?.song;
         let joined = || song.leads_into(next, &self.playlist.custom());
-        let wanted = song.path() != next.path() && (crossfade.albums || !joined());
+        let same = song.path() == next.path() && song.entry.number() == next.entry.number();
+        let wanted = !same && (crossfade.albums || !joined());
         wanted.then(|| Duration::from_secs(crossfade.seconds.into()))
     }
 
@@ -775,7 +779,9 @@ impl PlayerBar {
         };
         let sight = if played.contents.is_some() {
             let mut spectrum = self.spectrum.borrow_mut();
-            spectrum.at(&played.song.path(), played.position())
+            let within = played.song.entry.within.as_ref();
+            let start = within.map_or(Duration::ZERO, |within| within.part.start);
+            spectrum.at(&played.song.path(), start + played.position())
         } else {
             // It can still turn out to be a video, or not to be there. The one before it is not to
             // stay open meanwhile.
@@ -849,7 +855,7 @@ impl PlayerBar {
             && let Some((_, song)) = files.iter().find(|(old, _)| *old == path)
             && (song.path() == path || !played.song.is_other_than(song))
         {
-            played.song = song.clone();
+            played.song = played.song.in_file(song);
         } else {
             return;
         }
@@ -945,7 +951,7 @@ impl PlayerBar {
             state: State::Playing,
             position: Duration::ZERO,
             since: None,
-            length: length(&song.entry),
+            length: song.entry.length().unwrap_or_default(),
             seekable: false,
             asked: Instant::now(),
             contents: None,
@@ -974,7 +980,7 @@ impl PlayerBar {
             let next = self.next.take();
             let next = next.filter(|next| {
                 let own = next.file.as_ref().filter(|_| next.playing);
-                own.is_some_and(|own| own.path == file.path)
+                own.is_some_and(|own| (&own.path, own.part) == (&file.path, file.part))
             });
             self.sought.set(None);
             self.played.replace(Some(Played {
@@ -1328,14 +1334,6 @@ impl Deref for PlayerBar {
 
     fn deref(&self) -> &Controls {
         &self.controls
-    }
-}
-
-/// The length of a file from its last read.
-fn length(entry: &Entry) -> Duration {
-    match &entry.content {
-        Content::Readable(info) => Duration::from_millis(info.duration_ms),
-        Content::Unread | Content::Unreadable { .. } => Duration::ZERO,
     }
 }
 

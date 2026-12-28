@@ -46,6 +46,20 @@ pub struct Within {
     file: Kept,
 }
 
+impl Within {
+    /// A song of a file that was not read yet, of which nothing but its place is known.
+    #[must_use]
+    pub fn unread(number: u32, part: Part) -> Self {
+        Self {
+            number,
+            part,
+            own: Fields::new(),
+            shared: Arc::default(),
+            file: Kept::default(),
+        }
+    }
+}
+
 impl Entry {
     /// The songs within this recording, in the order in which they are heard.
     #[must_use]
@@ -84,6 +98,44 @@ impl Entry {
         songs.collect()
     }
 
+    /// Which song within which file this is, or which file.
+    #[must_use]
+    pub fn number(&self) -> Option<u32> {
+        self.within.as_ref().map(|within| within.number)
+    }
+
+    /// What this one is in a new state of its file: the file itself, or the song with the same number.
+    /// If the file has no such song now, it still is the same part of it.
+    #[must_use]
+    pub fn in_file(&self, file: &Rc<Self>) -> Rc<Self> {
+        let Some(within) = &self.within else {
+            return Rc::clone(file);
+        };
+        let mut songs = file.songs().into_iter();
+        let song = songs.find(|song| song.number() == Some(within.number));
+        Rc::new(song.unwrap_or_else(|| Self {
+            id: file.id.song(within.number),
+            within: self.within.clone(),
+            kept: self.kept.clone(),
+            ..Self::clone(file)
+        }))
+    }
+
+    /// The values that the file has for a field, or the file that this song is in.
+    #[must_use]
+    pub fn values_of_file<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
+        let kept = self
+            .within
+            .as_ref()
+            .map_or(&self.kept, |within| &within.file);
+        let info = self.content.info();
+        let in_file = info.map_or_else(Vec::new, |info| info.in_file(custom).values(field));
+        match kept.values(field, &in_file) {
+            Some(values) => borrowed(values).collect(),
+            None => in_file,
+        }
+    }
+
     /// How long it takes to play, as far as that is known.
     #[must_use]
     pub fn length(&self) -> Option<Duration> {
@@ -116,13 +168,7 @@ impl Entry {
         {
             return Vec::new();
         }
-        let borrowed = |values: &'a [String]| values.iter().map(|value| value.as_str().into());
-        let info = self.content.info();
-        let in_file = info.map_or_else(Vec::new, |info| info.in_file(custom).values(field));
-        let values = match within.file.values(field, &in_file) {
-            Some(values) => borrowed(values).collect(),
-            None => in_file,
-        };
+        let values = self.values_of_file(field, custom);
         if !values.is_empty() {
             return values;
         }
@@ -138,9 +184,13 @@ impl Entry {
 impl Within {
     /// What is stored for a field of this song alone.
     pub(super) fn own(&self, field: Field) -> Vec<Cow<'_, str>> {
-        let values = self.own.get(&field).into_iter().flatten();
-        values.map(|value| value.as_str().into()).collect()
+        let values = self.own.get(&field);
+        values.map_or_else(Vec::new, |values| borrowed(values).collect())
     }
+}
+
+fn borrowed(values: &[String]) -> impl Iterator<Item = Cow<'_, str>> {
+    values.iter().map(|value| value.as_str().into())
 }
 
 /// Whether all songs of a recording can have the same value for a field, so that they have that of
