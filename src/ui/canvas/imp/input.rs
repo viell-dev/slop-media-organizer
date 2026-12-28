@@ -243,8 +243,9 @@ impl Canvas {
         if self.cursor_is_split() {
             return self.split_cell();
         }
-        if self.cursor_has_lines() {
-            return self.edit_lyrics();
+        let cursor = self.grid().borrow().cursor();
+        if let Some(cursor) = cursor.filter(|_| self.cursor_has_lines()) {
+            return self.edit_lyrics(cursor);
         }
         if let Some(entry) = self.open_editor(true) {
             entry.select_region(0, -1);

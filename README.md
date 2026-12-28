@@ -1173,8 +1173,8 @@ opens a window with all of them:
   for all tags, **Save** writes it to the file.
 - If several **Lyrics** cells are selected, all of them get the text.
 
-You can also paste lyrics from another program into the cell. All lines go into it, unless the text
-looks like cells of a spreadsheet, with a tab in it or a quotation mark at its start.
+You can also paste lyrics from another program into the cell. All lines go into it, unless they come
+from the cells of a spreadsheet.
 
 While a song plays, [**Now Playing**](#now-playing) moves along with lyrics that have times.
 

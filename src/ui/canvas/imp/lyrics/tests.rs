@@ -2,7 +2,7 @@
 
 use std::{path::Path, rc::Rc};
 
-use gtk::{gdk, prelude::*, subclass::prelude::*};
+use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     folder::{Column, Records},
     grid::{Grid, Position, RecordId, Select},
@@ -20,6 +20,7 @@ use crate::ui::{
 };
 
 const LYRICS: usize = 1;
+const TITLE: usize = 2;
 
 /// The lyrics of the songs One, Two and Three.
 const SONGS: [&str; 3] = [
@@ -35,15 +36,18 @@ fn songs(folder: &Path) -> Grid {
     let field = NativeKey::new(Location::Vorbis, "LYRICS").with(Use::Write);
     custom.choose(Field::Lyrics, Some(vec![field]));
     let mut records = Records::new(folder.to_owned(), names.into(), custom.clone());
-    for (record, lyrics) in (0..).map(RecordId).zip(SONGS) {
+    let songs = SONGS.into_iter().zip(["One", "Two", "Three"]);
+    for (record, (lyrics, title)) in (0..).map(RecordId).zip(songs) {
         let mut data = tags::read(&fixture, &custom).unwrap();
         data.fields.clear();
+        data.fields.insert(Field::Title, vec![title.to_owned()]);
         if !lyrics.is_empty() {
             data.fields.insert(Field::Lyrics, vec![lyrics.to_owned()]);
         }
         records.set(record, Ok(data));
     }
-    let shown = [Column::FileName, Column::Tag(Field::Lyrics)];
+    let tags = [Field::Lyrics, Field::Title].map(Column::Tag);
+    let shown = [Column::FileName, tags[0], tags[1]];
     let shown = shown.map(|column| records.columns().field(column).unwrap());
     let mut grid = Grid::new(Box::new(records));
     let others = grid.column_layout().map(|(field, _)| field);
@@ -111,6 +115,7 @@ pub(in crate::ui::canvas::imp) fn edit_lyrics() {
     cells(canvas);
     one(canvas);
     several(canvas);
+    beside_others(canvas);
     paste(canvas);
     from_file(canvas, &dir.path().join("One.lrc"));
     window.close();
@@ -126,7 +131,7 @@ fn cells(canvas: &Widget) {
     let tip = imp.tip_at(right, middle, false).map(|(text, _)| text);
     assert_eq!(tip.as_deref(), Some("Edit the lyrics (F4)"));
     click(canvas, 1, right, middle);
-    let dialog = Shown::opened("“One.flac”");
+    let dialog = Shown::opened("“One”");
     assert_eq!(
         dialog.text(),
         "\n[00:01.00]Low water\n[00:03.50]Stones and salt"
@@ -151,13 +156,13 @@ fn one(canvas: &Widget) {
     let value = |row| canvas.read_grid(|grid| grid.text(at(row)).into_owned());
     canvas.with_grid(|grid| grid.select(at(0), Select::Replace));
     imp.start_edit();
-    let dialog = Shown::opened("“One.flac”");
+    let dialog = Shown::opened("“One”");
     dialog.button("_OK").emit_clicked();
     dialog.closes();
     assert_eq!((canvas.pending_edits(), &value(0)[..]), (0, SONGS[0]));
 
     imp.start_edit();
-    let dialog = Shown::opened("“One.flac”");
+    let dialog = Shown::opened("“One”");
     let remove = dialog.button("_Remove Times");
     remove.emit_clicked();
     assert_eq!(dialog.text(), "Low water\nStones and salt");
@@ -181,13 +186,13 @@ fn one(canvas: &Widget) {
     assert_eq!(value(0), SONGS[0]);
 
     imp.start_edit();
-    let dialog = Shown::opened("“One.flac”");
+    let dialog = Shown::opened("“One”");
     dialog.buffer().set_text("Other");
     dialog.0.close();
     respond("Discard Changes");
     dialog.closes();
     imp.start_edit();
-    let dialog = Shown::opened("“One.flac”");
+    let dialog = Shown::opened("“One”");
     dialog.buffer().set_text("Other");
     dialog.button("_Cancel").emit_clicked();
     dialog.closes();
@@ -218,6 +223,52 @@ fn several(canvas: &Widget) {
     assert_eq!(values(), SONGS);
 }
 
+/// The button is about its own cell and those of its column, wherever the cursor is.
+fn beside_others(canvas: &Widget) {
+    let imp = canvas.imp();
+    let title = |row| Position {
+        column: TITLE,
+        ..at(row)
+    };
+    canvas.with_grid(|grid| {
+        grid.select(at(0), Select::Replace);
+        grid.select(title(1), Select::Extend);
+    });
+    let (x, y, width) = imp.cell_bounds(at(0));
+    click(canvas, 1, x + width - 5, y + 5);
+    let dialog = Shown::opened("2 Files");
+    dialog.buffer().set_text("Both");
+    dialog.button("_OK").emit_clicked();
+    dialog.closes();
+    let changed = || {
+        canvas.read_grid(|grid| {
+            [at(0), at(1), title(0), title(1)].map(|at| grid.text(at).into_owned())
+        })
+    };
+    assert_eq!(changed(), ["Both", "Both", "One", "Two"]);
+    canvas.with_grid(Grid::undo);
+
+    // So it is with lines that are pasted.
+    canvas.with_grid(|grid| {
+        grid.select(title(1), Select::Replace);
+        grid.select(at(0), Select::Extend);
+    });
+    canvas.clipboard().set_text("One\nTwo");
+    imp.paste();
+    wait_for(|| canvas.pending_edits() > 0);
+    assert_eq!(changed(), ["One\nTwo", "One\nTwo", "One", "Two"]);
+    canvas.with_grid(Grid::undo);
+}
+
+/// Put a text on the clipboard that is a part of a page.
+fn copy_page(canvas: &Widget, text: &str, page: &str) {
+    let text = gdk::ContentProvider::for_value(&text.to_value());
+    let page = glib::Bytes::from(page.as_bytes());
+    let page = gdk::ContentProvider::for_bytes("text/html", &page);
+    let content = gdk::ContentProvider::new_union(&[page, text]);
+    canvas.clipboard().set_content(Some(&content)).unwrap();
+}
+
 /// Lines from another program go into one cell. Copied cells stay apart.
 fn paste(canvas: &Widget) {
     let imp = canvas.imp();
@@ -234,6 +285,30 @@ fn paste(canvas: &Widget) {
         assert_eq!(values()[1..], [first, second]);
         canvas.with_grid(Grid::undo);
     }
+    for (page, first, second) in [
+        ("<p>One<br>Two</p>", "One\nTwo", ""),
+        ("<TABLE border=0><tr><td>One</td></tr>", "One", "Two"),
+        ("<\0t\0a\0b\0l\0e\0>", "One", "Two"),
+    ] {
+        copy_page(canvas, "One\r\nTwo\r\n", page);
+        imp.paste();
+        wait_for(|| values()[1] != SONGS[1]);
+        assert_eq!(values()[1..], [first, second], "{page}");
+        canvas.with_grid(Grid::undo);
+    }
+    canvas.clipboard().set_text("");
+    imp.paste();
+    canvas.clipboard().set_text("Late");
+    imp.paste();
+    // The window has what the cell had, so nothing may come to the cell now.
+    imp.start_edit();
+    let dialog = Shown::opened("“Two”");
+    for _ in 0..50 {
+        glib::MainContext::default().iteration(false);
+    }
+    dialog.button("_OK").emit_clicked();
+    dialog.closes();
+    assert_eq!(values(), SONGS);
     canvas.with_grid(|grid| {
         grid.select(at(0), Select::Replace);
         grid.select(at(1), Select::Extend);
@@ -250,11 +325,19 @@ fn paste(canvas: &Widget) {
 fn from_file(canvas: &Widget, file: &Path) {
     let asked = canvas.read_grid(|grid| Asked::at(grid, at(2)));
     let dialog = Dialog::open(canvas.imp(), asked.unwrap()).unwrap();
-    let window = Shown::opened("“Three.flac”");
-    let take = || gtk::glib::MainContext::default().block_on(dialog.take(file));
+    let window = Shown::opened("“Three”");
+    let take = || glib::MainContext::default().block_on(dialog.take(file));
     std::fs::write(file, b"[00:01.00]Caf\xe9\r\n[00:02.00]Bar").unwrap();
     take();
     assert_eq!(window.text(), "[00:01.00]Café\n[00:02.00]Bar");
+    // Until the text is there, nothing else changes it or takes it.
+    dialog.wait(true);
+    let [ok, open] = ["_OK", "Open _File…"].map(|label| window.button(label));
+    assert!(!ok.is_sensitive() && !open.is_sensitive());
+    press_key(&window.0, gdk::Key::Return, gdk::ModifierType::CONTROL_MASK);
+    assert!(window.0.is_visible());
+    dialog.wait(false);
+    assert!(ok.is_sensitive() && open.is_sensitive());
     std::fs::write(file, b"\x89PNG\0").unwrap();
     take();
     assert_eq!(window.text(), "[00:01.00]Café\n[00:02.00]Bar");
