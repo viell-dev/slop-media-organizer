@@ -8,7 +8,7 @@ use media_organizer::{
     order,
 };
 
-use super::{Target, indexed::Browse, locations};
+use super::{Icon, Target, indexed::Browse, locations};
 
 /// Where the settings file has the order of the groups and the hidden ones among them.
 const ORDER: (&str, &str) = ("Navigation", "order");
@@ -65,6 +65,16 @@ impl Group {
             Self::Locations => locations::NAME,
             Self::Unavailable => "Unavailable files",
             Self::Tags(by) => by.name(),
+        }
+    }
+
+    pub(super) fn icon(self) -> Icon {
+        match self {
+            Self::AllFiles => Icon::Collection,
+            Self::Library(_) => Icon::Library,
+            Self::Locations => Icon::Device,
+            Self::Unavailable => Icon::Warning,
+            Self::Tags(by) => by.icon(),
         }
     }
 

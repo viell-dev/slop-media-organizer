@@ -22,7 +22,7 @@ use super::{
 };
 use crate::{
     testing::{Locked, name, symlink},
-    ui::{canvas::input, custom_tags::Samples, issues},
+    ui::{canvas::input, custom_tags::Samples, icons::Icon, issues},
 };
 
 const CHOOSE: &str = "Choose a folder under This device to list its files";
@@ -196,6 +196,11 @@ fn tree(library: &Library, dir: &Path) {
         ("Root", &dir.join("root")),
     ]);
     assert_eq!(pc_rows(library)[3..], rows(&[(1, "Stick")]));
+    wait_for(|| navigation.icon(1, "Stick") == Some(Icon::HardDisk));
+    assert_eq!(navigation.icon(0, "This device"), Some(Icon::Device));
+    assert_eq!(navigation.icon(1, "Home"), Some(Icon::Home));
+    assert_eq!(navigation.icon(1, "File System"), Some(Icon::FileSystem));
+    assert_eq!(navigation.icon(1, "Lib"), Some(Icon::Folder));
 
     navigation.expand(1, "Home", true);
     wait_for(|| has_row(library, 2, "Other"));
@@ -206,6 +211,7 @@ fn tree(library: &Library, dir: &Path) {
     );
     navigation.expand(2, "Music", true);
     wait_for(|| has_row(library, 3, "link"));
+    wait_for(|| navigation.icon(3, "Album") == Some(Icon::Folder));
     assert_eq!(
         pc_rows(library)[5..9],
         rows(&[
@@ -488,6 +494,7 @@ fn unmounted_drive(library: &Library, dir: &Path) {
     assert!(has_row(library, 1, "Share"));
     settle();
     assert_eq!(attempts.get(), 0, "nothing is opened unasked");
+    wait_for(|| navigation.icon(1, "Share") == Some(Icon::NetworkDrive));
 
     // Passing by does not open it.
     navigation.choose(1, "Share");
@@ -510,6 +517,7 @@ fn unmounted_drive(library: &Library, dir: &Path) {
     navigation.set_drive("Share", Some(&folder));
     assert_eq!(navigation.target(), Some(Target::Place(folder.clone())));
     wait_for(|| library.summary.text() == "Share · 1 file");
+    assert_eq!(navigation.icon(1, "Share"), Some(Icon::NetworkDrive));
 
     // Unmounting it closes the list and does not mount it again.
     navigation.set_drive("Share", None);

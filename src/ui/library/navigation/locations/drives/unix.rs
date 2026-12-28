@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gtk::{gio, glib, prelude::*};
 
-use super::{Drive, Locations};
+use super::{Drive, Icon, Locations};
 
 /// The file system attribute that tells network drives from local ones.
 const REMOTE: &str = "filesystem::remote";
@@ -66,10 +66,13 @@ impl Locations {
         let mounted = mounts
             .filter(|mount| !mount.is_shadowed())
             .filter_map(|mount| {
+                let folder = mount.root().path()?;
+                let volume = mount.volume();
                 Some(Drive {
-                    number: mount.volume().as_ref().map(number),
+                    number: volume.as_ref().map(number),
+                    icon: icon(volume.as_ref(), Some(&mount)),
                     name: mount.name().into(),
-                    folder: Some(mount.root().path()?),
+                    folder: Some(folder),
                 })
             });
         let volumes = monitor.volumes().into_iter();
@@ -80,11 +83,53 @@ impl Locations {
             })
             .map(|volume| Drive {
                 number: Some(number(&volume)),
+                icon: icon(Some(&volume), None),
                 name: volume.name().into(),
                 folder: None,
             });
         mounted.chain(others).collect()
     }
+}
+
+/// Use only what the desktop already knows. Asking a file system here could block the window
+/// or mount a drive. A mount may have no volume, and a volume may have no drive.
+fn icon(volume: Option<&gio::Volume>, mount: Option<&gio::Mount>) -> Icon {
+    let class = volume.and_then(|volume| volume.identifier(gio::VOLUME_IDENTIFIER_KIND_CLASS));
+    let drive = volume
+        .and_then(gio::Volume::drive)
+        .or_else(|| mount.and_then(gio::Mount::drive));
+    let icons = [
+        mount.map(gio::Mount::icon),
+        volume.map(gio::Volume::icon),
+        drive.map(|drive| drive.icon()),
+    ];
+    drive_icon(class.as_deref(), icons.into_iter().flatten())
+}
+
+/// The names of themed icons describe the medium, the drive or both. An optical drive can
+/// itself be connected by USB. Removable media alone tell nothing about the connection.
+fn drive_icon(class: Option<&str>, icons: impl Iterator<Item = gio::Icon>) -> Icon {
+    if class == Some("network") {
+        return Icon::NetworkDrive;
+    }
+    let themed = icons.filter_map(|icon| icon.downcast::<gio::ThemedIcon>().ok());
+    let mut found = Icon::HardDisk;
+    for name in themed.flat_map(|icon| icon.names()) {
+        let name = name.as_str();
+        if name.starts_with("media-optical") || name.starts_with("drive-optical") {
+            return Icon::Disc;
+        }
+        if name.starts_with("folder-remote")
+            || name.starts_with("network-server")
+            || name.starts_with("drive-harddisk-network")
+        {
+            return Icon::NetworkDrive;
+        }
+        if name.split('-').any(|part| part == "usb") {
+            found = Icon::UsbDrive;
+        }
+    }
+    found
 }
 
 /// Whether changes to a folder can be followed, which is so on a drive that is known to be local.
@@ -101,6 +146,34 @@ fn is_local(drive: &gio::FileInfo) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icons_follow_the_desktop_even_for_a_disc_in_a_usb_drive() {
+        let icon = |names: &[&str]| {
+            let icons = names.iter().map(|name| gio::ThemedIcon::new(name).upcast());
+            drive_icon(None, icons)
+        };
+        assert_eq!(icon(&[]), Icon::HardDisk);
+        assert_eq!(icon(&["drive-removable-media"]), Icon::HardDisk);
+        assert_eq!(
+            icon(&["drive-harddisk", "drive-harddisk-usb"]),
+            Icon::UsbDrive
+        );
+        assert_eq!(
+            icon(&["drive-removable-media-usb-symbolic"]),
+            Icon::UsbDrive
+        );
+        assert_eq!(
+            icon(&["drive-harddisk-usb", "media-optical-cd-rom"]),
+            Icon::Disc
+        );
+        assert_eq!(icon(&["drive-optical"]), Icon::Disc);
+        assert_eq!(icon(&["folder-remote"]), Icon::NetworkDrive);
+        assert_eq!(
+            drive_icon(Some("network"), std::iter::empty()),
+            Icon::NetworkDrive
+        );
+    }
 
     #[test]
     fn only_drives_known_to_be_local_are_followed() {

@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Icons for folders in **Navigation** and for **Home**, **File System** and the different kinds of
+  drives under **This device**
+  ([#434](https://github.com/viell-dev/slop-media-organizer/issues/434)).
+
 ### Changed
 
 - Choose in **Settings** under **Navigation** whether to include subfolders of library folders and,
