@@ -302,6 +302,11 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
             // Earlier readers listed Windows Media files as videos without tags.
             tx.execute("UPDATE files SET outdated = 1 WHERE format = 'asf'", [])?;
         }
+        if version < 15 {
+            // Earlier readers did not know the tags in these files.
+            let videos = "UPDATE files SET outdated = 1 WHERE format IN ('quicktime', 'avi')";
+            tx.execute(videos, [])?;
+        }
         // Version 10 has discs, version 11 songs in Matroska files, version 12 AAC, Musepack and
         // Speex, version 13 True Audio, TAK, RF64, BW64 and Ogg FLAC, and version 14 Windows Media
         // audio. Earlier builds do not know these formats and refuse a newer index.

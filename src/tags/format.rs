@@ -2,7 +2,7 @@
 
 use lofty::file::FileType;
 
-use super::{Container, aac, dsd, musepack, rf64, tta};
+use super::{Container, aac, avi, dsd, musepack, rf64, tta};
 
 /// A format of files that the app can read, and write unless they are on a CD or have no
 /// [metadata](Self::metadata).
@@ -61,7 +61,7 @@ pub enum Format {
 
 impl Format {
     /// Every format with settings of its own, in the order that they list them.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 26] = [
         Self::Mp3,
         Self::Aac,
         Self::Flac,
@@ -71,6 +71,7 @@ impl Format {
         Self::Speex,
         Self::M4a,
         Self::Video(Container::Mp4),
+        Self::Video(Container::QuickTime),
         Self::WavPack,
         Self::MonkeysAudio,
         Self::Musepack,
@@ -86,6 +87,7 @@ impl Format {
         Self::Video(Container::WebM),
         Self::Wma,
         Self::Video(Container::Asf),
+        Self::Video(Container::Avi),
     ];
 
     /// What the format is called.
@@ -259,7 +261,7 @@ impl Format {
             Self::OggVorbis => FileType::Vorbis,
             Self::Opus => FileType::Opus,
             Self::Speex => FileType::Speex,
-            Self::M4a | Self::Video(Container::Mp4) => FileType::Mp4,
+            Self::M4a | Self::Video(Container::Mp4 | Container::QuickTime) => FileType::Mp4,
             Self::WavPack => FileType::WavPack,
             // Lofty does not know Musepack or TAK, but writes the same tag in the same place.
             Self::MonkeysAudio | Self::Musepack | Self::Tak => FileType::Ape,
@@ -268,6 +270,7 @@ impl Format {
             Self::Aiff => FileType::Aiff,
             Self::Dsf => dsd::DSF,
             Self::Dsdiff => dsd::DSDIFF,
+            Self::Video(Container::Avi) => avi::AVI,
             Self::Wma | Self::MatroskaAudio | Self::Video(_) => FileType::Custom("video"),
         }
     }
@@ -289,7 +292,9 @@ impl Format {
             Self::Flac | Self::OggFlac | Self::OggVorbis | Self::Opus | Self::Speex => {
                 &[(Location::Vorbis, Use::Write)]
             }
-            Self::M4a | Self::Video(Container::Mp4) => &[(Location::Mp4, Use::Write)],
+            Self::M4a | Self::Video(Container::Mp4 | Container::QuickTime) => {
+                &[(Location::Mp4, Use::Write)]
+            }
             Self::WavPack | Self::MonkeysAudio | Self::Musepack | Self::Tak => {
                 &[(Location::Ape, Use::Write), (Location::Id3v1, Use::Read)]
             }
@@ -304,6 +309,7 @@ impl Format {
             Self::Video(Container::Matroska | Container::WebM) => {
                 &[(Location::MatroskaVideo, Use::Write)]
             }
+            Self::Video(Container::Avi) => &[(Location::Riff, Use::Read)],
             Self::Cd => &[(Location::Id3, Use::Read)],
             Self::Video(_) => &[],
         }
@@ -319,7 +325,7 @@ impl Format {
     #[must_use]
     pub fn writes(self, location: Location) -> bool {
         match location {
-            _ if self == Self::Cd => false,
+            _ if matches!(self, Self::Cd | Self::Video(Container::Avi)) => false,
             Location::Lyrics3 => false,
             Location::Id3v1 => matches!(self.settings(), Self::Mp3 | Self::Aac | Self::Tta),
             _ => self.has(location),

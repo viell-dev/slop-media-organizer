@@ -5,6 +5,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Tags of QuickTime videos (`.mov`), which a save writes in the same fields as in MP4 files. Texts
+  that QuickTime or FFmpeg stored in another place move there with the first save
+  ([#320](https://github.com/viell-dev/slop-media-organizer/issues/320)).
+- The app reads the RIFF INFO fields of AVI videos and can take them out. What you enter for these
+  files stays in the library
+  ([#320](https://github.com/viell-dev/slop-media-organizer/issues/320)).
+
 ## [0.1.0-alpha.33] - 2026-12-28
 
 The player has an equalizer and a visualizer. A new column shows which files have pictures and opens

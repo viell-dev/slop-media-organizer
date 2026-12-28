@@ -815,7 +815,10 @@ fn files_whose_tags_were_not_known_are_read_again() {
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
-    let paths = ["a.mkv", "b.webm", "c.wmv", "d.mp4", "e.flac"].map(PathBuf::from);
+    let paths = [
+        "a.mkv", "b.webm", "c.wmv", "d.mp4", "e.flac", "f.mov", "g.avi",
+    ]
+    .map(PathBuf::from);
     let files = store.insert_files(root.id, &paths).unwrap();
     let formats = [
         Format::Video(Container::Matroska),
@@ -823,6 +826,8 @@ fn files_whose_tags_were_not_known_are_read_again() {
         Format::Video(Container::Asf),
         Format::Video(Container::Mp4),
         Format::Flac,
+        Format::Video(Container::QuickTime),
+        Format::Video(Container::Avi),
     ];
     for (&id, format) in files.iter().zip(formats) {
         let mut content = readable(Fields::new());
@@ -848,7 +853,7 @@ fn files_whose_tags_were_not_known_are_read_again() {
         let paths = paths.query_map([], |row| row.get::<_, String>(0)).unwrap();
         paths.collect::<rusqlite::Result<Vec<_>>>().unwrap()
     };
-    assert_eq!(outdated(), ["a.mkv", "b.webm", "c.wmv"]);
+    assert_eq!(outdated(), ["a.mkv", "b.webm", "c.wmv", "f.mov", "g.avi"]);
 
     for (&id, format) in files.iter().zip(&formats[..3]) {
         let mut content = readable(Fields::new());
@@ -874,7 +879,7 @@ fn files_whose_tags_were_not_known_are_read_again() {
         };
         store.apply(&[read]).unwrap();
     }
-    assert_eq!(outdated(), [""; 0]);
+    assert_eq!(outdated(), ["f.mov", "g.avi"]);
     let custom = store.custom_tags().unwrap();
     let entries = store.entries().unwrap();
     let shown = entries[..3].iter().map(|entry| {

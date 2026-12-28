@@ -46,7 +46,12 @@ fn each_kind_of_video_is_read() {
         let title = data.fields.get(&Field::Title);
         let read = matches!(
             container,
-            Container::Mp4 | Container::Matroska | Container::WebM | Container::Asf
+            Container::Mp4
+                | Container::QuickTime
+                | Container::Matroska
+                | Container::WebM
+                | Container::Asf
+                | Container::Avi
         );
         let expected = read.then(|| vec!["A title".to_owned()]);
         assert_eq!(title, expected.as_ref(), "{extension}");
@@ -163,6 +168,8 @@ fn a_save_writes_the_tags_of_a_video() {
         ("Clip.m4a", "mp4", Container::Mp4),
         ("Clip.mp3", "mp4", Container::Mp4),
         ("Clip", "mp4", Container::Mp4),
+        ("Clip.mov", "mov", Container::QuickTime),
+        ("Clip.qt", "mov", Container::QuickTime),
         ("Clip.mkv", "mkv", Container::Matroska),
         ("Clip.mk3d", "mkv", Container::Matroska),
         ("Clip.mka", "mkv", Container::Matroska),
@@ -440,7 +447,7 @@ fn a_save_leaves_other_videos_alone() {
         (Field::Title, vec!["Another title".to_owned()]),
         (Field::Album, vec!["An album".to_owned()]),
     ]);
-    for extension in ["avi", "flv", "m2ts", "mov", "mpg", "ogv", "ts"] {
+    for extension in ["avi", "flv", "m2ts", "mpg", "ogv", "ts"] {
         let data = read(&folder().join(format!("video.{extension}")), &custom).unwrap();
         let plan = plan(&data, &edits, Some(&Kept::default())).unwrap();
         assert!(plan.steps.is_empty(), "{extension}: {:?}", plan.steps);
@@ -454,4 +461,122 @@ fn a_save_leaves_other_videos_alone() {
             assert_eq!(remark.as_deref(), Some(expected), "{extension}: {field:?}");
         }
     }
+}
+
+/// Where this is in a file.
+fn places(bytes: &[u8], part: &[u8]) -> Vec<usize> {
+    let parts = bytes.windows(part.len()).enumerate();
+    parts
+        .filter(|(_, other)| *other == part)
+        .map(|(at, _)| at)
+        .collect()
+}
+
+/// `QuickTime` has texts of its own. A save has the same texts in the items of an MP4 file, which
+/// more programs know, and only there.
+#[test]
+fn the_texts_of_quicktime_become_items() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Clip.mov");
+    let custom = Custom::default();
+    let mut bytes = fs::read(folder().join("video.mov")).unwrap();
+    // As in older files: without `ftyp`, with four zeros after the texts, and with the letters of a
+    // Macintosh.
+    bytes[4..8].copy_from_slice(b"free");
+    for name in [b"moov", b"udta"] {
+        let at = places(&bytes, name)[0] - 4;
+        let size = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) + 4;
+        bytes[at..at + 4].copy_from_slice(&size.to_be_bytes());
+    }
+    bytes.extend([0; 4]);
+    let artist = places(&bytes, b"\xa9ART")[0];
+    bytes[artist + 6..artist + 9].copy_from_slice(b"\0\0\x83");
+    fs::write(&path, bytes).unwrap();
+    let before = packets(&path);
+
+    let title = |title: &[&str]| {
+        let title = title.iter().map(|&title| title.to_owned()).collect();
+        Fields::from([(Field::Title, title)])
+    };
+    for (edits, expected) in [
+        (Fields::new(), Some("A title")),
+        (title(&["Another title"]), Some("Another title")),
+        (title(&[]), None),
+    ] {
+        let data = read(&path, &custom).unwrap();
+        assert_eq!(data.format, Format::Video(Container::QuickTime));
+        let plan = plan(&data, &edits, Some(&Kept::default())).unwrap();
+        assert_eq!(plan.steps.is_empty(), edits.is_empty());
+        assert!(plan.library.is_empty());
+        let is_saved = plan.writes();
+        if is_saved {
+            Change::new(&data, plan).save(&path).unwrap();
+        }
+        let data = read(&path, &custom).unwrap();
+        let title = data.fields.get(&Field::Title).map(|title| &title[0][..]);
+        assert_eq!(title, expected);
+        assert_eq!(data.fields[&Field::Artist], ["Én artist"]);
+        let bytes = fs::read(&path).unwrap();
+        let there = usize::from(expected.is_some());
+        assert_eq!(places(&bytes, b"\xa9nam").len(), there);
+        assert_eq!(places(&bytes, b"\xa9ART").len(), 1);
+        assert_eq!(
+            places(&bytes, b"\x83n artist").len(),
+            usize::from(!is_saved)
+        );
+        assert!(packets(&path) == before, "{expected:?}");
+    }
+}
+
+/// Nothing is written to the fields of an AVI file, but they can go, and nothing moves for that.
+#[test]
+fn the_fields_of_an_avi_file_can_only_be_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Clip.avi");
+    fs::copy(folder().join("video.avi"), &path).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let before = packets(&path);
+    let avi = Format::Video(Container::Avi);
+    let set = |usage| {
+        let mut custom = Custom::default();
+        let mut rules = Rules::default();
+        rules.choose(avi, Location::Riff, usage);
+        custom.set_rules(rules);
+        custom
+    };
+    let custom = set(Use::Write);
+    assert_eq!(custom.rules().of(avi, Location::Riff), Use::Read);
+    assert_eq!(
+        read(&path, &custom).unwrap().fields[&Field::Artist],
+        ["An artist"]
+    );
+
+    // The library can keep the values that the file loses.
+    let data = read(&path, &set(Use::Take)).unwrap();
+    let taken = plan(&data, &Fields::new(), Some(&Kept::default())).unwrap();
+    assert!(taken.writes());
+    let kept: Vec<_> = taken.library.keys().copied().collect();
+    assert_eq!(kept, [Field::Title, Field::Artist]);
+
+    let data = read(&path, &set(Use::Remove)).unwrap();
+    let plan = plan(&data, &Fields::new(), Some(&Kept::default())).unwrap();
+    let lost: Vec<_> = plan
+        .lost
+        .iter()
+        .map(|found| found.values.concat())
+        .collect();
+    assert_eq!(lost, ["An artist", "A title"]);
+    Change::new(&data, plan).save(&path).unwrap();
+    let data = read(&path, &custom).unwrap();
+    assert_eq!((data.tags.iter().len(), data.fields.len()), (0, 0));
+    let after = fs::read(&path).unwrap();
+    assert_eq!(after.len(), bytes.len());
+    assert!(places(&after, b"A title").is_empty() && packets(&path) == before);
+
+    // There is no telling where a list ends whose size goes beyond the file.
+    let broken = [&after[..], b"LIST\xff\xff\xff\xffINFOINAM\x04\0\0\0Late"].concat();
+    fs::write(&path, &broken).unwrap();
+    let data = read(&path, &set(Use::Remove)).unwrap();
+    assert_eq!(data.tags.iter().len(), 0);
+    assert!(packets(&path) == before, "nothing moves");
 }

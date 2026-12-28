@@ -7,9 +7,9 @@ app does with each by default and changes it for any tag, and the **Metadata in 
 settings [chooses which kinds of metadata](../README.md#the-metadata-of-a-file) the app reads,
 writes and removes.
 
-MP2 files have the same metadata as MP3 files, and `.m4b`, `.mp4` and `.m4v` files the same as M4A
-files. [RF64 and BW64](../README.md#long-wav-recordings) use the ID3 and RIFF INFO fields of WAV
-files. The two formats share their own choices in **Metadata in Files**.
+MP2 files have the same metadata as MP3 files, and `.m4b`, `.mp4`, `.m4v` and `.mov` files the same
+as M4A files. [RF64 and BW64](../README.md#long-wav-recordings) use the ID3 and RIFF INFO fields of
+WAV files. The two formats share their own choices in **Metadata in Files**.
 
 - **ID3** is the ID3v2 tag of MP3, AAC, TTA, WAV, AIFF, DSF and DSDIFF files. `TXXX:` stands for a
   user text frame with that description, and `TIPL:` for the people with that role in the frame that
@@ -20,11 +20,14 @@ files. The two formats share their own choices in **Metadata in Files**.
   the later streams intact.
 - **APE** is for WavPack, Monkey's Audio, Musepack and TAK files, and for APE tags in MP3, AAC and
   TTA files.
-- **MP4** is for M4A files and for videos in MP4 files. Unless it is marked as an atom, the field is
-  the name of a freeform atom in the `com.apple.iTunes` namespace. These fields use the iTunes
-  layout. In QuickTime keyed metadata, numbers in the item list refer to a separate table of keys.
-  The app cannot read those fields or rewrite that list.
-- **RIFF INFO** is for WAV files.
+- **MP4** is for M4A files and for videos in MP4 and QuickTime files. Unless it is marked as an
+  atom, the field is the name of a freeform atom in the `com.apple.iTunes` namespace. These fields
+  use the iTunes layout. In QuickTime keyed metadata, numbers in the item list refer to a separate
+  table of keys. The app cannot read those fields or rewrite that list. In `.mov` files, it also
+  reads the texts that [QuickTime and FFmpeg](../README.md#quicktime-and-avi-files) store in the
+  `udta` atom itself: `©nam`, `©ART`, `©alb`, `©day`, `©cmt`, `©gen` and `©wrt` like the atoms of
+  the same name, `©cpy` for **Copyright** and `©des` for **Description**.
+- **RIFF INFO** is for WAV files. The app also reads it in AVI files, but does not write it there.
 - **Windows Media** is for [songs and videos](#windows-media-files) in WMA, WMV and ASF files.
 
 Matroska and WebM files have [a table of their own](#matroska-files), as their fields can also have
