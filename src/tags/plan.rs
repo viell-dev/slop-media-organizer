@@ -258,6 +258,11 @@ impl<'a> Planner<'a> {
                 usage => usage,
             };
             let reason = match (usage, values) {
+                (Use::Write | Use::Update, Some(values))
+                    if field == Field::License && location == Location::Id3 =>
+                {
+                    write_license(work, slots, slot, usage, values)
+                }
                 (Use::Write | Use::Update, Some(values)) => {
                     // A cell gives a list one value for each musician, unless the tag loses it.
                     let divides = slot.form == Form::Musicians && (!edited || work.loses_list());
@@ -558,6 +563,46 @@ fn total<'a>(texts: &[&'a str]) -> Vec<&'a str> {
         .map(|(_, total)| total)
         .filter(|total| !total.is_empty())
         .collect()
+}
+
+/// Picard reads both ID3 license fields as separate values. With the default mapping, keep a
+/// single address in an existing link and use the text field for everything else.
+fn write_license(
+    work: &mut Work<'_>,
+    slots: &[Slot],
+    slot: &Slot,
+    usage: Use,
+    values: &[String],
+) -> Option<&'static str> {
+    use gtk::glib::{Uri, UriFlags};
+
+    let address = |url: &str| {
+        url.bytes().all(|byte| byte.is_ascii_graphic())
+            && Uri::parse(url, UriFlags::NONE)
+                .is_ok_and(|uri| uri.host().is_some_and(|host| !host.is_empty()))
+    };
+    let link = matches!(values, [url] if address(url));
+    let has_link = || {
+        work.texts("WCOP")
+            .first()
+            .is_some_and(|url| !url.is_empty())
+    };
+    if slot.key.name == "WCOP" && !link && !values.is_empty() {
+        if usage == Use::Update && !has_link() {
+            return None;
+        }
+        write(work, Field::License, slot, usage, &[]);
+        return Some("WCOP holds one web address");
+    }
+    let redundant = link
+        && slot.key.default
+        && slot.key.name == "TXXX:LICENSE"
+        && slots
+            .iter()
+            .any(|slot| slot.key.default && slot.key.is(Location::Id3, "WCOP"))
+        && has_link();
+    let values = if redundant { &[] } else { values };
+    write(work, Field::License, slot, usage, values)
 }
 
 /// Whether numbers differ in nothing but zeros at the start.
