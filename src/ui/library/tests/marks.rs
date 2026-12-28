@@ -89,9 +89,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| enabled(&library, "favorite") && player.stars.is_sensitive());
 
     // What cannot be saved does not stay, and the user is told why. The player needs a good file, so it
-    // has to have opened it by now.
+    // has to have opened it by now, and it keeps the one that it has open.
     wait_for(|| !player.time.text().starts_with("0:00"));
-    fs::write(&second, b"not audio").unwrap();
+    let damaged = dir.path().join("damaged");
+    fs::write(&damaged, b"not audio").unwrap();
+    fs::rename(damaged, &second).unwrap();
     activate(&library, "favorite");
     assert!(shows(true, "3.5 stars"));
     respond("_Close");
