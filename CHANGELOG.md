@@ -5,8 +5,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-**The first start upgrades the library index, and older builds cannot open it afterwards.** The
-first refresh then reads files with a list of musicians again.
+## [0.1.0-alpha.39] - 2026-12-28
+
+The new tag wizard is a form for thorough work on one file after another, with nearly all of its
+tags on tabs that you can arrange yourself. You can also listen while you edit tags, and work with
+several genres or labels as a list.
+
+**The first start upgrades the library index, and older builds cannot open it afterwards.** Your
+files, playlists, column layouts, settings and the values that only the library has stay in place.
+If you may want to go back, close the app and [back up the
+index](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build) before you update.
+The first refresh then reads files with a list of musicians again.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before.
 
 ### Added
 
