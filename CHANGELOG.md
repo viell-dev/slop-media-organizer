@@ -21,6 +21,8 @@ uses [Semantic Versioning](https://semver.org/).
   ([#467](https://github.com/viell-dev/slop-media-organizer/issues/467)).
 - On Windows, **Maximize** in the menu of the window fills the screen, as the button does
   ([#468](https://github.com/viell-dev/slop-media-organizer/issues/468)).
+- On Windows, the tooltip of a row in **Navigation**, a column heading or an issue no longer opens on
+  top of the context menu ([#469](https://github.com/viell-dev/slop-media-organizer/issues/469)).
 
 ## [0.1.0-alpha.34] - 2026-12-28
 

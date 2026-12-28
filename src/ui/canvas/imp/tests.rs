@@ -687,6 +687,11 @@ fn first_fit() {
         imp.tip_at(GUTTER + 5, 10, false).unwrap().0,
         "File name (read-only)"
     );
+    let menu = input::right_click_heading(&canvas);
+    let tip = || imp.tip_at(GUTTER + 5, 10, false);
+    assert_eq!(tip(), None, "it could cover the menu");
+    menu.popdown();
+    wait_for(|| tip().is_some());
     window.close();
 }
 
