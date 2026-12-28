@@ -164,6 +164,7 @@ impl Live {
                 content: Content::Unread,
                 kept: Kept::default(),
                 presence: Presence::Found,
+                within: None,
             })
         });
         self.entries = entries.collect();
@@ -281,6 +282,7 @@ pub(super) fn unread_song(path: &Path) -> Song {
             content: Content::Unread,
             kept: Kept::default(),
             presence: Presence::Found,
+            within: None,
         }),
     }
 }

@@ -55,7 +55,7 @@ fn readable(fields: Fields) -> Content {
             values.into_iter().map(move |value| (key.clone(), value))
         })
         .collect();
-    Content::Readable(Box::new(Info {
+    Content::Readable(Arc::new(Info {
         format: Format::Flac,
         duration_ms: u64::MAX,
         bitrate_kbps: Some(999),
@@ -86,7 +86,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     let ids = store
         .insert_files(root.id, std::slice::from_ref(&path))
         .unwrap();
-    let content = readable(Fields::from([
+    let mut content = readable(Fields::from([
         (
             Field::Artist,
             vec!["Zed".into(), "Anna".into(), "Zed".into()],
@@ -126,11 +126,8 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     )
     .unwrap();
     drop(conn);
-    let Content::Readable(mut info) = content else {
-        unreachable!()
-    };
+    let info = content.info_mut().unwrap();
     info.tags = with(&info.tags, "MYRATING", "Five");
-    let content = Content::Readable(info);
 
     let store = Store::open(&db).unwrap();
     assert_eq!(store.roots().unwrap(), std::slice::from_ref(&root));
@@ -144,6 +141,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
             content,
             kept: Kept::default(),
             presence: Presence::Found,
+            within: None,
         }]
     );
 }
@@ -1163,7 +1161,7 @@ fn a_refresh_reads_a_file_again_if_the_sheet_beside_it_changed() {
         let sheet = |entry: &Entry| entry.content.info()?.sheet.as_deref()?.text.clone();
         entries.iter().filter_map(sheet).collect::<Vec<_>>()
     };
-    assert!(sheets(&store).is_empty());
+    assert_eq!(sheets(&store).len(), 0);
 
     let path = music.join("Live/Set.cue");
     let text = |title: &str| {
@@ -1181,7 +1179,7 @@ fn a_refresh_reads_a_file_again_if_the_sheet_beside_it_changed() {
     // One that is of no use is not looked at each time either.
     fs::write(&path, "FILE a.wav WAVE\nFILE b.wav WAVE\n").unwrap();
     assert_listing(&run_refresh(&mut store), root.id, 1);
-    assert!(sheets(&store).is_empty());
+    assert_eq!(sheets(&store).len(), 0);
     assert_listing(&run_refresh(&mut store), root.id, 0);
     fs::remove_file(&path).unwrap();
     assert_listing(&run_refresh(&mut store), root.id, 1);
@@ -1932,6 +1930,7 @@ fn entry(id: i64, root: RootId, path: &str, content: Content, missing: bool) -> 
         content,
         kept: Kept::default(),
         presence,
+        within: None,
     }
 }
 
@@ -2174,7 +2173,7 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
     let entries = entries.map(Rc::new);
     let shown = |scope: &Scope| {
         let mut order = SortOrder::default();
-        let listed = scope.filter(&roots, &entries, &mut order);
+        let listed = scope.filter(&roots, &entries, &Songs::default(), &mut order);
         entries
             .iter()
             .filter(|entry| listed(entry))

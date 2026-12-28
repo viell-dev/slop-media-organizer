@@ -21,6 +21,7 @@ fn file(id: i64, root: RootId, fields: &[(Field, &[&str])]) -> Rc<Entry> {
         content: readable(fields.collect()),
         kept: Kept::default(),
         presence: Presence::Found,
+        within: None,
     })
 }
 
@@ -63,7 +64,7 @@ fn choices(
         level,
         chosen,
     };
-    let mut lists = super::choices(entries, &[request], order);
+    let mut lists = super::choices(entries.iter(), &[request], order);
     lists.pop().expect("one list for one request")
 }
 
@@ -86,7 +87,7 @@ fn names(entries: &[Rc<Entry>], above: &[Condition], level: Level) -> Vec<String
 fn files(entries: &[Rc<Entry>], conditions: &[Condition]) -> Vec<i64> {
     let scope = Scope::Tagged(conditions.to_vec());
     let mut order = SortOrder::default();
-    let listed = scope.filter(&[], entries, &mut order);
+    let listed = scope.filter(&[], entries, &Songs::default(), &mut order);
     let files = entries.iter().filter(|entry| listed(entry));
     files.map(|entry| entry.id.0).collect()
 }
@@ -482,7 +483,7 @@ fn lists_found_together_are_the_same_as_alone() {
             chosen: *chosen,
         })
         .collect();
-    let together = super::choices(&entries, &requests, &mut SortOrder::default());
+    let together = super::choices(entries.iter(), &requests, &mut SortOrder::default());
     assert_eq!(together.len(), requests.len());
     for (request, found) in requests.iter().zip(together) {
         let Request {
@@ -578,7 +579,7 @@ fn rows_have_the_values_of_the_chosen_keys() {
 fn a_barred_artist_is_listed_by_each_name_before_the_first_save() {
     let artist = Field::Artist;
     let mut content = readable(Fields::from([(artist, vec!["A & B".into()])]));
-    if let Content::Readable(info) = &mut content {
+    if let Some(info) = content.info_mut() {
         info.tags = with(&info.tags, "H2_MULTIPLE_ARTISTS", "|A|&|B|");
     }
     let entries = [with_content(1, content)];

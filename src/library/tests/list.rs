@@ -3,7 +3,7 @@
 use std::slice;
 
 use super::*;
-use crate::library::{Change, Files, ListState, Rules, Scope, SortOrder, Step, folders};
+use crate::library::{Change, Files, ListState, Rules, Scope, Songs, SortOrder, Step, folders};
 
 const LIMIT: usize = 3;
 
@@ -17,6 +17,7 @@ fn file(id: i64, name: &str) -> Rc<Entry> {
         content: Content::Unread,
         kept: Kept::default(),
         presence: Presence::Found,
+        within: None,
     })
 }
 
@@ -28,6 +29,8 @@ fn rules() -> Rules<'static> {
     Rules {
         in_scope: Box::new(move |entry| letter(entry, 0, b's')),
         found: Box::new(move |entry| letter(entry, 1, b'f')),
+        songs: Box::leak(Box::default()),
+        below: false,
         limit: LIMIT,
     }
 }
@@ -45,6 +48,8 @@ fn change(id: i64, old: &str, new: &str) -> Change {
     Change {
         old: file(id, old),
         new: file(id, new),
+        old_songs: Vec::new(),
+        new_songs: Vec::new(),
     }
 }
 
@@ -171,7 +176,12 @@ fn discs_belong_to_the_folder_that_they_go_by() {
             unavailable: false,
         };
         let mut order = SortOrder::default();
-        let holds = scope.filter(slice::from_ref(&root), &entries, &mut order);
+        let holds = scope.filter(
+            slice::from_ref(&root),
+            &entries,
+            &Songs::default(),
+            &mut order,
+        );
         let listed = entries.iter().filter(|entry| holds(entry));
         listed.map(|entry| entry.id.0).collect()
     };

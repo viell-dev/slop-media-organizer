@@ -4,6 +4,7 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::{
+        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, RecvTimeoutError, sync_channel},
     },
@@ -130,7 +131,7 @@ fn next_batch<T: Copy>(
         match receiver.recv_timeout(timeout) {
             Ok(loaded) => {
                 let content = match loaded.result {
-                    Ok(info) => Content::Readable(Box::new(info)),
+                    Ok(info) => Content::Readable(Arc::new(info)),
                     Err(error) => Content::from(&error),
                 };
                 batch.push((files[loaded.record.0 as usize], content));

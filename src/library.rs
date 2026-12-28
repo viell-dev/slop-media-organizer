@@ -18,6 +18,7 @@ use std::{
     borrow::Cow,
     io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use crate::{
@@ -41,6 +42,7 @@ mod refresh;
 mod renamed;
 mod saving;
 mod search;
+mod songs;
 mod store;
 mod view;
 
@@ -54,6 +56,7 @@ pub use refresh::{Event, Listing, Moved, Refresh, refresh, reread};
 pub use renamed::{Renamed, RenamedFiles, follow};
 pub use saving::{Job, Outcome, Saver, save_in_file};
 pub use search::{Query, Targets, Texts};
+pub use songs::{Songs, Within};
 pub use store::{Error, Staged, Store};
 pub use view::{Files, Folder, Playing, Scope, folders, unavailable_folders};
 
@@ -300,7 +303,7 @@ pub enum Content {
     /// The file is waiting to be read.
     Unread,
     /// The read succeeded.
-    Readable(Box<Info>),
+    Readable(Arc<Info>),
     /// The read failed.
     Unreadable {
         /// A short reason in plain language, from [`tags::Error::reason`].
@@ -316,6 +319,14 @@ impl Content {
     pub fn info(&self) -> Option<&Info> {
         match self {
             Self::Readable(info) => Some(info),
+            Self::Unread | Self::Unreadable { .. } => None,
+        }
+    }
+
+    /// The same to change it.
+    pub(crate) fn info_mut(&mut self) -> Option<&mut Info> {
+        match self {
+            Self::Readable(info) => Some(Arc::make_mut(info)),
             Self::Unread | Self::Unreadable { .. } => None,
         }
     }
@@ -359,6 +370,8 @@ pub struct Entry {
     pub kept: Kept,
     /// Whether the last look found the file.
     pub presence: Presence,
+    /// Which song of the file this is, if it is not the file itself.
+    pub within: Option<Box<Within>>,
 }
 
 const MISSING: &str = "Missing: the last refresh did not find this file in its folder. It may \
@@ -399,7 +412,7 @@ impl Entry {
     }
 
     /// The last known values of a field. Those that only the library has take the place of the
-    /// file's.
+    /// file's. A song within a file has the values of that where it has none.
     #[must_use]
     pub fn values<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
         let in_file = self.in_file(field, custom);
@@ -408,7 +421,10 @@ impl Entry {
                 .iter()
                 .map(|value| Cow::Borrowed(value.as_str()))
                 .collect(),
-            None => in_file,
+            None => match &self.within {
+                Some(within) if in_file.is_empty() => self.inherited(within, field, custom),
+                _ => in_file,
+            },
         }
     }
 
@@ -444,8 +460,11 @@ impl Entry {
         names.unwrap_or(values)
     }
 
-    /// The values that the file had for a field when it was last read.
+    /// The values that the file had for a field when it was last read, or that it had for this song.
     fn in_file<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
+        if let Some(within) = &self.within {
+            return within.own(field);
+        }
         let info = self.content.info();
         info.map_or_else(Vec::new, |info| info.in_file(custom).values(field))
     }
@@ -459,7 +478,7 @@ impl Entry {
     /// has. `None` if the file has it or could not be read.
     #[must_use]
     pub fn remark(&self, column: (Field, Option<DatePart>), custom: &Custom) -> Option<String> {
-        let info = self.content.info()?;
+        let info = self.content.info().filter(|_| self.within.is_none())?;
         self.kept.remark(column, info.in_file(custom))
     }
 }

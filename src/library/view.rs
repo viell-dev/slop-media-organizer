@@ -6,12 +6,11 @@ use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
     rc::Rc,
-    time::Duration,
 };
 
 use super::{
-    Condition, Entry, FileId, Info, LibraryId, Names, Presence, Root, RootId, Song, SortOrder,
-    browse::deciding,
+    Condition, Entry, FileId, Info, LibraryId, Names, Presence, Root, RootId, Song, Songs,
+    SortOrder, browse::deciding,
 };
 use crate::{
     disc,
@@ -56,13 +55,14 @@ impl Scope {
         deciding(conditions).any(|condition| matches!(condition, Condition::Initial(..)))
     }
 
-    /// Return a test of whether the scope includes a file among `entries`, which are all files.
-    /// The library folders `roots` tell which library a file belongs to. `order` learns what it
+    /// Return a test of whether the scope includes a file among `entries`, which are all files, or one
+    /// of the `songs` within them. The library folders `roots` tell which library a file belongs to. `order` learns what it
     /// needs from the files.
     pub fn filter<'a>(
         &'a self,
         roots: &[Root],
         entries: &[Rc<Entry>],
+        songs: &Songs,
         order: &'a mut SortOrder,
     ) -> impl Fn(&Entry) -> bool + 'a {
         let mut members = HashSet::new();
@@ -76,7 +76,7 @@ impl Scope {
                 conditions.extend(deciding(all));
                 for condition in &conditions {
                     if let Condition::Initial(field, _) = condition {
-                        order.learn(*field, entries);
+                        order.learn(*field, songs.among(entries));
                     }
                 }
             }
@@ -360,6 +360,11 @@ pub(super) fn file_text<'a>(
             .map_or(Cow::Borrowed(""), |info| info.tags.picture_text()),
         Column::Tag(field) => entry.values(field, custom).join(SEPARATOR).into(),
         Column::Kept => entry.kept_names(custom).into(),
+        Column::Duration => entry
+            .length()
+            .map_or(Cow::Borrowed(""), |length| duration(length).into()),
+        // That of the file says nothing about one song in it.
+        Column::Size if entry.within.is_some() => "".into(),
         column => entry
             .content
             .info()
@@ -383,6 +388,9 @@ pub(super) fn file_stand_in<'a>(
 ) -> Option<Cow<'a, str>> {
     let title = columns.get(field) == Column::Tag(Field::Title);
     title.then(|| {
+        if let Some(within) = &entry.within {
+            return format!("Subtrack {}", within.number).into();
+        }
         let path = root.join(&entry.path);
         if disc::folder(&path).is_none() {
             return printable(name(entry));
@@ -405,7 +413,6 @@ pub(super) fn file_remark<'a>(
 fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
     match column {
         Column::Format => Cow::Borrowed(info.format.label()),
-        Column::Duration => duration(Duration::from_millis(info.duration_ms)).into(),
         Column::Bitrate => info
             .bitrate_kbps
             .map_or(Cow::Borrowed(""), |rate| format!("{rate} kbps").into()),
@@ -419,6 +426,7 @@ fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
         Column::Size => megabytes(info.size).into(),
         Column::FileName
         | Column::Folder
+        | Column::Duration
         | Column::Tag(_)
         | Column::DatePart(..)
         | Column::Kept => "".into(),

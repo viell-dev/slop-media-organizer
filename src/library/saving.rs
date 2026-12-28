@@ -444,7 +444,7 @@ pub fn save_in_file(
     records.saved(record, tags, result);
     let data = records.metadata(record).expect("the file was read");
     let mut entry = Entry {
-        content: Content::Readable(Box::new(data.into())),
+        content: Content::Readable(Arc::new(data.into())),
         stamp: entry.stamp.and_then(|_| Stamp::of(&path).ok()),
         presence: Presence::Found,
         ..entry.clone()
@@ -504,9 +504,10 @@ mod tests {
             root: RootId(-1),
             path: path.into(),
             stamp: None,
-            content: Content::Readable(Box::new((&tags::read(path, custom).unwrap()).into())),
+            content: Content::Readable(Arc::new((&tags::read(path, custom).unwrap()).into())),
             kept: Kept::default(),
             presence: Presence::Found,
+            within: None,
         };
         let file = Edited {
             file: entry.id,

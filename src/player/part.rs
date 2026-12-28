@@ -28,7 +28,8 @@ pub struct Part {
 
 impl Part {
     /// How long it is in a file of this length, if either is known.
-    pub(super) fn length(self, whole: Option<Duration>) -> Option<Duration> {
+    #[must_use]
+    pub fn length(self, whole: Option<Duration>) -> Option<Duration> {
         let end = self.end.into_iter().chain(whole).min()?;
         Some(end.saturating_sub(self.start))
     }

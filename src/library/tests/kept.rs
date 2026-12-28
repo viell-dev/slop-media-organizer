@@ -385,7 +385,7 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
     let track = Field::ReplayGainTrackGain;
     let album = Field::ReplayGainAlbumGain;
     let mut content = readable(Fields::from([(track, vec!["1.00 dB".into()])]));
-    if let Content::Readable(info) = &mut content {
+    if let Some(info) = content.info_mut() {
         info.tags = with(&info.tags, "R128_ALBUM_GAIN", "256");
         info.tags = with(&info.tags, "RELEASE_TYPE", "13");
         info.tags = with(&info.tags, "RELEASE_TYPE", "2");
@@ -460,7 +460,7 @@ fn a_value_of_the_library_stays_where_an_earlier_list_lacked_the_shared_field() 
     let files = store.insert_files(root.id, &names).unwrap();
     for (id, number) in files.into_iter().zip(["7", "13"]) {
         let mut content = readable(Fields::new());
-        if let Content::Readable(info) = &mut content {
+        if let Some(info) = content.info_mut() {
             info.tags = with(&info.tags, "RELEASE_TYPE", number);
         }
         let stamp = STAMP;
@@ -683,7 +683,7 @@ fn library_dates_move_to_the_release_date_on_upgrade() {
     ];
     for (&id, items) in files.iter().zip(items) {
         let mut content = readable(Fields::new());
-        if let Content::Readable(info) = &mut content {
+        if let Some(info) = content.info_mut() {
             info.format = Format::Mp3;
             let items = items.iter().copied().collect();
             info.tags = Tags::from_iter([(TagKind::Id3v23, items)]);
@@ -758,7 +758,7 @@ fn library_ratings_become_stars_on_upgrade() {
     ];
     for (&id, (id3, ape)) in files.iter().zip(in_files) {
         let mut content = readable(Fields::new());
-        if let Content::Readable(info) = &mut content {
+        if let Some(info) = content.info_mut() {
             info.format = Format::Mp3;
             let id3 = id3.map(|rating| ("TXXX:FMPS_Rating", rating));
             let ape = ape.map(|rating| ("Rating", rating));
@@ -831,7 +831,7 @@ fn files_whose_tags_were_not_known_are_read_again() {
     ];
     for (&id, format) in files.iter().zip(formats) {
         let mut content = readable(Fields::new());
-        if let Content::Readable(info) = &mut content {
+        if let Some(info) = content.info_mut() {
             info.format = format;
         }
         let read = Update::Read {
@@ -857,7 +857,7 @@ fn files_whose_tags_were_not_known_are_read_again() {
 
     for (&id, format) in files.iter().zip(&formats[..3]) {
         let mut content = readable(Fields::new());
-        if let Content::Readable(info) = &mut content {
+        if let Some(info) = content.info_mut() {
             info.format = *format;
             let (kind, items) = if *format == Format::Video(Container::Asf) {
                 (

@@ -702,6 +702,7 @@ impl<'a> New<'a> {
                 content: Content::Unread,
                 kept: Kept::default(),
                 presence: Presence::Found,
+                within: None,
             }
         });
         files.collect()
