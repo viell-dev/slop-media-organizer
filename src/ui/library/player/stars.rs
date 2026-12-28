@@ -105,12 +105,8 @@ impl Stars {
             .property("focus-on-click", false)
             .build();
         stars.set_cursor_from_name(Some("pointer"));
-        stars.update_property(&[
-            Property::Label("Rating"),
-            Property::ValueMin(0.0),
-            Property::ValueMax(5.0),
-        ]);
-        stars.show("");
+        stars.update_property(&[Property::ValueMin(0.0), Property::ValueMax(5.0)]);
+        stars.show("", false);
         stars
     }
 
@@ -120,7 +116,7 @@ impl Stars {
     }
 
     /// Show this rating, which is empty if there is none.
-    pub(in crate::ui::library) fn show(&self, rating: &str) {
+    pub(in crate::ui::library) fn show(&self, rating: &str, whole: bool) {
         let halves = tags::half_stars(rating);
         let shown = halves.unwrap_or(0);
         self.imp().halves.set(shown);
@@ -132,8 +128,19 @@ impl Stars {
             "1" => "1 star".to_owned(),
             rating => format!("{rating} stars"),
         };
-        self.set_tooltip_text(Some(&text));
+        let label = if whole {
+            "Rating of the whole file"
+        } else {
+            "Rating"
+        };
+        let tip = if whole {
+            format!("{label} · {text}")
+        } else {
+            text.clone()
+        };
+        self.set_tooltip_text(Some(&tip));
         self.update_property(&[
+            Property::Label(label),
             Property::ValueNow(rating.parse().unwrap_or(0.0)),
             Property::ValueText(&text),
         ]);

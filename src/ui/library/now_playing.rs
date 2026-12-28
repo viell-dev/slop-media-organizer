@@ -242,7 +242,9 @@ impl NowPlaying {
             format!("Cover of {}", printable_string(&album))
         });
         let words = (!custom.hidden(Field::Lyrics)).then(|| entry.values(Field::Lyrics, custom));
-        self.lyrics.show(number, &song.path(), words);
+        // A file beside a recording has lyrics for the recording as a whole.
+        self.lyrics
+            .show(number, song.is_file().then(|| song.path()), words);
     }
 
     fn field(&self, detail: &Detail) -> gtk::Box {
