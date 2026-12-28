@@ -215,7 +215,10 @@ impl Job {
         if !plan.in_tags {
             return None;
         }
-        let sheet = Beside::read(&self.path);
+        let sheet = match Beside::read(&self.path) {
+            Ok(sheet) => sheet,
+            Err(error) => return Some(self.refused(&error.reason())),
+        };
         if text_of(sheet.as_ref()) != text_of(songs.sheet.as_ref()) {
             let mut outcome = self.refused(SHEET_CHANGED);
             // The songs are the ones in there now.
@@ -499,7 +502,11 @@ impl Saver {
         let result = songs.plan.as_ref().map_err(String::clone).and_then(|plan| {
             let result = self.save_sheet(job, plan, sheet.as_ref());
             // It has another stamp now, or another program has changed it.
-            sheet = Beside::read(&job.path);
+            if let Ok(now) = Beside::read(&job.path) {
+                sheet = now;
+            } else if let (Ok(()), Some(new)) = (&result, &plan.sheet) {
+                sheet = Some(Beside::planned(&new.after));
+            }
             match result {
                 Ok(()) => Ok(plan.kept.after.clone()),
                 Err(Failure::Tags(error)) if error.is_outdated() => Err(SHEET_CHANGED.to_owned()),
@@ -516,13 +523,15 @@ impl Saver {
         plan: &SongPlan,
         known: Option<&Beside>,
     ) -> Result<(), Failure> {
-        let ready = match &plan.sheet {
-            Some(new) => Some(Beside::rewrite(&job.path, &new.before, &new.after)?),
+        let ready = if let Some(new) = &plan.sheet {
+            Some(Beside::rewrite(&job.path, &new.before, &new.after)?)
+        } else {
             // What only the library has is for the songs that are in the sheet now.
-            None if text_of(known) != text_of(Beside::read(&job.path).as_ref()) => {
+            let now = Beside::read(&job.path).map_err(|error| Failure::Other(error.reason()))?;
+            if text_of(known) != text_of(now.as_ref()) {
                 return Err(tags::Error::TagsChanged.into());
             }
-            None => None,
+            None
         };
         let replace = ready.map(|ready| || ready.replace().map(drop));
         let nothing = KeptChanges::new();
@@ -680,7 +689,11 @@ pub fn save_in_file(
         let known = known.map_err(|error| error.to_string())?.pop();
         entry.kept = known.map_or(entry.kept, |(_, kept)| kept);
     }
-    let sheet = Beside::read(&path);
+    let sheet = match Beside::read(&path) {
+        // A song needs it, and the rest of the file can do with what is known.
+        Err(_) if song.is_none() => entry.content.info().and_then(|info| info.sheet.clone()),
+        sheet => sheet.map_err(|error| error.reason())?.map(Box::new),
+    };
     let opened = Opened {
         file: song.is_none(),
         songs: song.into_iter().collect(),
@@ -690,7 +703,7 @@ pub fn save_in_file(
         .with_library(vec![indexed.then(|| entry.kept.clone())])
         .with_versions(vec![versions])
         .with_songs(vec![opened]);
-    records.set_sheet(record, sheet);
+    records.set_sheet(record, sheet.map(|sheet| *sheet));
     records.set(record, Ok(read));
     let edits = BTreeMap::from([(record, edits.clone())]);
     let (edits, songs) = records.by_file(edits).remove(&record).unwrap_or_default();

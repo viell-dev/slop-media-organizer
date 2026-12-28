@@ -6,7 +6,7 @@ use super::*;
 use crate::{
     folder::{Column, Opened, Records},
     grid::{CellId, Grid, RecordId, Select},
-    library::{Job, Outcome, Saver, save_in_file},
+    library::{Job, Outcome, Saver, Songs, save_in_file},
     subtracks::{self, Beside},
     tags::{
         CustomId, CustomTag,
@@ -84,7 +84,7 @@ impl Open {
             .files
             .iter()
             .map(|path| {
-                let (data, sheet) = (read(path, &custom).unwrap(), Beside::read(path));
+                let (data, sheet) = (read(path, &custom).unwrap(), Beside::read(path).unwrap());
                 let length = data.properties.duration();
                 let songs = subtracks::list(&data.tags, sheet.as_ref(), length);
                 (
@@ -171,6 +171,66 @@ fn with_sheet(tags: &[(Field, &str)]) -> tempfile::TempDir {
     recording(&dir.path().join("a.flac"), tags);
     fs::write(dir.path().join("a.cue"), SHEET).unwrap();
     dir
+}
+
+/// The library goes by what it knows of a sheet until that can be read again.
+#[test]
+fn the_songs_of_a_sheet_that_cannot_be_read_stay() {
+    let mut open = Open::from_library(with_sheet(&[]), &["a.flac"]);
+    open.edit(1, Rating, "4");
+    open.edit(2, Mood, "Calm");
+    assert_eq!(open.save(), [true]);
+    let mut store = Store::open(&open.dir.path().join("index")).unwrap();
+    let mut refresh = || {
+        run_refresh(&mut store);
+        let entry = store.entries().unwrap().remove(0);
+        let songs = entry.songs().into_iter();
+        let songs = songs.map(|song| {
+            let values = [Title, Rating, Mood]
+                .map(|field| song.values(field, &Custom::default()).join("; "));
+            values.join("|")
+        });
+        let mut listed = Songs::default();
+        listed.learn(&entry);
+        let issue = listed.mismatch(entry.id).map(|issue| issue.reason.clone());
+        (songs.collect::<Vec<_>>(), issue)
+    };
+    let known = ["Tidewater|4|", "Slow Signal||Calm"].map(str::to_owned);
+    assert_eq!(refresh(), (known.to_vec(), None));
+
+    let sheet = open.dir.path().join("a.cue");
+    fs::write(&sheet, SHEET.replace("Slow Signal", "Signal")).unwrap();
+    let lock = Locked::new(&sheet);
+    // Root can read it anyway.
+    if lock.holds() {
+        let reason = "The CUE sheet beside it could not be read: permission denied";
+        for _ in 0..2 {
+            assert_eq!(refresh(), (known.to_vec(), Some(reason.to_owned())));
+        }
+        // Saving does not go on as if there were none, not even what only the library has.
+        open.edit(1, Rating, "2");
+        assert_eq!(open.save(), [false]);
+        assert_eq!(open.issues(), [format!("1: {reason}")]);
+        let index = open.dir.path().join("index");
+        let file = Store::open(&index).unwrap().entries().unwrap().remove(0);
+        let rate = |entry: &Entry| {
+            let edited = Edited {
+                file: entry.id.file(),
+                path: open.files[0].clone(),
+                versions: vec![Version::at(&open.files[0]).unwrap()],
+            };
+            let edits = Fields::from([(Rating, vec!["2".to_owned()])]);
+            save_in_file(index.clone(), entry, edited, &edits, &Custom::default())
+        };
+        assert_eq!(rate(&file.songs()[0]).unwrap_err(), reason);
+        // The rest of the file is not about it.
+        let (rated, _) = rate(&file).unwrap();
+        assert_eq!(rated.values(Rating, &Custom::default()), ["2"]);
+        assert_eq!(rated.songs().len(), 2);
+    }
+    drop(lock);
+    let now = ["Tidewater|4|", "Signal||Calm"].map(str::to_owned);
+    assert_eq!(refresh(), (now.to_vec(), None));
 }
 
 #[test]

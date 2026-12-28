@@ -58,8 +58,9 @@ pub(super) fn read<R: Reader>(
     let (sender, receiver) = sync_channel(BATCH_SIZE);
     let summary = |path: &Path| {
         let summary = tags::summary(path)?;
+        let sheet = Beside::read(path).unwrap_or_else(|error| Some(Beside::unread(&error)));
         Ok(Info {
-            sheet: Beside::read(path).map(Box::new),
+            sheet: sheet.map(Box::new),
             ..summary.into()
         })
     };

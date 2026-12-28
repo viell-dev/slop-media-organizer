@@ -140,12 +140,7 @@ mod tests {
     }
 
     fn beside(text: &str) -> Beside {
-        let stamp = super::super::SheetStamp {
-            size: 1,
-            modified_ns: 1,
-        };
-        let text = Some(text.into());
-        Beside { stamp, text }
+        Beside::planned(text)
     }
 
     fn tags<const N: usize>(kinds: [(TagKind, &str, &str); N]) -> Tags {

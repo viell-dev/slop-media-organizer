@@ -17,10 +17,16 @@ pub struct Mismatch {
     pub detail: Option<String>,
 }
 
-/// Look for songs that start after the end of the recording, and for lists of other songs than the
-/// one to go by.
+/// Look for a sheet that could not be read, for songs that start after the end of the recording, and
+/// for lists of other songs than the one to go by.
 #[must_use]
 pub fn check(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Option<Mismatch> {
+    if let Some(problem) = beside.and_then(|beside| beside.problem.as_deref()) {
+        return Some(Mismatch {
+            reason: problem.to_owned(),
+            detail: None,
+        });
+    }
     let all: Vec<_> = all(tags, beside, length).collect();
     let beyond = all.iter().find(|found| found.beyond > 0);
     if let Some(Found { source, beyond, .. }) = beyond {
@@ -124,10 +130,7 @@ impl Found {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        subtracks::SheetStamp,
-        tags::{Items, TagKind},
-    };
+    use crate::tags::{Items, TagKind};
 
     const SHEET: &str = "PERFORMER \"Nora Vale\"\nFILE \"a.wav\" WAVE\n\
         TRACK 01 AUDIO\nTITLE \"Tidewater\"\nINDEX 01 00:00:00\n\
@@ -139,14 +142,7 @@ mod tests {
         <Track><Title>Pier</Title><SongLength>60</SongLength></Track></Tracks>";
 
     fn checked(beside: Option<&str>, tags: &[(TagKind, &str, &str)], minutes: u64) -> [String; 2] {
-        let stamp = SheetStamp {
-            size: 1,
-            modified_ns: 1,
-        };
-        let beside = beside.map(|text| Beside {
-            stamp,
-            text: Some(text.into()),
-        });
+        let beside = beside.map(Beside::planned);
         let tags = tags.iter();
         let tags = tags.map(|(kind, key, text)| (*kind, Items::from_iter([(*key, *text)])));
         let length = Duration::from_mins(minutes);
