@@ -94,6 +94,10 @@ pub struct VorbisComments {
 	/// These are the `METADATA_BLOCK_PICTURE` and `COVERART` fields, or the picture blocks of a
 	/// FLAC file.
 	pub skipped_pictures: usize,
+	/// Whether a text was not UTF-8, so that the reader had to guess its encoding
+	///
+	/// The file has all of it in UTF-8 once the tag is saved.
+	pub legacy_text: bool,
 }
 
 impl VorbisComments {
@@ -492,6 +496,7 @@ impl TagExt for VorbisComments {
 		self.items.clear();
 		self.pictures.clear();
 		self.skipped_pictures = 0;
+		self.legacy_text = false;
 	}
 }
 
@@ -938,6 +943,37 @@ mod tests {
 
 		assert_eq!(tag.pictures().len(), 1);
 		assert!(tag.items.is_empty());
+	}
+
+	#[test_log::test]
+	fn legacy_text_is_read_in_one_encoding() {
+		let field = |text: &[u8]| [&(text.len() as u32).to_le_bytes()[..], text].concat();
+		let comments = [
+			field(b"Ros\xe9"),
+			4u32.to_le_bytes().to_vec(),
+			field(b"title=Bl\xe5b\xe4rs\xf6l"),
+			field(b"artist=Ros\xc3\xa9"),
+			field(b"discnumber=1/2"),
+			field(b"tracknumber=5 av \xe5tta"),
+		]
+		.concat();
+		for mode in [ParsingMode::Strict, ParsingMode::Relaxed] {
+			let options = ParseOptions::new().parsing_mode(mode);
+			let length = comments.len() as u64;
+			let tag = crate::ogg::tag::read::read_comments(&mut &comments[..], length, options);
+			let tag = tag.unwrap();
+			assert!(tag.legacy_text);
+			assert_eq!(tag.vendor(), "Rosé");
+			let items: Vec<_> = tag.items().collect();
+			let expected = [
+				("title", "Blåbärsöl"),
+				("artist", "Rosé"),
+				("DISCTOTAL", "2"),
+				("DISCNUMBER", "1"),
+				("TRACKNUMBER", "5 av åtta"),
+			];
+			assert_eq!(items, expected);
+		}
 	}
 
 	#[test_log::test]

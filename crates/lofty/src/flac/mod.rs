@@ -143,6 +143,7 @@ impl From<FlacFile> for TaggedFile {
 							items: Vec::new(),
 							pictures: value.pictures,
 							skipped_pictures: 0,
+							legacy_text: false,
 						}
 						.into(),
 					),

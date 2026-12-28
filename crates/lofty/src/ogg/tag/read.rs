@@ -5,12 +5,10 @@ use crate::ogg::tag::error::VorbisCommentsParseError;
 use crate::picture::error::PictureParseError;
 use crate::picture::{MimeType, Picture, PictureInformation, PictureType};
 use crate::tag::Accessor;
-use crate::util::text::{utf8_decode, utf8_decode_str, utf16_decode};
+use crate::util::text::{decode_legacy, utf8_decode, utf8_or_legacy};
 
 use std::borrow::Cow;
-use std::error::Error;
 use std::io::Read;
-use std::string::FromUtf8Error;
 
 use byteorder::{LittleEndian, ReadBytesExt};
 use data_encoding::BASE64;
@@ -40,31 +38,9 @@ where
 
 	len -= u64::from(vendor_len);
 
-	let vendor;
-	match utf8_decode(vendor_bytes) {
-		Ok(v) => vendor = v,
-		Err(e) => {
-			// The actions following this are not spec-compliant in the slightest, so
-			// we need to short circuit if strict.
-			if parse_mode == ParsingMode::Strict {
-				return Err(e.into());
-			}
-
-			log::warn!("Possibly corrupt vendor string, attempting to recover");
-
-			let Some(utf8_err) = e.source().and_then(|e| e.downcast_ref::<FromUtf8Error>()) else {
-				return Err(e.into());
-			};
-			let s = utf8_err
-				.as_bytes()
-				.iter()
-				.map(|c| u16::from(*c))
-				.collect::<Vec<_>>();
-
-			vendor = utf16_decode(&s)?;
-			log::warn!("Vendor string recovered as: '{vendor}'");
-		},
-	}
+	// The app must not refuse a file for a text that is not UTF-8, as old programs wrote it.
+	let mut legacy_text = str::from_utf8(&vendor_bytes).is_err();
+	let vendor = utf8_or_legacy(vendor_bytes);
 
 	let number_of_items = data.read_u32::<LittleEndian>()?;
 	if number_of_items > (len >> 2) as u32 {
@@ -76,7 +52,9 @@ where
 		items: Vec::with_capacity(number_of_items as usize),
 		pictures: Vec::new(),
 		skipped_pictures: 0,
+		legacy_text: false,
 	};
+	let mut texts = Vec::with_capacity(number_of_items as usize);
 
 	for _ in 0..number_of_items {
 		let comment_len = data.read_u32::<LittleEndian>()?;
@@ -162,81 +140,10 @@ where
 					},
 				}
 			},
-			// Support the case of TRACKNUMBER / DISCNUMBER being equal to current/total
-			k if (k.eq_ignore_ascii_case(b"TRACKNUMBER")
-				|| k.eq_ignore_ascii_case(b"DISCNUMBER")) =>
-			{
-				match utf8_decode_str(value) {
-					Ok(value) => {
-						let key = if k.eq_ignore_ascii_case(b"TRACKNUMBER") {
-							String::from("TRACKNUMBER")
-						} else {
-							String::from("DISCNUMBER")
-						};
-
-						if !parse_options.implicit_conversions {
-							tag.items.push((key, value.to_owned()));
-							continue;
-						}
-
-						// try to parse as current/total
-						let mut value_split = value.splitn(2, '/');
-						let current: Option<u32> = value_split.next().and_then(|b| b.parse().ok());
-						let total: Option<u32> = value_split.next().and_then(|b| b.parse().ok());
-
-						match key.as_str() {
-							"TRACKNUMBER" => {
-								if let Some(n) = total {
-									tag.set_track_total(n);
-								}
-								if let Some(n) = current {
-									tag.set_track(n);
-								} else {
-									// Probably some other format, like a vinyl track number (A1, B1, etc.).
-									// Just leave it up to the caller to deal with.
-									tag.items.push((key, value.to_owned()));
-								}
-							},
-							"DISCNUMBER" => {
-								if let Some(n) = total {
-									tag.set_disk_total(n);
-								}
-								if let Some(n) = current {
-									tag.set_disk(n);
-								} else {
-									// Probably some other format, like a vinyl track number (A1, B1, etc.).
-									// Just leave it up to the caller to deal with.
-									tag.items.push((key, value.to_owned()));
-								}
-							},
-							_ => {},
-						}
-					},
-					Err(e) => {
-						if parse_mode == ParsingMode::Strict {
-							return Err(e.into());
-						}
-
-						log::warn!("Non UTF-8 value found, discarding field {key:?}");
-						continue;
-					},
-				}
-			},
 			k if valid_vorbis_comments_key(k) => {
 				// SAFETY: We just verified that all of the bytes fall within the subset of ASCII
 				let key = unsafe { String::from_utf8_unchecked(k.to_vec()) };
-
-				match utf8_decode_str(value) {
-					Ok(value) => tag.items.push((key, value.to_owned())),
-					Err(e) => {
-						if parse_mode == ParsingMode::Strict {
-							return Err(e.into());
-						}
-
-						log::warn!("Non UTF-8 value found, discarding field {key:?}");
-						continue;
-					},
-				}
+				texts.push((key, value.to_vec()));
 			},
 			_ => {
 				if parse_mode == ParsingMode::Strict {
@@ -251,7 +158,52 @@ where
 		}
 	}
 
+	let legacy = texts.iter().map(|(_, value)| value.as_slice());
+	let legacy: Vec<_> = legacy
+		.filter(|value| str::from_utf8(value).is_err())
+		.collect();
+	legacy_text |= !legacy.is_empty();
+	tag.legacy_text = legacy_text;
+	let mut legacy = decode_legacy(&legacy).collect::<Vec<_>>().into_iter();
+	for (key, value) in texts {
+		let value = utf8_decode(value).unwrap_or_else(|_| legacy.next().unwrap_or_default());
+		push_text(&mut tag, key, value, parse_options);
+	}
+
 	Ok(tag)
+}
+
+/// Add a field, whose number can be equal to current/total
+fn push_text(tag: &mut VorbisComments, key: String, value: String, parse_options: ParseOptions) {
+	let is_track = key.eq_ignore_ascii_case("TRACKNUMBER");
+	if !is_track && !key.eq_ignore_ascii_case("DISCNUMBER") {
+		tag.items.push((key, value));
+		return;
+	}
+
+	let key = key.to_ascii_uppercase();
+	if !parse_options.implicit_conversions {
+		tag.items.push((key, value));
+		return;
+	}
+
+	let mut parts = value.splitn(2, '/').map(|part| part.parse::<u32>().ok());
+	let current = parts.next().flatten();
+	let total = parts.next().flatten();
+	if let Some(n) = total {
+		if is_track {
+			tag.set_track_total(n);
+		} else {
+			tag.set_disk_total(n);
+		}
+	}
+	match current {
+		Some(n) if is_track => tag.set_track(n),
+		Some(n) => tag.set_disk(n),
+		// Probably some other format, like a vinyl track number (A1, B1, etc.).
+		// Just leave it up to the caller to deal with.
+		None => tag.items.push((key, value)),
+	}
 }
 
 /// Check that a save can write all that follows the vendor string of a tag

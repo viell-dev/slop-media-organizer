@@ -1854,6 +1854,14 @@ and a save leaves the others as they are in the file. Some old programs did not 
 ID3v2 tag is stored. The app reads such a text as Latin-1, the encoding for Western European
 languages, and a save adds what is missing, so that other programs can read it too.
 
+Vorbis comments, the tags of FLAC, Ogg, Opus and Speex files, are in UTF-8. Some old programs stored
+text in the encoding of their system instead, and many players show such letters wrong. The app
+guesses that encoding once from all such text of a file, and a save stores it in UTF-8. To see which
+files that converts, open **Save Information** and turn on **Show other changes**, where it is listed
+as “Vorbis comment (not UTF-8)”. With only a few such letters the guess can be wrong, so look at the
+text in the grid before you save. Choose **Read only** for Vorbis comments under **Metadata in
+Files** to leave the text as it is.
+
 A Lyrics3 tag is only found in front of an ID3v1 tag, so it goes when that is removed. Where several
 follow each other, they go together, and the app shows the values of the last one and from the
 others only what it lacks. It can have lyrics, their author and other information, which the

@@ -9,6 +9,7 @@ use crate::ogg::tag::VorbisCommentsRef;
 use crate::ogg::tag::read::verify_comments;
 use crate::picture::{Picture, PictureInformation};
 use crate::util::io::{FileLike, Length};
+use crate::util::text::utf8_or_legacy;
 
 use std::borrow::Cow;
 use std::io::{Read, Seek};
@@ -68,14 +69,7 @@ where
 			reader.read_exact(&mut vendor_raw)?;
 			verify_comments(reader).map_err(TagParseError::from)?;
 
-			match String::from_utf8(vendor_raw) {
-				Ok(vendor_str) => tag.vendor = Cow::Owned(vendor_str),
-				// TODO: Error on strict?
-				Err(_) => {
-					log::warn!("FLAC vendor string is not valid UTF-8, not re-using");
-					tag.vendor = Cow::Borrowed("");
-				},
-			}
+			tag.vendor = Cow::Owned(utf8_or_legacy(vendor_raw));
 
 			has_blocks_to_remove = true;
 			skip = true;

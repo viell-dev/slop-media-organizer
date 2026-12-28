@@ -65,6 +65,10 @@ Local changes to Lofty include the following.
   non-UTF-8 values, which one tagger wrote in one encoding: short values alone are often guessed
   wrong. Values written by an edit are UTF-8 and take no part. No guess determines the bytes
   written for an untouched item.
+- The reader of Vorbis comments guesses the encoding of fields that are not UTF-8 in the same way,
+  in strict mode too, and reports that with `legacy_text`. A save stores them in UTF-8. Upstream
+  refuses the file in strict mode, and otherwise drops the fields, which a save then takes out of
+  the file. A vendor string in another encoding is kept as well.
 - The reader reports APEv1 tags and MP4 genre numbers converted to names so a save can upgrade
   them even without an edit.
 - Saving an APE tag refuses to replace one that the reader does not read in full: with a missing or
