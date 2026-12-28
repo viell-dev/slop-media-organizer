@@ -1,0 +1,194 @@
+//! Changing what a sheet has for single songs. Everything else in it stays as it is.
+
+use std::{collections::BTreeMap, ops::Range};
+
+use super::{VALUES, first_word, value};
+use crate::tags::{Fields, SEPARATOR};
+
+/// Give songs these values, by their number. A sheet has no place for every field, and `has` says
+/// whether its encoding has a text. What cannot be written stays as it was.
+///
+/// `text` is a sheet that can be read.
+pub(crate) fn edit(
+    text: &str,
+    edits: &BTreeMap<u32, Fields>,
+    has: impl Fn(&str) -> bool,
+) -> String {
+    let mut lines: Vec<_> = text.split_inclusive('\n').map(str::to_owned).collect();
+    for (number, fields) in edits {
+        for (field, values) in fields {
+            let mut known = VALUES.iter();
+            let Some(known) = known.position(|(_, of_song, _)| *of_song == Some(*field)) else {
+                continue;
+            };
+            let value = fitting(&values.join(SEPARATOR));
+            if has(&value)
+                && let Some(track) = track(&lines, *number)
+            {
+                set(&mut lines, track, known, &value);
+            }
+        }
+    }
+    lines.concat()
+}
+
+/// A value as a sheet can have it, in which it ends with its line or the next quotation mark.
+fn fitting(value: &str) -> String {
+    let words = value.split(['\n', '\r']).map(str::trim);
+    let words: Vec<_> = words.filter(|words| !words.is_empty()).collect();
+    words.join(" ").replace('"', "'")
+}
+
+/// The lines of a song, of which the first one starts it.
+fn track(lines: &[String], number: u32) -> Option<Range<usize>> {
+    let is_track = |line: &str| first_word(line).0.eq_ignore_ascii_case("TRACK");
+    let is_song = |line: &str| {
+        let (_, kind) = first_word(first_word(line).1);
+        is_track(line) && kind.trim().eq_ignore_ascii_case("AUDIO")
+    };
+    let mut songs = (0..lines.len()).filter(|&line| is_song(&lines[line]));
+    let start = songs.nth(usize::try_from(number).ok()?.checked_sub(1)?)?;
+    let mut others = lines.iter().skip(start + 1);
+    let length = others.position(|line| is_track(line));
+    Some(start..length.map_or(lines.len(), |length| start + 1 + length))
+}
+
+/// Which of the [`VALUES`] a line has.
+fn known(line: &str) -> Option<usize> {
+    let (command, rest) = first_word(line);
+    value(command, rest).map(|(known, _)| known)
+}
+
+/// Have one line for this value among those of a song, or none if it is empty.
+fn set(lines: &mut Vec<String>, track: Range<usize>, wanted: usize, value: &str) {
+    let mut same = track
+        .clone()
+        .filter(|&line| known(&lines[line]) == Some(wanted));
+    // The last one counts if there are several.
+    let old = same.next_back();
+    if value.is_empty() {
+        let mut line = 0;
+        lines.retain(|text| {
+            line += 1;
+            !(track.contains(&(line - 1)) && known(text) == Some(wanted))
+        });
+        return;
+    }
+    let is_index = |line: &usize| first_word(&lines[*line]).0.eq_ignore_ascii_case("INDEX");
+    let first = track.clone().find(is_index).unwrap_or(track.end);
+    let new = |like: &str, end: &str| {
+        let indent = &like[..like.len() - like.trim_start().len()];
+        let (command, ..) = VALUES[wanted];
+        // Programs write codes and remarks without the marks where they can, and gains always.
+        let bare = match command.strip_prefix("REM ") {
+            Some(name) if name.starts_with("REPLAYGAIN") => true,
+            Some(_) => !value.contains([' ', '\t']),
+            None => command == "ISRC",
+        };
+        let mark = if bare { "" } else { "\"" };
+        format!("{indent}{command} {mark}{value}{mark}{end}")
+    };
+    if let Some(old) = old {
+        let text = &lines[old];
+        let end = &text[text.trim_end_matches(['\n', '\r']).len()..];
+        lines[old] = new(text, end);
+        return;
+    }
+    let before = (track.start + 1..first).rev();
+    let mut before = before.filter(|&line| known(&lines[line]).is_some_and(|known| known < wanted));
+    let place = before.next().unwrap_or(track.start) + 1;
+    let start = &lines[track.start];
+    let end = &start[start.trim_end_matches(['\n', '\r']).len()..];
+    let like = lines.get(first).unwrap_or(start);
+    let line = new(like, end);
+    lines.insert(place, line);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{super::Sheet, *};
+    use crate::tags::Field;
+
+    const SHEET: &str = "\u{feff}REM DATE 2019\r\nTITLE \"Low Season\"\r\n\
+        FILE \"Low Season.wav\" WAVE\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n\
+        \x20 TRACK 02 AUDIO\r\n    REM SOMETHING else\r\n    FLAGS DCP\r\n    TITLE \"Harbor\"\r\n\
+        \x20   title \"Harbor Lights\"\r\n    REM GENRE Jazz\r\n    INDEX 01 00:00:33\r\n\
+        \tTRACK 03 AUDIO\n\t\tINDEX 00 04:01:00\n\t\tINDEX 01 04:03:74\n\
+        \t\tREM REPLAYGAIN_TRACK_GAIN -7.03 dB";
+
+    fn edits(edits: &[(u32, Field, &str)]) -> BTreeMap<u32, Fields> {
+        let mut all = BTreeMap::<_, Fields>::new();
+        for (number, field, value) in edits {
+            let values = value.split("; ").filter(|value| !value.is_empty());
+            let values = values.map(str::to_owned).collect();
+            all.entry(*number).or_default().insert(*field, values);
+        }
+        all
+    }
+
+    #[test]
+    fn only_the_lines_of_a_value_change() {
+        for (field, value, from, to) in [
+            (
+                Field::Title,
+                "Night Harbor",
+                "title \"Harbor Lights\"",
+                "TITLE \"Night Harbor\"",
+            ),
+            (
+                Field::Genre,
+                "Acid Jazz",
+                "GENRE Jazz",
+                "GENRE \"Acid Jazz\"",
+            ),
+            (
+                Field::Artist,
+                "Nora Vale; Ada Fern",
+                "\"Harbor Lights\"\r\n",
+                "\"Harbor Lights\"\r\n    PERFORMER \"Nora Vale; Ada Fern\"\r\n",
+            ),
+            (
+                Field::Comment,
+                "one \"two\"\nthree",
+                "GENRE Jazz\r\n",
+                "GENRE Jazz\r\n    REM COMMENT \"one 'two' three\"\r\n",
+            ),
+            (Field::Genre, "", "    REM GENRE Jazz\r\n", ""),
+            (
+                Field::Title,
+                "",
+                "    TITLE \"Harbor\"\r\n    title \"Harbor Lights\"\r\n",
+                "",
+            ),
+            // There is no place for these, or nothing to remove.
+            (Field::Rating, "4", "", ""),
+            (Field::TrackNumber, "9", "", ""),
+            (Field::Isrc, "", "", ""),
+        ] {
+            let edited = edit(SHEET, &edits(&[(1, field, value)]), |_| true);
+            assert_eq!(edited, SHEET.replacen(from, to, 1), "{field:?} {value}");
+        }
+        let second = edits(&[
+            (2, Field::Isrc, "USABC1900002"),
+            (2, Field::Title, "Pier"),
+            (2, Field::ReplayGainTrackGain, "-6.00 dB"),
+            (3, Field::Title, "There is none"),
+        ]);
+        let edited = edit(SHEET, &second, |_| true);
+        let (start, _) = SHEET.split_once("\t\tINDEX 00").unwrap();
+        let expected = "\t\tTITLE \"Pier\"\n\t\tISRC USABC1900002\n\t\tINDEX 00 04:01:00\n\
+            \t\tINDEX 01 04:03:74\n\t\tREM REPLAYGAIN_TRACK_GAIN -6.00 dB";
+        assert_eq!(edited, start.to_owned() + expected);
+        let songs = Sheet::new(&edited).unwrap().songs.songs;
+        for (field, values) in &second[&2] {
+            assert_eq!(songs[1].values[field], *values);
+        }
+    }
+
+    #[test]
+    fn a_text_that_the_encoding_does_not_have_is_left_out() {
+        let edits = edits(&[(1, Field::Title, "音"), (1, Field::Genre, "Folk")]);
+        let edited = edit(SHEET, &edits, str::is_ascii);
+        assert_eq!(edited, SHEET.replace("GENRE Jazz", "GENRE Folk"));
+    }
+}

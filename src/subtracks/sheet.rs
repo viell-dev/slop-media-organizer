@@ -1,9 +1,13 @@
 //! CUE sheets, which list the songs of a recording with where they start.
 
+mod edit;
+
 use std::{ffi::OsStr, fmt, path::Path};
 
 use super::{Position, Song, Songs, put};
 use crate::tags::{Field, Fields};
+
+pub(crate) use edit::edit;
 
 /// The largest sheet that is read. Real ones have a few kilobytes.
 pub(crate) const LARGEST: u64 = 1 << 20;
@@ -138,7 +142,8 @@ impl Sheet {
                     let (start, _) = songs.last_mut().ok_or(Unusable::Start)?;
                     *start = Some(position(time.trim()).ok_or(Unusable::Start)?);
                 }
-            } else if let Some((of_song, of_all, value)) = value(command, rest) {
+            } else if let Some((known, value)) = value(command, rest) {
+                let (_, of_song, of_all) = VALUES[known];
                 match songs.last_mut() {
                     Some((_, values)) => of_song.map(|field| put(values, field, value)),
                     None => of_all.map(|field| put(&mut shared, field, value)),
@@ -171,8 +176,8 @@ fn first_word(line: &str) -> (&str, &str) {
     (word, rest.trim_start())
 }
 
-/// The fields that a line stands for, for a song and for all of them, with its value.
-fn value<'a>(command: &str, rest: &'a str) -> Option<(Option<Field>, Option<Field>, &'a str)> {
+/// Which of the [`VALUES`] a line has, with its value.
+fn value<'a>(command: &str, rest: &'a str) -> Option<(usize, &'a str)> {
     let (name, rest) = if command.eq_ignore_ascii_case("REM") {
         first_word(rest)
     } else {
@@ -180,11 +185,11 @@ fn value<'a>(command: &str, rest: &'a str) -> Option<(Option<Field>, Option<Fiel
     };
     let is_remark = name.len() != command.len() || name.as_ptr() != command.as_ptr();
     let mut known = VALUES.iter();
-    let (_, of_song, of_all) = known.find(|(known, ..)| match known.strip_prefix("REM ") {
+    let known = known.position(|(known, ..)| match known.strip_prefix("REM ") {
         Some(known) => is_remark && known.eq_ignore_ascii_case(name),
         None => !is_remark && known.eq_ignore_ascii_case(name),
     })?;
-    Some((*of_song, *of_all, unquoted(rest)))
+    Some((known, unquoted(rest)))
 }
 
 /// A value without its quotation marks. Some programs leave them out, also around several words.
