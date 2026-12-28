@@ -65,7 +65,7 @@ pub(super) fn release_cells() {
     let window = gtk::Window::builder()
         .default_width(730)
         .default_height(320)
-        .child(&view.layout)
+        .child(&view.frame.layout)
         .build();
     let canvas = &view.canvas;
     canvas.cells().connect_library_words(|words| {

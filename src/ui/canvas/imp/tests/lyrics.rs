@@ -105,7 +105,7 @@ pub(super) fn edit_lyrics() {
     let window = gtk::Window::builder()
         .default_width(700)
         .default_height(400)
-        .child(&view.layout)
+        .child(&view.frame.layout)
         .build();
     window.present();
     let canvas = &view.canvas;

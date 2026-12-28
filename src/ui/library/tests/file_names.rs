@@ -219,7 +219,7 @@ fn convert(library: &Library, other: &Path) {
     wait_for(|| enabled(library, "edit-tags"));
     activate(library, "edit-tags");
     let (window, view) = editor_dialog("Edit Tags of 3 Files");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     let canvas = &view.canvas;
     let value = |record, tag| {
         let cell = CellId {

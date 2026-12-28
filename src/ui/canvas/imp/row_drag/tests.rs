@@ -36,7 +36,7 @@ pub(in crate::ui::canvas::imp) fn drag_cells_and_rows() {
     let window = gtk::Window::builder()
         .default_width(640)
         .default_height(320)
-        .child(&view.layout)
+        .child(&view.frame.layout)
         .build();
     let canvas = &view.canvas;
     window.present();

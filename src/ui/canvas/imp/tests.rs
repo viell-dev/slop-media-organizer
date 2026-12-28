@@ -99,7 +99,7 @@ fn edit_a_grid() {
     long_texts();
     crate::ui::editor::tests::open_files();
     let view = crate::ui::build(synthetic(50_000));
-    let layout = view.layout;
+    let layout = view.frame.layout;
     let canvas = view.canvas;
     let viewport = canvas
         .parent()
@@ -672,7 +672,7 @@ fn first_fit() {
     let canvas = view.canvas;
     let window = gtk::Window::builder()
         .default_width(1180)
-        .child(&view.layout)
+        .child(&view.frame.layout)
         .build();
     window.present();
     wait_for(|| canvas.is_drawable());
@@ -702,7 +702,7 @@ fn first_fit() {
 fn fill_while_typing() {
     let view = crate::ui::build(synthetic(4));
     let canvas = view.canvas;
-    let window = gtk::Window::builder().child(&view.layout).build();
+    let window = gtk::Window::builder().child(&view.frame.layout).build();
     window.present();
     wait_for(|| window.is_active() && canvas.is_drawable());
     canvas.with_grid(|grid| grid.select(cell(0, 1), Select::Replace));
@@ -720,7 +720,7 @@ fn fill_while_typing() {
         assert_eq!(grid.text(cell(0, 1)), "Typed");
         assert_eq!(grid.undo(), 1);
     });
-    let toolbar = view.layout.last_child().unwrap();
+    let toolbar = view.frame.layout.last_child().unwrap();
     let undo = crate::ui::widgets::<gtk::Button>(&toolbar).remove(0);
     undo.grab_focus();
     undo.activate_action("grid.clear-visible-tags", None)
@@ -733,7 +733,7 @@ fn bulk_actions() {
     use crate::ui::apply_dialog as apply;
     let view = crate::ui::build(synthetic(4));
     let canvas = view.canvas;
-    let window = gtk::Window::builder().child(&view.layout).build();
+    let window = gtk::Window::builder().child(&view.frame.layout).build();
     window.present();
     wait_for(|| canvas.is_drawable());
     canvas.with_grid(|grid| {
@@ -795,7 +795,7 @@ fn bulk_actions() {
 fn long_texts() {
     let view = crate::ui::build(synthetic(1));
     let canvas = view.canvas;
-    let window = gtk::Window::builder().child(&view.layout).build();
+    let window = gtk::Window::builder().child(&view.frame.layout).build();
     window.present();
     wait_for(|| window.is_active() && canvas.is_drawable());
     let status = || canvas.cells().status().text();
@@ -927,7 +927,7 @@ fn empty_grid() {
     use gdk::{Key, ModifierType as Mod};
 
     let view = crate::ui::build(synthetic(0));
-    let layout = view.layout;
+    let layout = view.frame.layout;
     let canvas = view.canvas;
     let window = gtk::Window::builder()
         .default_width(640)

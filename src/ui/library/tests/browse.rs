@@ -303,7 +303,7 @@ fn edit_artist(library: &std::rc::Rc<Library>, name: &str, artist: &str) {
     wait_for(|| selected(library) == [name] && enabled(library, "edit-tags"));
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 1 File");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     let cell = CellId {
         record: RecordId(0),
         field: field(Column::Tag(Field::Artist)),

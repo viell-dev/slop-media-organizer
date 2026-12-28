@@ -32,9 +32,11 @@ use super::{
     View,
     appearance::Panel,
     canvas::Canvas,
+    cells::Cells,
     column_settings::{self, Table},
     custom_tags::CustomTags,
     dialog,
+    frame::Frame,
     icons::Icon,
     issues::{self, ListButton},
     library::printable,
@@ -82,10 +84,29 @@ impl From<PathBuf> for File {
     }
 }
 
-/// The files shown in the grid and the background work filling it.
-struct Editor {
+/// What shows the cells of an editor and takes the edits: the table, or the form of the wizard.
+pub(super) trait Front {
+    /// Show these files from now on.
+    fn set_grid(&self, grid: Grid);
+    /// Take text that is still being typed for an edit. It returns `false` if that is refused. The
+    /// status line has the reason then.
+    fn commit_edit(&self) -> bool;
+    /// Give up what the clipboard was asked for, and say so with this message.
+    fn discard_pastes(&self, message: Option<&str>);
+    /// Go to these files, about which the user has read something.
+    fn show_files(&self, files: &[RecordId]);
+    /// The files that a calculation is for.
+    fn chosen(&self) -> Vec<RecordId>;
+    fn take_focus(&self);
+    /// The window closes for good.
+    fn close(&self);
+}
+
+/// The files that are edited in a window, and the background work for them.
+pub(super) struct Editor {
     window: glib::WeakRef<gtk::Window>,
-    canvas: Canvas,
+    cells: Cells,
+    front: Box<dyn Front>,
     /// The path of the file that the cursor is on.
     path: gtk::Entry,
     /// What cannot be used during a save or a calculation.
@@ -138,35 +159,77 @@ pub(super) fn open_dialog(
     paths: &super::library::Paths,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
-    connect: impl FnOnce(&View),
+    connect: impl FnOnce(&Frame),
     closed: impl FnOnce(Versions) + 'static,
 ) -> gtk::Window {
-    let view = super::build(Editor::empty_grid(&custom_tags.current()));
-    let title = title(&files);
-    let (width, height) = size_over(parent);
-    let window = dialog::headed(parent, Icon::EditTags, &title, width);
-    dialog::set_panel(&window, Panel::Files);
-    window.set_default_height(height);
-    window.set_child(Some(&view.layout));
-    // Application shortcuts such as Ctrl+S reach only windows the application knows.
-    window.set_application(parent.application().as_ref());
-    let editor = Editor::new(
-        &window,
-        &view,
-        custom_tags,
-        settings,
-        paths.settings.clone(),
-    );
+    let View { canvas, frame } = table(custom_tags);
     // The settings name the custom tags' columns, which the grid has by now.
-    view.canvas
-        .configure_column_settings(Table::EditTags, paths.editor_columns.clone());
-    view.path_row.set_visible(true);
-    editor.install_actions(&window, &view);
-    editor.state.borrow_mut().closed = Some(Box::new(closed));
-    editor.open(files);
-    connect(&view);
+    canvas.configure_column_settings(Table::EditTags, paths.editor_columns.clone());
+    let title = title(&files);
+    let window = window(parent, Icon::EditTags, &title, &frame);
+    let front = Box::new(canvas);
+    let own = paths.settings.clone();
+    let editor = Editor::new(&window, &frame, front, custom_tags, settings, own);
+    editor.start(&window, files, closed);
+    connect(&frame);
     window.present();
     window
+}
+
+/// An empty table that has a column for each custom tag, also as these change, and offers the
+/// calculations in the menu of a cell.
+fn table(custom_tags: &Rc<CustomTags>) -> View {
+    let view = super::build(empty_grid(&custom_tags.current()));
+    view.canvas.follow_custom_tags(custom_tags, |grid, custom| {
+        grid.reshape_source(|records: &mut Records| records.set_custom(custom))
+    });
+    let menu = saving::calculations();
+    view.canvas.set_context_menu(move |_| menu.clone().upcast());
+    view
+}
+
+/// The window of an editor, over most of `parent`.
+pub(super) fn window(parent: &gtk::Window, icon: Icon, title: &str, frame: &Frame) -> gtk::Window {
+    let (width, height) = size_over(parent);
+    let window = dialog::headed(parent, icon, title, width);
+    dialog::set_panel(&window, Panel::Files);
+    window.set_default_height(height);
+    window.set_child(Some(&frame.layout));
+    // Application shortcuts such as Ctrl+S reach only windows the application knows.
+    window.set_application(parent.application().as_ref());
+    frame.path_row.set_visible(true);
+    window
+}
+
+impl Front for Canvas {
+    fn set_grid(&self, grid: Grid) {
+        Canvas::set_grid(self, grid);
+    }
+
+    fn commit_edit(&self) -> bool {
+        Canvas::commit_edit(self)
+    }
+
+    fn discard_pastes(&self, message: Option<&str>) {
+        Canvas::discard_pastes(self, message);
+    }
+
+    fn show_files(&self, files: &[RecordId]) {
+        select_files(self, files);
+    }
+
+    /// Those with a selected cell.
+    fn chosen(&self) -> Vec<RecordId> {
+        self.read_grid(Grid::touched_records)
+    }
+
+    fn take_focus(&self) {
+        self.grab_focus();
+    }
+
+    fn close(&self) {
+        self.flush_column_settings();
+    }
 }
 
 /// Show the columns of custom tags that are new from now on, as the tables do that are always open.
@@ -176,7 +239,7 @@ pub(super) fn show_new_tags(custom_tags: &CustomTags, columns: PathBuf) {
     custom_tags.connect(move |custom| {
         let known = known.replace(custom.clone());
         if custom.iter().any(|tag| known.get(tag.id).is_none()) {
-            let grid = Editor::empty_grid(&known);
+            let grid = empty_grid(&known);
             let shown = column_settings::show_new_tags(&columns, Table::EditTags, grid, |grid| {
                 grid.reshape_source(|records: &mut Records| records.set_custom(custom))
             });
@@ -195,29 +258,29 @@ fn size_over(parent: &gtk::Window) -> (i32, i32) {
 }
 
 impl Editor {
-    fn new(
+    /// The editor of what `front` shows within `frame`.
+    pub(super) fn new(
         window: &gtk::Window,
-        view: &View,
+        frame: &Frame,
+        front: Box<dyn Front>,
         custom_tags: &Rc<CustomTags>,
         settings: &Settings,
         settings_path: PathBuf,
     ) -> Rc<Self> {
-        let canvas = view.canvas.clone();
-        canvas.follow_custom_tags(custom_tags, |grid, custom| {
-            grid.reshape_source(|records: &mut Records| records.set_custom(custom))
-        });
-        canvas.cells().set_name_options(settings.names.clone());
-        canvas.cells().set_split_rules(settings.splitting.clone());
-        canvas.cells().set_value_rules(settings.values.clone());
+        let cells = frame.cells.clone();
+        cells.set_name_options(settings.names.clone());
+        cells.set_split_rules(settings.splitting.clone());
+        cells.set_value_rules(settings.values.clone());
         let editor = Rc::new(Self {
             window: window.downgrade(),
-            canvas,
-            path: view.path.clone(),
-            parts: view.parts.clone(),
-            status: view.status.clone(),
-            changes: view.changes.clone(),
-            info: view.info.clone(),
-            issues: view.issues.clone(),
+            cells,
+            front,
+            path: frame.path.clone(),
+            parts: frame.parts.clone(),
+            status: frame.status.clone(),
+            changes: frame.changes.clone(),
+            info: frame.info.clone(),
+            issues: frame.issues.clone(),
             cancel: gtk::Button::with_label("Cancel"),
             save: gio::SimpleAction::new("save", None),
             custom_tags: Rc::clone(custom_tags),
@@ -229,7 +292,7 @@ impl Editor {
         ));
         // Reading, saving and edits raise issues, and editing a file can settle its own.
         let weak = Rc::downgrade(&editor);
-        editor.canvas.connect_grid_changed(move || {
+        editor.cells.connect_changed(move || {
             if let Some(editor) = weak.upgrade() {
                 editor.review();
             }
@@ -246,25 +309,36 @@ impl Editor {
                 editor.list_issues();
             }
         });
+        editor.install_actions(window, frame);
         editor
+    }
+
+    /// Read `files`, and have `closed` run once the window has closed.
+    pub(super) fn start(
+        self: &Rc<Self>,
+        window: &gtk::Window,
+        files: Vec<File>,
+        closed: impl FnOnce(Versions) + 'static,
+    ) {
+        self.connect_close(window);
+        self.state.borrow_mut().closed = Some(Box::new(closed));
+        self.open(files);
     }
 
     /// Show what a save would do to the files.
     fn review(&self) {
-        let (issues, files, edited) = self
-            .canvas
-            .read_grid(|grid| {
-                let records = grid.source::<Records>()?;
-                records.review(grid.changes());
-                let edited = Edited {
-                    files: records.edited_files(),
-                    songs: records.edited_songs(),
-                    others: records.other_count(),
-                };
-                let files = records.preview_count(grid.unseen_changes());
-                Some((records.issue_count(), files, edited))
-            })
-            .unwrap_or_default();
+        let review = |grid: &Grid| {
+            let records = grid.source::<Records>()?;
+            records.review(grid.changes());
+            let edited = Edited {
+                files: records.edited_files(),
+                songs: records.edited_songs(),
+                others: records.other_count(),
+            };
+            let files = records.preview_count(grid.unseen_changes());
+            Some((records.issue_count(), files, edited))
+        };
+        let (issues, files, edited) = review(&self.cells.grid()).unwrap_or_default();
         self.show_path();
         self.issues.set_count(issues);
         self.info.set_files(files);
@@ -287,13 +361,13 @@ impl Editor {
 
     /// Show the path of the file that the cursor is on.
     fn show_path(&self) {
-        let path = self.canvas.read_grid(|grid| {
+        let path = |grid: &Grid| {
             let path = grid
                 .source::<Records>()?
                 .path(grid.cell(grid.cursor()?).record);
             Some(printable(&path.to_string_lossy()))
-        });
-        let path = path.unwrap_or_default();
+        };
+        let path = path(&self.cells.grid()).unwrap_or_default();
         if self.path.text() != path {
             self.path.set_text(&path);
             // The end, with the name of the file, is what tells one from another.
@@ -301,54 +375,47 @@ impl Editor {
         }
     }
 
-    fn list_changes(&self, settings: PathBuf) {
+    fn list_changes(self: &Rc<Self>, settings: PathBuf) {
         let Some(window) = self.window() else { return };
-        if !self.canvas.commit_edit() {
+        if !self.front.commit_edit() {
             return;
         }
         // The usual review runs at idle, after the click that committed an open cell.
         self.review();
-        let previews = self.canvas.read_grid(|grid| {
+        let previews = |grid: &Grid| {
             let records = grid.source::<Records>();
             records.map_or_else(Vec::new, |records| records.previews(grid.unseen_changes()))
-        });
-        if previews.is_empty() {
-            return;
+        };
+        let previews = previews(&self.cells.grid());
+        if !previews.is_empty() {
+            issues::preview(&window, previews, settings, self.showing_files());
         }
-        let canvas = self.canvas.downgrade();
-        issues::preview(&window, previews, settings, move |files| {
-            if let Some(canvas) = canvas.upgrade() {
-                select_files(&canvas, &files);
+    }
+
+    /// What goes to files that the user chooses in another window.
+    fn showing_files(self: &Rc<Self>) -> impl Fn(Vec<RecordId>) + 'static {
+        let editor = Rc::downgrade(self);
+        move |files| {
+            if let Some(editor) = editor.upgrade() {
+                editor.front.show_files(&files);
             }
-        });
+        }
     }
 
     /// List the issues in their own window, from which the files of some can be selected here.
-    fn list_issues(&self) {
+    fn list_issues(self: &Rc<Self>) {
         let Some(window) = self.window() else {
             return;
         };
-        let issues: Vec<_> = self.canvas.read_grid(|grid| {
+        let issues = |grid: &Grid| {
             let records = grid.source::<Records>();
             let issues = records.map_or_else(Vec::new, Records::issues).into_iter();
             issues.map(|(issue, file)| (issue, Some(file))).collect()
-        });
+        };
+        let issues: Vec<_> = issues(&self.cells.grid());
         let total = issues.len();
-        let canvas = self.canvas.downgrade();
-        issues::open(&window, issues::EDITOR_TITLE, issues, total, move |files| {
-            if let Some(canvas) = canvas.upgrade() {
-                select_files(&canvas, &files);
-            }
-        });
-    }
-
-    /// An empty grid with the file columns and those of the custom tags.
-    fn empty_grid(custom: &Custom) -> Grid {
-        Grid::new(Box::new(Records::new(
-            PathBuf::new(),
-            Vec::new(),
-            custom.clone(),
-        )))
+        let show = self.showing_files();
+        issues::open(&window, issues::EDITOR_TITLE, issues, total, show);
     }
 
     /// Show `files` in that order and start reading their tags.
@@ -369,7 +436,7 @@ impl Editor {
         for (row, _) in rows.iter().zip(expanded).filter(|(_, expanded)| *expanded) {
             grid.set_expanded(*row, true);
         }
-        self.canvas.set_grid(grid);
+        self.front.set_grid(grid);
         self.status.set_text(&status(progress));
         self.state.borrow_mut().indexed = indexed;
         let Some((loading, receiver)) = reading else {
@@ -397,8 +464,8 @@ impl Editor {
             return false;
         }
         // Text typed into an open editor counts as an edit, as it would on clicking elsewhere.
-        self.canvas.commit_edit();
-        let edits = self.canvas.pending_edits();
+        self.front.commit_edit();
+        let edits = self.cells.grid().pending_edits();
         if edits == 0 {
             return true;
         }
@@ -420,13 +487,13 @@ impl Editor {
     /// Stop background work and save the column layout as the window closes, then run the
     /// closing callback once the window is gone.
     fn closing(&self) {
-        self.canvas.discard_pastes(None);
+        self.front.discard_pastes(None);
         self.stop();
-        self.canvas.flush_column_settings();
+        self.front.close();
         let mut state = self.state.borrow_mut();
         state.unsaved = None;
         if let Some(closed) = state.closed.take() {
-            let versions = self.canvas.read_grid(versions);
+            let versions = versions(&self.cells.grid());
             soon(move || closed(versions));
         }
     }
@@ -444,7 +511,7 @@ impl Editor {
         if batch.is_empty() && !finished {
             return glib::ControlFlow::Continue;
         }
-        let progress = self.canvas.update_source(|records| loaded(records, batch));
+        let progress = self.cells.update_source(|records| loaded(records, batch));
         let Some(progress) = progress else {
             return glib::ControlFlow::Break;
         };
@@ -477,6 +544,15 @@ impl Drop for Editor {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+/// An empty grid with the file columns and those of the custom tags.
+pub(super) fn empty_grid(custom: &Custom) -> Grid {
+    Grid::new(Box::new(Records::new(
+        PathBuf::new(),
+        Vec::new(),
+        custom.clone(),
+    )))
 }
 
 /// The records of `files` and of the songs within them, which are still to be read, and what the

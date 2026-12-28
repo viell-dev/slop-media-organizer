@@ -103,7 +103,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| enabled(&library, "edit-tags"));
     activate(&library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 2 Files");
-    wait_for(|| view.status.text().is_empty());
+    wait_for(|| view.frame.status.text().is_empty());
     let canvas = &view.canvas;
     show(canvas, ["Release year", "Release month"]);
     let cell = |record, column| CellId {

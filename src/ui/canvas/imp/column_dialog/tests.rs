@@ -108,7 +108,7 @@ pub(in crate::ui) fn arrange_columns() {
     let window = gtk::Window::builder()
         .default_width(1180)
         .default_height(720)
-        .child(&view.layout)
+        .child(&view.frame.layout)
         .build();
     window.present();
     wait_for(|| window.is_active() && canvas.is_drawable());
@@ -125,7 +125,7 @@ pub(in crate::ui) fn arrange_columns() {
 /// Without a cell that has the focus, the first column is selected.
 fn empty_table() {
     let view = crate::ui::build(grid_of(Vec::new()));
-    let window = gtk::Window::builder().child(&view.layout).build();
+    let window = gtk::Window::builder().child(&view.frame.layout).build();
     window.present();
     let dialog = manage_columns_dialog(&view.canvas);
     let list = column_list(&dialog);

@@ -16,22 +16,23 @@ use crate::ui::replaygain::{Measuring, count_rows};
 pub(super) static CALCULATIONS: [&[Calculation]; 2] = [&Calculation::BY_TAGS, &Calculation::AS_ONE];
 
 impl Editor {
-    /// Measure the files with a selected cell and set their tags.
+    /// Measure the files that this is for and set their tags.
     pub(super) fn calculate(self: &Rc<Self>, calculation: Calculation) {
-        let records = self.canvas.read_grid(Grid::touched_records);
+        let records = self.front.chosen();
         if records.is_empty() || !self.ready() {
             return;
         }
         let stop = self.begin("calculation");
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let (mut measured, mut measuring, total) = editor.canvas.read_grid(|grid| {
+            let start = |grid: &Grid| {
                 let measured = Measured::new(calculation, grid, &records);
                 let measuring = Measuring::start(grid, &measured, &stop);
                 let with_songs = grid.source::<Records>().is_some_and(Records::has_songs);
                 let total = count_rows(measured.files().len(), with_songs);
                 (measured, measuring, total)
-            });
+            };
+            let (mut measured, mut measuring, total) = start(&editor.cells.grid());
             while !measuring.receive(&mut measured) && !stop.load(Ordering::Relaxed) {
                 let done = measuring.done;
                 editor
@@ -39,10 +40,10 @@ impl Editor {
                     .set_text(&format!("Measuring {done} of {total}"));
                 glib::timeout_future(DELIVERY_INTERVAL).await;
             }
-            editor.canvas.with_grid(|grid| measured.apply(grid));
+            measured.apply(&mut editor.cells.grid_mut());
             let result = measured.result();
-            let hidden = result.files + result.partly > 0
-                && editor.canvas.read_grid(|grid| hides(grid, calculation));
+            let hidden =
+                result.files + result.partly > 0 && hides(&editor.cells.grid(), calculation);
             let stopped = stop.load(Ordering::Relaxed);
             editor.end();
             editor
