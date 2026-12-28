@@ -477,12 +477,59 @@ impl Store {
     }
 
     /// Keep values for a file that it cannot hold, or forget those of a field, once they are
-    /// [committed](Staged::commit). That is to follow right after the file is replaced.
+    /// [committed](Staged::commit).
     ///
     /// # Errors
     /// Returns an error if SQLite cannot write the values, or if what the index has for the file
     /// can be that of another one.
     pub fn stage_kept(&mut self, edited: &Edited, changes: &KeptChanges) -> Result<Staged<'_>> {
+        self.stage_after(edited, changes, &KeptChanges::new())
+    }
+
+    /// Check that the library still has the values of the first commit. A different writer
+    /// might have changed them or removed the file while the lock was released.
+    pub(super) fn stage_after(
+        &mut self,
+        edited: &Edited,
+        changes: &KeptChanges,
+        expected: &KeptChanges,
+    ) -> Result<Staged<'_>> {
+        let tx = self.for_kept(edited, changes)?;
+        if !expected.is_empty() {
+            let now = kept::of(&tx, edited.file)?;
+            if expected
+                .iter()
+                .any(|(&field, value)| now.get(field) != value.as_ref())
+            {
+                return Err(Error::UnknownFile);
+            }
+        }
+        kept::apply(&tx, edited.file, changes)?;
+        // A full disk is to show before the file is replaced.
+        tx.cache_flush()?;
+        Ok(Staged(tx))
+    }
+
+    /// Keep what is coming out of the file before replacing it. Return exactly what to
+    /// restore if replacement fails, including which tags had nothing in the library.
+    pub(super) fn take_values(
+        &mut self,
+        edited: &Edited,
+        incoming: &KeptChanges,
+    ) -> Result<KeptChanges> {
+        let tx = self.for_kept(edited, incoming)?;
+        let before = kept::of(&tx, edited.file)?;
+        let undo = incoming
+            .keys()
+            .map(|&field| (field, before.get(field).cloned()))
+            .collect();
+        kept::apply(&tx, edited.file, incoming)?;
+        tx.commit()?;
+        Ok(undo)
+    }
+
+    /// Check the file under the write lock. A refresh can have run since the last transaction.
+    fn for_kept(&mut self, edited: &Edited, changes: &KeptChanges) -> Result<Transaction<'_>> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -499,10 +546,7 @@ impl Store {
         if !same {
             return Err(Error::UnknownFile);
         }
-        kept::apply(&tx, edited.file, changes)?;
-        // A full disk is to show before the file is replaced.
-        tx.cache_flush()?;
-        Ok(Staged(tx))
+        Ok(tx)
     }
 
     /// Keep values for files that have none yet, or not the same ones.
