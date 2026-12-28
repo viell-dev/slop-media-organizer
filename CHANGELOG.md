@@ -5,7 +5,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-**The first start upgrades the index to version 19. Older builds cannot open it afterwards.**
+## [0.1.0-alpha.41] - 2026-12-28
+
+You can now add, replace and remove the covers and other pictures in your files, for one file or a
+whole album at once. There are also more tags for links and for the series that a release belongs
+to.
+
+**The first start upgrades the library index, and older builds cannot open it afterwards.** Your
+files, playlists, column layouts, settings and the values that only the library has stay in place.
+If you may want to go back, close the app and [back up the
+index](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build) before you update.
+The first refresh then reads files with links to the artist or to a shop in ID3 tags again.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. All of them need the
+same as before.
 
 ### Added
 
