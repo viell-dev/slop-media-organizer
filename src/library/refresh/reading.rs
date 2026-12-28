@@ -13,6 +13,7 @@ use std::{
 use super::super::{Content, Info};
 use crate::{
     folder::{Loaded, load_fed},
+    subtracks::Beside,
     tags,
 };
 
@@ -54,7 +55,13 @@ pub(super) fn read<R: Reader>(
     stop: &AtomicBool,
 ) -> Result<bool, R::Error> {
     let (sender, receiver) = sync_channel(BATCH_SIZE);
-    let summary = |path: &Path| tags::summary(path).map(Info::from);
+    let summary = |path: &Path| {
+        let summary = tags::summary(path)?;
+        Ok(Info {
+            sheet: Beside::read(path).map(Box::new),
+            ..summary.into()
+        })
+    };
     let (feed, loading) = load_fed(threads, summary, move |loaded| sender.send(loaded).is_ok());
     let mut feed = Some(feed);
     let mut files = Vec::new();

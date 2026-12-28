@@ -87,6 +87,7 @@ impl Scene {
             resolution: None,
             size: 1,
             tags: Tags::from_iter([(TagKind::Vorbis, items.collect())]),
+            sheet: None,
         };
         let base = path.split('/').next().unwrap();
         let path = scene.at(path);

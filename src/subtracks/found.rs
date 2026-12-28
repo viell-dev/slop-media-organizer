@@ -109,18 +109,16 @@ mod tests {
     const HOUR: Duration = Duration::from_hours(1);
 
     fn sheet(names: &[&str]) -> String {
-        let mut text = "PERFORMER \"Ada Fern\"\nFILE \"a.wav\" WAVE\n".to_owned();
-        for (i, name) in names.iter().enumerate() {
-            text += &format!(
-                "TRACK {:02} AUDIO\nTITLE \"{name}\"\nINDEX 01 {i:02}0:00:00\n",
-                i + 1
-            );
-        }
-        text
+        let songs = (1..).zip(names).map(|(number, name)| {
+            let start = 10 * (number - 1);
+            format!("TRACK {number:02} AUDIO\nTITLE \"{name}\"\nINDEX 01 {start:02}:00:00\n")
+        });
+        let start = "PERFORMER \"Ada Fern\"\nFILE \"a.wav\" WAVE\n";
+        start.to_owned() + &songs.collect::<String>()
     }
 
     fn beside(text: &str) -> Beside {
-        let stamp = super::super::Stamp {
+        let stamp = super::super::SheetStamp {
             size: 1,
             modified_ns: 1,
         };

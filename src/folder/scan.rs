@@ -13,6 +13,7 @@ use crate::{
     natural::Natural,
     paths,
     stat::listing::{self, Drive, Entry, list},
+    subtracks::{Beside, SheetStamp, is_sheet},
     tags::{Container, Version, is_cd, is_unclear, is_video},
 };
 
@@ -97,9 +98,7 @@ fn collect(
         skip,
         |_| false,
         stopped,
-        |path, _| {
-            files.push(path);
-        },
+        |file| files.push(file.path),
     )?;
     Ok(errors.map(|errors| Scan { files, errors }))
 }
@@ -107,12 +106,32 @@ fn collect(
 /// Folders and entries that could not be read, relative to the scanned folder.
 pub(crate) type Errors = Vec<(PathBuf, io::Error)>;
 
+/// A song or video that [`walk`] finds.
+pub(crate) struct Media {
+    /// Its path within the folder.
+    pub path: PathBuf,
+    /// Its version, if the listing tells it.
+    pub version: Option<Version>,
+    /// The CUE sheet beside it, if there is one.
+    pub sheet: Option<SheetStamp>,
+}
+
+impl Media {
+    /// A disc. The listing does not tell the version of its index.
+    fn disc(index: PathBuf) -> Self {
+        Self {
+            path: index,
+            version: None,
+            sheet: None,
+        }
+    }
+}
+
 /// Find what [`scan`] finds until `stopped`, which is asked before each folder is read and each file
 /// is looked into, says so.
 ///
-/// Each file goes to `take` as soon as its folder was listed, with its version if the listing tells
-/// it. To find that out right away is much faster on a network share than to do so once all folders
-/// were listed. Folders and the files in them come in natural order, except for discs. Of a file with a
+/// Each file goes to `take` as soon as its folder was listed. To find out its version right away is
+/// much faster on a network share than to do so once all folders were listed. Folders and the files in them come in natural order, except for discs. Of a file with a
 /// name that tells too little, `known` is asked whether it was looked at before and has not changed
 /// since. That saves opening it.
 pub(crate) fn walk(
@@ -121,11 +140,11 @@ pub(crate) fn walk(
     skip: &[&Path],
     known: impl Fn(&Path) -> bool,
     mut stopped: impl FnMut() -> bool,
-    mut take: impl FnMut(PathBuf, Option<Version>),
+    mut take: impl FnMut(Media),
 ) -> io::Result<Option<Errors>> {
     let mut errors = Vec::new();
     if let Some(index) = disc::index_in(root) {
-        take(index.into(), None);
+        take(Media::disc(index.into()));
         return Ok(Some(errors));
     }
     let mut pending = vec![(PathBuf::new(), Drive::default())];
@@ -143,6 +162,7 @@ pub(crate) fn walk(
         };
         let mut files = Vec::new();
         let mut folders = Vec::new();
+        let mut sheets = false;
         for entry in entries {
             let Entry {
                 name,
@@ -155,6 +175,7 @@ pub(crate) fn walk(
                     continue;
                 }
             };
+            sheets |= is_sheet(&name);
             let path = folder.join(&name);
             let kind = kind.and_then(|kind| Kind::of(kind, &root.join(&path)));
             let wanted = match &kind {
@@ -171,7 +192,7 @@ pub(crate) fn walk(
             }
             match kind.and_then(|kind| paths::check(&path).map(|()| kind)) {
                 Ok(Kind::Folder(drive)) => folders.push((path, drive)),
-                Ok(Kind::Disc(index)) => take(path.join(index), None),
+                Ok(Kind::Disc(index)) => take(Media::disc(path.join(index))),
                 Ok(_) if !is_unclear(&path) || known(&path) => files.push((path, version)),
                 Ok(_) if stopped() => return Ok(None),
                 Ok(_) => match is_video(&root.join(&path)) {
@@ -187,7 +208,13 @@ pub(crate) fn walk(
         }
         files.sort_by_cached_key(|(path, _)| path.file_name().map(name_key));
         for (path, version) in files {
-            take(path, version);
+            // Few folders have any, so the others need no look at each file.
+            let sheet = sheets.then(|| Beside::stamp(&root.join(&path))).flatten();
+            take(Media {
+                path,
+                version,
+                sheet,
+            });
         }
         // The last one is the next.
         folders.sort_by_cached_key(|(path, _)| Reverse(path.file_name().map(name_key)));

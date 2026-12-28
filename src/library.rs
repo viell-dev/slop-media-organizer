@@ -22,6 +22,7 @@ use std::{
 
 use crate::{
     mounts,
+    subtracks::Beside,
     tags::{
         self, Custom, DatePart, Field, Format, InFile, Kept, Metadata, Split, Summary, Tags,
         Version,
@@ -236,6 +237,8 @@ pub struct Info {
     /// Every text item of the metadata in the file, from the same read. Field values derive from
     /// them, so a custom tag defined later shows its values without another read.
     pub tags: Tags,
+    /// The CUE sheet beside the file.
+    pub sheet: Option<Box<Beside>>,
 }
 
 impl Info {
@@ -286,6 +289,7 @@ impl From<Summary> for Info {
             resolution: summary.resolution,
             size: summary.size,
             tags: summary.tags,
+            sheet: None,
         }
     }
 }

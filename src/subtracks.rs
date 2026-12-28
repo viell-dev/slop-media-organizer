@@ -12,7 +12,7 @@ use std::{cmp::Ordering, time::Duration};
 
 use crate::tags::{Field, Fields};
 
-pub use beside::{Beside, Stamp};
+pub use beside::{Beside, SheetStamp};
 pub use found::{Found, Key, Source, find};
 pub use helium::read as read_helium;
 pub(crate) use sheet::{LARGEST, file_name, is_sheet};

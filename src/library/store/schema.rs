@@ -222,6 +222,13 @@ const SCHEMA_9: &str = "
     ALTER TABLE files ADD COLUMN height INTEGER;
 ";
 
+/// Version 16 has the CUE sheet beside a file, whose text is only there if it is of use.
+const SCHEMA_16: &str = "
+    ALTER TABLE files ADD COLUMN sheet_size INTEGER;
+    ALTER TABLE files ADD COLUMN sheet_modified_ns INTEGER;
+    ALTER TABLE files ADD COLUMN sheet TEXT;
+";
+
 fn schema_version(conn: &Connection) -> Result<i64> {
     let version = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version > VERSION {
@@ -260,6 +267,9 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         // The upgrades below read files, for which they need all columns.
         if version < 9 {
             tx.execute_batch(SCHEMA_9)?;
+        }
+        if version < 16 {
+            tx.execute_batch(SCHEMA_16)?;
         }
         if version < 7 {
             kept::hyphenate_dates(&tx)?;

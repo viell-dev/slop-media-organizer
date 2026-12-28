@@ -15,14 +15,14 @@ const EXTENSIONS: [&str; 3] = ["cue", "CUE", "Cue"];
 
 /// What tells whether a sheet is still the one that was read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Stamp {
+pub struct SheetStamp {
     /// Its size in bytes.
     pub size: u64,
     /// When it was last written, in nanoseconds since the Unix epoch.
     pub modified_ns: i64,
 }
 
-impl Stamp {
+impl SheetStamp {
     fn of(file: &fs::Metadata) -> io::Result<Self> {
         let modified = file.modified()?;
         let modified_ns = match modified.duration_since(UNIX_EPOCH) {
@@ -40,7 +40,7 @@ impl Stamp {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Beside {
     /// The sheet as it was then.
-    pub stamp: Stamp,
+    pub stamp: SheetStamp,
     /// Its text, unless it does not divide a recording into songs.
     pub text: Option<Box<str>>,
 }
@@ -51,7 +51,7 @@ impl Beside {
     pub fn read(recording: &Path) -> Option<Self> {
         let (path, _) = find(recording)?;
         let mut file = File::open(path).ok()?;
-        let stamp = Stamp::of(&file.metadata().ok()?).ok()?;
+        let stamp = SheetStamp::of(&file.metadata().ok()?).ok()?;
         let mut bytes = Vec::new();
         if stamp.size <= LARGEST {
             file.by_ref().take(LARGEST).read_to_end(&mut bytes).ok()?;
@@ -64,21 +64,16 @@ impl Beside {
     }
 
     /// The stamp of the sheet that [`read`](Self::read) would read now.
-    pub(crate) fn stamp(recording: &Path) -> Option<Stamp> {
+    pub(crate) fn stamp(recording: &Path) -> Option<SheetStamp> {
         find(recording).map(|(_, stamp)| stamp)
     }
 }
 
-/// Where the sheet beside a recording is.
-pub(crate) fn path(recording: &Path) -> Option<PathBuf> {
-    find(recording).map(|(path, _)| path)
-}
-
-fn find(recording: &Path) -> Option<(PathBuf, Stamp)> {
+fn find(recording: &Path) -> Option<(PathBuf, SheetStamp)> {
     EXTENSIONS.iter().find_map(|extension| {
         let path = recording.with_extension(extension);
         let file = fs::metadata(&path).ok().filter(fs::Metadata::is_file)?;
-        Some((path, Stamp::of(&file).ok()?))
+        Some((path, SheetStamp::of(&file).ok()?))
     })
 }
 
@@ -98,7 +93,6 @@ mod tests {
         fs::write(dir.path().join("1.cue"), SHEET).unwrap();
         fs::write(dir.path().join("1.5 Live at Home.flac.cue"), SHEET).unwrap();
         assert_eq!(read(), None);
-        assert_eq!(path(&recording), None);
 
         let sheet = dir.path().join("1.5 Live at Home.CUE");
         fs::write(&sheet, SHEET).unwrap();
@@ -106,7 +100,6 @@ mod tests {
         assert_eq!(beside.text.as_deref(), Some(SHEET));
         assert_eq!(beside.stamp.size, SHEET.len() as u64);
         assert_eq!(Beside::stamp(&recording), Some(beside.stamp));
-        assert!(path(&recording).is_some_and(|path| path.exists()));
         fs::remove_file(sheet).unwrap();
         fs::create_dir(dir.path().join("1.5 Live at Home.cue")).unwrap();
         assert_eq!(read(), None);
