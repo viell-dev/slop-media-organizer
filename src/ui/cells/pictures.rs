@@ -17,7 +17,7 @@ use gtk::{accessible::Property, gdk, gio, glib, prelude::*};
 use media_organizer::{
     folder::pictures::{Chosen, Fate, Found, Outcome, Pictures, Shown, Source},
     grid::{CellId, FieldId, RecordId},
-    tags::pictures::{DESCRIPTION, Digest, Kind, Picture},
+    tags::pictures::{DESCRIPTION, Digest, Encoding, Kind, Picture},
 };
 
 use super::{Cells, split::songs};
@@ -556,13 +556,11 @@ impl Dialog {
             let source = row.and_then(|row| pictures.source(&grid, row));
             let outcome = self.outcome.borrow();
             let mut shown = pictures.rows(&outcome);
-            let name = shown.find(|shown| Some(shown.row) == row).map(|shown| {
-                let kind = shown.picture.kind.file_name();
-                format!("{kind}.{}", shown.picture.encoding().extension())
-            });
-            (folder, source, name.unwrap_or_default())
+            let shown = shown.find(|shown| Some(shown.row) == row);
+            let file = shown.map(|shown| (shown.picture.kind, shown.picture.encoding()));
+            (folder, source, file)
         };
-        let (folder, source, name) = asked;
+        let (folder, source, file) = asked;
         match (command, source) {
             (Command::Add, _) => {
                 if let Some(path) = choose(&window, "Add Picture", folder).await {
@@ -576,11 +574,10 @@ impl Dialog {
             }
             (Command::Open, Some(source)) => picture::open(window, source).await,
             (Command::Save, Some(source)) => {
-                let chooser = gtk::FileDialog::builder()
-                    .title("Save Picture As")
-                    .modal(true)
-                    .initial_name(name)
-                    .build();
+                let Some((kind, encoding)) = file else {
+                    return;
+                };
+                let chooser = saving(kind, encoding);
                 chooser.set_initial_folder(folder.map(gio::File::for_path).as_ref());
                 let file = chooser.save_future(Some(&window)).await;
                 let Some(path) = file.ok().and_then(|file| file.path()) else {
@@ -640,6 +637,24 @@ impl Dialog {
         };
         self.message.set_text(&text);
     }
+}
+
+/// The dialog that asks where to save a picture.
+fn saving(kind: Kind, encoding: Encoding) -> gtk::FileDialog {
+    let extension = encoding.extension();
+    let chooser = gtk::FileDialog::builder()
+        .title("Save Picture As")
+        .modal(true)
+        .initial_name(format!("{}.{extension}", kind.file_name()))
+        .build();
+    // Windows gives a name without an extension the one of the filter.
+    if encoding != Encoding::Unknown {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some(&format!("{} (.{extension})", encoding.title())));
+        filter.add_suffix(extension);
+        chooser.set_filters(Some(&gio::ListStore::from_iter([filter])));
+    }
+    chooser
 }
 
 /// Have the user choose a file with a picture.

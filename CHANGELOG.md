@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Save As…** in **Edit Pictures…** gives a picture the extension of its format on Windows, such as
+  `.jpg`, if you type a name without one. Such a file did not open with a double-click before
+  ([#526](https://github.com/viell-dev/slop-media-organizer/issues/526)).
+
 ## [0.1.0-alpha.42] - 2026-12-28
 
 You can now see and edit the covers in Matroska files too, and remove those in WebM files. **Read
