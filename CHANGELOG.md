@@ -12,7 +12,8 @@ first refresh then reads files with a list of musicians again.
 
 - **Edit Tags (wizard)** (Ctrl+Shift+E) opens the tag wizard: a form for one file at a time, with
   nearly all of its tags on tabs. Page Down goes to the same tag of the next file, and a closed lock
-  gives all files the same value. Choose between a default and an advanced set of tabs
+  gives all files the same value. Choose between a default and an advanced set of tabs, or make your
+  own: which tabs there are, and which tags are in them and in what order
   ([#39](https://github.com/viell-dev/slop-media-organizer/issues/39)).
 - Listen while you edit tags. The buttons beside **Filepath** play, pause and stop a song or play
   the previous or next row without moving the cursor or closing the cell you are editing.

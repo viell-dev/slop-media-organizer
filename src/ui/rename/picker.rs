@@ -2,10 +2,10 @@
 
 use std::rc::Rc;
 
-use gtk::{accessible::Property, gdk, glib, prelude::*};
+use gtk::{accessible::Property, glib, prelude::*};
 use media_organizer::{rename::Value, tags::Custom};
 
-use crate::ui::dialog;
+use crate::ui::{dialog, search};
 
 const HEIGHT: i32 = 320;
 const WIDTH: i32 = 230;
@@ -39,7 +39,7 @@ impl Picker {
         button.add_css_class("preset-choice");
         button.update_property(&[Property::Label(name)]);
         let list = list(&values, about);
-        let search = search(&list, &values);
+        let search = search::field(&list, |row| row.child().and_downcast());
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
         content.append(&search);
         let rows = dialog::scrolled(&list)
@@ -82,66 +82,6 @@ impl Picker {
         label.set_text(title);
         button.update_property(&[Property::Label(&format!("{name}: {title}"))]);
     }
-}
-
-/// The field that searches the list.
-fn search(list: &gtk::ListBox, values: &Rc<[(Value, String)]>) -> gtk::SearchEntry {
-    let search = gtk::SearchEntry::builder()
-        .placeholder_text("Search")
-        .build();
-    list.set_filter_func({
-        let (values, search) = (Rc::clone(values), search.downgrade());
-        move |row| {
-            let text = search.upgrade().map(|search| search.text().to_lowercase());
-            let value = usize::try_from(row.index())
-                .ok()
-                .and_then(|at| values.get(at));
-            let (Some(text), Some((_, title))) = (text, value) else {
-                return true;
-            };
-            let title = title.to_lowercase();
-            text.split_whitespace().all(|word| title.contains(word))
-        }
-    });
-    search.connect_search_changed(glib::clone!(
-        #[weak]
-        list,
-        move |_| list.invalidate_filter()
-    ));
-    // Enter takes the first one that is found, and the arrow leads to the list.
-    search.connect_activate(glib::clone!(
-        #[weak]
-        list,
-        move |_| {
-            if let Some(row) = first(&list) {
-                row.activate();
-            }
-        }
-    ));
-    let keys = gtk::EventControllerKey::new();
-    keys.connect_key_pressed(glib::clone!(
-        #[weak]
-        list,
-        #[upgrade_or]
-        glib::Propagation::Proceed,
-        move |_, key, _, _| {
-            if !matches!(key, gdk::Key::Down | gdk::Key::KP_Down) {
-                return glib::Propagation::Proceed;
-            }
-            if let Some(row) = first(&list) {
-                row.grab_focus();
-            }
-            glib::Propagation::Stop
-        }
-    ));
-    search.add_controller(keys);
-    search
-}
-
-/// The first row that is found.
-fn first(list: &gtk::ListBox) -> Option<gtk::ListBoxRow> {
-    let mut rows = (0..).map_while(|index| list.row_at_index(index));
-    rows.find(WidgetExt::is_child_visible)
 }
 
 /// The rows, with a heading for the tags and one for those from `about` on.

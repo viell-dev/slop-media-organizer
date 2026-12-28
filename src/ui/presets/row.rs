@@ -241,39 +241,21 @@ impl<P: Presettable> Row<P> {
         let (Some(host), Some(parent)) = (self.host.upgrade(), self.window()) else {
             return;
         };
-        let presets = host.presets().borrow();
-        let Some(name) = presets.own_name() else {
-            return;
-        };
-        let (window, content) = dialog::titled(&parent, Icon::Delete, "Delete preset", 389);
-        content.set_spacing(16);
-        content.append(
-            &gtk::Label::builder()
-                .label(format!("Are you sure you want to delete “{name}”?"))
-                .wrap(true)
-                .wrap_mode(gtk::pango::WrapMode::WordChar)
-                .max_width_chars(40)
-                .xalign(0.0)
-                .build(),
+        let name = host.presets().borrow().own_name().map(ToOwned::to_owned);
+        let Some(name) = name else { return };
+        dialog::ask_to_delete(
+            &parent,
+            "Delete preset",
+            &name,
+            glib::clone!(
+                #[weak(rename_to = row)]
+                self,
+                move || {
+                    host.presets().borrow_mut().delete();
+                    host.store();
+                    row.update();
+                }
+            ),
         );
-        drop(presets);
-        let delete = gtk::Button::with_label("Delete");
-        delete.add_css_class("destructive-action");
-        let cancel = dialog::buttons(&window, &content, &delete);
-        window.set_default_widget(Some(&cancel));
-        delete.connect_clicked(glib::clone!(
-            #[weak(rename_to = row)]
-            self,
-            #[weak]
-            window,
-            move |_| {
-                host.presets().borrow_mut().delete();
-                host.store();
-                row.update();
-                window.close();
-            }
-        ));
-        window.present();
-        cancel.grab_focus();
     }
 }

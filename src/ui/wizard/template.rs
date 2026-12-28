@@ -1,5 +1,13 @@
 //! Which tabs the wizard has, and which tags are in them.
 
+mod editor;
+mod file;
+
+pub(super) use self::{
+    editor::{Asked, Done, open as edit},
+    file::Templates,
+};
+
 use std::collections::{BTreeSet, HashSet};
 
 use media_organizer::{
@@ -35,9 +43,15 @@ pub(super) struct Template {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Tab {
     pub(super) title: String,
-    pub(super) tags: Vec<Field>,
-    /// Whether the custom tags that are in no other tab are here, also those to come.
-    pub(super) custom: bool,
+    pub(super) entries: Vec<Entry>,
+}
+
+/// What is in a tab.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) enum Entry {
+    Tag(Field),
+    /// The custom tags that are nowhere else, also those to come.
+    OtherCustom,
 }
 
 /// A tab as the files need it.
@@ -51,22 +65,24 @@ impl Tab {
     fn new(title: &str, tags: &[Field]) -> Self {
         Self {
             title: title.to_owned(),
-            tags: tags.to_vec(),
-            custom: false,
+            entries: tags.iter().copied().map(Entry::Tag).collect(),
         }
     }
 
     fn custom() -> Self {
         Self {
-            custom: true,
-            ..Self::new("Custom", &[])
+            title: "Custom".to_owned(),
+            entries: vec![Entry::OtherCustom],
         }
     }
 }
 
 /// The templates that come with the app. The first one is the default.
-pub(super) fn built_in() -> [(&'static str, Template); 2] {
-    [("Default", default()), ("Advanced", advanced())]
+fn built_in() -> Vec<(String, Template)> {
+    vec![
+        ("Default".to_owned(), default()),
+        ("Advanced".to_owned(), advanced()),
+    ]
 }
 
 /// What most people edit by hand, with room to see all of a tab at once.
@@ -281,8 +297,10 @@ impl Template {
             .tabs
             .iter()
             .map(|tab| {
-                let further = custom().filter(|tag| tab.custom && !placed.contains(tag));
-                let tags = tab.tags.iter().copied().chain(further);
+                let tags = tab.entries.iter().flat_map(|entry| match entry {
+                    Entry::Tag(tag) => vec![*tag],
+                    Entry::OtherCustom => custom().filter(|tag| !placed.contains(tag)).collect(),
+                });
                 Page {
                     title: tab.title.clone(),
                     fields: tags.filter_map(known).collect(),
@@ -306,13 +324,17 @@ impl Template {
         pages
     }
 
+    fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
+        self.tabs.iter().flat_map(|tab| &tab.entries).copied()
+    }
+
     /// The tags with a place in one of the tabs, without the custom tags that come by themselves.
     fn placed(&self) -> HashSet<Field> {
-        self.tabs
-            .iter()
-            .flat_map(|tab| &tab.tags)
-            .copied()
-            .collect()
+        let tags = self.entries().filter_map(|entry| match entry {
+            Entry::Tag(tag) => Some(tag),
+            Entry::OtherCustom => None,
+        });
+        tags.collect()
     }
 
     /// The fields of tags that are in no tab although one of the files has a value for them.
@@ -321,7 +343,7 @@ impl Template {
             return BTreeSet::new();
         };
         let placed = self.placed();
-        let has_custom = self.tabs.iter().any(|tab| tab.custom);
+        let has_custom = self.entries().any(|entry| entry == Entry::OtherCustom);
         let custom = columns.custom().iter().map(|tag| Field::Custom(tag.id));
         let tags = Field::ALL.into_iter().filter(|tag| is_text(*tag));
         let tags = tags.chain(custom.filter(|_| !has_custom));
@@ -354,13 +376,13 @@ mod tests {
     #[test]
     fn each_tag_has_one_place_at_most() {
         for (name, template) in built_in() {
-            let tags: Vec<_> = template.tabs.iter().flat_map(|tab| &tab.tags).collect();
-            for tag in &tags {
-                assert!(is_text(**tag), "{name}: {tag:?}");
-                let places = tags.iter().filter(|other| *other == tag).count();
-                assert_eq!(places, 1, "{name}: {tag:?}");
+            let entries: Vec<_> = template.entries().collect();
+            for entry in &entries {
+                assert!(!matches!(entry, Entry::Tag(tag) if !is_text(*tag)));
+                let places = entries.iter().filter(|other| *other == entry).count();
+                assert_eq!(places, 1, "{name}: {entry:?}");
             }
-            assert_eq!(template.tabs.iter().filter(|tab| tab.custom).count(), 1);
+            assert!(entries.contains(&Entry::OtherCustom));
         }
     }
 

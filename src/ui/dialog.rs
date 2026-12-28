@@ -249,6 +249,40 @@ pub(super) fn button_row(
     cancel
 }
 
+/// Ask before something of the user's own is deleted, which has a name.
+pub(super) fn ask_to_delete(
+    parent: &gtk::Window,
+    title: &str,
+    name: &str,
+    delete: impl Fn() + 'static,
+) {
+    let (window, content) = titled(parent, Icon::Delete, title, 389);
+    content.set_spacing(16);
+    content.append(
+        &gtk::Label::builder()
+            .label(format!("Are you sure you want to delete “{name}”?"))
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .max_width_chars(40)
+            .xalign(0.0)
+            .build(),
+    );
+    let button = gtk::Button::with_label("Delete");
+    button.add_css_class("destructive-action");
+    let cancel = buttons(&window, &content, &button);
+    window.set_default_widget(Some(&cancel));
+    button.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        move |_| {
+            delete();
+            window.close();
+        }
+    ));
+    window.present();
+    cancel.grab_focus();
+}
+
 /// Add a check box with its explanation indented below it.
 pub(super) fn option(content: &gtk::Box, label: &str, about: &gtk::Label) -> gtk::CheckButton {
     let check = gtk::CheckButton::with_mnemonic(label);
