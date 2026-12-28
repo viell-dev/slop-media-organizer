@@ -437,6 +437,11 @@ there is no sound device. Files are played with mpv's library, without the setti
 may have for mpv. A playlist that has the name of an audio file is not played, so that
 playing a file never opens another file or an address.
 
+Some programs that split an MP3 without encoding it again leave extra sound before the cut and
+mark how much to skip. When you start such a file directly, you may hear a short silence and miss
+the first notes. [**Calculate ReplayGain**](#calculate-replaygain) can miss them too. Playing
+through the cut from the preceding file in the playlist can avoid this.
+
 ### Playing videos
 
 A video is played like a song, also from the playlist and between songs. Its picture is in a panel

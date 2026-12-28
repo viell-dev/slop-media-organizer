@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The README now explains why some MP3 files cut from a longer recording can start with
+  silence and miss the first notes
+  ([#266](https://github.com/viell-dev/slop-media-organizer/issues/266)).
+
 ### Fixed
 
 - On Linux, recovering an interrupted rename could leave files under temporary names if the share
