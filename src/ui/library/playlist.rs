@@ -344,12 +344,18 @@ impl PlaylistPanel {
         let when = fs::metadata(&self.file).and_then(|file| file.modified());
         let (files, parts): (Vec<_>, Vec<_>) = lines.into_iter().unzip();
         let songs = find(&files, when.ok()).into_iter().zip(parts);
-        let songs = songs.map(|(file, within)| match within {
-            Some(within) => part_of(&file, within),
-            None => file,
+        let mut same = true;
+        let songs = songs.map(|(file, within)| {
+            let Some(within) = within else {
+                return file;
+            };
+            let stored = within.position();
+            let song = part_of(&file, within);
+            same &= song.entry.within.as_deref().map(Within::position) == Some(stored);
+            song
         });
         let songs: Vec<_> = songs.collect();
-        let same = songs.iter().map(Song::path).eq(files);
+        same &= songs.iter().map(Song::path).eq(files);
         self.insert(songs, false);
         let (group, [place, current, played, asked]) = PLACE;
         let settings = key_file::read(&self.settings);
@@ -363,7 +369,7 @@ impl PlaylistPanel {
         self.change(|playlist| playlist.resume(progress, order));
         let mut stored = self.read(Stored::of);
         if !same {
-            // Some have other paths now.
+            // Some have other paths or positions now.
             stored.revision = stored.revision.wrapping_sub(1);
         }
         self.stored.replace(Some(stored));
@@ -580,13 +586,9 @@ fn read_part(text: &str) -> Option<Within> {
 }
 
 fn write_part(text: &mut String, within: &Within) {
-    let _ = write!(
-        text,
-        "{SUBTRACK}{},{}",
-        within.song.number,
-        within.song.part.start.as_nanos()
-    );
-    if let Some(end) = within.song.part.end {
+    let (number, part) = within.position();
+    let _ = write!(text, "{SUBTRACK}{number},{}", part.start.as_nanos());
+    if let Some(end) = part.end {
         let _ = write!(text, ",{}", end.as_nanos());
     }
     text.push('\n');

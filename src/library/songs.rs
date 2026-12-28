@@ -41,6 +41,12 @@ pub struct Within {
 }
 
 impl Within {
+    /// What a playlist stores for this song beside the path of its file.
+    #[must_use]
+    pub fn position(&self) -> (u32, Part) {
+        (self.song.number, self.song.part)
+    }
+
     /// A song of a file that was not read yet, of which nothing but its place is known.
     #[must_use]
     pub fn unread(number: u32, part: Part) -> Self {

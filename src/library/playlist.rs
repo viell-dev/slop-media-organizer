@@ -16,7 +16,7 @@ use std::{
 use shuffle::Loop;
 
 use super::{
-    Content, Entry, Names,
+    Content, Entry, Names, Within,
     view::{file_remark, file_stand_in, file_text},
 };
 use crate::{
@@ -252,7 +252,7 @@ impl Playlist {
         self.revision += 1;
     }
 
-    /// A number that is another one after songs were added, moved or removed, or shuffled.
+    /// Changes with the stored songs, their paths, numbers, intervals and order.
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.revision
@@ -294,6 +294,8 @@ impl Playlist {
     /// Take the new states of the files that were at these paths wherever the playlist has them.
     /// They can be at other paths now, also at those of each other.
     pub fn update(&mut self, files: &[(PathBuf, Song)]) {
+        let position = |song: &Song| song.entry.within.as_deref().map(Within::position);
+        let mut changed = false;
         let mut moved = Vec::new();
         for (path, song) in files {
             let Some(records) = self.records.get_mut(path) else {
@@ -303,7 +305,9 @@ impl Playlist {
             if now == *path {
                 for record in records {
                     let known = &mut self.songs[record.0 as usize];
-                    *known = known.in_file(song);
+                    let new = known.in_file(song);
+                    changed |= position(known) != position(&new);
+                    *known = new;
                 }
                 continue;
             }
@@ -323,7 +327,7 @@ impl Playlist {
                 moved.push((now, gone));
             }
         }
-        self.revision += u64::from(!moved.is_empty());
+        self.revision += u64::from(changed || !moved.is_empty());
         for (path, records) in moved {
             self.records.entry(path).or_default().extend(records);
         }
