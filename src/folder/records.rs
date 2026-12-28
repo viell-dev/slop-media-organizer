@@ -9,24 +9,25 @@ use std::{
     ffi::OsStr,
     mem,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
 use super::{Album, Column, Columns, names::Skip};
 use crate::{
-    grid::{Branch, CellId, FieldId, Mark, NO_VALUE, Part, RecordId, Source, Symbols},
+    grid::{self, Branch, CellId, FieldId, Mark, NO_VALUE, Part, RecordId, Source, Symbols},
     issues::Issue,
-    subtracks::{Beside, KeptSong, SongEdits, is_none},
+    subtracks::{Beside, KeptSong, is_none},
     tags::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
-        Preview, Split, TagKind, Tags, ValueChange, Version,
+        Preview, Split, TagKind, Tags, ValueChange, Version, pictures,
     },
 };
 
 /// Separates the values of a multi-valued field in its cell text.
 pub use crate::tags::SEPARATOR;
+pub use songs::{FileEdits, Opened, Planned, SongPlan};
 use songs::{OpenSong, SongList};
-pub use songs::{Opened, Planned, SongPlan};
 
 /// The audio files of a folder as grid records, in the order they were given. The songs within them
 /// can have records too.
@@ -47,6 +48,9 @@ pub struct Records {
     skipped: HashMap<RecordId, Cow<'static, str>>,
     /// Calculated tempos in this editor only, even when the column is hidden.
     pub(super) tempos: HashMap<RecordId, crate::tempo::Tempo>,
+    /// The edits of the pictures in each file, with those that an undo can bring back. The grid has
+    /// their numbers.
+    pictures: HashMap<RecordId, Vec<Arc<pictures::Edit>>>,
     outlook: RefCell<Outlook>,
 }
 
@@ -252,6 +256,7 @@ impl Records {
             unsaved: HashMap::new(),
             skipped: HashMap::new(),
             tempos: HashMap::new(),
+            pictures: HashMap::new(),
             outlook: RefCell::default(),
             progress: Progress {
                 total,
@@ -463,6 +468,7 @@ impl Records {
         let mut edits = BTreeMap::<_, Fields>::new();
         for (cell, text) in changes {
             if let Column::Tag(field) = self.columns.get(cell.field)
+                && field != Field::Pictures
                 && let Some((values, split)) = self.divided(cell.record, field, text)
             {
                 let edits = edits.entry(cell.record).or_default();
@@ -474,6 +480,45 @@ impl Records {
             }
         }
         edits
+    }
+
+    /// All edits that `changes` make to each file, by the first record of it.
+    pub fn file_edits<'a>(
+        &self,
+        changes: impl Iterator<Item = (CellId, &'a str)>,
+    ) -> BTreeMap<RecordId, FileEdits> {
+        let mut pictures = Vec::new();
+        let changes = changes.inspect(|(cell, text)| {
+            let edit = self.picture_edit(cell.record, text);
+            pictures.extend(edit.map(|edit| (cell.record, Arc::clone(edit))));
+        });
+        let mut files = self.by_file(self.edits(changes));
+        for (record, edit) in pictures {
+            files.entry(record).or_default().pictures = Some(edit);
+        }
+        files
+    }
+
+    /// Keep an edit of the pictures in the file of a record, and return its number for the grid.
+    pub(super) fn keep_pictures(&mut self, record: RecordId, edit: pictures::Edit) -> usize {
+        let edits = self.pictures.entry(record).or_default();
+        edits.push(Arc::new(edit));
+        edits.len() - 1
+    }
+
+    /// The edit of the pictures in the file of a record that has this number.
+    pub(super) fn kept_pictures(
+        &self,
+        record: RecordId,
+        number: usize,
+    ) -> Option<&Arc<pictures::Edit>> {
+        self.pictures.get(&record)?.get(number)
+    }
+
+    /// The edit of pictures that the text of a cell stands for.
+    fn picture_edit(&self, record: RecordId, text: &str) -> Option<&Arc<pictures::Edit>> {
+        let (number, _) = grid::numbered(text)?;
+        self.kept_pictures(record, number)
     }
 
     /// The values that a valid cell of a loaded file with this text gives its tag.
@@ -524,12 +569,15 @@ impl Records {
         let changes = changes.filter(|(cell, text)| {
             edited.insert(cell.record);
             let review = stale.contains(&self.rows[cell.record.0 as usize].file);
-            if review && let Some(values) = super::values::joined(self, *cell, text) {
+            if review
+                && grid::numbered(text).is_none()
+                && let Some(values) = super::values::joined(self, *cell, text)
+            {
                 joined.push((cell.record, values));
             }
             review
         });
-        let mut edits = self.by_file(self.edits(changes));
+        let mut edits = self.file_edits(changes);
         let songs = edited.iter().filter(|record| self.is_song(**record));
         outlook.edited_songs = songs.count();
         outlook.edited = edited.len() - outlook.edited_songs;
@@ -541,8 +589,8 @@ impl Records {
                 outlook.previews.remove(&record);
             }
             if let Some(data) = entry.metadata() {
-                let (edits, songs) = edits.remove(&entry.row).unwrap_or_default();
-                self.review_file(outlook, file, data, (&edits, &songs));
+                let edits = edits.remove(&entry.row).unwrap_or_default();
+                self.review_file(outlook, file, data, &edits);
             }
         }
         for (record, values) in joined {
@@ -555,18 +603,12 @@ impl Records {
         }
     }
 
-    fn review_file(
-        &self,
-        outlook: &mut Outlook,
-        file: usize,
-        data: &Metadata,
-        (edits, songs): (&Fields, &SongEdits),
-    ) {
+    fn review_file(&self, outlook: &mut Outlook, file: usize, data: &Metadata, edits: &FileEdits) {
         let record = self.entries[file].row;
         // A save skips files with invalid edits.
-        let Planned { file: plan, songs } = self.plan_all(record, edits, songs);
+        let Planned { file: plan, songs } = self.plan_all(record, edits);
         let (plan, songs) = (plan.and_then(Result::ok), songs.and_then(Result::ok));
-        let edited = !edits.is_empty() || songs.as_ref().is_some_and(|songs| songs.in_tags);
+        let edited = edits.of_file() || songs.as_ref().is_some_and(|songs| songs.in_tags);
         for (record, library) in self.library_values(file, songs.as_ref()) {
             let preview = Preview {
                 library,
@@ -575,7 +617,7 @@ impl Records {
             outlook.previews.insert(record, preview);
         }
         if !self.is_song(record) || plan.is_some() {
-            let preview = Preview::new(data, edits, self.kept(record), plan.as_ref());
+            let preview = Preview::new(data, &edits.tags, self.kept(record), plan.as_ref());
             if !preview.library.is_empty() || !preview.other.is_empty() {
                 let known = outlook.previews.entry(record).or_default();
                 known.library.extend(preview.library);
@@ -624,7 +666,9 @@ impl Records {
     #[must_use]
     pub fn preview_count<'a>(&self, unseen: impl Iterator<Item = (CellId, &'a str)>) -> usize {
         let previews = &self.outlook.borrow().previews;
-        let others = unseen.map(|(cell, _)| cell.record);
+        // The pictures are among those of the last review, also with the column.
+        let others = unseen.filter(|(_, text)| grid::numbered(text).is_none());
+        let others = others.map(|(cell, _)| cell.record);
         let others: HashSet<_> = others.filter(|file| !previews.contains_key(file)).collect();
         previews.len() + others.len()
     }
@@ -878,6 +922,10 @@ impl Source for Records {
         self.outlook.get_mut().stale.insert(file);
     }
 
+    fn settled(&mut self, record: RecordId) {
+        self.pictures.remove(&record);
+    }
+
     fn read_only_field(&self, field: FieldId) -> bool {
         !self.tag_field(field)
     }
@@ -891,6 +939,10 @@ impl Source for Records {
         }
         let entry = self.entry(cell.record);
         let data = entry.metadata()?;
+        if field == Field::Pictures {
+            let edit = self.picture_edit(cell.record, text)?;
+            return tags::pictures_refusal(data, edit);
+        }
         let (values, split) = entry.divided(data, field, text);
         let mut edits = Fields::from([(field, values)]);
         edits.extend(field.split().map(|field| (field, split)));
@@ -903,6 +955,9 @@ impl Source for Records {
         edits: &dyn Fn(FieldId) -> Option<&'a str>,
     ) -> Option<Cow<'a, str>> {
         let column = self.columns.get(cell.field).tag()?;
+        if column.0 == Field::Pictures {
+            return None;
+        }
         if self.is_song(cell.record) {
             let edit = edits(self.columns.field(Column::Tag(column.0))?);
             return Some(self.song(cell.record)?.remark(column.0, edit)?.into());

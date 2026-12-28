@@ -12,6 +12,7 @@ pub mod credits;
 mod gain;
 mod load;
 pub mod names;
+pub mod pictures;
 mod records;
 pub mod release;
 mod scan;
@@ -25,7 +26,8 @@ pub use self::{
     gain::{Calculated, Calculation, Measured},
     load::{Loaded, Loading, load},
     records::{
-        Changed, Opened, Planned, Progress, Records, SEPARATOR, SongPlan, clock, printable_string,
+        Changed, FileEdits, Opened, Planned, Progress, Records, SEPARATOR, SongPlan, clock,
+        printable_string,
     },
     scan::{EXTENSIONS, Scan, scan, scan_until},
 };

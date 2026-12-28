@@ -77,9 +77,29 @@ pub(crate) fn list(text: &str) -> Option<impl Iterator<Item = &str>> {
     Some(text.strip_prefix(LIST)?.split('\0'))
 }
 
+/// An edit that is no text, such as other pictures. The source has it under the number behind this,
+/// and what the cell shows for it follows. Nobody can type this either.
+const NUMBERED: &str = "\0n";
+
+/// The number of such an edit, and what its cell shows.
+pub(crate) fn numbered(text: &str) -> Option<(usize, &str)> {
+    let (number, label) = text.strip_prefix(NUMBERED)?.split_once('\0')?;
+    Some((number.parse().ok()?, label))
+}
+
 /// What a cell with a text shows of it.
 fn plain(text: Cow<'_, str>) -> Cow<'_, str> {
-    if text == NO_VALUE { "".into() } else { text }
+    if text == NO_VALUE {
+        return "".into();
+    }
+    let Some((_, label)) = numbered(&text) else {
+        return text;
+    };
+    let start = text.len() - label.len();
+    match text {
+        Cow::Borrowed(text) => Cow::Borrowed(&text[start..]),
+        Cow::Owned(text) => Cow::Owned(text[start..].to_owned()),
+    }
 }
 
 /// Original record values shown by a [`Grid`].
@@ -157,6 +177,9 @@ pub trait Source: Any {
 
     /// React to an edit of a record or its replay from the history.
     fn edited(&mut self, _record: RecordId) {}
+
+    /// A valid record has no pending edits any more, and none can come back.
+    fn settled(&mut self, _record: RecordId) {}
 
     /// Return whether a valid cell accepts edits.
     fn editable(&self, cell: CellId) -> bool {
@@ -866,6 +889,7 @@ impl Grid {
                 self.settled.insert(cell);
             }
         }
+        self.source.settled(record);
     }
 
     /// Return the number of pending edits.
@@ -1184,6 +1208,32 @@ impl Grid {
                 Some(values) => format!("{LIST}{}", values.join("\0")),
             };
             self.put(&mut command, cell, text.into());
+        }
+        self.record(command)
+    }
+
+    /// The number under which the source has the pending edit of a valid cell, if that is no text.
+    pub(crate) fn numbered_edit(&self, cell: CellId) -> Option<usize> {
+        Some(numbered(self.edits.get(cell)?)?.0)
+    }
+
+    /// Give valid cells edits that the source has under these numbers, with what each cell shows
+    /// for it, in one undo step. `None` restores the original value. Whether the cells are
+    /// [editable](Self::editable) does not matter, as that is about texts.
+    pub(crate) fn set_numbered(
+        &mut self,
+        edits: impl IntoIterator<Item = (CellId, Option<(usize, String)>)>,
+    ) -> usize {
+        let mut command = Command::new();
+        for (cell, edit) in edits {
+            let before = self.edits.get(cell).cloned();
+            let value = match edit {
+                None if before.is_none() => continue,
+                None => self.without_edit(cell).into(),
+                Some((number, label)) => format!("{NUMBERED}{number}\0{label}").into(),
+            };
+            command.push((cell, before));
+            self.write(cell, value);
         }
         self.record(command)
     }

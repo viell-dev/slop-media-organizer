@@ -70,6 +70,7 @@ pub(crate) use musicians::{musician, musician_text, musicians_in};
 use native::Native;
 use pictures::Picture;
 use plan::Step;
+pub(crate) use plan::pictures_refusal;
 pub use plan::{Found, Plan, plan, refusal, replaces};
 pub(crate) use plan::{Others, mistakes, plan_with};
 pub use preview::{LibraryValue, Preview, SaveChange, ValueChange};

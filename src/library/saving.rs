@@ -19,9 +19,9 @@ use std::{
 
 use super::{Content, Edited, Entry, FileId, Info, Presence, Stamp, Store, store::SongChanges};
 use crate::{
-    folder::{Opened, Records, SongPlan},
+    folder::{FileEdits, Opened, Records, SongPlan},
     grid::{Grid, RecordId},
-    subtracks::{Beside, KeptSong, KeptSongs, SongEdits},
+    subtracks::{Beside, KeptSong, KeptSongs},
     tags::{
         self, Custom, Fields, KeptChanges, Metadata,
         save::{Change, Ready},
@@ -127,16 +127,15 @@ impl Job {
         let Some(records) = grid.source::<Records>() else {
             return Vec::new();
         };
-        let edits = records.by_file(records.edits(grid.changes()));
+        let edits = records.file_edits(grid.changes());
         let mut others = records.others();
         others.retain(|record| !edits.contains_key(record));
-        let others = others
-            .into_iter()
-            .map(|record| (record, Default::default()));
+        let others = others.into_iter();
+        let others = others.map(|record| (record, FileEdits::default()));
         let jobs = edits.into_iter().chain(others);
-        let jobs = jobs.map(|(record, (edits, songs))| {
+        let jobs = jobs.map(|(record, edits)| {
             let file = files[records.place(record)];
-            Self::with_songs(records, record, (&edits, &songs), file)
+            Self::of_all(records, record, &edits, file)
         });
         jobs.collect()
     }
@@ -148,25 +147,29 @@ impl Job {
     /// Panics if the record is not loaded.
     #[must_use]
     pub fn new(records: &Records, record: RecordId, edits: &Fields, file: Option<FileId>) -> Self {
-        Self::with_songs(records, record, (edits, &SongEdits::new()), file)
+        let edits = FileEdits {
+            tags: edits.clone(),
+            ..FileEdits::default()
+        };
+        Self::of_all(records, record, &edits, file)
     }
 
-    /// The same with edits of the songs in the file. `record` is the first of the file.
+    /// The same with edits of the songs and pictures in the file. `record` is the first of the file.
     ///
     /// # Panics
     ///
     /// Panics if the record is not loaded.
     #[must_use]
-    pub fn with_songs(
+    pub fn of_all(
         records: &Records,
         record: RecordId,
-        (edits, songs): (&Fields, &SongEdits),
+        edits: &FileEdits,
         file: Option<FileId>,
     ) -> Self {
         let data = records.metadata(record).expect("editable record");
         let path = records.path(record);
         let mut kept = KeptChanges::new();
-        let planned = records.plan_all(record, edits, songs);
+        let planned = records.plan_all(record, edits);
         let change = planned.file.transpose().map(|plan| {
             plan.and_then(|mut plan| {
                 kept = mem::take(&mut plan.library);
@@ -176,7 +179,7 @@ impl Job {
         Self {
             record,
             read: data.into(),
-            edited: !edits.is_empty() || !songs.is_empty(),
+            edited: !edits.is_empty(),
             change,
             library: file.map(|file| Edited {
                 file,
@@ -700,9 +703,8 @@ pub fn save_in_file(
     records.set_sheet(record, sheet.map(|sheet| *sheet));
     records.set(record, Ok(read));
     let edits = BTreeMap::from([(record, edits.clone())]);
-    let (edits, songs) = records.by_file(edits).remove(&record).unwrap_or_default();
-    let file_in_library = indexed.then_some(file);
-    let job = Job::with_songs(&records, record, (&edits, &songs), file_in_library);
+    let edits = records.by_file(edits).remove(&record).unwrap_or_default();
+    let job = Job::of_all(&records, record, &edits, indexed.then_some(file));
     let mut outcome = None;
     Saver::new(database).write(&[job], custom, &AtomicBool::new(false), |saved| {
         outcome = Some(saved);

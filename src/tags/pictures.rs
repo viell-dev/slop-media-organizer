@@ -357,6 +357,16 @@ impl Picture {
         format!("{name}, {}", self.format())
     }
 
+    /// The same for a picture in this kind of metadata, as MP4 files have only the picture itself.
+    #[must_use]
+    pub fn about_in(&self, location: Location) -> String {
+        if location == Location::Mp4 {
+            self.format()
+        } else {
+            self.about()
+        }
+    }
+
     /// The format and the size, such as `JPEG, 240 KB`.
     #[must_use]
     pub fn format(&self) -> String {
@@ -388,7 +398,7 @@ impl Picture {
     }
 
     /// Its key in this kind of metadata, if that can hold a picture of this kind.
-    fn key(&self, location: Location) -> Option<&'static str> {
+    pub(super) fn key(&self, location: Location) -> Option<&'static str> {
         key(location, self.kind)
     }
 
@@ -418,7 +428,7 @@ impl Picture {
             return Ok(bytes);
         }
         let found = stored.find(|(picture, _)| picture.digest == self.digest);
-        found.map(|(_, bytes)| bytes).ok_or(Error::TagsChanged)
+        found.map(|(_, bytes)| bytes).ok_or(Error::PicturesChanged)
     }
 }
 
@@ -665,6 +675,23 @@ pub fn writable(file: InFile<'_>, location: Location, picture: &Picture) -> bool
     holds(location)
         && file.format.writes(location)
         && usage(file, file.kind_after(location, before), picture).writes()
+}
+
+/// Why an edit cannot change a picture that a file has in a kind of metadata, if so.
+#[must_use]
+pub fn lock(file: InFile<'_>, location: Location, picture: &Picture) -> Option<&'static str> {
+    if writable(file, location, picture) {
+        return None;
+    }
+    let before = file.tags.get(location).map(|(kind, _)| kind);
+    let kind = file.kind_after(location, before);
+    let rules = file.custom.rules();
+    let goes = rules.of(file.format, location).removes() || usage(file, kind, picture).removes();
+    Some(if goes {
+        "A save removes it, as the settings say"
+    } else {
+        "The settings leave it alone"
+    })
 }
 
 /// Whether a file gets new pictures in this kind of metadata, also if it has none yet.

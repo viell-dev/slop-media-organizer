@@ -1,6 +1,6 @@
 //! The songs within the open files, each with a row of its own.
 
-use std::{borrow::Cow, collections::BTreeMap, time::Duration};
+use std::{borrow::Cow, collections::BTreeMap, sync::Arc, time::Duration};
 
 use super::{Entry, Records, Row, State};
 use crate::{
@@ -10,7 +10,9 @@ use crate::{
         self, Beside, KeptSong, KeptSongs, Listed, Rewritten, SongEdits, Source, is_none,
         kept_after, same_songs,
     },
-    tags::{self, Custom, Error, Field, Fields, Kept, LibraryValue, Metadata, Plan, Split},
+    tags::{
+        self, Custom, Error, Field, Fields, Kept, LibraryValue, Metadata, Plan, Split, pictures,
+    },
 };
 
 const NOT_WRITTEN: &str = "The settings do not let a save write the list of subtracks in this file";
@@ -59,6 +61,30 @@ pub(super) struct Song<'a> {
     list: &'a SongList,
     listed: &'a Listed,
     kept: &'a Kept,
+}
+
+/// The pending edits of one file.
+#[derive(Clone, Debug, Default)]
+pub struct FileEdits {
+    /// Those of its own tags.
+    pub tags: Fields,
+    /// Those of the songs in it.
+    pub songs: SongEdits,
+    /// That of its pictures.
+    pub pictures: Option<Arc<pictures::Edit>>,
+}
+
+impl FileEdits {
+    /// Whether any is for the file itself.
+    pub(super) fn of_file(&self) -> bool {
+        !self.tags.is_empty() || self.pictures.is_some()
+    }
+
+    /// Whether there are none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        !self.of_file() && self.songs.is_empty()
+    }
 }
 
 /// What a save does with a file and with the songs in it, or why it cannot. One can fail without the
@@ -116,22 +142,26 @@ impl Entry {
         })
     }
 
-    /// Plan what a save of these edits does. `edits` are those of the file itself, which is left
-    /// alone without them if `leave` is set.
-    fn plan_with_songs(&self, edits: &Fields, songs: &SongEdits, leave: bool) -> Planned {
+    /// Plan what a save of these edits does. The file itself is left alone without any for it if
+    /// `leave` is set.
+    fn plan_with_songs(&self, edits: &FileEdits, leave: bool) -> Planned {
         let data = self.metadata().expect("a loaded file");
         let describe = |error: Error| error.describe(&data.custom);
         let alone = || {
-            let plan = || tags::plan(data, edits, self.kept.as_ref()).map_err(describe);
-            (!leave || !edits.is_empty()).then(plan)
+            let others = tags::Others {
+                pictures: edits.pictures.as_deref(),
+                ..tags::Others::default()
+            };
+            let plan = || tags::plan_with(data, &edits.tags, self.kept.as_ref(), &others);
+            (!leave || edits.of_file()).then(|| plan().map_err(describe))
         };
-        if songs.is_empty() {
+        if edits.songs.is_empty() {
             return Planned {
                 file: alone(),
                 songs: None,
             };
         }
-        match self.plan_songs(data, edits, songs) {
+        match self.plan_songs(data, edits) {
             Ok((file, songs)) => Planned {
                 file: file.map(Ok).or_else(alone),
                 songs: Some(Ok(songs)),
@@ -159,9 +189,9 @@ impl Entry {
     fn plan_songs(
         &self,
         data: &Metadata,
-        edits: &Fields,
-        songs: &SongEdits,
+        edits: &FileEdits,
     ) -> Result<(Option<Plan>, SongPlan), Error> {
+        let songs = &edits.songs;
         for edits in songs.values() {
             if let Some((field, reason)) = tags::mistakes(data.in_file(), &with_values(edits)) {
                 return Err(Error::invalid(field, reason));
@@ -180,9 +210,10 @@ impl Entry {
             let others = tags::Others {
                 songs: text.as_slice(),
                 chapters: new.chapters.as_ref(),
-                pictures: None,
+                pictures: edits.pictures.as_deref(),
             };
-            Some(tags::plan_with(data, edits, self.kept.as_ref(), &others)?)
+            let plan = tags::plan_with(data, &edits.tags, self.kept.as_ref(), &others);
+            Some(plan?)
         } else {
             None
         };
@@ -553,22 +584,19 @@ impl Records {
         }
     }
 
-    /// Edits of files by the first record of each: those of the file itself, and those of its songs.
+    /// Edits of files and songs by the first record of each file.
     #[must_use]
-    pub fn by_file(
-        &self,
-        edits: BTreeMap<RecordId, Fields>,
-    ) -> BTreeMap<RecordId, (Fields, SongEdits)> {
-        let mut files = BTreeMap::<_, (Fields, SongEdits)>::new();
+    pub fn by_file(&self, edits: BTreeMap<RecordId, Fields>) -> BTreeMap<RecordId, FileEdits> {
+        let mut files = BTreeMap::<_, FileEdits>::new();
         for (record, edits) in edits {
             let row = &self.rows[record.0 as usize];
             let file = files.entry(self.entries[row.file].row).or_default();
             match &row.song {
-                None => file.0 = edits,
+                None => file.tags = edits,
                 Some(song) => {
                     let gone = song.place().is_none();
-                    file.1
-                        .insert(if gone { GONE_SONG } else { song.number() }, edits);
+                    let number = if gone { GONE_SONG } else { song.number() };
+                    file.songs.insert(number, edits);
                 }
             }
         }
@@ -583,9 +611,9 @@ impl Records {
     ///
     /// Panics if the file is not loaded.
     #[must_use]
-    pub fn plan_all(&self, record: RecordId, edits: &Fields, songs: &SongEdits) -> Planned {
+    pub fn plan_all(&self, record: RecordId, edits: &FileEdits) -> Planned {
         let leave = self.is_song(record) || self.unsaved.contains_key(&record);
-        self.entry(record).plan_with_songs(edits, songs, leave)
+        self.entry(record).plan_with_songs(edits, leave)
     }
 
     /// The values that only the library has for each song with a row, once these edits are saved.

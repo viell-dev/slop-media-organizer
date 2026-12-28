@@ -222,8 +222,11 @@ impl Change {
             is_same.then_some(()).ok_or(Error::Replaced)
         })?;
         let opened = open(&file.copy, true)?;
-        if !opened.tags().same(&self.before) || !self.has_pictures(&opened, |list| &list.before) {
+        if !opened.tags().same(&self.before) {
             return Err(Error::TagsChanged);
+        }
+        if !self.has_pictures(&opened, |list| &list.before) {
+            return Err(Error::PicturesChanged);
         }
         writer(&file.copy, opened)?;
         let opened = open(&file.copy, true)?;
@@ -471,7 +474,7 @@ mod tests {
             fs::write(&path, &original)?;
             for change in changes {
                 let error = change.save(&path).unwrap_err();
-                assert!(matches!(error, Error::TagsChanged), "{ext}: {error:?}");
+                assert!(matches!(error, Error::PicturesChanged), "{ext}: {error:?}");
             }
             let (right, wrong) = (edit(&[picture(4)]), edit(&[picture(5)]));
             let writer = |copy: &Path, opened: Opened| opened.save(copy, &wrong.steps);

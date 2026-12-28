@@ -1,0 +1,813 @@
+//! The pictures of one or more files, for the dialog that edits them.
+//!
+//! [`Chosen`] has the files that the app can write pictures to. Once those are read, [`Pictures`] has each
+//! different picture once, and turns what the user does with it into an edit for each file.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use super::{Column, Records};
+use crate::{
+    grid::{CellId, Grid, RecordId},
+    tags::{
+        self, Field, Format, InFile, Location,
+        pictures::{Digest, Edit, Kind, List, Picture, fit, holds, lock, takes_new, writable},
+    },
+};
+
+const SUBTRACK: &str = "the app edits the pictures of the whole recording";
+const UNKNOWN: &str = "the tags are not read yet, or cannot be read";
+/// Why a file is left out whose pictures could not be read.
+pub const UNREADABLE: &str = "the pictures cannot be read";
+const HIDDEN: &str = "The tag Pictures is hidden in the settings";
+const NO_PLACE: &str = "The settings let no save write pictures of this type to such files";
+
+/// The pictures of a file, with the kind of metadata that has each.
+pub type Found = Vec<(Location, Picture)>;
+
+/// Read the pictures that a file has now, and look at each one with its bytes. A save refuses the edit
+/// if the file has others by then.
+///
+/// # Errors
+/// Returns why that is not possible.
+pub fn read(path: &Path, mut look: impl FnMut(&Picture, &[u8])) -> Result<Found, &'static str> {
+    let mut found = Vec::new();
+    let read = tags::each_picture(path, |location, picture, bytes| {
+        look(&picture, bytes);
+        found.push((location, picture));
+    });
+    read.map_err(|_| UNREADABLE)?;
+    Ok(found)
+}
+
+/// Where the bytes of a picture are.
+#[derive(Clone, Debug)]
+pub enum Source {
+    /// The first picture of a file, which the **Pictures** column names.
+    First(PathBuf),
+    /// One of the pictures of a file.
+    Stored(PathBuf, Digest),
+    /// A picture that is not saved yet.
+    New(Arc<[u8]>),
+}
+
+impl Source {
+    /// The one that the link in the cell of a file opens.
+    #[must_use]
+    pub fn of_cell(grid: &Grid, record: RecordId) -> Option<Self> {
+        let records = grid.source::<Records>()?;
+        let path = records.path(record);
+        let field = records.columns().field(Column::Tag(Field::Pictures))?;
+        match pending(grid, CellId { record, field }) {
+            Some(edit) => Self::of(edit.first()?, path),
+            None => Some(Self::First(path)),
+        }
+    }
+
+    /// `None` for a link.
+    fn of(picture: &Picture, path: PathBuf) -> Option<Self> {
+        if picture.is_link() {
+            return None;
+        }
+        Some(match picture.bytes() {
+            Some(bytes) => Self::New(Arc::clone(bytes)),
+            None => Self::Stored(path, picture.digest()),
+        })
+    }
+
+    /// The file that has it.
+    #[must_use]
+    pub fn path(&self) -> Option<&Path> {
+        match self {
+            Self::First(path) | Self::Stored(path, _) => Some(path),
+            Self::New(_) => None,
+        }
+    }
+
+    /// The bytes as they are stored.
+    ///
+    /// # Errors
+    /// Returns why they cannot be read, as a sentence.
+    pub fn read(&self) -> Result<Arc<[u8]>, String> {
+        let read = match self {
+            Self::New(bytes) => return Ok(Arc::clone(bytes)),
+            Self::First(path) => tags::first_picture(path),
+            Self::Stored(path, digest) => {
+                let mut found = None;
+                let read = tags::each_picture(path, |_, picture, bytes| {
+                    if picture.digest() == *digest {
+                        found.get_or_insert_with(|| bytes.to_vec());
+                    }
+                });
+                read.map(|()| found)
+            }
+        };
+        let bytes = read.map_err(|error| error.to_string())?;
+        let bytes = bytes.ok_or("The picture is missing or damaged.")?;
+        Ok(bytes.into())
+    }
+}
+
+/// The edit of the pictures in a file that is not saved yet.
+fn pending(grid: &Grid, cell: CellId) -> Option<&Edit> {
+    let number = grid.numbered_edit(cell)?;
+    let edit = grid
+        .source::<Records>()?
+        .kept_pictures(cell.record, number)?;
+    Some(edit)
+}
+
+/// The files whose pictures are to be edited.
+#[derive(Clone, Debug, Default)]
+pub struct Chosen {
+    /// Their records, each once.
+    pub files: Vec<RecordId>,
+    left_out: LeftOut,
+}
+
+/// Why something is left out, and how many files and subtracks that is about.
+type LeftOut = BTreeMap<String, usize>;
+
+impl Chosen {
+    /// The files among these records.
+    ///
+    /// # Errors
+    /// Returns the reason if there is none, as a sentence without a full stop.
+    pub fn new(grid: &Grid, chosen: &[RecordId]) -> Result<Self, String> {
+        let mut list = Self::default();
+        let Some(records) = grid.source::<Records>() else {
+            return Err(sentence(UNKNOWN));
+        };
+        if records.columns().custom().hidden(Field::Pictures) {
+            return Err(HIDDEN.to_owned());
+        }
+        let all: BTreeSet<_> = chosen.iter().copied().collect();
+        let files = records.files();
+        for &record in &all {
+            let reason = if records.is_song(record) {
+                if all.contains(&files[records.place(record)]) {
+                    continue;
+                }
+                SUBTRACK.to_owned()
+            } else {
+                match records.metadata(record) {
+                    None => UNKNOWN.to_owned(),
+                    Some(data) if locations(data.format).next().is_none() => {
+                        let format = data.format.title();
+                        format!("the app cannot write pictures to {format} files")
+                    }
+                    Some(_) => continue,
+                }
+            };
+            *list.left_out.entry(reason).or_default() += 1;
+        }
+        // The first one that the user sees gives the folder and the names.
+        let is_file = |record: &&RecordId| {
+            let data = records.metadata(**record);
+            !records.is_song(**record)
+                && data.is_some_and(|data| locations(data.format).next().is_some())
+        };
+        list.files = chosen.iter().filter(is_file).copied().collect();
+        if list.files.is_empty() {
+            let reasons = list.left_out.keys().next();
+            return Err(sentence(reasons.map_or(UNKNOWN, String::as_str)));
+        }
+        Ok(list)
+    }
+}
+
+fn sentence(reason: &str) -> String {
+    let mut letters = reason.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).collect()
+}
+
+/// The kinds of metadata with pictures that a save can write to files of a format.
+fn locations(format: Format) -> impl Iterator<Item = Location> {
+    let all = Location::ALL.into_iter();
+    all.filter(move |location| holds(*location) && format.writes(*location))
+}
+
+/// The different pictures of some files, and what is to become of them.
+#[derive(Clone, Debug)]
+pub struct Pictures {
+    files: Vec<File>,
+    /// Those of the files, and then the new ones.
+    rows: Vec<Row>,
+    /// Whether a new front cover takes the place of those that the files have.
+    replaces: bool,
+    left_out: LeftOut,
+}
+
+/// The pictures of a file.
+#[derive(Clone, Debug)]
+struct File {
+    record: RecordId,
+    stores: Vec<Store>,
+    /// Whether another program has changed them since they were edited.
+    is_outdated: bool,
+}
+
+/// The pictures in one kind of metadata of a file.
+#[derive(Clone, Debug)]
+struct Store {
+    location: Location,
+    /// Those in the file.
+    before: Vec<Picture>,
+    /// Those that it has with the edit that is not saved yet, if any.
+    now: Vec<Entry>,
+    /// Whether it gets new ones. Otherwise they only take the place of others.
+    takes_new: bool,
+}
+
+#[derive(Clone, Debug)]
+struct Entry {
+    picture: Picture,
+    row: usize,
+    /// Why it stays as it is, if so.
+    locked: Option<&'static str>,
+}
+
+/// A picture that at least one of the files has, or a new one.
+#[derive(Clone, Debug)]
+struct Row {
+    /// How the files have it. A new one has nothing here.
+    was: Option<Picture>,
+    /// How it is to be.
+    picture: Picture,
+    is_removed: bool,
+    /// Whether only MP4 files have it, which know neither its type nor a description.
+    is_plain: bool,
+}
+
+/// What becomes of a picture in a file, in the order in which one of them is shown if it is in several
+/// kinds of metadata.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Fate {
+    /// It goes.
+    Removed,
+    /// A new front cover takes its place.
+    Replaced,
+    /// The settings do not let an edit change it, for this reason.
+    Locked(&'static str),
+    /// The file has it afterwards.
+    Stays,
+}
+
+/// A picture in the list of the user.
+#[derive(Clone, Debug)]
+pub struct Shown<'a> {
+    /// Its number, which stays the same.
+    pub row: usize,
+    /// How it is to be.
+    pub picture: &'a Picture,
+    /// What becomes of it.
+    pub fate: Fate,
+    /// The files that this is about.
+    pub files: &'a [RecordId],
+    /// Whether it can have a type and a description.
+    pub has_type: bool,
+}
+
+/// What an edit does to all files.
+#[derive(Clone, Debug, Default)]
+pub struct Outcome {
+    /// The files of each row, by what becomes of it there.
+    rows: Vec<BTreeMap<Fate, Vec<RecordId>>>,
+    /// The edits that change, or `None` for a file that is as it was.
+    edits: Vec<(RecordId, Option<Edit>)>,
+    /// Why files cannot have what they are to get, with the number of those.
+    refused: BTreeMap<&'static str, usize>,
+    /// How many files get none of the new pictures, as the settings do not let a save write it.
+    without_new: usize,
+    /// How many MP4 files get a picture without the type or the description that it has here.
+    plain: usize,
+}
+
+impl Row {
+    fn is_new(&self) -> bool {
+        self.was.is_none()
+    }
+
+    /// Whether a new front cover takes the place of this picture of a file. Players show the first
+    /// picture of an MP4 file as the cover.
+    fn is_front(&self, location: Location, place: usize) -> bool {
+        let is_front = self.picture.kind == Kind::FRONT;
+        if location != Location::Mp4 {
+            return is_front;
+        }
+        let was = self.was.as_ref();
+        place == 0 && (is_front || was.is_some_and(|was| was.kind == self.picture.kind))
+    }
+
+    /// What becomes of the picture of a file that this row stands for.
+    fn changed(&self, picture: &Picture, location: Location) -> Picture {
+        let Some(was) = &self.was else {
+            return self.picture.clone();
+        };
+        let same_bytes = was.digest() == self.picture.digest();
+        let same_type =
+            was.kind == self.picture.kind && was.description == self.picture.description;
+        if same_bytes && (same_type || location == Location::Mp4) {
+            picture.clone()
+        } else if same_bytes {
+            picture.described(self.picture.kind, &self.picture.description)
+        } else {
+            self.picture.clone()
+        }
+    }
+}
+
+/// Whether a file has a picture already, as far as this kind of metadata can tell.
+fn same(location: Location, one: &Picture, other: &Picture) -> bool {
+    let about = |picture: &Picture| (picture.kind, picture.own_description().to_owned());
+    one.digest() == other.digest() && (location == Location::Mp4 || about(one) == about(other))
+}
+
+impl Store {
+    /// The pictures after the edit, or why the file cannot have those. `note` hears what becomes of each
+    /// row.
+    fn after(
+        &self,
+        file: InFile<'_>,
+        rows: &[Row],
+        replaces: bool,
+        mut note: impl FnMut(usize, Fate),
+    ) -> Result<Vec<Picture>, &'static str> {
+        let location = self.location;
+        let new = rows.iter().enumerate();
+        let new = new.filter(|(_, row)| row.is_new() && !row.is_removed);
+        let new = new.filter(|(_, row)| writable(file, location, &row.picture));
+        let new: Vec<_> = new.collect();
+        let is_front = |row: &Row| row.picture.kind == Kind::FRONT;
+        let replaces_now = replaces && new.iter().any(|(_, row)| is_front(row));
+        let mut after = Vec::new();
+        let mut gone = Vec::new();
+        let mut place = None;
+        for (index, entry) in self.now.iter().enumerate() {
+            let row = &rows[entry.row];
+            if let Some(reason) = entry.locked {
+                note(entry.row, Fate::Locked(reason));
+                after.push(entry.picture.clone());
+            } else if row.is_removed {
+                note(entry.row, Fate::Removed);
+            } else if replaces_now && row.is_front(location, index) {
+                note(entry.row, Fate::Replaced);
+                place.get_or_insert(after.len());
+                gone.push(&entry.picture);
+            } else {
+                note(entry.row, Fate::Stays);
+                let picture = row.changed(&entry.picture, location);
+                if picture != entry.picture && !writable(file, location, &picture) {
+                    return Err(NO_PLACE);
+                }
+                after.push(picture);
+            }
+        }
+        let mut front = place.unwrap_or_else(|| {
+            if location == Location::Mp4 {
+                return after.len().min(usize::from(!replaces));
+            }
+            let is_front = |picture: &Picture| picture.kind == Kind::FRONT;
+            after.iter().rposition(is_front).map_or(0, |last| last + 1)
+        });
+        // Metadata that a save only updates gets one picture for those that go.
+        let limit = if self.takes_new {
+            usize::MAX
+        } else {
+            usize::from(place.is_some())
+        };
+        let new = new.into_iter();
+        let new = new.filter(|(_, row)| self.takes_new || is_front(row));
+        for (number, row) in new.take(limit) {
+            note(number, Fate::Stays);
+            let is_same = |other: &Picture| same(location, &row.picture, other);
+            if after.iter().any(is_same) {
+                continue;
+            }
+            let known = gone.iter().find(|picture| is_same(picture));
+            let picture = known.map_or(&row.picture, |known| *known).clone();
+            if is_front(row) {
+                after.insert(front, picture);
+                front += 1;
+            } else {
+                after.push(picture);
+            }
+        }
+        fit(file.format, location, &self.before, after)
+    }
+}
+
+impl Pictures {
+    /// The pictures of these files, with what was [read] of each.
+    #[must_use]
+    pub fn new(grid: &Grid, chosen: Chosen, found: Vec<Result<Found, &'static str>>) -> Self {
+        let mut pictures = Self {
+            files: Vec::new(),
+            rows: Vec::new(),
+            replaces: true,
+            left_out: chosen.left_out,
+        };
+        let Some(records) = grid.source::<Records>() else {
+            return pictures;
+        };
+        let field = records.columns().field(Column::Tag(Field::Pictures));
+        let mut ids = HashMap::new();
+        for (record, found) in chosen.files.into_iter().zip(found) {
+            let found =
+                found.and_then(|found| Ok((found, records.metadata(record).ok_or(UNKNOWN)?)));
+            let (found, data) = match found {
+                Ok(found) => found,
+                Err(reason) => {
+                    *pictures.left_out.entry(reason.to_owned()).or_default() += 1;
+                    continue;
+                }
+            };
+            let edit = field.and_then(|field| pending(grid, CellId { record, field }));
+            let file = File::new(record, data.in_file(), found, edit);
+            pictures.files.push(file);
+        }
+        // The pictures in MP4 files have no type, so they go to those of other files that are the same.
+        for is_mp4 in [false, true] {
+            for store in pictures.files.iter_mut().flat_map(|file| &mut file.stores) {
+                if is_mp4 != (store.location == Location::Mp4) {
+                    continue;
+                }
+                for (place, entry) in store.now.iter_mut().enumerate() {
+                    entry.row = pictures.rows.len();
+                    let mut picture = entry.picture.clone();
+                    if is_mp4 {
+                        let kinds = [Kind::FRONT, Kind::OTHER];
+                        picture.kind = kinds[place.min(1)];
+                        let same = pictures.rows.iter().enumerate().filter(|(_, row)| {
+                            row.picture.digest() == picture.digest()
+                                && (!row.is_plain || row.picture.kind == picture.kind)
+                        });
+                        let same = same.max_by_key(|(_, row)| row.picture.kind == picture.kind);
+                        if let Some((row, _)) = same {
+                            entry.row = row;
+                            continue;
+                        }
+                    } else {
+                        picture = picture.described(picture.kind, picture.own_description());
+                        let about = (picture.digest(), picture.kind, picture.description.clone());
+                        entry.row = *ids.entry(about).or_insert(entry.row);
+                        if entry.row < pictures.rows.len() {
+                            continue;
+                        }
+                    }
+                    pictures.rows.push(Row {
+                        was: Some(picture.clone()),
+                        picture,
+                        is_removed: false,
+                        is_plain: is_mp4,
+                    });
+                }
+            }
+        }
+        pictures.sort();
+        pictures
+    }
+
+    /// Have the pictures in the order of their types, and those that most files have first.
+    fn sort(&mut self) {
+        let mut counts = vec![0_usize; self.rows.len()];
+        let entries = self.files.iter().flat_map(|file| &file.stores);
+        for entry in entries.flat_map(|store| &store.now) {
+            counts[entry.row] += 1;
+        }
+        let kinds: Vec<_> = Kind::all().collect();
+        let mut order: Vec<_> = (0..self.rows.len()).collect();
+        order.sort_by_key(|row| {
+            let kind = self.rows[*row].picture.kind;
+            let kind = kinds.iter().position(|other| *other == kind);
+            (kind.unwrap_or(usize::MAX), usize::MAX - counts[*row])
+        });
+        let mut places = vec![0; order.len()];
+        for (place, row) in order.iter().enumerate() {
+            places[*row] = place;
+        }
+        self.rows = order.iter().map(|row| self.rows[*row].clone()).collect();
+        let stores = self.files.iter_mut().flat_map(|file| &mut file.stores);
+        for entry in stores.flat_map(|store| &mut store.now) {
+            entry.row = places[entry.row];
+        }
+    }
+
+    /// The files that take part.
+    pub fn files(&self) -> impl ExactSizeIterator<Item = RecordId> {
+        self.files.iter().map(|file| file.record)
+    }
+
+    /// The pictures as they are to be, the new ones first. Those that go everywhere are not among them.
+    pub fn rows<'a>(&'a self, outcome: &'a Outcome) -> impl Iterator<Item = Shown<'a>> {
+        let new = self.rows.iter().position(Row::is_new);
+        let new = new.unwrap_or(self.rows.len());
+        (new..self.rows.len()).chain(0..new).filter_map(|number| {
+            let row = &self.rows[number];
+            let fates = &outcome.rows[number];
+            let last = fates.last_key_value();
+            let (fate, files) = match last {
+                Some((fate, files)) => (*fate, files.as_slice()),
+                None => (Fate::Stays, &[][..]),
+            };
+            let is_shown = !row.is_removed || matches!(fate, Fate::Locked(_));
+            (is_shown && fate != Fate::Removed).then_some(Shown {
+                row: number,
+                picture: &row.picture,
+                fate,
+                files,
+                has_type: !row.is_plain,
+            })
+        })
+    }
+
+    /// Whether a new front cover is there that could take the place of others, and if so, whether it does.
+    #[must_use]
+    pub fn replaces(&self) -> Option<bool> {
+        let mut new = self
+            .rows
+            .iter()
+            .filter(|row| row.is_new() && !row.is_removed);
+        new.any(|row| row.picture.kind == Kind::FRONT)
+            .then_some(self.replaces)
+    }
+
+    /// Choose whether a new front cover takes the place of those that the files have.
+    pub fn set_replaces(&mut self, replaces: bool) {
+        self.replaces = replaces;
+    }
+
+    /// Give all files a new picture, and return its row. It is a front cover, or nothing in particular
+    /// if there is a new front cover already.
+    pub fn add(&mut self, picture: &Picture) -> usize {
+        let kind = match self.replaces() {
+            None => Kind::FRONT,
+            Some(_) => Kind::OTHER,
+        };
+        self.rows.push(Row {
+            was: None,
+            picture: picture.described(kind, ""),
+            is_removed: false,
+            is_plain: false,
+        });
+        self.rows.len() - 1
+    }
+
+    /// Have another picture in place of that in a row, with the same type and description.
+    pub fn replace(&mut self, row: usize, picture: &Picture) {
+        let old = &mut self.rows[row].picture;
+        *old = picture.described(old.kind, &old.description);
+    }
+
+    /// Take a picture out of the files that have it.
+    pub fn remove(&mut self, row: usize) {
+        self.rows[row].is_removed = true;
+    }
+
+    /// Give a picture a type and a description.
+    pub fn describe(&mut self, row: usize, kind: Kind, description: &str) {
+        let picture = &mut self.rows[row].picture;
+        *picture = picture.described(kind, description.trim());
+    }
+
+    /// Where the picture of a row can be read, unless it is only a link.
+    #[must_use]
+    pub fn source(&self, grid: &Grid, row: usize) -> Option<Source> {
+        let picture = &self.rows[row].picture;
+        let has = |file: &&File| {
+            let mut entries = file.stores.iter().flat_map(|store| &store.now);
+            entries.any(|entry| entry.picture.digest() == picture.digest())
+        };
+        // A new picture has its bytes, wherever it is to go.
+        let file = self.files.iter().find(has).or(self.files.first())?;
+        Source::of(picture, grid.source::<Records>()?.path(file.record))
+    }
+
+    /// The folder of a file that has the picture of a row, or of the first file for a new one.
+    #[must_use]
+    pub fn folder(&self, grid: &Grid, row: Option<usize>) -> Option<PathBuf> {
+        let has = |file: &&File| {
+            let mut entries = file.stores.iter().flat_map(|store| &store.now);
+            entries.any(|entry| Some(entry.row) == row)
+        };
+        let file = self.files.iter().find(has).or(self.files.first())?;
+        let path = grid.source::<Records>()?.path(file.record);
+        Some(path.parent()?.to_owned())
+    }
+
+    /// What the edit does to the files.
+    #[must_use]
+    pub fn outcome(&self, grid: &Grid) -> Outcome {
+        let mut outcome = Outcome {
+            rows: vec![BTreeMap::new(); self.rows.len()],
+            ..Outcome::default()
+        };
+        let Some(records) = grid.source::<Records>() else {
+            return outcome;
+        };
+        let Some(field) = records.columns().field(Column::Tag(Field::Pictures)) else {
+            return outcome;
+        };
+        let new = self.rows.iter().enumerate();
+        let new = new.filter(|(_, row)| row.is_new() && !row.is_removed);
+        let new: Vec<_> = new.map(|(number, _)| number).collect();
+        for file in &self.files {
+            let Some(data) = records.metadata(file.record) else {
+                continue;
+            };
+            let mut fates = BTreeMap::new();
+            let mut is_plain = false;
+            let mut refused = None;
+            let mut lists = Vec::new();
+            for store in &file.stores {
+                let note = |row: usize, fate: Fate| {
+                    let fates = fates.entry(row).or_insert(fate);
+                    *fates = fate.max(*fates);
+                    let picture = &self.rows[row].picture;
+                    let is_new = picture.is_new() && fate == Fate::Stays;
+                    let is_typed = picture.kind != Kind::FRONT || !picture.description.is_empty();
+                    let is_plain_row = self.rows[row].is_plain;
+                    is_plain |=
+                        store.location == Location::Mp4 && is_new && is_typed && !is_plain_row;
+                };
+                match store.after(data.in_file(), &self.rows, self.replaces, note) {
+                    Ok(after) => lists.push(List {
+                        location: store.location,
+                        before: store.before.clone(),
+                        after,
+                    }),
+                    Err(reason) => refused = Some(reason),
+                }
+            }
+            outcome.plain += usize::from(is_plain);
+            let has_all = new.iter().all(|row| fates.contains_key(row));
+            outcome.without_new += usize::from(!has_all && refused.is_none());
+            for (row, fate) in fates {
+                outcome.rows[row].entry(fate).or_default().push(file.record);
+            }
+            if let Some(reason) = refused {
+                *outcome.refused.entry(reason).or_default() += 1;
+                continue;
+            }
+            let edit = Edit { lists };
+            let edit = (!edit.is_empty()).then_some(edit);
+            let record = file.record;
+            let is_same = pending(grid, CellId { record, field }) == edit.as_ref();
+            if !is_same {
+                outcome.edits.push((record, edit));
+            }
+        }
+        for fates in &mut outcome.rows {
+            let locked = |fate: &Fate| matches!(fate, Fate::Locked(_));
+            let has_any = fates.contains_key(&Fate::Stays);
+            // A file has a locked one afterwards as well.
+            let locked: Vec<_> = fates.keys().copied().filter(locked).collect();
+            for fate in locked.into_iter().filter(|_| has_any) {
+                let files = fates.remove(&fate).unwrap_or_default();
+                let all = fates.entry(Fate::Stays).or_default();
+                all.extend(files);
+                all.sort_unstable();
+            }
+        }
+        outcome
+    }
+
+    /// What the user should know about the files, one sentence each.
+    #[must_use]
+    pub fn notes(&self, outcome: &Outcome) -> Vec<String> {
+        let count = |number, one: &str, more: &str| match number {
+            1 => format!("1 {one}"),
+            _ => format!("{number} {more}"),
+        };
+        let left_out = self.left_out.iter().map(|(reason, number)| {
+            let what = if reason == SUBTRACK {
+                count(*number, "subtrack is", "subtracks are")
+            } else {
+                count(*number, "file is", "files are")
+            };
+            format!("{what} left out: {reason}.")
+        });
+        let mut notes: Vec<_> = left_out.collect();
+        let outdated = self.files.iter().filter(|file| file.is_outdated).count();
+        if outdated > 0 {
+            let files = count(outdated, "file", "files");
+            notes.push(format!(
+                "Another program has changed the pictures of {files}, so your earlier edit is gone there."
+            ));
+        }
+        if outcome.without_new > 0 {
+            let files = count(outcome.without_new, "file does", "files do");
+            notes.push(format!(
+                "{files} not get the new picture, as the settings let no save write it there."
+            ));
+        }
+        if outcome.plain > 0 {
+            let files = count(outcome.plain, "MP4 file gets", "MP4 files get");
+            notes.push(format!(
+                "{files} only the picture, without its type and description."
+            ));
+        }
+        notes
+    }
+
+    /// Give the files their edits, as one step to undo. Returned is the number of cells that changed.
+    pub fn apply(&self, grid: &mut Grid) -> usize {
+        let outcome = self.outcome(grid);
+        let Some(records) = grid.source::<Records>() else {
+            return 0;
+        };
+        let Some(field) = records.columns().field(Column::Tag(Field::Pictures)) else {
+            return 0;
+        };
+        let edits = outcome.edits.into_iter().map(|(record, edit)| {
+            let label = edit.and_then(|edit| {
+                let label = edit.label(records.metadata(record)?.in_file());
+                Some((edit, label))
+            });
+            (record, label)
+        });
+        let edits: Vec<_> = edits.collect();
+        let edits = grid.update_source(|records: &mut Records| {
+            let edits = edits.into_iter().map(|(record, edit)| {
+                let edit = edit.map(|(edit, label)| (records.keep_pictures(record, edit), label));
+                (CellId { record, field }, edit)
+            });
+            edits.collect::<Vec<_>>()
+        });
+        grid.set_numbered(edits.unwrap_or_default())
+    }
+}
+
+impl File {
+    fn new(record: RecordId, file: InFile<'_>, found: Found, edit: Option<&Edit>) -> Self {
+        let mut stores: Vec<_> = locations(file.format)
+            .map(|location| Store {
+                location,
+                before: Vec::new(),
+                now: Vec::new(),
+                takes_new: takes_new(file, location),
+            })
+            .collect();
+        for (location, picture) in found {
+            let mut known = stores.iter_mut();
+            if let Some(store) = known.find(|store| store.location == location) {
+                store.before.push(picture);
+                continue;
+            }
+            // Metadata that such a file should not have, which a save can only remove.
+            stores.push(Store {
+                location,
+                before: vec![picture],
+                now: Vec::new(),
+                takes_new: false,
+            });
+        }
+        let was = |store: &Store| {
+            let mut lists = edit.into_iter().flat_map(|edit| &edit.lists);
+            lists.find(|list| list.location == store.location)
+        };
+        let is_same = |store: &Store| {
+            let before = was(store).map_or(&[][..], |list| &list.before);
+            before == store.before
+        };
+        let is_outdated = edit.is_some() && !stores.iter().all(is_same);
+        for store in &mut stores {
+            let now = was(store).filter(|_| !is_outdated);
+            let now = now.map_or(&store.before, |list| &list.after);
+            let entries = now.iter().map(|picture| Entry {
+                picture: picture.clone(),
+                row: 0,
+                locked: lock(file, store.location, picture),
+            });
+            store.now = entries.collect();
+        }
+        stores.retain(|store| store.takes_new || !store.before.is_empty() || !store.now.is_empty());
+        Self {
+            record,
+            stores,
+            is_outdated,
+        }
+    }
+}
+
+impl Outcome {
+    /// Why the files cannot have what they are to get, if so, as a sentence.
+    #[must_use]
+    pub fn refusal(&self) -> Option<String> {
+        let (reason, number) = self.refused.iter().next()?;
+        Some(match number {
+            1 => format!("{reason}."),
+            _ => format!("{reason}. This is about {number} of the files."),
+        })
+    }
+
+    /// Whether it changes any edit.
+    #[must_use]
+    pub fn changes(&self) -> bool {
+        !self.edits.is_empty()
+    }
+}

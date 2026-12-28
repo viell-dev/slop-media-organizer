@@ -6,7 +6,7 @@ use super::{
     Field, Fields, InFile, Items, Kept, Metadata, Plan, TagKind,
     custom::{Form, Slot},
     kept::{WRITABLE, marked_names, valid},
-    musicians,
+    musicians, pictures,
     plan::{matched_key, outcome, same_text},
     split_of, text,
     values::{get, owned},
@@ -192,8 +192,11 @@ fn changes(file: InFile<'_>, edits: &Fields, plan: &Plan) -> Vec<SaveChange> {
         };
         let Some((old, before)) = before else {
             changes.push(SaveChange::Add(kind));
+            pictures(&mut changes, file, kind, step.pictures.as_ref());
             for (key, values) in items.iter() {
-                fields(&mut changes, file, edits, kind, key, (&[], &values), saved);
+                if step.pictures.is_none() || !pictures::pictured(at, key) {
+                    fields(&mut changes, file, edits, kind, key, (&[], &values), saved);
+                }
             }
             continue;
         };
@@ -206,21 +209,54 @@ fn changes(file: InFile<'_>, edits: &Fields, plan: &Plan) -> Vec<SaveChange> {
         } else if old != kind {
             changes.push(SaveChange::Convert(old, kind));
         }
+        pictures(&mut changes, file, kind, step.pictures.as_ref());
         if before == items {
             continue;
         }
         let mut previous = previous_items(before, old, kind, items);
+        let listed = |key: &str| step.pictures.is_some() && pictures::pictured(at, key);
         for (key, values) in items.iter() {
             let was = previous.remove(key).unwrap_or_default();
-            if was != values {
+            if was != values && !listed(key) {
                 fields(&mut changes, file, edits, kind, key, (&was, &values), saved);
             }
         }
         for (key, was) in previous {
-            fields(&mut changes, file, edits, old, &key, (&was, &[]), saved);
+            if !listed(&key) {
+                fields(&mut changes, file, edits, old, &key, (&was, &[]), saved);
+            }
         }
     }
     changes
+}
+
+/// The pictures that go and come with an edit, by the field that has them.
+fn pictures(
+    changes: &mut Vec<SaveChange>,
+    file: InFile<'_>,
+    kind: TagKind,
+    list: Option<&pictures::List>,
+) {
+    let Some((gone, new)) = list.map(pictures::List::difference) else {
+        return;
+    };
+    let mut fields = BTreeMap::<_, [Vec<String>; 2]>::new();
+    for (side, pictures) in [gone, new].into_iter().enumerate() {
+        for picture in pictures {
+            let key = picture.key(kind.location()).unwrap_or_default();
+            let about = picture.about_in(kind.location());
+            fields.entry(key).or_default()[side].push(about);
+        }
+    }
+    let name = file.custom.name(Field::Pictures);
+    let fields = fields.into_iter();
+    changes.extend(fields.map(|(key, [before, after])| SaveChange::Field {
+        kind,
+        tag: Some((Field::Pictures, name.to_owned())),
+        key: key.to_owned(),
+        before,
+        after,
+    }));
 }
 
 /// Match renamed frames across versions without converting the old values.

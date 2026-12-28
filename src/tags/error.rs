@@ -51,6 +51,8 @@ pub enum Error {
     SizeChanged,
     /// The tags in the file are no longer those that were loaded.
     TagsChanged,
+    /// The pictures in the file are no longer those that were edited, although it looks the same.
+    PicturesChanged,
     /// The source changed after it was opened.
     ChangedDuringSave,
     /// The user has stopped the save before the file was replaced.
@@ -143,6 +145,10 @@ impl Error {
             Self::TagsChanged => {
                 write!(f, "Tags changed on disk. Refused to overwrite newer values")?;
             }
+            Self::PicturesChanged => write!(
+                f,
+                "Another program has changed the pictures in this file. Edit them again"
+            )?,
             Self::ChangedDuringSave => write!(f, "File changed during save")?,
             Self::Stopped => write!(f, "The save was stopped")?,
             Self::Verification => write!(
