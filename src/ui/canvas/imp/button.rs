@@ -1,4 +1,4 @@
-//! The button at the right of a cell, for splitting names or choosing release words.
+//! The button at the right of a cell, for splitting names, choosing release words or editing lyrics.
 
 use gtk::{glib, graphene, gsk, prelude::*, subclass::prelude::*};
 use media_organizer::{
@@ -17,8 +17,10 @@ impl Canvas {
     /// A click acts on the pointed cell. Alt+Down acts on the cursor.
     pub(super) fn open_button(&self, at: Position) {
         let grid = self.grid().borrow();
-        let choose = release::tag(&grid, grid.field(at.column)).is_some();
-        let select = if choose {
+        let field = grid.field(at.column);
+        let choose = release::tag(&grid, field).is_some();
+        let has_lines = grid.has_lines(field);
+        let select = if choose || has_lines {
             !grid.is_selected(at)
         } else {
             grid.cursor() != Some(at)
@@ -29,6 +31,8 @@ impl Canvas {
         }
         if choose {
             self.choose_at(at);
+        } else if has_lines {
+            self.edit_lyrics();
         } else {
             self.split_cell();
         }
@@ -125,9 +129,9 @@ impl Canvas {
 
 /// The space that a button takes from the text of a cell.
 pub(super) fn button_width(grid: &Grid, cell: CellId) -> i32 {
-    if (grid.has_splits(cell.field) || release::tag(grid, cell.field).is_some())
-        && grid.editable(cell)
-    {
+    let field = cell.field;
+    let has_choice = release::tag(grid, field).is_some();
+    if (grid.has_splits(field) || has_choice || grid.has_lines(field)) && grid.editable(cell) {
         BUTTON
     } else {
         0

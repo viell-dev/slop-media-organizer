@@ -136,7 +136,11 @@ impl Words {
         self.update();
         if other {
             let song = song.to_owned();
-            let reading = gio::spawn_blocking(move || lyrics::beside(&song));
+            let reading = gio::spawn_blocking(move || {
+                let path = lyrics::beside(&song)?;
+                let text = lyrics::read(&path).ok()?;
+                Some((path, text))
+            });
             let words = Rc::downgrade(self);
             glib::spawn_future_local(async move {
                 let Ok(Some((path, text))) = reading.await else {

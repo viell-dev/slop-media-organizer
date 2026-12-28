@@ -11,6 +11,7 @@ mod entry_limit;
 mod from_name;
 mod heading;
 mod input;
+mod lyrics;
 mod picture;
 mod row_drag;
 mod scroll;
@@ -851,7 +852,7 @@ impl Canvas {
         } else {
             width
         };
-        let (text, foreground) = (grid.text(position), self.obj().color());
+        let (text, foreground) = (grid.preview(cell), self.obj().color());
         let bounds = (x, y, room, height);
         let drawn = grid.symbols(cell.field).is_some_and(|symbols| {
             if symbols == media_organizer::grid::Symbols::Picture {

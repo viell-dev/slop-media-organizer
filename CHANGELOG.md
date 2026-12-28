@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Lyrics whose lines have times move with the song in **Now Playing**, and a click on a line goes
   there. They can be in the tags or in an `.lrc` file with the name of the song, whose lyrics the
   panel now shows ([#165](https://github.com/viell-dev/slop-media-organizer/issues/165)).
+- A window for lyrics in the tag editor, which can also take them from a file or remove their times.
+  Lyrics that you paste from another program go into one cell with all their lines
+  ([#165](https://github.com/viell-dev/slop-media-organizer/issues/165)).
 
 ## [0.1.0-alpha.33] - 2026-12-28
 

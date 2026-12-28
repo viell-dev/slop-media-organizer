@@ -1028,8 +1028,8 @@ that one. Shift+Space expands the active range to whole rows and Ctrl+Space expa
 columns. Ctrl+Tab and Ctrl+Shift+Tab move focus out of the grid.
 
 Press F2 or Enter, or double-click a cell, to edit it. Typing on a cell replaces its
-text. A cell with [several artists](#songs-with-several-artists) has a dialog for that.
-Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down
+text. A cell with [several artists](#songs-with-several-artists) or with [lyrics](#lyrics) has a
+window for that. Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down
 commit and move to the neighbouring cell. Clicking elsewhere or moving focus out of
 the editor also commits. A colored bar and tint mark unsaved edits. A red bar and
 underline flag values that cannot be stored, such as `Spring 2023` as a date, and dates
@@ -1157,6 +1157,26 @@ them like any other text. What changes a split cell:
 | **Paste** and **Fill Down** from a split cell                                                                                 | Replace the text with its split                        |
 | **Paste** and **Fill Down** of other text or empty cells, and **Fill with Value** and **Tags from File Name** with other text | Skip the cell, and the status line says so             |
 | **Find and Replace** and letter case                                                                                          | Change each name and each text between them on its own |
+
+### Lyrics
+
+Turn on **Lyrics** in **Manage Columns**, or choose the preset **Tag Editor Advanced**. The cell has
+the first line, with its time if it has one. The button at its right, F4, F2, Enter or a double-click
+opens a window with all of them:
+
+- The text is what the file has, with the times of the lines, such as `[01:23.45]`. If a player shows
+  those as text, **Remove Times** takes them out, together with lines at the start such as
+  `[ar:Artist]`.
+- **Open File…** takes the text of an `.lrc` or `.txt` file and leaves that file as it is. It suggests
+  the one that has the name of the song.
+- **OK**, or Ctrl+Enter, puts the text into the cell, and Ctrl+Z in the table takes it out again. As
+  for all tags, **Save** writes it to the file.
+- If several **Lyrics** cells are selected, all of them get the text.
+
+You can also paste lyrics from another program into the cell. All lines go into it, unless the text
+looks like cells of a spreadsheet, with a tab in it or a quotation mark at its start.
+
+While a song plays, [**Now Playing**](#now-playing) moves along with lyrics that have times.
 
 ### Columns and presets
 

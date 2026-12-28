@@ -634,6 +634,10 @@ impl Source for Records {
         symbols.filter(|symbols| *symbols != Symbols::Stars)
     }
 
+    fn has_lines(&self, field: FieldId) -> bool {
+        self.columns.has_lines(field)
+    }
+
     fn decimal(&self, field: FieldId) -> bool {
         self.columns.decimal(field)
     }

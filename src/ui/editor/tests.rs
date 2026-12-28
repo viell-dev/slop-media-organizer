@@ -309,8 +309,8 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
             Select::Replace,
         );
     });
-    let (_, paste_during_save) = canvas.imp().paste_request();
-    let (_, paste_after_failure) = canvas.imp().paste_request();
+    let (_, paste_during_save) = canvas.imp().paste_request(true);
+    let (_, paste_after_failure) = canvas.imp().paste_request(true);
     canvas.activate_action("grid.edit", None).unwrap();
     let entry = canvas.editor().expect("cell editor");
     entry.set_text("First; Second");
@@ -367,7 +367,7 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
         assert_eq!(grid.redo(), 1);
     });
     assert_eq!(canvas.pending_edits(), 1);
-    let (_, paste_after_close) = canvas.imp().paste_request();
+    let (_, paste_after_close) = canvas.imp().paste_request(true);
     canvas.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());
     paste_after_close(Ok(Some("Clipboard result after close".into())));
