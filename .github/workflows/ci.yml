@@ -64,6 +64,7 @@ jobs:
           G_DEBUG: fatal-criticals
         run: dbus-run-session -- xvfb-run -a cargo test --locked --bin media-organizer gtk_smoke -- --ignored
 
+  # What takes long is divided into jobs that run at the same time.
   windows:
     name: Check (windows-latest)
     runs-on: windows-latest
@@ -75,9 +76,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/windows
-      # The windows in the tests do not fit on the small screen that there is.
-      - name: Make the screen larger
-        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -85,8 +83,23 @@ jobs:
         run: cargo test --workspace --all-targets --all-features --locked
       - name: Test with a disc
         run: cargo test --lib --locked mounted_disc -- --ignored
-      # From here on, the app only has what a user has: the libraries in the package and those of
-      # Windows, in a folder of any name.
+
+  # Here the app only has what a user has: the libraries in the package and those of Windows, in a
+  # folder of any name.
+  windows-package:
+    name: Package (windows-latest)
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -Dwarnings
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows
+      # The windows in the tests do not fit on the small screen that there is.
+      - name: Make the screen larger
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Package the app and start it
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -120,7 +133,11 @@ jobs:
           & "$env:PACKAGE/bin/test.exe" gtk_smoke --ignored
 
   appimage:
-    name: AppImage
+    name: AppImage (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, package]
     runs-on: ubuntu-24.04
     env:
       DOCKERFILE: packaging/appimage/Dockerfile
@@ -140,12 +157,15 @@ jobs:
           target: tools
           build-args: PACKAGES=${{ env.PACKAGES }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: ${{ matrix.part == 'package' && 'type=gha,mode=max' || '' }}
       - name: Tests with the libraries that go into the AppImage
+        if: matrix.part == 'tests'
         run: |
           docker buildx build --progress plain --build-arg PACKAGES -f "$DOCKERFILE" \
             --target tests --output type=cacheonly .
       - name: Build the AppImage
+        if: matrix.part == 'package'
         run: packaging/package-appimage.sh "$RUNNER_TEMP/dist"
       - name: Start it on several distributions
+        if: matrix.part == 'package'
         run: packaging/appimage/try-all.sh "$RUNNER_TEMP/dist/Media_Organizer-x86_64.AppImage"

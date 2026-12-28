@@ -2181,17 +2181,16 @@ $env:G_DEBUG = "fatal-criticals"
 cargo test --locked --bin media-organizer gtk_smoke -- --ignored
 ```
 
-The test has several parts. To run one alone, or all of them at the same time, each on a
-display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`,
-`arranging`, `defining`, `tagging`, `looking`, `playing`, `rating`, `playlist`,
-`renaming`, `watching` or, on Linux only, `updating`.
+The test has several parts, such as `library` and `playing`, which
+[tests.rs](./src/ui/canvas/imp/tests.rs) lists. To run one alone, or all of them at the same time,
+each on a display of its own, name it in `GTK_SMOKE_PART`.
 
 CI checks the workspace on Linux and Windows, the target platforms for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest
 supported GTK, and on GitHub's latest Ubuntu and Windows images. On Windows, it also makes the
-package, and tests the window with only the libraries in there. A job of its own builds the
-[AppImage](./RELEASING.md#what-is-in-the-appimage), runs the tests with the libraries in it, and
-starts it on several distributions. The application enables Clippy's default and pedantic groups and
+package, and tests the window with only the libraries in there. Jobs of their own build the
+[AppImage](./RELEASING.md#what-is-in-the-appimage) and start it on several distributions, and run
+the tests with the libraries in it. The application enables Clippy's default and pedantic groups and
 leaves the nursery and restriction groups disabled. The imported crates use their upstream lint
 configuration.
 
