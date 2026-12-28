@@ -445,10 +445,10 @@ impl Deleting {
 
     /// Count what there is to delete, and then ask how.
     async fn ask(self: Rc<Self>, asked: Asked, guard: Guard) {
-        let weak = self.window.clone();
+        let weak = Rc::downgrade(&self);
         glib::timeout_add_local_once(PATIENCE, move || {
-            if let Some(window) = weak.upgrade() {
-                window.present();
+            if let Some(this) = weak.upgrade() {
+                this.show();
             }
         });
         // A save changes the file, and would put it back later.
@@ -472,7 +472,7 @@ impl Deleting {
         };
         let find = gio::spawn_blocking(move || Deletion::find(what, &guard, &stop));
         let found = find.await.expect("counting files does not panic");
-        let Some((window, library)) = self.window.upgrade().zip(self.library.upgrade()) else {
+        let Some(library) = self.library.upgrade() else {
             return;
         };
         match found {
@@ -497,7 +497,16 @@ impl Deleting {
                 self.deletion.replace(Some(deletion));
             }
         }
-        window.present();
+        self.show();
+    }
+
+    /// Show the dialog, unless it has closed meanwhile, which stops whatever it does.
+    fn show(&self) {
+        if let Some(window) = self.window.upgrade()
+            && !self.stop.borrow().load(Ordering::Relaxed)
+        {
+            window.present();
+        }
     }
 
     /// Say why nothing can be deleted.
