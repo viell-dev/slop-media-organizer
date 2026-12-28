@@ -1297,7 +1297,10 @@ impl PlayerBar {
         self.show_position(played.length, position);
         let place = Place {
             position: self.sought.get().unwrap_or_else(|| played.position()),
-            moves: played.state == State::Playing && self.sought.get().is_none(),
+            // A file that is still being opened stays where it is.
+            moves: played.state == State::Playing
+                && played.since.is_some()
+                && self.sought.get().is_none(),
         };
         let heard = played.in_progress() || played.state == State::PausedAtEnd;
         self.now_playing.lyrics.follow(heard.then_some(place));

@@ -52,8 +52,8 @@ pub(in crate::ui::library) struct Words {
     lyrics: RefCell<Lyrics>,
     /// The bytes of the line that is heard.
     current: RefCell<Option<Range<usize>>>,
-    /// Whether the last line of the song before was in view, so that the first one of the next song is
-    /// to be as well.
+    /// Whether the line that was heard was in view when the song ended or this was hidden. The next
+    /// one is to be as well then.
     followed: Cell<bool>,
     /// Where the player was, and when.
     place: Cell<Option<(Place, Instant)>>,
@@ -107,6 +107,16 @@ impl Words {
             chosen: OnceCell::new(),
         });
         words.connect_clicks();
+        words.widget.connect_unmap(glib::clone!(
+            #[weak]
+            words,
+            move |_| words.hide()
+        ));
+        words.widget.connect_map(glib::clone!(
+            #[weak]
+            words,
+            move |_| words.go_on()
+        ));
         words
     }
 
@@ -188,24 +198,47 @@ impl Words {
         self.leave_line();
         // GTK takes a text up to the first NUL.
         self.label.set_text(&lyrics.text().replace('\0', "\n"));
-        self.widget.set_visible(!lyrics.text().trim().is_empty());
         self.label.set_attributes(None);
         self.label
             .set_cursor_from_name(Some(if lyrics.is_timed() { "pointer" } else { "text" }));
-        let is_timed = lyrics.is_timed();
+        let has_words = !lyrics.text().trim().is_empty();
         self.lyrics.replace(lyrics);
-        if let Some((place, since)) = self.place.get() {
-            self.follow(Some(after(place, since)));
-            if is_timed && self.followed.take() {
-                self.reveal_later();
-            }
+        // This goes on with the song if it shows the panel's part for lyrics again.
+        self.widget.set_visible(has_words);
+        if self.widget.is_mapped() {
+            self.go_on();
+        }
+    }
+
+    /// Show the line that is heard by now, also in the view if the one before was there.
+    fn go_on(self: &Rc<Self>) {
+        let followed = self.followed.get();
+        let place = self.place.get();
+        self.follow(place.map(|(place, since)| after(place, since)));
+        if followed && self.lyrics.borrow().is_timed() && place.is_some() {
+            self.followed.set(false);
+            self.reveal_later();
+        }
+    }
+
+    /// Do nothing until this is shown again.
+    fn hide(&self) {
+        if let Some(next) = self.next.take() {
+            next.remove();
+        }
+        let line = self.current.borrow().clone();
+        let line = line.or_else(|| self.lyrics.borrow().first());
+        if let Some(line) = line.filter(|_| self.place.get().is_some()) {
+            self.followed.set(self.is_within(&line));
         }
     }
 
     /// No line is heard for now.
     fn leave_line(&self) {
-        if let Some(line) = self.current.take() {
-            self.followed.set(self.is_in_view(&line));
+        if let Some(line) = self.current.take()
+            && self.widget.is_mapped()
+        {
+            self.followed.set(self.is_within(&line));
         }
     }
 
@@ -216,7 +249,7 @@ impl Words {
             next.remove();
         }
         let lyrics = self.lyrics.borrow();
-        if !lyrics.is_timed() {
+        if !lyrics.is_timed() || !self.widget.is_mapped() {
             return;
         }
         if let Some(place) = place {
@@ -227,7 +260,7 @@ impl Words {
                     .current
                     .replace(current.clone())
                     .or_else(|| lyrics.first());
-                if before.is_some_and(|line| self.is_in_view(&line)) {
+                if before.is_some_and(|line| self.is_within(&line)) {
                     self.reveal_later();
                 }
                 let faded = faded(current.unwrap_or(0..0), lyrics.text().len());
@@ -273,11 +306,10 @@ impl Words {
         Some((scrolled, [top, height, view]))
     }
 
-    fn is_in_view(&self, line: &Range<usize>) -> bool {
-        self.widget.is_mapped()
-            && self
-                .find(line)
-                .is_some_and(|(_, [top, height, view])| top + height > 0.0 && top < view)
+    /// Whether a line is in the view, or was when it was last shown.
+    fn is_within(&self, line: &Range<usize>) -> bool {
+        self.find(line)
+            .is_some_and(|(_, [top, height, view])| top + height > 0.0 && top < view)
     }
 
     /// Scroll as far as it takes to read the line that is heard and those around it, once the label has
@@ -402,7 +434,7 @@ impl Words {
     /// Whether the user sees this text of them.
     pub(in crate::ui::library) fn sees(&self, text: &str) -> bool {
         let start = self.label.text().find(text).unwrap();
-        self.is_in_view(&(start..start + text.len()))
+        self.widget.is_mapped() && self.is_within(&(start..start + text.len()))
     }
 
     /// Choose the line with this text, as a click on it does.

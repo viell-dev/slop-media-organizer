@@ -7,7 +7,7 @@ use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
 
 use crate::ui::testing::widgets;
 
-use super::{activate, build, input, paths, row, wait_for};
+use super::{Library, activate, build, input, paths, row, wait_for};
 
 /// Lines that start every two seconds, from the tenth second on.
 fn lines(name: &str) -> String {
@@ -17,6 +17,46 @@ fn lines(name: &str) -> String {
         writeln!(text, "[00:{start}.00]{name} {number}.").unwrap();
     }
     text
+}
+
+/// Do what is left to do.
+fn settle() {
+    for _ in 0..50 {
+        gtk::glib::MainContext::default().iteration(false);
+    }
+}
+
+/// A panel that was closed is where it would be now, unless the user looked at something else.
+fn closed_panel(library: &Library, adjustment: &gtk::Adjustment) {
+    let player = &library.player;
+    let (words, panel) = (&player.now_playing.lyrics, &player.now_playing.widget);
+    let heard = |line: &str| words.current().as_deref() == Some(line);
+    for (from, to, follows) in [(3, 18, true), (18, 2, false)] {
+        let line = |number| format!("Tag {number}.");
+        wait_for(|| heard(&line(from)));
+        adjustment.set_value(0.0);
+        if follows {
+            wait_for(|| {
+                let sees = words.sees(&line(from));
+                adjustment.set_value(adjustment.value() + if sees { 0.0 } else { 20.0 });
+                sees
+            });
+        } else {
+            wait_for(|| !words.sees(&line(from)));
+        }
+        panel.set_visible(false);
+        words.click(&line(to));
+        wait_for(|| player.time.text() == format!("0:{} / 1:00", 10 + 2 * to));
+        assert!(heard(&line(from)), "nothing changes where nobody looks");
+        panel.set_visible(true);
+        wait_for(|| heard(&line(to)));
+        if follows {
+            wait_for(|| words.sees(&line(to)));
+        } else {
+            settle();
+            assert!(adjustment.value() == 0.0, "it stays there");
+        }
+    }
 }
 
 /// Follow the lyrics of a song and then those of the file beside the next one, go to a line, and look
@@ -76,15 +116,15 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| !words.sees("Tag 18."));
     seek(44.5);
     wait_for(|| heard("Tag 17."));
-    for _ in 0..50 {
-        gtk::glib::MainContext::default().iteration(false);
-    }
+    settle();
     assert!(
         adjustment.value() == 0.0,
         "the user looks at something else"
     );
     words.click("Tag 3.");
     wait_for(|| heard("Tag 3.") && player.time.text() == "0:16 / 1:00");
+
+    closed_panel(&library, &adjustment);
 
     // The next song has its lyrics where those before were.
     words.click("Tag 19.");
