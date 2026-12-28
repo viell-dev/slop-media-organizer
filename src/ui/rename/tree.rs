@@ -195,6 +195,11 @@ impl Tree {
         }
     }
 
+    pub(super) fn clear(&self) {
+        self.nodes.take();
+        self.selection.set_model(None::<&gio::ListModel>);
+    }
+
     /// Show what a plan does. Nothing is selected then.
     pub(super) fn show(&self, plan: &Plan, libraries: &[PathBuf]) {
         let nodes = nodes(plan, libraries);

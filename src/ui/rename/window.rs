@@ -28,8 +28,8 @@ use super::{
 };
 use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon, soon};
 
-/// How long the names can take to be worked out before the window shows without them. Most take
-/// less.
+/// How long the names can take to be worked out before the window says that they take a while. Most
+/// take less.
 const PATIENCE: Duration = Duration::from_millis(200);
 
 /// Runs a job of the library, and returns what stops it.
@@ -78,6 +78,8 @@ struct Widgets {
     about: gtk::Label,
     /// Everything that waits while files are renamed.
     top: gtk::Box,
+    /// Stands in the place of the names while they are worked out.
+    working: gtk::Label,
     /// What is wrong with the selected file, or with the last attempt.
     panel: gtk::Box,
     /// The number of files with errors and with warnings.
@@ -116,6 +118,13 @@ impl Widgets {
             delete: gtk::Button::with_mnemonic("_Delete"),
             about: line(),
             top: gtk::Box::new(gtk::Orientation::Vertical, 12),
+            working: gtk::Label::builder()
+                .label("Working out the new names…")
+                .css_classes(["dim-label"])
+                .halign(gtk::Align::Center)
+                .valign(gtk::Align::Center)
+                .visible(false)
+                .build(),
             panel: gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
                 .spacing(4)
@@ -162,6 +171,8 @@ impl Widgets {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .build();
+        let names = gtk::Overlay::builder().child(&names).build();
+        names.add_overlay(&self.working);
         view.append(&names);
         view.append(&self.panel);
         let frame = gtk::Frame::builder().child(&view).vexpand(true).build();
@@ -258,14 +269,6 @@ pub(in crate::ui) fn open(
     this.list_templates();
     this.show_last();
     this.update();
-    glib::timeout_add_local_once(
-        PATIENCE,
-        glib::clone!(
-            #[weak]
-            this,
-            move || this.present()
-        ),
-    );
     let closed = Cell::new(Some(closed));
     let held = Rc::clone(&this);
     window.connect_close_request(move |_| {
@@ -375,6 +378,7 @@ impl RenameFiles {
             return;
         };
         self.stale.set(false);
+        self.wait();
         let replacements = self.replacements.clone();
         let this = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -393,8 +397,30 @@ impl RenameFiles {
         });
     }
 
+    /// Say that the names are being worked out if that takes a while. The files can be on a network
+    /// drive that has other things to do.
+    fn wait(self: &Rc<Self>) {
+        glib::timeout_add_local_once(
+            PATIENCE,
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move || {
+                    if this.selection.borrow().is_none() {
+                        this.tree.clear();
+                        this.widgets.count(None);
+                        this.widgets.note.set_text("");
+                        this.widgets.working.set_visible(true);
+                        this.present();
+                    }
+                }
+            ),
+        );
+    }
+
     fn show(self: &Rc<Self>, plan: Plan) {
         let widgets = &self.widgets;
+        widgets.working.set_visible(false);
         self.tree.show(&plan, &self.folders);
         let changed = plan.changed();
         let names = if changed == 0 {
