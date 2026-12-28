@@ -24,19 +24,13 @@ pub(crate) fn complete(text: &str, seen: &str, songs: usize, counts: bool) -> St
             name.is_none_or(|name| has(seen, &name) || !has(&seen_all, &name))
         });
         add(own, seen, end, |known| VALUES[known].1.is_some());
-        for line in seen {
-            let Some((number, _)) = index_of(line) else {
-                continue;
-            };
-            let mut marks = own.iter().map(|line| Some(index_of(line)?.0));
-            if marks.any(|mark| mark == Some(number)) {
-                continue;
-            }
-            let later = own.iter().position(|line| {
-                let mark = index_of(line);
-                mark.is_some_and(|(mark, _)| mark > number)
-            });
-            own.insert(later.unwrap_or(own.len()), ended(line, end));
+        // Marks within a song belong together, and only the start is the same in both.
+        let is_mark = |line: &String| index_of(line).is_some();
+        let start = own.iter().position(is_mark);
+        if let Some(start) = start.filter(|_| own.iter().filter(|line| is_mark(line)).count() == 1)
+        {
+            let marks = seen.iter().filter(|line| is_mark(line));
+            own.splice(start..=start, marks.map(|line| ended(line, end)));
         }
     }
     if counts {
@@ -89,9 +83,11 @@ fn is_end(line: &str) -> bool {
 }
 
 /// What tells a line from the others of a song, unless it says which file, song or place this is.
+/// Some programs write a line for each value, also if there is none.
 fn name(line: &str) -> Option<String> {
     let (command, rest) = first_word(line);
-    if command.is_empty() || is_end(line) || is_track(line) {
+    let is_empty = known(line).is_some_and(|(_, value)| value.is_empty());
+    if command.is_empty() || is_empty || is_end(line) || is_track(line) {
         return None;
     }
     let mut name = command.to_ascii_uppercase();
@@ -151,6 +147,15 @@ mod tests {
             .replace("FILE", "rem genre Folk\nTITLE \"Harbor\"\nFILE");
         assert_eq!(complete(OWN, SEEN, 2, true), expected);
         assert_eq!(complete(&expected, SEEN, 2, true), expected);
+        let nothing = SEEN.replace("Nora Vale", "").replace("Harbor", "");
+        let expected = OWN
+            .replace("One", "First")
+            .replace("    INDEX 01 01:00:00\n", second)
+            .replace("FILE", "rem genre Folk\nFILE");
+        assert_eq!(complete(OWN, &nothing, 2, true), expected);
+        let marked = OWN.replace("01:00:00\n", "01:00:00\n    INDEX 02 01:45:00\n");
+        let both = complete(&marked, SEEN, 2, false);
+        assert!(both.ends_with("FLAGS PRE\n    INDEX 01 01:00:00\n    INDEX 02 01:45:00\n"));
         // The others start after the end of the recording.
         assert_eq!(complete(OWN, SEEN, 0, false), OWN);
     }
