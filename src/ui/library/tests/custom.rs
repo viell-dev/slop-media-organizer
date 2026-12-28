@@ -259,6 +259,7 @@ fn define(library: &Library) {
         "ID3v2 | TXXX:Occasion",
         "Vorbis comment | OCCASION | Party",
         "MP4 | ----:com.apple.iTunes:Occasion",
+        "Windows Media | Occasion",
         "Matroska audio | OCCASION",
         "Matroska video | OCCASION",
         "APEv2 | Occasion",

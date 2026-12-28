@@ -104,12 +104,12 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        13
+        14
     );
     // One new version is enough for all new formats of a release.
     assert_eq!(
         (Format::ALL.len(), Container::ALL.len()),
-        (22, 12),
+        (24, 12),
         "raise the version of the index, as an earlier build cannot read one with new formats"
     );
     assert_eq!(
@@ -162,7 +162,7 @@ fn newer_schema_is_refused_without_modifying_database() {
         conn.pragma_update(None, "journal_mode", journal).unwrap();
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
             .unwrap();
-        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 14;")
+        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 15;")
             .unwrap();
         drop(conn);
         let wal = dir.path().join(format!("{journal}.db-wal"));
@@ -173,8 +173,8 @@ fn newer_schema_is_refused_without_modifying_database() {
         let Err(error) = Store::open(&db) else {
             panic!("newer library schema was accepted");
         };
-        assert!(matches!(error, Error::NewerSchema(14)));
-        assert!(error.to_string().contains("version 14"));
+        assert!(matches!(error, Error::NewerSchema(15)));
+        assert!(error.to_string().contains("version 15"));
         assert!(
             fs::read(&db).unwrap() == original_db,
             "{journal} database bytes changed"
@@ -557,7 +557,7 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        13
+        14
     );
     assert!(
         conn.prepare("SELECT * FROM tags").is_err(),
@@ -768,7 +768,7 @@ fn the_upgrade_from_the_second_version_keeps_references_and_used_ids() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        13
+        14
     );
     let dangling = conn
         .prepare("PRAGMA foreign_key_check")
@@ -1080,6 +1080,33 @@ fn an_upgrade_finds_the_videos_among_the_songs() {
     drop(conn);
     let mut store = Store::open(&db).unwrap();
     assert!(!store.entries().unwrap().iter().any(Entry::is_video));
+    assert_listing(&run_refresh(&mut store), root.id, 2);
+    assert_eq!(store.entries().unwrap(), expected);
+    assert_listing(&run_refresh(&mut store), root.id, 0);
+}
+
+#[test]
+fn an_upgrade_reads_the_tags_and_streams_of_windows_media_once() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    fixture("../videos/video.wmv", &music.join("clip.wmv"));
+    fixture("tone.wma", &music.join("song.asf"));
+    fixture("tone.flac", &music.join("tone.flac"));
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 3);
+    let expected = store.entries().unwrap();
+    assert_eq!(expected.iter().filter(|e| e.is_video()).count(), 1);
+    drop(store);
+
+    let conn = Connection::open(&db).unwrap();
+    conn.execute("UPDATE files SET format = 'asf' WHERE format = 'wma'", [])
+        .unwrap();
+    conn.pragma_update(None, "user_version", 13).unwrap();
+    drop(conn);
+    let mut store = Store::open(&db).unwrap();
     assert_listing(&run_refresh(&mut store), root.id, 2);
     assert_eq!(store.entries().unwrap(), expected);
     assert_listing(&run_refresh(&mut store), root.id, 0);

@@ -29,7 +29,7 @@ fn keys(custom: &Custom, field: Field, location: Location) -> Vec<&str> {
 fn used(custom: &Custom, field: Field) -> Vec<&str> {
     custom
         .keys(field)
-        .filter(|key| key.usage != Use::Ignore && !key.location.is_matroska())
+        .filter(|key| key.usage != Use::Ignore && !key.location.defaults_for_old_lists())
         .map(|key| key.name.as_str())
         .collect()
 }
@@ -65,6 +65,7 @@ fn a_name_fills_in_the_usual_keys() {
             NativeKey::new(Location::Id3, "TXXX:Rating source"),
             NativeKey::new(Location::Vorbis, "RATING SOURCE"),
             NativeKey::new(Location::Mp4, "----:com.apple.iTunes:Rating source"),
+            NativeKey::new(Location::Asf, "Rating source"),
             NativeKey::new(Location::MatroskaAudio, "RATING_SOURCE"),
             NativeKey::new(Location::MatroskaVideo, "RATING_SOURCE"),
             NativeKey::new(Location::Ape, "Rating source"),
@@ -92,6 +93,7 @@ fn keys_are_stored_the_way_the_format_writes_them() {
         [
             vec!["TXXX:Shelf mark", "TRSO"],
             vec!["SHELF", "CATALOG SHELF"],
+            vec![],
             vec![],
             vec!["30:SHELF", "SHELF"],
             vec!["50:SHELF: MARK"],
@@ -991,6 +993,35 @@ fn every_part_of_a_tag_is_changed_with_one() {
     assert_eq!(custom, Custom::default());
 }
 
+#[test]
+fn old_lists_get_the_windows_media_defaults_without_changing_any_other_keys() {
+    let mut before = Custom::default();
+    let old = Field::ALL.map(|field| {
+        let keys = built_in(field)
+            .iter()
+            .filter(|key| key.location != Location::Asf);
+        let mut keys: Vec<_> = keys.cloned().collect();
+        if let Some(first) = keys.first_mut() {
+            first.default = false;
+            first.usage = Use::Ignore;
+        }
+        (field, keys)
+    });
+    before.choose_many(old.clone());
+    let after = before.completed();
+    for (field, old) in old {
+        let (windows, others): (Vec<_>, Vec<_>) = after
+            .keys(field)
+            .partition(|key| key.location == Location::Asf);
+        let expected = built_in(field)
+            .iter()
+            .filter(|key| key.location == Location::Asf);
+        assert!(windows.into_iter().eq(expected), "{field:?}");
+        assert!(others.into_iter().eq(&old), "{field:?}");
+    }
+    assert_eq!(after.completed(), after);
+}
+
 /// An earlier version did not have these fields, or its user could take them out.
 #[test]
 fn a_changed_list_gets_new_fields_without_a_change_to_files() {
@@ -1024,10 +1055,10 @@ fn a_changed_list_gets_new_fields_without_a_change_to_files() {
         // Older lists cannot say anything about the files that the app did not know then.
         let (new, others): (Vec<_>, Vec<_>) = custom
             .keys(label)
-            .partition(|key| key.location.is_matroska());
+            .partition(|key| key.location.defaults_for_old_lists());
         let usual = built_in(label).iter();
         let (usual_new, usual): (Vec<_>, Vec<_>) =
-            usual.partition(|key| key.location.is_matroska());
+            usual.partition(|key| key.location.defaults_for_old_lists());
         assert!(new == usual_new && !new.is_empty());
         let unlisted = others.iter().filter(|key| key.usage == usage).count();
         assert_eq!(unlisted, usual.len() - 2);

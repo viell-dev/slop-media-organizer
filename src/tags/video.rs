@@ -69,7 +69,7 @@ impl Container {
             Self::Avi => "AVI",
             Self::MpegTs => "MPEG transport stream",
             Self::MpegPs => "MPEG program stream",
-            Self::Asf => "Windows Media",
+            Self::Asf => "Windows Media video",
             Self::Flash => "Flash Video",
             Self::Ogg => "Ogg video",
             Self::Dvd => "DVD",
@@ -209,6 +209,10 @@ pub(crate) fn format(path: &Path) -> io::Result<Option<Format>> {
     }
     let named = Container::named(path);
     let found = Container::of(&start_of(path)?);
+    // The Windows Media reader checks the streams and copy protection before playback.
+    if found == Some(Container::Asf) {
+        return video(found);
+    }
     if let Some(Container::Matroska | Container::WebM) = found {
         let tracks = matroska::tracks(path)?;
         let song = path

@@ -23,6 +23,7 @@ use super::{
     rating::Scale,
 };
 
+mod asf;
 mod matroska;
 
 pub(super) const R128_TRACK_GAIN: &str = "R128_TRACK_GAIN";
@@ -223,6 +224,7 @@ fn other_keys(location: Location, field: Field) -> &'static [&'static str] {
         Location::Aiff | Location::Dsdiff | Location::Lyrics3 | Location::Id3v1 => &[],
         Location::Id3 => other_id3_keys(field),
         Location::Vorbis => other_vorbis_keys(field),
+        Location::Asf => asf::others(field),
         Location::Ape => other_ape_keys(field),
         Location::Mp4 => other_mp4_keys(field),
         Location::MatroskaAudio => matroska::others(field, false),
@@ -513,6 +515,7 @@ pub(super) fn own_key(field: Field, location: Location) -> Option<&'static str> 
         Location::Vorbis => row.vorbis,
         Location::Mp4 => row.mp4,
         Location::MatroskaAudio | Location::MatroskaVideo => matroska::own(field, row.vorbis),
+        Location::Asf => asf::own(field, row.vorbis),
         Location::Ape => row.ape,
         Location::Riff => row.riff,
         Location::Aiff => return aiff_chunk(field),
@@ -553,6 +556,7 @@ pub(super) fn binary(location: Location, key: &str) -> bool {
         Location::Ape => lofty::picture::APE_PICTURE_TYPES
             .iter()
             .any(|name| name.eq_ignore_ascii_case(key)),
+        Location::Asf => key.eq_ignore_ascii_case("WM/Picture"),
         Location::Mp4 => key == "covr",
         _ => false,
     }
@@ -584,6 +588,7 @@ pub(super) fn rating_scale(location: Location, key: &str) -> Scale {
         _ if upper.ends_with("FMPS_RATING") => Scale::Fraction,
         // Quod Libet and Picard have one for each person.
         Location::Vorbis if upper.starts_with("RATING:") => Scale::Fraction,
+        Location::Asf if upper == "WM/SHAREDUSERRATING" => Scale::Windows,
         Location::Riff => Scale::Percent,
         Location::Mp4 if key == "rate" => Scale::Percent,
         _ => Scale::Any,
@@ -600,6 +605,10 @@ const FOLLOWING: [Field; 3] = [
 
 /// What the app does with one of the [`other_keys`] until the user chooses otherwise.
 fn other_use(location: Location, key: &str, field: Field) -> Use {
+    if location == Location::Asf && field == Field::Rating {
+        // Windows only shows whole stars. The app also writes its exact value.
+        return Use::Write;
+    }
     if location.is_matroska()
         && let Some(usage) = matroska::usage(field, key, location == Location::MatroskaVideo)
     {
@@ -621,7 +630,7 @@ fn other_use(location: Location, key: &str, field: Field) -> Use {
 /// the release date, and some mean the date of the recording by it, as the ID3 and Vorbis
 /// specifications do. The keys that are named after the release say for sure.
 fn before_own(field: Field, location: Location, key: &str) -> bool {
-    field == ReleaseDate && key != "YEAR" && !location.is_matroska()
+    field == ReleaseDate && key != "YEAR" && !location.is_matroska() && location != Location::Asf
 }
 
 /// The keys of a standard field in one kind of metadata.
@@ -654,7 +663,9 @@ fn list(field: Field) -> Vec<NativeKey> {
             && field == total
             && !matches!(location, Location::Mp4 | Location::Id3v1)
         {
-            let shared = listed(number, location);
+            let mut shared = listed(number, location);
+            // The old Windows Media track index never has a total.
+            shared.retain(|(name, _)| location != Location::Asf || *name != "WM/Track");
             let known = |key: &str| keys.iter().any(|(own, _)| *own == key);
             let shared: Vec<_> = shared.into_iter().filter(|(key, _)| !known(key)).collect();
             keys.extend(shared.into_iter().map(|(key, _)| (key, Use::Update)));

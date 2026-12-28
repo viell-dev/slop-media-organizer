@@ -13,6 +13,7 @@ use super::{Location, TagKind};
 /// - Vorbis comments: the field name in upper case, as names differing only in case are the
 ///   same field.
 /// - APE: the item key as stored.
+/// - Windows Media: the name of a fixed field or a file-level attribute.
 /// - MP4: the four-character atom, such as `©nam`, or `----:mean:name` for a freeform atom.
 ///   Track and disc atoms hold `number/total`, with an unset half left empty.
 /// - RIFF INFO: the four-character ID as stored.

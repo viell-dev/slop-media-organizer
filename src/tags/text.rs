@@ -129,7 +129,7 @@ pub(super) fn names(location: Location, key: &str, stored: &str) -> bool {
 pub(super) fn texts<'a>(kind: TagKind, items: &'a Items, key: &str) -> Vec<&'a str> {
     match kind.location() {
         // Other programs also write RIFF INFO IDs in lower case.
-        Location::Ape | Location::Riff => items
+        Location::Asf | Location::Ape | Location::Riff => items
             .entries()
             .filter_map(|(stored, text, content)| {
                 (content == super::ItemContent::Value && stored.eq_ignore_ascii_case(key))
@@ -190,6 +190,10 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
         .filter_map(|text| {
             let value = match slot.form {
                 Form::Text | Form::Bars => text,
+                Form::Number if slot.key.is(Location::Asf, "WM/Track") => {
+                    let track = text.parse::<u32>().ok()?.checked_add(1)?;
+                    return Some(Cow::Owned(track.to_string()));
+                }
                 Form::Number => text.split_once('/').map_or(text, |(number, _)| number),
                 Form::Total => text.split_once('/')?.1,
                 Form::Release(field) => release(text).filter(|(tag, _)| *tag == field)?.1,
@@ -280,7 +284,7 @@ pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
             !one.iter().any(|frame| key.starts_with(frame)) && !id3_timestamp(key) && !id3_link(key)
         }
         TagKind::Mp4 | TagKind::Mp4Gnre => key != FLAG && !mp4_integer(key),
-        TagKind::Vorbis | TagKind::Ape | TagKind::ApeV1 => true,
+        TagKind::Vorbis | TagKind::Asf | TagKind::Ape | TagKind::ApeV1 => true,
         TagKind::MatroskaAudio | TagKind::MatroskaVideo => key != matroska::TITLE,
         TagKind::Aiff => key == ANNOTATION,
         TagKind::Riff | TagKind::Dsdiff | TagKind::Lyrics3 | TagKind::Id3v1 => false,
@@ -503,6 +507,15 @@ fn id3_date(key: &str, value: &str, v3: bool) -> Result<(), &'static str> {
 /// Combine fitted values with any other part of the same item, such as a total.
 pub(super) fn encode(kind: TagKind, slot: &Slot, texts: &[&str], mut fit: Fit) -> Fit {
     match slot.form {
+        Form::Number if slot.key.is(Location::Asf, "WM/Track") => {
+            let number = fit.values.first().and_then(|v| v.parse::<u32>().ok());
+            let index = number.and_then(|number| number.checked_sub(1));
+            if index.is_none() && !fit.values.is_empty() {
+                fit.reason =
+                    Some("The old Windows Media track index needs a track number from 1 on");
+            }
+            fit.values = index.map(|i| i.to_string()).into_iter().collect();
+        }
         Form::Number | Form::Total => fit.values = combine(kind, slot, texts, fit.values),
         Form::Rating(scale) => return encode_rating(scale, texts, fit),
         _ => {}
@@ -524,11 +537,14 @@ fn encode_rating(scale: Scale, texts: &[&str], fit: Fit) -> Fit {
     let stars = fit.values.into_iter().next();
     let text = stars.as_ref().and_then(|stars| scale.write(stars, stored));
     let same = text.as_ref().and_then(|text| scale.read(text)) == stars;
+    let reason = if scale == Scale::Windows {
+        "Windows has one to five whole stars"
+    } else {
+        "This field has ratings in steps of 1%"
+    };
     Fit {
         values: text.into_iter().collect(),
-        reason: fit
-            .reason
-            .or((!same).then_some("This field has ratings in steps of 1%")),
+        reason: fit.reason.or((!same).then_some(reason)),
     }
 }
 

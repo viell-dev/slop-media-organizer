@@ -231,7 +231,9 @@ pub const fn is_lossless(format: Format) -> Option<bool> {
         | Format::Opus
         | Format::Speex
         | Format::Musepack => Some(false),
-        Format::M4a | Format::WavPack | Format::MatroskaAudio | Format::Video(_) => None,
+        Format::M4a | Format::Wma | Format::WavPack | Format::MatroskaAudio | Format::Video(_) => {
+            None
+        }
     }
 }
 

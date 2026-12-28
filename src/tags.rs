@@ -15,6 +15,7 @@
 //! in a copy, reads it back, and puts it in the place of the file if it is as planned.
 
 mod aac;
+mod asf;
 mod binary;
 mod cd;
 mod custom;
@@ -260,12 +261,15 @@ pub fn picture(path: &Path) -> Result<Option<Vec<u8>>> {
     Ok(picture.map(|picture| picture.data().to_vec()))
 }
 
-/// Whether the sound of a file is lossless, where its format alone does not tell: MP4, Matroska and
-/// `WavPack` files can be either. `None` if the file does not say.
+/// Whether the sound of a file is lossless, where its format alone does not tell. MP4, Matroska, Windows
+/// Media and `WavPack` files can be either. `None` if the file does not say.
 ///
 /// # Errors
 /// Returns an error if the file cannot be read.
 pub(crate) fn has_lossless_sound(path: &Path, format: Format) -> Result<Option<bool>> {
+    if matches!(format, Format::Wma | Format::Video(Container::Asf)) {
+        return asf::has_lossless_sound(path);
+    }
     if let Format::MatroskaAudio | Format::Video(Container::Matroska | Container::WebM) = format {
         return Ok(matroska::has_lossless_sound(path)?);
     }
@@ -498,11 +502,17 @@ fn decoded(path: &Path, known: &FileProperties) -> Result<FileProperties> {
     ))
 }
 
-/// Open a video, or a song in a Matroska file. The player knows all kinds of them, and MP4 has the
-/// same tags as for a song.
+/// Open a video or a song whose properties come from the player.
 fn open_video(path: &Path, mut format: Format, read_art: bool) -> Result<Opened> {
     let stat = Stat::at(path)?;
     let absolute = std::path::absolute(path)?;
+    let windows = if format == Format::Video(Container::Asf) {
+        let (kind, tag) = asf::read(path, read_art)?;
+        format = kind;
+        tag.map(Native::Asf)
+    } else {
+        None
+    };
     let video = player::probe(&absolute).map_err(Error::NotPlayable)?;
     let length = video.length.unwrap_or_default();
     // A disc has more than the video whose length this is.
@@ -516,6 +526,7 @@ fn open_video(path: &Path, mut format: Format, read_art: bool) -> Result<Opened>
             let options = options(FileType::Mp4, read_art).read_properties(false);
             self::natives(&mut reader, &mut format, options)?.1
         }
+        Format::Wma | Format::Video(Container::Asf) => windows.into_iter().collect(),
         Format::MatroskaAudio => matroska(TagKind::MatroskaAudio)?.into_iter().collect(),
         Format::Video(Container::Matroska | Container::WebM) => {
             matroska(TagKind::MatroskaVideo)?.into_iter().collect()
@@ -734,7 +745,7 @@ fn natives(
             let natives = id3.into_iter().chain(text).collect();
             (file.properties().clone().into(), natives)
         }
-        Format::MatroskaAudio | Format::Dsf | Format::Dsdiff => {
+        Format::Wma | Format::MatroskaAudio | Format::Dsf | Format::Dsdiff => {
             unreachable!("Lofty knows none of these")
         }
     })
