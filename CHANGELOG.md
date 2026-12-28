@@ -7,6 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An equalizer with ten bands, a preamp and presets, for everything that the app plays. The button
+  in the player opens it, and it is off until you turn it on
+  ([#232](https://github.com/viell-dev/slop-media-organizer/issues/232)).
 - Icons for folders in **Navigation** and for **Home**, **File System** and the different kinds of
   drives under **This device**
   ([#434](https://github.com/viell-dev/slop-media-organizer/issues/434)).

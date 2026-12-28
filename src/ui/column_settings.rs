@@ -18,7 +18,10 @@ use media_organizer::{
 
 use self::tables::BUILT_IN;
 pub(super) use self::tables::Table;
-use super::{key_file, presets::Presets};
+use super::{
+    key_file,
+    presets::{self, Presets},
+};
 
 pub(super) const MIN_WIDTH: i32 = 24;
 pub(super) const MAX_WIDTH: i32 = 1000;
@@ -137,50 +140,21 @@ fn fields(grid: &Grid) -> HashMap<String, FieldId> {
         .collect()
 }
 
-/// What the groups of the user's own presets start with, before a number.
-const PRESET: &str = "Preset ";
-
 /// The file with the user's own presets, which is beside those of the tables, as all of them offer
 /// the same ones.
 fn presets_file(path: &Path) -> PathBuf {
     path.with_file_name("column-presets.ini")
 }
 
-/// The groups of the user's own presets, in their order.
-fn preset_groups(file: &glib::KeyFile) -> impl Iterator<Item = String> {
-    let groups = file.groups();
-    let numbers = groups
-        .iter()
-        .filter_map(|group| group.strip_prefix(PRESET)?.parse().ok());
-    let mut numbers: Vec<usize> = numbers.collect();
-    numbers.sort_unstable();
-    numbers
-        .into_iter()
-        .map(|number| format!("{PRESET}{number}"))
-}
-
 /// Offer the user's own presets as they are now, for the table that has its file at `path`.
 pub(super) fn load_presets(path: &Path, presets: &mut Presets<Arrangement>) {
-    let file = key_file::read(&presets_file(path));
-    let own = preset_groups(&file).filter_map(|group| {
-        let name = file.string(&group, "name").ok()?;
-        Some((name.into(), Arrangement::load(&file, &group)?))
-    });
-    presets.set_own(own.collect());
+    presets.load(&key_file::read(&presets_file(path)), Arrangement::load);
 }
 
 /// Write the user's own presets, which `path` says the place of as for [`load_presets`].
 pub(super) fn save_presets(path: &Path, presets: &Presets<Arrangement>) -> Result<(), String> {
     key_file::change(&presets_file(path), |file| {
-        for group in preset_groups(file) {
-            // It is there, as the file has just listed it.
-            let _ = file.remove_group(&group);
-        }
-        for (number, (name, arrangement)) in (1..).zip(presets.own()) {
-            let group = format!("{PRESET}{number}");
-            file.set_string(&group, "name", name);
-            arrangement.store(file, &group);
-        }
+        presets.store(file, Arrangement::store);
     })
 }
 
@@ -218,7 +192,7 @@ impl Layout {
         load_presets(path, &mut presets);
         // A file of `0.1.0-alpha.17` has presets in it that are not offered any more. The name of
         // the chosen one can be that of another by now.
-        let outdated = preset_groups(&file).next().is_some();
+        let outdated = presets::groups(&file).next().is_some();
         if let Ok(name) = file.string(LAYOUT, "own") {
             if !outdated {
                 presets.choose_named(&name);

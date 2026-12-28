@@ -88,6 +88,13 @@ impl Library {
         add("crossfade", &[], |library| {
             library.player.change_crossfade();
         });
+        add("equalizer", &[], |library| {
+            if let Some(window) = library.window.upgrade() {
+                library.player.equalizing.open(window.upcast_ref());
+            }
+            // The button shows whether the equalizer is on, and not whether its window is open.
+            library.player.equalize();
+        });
         add("favorite", &[], Self::change_favorite);
         add("mute", &["<Control>m"], |library| {
             library.player.change_mute();

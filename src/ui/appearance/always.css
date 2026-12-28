@@ -116,6 +116,11 @@ list.navigation-sidebar > row { min-height: 24px; padding: 0 8px; }
 }
 .dialog-content .scrolled-part > viewport > box { padding: 6px 16px 0; }
 
+.equalizer { padding: 14px 12px; border: 1px solid @borders; }
+/* All of it fades, so its parts do not have to. */
+.equalizer:disabled { opacity: 0.48; }
+.equalizer:disabled label { color: @theme_fg_color; }
+
 .preset-choice > button { font-weight: normal; }
 .column-list > row { padding: 2px 8px; }
 .drag-handle { opacity: 0.38; }

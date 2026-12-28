@@ -81,6 +81,7 @@ scale > trough {
     box-shadow: none;
 }
 scale.horizontal > trough { min-height: 4px; }
+scale.vertical > trough { min-width: 4px; }
 scale > trough > highlight {
     min-width: 4px;
     min-height: 4px;
