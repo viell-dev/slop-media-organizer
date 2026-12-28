@@ -27,9 +27,12 @@ struct Lists {
 }
 
 impl Lists {
-    fn read(file: &File) -> io::Result<Self> {
+    fn read(file: &File, movie: Option<Movie>) -> io::Result<Self> {
         let mut reader = BufReader::new(file);
-        let movie = Movie::read(&mut reader)?.ok_or_else(invalid)?;
+        let movie = match movie {
+            Some(movie) => movie,
+            None => Movie::read(&mut reader)?.ok_or_else(invalid)?,
+        };
         let mut nero = None;
         let unique = |atoms: &[Atom], name| {
             let mut matching = atoms.iter().filter(|atom| atom.name == name);
@@ -156,8 +159,8 @@ impl Lists {
     }
 }
 
-pub(in crate::tags) fn read(file: &File) -> Option<Binary> {
-    if let Ok(lists) = Lists::read(file) {
+pub(in crate::tags) fn read(file: &File, movie: Option<Movie>) -> Option<Binary> {
+    if let Ok(lists) = Lists::read(file, movie) {
         if let Some(list) = lists.list() {
             return Some(list);
         }
@@ -175,7 +178,7 @@ pub(in crate::tags) fn read(file: &File) -> Option<Binary> {
 
 pub(in crate::tags) fn write(path: &Path, write: &Write) -> Result<()> {
     let file = File::options().read(true).write(true).open(path)?;
-    Lists::read(&file)
+    Lists::read(&file, None)
         .and_then(|lists| match write {
             Write::Edit(edits) => lists.edit(&file, edits),
             Write::Nero(list) => lists.replace(&file, list.as_deref()),

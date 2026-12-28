@@ -641,10 +641,14 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     if let Some(tag) = cd::tag(path) {
         return open_cd(path, tag);
     }
-    if let Some(format) = video::format(path)? {
+    let inspected = video::inspect(path)?;
+    if let Some(format) = inspected.format {
         return open_video(path, format, read_art);
     }
-    let file = File::open(path)?;
+    let (file, movie) = match inspected.audio {
+        Some((file, movie)) => (file, Some(movie)),
+        None => (File::open(path)?, None),
+    };
     let stat = Stat::of(&file)?;
     let mut reader = BufReader::new(file);
     if let Some(format) = dsd::format(reader.fill_buf()?) {
@@ -670,7 +674,7 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         natives.push(Native::Id3v1(legacy));
     }
     let chapters = if format == Format::M4a {
-        mp4::chapters::read(reader.get_ref()).map(Into::into)
+        mp4::chapters::read(reader.get_ref(), movie).map(Into::into)
     } else {
         None
     };

@@ -73,7 +73,7 @@ fn a_video_is_what_it_has_inside() {
     fs::write(&path, &stream[100..]).unwrap();
     assert!(is_video(&path).unwrap());
     let expected = Some(Format::Video(Container::MpegTs));
-    assert_eq!(video::format(&path).unwrap(), expected);
+    assert_eq!(video::inspect(&path).unwrap().format, expected);
     let path = dir.path().join("code.ts");
     fs::write(&path, "export const Greeting = \"Good day\";\n".repeat(60)).unwrap();
     assert!(!is_video(&path).unwrap());
@@ -139,7 +139,7 @@ fn an_mp4_file_is_a_song_if_it_has_no_video() {
     ] {
         let path = dir.path().join(name);
         fs::write(&path, bytes).unwrap();
-        assert_eq!(video::format(&path).unwrap(), expected, "{name}");
+        assert_eq!(video::inspect(&path).unwrap().format, expected, "{name}");
     }
 }
 
