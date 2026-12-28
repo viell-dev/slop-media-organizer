@@ -18,6 +18,7 @@ mod presets;
 mod rename;
 mod reorder;
 mod replaygain;
+mod session;
 mod settings;
 mod spaces;
 #[cfg(test)]

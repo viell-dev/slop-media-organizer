@@ -26,7 +26,7 @@ use super::{
     templates::Templates,
     tree::{State, Tree},
 };
-use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon, soon};
+use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon, session::Hold, soon};
 
 /// How long the names can take to be worked out before the window says that they take a while. Most
 /// take less.
@@ -52,7 +52,7 @@ pub(in crate::ui) struct RenameFiles {
     /// Whether another template was chosen while the names for the one before were worked out.
     stale: Cell<bool>,
     /// What stops the job that runs now, if one does.
-    running: RefCell<Option<Arc<AtomicBool>>>,
+    running: RefCell<Option<(Arc<AtomicBool>, Hold)>>,
     /// The last rename, if it can be undone.
     last: Cell<Option<Last>>,
     /// What went wrong, until the names are worked out again.
@@ -611,7 +611,8 @@ impl RenameFiles {
 
     fn start(&self, what: Renaming) {
         self.widgets.say("", &[]);
-        self.running.replace(Some((self.run)(what)));
+        let hold = Hold::new(self.window().as_ref(), "Files are being renamed");
+        self.running.replace(Some(((self.run)(what), hold)));
         self.widgets.cancel.set_label("Stop");
         self.update_buttons();
         // It stays where it is, and nothing gets the focus. A second click or Enter would stop it
@@ -624,7 +625,7 @@ impl RenameFiles {
     /// Stop what runs now, if anything does. The window stays until it has ended.
     fn stop(&self) -> bool {
         let running = self.running.borrow();
-        if let Some(stop) = &*running {
+        if let Some((stop, _)) = &*running {
             stop.store(true, Ordering::Relaxed);
             self.widgets.cancel.set_sensitive(false);
         }

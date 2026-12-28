@@ -72,6 +72,7 @@ impl Editor {
                 window.close();
             }
         ));
+        self.follow_session(window);
         let editor = Rc::clone(self);
         window.connect_close_request(move |window| {
             if let Some(work) = &editor.state.borrow().work {
@@ -96,6 +97,26 @@ impl Editor {
             });
             glib::Propagation::Stop
         });
+    }
+
+    /// Take what is typed into an open cell for an edit once the session is about to end.
+    fn follow_session(self: &Rc<Self>, window: &gtk::Window) {
+        let Some(app) = window.application() else {
+            return;
+        };
+        let editor = Rc::downgrade(self);
+        let ending = glib::closure_local!(
+            #[watch]
+            window,
+            move |_app: gtk::Application| {
+                let _ = window;
+                if let Some(editor) = editor.upgrade() {
+                    editor.canvas.commit_edit();
+                    editor.review();
+                }
+            }
+        );
+        app.connect_closure("query-end", false, ending);
     }
 
     /// What a save does: first to the files with edits, then to the others that it changes.

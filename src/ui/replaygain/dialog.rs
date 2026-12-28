@@ -30,6 +30,7 @@ use crate::ui::{
     editor::{self, File, LOADER_THREADS, Versions, count},
     icons::Icon,
     issues::{self, ListButton},
+    session::Hold,
     soon,
 };
 
@@ -363,7 +364,12 @@ impl Run {
         if let Some(window) = self.window.upgrade() {
             gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
         }
+        let hold = Hold::new(
+            self.window.upgrade().as_ref(),
+            "ReplayGain is being calculated",
+        );
         let result = self.calculate(measured).await;
+        drop(hold);
         self.stage.set(Stage::Done);
         let files = self.indexed.len();
         self.text
