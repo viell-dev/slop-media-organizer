@@ -115,6 +115,7 @@ impl Row {
         let state = match shown.fate {
             Fate::Replaced => "Replaced by the new cover",
             Fate::Locked(reason) => reason,
+            _ if shown.remove_only => "WebM · Remove only",
             _ if shown.picture.is_new() => "New",
             _ => "",
         };

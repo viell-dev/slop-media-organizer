@@ -368,7 +368,7 @@ fn an_edit_can_go_on_and_be_undone() {
 
 #[test]
 fn a_form_shows_the_first_picture() {
-    let songs = Songs::new(&["a.mp3", "b.mka"]);
+    let songs = Songs::new(&["a.mp3", "b.webm"]);
     with_covers(&songs, 1, 2);
     let mut grid = songs.grid();
     let shown = |grid: &Grid| {
@@ -402,7 +402,7 @@ fn a_form_shows_the_first_picture() {
     assert_ne!(changed, stored);
 
     let summary = Summary::new(&grid, RecordId(1));
-    let reason = "The app cannot write pictures to Matroska audio files";
+    let reason = "The WebM guidelines do not support attachments. You can only remove pictures from WebM files";
     assert_eq!((&*summary.text, &summary.first), ("", &None));
     assert_eq!(summary.refusal.as_deref(), Some(reason));
 }
@@ -675,12 +675,12 @@ fn a_refused_list_says_why() {
 
 #[test]
 fn files_without_a_place_for_pictures_are_left_out() {
-    let songs = Songs::new(&["a.mka", "b.mp3", "c.webm", "d.flac", "e.flac"]);
+    let songs = Songs::new(&["a.webm", "b.mp3", "c.webm", "d.flac", "e.flac"]);
     let mut grid = songs.grid();
     let refused = Chosen::new(&grid, &[RecordId(0)]).unwrap_err();
     assert_eq!(
         refused,
-        "The app cannot write pictures to Matroska audio files"
+        "The WebM guidelines do not support attachments. You can only remove pictures from WebM files"
     );
     let chosen = Chosen::new(&grid, &all(&grid)).unwrap();
     assert_eq!(chosen.files, [1, 3, 4].map(RecordId));
@@ -801,4 +801,101 @@ fn a_thousand_files_are_quick() {
     let each = start.elapsed() / 5;
     assert!(each < Duration::from_millis(500), "{each:?}");
     assert_eq!(pictures.apply(&mut grid), 1000);
+}
+
+#[test]
+fn matroska_covers_in_a_mixed_selection_keep_their_own_numbers() {
+    let songs = Songs::new(&["a.mka", "b.mka", "c.webm", "d.mp3"]);
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    pictures.add(&picture(1));
+    let second = pictures.add(&picture(2));
+    pictures.describe(second, back(), "Tray");
+    let outcome = pictures.outcome(&grid);
+    assert!(
+        pictures
+            .notes(&outcome)
+            .iter()
+            .any(|note| note.contains("WebM"))
+    );
+    assert_eq!(pictures.apply(&mut grid), 3);
+    grid.undo();
+    assert_eq!(grid.pending_edits(), 0);
+    grid.redo();
+    save_all(&grid);
+    assert_eq!(songs.stored("c.webm"), []);
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    let outcome = pictures.outcome(&grid);
+    let rows: Vec<_> = pictures.rows(&outcome).collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].files.len(), 3);
+    let back = rows[1].row;
+    pictures.replace(back, &picture(3));
+    pictures.add(&picture(4));
+    assert_eq!(pictures.apply(&mut grid), 3);
+    save_all(&grid);
+    for name in ["a.mka", "b.mka"] {
+        let at = Location::MatroskaAudio;
+        assert_eq!(
+            songs.stored(name),
+            [
+                (at, "Cover (front) 4".to_owned()),
+                (at, "Cover (back) 3".to_owned())
+            ]
+        );
+    }
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    pictures.remove(0);
+    pictures.remove(1);
+    assert_eq!(pictures.apply(&mut grid), 3);
+    save_all(&grid);
+    assert_eq!(songs.stored("a.mka"), []);
+}
+
+#[test]
+fn the_header_decides_which_pictures_can_only_be_removed() {
+    let songs = Songs::new(&["a.mka", "b.mka"]);
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    pictures.add(&picture(1));
+    pictures.apply(&mut grid);
+    save_all(&grid);
+
+    // Keep the extension. An audio-only WebM file has the same format as Matroska audio.
+    let path = songs.path("a.mka");
+    let mut bytes = fs::read(&path).unwrap();
+    let start = bytes
+        .windows(8)
+        .position(|name| name == b"matroska")
+        .unwrap();
+    bytes[start..start + 8].copy_from_slice(b"webm\0\0\0\0");
+    fs::write(&path, &bytes).unwrap();
+
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    let outcome = pictures.outcome(&grid);
+    assert_eq!(pictures.rows(&outcome).count(), 2);
+    assert!(pictures.rows(&outcome).any(|row| row.remove_only));
+    pictures.add(&picture(2));
+    assert_eq!(pictures.apply(&mut grid), 1);
+    save_all(&grid);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    let outcome = pictures.outcome(&grid);
+    let remove = pictures
+        .rows(&outcome)
+        .find(|row| row.remove_only)
+        .unwrap()
+        .row;
+    pictures.remove(remove);
+    assert_eq!(pictures.apply(&mut grid), 1);
+    save_all(&grid);
+    assert_eq!(songs.stored("a.mka"), []);
+    assert_eq!(
+        songs.stored("b.mka"),
+        [(Location::MatroskaAudio, "Cover (front) 2".to_owned())]
+    );
 }

@@ -82,6 +82,9 @@ fn documented<'a>(location: Location, keys: impl Iterator<Item = &'a str>) -> St
     let keys = keys.into_iter();
     let keys = keys.map(|key| match key.strip_prefix("----:com.apple.iTunes:") {
         Some(name) => format!("`{name}`"),
+        None if location.is_matroska() && key == crate::tags::matroska::PICTURE => {
+            "Pictures".into()
+        }
         None if location == Location::Mp4 => format!("`{key}` atom"),
         None => format!("`{key}`"),
     });

@@ -1653,8 +1653,16 @@ Which pictures a file can have depends on its format:
 
 - MP3, AAC, TTA, WAV, AIFF, DSF and DFF files have pictures in their ID3v2 tag, FLAC, Ogg, Opus and
   Speex files in their comments, and WavPack, Monkey's Audio, Musepack and TAK files in their APE
-  tag. M4A, MP4 and Windows Media files can have them too. The app cannot write pictures to
-  [Matroska and WebM files](https://github.com/viell-dev/slop-media-organizer/issues/509) yet.
+  tag. M4A, MP4 and Windows Media files can have them too.
+- In [Matroska files](./docs/tag-fields.md#matroska-files), pictures are attached files. The name
+  gives the type. A new front cover goes first, as `cover.jpg` or `cover.png`. Small and landscape
+  covers such as `small_cover.jpg` and `cover_land.jpg` stay. They show under **Other** with their
+  file names. **Replace…** keeps the name apart from the ending. Changing **Type** gives the picture
+  a new name. Removing a picture also removes tags that refer only to that picture.
+- In WebM files you can open pictures, save copies and remove them. The [WebM
+  guidelines](https://www.webmproject.org/docs/container/#attachment) do not support attachments, so
+  adding or changing pictures skips these files, even in a selection with others. Their pictures
+  have separate rows marked **WebM · Remove only**.
 - In M4A and MP4 files, a picture has no type and no description. Programs show the first one as the
   cover, so that is the one that a new front cover replaces.
 - An APE tag can only have one picture of each type. It stores the description as the name of an
@@ -2471,6 +2479,10 @@ six choices as [a single field](#where-files-store-a-tag):
 | Read and write  | ID3v2 in MP3, AAC, TTA, AIFF, WAV and DSD files, RIFF INFO in WAV files, Vorbis comments, MP4, Matroska and Windows Media in songs and videos, APEv2 in WavPack, Monkey's Audio, Musepack and TAK files            |
 | Read and update | APEv2 and ID3v1 in MP3, AAC and TTA files, the text chunks of AIFF files, and the text of DSDIFF files                                                                                                             |
 | Read only       | Lyrics3 in MP3, AAC and TTA files, ID3v1 in WavPack, Monkey's Audio, Musepack and TAK files, RIFF INFO in AVI files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file |
+
+[Attached pictures](#pictures) in Matroska and WebM files are separate from the tags. **Remove** and
+**Read and remove** here leave them alone. To take them out on each save, choose **Remove** for
+**Pictures** under [**Tag Mapping**](#where-files-store-a-tag).
 
 - **Read and write** adds the metadata to files without it, with every tag that it has a field
   for.

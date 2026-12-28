@@ -96,6 +96,10 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
          only the library has the tags.",
     ));
 
+    content.append(&note(
+        "Attached pictures in Matroska and WebM files are separate from the tags. Only Pictures in Tag Mapping can remove them automatically.",
+    ));
+
     content.append(&heading("ID3v2"));
     let (row, show) = version(draft);
     shows.push(show);

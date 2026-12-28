@@ -15,11 +15,14 @@ use crate::{
     tags::{
         self, Field, Format, InFile, Location, Use, Version,
         pictures::{
-            Digest, Edit, Kind, List, Picture, fit, holds, lock, moves, takes_new, writable,
+            Digest, Edit, Kind, List, Picture, edit_use, fit, holds, lock, moves, takes_new, webm,
+            writable,
         },
     },
 };
 
+const WEBM: &str =
+    "the WebM guidelines do not support attachments. You can only remove pictures from WebM files";
 const SUBTRACK: &str = "the app edits the pictures of the whole recording";
 const UNKNOWN: &str = "the tags are not read yet, or cannot be read";
 /// Why a file is left out whose pictures could not be read.
@@ -204,6 +207,8 @@ impl Chosen {
         if records.columns().custom().hidden(Field::Pictures) {
             return Err(HIDDEN.to_owned());
         }
+        let empty_webm =
+            |data: &tags::Metadata| webm(data.in_file()) && data.tags.picture_text().is_empty();
         let all: BTreeSet<_> = chosen.iter().copied().collect();
         let files = records.files();
         for &record in &all {
@@ -217,6 +222,7 @@ impl Chosen {
             } else {
                 match records.metadata(record) {
                     None => UNKNOWN.to_owned(),
+                    Some(data) if empty_webm(data) => WEBM.to_owned(),
                     Some(data) if locations(data.format).next().is_none() => {
                         let format = data.format.title();
                         format!("the app cannot write pictures to {format} files")
@@ -230,7 +236,9 @@ impl Chosen {
         let is_file = |record: &&RecordId| {
             let data = records.metadata(**record);
             !records.is_song(**record)
-                && data.is_some_and(|data| locations(data.format).next().is_some())
+                && data.is_some_and(|data| {
+                    !empty_webm(data) && locations(data.format).next().is_some()
+                })
         };
         list.files = chosen.iter().filter(is_file).copied().collect();
         if list.files.is_empty() {
@@ -271,6 +279,7 @@ struct File {
     stores: Vec<Store>,
     /// Whether another program has changed them since they were edited.
     is_outdated: bool,
+    webm: bool,
 }
 
 /// The pictures in one kind of metadata of a file.
@@ -304,6 +313,7 @@ struct Row {
     is_removed: bool,
     /// Whether only MP4 files have it, which know neither its type nor a description.
     is_plain: bool,
+    remove_only: bool,
 }
 
 /// What becomes of a picture in a file, in the order in which one of them is shown if it is in several
@@ -333,6 +343,8 @@ pub struct Shown<'a> {
     pub files: &'a [RecordId],
     /// Whether it can have a type and a description.
     pub has_type: bool,
+    /// The `WebM` guidelines do not support attachments.
+    pub remove_only: bool,
 }
 
 /// What an edit does to all files.
@@ -393,7 +405,7 @@ impl Row {
         } else if same_bytes {
             picture.described(self.picture.kind, &self.picture.description)
         } else {
-            self.picture.clone()
+            self.picture.replacing(picture)
         }
     }
 }
@@ -405,6 +417,20 @@ fn same(location: Location, one: &Picture, other: &Picture) -> bool {
 }
 
 impl Store {
+    fn front(&self, after: &[Picture], place: Option<usize>, replaces: bool) -> usize {
+        if self.location.is_matroska() && replaces {
+            return 0;
+        }
+        if let Some(place) = place {
+            return place;
+        }
+        if self.location == Location::Mp4 {
+            return after.len().min(usize::from(!replaces));
+        }
+        let is_front = |picture: &Picture| picture.kind == Kind::FRONT;
+        after.iter().rposition(is_front).map_or(0, |last| last + 1)
+    }
+
     /// The pictures after the edit, or why the file cannot have those. `note` hears what becomes of each
     /// row.
     fn after(
@@ -427,7 +453,7 @@ impl Store {
             }
         };
         let new = rows.iter().enumerate();
-        let new = new.filter(|(_, row)| row.is_new() && !row.is_removed);
+        let new = new.filter(|(_, row)| !webm(file) && row.is_new() && !row.is_removed);
         let new: Vec<_> = new.filter(|(_, row)| has_place(row)).collect();
         let is_front = |row: &Row| row.picture.kind == Kind::FRONT;
         let replaces_now = replaces && new.iter().any(|(_, row)| is_front(row));
@@ -441,6 +467,9 @@ impl Store {
                 after.push(entry.picture.clone());
             } else if row.is_removed {
                 note(entry.row, Fate::Removed);
+            } else if row.remove_only {
+                note(entry.row, Fate::Stays);
+                after.push(entry.picture.clone());
             } else if replaces_now && row.is_front(location, index) {
                 note(entry.row, Fate::Replaced);
                 place.get_or_insert(after.len());
@@ -455,7 +484,9 @@ impl Store {
                 }
                 // A file does not get a picture that it has already.
                 let twin = after.iter().position(|other: &Picture| {
-                    (other.is_new() || picture.is_new()) && same(location, other, &picture)
+                    !location.is_matroska()
+                        && (other.is_new() || picture.is_new())
+                        && same(location, other, &picture)
                 });
                 match twin {
                     None => after.push(picture),
@@ -467,13 +498,8 @@ impl Store {
         if goes {
             return Ok(after);
         }
-        let mut front = place.unwrap_or_else(|| {
-            if location == Location::Mp4 {
-                return after.len().min(usize::from(!replaces));
-            }
-            let is_front = |picture: &Picture| picture.kind == Kind::FRONT;
-            after.iter().rposition(is_front).map_or(0, |last| last + 1)
-        });
+        let mut first = gone.first().copied().filter(|_| location.is_matroska());
+        let mut front = self.front(&after, place, replaces);
         // Metadata that a save only updates gets one picture for those that go.
         let takes_new = self.usage == Use::Write;
         let limit = if takes_new {
@@ -495,7 +521,12 @@ impl Store {
                 continue;
             }
             let known = gone.iter().find(|picture| is_same(picture));
-            let picture = known.map_or(&row.picture, |known| *known).clone();
+            let picture = if location.is_matroska() {
+                let old = is_front(row).then(|| first.take()).flatten();
+                old.map_or_else(|| row.picture.clone(), |old| row.picture.replacing(old))
+            } else {
+                known.map_or(&row.picture, |known| *known).clone()
+            };
             if is_front(row) {
                 after.insert(front, picture);
                 front += 1;
@@ -538,39 +569,49 @@ impl Pictures {
         }
         // The pictures in MP4 files have no type, so they go to those of other files that are the same.
         for is_mp4 in [false, true] {
-            for store in pictures.files.iter_mut().flat_map(|file| &mut file.stores) {
-                if is_mp4 != (store.location == Location::Mp4) {
-                    continue;
-                }
-                for (place, entry) in store.now.iter_mut().enumerate() {
-                    entry.row = pictures.rows.len();
-                    let mut picture = entry.picture.clone();
-                    if is_mp4 {
-                        let kinds = [Kind::FRONT, Kind::OTHER];
-                        picture.kind = kinds[place.min(1)];
-                        let same = pictures.rows.iter().enumerate().filter(|(_, row)| {
-                            row.picture.digest() == picture.digest()
-                                && (!row.is_plain || row.picture.kind == picture.kind)
-                        });
-                        let same = same.max_by_key(|(_, row)| row.picture.kind == picture.kind);
-                        if let Some((row, _)) = same {
-                            entry.row = row;
-                            continue;
-                        }
-                    } else {
-                        picture = picture.described(picture.kind, picture.own_description());
-                        let about = (picture.digest(), picture.kind, picture.description.clone());
-                        entry.row = *ids.entry(about).or_insert(entry.row);
-                        if entry.row < pictures.rows.len() {
-                            continue;
-                        }
+            for file in &mut pictures.files {
+                for store in &mut file.stores {
+                    if is_mp4 != (store.location == Location::Mp4) {
+                        continue;
                     }
-                    pictures.rows.push(Row {
-                        was: Some(picture.clone()),
-                        picture,
-                        is_removed: false,
-                        is_plain: is_mp4,
-                    });
+                    for (place, entry) in store.now.iter_mut().enumerate() {
+                        entry.row = pictures.rows.len();
+                        let mut picture = entry.picture.clone();
+                        if is_mp4 {
+                            let kinds = [Kind::FRONT, Kind::OTHER];
+                            picture.kind = kinds[place.min(1)];
+                            let same = pictures.rows.iter().enumerate().filter(|(_, row)| {
+                                !row.remove_only
+                                    && row.picture.digest() == picture.digest()
+                                    && (!row.is_plain || row.picture.kind == picture.kind)
+                            });
+                            let same = same.max_by_key(|(_, row)| row.picture.kind == picture.kind);
+                            if let Some((row, _)) = same {
+                                entry.row = row;
+                                continue;
+                            }
+                        } else {
+                            picture = picture.described(picture.kind, picture.own_description());
+                            let about = (
+                                picture.digest(),
+                                picture.kind,
+                                picture.description.clone(),
+                                picture.attachment_name().map(str::to_owned),
+                                file.webm,
+                            );
+                            entry.row = *ids.entry(about).or_insert(entry.row);
+                            if entry.row < pictures.rows.len() {
+                                continue;
+                            }
+                        }
+                        pictures.rows.push(Row {
+                            was: Some(picture.clone()),
+                            picture,
+                            is_removed: false,
+                            is_plain: is_mp4,
+                            remove_only: file.webm,
+                        });
+                    }
                 }
             }
         }
@@ -603,6 +644,12 @@ impl Pictures {
         }
     }
 
+    /// `WebM` files can only lose pictures.
+    #[must_use]
+    pub fn can_add(&self) -> bool {
+        self.files.iter().any(|file| !file.webm)
+    }
+
     /// The files that take part.
     pub fn files(&self) -> impl ExactSizeIterator<Item = RecordId> {
         self.files.iter().map(|file| file.record)
@@ -627,6 +674,7 @@ impl Pictures {
                 fate,
                 files,
                 has_type: !row.is_plain,
+                remove_only: row.remove_only,
             })
         })
     }
@@ -659,6 +707,7 @@ impl Pictures {
             picture: picture.described(kind, ""),
             is_removed: false,
             is_plain: false,
+            remove_only: false,
         });
         self.rows.len() - 1
     }
@@ -666,7 +715,7 @@ impl Pictures {
     /// Have another picture in place of that in a row, with the same type and description.
     pub fn replace(&mut self, row: usize, picture: &Picture) {
         let old = &mut self.rows[row].picture;
-        *old = picture.described(old.kind, &old.description);
+        *old = picture.described(old.kind, &old.description).replacing(old);
     }
 
     /// Take a picture out of the files that have it.
@@ -753,7 +802,7 @@ impl Pictures {
             outcome.plain += usize::from(is_plain);
             outcome.kept += usize::from(keeps);
             let has_all = new.iter().all(|row| fates.contains_key(row));
-            outcome.without_new += usize::from(!has_all && refused.is_none());
+            outcome.without_new += usize::from(!file.webm && !has_all && refused.is_none());
             for (row, fate) in fates {
                 outcome.rows[row].entry(fate).or_default().push(file.record);
             }
@@ -801,6 +850,9 @@ impl Pictures {
             format!("{what} left out: {reason}.")
         });
         let mut notes: Vec<_> = left_out.collect();
+        if self.files.iter().any(|file| file.webm) && !self.left_out.contains_key(WEBM) {
+            notes.push(format!("{}.", sentence(WEBM)));
+        }
         let outdated = self.files.iter().filter(|file| file.is_outdated).count();
         if outdated > 0 {
             let files = count(outdated, "file", "files");
@@ -863,7 +915,7 @@ impl File {
             location,
             before: Vec::new(),
             now: Vec::new(),
-            usage: file.custom.rules().of(file.format, location),
+            usage: edit_use(file, location),
         };
         let mut stores: Vec<_> = locations(file.format).map(empty).collect();
         for (location, picture) in found {
@@ -904,6 +956,7 @@ impl File {
             record,
             stores,
             is_outdated,
+            webm: webm(file),
         }
     }
 }

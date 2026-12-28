@@ -223,6 +223,7 @@ pub struct Picture {
     pub description: String,
     /// The format that the metadata states.
     mime: String,
+    pub(super) attachment: Option<super::matroska::Attachment>,
     digest: Digest,
     encoding: Encoding,
     /// Only a new picture has its bytes.
@@ -235,6 +236,7 @@ impl PartialEq for Picture {
         parts(self) == parts(other)
             && self.description == other.description
             && self.mime == other.mime
+            && self.attachment == other.attachment
     }
 }
 
@@ -254,6 +256,7 @@ impl Picture {
             kind,
             description: description.to_owned(),
             mime: mime.unwrap_or_default().to_owned(),
+            attachment: None,
             digest: Digest::of(bytes),
             encoding: Encoding::of(bytes),
             bytes: None,
@@ -299,6 +302,23 @@ impl Picture {
             bytes: Some(bytes.into()),
             ..Self::new(Kind::FRONT, "", mime, bytes)
         })
+    }
+
+    /// A replacement keeps the identity of the attached file, even in a selection of many files.
+    #[must_use]
+    pub(crate) fn replacing(&self, old: &Self) -> Self {
+        Self {
+            attachment: old.attachment.clone(),
+            ..self.clone()
+        }
+    }
+
+    /// The original file name helps distinguish covers that all have the type Other.
+    pub(crate) fn attachment_name(&self) -> Option<&str> {
+        self.attachment
+            .as_ref()
+            .filter(|_| self.kind == Kind::OTHER)
+            .map(|file| file.name.as_str())
     }
 
     /// The same picture with another kind and description.
@@ -350,7 +370,10 @@ impl Picture {
     /// What it is called in the list of pictures, such as `Cover (back) “Tray”`.
     #[must_use]
     pub fn name(&self) -> String {
-        let title = self.kind.title();
+        let mut title = self.kind.title();
+        if let Some(name) = self.attachment_name() {
+            title = format!("{title} ({name})");
+        }
         match self.own_description() {
             "" => title,
             description => format!("{title} “{description}”"),
@@ -479,7 +502,7 @@ pub const fn holds(location: Location) -> bool {
     matches!(
         location,
         Location::Id3 | Location::Vorbis | Location::Ape | Location::Mp4 | Location::Asf
-    )
+    ) || location.is_matroska()
 }
 
 /// The key of pictures of a kind in a kind of metadata.
@@ -490,6 +513,7 @@ fn key(location: Location, kind: Kind) -> Option<&'static str> {
         Location::Ape => kind.ape_key(),
         Location::Mp4 => Some("covr"),
         Location::Asf => Some("WM/Picture"),
+        Location::MatroskaAudio | Location::MatroskaVideo => Some(super::matroska::PICTURE),
         _ => None,
     }
 }
@@ -506,6 +530,7 @@ pub(super) fn of_ape(key: &str, bytes: &[u8]) -> Option<lofty_picture::Picture> 
         description: ape_description(key, &name).to_owned(),
         mime: encoding.mime().to_owned(),
         digest: Digest::NONE,
+        attachment: None,
         encoding,
         bytes: None,
     };
@@ -659,6 +684,10 @@ pub(super) fn can_move(file: InFile<'_>) -> bool {
         .map(|(location, _)| *location);
     file.tags.iter().any(|(kind, items)| {
         let location = kind.location();
+        if location.is_matroska() {
+            return attached_use(file, location) == Use::Remove
+                && captions(location, items).next().is_some();
+        }
         let goes = file.custom.rules().of(file.format, location) == Use::Take;
         holds(location)
             && (goes || usual != Some(location))
@@ -722,7 +751,11 @@ pub(super) fn pictured(location: Location, key: &str) -> bool {
     match location {
         Location::Id3 => key == "APIC",
         Location::Vorbis => key == PICTURE,
-        Location::Ape | Location::Asf | Location::Mp4 => super::keys::binary(location, key),
+        Location::Ape
+        | Location::Asf
+        | Location::Mp4
+        | Location::MatroskaAudio
+        | Location::MatroskaVideo => super::keys::binary(location, key),
         _ => false,
     }
 }
@@ -737,6 +770,28 @@ pub(super) fn chosen(file: InFile<'_>, tag: TagKind, key: &str) -> Use {
     }
 }
 
+/// Attachments are outside Matroska tags. Only an explicit choice for Pictures removes them.
+pub(super) fn attached_use(file: InFile<'_>, location: Location) -> Use {
+    let mut keys = file.custom.slots(super::Field::Pictures).iter();
+    let key = keys.find(|slot| slot.key.is(location, super::matroska::PICTURE));
+    key.map_or(Use::Ignore, |slot| slot.key.usage)
+}
+
+/// Whether the header identifies a `WebM` file, including an audio-only one.
+#[must_use]
+pub(crate) fn webm(file: InFile<'_>) -> bool {
+    file.tags.attached.as_ref().is_some_and(|files| files.webm)
+}
+
+/// What the settings say about edits in one place. Attachments are separate from the tags.
+#[must_use]
+pub(crate) fn edit_use(file: InFile<'_>, location: Location) -> Use {
+    if location.is_matroska() {
+        return attached_use(file, location);
+    }
+    file.custom.rules().of(file.format, location)
+}
+
 /// What a save does with a picture in metadata with this use.
 pub(super) fn usage_in(metadata: Use, file: InFile<'_>, tag: TagKind, picture: &Picture) -> Use {
     let key = picture.key(tag.location());
@@ -745,6 +800,9 @@ pub(super) fn usage_in(metadata: Use, file: InFile<'_>, tag: TagKind, picture: &
 
 /// What the settings have a save do with a picture in a kind of metadata of a file.
 fn usage(file: InFile<'_>, location: Location, picture: &Picture) -> Use {
+    if location.is_matroska() {
+        return attached_use(file, location);
+    }
     let before = file.tags.get(location).map(|(kind, _)| kind);
     let metadata = file.custom.rules().of(file.format, location);
     usage_in(metadata, file, file.kind_after(location, before), picture)
@@ -761,7 +819,7 @@ pub fn writable(file: InFile<'_>, location: Location, picture: &Picture) -> bool
 /// before that.
 #[must_use]
 pub fn moves(file: InFile<'_>, location: Location, picture: &Picture) -> bool {
-    holds(location) && usage(file, location, picture) == Use::Take
+    holds(location) && !location.is_matroska() && usage(file, location, picture) == Use::Take
 }
 
 /// Why an edit cannot change a picture that a file has in a kind of metadata, if so.
@@ -783,7 +841,7 @@ pub fn lock(file: InFile<'_>, location: Location, picture: &Picture) -> Option<&
 /// Whether a file gets new pictures in this kind of metadata, also if it has none yet.
 #[must_use]
 pub fn takes_new(file: InFile<'_>, location: Location) -> bool {
-    file.custom.rules().of(file.format, location) == Use::Write
+    !webm(file) && edit_use(file, location) == Use::Write
 }
 
 /// What a list becomes in a file, or why the file cannot have such a list. That is about its new and

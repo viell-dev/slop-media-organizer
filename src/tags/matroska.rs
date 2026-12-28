@@ -2,8 +2,8 @@
 //!
 //! A tag there has a name, and it is about something: a level, such as 30 for a song and 50 for the
 //! album or the film, or a single track, chapter or attachment. The app only shows and changes
-//! those about the whole file. Beside them, the file itself has a title. Everything else stays as
-//! it is, byte for byte.
+//! those about the whole file. Beside them, the file itself has a title and attached pictures.
+//! Removing a picture takes its number out of the tags about it.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -24,6 +24,7 @@ use crate::languages;
 use ebml::{Element, Part, content, element, id, parts};
 
 mod attachments;
+pub(super) use attachments::{Attached, Attachment};
 mod ebml;
 #[cfg(test)]
 mod tests;
@@ -51,6 +52,7 @@ pub(super) struct Matroska {
     tags: Vec<Tag>,
     pictures: Vec<Picture>,
     skipped_pictures: Vec<String>,
+    pub(super) attached: Box<Attached>,
 }
 
 /// What the standard calls level 50. The number is the default one, so `MKVToolNix` leaves it out.
@@ -64,6 +66,7 @@ struct Tag {
     whole: bool,
     /// What it is about, and everything else that the app does not know.
     others: Vec<Vec<u8>>,
+    attachments: Vec<u64>,
     simple: Vec<Simple>,
 }
 
@@ -215,6 +218,7 @@ impl Tag {
         }
         Self {
             level,
+            attachments: Vec::new(),
             whole: true,
             others: vec![ebml::build(id::TARGETS, &target)],
             simple: Vec::new(),
@@ -224,6 +228,7 @@ impl Tag {
     fn read(part: &Part) -> io::Result<Self> {
         let mut tag = Self {
             level: None,
+            attachments: Vec::new(),
             whole: true,
             others: Vec::new(),
             simple: Vec::new(),
@@ -242,6 +247,7 @@ impl Tag {
                         let one = id::TARGET_PARTS.contains(&target.id);
                         tag.whole &= !one || target.number() == Some(0);
                         match target.id {
+                            id::TAG_ATTACHMENT_UID => tag.attachments.extend(target.number()),
                             id::TARGET_LEVEL => tag.level = target.number(),
                             id::TARGET_TYPE if LEVEL_50.contains(&target.content) => {
                                 tag.level = tag.level.or(Some(50));
@@ -366,6 +372,7 @@ impl Matroska {
             tags: Vec::new(),
             pictures: Vec::new(),
             skipped_pictures: Vec::new(),
+            attached: Box::default(),
         }
     }
 
@@ -374,7 +381,10 @@ impl Matroska {
         let mut reader = BufReader::new(File::open(path)?);
         let mut found = Self::new(kind);
         let elements = match index(&mut reader) {
-            Ok(index) => index.elements,
+            Ok(index) => {
+                found.attached.webm = index.webm;
+                index.elements
+            }
             // The player can still open a recording with a damaged start.
             Err(error) if error.kind() == io::ErrorKind::InvalidData => return Ok(None),
             Err(error) => return Err(error.into()),
@@ -400,15 +410,19 @@ impl Matroska {
                         }
                     }
                 }
+                id::TRACKS => found.links(&mut reader, element)?,
                 id::ATTACHMENTS => found.attachments(&mut reader, element, read_art)?,
                 _ => {}
             }
         }
-        // Tags that the app does not show have to stay as well.
-        let empty = found.title.is_none()
-            && found.tags.is_empty()
-            && found.pictures.is_empty()
-            && found.skipped_pictures.is_empty();
+        // Even a file with only a font attached has names and IDs to reserve for edits.
+        let empty = found.title.is_none() && found.tags.is_empty() && found.attached.is_empty();
+        found.attached.targets = found
+            .tags
+            .iter()
+            .filter(|tag| !tag.attachments.is_empty())
+            .map(|tag| tag.attachments.clone())
+            .collect();
         Ok((!empty).then_some(found))
     }
 
@@ -590,6 +604,7 @@ impl Matroska {
 
 /// The parts of a file that players look at before its sound and picture.
 struct Index {
+    webm: bool,
     /// Everything but the header is in here.
     segment: Element,
     elements: Vec<Element>,
@@ -603,6 +618,10 @@ fn index(reader: &mut (impl Read + Seek)) -> io::Result<Index> {
     if segment.id != id::HEADER {
         return Err(io::ErrorKind::InvalidData.into());
     }
+    let header = content(reader, &segment, MOST)?;
+    let webm = parts(&header)?
+        .iter()
+        .any(|part| part.id == id::NAME && part.text() == "webm");
     while segment.id != id::SEGMENT {
         segment = element(reader, segment.end.ok_or(io::ErrorKind::InvalidData)?)?;
     }
@@ -642,7 +661,11 @@ fn index(reader: &mut (impl Read + Seek)) -> io::Result<Index> {
         }
     }
     elements.sort_by_key(|element| element.start);
-    Ok(Index { segment, elements })
+    Ok(Index {
+        webm,
+        segment,
+        elements,
+    })
 }
 
 /// Check that there are not more elements than any real file has.

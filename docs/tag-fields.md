@@ -652,6 +652,7 @@ them in files that have them.
 | Original file name            | `ORIGINALFILENAME`      | `30:ORIGINALFILENAME`, `30:ORIGFILENAME`                                                                                    |
 | File owner                    | `OWNER`                 | `PURCHASE_OWNER`, `50:PURCHASE_OWNER`, `30:PURCHASE_OWNER`                                                                  |
 | Radio station                 | `RADIO_STATION`         | `30:RADIO_STATION`, `30:NETRADIOSTATION`                                                                                    |
+| Pictures                      |                         | Pictures                                                                                                                    |
 | Artist split                  | `MO_ARTIST`             | `30:MO_ARTIST`                                                                                                              |
 | Album artist split            | `MO_ALBUMARTIST`        | `30:MO_ALBUMARTIST`                                                                                                         |
 | Artist sort split             | `MO_ARTISTSORT`         | `30:MO_ARTISTSORT`                                                                                                          |
@@ -688,17 +689,26 @@ them in files that have them.
 - **Rating** is a number of stars from 0 to 5 in `RATING`, as in the standard, and not from 0 to 1.
 - The numbers of a track, a disc and a movement can have the total after them, such as `3/12`.
 
-The app does not show the tags of single audio tracks, chapters and attachments. They stay in the
-file, also if you choose to remove the metadata. When FFmpeg makes a Matroska file from an Ogg or
-Opus file, it adds the tags to the audio track, so the app does not show them. Fields inside other
-fields do not show either. They belong to the field that they are in: an edit keeps them, and they
-go when that is removed.
+The app does not show the tags of single audio tracks, chapters and attachments. Removing the
+metadata leaves these tags in the file. When FFmpeg makes a Matroska file from an Ogg or Opus file,
+it adds the tags to the audio track, so the app does not show them. Fields inside other fields do
+not show either. An edit keeps them, and they go when the field that holds them is removed.
 
 The [**Pictures** column](../README.md#pictures) counts attached files with a media type starting
 with `image/`. A font or document named `cover.jpg` does not count. The first picture in the file
 gives the column its label, even when the player prefers a later cover. The description comes from
 `FileDescription`. Without one, the app goes by the name, such as `cover.jpg` for **Cover (front)**
 or `back.png` for **Cover (back)**. An unrecognized name gives **Image**.
+
+**Pictures** stands for all these attachments together. The main cover follows the [Matroska
+convention](https://www.rfc-editor.org/rfc/rfc9559.html#section-21.1). For other types the app uses
+the names of **Save As…**. Players differ in which picture they show. The app puts a new primary
+cover first and gives pictures with the same name a number, as in `cover-2.jpg`.
+
+Replacing a picture keeps its number in the file (`FileUID`) and the tags about it. Replacing
+several front covers at once keeps those of the first. Removing a picture takes its number out of
+any tag about it. If that leaves the tag with no attachment to refer to, the tag goes too. **Info**
+shows these changes before you save.
 
 ### Languages
 

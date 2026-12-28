@@ -54,6 +54,9 @@ pub(super) const fn within(metadata: Use, key: Use) -> Use {
 impl<'a> InFile<'a> {
     /// What the app does with a key in files of this format.
     pub(super) fn usage(self, key: &NativeKey) -> Use {
+        if key.location.is_matroska() && key.holds_picture() {
+            return key.usage;
+        }
         let metadata = self.custom.rules().of(self.format, key.location);
         within(metadata, key.usage)
     }

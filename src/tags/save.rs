@@ -226,7 +226,17 @@ impl Change {
         if !self.has_pictures(&opened, |list| &list.before) {
             return Err(Error::PicturesChanged);
         }
-        if !opened.tags().same(&self.before) {
+        let current = opened.tags();
+        if self
+            .pictures
+            .lists
+            .iter()
+            .any(|list| list.location.is_matroska() && list.changes())
+            && current.attached != self.before.attached
+        {
+            return Err(Error::PicturesChanged);
+        }
+        if !current.same(&self.before) {
             return Err(Error::TagsChanged);
         }
         writer(&file.copy, opened)?;
@@ -432,7 +442,7 @@ mod tests {
         use crate::tags::{Others, pictures::Kind, plan_with};
 
         let picture = |last| Picture::with(&[0xff, 0xd8, 0xff, last]).unwrap();
-        for ext in ["mp3", "flac", "ogg", "wv", "m4a", "wma"] {
+        for ext in ["mp3", "flac", "ogg", "wv", "m4a", "wma", "mka"] {
             let (_dir, path) = fixture(ext).unwrap();
             let edit = |after: &[Picture]| {
                 let data = read(&path).unwrap();
@@ -445,6 +455,7 @@ mod tests {
                         "wv" => Location::Ape,
                         "m4a" => Location::Mp4,
                         "wma" => Location::Asf,
+                        "mka" => Location::MatroskaAudio,
                         _ => Location::Vorbis,
                     },
                     before,

@@ -94,6 +94,7 @@ pub(super) const fn others(field: Field, video: bool) -> &'static [&'static str]
 #[rustfmt::skip]
 const fn shared(field: Field) -> &'static [&'static str] {
     match field {
+        Field::Pictures => &[super::super::matroska::PICTURE],
         TrackNumber => &["30:PART_NUMBER", "TRACKNUMBER", "TRACK"],
         // The standard has the number of songs with the album. TagLib and others take that for the
         // number of discs.

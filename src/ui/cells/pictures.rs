@@ -343,7 +343,7 @@ impl Dialog {
             return;
         };
         let pictures = Pictures::new(&cells.grid(), chosen, found);
-        let any = pictures.files().len() > 0;
+        let any = pictures.can_add();
         self.pictures.replace(Some(pictures));
         let empty = gtk::Label::builder()
             .label("There are no pictures")
@@ -499,7 +499,7 @@ impl Dialog {
             _ => None,
         };
         let stays = |shown: &&Shown<'_>| shown.fate == Fate::Stays;
-        let changes = one.filter(stays);
+        let changes = one.filter(stays).filter(|one| !one.remove_only);
         self.buttons.remove.set_sensitive(all.iter().any(stays));
         self.buttons.replace.set_sensitive(changes.is_some());
         let has_bytes = one.is_some_and(|one| !one.picture.is_link());

@@ -304,8 +304,8 @@ pub fn each_picture(path: &Path, mut look: impl FnMut(Location, Picture, &[u8]))
     for native in &opened.natives {
         let location = native.kind().location();
         if pictures::holds(location) {
-            for picture in native.pictures() {
-                look(location, Picture::of(&picture), picture.data());
+            for (index, picture) in native.pictures().into_iter().enumerate() {
+                look(location, native.describe(index, &picture), picture.data());
             }
         }
     }
@@ -383,6 +383,10 @@ impl Opened {
         let mut tags: Tags = natives
             .map(|tag| (tag.kind(), tag.items_with(describe)))
             .collect();
+        tags.attached = self.natives.iter().find_map(|tag| match tag {
+            Native::Matroska(tag) => Some(std::sync::Arc::new(*tag.attached.clone())),
+            _ => None,
+        });
         tags.mp4_layout_blocks_chapters = self.chapters.blocked;
         tags.chapters = self.chapters.list.clone().or_else(|| {
             self.natives.iter().find_map(|tag| match tag {
@@ -468,7 +472,7 @@ impl Opened {
             let native = native.unwrap_or_else(|| Native::empty(step.kind));
             match &step.edits {
                 Some(edits) => native.save(path, format, step, edits)?,
-                None => native.remove(path, format)?,
+                None => native.remove(path, format, step.pictures.as_ref())?,
             }
         }
         Ok(())
