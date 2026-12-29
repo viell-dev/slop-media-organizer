@@ -16,7 +16,7 @@ use media_organizer::{
 };
 
 use super::{DELIVERY_INTERVAL, Editor, Work, gain::CALCULATIONS};
-use crate::ui::{frame::Frame, replaygain};
+use crate::ui::{cells::recovery, frame::Frame, replaygain};
 
 const BATCH_SIZE: usize = 128;
 
@@ -45,6 +45,13 @@ impl Editor {
         frame.more.insert_section(2, None, &calculations);
         window.insert_action_group("batch", Some(&actions));
         let footer = &frame.footer;
+        let editor = Rc::downgrade(self);
+        self.review_edits.connect_clicked(move |_| {
+            if let Some(editor) = editor.upgrade() {
+                editor.review_blocked();
+            }
+        });
+        footer.append(&self.review_edits);
         footer.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         footer.append(&self.cancel);
         footer.append(
@@ -127,6 +134,27 @@ impl Editor {
             records.review(grid.changes());
         }
         Job::pending(&grid, &self.state.borrow().indexed)
+    }
+
+    pub(super) fn has_blocked_edits(&self) -> bool {
+        let grid = self.cells.grid();
+        grid.source::<Records>().is_some_and(|records| {
+            grid.changes()
+                .any(|(cell, _)| records.blocked(cell.record).is_some())
+        })
+    }
+
+    fn review_blocked(&self) {
+        let Some(window) = self.window() else { return };
+        if !self.ready() {
+            return;
+        }
+        self.front
+            .discard_pastes(Some("Paste discarded because a review started"));
+        let saved = self.state.borrow().saved.unwrap_or_default();
+        // The button can disappear with the last edit. Leave the focus where Undo works.
+        self.front.take_focus();
+        recovery::open(&self.cells, &window, saved);
     }
 
     fn start_save(self: &Rc<Self>) {
@@ -244,6 +272,7 @@ impl Editor {
         let interrupted = worker.await.is_err() || (done != total && !stopped);
         self.cells.grid_mut().finish_save();
         let succeeded = done - failed;
+        self.state.borrow_mut().saved = (failed > 0 || done != total).then_some(succeeded);
         let mut summary = format!("Saved {succeeded} of {total} · {failed} failed");
         if interrupted {
             summary.push_str(" · Worker stopped early. Reopen the files to check them");

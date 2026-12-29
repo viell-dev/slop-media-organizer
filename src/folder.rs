@@ -27,8 +27,8 @@ pub use self::{
     gain::{Calculated, Calculation, Measured},
     load::{Loaded, Loading, load},
     records::{
-        Changed, FileEdits, Opened, Planned, Progress, Records, SEPARATOR, SongPlan, clock,
-        printable_string,
+        Blocked, Changed, FileEdits, Opened, Planned, Progress, Records, SEPARATOR, SongPlan,
+        Unavailable, clock, printable_string,
     },
     scan::{EXTENSIONS, Scan, scan, scan_until},
 };

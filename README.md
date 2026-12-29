@@ -2671,11 +2671,27 @@ Tag writes refuse read-only files and files with several hard links.
   also refuses a hidden file that has other permissions than new files get, as the server would give
   the copy those of new files.
 
-A save does not overwrite what another program has changed in a file since you opened it. The file
-then fails with a reason that says so, and the grid shows its new values. Your edits stay as they
-are, and **Save** again writes them. Only [pictures](#pictures) that another program has changed
-have to be edited again. If another song has taken the place of the file, neither happens: open the
-files again to edit that one.
+A file that changed in another program can fail to save. Both tag editors read it again if it
+appears to be the same recording. You see the new values for tags you left alone. Your edits,
+including fields you cleared, stay in place.
+
+**Review Edits** appears after a failed save while you still have edits for a changed or
+unavailable file. Select a file to see what happened and which edits are still pending, even in
+hidden columns or on other tabs. Files that saved successfully stay saved.
+
+- **Changed** means the editor read the file again. If both you and the other program changed a
+  tag to different values, **Your edit** keeps yours. **In file** drops that edit and takes the
+  value from the file. **(clear)** means you emptied the tag.
+- **Missing**, **Cannot read** or **Different recording** means the editor could not read the
+  original recording. Restore it or reconnect the drive and choose **Try Again**. To continue
+  without that file, check **Discard edits for this file**. This includes all its pending edits,
+  even pictures and values only the library keeps.
+- **Apply** puts all your choices into the editor as one step you can **Undo**. **Cancel** or
+  closing the window keeps your edits. Neither writes to the files.
+
+Use the editor itself for splits, [pictures](#pictures), subtracks and values only the library
+keeps. Pictures that changed in another program have to be edited again. You can also skip the
+review and **Save** again. The editor checks the files again before writing.
 
 Atomic replacement has been verified on local filesystems only: on Linux, and on NTFS on Windows.
 On network shares, saves have been tested, but not whether each replacement is atomic. Do not let

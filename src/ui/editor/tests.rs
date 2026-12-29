@@ -1,3 +1,4 @@
+mod recovery;
 mod tempo;
 
 use std::{fs, path::Path};
@@ -42,6 +43,8 @@ pub(in crate::ui) fn open_files() {
 
     let (window, editor, view) = test_editor();
     changed_elsewhere(&window, &editor, &view);
+    recovery::partial();
+    recovery::unavailable();
 
     let (window, editor, view) = test_editor();
     reopen(&editor, &view, dir.path(), 1);
@@ -689,6 +692,7 @@ fn changed_elsewhere(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui
     let reason =
         "Another program has changed this file. Try again to save your changes on top of that";
     assert_eq!(issue.reason(), reason);
+    recovery::choose_value(window, view, &path);
     action("grid.undo");
     assert_eq!(texts(), ["Theirs", "Their title"]);
     action("grid.redo");

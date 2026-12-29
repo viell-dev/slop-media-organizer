@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Review Edits** in both tag editors shows what is left after a save fails because files changed
+  or became unavailable. Choose which tag values to keep, try a file again or discard its edits.
+  One **Undo** brings back all edits you dropped
+  ([#561](https://github.com/viell-dev/slop-media-organizer/issues/561)).
+
 ## [0.1.0-alpha.45] - 2026-12-29
 
 **Convert Files** makes copies of songs as FLAC or MP3, and **Rip Songs** makes files of the songs

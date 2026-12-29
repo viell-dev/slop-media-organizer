@@ -19,7 +19,7 @@ use std::{
 
 use super::{Content, Edited, Entry, FileId, Info, Presence, Stamp, Store, store::SongChanges};
 use crate::{
-    folder::{FileEdits, Opened, Records, SongPlan},
+    folder::{FileEdits, Opened, Records, SongPlan, Unavailable},
     grid::{Grid, RecordId},
     subtracks::{Beside, KeptSong, KeptSongs},
     tags::{
@@ -40,6 +40,8 @@ pub struct Outcome {
     pub tags: Option<Metadata>,
     /// What the library keeps now, or why the edits were not saved.
     pub result: Result<KeptChanges, String>,
+    /// Why the file itself could not be read again, if so.
+    pub unavailable: Option<Unavailable>,
     /// What became of the songs in it, if any had edits.
     pub songs: Option<SavedSongs>,
 }
@@ -61,12 +63,16 @@ impl Outcome {
             record,
             tags,
             result,
+            unavailable,
             songs,
         } = self;
         let saved = result.is_ok();
         // The first record of a file can be a song within it, which has a result of its own.
         let is_file = grid.update_source(|records: &mut Records| {
             records.saved(record, tags, result);
+            if let Some(why) = unavailable {
+                records.unavailable(record, why);
+            }
             !records.is_song(record)
         });
         if saved && is_file.unwrap_or_default() {
@@ -84,6 +90,20 @@ impl Outcome {
             grid.mark_saved(song);
         }
         saved && songs_saved
+    }
+}
+
+impl Info {
+    /// Read a recording again for pending edits, with the same check as during a save.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the file is unavailable or appears to be another recording.
+    pub fn reread_for_edits(&self, path: &Path, custom: &Custom) -> Result<Metadata, Unavailable> {
+        let now = tags::read(path, custom).map_err(|_| Unavailable::at(path))?;
+        self.sounds_like(&(&now).into())
+            .then_some(now)
+            .ok_or(Unavailable::Replaced)
     }
 }
 
@@ -214,10 +234,16 @@ impl Job {
         let plan = songs.plan.as_ref().ok()?;
         let now = match tags::read(&self.path, custom) {
             Ok(now) => now,
-            Err(error) => return Some(self.refused(&error.describe(custom))),
+            Err(error) => {
+                let mut outcome = self.refused(&error.describe(custom));
+                outcome.unavailable = Some(Unavailable::at(&self.path));
+                return Some(outcome);
+            }
         };
         if !self.read.sounds_like(&(&now).into()) {
-            return Some(self.refused(&tags::Error::Replaced.to_string()));
+            let mut outcome = self.refused(&tags::Error::Replaced.to_string());
+            outcome.unavailable = Some(Unavailable::Replaced);
+            return Some(outcome);
         }
         if !plan.in_tags {
             return None;
@@ -248,6 +274,7 @@ impl Job {
             record: self.record,
             tags: None,
             result: Err(reason.to_owned()),
+            unavailable: None,
             songs: self.songs.as_ref().map(|songs| SavedSongs {
                 sheet: songs.sheet.clone(),
                 result: Err(reason.to_owned()),
@@ -426,6 +453,7 @@ impl Saver {
                     record: job.record,
                     tags: written.clone(),
                     result: Ok(KeptChanges::new()),
+                    unavailable: None,
                     songs: None,
                 }
             } else {
@@ -470,24 +498,36 @@ impl Saver {
         {
             return None;
         }
+        let mut unavailable = None;
         let result = result.map_err(|failure| match failure {
-            Failure::Tags(error) => {
-                let now = error
-                    .is_outdated()
-                    .then(|| tags::read(&job.path, custom).ok());
-                match now.flatten() {
-                    Some(now) if job.read.sounds_like(&(&now).into()) => {
+            Failure::Tags(error) if error.is_outdated() => {
+                match job.read.reread_for_edits(&job.path, custom) {
+                    Ok(now) => {
                         tags = Some(now);
                         match error {
                             tags::Error::PicturesChanged => error.to_string(),
                             _ => CHANGED.to_owned(),
                         }
                     }
-                    // Edits are for one song, and there is another one now.
-                    Some(_) => tags::Error::Replaced.to_string(),
-                    // A custom tag is called by its name, which only its definition knows.
-                    None => error.describe(custom),
+                    Err(why) => {
+                        unavailable = Some(why);
+                        if why == Unavailable::Replaced {
+                            tags::Error::Replaced.to_string()
+                        } else {
+                            error.describe(custom)
+                        }
+                    }
                 }
+            }
+            Failure::Tags(error) => {
+                // Refusing a write to a file that can still be read is a different problem.
+                if matches!(
+                    error,
+                    tags::Error::Io(_) | tags::Error::NotWritable | tags::Error::Unreadable(_)
+                ) {
+                    unavailable = job.read.reread_for_edits(&job.path, custom).err();
+                }
+                error.describe(custom)
             }
             Failure::Other(error) => error,
         });
@@ -501,6 +541,7 @@ impl Saver {
         Some(Outcome {
             record: job.record,
             tags,
+            unavailable,
             result,
             songs,
         })
