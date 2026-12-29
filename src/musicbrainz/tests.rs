@@ -1,0 +1,206 @@
+use std::{
+    io::{BufRead, BufReader, Write},
+    net::TcpListener,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+
+use super::*;
+use crate::tags::Field::*;
+
+const ID: &str = "11111111-2222-3333-4444-555555555555";
+const DATA: &str = include_str!("lanterns.json");
+
+fn release(data: &str) -> Release {
+    let request = Request::release(ID).unwrap();
+    let Answer::Release(album) = read::answer(&request, data.as_bytes()).unwrap() else {
+        panic!()
+    };
+    album
+}
+
+#[test]
+fn search_links_terms_and_pages() {
+    assert!(Request::search(" ", "", "").is_err());
+    assert!(Request::search("", "", "https://elsewhere.test/release/123").is_err());
+    assert!(Request::release("../release").is_err());
+    assert_eq!(
+        Request::search(
+            "album",
+            "artist",
+            &format!("https://musicbrainz.org/release/{ID}/?view=1")
+        )
+        .unwrap(),
+        Request::release(ID).unwrap()
+    );
+    let request = Request::search("A \"name\"", "A + B", "CAT 7").unwrap();
+    let client::Kind::Search(q, 0) = &request.0 else {
+        panic!()
+    };
+    assert_eq!(
+        q,
+        r#"release:"A \"name\"" AND artist:"A + B" AND (barcode:"CAT 7" OR catno:"CAT 7")"#
+    );
+    let response = format!(r#"{{"count":2,"releases":[{DATA}]}}"#);
+    let Answer::Page(rows, Some(next)) = read::answer(&request, response.as_bytes()).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(rows[0].count, 5);
+    assert!(matches!(
+        read::answer(&next, response.as_bytes()),
+        Ok(Answer::Page(_, None))
+    ));
+    assert!(read::answer(&request, b"{}").is_err());
+    assert!(read::answer(&request, b"{").is_err());
+    assert_eq!(
+        Request::disc([Some(1000), Some(2000)].into_iter())
+            .unwrap()
+            .0,
+        client::Kind::Disc("1+2+375+150+225".into())
+    );
+    assert_eq!(Request::disc([Some(1000), None].into_iter()), None);
+}
+
+#[test]
+fn distinct_values_and_credits_never_copy_unscoped_people() {
+    let album = release(DATA);
+    let tags = &album.edition.tags;
+    assert_eq!(tags[&Label], ["Pier Nine", "Low Tide"]);
+    assert_eq!(tags[&CatalogNumber], ["PIER 012", "LT 12"]);
+    assert_eq!(tags[&ReleaseType], ["album", "compilation"]);
+    assert_eq!(tags[&Compilation], ["0"]);
+    assert_eq!(tags[&OriginalDate], ["2004"]);
+    assert_eq!(tags[&ReleaseDate], ["2019-05-10"]);
+    assert_eq!(tags[&ReleaseCountry], ["XW"]);
+    assert!(!tags.contains_key(&Producer));
+    let song = &album.tracks[1].tags;
+    assert_eq!(song[&Artist], ["Ada Fern feat. Tom Reed"]);
+    assert_eq!(song[&ArtistSplit], ["␟Ada Fern␟ feat. ␟Tom Reed␟"]);
+    assert_eq!(song[&ArtistSort], ["Fern, Ada feat. Reed, Thomas"]);
+    assert_eq!(song[&Isrc], ["XX0000000001", "XX0000000002"]);
+    assert_eq!(song[&Composer], ["Ada Fern", "Tom Reed"]);
+    assert_eq!(song[&Work], ["At the Quay"]);
+    assert_eq!(song[&Producer], ["Nora Vale"]);
+    assert_eq!(song[&Performer], ["Tom Reed (guitar)"]);
+    assert_eq!(song[&DiscSubtitle], ["Winter"]);
+    assert!(!album.tracks[2].tags.contains_key(&Producer));
+}
+
+#[test]
+fn special_tracks_are_separate_and_missing_data_stays_missing() {
+    let album = release(DATA);
+    assert_eq!(album.tracks.len(), 7);
+    assert!(!album.incomplete);
+    assert_eq!(album.tracks[0].position, 0);
+    assert_eq!(album.tracks[4].tags[&TrackTotal], ["3"]);
+    assert_eq!(album.tracks[5].number, "A1");
+    assert_eq!(album.tracks[5].tags[&TrackNumber], ["1"]);
+    assert_eq!(album.tracks[5].tags[&DiscTotal], ["2"]);
+    assert_eq!(album.tracks[6].length, None);
+    let album = release(
+        &DATA
+            .replace("\"track-count\": 3", "\"track-count\": 4")
+            .replace("\"date\"", "\"missing\"")
+            .replace(
+                "\"name\": \"Ada Fern\", \"sort-name\"",
+                "\"id\": \"89ad4ac3-39f7-470e-963a-56509c546377\", \"sort-name\"",
+            ),
+    );
+    assert!(album.incomplete);
+    assert!(!album.edition.tags.contains_key(&ReleaseDate));
+    assert_eq!(album.edition.tags[&Compilation], ["1"]);
+}
+
+#[test]
+fn exact_ids_before_other_claims_and_no_shifts_or_ties() {
+    let album = release(DATA);
+    let mut songs = vec![Song::default(); 7];
+    songs[0].title = "THE FERRY HOME".into();
+    songs[1].track = "first".into();
+    songs[1].recording = "once".into();
+    songs[2].recording = "once".into();
+    songs[3].recording = "twice".into();
+    songs[4].title = "Glass Harbor".into();
+    songs[5].position = Some(1);
+    songs[5].disc = Some(2);
+    assert_eq!(
+        match_tracks(&songs, &album.tracks),
+        [Some(3), Some(1), Some(2), None, None, Some(5), None]
+    );
+    songs[1] = Song {
+        length: Some(252_500),
+        ..Song::default()
+    };
+    assert_eq!(match_tracks(&songs[..2], &album.tracks), [Some(3), Some(1)]);
+    songs[2] = songs[1].clone();
+    assert_eq!(
+        match_tracks(&songs[..3], &album.tracks),
+        [Some(3), None, None]
+    );
+}
+
+#[test]
+fn busy_then_success_cached_and_stoppable() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let mut last = None;
+        for status in ["503 Busy", "200 OK", "200 OK", "200 OK"] {
+            let (mut socket, _) = listener.accept().unwrap();
+            let now = Instant::now();
+            if let Some(start) = last {
+                assert!(now.duration_since(start) >= Duration::from_secs(1));
+            }
+            last = Some(now);
+            let request = BufReader::new(&socket)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(request.contains(env!("CARGO_PKG_REPOSITORY")));
+            assert!(request.contains("query="));
+            if request.contains("silent") {
+                thread::sleep(Duration::from_secs(2));
+                break;
+            }
+            let body = if request.contains("broken") {
+                "{"
+            } else {
+                r#"{"releases":[]}"#
+            };
+            write!(
+                socket,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    });
+    let client = Client::default();
+    let stop = AtomicBool::new(false);
+    let retry = AtomicBool::new(false);
+    let fetch = |name, seconds| {
+        client.fetch(
+            &Request::search(name, "", "").unwrap(),
+            &stop,
+            || retry.store(true, Ordering::Relaxed),
+            &base,
+            Duration::from_secs(seconds),
+        )
+    };
+    let first = fetch("normal", 15).unwrap();
+    assert!(retry.load(Ordering::Relaxed));
+    assert!(std::sync::Arc::ptr_eq(
+        &first,
+        &fetch("normal", 15).unwrap()
+    ));
+    assert!(fetch("broken", 15).unwrap_err().contains("read"));
+    stop.store(true, Ordering::Relaxed);
+    assert!(fetch("stop", 15).unwrap_err().contains("stopped"));
+    stop.store(false, Ordering::Relaxed);
+    assert!(fetch("silent", 2).unwrap_err().contains("time"));
+    server.join().unwrap();
+}
