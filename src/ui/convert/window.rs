@@ -14,7 +14,8 @@ use std::{
 
 use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::convert::{
-    Done, Event, Fate, Place, Plan, Program, Row, Search, Selection, Sound, Target, Work,
+    Done, Encoding, Event, Fate, Place, Plan, Program, Recipe, Row, Search, Selection, Sound,
+    Target, Work,
 };
 
 use super::{
@@ -34,6 +35,9 @@ use crate::ui::{
 
 /// How long the files can take to be read before the window says that they take a while.
 const PATIENCE: Duration = Duration::from_millis(200);
+
+/// How long nothing is typed before the window shows what the text comes to.
+const PAUSE: Duration = Duration::from_millis(400);
 
 const READING: &str = "Reading the files…";
 
@@ -93,19 +97,22 @@ pub(in crate::ui) fn open(
     closed: impl FnOnce() + 'static,
 ) -> Rc<ConvertFiles> {
     let (window, content) = dialog::titled(parent, Icon::Convert, "Convert Files", 880);
-    window.set_default_height(620);
+    // Enough for the advanced view with a warning, as some systems do not let a window grow later.
+    window.set_default_height(720);
     dialog::set_panel(&window, Panel::Files);
     let this = Rc::new(ConvertFiles {
         window: window.downgrade(),
         shown: Shared::new(false),
-        opening,
         state: RefCell::default(),
         table: Table::new(),
-        widgets: Widgets::new(),
+        widgets: Widgets::new(opening.choices.clone()),
+        opening,
     });
+    this.widgets.set_advanced(false);
     this.widgets.arrange(&content, &this.table);
     window.set_default_widget(Some(&this.widgets.commit));
     this.connect();
+    this.connect_advanced();
     this.read();
     let closed = Shared::new(Some(closed));
     let held = Rc::clone(&this);
@@ -153,6 +160,10 @@ impl ConvertFiles {
             }
         });
         click(&widgets.commit, Self::commit);
+        click(&widgets.mode, |this| {
+            this.widgets.set_advanced(!this.widgets.is_advanced());
+            this.update();
+        });
         widgets.format.connect_selected_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -178,6 +189,30 @@ impl ConvertFiles {
                 }
             ));
         }
+    }
+
+    /// Follow what is chosen in the advanced view.
+    fn connect_advanced(self: &Rc<Self>) {
+        let [chosen, typed] = [(); 2].map(|()| Rc::downgrade(self));
+        self.widgets.advanced.connect_changed(
+            move || {
+                if let Some(this) = chosen.upgrade() {
+                    this.update();
+                }
+            },
+            move || {
+                let Some(this) = typed.upgrade() else { return };
+                let serial = this.begin();
+                let this = Rc::downgrade(&this);
+                glib::timeout_add_local_once(PAUSE, move || {
+                    if let Some(this) = this.upgrade()
+                        && this.is_last(serial)
+                    {
+                        this.update();
+                    }
+                });
+            },
+        );
     }
 
     /// Start something in the background, whose result is only taken if nothing else starts.
@@ -329,17 +364,23 @@ impl ConvertFiles {
             self.show_count(0);
             return;
         };
+        widgets.advanced.show(target, selection.is_mixed(target));
         let Some(place) = self.place() else {
             widgets.warn(&["Choose the folder for the new files.".to_owned()]);
             return;
         };
+        let recipe = if widgets.is_advanced() {
+            widgets.advanced.recipe(target)
+        } else {
+            Ok(Recipe::usual(target))
+        };
+        let recipe = match recipe {
+            Ok(recipe) => recipe,
+            Err(reason) => return widgets.warn(&[reason]),
+        };
         let this = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let plan = gio::spawn_blocking(move || {
-                // Otherwise none of them would be converted.
-                let again = selection.have(target);
-                selection.plan(target, &place, again)
-            });
+            let plan = gio::spawn_blocking(move || selection.plan(recipe, &place));
             let plan = plan.await.expect("planning does not panic");
             if let Some(this) = this.upgrade()
                 && this.is_last(serial)
@@ -352,10 +393,11 @@ impl ConvertFiles {
     fn show(&self, plan: Plan) {
         let widgets = &self.widgets;
         widgets.say_instead(None);
-        let rows = plan.rows.iter().map(|row| cells(row, plan.target));
+        let rows = plan.rows.iter().map(|row| cells(row, plan.recipe.encoding));
         self.table.fill(rows.collect());
         let texts = plan.trouble.iter().chain(&plan.warnings);
         widgets.warn(&texts.cloned().collect::<Vec<_>>());
+        widgets.say_what_comes_along(plan.recipe.tags, plan.recipe.pictures);
         self.show_count(plan.count());
         widgets.commit.set_sensitive(plan.is_ready());
         self.state.borrow_mut().plan = Some(plan);
@@ -419,7 +461,11 @@ impl ConvertFiles {
             (plan, program)
         };
         let widgets = &self.widgets;
+        if widgets.is_advanced() {
+            widgets.advanced.remember(plan.recipe.target());
+        }
         widgets.top.set_sensitive(false);
+        widgets.mode.set_visible(false);
         widgets.commit.set_visible(false);
         widgets.cancel.set_label("Stop");
         widgets.bar.set_visible(true);
@@ -606,14 +652,14 @@ fn capitalized(text: &str) -> String {
 }
 
 /// What the table says about a file before it is converted.
-fn cells(row: &Row, target: Target) -> [Cell; 4] {
+fn cells(row: &Row, encoding: Encoding) -> [Cell; 4] {
     let path = |path: &Path| Cell::new(name(path)).tip(printable(&path.to_string_lossy()));
     let old = size(row);
     let sound = row.sound.as_ref();
     let mut about = sound.map_or_default(Sound::about);
     let (new, size) = match &row.fate {
         Fate::Convert(to) => {
-            if let Some(change) = sound.and_then(|sound| sound.becomes(target)) {
+            if let Some(change) = sound.and_then(|sound| sound.becomes(encoding)) {
                 about = format!("{about} → {change}");
             }
             let new = glib::format_size(row.size);

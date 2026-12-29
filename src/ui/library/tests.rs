@@ -75,6 +75,7 @@ fn paths(dir: &Path) -> Paths {
         computed_columns: dir.join("config/computed-columns.ini"),
         settings: dir.join("config/settings.ini"),
         templates: dir.join("config/rename.ini"),
+        converting: dir.join("config/converting.ini"),
         programs: dir.join("data/programs"),
         wizard: dir.join("config/wizard.ini"),
         player: dir.join("config/player.ini"),

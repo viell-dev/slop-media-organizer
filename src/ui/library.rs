@@ -129,6 +129,8 @@ pub(super) struct Paths {
     pub(super) settings: PathBuf,
     /// The templates to rename files with.
     pub(super) templates: PathBuf,
+    /// What is chosen for converting files.
+    pub(super) converting: PathBuf,
     /// The folder for programs that the app uses, such as FFmpeg.
     pub(super) programs: PathBuf,
     /// Which template the tag wizard has.
@@ -164,6 +166,7 @@ impl Paths {
             computed_columns: config.join("computed-columns.ini"),
             settings: config.join("settings.ini"),
             templates: config.join("rename.ini"),
+            converting: config.join("converting.ini"),
             programs: data.join("programs"),
             wizard: config.join("wizard.ini"),
             player: config.join("player.ini"),

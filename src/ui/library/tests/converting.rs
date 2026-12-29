@@ -13,16 +13,19 @@ use super::{
     Library, activate, build, enabled, names, paths, refresh, select, wait_for, wait_for_library,
 };
 use crate::ui::{
+    convert::the_usual_settings_come_first,
     opened, session,
     testing::{button, write_tones},
     widgets,
 };
 
 const FORMATS: &str = "Show _all formats";
+const NAMES: &str = "If a file with the new name is there";
 
 /// Convert files in a library, look at formats that make no sense, stop a conversion, and convert files
 /// in a folder that is in no library.
 pub(super) fn round_trip(app: &gtk::Application) {
+    the_usual_settings_come_first();
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
     let loose = dir.path().join("home/Loose");
@@ -44,6 +47,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
         lossy(&library);
         stop(&library, &music);
         elsewhere(&library, &loose);
+        advanced(&library, &loose, &paths.converting);
     } else {
         // CI sets this for the test of the Windows package.
         assert!(env::var_os("PACKAGE").is_none(), "the package has FFmpeg");
@@ -99,7 +103,7 @@ fn press(window: &gtk::Window, label: &str) {
 fn check(window: &gtk::Window, label: &str) -> gtk::CheckButton {
     let mut checks = widgets::<gtk::CheckButton>(window).into_iter();
     checks
-        .find(|check| check.label().as_deref() == Some(label))
+        .find(|check| check.is_mapped() && check.label().as_deref() == Some(label))
         .unwrap()
 }
 
@@ -216,6 +220,122 @@ fn elsewhere(library: &Rc<Library>, folder: &Path) {
     press(&window, "Close");
     wait_for(|| !window.is_visible());
     wait_for(|| names(library) == ["Four.flac", "Four.mp3"]);
+}
+
+/// The list with this name in the advanced view.
+fn choice(window: &gtk::Window, name: &str) -> gtk::DropDown {
+    let mut labels = widgets::<gtk::Label>(window).into_iter();
+    let label = labels.find(|label| label.is_mapped() && label.text() == name);
+    let next = label.unwrap().next_sibling();
+    let mut next = std::iter::successors(next, WidgetExt::next_sibling);
+    let list = next.find(|widget| widget.get_visible() && widget.is::<gtk::DropDown>());
+    list.and_downcast().unwrap()
+}
+
+/// Choose something by its title.
+fn choose(window: &gtk::Window, name: &str, title: &str) {
+    let list = choice(window, name);
+    let titles = list.model().and_downcast::<gtk::StringList>().unwrap();
+    let mut places = 0..titles.n_items();
+    let place = places.find(|place| titles.string(*place).as_deref() == Some(title));
+    list.set_selected(place.unwrap());
+}
+
+fn chosen(window: &gtk::Window, name: &str) -> String {
+    let title = choice(window, name).selected_item();
+    let title = title.and_downcast::<gtk::StringObject>();
+    title.unwrap().string().into()
+}
+
+/// The text with more options, of the format in view.
+fn more(window: &gtk::Window) -> gtk::Entry {
+    let mut entries = widgets::<gtk::Entry>(window).into_iter();
+    entries.find(WidgetExt::is_mapped).unwrap()
+}
+
+/// The advanced view has the usual settings at first. What is chosen counts while it is open, and is
+/// there again the next time.
+fn advanced(library: &Library, folder: &Path, file: &Path) {
+    let window = open(library, &["Four.flac"]);
+    wait_for(|| says(&window, "There is a file “Four.mp3” already"));
+    assert!(!says(&window, "Bitrate"));
+    press(&window, "Show Advanced Settings");
+    assert!(!is_offered(&window, "Convert"), "nothing has changed yet");
+    for (name, title) in [
+        ("Bitrate", "Variable"),
+        ("Quality", "V0 (best, about 245 kbit/s)"),
+        ("Channels", "Joint stereo"),
+        ("Effort", "Chosen by the encoder"),
+        ("Sample rate", "As in the file, up to 48 kHz"),
+        ("Cut off above", "Chosen by the encoder"),
+        (NAMES, "Leave this file out"),
+    ] {
+        assert_eq!(chosen(&window, name), title);
+    }
+    // None of the files is an MP3 file.
+    assert!(!says(&window, "Convert MP3 files again"));
+    choose(&window, NAMES, "Add a number");
+    wait_for(|| is_offered(&window, "Convert 1 File"));
+    assert!(says(&window, "Four (2).mp3"));
+    choose(&window, "Bitrate", "Constant");
+    assert_eq!(chosen(&window, "Quality"), "320 kbit/s");
+    choose(&window, "Quality", "64 kbit/s");
+    choose(&window, "Channels", "Mono");
+    choose(&window, "Sample rate", "22.05 kHz");
+    wait_for(|| says(&window, "→ 22.05 kHz"));
+
+    // A wrong option is no reason to lose the others.
+    more(&window).set_text("-vn song.mp3");
+    assert!(!is_offered(&window, "Convert 1 File"));
+    wait_for(|| says(&window, "“-vn” is no option that can be used here."));
+    more(&window).set_text("-reservoir 0");
+    wait_for(|| is_offered(&window, "Convert 1 File"));
+    assert!(says(&window, "Tags and pictures are copied."));
+    check(&window, "Copy _tags").set_active(false);
+    wait_for(|| says(&window, "Pictures are copied, but no tags."));
+    // The simple view never has any of it.
+    press(&window, "Use Simple Settings");
+    wait_for(|| says(&window, "There is a file “Four.mp3” already"));
+    assert!(says(&window, "Tags and pictures are copied."));
+    assert!(!file.exists());
+    press(&window, "Show Advanced Settings");
+    press(&window, "Convert 1 File");
+    wait_for(|| says(&window, "1 file was converted."));
+    window.close();
+    wait_for(|| !window.is_visible());
+    let new = tags::read(&folder.join("Four (2).mp3"), &Custom::default()).unwrap();
+    assert_eq!(new.properties.sample_rate(), Some(22_050));
+    assert_eq!(new.properties.channels(), Some(1));
+    wait_for(|| names(library).len() == 3);
+
+    let window = open(library, &["Four.flac", "Four.mp3"]);
+    wait_for(|| says(&window, "There is a file “Four.mp3” already"));
+    press(&window, "Show Advanced Settings");
+    wait_for(|| is_offered(&window, "Convert 1 File"));
+    assert!(says(&window, "Four (3).mp3"));
+    assert!(says(&window, "Convert MP3 files again"));
+    for (name, title) in [
+        ("Bitrate", "Constant"),
+        ("Quality", "64 kbit/s"),
+        ("Channels", "Mono"),
+        ("Sample rate", "22.05 kHz"),
+        ("Cut off above", "Chosen by the encoder"),
+    ] {
+        assert_eq!(chosen(&window, name), title);
+    }
+    assert_eq!(more(&window).text(), "-reservoir 0");
+    assert!(!check(&window, "Copy _tags").is_active());
+    // Another format has its own.
+    check(&window, FORMATS).set_active(true);
+    list_of(&window).set_selected(0);
+    wait_for(|| says(&window, "Level"));
+    assert_eq!(chosen(&window, "Level"), "8 (usual)");
+    assert_eq!(chosen(&window, "Bits"), "As in the file, up to 24");
+    assert_eq!(more(&window).text(), "");
+    choose(&window, "Level", "12 (smallest)");
+    wait_for(|| says(&window, "Not every player can play FLAC files of level 12."));
+    window.close();
+    wait_for(|| !window.is_visible());
 }
 
 /// The gear opens the page about the programs. A file that is no FFmpeg is passed over.
