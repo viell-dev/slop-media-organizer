@@ -423,6 +423,32 @@ command opens that folder.
 It is off for a file that is [missing](#files-that-are-not-found) and for a song of a music CD,
 which is not in a folder. Some file managers cannot select a file and only open the folder.
 
+#### One music folder on several computers
+
+Several computers can have the same folder in their library, such as one on a NAS. The path to it
+can be another one on each. Every computer has its own library, settings, playlist and templates.
+What they have in common is in the files:
+
+- Tags, pictures, favorites and ratings are the same on all computers once they are saved in the
+  files. [Values that only the library has](#values-that-only-the-library-has) stay on the computer
+  where you entered them.
+- What was changed, moved, renamed or deleted from another computer shows after the next
+  [refresh](#the-library), which also runs when the app starts. Only **Force refresh** finds a
+  change that left the file with the same size and time.
+- If you save tags on more than one computer, make the same choices in [**Metadata in Files** and
+  **Tag Mapping**](#advanced-settings) on each, with the same custom tags. Otherwise, a file changes
+  with the rules of whichever computer saved it last.
+- If a computer is only for playing, the NAS can give it read-only access. The heart and the stars
+  cannot save into the files then, unless you [keep them in the library](#favorites-and-ratings).
+
+The app does not lock the folder, as other programs would not know about that. A tag editor, a
+player or a program that synchronizes folders can change the files at any time as well. The app
+therefore looks at the file itself: it refuses a save if any program on any computer [has changed
+its tags](#saving-edits) since you opened it, and looks once more right before it replaces the file.
+Only if two programs save the same file at the same moment can one undo what the other did. So let
+one computer or program at a time save tags, calculate ReplayGain, or move, rename and delete in the
+same folder, and refresh the library on the others before you go on there.
+
 ### Recordings with subtracks
 
 A long file can have several songs in it, such as a concert, a mix or an album in one piece. The app
