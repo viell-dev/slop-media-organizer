@@ -137,9 +137,10 @@ impl Request {
                     "{base}/release?fmt=json&limit={LIMIT}&offset={offset}"
                 ))
                 .query("query", q),
+            // The answer lists the media anyway. MusicBrainz refuses the request if it asks for them.
             Kind::Disc(toc) => agent.get(format!(
                 "{base}/discid/-?fmt=json&toc={toc}&media-format=all\
-                 &inc=artist-credits+labels+release-groups+media"
+                 &inc=artist-credits+labels+release-groups"
             )),
             Kind::Release(id) => agent.get(format!(
                 "{base}/release/{id}?fmt=json&inc=recordings+artist-credits+labels+release-groups\
