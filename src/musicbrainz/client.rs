@@ -1,0 +1,249 @@
+//! One cache per window, one request rate for the whole application.
+
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use ureq::{Agent, Error};
+
+use super::{Answer, read};
+use crate::{PROGRAM, VERSION, update};
+
+const SERVICE: &str = "https://musicbrainz.org/ws/2";
+const LIMIT: usize = 25;
+const PATIENCE: Duration = Duration::from_secs(30);
+static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// A validated request. No server address or path comes from the files or the search fields.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Request(pub(super) Kind);
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(super) enum Kind {
+    Search(String, usize),
+    Disc(String),
+    Release(String),
+}
+
+pub(super) fn valid_id(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        })
+}
+
+fn quote(term: &str) -> String {
+    format!("\"{}\"", term.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+impl Request {
+    /// Search for the given terms, or go straight to a release link or ID.
+    ///
+    /// # Errors
+    /// Empty search or a link that does not name a release.
+    pub fn search(album: &str, artist: &str, code: &str) -> Result<Self, String> {
+        let code = code.trim();
+        if valid_id(code) {
+            return Ok(Self(Kind::Release(code.to_ascii_lowercase())));
+        }
+        if code.contains("://") || code.starts_with("musicbrainz.org/") {
+            let path = code
+                .strip_prefix("https://")
+                .or_else(|| code.strip_prefix("http://"))
+                .unwrap_or(code);
+            let id = path
+                .strip_prefix("musicbrainz.org/release/")
+                .unwrap_or_default()
+                .split(['?', '#'])
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches('/');
+            return Self::release(id);
+        }
+        let mut terms = Vec::new();
+        for (field, term) in [("release", album.trim()), ("artist", artist.trim())] {
+            if !term.is_empty() {
+                terms.push(format!("{field}:{}", quote(term)));
+            }
+        }
+        if !code.is_empty() {
+            let code = quote(code);
+            terms.push(format!("(barcode:{code} OR catno:{code})"));
+        }
+        if terms.is_empty() {
+            return Err("Enter an album, artist, barcode, catalog number or release link.".into());
+        }
+        Ok(Self(Kind::Search(terms.join(" AND "), 0)))
+    }
+
+    /// Look up the selected release.
+    ///
+    /// # Errors
+    /// The ID is missing or malformed.
+    pub fn release(id: &str) -> Result<Self, String> {
+        if !valid_id(id) {
+            return Err("Use a link to a MusicBrainz release or its ID.".into());
+        }
+        Ok(Self(Kind::Release(id.to_ascii_lowercase())))
+    }
+
+    /// Approximate a CD table of contents from the lengths in milliseconds, in file order.
+    #[must_use]
+    pub fn disc(lengths: impl Iterator<Item = Option<u64>>) -> Option<Self> {
+        let mut starts = Vec::new();
+        let mut sector = 150;
+        for ms in lengths {
+            starts.push(sector.to_string());
+            let frames = (ms?.checked_mul(75)?.checked_add(500)? / 1000).max(1);
+            sector += frames;
+            if sector > 450_000 || starts.len() > 99 {
+                return None;
+            }
+        }
+        (!starts.is_empty()).then(|| {
+            Self(Kind::Disc(format!(
+                "1+{}+{sector}+{}",
+                starts.len(),
+                starts.join("+")
+            )))
+        })
+    }
+
+    pub(super) fn next(&self, n: usize, count: usize) -> Option<Self> {
+        if let Kind::Search(query, offset) = &self.0
+            && n > 0
+            && offset + n < count
+        {
+            return Some(Self(Kind::Search(query.clone(), offset + n)));
+        }
+        None
+    }
+
+    fn send(&self, base: &str, timeout: Duration) -> Result<Vec<u8>, Error> {
+        let agent: Agent = Agent::config_builder()
+            .https_only(base.starts_with("https:"))
+            .user_agent(format!(
+                "{PROGRAM}/{VERSION} ( {} )",
+                env!("CARGO_PKG_REPOSITORY")
+            ))
+            .timeout_global(Some(timeout))
+            .max_redirects(0)
+            .tls_config(update::tls())
+            .build()
+            .into();
+        let request = match &self.0 {
+            Kind::Search(q, offset) => agent
+                .get(format!(
+                    "{base}/release?fmt=json&limit={LIMIT}&offset={offset}"
+                ))
+                .query("query", q),
+            Kind::Disc(toc) => agent.get(format!(
+                "{base}/discid/-?fmt=json&toc={toc}&media-format=all\
+                 &inc=artist-credits+labels+release-groups+media"
+            )),
+            Kind::Release(id) => agent.get(format!(
+                "{base}/release/{id}?fmt=json&inc=recordings+artist-credits+labels+release-groups\
+                 +isrcs+artist-rels+work-rels+recording-level-rels+work-level-rels"
+            )),
+        };
+        request
+            .call()?
+            .body_mut()
+            .with_config()
+            .limit(32 * 1024 * 1024)
+            .read_to_vec()
+    }
+}
+
+/// Keep successful answers until the window closes. Clone the handle for the worker thread.
+#[derive(Clone, Default)]
+pub struct Client(Arc<Mutex<HashMap<Request, Arc<Answer>>>>);
+
+impl Client {
+    /// Run off the UI thread. Call `retrying` when the service is busy. Cancellation stops
+    /// further requests and discards the result of an outstanding one.
+    ///
+    /// # Errors
+    /// The search was stopped, the service could not answer or its reply was unreadable.
+    pub fn get(
+        &self,
+        request: &Request,
+        stop: &AtomicBool,
+        retrying: impl Fn(),
+    ) -> Result<Arc<Answer>, String> {
+        self.fetch(request, stop, retrying, SERVICE, PATIENCE)
+    }
+
+    pub(super) fn fetch(
+        &self,
+        request: &Request,
+        stop: &AtomicBool,
+        retrying: impl Fn(),
+        base: &str,
+        patience: Duration,
+    ) -> Result<Arc<Answer>, String> {
+        if let Some(answer) = self.0.lock().unwrap().get(request) {
+            return Ok(answer.clone());
+        }
+        let end = Instant::now() + patience;
+        let mut wait = Duration::from_secs(1);
+        let mut earliest = Instant::now();
+        loop {
+            let remaining = reserve(earliest, end, stop)?;
+            let result = request.send(base, remaining.min(Duration::from_secs(12)));
+            if stop.load(Ordering::Relaxed) {
+                return Err("Search stopped.".into());
+            }
+            let answer = match result {
+                Ok(bytes) => read::answer(request, &bytes)?,
+                Err(Error::StatusCode(404)) if matches!(request.0, Kind::Disc(_)) => {
+                    Answer::Page(Vec::new(), None)
+                }
+                Err(Error::StatusCode(404)) => {
+                    return Err("MusicBrainz could not find this release.".into());
+                }
+                Err(Error::StatusCode(429 | 502..=504) | Error::Timeout(_)) => {
+                    retrying();
+                    earliest = Instant::now() + wait;
+                    wait = (wait * 2).min(Duration::from_secs(5));
+                    continue;
+                }
+                Err(error) => return Err(format!("Could not reach MusicBrainz. {error}")),
+            };
+            let answer = Arc::new(answer);
+            self.0
+                .lock()
+                .unwrap()
+                .insert(request.clone(), answer.clone());
+            return Ok(answer);
+        }
+    }
+}
+
+fn reserve(earliest: Instant, end: Instant, stop: &AtomicBool) -> Result<Duration, String> {
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return Err("Search stopped.".into());
+        }
+        {
+            let mut last = LAST.lock().unwrap();
+            let now = Instant::now();
+            let start = last.map_or(earliest, |t| earliest.max(t + Duration::from_millis(1050)));
+            if now.max(start) >= end {
+                return Err("MusicBrainz did not respond in time. Try again later.".into());
+            }
+            if now >= start {
+                *last = Some(now);
+                return Ok(end - now);
+            }
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}

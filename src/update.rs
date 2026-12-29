@@ -21,6 +21,10 @@ use ureq::{Agent, Body, http::Response};
 use self::system::Place;
 use crate::{PROGRAM, VERSION, issues::access_reason};
 
+pub(crate) fn tls() -> ureq::tls::TlsConfig {
+    system::tls()
+}
+
 /// Where the user can download any version.
 pub const RELEASES_PAGE: &str = "https://github.com/viell-dev/slop-media-organizer/releases";
 

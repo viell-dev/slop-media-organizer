@@ -15,6 +15,7 @@ pub mod lyrics;
 pub mod menu_entry;
 #[cfg_attr(windows, path = "mounts/windows.rs")]
 pub mod mounts;
+pub mod musicbrainz;
 pub mod natural;
 pub mod order;
 pub mod paths;

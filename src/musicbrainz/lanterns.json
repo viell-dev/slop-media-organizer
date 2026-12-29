@@ -1,0 +1,61 @@
+{
+  "id": "11111111-2222-3333-4444-555555555555",
+  "title": "Paper Lanterns",
+  "date": "2019-05-10",
+  "country": "XW",
+  "status": "Official",
+  "barcode": "1234567890123",
+  "artist-credit": [
+    {"name": "Ada Fern", "artist": {"name": "Ada Fern", "sort-name": "Fern, Ada"}}
+  ],
+  "release-group": {
+    "primary-type": "Album", "secondary-types": ["Compilation"], "first-release-date": "2004"
+  },
+  "label-info": [
+    {"catalog-number": "PIER 012", "label": {"name": "Pier Nine"}},
+    {"catalog-number": "LT 12", "label": {"name": "Low Tide"}}
+  ],
+  "relations": [{"type": "producer", "artist": {"name": "Someone Else"}}],
+  "media": [
+    {
+      "position": 1, "format": "CD", "track-count": 3, "title": "Winter",
+      "pregap": {"position": 0, "title": "Hidden"},
+      "tracks": [
+        {
+          "position": 1, "number": "1", "title": "Glass Harbor", "length": 252000,
+          "id": "first",
+          "artist-credit": [
+            {"name": "Ada Fern", "joinphrase": " feat. ", "artist": {"sort-name": "Fern, Ada"}},
+            {"name": "Tom Reed", "artist": {"name": "Thomas Reed", "sort-name": "Reed, Thomas"}}
+          ],
+          "recording": {
+            "id": "twice", "isrcs": ["XX0000000001", "XX0000000002"],
+            "relations": [
+              {"type": "instrument", "attributes": ["guitar"], "artist": {"name": "Tom Reed"}},
+              {"type": "producer", "artist": {"name": "Nora Vale"}},
+              {"type": "performance", "work": {
+                "title": "At the Quay",
+                "relations": [
+                  {"type": "composer", "artist": {"name": "Ada Fern"}},
+                  {"type": "composer", "artist": {"name": "Tom Reed"}},
+                  {"type": "composer", "artist": {"name": "Ada Fern"}},
+                  {"type": "writer", "artist": {"name": "Nora Vale"}}
+                ]
+              }}
+            ]
+          }
+        },
+        {"position": 2, "title": "Low Tide", "recording": {"id": "once", "length": 221000}},
+        {"position": 3, "title": "The Ferry Home", "length": 302000}
+      ],
+      "data-tracks": [{"position": 4, "title": "Extras"}]
+    },
+    {
+      "position": 2, "format": "12\" Vinyl", "track-count": 2,
+      "tracks": [
+        {"position": 1, "number": "A1", "title": "Glass Harbor", "recording": {"id": "twice"}},
+        {"position": 2, "number": "B1", "title": "Salt", "recording": {"video": true}}
+      ]
+    }
+  ]
+}
