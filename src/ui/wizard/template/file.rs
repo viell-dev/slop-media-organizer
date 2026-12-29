@@ -1,6 +1,8 @@
 //! The templates to choose from, and the file that keeps the choice and the user's own ones.
 
-use std::{collections::HashSet, path::PathBuf};
+mod share;
+
+use std::{borrow::Cow, collections::HashSet, path::PathBuf};
 
 use gtk::glib;
 use media_organizer::tags::Field;
@@ -79,7 +81,11 @@ impl Templates {
 
     /// A name for a copy of the chosen template.
     pub(in crate::ui::wizard) fn free_name(&self) -> String {
-        let mut names = (2..).map(|count| format!("{} {count}", self.name()));
+        self.numbered(self.name())
+    }
+
+    fn numbered(&self, name: &str) -> String {
+        let mut names = (2..).map(|count| format!("{name} {count}"));
         let free = names.find(|name| !self.is_taken(name));
         free.expect("there are more numbers than templates")
     }
@@ -118,14 +124,28 @@ impl Templates {
     }
 }
 
+impl Entry {
+    fn key(self) -> Cow<'static, str> {
+        match self {
+            Self::Tag(tag) => tag.key(),
+            Self::OtherCustom => OTHER_CUSTOM.into(),
+        }
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        if key == OTHER_CUSTOM {
+            return Some(Self::OtherCustom);
+        }
+        Field::from_key(key)
+            .filter(|tag| tag.has_column())
+            .map(Self::Tag)
+    }
+}
+
 fn store(template: &Template, file: &glib::KeyFile, group: &str) {
     for (number, tab) in (1..).zip(&template.tabs) {
         file.set_string(group, &format!("{TAB}{number}"), &tab.title);
-        let entries = tab.entries.iter().map(|entry| match entry {
-            Entry::Tag(tag) => tag.key(),
-            Entry::OtherCustom => OTHER_CUSTOM.into(),
-        });
-        let entries: Vec<_> = entries.collect();
+        let entries: Vec<_> = tab.entries.iter().map(|entry| entry.key()).collect();
         let entries = entries.iter().map(|entry| &**entry);
         key_file::set_texts(file, group, &format!("{TAGS}{number}"), entries);
     }
@@ -139,13 +159,7 @@ fn load(file: &glib::KeyFile, group: &str) -> Option<Template> {
         let title = file.string(group, &format!("{TAB}{number}")).ok()?;
         let entries = key_file::texts(file, group, &format!("{TAGS}{number}"));
         let entries = entries.unwrap_or_default().into_iter();
-        let entries = entries.filter_map(|key| {
-            if key == OTHER_CUSTOM {
-                return Some(Entry::OtherCustom);
-            }
-            let tag = Field::from_key(&key).filter(|tag| tag.has_column());
-            tag.map(Entry::Tag)
-        });
+        let entries = entries.filter_map(|key| Entry::from_key(&key));
         Some(Tab {
             title: title.into(),
             entries: entries.filter(|entry| placed.insert(*entry)).collect(),
@@ -176,6 +190,73 @@ mod tests {
                 tab("Rest", &[Entry::OtherCustom, Entry::Tag(Field::Title)]),
             ],
         }
+    }
+
+    #[test]
+    fn one_template_with_empty_tabs_and_other_custom_tags_can_travel_by_itself() {
+        use media_organizer::tags::{Custom, CustomTag};
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut list = Templates::load(dir.path().join("wizard.ini"));
+        let mut custom = Custom::default();
+        custom.insert(CustomTag::named(CustomId(7), "Edition"));
+        list.save("My tabs", mine(), false).unwrap();
+        let data = list.export(&custom).unwrap();
+
+        let path = dir.path().join("other.ini");
+        let mut other = Templates::load(path.clone());
+        let mut local = Custom::default();
+        local.insert(CustomTag::named(CustomId(7), "Room"));
+        local.insert(CustomTag::named(CustomId(9), "Edition"));
+        assert_eq!(other.import(&data, &local).unwrap(), None);
+        let mut expected = mine();
+        expected.tabs[0].entries[1] = Entry::Tag(Field::Custom(CustomId(9)));
+        assert_eq!(other.chosen(), &expected);
+        assert_eq!(other.name(), "My tabs");
+        let warning = other.import(&data, &Custom::default()).unwrap().unwrap();
+        assert!(warning.contains("Edition"));
+        expected.tabs[0].entries.pop();
+        let saved = Templates::load(path);
+        assert_eq!(saved.name(), "My tabs 2");
+        assert_eq!(saved.chosen(), &expected);
+        assert_eq!(
+            saved.names(),
+            ["Default", "Advanced", "My tabs", "My tabs 2"]
+        );
+    }
+
+    #[test]
+    fn only_a_complete_wizard_template_can_be_imported() {
+        use media_organizer::tags::Custom;
+        use serde_json::json;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wizard.ini");
+        let mut list = Templates::load(path.clone());
+        let custom = Custom::default();
+        let data = list.export(&custom).unwrap();
+        let mut doc: serde_json::Value = serde_json::from_str(&data).unwrap();
+        let mut error =
+            |doc: &serde_json::Value| list.import(&doc.to_string(), &custom).unwrap_err();
+        doc["version"] = 2.into();
+        assert!(error(&doc).contains("newer"));
+        doc["version"] = 1.into();
+        doc["kind"] = "rename".into();
+        assert!(error(&doc).contains("Rename Files"));
+        doc["kind"] = "wizard".into();
+        doc["template"]["tabs"] =
+            json!([{"title":"Main","tags":["title"]},{"title":"More","tags":["title"]}]);
+        assert!(error(&doc).contains("more than once"));
+        doc["template"]["tabs"][1]["tags"] = json!(["new-tag"]);
+        assert!(error(&doc).contains("unknown"));
+        doc["template"]["tabs"] = json!([{"title":"Main","tags":["custom-3"]}]);
+        doc["custom_tags"]["3"] = "Shelf".into();
+        assert!(error(&doc).contains("Shelf"));
+        for bad in ["", "{", "{}", &data.replace("Default", "A\\u0000B")] {
+            assert!(list.import(bad, &custom).is_err());
+        }
+        assert!(!path.exists());
+        assert_eq!(list.name(), "Default");
     }
 
     #[test]

@@ -1396,6 +1396,9 @@ tab by themselves, also those that you add later. The two templates above stay a
 **Edit** makes a copy of them. With one of your own, **Save** replaces it, **Save as New** keeps
 the former one too, and **Delete** removes it. None of this changes your files.
 
+The arrow beside **Edit** has **Export Template** and **Import Template** to [share one
+template](#sharing-a-template) with another computer.
+
 If a file has a value for a tag that the template leaves out, the last tab **Not in This Template**
 shows it. [Custom tags](#more-tags-and-custom-tags) are on the tab **Custom**. Tags that you have
 hidden under **Tag Mapping** are in no tab.
@@ -2213,6 +2216,21 @@ FLAC file that is named `.mp3`. An audiobook keeps `.m4b`. It is off until you c
 
 Templates are kept in `$XDG_CONFIG_HOME/media-organizer/rename.ini`
 (`~/.config/media-organizer/rename.ini` by default).
+
+#### Sharing a template
+
+In **Rename Files** or [the tag wizard](#the-tag-wizard), open the arrow beside **Edit** and choose
+**Export Template**. This saves the chosen template in one JSON file, such as `Albums.json`. If you
+chose a destination folder in **Rename Files**, its path is in the file too.
+
+On the other computer, open the same window and choose **Import Template** under that arrow. The
+template becomes one of your own and is selected at once. If you already have **Albums**, the copy
+is called **Albums 2**, and so on. Check the destination in **Edit** before moving or copying files.
+
+The app matches custom tags by name. It lists any that are missing and leaves out the wizard entries
+or parts of names that use them, even in conditions. If no tags or no file name would be left, the
+import stops. To get the whole template, add the missing [custom tags](#more-tags-and-custom-tags)
+and import it again. Your settings and **Tag Mapping** stay as they are.
 
 #### Other files
 

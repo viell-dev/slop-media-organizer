@@ -174,7 +174,10 @@ fn all_files(library: &Library) {
     form.next();
     form.next();
     let edits: [&dyn Fn(); 2] = [&|| press(&form.window, "Edit for All 4 Files"), &|| {
-        let menu = widgets::<gtk::MenuButton>(&form.layout).remove(0);
+        let menu = widgets::<gtk::MenuButton>(&form.layout)
+            .into_iter()
+            .find(|button| button.label().as_deref() == Some("More"))
+            .unwrap();
         menu.activate_action("wizard.pictures", None).unwrap();
     }];
     for edit in edits {

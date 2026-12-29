@@ -26,7 +26,9 @@ use super::{
     templates::Templates,
     tree::{State, Tree},
 };
-use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon, session::Hold, soon};
+use crate::ui::{
+    appearance::Panel, dialog, editor::count, icons::Icon, session::Hold, soon, template_file,
+};
 
 /// How long the names can take to be worked out before the window says that they take a while. Most
 /// take less.
@@ -149,7 +151,7 @@ impl Widgets {
     }
 
     /// Put them in the window, around the tree.
-    fn arrange(&self, content: &gtk::Box, tree: &Tree) -> [gtk::Button; 2] {
+    fn arrange(&self, content: &gtk::Box, tree: &Tree, edit: &gtk::Box) -> gtk::Button {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let label = gtk::Label::with_mnemonic("_Template");
         label.set_mnemonic_widget(Some(&self.choice));
@@ -159,11 +161,10 @@ impl Widgets {
             .update_relation(&[Relation::DescribedBy(&[self.about.upcast_ref()])]);
         row.append(&label);
         row.append(&self.choice);
-        let edit = gtk::Button::with_mnemonic("_Edit");
         let new = gtk::Button::with_mnemonic("_New");
-        for button in [&edit, &new, &self.delete] {
-            row.append(button);
-        }
+        row.append(edit);
+        row.append(&new);
+        row.append(&self.delete);
         let choice = gtk::Box::new(gtk::Orientation::Vertical, 6);
         choice.append(&row);
         choice.append(&self.about);
@@ -192,7 +193,7 @@ impl Widgets {
             bottom.append(button);
         }
         content.append(&bottom);
-        [edit, new]
+        new
     }
 
     /// Show the panel with this, or hide it if there is nothing to say.
@@ -267,7 +268,21 @@ pub(in crate::ui) fn open(
         tree: Tree::new(),
         widgets: Widgets::new(),
     });
-    let [edit, new] = this.widgets.arrange(&content, &this.tree);
+    let edit = gtk::Button::with_mnemonic("_Edit");
+    let actions = template_file::buttons(
+        &edit,
+        glib::clone!(
+            #[weak]
+            this,
+            move || this.export_template()
+        ),
+        glib::clone!(
+            #[weak]
+            this,
+            move || this.import_template()
+        ),
+    );
+    let new = this.widgets.arrange(&content, &this.tree, &actions);
     window.set_default_widget(Some(&this.widgets.commit));
     this.connect(&edit, &new);
     this.list_templates();
@@ -568,6 +583,35 @@ impl RenameFiles {
             }
         );
         editor::open(&window, template, replaces, &known, taken, save);
+    }
+
+    fn export_template(&self) {
+        let Some(window) = self.window() else { return };
+        let list = self.templates.borrow();
+        template_file::export(
+            window,
+            list.chosen().name.clone(),
+            list.export(&self.custom),
+        );
+    }
+
+    fn import_template(self: &Rc<Self>) {
+        let Some(window) = self.window() else { return };
+        template_file::import(
+            window,
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                #[upgrade_or]
+                Ok(None),
+                move |text| {
+                    let note = this.templates.borrow_mut().import(text, &this.custom)?;
+                    this.list_templates();
+                    this.update();
+                    Ok(note)
+                }
+            ),
+        );
     }
 
     /// Delete the chosen template.

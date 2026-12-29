@@ -39,7 +39,7 @@ use super::{
     icons::Icon,
     library::{Paths, printable},
     settings::Settings,
-    soon,
+    soon, template_file,
 };
 
 /// Why a text is not entered.
@@ -179,7 +179,7 @@ impl Wizard {
             .build();
         let wizard = Rc::new_cyclic(|this: &Weak<Self>| Self {
             cells: cells.clone(),
-            header: Header::new(&template, &edit),
+            header: Header::new(&template, &edit, this),
             files: Rc::new(Files::new(cells)),
             notebook: gtk::Notebook::builder()
                 .scrollable(true)
@@ -635,6 +635,46 @@ impl Wizard {
         self.show_form();
     }
 
+    fn export_template(&self) {
+        let Some(window) = self.window() else { return };
+        let grid = self.cells.grid();
+        let Some(records) = grid.source::<Records>() else {
+            return;
+        };
+        let list = self.templates.borrow();
+        template_file::export(
+            window,
+            list.name().into(),
+            list.export(records.columns().custom()),
+        );
+    }
+
+    fn import_template(&self) {
+        let Some(window) = self.window() else { return };
+        let this = self.this.clone();
+        template_file::import(window, move |text| {
+            let Some(wizard) = this.upgrade() else {
+                return Ok(None);
+            };
+            if !wizard.commit() {
+                return Ok(None);
+            }
+            let note = {
+                let grid = wizard.cells.grid();
+                let Some(records) = grid.source::<Records>() else {
+                    return Ok(None);
+                };
+                wizard
+                    .templates
+                    .borrow_mut()
+                    .import(text, records.columns().custom())?
+            };
+            wizard.list_templates();
+            wizard.use_template();
+            Ok(note)
+        });
+    }
+
     /// Change the chosen template, or a copy of one that comes with the app.
     fn edit_template(&self) {
         if !self.commit() {
@@ -870,7 +910,20 @@ impl Wizard {
 }
 
 impl Header {
-    fn new(template: &gtk::DropDown, edit: &gtk::Button) -> Self {
+    fn new(template: &gtk::DropDown, edit: &gtk::Button, this: &Weak<Wizard>) -> Self {
+        let run = |action: fn(&Wizard)| {
+            let this = this.clone();
+            move || {
+                if let Some(wizard) = this.upgrade() {
+                    action(&wizard);
+                }
+            }
+        };
+        let edit = template_file::buttons(
+            edit,
+            run(Wizard::export_template),
+            run(Wizard::import_template),
+        );
         let button = |label, tip| {
             gtk::Button::builder()
                 .label(label)

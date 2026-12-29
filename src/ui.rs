@@ -31,6 +31,7 @@ mod session;
 mod settings;
 mod spaces;
 mod stars;
+mod template_file;
 #[cfg(test)]
 mod testing;
 mod toolbar;

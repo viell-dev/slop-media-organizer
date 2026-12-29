@@ -204,6 +204,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     refused(&library);
     templates(&library, &dir.path().join("config/wizard.ini"));
     own_template(&library);
+    share_template(&library, &dir.path().join("Default.json"));
     let form = Form::open(&library);
     form.write("Title", "First");
     form.next();
@@ -555,6 +556,26 @@ fn own_template(library: &Library) {
     assert_eq!(form.value("Artist"), "Björk");
     delete_template(&form);
     assert_eq!(form.tabs()[..2], ["Song", "Album"]);
+    form.close();
+}
+
+/// The template on disk should come back as a new choice, keeping an edit in progress.
+fn share_template(library: &Library, path: &Path) {
+    let form = Form::open(library);
+    let edit = button(form.window.upcast_ref(), "E_dit").unwrap();
+    let choice = widgets::<gtk::DropDown>(&form.layout).remove(0);
+    let tabs = form.tabs();
+    crate::ui::template_file::choose_next(path);
+    edit.activate_action("template.export", None).unwrap();
+    wait_for(|| path.exists());
+    choice.set_selected(1);
+    form.write("Title", "Typed");
+    crate::ui::template_file::choose_next(path);
+    edit.activate_action("template.import", None).unwrap();
+    wait_for(|| choice.selected() == 2);
+    assert_eq!(form.tabs(), tabs);
+    assert_eq!(form.value("Title"), "Typed");
+    form.undo();
     form.close();
 }
 

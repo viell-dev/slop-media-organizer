@@ -738,6 +738,17 @@ fn change_and_delete(library: &Library, paths: &Paths) {
     wait_for(|| says(&window, "Ada Fern - Three.flac"));
     assert!(!kept().contains("My Albums"));
     assert!(!is_offered(&window, "_Delete"));
+
+    // A built-in template comes back as an editable copy, with the same preview.
+    let path = paths.templates.with_extension("json");
+    let edit = button(window.upcast_ref(), "_Edit").unwrap();
+    crate::ui::template_file::choose_next(&path);
+    edit.activate_action("template.export", None).unwrap();
+    wait_for(|| path.exists());
+    crate::ui::template_file::choose_next(&path);
+    edit.activate_action("template.import", None).unwrap();
+    wait_for(|| is_offered(&window, "_Delete") && says(&window, "Ada Fern - Three.flac"));
+    assert!(kept().contains("name=Loose Tracks 2"));
     press(&window, "Cancel");
     wait_for(|| !window.is_visible());
     let mixed = names(library);

@@ -7,6 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Export Template** and **Import Template** beside **Edit** in **Rename Files** and the tag wizard
+  let you take one template to another computer as a JSON file. Importing adds a copy and leaves
+  your other templates alone ([#556](https://github.com/viell-dev/slop-media-organizer/issues/556)).
 - **Convert Files** in the context menu makes copies of songs as FLAC or MP3, with their tags,
   pictures and subtracks. Selected subtracks become files of their own. It leaves out formats that
   would only make a file larger or worse, unless you ask for them, and checks the new files. **Show
