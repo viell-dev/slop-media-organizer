@@ -1,0 +1,276 @@
+//! What a new file gets from the tags of the one that it was made from, which can have another format.
+
+use std::{borrow::Cow, ffi::OsStr, path::Path};
+
+use super::{
+    Custom, Error, Field, Fields, InFile, Kept, Location, Metadata, NativeKey, Others, Use,
+    mistakes,
+    pictures::{self, Edit, Kind, LIMIT, List, Picture},
+    plan_with, read,
+    save::Change,
+};
+use crate::subtracks::{self, NewList, arrange};
+
+/// Names of texts that describe the data in a file, and not the song. Programs write them as they
+/// make the file, and those of another one are wrong.
+const TECHNICAL: [&str; 10] = [
+    "BPS",
+    "COMPATIBLE_BRANDS",
+    "DURATION",
+    "LENGTH",
+    "MAJOR_BRAND",
+    "MINOR_VERSION",
+    "NUMBER_OF_BYTES",
+    "NUMBER_OF_FRAMES",
+    "TOOL NAME",
+    "TOOL VERSION",
+];
+
+/// How the names of others start.
+const TECHNICAL_STARTS: [&str; 5] = [
+    "_STATISTICS_",
+    "ENCODER",
+    "ENCODING",
+    "ISVBR",
+    "WAVEFORMATEXTENSIBLE_",
+];
+
+/// A file with tags, and what only the library has for it.
+#[derive(Clone, Copy)]
+pub(crate) struct Original<'a> {
+    pub path: &'a Path,
+    pub data: &'a Metadata,
+    pub kept: &'a Kept,
+}
+
+/// What came of it besides the tags of the new file.
+#[derive(Debug, Default)]
+pub(crate) struct Carried {
+    /// What the library is to keep for the new file, if it gets that.
+    pub kept: Kept,
+    /// What the new file does not have, as sentences.
+    pub notes: Vec<String>,
+}
+
+/// Give a new file that has no tags those of another one, but for the fields that are `without` a
+/// meaning in it. It is going to be called `name`. If it is not going to be in the library, that
+/// cannot keep what the file has no place for.
+///
+/// # Errors
+/// Fails if the new file cannot be written, which is of no use then.
+pub(crate) fn carry(
+    original: Original<'_>,
+    (to, name): (&Path, &OsStr),
+    without: impl Fn(Field) -> bool,
+    in_library: bool,
+) -> Result<Carried, Error> {
+    let Original { path, data, kept } = original;
+    let custom = &data.custom;
+    let new = read(to, custom)?;
+    let file = new.in_file();
+    let mut carried = Carried::default();
+    let notes = &mut carried.notes;
+
+    let (shown, _) = kept.shown(&data.fields);
+    let mut values = shown.into_owned();
+    values.retain(|&field, values| {
+        let is_text = field.has_text_column() || field.companion_of().is_some();
+        is_text && !without(field) && !values.is_empty()
+    });
+    while let Some((field, reason)) = mistakes(file, &values) {
+        values.remove(&field);
+        notes.push(format!("{}: {reason}.", custom.name(field)));
+    }
+    let items = other_texts(data, file, &values, notes);
+    let edit = match images(path, file, notes) {
+        Ok(edit) => edit,
+        Err(error) => {
+            notes.push(format!("Its pictures could not be read: {error}."));
+            None
+        }
+    };
+    let list = NewList::of_tags(data);
+    let arranged = list.and_then(|list| {
+        let arranged = arrange(&new, (name, &values), None, &list, &[]);
+        let failed = |reason| {
+            notes.push(format!(
+                "The subtracks in its tags were not copied: {reason}."
+            ));
+        };
+        arranged.map_err(failed).ok()
+    });
+    let songs = arranged.iter().flat_map(|arranged| &arranged.tags);
+    let songs: Vec<_> = songs.map(|(key, text)| (key, text.as_deref())).collect();
+    let others = Others {
+        songs: &songs,
+        chapters: arranged
+            .as_ref()
+            .and_then(|arranged| arranged.chapters.as_ref()),
+        pictures: edit.as_ref(),
+        items: &items,
+    };
+    let mut plan = plan_with(&new, &values, Some(&Kept::default()), &others)?;
+    let library = std::mem::take(&mut plan.library);
+    if in_library {
+        carried.kept.apply(library);
+        carried.kept.set_songs(kept.songs().to_vec());
+    } else {
+        for field in library.keys() {
+            let reason = plan.reasons.get(field).copied();
+            let reason = reason.unwrap_or("The file has no place for all of it");
+            notes.push(format!("{}: {reason}.", custom.name(*field)));
+        }
+        if !kept.songs().is_empty() {
+            notes.push("The library has values for its subtracks that no file has.".to_owned());
+        }
+    }
+    if plan.writes() {
+        Change::new(&new, plan).fill(to)?;
+    }
+    Ok(carried)
+}
+
+/// The kind of metadata of a file that a save writes and that can have pictures and texts of any name.
+fn main_metadata(file: InFile<'_>) -> Option<Location> {
+    let rules = file.custom.rules();
+    let mut locations = file.format.metadata().iter().map(|(location, _)| *location);
+    locations.find(|&location| {
+        file.format.writes(location)
+            && rules.of(file.format, location) == Use::Write
+            && pictures::holds(location)
+    })
+}
+
+/// The name that a program or a user gave to a text, if its key has one.
+fn own_name(location: Location, key: &str) -> Option<&str> {
+    match location {
+        Location::Id3 => key.strip_prefix("TXXX:"),
+        Location::Vorbis | Location::Ape => Some(key),
+        Location::Mp4 => key
+            .strip_prefix("----:")?
+            .split_once(':')
+            .map(|(_, name)| name),
+        // Those with this start belong to the system.
+        Location::Asf => Some(key).filter(|key| !key.starts_with("WM")),
+        // Others say which part of the file they are about, or in which language they are.
+        Location::MatroskaAudio | Location::MatroskaVideo => {
+            Some(key).filter(|key| !key.contains(':'))
+        }
+        Location::Riff
+        | Location::Aiff
+        | Location::Dsdiff
+        | Location::Lyrics3
+        | Location::Id3v1 => None,
+    }
+    .filter(|name| !name.is_empty())
+}
+
+fn is_technical(name: &str) -> bool {
+    let name = name.to_uppercase();
+    TECHNICAL.contains(&&*name) || TECHNICAL_STARTS.iter().any(|start| name.starts_with(start))
+}
+
+/// The texts of a file that belong to no tag, under the keys that they get in the new one. It gets
+/// these `values` for its tags.
+fn other_texts(
+    data: &Metadata,
+    file: InFile<'_>,
+    values: &Fields,
+    notes: &mut Vec<String>,
+) -> Vec<(NativeKey, Vec<String>)> {
+    let custom: &Custom = file.custom;
+    let Some(to) = main_metadata(file).filter(|_| !custom.rules().remove_unmapped) else {
+        return Vec::new();
+    };
+    let mut items: Vec<(NativeKey, Vec<String>)> = Vec::new();
+    let mut lost: Vec<Cow<'_, str>> = Vec::new();
+    for (kind, stored) in data.tags.iter() {
+        let from = kind.location();
+        for key in stored.keys() {
+            let is_list = subtracks::is_source(from, key) || subtracks::is_chapter(from, key);
+            let texts = stored.values(key);
+            let texts: Vec<_> = texts.into_iter().filter(|text| !text.is_empty()).collect();
+            let has_owner = custom.owners(kind, key).next().is_some();
+            if is_list
+                || has_owner
+                || texts.is_empty()
+                || own_name(from, key).is_some_and(is_technical)
+            {
+                continue;
+            }
+            // The same kind of metadata has all of its keys, such as a comment with a description.
+            let new = if from == to {
+                Some(NativeKey::new(to, key))
+                    .filter(|key| to != Location::Id3 || key.name.contains(':'))
+            } else {
+                own_name(from, key).and_then(|name| NativeKey::named(to, name))
+            };
+            let Some(new) = new else {
+                // What is left are the fields of a format, not those of a user.
+                if own_name(from, key).is_some() {
+                    lost.push(key.into());
+                }
+                continue;
+            };
+            // It can be the key of a tag in this kind of metadata.
+            let mut owners = custom.owners(file.kind_after(to, None), &new.name);
+            let is_taken = owners.any(|(field, _)| values.contains_key(&field))
+                || items.iter().any(|(known, _)| known.same(&new));
+            drop(owners);
+            if is_taken {
+                continue;
+            }
+            items.push((new, texts.into_iter().map(str::to_owned).collect()));
+        }
+    }
+    if !lost.is_empty() {
+        notes.push(format!("There is no place for {}.", lost.join(", ")));
+    }
+    items
+}
+
+/// The pictures of a file as the new one gets them, if there are any.
+fn images(path: &Path, file: InFile<'_>, notes: &mut Vec<String>) -> Result<Option<Edit>, Error> {
+    let mut after: Vec<Picture> = Vec::new();
+    let to = main_metadata(file);
+    let mut left_out = |picture: &Picture, reason: &str| {
+        let picture = picture.about();
+        notes.push(format!("{picture} was not copied, as {reason}."));
+    };
+    super::each_picture(path, |from, picture, bytes| {
+        if after.iter().any(|known| known.digest() == picture.digest()) {
+            return;
+        }
+        let mut new = picture.moved();
+        // MP4 files do not say what a picture shows, and players take the first one for the cover.
+        if from == Location::Mp4 && after.is_empty() {
+            new.kind = Kind::FRONT;
+        }
+        if picture.is_link() {
+            left_out(&picture, "it is only a link");
+        } else if bytes.len() > LIMIT {
+            left_out(&picture, "it has more than 12 MB");
+        } else if new.mime().is_empty() {
+            left_out(&picture, "the app does not know its format");
+        } else if to.is_some_and(|to| pictures::writable(file, to, &new)) {
+            new.fill(bytes);
+            after.push(new);
+        }
+    })?;
+    let Some(location) = to.filter(|_| !after.is_empty()) else {
+        return Ok(None);
+    };
+    match pictures::fit(file.format, location, &[], after) {
+        Ok(after) => Ok(Some(Edit {
+            lists: vec![List {
+                location,
+                before: Vec::new(),
+                after,
+            }],
+        })),
+        Err(reason) => {
+            notes.push(format!("Its pictures were not copied: {reason}."));
+            Ok(None)
+        }
+    }
+}

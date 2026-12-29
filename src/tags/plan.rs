@@ -10,7 +10,7 @@ use std::{
 
 use super::{
     Error, Field, Fields, Format, InFile, Items, Kept, KeptChanges, KeptValue, Location, Metadata,
-    SEPARATOR, TagKind, Tags, Use,
+    NativeKey, SEPARATOR, TagKind, Tags, Use,
     custom::{Form, Slot},
     id3v1,
     keys::same_key,
@@ -411,6 +411,17 @@ impl<'a> Planner<'a> {
             let first = text.map(str::to_owned).into_iter();
             let texts = first.chain(others.filter(|_| text.is_some()));
             work.set(&key.name, texts.collect());
+        }
+    }
+
+    /// Store texts under keys that belong to no tag.
+    fn add_items(&mut self, items: &[(NativeKey, Vec<String>)]) {
+        for (key, texts) in items {
+            let mut works = self.works.iter_mut();
+            let work = works.find(|work| work.kind.location() == key.location);
+            if let Some(work) = work.filter(|work| work.usage.writes()) {
+                work.set(&key.name, texts.clone());
+            }
         }
     }
 
@@ -840,6 +851,8 @@ pub(crate) struct Others<'a> {
     pub(crate) songs: &'a [(&'a Key, Option<&'a str>)],
     pub(crate) chapters: Option<&'a chapters::Change>,
     pub(crate) pictures: Option<&'a pictures::Edit>,
+    /// Texts under keys that belong to no tag.
+    pub(crate) items: &'a [(NativeKey, Vec<String>)],
 }
 
 /// The same with other changes.
@@ -880,6 +893,7 @@ pub(crate) fn plan_with(
         if let Some(change) = others.chapters {
             planner.chapters(change);
         }
+        planner.add_items(others.items);
         let lists = others.pictures.map(|edit| planner.edit_pictures(edit));
         let lists = lists.transpose();
         let lists = lists.map_err(|reason| Error::invalid(Field::Pictures, reason))?;

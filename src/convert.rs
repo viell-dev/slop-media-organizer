@@ -1,0 +1,24 @@
+//! Making copies of songs in another format, with FFmpeg as the program that does it.
+//!
+//! No file that is there is changed or replaced. The app writes the tags of the new files itself, and
+//! checks what it can: that all of a lossless file could be read, and that a new FLAC file has
+//! precisely the sound that the encoder was given.
+
+mod check;
+mod encode;
+mod plan;
+mod program;
+mod sound;
+mod target;
+#[cfg(test)]
+mod tests;
+mod work;
+
+pub use plan::{Fate, Place, Plan, Row, Selection};
+pub use program::{Broken, Origin, Program, Search};
+pub use sound::Sound;
+pub use target::Target;
+pub use work::{Done, Event, Work};
+
+/// The name of the folder at the top of a library folder for new files.
+pub const FOLDER: &str = "converted";

@@ -1,2 +1,2 @@
 # Names that need no backticks in documentation, besides the usual ones.
-doc-valid-idents = ["AppImage", ".."]
+doc-valid-idents = ["AppImage", "FFmpeg", ".."]

@@ -1,0 +1,290 @@
+//! Carrying out a conversion, several files at once.
+//!
+//! Each new file is written under a name of its own, and only gets the real one once it is complete and
+//! was checked. A file that fails leaves nothing behind, and the others go on.
+
+use std::{
+    fs::{self, File},
+    io,
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc,
+    },
+    thread,
+};
+
+use tempfile::{Builder, TempPath};
+
+use super::{
+    Program, Sound, Target,
+    check::check,
+    encode::encode,
+    program::{Ended, Trouble},
+    sound::MP3_CHANNELS,
+};
+use crate::{
+    issues::access_reason,
+    library::{Renamed, RenamedFiles},
+    paths,
+    subtracks::{Beside, NewSheet, name_file},
+    tags::{self, Custom, Field, Kept, Original, carry, save::rename},
+};
+
+/// A conversion that can be carried out.
+#[derive(Debug)]
+pub struct Work {
+    pub(super) target: Target,
+    pub(super) files: Vec<ToDo>,
+    pub(super) custom: Custom,
+    /// The library folders.
+    pub(super) libraries: Vec<PathBuf>,
+}
+
+/// A file to be converted.
+#[derive(Debug)]
+pub(super) struct ToDo {
+    /// Its place in the plan.
+    pub row: usize,
+    pub from: PathBuf,
+    pub to: PathBuf,
+    pub sound: Sound,
+    /// What only the library has for it.
+    pub kept: Kept,
+}
+
+/// What happens to a file of the [`Plan`](super::Plan), given by its place in that.
+#[derive(Debug)]
+pub enum Event {
+    /// So much of it is done, from 0 to 1.
+    Progress(usize, f64),
+    /// It is finished, or failed for this reason, which ends a sentence.
+    Done(usize, Result<Done, String>),
+}
+
+/// A new file.
+#[derive(Clone, Debug)]
+pub struct Done {
+    /// The file that it was made from.
+    pub from: PathBuf,
+    /// Where it is.
+    pub to: PathBuf,
+    /// How many bytes it has.
+    pub size: u64,
+    /// What it does not have of the other one, as sentences.
+    pub notes: Vec<String>,
+    /// What only the library can have for it.
+    pub(super) kept: Kept,
+}
+
+impl Done {
+    /// What the library has to know about new files, to find those that are in its folders.
+    #[must_use]
+    pub fn copies(done: &[Self]) -> RenamedFiles {
+        let files = done.iter().map(|done| Renamed {
+            from: done.from.clone(),
+            to: done.to.clone(),
+            kept: done.kept.clone(),
+        });
+        RenamedFiles {
+            files: files.collect(),
+            copies: true,
+            ..RenamedFiles::default()
+        }
+    }
+}
+
+/// How many files are converted at once. One processor is left for everything else.
+fn workers() -> usize {
+    let processors = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    processors.saturating_sub(1).max(1)
+}
+
+impl Work {
+    /// Convert the files with `program` until all are done or `stop` is set. `tell` hears of each in
+    /// the thread that called this. Returns once no program runs any more.
+    pub fn run(&self, program: &Program, stop: &AtomicBool, mut tell: impl FnMut(Event)) {
+        let next = AtomicUsize::new(0);
+        let made = Made::default();
+        thread::scope(|scope| {
+            let (send, events) = mpsc::channel();
+            for _ in 0..workers().min(self.files.len()) {
+                let send = send.clone();
+                let (next, made) = (&next, &made);
+                scope.spawn(move || {
+                    while !stop.load(Ordering::Relaxed)
+                        && let Some(file) = self.files.get(next.fetch_add(1, Ordering::Relaxed))
+                    {
+                        let progress = |part| {
+                            let _ = send.send(Event::Progress(file.row, part));
+                        };
+                        let result = match self.convert(file, program, made, stop, progress) {
+                            Ok(done) => Ok(done),
+                            Err(Trouble::Failed(reason)) => Err(reason),
+                            Err(Trouble::Stopped) => break,
+                        };
+                        let _ = send.send(Event::Done(file.row, result));
+                    }
+                });
+            }
+            drop(send);
+            for event in events {
+                tell(event);
+            }
+        });
+        made.remove_empty();
+    }
+
+    fn convert(
+        &self,
+        file: &ToDo,
+        program: &Program,
+        made: &Made,
+        stop: &AtomicBool,
+        progress: impl FnMut(f64) + Send,
+    ) -> Result<Done, Trouble> {
+        let ToDo {
+            from,
+            to,
+            sound,
+            kept,
+            ..
+        } = file;
+        let failed = |error: tags::Error| Trouble::Failed(error.reason());
+        let data = tags::read(from, &self.custom).map_err(failed)?;
+        let folder = to.parent().unwrap_or(to);
+        made.create(folder).map_err(|error| at(&error))?;
+        let new = placeholder(folder).map_err(|error| at(&error))?;
+        let ended: Ended = encode(program, (sound, from), (self.target, &new), stop, progress)?;
+        let mut notes = Vec::new();
+        notes.extend(check(program, sound, &ended, (self.target, &new), stop)?);
+
+        let in_library = self
+            .libraries
+            .iter()
+            .any(|library| paths::within(to, library).is_some());
+        let original = Original {
+            path: from,
+            data: &data,
+            kept,
+        };
+        let name = to.file_name().unwrap_or_default();
+        let mixed =
+            self.target == Target::Mp3 && sound.channels.is_some_and(|count| count > MP3_CHANNELS);
+        let without = |field| is_about_file(field) || mixed && is_about_loudness(field);
+        let carried = carry(original, (&new, name), without, in_library).map_err(failed)?;
+        notes.extend(carried.notes);
+
+        let size = finish(new, to).map_err(|error| at(&error))?;
+        notes.extend(copy_sheet(from, to));
+        Ok(Done {
+            from: from.clone(),
+            to: to.clone(),
+            size,
+            notes,
+            kept: carried.kept,
+        })
+    }
+}
+
+fn at(error: &io::Error) -> Trouble {
+    Trouble::Failed(match error.kind() {
+        io::ErrorKind::StorageFull => "the drive is full".to_owned(),
+        io::ErrorKind::AlreadyExists => "there is a file with its new name by now".to_owned(),
+        _ => access_reason(error),
+    })
+}
+
+/// A new file with nothing in it, for what is going to have its name later.
+fn placeholder(folder: &Path) -> io::Result<TempPath> {
+    // Unlike other temporary files, this gets the access rights of any new file.
+    let file = Builder::new().make_in(folder, |path| File::create_new(path))?;
+    Ok(file.into_temp_path())
+}
+
+/// Give a file its name, unless something else has that, and return its size.
+fn finish(mut new: TempPath, to: &Path) -> io::Result<u64> {
+    let file = File::options().write(true).open(&new)?;
+    file.sync_all()?;
+    let size = file.metadata()?.len();
+    drop(file);
+    rename(&new, to)?;
+    new.disable_cleanup(true);
+    Ok(size)
+}
+
+/// Whether a tag says how the old file was made or how to play that, which is wrong for a new one.
+fn is_about_file(field: Field) -> bool {
+    use Field::{EncodedBy, Encoder, Gapless, Mp3GainAlbumMinMax, Mp3GainMinMax, Mp3GainUndo};
+    matches!(
+        field,
+        Encoder | EncodedBy | Gapless | Mp3GainUndo | Mp3GainMinMax | Mp3GainAlbumMinMax
+    )
+}
+
+/// Whether a tag is only right for the channels that it was measured with.
+fn is_about_loudness(field: Field) -> bool {
+    use Field::{
+        RelativeVolume, ReplayGainAlbumGain, ReplayGainAlbumPeak, ReplayGainAlbumRange,
+        ReplayGainTrackGain, ReplayGainTrackPeak, ReplayGainTrackRange, SoundCheck,
+    };
+    matches!(
+        field,
+        RelativeVolume
+            | SoundCheck
+            | ReplayGainTrackGain
+            | ReplayGainTrackPeak
+            | ReplayGainTrackRange
+            | ReplayGainAlbumGain
+            | ReplayGainAlbumPeak
+            | ReplayGainAlbumRange
+    )
+}
+
+/// Copy the CUE sheet beside a recording for a new one in another folder. In the same one, both have
+/// the same sheet, as that goes by the name. Returns what went wrong, as a sentence.
+fn copy_sheet(from: &Path, to: &Path) -> Option<String> {
+    if from.parent() == to.parent() {
+        return None;
+    }
+    let failed = |reason: String| Some(format!("Its CUE sheet was not copied: {reason}."));
+    let sheet = match Beside::read(from) {
+        Ok(sheet) => sheet?.text?,
+        Err(error) => return failed(error.reason()),
+    };
+    if Beside::stamp(to).is_some() {
+        return failed("there is one with its new name already".to_owned());
+    }
+    let name = to.file_name()?.to_string_lossy();
+    let new = Beside::create(to, &name_file(&sheet, &name));
+    match new.and_then(NewSheet::place) {
+        Ok(()) => None,
+        Err(error) => failed(access_reason(&error)),
+    }
+}
+
+/// The folders that a conversion has made.
+#[derive(Default)]
+struct Made(Mutex<Vec<PathBuf>>);
+
+impl Made {
+    fn create(&self, folder: &Path) -> io::Result<()> {
+        let mut made = self.0.lock().expect("no worker panics here");
+        let new = folder.ancestors().take_while(|folder| !folder.exists());
+        let new: Vec<_> = new.map(Path::to_owned).collect();
+        fs::create_dir_all(folder)?;
+        made.extend(new.into_iter().rev());
+        Ok(())
+    }
+
+    /// Remove those that nothing has come to.
+    fn remove_empty(self) {
+        let made = self.0.into_inner().unwrap_or_default();
+        for folder in made.iter().rev() {
+            // This leaves folders with something in them.
+            let _ = fs::remove_dir(folder);
+        }
+    }
+}

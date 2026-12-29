@@ -4,9 +4,9 @@
 #[cfg_attr(not(windows), path = "system/unix.rs")]
 mod own;
 
+pub(crate) use own::{can_change, left, longest_name};
 pub(super) use own::{
-    can_change, create, keep_attributes, left, longest_name, mount, rename, reopen, reserve,
-    symlink, sync, sync_folder,
+    create, keep_attributes, mount, rename, reopen, reserve, symlink, sync, sync_folder,
 };
 
 /// The longest name that most drives take, in bytes. Windows counts units of UTF-16 instead, of
@@ -14,4 +14,4 @@ pub(super) use own::{
 pub(super) const LONGEST_NAME: usize = 255;
 
 /// The longest path that the system takes, also in bytes.
-pub(super) const LONGEST_PATH: usize = if cfg!(windows) { 32_000 } else { 4095 };
+pub(crate) const LONGEST_PATH: usize = if cfg!(windows) { 32_000 } else { 4095 };

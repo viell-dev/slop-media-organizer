@@ -1,0 +1,219 @@
+//! What a file sounds like, as far as that matters for a copy in another format.
+
+use std::{path::Path, time::Duration};
+
+use super::Target;
+use crate::{
+    rename::is_lossless,
+    tags::{self, Format},
+};
+
+/// The highest sample rate that DSD is turned into. Above it, there is little but noise.
+const DSD_RATE: u32 = 88_200;
+
+/// The highest sample rate of any other sound. Files of `WavPack` can have DSD too.
+const PCM_RATE: u32 = 768_000;
+
+/// The sample rates that MP3 has.
+const MP3_RATES: [u32; 9] = [
+    8000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000,
+];
+
+/// The most channels that MP3 has.
+pub(super) const MP3_CHANNELS: u8 = 2;
+
+/// The most bits of a sample that the app puts into a FLAC file.
+pub(super) const FLAC_BITS: u8 = 24;
+
+/// The bitrate that V0 often comes to for two channels, in bits per second.
+const MP3_RATE: u64 = 245_000;
+
+/// What a file sounds like.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Sound {
+    /// The format of the file.
+    pub format: Format,
+    /// Whether nothing got lost when it was made. That is not so if the file does not say.
+    pub is_lossless: bool,
+    /// The bits of each sample, if it has such.
+    pub bits: Option<u8>,
+    /// Samples per second.
+    pub rate: Option<u32>,
+    /// The number of channels.
+    pub channels: Option<u8>,
+    /// How long it is.
+    pub length: Duration,
+    /// How many bytes the file has.
+    pub size: u64,
+}
+
+/// The numbers of the sound in a new file.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Shape {
+    pub rate: Option<u32>,
+    /// Those of FLAC. MP3 has none.
+    pub bits: Option<u8>,
+    pub channels: Option<u8>,
+}
+
+impl Sound {
+    /// Read a file.
+    ///
+    /// # Errors
+    /// Returns why there is no sound to convert in it, as a sentence without a full stop.
+    pub(super) fn read(path: &Path) -> Result<Self, String> {
+        let file = tags::summary(path).map_err(|error| error.reason())?;
+        if let Format::Video(_) = file.format {
+            return Err("Only songs can be converted, and no videos".to_owned());
+        }
+        let known = is_lossless(file.format);
+        let known = known.or_else(|| tags::has_lossless_sound(path, file.format).ok()?);
+        Ok(Self {
+            format: file.format,
+            is_lossless: known == Some(true),
+            bits: file.properties.bit_depth().filter(|bits| *bits > 0),
+            rate: file.properties.sample_rate().filter(|rate| *rate > 0),
+            channels: file.properties.channels().filter(|count| *count > 0),
+            length: file.properties.duration(),
+            size: file.size,
+        })
+    }
+
+    fn is_dsd(&self) -> bool {
+        matches!(self.format, Format::Dsf | Format::Dsdiff)
+            || self.bits == Some(1)
+            || self.rate.is_some_and(|rate| rate > PCM_RATE)
+    }
+
+    /// The numbers that the sound gets in a new file.
+    pub(super) fn shape(&self, target: Target) -> Shape {
+        match target {
+            Target::Flac => Shape {
+                rate: if self.is_dsd() {
+                    Some(DSD_RATE)
+                } else {
+                    self.rate
+                },
+                bits: match self.bits {
+                    _ if self.is_dsd() => Some(FLAC_BITS),
+                    _ if !self.is_lossless => Some(16),
+                    Some(..=16) => Some(16),
+                    Some(_) => Some(FLAC_BITS),
+                    None => None,
+                },
+                channels: self.channels,
+            },
+            Target::Mp3 => Shape {
+                rate: self.rate.map(|rate| match rate {
+                    _ if MP3_RATES.contains(&rate) => rate,
+                    // A whole fraction loses the least.
+                    _ if rate % 11_025 == 0 => 44_100,
+                    _ => 48_000,
+                }),
+                bits: None,
+                channels: self.channels.map(|count| count.min(MP3_CHANNELS)),
+            },
+        }
+    }
+
+    /// Whether a FLAC file can have precisely this sound.
+    pub(super) fn fits_flac(&self) -> bool {
+        !self.is_lossless || !self.is_dsd() && self.bits.is_none_or(|bits| bits <= FLAC_BITS)
+    }
+
+    /// About how many bytes the new file is going to have, without its pictures.
+    pub(super) fn estimate(&self, target: Target) -> u64 {
+        let shape = self.shape(target);
+        let millis = u64::try_from(self.length.as_millis()).unwrap_or(u64::MAX);
+        let of = |bits: u64| millis.saturating_mul(bits) / 8000;
+        let channels = u64::from(shape.channels.unwrap_or(MP3_CHANNELS));
+        match target {
+            Target::Mp3 if channels == 1 => of(MP3_RATE / 2),
+            Target::Mp3 => of(MP3_RATE),
+            Target::Flac => {
+                let bits = u64::from(shape.bits.unwrap_or(16));
+                let all = of(u64::from(shape.rate.unwrap_or(44_100)) * bits * channels);
+                let usual = all / 10 * 6;
+                // Another lossless format has about the size that FLAC gets.
+                if self.is_lossless && self.fits_flac() {
+                    usual.min(self.size)
+                } else {
+                    usual
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub(in crate::convert) fn sound(format: Format, is_lossless: bool) -> Sound {
+        Sound {
+            format,
+            is_lossless,
+            bits: is_lossless.then_some(16),
+            rate: Some(44_100),
+            channels: Some(2),
+            length: Duration::from_mins(4),
+            size: 30_000_000,
+        }
+    }
+
+    #[test]
+    fn a_new_file_has_what_its_format_can_hold() {
+        let usual = sound(Format::Wav, true);
+        let shape = |sound: &Sound, target| {
+            let shape = sound.shape(target);
+            (shape.rate.unwrap(), shape.bits, shape.channels.unwrap())
+        };
+        assert_eq!(shape(&usual, Target::Flac), (44_100, Some(16), 2));
+        assert_eq!(shape(&usual, Target::Mp3), (44_100, None, 2));
+        for (rate, bits, channels, flac, mp3) in [
+            (96_000, 24, 6, (96_000, Some(24), 6), (48_000, None, 2)),
+            (88_200, 32, 1, (88_200, Some(24), 1), (44_100, None, 1)),
+            (22_050, 8, 1, (22_050, Some(16), 1), (22_050, None, 1)),
+            (2_822_400, 1, 2, (88_200, Some(24), 2), (44_100, None, 2)),
+        ] {
+            let sound = Sound {
+                bits: Some(bits),
+                rate: Some(rate),
+                channels: Some(channels),
+                ..usual.clone()
+            };
+            assert_eq!(shape(&sound, Target::Flac), flac);
+            assert_eq!(shape(&sound, Target::Mp3), mp3);
+            assert_eq!(sound.fits_flac(), [8, 24].contains(&bits));
+        }
+        let lossy = sound(Format::Mp3, false);
+        assert_eq!(shape(&lossy, Target::Flac), (44_100, Some(16), 2));
+        assert!(lossy.fits_flac());
+    }
+
+    #[test]
+    fn sizes_are_about_right() {
+        let wav = Sound {
+            size: 42_336_044,
+            ..sound(Format::Wav, true)
+        };
+        assert_eq!(wav.estimate(Target::Mp3), 7_350_000);
+        assert_eq!(wav.estimate(Target::Flac), 25_401_600);
+        let mono = Sound {
+            channels: Some(1),
+            ..wav.clone()
+        };
+        assert_eq!(mono.estimate(Target::Mp3), 3_675_000);
+        let small = Sound {
+            size: 9_000_000,
+            ..sound(Format::MonkeysAudio, true)
+        };
+        assert_eq!(small.estimate(Target::Flac), 9_000_000);
+        // A lossy file only gets larger.
+        let lossy = Sound {
+            size: 9_000_000,
+            ..sound(Format::Mp3, false)
+        };
+        assert_eq!(lossy.estimate(Target::Flac), 25_401_600);
+    }
+}
