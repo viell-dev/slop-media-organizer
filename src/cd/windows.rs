@@ -6,18 +6,24 @@ use std::{
     io,
     os::windows::io::AsRawHandle,
     path::{Component, Path, Prefix},
+    ptr,
 };
 
 use windows::Win32::{
     Devices::Cdrom::{
-        CDDA, CDROM_READ_TOC_EX, CDROM_TOC, CDROM_TOC_SESSION_DATA, IOCTL_CDROM_GET_LAST_SESSION,
-        IOCTL_CDROM_RAW_READ, IOCTL_CDROM_READ_TOC, IOCTL_CDROM_READ_TOC_EX, RAW_READ_INFO,
+        CD_RAW_SECTOR_WITH_C2_SIZE, CDDA, CDROM_READ_TOC_EX, CDROM_TOC, CDROM_TOC_SESSION_DATA,
+        IOCTL_CDROM_GET_CONFIGURATION, IOCTL_CDROM_GET_LAST_SESSION, IOCTL_CDROM_RAW_READ,
+        IOCTL_CDROM_READ_TOC, IOCTL_CDROM_READ_TOC_EX, RAW_READ_INFO, RawWithC2, TRACK_MODE_TYPE,
     },
     Foundation::HANDLE,
     System::IO::DeviceIoControl,
 };
 
-use super::{FRAMES, Frame, SECTORS_IN_A_SECOND, Table, text::Texts};
+use super::{
+    FRAMES, Frame, SECTORS_IN_A_SECOND, Table,
+    marks::{Given, READING, has_marks, split},
+    text::Texts,
+};
 
 /// The bit that is set for a track with files.
 const DATA: u8 = 4;
@@ -30,9 +36,21 @@ const COUNTED: i64 = 2048;
 const CD_TEXT: u8 = 5;
 const TEXTS: usize = 4 + 8 * 256 * 18;
 
+/// `GET_CONFIGURATION_IOCTL_INPUT` of `ntddcdrm.h`, which the crate for Windows does not have.
+#[repr(C)]
+struct Configuration {
+    feature: u32,
+    /// 2 asks only for `feature`.
+    kind: u32,
+    reserved: [*const u8; 2],
+}
+
 /// A CD drive.
 #[derive(Debug)]
-pub struct Drive(File);
+pub struct Drive {
+    device: File,
+    pub(super) given: Given,
+}
 
 impl Drive {
     /// Open the drive that a CD is in, such as `D:\`.
@@ -49,7 +67,10 @@ impl Drive {
             _ => None,
         };
         let letter = letter.ok_or(io::ErrorKind::NotFound)?;
-        File::open(format!(r"\\.\{letter}:")).map(Self)
+        Ok(Self {
+            device: File::open(format!(r"\\.\{letter}:"))?,
+            given: Given::default(),
+        })
     }
 
     pub(super) fn table(&self) -> io::Result<Table> {
@@ -116,16 +137,56 @@ impl Drive {
     }
 
     pub(super) fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()> {
+        self.read_as(CDDA, start, sound.as_flattened_mut())
+    }
+
+    /// Whether the drive says that it can mark the sound that it could not correct.
+    pub(super) fn says_marks(&self) -> bool {
+        let question = Configuration {
+            feature: READING.into(),
+            kind: 2,
+            reserved: [ptr::null(); 2],
+        };
+        let mut answer = [0_u8; 16];
+        let read = self.ask(
+            IOCTL_CDROM_GET_CONFIGURATION,
+            Some(&question),
+            answer.as_mut_ptr().cast(),
+            answer.len(),
+        );
+        read.is_ok_and(|read| has_marks(&answer[..read]))
+    }
+
+    pub(super) fn read_with_marks(
+        &self,
+        start: u32,
+        sound: &mut [Frame],
+        marks: &mut [bool],
+    ) -> io::Result<()> {
+        let sectors = sound.len() / FRAMES as usize;
+        let mut answer = vec![0; sectors * CD_RAW_SECTOR_WITH_C2_SIZE as usize];
+        self.read_as(RawWithC2, start, &mut answer)?;
+        split(&answer, sound, marks);
+        Ok(())
+    }
+
+    /// Fill `answer` with sectors from `start` on that have what `mode` says.
+    fn read_as(&self, mode: TRACK_MODE_TYPE, start: u32, answer: &mut [u8]) -> io::Result<()> {
+        let size = if mode == RawWithC2 {
+            CD_RAW_SECTOR_WITH_C2_SIZE as usize
+        } else {
+            size_of::<[Frame; FRAMES as usize]>()
+        };
         let place = RAW_READ_INFO {
             DiskOffset: i64::from(start) * COUNTED,
-            SectorCount: u32::try_from(sound.len() / FRAMES as usize).map_err(io::Error::other)?,
-            TrackMode: CDDA,
+            SectorCount: u32::try_from(answer.len() / size).map_err(io::Error::other)?,
+            TrackMode: mode,
         };
-        let size = size_of_val(sound);
+        let size = answer.len();
         let read = self.ask(
             IOCTL_CDROM_RAW_READ,
             Some(&place),
-            sound.as_mut_ptr().cast(),
+            answer.as_mut_ptr().cast(),
             size,
         )?;
         if read == size {
@@ -151,7 +212,7 @@ impl Drive {
         // them and is borrowed meanwhile.
         unsafe {
             DeviceIoControl(
-                HANDLE(self.0.as_raw_handle()),
+                HANDLE(self.device.as_raw_handle()),
                 request,
                 question.map(|question| (&raw const *question).cast()),
                 u32::try_from(asked).map_err(io::Error::other)?,

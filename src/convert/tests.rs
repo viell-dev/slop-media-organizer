@@ -805,7 +805,7 @@ fn a_conversion_can_be_stopped() {
     let stop = AtomicBool::new(false);
     let mut done = 0;
     plan.work().run(&program, &stop, |event| match event {
-        Event::Progress(0, part) if part > 0.0 => stop.store(true, Ordering::Relaxed),
+        Event::Progress(0, progress) if progress.part > 0.0 => stop.store(true, Ordering::Relaxed),
         Event::Progress(..) => {}
         Event::Done(row, result) => {
             assert_ne!(row, 0);

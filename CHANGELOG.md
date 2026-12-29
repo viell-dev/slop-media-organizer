@@ -16,6 +16,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 - **Convert Files** and **Rip Songs** list the songs with their new names before you have chosen a
   folder. Before, they only said that a folder has to be chosen.
+- **Rip Songs** repairs scratched places better with a drive that marks the sound that it could not
+  correct, as many do. It reads such a place up to 20 times, and puts it together from the sound
+  without a mark. **State** counts the readings, and names what could not be repaired even if you
+  have each song read only once
+  ([#572](https://github.com/viell-dev/slop-media-organizer/issues/572)).
 
 ### Fixed
 

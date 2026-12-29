@@ -8,15 +8,35 @@ use std::{
         unix::{ffi::OsStrExt, fs::OpenOptionsExt},
     },
     path::Path,
+    ptr,
 };
 
-use super::{FRAMES, Frame, Table};
+use super::{
+    FRAMES, Frame, Table,
+    marks::{Given, MARKS, READING, has_marks, split},
+};
 
 /// The requests of `linux/cdrom.h`, with what they take.
 const READ_HEADER: libc::Ioctl = 0x5305;
 const READ_ENTRY: libc::Ioctl = 0x5306;
 const READ_AUDIO: libc::Ioctl = 0x530e;
 const LAST_SESSION: libc::Ioctl = 0x5310;
+
+/// The request of `scsi/sg.h` for sending a drive a command of its own, and what stands for that and
+/// for getting an answer in there.
+const SEND: libc::Ioctl = 0x2285;
+const COMMAND: i32 = b'S' as i32;
+const FROM_DRIVE: i32 = -3;
+
+/// The commands that a drive gets, and which kind of answer to READ CD is wanted: sectors with sound,
+/// with that sound and with its marks.
+const GET_CONFIGURATION: u8 = 0x46;
+const READ_CD: u8 = 0xbe;
+const SOUND: u8 = 1 << 2;
+const WITH_MARKS: u8 = 0x10 | 0x02;
+
+/// How long a drive can take for a command, in milliseconds. Linux gives it as long for its own.
+const PATIENCE: u32 = 60_000;
 
 /// Places are counted in sectors.
 const IN_SECTORS: u8 = 1;
@@ -58,9 +78,37 @@ struct Audio {
     sound: *mut Frame,
 }
 
+#[repr(C)]
+struct Command {
+    kind: i32,
+    direction: i32,
+    question_size: u8,
+    report_size: u8,
+    pieces: u16,
+    answer_size: u32,
+    answer: *mut u8,
+    question: *mut u8,
+    report: *mut u8,
+    patience: u32,
+    flags: u32,
+    id: i32,
+    user: *mut libc::c_void,
+    status: [u8; 4],
+    host: u16,
+    driver: u16,
+    /// How many bytes the answer lacks.
+    lacks: i32,
+    duration: u32,
+    /// The lowest bit is set if anything went wrong.
+    info: u32,
+}
+
 /// A CD drive.
 #[derive(Debug)]
-pub struct Drive(File);
+pub struct Drive {
+    device: File,
+    pub(super) given: Given,
+}
 
 impl Drive {
     /// Open the drive that a CD is in, given the folder that [stands for it](crate::tags::is_cd), or
@@ -76,7 +124,11 @@ impl Drive {
         let mut options = File::options();
         // Without this, Linux only opens a drive for a disc with files.
         options.read(true).custom_flags(libc::O_NONBLOCK);
-        options.open(device.as_deref().unwrap_or(folder)).map(Self)
+        let device = options.open(device.as_deref().unwrap_or(folder))?;
+        Ok(Self {
+            device,
+            given: Given::default(),
+        })
     }
 
     pub(super) fn table(&self) -> io::Result<Table> {
@@ -118,11 +170,76 @@ impl Drive {
         self.ask(READ_AUDIO, &mut audio)
     }
 
+    /// Whether the drive says that it can mark the sound that it could not correct.
+    pub(super) fn says_marks(&self) -> bool {
+        const SIZE: u8 = 16;
+        let mut answer = [0; SIZE as usize];
+        let mut question = [0; 10];
+        // This asks for all features from that one on, of which only the first has room. Some drives do not
+        // answer for a long time if they are asked for a single one.
+        question[0] = GET_CONFIGURATION;
+        question[2..4].copy_from_slice(&READING.to_be_bytes());
+        question[8] = SIZE;
+        let answered = self.send(&mut question, &mut answer);
+        answered.is_ok_and(|lacks| has_marks(&answer[..answer.len() - lacks]))
+    }
+
+    pub(super) fn read_with_marks(
+        &self,
+        start: u32,
+        sound: &mut [Frame],
+        marks: &mut [bool],
+    ) -> io::Result<()> {
+        let sectors = sound.len() / FRAMES as usize;
+        let mut answer = vec![0; size_of_val(sound) + sectors * MARKS];
+        let mut question = [READ_CD, SOUND, 0, 0, 0, 0, 0, 0, 0, WITH_MARKS, 0, 0];
+        question[2..6].copy_from_slice(&start.to_be_bytes());
+        let sectors = u32::try_from(sectors).map_err(io::Error::other)?;
+        question[6..9].copy_from_slice(&sectors.to_be_bytes()[1..]);
+        if self.send(&mut question, &mut answer)? != 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        split(&answer, sound, marks);
+        Ok(())
+    }
+
+    /// Send the drive a command, and return how many bytes the answer lacks.
+    fn send(&self, question: &mut [u8], answer: &mut [u8]) -> io::Result<usize> {
+        let mut command = Command {
+            kind: COMMAND,
+            direction: FROM_DRIVE,
+            question_size: u8::try_from(question.len()).map_err(io::Error::other)?,
+            report_size: 0,
+            pieces: 0,
+            answer_size: u32::try_from(answer.len()).map_err(io::Error::other)?,
+            answer: answer.as_mut_ptr(),
+            question: question.as_mut_ptr(),
+            report: ptr::null_mut(),
+            patience: PATIENCE,
+            flags: 0,
+            id: 0,
+            user: ptr::null_mut(),
+            status: [0; 4],
+            host: 0,
+            driver: 0,
+            lacks: 0,
+            duration: 0,
+            info: 0,
+        };
+        self.ask(SEND, &mut command)?;
+        if command.info & 1 == 0 {
+            usize::try_from(command.lacks).map_err(io::Error::other)
+        } else {
+            Err(io::Error::other("the drive could not do this"))
+        }
+    }
+
     #[expect(unsafe_code, reason = "the standard library has no call for this")]
     fn ask<T>(&self, request: libc::Ioctl, question: &mut T) -> io::Result<()> {
         // SAFETY: Only this module calls this, and each request with the structure that it takes. The
-        // one for sound points to a buffer that has room for its sectors and is borrowed meanwhile.
-        let answer = unsafe { libc::ioctl(self.0.as_raw_fd(), request, question) };
+        // one for sound points to a buffer that has room for its sectors and is borrowed meanwhile, and
+        // so do those for the parts of a command, which has their sizes.
+        let answer = unsafe { libc::ioctl(self.device.as_raw_fd(), request, question) };
         if answer == -1 {
             Err(io::Error::last_os_error())
         } else {
@@ -148,5 +265,12 @@ mod tests {
         assert_eq!((size_of::<Entry>(), offset_of!(Entry, start)), (12, 4));
         assert_eq!((size_of::<Audio>(), offset_of!(Audio, sectors)), (24, 8));
         assert_eq!(offset_of!(Audio, sound), 16);
+        assert_eq!(
+            (size_of::<Command>(), offset_of!(Command, answer)),
+            (88, 16)
+        );
+        assert_eq!(offset_of!(Command, status), 64);
+        assert_eq!(offset_of!(Command, lacks), 72);
+        assert_eq!(offset_of!(Command, info), 80);
     }
 }

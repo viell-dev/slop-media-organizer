@@ -2,13 +2,15 @@
 //!
 //! A music CD has no files, and no checks for its sound. Where it is scratched, a drive can give
 //! wrong sound without an error, and other wrong sound the next time. So a song can be read until
-//! two readings of each part of it agree.
+//! two readings of each part of it agree. Most drives also mark the sound that they could not correct,
+//! and then a scratched place is put together from what several readings have without a mark.
 //!
 //! Two things are in the way of that. Some drives start a few samples beside the place that they are
 //! asked for, and not always as many, so the readings have to be lined up. And drives keep what they
 //! have just read, and would only repeat it, so each reading is longer than what they can keep.
 
 mod compare;
+mod marks;
 mod song;
 #[cfg_attr(windows, path = "cd/windows.rs")]
 #[cfg_attr(not(windows), path = "cd/unix.rs")]
@@ -45,17 +47,29 @@ const SECTORS_IN_A_SECOND: u32 = 75;
 /// How many bytes of sound a sector has.
 const SECTOR: u64 = size_of::<[Frame; FRAMES as usize]>() as u64;
 
-/// How many sectors a drive is asked for at once. With more than 64 KiB, some do not answer Windows.
-const AT_ONCE: u32 = 27;
+/// How many sectors a drive is asked for at once. With more than 64 KiB, and that is with the marks,
+/// some do not answer Windows.
+const AT_ONCE: u32 = 24;
 
 /// How many sectors are read at least before the same ones are read again. This is a minute, or
 /// 10 MB, and drives keep at most 8 MB.
 const PART: u32 = 60 * SECTORS_IN_A_SECOND;
 
-/// How often a part is read at most, and one of its sectors that the drive cannot read. Each of
-/// those can take the drive several seconds.
+/// How often a part is read at most, and how often if the drive has marked something in it. Then each
+/// reading brings more of the right sound.
 const MOST: usize = 5;
+const MOST_WITH_MARKS: usize = 20;
+
+/// After so many readings that did not settle any more sectors, the part is not read again.
+const MOST_IN_VAIN: usize = 4;
+
+/// How often one of its sectors is read at most that the drive cannot read. Each of those can take the
+/// drive several seconds.
 const MOST_FAILURES: usize = 2;
+
+/// How many sectors around those that are still open are kept of the later readings. With fewer than
+/// twice the margin, a shifted one cannot be lined up before the scratch.
+const AROUND: u32 = 3 * MARGIN;
 
 /// What is between the last track of the first session and the first one of the second session.
 const BETWEEN_SESSIONS: u32 = 11_400;
@@ -109,10 +123,22 @@ pub(crate) struct Reading<'a> {
 pub struct Outcome {
     /// How often it was read, or the part of it that was read most often.
     pub readings: usize,
-    /// The places that never were the same twice.
+    /// Whether two readings had to agree. If not, it was only read again where the drive has marked
+    /// something.
+    pub again: bool,
+    /// The places that no two readings agree on, or that the drive has marked in the only ones.
     pub doubtful: Vec<Range<Duration>>,
     /// The places that the drive could not read, where the file is silent.
     pub lost: Vec<Range<Duration>>,
+}
+
+/// How far a new file is.
+#[derive(Clone, Copy, Debug)]
+pub struct Progress {
+    /// How much of it is done, from 0 to 1.
+    pub part: f64,
+    /// The number of the reading, if a place on the CD has to be read more often than others.
+    pub again: Option<usize>,
 }
 
 /// Why reading ended early.
@@ -137,6 +163,17 @@ pub trait Source {
     ///
     /// Fails if the drive cannot read them all.
     fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()>;
+
+    /// Fill `sound` in the same way, and `marks` with whether the drive says that it could not correct
+    /// each frame. Many errors have no marks, and none has one if the drive does not know them.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the drive cannot read them all.
+    fn read_marked(&self, start: u32, sound: &mut [Frame], marks: &mut [bool]) -> io::Result<()> {
+        marks.fill(false);
+        self.read(start, sound)
+    }
 }
 
 impl Track {
@@ -214,10 +251,22 @@ impl Source for Drive {
     fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()> {
         self.read(start, sound)
     }
+
+    fn read_marked(&self, start: u32, sound: &mut [Frame], marks: &mut [bool]) -> io::Result<()> {
+        let says = || self.says_marks();
+        self.given.read(says, |with_marks| {
+            if with_marks {
+                self.read_with_marks(start, sound, marks)
+            } else {
+                marks.fill(false);
+                self.read(start, sound)
+            }
+        })
+    }
 }
 
 impl Reading<'_> {
-    /// Read the song, and tell meanwhile how much of it is done, which is 1 at the end. Return `None`
+    /// Read the song, and tell meanwhile how far that is. It is 1 at the end. Return `None`
     /// if `stop` was set. The new file is only there if all of it was read.
     ///
     /// # Errors
@@ -228,7 +277,7 @@ impl Reading<'_> {
         &self,
         drive: &S,
         stop: &AtomicBool,
-        tell: impl FnMut(f64),
+        tell: impl FnMut(Progress),
     ) -> Result<Option<Outcome>, String> {
         let mut file = File::create_new(self.to).map_err(|error| error.to_string())?;
         let outcome = self.read(drive, &mut file, stop, tell);
@@ -248,7 +297,7 @@ impl Reading<'_> {
         source: &S,
         file: &mut impl Write,
         stop: &AtomicBool,
-        tell: impl FnMut(f64),
+        tell: impl FnMut(Progress),
     ) -> Result<Outcome, End> {
         let mut songs = self.contents.tracks.iter().filter(|track| !track.data);
         let song = songs.find(|song| song.number == self.number);
@@ -265,7 +314,10 @@ impl Reading<'_> {
             parts,
             done: 0,
         };
-        let mut outcome = Outcome::default();
+        let mut outcome = Outcome {
+            again: self.again,
+            ..Outcome::default()
+        };
         let (mut doubtful, mut lost) = (Vec::new(), Vec::new());
         let mut before = Vec::new();
         for part in 0..parts {
@@ -302,30 +354,49 @@ struct Reader<'a, S: ?Sized, T> {
     done: u32,
 }
 
-impl<S: Source + ?Sized, T: FnMut(f64)> Reader<'_, S, T> {
+impl<S: Source + ?Sized, T: FnMut(Progress)> Reader<'_, S, T> {
     /// Read a part of the song that follows this sound. Return also how often it was read.
     fn part(&mut self, range: &Range<u32>, before: &[Frame]) -> Result<(Merged, usize), End> {
         let mut takes = Vec::with_capacity(self.enough);
+        for _ in 0..self.enough {
+            takes.push(self.take(range, &takes, None)?);
+        }
+        let mut fewest = usize::MAX;
+        let mut in_vain = 0;
         loop {
-            takes.push(self.take(range, &takes)?);
-            if takes.len() < self.enough {
-                continue;
-            }
             let merged = merge(before, &takes, range.end - range.start, self.enough);
-            let open = merged.doubtful.iter().chain(&merged.lost);
-            let mut open = open.filter(|sector| !given_up(&takes, i64::from(**sector)));
-            if self.enough == 1 || takes.len() == MOST || open.next().is_none() {
+            // Reading once is enough to know that a sector cannot be read.
+            let lost = merged.lost.iter().filter(|_| self.enough > 1);
+            let open = merged.doubtful.iter().chain(lost);
+            let open = open.filter(|sector| !given_up(&takes, i64::from(**sector)));
+            let mut open: Vec<_> = open.copied().collect();
+            in_vain = if open.len() < fewest { 0 } else { in_vain + 1 };
+            fewest = fewest.min(open.len());
+            let most = if takes.iter().any(Take::has_marks) {
+                MOST_WITH_MARKS
+            } else {
+                MOST
+            };
+            if open.is_empty() || in_vain == MOST_IN_VAIN || takes.len() >= most {
                 self.check()?;
                 self.done += 1;
-                (self.tell)(f64::from(self.done) / f64::from(self.parts));
+                (self.tell)((f64::from(self.done) / f64::from(self.parts)).into());
                 return Ok((merged, takes.len()));
             }
+            open.sort_unstable();
+            takes.push(self.take(range, &takes, Some(&open))?);
         }
     }
 
-    /// Read a part once more. If it is short, this reads more than that, so that the drive has
-    /// forgotten the start when that is read again.
-    fn take(&mut self, range: &Range<u32>, earlier: &[Take]) -> Result<Take, End> {
+    /// Read a part once more, and keep what is around the `open` sectors of it, or everything. If the
+    /// part is short, this reads more than that, so that the drive has forgotten the start when that
+    /// is read again.
+    fn take(
+        &mut self,
+        range: &Range<u32>,
+        earlier: &[Take],
+        open: Option<&[u32]>,
+    ) -> Result<Take, End> {
         let mut take = Take::new(range.end - range.start);
         let wanted = range.start.saturating_sub(MARGIN)..range.end + MARGIN;
         let wanted = wanted.start.max(self.around.start)..wanted.end.min(self.around.end);
@@ -334,29 +405,39 @@ impl<S: Source + ?Sized, T: FnMut(f64)> Reader<'_, S, T> {
             .around
             .start
             .max(wanted.start.min(end.saturating_sub(PART)));
-        let mut buffer = vec![Frame::default(); (AT_ONCE * FRAMES) as usize];
+        let mut sound = vec![Frame::default(); (AT_ONCE * FRAMES) as usize];
+        let mut marks = vec![false; sound.len()];
+        // Counted from the start of the part, as `Take` does.
+        let place = |sector: u32| i64::from(sector) - i64::from(range.start);
+        let is_open = |sector| !given_up(earlier, place(sector));
         for first in (start..end).step_by(AT_ONCE as usize) {
             if self.stop.load(Ordering::Relaxed) {
                 return Err(End::Stopped);
             }
             let sectors = first..end.min(first + AT_ONCE);
-            let sound = &mut buffer[..sectors.len() * FRAMES as usize];
-            // Counted from the start of the part, as `Take` does.
-            let place = |sector: u32| i64::from(sector) - i64::from(range.start);
-            let is_open = |sector| !given_up(earlier, place(sector));
-            if sectors.clone().all(is_open) && self.source.read(first, sound).is_ok() {
-                for (sector, sound) in sectors.zip(sound.chunks(FRAMES as usize)) {
-                    take.put(place(sector), Some(sound));
+            let frames = sectors.len() * FRAMES as usize;
+            let (sound, marks) = (&mut sound[..frames], &mut marks[..frames]);
+            if sectors.clone().all(is_open) && self.source.read_marked(first, sound, marks).is_ok()
+            {
+                let sound = sound.chunks(FRAMES as usize);
+                let read = sound.zip(marks.chunks(FRAMES as usize));
+                for (sector, read) in sectors.zip(read) {
+                    if open.is_none_or(|open| is_near(open, place(sector))) {
+                        take.put(place(sector), Some(read));
+                    } else {
+                        take.skip(place(sector));
+                    }
                 }
             } else {
                 self.check()?;
+                let (sound, marks) = (&mut sound[..FRAMES as usize], &mut marks[..FRAMES as usize]);
                 for sector in sectors.filter(|sector| wanted.contains(sector)) {
                     if self.stop.load(Ordering::Relaxed) {
                         return Err(End::Stopped);
                     }
-                    let sound = &mut sound[..FRAMES as usize];
-                    let is_read = is_open(sector) && self.source.read(sector, sound).is_ok();
-                    take.put(place(sector), is_read.then_some(&*sound));
+                    let is_read =
+                        is_open(sector) && self.source.read_marked(sector, sound, marks).is_ok();
+                    take.put(place(sector), is_read.then_some((&*sound, &*marks)));
                 }
             }
             self.tell(
@@ -368,15 +449,18 @@ impl<S: Source + ?Sized, T: FnMut(f64)> Reader<'_, S, T> {
     }
 
     /// Tell how much of the song is done, given how often its part was read before, and how much of it
-    /// is read now. More readings than usual do not count.
+    /// is read now. More readings than usual are counted, but it is not known how many it takes.
     fn tell(&mut self, readings: usize, share: f64) {
-        let share = match (readings, self.enough) {
-            (0, 1) => share,
-            (0, _) => share / 2.0,
-            (1, _) => f64::midpoint(1.0, share),
+        let share = match (self.enough, readings) {
+            (2, 0) => share / 2.0,
+            (2, 1) => 0.5 + share / 2.0,
+            (_, 0) => share,
             _ => 1.0,
         };
-        (self.tell)((f64::from(self.done) + share) / f64::from(self.parts));
+        (self.tell)(Progress {
+            part: (f64::from(self.done) + share) / f64::from(self.parts),
+            again: (readings >= self.enough).then_some(readings + 1),
+        });
     }
 
     /// Fail if the disc is not in the drive any more.
@@ -386,6 +470,12 @@ impl<S: Source + ?Sized, T: FnMut(f64)> Reader<'_, S, T> {
             Ok(_) => Err(End::from("another disc is in the drive now")),
             Err(_) => Err(End::from("the disc is no longer in the drive")),
         }
+    }
+}
+
+impl From<f64> for Progress {
+    fn from(part: f64) -> Self {
+        Self { part, again: None }
     }
 }
 
@@ -405,6 +495,14 @@ impl From<io::Error> for End {
 /// Whether the drive could not read a sector of a part so often that it is not asked again.
 fn given_up(takes: &[Take], sector: i64) -> bool {
     takes.iter().filter(|take| take.is_lost(sector)).count() >= MOST_FAILURES
+}
+
+/// Whether a sector is close to one of those that are still open, which are in their order.
+fn is_near(open: &[u32], sector: i64) -> bool {
+    let around = i64::from(AROUND);
+    let next = open.partition_point(|open| i64::from(*open) < sector - around);
+    open.get(next)
+        .is_some_and(|open| i64::from(*open) <= sector + around)
 }
 
 /// Where this one of equal parts of something starts.
