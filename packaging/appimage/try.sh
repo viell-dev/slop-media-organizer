@@ -20,6 +20,23 @@ player() {
     dbus-send --session --print-reply --dest="$app" /org/mpris/MediaPlayer2 "org.$1" "${@:2}"
 }
 
+# Say where each thread of the app is, as far as its libraries have names.
+stacks() {
+    if command -v apt-get >/dev/null; then
+        apt-get install -qq --no-install-recommends gdb >/dev/null
+    elif command -v dnf >/dev/null; then
+        dnf install -q -y --setopt=install_weak_deps=False gdb-headless >/dev/null
+    else
+        pacman -S --noconfirm --needed gdb >/dev/null
+    fi
+    local process
+    for process in /proc/[0-9]*; do
+        if [[ $(readlink "$process/exe") == */usr/bin/media-organizer ]]; then
+            gdb -p "${process#/proc/}" -batch -ex 'thread apply all bt 12'
+        fi
+    done
+}
+
 # On a display and a session bus: open the window, and play what is in the playlist.
 try() {
     "$1" --appimage-extract-and-run > "$HOME/log" 2>&1 &
@@ -30,7 +47,15 @@ try() {
     # number, and it is not after an error. If it does not go on, all properties say what it does.
     player freedesktop.DBus.Properties.Set "$name" string:LoopStatus variant:string:Track >/dev/null
     player mpris.MediaPlayer2.Player.Play >/dev/null
-    until_prints '/played/.*/[0-9][0-9][0-9]*"' player freedesktop.DBus.Properties.GetAll "$name"
+    if ! until_prints '/played/.*/[0-9][0-9][0-9]*"' player "${get}All" "$name"; then
+        # This happens to one start in hundreds. The app counts the position by itself between what
+        # mpv reports. So this tells whether mpv stands still, or plays the song in its real time.
+        stacks >&2 || true
+        sleep 40
+        echo "This is what it does after the length of the song:" >&2
+        player "${get}All" "$name" >&2
+        return 1
+    fi
     # The app does not let others close it. This fails if it has ended by itself.
     kill $!
 }
