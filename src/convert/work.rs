@@ -232,7 +232,7 @@ impl Work {
         notes.extend(carried.notes);
 
         let size = finish(new, to).map_err(|error| at(&error))?;
-        if self.recipe.tags && song.is_none() {
+        if song.is_none() && (self.recipe.tags || shares_sheet(from, to)) {
             notes.extend(copy_sheet(from, to, is_other));
         }
         Ok(Done {
@@ -322,11 +322,15 @@ fn is_about_loudness(field: Field) -> bool {
     )
 }
 
-/// Copy the CUE sheet beside a recording for a new one in another folder or with another name. In any
-/// other case, both have the same sheet, as that goes by the name. The copy says nothing about the
-/// loudness if the new one `is_other` sound. Returns what went wrong, as a sentence.
+/// Whether a CUE sheet beside one file is also beside the other, as that goes by the name.
+fn shares_sheet(from: &Path, to: &Path) -> bool {
+    Beside::place(from) == Beside::place(to)
+}
+
+/// Copy the CUE sheet beside a recording for a new one, unless both have the same. The copy says
+/// nothing about the loudness if the new one `is_other` sound. Returns what went wrong, as a sentence.
 fn copy_sheet(from: &Path, to: &Path, is_other: bool) -> Option<String> {
-    if Beside::place(from) == Beside::place(to) {
+    if shares_sheet(from, to) {
         let sheet = Beside::read(from).ok()??.text?;
         let is_wrong = is_other && leave_out(&sheet, is_about_loudness) != *sheet;
         return is_wrong.then(|| {
