@@ -1,5 +1,7 @@
 //! The templates that there are to choose from, and the file that keeps the user's own ones.
 
+mod share;
+
 use std::path::PathBuf;
 
 use gtk::{gio, glib, prelude::*};
@@ -242,12 +244,17 @@ fn read(file: &glib::KeyFile, group: &str) -> Option<Template> {
     })
 }
 
+fn action_key(action: Action) -> &'static str {
+    ACTIONS
+        .into_iter()
+        .find(|(value, _)| *value == action)
+        .expect("every action has a key")
+        .1
+}
+
 fn write(file: &glib::KeyFile, group: &str, template: &Template) {
     file.set_string(group, NAME, &template.name);
-    let action = ACTIONS
-        .iter()
-        .find(|(action, _)| *action == template.action);
-    file.set_string(group, ACTION, action.expect("every action has a key").1);
+    file.set_string(group, ACTION, action_key(template.action));
     if let Place::Folder(folder) = &template.place {
         file.set_string(group, PLACE, &gio::File::for_path(folder).uri());
     }
