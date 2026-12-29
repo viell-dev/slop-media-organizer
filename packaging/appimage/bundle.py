@@ -1,4 +1,5 @@
-"""Copy the libraries that the app needs into the folder that becomes the AppImage.
+"""Copy the app, FFmpeg's program and the libraries that they need into the folder that becomes the
+AppImage.
 
 libraries.toml has the side of each one: inside or from the system. A library that is on neither,
 or one that is not needed any more, is an error, so that nothing changes sides by accident.
@@ -89,10 +90,12 @@ def main():
     appdir, program, notices, sources = map(Path, sys.argv[1:])
     listed = tomllib.loads((HERE / "libraries.toml").read_text())
     system, inside = set(listed["system"]), set(listed["inside"])
-    copied, _ = closure([program, *MODULES.values()], system, inside)
+    programs = [program, BUILT / "bin/ffmpeg"]
+    copied, _ = closure([*programs, *MODULES.values()], system, inside)
 
     libraries = appdir / "usr/lib"
-    place(program, appdir / "usr/bin" / program.name, libraries)
+    for file in programs:
+        place(file, appdir / "usr/bin" / file.name, libraries)
     for name, file in copied.items():
         place(file, libraries / name, libraries)
     for name, file in MODULES.items():

@@ -11,10 +11,10 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
         acl build-essential ca-certificates curl dbus-daemon dconf-gsettings-backend \
         desktop-file-utils dpkg-dev ffmpeg git glslc gvfs libasound2-dev libass-dev \
         libbluray-dev libbz2-dev libdav1d-dev libdrm-dev libdvdnav-dev libdvdread-dev \
-        libgtk-4-dev liblcms2-dev liblzma-dev libpipewire-0.3-dev libplacebo-dev libpulse-dev \
-        libuchardet-dev libvulkan-dev libxml2-utils libzimg-dev meson nasm ninja-build opus-tools \
-        patchelf pkg-config python3 rustup sassc squashfs-tools wayland-protocols \
-        webp-pixbuf-loader xauth xvfb zlib1g-dev
+        libgtk-4-dev liblcms2-dev liblzma-dev libmp3lame-dev libpipewire-0.3-dev \
+        libplacebo-dev libpulse-dev libuchardet-dev libvulkan-dev libxml2-utils libzimg-dev \
+        meson nasm ninja-build opus-tools patchelf pkg-config python3 rustup sassc \
+        squashfs-tools wayland-protocols webp-pixbuf-loader xauth xvfb zlib1g-dev
 
 FROM packages AS gtk
 COPY packaging/appimage/build-gtk.sh packaging/appimage/patches /build/

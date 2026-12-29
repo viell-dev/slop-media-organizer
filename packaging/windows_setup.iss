@@ -82,10 +82,11 @@ begin
     end;
 end;
 
-{ Whether the app runs, or the program that GLib starts with it and that ends some seconds later. }
+{ Whether the app runs, the program that GLib starts with it and that ends some seconds later, or the
+  one that the app converts songs with. }
 function AppRuns: Boolean;
 begin
-  Result := Runs('{#Program}.exe') or Runs('gdbus.exe');
+  Result := Runs('{#Program}.exe') or Runs('gdbus.exe') or Runs('ffmpeg.exe');
 end;
 
 { The class is that of every window of GTK. A folder can have the same title. }
