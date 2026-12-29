@@ -202,6 +202,7 @@ fn views(window: &gtk::ApplicationWindow, library: &Library) {
     let press = |key| assert!(press_key(&whole, key, gdk::ModifierType::empty()));
     // A maximized window stays so. Not every desktop of these tests can do that.
     let maximized = cfg!(windows);
+    let size = window.default_size();
     if maximized {
         window.maximize();
         wait_for(|| window.is_maximized());
@@ -226,8 +227,12 @@ fn views(window: &gtk::ApplicationWindow, library: &Library) {
         video.theater.is_mapped() && !close.is_mapped(),
         "it has no heading"
     );
+    // The next start has the window as it was before.
+    assert_eq!(video.was_maximized(), Some(maximized));
+    assert_eq!(window.default_size(), size);
     press(gdk::Key::Escape);
     wait_for(|| close.is_mapped() && window.is_maximized() == maximized);
+    assert_eq!(video.was_maximized(), None);
     press(gdk::Key::Escape);
     assert_eq!(video.view(), View::Panel);
     wait_for(|| library.canvas.is_mapped() && video.visualizer.width() < whole.width());

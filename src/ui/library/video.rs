@@ -905,6 +905,11 @@ impl Video {
         }
     }
 
+    /// Whether the window was maximized before the picture had the whole screen, if it has that.
+    pub(super) fn was_maximized(&self) -> Option<bool> {
+        (self.view.get() == View::Fullscreen).then(|| self.maximized.get())
+    }
+
     /// The desktop has ended the whole screen by itself.
     pub(super) fn unfullscreened(self: &Rc<Self>) {
         if self.view.get() == View::Fullscreen {
