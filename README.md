@@ -1635,6 +1635,13 @@ picture once, with its type, format and size, and says how many of the files hav
 - **Add…** gives all of these files a JPEG or PNG picture of up to 12 MB. It starts as the front
   cover and takes the place of the front covers that the files have. To keep those beside it, turn
   off **Replace the front covers that the files have**.
+- You can also **drop** picture files from your file manager on the list. They are stored as they
+  are, the same as with **Add…**. If you drop several, the first one is the front cover, and the
+  others start with the type **Other**.
+- **Paste** or Ctrl+V adds picture files that you have copied in your file manager, or a picture
+  that you have copied in a web browser or an image editor. Most programs copy a picture as PNG,
+  which can be much larger than the JPEG file it came from. To keep that file as it is, save it and
+  drop it on the list. Links to a picture are not downloaded.
 - **Replace…** puts another picture in the place of the selected one. It keeps the type and the
   description.
 - **Remove** or Delete takes the selected pictures out of all of these files.
