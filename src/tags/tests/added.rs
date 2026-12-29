@@ -32,6 +32,10 @@ fn value(field: Field) -> &'static str {
         Compilation | Favorite => "1",
         Rating => "3.5",
         Isrc => "USRC17607839",
+        MbDiscId => "2jmj7l5rSw0yVb_vlWAYkK_YBwk-",
+        _ if field.group() == Some(crate::tags::TagGroup::MusicBrainz) => {
+            "11111111-2222-3333-4444-555555555555"
+        }
         Website | RecordingWebsite | SourceWebsite | LabelWebsite | RadioWebsite | PurchaseInfo
         | PaymentWebsite => "https://example.org/band",
         _ if field.is_split() => "␟Dvořák␟ & ␟Co␟",
@@ -213,7 +217,7 @@ fn round_trip(ext: &str) -> Result<()> {
     for field in [Artist, AlbumArtist, ArtistSort, AlbumArtistSort] {
         edits.insert(field, vec![value(field).to_owned()]);
     }
-    assert_eq!(edits.len(), 77);
+    assert_eq!(edits.len(), 88);
     let after = super::change(&before, &edits)?.save(&path)?;
     for field in added() {
         let expected = if field.is_names() {

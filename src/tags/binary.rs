@@ -12,6 +12,7 @@ use super::{
 };
 
 pub(super) const RATING: &str = "POPM";
+pub(super) const MUSICBRAINZ: &str = "UFID:http://musicbrainz.org";
 pub(super) const FAMILIES: [&str; 4] = ["PRIV", "UFID", RATING, "RVA2"];
 
 pub(super) fn family(key: &str) -> Option<&str> {
@@ -19,7 +20,7 @@ pub(super) fn family(key: &str) -> Option<&str> {
     FAMILIES.contains(&id).then_some(id)
 }
 
-/// Keys that can supply a value but cannot store edits.
+/// Binary keys that can supply a value.
 pub(super) fn readable(location: Location, key: &str) -> bool {
     match location {
         Location::Id3 => family(key).is_some() || key == "PCNT",

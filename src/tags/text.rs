@@ -290,7 +290,9 @@ pub(super) fn as_written(slot: &Slot, texts: &[&str]) -> bool {
 /// Whether an item can have several values.
 pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
     let key = &*slot.key.name;
-    if matches!(slot.form, Form::R128 | Form::Rating(_)) {
+    if matches!(slot.form, Form::R128 | Form::Rating(_))
+        || slot.key.is(Location::Id3, super::binary::MUSICBRAINZ)
+    {
         return false;
     }
     if matches!(slot.form, Form::Number | Form::Total) {

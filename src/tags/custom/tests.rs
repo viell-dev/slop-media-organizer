@@ -727,7 +727,10 @@ fn the_new_mappings_accept_each_use() {
             if field != Field::ReleaseType && field < Field::ReplayGainTrackGain {
                 continue;
             }
-            let replay_gain = field.group() == Some(TagGroup::ReplayGain);
+            let writable = matches!(
+                field.group(),
+                Some(TagGroup::ReplayGain | TagGroup::MusicBrainz)
+            );
             let expected_use = |key: &NativeKey| {
                 if key.is_binary() {
                     key.usage.writes() == (field == Field::Pictures && key.holds_picture())
@@ -736,7 +739,7 @@ fn the_new_mappings_accept_each_use() {
                     let own = main == Some(key.name.as_str());
                     key.usage == if own { Use::Write } else { Use::Read }
                 } else {
-                    key.usage.writes() == replay_gain
+                    key.usage.writes() == writable
                 }
             };
             // Those have fields of the app besides those of other programs.
@@ -856,10 +859,13 @@ fn mapping_applies_to_the_whole_credit() {
 }
 
 #[test]
-fn mapping_hides_groups_but_replay_gain_by_default() {
+fn mapping_shows_replay_gain_and_musicbrainz_by_default() {
     let custom = Custom::default();
     let groups: BTreeSet<_> = custom.columns().filter_map(Field::group).collect();
-    assert_eq!(groups, BTreeSet::from([TagGroup::ReplayGain]));
+    assert_eq!(
+        groups,
+        BTreeSet::from([TagGroup::ReplayGain, TagGroup::MusicBrainz])
+    );
     assert!(custom.columns().any(|tag| tag == Field::Rating));
 }
 

@@ -1346,6 +1346,73 @@ fn only_known_windows_ids_use_guid_order_and_only_four_byte_counts_can_be_revers
 }
 
 #[test]
+fn musicbrainz_recording_id_has_one_owner_and_no_encoding_byte() -> Result<()> {
+    let field = Field::MbRecordingId;
+    let id = "77777777-2222-3333-4444-555555555555";
+    let other = frame(*b"UFID", 0, b"other\0\x01\x02");
+    let expected = frame(
+        *b"UFID",
+        0,
+        format!("http://musicbrainz.org\0{id}").as_bytes(),
+    );
+    let custom = same_version();
+    for version in [3, 4] {
+        let (_dir, path) = fixture("mp3")?;
+        let old = frame(*b"UFID", 0, b"http://musicbrainz.org\0old");
+        seed_frames(&path, version, &[old.clone(), other.clone()])?;
+        tags::write(&path, &edit(field, id), &custom)?;
+        let bytes = fs::read(&path)?;
+        assert_eq!(bytes[3], version);
+        assert!(contains(&bytes, &expected) && contains(&bytes, &other));
+        assert!(!contains(&bytes, &old) && !contains(&bytes, b"MusicBrainz Track Id"));
+        let saved = tags::read(&path, &custom)?;
+        assert_eq!(saved.fields[&field], [id]);
+        assert!(!plan(&saved, &Fields::new(), None)?.writes());
+        for values in [
+            vec!["x".repeat(65)],
+            vec!["é".into()],
+            vec!["a".into(), "b".into()],
+        ] {
+            let edits = Fields::from([(field, values)]);
+            assert!(matches!(
+                tags::write(&path, &edits, &custom),
+                Err(Error::InvalidValue { .. })
+            ));
+            assert_eq!(fs::read(&path)?, bytes);
+        }
+        tags::write(&path, &Fields::from([(field, vec![])]), &custom)?;
+        let cleared = fs::read(&path)?;
+        assert!(!contains(&cleared, &expected) && contains(&cleared, &other));
+    }
+    Ok(())
+}
+
+#[test]
+fn musicbrainz_recording_id_updates_an_existing_text_copy_and_leaves_binary_data_alone()
+-> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let field = Field::MbRecordingId;
+    let text = frame(*b"TXXX", 0, b"\x03MusicBrainz Track Id\0old");
+    let ufid = frame(*b"UFID", 0, b"http://musicbrainz.org\0first");
+    seed_frames(&path, 4, &[text, ufid])?;
+    assert_eq!(read(&path)?.fields[&field], ["first"]);
+    write(&path, &edit(field, "new"))?;
+    let saved = read(&path)?;
+    let id3 = items(&saved, Location::Id3);
+    assert_eq!(id3.get("TXXX:MusicBrainz Track Id"), ["new"]);
+    assert_eq!(id3.get("UFID:http://musicbrainz.org"), ["new"]);
+    let binary = frame(*b"UFID", 0, b"http://musicbrainz.org\0\x01\x02");
+    seed_frames(&path, 4, std::slice::from_ref(&binary))?;
+    assert!(matches!(
+        write(&path, &edit(field, "new")),
+        Err(Error::InvalidValue { .. })
+    ));
+    write(&path, &edit(Title, "Test"))?;
+    assert!(contains(&fs::read(&path)?, &binary));
+    Ok(())
+}
+
+#[test]
 fn removing_one_owner_keeps_the_others_and_lists_every_removed_frame() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     let frames = [

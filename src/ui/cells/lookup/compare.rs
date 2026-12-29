@@ -27,6 +27,7 @@ pub(super) struct Compare {
     updating: Cell<bool>,
     unused: gtk::Label,
     tags: gtk::Box,
+    names: gtk::SizeGroup,
     all: gtk::CheckButton,
     lines: RefCell<BTreeMap<Field, TagLine>>,
     summary: gtk::Label,
@@ -125,7 +126,8 @@ impl Compare {
         actions.append(&unused);
         page.append(&actions);
         page.append(&label("Take for all matched files"));
-        let (tags, all) = tag_list(&page);
+        let names = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        let (tags, all) = tag_list(&page, &names);
         let overwrite = gtk::CheckButton::with_label("Overwrite existing values");
         overwrite.set_active(owner.choices.borrow().overwrite);
         page.append(&overwrite);
@@ -151,6 +153,7 @@ impl Compare {
             updating: Cell::new(false),
             unused,
             tags,
+            names,
             all,
             lines: RefCell::default(),
             summary,
@@ -381,7 +384,7 @@ impl Compare {
             }
             lines.clear();
             for &field in preview.rows.keys() {
-                let line = TagLine::new(field.title());
+                let line = TagLine::new(field.title(), &self.names);
                 self.connect_tag(&line.button, Some(field));
                 self.tags.append(&line.row);
                 lines.insert(field, line);
@@ -434,9 +437,9 @@ impl Compare {
     }
 }
 
-fn tag_list(page: &gtk::Box) -> (gtk::Box, gtk::CheckButton) {
+fn tag_list(page: &gtk::Box, names: &gtk::SizeGroup) -> (gtk::Box, gtk::CheckButton) {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let header = TagLine::new("Tag");
+    let header = TagLine::new("Tag", names);
     header.show("In the file", "From MusicBrainz", "Changes");
     header.row.add_css_class("heading");
     list.append(&header.row);
@@ -455,14 +458,19 @@ struct TagLine {
 }
 
 impl TagLine {
-    fn new(title: &str) -> Self {
+    fn new(title: &str, names: &gtk::SizeGroup) -> Self {
         let row = row();
+        row.set_margin_top(0);
+        row.set_margin_bottom(1);
         let button = gtk::CheckButton::with_label(title);
         button.set_size_request(178, -1);
+        names.add_widget(&button);
         row.append(&button);
         let old = column("", 24);
         let new = column("", 24);
-        let changes = column("", 17);
+        // Give the extra width to the values so that an entire ID fits on each side.
+        let changes = column("", 18);
+        changes.set_hexpand(false);
         row.append(&old);
         row.append(&new);
         row.append(&changes);

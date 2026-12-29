@@ -314,6 +314,14 @@ impl Frame {
     /// A URL is always Latin-1, even when its description is Unicode.
     fn text(key: &str, text: &str, languages: &Languages, tag: &Tag) -> Option<Self> {
         let (id, description) = key.split_once(':').unwrap_or((key, ""));
+        if key == super::binary::MUSICBRAINZ {
+            // UFID has a terminated owner and a bare identifier, without a text encoding byte.
+            return Self::new(
+                id,
+                [description.as_bytes(), b"\0", text.as_bytes()].concat(),
+                tag,
+            );
+        }
         let latin1 = || {
             text.chars()
                 .map(|c| u8::try_from(c).ok())

@@ -330,6 +330,9 @@ impl NativeKey {
     /// Some MP4 atoms give a number but need a specific binary layout to write one.
     #[must_use]
     pub fn accepts_text(&self) -> bool {
+        if self.is(Location::Id3, super::binary::MUSICBRAINZ) {
+            return true;
+        }
         !(self.is_binary()
             || super::binary::readable(self.location, &self.name)
             || self.location == Location::Mp4

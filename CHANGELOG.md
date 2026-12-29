@@ -13,6 +13,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **More** → **Look Up Tags** in the table and tag wizard finds an album in MusicBrainz. Check the
   matches, choose which tags to take and apply them as edits, with one **Undo** for the whole album
   ([#496](https://github.com/viell-dev/slop-media-organizer/issues/496)).
+- **Look Up Tags** can also fill in MusicBrainz IDs. Save the release and track IDs to match the
+  same files next time. The **MusicBrainz** group starts visible in **Tag Mapping**, with fields
+  that store edits ([#496](https://github.com/viell-dev/slop-media-organizer/issues/496)).
 
 ### Changed
 

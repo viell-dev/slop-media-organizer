@@ -1873,17 +1873,15 @@ fn removed_foreign_frames_are_listed_in_the_library() -> Result<()> {
     custom.choose(Title, Some(vec![NativeKey::new(Location::Id3, "TIT2")]));
     let data = tags::read(&path, &custom)?;
     let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
-    for field in [Field::MbReleaseId, Title] {
-        assert!(
-            inside.lost.iter().any(|entry| entry.name == field.title()),
-            "{field:?}"
-        );
+    assert!(inside.lost.iter().any(|entry| entry.name == Title.title()));
+    // Read and remove moves lyrics and the release ID to the main fields of the file.
+    for field in [Field::MbReleaseId, Field::Lyrics] {
+        assert!(!inside.lost.iter().any(|entry| entry.name == field.title()));
     }
-    // Read and remove moves lyrics to the main field of the file.
-    assert!(!inside.lost.iter().any(|entry| entry.name == "Lyrics"));
     let saved = verify(&path, &data, inside)?;
     assert!(saved.tags.get(Location::Id3).is_none());
     assert_eq!(vorbis(&saved).get("LYRICS"), ["Line"]);
+    assert_eq!(vorbis(&saved).get("MUSICBRAINZ_ALBUMID"), ["abc"]);
     Ok(())
 }
 
