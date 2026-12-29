@@ -241,7 +241,7 @@ pub(in crate::ui) fn open(
     closed: impl FnOnce() + 'static,
 ) -> Rc<RenameFiles> {
     let (window, content) = dialog::titled(parent, Icon::Rename, "Rename Files", 760);
-    window.set_default_height(620);
+    dialog::set_height(&window, 620);
     dialog::set_panel(&window, Panel::Files);
     let in_library = opening.songs.iter().any(|song| song.in_library);
     let this = Rc::new(RenameFiles {

@@ -119,7 +119,7 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, saved: usize) {
         return;
     }
     let (window, content) = dialog::titled(parent, Icon::EditTags, "Review Edits", 810);
-    window.set_default_height(500);
+    dialog::set_height(&window, 500);
     let saved = count(saved, "file", "files");
     let listed = count(files.len(), "file", "files");
     content.append(&label(&format!("{saved} saved · {listed} to review")));

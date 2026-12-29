@@ -95,7 +95,7 @@ impl Dialog {
             _ => format!("Lyrics of {files} Files"),
         };
         let window = dialog::headed(parent, Icon::EditTags, &title, 560);
-        window.set_default_height(620);
+        dialog::set_height(&window, 620);
         let content = dialog::content(12);
         if asked.differ {
             let about = format!(

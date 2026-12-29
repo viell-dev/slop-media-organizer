@@ -6,7 +6,7 @@
 mod portal;
 
 use super::{settings::Dialog, *};
-use crate::ui::{appearance::Panel, testing::widgets};
+use crate::ui::{appearance::Panel, dialog, testing::widgets};
 
 use portal::Portal;
 
@@ -48,6 +48,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     keep(&library, &portal, &paths);
     window_controls(&library);
     names_line_up(&library);
+    larger_text(window.upcast_ref());
     window.close();
     wait_for(|| !window.is_visible());
 
@@ -121,6 +122,28 @@ fn window_controls(library: &Library) {
     assert_eq!(library.header.shows_title_buttons(), before);
     dialog.button("_Cancel").emit_clicked();
     wait_for(|| !dialog.window.is_visible());
+}
+
+/// New windows are larger where the desktop has larger text, as with a scale of 150% on Windows.
+fn larger_text(parent: &gtk::Window) {
+    let settings = gtk::Settings::default().unwrap();
+    let size = || {
+        let window = dialog::modal(parent, "", 400);
+        dialog::set_height(&window, 300);
+        let size = window.default_size();
+        window.destroy();
+        size
+    };
+    settings.set_gtk_xft_dpi(96 * 1024);
+    assert_eq!(size(), (400, 300));
+    settings.set_gtk_xft_dpi(144 * 1024);
+    assert_eq!(size(), (600, 450));
+    assert_eq!(dialog::for_text(-1, gtk::Orientation::Horizontal), -1);
+    // The screen has no room for ten times the height.
+    settings.set_gtk_xft_dpi(960 * 1024);
+    let (_, height) = size();
+    assert!((301..3000).contains(&height), "{height}");
+    settings.reset_property("gtk-xft-dpi");
 }
 
 /// Names line up whether the row can be expanded or not. The first tag starts below its group

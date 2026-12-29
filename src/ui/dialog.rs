@@ -24,14 +24,51 @@ use super::{
     show_hand,
 };
 
-/// A modal window without a heading.
+/// The text size that the lengths here are chosen for, as GTK has it: 96 dots per inch, in parts of
+/// 1024.
+const USUAL_TEXT: i32 = 96 * 1024;
+
+/// The length of a window's side for text of the usual size, made longer where the desktop has
+/// larger text and the screen has room for that. With a scale of 150%, Windows only makes the text
+/// of GTK larger, and nothing else. The -1 for the length that a window needs stays.
+pub(super) fn for_text(length: i32, side: gtk::Orientation) -> i32 {
+    let text = gtk::Settings::default().map_or(USUAL_TEXT, |settings| settings.gtk_xft_dpi());
+    if length < 0 || text <= USUAL_TEXT {
+        return length;
+    }
+    let longer = i64::from(length) * i64::from(text) / i64::from(USUAL_TEXT);
+    let longer = i32::try_from(longer).unwrap_or(i32::MAX);
+    longer.min(room(side)).max(length)
+}
+
+/// Most of the smallest screen. GTK would let a window have all of it, but on Windows that is
+/// without its shadow, which moves a part of the window off the screen.
+fn room(side: gtk::Orientation) -> i32 {
+    let screens = gdk::Display::default().map(|display| display.monitors());
+    let screens = screens.iter().flat_map(|screens| screens.iter().flatten());
+    let lengths = screens.map(|screen: gdk::Monitor| {
+        let place = screen.geometry();
+        match side {
+            gtk::Orientation::Horizontal => place.width(),
+            _ => place.height(),
+        }
+    });
+    lengths.min().unwrap_or(i32::MAX) / 20 * 17
+}
+
+/// Have a window open at a height that is chosen [for text](for_text) of the usual size.
+pub(super) fn set_height(window: &gtk::Window, height: i32) {
+    window.set_default_height(for_text(height, gtk::Orientation::Vertical));
+}
+
+/// A modal window without a heading. `width` is [for text](for_text) of the usual size.
 pub(super) fn modal(parent: &gtk::Window, title: &str, width: i32) -> gtk::Window {
     let window = gtk::Window::builder()
         .title(title)
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
-        .default_width(width)
+        .default_width(for_text(width, gtk::Orientation::Horizontal))
         .build();
     #[cfg(windows)]
     window.connect_realize(return_to_parent);

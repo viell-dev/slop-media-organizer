@@ -393,7 +393,7 @@ fn list_window<T: Copy + PartialEq + 'static>(
     window.insert_action_group("issues", Some(&actions));
     file_manager::install(&window);
     dialog::set_panel(&window, Panel::Files);
-    window.set_default_height(480);
+    dialog::set_height(&window, 480);
     if let Some(empty) = empty {
         layout.append(empty);
         selection.connect_items_changed(glib::clone!(

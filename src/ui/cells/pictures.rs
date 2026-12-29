@@ -56,7 +56,7 @@ fn show(cells: &Cells, parent: &gtk::Window, files: &[RecordId]) -> Option<Rc<Di
     cells.report("");
     let title = format!("Edit Pictures of {title}");
     let (window, content) = dialog::titled(parent, Icon::Picture, &title, 620);
-    window.set_default_height(560);
+    dialog::set_height(&window, 560);
     let dialog = Dialog::new(cells, &window, &content);
     window.present();
     glib::spawn_future_local(glib::clone!(

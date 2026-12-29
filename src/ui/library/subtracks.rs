@@ -168,7 +168,7 @@ impl SubtrackEditor {
         let title = format!("Subtracks of {name}");
         let window = dialog::headed(parent, Icon::Split, &title, 1150);
         dialog::set_panel(&window, Panel::Files);
-        window.set_default_height(560);
+        dialog::set_height(&window, 560);
         // Ctrl+S reaches only windows that the application knows.
         window.set_application(parent.application().as_ref());
         let canvas = Canvas::new(Grid::new(Box::<Table>::default()));

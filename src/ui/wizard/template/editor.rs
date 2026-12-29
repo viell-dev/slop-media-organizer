@@ -304,7 +304,7 @@ impl Editor {
         buttons.append(&widgets.save);
         content.append(&buttons);
         window.set_default_widget(Some(&widgets.save));
-        window.set_default_height(HEIGHTS.0 + 280);
+        dialog::set_height(window, HEIGHTS.0 + 280);
     }
 }
 

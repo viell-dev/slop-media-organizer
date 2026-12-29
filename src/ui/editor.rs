@@ -202,7 +202,7 @@ pub(super) fn window(parent: &gtk::Window, icon: Icon, title: &str, frame: &Fram
     let (width, height) = size_over(parent);
     let window = dialog::headed(parent, icon, title, width);
     dialog::set_panel(&window, Panel::Files);
-    window.set_default_height(height);
+    window.set_default_size(width, height);
     window.set_child(Some(&frame.layout));
     // Application shortcuts such as Ctrl+S reach only windows the application knows.
     window.set_application(parent.application().as_ref());

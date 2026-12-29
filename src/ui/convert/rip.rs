@@ -103,7 +103,7 @@ pub(in crate::ui) fn open(
 ) -> gtk::Window {
     let (window, content) = dialog::titled(parent, Icon::Disc, "Rip Songs", 960);
     // Enough for the advanced view, as some systems do not let a window grow later.
-    window.set_default_height(720);
+    dialog::set_height(&window, 720);
     dialog::set_panel(&window, Panel::Files);
     let state = remembered(&opening);
     let this = Rc::new(RipSongs {
