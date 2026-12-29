@@ -9,7 +9,7 @@ use gtk::{
 };
 #[cfg(windows)]
 use {
-    gdk4_win32::Win32Surface,
+    gdk4_win32::{Win32Monitor, Win32Surface},
     windows::Win32::{
         Foundation::HWND,
         UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow},
@@ -46,14 +46,35 @@ pub(super) fn for_text(length: i32, side: gtk::Orientation) -> i32 {
 fn room(side: gtk::Orientation) -> i32 {
     let screens = gdk::Display::default().map(|display| display.monitors());
     let screens = screens.iter().flat_map(|screens| screens.iter().flatten());
-    let lengths = screens.map(|screen: gdk::Monitor| {
-        let place = screen.geometry();
-        match side {
-            gtk::Orientation::Horizontal => place.width(),
-            _ => place.height(),
-        }
-    });
+    let lengths = screens.map(|screen: gdk::Monitor| length(&screen.geometry(), side));
     lengths.min().unwrap_or(i32::MAX) / 20 * 17
+}
+
+fn length(place: &gdk::Rectangle, side: gtk::Orientation) -> i32 {
+    match side {
+        gtk::Orientation::Horizontal => place.width(),
+        _ => place.height(),
+    }
+}
+
+/// The longest side of a window that the main screen shows in full, with the taskbar. GTK limits
+/// windows to that, but on Windows without their shadow, and has them partly behind the taskbar.
+pub(super) fn most(side: gtk::Orientation) -> i32 {
+    #[cfg(windows)]
+    {
+        /// What the shadows at both ends have together, and a little more.
+        const SHADOWS: i32 = 32;
+        let screens = gdk::Display::default().map(|display| display.monitors());
+        let main = screens.and_then(|screens| screens.item(0).and_downcast::<gdk::Monitor>());
+        main.map_or(i32::MAX, |main| {
+            length(&Win32Monitor::workarea(&main), side) - SHADOWS
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = side;
+        i32::MAX
+    }
 }
 
 /// Have a window open at a height that is chosen [for text](for_text) of the usual size.
@@ -77,15 +98,37 @@ pub(super) fn modal(parent: &gtk::Window, title: &str, width: i32) -> gtk::Windo
 }
 
 /// Have a window fill the screen when Windows maximizes it, such as from the menu that a right-click
-/// on its heading opens. GTK would leave it as large as it was.
+/// on its heading opens, and have the size from before when that ends. GTK would leave it as large
+/// as it was, or smaller by its shadow if it was maximized from the start.
 pub(super) fn fill_when_maximized(window: &impl IsA<gtk::Window>) {
     if cfg!(windows) {
         window.connect_maximized_notify(|window| {
-            if window.is_maximized() {
-                window.maximize();
-            }
+            let (width, height) = window.default_size();
+            let window = window.upcast_ref::<gtk::Window>().downgrade();
+            // Now GTK is still changing the window, and can crash if it is asked to do that again.
+            glib::idle_add_local_once(move || {
+                let Some(window) = window.upgrade() else {
+                    return;
+                };
+                if window.is_fullscreen() || is_minimized(&window) {
+                    return;
+                }
+                if window.is_maximized() {
+                    window.maximize();
+                } else {
+                    window.set_default_size(width, height);
+                    window.unmaximize();
+                }
+            });
         });
     }
+}
+
+/// Whether a window is minimized. On Windows, it is not maximized meanwhile.
+pub(super) fn is_minimized(window: &impl IsA<gtk::Window>) -> bool {
+    let window = window.upcast_ref::<gtk::Window>();
+    let surface = window.surface().and_downcast::<gdk::Toplevel>();
+    surface.is_some_and(|surface| surface.state().contains(gdk::ToplevelState::MINIMIZED))
 }
 
 /// Have the window behind one that closes come to the front before that one is gone. Windows can

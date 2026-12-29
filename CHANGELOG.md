@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The window opens as large as it was, and maximized if it was that, also after an update inside the
+  app ([#587](https://github.com/viell-dev/slop-media-organizer/issues/587)).
+
 ## [0.1.0-alpha.46] - 2026-12-29
 
 **Rip Songs** repairs scratched places of a CD with the marks that many drives give for them. Both

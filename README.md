@@ -74,7 +74,8 @@ in a panel below **Now Playing**, which has its button in the player. Drag the e
 panels to resize them. In a window with too little room for all, the files get smaller first, and
 each panel has the size that you chose again as soon as there is room for it. A toolbar that is too
 narrow for its buttons goes on in a second line. The app remembers which panels are shown and how
-large they are.
+large they are, as well as the size of the window and whether it is maximized. Where the window is
+on the screen is up to the desktop.
 
 ### The library
 

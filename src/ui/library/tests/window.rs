@@ -1,5 +1,5 @@
-//! The panels of the window: opening, closing and resizing them, what the next start has of that,
-//! and toolbars that are too narrow for their controls.
+//! The panels of the window: opening, closing and resizing them, what the next start has of that
+//! and of the window, and toolbars that are too narrow for their controls.
 
 use super::*;
 use crate::ui::{icons::SIZE, library::player::Yielding, testing::widgets, toolbar::Toolbar};
@@ -106,6 +106,63 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(now_playing.width(), panels::WIDTH - 30);
     window.close();
     wait_for(|| !window.is_visible());
+    keep_size(app, &paths);
+}
+
+/// The next start has the window as large as it was, and maximized if it was that.
+fn keep_size(app: &gtk::Application, paths: &Paths) {
+    let start = || {
+        let (window, library) = build(app, paths, None);
+        window.present();
+        wait_for_library(&library, 0, 0);
+        window
+    };
+    let end = |window: &gtk::ApplicationWindow| {
+        window.close();
+        wait_for(|| !window.is_visible());
+    };
+    let wait_for_size = |window: &gtk::ApplicationWindow| {
+        // Some desktops of these tests have a frame in the window.
+        let fits = |length: i32, shown: i32| (0..=10).contains(&(length - shown));
+        let has = || {
+            window.default_size() == (1000, 640)
+                && fits(1000, window.width())
+                && fits(640, window.height())
+        };
+        let state = || {
+            let shown = (window.width(), window.height());
+            format!("{shown:?} of {:?}", window.default_size())
+        };
+        wait_or_tell(has, state);
+    };
+    // An open window does not always take another size from the app: the desktop can still answer to
+    // the one before. So this only opens windows with a size.
+    fs::write(&paths.panels, "[Window]\nwidth=1000\nheight=640\n").unwrap();
+    let window = start();
+    wait_for_size(&window);
+    fs::remove_file(&paths.panels).unwrap();
+    end(&window);
+    let window = start();
+    wait_for_size(&window);
+    // Not every desktop of these tests can do this.
+    if cfg!(windows) {
+        window.maximize();
+        wait_for(|| window.is_maximized() && window.width() > 1000);
+        window.minimize();
+        wait_for(|| !window.is_maximized());
+        end(&window);
+        let window = start();
+        wait_for(|| window.is_maximized() && window.width() > 1000);
+        window.unmaximize();
+        wait_for_size(&window);
+        end(&window);
+        let window = start();
+        wait_for_size(&window);
+        assert!(!window.is_maximized());
+        end(&window);
+    } else {
+        end(&window);
+    }
 }
 
 /// The files are the first to get less room, and every panel gets its size back.

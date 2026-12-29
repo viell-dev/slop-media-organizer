@@ -191,8 +191,6 @@ fn build(
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
-        .default_width(dialog::for_text(1440, gtk::Orientation::Horizontal))
-        .default_height(dialog::for_text(900, gtk::Orientation::Vertical))
         .build();
     dialog::fill_when_maximized(&window);
     let library = Library::new(&window, paths);
@@ -203,7 +201,7 @@ fn build(
     library.connect_samples();
     library.fill_header();
     window.set_titlebar(Some(&library.header));
-    window.set_child(Some(&library.layout()));
+    window.set_child(Some(&library.layout(&window)));
 
     let weak = Rc::downgrade(&library);
     library.navigation.connect_changed(move || {
@@ -1706,7 +1704,7 @@ impl Library {
         self.player.close();
         self.canvas.flush_column_settings();
         if let Some(panels) = self.panels.get() {
-            panels.store();
+            panels.store(self.player.video.was_maximized());
         }
     }
 }

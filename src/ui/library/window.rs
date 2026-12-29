@@ -7,7 +7,7 @@ use gtk::{accessible::Property, glib, prelude::*};
 
 use super::{
     Library,
-    panels::{Panels, Side, WIDTH, close_button, heading, split, toggle},
+    panels::{Frame, Panels, Side, WIDTH, close_button, heading, split, toggle},
     search,
 };
 use crate::ui::{appearance::Panel, editor::APP_NAME, icons::Icon, show_hand, toolbar::Toolbar};
@@ -69,7 +69,8 @@ impl Library {
         }
     }
 
-    pub(super) fn layout(&self) -> gtk::Overlay {
+    /// What `window` has below the title bar.
+    pub(super) fn layout(&self, window: &gtk::ApplicationWindow) -> gtk::Overlay {
         let navigation = self.navigation_panel();
         let playlist = &self.player.playlist.widget;
         let now_playing = &self.player.now_playing.widget;
@@ -105,16 +106,17 @@ impl Library {
             wide,
             file,
         );
-        let window = self.player.video.cover(&columns.pair, &self.player.widget);
+        let content = self.player.video.cover(&columns.pair, &self.player.widget);
         let panels = Panels {
             file: file.clone(),
+            frame: Frame::new(window, file),
             sides: vec![columns, lists, right, video],
         };
         assert!(self.panels.set(panels).is_ok(), "the window is built once");
         self.canvas.connect_map(|canvas| {
             canvas.grab_focus();
         });
-        window
+        content
     }
 
     /// The panel with the video below the one about the song. Together they are the part at the right,

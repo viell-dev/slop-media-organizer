@@ -1,14 +1,17 @@
 //! The panels around the file list: their headings, how large they are, and which are open.
 //!
 //! The file list takes the space that they leave. Where there is too little, it is the first to get
-//! smaller. The sizes that the user chose and the open panels are kept for the next start.
+//! smaller. The sizes that the user chose and the open panels are kept for the next start, as is
+//! the window that has them.
 
 use std::path::{Path, PathBuf};
 
 use gtk::{accessible::Property, glib, prelude::*};
 
+mod frame;
 mod pair;
 
+pub(super) use self::frame::Frame;
 use self::pair::Pair;
 use super::super::{icons::Icon, key_file, show_hand};
 
@@ -136,9 +139,10 @@ pub(super) fn split(
         .build()
 }
 
-/// Every panel, and the file that keeps them.
+/// Every panel with the window around them, and the file that keeps them.
 pub(super) struct Panels {
     pub(super) file: PathBuf,
+    pub(super) frame: Frame,
     pub(super) sides: Vec<Side>,
 }
 
@@ -151,8 +155,10 @@ impl Panels {
         }
     }
 
-    pub(super) fn store(&self) {
+    /// With the whole screen, `maximized` is whether the window was maximized before that.
+    pub(super) fn store(&self, maximized: Option<bool>) {
         let stored = key_file::change(&self.file, |file| {
+            self.frame.store(file, maximized);
             for edge in &self.sides {
                 edge.store(file);
             }
