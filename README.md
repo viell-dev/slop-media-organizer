@@ -2521,14 +2521,20 @@ called.
   sound was read correctly, so a drive can give wrong sound at a scratch without any error. The app
   reads each part twice, and up to five times where the readings differ. Without this, it reads
   everything once, in half the time.
+- **Scratches** can often be repaired if the drive can mark the sound that it could not correct, as
+  many can. The app reads such a place up to 20 times, and puts it together from the sound without a
+  mark. There is nothing to set for that, and it also happens if each song is only read once. A
+  drive can miss an error, though, so two readings that are the same are safer.
 
 You can go on playing music while songs are ripped, but not edit or rename any files. **State** has
 how it went:
 
 - **Two readings are the same**, or **The same after 3 readings**, for example: the sound is right
   as far as reading it again can tell.
-- **No two of 5 readings agree at 1:07** says where to listen. The file is made anyway, with the
-  sound of one of them.
+- **Read once**, or **Repaired with 3 readings** if the drive has marked something, for a song that
+  does not have to be the same twice.
+- **No two of 5 readings agree at 1:07**, or **Not certain after 20 readings at 1:07**, says
+  where to listen. The file is made anyway, with the sound that is most likely right.
 - **Silent at 1:07–1:12, as the CD could not be read there** is a gap in the song, which keeps
   its length. For both, cleaning the CD and ripping the song again can help, or another drive.
 - A song that cannot be ripped has the reason, such as that the disc is no longer in the drive.

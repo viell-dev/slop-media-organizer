@@ -10,7 +10,7 @@ use fastrand::Rng;
 
 use super::*;
 use crate::{
-    cd::{Contents, FRAMES, Frame, Source, Track},
+    cd::{Contents, FRAMES, Frame, Progress, Source, Track},
     rename::{Part, Template, Value},
 };
 
@@ -139,7 +139,7 @@ fn rip(
     let mut last = vec![0.0; songs.len()];
     let never = AtomicBool::new(false);
     work.run(&program().unwrap(), &never, |event| match event {
-        Event::Progress(row, part) => {
+        Event::Progress(row, Progress { part, .. }) => {
             assert!((last[row]..=1.0).contains(&part), "{} {part}", last[row]);
             last[row] = part;
         }

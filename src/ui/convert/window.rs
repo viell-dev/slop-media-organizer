@@ -433,8 +433,8 @@ impl ConvertFiles {
             return running.show_in(&self.common.bar);
         };
         running.take(event, |index, row, news| match news {
-            News::Part(part) => {
-                let cell = Cell::new(format!("{:.0}%", part * 100.0));
+            News::Part(progress) => {
+                let cell = Cell::new(format!("{:.0}%", progress.part * 100.0));
                 self.table.set_last(index, [cell]);
             }
             News::Done(done) => {

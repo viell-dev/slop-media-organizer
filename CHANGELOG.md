@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Rip Songs** repairs scratched places better with a drive that marks the sound that it could not
+  correct, as many do. It reads such a place up to 20 times, and puts it together from the sound
+  without a mark. **State** counts the readings, and names what could not be repaired even if you
+  have each song read only once
+  ([#572](https://github.com/viell-dev/slop-media-organizer/issues/572)).
+
 ## [0.1.0-alpha.45] - 2026-12-29
 
 **Convert Files** makes copies of songs as FLAC or MP3, and **Rip Songs** makes files of the songs

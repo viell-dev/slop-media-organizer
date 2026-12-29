@@ -20,7 +20,7 @@ use super::{
     program::Trouble,
 };
 use crate::{
-    cd::{Contents, Drive, FRAMES, Outcome, Reading, Source, Track},
+    cd::{Contents, Drive, FRAMES, Outcome, Progress, Reading, Source, Track},
     issues::access_reason,
     library::{Content, Entry, FileId, Info, Presence, RootId},
     rename::{Song, Template, existing, longest_name, names_for},
@@ -231,7 +231,7 @@ impl Ripping {
         &self,
         number: u8,
         stop: &AtomicBool,
-        tell: impl FnMut(f64),
+        tell: impl FnMut(Progress),
     ) -> Result<(TempPath, Outcome), Trouble> {
         let to = self.disc.folder.path().join(format!("Track {number}.wav"));
         let reading = Reading {

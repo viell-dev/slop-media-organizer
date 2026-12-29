@@ -25,7 +25,7 @@ use super::{
     program::{Ended, Trouble},
 };
 use crate::{
-    cd::Outcome,
+    cd::{Outcome, Progress},
     issues::access_reason,
     library::{Entry, Renamed, RenamedFiles, Stamp},
     paths,
@@ -100,8 +100,8 @@ impl Chosen {
 /// What happens to a file of the [`Plan`](super::Plan), given by its place in that.
 #[derive(Debug)]
 pub enum Event {
-    /// So much of it is done, from 0 to 1.
-    Progress(usize, f64),
+    /// It is so far.
+    Progress(usize, Progress),
     /// It is finished, or failed for this reason, which ends a sentence.
     Done(usize, Result<Done, String>),
 }
@@ -189,7 +189,7 @@ impl Work {
         program: &Program,
         made: &Made,
         stop: &AtomicBool,
-        mut progress: impl FnMut(f64) + Send,
+        mut progress: impl FnMut(Progress) + Send,
     ) -> Result<Done, Trouble> {
         let ToDo {
             from,
@@ -208,15 +208,19 @@ impl Work {
         let song = song.as_ref().map(|song| song_in(from, &data, kept, song));
         let song = song.transpose()?;
         let (input, reading) = if let Some((ripping, number)) = ripping {
-            let progress = |part| progress(part * READING);
-            let (input, reading) = ripping.read(number, stop, progress)?;
+            let (input, reading) = ripping.read(number, stop, |one| {
+                progress(Progress {
+                    part: one.part * READING,
+                    ..one
+                });
+            })?;
             (Some(input), Some(reading))
         } else {
             is_unchanged(from, sound)?;
             (None, None)
         };
         let before = if reading.is_some() { READING } else { 0.0 };
-        let progress = |part: f64| progress(before + part * (1.0 - before));
+        let progress = |part: f64| progress((before + part * (1.0 - before)).into());
         let folder = to.parent().unwrap_or(to);
         made.create(folder).map_err(|error| at(&error))?;
         let new = placeholder(folder).map_err(|error| at(&error))?;

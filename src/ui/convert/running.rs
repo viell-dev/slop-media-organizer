@@ -7,7 +7,10 @@ use std::sync::{
 };
 
 use gtk::{accessible::Property, gio, glib, prelude::*};
-use media_organizer::convert::{Done, Event, Plan, Program, Row, Work, noun};
+use media_organizer::{
+    cd::Progress,
+    convert::{Done, Event, Plan, Program, Row, Work, noun},
+};
 
 use super::common::Common;
 use crate::ui::{
@@ -33,7 +36,7 @@ pub(super) struct Running {
 
 /// What an event means for the row of its file.
 pub(super) enum News<'a> {
-    Part(f64),
+    Part(Progress),
     Done(&'a Done),
     Failed(&'a str),
 }
@@ -64,11 +67,15 @@ impl Running {
     /// Take an event, and have its row told of what is new.
     pub(super) fn take(&mut self, event: Event, tell: impl FnOnce(usize, &Row, News<'_>)) {
         match event {
-            Event::Progress(row, part) => {
+            Event::Progress(row, progress) => {
                 // Its tags are still to be written.
-                let part = part.min(0.99);
+                let part = progress.part.min(0.99);
                 self.parts[row] = part;
-                tell(row, &self.rows[row], News::Part(part));
+                tell(
+                    row,
+                    &self.rows[row],
+                    News::Part(Progress { part, ..progress }),
+                );
             }
             Event::Done(row, result) => {
                 self.parts[row] = 1.0;
