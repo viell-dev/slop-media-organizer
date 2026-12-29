@@ -125,6 +125,7 @@ pub(super) struct Editor {
     changes: gtk::Label,
     info: ListButton,
     issues: ListButton,
+    review_edits: gtk::Button,
     /// Closes the window, or stops what is going on.
     cancel: gtk::Button,
     save: gio::SimpleAction,
@@ -137,6 +138,8 @@ struct State {
     /// What the files are in the library, in the order in which they were given.
     indexed: Vec<Option<FileId>>,
     work: Option<Work>,
+    /// How many files were saved in the last batch that left edits behind.
+    saved: Option<usize>,
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
     /// While a sign-out would lose something.
@@ -299,6 +302,10 @@ impl Editor {
             changes: frame.changes.clone(),
             info: frame.info.clone(),
             issues: frame.issues.clone(),
+            review_edits: gtk::Button::builder()
+                .label("Review Edits")
+                .visible(false)
+                .build(),
             cancel: gtk::Button::with_label("Cancel"),
             save: gio::SimpleAction::new("save", None),
             custom_tags: Rc::clone(custom_tags),
@@ -363,6 +370,8 @@ impl Editor {
         let state = self.state.borrow();
         // The numbers change with every file that is read or written.
         let busy = state.loading.is_some() || state.work.is_some();
+        let blocked = !busy && state.saved.is_some() && self.has_blocked_edits();
+        self.review_edits.set_visible(blocked);
         let changes = if busy { String::new() } else { changes(edited) };
         self.changes.set_visible(!changes.is_empty());
         self.changes.set_text(&changes);
@@ -440,6 +449,7 @@ impl Editor {
     ///
     /// The Folder column is relative to the deepest folder containing them all.
     fn open(self: &Rc<Self>, files: Vec<File>) {
+        self.state.borrow_mut().saved = None;
         if self.state.borrow().work.is_some() {
             return;
         }

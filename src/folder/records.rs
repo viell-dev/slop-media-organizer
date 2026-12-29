@@ -1,6 +1,9 @@
 //! One grid record per audio file, filled in as its tags are read, and one per song within them.
 
+mod recovery;
 mod songs;
+
+pub use recovery::{Blocked, Unavailable};
 
 use std::{
     borrow::Cow,
@@ -44,6 +47,8 @@ pub struct Records {
     progress: Progress,
     /// Why the last save of a file failed, until the file is edited again.
     unsaved: HashMap<RecordId, String>,
+    /// What a failed save found, including for edits that Undo can bring back.
+    blocked: HashMap<usize, Blocked>,
     /// Why the last bulk edit skipped a file, until the file is edited.
     skipped: HashMap<RecordId, Cow<'static, str>>,
     /// Calculated tempos in this editor only, even when the column is hidden.
@@ -254,6 +259,7 @@ impl Records {
             branches: Vec::new(),
             playing: None,
             unsaved: HashMap::new(),
+            blocked: HashMap::new(),
             skipped: HashMap::new(),
             tempos: HashMap::new(),
             pictures: HashMap::new(),
@@ -411,12 +417,13 @@ impl Records {
         result: Result<KeptChanges, String>,
     ) {
         let file = self.rows[record.0 as usize].file;
-        let entry = &mut self.entries[file];
-        if let Some(mut data) = tags {
-            data.set_custom(self.columns.custom());
-            entry.versions.push(data.version);
-            entry.state = State::Loaded(Box::new(data));
+        if result.is_ok() {
+            self.blocked.remove(&file);
         }
+        if let Some(data) = tags {
+            self.replace_tags(file, data, result.is_err());
+        }
+        let entry = &mut self.entries[file];
         let result = result.map(|changes| {
             if let Some(kept) = &mut entry.kept {
                 kept.apply(changes);

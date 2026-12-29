@@ -617,7 +617,11 @@ impl Records {
     /// Panics if the file is not loaded.
     #[must_use]
     pub fn plan_all(&self, record: RecordId, edits: &FileEdits) -> Planned {
-        let leave = self.is_song(record) || self.unsaved.contains_key(&record);
+        let leave = self.is_song(record)
+            || self.unsaved.contains_key(&record)
+            || self
+                .blocked(record)
+                .is_some_and(|block| block.unavailable.is_some());
         self.entry(record).plan_with_songs(edits, leave)
     }
 

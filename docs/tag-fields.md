@@ -53,6 +53,10 @@ In the tag editor, [**Save Information**](../README.md#saving-edits) names the t
 and field for changes beyond the edits you see. For example, **Artist (ID3v2.4 · TPE1)** and
 **Artist (RIFF INFO · IART)** are two fields of the same tag in a WAV file.
 
+If the file changed during an edit, [**Review Edits**](../README.md#saving-edits) compares your
+edit with the value of the tag read from the file. **In file** takes that value for the whole tag,
+including all its values when there are several.
+
 ## Fields of the app
 
 These fields start as **Read and write**. A save stores the tag there and adds a missing field.

@@ -9,6 +9,7 @@ pub(super) mod lookup;
 mod lyrics;
 mod number;
 pub(super) mod pictures;
+pub(super) mod recovery;
 mod rows;
 mod split;
 pub(super) mod tempo;

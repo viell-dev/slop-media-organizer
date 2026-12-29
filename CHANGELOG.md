@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Review Edits** in both tag editors shows what is left after a save fails because files changed
+  or became unavailable. Choose which tag values to keep, try a file again or discard its edits.
+  One **Undo** brings back all edits you dropped
+  ([#561](https://github.com/viell-dev/slop-media-organizer/issues/561)).
+
 ### Fixed
 
 - On Windows, **Convert Files** and **Rip Songs** find FFmpeg at once while other programs keep the

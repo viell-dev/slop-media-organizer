@@ -197,6 +197,19 @@ impl Grid {
         rows.map(|row| self.order.record(row)).collect()
     }
 
+    /// Drop pending edits in one undo step. Restore the source itself, even for an edit that
+    /// has no text or has the same text as the value just read from the file.
+    pub fn discard_edits(&mut self, cells: impl IntoIterator<Item = CellId>) -> usize {
+        let mut command = Command::new();
+        for cell in cells {
+            if let Some(value) = self.edits.swap(cell, None) {
+                command.push((cell, Some(value)));
+                self.edited(cell);
+            }
+        }
+        self.record(command)
+    }
+
     /// Edit specific cells together, with the same checks as a single edit.
     pub fn edit_cells(
         &mut self,
