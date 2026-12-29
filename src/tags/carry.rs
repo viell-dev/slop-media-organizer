@@ -116,7 +116,12 @@ pub(crate) fn carry(
             None
         });
     }
-    let list = NewList::of_tags(data).filter(|_| parts.tags && song.is_none());
+    let mut list = NewList::of_tags(data).filter(|_| parts.tags && song.is_none());
+    if let Some((list, shared)) = &mut list {
+        for values in list.edits.values_mut().chain([shared]) {
+            values.retain(|&field, _| !without(field));
+        }
+    }
     let arranged = list.as_ref().and_then(|(list, shared)| {
         // Another list says the same about all songs, as far as the file itself does not.
         let mut heading = values.clone();
@@ -142,12 +147,15 @@ pub(crate) fn carry(
         items: &items,
     };
     let mut plan = plan_with(&new, &values, Some(&nothing), &others)?;
-    let songs = if song.is_none() {
+    let mut songs = if song.is_none() {
         let list = list.map(|(list, _)| list);
         songs_after((path, data, kept), &new, (&plan, &values), list)
     } else {
         Vec::new()
     };
+    for song in &mut songs {
+        song.kept.forget(&without);
+    }
     let library = std::mem::take(&mut plan.library);
     if in_library {
         carried.kept.apply(library);

@@ -19,7 +19,7 @@ use super::*;
 use crate::{
     library::{Content, Entry, FileId, Info, Presence, RootId, Stamp},
     rename::Song,
-    subtracks::{self, Beside},
+    subtracks::{self, Beside, KeptSong},
     tags::{
         self, Custom, CustomId, CustomTag, Field, Fields, Kept, KeptValue, Location, NativeKey,
         Rules, Use,
@@ -243,6 +243,35 @@ fn every_format_becomes_both() {
             assert!(difference.as_millis() < 150, "{ending}: {difference:?}");
         }
     }
+}
+
+#[test]
+fn a_file_that_was_replaced_is_left_alone() {
+    let Some(program) = program() else {
+        return;
+    };
+    let scene = Scene::new()
+        .made("Music/One.wav", &SINE)
+        .made("Music/Two.wav", &SINE);
+    let precise = [&SINE[..], &["-c:a", "pcm_s24le"]].concat();
+    let other = Scene::new().made("Music/One.wav", &precise);
+    let plan = scene
+        .selection()
+        .plan(Recipe::usual(Target::Flac), &Place::Beside);
+    fs::copy(other.at("Music/One.wav"), scene.at("Music/One.wav")).unwrap();
+    // Other tags do not matter. The new file gets those that are there now.
+    tag(&scene.at("Music/Two.wav"), &[(Field::Title, &["Low Tide"])]);
+    let mut done = Vec::new();
+    plan.work().run(&program, &AtomicBool::new(false), |event| {
+        if let Event::Done(row, result) = event {
+            done.push((row, result.map(|done| done.to)));
+        }
+    });
+    done.sort();
+    let new = scene.at("Music/Two.flac");
+    let reason = "the file has changed since the app read it".to_owned();
+    assert_eq!(done, [(0, Err(reason)), (1, Ok(new.clone()))]);
+    assert_eq!(read(&new).fields[&Field::Title], ["Low Tide"]);
 }
 
 /// A file with tags that both formats store in different ways, and with others that belong to none.

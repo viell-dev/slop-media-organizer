@@ -130,6 +130,15 @@ pub(super) fn check(
     }
     let is_silent = ended.errors.trim().is_empty();
     let is_exact = sound.has_exact_length();
+    // FFmpeg only counts what it can read. After a part that it cannot, it takes a song from a place
+    // that is too late.
+    let is_moved = sound.part.is_some() && !is_silent;
+    if sound.is_lossless && is_moved {
+        let reason = ended.reason();
+        return failed(format!(
+            "the file is damaged in this subtrack or before it: {reason}"
+        ));
+    }
     if sound.is_lossless && !is_exact && !is_silent {
         // Without its length, nothing tells whether that matters.
         return failed(format!("the file is damaged: {}", ended.reason()));
@@ -141,7 +150,13 @@ pub(super) fn check(
         (false, true) => SILENT_LOSS,
     };
     if missing <= allowed {
-        return Ok(None);
+        return Ok(is_moved.then(|| {
+            let reason = ended.reason();
+            format!(
+                "The file seems to be damaged ({reason}). The new one may start and end in the \
+                 wrong places."
+            )
+        }));
     }
     let missing = match missing {
         ..0.1 => "less than 0.1 seconds".to_owned(),

@@ -93,6 +93,15 @@ impl Sound {
         }
     }
 
+    /// Whether a file still has the sound that it had. Its tags can have another size.
+    pub(super) fn is_still(&self, known: &Self) -> bool {
+        let known = Self {
+            size: self.size,
+            ..known.clone()
+        };
+        *self == known
+    }
+
     /// Whether it is a file of this format already, and no song within one.
     pub(super) fn is(&self, target: Target) -> bool {
         self.part.is_none() && self.format == target.format()

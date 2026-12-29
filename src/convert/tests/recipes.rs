@@ -1,5 +1,7 @@
 //! Files made with other settings than the usual ones.
 
+use std::time::Duration;
+
 use super::*;
 
 /// The same but for what this changes.
@@ -12,13 +14,21 @@ fn mp3(change: impl FnOnce(&mut Mp3)) -> Recipe {
     recipe
 }
 
-fn flac(change: impl FnOnce(&mut Flac)) -> Recipe {
+pub(super) fn flac(change: impl FnOnce(&mut Flac)) -> Recipe {
     let mut recipe = Recipe::usual(Target::Flac);
     let Encoding::Flac(flac) = &mut recipe.encoding else {
         unreachable!()
     };
     change(flac);
     recipe
+}
+
+/// With a filter that makes everything quieter.
+fn quieter() -> Recipe {
+    Recipe {
+        options: Options::read("-af volume=0.5", Target::Flac).unwrap(),
+        ..flac(|_| {})
+    }
 }
 
 /// A song of three seconds with 24 bits and 96 kHz, and a sound that changes.
@@ -92,6 +102,9 @@ fn mp3_files_get_what_was_chosen() {
 
 #[test]
 fn a_limit_of_mp3_is_told() {
+    if program().is_none() {
+        return;
+    }
     let mut scene = Scene::new();
     for (name, rate) in [("Low", "22050"), ("Lower", "8000"), ("Usual", "44100")] {
         let sound = format!("sine=d=1:r={rate}");
@@ -257,6 +270,94 @@ fn a_filter_can_do_anything_to_the_sound() {
     );
     let notes = made("-af volume=0.5").unwrap().notes;
     assert_eq!(notes, [shorter.replace("2.0", "0.3")]);
+}
+
+/// A list of two songs that also says how loud they are.
+fn loud_sheet() -> String {
+    let gain = "    REM REPLAYGAIN_TRACK_GAIN -1.00 dB\n    INDEX";
+    "REM REPLAYGAIN_ALBUM_GAIN -2.00 dB\n".to_owned() + &SHEET.replace("    INDEX", gain)
+}
+
+/// Convert the only file of a scene, and return what the library says about how loud its songs are.
+fn gains(scene: &Scene, recipe: &Recipe) -> (Done, Vec<Vec<String>>) {
+    let _ = fs::remove_dir_all(scene.at("Music/converted"));
+    let done = scene.make(recipe.clone(), &Place::Converted).remove(0);
+    let done = done.unwrap();
+    let data = read(&done.to);
+    let beside = Beside::read(&done.to).unwrap();
+    let songs = subtracks::list(&data.tags, beside.as_ref(), data.properties.duration());
+    let (kept, _) = subtracks::of_songs(done.kept.songs(), &songs);
+    let gains = songs.iter().zip(&kept).map(|(song, kept)| {
+        let values = song.values(kept, &data.fields);
+        let fields = [Field::ReplayGainTrackGain, Field::ReplayGainAlbumGain];
+        let gains = fields.iter().filter_map(|field| values.get(field));
+        gains.flatten().cloned().collect()
+    });
+    (done, gains.collect())
+}
+
+#[test]
+fn a_list_in_the_tags_has_no_loudness_of_another_sound() {
+    if program().is_none() {
+        return;
+    }
+    let mut scene = Scene::new().made("Music/Set.flac", &SINE);
+    let old = scene.at("Music/Set.flac");
+    let list = NativeKey::new(Location::Vorbis, "CUESHEET");
+    put(&old, list, &[&loud_sheet()]);
+    // Some values are only in the library.
+    let songs = subtracks::list(&read(&old).tags, None, Duration::from_secs(2));
+    let kept = [Field::ReplayGainTrackPeak, Field::Mood].map(|field| {
+        let value = KeptValue {
+            values: vec!["1".to_owned()],
+            in_file: Vec::new(),
+        };
+        (field, value)
+    });
+    scene.songs[0].entry.kept.set_songs(vec![KeptSong {
+        part: songs[1].part,
+        title: "Low Tide".to_owned(),
+        kept: Kept::from_iter(kept),
+    }]);
+    let (done, same) = gains(&scene, &flac(|_| {}));
+    assert_eq!(same, [["-1.00 dB", "-2.00 dB"]; 2]);
+    let kept = |done: &Done| {
+        let kept = done.kept.songs().last().unwrap().kept.iter();
+        kept.map(|(field, _)| field).collect::<Vec<_>>()
+    };
+    assert!(kept(&done).contains(&Field::ReplayGainTrackPeak));
+    let (done, other) = gains(&scene, &quieter());
+    assert_eq!(other, [[""; 0]; 2]);
+    assert_eq!(kept(&done), [Field::Mood]);
+    assert_eq!(done.notes, [""; 0]);
+}
+
+#[test]
+fn a_copied_sheet_has_no_loudness_of_another_sound() {
+    if program().is_none() {
+        return;
+    }
+    let stereo = [&SINE[..], &["-ac", "2"]].concat();
+    let scene = Scene::new().made("Music/Set.flac", &stereo);
+    let sheet = scene.at("Music/Set.cue");
+    fs::write(&sheet, loud_sheet()).unwrap();
+    let (_, same) = gains(&scene, &flac(|_| {}));
+    assert_eq!(same, [["-1.00 dB", "-2.00 dB"]; 2]);
+    let (done, other) = gains(&scene, &quieter());
+    assert_eq!(other, [[""; 0]; 2]);
+    assert_eq!(done.notes, [""; 0]);
+    // Beside the old file, the new one has the same sheet.
+    let mixed = |channels| {
+        let recipe = mp3(|mp3| mp3.channels = channels);
+        let done = scene.make(recipe, &Place::Beside).remove(0).unwrap();
+        fs::remove_file(done.to).unwrap();
+        done.notes
+    };
+    assert_eq!(mixed(Channels::Joint), [""; 0]);
+    let note = "Both files have the same CUE sheet, so its ReplayGain values also count for the \
+                new one, which sounds different.";
+    assert_eq!(mixed(Channels::Mono), [note]);
+    assert_eq!(fs::read_to_string(sheet).unwrap(), loud_sheet());
 }
 
 #[test]

@@ -26,10 +26,10 @@ use super::{
 };
 use crate::{
     issues::access_reason,
-    library::{Renamed, RenamedFiles},
+    library::{Entry, Renamed, RenamedFiles, Stamp},
     paths,
     player::Part,
-    subtracks::{self, Beside, Listed, NewSheet, name_file},
+    subtracks::{self, Beside, Listed, NewSheet, SheetStamp, leave_out, name_file},
     tags::{self, Field, Kept, Metadata, Original, Parts, carry, save::place},
 };
 
@@ -52,7 +52,41 @@ pub(super) struct ToDo {
     /// What only the library has for it.
     pub kept: Kept,
     /// Which of the songs within the file to take, if not all of it.
-    pub song: Option<(u32, Part)>,
+    pub song: Option<Chosen>,
+}
+
+/// One of the songs within a file, as the app has read it.
+#[derive(Debug)]
+pub(super) struct Chosen {
+    number: u32,
+    part: Part,
+    /// What the file was then, if that is known.
+    stamp: Option<Stamp>,
+    /// The same for the sheet beside it.
+    sheet: Option<SheetStamp>,
+}
+
+impl Chosen {
+    pub(super) fn of(entry: &Entry) -> Option<Self> {
+        let (number, part) = entry.within.as_ref()?.position();
+        let sheet = entry.content.info().and_then(|info| info.sheet.as_ref());
+        Some(Self {
+            number,
+            part,
+            stamp: entry.stamp,
+            sheet: sheet.map(|sheet| sheet.stamp),
+        })
+    }
+
+    /// Whether the file and the sheet still are what the app has read.
+    fn is_current(&self, path: &Path) -> bool {
+        let now = Stamp::of(path).ok();
+        let is_same = self.stamp.is_none_or(|known| {
+            let now = now.as_ref();
+            now.is_some_and(|now| now.seems_unchanged(&known))
+        });
+        is_same && Beside::stamp(path) == self.sheet
+    }
 }
 
 /// What happens to a file of the [`Plan`](super::Plan), given by its place in that.
@@ -155,8 +189,18 @@ impl Work {
         } = file;
         let failed = |error: tags::Error| Trouble::Failed(error.reason());
         let data = tags::read(from, &self.settings.custom).map_err(failed)?;
-        let song = song.map(|song| song_in(from, &data, kept, song));
+        let song = song.as_ref().map(|song| song_in(from, &data, kept, song));
         let song = song.transpose()?;
+        // What the plan says about the new file, and how it is made, is only right for this sound.
+        let now = Sound::read(from).map_err(Trouble::Failed)?;
+        let now = match sound.part {
+            Some(part) => now.within(part),
+            None => now,
+        };
+        if !now.is_still(sound) {
+            let reason = "the file has changed since the app read it";
+            return Err(Trouble::Failed(reason.to_owned()));
+        }
         let folder = to.parent().unwrap_or(to);
         made.create(folder).map_err(|error| at(&error))?;
         let new = placeholder(folder).map_err(|error| at(&error))?;
@@ -189,7 +233,7 @@ impl Work {
 
         let size = finish(new, to).map_err(|error| at(&error))?;
         if self.recipe.tags && song.is_none() {
-            notes.extend(copy_sheet(from, to));
+            notes.extend(copy_sheet(from, to, is_other));
         }
         Ok(Done {
             from: from.clone(),
@@ -206,15 +250,22 @@ fn song_in(
     path: &Path,
     data: &Metadata,
     kept: &Kept,
-    place: (u32, Part),
+    chosen: &Chosen,
 ) -> Result<(Listed, Kept), Trouble> {
+    let changed = || {
+        let reason = "the file or its CUE sheet has changed since the app read it";
+        Trouble::Failed(reason.to_owned())
+    };
+    if !chosen.is_current(path) {
+        return Err(changed());
+    }
     let beside = Beside::read(path).ok().flatten();
     let length = data.properties.duration();
     let songs = subtracks::list(&data.tags, beside.as_ref(), length);
     let (kept, _) = subtracks::of_songs(kept.songs(), &songs);
     let mut songs = songs.into_iter().zip(kept);
-    let song = songs.find(|(song, _)| (song.number, song.part) == place);
-    song.ok_or_else(|| Trouble::Failed("its file has other subtracks by now".to_owned()))
+    let song = songs.find(|(song, _)| (song.number, song.part) == (chosen.number, chosen.part));
+    song.ok_or_else(changed)
 }
 
 fn at(error: &io::Error) -> Trouble {
@@ -272,11 +323,17 @@ fn is_about_loudness(field: Field) -> bool {
 }
 
 /// Copy the CUE sheet beside a recording for a new one in another folder or with another name. In any
-/// other case, both have the same sheet, as that goes by the name. Returns what went wrong, as a
-/// sentence.
-fn copy_sheet(from: &Path, to: &Path) -> Option<String> {
+/// other case, both have the same sheet, as that goes by the name. The copy says nothing about the
+/// loudness if the new one `is_other` sound. Returns what went wrong, as a sentence.
+fn copy_sheet(from: &Path, to: &Path, is_other: bool) -> Option<String> {
     if Beside::place(from) == Beside::place(to) {
-        return None;
+        let sheet = Beside::read(from).ok()??.text?;
+        let is_wrong = is_other && leave_out(&sheet, is_about_loudness) != *sheet;
+        return is_wrong.then(|| {
+            "Both files have the same CUE sheet, so its ReplayGain values also count for the new \
+             one, which sounds different."
+                .to_owned()
+        });
     }
     let failed = |reason: String| Some(format!("Its CUE sheet was not copied: {reason}."));
     let sheet = match Beside::read(from) {
@@ -284,7 +341,10 @@ fn copy_sheet(from: &Path, to: &Path) -> Option<String> {
         Err(error) => return failed(error.reason()),
     };
     let name = to.file_name()?.to_string_lossy();
-    let sheet = name_file(&sheet, &name);
+    let mut sheet = name_file(&sheet, &name);
+    if is_other {
+        sheet = leave_out(&sheet, is_about_loudness);
+    }
     if Beside::stamp(to).is_some() {
         // It can be from a copy in another format, which has the same name but for the ending.
         let known = Beside::read(to).ok().flatten().and_then(|known| known.text);
