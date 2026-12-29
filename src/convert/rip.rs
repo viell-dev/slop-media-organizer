@@ -241,7 +241,13 @@ impl Ripping {
             again: self.again,
         };
         let drive = (self.disc.drive)();
-        let drive = drive.map_err(|error| Trouble::Failed(access_reason(&error)))?;
+        let drive = drive.map_err(|error| {
+            Trouble::Failed(match error.kind() {
+                // It was there when the window opened.
+                io::ErrorKind::NotFound => "the drive is no longer connected".to_owned(),
+                _ => access_reason(&error),
+            })
+        })?;
         let outcome = reading.run(&*drive, stop, tell);
         let outcome = outcome.map_err(Trouble::Failed)?;
         let to = TempPath::try_from_path(to).map_err(|error| Trouble::Failed(error.to_string()))?;

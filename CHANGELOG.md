@@ -36,6 +36,9 @@ uses [Semantic Versioning](https://semver.org/).
   ([#573](https://github.com/viell-dev/slop-media-organizer/issues/573)).
 - The CUE sheet beside an MP3 file that was converted from another format says that it is for an MP3
   file ([#573](https://github.com/viell-dev/slop-media-organizer/issues/573)).
+- **Rip Songs** says that the drive is no longer connected if it was unplugged before a song. Before,
+  the reason was only "not found"
+  ([#543](https://github.com/viell-dev/slop-media-organizer/issues/543)).
 - A maximized window stays maximized on Windows after theater mode and the whole screen, and a dialog
   fills the screen if you maximize it with the menu that a right-click on its heading opens
   ([#577](https://github.com/viell-dev/slop-media-organizer/issues/577)).
