@@ -48,7 +48,7 @@ pub(super) enum Job {
     Remove(RootId, Vec<FileId>),
     /// Forget a library with precisely these folders and their confirmed losses.
     RemoveLibrary(LibraryId, HashSet<RootId>, Vec<FileId>),
-    /// Forget those of these files that are missing.
+    /// Forget those of these files that are unavailable.
     Forget(Vec<FileId>),
     /// Read files again after the editor may have saved them.
     Reread(Vec<Edited>),

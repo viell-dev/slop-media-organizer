@@ -313,9 +313,12 @@ fn missing_files_with_kept_values_are_spared() {
             (d, Presence::Found),
         ]
     );
-    // One of them returns before the user agrees to forget them.
+    // One of them returns before the user agrees to forget them, and nobody can look for the other
+    // one.
     fixture("tone.flac", &dir.path().join("c.flac"));
     run_refresh(&mut store);
+    let away = Update::Presence(b, Presence::Unreachable);
+    store.apply(&[away]).unwrap();
     assert_eq!(store.forget(&[b, c, d]).unwrap(), [b]);
     let left = store.entries().unwrap();
     assert_eq!(

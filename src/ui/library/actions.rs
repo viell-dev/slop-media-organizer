@@ -59,6 +59,7 @@ impl Library {
         add("edit-subtracks", &[], Self::edit_subtracks);
         add("remove-subtracks", &[], Self::remove_subtracks);
         add("rename-files", &["F2"], Self::rename_selection);
+        add("forget-files", &[], Self::forget_selection);
         add("delete-files", &[], Self::delete_selection);
         add("delete-from-playlist", &[], Self::delete_listed);
         let library = Rc::downgrade(self);
@@ -209,7 +210,7 @@ impl Library {
         let change = idle && !state.is_removing() && state.changing == 0;
         let selected = self.canvas.read_grid(Grid::selected_count) > 0;
         let playlist = &self.player.playlist.canvas;
-        // Only whole files can be deleted, and a song within one is a part of it.
+        // Only whole files can be deleted or forgotten, and a song within one is a part of it.
         let files = self.selects_files();
         let listed = playlist.read_grid(|grid| {
             let songs = grid.source::<Playlist>();
@@ -242,6 +243,7 @@ impl Library {
             ("calculate-replaygain", editable),
             // Without the index, nothing would do it.
             ("rename-files", idle && selected),
+            ("forget-files", idle && files),
             ("delete-files", idle && files),
             ("delete-from-playlist", idle && listed),
             ("delete-folder", idle),

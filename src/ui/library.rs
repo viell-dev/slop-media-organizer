@@ -12,6 +12,7 @@ mod deleting;
 mod editing;
 mod editor_playback;
 mod equalizer;
+mod forgetting;
 mod instance;
 mod libraries;
 mod live;
@@ -1419,31 +1420,6 @@ impl Library {
         let mut new = old.clone();
         new.splitting.whole.insert(name);
         self.apply_settings(&old, &new).map(drop)
-    }
-
-    /// Ask whether to forget missing files for which only the library has some values.
-    async fn forget_spared(self: Rc<Self>, files: Vec<FileId>) {
-        let (these, them) = match files.len() {
-            1 => ("this file", "it"),
-            _ => ("these files", "them"),
-        };
-        let dialog = gtk::AlertDialog::builder()
-            .modal(true)
-            .message(format!(
-                "Remove {} from the library?",
-                count(files.len(), "missing file", "missing files"),
-            ))
-            .detail(format!(
-                "The library has values that did not fit into the tags of {these}. They are \
-                 nowhere else, and are lost if you remove {them}.",
-            ))
-            .buttons(["Keep", "Remove from Library"])
-            .cancel_button(0)
-            .default_button(0)
-            .build();
-        if dialog.choose_future(self.window.upgrade().as_ref()).await == Ok(1) {
-            self.send(Job::Forget(files));
-        }
     }
 
     async fn remove_folder(self: Rc<Self>, root: RootId) {

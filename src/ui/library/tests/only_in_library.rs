@@ -11,7 +11,7 @@ use media_organizer::{
 };
 
 use super::{
-    Library, activate, build, field, names, paths, refresh, respond, row,
+    Library, activate, build, field, forgetting, input, names, paths, refresh, respond, row,
     tag_settings::{edit, open_editor},
     text, wait_for, wait_for_library,
 };
@@ -242,6 +242,14 @@ fn lose_nothing_unasked(library: &Library, path: &Path) {
         refresh::tests::opened("Refresh All").refresh.emit_clicked();
         respond(answer);
         wait_for_library(library, files, 0);
+        if files == 2 {
+            let gone = row(library, "b.wav");
+            input::right_click_row(&library.canvas, gone).popdown();
+            let detail = "The library forgets this file. Nothing on your drives changes.\n\nOnly \
+                          the library has some values of 1 file. They are lost, and do not come \
+                          back with a refresh.";
+            forgetting::answer(library, "1 unavailable file", detail, "Cancel");
+        }
     }
     assert_eq!(names(library), ["a.m4a"]);
 }

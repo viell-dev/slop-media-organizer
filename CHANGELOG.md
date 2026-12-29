@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Remove from Library** in the context menu takes files that are missing or not reachable out of
+  the library, such as those of a drive that will not be back. It asks first, and changes nothing on
+  any drive ([#538](https://github.com/viell-dev/slop-media-organizer/issues/538)).
+
 ### Changed
 
 - Buttons and menu items no longer end in “…”, such as **Edit Tags (wizard)** and **Rename Files**.
