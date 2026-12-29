@@ -101,8 +101,9 @@ pub(super) struct Video {
     watches: Cell<bool>,
     visualizes: Cell<bool>,
     view: Cell<View>,
-    /// Where the picture was before it had the whole screen.
+    /// Where the picture was before it had the whole screen, and whether the window was maximized.
     before: Cell<View>,
+    maximized: Cell<bool>,
     /// What had the keyboard before the theater.
     focus: glib::WeakRef<gtk::Widget>,
     /// The click that waits for a second one.
@@ -377,6 +378,7 @@ impl Video {
             visualizes: Cell::default(),
             view: Cell::default(),
             before: Cell::default(),
+            maximized: Cell::default(),
             focus: glib::WeakRef::new(),
             click: RefCell::default(),
             rest: RefCell::default(),
@@ -876,8 +878,10 @@ impl Video {
             around.content.append(&around.player);
             around.whole.set_cursor(None);
         }
-        if let Some(window) = &window {
-            window.set_fullscreened(view == View::Fullscreen);
+        if let Some(window) = &window
+            && [from, view].contains(&View::Fullscreen)
+        {
+            self.fill_screen(window, view == View::Fullscreen);
         }
         self.arrange();
         if view == View::Panel {
@@ -886,6 +890,18 @@ impl Video {
             }
         } else {
             self.picture().grab_focus();
+        }
+    }
+
+    /// Have the window fill the whole screen, or go back to how it was.
+    fn fill_screen(&self, window: &gtk::Window, fills: bool) {
+        if fills {
+            self.maximized.set(window.is_maximized());
+        }
+        window.set_fullscreened(fills);
+        // On Windows, both ways end that it is maximized.
+        if cfg!(windows) && !fills && self.maximized.get() {
+            window.maximize();
         }
     }
 

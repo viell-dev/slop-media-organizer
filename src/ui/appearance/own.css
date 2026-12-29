@@ -115,6 +115,8 @@ scrollbar, scrollbar > range > trough { background: none; border: none; }
 scrollbar > range > trough > slider { background-color: alpha(@theme_fg_color, 0.4); }
 scrollbar > range > trough > slider:hover { background-color: alpha(@theme_fg_color, 0.6); }
 
+/* Beside its arrow, one can see what is below it. */
+popover.background { background: none; }
 popover > contents {
     background: @view_bg_color;
     color: @theme_fg_color;
