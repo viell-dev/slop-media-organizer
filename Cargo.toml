@@ -40,6 +40,7 @@ windows = { version = "0.101", features = [
     "Media",
     "Storage_Streams",
     "UI_ViewManagement",
+    "Win32_Devices_Cdrom",
     "Win32_Foundation",
     "Win32_NetworkManagement_WNet",
     "Win32_Security",
