@@ -444,10 +444,7 @@ impl RipSongs {
             return;
         };
         common.advanced.show(target, false);
-        let Some(folder) = state.folder.clone() else {
-            common.warn(&["Choose the folder for the new files.".to_owned()]);
-            return;
-        };
+        let folder = state.folder.clone().unwrap_or_default();
         let recipe = match common.recipe(target) {
             Ok(recipe) => recipe,
             Err(reason) => return common.warn(&[reason]),

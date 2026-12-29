@@ -282,15 +282,14 @@ impl ConvertFiles {
         self.update();
     }
 
-    /// Where the new files go, unless the user still has to say that.
-    fn place(&self) -> Option<Place> {
+    fn place(&self) -> Place {
         let widgets = &self.widgets;
         if widgets.beside.is_active() {
-            Some(Place::Beside)
+            Place::Beside
         } else if widgets.converted.is_active() {
-            Some(Place::Converted)
+            Place::Converted
         } else {
-            self.state.borrow().folder.clone().map(Place::Folder)
+            Place::Folder(self.state.borrow().folder.clone().unwrap_or_default())
         }
     }
 
@@ -322,10 +321,7 @@ impl ConvertFiles {
             return;
         };
         common.advanced.show(target, selection.is_mixed(target));
-        let Some(place) = self.place() else {
-            common.warn(&["Choose the folder for the new files.".to_owned()]);
-            return;
-        };
+        let place = self.place();
         let recipe = match common.recipe(target) {
             Ok(recipe) => recipe,
             Err(reason) => return common.warn(&[reason]),

@@ -37,7 +37,8 @@ pub enum Place {
     Beside,
     /// Into the folder [`FOLDER`] at the top of the library folder, in the same folders as there.
     Converted,
-    /// Into this folder, in the folders that they are in now as far as these differ.
+    /// Into this folder, in the folders that they are in now as far as these differ. Without a path,
+    /// the user still has to choose it, and a plan can only show the names.
     Folder(PathBuf),
 }
 
@@ -368,10 +369,9 @@ struct Folder {
 impl Folder {
     fn new(folder: &Path) -> Self {
         let near = existing(folder);
-        let is_there = near == folder;
         let mut closed = None;
         let mut names = HashSet::new();
-        if is_there {
+        if folder.exists() {
             match fs::read_dir(folder) {
                 Ok(items) => {
                     let items = items.filter_map(Result::ok);
@@ -484,10 +484,13 @@ fn leave_out_twins(rows: &mut [Row]) {
 
 /// Why nothing can be converted to this place, if that is about the place.
 fn trouble(rows: &[Row], place: &Place) -> Option<String> {
-    if let Place::Folder(folder) = place
-        && !folder.is_dir()
-    {
-        return Some(format!("The folder {} is not there.", folder.display()));
+    if let Place::Folder(folder) = place {
+        if folder.as_os_str().is_empty() {
+            return Some("Choose the folder for the new files.".to_owned());
+        }
+        if !folder.is_dir() {
+            return Some(format!("The folder {} is not there.", folder.display()));
+        }
     }
     // Those on one drive, by the nearest folder that is there. The new folders can be on several.
     let mut needed = HashMap::<_, u64>::new();

@@ -12,6 +12,11 @@ uses [Semantic Versioning](https://semver.org/).
   One **Undo** brings back all edits you dropped
   ([#561](https://github.com/viell-dev/slop-media-organizer/issues/561)).
 
+### Changed
+
+- **Convert Files** and **Rip Songs** list the songs with their new names before you have chosen a
+  folder. Before, they only said that a folder has to be chosen.
+
 ### Fixed
 
 - On Windows, **Convert Files** and **Rip Songs** find FFmpeg at once while other programs keep the
