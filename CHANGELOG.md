@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Remove from Library** in the context menu takes files that are missing or not reachable out of
   the library, such as those of a drive that will not be back. It asks first, and changes nothing on
   any drive ([#538](https://github.com/viell-dev/slop-media-organizer/issues/538)).
+- **More** → **Look Up Tags** in the table and tag wizard finds an album in MusicBrainz. Check the
+  matches, choose which tags to take and apply them as edits, with one **Undo** for the whole album
+  ([#496](https://github.com/viell-dev/slop-media-organizer/issues/496)).
 
 ### Changed
 

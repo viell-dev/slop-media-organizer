@@ -11,6 +11,7 @@ mod computed;
 pub mod credits;
 mod gain;
 mod load;
+pub mod lookup;
 pub mod names;
 pub mod pictures;
 mod records;

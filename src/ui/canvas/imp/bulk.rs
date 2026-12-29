@@ -115,6 +115,11 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
                 tags_from_name(&imp.cells, &window);
             }
         }),
+        command("Look Up Tags", "look-up", &[], |imp| {
+            if let Some(window) = imp.window() {
+                crate::ui::cells::lookup::open(&imp.cells, &window);
+            }
+        }),
     ],
     &[
         command("Split Cell", "split", &[], Canvas::split_cell),

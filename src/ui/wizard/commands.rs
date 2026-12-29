@@ -38,6 +38,11 @@ static MENU: [&[Command]; 3] = [
                 tags_from_name(&wizard.cells, &window);
             }
         }),
+        ("look-up", "Look Up Tags", None, |wizard| {
+            if let Some(window) = wizard.window().filter(|_| wizard.select_all_files()) {
+                cells::lookup::open(&wizard.cells, &window);
+            }
+        }),
         ("number", "Auto-number", None, Wizard::number),
         ("credits", "Edit Credits", None, Wizard::credits),
         ("pictures", "Edit Pictures", None, Wizard::all_pictures),

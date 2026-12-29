@@ -2086,6 +2086,40 @@ files.
 writes to files. The **Tag editor issues** window has the reason for each skipped file until
 you edit that row, undo or redo a change to it, or run another conversion.
 
+### Looking up tags
+
+Select cells in the rows of one album and choose **More** → **Look Up Tags**. In the tag wizard the
+same command takes all the files open there. If you select both a recording and songs in it, only
+those songs take part, each with its own length.
+
+1. **Search** looks for a release in [MusicBrainz](https://musicbrainz.org/), a database maintained
+   by volunteers. Check the album and artist first. You can also search by barcode or catalog
+   number. A release link or a MusicBrainz release ID goes straight to that edition. For a complete
+   CD in track order, try **Search by Track Lengths** instead.
+2. Compare the dates, countries, labels and track counts. **Open Website** takes you to the selected
+   release. Choose **Next** to see its tracks.
+3. Check the track beside each file. A warning marks a difference of more than ten seconds. Choose
+   another track to exchange two matches, or **(none)** to leave a file out. **Match in File Order**
+   starts over with the tracks of the release or one disc in order.
+4. Select a file to compare its tags. The check boxes apply to **all matched files**. The app
+   remembers which tags you take. **Overwrite existing values** starts with the setting for [tags
+   from file names](#reading-tags-from-file-names). With it off, a cell only gets a value if it is
+   empty and you have not just cleared it. Missing answers never clear a tag.
+5. **Apply** makes edits. Check **Info** to see what a save would write. **Undo** takes back the
+   whole lookup in one step. Only **Save** writes to files.
+
+The tags follow [**Tag Mapping**](#where-files-store-a-tag). Hidden tags stay out of the list. A
+value marked **library only** has no place in the file. The artist names are as credited. To divide
+a credit such as _Ada Fern feat. Tom Reed_ into two names, also check **Artist split**. Existing
+splits stay unless you choose to replace them. See [the tag
+details](docs/tag-fields.md#release-numbers).
+
+Opening the window sends nothing. A search sends the terms you enter or the lengths in file order,
+then the ID of the release you choose. Each request includes the name and version of the app and the
+address of this repository. No files or file names go with it. MusicBrainz needs no account or key.
+If it is busy, the app tries again for up to 30 seconds. **Stop** ends the wait. The answers stay in
+the window until you close it.
+
 ### Renaming files
 
 **Rename Files** (F2), above the files, names the selected files after their tags. It can also move

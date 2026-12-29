@@ -86,6 +86,8 @@ fn distinct_values_and_credits_never_copy_unscoped_people() {
     assert_eq!(song[&Performer], ["Tom Reed (guitar)"]);
     assert_eq!(song[&DiscSubtitle], ["Winter"]);
     assert!(!album.tracks[2].tags.contains_key(&Producer));
+    assert!(!album.tracks[2].tags.contains_key(&DjMixer));
+    assert_eq!(album.tracks[5].tags[&DjMixer], ["The Quiet Hours"]);
 }
 
 #[test]
@@ -203,4 +205,33 @@ fn busy_then_success_cached_and_stoppable() {
     stop.store(false, Ordering::Relaxed);
     assert!(fetch("silent", 2).unwrap_err().contains("time"));
     server.join().unwrap();
+}
+
+#[test]
+fn hundreds_of_tracks_across_media_and_an_incomplete_last_disc() {
+    let mut box_set: serde_json::Value = serde_json::from_str(DATA).unwrap();
+    let mut media = Vec::new();
+    for disc in 1..=20 {
+        let tracks: Vec<_> = (1..=20)
+            .map(|p| serde_json::json!({"position":p,"title":format!("Song {p}")}))
+            .collect();
+        media.push(serde_json::json!({"position":disc,"track-count":20,"tracks":tracks}));
+    }
+    box_set["media"] = media.into();
+    box_set["track-count"] = 401.into();
+    let album = release(&box_set.to_string());
+    assert_eq!(album.tracks.len(), 400);
+    assert!(album.incomplete);
+    let songs: Vec<_> = album
+        .tracks
+        .iter()
+        .rev()
+        .map(|track| Song {
+            position: Some(track.position),
+            disc: Some(track.disc),
+            ..Song::default()
+        })
+        .collect();
+    let expected: Vec<_> = (0..400).rev().map(Some).collect();
+    assert_eq!(match_tracks(&songs, &album.tracks), expected);
 }

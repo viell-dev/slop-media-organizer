@@ -1,0 +1,367 @@
+//! Search form, paged release list and cancellable background work.
+
+use std::{sync::mpsc, time::Duration};
+
+use super::{
+    Answer, Arc, AtomicBool, Edition, Field, Ordering, Rc, RefCell, Request, Selection, Window,
+    column, count, horizontal, label, row, scroll, value, vertical,
+};
+use gtk::gio;
+use gtk::{glib, prelude::*};
+
+pub(super) struct Search {
+    pub page: gtk::Box,
+    pub album: gtk::Entry,
+    artist: gtk::Entry,
+    code: gtk::Entry,
+    submit: gtk::Button,
+    lengths: gtk::Button,
+    pub results: gtk::ListBox,
+    rows: RefCell<Vec<Edition>>,
+    more: RefCell<Option<Request>>,
+    status: gtk::Label,
+    next: gtk::Button,
+    website: gtk::Button,
+    stop: gtk::Button,
+    cancel: gtk::Button,
+}
+
+const COLUMNS: [(Field, i32); 9] = [
+    (Field::Album, 16),
+    (Field::AlbumArtist, 12),
+    (Field::ReleaseDate, 12),
+    (Field::ReleaseCountry, 10),
+    (Field::Label, 12),
+    (Field::TrackTotal, 13),
+    (Field::CatalogNumber, 10),
+    (Field::Barcode, 15),
+    (Field::ReleaseType, 7),
+];
+
+fn release_row(edition: Option<&Edition>) -> gtk::Box {
+    let line = row();
+    for (field, width) in COLUMNS {
+        let text = match edition {
+            None => match field {
+                Field::AlbumArtist => "Artist",
+                Field::ReleaseDate => "Date",
+                Field::ReleaseCountry => "Country",
+                Field::ReleaseType => "Type",
+                Field::CatalogNumber => "Catalog",
+                Field::TrackTotal => "Tracks",
+                _ => field.title(),
+            }
+            .to_owned(),
+            Some(e) if field == Field::TrackTotal => {
+                let media = e
+                    .media
+                    .iter()
+                    .map(|(format, n)| format!("{n} {format}"))
+                    .collect::<Vec<_>>();
+                if media.is_empty() {
+                    e.count.to_string()
+                } else {
+                    media.join(" + ")
+                }
+            }
+            Some(e) => value(e, field),
+        };
+        line.append(&column(&text, width));
+    }
+    line.append(&column(edition.map_or("Note", |e| &e.note), 11));
+    if edition.is_none() {
+        line.add_css_class("heading");
+    }
+    line
+}
+
+fn input(line: &gtk::Box, title: &str, text: &str) -> gtk::Entry {
+    let entry = gtk::Entry::builder().text(text).hexpand(true).build();
+    let name = label(title);
+    name.set_mnemonic_widget(Some(&entry));
+    line.append(&name);
+    line.append(&entry);
+    entry
+}
+
+impl Search {
+    pub fn new(selection: &Selection) -> Self {
+        let page = vertical();
+        let top = horizontal();
+        let album = input(&top, "Album", &selection.album);
+        let artist = input(&top, "Artist", &selection.artist);
+        let line = horizontal();
+        let code = input(
+            &line,
+            "Barcode, catalog number or release link",
+            &selection.id,
+        );
+        let actions = horizontal();
+        let search = gtk::Button::with_label("Search");
+        let lengths = gtk::Button::with_label("Search by Track Lengths");
+        lengths.set_tooltip_text(Some("Use one complete disc, in track order"));
+        let stop = gtk::Button::with_label("Stop");
+        stop.set_visible(false);
+        actions.append(&search);
+        actions.append(&lengths);
+        actions.append(&stop);
+        page.append(&top);
+        page.append(&line);
+        page.append(&actions);
+        let table = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        table.append(&release_row(None));
+        let results = gtk::ListBox::new();
+        results.set_activate_on_single_click(false);
+        results.set_show_separators(true);
+        table.append(&results);
+        page.append(&scroll(&table));
+        let status = label(
+            "Search sends the terms above to MusicBrainz. Search by Track Lengths sends only lengths.",
+        );
+        status.set_wrap(true);
+        page.append(&status);
+        let footer = horizontal();
+        let source = label("Data from MusicBrainz");
+        source.set_hexpand(true);
+        footer.append(&source);
+        let website = gtk::Button::with_label("Open Website");
+        let cancel = gtk::Button::with_label("Cancel");
+        let next = gtk::Button::with_label("Next");
+        next.add_css_class("suggested-action");
+        website.set_sensitive(false);
+        next.set_sensitive(false);
+        footer.append(&website);
+        footer.append(&cancel);
+        footer.append(&next);
+        page.append(&footer);
+        Self {
+            page,
+            album,
+            artist,
+            code,
+            submit: search,
+            lengths,
+            stop,
+            results,
+            rows: RefCell::default(),
+            more: RefCell::default(),
+            status,
+            next,
+            website,
+            cancel,
+        }
+    }
+
+    fn selected(&self) -> Option<usize> {
+        usize::try_from(self.results.selected_row()?.index()).ok()
+    }
+
+    fn busy(&self, busy: bool) {
+        self.stop.set_visible(busy);
+        self.results.set_sensitive(!busy);
+        self.submit.set_sensitive(!busy);
+        self.lengths.set_sensitive(!busy);
+        for entry in [&self.album, &self.artist, &self.code] {
+            entry.set_sensitive(!busy);
+        }
+        let selected = self.selected();
+        self.website
+            .set_sensitive(!busy && selected.is_some_and(|i| i < self.rows.borrow().len()));
+        self.next.set_sensitive(!busy && selected.is_some());
+    }
+
+    fn display(&self, editions: &[Edition], more: Option<Request>, append: bool, files: usize) {
+        let first = if append { self.rows.borrow().len() } else { 0 };
+        while let Some(row) = self.results.first_child() {
+            self.results.remove(&row);
+        }
+        let mut rows = self.rows.take();
+        rows.truncate(first);
+        rows.extend_from_slice(editions);
+        rows.sort_by_key(|e| (std::cmp::Reverse(e.score), e.count != files));
+        for edition in &rows {
+            self.results.append(&release_row(Some(edition)));
+        }
+        if more.is_some() {
+            self.results.append(&label("More results"));
+        }
+        self.more.replace(more);
+        let message = if rows.is_empty() {
+            "No releases found. Try another search.".into()
+        } else {
+            count(rows.len(), "release", "releases")
+        };
+        self.rows.replace(rows);
+        self.status.set_text(&message);
+        if let Some(row) = i32::try_from(first)
+            .ok()
+            .and_then(|i| self.results.row_at_index(i))
+        {
+            self.results.select_row(Some(&row));
+            row.grab_focus();
+        }
+        self.busy(false);
+    }
+}
+
+impl Window {
+    pub(super) fn connect(self: &Rc<Self>) {
+        let form = &self.search;
+        for entry in [&form.album, &form.artist, &form.code] {
+            entry.connect_activate(glib::clone!(
+                #[weak(rename_to=this)]
+                self,
+                move |_| this.search.submit.emit_clicked()
+            ));
+        }
+        form.submit.connect_clicked(glib::clone!(
+            #[weak(rename_to=this)]
+            self,
+            move |_| {
+                let form = &this.search;
+                match Request::search(&form.album.text(), &form.artist.text(), &form.code.text()) {
+                    Ok(request) => this.start(request, false),
+                    Err(message) => form.status.set_text(&message),
+                }
+            }
+        ));
+        form.lengths.connect_clicked(glib::clone!(
+            #[weak(rename_to=this)]
+            self,
+            move |_| {
+                let lengths = this.selection.files.iter().map(|f| f.song.length);
+                if let Some(request) = Request::disc(lengths) {
+                    this.start(request, false);
+                } else {
+                    this.search
+                        .status
+                        .set_text("Select one complete CD with known track lengths in file order.");
+                }
+            }
+        ));
+        form.results.connect_row_selected(glib::clone!(
+            #[weak(rename_to=this)]
+            self,
+            move |_, _| {
+                this.search.busy(this.pending.borrow().is_some());
+            }
+        ));
+        form.results.connect_row_activated(glib::clone!(
+            #[weak(rename_to=this)]
+            self,
+            move |_, _| this.next()
+        ));
+        form.next.connect_clicked(glib::clone!(
+            #[weak(rename_to=this)]
+            self,
+            move |_| this.next()
+        ));
+        form.cancel.connect_clicked(glib::clone!(
+            #[weak(rename_to=this)]
+            self,
+            move |_| this.close()
+        ));
+        form.stop.connect_clicked(glib::clone!(
+            #[weak(rename_to=this)]
+            self,
+            move |_| {
+                this.stop();
+                this.search.busy(false);
+                this.search.status.set_text("Search stopped.");
+            }
+        ));
+        form.website.connect_clicked(glib::clone!(
+            #[weak(rename_to=this)]
+            self,
+            move |_| {
+                if let Some(i) = this.search.selected()
+                    && let Some(edition) = this.search.rows.borrow().get(i)
+                {
+                    let url = edition.website();
+                    let status = this.search.status.clone();
+                    glib::spawn_future_local(async move {
+                        let result = gio::AppInfo::launch_default_for_uri_future(
+                            &url,
+                            None::<&gio::AppLaunchContext>,
+                        )
+                        .await;
+                        if let Err(error) = result {
+                            status.set_text(&error.to_string());
+                        }
+                    });
+                }
+            }
+        ));
+    }
+
+    fn next(self: &Rc<Self>) {
+        let form = &self.search;
+        let Some(i) = form.selected() else { return };
+        if let Some(edition) = form.rows.borrow().get(i) {
+            if let Ok(request) = Request::release(&edition.id) {
+                self.start(request, false);
+            }
+        } else if let Some(request) = form.more.borrow().clone() {
+            self.start(request, true);
+        }
+    }
+
+    fn start(self: &Rc<Self>, request: Request, append: bool) {
+        if self.pending.borrow().is_some() {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        self.pending.replace(Some(stop.clone()));
+        self.search.busy(true);
+        self.search.status.set_text("Waiting for MusicBrainz");
+        let (send, recv) = mpsc::channel();
+        let client = self.client.clone();
+        let cancel = stop.clone();
+        std::thread::spawn(move || {
+            let answer = client.get(&request, &cancel, || {
+                let _ = send.send(None);
+            });
+            let _ = send.send(Some(answer));
+        });
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(60), move || {
+            let Some(this) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            if stop.load(Ordering::Relaxed) {
+                return glib::ControlFlow::Break;
+            }
+            let result = match recv.try_recv() {
+                Ok(None) => {
+                    this.search
+                        .status
+                        .set_text("MusicBrainz is busy. Trying again for up to 30 seconds.");
+                    return glib::ControlFlow::Continue;
+                }
+                Ok(Some(answer)) => answer,
+                Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Err("The search stopped unexpectedly.".to_owned())
+                }
+            };
+            this.pending.take();
+            this.search.busy(false);
+            match result {
+                Err(error) => this.search.status.set_text(&error),
+                Ok(answer) => match answer.as_ref() {
+                    Answer::Page(rows, more) => {
+                        this.search
+                            .display(rows, more.clone(), append, this.selection.files.len());
+                    }
+                    Answer::Release(album) => {
+                        this.search
+                            .status
+                            .set_text("Choose a release or search again.");
+                        this.show_release(album);
+                    }
+                },
+            }
+            glib::ControlFlow::Break
+        });
+    }
+}

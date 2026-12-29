@@ -147,19 +147,37 @@ fn performer(rel: &Value, kind: &str) -> String {
     match kind {
         "vocal" => attributes.push("vocals"),
         "performing orchestra" => attributes.push("orchestra"),
+        "instrument" if attributes.is_empty() => attributes.push("instruments"),
         "instrument" | "performer" => (),
         _ => attributes.push(kind),
     }
     attributes.join(" ")
 }
 
-fn credits(tags: &mut Values, source: &Value, recording: bool) {
+#[derive(Clone, Copy)]
+enum Scope {
+    Disc(usize),
+    Recording,
+    Work { instrumental: bool },
+}
+
+fn credits(tags: &mut Values, source: &Value, scope: Scope) {
     for rel in items(source, "relations") {
         let kind = text(rel, "type");
-        if recording && kind == "performance" && rel["work"].is_object() {
+        let mut attributes = items(rel, "attributes").filter_map(Value::as_str);
+        // A release relationship can name a specific medium, for instance the DJ of disc 2.
+        // Unqualified release credits need not apply to any particular recording.
+        if let Scope::Disc(disc) = scope
+            && !attributes
+                .any(|a| a.strip_prefix("medium ").and_then(|n| n.parse().ok()) == Some(disc))
+        {
+            continue;
+        }
+        if matches!(scope, Scope::Recording) && kind == "performance" && rel["work"].is_object() {
             let work = &rel["work"];
             add(tags, Field::Work, text(work, "title"));
-            credits(tags, work, false);
+            let instrumental = attributes.any(|a| a == "instrumental");
+            credits(tags, work, Scope::Work { instrumental });
             continue;
         }
         let mut name = text(rel, "target-credit");
@@ -171,6 +189,9 @@ fn credits(tags: &mut Values, source: &Value, recording: bool) {
         }
         let field = match kind {
             "composer" => Field::Composer,
+            "lyricist" | "librettist" if matches!(scope, Scope::Work { instrumental: true }) => {
+                continue;
+            }
             "lyricist" | "librettist" => Field::Lyricist,
             "writer" => Field::Writer,
             "arranger" | "instrument arranger" | "vocal arranger" | "orchestrator" => {
@@ -233,7 +254,7 @@ fn track(data: &Value, medium: &Value, discs: usize, disc: usize, position: usiz
     for code in items(recording, "isrcs").filter_map(Value::as_str) {
         add(&mut tags, Field::Isrc, code);
     }
-    credits(&mut tags, recording, true);
+    credits(&mut tags, recording, Scope::Recording);
     Track {
         id: text(data, "id").into(),
         recording: text(recording, "id").into(),
@@ -252,9 +273,13 @@ fn release(data: &Value) -> Result<Release, String> {
     let edition = edition(data)?;
     let discs = edition.media.len();
     let mut tracks = Vec::new();
-    let mut incomplete = false;
+    let mut incomplete = edition.count
+        > items(data, "media")
+            .map(|m| items(m, "tracks").count())
+            .sum();
     for (i, medium) in items(data, "media").enumerate() {
         let disc = number(medium, "position").unwrap_or(i + 1);
+        let first = tracks.len();
         incomplete |= count(medium) > items(medium, "tracks").count();
         if medium["pregap"].is_object() {
             tracks.push(track(&medium["pregap"], medium, discs, disc, 0));
@@ -272,6 +297,15 @@ fn release(data: &Value) -> Result<Release, String> {
             let position =
                 number(t, "position").unwrap_or_else(|| count(medium).saturating_add(i + 1));
             tracks.push(track(t, medium, discs, disc, position));
+        }
+        let mut shared = Values::new();
+        credits(&mut shared, data, Scope::Disc(disc));
+        for track in &mut tracks[first..] {
+            for (&field, values) in &shared {
+                for value in values {
+                    add(&mut track.tags, field, value);
+                }
+            }
         }
     }
     if tracks.is_empty() {
