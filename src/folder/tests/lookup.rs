@@ -43,7 +43,7 @@ fn preview_and_undo_count_a_split_and_its_text_once() {
     let mut choices = Choices::default();
     let matches = [Some(0), Some(1)];
     let preview = |grid: &Grid, choices: &Choices| {
-        Preview::new(grid, &selection, &album(), &matches, 1, choices)
+        Preview::new(grid, &selection, &album(), &matches, 1, choices, None)
     };
     let first = preview(&grid, &choices);
     assert_eq!(first.rows[&Field::Composer].new, "");
@@ -94,7 +94,7 @@ fn selected_ids_match_the_same_track_after_a_save_even_if_the_recording_repeats(
     let selection = Selection::new(&grid);
     let mut choices = Choices::default();
     let preview =
-        |choices: &Choices| Preview::new(&grid, &selection, &album, &[Some(1)], 0, choices);
+        |choices: &Choices| Preview::new(&grid, &selection, &album, &[Some(1)], 0, choices, None);
     assert_eq!(preview(&choices).cells(), 4);
     choices.take.remove(&Field::MbArtistId);
     assert_eq!(preview(&choices).cells(), 3);
@@ -146,7 +146,7 @@ fn keep_existing_splits_and_ignore_hidden_tags() {
         overwrite: true,
         ..Choices::default()
     };
-    let preview = Preview::new(&grid, &selection, &album, &[Some(0)], 0, &choices);
+    let preview = Preview::new(&grid, &selection, &album, &[Some(0)], 0, &choices, None);
     assert!(!preview.rows.contains_key(&Field::Composer));
     assert_eq!(preview.rows[&Field::Artist].changes, 0);
     preview.apply(&mut grid);
@@ -186,6 +186,7 @@ fn selected_subtracks_use_their_own_lengths_and_exclude_the_recording() {
         &[Some(0), None],
         0,
         &Choices::default(),
+        None,
     );
     assert_eq!(preview.files, 1);
     assert_eq!(preview.rows[&Field::Album].library, 1);

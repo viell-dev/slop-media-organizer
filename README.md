@@ -2117,6 +2117,16 @@ those songs take part, each with its own length.
 5. **Apply** makes edits. Check **Info** to see what a save would write. **Undo** takes back the
    whole lookup in one step. Only **Save** writes to files.
 
+Check **Front cover** to take the picture of the chosen release. The app asks the [Cover Art
+Archive](https://coverartarchive.org/) for the 1,200-pixel version and shows its actual dimensions
+and file size. The box starts unchecked. With **Overwrite existing values** off, files with a front
+cover or a pending picture edit keep it. With it on, the picture replaces front covers as in [**Edit
+Pictures**](#pictures). Subtracks use the cover of their recording. Select the recording itself to
+give it a cover.
+
+You can **Apply** the tags while the picture is loading or if there is no cover. A picture that
+arrives later changes nothing.
+
 Take **MusicBrainz release ID** and **MusicBrainz release track ID** to find the same edition and
 match its tracks next time, even if you change the titles. The release ID fills in the search box.
 The track ID tells two appearances of the same recording apart. The **MusicBrainz recording ID**
@@ -2129,10 +2139,11 @@ splits stay unless you choose to replace them. See [the tag
 details](docs/tag-fields.md#release-numbers).
 
 Opening the window sends nothing. A search sends the terms you enter or the lengths in file order,
-then the ID of the release you choose. Each request includes the name and version of the app and the
-address of this repository. No files or file names go with it. MusicBrainz needs no account or key.
-If it is busy, the app tries again for up to 30 seconds. **Stop** ends the wait. The answers stay in
-the window until you close it.
+then the ID of the release you choose. For the cover the app sends that ID to the Cover Art Archive,
+which can redirect it to the Internet Archive. Each request includes the name and version of the app
+and the address of this repository. No files or file names go with it. MusicBrainz needs no account
+or key. If it is busy, the app tries again for up to 30 seconds. **Stop** ends the wait. The window
+keeps the MusicBrainz answers and the most recent cover until you close it.
 
 ### Renaming files
 

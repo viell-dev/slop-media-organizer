@@ -4,7 +4,7 @@
 use std::{cell::RefCell, fs, path::PathBuf};
 
 use gtk::{cairo, gdk, gio, glib, prelude::*};
-use media_organizer::{folder::pictures::Source, issues::full};
+use media_organizer::{folder::pictures::Source, issues::full, tags::pictures::Picture};
 use tempfile::TempDir;
 
 use super::file_manager;
@@ -46,6 +46,14 @@ pub(super) async fn open(window: gtk::Window, source: Source) {
 
 fn copy(source: &Source) -> Result<(TempDir, PathBuf), String> {
     write(glib::Bytes::from_owned(source.read()?))
+}
+
+/// Check a new picture and decode its preview off the UI thread.
+pub(super) fn added(picture: Result<Picture, String>) -> Result<(Picture, Preview), String> {
+    let picture = picture?;
+    let preview = picture.bytes().and_then(|bytes| Preview::of(bytes));
+    let preview = preview.ok_or("The picture is damaged, so it cannot be added.")?;
+    Ok((picture, preview))
 }
 
 /// A picture in the size for a list, with that of the whole one.

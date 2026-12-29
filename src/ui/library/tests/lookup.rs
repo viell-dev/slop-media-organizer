@@ -3,6 +3,7 @@
 use std::{
     io::{BufRead, BufReader, Write},
     net::TcpListener,
+    sync::mpsc,
     thread,
 };
 
@@ -12,6 +13,13 @@ use crate::ui::cells::lookup::PORT;
 const TITLE: &str = "Look Up Tags for 3 Files";
 
 pub(super) fn server() -> thread::JoinHandle<()> {
+    serve(None)
+}
+
+fn serve(wait: Option<mpsc::Receiver<()>>) -> thread::JoinHandle<()> {
+    let pixels = glib::Bytes::from_owned([10_u8, 20, 200, 255].repeat(30 * 20));
+    let image = gdk::MemoryTexture::new(30, 20, gdk::MemoryFormat::R8g8b8a8, &pixels, 120);
+    let png = image.save_to_png_bytes();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     PORT.set(listener.local_addr().unwrap().port());
     thread::spawn(move || {
@@ -23,7 +31,12 @@ pub(super) fn server() -> thread::JoinHandle<()> {
         disc.remove("pregap");
         disc.remove("data-tracks");
         let page = serde_json::json!({"releases":[album]});
-        for body in [page.to_string(), album.to_string()] {
+        let replies = [
+            page.to_string().into_bytes(),
+            album.to_string().into_bytes(),
+            png.to_vec(),
+        ];
+        for (i, body) in replies.into_iter().enumerate() {
             let (mut socket, _) = listener.accept().unwrap();
             let request = BufReader::new(&socket)
                 .lines()
@@ -32,12 +45,20 @@ pub(super) fn server() -> thread::JoinHandle<()> {
                 .collect::<Vec<_>>()
                 .join("\n");
             assert!(!request.contains(".flac"));
+            assert_eq!(request.contains("/front-1200"), i == 2);
+            if i == 2
+                && let Some(wait) = &wait
+            {
+                wait.recv_timeout(std::time::Duration::from_secs(8))
+                    .unwrap();
+            }
             write!(
                 socket,
-                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
                 body.len()
             )
             .unwrap();
+            socket.write_all(&body).unwrap();
         }
     })
 }
@@ -100,6 +121,9 @@ pub(super) fn choose() {
     action("Next").emit_clicked();
     let ready = || button(window.upcast_ref(), "Back").is_some();
     wait_for(ready);
+    wait_for(|| check(&window, "Front cover").is_sensitive());
+    assert!(!check(&window, "Front cover").is_active());
+    check(&window, "Front cover").set_active(true);
     action("Back").emit_clicked();
     action("Next").emit_clicked();
     wait_for(ready);
@@ -107,7 +131,16 @@ pub(super) fn choose() {
     let picks = widgets::<gtk::DropDown>(&window);
     assert_eq!(picks.len(), 3);
     filter_tracks(&picks[0]);
+    let front = check(&window, "Front cover");
+    wait_for(|| front.is_sensitive());
+    assert!(front.is_active());
+    assert!(
+        widgets::<gtk::Label>(&window)
+            .iter()
+            .any(|label| label.text().contains("30 × 20"))
+    );
     toggle_tags(&window);
+    assert!(front.is_active());
     // Only Glass Harbor has a composer. Removing its match changes the available tags.
     picks[0].set_selected(0);
     assert!(
@@ -165,14 +198,17 @@ pub(super) fn table(app: &gtk::Application) {
     choose();
     worker.join().unwrap();
     assert_eq!(value(Field::Title), "Low Tide");
+    assert_eq!(value(Field::Pictures), "Cover (front)");
     assert_eq!(
         value(Field::MbReleaseId),
         "11111111-2222-3333-4444-555555555555"
     );
     canvas.activate_action("grid.undo", None).unwrap();
     assert_eq!(value(Field::Title), "Old");
+    assert_eq!(value(Field::Pictures), "");
     assert_eq!(value(Field::MbReleaseId), "");
-    let worker = server();
+    let (release, stalled) = mpsc::channel();
+    let worker = serve(Some(stalled));
     open();
     let dialog = opened(TITLE);
     let click = |name| button(dialog.upcast_ref(), name).unwrap().emit_clicked();
@@ -180,9 +216,18 @@ pub(super) fn table(app: &gtk::Application) {
     wait_for(|| button(dialog.upcast_ref(), "Next").unwrap().is_sensitive());
     click("Next");
     wait_for(|| button(dialog.upcast_ref(), "Back").is_some());
-    worker.join().unwrap();
     click("Match in File Order");
+    assert!(button(dialog.upcast_ref(), "Apply").unwrap().is_sensitive());
+    assert!(!check(&dialog, "Front cover").is_sensitive());
     assert!(!check(&dialog, "Composer").is_active());
+    let all = check(&dialog, "Tag");
+    all.set_active(true);
+    all.set_active(false);
+    release.send(()).unwrap();
+    wait_for(|| check(&dialog, "Front cover").is_sensitive());
+    assert!(!check(&dialog, "Front cover").is_active());
+    assert!(!button(dialog.upcast_ref(), "Apply").unwrap().is_sensitive());
+    worker.join().unwrap();
     click("Back");
     click("Search by Track Lengths");
     assert!(button(dialog.upcast_ref(), "Stop").unwrap().is_visible());
