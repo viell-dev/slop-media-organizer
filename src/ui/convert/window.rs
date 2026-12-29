@@ -27,10 +27,10 @@ use super::{
 use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon, library::printable, soon};
 
 const COLUMNS: Columns = &[
-    ("File", true),
-    ("Sound", false),
-    ("New file", true),
-    ("Size", false),
+    ("File", Some(12), true),
+    ("Sound", None, false),
+    ("New file", Some(12), true),
+    ("Size", Some(26), false),
 ];
 
 /// How long the files can take to be read before the window says that they take a while.
@@ -489,11 +489,11 @@ fn name(path: &Path) -> String {
     printable(&path.file_name().unwrap_or_default().to_string_lossy())
 }
 
-/// How large a file is now.
+/// How large a file is now, unless it is missing.
 fn size(row: &Row) -> glib::GString {
     let sound = row.sound.as_ref().map(|sound| sound.size);
     let stamp = row.song.entry.stamp.map(|stamp| stamp.size);
-    glib::format_size(sound.or(stamp).unwrap_or(0))
+    sound.or(stamp).map_or_default(glib::format_size)
 }
 
 /// What the table says about a file before it is converted.

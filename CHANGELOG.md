@@ -5,6 +5,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Look Up Tags** gives **Album**, **Artist** and **Label** the space that the other columns do not
+  need, and the tracks to choose from are below each other
+  ([#573](https://github.com/viell-dev/slop-media-organizer/issues/573)).
+- The columns of **Convert Files** and **Rip Songs** stay where they are while the files are made.
+  A path that is too long for **New file** now shows its end, which is the name of the file
+  ([#573](https://github.com/viell-dev/slop-media-organizer/issues/573)).
+- The CUE sheet beside an MP3 file that was converted from another format says that it is for an MP3
+  file ([#573](https://github.com/viell-dev/slop-media-organizer/issues/573)).
+
 ## [0.1.0-alpha.45] - 2026-12-29
 
 **Convert Files** makes copies of songs as FLAC or MP3, and **Rip Songs** makes files of the songs

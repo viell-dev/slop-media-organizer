@@ -4,7 +4,7 @@ use std::{sync::mpsc, time::Duration};
 
 use super::{
     Answer, Arc, AtomicBool, Edition, Field, Ordering, Rc, RefCell, Request, Selection, Window,
-    column, count, horizontal, label, row, scroll, value, vertical,
+    count, horizontal, label, row, scroll, value, vertical,
 };
 use gtk::gio;
 use gtk::{glib, prelude::*};
@@ -17,6 +17,7 @@ pub(super) struct Search {
     submit: gtk::Button,
     lengths: gtk::Button,
     pub results: gtk::ListBox,
+    columns: Columns,
     rows: RefCell<Vec<Edition>>,
     more: RefCell<Option<Request>>,
     status: gtk::Label,
@@ -26,21 +27,48 @@ pub(super) struct Search {
     cancel: gtk::Button,
 }
 
-const COLUMNS: [(Field, i32); 9] = [
-    (Field::Album, 16),
-    (Field::AlbumArtist, 12),
-    (Field::ReleaseDate, 12),
-    (Field::ReleaseCountry, 10),
-    (Field::Label, 12),
-    (Field::TrackTotal, 13),
-    (Field::CatalogNumber, 10),
-    (Field::Barcode, 15),
-    (Field::ReleaseType, 7),
+/// What there is to see of each release, at most how many characters wide, and whether it also gets
+/// the space that is left.
+const COLUMNS: [(Field, i32, bool); 9] = [
+    (Field::Album, 40, true),
+    (Field::AlbumArtist, 30, true),
+    (Field::ReleaseDate, 10, false),
+    (Field::ReleaseCountry, 12, false),
+    (Field::Label, 24, true),
+    (Field::TrackTotal, 18, false),
+    (Field::CatalogNumber, 14, false),
+    (Field::Barcode, 14, false),
+    (Field::ReleaseType, 14, false),
 ];
 
-fn release_row(edition: Option<&Edition>) -> gtk::Box {
+/// How wide the note about a release is at most.
+const NOTE: i32 = 16;
+
+/// Give each column the same width in all rows. This is as much as its texts need, as long as there
+/// is enough space.
+struct Columns([gtk::SizeGroup; COLUMNS.len() + 1]);
+
+impl Columns {
+    fn new() -> Self {
+        Self(std::array::from_fn(|_| {
+            gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal)
+        }))
+    }
+
+    fn add(&self, line: &gtk::Box, column: usize, text: &str, width: i32, expand: bool) {
+        let cell = label(text);
+        cell.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        cell.set_max_width_chars(width);
+        cell.set_hexpand(expand);
+        cell.set_tooltip_text(Some(text));
+        self.0[column].add_widget(&cell);
+        line.append(&cell);
+    }
+}
+
+fn release_row(columns: &Columns, edition: Option<&Edition>) -> gtk::Box {
     let line = row();
-    for (field, width) in COLUMNS {
+    for (index, (field, width, expand)) in COLUMNS.into_iter().enumerate() {
         let text = match edition {
             None => match field {
                 Field::AlbumArtist => "Artist",
@@ -66,11 +94,15 @@ fn release_row(edition: Option<&Edition>) -> gtk::Box {
             }
             Some(e) => value(e, field),
         };
-        line.append(&column(&text, width));
+        columns.add(&line, index, &text, width, expand);
     }
-    line.append(&column(edition.map_or("Note", |e| &e.note), 11));
+    let note = edition.map_or("Note", |e| &e.note);
+    columns.add(&line, COLUMNS.len(), note, NOTE, false);
     if edition.is_none() {
         line.add_css_class("heading");
+        // The rows below it have a margin of their own.
+        line.set_margin_start(8);
+        line.set_margin_end(8);
     }
     line
 }
@@ -109,7 +141,8 @@ impl Search {
         page.append(&line);
         page.append(&actions);
         let table = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        table.append(&release_row(None));
+        let columns = Columns::new();
+        table.append(&release_row(&columns, None));
         let results = gtk::ListBox::new();
         results.set_activate_on_single_click(false);
         results.set_show_separators(true);
@@ -143,6 +176,7 @@ impl Search {
             lengths,
             stop,
             results,
+            columns,
             rows: RefCell::default(),
             more: RefCell::default(),
             status,
@@ -180,7 +214,8 @@ impl Search {
         rows.extend_from_slice(editions);
         rows.sort_by_key(|e| (std::cmp::Reverse(e.score), e.count != files));
         for edition in &rows {
-            self.results.append(&release_row(Some(edition)));
+            self.results
+                .append(&release_row(&self.columns, Some(edition)));
         }
         if more.is_some() {
             self.results.append(&label("More results"));

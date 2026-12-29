@@ -92,6 +92,14 @@ pub(super) fn says(window: &gtk::Window, text: &str) -> bool {
     labels.any(|label| label.is_mapped() && label.text().contains(text))
 }
 
+/// Where a label is, and how wide it is.
+pub(super) fn place(window: &gtk::Window, text: &str) -> [f32; 3] {
+    let mut labels = widgets::<gtk::Label>(window).into_iter();
+    let label = labels.find(|label| label.is_mapped() && label.text().contains(text));
+    let bounds = label.unwrap().compute_bounds(window).unwrap();
+    [bounds.x(), bounds.y(), bounds.width()]
+}
+
 pub(super) fn is_offered(window: &gtk::Window, label: &str) -> bool {
     button(window.upcast_ref(), label).is_some_and(|button| button.is_sensitive())
 }
@@ -130,12 +138,16 @@ fn convert(library: &Library, music: &Path) {
     assert_eq!(formats(&window), ["FLAC", "MP3"]);
     let list = list_of(&window);
     list.set_selected(1);
+    wait_for(|| is_offered(&window, "Convert 2 Files"));
+    wait_for(|| place(&window, "Two.mp3")[2] > 1.0);
+    let before = place(&window, "Two.mp3");
     press(&window, "Convert 2 Files");
     assert_eq!(session::held(), ["Files are being converted"]);
     // The app can go on playing meanwhile.
     assert!(!window.is_modal());
     wait_for(|| says(&window, "2 files were converted."));
     assert_eq!(session::held(), [""; 0]);
+    assert_eq!(place(&window, "Two.mp3"), before, "nothing has moved");
     press(&window, "Close");
     wait_for(|| !window.is_visible());
     for name in ["One", "Two"] {
@@ -317,7 +329,7 @@ fn advanced(library: &Library, folder: &Path, file: &Path) {
         ("Quality", "V0 (best, about 245 kbit/s)"),
         ("Channels", "Joint stereo"),
         ("Effort", "Chosen by the encoder"),
-        ("Sample rate", "As in the file, up to 48 kHz"),
+        ("Sample rate", "Unchanged, up to 48 kHz"),
         ("Cut off above", "Chosen by the encoder"),
         (NAMES, "Leave this file out"),
     ] {
@@ -381,7 +393,7 @@ fn advanced(library: &Library, folder: &Path, file: &Path) {
     list_of(&window).set_selected(0);
     wait_for(|| says(&window, "Level"));
     assert_eq!(chosen(&window, "Level"), "8 (usual)");
-    assert_eq!(chosen(&window, "Bits"), "As in the file, up to 24");
+    assert_eq!(chosen(&window, "Bits"), "Unchanged, up to 24");
     assert_eq!(more(&window).text(), "");
     choose(&window, "Level", "12 (smallest)");
     wait_for(|| says(&window, "Not every player can play FLAC files of level 12."));
