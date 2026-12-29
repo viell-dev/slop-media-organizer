@@ -2409,8 +2409,9 @@ the files that are done, and nothing of the others. A file that fails does not s
 window lists it with the reason, for example that a part of it cannot be read because it is damaged.
 A damaged MP3 or other lossy file is converted as far as it goes, and the window says how much is
 missing. Damage in a recording can also move the subtracks after it: those of a lossless recording
-fail then, and with others, the window says that they may start and end in the wrong places. After
-making a FLAC file, the app reads it again and compares its sound with what went in.
+fail then, and sometimes the one before the damage. The last one is made if all of it can be
+read. With others, the window says that they may start and end in the wrong places. After making a
+FLAC file, the app reads it again and compares its sound with what went in.
 
 **What the new files get:** all [tags](#where-files-store-a-tag), where [your
 settings](#the-metadata-of-a-file) put them in the new format, also the values that [only the
