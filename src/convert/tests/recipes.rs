@@ -347,16 +347,22 @@ fn a_copied_sheet_has_no_loudness_of_another_sound() {
     assert_eq!(other, [[""; 0]; 2]);
     assert_eq!(done.notes, [""; 0]);
     // Beside the old file, the new one has the same sheet.
-    let mixed = |channels| {
-        let recipe = mp3(|mp3| mp3.channels = channels);
+    let mixed = |channels, tags| {
+        let recipe = Recipe {
+            tags,
+            ..mp3(|mp3| mp3.channels = channels)
+        };
         let done = scene.make(recipe, &Place::Beside).remove(0).unwrap();
         fs::remove_file(done.to).unwrap();
         done.notes
     };
-    assert_eq!(mixed(Channels::Joint), [""; 0]);
+    assert_eq!(mixed(Channels::Joint, true), [""; 0]);
     let note = "Both files have the same CUE sheet, so its ReplayGain values also count for the \
                 new one, which sounds different.";
-    assert_eq!(mixed(Channels::Mono), [note]);
+    // That is so without its tags too.
+    for tags in [true, false] {
+        assert_eq!(mixed(Channels::Mono, tags), [note]);
+    }
     assert_eq!(fs::read_to_string(sheet).unwrap(), loud_sheet());
 }
 
