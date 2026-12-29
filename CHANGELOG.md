@@ -30,6 +30,11 @@ uses [Semantic Versioning](https://semver.org/).
   ([#573](https://github.com/viell-dev/slop-media-organizer/issues/573)).
 - The CUE sheet beside an MP3 file that was converted from another format says that it is for an MP3
   file ([#573](https://github.com/viell-dev/slop-media-organizer/issues/573)).
+- A maximized window stays maximized on Windows after theater mode and the whole screen, and a dialog
+  fills the screen if you maximize it with the menu that a right-click on its heading opens
+  ([#577](https://github.com/viell-dev/slop-media-organizer/issues/577)).
+- The menu of the visualizer's styles no longer covers a part of the heading with a gray strip
+  ([#578](https://github.com/viell-dev/slop-media-organizer/issues/578)).
 
 ## [0.1.0-alpha.45] - 2026-12-29
 
