@@ -51,7 +51,7 @@ pub(in crate::rename) fn mount(_folder: &Path) -> u64 {
 
 /// How much is left on the drive of a folder, if it says so.
 #[expect(unsafe_code, reason = "the standard library has no call for this")]
-pub(in crate::rename) fn left(folder: &Path) -> Option<u64> {
+pub(crate) fn left(folder: &Path) -> Option<u64> {
     let folder = native(folder);
     let mut left = 0;
     // SAFETY: The path is a string that ends with a zero, and the call only writes to `left`.
@@ -61,7 +61,7 @@ pub(in crate::rename) fn left(folder: &Path) -> Option<u64> {
 
 /// The longest name that the drive of a folder takes, in bytes. All drives that Windows can write
 /// to take the usual ones.
-pub(in crate::rename) fn longest_name(_folder: &Path) -> usize {
+pub(crate) fn longest_name(_folder: &Path) -> usize {
     LONGEST_NAME
 }
 
@@ -75,7 +75,7 @@ fn open(folder: &Path, right: u32) -> io::Result<File> {
 }
 
 /// Fails if the user may not change what is in a folder.
-pub(in crate::rename) fn can_change(folder: &Path) -> io::Result<()> {
+pub(crate) fn can_change(folder: &Path) -> io::Result<()> {
     let folder = open(folder, FILE_ADD_FILE.0)?;
     // Windows opens it on a drive that is write-protected as well, and only refuses the change.
     if drive_has(&folder, FILE_READ_ONLY_VOLUME).unwrap_or_default() {

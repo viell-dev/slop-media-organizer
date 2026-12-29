@@ -1,0 +1,745 @@
+//! Conversions of made-up sounds. Those that need FFmpeg do nothing where there is none.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use tempfile::TempDir;
+
+use super::*;
+use crate::{
+    library::{Content, Entry, FileId, Info, Presence, RootId, Stamp},
+    rename::Song,
+    subtracks::{self, Beside},
+    tags::{
+        self, Custom, CustomId, CustomTag, Field, Fields, Kept, KeptValue, Location, NativeKey,
+        Rules,
+        pictures::{Edit, Kind, List, Picture},
+        save::Change,
+    },
+    testing::slashes,
+};
+
+/// Files in a library folder, and others outside of it.
+struct Scene {
+    dir: TempDir,
+    songs: Vec<Song>,
+    custom: Custom,
+}
+
+impl Scene {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("Music")).unwrap();
+        Self {
+            dir,
+            songs: Vec::new(),
+            custom: Custom::default(),
+        }
+    }
+
+    fn at(&self, path: &str) -> PathBuf {
+        path.split('/')
+            .fold(self.dir.path().to_owned(), |all, part| all.join(part))
+    }
+
+    /// Add a file that is not selected.
+    fn copy(&self, path: &str, from: &Path) -> PathBuf {
+        let path = self.at(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::copy(from, &path).unwrap();
+        path
+    }
+
+    fn select(&mut self, path: &str) {
+        let path = self.at(path);
+        let music = self.at("Music");
+        let in_library = path.starts_with(&music);
+        let base = if in_library {
+            music
+        } else {
+            path.parent().unwrap().to_owned()
+        };
+        let content = match tags::summary(&path) {
+            Ok(summary) => Content::Readable(Arc::new(Info::from(summary))),
+            Err(_) => Content::Unread,
+        };
+        let entry = Entry {
+            id: FileId(1),
+            root: RootId(1),
+            path: path.strip_prefix(&base).unwrap().to_owned(),
+            stamp: Stamp::of(&path).ok(),
+            content,
+            kept: Kept::default(),
+            presence: Presence::Found,
+            within: None,
+        };
+        self.songs.push(Song {
+            path,
+            base,
+            in_library,
+            entry,
+        });
+    }
+
+    /// Add a copy of a fixture to the selection.
+    fn tone(mut self, path: &str, extension: &str) -> Self {
+        let from = PathBuf::from(format!("tests/fixtures/tone.{extension}"));
+        self.copy(path, &from);
+        self.select(path);
+        self
+    }
+
+    /// Make a file with these arguments for FFmpeg, and add it to the selection.
+    fn made(mut self, path: &str, arguments: &[&str]) -> Self {
+        let to = self.at(path);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        let mut command = Command::new("ffmpeg");
+        command.args(["-v", "error", "-nostdin"]).args(arguments);
+        let made = command.arg(&to).status().unwrap();
+        assert!(made.success());
+        self.select(path);
+        self
+    }
+
+    fn selection(&self) -> Selection {
+        let libraries = vec![self.at("Music")];
+        let never = AtomicBool::new(false);
+        Selection::new(self.songs.clone(), self.custom.clone(), libraries, &never).unwrap()
+    }
+
+    /// Where each new file goes from the folder of the scene, or why there is none.
+    fn fates(&self, target: Target, place: &Place) -> Vec<String> {
+        let plan = self.selection().plan(target, place, false);
+        let rows = plan.rows.iter().map(|row| match &row.fate {
+            Fate::Convert(to) => slashes(to.strip_prefix(self.dir.path()).unwrap()),
+            Fate::LeftOut(reason) => format!("({reason})"),
+        });
+        rows.collect()
+    }
+
+    /// Convert the files, and return what came of each.
+    fn convert(&self, target: Target, place: &Place) -> Vec<Result<Done, String>> {
+        let program = program().unwrap();
+        let plan = self.selection().plan(target, place, true);
+        assert_eq!(plan.trouble, None);
+        let mut done: Vec<_> = plan.rows.iter().map(|_| None).collect();
+        let never = AtomicBool::new(false);
+        plan.work().run(&program, &never, |event| {
+            if let Event::Done(row, result) = event {
+                done[row] = Some(result);
+            }
+        });
+        done.into_iter().map(Option::unwrap).collect()
+    }
+
+    /// The names of all files in a folder.
+    fn names(&self, folder: &str) -> Vec<String> {
+        let items = fs::read_dir(self.at(folder)).unwrap();
+        let names = items.map(|item| item.unwrap().file_name().into_string().unwrap());
+        let mut names: Vec<_> = names.collect();
+        names.sort();
+        names
+    }
+}
+
+/// FFmpeg on this computer, if it has one that can make all formats.
+fn program() -> Option<Program> {
+    let nowhere = Path::new("nowhere");
+    let found = Search::new(None, nowhere).program;
+    let found = found.filter(|program| program.targets == Target::ALL);
+    if found.is_none() {
+        eprintln!("There is no FFmpeg for this test.");
+    }
+    found
+}
+
+fn read(path: &Path) -> tags::Metadata {
+    tags::read(path, &Custom::default()).unwrap()
+}
+
+fn tag(path: &Path, fields: &[(Field, &[&str])]) {
+    let fields = fields.iter().map(|(field, values)| {
+        let values = values.iter().map(|&value| value.to_owned());
+        (*field, values.collect())
+    });
+    let fields: Fields = fields.collect();
+    tags::write(path, &fields, &Custom::default()).unwrap();
+}
+
+const SINE: [&str; 4] = ["-f", "lavfi", "-i", "sine=frequency=440:duration=2"];
+
+#[test]
+fn every_format_becomes_both() {
+    if program().is_none() {
+        return;
+    }
+    let fixtures = fs::read_dir("tests/fixtures").unwrap();
+    let fixtures = fixtures.map(|item| item.unwrap().path());
+    let mut endings: Vec<_> = fixtures
+        .filter(|path| path.file_stem().unwrap() == "tone")
+        .map(|path| path.extension().unwrap().to_str().unwrap().to_owned())
+        .collect();
+    endings.sort();
+    assert!(endings.len() > 15);
+    for target in Target::ALL {
+        let mut scene = Scene::new();
+        for ending in &endings {
+            scene = scene.tone(&format!("Music/{ending}/tone.{ending}"), ending);
+        }
+        fs::create_dir(scene.at("New")).unwrap();
+        let done = scene.convert(target, &Place::Folder(scene.at("New")));
+        for (ending, done) in endings.iter().zip(done) {
+            let done = done.unwrap_or_else(|reason| panic!("{ending}: {reason}"));
+            assert_eq!(done.notes, [""; 0], "{ending}");
+            let new = tags::summary(&done.to).unwrap();
+            assert_eq!(new.format, target.format());
+            assert_eq!(new.size, done.size);
+            let old = tags::summary(&done.from).unwrap();
+            let difference = new
+                .properties
+                .duration()
+                .abs_diff(old.properties.duration());
+            // The app counts the silence that an encoder adds to fill the last frames of an MP3 file.
+            assert!(difference.as_millis() < 150, "{ending}: {difference:?}");
+        }
+    }
+}
+
+/// A file with tags that both formats store in different ways, and with others that belong to none.
+fn tagged() -> Scene {
+    let scene = Scene::new().made("Music/Song.flac", &SINE);
+    let path = scene.at("Music/Song.flac");
+    tag(
+        &path,
+        &[
+            (Field::Title, &["Harbor Lights"]),
+            (Field::Artist, &["Ada Fern feat. Tom Reed"]),
+            (Field::Composer, &["Nora Vale", "Ada Fern"]),
+            (Field::ReleaseDate, &["2019-05-03"]),
+            (Field::TrackNumber, &["3"]),
+            (Field::TrackTotal, &["12"]),
+            (Field::Rating, &["4.5"]),
+            (Field::Lyrics, &["One line\nand another"]),
+            (Field::ReplayGainTrackGain, &["-7.03 dB"]),
+            (Field::Encoder, &["Some encoder 1.2"]),
+        ],
+    );
+    scene
+}
+
+fn assert_carried(old: &Path, new: &Path) {
+    let [old, new] = [old, new].map(|path| read(path).fields);
+    for (field, values) in old.iter().filter(|(field, _)| **field != Field::Encoder) {
+        assert_eq!(new.get(field), Some(values), "{field:?}");
+    }
+    assert!(!new.contains_key(&Field::Encoder));
+}
+
+#[test]
+fn tags_are_the_same_in_the_new_file() {
+    if program().is_none() {
+        return;
+    }
+    let mut scene = tagged();
+    let old = scene.at("Music/Song.flac");
+    let done = scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert_eq!(done.notes, [""; 0]);
+    let new = scene.at("Music/Song.mp3");
+    assert_eq!(done.to, new);
+    assert_carried(&old, &new);
+    // And back.
+    scene.songs.clear();
+    scene.select("Music/Song.mp3");
+    fs::create_dir(scene.at("Back")).unwrap();
+    let done = scene.convert(Target::Flac, &Place::Folder(scene.at("Back")));
+    assert_eq!(done[0].as_ref().unwrap().notes, [""; 0]);
+    assert_carried(&old, &scene.at("Back/Song.flac"));
+    assert_eq!(scene.names("Music"), ["Song.flac", "Song.mp3"]);
+}
+
+const SHELF: CustomId = CustomId(1);
+
+/// Settings with a tag that is stored under a key.
+fn shelf(key: NativeKey) -> Custom {
+    let mut custom = Custom::default();
+    let mut own = CustomTag::named(SHELF, "Shelf");
+    own.keys = vec![key];
+    custom.insert(own);
+    custom
+}
+
+/// Give a file texts under a key of its format.
+fn put(path: &Path, key: NativeKey, values: &[&str]) {
+    let values = values.iter().map(|&value| value.to_owned()).collect();
+    let edits = Fields::from([(Field::Custom(SHELF), values)]);
+    tags::write(path, &edits, &shelf(key)).unwrap();
+}
+
+#[test]
+fn splits_and_names_come_along() {
+    if program().is_none() {
+        return;
+    }
+    let scene = tagged();
+    let old = scene.at("Music/Song.flac");
+    let names = ["Ada Fern", "Tom Reed"];
+    put(&old, NativeKey::new(Location::Vorbis, "ARTISTS"), &names);
+    tag(
+        &old,
+        &[(Field::ArtistSplit, &["␟Ada Fern␟ feat. ␟Tom Reed␟"])],
+    );
+    let before = read(&old).fields;
+    assert_eq!(before[&Field::ArtistNames], names);
+    assert!(before.contains_key(&Field::ArtistSplit), "{before:?}");
+    let done = scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert_eq!(done.notes, [""; 0]);
+    assert_carried(&old, &done.to);
+}
+
+#[test]
+fn the_library_keeps_what_a_file_has_no_place_for() {
+    if program().is_none() {
+        return;
+    }
+    // The first value is only in the library. The other one is only for FLAC files.
+    let mut scene = tagged();
+    let old = scene.at("Music/Song.flac");
+    let key = NativeKey::new(Location::Vorbis, "SHELF");
+    put(&old, key.clone(), &["Blue"]);
+    scene.custom = shelf(key);
+    scene.songs[0].entry.kept = Kept::from_iter([(
+        Field::Genre,
+        KeptValue {
+            values: vec!["Folk".to_owned()],
+            in_file: Vec::new(),
+        },
+    )]);
+    let done = scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert_eq!(read(&done.to).fields[&Field::Genre], ["Folk"]);
+    assert_eq!(done.notes, [""; 0]);
+    let kept: Vec<_> = done.kept.iter().collect();
+    let [(Field::Custom(SHELF), value)] = kept[..] else {
+        panic!("{kept:?}");
+    };
+    assert_eq!(value.values, ["Blue"]);
+    // There is no library for a file elsewhere.
+    fs::create_dir(scene.at("New")).unwrap();
+    let done = scene.convert(Target::Mp3, &Place::Folder(scene.at("New")));
+    let done = done[0].as_ref().unwrap();
+    assert!(done.kept.is_empty());
+    assert_eq!(done.notes.len(), 1, "{:?}", done.notes);
+    assert!(done.notes[0].starts_with("Shelf: "), "{:?}", done.notes);
+}
+
+#[test]
+fn texts_that_belong_to_no_tag_come_along() {
+    if program().is_none() {
+        return;
+    }
+    let mut scene = Scene::new().made("Music/Song.flac", &SINE);
+    let path = scene.at("Music/Song.flac");
+    for (key, value) in [
+        ("SHELF", "Blue"),
+        ("LENGTH", "1000"),
+        ("ENCODER_OPTIONS", "-8"),
+    ] {
+        put(&path, NativeKey::new(Location::Vorbis, key), &[value]);
+    }
+    scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    let new = read(&scene.at("Music/Song.mp3"));
+    let (_, items) = new.tags.get(Location::Id3).unwrap();
+    let items: Vec<_> = items.iter().collect();
+    assert_eq!(items, [("TXXX:SHELF", vec!["Blue"])]);
+    // The settings can say that such texts are to go.
+    let mut rules = Rules::default();
+    rules.remove_unmapped = true;
+    scene.custom.set_rules(rules);
+    fs::remove_file(scene.at("Music/Song.mp3")).unwrap();
+    scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert!(read(&scene.at("Music/Song.mp3")).tags.is_empty());
+}
+
+#[test]
+fn pictures_come_along() {
+    if program().is_none() {
+        return;
+    }
+    let mut scene = tagged();
+    let old = scene.at("Music/Song.flac");
+    let png = [&b"\x89PNG\r\n\x1a\n"[..], &[7; 3000]].concat();
+    let jpeg = [&[0xff, 0xd8, 0xff][..], &[8; 5000]].concat();
+    let data = read(&old);
+    let pictures = [(png, Kind::FRONT, ""), (jpeg, Kind::OTHER, "The tray")];
+    let pictures =
+        pictures.map(|(bytes, kind, text)| Picture::with(&bytes).unwrap().described(kind, text));
+    let edit = Edit {
+        lists: vec![List {
+            location: Location::Vorbis,
+            before: Vec::new(),
+            after: pictures.to_vec(),
+        }],
+    };
+    let others = tags::Others {
+        pictures: Some(&edit),
+        ..tags::Others::default()
+    };
+    let plan = tags::plan_with(&data, &Fields::new(), None, &others).unwrap();
+    Change::new(&data, plan).save(&old).unwrap();
+
+    let all = |path: &Path| {
+        let mut all = Vec::new();
+        tags::each_picture(path, |_, picture, _| {
+            all.push((
+                picture.kind,
+                picture.own_description().to_owned(),
+                picture.digest(),
+            ));
+        })
+        .unwrap();
+        all
+    };
+    let expected = all(&old);
+    assert_eq!(expected.len(), 2);
+    scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert_eq!(all(&scene.at("Music/Song.mp3")), expected);
+    scene.songs.clear();
+    scene.select("Music/Song.mp3");
+    fs::remove_file(&old).unwrap();
+    scene
+        .convert(Target::Flac, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert_eq!(all(&old), expected);
+}
+
+const SHEET: &str = "PERFORMER \"The Quiet Hours\"\nFILE \"Set.flac\" WAVE\n  TRACK 01 AUDIO\n    \
+                     TITLE \"Harbor Lights\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \
+                     \"Low Tide\"\n    PERFORMER \"Ada Fern\"\n    INDEX 01 00:01:00\n";
+
+#[test]
+fn subtracks_come_along() {
+    if program().is_none() {
+        return;
+    }
+    let songs = |path: &Path| {
+        let data = read(path);
+        let beside = Beside::read(path).unwrap();
+        let songs = subtracks::list(&data.tags, beside.as_ref(), data.properties.duration());
+        let titles = songs.iter().map(|song| {
+            let start = song.part.start.as_millis();
+            (
+                start,
+                song.own(Field::Title).join(""),
+                song.own(Field::Artist).join(""),
+            )
+        });
+        titles.collect::<Vec<_>>()
+    };
+    let expected = [
+        (0, "Harbor Lights".to_owned(), String::new()),
+        (1000, "Low Tide".to_owned(), "Ada Fern".to_owned()),
+    ];
+    // In a sheet beside the file, which gets another folder.
+    let mut scene = Scene::new().made("Music/Set.flac", &SINE);
+    let old = scene.at("Music/Set.flac");
+    fs::write(old.with_extension("cue"), SHEET).unwrap();
+    let done = scene
+        .convert(Target::Mp3, &Place::Converted)
+        .remove(0)
+        .unwrap();
+    assert_eq!(done.notes, [""; 0]);
+    assert_eq!(scene.names("Music/converted"), ["Set.cue", "Set.mp3"]);
+    let new = scene.at("Music/converted/Set.mp3");
+    assert_eq!(songs(&new), expected);
+    let sheet = fs::read_to_string(new.with_extension("cue")).unwrap();
+    assert!(sheet.contains("FILE \"Set.mp3\""), "{sheet}");
+    // In the tags, as each format has them.
+    fs::remove_file(old.with_extension("cue")).unwrap();
+    put(&old, NativeKey::new(Location::Vorbis, "CUESHEET"), &[SHEET]);
+    assert_eq!(songs(&old), expected);
+    let done = scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert_eq!(done.notes, [""; 0]);
+    let new = scene.at("Music/Set.mp3");
+    let titles = |songs: Vec<(u128, String, String)>| {
+        let titles = songs.into_iter().map(|(start, title, _)| (start, title));
+        titles.collect::<Vec<_>>()
+    };
+    assert_eq!(titles(songs(&new)), titles(expected.to_vec()));
+    scene.songs.clear();
+    scene.select("Music/Set.mp3");
+    fs::create_dir(scene.at("Back")).unwrap();
+    let done = scene.convert(Target::Flac, &Place::Folder(scene.at("Back")));
+    assert_eq!(done[0].as_ref().unwrap().notes, [""; 0]);
+    let back = songs(&scene.at("Back/Set.flac"));
+    assert_eq!(titles(back), titles(expected.to_vec()));
+}
+
+#[test]
+fn damaged_files_are_told_from_whole_ones() {
+    if program().is_none() {
+        return;
+    }
+    let noise = [
+        "-f",
+        "lavfi",
+        "-i",
+        "anoisesrc=duration=3:amplitude=0.3:seed=5",
+    ];
+    let mut scene = Scene::new()
+        .made("Music/Flipped.flac", &noise)
+        .made("Music/Short.flac", &noise)
+        .made("Music/Short.mp3", &noise)
+        .made("Music/Tail.flac", &noise)
+        .made("Music/Whole.flac", &noise);
+    let change = |name: &str, change: &dyn Fn(&mut Vec<u8>)| {
+        let path = scene.at(&format!("Music/{name}"));
+        let mut bytes = fs::read(&path).unwrap();
+        change(&mut bytes);
+        fs::write(path, bytes).unwrap();
+    };
+    change("Flipped.flac", &|bytes| {
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 0x10;
+    });
+    change("Short.flac", &|bytes| bytes.truncate(bytes.len() / 2));
+    change("Short.mp3", &|bytes| bytes.truncate(bytes.len() / 2));
+    // An old tag behind the sound does no harm.
+    change("Tail.flac", &|bytes| {
+        bytes.extend(b"TAG");
+        bytes.extend([0; 125]);
+    });
+    scene.songs.clear();
+    for name in [
+        "Flipped.flac",
+        "Short.flac",
+        "Short.mp3",
+        "Tail.flac",
+        "Whole.flac",
+    ] {
+        scene.select(&format!("Music/{name}"));
+    }
+    fs::create_dir_all(scene.at("New/Short.flac")).unwrap();
+    let plan = scene
+        .selection()
+        .plan(Target::Flac, &Place::Folder(scene.at("New")), true);
+    assert_eq!(plan.count(), 3, "{plan:?}");
+    fs::remove_dir(scene.at("New/Short.flac")).unwrap();
+    scene.songs.remove(1);
+    let done = scene.convert(Target::Flac, &Place::Folder(scene.at("New")));
+    let failed = done[0].as_ref().unwrap_err();
+    assert!(
+        failed.starts_with("the file is damaged, and less than 0.1 seconds"),
+        "{failed}"
+    );
+    let notes = done[1].as_ref().unwrap().notes.join(" ");
+    assert!(notes.contains("1.5 seconds shorter"), "{notes}");
+    assert!(notes.contains("damaged"), "{notes}");
+    for done in &done[2..] {
+        assert_eq!(done.as_ref().unwrap().notes, [""; 0]);
+    }
+    // Nothing is left of what has failed.
+    assert_eq!(
+        scene.names("New"),
+        ["Short.flac", "Tail.flac", "Whole.flac"]
+    );
+}
+
+#[test]
+fn surround_sound_is_mixed_for_mp3() {
+    if program().is_none() {
+        return;
+    }
+    let sound = "aevalsrc=0.1*sin(2000*t)|0.1*sin(3000*t)|0|0|0.1*sin(4000*t)|0:c=5.1:d=1:s=96000";
+    let scene = Scene::new().made("Music/Song.flac", &["-f", "lavfi", "-i", sound]);
+    let path = scene.at("Music/Song.flac");
+    tag(
+        &path,
+        &[
+            (Field::Title, &["Harbor Lights"]),
+            (Field::ReplayGainTrackGain, &["-7.03 dB"]),
+        ],
+    );
+    let plan = scene.selection().plan(Target::Mp3, &Place::Beside, false);
+    assert!(plan.warnings[0].starts_with("The file is in surround sound."));
+    scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    let new = read(&scene.at("Music/Song.mp3"));
+    assert_eq!(new.properties.channels(), Some(2));
+    assert_eq!(new.properties.sample_rate(), Some(48_000));
+    assert_eq!(new.fields.keys().collect::<Vec<_>>(), [&Field::Title]);
+}
+
+#[test]
+fn a_conversion_can_be_stopped() {
+    let Some(program) = program() else {
+        return;
+    };
+    let long = [
+        "-f",
+        "lavfi",
+        "-i",
+        "anoisesrc=duration=600:sample_rate=8000",
+    ];
+    let mut scene = Scene::new().made("Music/Long.wav", &long);
+    for number in 0..40 {
+        scene = scene.tone(&format!("Music/{number}.wav"), "wav");
+    }
+    let plan = scene
+        .selection()
+        .plan(Target::Mp3, &Place::Converted, false);
+    let stop = AtomicBool::new(false);
+    let mut done = 0;
+    plan.work().run(&program, &stop, |event| match event {
+        Event::Progress(0, part) if part > 0.0 => stop.store(true, Ordering::Relaxed),
+        Event::Progress(..) => {}
+        Event::Done(row, result) => {
+            assert_ne!(row, 0);
+            result.unwrap();
+            done += 1;
+        }
+    });
+    assert!(stop.into_inner());
+    // Whole files stay, and nothing else does.
+    if done == 0 {
+        assert!(!scene.at("Music/converted").exists());
+    } else {
+        assert_eq!(scene.names("Music/converted").len(), done);
+    }
+}
+
+#[test]
+fn new_files_go_where_they_are_wanted() {
+    let mut scene = Scene::new()
+        .tone("Music/Harbor/One.flac", "flac")
+        .tone("Music/Harbor/Disc 2/Two.wav", "wav")
+        .tone("Music/converted/Low Tide/Three.wv", "wv")
+        .tone("Elsewhere/Four.flac", "flac");
+    let own = scene.fates(Target::Mp3, &Place::Beside);
+    assert_eq!(
+        own,
+        [
+            "Music/Harbor/One.mp3",
+            "Music/Harbor/Disc 2/Two.mp3",
+            "Music/converted/Low Tide/Three.mp3",
+            "Elsewhere/Four.mp3",
+        ]
+    );
+    assert!(!scene.selection().is_in_libraries());
+    let converted = scene.fates(Target::Mp3, &Place::Converted);
+    assert_eq!(
+        converted,
+        [
+            "Music/converted/Harbor/One.mp3",
+            "Music/converted/Harbor/Disc 2/Two.mp3",
+            "Music/converted/Low Tide/Three.mp3",
+            "(It is in no library folder)",
+        ]
+    );
+    scene.songs.truncate(2);
+    let place = Place::Folder(scene.at("Music"));
+    assert_eq!(
+        scene.fates(Target::Mp3, &place),
+        ["Music/One.mp3", "Music/Disc 2/Two.mp3"]
+    );
+    let gone = Place::Folder(scene.at("Gone"));
+    let plan = scene.selection().plan(Target::Mp3, &gone, false);
+    assert!(plan.trouble.unwrap().ends_with("Gone is not there."));
+}
+
+#[test]
+fn nothing_is_replaced() {
+    let scene = Scene::new()
+        .tone("Music/One.flac", "flac")
+        .tone("Music/Two.ogg", "ogg")
+        .tone("Music/Two.wav", "wav")
+        .tone("Music/Three.mp3", "mp3")
+        .tone("Music/Four.mka", "mka");
+    fs::write(scene.at("Music/ONE.MP3"), "Another file").unwrap();
+    fs::write(scene.at("Music/Broken.wav"), "No sound").unwrap();
+    let mut scene = scene;
+    scene.select("Music/Broken.wav");
+    let fates = scene.fates(Target::Mp3, &Place::Beside);
+    assert_eq!(
+        fates[..5],
+        [
+            "(There is a file “One.mp3” already)",
+            "(“Two.wav” gets the same name)",
+            "Music/Two.mp3",
+            "(It is MP3 already)",
+            "Music/Four.mp3",
+        ]
+    );
+    assert!(fates[5].starts_with('('), "{}", fates[5]);
+    let fates = scene.fates(Target::Flac, &Place::Beside);
+    assert_eq!(fates[0], "(It is FLAC already)");
+    let long = "ä".repeat(126);
+    let scene = Scene::new().tone(&format!("{long}.wv"), "wv");
+    let [fate] = &scene.fates(Target::Flac, &Place::Beside)[..] else {
+        panic!();
+    };
+    assert_eq!(fate.contains("too long"), !cfg!(windows), "{fate}");
+}
+
+#[test]
+fn formats_that_lose_or_gain_nothing_are_not_offered() {
+    let suited = |scene: Scene| {
+        let selection = scene.selection();
+        Target::ALL.map(|target| selection.suits(target))
+    };
+    let lossless = || Scene::new().tone("Music/One.wav", "wav");
+    assert_eq!(suited(lossless()), [true, true]);
+    assert_eq!(
+        suited(lossless().tone("Music/Two.ogg", "ogg")),
+        [false, true]
+    );
+    assert_eq!(
+        suited(Scene::new().tone("Music/One.flac", "flac")),
+        [false, true]
+    );
+    assert_eq!(
+        suited(Scene::new().tone("Music/One.mp3", "mp3")),
+        [false, false]
+    );
+    let both = lossless().tone("Music/Two.flac", "flac");
+    assert_eq!(suited(both), [true, true]);
+
+    let mixed = lossless().tone("Music/Two.ogg", "ogg");
+    let warnings = |target| {
+        mixed
+            .selection()
+            .plan(target, &Place::Beside, false)
+            .warnings
+    };
+    assert!(warnings(Target::Mp3)[0].starts_with("1 file is lossy already."));
+    assert!(warnings(Target::Flac)[0].starts_with("1 file is lossy. In FLAC,"));
+}

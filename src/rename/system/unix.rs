@@ -27,20 +27,20 @@ pub(in crate::rename) fn mount(folder: &Path) -> u64 {
 }
 
 /// How much is left on the drive of a folder, if it says so.
-pub(in crate::rename) fn left(folder: &Path) -> Option<u64> {
+pub(crate) fn left(folder: &Path) -> Option<u64> {
     let drive = statvfs(folder).ok().filter(|drive| drive.f_blocks > 0)?;
     Some(drive.f_bavail.saturating_mul(drive.f_frsize))
 }
 
 /// The longest name that the drive of a folder takes, in bytes.
-pub(in crate::rename) fn longest_name(folder: &Path) -> usize {
+pub(crate) fn longest_name(folder: &Path) -> usize {
     let found = statvfs(folder).ok();
     let found = found.and_then(|drive| usize::try_from(drive.f_namemax).ok());
     found.map_or(LONGEST_NAME, |longest| longest.clamp(32, LONGEST_NAME))
 }
 
 /// Fails if the user may not change what is in a folder.
-pub(in crate::rename) fn can_change(folder: &Path) -> io::Result<()> {
+pub(crate) fn can_change(folder: &Path) -> io::Result<()> {
     Ok(access(folder, Access::WRITE_OK | Access::EXEC_OK)?)
 }
 

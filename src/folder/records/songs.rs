@@ -211,6 +211,7 @@ impl Entry {
                 songs: text.as_slice(),
                 chapters: new.chapters.as_ref(),
                 pictures: edits.pictures.as_deref(),
+                items: &[],
             };
             let plan = tags::plan_with(data, &edits.tags, self.kept.as_ref(), &others);
             Some(plan?)

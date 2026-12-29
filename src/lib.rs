@@ -2,6 +2,7 @@
 
 #[cfg(windows)]
 pub mod apartment;
+pub mod convert;
 pub mod delete;
 pub mod disc;
 mod encoding;

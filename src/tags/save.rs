@@ -221,7 +221,31 @@ impl Change {
             let is_same = Version::of(stat).is_same_file(&self.version);
             is_same.then_some(()).ok_or(Error::Replaced)
         })?;
-        let opened = open(&file.copy, true)?;
+        let after = self.write_with(&file.copy, writer)?;
+        file.finish()?;
+        // The drive can take longer to write a large copy than it took to make it.
+        if !copying(file.stat.size) {
+            return Err(Error::Stopped);
+        }
+        Ok(Ready { file, tags: after })
+    }
+
+    /// Write into the file itself and return its new metadata. Only a new file that nothing else
+    /// knows of can be written like that, as it is of no use after a failure.
+    ///
+    /// # Errors
+    /// Fails on I/O errors, or if the file does not read back exactly as planned.
+    pub(crate) fn fill(&self, path: &Path) -> Result<Metadata, Error> {
+        self.write_with(path, |path, opened| opened.save(path, &self.steps))
+    }
+
+    /// Write into a file that has what this expects, and compare what it reads as then.
+    fn write_with(
+        &self,
+        path: &Path,
+        writer: impl FnOnce(&Path, Opened) -> super::Result<()>,
+    ) -> Result<Metadata, Error> {
+        let opened = open(path, true)?;
         // Saving again does not help with these, so that reason goes first.
         if !self.has_pictures(&opened, |list| &list.before) {
             return Err(Error::PicturesChanged);
@@ -239,8 +263,8 @@ impl Change {
         if !current.same(&self.before) {
             return Err(Error::TagsChanged);
         }
-        writer(&file.copy, opened)?;
-        let opened = open(&file.copy, true)?;
+        writer(path, opened)?;
+        let opened = open(path, true)?;
         let after = opened.with_pictures(&self.custom);
         if after.format != self.format
             || !after.tags.same(&self.after)
@@ -248,12 +272,7 @@ impl Change {
         {
             return Err(Error::Verification);
         }
-        file.finish()?;
-        // The drive can take longer to write a large copy than it took to make it.
-        if !copying(file.stat.size) {
-            return Err(Error::Stopped);
-        }
-        Ok(Ready { file, tags: after })
+        Ok(after)
     }
 }
 

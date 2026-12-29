@@ -245,6 +245,12 @@ impl NativeKey {
         }
     }
 
+    /// The key for a text of this name that belongs to no tag, if this kind of metadata can have one.
+    pub(super) fn named(location: Location, name: &str) -> Option<Self> {
+        let key = location.normalize(&location.default_for(name)?, Use::Write);
+        Some(Self::new(location, key.ok()?))
+    }
+
     /// The same key with a use that the user chose.
     #[must_use]
     pub fn with(self, usage: Use) -> Self {

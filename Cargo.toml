@@ -28,7 +28,7 @@ tempfile = "3"
 unicode-normalization = "0.1.26"
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.6", features = ["fs"] }
+rustix = { version = "1.1.6", features = ["fs", "process"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 
 [target.'cfg(windows)'.dependencies]
@@ -55,6 +55,7 @@ windows = { version = "0.101", features = [
     "Win32_System_Pipes",
     "Win32_System_Registry",
     "Win32_System_SystemServices",
+    "Win32_System_Threading",
     "Win32_System_WinRT",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Accessibility",

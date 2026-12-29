@@ -198,6 +198,7 @@ fn plan(
         songs: &lists,
         chapters: arranged.chapters.as_ref(),
         pictures: None,
+        items: &[],
     };
     let tags = (!lists.is_empty() || others.chapters.is_some())
         .then(|| tags::plan_with(data, &Fields::new(), kept, &others))

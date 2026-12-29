@@ -18,7 +18,8 @@ use crate::{
     tags::{Field, Fields},
 };
 
-pub(super) use arrange::{arrange, create, heading, name_file};
+pub(crate) use arrange::name_file;
+pub(super) use arrange::{arrange, create, heading};
 pub(crate) use complete::complete;
 pub(crate) use edit::{edit, has_place, misfit};
 

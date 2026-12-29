@@ -74,6 +74,32 @@ pub struct NewList {
     pub away: Away,
 }
 
+impl NewList {
+    /// The list in the tags of a recording as a new one, for the tags of another file with the same
+    /// sound. `None` if they have none.
+    pub(crate) fn of_tags(data: &Metadata) -> Option<Self> {
+        let found = find(&data.tags, None, data.properties.duration()).next()?;
+        let songs = found.songs.songs.iter();
+        let songs = songs.map(|song| Placed {
+            was: None,
+            start: song.start,
+        });
+        let songs = songs.collect();
+        let edits = (1..).zip(found.list());
+        Some(Self {
+            songs,
+            edits: edits
+                .map(|(number, song)| (number, song.listed(&data.fields)))
+                .collect(),
+            places: Places {
+                tags: true,
+                ..Places::default()
+            },
+            away: Away::Trash,
+        })
+    }
+}
+
 /// What happens to the sheet beside a recording.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum SheetChange {
