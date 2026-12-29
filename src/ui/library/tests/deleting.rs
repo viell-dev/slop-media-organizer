@@ -87,7 +87,7 @@ fn select(library: &Library, files: &[&str]) {
     wait_for(|| enabled(library, "delete-files"));
 }
 
-fn songs(library: &Library) -> Vec<PathBuf> {
+pub(super) fn songs(library: &Library) -> Vec<PathBuf> {
     library.player.playlist.canvas.read_grid(|grid| {
         let playlist = grid.source::<Playlist>().unwrap();
         let songs = (0..grid.rows()).map(|row| playlist.song(RecordId(row)).path());

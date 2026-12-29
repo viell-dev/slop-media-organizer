@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 use gtk::{gio, prelude::*};
 use media_organizer::{
     grid::{Grid, RecordId, Source as _},
-    library::{Files, Playlist, Song},
+    library::{Files, Playlist, Presence, Song},
 };
 
 use super::{super::editor::count, Library, actions};
@@ -121,11 +121,14 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
     let song = list.zip(record).map(|(files, record)| files.song(record));
     let (mut selected, mut playable) = (Rows::default(), Rows::default());
     let mut recordings = HashSet::new();
+    let mut unavailable = 0;
     let mut opens = false;
     if let Some(files) = list {
         for record in grid.selected_records() {
             let entry = files.entry(record);
-            selected.add(entry.within.is_none());
+            let is_file = entry.within.is_none();
+            selected.add(is_file);
+            unavailable += u32::from(is_file && entry.presence != Presence::Found);
             opens |= !entry.songs().is_empty();
             recordings.insert(entry.id.file());
         }
@@ -161,6 +164,13 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
     menu.append(Some(&format!("Play {rows} Next")), Some("win.play-next"));
     menu.append_item(&file_manager::song_item(song.as_ref()));
     menu.append(Some("Select All"), Some("grid.select-all"));
+    if unavailable > 0 {
+        let files = count(unavailable, "File", "Files");
+        menu.append(
+            Some(&format!("Remove {files} from Library")),
+            Some("win.forget-files"),
+        );
+    }
     if selected.files > 0 || selected.songs == 0 {
         let files = count(selected.files, "File", "Files");
         menu.append(Some(&format!("Delete {files}")), Some("win.delete-files"));

@@ -31,6 +31,7 @@ mod editor_playback;
 mod equalizer;
 mod file_layouts;
 mod file_names;
+mod forgetting;
 mod libraries;
 mod locations;
 mod long_list;
@@ -269,6 +270,7 @@ pub(in crate::ui) fn rename_files(app: &gtk::Application) {
 /// Delete files and folders.
 pub(in crate::ui) fn delete_files(app: &gtk::Application) {
     deleting::round_trip(app);
+    forgetting::round_trip(app);
 }
 
 /// Divide recordings into songs.

@@ -214,14 +214,21 @@ see what is known about it:
   else is there. An empty library folder counts as one whose drive is not mounted. On Windows, the
   files are also not reachable while another drive has the letter of theirs.
 
+Either returns to normal when a refresh finds it again. To take such files out of the library
+yourself, select them, for example all of those under **Unavailable files**, and choose **Remove _n_
+Files from Library** in their context menu. Selected files that are in their place stay. Nothing on
+your drives changes. The app asks first, and says if the library has values that would get lost.
+Files on a drive that is away come back with the next refresh once the drive is there, but without
+these values.
+
 If you replace a drive on Windows and give the new one the same letter, the library knows the files
 that you have copied to it by their name, size and time. The others stay not reachable, as the app
-cannot tell whether the old drive will be back. To forget them, remove the library folder and add
-it again. Other files on the new drive can be renamed once the library was refreshed.
+cannot tell whether the old drive will be back, until you remove them like this. Other files on the
+new drive can be renamed once the library was refreshed.
 
-Either returns to normal when a refresh finds it again. **Remove Folder from Library**,
-in the same context menu, forgets a library folder with all its files and leaves them on
-disk. **Delete Folder** [deletes them as well](#deleting-files-and-folders).
+**Remove Folder from Library**, in the context menu of a library folder, forgets the folder with all
+its files and leaves them on disk. **Delete Folder** [deletes them as
+well](#deleting-files-and-folders).
 
 #### Issues
 
@@ -392,7 +399,8 @@ describes how to choose which columns show.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files**,
 [**Rename _n_ Files**](#renaming-files), [**Calculate ReplayGain**](#calculate-replaygain),
 **Add _n_ Files to Playlist**, **Play _n_ Files Next**, [**Show in File
-Manager**](#files-in-the-file-manager), **Select All**,
+Manager**](#files-in-the-file-manager), **Select All**, [**Remove _n_ Files from
+Library**](#files-that-are-not-found) for files that are unavailable,
 [**Delete _n_ Files**](#deleting-files-and-folders) and the commands for
 [columns](#columns-and-presets).
 Right-clicking a file outside the selection selects it first. Of the library commands, only
@@ -2254,9 +2262,10 @@ The app counts first and shows how much would go. Then you choose:
 What goes with them:
 
 - **Delete _n_ Files** deletes the listed files and nothing else. Covers, lyrics and CUE sheets
-  beside them stay. Files that are unavailable are left out, and stay in the library. So are files
-  that another program has replaced since the last [refresh](#the-library). A DVD or Blu-ray disc in
-  a folder goes with its folder, unless something else is in there. Then only the disc goes.
+  beside them stay. Files that are unavailable are left out, and stay in the library until you
+  [remove them from it](#files-that-are-not-found). Files that another program has replaced since
+  the last [refresh](#the-library) are left out too. A DVD or Blu-ray disc in a folder goes with its
+  folder, unless something else is in there. Then only the disc goes.
 - **Delete Folder** deletes everything in the folder. The dialog says how many files the app does
   not list, with the name of one of them. If the folder is a library folder, it also leaves the
   library.
@@ -2641,9 +2650,10 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
 
 Other programs do not see these values, and they are nowhere else. They stay with a file that you
 move or rename, [in the app](#renaming-files) or [outside of it](#files-that-are-not-found). The app
-asks before they are lost because a file is deleted, or a missing file, a library folder or a custom
-tag is removed. To back them up, close the app and copy `library.sqlite3` with any files beside it
-whose names start with it, in `~/.local/share/media-organizer` or its `$XDG_DATA_HOME` equivalent.
+asks before they are lost because a file is deleted, or an unavailable file, a library folder or a
+custom tag is removed. To back them up, close the app and copy `library.sqlite3` with any files
+beside it whose names start with it, in `~/.local/share/media-organizer` or its `$XDG_DATA_HOME`
+equivalent.
 
 ### Verification
 

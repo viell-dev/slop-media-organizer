@@ -406,7 +406,8 @@ impl Store {
         Ok(followed)
     }
 
-    /// Forget those of these files that are missing. Returns them.
+    /// Forget those of these files that are unavailable, as they are missing or not reachable.
+    /// Returns them.
     ///
     /// # Errors
     /// Returns an error if SQLite cannot perform the deletion.
@@ -417,8 +418,8 @@ impl Store {
         Ok(forgotten)
     }
 
-    /// Do the same, but spare the files for which the index has values that are in no file. Returns
-    /// those that it forgot and those that it spared.
+    /// Do the same with files that are missing, but spare those for which the index has values that
+    /// are in no file. Returns those that it forgot and those that it spared.
     pub(super) fn forget_unless_kept(
         &mut self,
         files: &[FileId],
@@ -918,10 +919,10 @@ fn insert_files(conn: &Connection, root: RootId, paths: &[PathBuf]) -> Result<Ve
 }
 
 fn forget(conn: &Connection, files: &[FileId]) -> rusqlite::Result<Vec<FileId>> {
-    let mut stmt = conn.prepare("DELETE FROM files WHERE id = ?1 AND missing = ?2")?;
+    let mut stmt = conn.prepare("DELETE FROM files WHERE id = ?1 AND missing <> ?2")?;
     let mut forgotten = Vec::new();
     for file in files {
-        if stmt.execute(params![file.0, presence_code(Presence::Missing)])? > 0 {
+        if stmt.execute(params![file.0, presence_code(Presence::Found)])? > 0 {
             forgotten.push(*file);
         }
     }
