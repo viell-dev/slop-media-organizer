@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, **Convert Files** and **Rip Songs** find FFmpeg at once while other programs keep the
+  whole computer busy. Before, that could take many seconds, or the app said that FFmpeg was not
+  found ([#569](https://github.com/viell-dev/slop-media-organizer/issues/569)).
+
 ## [0.1.0-alpha.45] - 2026-12-29
 
 **Convert Files** makes copies of songs as FLAC or MP3, and **Rip Songs** makes files of the songs

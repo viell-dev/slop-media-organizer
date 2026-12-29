@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::{
-        Arc,
+        Arc, LazyLock,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -176,11 +176,11 @@ fn again(target: Target) -> Recipe {
 
 /// FFmpeg on this computer, if it has one that can make all formats.
 fn program() -> Option<Program> {
-    let nowhere = Path::new("nowhere");
-    let found = Search::new(None, nowhere).program;
+    static SEARCH: LazyLock<Search> = LazyLock::new(|| Search::new(None, Path::new("nowhere")));
+    let found = SEARCH.program.clone();
     let found = found.filter(|program| program.targets == Target::ALL);
     if found.is_none() {
-        eprintln!("There is no FFmpeg for this test.");
+        eprintln!("There is no FFmpeg for this test: {:?}", *SEARCH);
     }
     found
 }
