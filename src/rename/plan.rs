@@ -289,6 +289,12 @@ impl Selection {
             if self.discs[index].is_some() {
                 continue;
             }
+            let format = song.entry.content.info().map(|info| info.format);
+            if cfg!(windows) && format == Some(Format::Cd) {
+                let error = "Windows has no files for the songs on a CD. Rip Songs can make them.";
+                plan.songs[index].errors.push(error.to_owned());
+                continue;
+            }
             let row = &plan.songs[index];
             let mut errors = Vec::new();
             let (own, name) = (parent(&song.path), song.path.file_name());
@@ -326,7 +332,6 @@ impl Selection {
             } else if let Known::Unreadable { reason, .. } = &song.entry.content {
                 errors.push(format!("Its tags could not be read: {reason}"));
             }
-            let format = song.entry.content.info().map(|info| info.format);
             if !copies && format == Some(Format::Cd) {
                 errors.push("The songs on a CD can only be copied.".to_owned());
             } else if !copies && !access.allows(own) {

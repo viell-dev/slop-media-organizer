@@ -122,6 +122,7 @@ pub(crate) fn decode<T: Send>(
         // Otherwise more than two channels become two.
         options.set_option("audio-channels", "auto")
     });
+    let mpv = mpv.and_then(|mpv| source::add_own(&mpv).map(|()| mpv));
     let mpv = mpv.map_err(|error| reason(&error))?;
     if stop.load(Ordering::Relaxed) {
         return Err("it is not needed any more".to_owned());
@@ -162,7 +163,7 @@ pub(crate) fn decode<T: Send>(
             ended?;
             return result.map(|(result, _)| result).ok_or_else(unusable);
         }
-        if let Err(error) = std::fs::File::open(path) {
+        if let Err(error) = source::check(path) {
             return Err(access_reason(&error));
         }
         ended?;

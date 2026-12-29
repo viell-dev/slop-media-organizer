@@ -14,7 +14,7 @@ use crate::{
     paths,
     stat::listing::{self, Drive, Entry, list},
     subtracks::{Beside, SheetStamp, is_sheet},
-    tags::{Container, Version, is_cd, is_unclear, is_video},
+    tags::{Container, Version, is_cd, is_unclear, is_video, unlisted_on_cd},
 };
 
 /// File name extensions, in lower case, of songs. Those of videos are in [`Container`]. An `.mp4`
@@ -91,15 +91,21 @@ fn collect(
     skip: &[&Path],
     stopped: impl FnMut() -> bool,
 ) -> io::Result<Option<Scan>> {
-    let mut files = Vec::new();
-    let errors = walk(
+    let mut files = unlisted_on_cd(root);
+    let is_cd = !files.is_empty();
+    let found = walk(
         root,
         subfolders,
         skip,
         |_| false,
         stopped,
         |file| files.push(file.path),
-    )?;
+    );
+    let errors = match found {
+        // It can have songs beside files of a kind that Windows does not know.
+        Err(error) if is_cd => Some(vec![(PathBuf::new(), error)]),
+        found => found?,
+    };
     Ok(errors.map(|errors| Scan { files, errors }))
 }
 

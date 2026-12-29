@@ -6,7 +6,6 @@
 use std::{
     cell::Cell,
     fmt::{self, Display, Formatter},
-    fs::File,
     path::PathBuf,
     sync::{
         Arc,
@@ -40,6 +39,7 @@ mod probe;
 mod screen;
 mod source;
 mod spectrum;
+mod stream;
 
 pub use contents::{Chapter, Contents, DiscTitle, Kind, Track};
 use decks::{Decks, Next};
@@ -1146,29 +1146,29 @@ impl Engine {
     /// Why the file could not be played. An error of libmpv does not say why it could not open a
     /// file.
     fn failure(&self, error: &Error) -> Event {
-        match (File::open(&self.file.path), error) {
+        match (source::check(&self.file.path), error) {
             (Err(error), _) => Event::Unplayable(access_reason(&error)),
-            (Ok(_), Error::Raw(mpv_error::LoadingFailed | mpv_error::UnknownFormat))
+            (Ok(()), Error::Raw(mpv_error::LoadingFailed | mpv_error::UnknownFormat))
                 if let Some(disc) = &self.disc =>
             {
                 Event::Unplayable(disc.failure(self.cause.get()))
             }
-            (Ok(_), Error::Raw(mpv_error::NothingToPlay))
+            (Ok(()), Error::Raw(mpv_error::NothingToPlay))
                 if self.video && self.running.is_none() =>
             {
                 Event::Unplayable("it has no sound, and its picture cannot be shown".to_owned())
             }
-            (Ok(_), Error::Raw(mpv_error::AoInitFailed)) => {
+            (Ok(()), Error::Raw(mpv_error::AoInitFailed)) => {
                 Event::Failed("no sound device could be opened".to_owned())
             }
-            (Ok(_), error) => Event::Unplayable(reason(error)),
+            (Ok(()), error) => Event::Unplayable(reason(error)),
         }
     }
 }
 
 /// A libmpv that plays files as they are heard, with the picture of videos or without.
 fn core(output: Output, picture: bool) -> Result<Mpv, Error> {
-    Mpv::with_initializer(|options| {
+    let mpv = Mpv::with_initializer(|options| {
         options.set_option("audio-client-name", "Media Organizer")?;
         options.set_option("audio-buffer", BUFFER.as_secs_f64())?;
         options.set_option("af", Filters::default().to_string().as_str())?;
@@ -1184,7 +1184,9 @@ fn core(output: Output, picture: bool) -> Result<Mpv, Error> {
             options.set_option("ao", "null")?;
         }
         Ok(())
-    })
+    })?;
+    source::add_own(&mpv)?;
+    Ok(mpv)
 }
 
 /// Have libmpv draw the picture of videos where the window wants it.

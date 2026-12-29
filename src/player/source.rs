@@ -1,13 +1,15 @@
 //! What libmpv opens: files by their address, and discs by what they are.
 
-use std::{path::Path, time::Duration};
+use std::{ffi::CStr, fs::File, io, path::Path, time::Duration};
 
 use libmpv2::{Error, Mpv, mpv_error};
 
+use super::stream::{self, Stream};
 use crate::{
+    cd,
     disc::Disc,
     paths::for_player,
-    tags::{Container, hidden_start},
+    tags::{Container, hidden_start, is_on_cd, number_on_cd},
 };
 
 /// How far the clock in the videos of a Blu-ray disc goes until it starts over, in seconds. libmpv
@@ -19,8 +21,51 @@ const ROUND: f64 = 8_589_934_592.0 / 90_000.0;
 const END: i64 = 3;
 const BACK: i64 = 2;
 
+/// Windows has no files with the sound of a music CD.
+type CdSong = cd::Song<cd::Drive>;
+
+impl Stream for CdSong {
+    const NAME: &CStr = c"cd";
+
+    fn open(path: &Path) -> io::Result<Self> {
+        let number = number_on_cd(path).zip(path.parent());
+        let (number, folder) = number.ok_or(io::ErrorKind::NotFound)?;
+        Self::open(folder, number)
+    }
+
+    fn size(&self) -> u64 {
+        self.size()
+    }
+}
+
+/// Whether a path is that of a song that libmpv can only read through this program.
+fn is_own(path: &Path) -> bool {
+    cfg!(windows) && is_on_cd(path)
+}
+
+/// Let libmpv open the [addresses](address) that only this program knows.
+pub(super) fn add_own(mpv: &Mpv) -> Result<(), Error> {
+    if cfg!(windows) {
+        stream::add::<CdSong>(mpv)?;
+    }
+    Ok(())
+}
+
+/// Find out why a file cannot be opened, if so.
+pub(super) fn check(path: &Path) -> io::Result<()> {
+    if is_own(path) {
+        <CdSong as Stream>::open(path).map(drop)
+    } else {
+        File::open(path).map(drop)
+    }
+}
+
 /// The address of a file.
 pub(super) fn address(path: &Path) -> String {
+    if is_own(path) {
+        let name = CdSong::NAME.to_string_lossy();
+        return format!("{name}://{}", path.display());
+    }
     match (hidden_start(path), path.to_str()) {
         (Some(start), Some(path)) => format!("lavf://subfile,,start,{start},end,0,,:{path}"),
         _ => for_player(path),

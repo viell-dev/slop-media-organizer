@@ -785,20 +785,25 @@ what is on it. The player says **Opening…** while it waits for the drive:
 - **A disc with files** works like any other drive. To list the files in all its folders, turn on
   **Include subfolders under This device** in [**Settings**](#settings).
 - **A music CD** has each song as a row, with **CD** as the file format. Some CDs have the names of
-  the album, the artists and the songs on them. The others only have numbers, such as `Track 1.wav`.
-  A CD that has files as well shows as two discs, one with the songs and one with the files.
+  the album, the artists and the songs on them. The others only have numbers, such as `Track 1.wav`,
+  or `Track01.cda` on Windows. A CD that has files as well shows as two discs, one with the songs and
+  one with the files. On Windows, it is one disc with both.
 
 Nothing can be saved on a disc. [**Rip _n_ Songs**](#ripping-a-music-cd) in the context menu makes
 FLAC or MP3 files of the songs of a CD, with tags. **Rename Files** can copy the songs of any disc
-into a [folder](#files-that-cannot-be-moved). For a CD, these are WAV files without tags.
+into a [folder](#files-that-cannot-be-moved). For a CD, these are WAV files without tags, and only on
+Linux.
 
 The app knows a song of a CD only by its number. That is why a CD cannot be added to the library,
 and why the playlist plays the song of another CD once you have changed them.
 
-This needs the program gvfs, which GNOME and many other desktops have. Music CDs need two parts of
-it that some distributions have in packages of their own, such as `gvfs-backends` and `gvfs-fuse` in
-Debian and Ubuntu. Without gvfs, the app only knows the discs that another program has opened, and
-no music CDs. On Windows it does not list music CDs either.
+If a CD is scratched, the player can be silent for a moment on Windows, and goes on after that. A
+song whose start cannot be read does not play, and an ejected disc ends the song.
+
+On Linux, this needs the program gvfs, which GNOME and many other desktops have. Music CDs need two
+parts of it that some distributions have in packages of their own, such as `gvfs-backends` and
+`gvfs-fuse` in Debian and Ubuntu. Without gvfs, the app only knows the discs that another program
+has opened, and no music CDs.
 
 ### DSD files
 

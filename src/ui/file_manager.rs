@@ -13,7 +13,7 @@ use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     issues::{access_reason, full},
     library::{Presence, Song},
-    tags::is_cd,
+    tags::is_on_cd,
 };
 
 const LABEL: &str = if cfg!(windows) {
@@ -31,8 +31,7 @@ const OPEN: &str = "open";
 pub(super) fn song_item(song: Option<&Song>) -> gio::MenuItem {
     let path = song.and_then(|song| {
         let path = song.path();
-        let on_cd = path.parent().is_some_and(is_cd);
-        (song.entry.presence != Presence::Missing && !on_cd).then_some(path)
+        (song.entry.presence != Presence::Missing && !is_on_cd(&path)).then_some(path)
     });
     item(SELECT, path.as_deref())
 }

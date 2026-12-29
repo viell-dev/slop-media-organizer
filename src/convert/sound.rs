@@ -61,8 +61,12 @@ impl Sound {
     /// Returns why there is no sound to convert in it, as a sentence without a full stop.
     pub(super) fn read(path: &Path) -> Result<Self, String> {
         let file = tags::summary(path).map_err(|error| error.reason())?;
-        if let Format::Video(_) = file.format {
-            return Err("Only songs can be converted, and no videos".to_owned());
+        match file.format {
+            Format::Video(_) => {
+                return Err("Only songs can be converted, and no videos".to_owned());
+            }
+            Format::Cd => return Err("It is on a CD, which Rip Songs is for".to_owned()),
+            _ => {}
         }
         let known = is_lossless(file.format);
         let known = known.or_else(|| tags::has_lossless_sound(path, file.format).ok()?);

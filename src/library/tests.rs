@@ -193,8 +193,10 @@ fn roots_reject_overlap_and_removal_cascades_without_reusing_ids() {
     assert_eq!(root.path, music);
     assert_eq!(store.entries().unwrap(), []);
     assert!(store.add_root(MY_LIBRARY, &base.join("Music2")).is_ok());
-    let cd = store.add_root(MY_LIBRARY, Path::new("/run/user/1000/gvfs/cdda:host=sr0"));
-    assert!(matches!(cd, Err(Error::MusicCd)));
+    if cfg!(unix) {
+        let cd = store.add_root(MY_LIBRARY, Path::new("/run/user/1000/gvfs/cdda:host=sr0"));
+        assert!(matches!(cd, Err(Error::MusicCd)));
+    }
     for candidate in [&music, &music.join("album"), &base] {
         let error = store.add_root(MY_LIBRARY, candidate).unwrap_err();
         assert!(matches!(&error, Error::OverlappingRoot(existing) if existing == &music));

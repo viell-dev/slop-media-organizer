@@ -1111,11 +1111,13 @@ fn songs_on_a_cd_can_only_be_copied() {
         ..albums()
     };
     let only = "The songs on a CD can only be copied.";
+    let none = "Windows has no files for the songs on a CD. Rip Songs can make them.";
     for (action, does, errors) in [
         (Action::Rename, Action::Rename, vec![only]),
         (Action::Move, Action::Copy, vec![]),
         (Action::Copy, Action::Copy, vec![]),
     ] {
+        let errors = if cfg!(windows) { vec![none] } else { errors };
         template.action = action;
         let plan = scene.plan(&template);
         assert_eq!(plan.action(), does);

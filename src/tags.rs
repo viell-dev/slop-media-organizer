@@ -53,7 +53,8 @@ mod tta;
 mod values;
 mod video;
 pub(crate) use carry::{Original, Parts, carry};
-pub use cd::{is_cd, number_on_cd};
+pub(crate) use cd::unlisted_on_cd;
+pub use cd::{is_cd, is_on_cd, number_on_cd};
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;
 pub(crate) use date::{iso as iso_date, replace as replace_date, shown as shown_date};
@@ -679,11 +680,10 @@ fn open_video(path: &Path, mut format: Format, read_art: bool) -> Result<Opened>
     })
 }
 
-/// Look up a song of a CD, which has this in place of a tag. A drive takes more than a second to get
-/// to the start of a song, and much longer while it plays another one, so nothing of the sound is read.
-fn open_cd(path: &Path, tag: Id3v2Tag) -> Result<Opened> {
-    let stat = Stat::at(path)?;
-    Ok(Opened {
+/// A song of a CD, which has this in place of a tag. A drive takes more than a second to get to the
+/// start of a song, and much longer while it plays another one, so nothing of the sound is read.
+fn song_of_cd(stat: Stat, tag: Id3v2Tag) -> Opened {
+    Opened {
         format: Format::Cd,
         properties: cd::properties(stat.size),
         resolution: None,
@@ -691,7 +691,7 @@ fn open_cd(path: &Path, tag: Id3v2Tag) -> Result<Opened> {
         stat,
         chapters: mp4::chapters::Chapters::default(),
         natives: vec![Native::Id3(tag)],
-    })
+    }
 }
 
 fn open_dsd(file: &File, stat: Stat, format: Format, read_art: bool) -> Result<Opened> {
@@ -735,8 +735,9 @@ fn open_dsd(file: &File, stat: Stat, format: Format, read_art: bool) -> Result<O
 }
 
 fn open(path: &Path, read_art: bool) -> Result<Opened> {
-    if let Some(tag) = cd::tag(path) {
-        return open_cd(path, tag);
+    if let Some(song) = cd::song(path) {
+        let (stat, tag) = song?;
+        return Ok(song_of_cd(stat, tag));
     }
     let inspected = video::inspect(path)?;
     if let Some(format) = inspected.format {

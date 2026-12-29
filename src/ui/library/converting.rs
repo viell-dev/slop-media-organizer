@@ -12,7 +12,7 @@ use gtk::prelude::*;
 use media_organizer::{
     convert::{self, Disc},
     library::RenamedFiles,
-    tags::{is_cd, number_on_cd},
+    tags::{is_on_cd, number_on_cd},
 };
 
 use super::{Library, worker::Job};
@@ -146,10 +146,10 @@ impl Library {
 /// The folder of a CD and the numbers of its songs, if these are all from one.
 pub(super) fn songs_of_cd<'a>(files: impl Iterator<Item = &'a Path>) -> Option<(PathBuf, Vec<u8>)> {
     let mut files = files.peekable();
-    let folder = files.peek()?.parent().filter(|folder| is_cd(folder))?;
+    let folder = files.peek()?.parent()?;
     let numbers = files.map(|file| {
         let number = number_on_cd(file)?;
-        (file.parent() == Some(folder)).then_some(number)
+        (is_on_cd(file) && file.parent() == Some(folder)).then_some(number)
     });
     Some((folder.to_owned(), numbers.collect::<Option<_>>()?))
 }

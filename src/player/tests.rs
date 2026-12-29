@@ -1,4 +1,4 @@
-use std::{cell::RefCell, fs, path::Path, time::Instant};
+use std::{cell::RefCell, env, fs, path::Path, time::Instant};
 
 mod equalizer;
 
@@ -945,4 +945,34 @@ fn another_track_is_played_with_its_own_gain() {
     is(&engine, 6.0206);
     engine.set_gain(ReplayGain::Off).unwrap();
     is(&engine, 0.0);
+}
+
+/// Play all songs of a CD that is in a drive, given by `CD`, and compare them with the files that the
+/// test of the drive has made of them in the folder `CD_SONGS`.
+#[test]
+#[ignore = "it needs a drive with a music CD"]
+fn the_cd_in_a_drive_sounds_as_it_was_read() {
+    let path = |name| PathBuf::from(env::var_os(name).expect(name));
+    let found = crate::folder::scan(&path("CD"), true).unwrap();
+    println!("{found:?}");
+    let files = found.files.iter().map(|file| path("CD").join(file));
+    let songs: Vec<_> = files
+        .filter(|file| tags::is_on_cd(file))
+        .map(|file| (tags::number_on_cd(&file).unwrap(), file))
+        .collect();
+    for (_, song) in &songs {
+        let data = tags::read(song, &Custom::default()).unwrap();
+        println!("{:?} {:?}", data.properties.duration(), data.fields);
+    }
+    let sound = |files: Vec<PathBuf>| {
+        let files: Vec<_> = files.iter().map(PathBuf::as_path).collect();
+        heard(&files, ReplayGain::Off, ReplayGain::Off)
+    };
+    let read = songs
+        .iter()
+        .map(|(number, _)| path("CD_SONGS").join(format!("{number}-false.wav")));
+    let read = sound(read.collect());
+    let played = sound(songs.iter().map(|(_, song)| song.clone()).collect());
+    println!("{} and {} samples", read.len(), played.len());
+    assert!(!songs.is_empty() && played == read);
 }
