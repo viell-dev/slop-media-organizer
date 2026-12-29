@@ -7,6 +7,7 @@ use super::{
     encode::checksum,
     program::{Ended, Trouble},
 };
+use crate::player::Part;
 
 /// How much of a file has to be missing before it counts, in seconds, if it says how long it is to the
 /// sample. The app only keeps that in milliseconds.
@@ -131,12 +132,14 @@ pub(super) fn check(
     let is_silent = ended.errors.trim().is_empty();
     let is_exact = sound.has_exact_length();
     // FFmpeg only counts what it can read. After a part that it cannot, it takes a song from a place
-    // that is too late.
-    let is_moved = sound.part.is_some() && !is_silent;
+    // that is too late. The last one then is too short, which an exact length shows for certain. With
+    // any other, it does not say where the damage is, and reads on for a moment after the song.
+    let is_certain = |part: Part| part.end.is_none() && is_exact;
+    let is_moved = !is_silent && sound.part.is_some_and(|part| !is_certain(part));
     if sound.is_lossless && is_moved {
         let reason = ended.reason();
         return failed(format!(
-            "the file is damaged in this subtrack or before it: {reason}"
+            "the file is damaged in this subtrack, before it or shortly after it: {reason}"
         ));
     }
     if sound.is_lossless && !is_exact && !is_silent {

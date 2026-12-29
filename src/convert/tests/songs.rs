@@ -1,6 +1,6 @@
 //! Songs within files that become files of their own.
 
-use std::{collections::BTreeSet, ops::Range, time::Duration};
+use std::{collections::BTreeSet, fs::File, io::Write as _, ops::Range, time::Duration};
 
 use super::*;
 use crate::player::Part;
@@ -226,20 +226,32 @@ fn damage_can_move_all_songs_after_it() {
     let arguments = ["-f", "lavfi", "-i", NOISE];
     let mut scene = Scene::recording("Music/Set.flac", &arguments, SHEET).divide();
     let whole = samples(&scene.at("Music/Set.flac"));
-    let damaged = |done: &Result<Done, String>| {
-        let reason = done.as_ref().unwrap_err();
-        let start = "the file is damaged in this subtrack or before it: ";
-        assert!(reason.starts_with(start), "{reason}");
+    let damaged = |done: &[Result<Done, String>]| {
+        let (last, others) = done.split_last().unwrap();
+        for done in others {
+            let reason = done.as_ref().unwrap_err();
+            let start = "the file is damaged in this subtrack, before it or shortly after it: ";
+            assert!(reason.starts_with(start), "{reason}");
+        }
+        // This one goes up to the end, so it is known whether all of it is there.
+        match last {
+            Ok(done) => assert!(whole.ends_with(&samples(&done.to))),
+            Err(reason) => assert!(reason.ends_with(" of it cannot be read"), "{reason}"),
+        }
     };
-    // In the second song. What comes before that is as it was.
+    // In the second song. The first one is as it was, unless FFmpeg has read on after it until the
+    // damage, which depends on how fast everything else is.
     scene.damage("Music/Set.flac", 500..501);
     let done = scene.convert(Target::Flac, &Place::Converted);
-    assert!(whole.starts_with(&samples(&done[0].as_ref().unwrap().to)));
-    done[1..].iter().for_each(damaged);
+    match &done[0] {
+        Ok(done) => assert!(whole.starts_with(&samples(&done.to))),
+        Err(reason) => assert!(reason.contains("shortly after it"), "{reason}"),
+    }
+    damaged(&done[1..]);
     // In the first one, where FFmpeg loses several blocks and has as much sound for the second.
     scene.damage("Music/Set.flac", 100..200);
     let done = scene.convert(Target::Flac, &Place::Converted);
-    done.iter().for_each(damaged);
+    damaged(&done);
 
     // Other files are damaged more often, and may still be all that there is.
     let arguments = [&arguments[..], &["-b:a", "128k"]].concat();
@@ -248,12 +260,33 @@ fn damage_can_move_all_songs_after_it() {
     let done = scene.convert(Target::Flac, &Place::Converted);
     let notes = done.iter().map(|done| &done.as_ref().unwrap().notes[..]);
     let notes: Vec<_> = notes.collect();
-    assert_eq!(notes[0], [""; 0]);
     let [note] = notes[1] else {
         panic!("{notes:?}")
     };
     assert!(note.starts_with("The file seems to be damaged ("), "{note}");
     assert!(note.ends_with("may start and end in the wrong places."));
+}
+
+#[test]
+fn a_tag_that_ffmpeg_cannot_read_is_no_damage() {
+    if program().is_none() {
+        return;
+    }
+    let mut scene = Scene::recording("Music/Set.wv", &["-f", "lavfi", "-i", SWEEP], SHEET);
+    let path = scene.at("Music/Set.wv");
+    let whole = samples(&path);
+    // FFmpeg takes an ID3v1 tag after the sound of a WavPack file for a broken part of that.
+    let mut file = File::options().append(true).open(&path).unwrap();
+    file.write_all(b"TAGSet").unwrap();
+    file.write_all(&[0; 122]).unwrap();
+    drop(file);
+    scene.songs.clear();
+    scene.select("Music/Set.wv");
+    let scene = scene.divide();
+    let last = scene.convert(Target::Flac, &Place::Converted).pop();
+    let last = last.unwrap().unwrap();
+    assert_eq!(last.notes, [""; 0]);
+    assert!(whole.ends_with(&samples(&last.to)));
 }
 
 #[test]
