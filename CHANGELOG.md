@@ -36,6 +36,10 @@ uses [Semantic Versioning](https://semver.org/).
 - **Look Up Tags** shows the front cover of the chosen release from the Cover Art Archive. Check
   **Front cover** to add it to the matched files. The tags can be applied while it loads
   ([#496](https://github.com/viell-dev/slop-media-organizer/issues/496)).
+- The visualizer has six more styles beside the bars, in the manner of old media players: **Wave**,
+  **Fire**, **Mist**, **Star**, **Dots** and **Whirl**. Choose one with the new button in the
+  heading of its panel or with a right-click on the picture
+  ([#566](https://github.com/viell-dev/slop-media-organizer/issues/566)).
 
 ### Changed
 

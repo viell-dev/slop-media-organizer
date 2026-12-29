@@ -54,7 +54,7 @@ use screen::Core;
 pub use screen::{Address, Screen};
 use source::Title;
 use spectrum::Showing;
-pub use spectrum::{Moment, PARTS, Sight, Spectrum};
+pub use spectrum::{Moment, PARTS, POINTS, Sight, Spectrum};
 
 /// How long dropping a [`Player`] waits for the sound device to be closed.
 const CLOSE_TIME: Duration = Duration::from_secs(1);
