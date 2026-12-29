@@ -707,6 +707,28 @@ fn save_prunes_reverted_cells_from_both_stacks_and_keeps_unsaved_changes() {
 }
 
 #[test]
+fn dropping_edits_is_one_reversible_command() {
+    let mut grid = table(&[&["Title", "Album"], &["Song", "Record"]]);
+    let [clear, pictures, other, list] =
+        [at(0, 0), at(0, 1), at(1, 0), at(1, 1)].map(|p| grid.cell(p));
+    grid.edit(clear, "");
+    grid.set_numbered([(pictures, Some((7, "Cover".to_owned())))]);
+    grid.edit(other, "Keep");
+    grid.set_lists(vec![(list, Some(vec!["A".to_owned(), "B".to_owned()]))]);
+    assert_eq!(grid.discard_edits([clear, list, pictures, clear]), 3);
+    assert_eq!(grid.pending_edits(), 1);
+    assert_eq!(grid.value(other), "Keep");
+    assert_eq!(grid.value(clear), "Title");
+    assert_eq!(grid.undo(), 3);
+    assert_eq!(grid.value(clear), "");
+    assert_eq!(grid.numbered_edit(pictures), Some(7));
+    assert_eq!(grid.values_edit(list).unwrap(), ["A", "B"]);
+    assert_eq!(grid.redo(), 3);
+    assert_eq!(grid.value(list), "Record");
+    assert_eq!(grid.pending_edits(), 1);
+}
+
+#[test]
 fn saved_edits_leave_the_undo_history() {
     let mut grid = table(&[&["a", "x"], &["b", "y"]]);
     grid.select(at(0, 0), Select::Replace);

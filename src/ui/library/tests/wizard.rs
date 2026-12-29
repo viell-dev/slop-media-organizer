@@ -223,8 +223,56 @@ pub(super) fn round_trip(app: &gtk::Application) {
     single(&library);
     window.close();
     subtracks(app, &music);
+    recover_edits(app);
     tempo::round_trip(app);
     pictures::round_trip(app);
+}
+
+/// Try a missing file again, and take one value from it without losing a deliberate clear.
+fn recover_edits(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let path = music.join("a.flac");
+    fs::copy("tests/fixtures/tone.flac", &path).unwrap();
+    play::tag(&path, "Original");
+    let (window, library) = build(app, &paths(dir.path()), Some(music));
+    window.present();
+    wait_for_library(&library, 1, 0);
+    input::click_row(&library.canvas, 0);
+    let form = Form::open(&library);
+    let review = button(form.window.upcast_ref(), "Review Edits").unwrap();
+    assert!(!review.is_visible());
+    form.write("Title", "Mine");
+    form.write("Album", "");
+    let moved = dir.path().join("moved.flac");
+    fs::rename(&path, &moved).unwrap();
+    form.window.activate_action("batch.save", None).unwrap();
+    wait_for(|| review.is_visible());
+    review.emit_clicked();
+    let dialog = opened("Review Edits");
+    let click = |name| button(dialog.upcast_ref(), name).unwrap().emit_clicked();
+    play::tag(&moved, "Theirs");
+    fs::rename(&moved, &path).unwrap();
+    let original = fs::read(&path).unwrap();
+    click("Try Again");
+    wait_for(|| button(dialog.upcast_ref(), "Try Again").is_none());
+    let [keep, take]: [gtk::CheckButton; 2] = widgets(&dialog).try_into().unwrap();
+    assert_label(&keep, "Title, Your edit, Mine");
+    assert_label(&take, "Title, In file, Theirs");
+    take.set_active(true);
+    click("Apply");
+    // GTK 4.14 still looks up the parent when the last reference to the dialog goes.
+    drop(dialog);
+    wait_for(|| form.value("Title") == "Theirs");
+    assert_eq!(form.value("Album"), "");
+    form.undo();
+    assert_eq!(form.value("Title"), "Mine");
+    assert_eq!(fs::read(&path).unwrap(), original);
+    form.save();
+    let fields = [Field::Title, Field::Artist, Field::Album];
+    assert_eq!(saved(&path, fields), ["Mine", "Björk", ""]);
+    window.close();
 }
 
 /// What is typed is an edit once the user goes on, and each file has its own values.
