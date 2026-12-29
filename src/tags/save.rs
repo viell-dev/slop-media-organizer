@@ -19,11 +19,11 @@ use super::{
     plan::Step,
 };
 use crate::stat::Stat;
-pub(crate) use system::rename;
 #[cfg(not(windows))]
 pub(crate) use system::user_attributes;
 #[cfg(windows)]
 pub(crate) use system::{create_new, is_encrypted, keep_access};
+pub(crate) use system::{place, rename};
 
 /// What follows the name of a file that made room for its copy while it was open, before six more
 /// characters.

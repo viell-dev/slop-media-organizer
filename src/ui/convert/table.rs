@@ -7,7 +7,7 @@ use gtk::{accessible::Property, glib, prelude::*};
 /// The titles of the columns, and whether they get the space that is left.
 const COLUMNS: [(&str, bool); 4] = [
     ("File", true),
-    ("Now", false),
+    ("Sound", false),
     ("New file", true),
     ("Size", false),
 ];

@@ -19,7 +19,7 @@ use crate::{
     subtracks::{self, Beside},
     tags::{
         self, Custom, CustomId, CustomTag, Field, Fields, Kept, KeptValue, Location, NativeKey,
-        Rules,
+        Rules, Use,
         pictures::{Edit, Kind, List, Picture},
         save::Change,
     },
@@ -196,7 +196,11 @@ fn every_format_becomes_both() {
         fs::create_dir(scene.at("New")).unwrap();
         let done = scene.convert(target, &Place::Folder(scene.at("New")));
         for (ending, done) in endings.iter().zip(done) {
-            let done = done.unwrap_or_else(|reason| panic!("{ending}: {reason}"));
+            let done = match done {
+                // FFmpeg 6 takes such a file for one whose channels change.
+                Err(reason) if ending == "tak" && reason.contains("Channel layout") => continue,
+                done => done.unwrap_or_else(|reason| panic!("{ending}: {reason}")),
+            };
             assert_eq!(done.notes, [""; 0], "{ending}");
             let new = tags::summary(&done.to).unwrap();
             assert_eq!(new.format, target.format());
@@ -369,7 +373,16 @@ fn texts_that_belong_to_no_tag_come_along() {
     let (_, items) = new.tags.get(Location::Id3).unwrap();
     let items: Vec<_> = items.iter().collect();
     assert_eq!(items, [("TXXX:SHELF", vec!["Blue"])]);
-    // The settings can say that such texts are to go.
+    // The settings can say that such texts are to go, one of them or all.
+    let key = NativeKey::new(Location::Id3, "TXXX:SHELF").with(Use::Remove);
+    scene.custom = shelf(key);
+    fs::remove_file(scene.at("Music/Song.mp3")).unwrap();
+    scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert!(read(&scene.at("Music/Song.mp3")).tags.is_empty());
+    scene.custom = Custom::default();
     let mut rules = Rules::default();
     rules.remove_unmapped = true;
     scene.custom.set_rules(rules);
@@ -503,6 +516,57 @@ fn subtracks_come_along() {
 }
 
 #[test]
+fn the_library_keeps_what_a_list_of_subtracks_has_no_place_for() {
+    if program().is_none() {
+        return;
+    }
+    // Chapters of an MP3 file have no place for the writer of a song and the artist of them all.
+    let scene = Scene::new().made("Music/Set.flac", &SINE);
+    let old = scene.at("Music/Set.flac");
+    let sheet = SHEET.replace(
+        "    PERFORMER",
+        "    SONGWRITER \"Tom Reed\"\n    PERFORMER",
+    );
+    put(
+        &old,
+        NativeKey::new(Location::Vorbis, "CUESHEET"),
+        &[&sheet],
+    );
+    // This one beside the file is for a longer recording, so it does not count.
+    let other = SHEET.replace("INDEX 01 00:01:00", "INDEX 01 09:00:00");
+    fs::write(old.with_extension("cue"), other).unwrap();
+    let done = scene
+        .convert(Target::Mp3, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert_eq!(done.notes, [""; 0]);
+    let songs = done.kept.songs().iter().map(|song| {
+        let kept = song
+            .kept
+            .iter()
+            .map(|(field, value)| (field, &*value.values[0]));
+        (&*song.title, kept.collect::<Vec<_>>())
+    });
+    let artist = (Field::AlbumArtist, "The Quiet Hours");
+    assert_eq!(
+        songs.collect::<Vec<_>>(),
+        [
+            ("Harbor Lights", vec![artist]),
+            ("Low Tide", vec![artist, (Field::Writer, "Tom Reed")]),
+        ]
+    );
+    // There is no library for a file elsewhere, and a sheet in the tags has a place for it.
+    fs::create_dir(scene.at("New")).unwrap();
+    let there = Place::Folder(scene.at("New"));
+    let done = scene.convert(Target::Mp3, &there).remove(0).unwrap();
+    let note = "There is no place for values of its subtracks: Album artist, Writer.";
+    assert_eq!(done.notes, [note]);
+    assert!(done.kept.is_empty());
+    let done = scene.convert(Target::Flac, &there).remove(0).unwrap();
+    assert_eq!(done.notes, [""; 0]);
+}
+
+#[test]
 fn damaged_files_are_told_from_whole_ones() {
     if program().is_none() {
         return;
@@ -517,6 +581,8 @@ fn damaged_files_are_told_from_whole_ones() {
         .made("Music/Flipped.flac", &noise)
         .made("Music/Short.flac", &noise)
         .made("Music/Short.mp3", &noise)
+        .made("Music/Ended.flac", &noise)
+        .made("Music/Sent.flac", &noise)
         .made("Music/Tail.flac", &noise)
         .made("Music/Whole.flac", &noise);
     let change = |name: &str, change: &dyn Fn(&mut Vec<u8>)| {
@@ -531,45 +597,55 @@ fn damaged_files_are_told_from_whole_ones() {
     });
     change("Short.flac", &|bytes| bytes.truncate(bytes.len() / 2));
     change("Short.mp3", &|bytes| bytes.truncate(bytes.len() / 2));
+    // The number of samples is in the last bits of these. One file is to have a few more than were
+    // written, as if it ended between two frames. The other one does not say it, like those that are
+    // written while they are sent.
+    change("Ended.flac", &|bytes| bytes[24] += 0x40);
+    change("Sent.flac", &|bytes| {
+        bytes[21] &= 0xf0;
+        bytes[22..26].fill(0);
+        bytes.truncate(bytes.len() / 2);
+    });
     // An old tag behind the sound does no harm.
     change("Tail.flac", &|bytes| {
         bytes.extend(b"TAG");
         bytes.extend([0; 125]);
     });
     scene.songs.clear();
-    for name in [
-        "Flipped.flac",
-        "Short.flac",
-        "Short.mp3",
-        "Tail.flac",
-        "Whole.flac",
-    ] {
+    let failing = [
+        (
+            "Flipped.flac",
+            "the file is damaged, and less than 0.1 seconds",
+        ),
+        // Where the middle of the file is depends on the version of FFmpeg.
+        ("Short.flac", "the file is damaged, and 1."),
+        ("Ended.flac", "the file is damaged, and 0.3 seconds"),
+        ("Sent.flac", "the file is damaged: "),
+    ];
+    let names = failing.map(|(name, _)| name);
+    for name in names
+        .iter()
+        .chain(&["Short.mp3", "Tail.flac", "Whole.flac"])
+    {
         scene.select(&format!("Music/{name}"));
     }
-    fs::create_dir_all(scene.at("New/Short.flac")).unwrap();
-    let plan = scene
-        .selection()
-        .plan(Target::Flac, &Place::Folder(scene.at("New")), true);
-    assert_eq!(plan.count(), 3, "{plan:?}");
-    fs::remove_dir(scene.at("New/Short.flac")).unwrap();
-    scene.songs.remove(1);
+    fs::create_dir(scene.at("New")).unwrap();
+    // Two of them have the same name.
+    fs::rename(scene.at("Music/Short.mp3"), scene.at("Music/Cut.mp3")).unwrap();
+    scene.songs[4].path = scene.at("Music/Cut.mp3");
     let done = scene.convert(Target::Flac, &Place::Folder(scene.at("New")));
-    let failed = done[0].as_ref().unwrap_err();
-    assert!(
-        failed.starts_with("the file is damaged, and less than 0.1 seconds"),
-        "{failed}"
-    );
-    let notes = done[1].as_ref().unwrap().notes.join(" ");
-    assert!(notes.contains("1.5 seconds shorter"), "{notes}");
+    for ((name, reason), done) in failing.iter().zip(&done) {
+        let failed = done.as_ref().unwrap_err();
+        assert!(failed.starts_with(reason), "{name}: {failed}");
+    }
+    let notes = done[4].as_ref().unwrap().notes.join(" ");
+    assert!(notes.contains(" is 1."), "{notes}");
     assert!(notes.contains("damaged"), "{notes}");
-    for done in &done[2..] {
+    for done in &done[5..] {
         assert_eq!(done.as_ref().unwrap().notes, [""; 0]);
     }
     // Nothing is left of what has failed.
-    assert_eq!(
-        scene.names("New"),
-        ["Short.flac", "Tail.flac", "Whole.flac"]
-    );
+    assert_eq!(scene.names("New"), ["Cut.flac", "Tail.flac", "Whole.flac"]);
 }
 
 #[test]
@@ -597,6 +673,49 @@ fn surround_sound_is_mixed_for_mp3() {
     assert_eq!(new.properties.channels(), Some(2));
     assert_eq!(new.properties.sample_rate(), Some(48_000));
     assert_eq!(new.fields.keys().collect::<Vec<_>>(), [&Field::Title]);
+}
+
+/// A Matroska file only says how long everything in it is together.
+#[test]
+fn a_song_can_be_shorter_than_its_file() {
+    if program().is_none() {
+        return;
+    }
+    let late = |offset| {
+        let more = ["-c:a", "flac", "-output_ts_offset", offset];
+        [&SINE[..], &more].concat()
+    };
+    let scene = Scene::new()
+        .made("Music/One.mka", &late("0.125"))
+        .made("Music/Two.mka", &late("0.75"));
+    let done = scene.convert(Target::Flac, &Place::Beside);
+    let notes: Vec<_> = done
+        .iter()
+        .map(|done| done.as_ref().unwrap().notes.join(" "))
+        .collect();
+    assert_eq!(notes[0], "");
+    assert!(
+        notes[1].contains("shorter than this one seems to be"),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn sound_that_is_too_precise_for_flac_is_told() {
+    if program().is_none() {
+        return;
+    }
+    // The player does not say how many bits the samples of such a file have.
+    let precise = [&SINE[..], &["-c:a", "pcm_s32le"]].concat();
+    let usual = [&SINE[..], &["-c:a", "pcm_s24le"]].concat();
+    let scene = Scene::new()
+        .made("Music/One.mka", &precise)
+        .made("Music/Two.mka", &usual);
+    let plan = scene.selection().plan(Target::Flac, &Place::Beside, false);
+    let [warning] = &plan.warnings[..] else {
+        panic!("{:?}", plan.warnings);
+    };
+    assert!(warning.starts_with("1 file is more precise"), "{warning}");
 }
 
 #[test]
@@ -707,7 +826,7 @@ fn nothing_is_replaced() {
     let [fate] = &scene.fates(Target::Flac, &Place::Beside)[..] else {
         panic!();
     };
-    assert_eq!(fate.contains("too long"), !cfg!(windows), "{fate}");
+    assert!(fate.contains("too long"), "{fate}");
 }
 
 #[test]

@@ -49,6 +49,23 @@ pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// Give a new file its name, where nothing is yet.
+pub(crate) fn place(new: &Path, to: &Path) -> io::Result<()> {
+    match renameat_with(CWD, new, CWD, to, RenameFlags::NOREPLACE) {
+        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => place_in_steps(new, to),
+        result => Ok(result?),
+    }
+}
+
+/// Do the same on network drives that cannot look and rename in one go. An empty file gets the name
+/// first, which fails if anything else has it.
+fn place_in_steps(new: &Path, to: &Path) -> io::Result<()> {
+    File::create_new(to)?;
+    fs::rename(new, to).inspect_err(|_| {
+        let _ = fs::remove_file(to);
+    })
+}
+
 /// Put the copy in the place of the file.
 pub(super) fn replace(copy: &Path, target: &Path) -> io::Result<()> {
     fs::rename(copy, target)
@@ -157,6 +174,26 @@ mod tests {
             title(&read(&path)?).save(&path),
             Err(Error::FileKind)
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn a_new_file_takes_no_name_that_is_in_use() -> Result<(), Failure> {
+        let dir = tempfile::tempdir()?;
+        let [new, name] = ["new", "name"].map(|name| dir.path().join(name));
+        for place in [place, place_in_steps] {
+            fs::write(&new, "new")?;
+            place(&new, &name)?;
+            assert!(!new.exists());
+            fs::write(&new, "other")?;
+            let error = place(&new, &name).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+            assert_eq!(fs::read(&name)?, b"new");
+            fs::remove_file(&name)?;
+            fs::remove_file(&new)?;
+            place(&new, &name).unwrap_err();
+            assert!(!name.exists());
+        }
         Ok(())
     }
 

@@ -704,19 +704,31 @@ pub(super) fn name(start: &[u8]) -> Option<String> {
     name.next().map(|name| name.text())
 }
 
-/// The kind of each track in a file, and how it is encoded.
-fn track_list(path: &Path) -> io::Result<Vec<(Option<u64>, String)>> {
+struct Track {
+    kind: Option<u64>,
+    /// How it is encoded.
+    codec: String,
+    /// The bits of each sample.
+    bits: Option<u64>,
+}
+
+fn track_list(path: &Path) -> io::Result<Vec<Track>> {
     let mut reader = BufReader::new(File::open(path)?);
     let mut found = Vec::new();
     let elements = index(&mut reader)?.elements;
     for list in elements.iter().filter(|part| part.id == id::TRACKS) {
         for track in parts(&content(&mut reader, list, MOST)?)? {
             if track.id == id::TRACK {
-                let parts = parts(track.content)?;
-                let part = |id| parts.iter().find(|part| part.id == id);
-                let codec = part(id::CODEC).map(Part::text);
-                let kind = part(id::TRACK_TYPE).and_then(Part::number);
-                found.push((kind, codec.unwrap_or_default()));
+                let known = parts(track.content)?;
+                let part = |id| known.iter().find(|part| part.id == id);
+                let sound = part(id::AUDIO).map(|sound| parts(sound.content));
+                let sound = sound.transpose()?.unwrap_or_default();
+                let bits = sound.iter().find(|part| part.id == id::BIT_DEPTH);
+                found.push(Track {
+                    kind: part(id::TRACK_TYPE).and_then(Part::number),
+                    codec: part(id::CODEC).map_or_default(Part::text),
+                    bits: bits.and_then(Part::number),
+                });
             }
         }
     }
@@ -733,8 +745,8 @@ pub(super) fn tracks(path: &Path) -> io::Result<Tracks> {
         list => list?,
     };
     Ok(Tracks {
-        sound: list.iter().any(|(kind, _)| *kind == SOUND),
-        video: list.iter().any(|(kind, _)| *kind == VIDEO),
+        sound: list.iter().any(|track| track.kind == SOUND),
+        video: list.iter().any(|track| track.kind == VIDEO),
     })
 }
 
@@ -749,8 +761,19 @@ pub(super) fn has_lossless_sound(path: &Path) -> io::Result<Option<bool>> {
         "A_TTA",
         "A_WAVPACK",
     ];
-    let list = track_list(path)?;
-    let sound = list.iter().find(|(kind, _)| *kind == SOUND);
-    let sound = sound.filter(|(_, codec)| !codec.starts_with("A_DTS") && codec != "A_MS/ACM");
-    Ok(sound.map(|(_, codec)| LOSSLESS.iter().any(|name| codec.starts_with(name))))
+    let sound = sound(path)?.map(|track| track.codec);
+    let sound = sound.filter(|codec| !codec.starts_with("A_DTS") && codec != "A_MS/ACM");
+    Ok(sound.map(|codec| LOSSLESS.iter().any(|name| codec.starts_with(name))))
+}
+
+/// The bits of each sample of the sound in a file, if it says so.
+pub(super) fn bits(path: &Path) -> io::Result<Option<u8>> {
+    let bits = sound(path)?.and_then(|track| track.bits);
+    Ok(bits.and_then(|bits| u8::try_from(bits).ok()))
+}
+
+/// The first track with sound.
+fn sound(path: &Path) -> io::Result<Option<Track>> {
+    let mut list = track_list(path)?.into_iter();
+    Ok(list.find(|track| track.kind == SOUND))
 }

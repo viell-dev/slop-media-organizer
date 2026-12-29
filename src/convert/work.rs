@@ -30,7 +30,7 @@ use crate::{
     library::{Renamed, RenamedFiles},
     paths,
     subtracks::{Beside, NewSheet, name_file},
-    tags::{self, Custom, Field, Kept, Original, carry, save::rename},
+    tags::{self, Custom, Field, Kept, Original, carry, save::place},
 };
 
 /// A conversion that can be carried out.
@@ -210,7 +210,7 @@ fn finish(mut new: TempPath, to: &Path) -> io::Result<u64> {
     file.sync_all()?;
     let size = file.metadata()?.len();
     drop(file);
-    rename(&new, to)?;
+    place(&new, to)?;
     new.disable_cleanup(true);
     Ok(size)
 }
@@ -254,11 +254,17 @@ fn copy_sheet(from: &Path, to: &Path) -> Option<String> {
         Ok(sheet) => sheet?.text?,
         Err(error) => return failed(error.reason()),
     };
+    let name = to.file_name()?.to_string_lossy();
+    let sheet = name_file(&sheet, &name);
     if Beside::stamp(to).is_some() {
+        // It can be from a copy in another format, which has the same name but for the ending.
+        let known = Beside::read(to).ok().flatten().and_then(|known| known.text);
+        if known.is_some_and(|known| name_file(&known, &name) == sheet) {
+            return None;
+        }
         return failed("there is one with its new name already".to_owned());
     }
-    let name = to.file_name()?.to_string_lossy();
-    let new = Beside::create(to, &name_file(&sheet, &name));
+    let new = Beside::create(to, &sheet);
     match new.and_then(NewSheet::place) {
         Ok(()) => None,
         Err(error) => failed(access_reason(&error)),

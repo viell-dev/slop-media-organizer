@@ -1,15 +1,15 @@
 //! What a new file gets from the tags of the one that it was made from, which can have another format.
 
-use std::{borrow::Cow, ffi::OsStr, path::Path};
+use std::{borrow::Cow, collections::BTreeSet, ffi::OsStr, path::Path};
 
 use super::{
-    Custom, Error, Field, Fields, InFile, Kept, Location, Metadata, NativeKey, Others, Use,
+    Custom, Error, Field, Fields, InFile, Kept, Location, Metadata, NativeKey, Others, Plan, Use,
     mistakes,
     pictures::{self, Edit, Kind, LIMIT, List, Picture},
     plan_with, read,
     save::Change,
 };
-use crate::subtracks::{self, NewList, arrange};
+use crate::subtracks::{self, Beside, KeptSong, NewList, SongEdits, Source, arrange, kept_in_new};
 
 /// Names of texts that describe the data in a file, and not the song. Programs write them as they
 /// make the file, and those of another one are wrong.
@@ -90,8 +90,13 @@ pub(crate) fn carry(
         }
     };
     let list = NewList::of_tags(data);
-    let arranged = list.and_then(|list| {
-        let arranged = arrange(&new, (name, &values), None, &list, &[]);
+    let arranged = list.as_ref().and_then(|(list, shared)| {
+        // Another list says the same about all songs, as far as the file itself does not.
+        let mut heading = values.clone();
+        for (field, texts) in shared {
+            heading.entry(*field).or_insert_with(|| texts.clone());
+        }
+        let arranged = arrange(&new, (name, &heading), None, list, &[]);
         let failed = |reason| {
             notes.push(format!(
                 "The subtracks in its tags were not copied: {reason}."
@@ -110,24 +115,55 @@ pub(crate) fn carry(
         items: &items,
     };
     let mut plan = plan_with(&new, &values, Some(&Kept::default()), &others)?;
+    let songs = songs_after(original, &new, (&plan, &values), list.map(|(list, _)| list));
     let library = std::mem::take(&mut plan.library);
     if in_library {
         carried.kept.apply(library);
-        carried.kept.set_songs(kept.songs().to_vec());
+        carried.kept.set_songs(songs);
     } else {
         for field in library.keys() {
             let reason = plan.reasons.get(field).copied();
             let reason = reason.unwrap_or("The file has no place for all of it");
             notes.push(format!("{}: {reason}.", custom.name(*field)));
         }
-        if !kept.songs().is_empty() {
-            notes.push("The library has values for its subtracks that no file has.".to_owned());
+        let fields = songs.iter().flat_map(|song| song.kept.iter());
+        let fields: BTreeSet<_> = fields.map(|(field, _)| field).collect();
+        if !fields.is_empty() {
+            let names: Vec<_> = fields.into_iter().map(|field| custom.name(field)).collect();
+            notes.push(format!(
+                "There is no place for values of its subtracks: {}.",
+                names.join(", ")
+            ));
         }
     }
     if plan.writes() {
         Change::new(&new, plan).fill(to)?;
     }
     Ok(carried)
+}
+
+/// What only the library can have for the songs within the new file, which gets a `list` of them in its
+/// tags. That can have less room than the one of the original.
+fn songs_after(
+    Original { path, data, kept }: Original<'_>,
+    new: &Metadata,
+    (plan, values): (&Plan, &Fields),
+    list: Option<NewList>,
+) -> Vec<KeptSong> {
+    let known = kept.songs();
+    let length = data.properties.duration();
+    let beside = Beside::read(path).ok().flatten();
+    let source = subtracks::find(&data.tags, beside.as_ref(), length).next();
+    // The new file gets the same sheet beside it, if that is the list that counts.
+    let is_beside = source.is_some_and(|found| found.source == Source::Beside);
+    let Some(list) = list.filter(|_| !is_beside) else {
+        return known.to_vec();
+    };
+    let before = subtracks::list(&data.tags, None, length);
+    let written = plan.tags().unwrap_or(&new.tags);
+    let after = subtracks::list(written, None, new.properties.duration());
+    let edits = SongEdits::new();
+    kept_in_new([&before, &after], &list.songs, known, (&edits, values)).after
 }
 
 /// The kind of metadata of a file that a save writes and that can have pictures and texts of any name.
@@ -212,10 +248,12 @@ fn other_texts(
                 }
                 continue;
             };
-            // It can be the key of a tag in this kind of metadata.
+            // It can be the key of a tag in this kind of metadata, and the settings can take it out.
             let mut owners = custom.owners(file.kind_after(to, None), &new.name);
-            let is_taken = owners.any(|(field, _)| values.contains_key(&field))
-                || items.iter().any(|(known, _)| known.same(&new));
+            let is_taken = owners.any(|(field, slot)| {
+                let goes = matches!(slot.key.usage, Use::Remove | Use::Take);
+                goes || values.contains_key(&field)
+            }) || items.iter().any(|(known, _)| known.same(&new));
             drop(owners);
             if is_taken {
                 continue;

@@ -16,7 +16,7 @@ use crate::{
     paths,
     tags::{
         self,
-        save::{Substitute, rename},
+        save::{Substitute, place},
     },
 };
 
@@ -190,7 +190,7 @@ impl NewSheet {
     ///
     /// Fails if there is something else now, and on I/O errors.
     pub(crate) fn place(mut self) -> io::Result<()> {
-        rename(&self.copy, &self.path)?;
+        place(&self.copy, &self.path)?;
         self.copy.disable_cleanup(true);
         Ok(())
     }

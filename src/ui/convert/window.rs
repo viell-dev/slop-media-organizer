@@ -352,7 +352,8 @@ impl ConvertFiles {
     fn show(&self, plan: Plan) {
         let widgets = &self.widgets;
         widgets.say_instead(None);
-        self.table.fill(plan.rows.iter().map(cells).collect());
+        let rows = plan.rows.iter().map(|row| cells(row, plan.target));
+        self.table.fill(rows.collect());
         let texts = plan.trouble.iter().chain(&plan.warnings);
         widgets.warn(&texts.cloned().collect::<Vec<_>>());
         self.show_count(plan.count());
@@ -605,21 +606,20 @@ fn capitalized(text: &str) -> String {
 }
 
 /// What the table says about a file before it is converted.
-fn cells(row: &Row) -> [Cell; 4] {
+fn cells(row: &Row, target: Target) -> [Cell; 4] {
     let path = |path: &Path| Cell::new(name(path)).tip(printable(&path.to_string_lossy()));
     let old = size(row);
     let sound = row.sound.as_ref();
+    let mut about = sound.map_or_default(Sound::about);
     let (new, size) = match &row.fate {
         Fate::Convert(to) => {
+            if let Some(change) = sound.and_then(|sound| sound.becomes(target)) {
+                about = format!("{about} → {change}");
+            }
             let new = glib::format_size(row.size);
             (path(to), format!("{old} → about {new}"))
         }
         Fate::LeftOut(reason) => (Cell::new(reason.clone()).class("dim-label"), old.into()),
     };
-    [
-        path(&row.song.path),
-        Cell::new(sound.map_or_default(Sound::about)),
-        new,
-        Cell::new(size),
-    ]
+    [path(&row.song.path), Cell::new(about), new, Cell::new(size)]
 }
