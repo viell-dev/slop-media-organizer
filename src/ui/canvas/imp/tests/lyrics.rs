@@ -335,7 +335,7 @@ fn from_file(canvas: &Widget, file: &Path) {
     assert_eq!(window.text(), "[00:01.00]Café\n[00:02.00]Bar");
     // Until the text is there, nothing else changes it or takes it.
     text.wait(true);
-    let [ok, open] = ["_OK", "Open _File…"].map(|label| window.button(label));
+    let [ok, open] = ["_OK", "Open _File"].map(|label| window.button(label));
     assert!(!ok.is_sensitive() && !open.is_sensitive());
     press_key(&window.0, gdk::Key::Return, gdk::ModifierType::CONTROL_MASK);
     assert!(window.0.is_visible());

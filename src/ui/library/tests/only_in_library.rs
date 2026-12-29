@@ -250,20 +250,20 @@ fn lose_nothing_unasked(library: &Library, path: &Path) {
 fn move_and_remove(library: &Library) {
     use super::{libraries::command, opened, widgets};
 
-    command(library, 0, "My Library", "New Library…");
+    command(library, 0, "My Library", "New Library");
     widgets::<gtk::Entry>(&opened("New Library"))[0].set_text("Live");
     respond("Create");
     wait_for(|| library.navigation.name() == "Live");
-    command(library, 1, "Music", "Move to Library…");
+    command(library, 1, "Music", "Move to Library");
     respond("Move");
     wait_for(|| library.navigation.below(&["Live"]) == ["Music"]);
     assert_eq!(text(library, "a.m4a", Column::Kept), "Notes");
-    command(library, 0, "Live", "Rename Library…");
+    command(library, 0, "Live", "Rename Library");
     widgets::<gtk::Entry>(&opened("Rename Library"))[0].set_text("Concerts");
     respond("Rename");
     wait_for(|| library.navigation.name() == "Concerts");
     assert_eq!(library.navigation.below(&["Concerts"]), ["Music"]);
-    command(library, 0, "Concerts", "Remove Library…");
+    command(library, 0, "Concerts", "Remove Library");
     wait_for(|| {
         gtk::Window::list_toplevels().iter().any(|window| {
             widgets::<gtk::Label>(window).iter().any(|label| {

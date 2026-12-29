@@ -82,18 +82,18 @@ named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder as in
 `cargo run --locked -- ~/Music`, to add a folder to it.
 
 To start another library, right-click **Entire collection** or a library in **Navigation** and
-choose **New Library…**. The Menu key and Shift+F10 open the same menu. Give the library a name
-of its own. It opens empty, ready for **Add Folder…** in its menu. **Rename Library…** changes
+choose **New Library**. The Menu key and Shift+F10 open the same menu. Give the library a name
+of its own. It opens empty, ready for **Add Folder** in its menu. **Rename Library** changes
 the name at any time.
 
 When you have several libraries, **Add Folder** and a folder given on the command line go to
 the selected library or the library of the selected folder. From anywhere else, you choose a
 library by name. To change where a folder belongs, right-click the library folder and choose
-**Move to Library…**. This takes all its subfolders with it, even on a disconnected drive.
+**Move to Library**. This takes all its subfolders with it, even on a disconnected drive.
 The files stay where they are. Their tags, including [values that only the library
 has](#values-that-only-the-library-has), go with them without reading the files again.
 
-**Remove Library…** in a library’s menu removes it and all its folders from the index. The files
+**Remove Library** in a library’s menu removes it and all its folders from the index. The files
 stay on disk. Any values that only the library has are lost. To keep them, move the folders to
 another library first. The last library can be renamed but cannot be removed.
 
@@ -190,7 +190,7 @@ starts the refresh as it is. There are two options:
 
 To refresh one library folder or a folder in it, with its subfolders, right-click it in
 the **Navigation** panel, or select it and press the Menu key or Shift+F10, and choose
-**Refresh…**. It has the same options.
+**Refresh**. It has the same options.
 
 #### Files that are not found
 
@@ -220,9 +220,9 @@ that you have copied to it by their name, size and time. The others stay not rea
 cannot tell whether the old drive will be back. To forget them, remove the library folder and add
 it again. Other files on the new drive can be renamed once the library was refreshed.
 
-Either returns to normal when a refresh finds it again. **Remove Folder from Library…**,
+Either returns to normal when a refresh finds it again. **Remove Folder from Library**,
 in the same context menu, forgets a library folder with all its files and leaves them on
-disk. **Delete Folder…** [deletes them as well](#deleting-files-and-folders).
+disk. **Delete Folder** [deletes them as well](#deleting-files-and-folders).
 
 #### Issues
 
@@ -364,7 +364,7 @@ folder with more than 1,000,000 files lists none, as in the library. **This devi
 nothing and asks you to choose a folder.
 
 While a folder under **This device** is chosen, F5 lists it again and keeps the selected files it
-still has, without refreshing the library. **Edit Tags…** opens the same editor. When it closes, the
+still has, without refreshing the library. **Edit Tags** opens the same editor. When it closes, the
 list reads the edited files again and keeps the selection. Edited files that are also in a library
 are read into the index as well, if their path is the one the library has. A file reached another
 way, such as through a link to its folder, is updated by the library's next refresh. **Add Folder**
@@ -389,17 +389,17 @@ those of its subfolders. Headings work as in the editor, except that
 Shift+click adds a column to the sort like Ctrl+click. [Columns and presets](#columns-and-presets)
 describes how to choose which columns show.
 
-**Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
-Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
-[**Rename _n_ Files…**](#renaming-files), [**Calculate ReplayGain**](#calculate-replaygain),
+**Edit Tags** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
+Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files**,
+[**Rename _n_ Files**](#renaming-files), [**Calculate ReplayGain**](#calculate-replaygain),
 **Add _n_ Files to Playlist**, **Play _n_ Files Next**, [**Show in File
 Manager**](#files-in-the-file-manager), **Select All**,
-[**Delete _n_ Files…**](#deleting-files-and-folders) and the commands for
+[**Delete _n_ Files**](#deleting-files-and-folders) and the commands for
 [columns](#columns-and-presets).
 Right-clicking a file outside the selection selects it first. Of the library commands, only
 **Calculate ReplayGain** writes to audio files. Only **Rename Files** moves, copies and renames
-files, and it updates [their names in CUE sheets](#other-files). Only **Delete _n_ Files…** and
-**Delete Folder…** delete any.
+files, and it updates [their names in CUE sheets](#other-files). Only **Delete _n_ Files** and
+**Delete Folder** delete any.
 The editor reads the files again and has its own column layout. Close it to return to the library
 with the same selection. The library
 then reads the edited files again: saved values appear and sort into place, and
@@ -479,7 +479,7 @@ subtracks are listed. A CUE sheet has no place for the album gain of a single so
 library has that one.
 
 **Rename Files** and **Delete** are for whole files. **Rename Files** takes a `.cue` file with the
-same name along, and **Delete _n_ Files…** leaves it where it is. [**Library issues**](#issues)
+same name along, and **Delete _n_ Files** leaves it where it is. [**Library issues**](#issues)
 lists files whose tags have other subtracks than the CUE sheet beside them, and those with subtracks
 that start after their end.
 
@@ -489,7 +489,7 @@ until the file can be read. Each refresh tries that again.
 
 ### The Subtrack Editor
 
-The Subtrack Editor sets where the songs in a recording start. Open it with **Edit Subtracks…** in
+The Subtrack Editor sets where the songs in a recording start. Open it with **Edit Subtracks** in
 the context menu of a file or of its subtracks. It always shows the whole file: a strip from its
 start to its end, and below it a table with a row for each subtrack. The sound of the file never
 changes.
@@ -508,10 +508,10 @@ on until the next one starts, and the last one to the end of the file.
 - **Titles and artists** can be typed or pasted here too, such as a list of titles with one in each
   line. A subtrack without an artist has that of the file, shown lighter. The [tag
   editor](#recordings-with-subtracks) has the other tags.
-- **Open CUE Sheet…** takes the subtracks from a `.cue` file anywhere, whatever audio file it is for,
+- **Open CUE Sheet** takes the subtracks from a `.cue` file anywhere, whatever audio file it is for,
   with their titles, artists and what else it has. Subtracks that the file had already keep the tags
   that this sheet has for none. The sheet stays as it is.
-- **Split Evenly…** divides the file into up to 99 subtracks of the same length. Those that there
+- **Split Evenly** divides the file into up to 99 subtracks of the same length. Those that there
   are keep their titles and artists, from the first one on.
 - **Undo** and **Redo** (Ctrl+Z and Ctrl+Shift+Z) are for all of these.
 
@@ -550,7 +550,7 @@ New subtracks go into the tags at first, if the format has a place for them. **S
 [**Settings**](#settings) chooses a CUE file instead. Files that have subtracks keep them where they
 are until you change that in the editor.
 
-**Remove Subtracks…** in the context menu of a file takes its lists away, also for several files at
+**Remove Subtracks** in the context menu of a file takes its lists away, also for several files at
 once. A window says what happens to them before you agree. Values that only the library had for the
 subtracks come back if the same list does, such as from the trash.
 
@@ -969,7 +969,7 @@ goes on with the playlist at once.
   in which they play.
 - **Remove:** Delete takes the selected files off the playlist. The files stay, and a file
   that is being played goes on to its end. **Clear Playlist** in the context menu removes
-  all of them. **Delete Files from Disk…** in that menu [deletes the
+  all of them. **Delete Files from Disk** in that menu [deletes the
   files](#deleting-files-and-folders).
 - **Columns:** the playlist can show the same columns as the library, with a [layout and
   presets](#columns-and-presets) of its own.
@@ -1093,7 +1093,7 @@ file that had none: in its tags, or in a CUE file beside it.
 - The check mark turns a rule on or off. **Move Up** and **Move Down**, Alt+Up and Alt+Down,
   or dragging a rule change the order.
 
-The defaults below the rules are what the options of **Tags from File Name…** start with.
+The defaults below the rules are what the options of **Tags from File Name** start with.
 
 **Renaming Files** has the [characters that are replaced](#characters-that-are-replaced) in the
 names of files and folders when you rename files after their tags. The check mark turns a
@@ -1130,7 +1130,7 @@ into each other. The button in the player bar turns the crossfade on and off.
 
 The two pages under **Advanced** decide what a save writes to your files, what it removes, and
 where it puts each tag. With a wrong choice, one save can delete tags from many files. So both
-pages are locked at first. They say what they can do, and **Unlock Advanced Settings…** shows
+pages are locked at first. They say what they can do, and **Unlock Advanced Settings** shows
 the settings once you confirm it. This unlocks both pages for good, without **Apply**, and
 neither **Cancel** nor **Reset Page** locks them again. The app only asks again if its settings
 file is lost.
@@ -1140,7 +1140,7 @@ does](#the-metadata-of-a-file) with each kind of metadata in each file format, t
 of ID3v2 tags, and whether a save removes all fields that no tag has.
 
 **Tag Mapping** lists every tag. Open a group such as **ReplayGain** to see its tags. Enter
-or a double-click on a tag opens [**Edit Tag…**](#where-files-store-a-tag). You can also add
+or a double-click on a tag opens [**Edit Tag**](#where-files-store-a-tag). You can also add
 and remove [custom tags](#more-tags-and-custom-tags).
 
 - **Hidden** takes a tag out of column menus, **Search**, **Navigation**, **Tags**, **Tags from File
@@ -1195,7 +1195,7 @@ editor. **Copy** in the context menu, or Ctrl+C, copies the text of the selected
 closes the window without changing the selection.
 
 File names, folders and file properties are read-only, and so are tag values containing NUL
-characters, which are shown as `␀`. [Split Cell…](#tags-with-several-values) can separate text at a
+characters, which are shown as `␀`. [Split Cell](#tags-with-several-values) can separate text at a
 NUL character before you edit it. A cell with a mark in its top right corner has a [value that only
 the library has](#values-that-only-the-library-has). Italic headings mark read-only columns. Hover
 over a heading or open **Manage Columns** to see its full name and read-only status. Choose
@@ -1256,7 +1256,7 @@ Drag a heading to move its column, or press Escape to leave it where it was. Dra
 the right edge of a heading to resize the column, or double-click the edge to fit
 the column to its cell contents. Long headings can be clipped. Hover to read them.
 
-The context menus of a heading and of a cell have **Manage Columns…** and **Reset Columns**,
+The context menus of a heading and of a cell have **Manage Columns** and **Reset Columns**,
 described [below](#columns-and-presets). That of a cell, which also opens with Shift+F10 or the Menu
 key, has **Sort by Current Column** as well, which works like a click on the heading.
 
@@ -1301,10 +1301,10 @@ Open **BPM** under **More** or in the menu of a cell in the tag editor. The numb
 minute is a tag like any other. Check the edits in **Info**, undo them with Ctrl+Z or keep them with
 **Save**. The [tag wizard](#the-tag-wizard) has buttons for this beside the BPM of a song.
 
-- **Tap BPM…** is for the song at the cursor. Play it and press Space or click **Tap** on each beat.
+- **Tap BPM** is for the song at the cursor. Play it and press Space or click **Tap** on each beat.
   The number appears on the second tap and follows the average of your taps. **Reset** or a pause of
   more than three seconds starts a new count. **Apply** puts the number in the cell.
-- **Calculate BPM…** listens to each song with a selected cell, including individual subtracks. It
+- **Calculate BPM** listens to each song with a selected cell, including individual subtracks. It
   fills in empty values. Turn on **Replace existing BPM values** to change the others too. **Stop**
   keeps the results of files already measured. If no beat was found, the old value stays.
 - **Halve BPM** and **Double BPM** change the numbers for the selected songs in one step. For
@@ -1342,27 +1342,28 @@ lock to read what closing it would replace, and press Ctrl+L to use it from the 
 **Undo** takes the change back in all files. A file that cannot take the value is skipped, and the
 status line names it. **More** → **Unlock All** opens all locks.
 
-The button **…** beside a tag, or F4, offers what fits it: the [split of an
-artist](#songs-with-several-artists), the [list of genres, labels or
-people](#tags-with-several-values), or the choices for a release type. If the lock is closed, all
-files get the result. [Lyrics](#lyrics) have a tab with **Open File…** and **Remove Times**.
+**Split** beside a tag divides its text into [several artists](#songs-with-several-artists) or
+[several genres, labels or people](#tags-with-several-values). **Choose** offers the choices for a
+release type, a release status or a medium. F4 does the same for the tag that you are at. If the
+lock is closed, all files get the result. [Lyrics](#lyrics) have a tab with **Open File** and
+**Remove Times**.
 
-Beside **BPM**, **Tap…** and **Calculate…** find [the tempo of the song](#tap-or-calculate-bpm). A
+Beside **BPM**, **Tap** and **Calculate** find [the tempo of the song](#tap-or-calculate-bpm). A
 **?** there and in the list of files means that a calculated tempo is unsure. The context menu of
 the field can halve or double the number. If the lock is closed, all files get the tempo that you
-tap. **Calculate…** then measures each file, and the lock opens if they differ. **More** →
-**Calculate BPM…** always measures all files.
+tap. **Calculate** then measures each file, and the lock opens if they differ. **More** →
+**Calculate BPM** always measures all files.
 
-**Edit Credits…**, below the tags for people and under **More**, shows [everyone who worked on the
+**Edit Credits**, below the tags for people and under **More**, shows [everyone who worked on the
 song](#credits) in one list. Tags with a closed lock get the same people in all files.
 
 **Pictures**, on the tab **Album**, shows the first [picture](#pictures) of the file and says how
-many more there are. **Edit…**, or F4 there, adds, replaces and removes the pictures of this file.
-To give a whole album the same cover, choose **Edit for All _n_ Files…** beside it, or **More** →
-**Edit Pictures…**. There is no lock for this.
+many more there are. **Edit**, or F4 there, adds, replaces and removes the pictures of this file.
+To give a whole album the same cover, choose **Edit for All _n_ Files** beside it, or **More** →
+**Edit Pictures**. There is no lock for this.
 
-**More** has [**Tags from File Name…**](#reading-tags-from-file-names) for all files,
-**Auto-number…** for the tracks, or for the discs or movements if you are at that tag, and the
+**More** has [**Tags from File Name**](#reading-tags-from-file-names) for all files,
+**Auto-number** for the tracks, or for the discs or movements if you are at that tag, and the
 commands for upper and lower case. These change the tag that you are at, in all files if its lock is
 closed. [**Calculate ReplayGain**](#calculate-replaygain) measures all files.
 
@@ -1373,13 +1374,13 @@ the tabs, and the app remembers it.
 - **Advanced** has every tag, in smaller groups, with those for loudness. The IDs of online
   databases are there too, once you show them under [**Tag Mapping**](#where-files-store-a-tag).
 
-Choose **Edit…** beside the templates to make your own, starting from the one that you see. Give it
+Choose **Edit** beside the templates to make your own, starting from the one that you see. Give it
 a name, add, rename or remove tabs, and use the buttons to move tags between the open tab and the
 list of those in no tab. A double-click adds a tag too. Drag a tab or a tag to another place in its
 list, or press Alt+Up or Alt+Down. **Other custom tags** stands for all custom tags that are in no
 tab by themselves, also those that you add later. The two templates above stay as they are, and
-**Edit…** makes a copy of them. With one of your own, **Save** replaces it, **Save as New** keeps
-the former one too, and **Delete…** removes it. None of this changes your files.
+**Edit** makes a copy of them. With one of your own, **Save** replaces it, **Save as New** keeps
+the former one too, and **Delete** removes it. None of this changes your files.
 
 If a file has a value for a tag that the template leaves out, the last tab **Not in This Template**
 shows it. [Custom tags](#more-tags-and-custom-tags) are on the tab **Custom**. Tags that you have
@@ -1387,7 +1388,7 @@ hidden under **Tag Mapping** are in no tab.
 
 ### Tags with several values
 
-To list a song under both Rock and Pop when its **Genre** is `Rock/Pop`, choose **Split Cell…** (F4)
+To list a song under both Rock and Pop when its **Genre** is `Rock/Pop`, choose **Split Cell** (F4)
 under **More** or in the cell menu, or the button at the right of the cell. Each row in the window
 is one value. Edit the rows, add or remove one, or move one up or down. **Apply** puts the list into
 the cell. Even when the text looks the same, the colored bar shows that the values have changed.
@@ -1416,7 +1417,7 @@ values](docs/tag-fields.md#several-values).
 
 ### Credits
 
-**Edit Credits…** shows everyone who worked on a song in one list, with their role, their name and
+**Edit Credits** shows everyone who worked on a song in one list, with their role, their name and
 what they play. In the table, it is under **More** and in the cell menu, and the columns of these
 tags can stay hidden. The [tag wizard](#the-tag-wizard) has a button for it.
 
@@ -1456,7 +1457,7 @@ apart from whitespace. A single name or a list of names alone, such as `ARTISTS`
 A save also writes the split and names to the app's fields where the file can hold them.
 
 The cell at the cursor and the one below the pointer have a button at their right that opens the
-dialog for this. F4 and **Split Cell…** under **More** do the same. In the dialog:
+dialog for this. F4 and **Split Cell** under **More** do the same. In the dialog:
 
 - The list has a row for each artist, with the **Text before** that name. Spaces in that text
   are shown as `␣`. All rows together are the text of the tag, and what you change there changes
@@ -1465,7 +1466,7 @@ dialog for this. F4 and **Split Cell…** under **More** do the same. In the dia
 - **Add** and **Remove** change the rows, and **Move Up** and **Move Down** exchange names, while
   the texts between them stay. To put another artist first, add a row and move it up. **Join
   with Previous** makes two rows a single name.
-- **Never Split…** keeps a name whole from now on, in every song. It adds the name to the
+- **Never Split** keeps a name whole from now on, in every song. It adds the name to the
   **Multiple Artists** page of the [settings](#settings), which also has the texts to split at.
 - **Replace joiners** writes the replacements from that page, such as ` feat. ` for ` ft. `. It
   starts as chosen there, and off for a cell that is already split.
@@ -1502,7 +1503,7 @@ shows the first line, including its time if it has one. Click the button at the 
 double-click the cell or press F4, F2 or Enter to open the lyrics window. Its title names the song
 or says how many files you are editing.
 
-- **Open File…** reads an `.lrc` or `.txt` file and leaves it as it is. It suggests the file with
+- **Open File** reads an `.lrc` or `.txt` file and leaves it as it is. It suggests the file with
   the name of the song.
 - **Remove Times** takes out times such as `[01:23.45]` and lines at the start such as `[ar:Artist]`
   for players that show them as text.
@@ -1527,7 +1528,7 @@ also show lyrics from an `.lrc` file beside the song. **Save** only changes the 
 ### Columns and presets
 
 The files, the playlist and the tag editor each have their own columns, which the app remembers.
-Right-click a heading for **Manage Columns…** and **Reset Columns**, which are in the context menu of
+Right-click a heading for **Manage Columns** and **Reset Columns**, which are in the context menu of
 the rows as well. The title of either window
 names the table that it changes.
 
@@ -1592,11 +1593,11 @@ It shows `{Title} - {Subtitle} ({Version})`, such as `Slow Tide - Reprise (Live)
 what a file does not have. An **ƒ** marks these columns there and in their headings. Point at a
 heading to see what is in the column.
 
-**New Column…** in **Manage Columns** makes one of your own, which is shown after the others. Its
+**New Column** in **Manage Columns** makes one of your own, which is shown after the others. Its
 parts are the same as in [your own templates](#your-own-templates) for file names, except for
 `Lossless` or `Lossy`, so a part can have text around it, another tag in its place or a condition.
 The window shows what up to 100 files of the list would have, mostly from the selected one on.
-**Edit…** changes the selected column, also **Full title**, and **Delete…** removes it. All of this
+**Edit** changes the selected column, also **Full title**, and **Delete** removes it. All of this
 counts for the files and the playlist at once, but each of them has its own choice of which columns
 it shows, and where. A new column starts hidden in the other one.
 
@@ -1626,33 +1627,33 @@ In Matroska and WebM files, the column shows the first attached picture. The nex
 these files again to get the picture names. For other files already in the library, use **Force
 refresh** if names are missing. Opening a picture reads it from the file even before that refresh.
 
-In the tag editor, **Edit Pictures…** adds, replaces and removes the pictures of the selected files.
+In the tag editor, **Edit Pictures** adds, replaces and removes the pictures of the selected files.
 It is under **More**, even while the column is hidden. In the column, press Enter, F2 or F4,
 double-click a cell or use its context menu. The [tag wizard](#the-tag-wizard) shows the first
 picture of each file, with buttons to edit those of one file or of all. The list has each different
 picture once, with its type, format and size, and says how many of the files have it.
 
-- **Add…** gives all of these files a JPEG or PNG picture of up to 12 MB. It starts as the front
+- **Add** gives all of these files a JPEG or PNG picture of up to 12 MB. It starts as the front
   cover and takes the place of the front covers that the files have. To keep those beside it, turn
   off **Replace the front covers that the files have**.
 - You can also **drop** picture files from your file manager on the list. They are stored as they
-  are, the same as with **Add…**. If you drop several, the first one is the front cover, and the
+  are, the same as with **Add**. If you drop several, the first one is the front cover, and the
   others start with the type **Other**.
 - **Paste** or Ctrl+V adds picture files that you have copied in your file manager, or a picture
   that you have copied in a web browser or an image editor. Most programs copy a picture as PNG,
   which can be much larger than the JPEG file it came from. To keep that file as it is, save it and
   drop it on the list. Links to a picture are not downloaded.
-- **Replace…** puts another picture in the place of the selected one. It keeps the type and the
+- **Replace** puts another picture in the place of the selected one. It keeps the type and the
   description.
 - **Remove** or Delete takes the selected pictures out of all of these files.
 - **Type** and **Description** below the list are about the selected picture.
-- **Open** shows the picture in your image viewer, and **Save As…** writes it to a file of its own.
+- **Open** shows the picture in your image viewer, and **Save As** writes it to a file of its own.
 
 **Apply** changes the cells, and one **Undo** takes that back. The files get their pictures when you
 save, and [**Info**](#the-tag-editor) lists them before that. Pictures that you have not edited keep
 every byte, and a file that has a new picture already does not get it twice.
 
-To remove all pictures from many files, select the files, open **Edit Pictures…**, press Ctrl+A and
+To remove all pictures from many files, select the files, open **Edit Pictures**, press Ctrl+A and
 choose **Remove**. If you never want pictures in your files, choose **Remove** for **Pictures**
 under [**Tag Mapping**](#where-files-store-a-tag), and each save takes them out. **Clear Cells** and
 **Clear Visible Tags of Selected Files** do not touch pictures.
@@ -1665,7 +1666,7 @@ Which pictures a file can have depends on its format:
 - In [Matroska files](./docs/tag-fields.md#matroska-files), pictures are attached files. The name
   gives the type. A new front cover goes first, as `cover.jpg` or `cover.png`. Small and landscape
   covers such as `small_cover.jpg` and `cover_land.jpg` stay. They show under **Other** with their
-  file names. **Replace…** keeps the name apart from the ending. Changing **Type** gives the picture
+  file names. **Replace** keeps the name apart from the ending. Changing **Type** gives the picture
   a new name. Removing a picture also removes tags that refer only to that picture.
 - In WebM files you can open pictures, save copies and remove them. The [WebM
   guidelines](https://www.webmproject.org/docs/container/#attachment) do not support attachments, so
@@ -1698,7 +1699,7 @@ FLAC file. The pictures keep their bytes, type and description, except that an A
 ending such as `.jpg` to the description. One that the other tag has already is not added again.
 
 [**Info**](#the-tag-editor) lists the pictures that move, also in files without an edit. You can
-change or remove them in **Edit Pictures…** first, and a new front cover takes the place of an old
+change or remove them in **Edit Pictures** first, and a new front cover takes the place of an old
 one in either tag.
 
 A picture stays where it is, together with the rest of its tag, if:
@@ -1720,7 +1721,7 @@ with the reason. Until they are gone, an edit goes into the fields that both tag
 program shows the old values. An ID3v2 tag that does not belong in its file is the exception, as a
 save can only remove all of it.
 
-To finish such a file, open **Edit Pictures…** and remove one of two front covers, or give it
+To finish such a file, open **Edit Pictures** and remove one of two front covers, or give it
 another type. To let the pictures go instead, choose **Remove** for their fields in that tag under
 **Tag Mapping**, or for all of the tag under **Metadata in Files**.
 
@@ -1806,7 +1807,7 @@ have `compilation` as a type and `0` for **Compilation**. What a file cannot sto
 library keeps](#values-that-only-the-library-has).
 
 A custom tag is a column of your own for a value the list above lacks, such as an
-occasion. Choose **Add Custom Tag…** on the **Tag Mapping** page of the [advanced
+occasion. Choose **Add Custom Tag** on the **Tag Mapping** page of the [advanced
 settings](#advanced-settings), and give it a name. The dialog fills in a field for each kind
 of file. Change it to match what another program writes, as [below](#where-files-store-a-tag),
 or remove it to leave the tag out of those files. A tag without any field is one for you
@@ -1828,7 +1829,7 @@ credits, such as `TIPL:executive producer`. Such a tag is also a role in the [cr
 `TMCL` is the list of [musicians with their instruments](./docs/tag-fields.md#musicians-in-id3).
 
 **Comment** shows the first ID3 comment without a description. To edit another one, make a
-custom tag. In **Edit Tag…**, find its field under **Other fields of the sample file**, such
+custom tag. In **Edit Tag**, find its field under **Other fields of the sample file**, such
 as `COMM:Review`, and choose **Add**. Each description has its own field. An edit changes only
 the first language in it, even when two languages have the same text. If you clear it, only the
 library can keep the cell blank when another language takes its place. Set that field to
@@ -1849,7 +1850,7 @@ appears after the others in the library, the playlist and the editor once you **
 custom tag accepts several values where the
 standard text tags of that file do.
 
-Select a custom tag on the same page to use **Edit Tag…**, which can also rename it, or
+Select a custom tag on the same page to use **Edit Tag**, which can also rename it, or
 **Remove Custom Tag**. Renaming a tag keeps its column's place, width and visibility, and
 whether searches look at it. Removing a tag removes its column, and does not change a file: the
 values stay in the files. A field that belongs to a standard tag again follows that tag's
@@ -1872,12 +1873,12 @@ If the plain date and a field for the release differ, the one for the release re
 **Recording date** has a field of its own, `RECORDINGDATE`, which few other programs read. If the
 plain dates in your files are those of the recording, give them to that tag:
 
-1. In **Settings**, open **Tag Mapping**, select **Release date** and choose **Edit Tag…**. Set the
+1. In **Settings**, open **Tag Mapping**, select **Release date** and choose **Edit Tag**. Set the
    plain date of each kind of metadata that you use to **Ignore**: `TDRC`, `DATE`, `©day`, `ICRD`,
    and `Year` in APE and ID3v1 tags. Then set the fields for the release that you want in your
    files, such as `TDRL` and `RELEASEDATE`, to **Read and write**. At first a save only updates
    those that a file has.
-2. Choose **Edit Tag…** for **Recording date** too, and add the fields that you have set to
+2. Choose **Edit Tag** for **Recording date** too, and add the fields that you have set to
    **Ignore**, as **Read and write**. If a file has different dates in two fields, the one higher in
    the list counts, and a save stores it in both. So move the plain dates above `RECORDINGDATE` if
    they are to come first.
@@ -1890,7 +1891,7 @@ count either.
 
 Programs do not agree on where a tag belongs. The app knows [many of their
 fields](./docs/tag-fields.md), but not all, and you may want your edits in another one.
-**Edit Tag…** chooses which fields a tag is read from and written to, for the standard tags and
+**Edit Tag** chooses which fields a tag is read from and written to, for the standard tags and
 for custom ones. Select the tag on the **Tag Mapping** page of the [advanced
 settings](#advanced-settings) first. The standard tags come with [default
 fields](./docs/tag-fields.md), and the app decides what to do with each until you do.
@@ -1927,11 +1928,11 @@ To change several tags at once in **Tag Mapping**, Shift-click to select a range
 or drop tags, or press Ctrl+A to select all. Selecting a group includes every tag in it, even when
 closed. **Set All Fields** covers all lists of the selected tags. It offers **Default**, **Read
 only**, **Read and remove**, **Remove** and **Ignore**. The menu says why a choice is disabled, such
-as **Default** for a custom tag, which has none. To write or update values, use **Edit Tag…** to
+as **Default** for a custom tag, which has none. To write or update values, use **Edit Tag** to
 choose individual fields for each tag. **Apply** keeps the settings.
 
 **Private frames**, **Unique file identifiers** and **CD identifier** have no column, so **Hidden**
-stays checked. You can still use **Edit Tag…**. [**Pictures**](#pictures), **Relative volume** and
+stays checked. You can still use **Edit Tag**. [**Pictures**](#pictures), **Relative volume** and
 **iTunes album ID** can have columns.
 
 For ID3v2 frames with an owner, **Other fields of the sample file** lists each owner separately.
@@ -1947,9 +1948,9 @@ the frames or **Remove** to delete them. Removing a whole kind of metadata takes
 in it.
 
 The dialog shows what a sample file has in the fields: a selected file, or else one from the
-library that has the tag. **Choose File…** shows another one. **File format** limits the
+library that has the tag. **Choose File** shows another one. **File format** limits the
 lists to fields that files of one format have. The library skips the picture data when it scans
-files. **Edit Tag…** reads it for the sample file to show the type, format and size of each
+files. **Edit Tag** reads it for the sample file to show the type, format and size of each
 picture. If that fails, the dialog still shows the other fields.
 
 To see what your files have in one field, such as `TXXX:LABEL`, right-click it in the list or press
@@ -2039,7 +2040,7 @@ treat them as one.
 
 ### Reading tags from file names
 
-Select cells in the rows to change and choose **Tags from File Name…** under **More**. The pattern
+Select cells in the rows to change and choose **Tags from File Name** under **More**. The pattern
 is the name of a file without its extension, with a placeholder for each tag. For example,
 `%track% - %artist% - %title%` reads `01 - A - B - C.flac` as track `1`, artist `A` and title
 `B - C`.
@@ -2109,7 +2110,7 @@ below the tree. The numbers at the bottom lead from one such file to the next.
 
 #### Your own templates
 
-**New…** starts a template with only a file name. **Edit…** changes the chosen one, or a copy of it
+**New** starts a template with only a file name. **Edit** changes the chosen one, or a copy of it
 if it came with the app. **What it does** is whether files are only renamed, moved or copied, and
 where the folders of the template go: into the library folder that each file is in, or always into
 the same folder.
@@ -2119,7 +2120,7 @@ folder right above the file. Drag a folder by its handle, or press Alt+Up or Alt
 order. A folder that is still empty when you save is left out.
 
 Below the list are the parts of the selected row, which are tags and texts. **Add Tag** and **Add
-Text…** add one at the end. Double-click a part to open its window again, or select it and use the
+Text** add one at the end. Double-click a part to open its window again, or select it and use the
 buttons. A tag has these options:
 
 - **Text before** and **Text after** are only written if the file has the tag. In
@@ -2238,9 +2239,9 @@ the drive itself.
 
 ### Deleting files and folders
 
-Right-click the selected files and choose **Delete _n_ Files…**, or right-click a folder in
-**Navigation** and choose **Delete Folder…**. For the selected files of the playlist, it is **Delete
-Files from Disk…**. This works in the library and under **This device**.
+Right-click the selected files and choose **Delete _n_ Files**, or right-click a folder in
+**Navigation** and choose **Delete Folder**. For the selected files of the playlist, it is **Delete
+Files from Disk**. This works in the library and under **This device**.
 
 The app counts first and shows how much would go. Then you choose:
 
@@ -2253,11 +2254,11 @@ The app counts first and shows how much would go. Then you choose:
 
 What goes with them:
 
-- **Delete _n_ Files…** deletes the listed files and nothing else. Covers, lyrics and CUE sheets
+- **Delete _n_ Files** deletes the listed files and nothing else. Covers, lyrics and CUE sheets
   beside them stay. Files that are unavailable are left out, and stay in the library. So are files
   that another program has replaced since the last [refresh](#the-library). A DVD or Blu-ray disc in
   a folder goes with its folder, unless something else is in there. Then only the disc goes.
-- **Delete Folder…** deletes everything in the folder. The dialog says how many files the app does
+- **Delete Folder** deletes everything in the folder. The dialog says how many files the app does
   not list, with the name of one of them. If the folder is a library folder, it also leaves the
   library.
 - Of a link, only the link goes. What it leads to stays. But if you open a linked folder, you delete
@@ -2346,7 +2347,7 @@ all pending edits. It writes them at once and asks nothing, so look at the marks
 grid and at the [issues](#the-tag-editor) before. An empty cell clears the field. For fields
 that accept multiple values, a semicolon followed by one space separates values. `A; B`
 writes two values and `A;B` writes one. To keep a literal semicolon and space inside one value,
-enter it in a single row of [Split Cell…](#tags-with-several-values). When typing in the cell,
+enter it in a single row of [Split Cell](#tags-with-several-values). When typing in the cell,
 a trailing separator creates an empty value and fails validation.
 Other whitespace stays intact. In [**Lyrics**](#lyrics) and custom tags that write to lyrics
 fields, a semicolon and a space are always part of the text.

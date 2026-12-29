@@ -38,7 +38,7 @@ fn tag_field(grid: &Grid, field: Field) -> Option<FieldId> {
 pub(super) static COLUMN_MENU: [&[MenuCommand]; 2] = [
     &[
         command(
-            "Manage Columns…",
+            "Manage Columns",
             "manage-columns",
             &[],
             Canvas::manage_columns,

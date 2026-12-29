@@ -1805,36 +1805,36 @@ impl State {
         let menu = gio::Menu::new();
         match target {
             Target::All | Target::Library(_) => {
-                menu.append(Some("New Library…"), Some("win.new-library"));
+                menu.append(Some("New Library"), Some("win.new-library"));
                 if let Target::Library(id) = target {
-                    menu.append(Some("Add Folder…"), Some("win.add-folder"));
+                    menu.append(Some("Add Folder"), Some("win.add-folder"));
                     let command = |label, action| {
                         let item = gio::MenuItem::new(Some(label), None);
                         item.set_action_and_target_value(Some(action), Some(&id.0.to_variant()));
                         menu.append_item(&item);
                     };
-                    command("Rename Library…", "win.rename-library");
+                    command("Rename Library", "win.rename-library");
                     if self.libraries.len() > 1 {
-                        command("Remove Library…", "win.remove-library");
+                        command("Remove Library", "win.remove-library");
                     }
                 }
             }
             Target::Folder { root, path } | Target::UnavailableIn { root, path } => {
                 let folder = self.root(*root)?.folder(path);
-                menu.append_item(&item("Refresh…", "win.refresh-folder", &folder));
+                menu.append_item(&item("Refresh", "win.refresh-folder", &folder));
                 menu.append_item(&file_manager::open_item(&folder));
                 if path.as_os_str().is_empty() {
                     // Not in a section of its own. GTK adds the line between sections once the
                     // menu has its size, which then is too small.
                     if self.libraries.len() > 1 {
-                        menu.append_item(&item("Move to Library…", "win.move-to-library", &folder));
+                        menu.append_item(&item("Move to Library", "win.move-to-library", &folder));
                     }
-                    let label = "Remove Folder from Library…";
+                    let label = "Remove Folder from Library";
                     menu.append_item(&item(label, "win.remove-from-library", &folder));
                 }
                 // Under Unavailable files, the row does not show the files that would go.
                 if matches!(target, Target::Folder { .. }) {
-                    menu.append_item(&item("Delete Folder…", "win.delete-folder", &folder));
+                    menu.append_item(&item("Delete Folder", "win.delete-folder", &folder));
                 }
             }
             // A music CD cannot be in the library.
@@ -1848,7 +1848,7 @@ impl State {
                 menu.append_item(&item(label, "win.add-to-library", folder));
                 menu.append_item(&file_manager::open_item(folder));
                 if deletable {
-                    menu.append_item(&item("Delete Folder…", "win.delete-folder", folder));
+                    menu.append_item(&item("Delete Folder", "win.delete-folder", folder));
                 }
             }
             _ => return None,

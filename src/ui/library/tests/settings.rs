@@ -125,7 +125,7 @@ impl Dialog {
     pub(super) fn choose_advanced(&self, name: &str) {
         self.choose(name);
         let mut buttons = self.page::<gtk::Button>().into_iter();
-        let label = Some("_Unlock Advanced Settings…");
+        let label = Some("_Unlock Advanced Settings");
         if let Some(unlock) = buttons.find(|button| button.label().as_deref() == label) {
             unlock.emit_clicked();
             respond("Unlock");

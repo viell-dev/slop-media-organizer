@@ -778,7 +778,7 @@ fn bulk_choices_apply_to_every_selected_key_or_none() {
     }
     for usage in [Use::Read, Use::Take] {
         let reason = custom.choose_for_all(&mixed, usage).unwrap_err();
-        assert!(reason.contains("Rating") && reason.contains("Edit Tag…"));
+        assert!(reason.contains("Rating") && reason.contains("Edit Tag"));
     }
     assert_eq!(custom, before);
     custom.choose_for_all(&mixed, Use::Remove).unwrap();
@@ -834,7 +834,7 @@ fn bulk_choices_require_at_least_one_field() {
     let reason = custom
         .choose_for_all(&[Field::Label], Use::Ignore)
         .unwrap_err();
-    assert!(reason.contains("Label") && reason.contains("Edit Tag…"));
+    assert!(reason.contains("Label") && reason.contains("Edit Tag"));
     for usage in Use::BULK {
         custom
             .choose_for_all(&[Field::Label, Field::Mood], usage)

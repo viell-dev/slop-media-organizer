@@ -132,7 +132,7 @@ fn menu_without_songs(canvas: &Canvas) {
         .iter()
         .map(gtk::Label::text)
         .collect();
-    for command in ["Manage Columns…", "Sort by Current Column", "Reset Columns"] {
+    for command in ["Manage Columns", "Sort by Current Column", "Reset Columns"] {
         assert!(labels.iter().any(|label| label == command), "{labels:?}");
     }
     menu.popdown();

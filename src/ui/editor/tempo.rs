@@ -16,8 +16,8 @@ impl Editor {
         }
         let bpm = gio::Menu::new();
         for (name, label) in [
-            ("tap", "Tap BPM…"),
-            ("calculate", "Calculate BPM…"),
+            ("tap", "Tap BPM"),
+            ("calculate", "Calculate BPM"),
             ("unsure", "Select Unsure BPM"),
             ("halve", "Halve BPM"),
             ("double", "Double BPM"),
@@ -34,7 +34,7 @@ impl Editor {
         menu: &gio::Menu,
     ) {
         if !self.custom_tags.current().hidden(Field::Bpm) {
-            self.tempo_command(actions, menu, "calculate", "Calculate BPM…");
+            self.tempo_command(actions, menu, "calculate", "Calculate BPM");
         }
     }
 

@@ -66,8 +66,8 @@ impl Canvas {
             presets: Row::new(manager.clone()),
             rows: RefCell::default(),
             filling: Cell::default(),
-            edit: button("Edit…"),
-            delete: button("Delete…"),
+            edit: button("Edit"),
+            delete: button("Delete"),
         });
         let controls = &self.column_controls;
         controls.manager.replace(Rc::downgrade(&manager));
@@ -248,7 +248,7 @@ impl Manager {
     fn computed(self: &Rc<Self>, offered: &Offered) -> gtk::Box {
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let new = gtk::Button::builder()
-            .label("New Column…")
+            .label("New Column")
             .tooltip_text("Make a column that shows several tags in one text")
             .build();
         for button in [&new, &self.edit, &self.delete] {

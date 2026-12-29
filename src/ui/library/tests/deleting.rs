@@ -124,7 +124,7 @@ fn cancel(library: &Library, music: &Path) {
     let items = menu.menu_model().unwrap();
     let items = items.item_link(0, "section").unwrap_or(items);
     let last = |name| items.item_attribute_value(items.n_items() - 1, name, None);
-    assert_eq!(last("label").unwrap().str(), Some("Delete 2 Files…"));
+    assert_eq!(last("label").unwrap().str(), Some("Delete 2 Files"));
     assert_eq!(last("action").unwrap().str(), Some("win.delete-files"));
     menu.popdown();
 
@@ -261,7 +261,7 @@ fn folder(library: &Library, music: &Path) {
     let (label, action, folder) = items.last().unwrap();
     assert_eq!(
         (&**label, &**action),
-        ("Delete Folder…", "win.delete-folder")
+        ("Delete Folder", "win.delete-folder")
     );
     assert_eq!(folder.get::<PathBuf>(), Some(music.join("Other")));
 

@@ -61,7 +61,7 @@ impl Parts {
             chosen: Cell::default(),
             row,
             empty: note(""),
-            edit: button("Edit…"),
+            edit: button("Edit"),
             left: button("Move Left"),
             right: button("Move Right"),
             remove: button("Remove"),
@@ -111,7 +111,7 @@ impl Parts {
         // Its name is short and stays the same, unlike that of a chosen tag.
         tag.label.set_ellipsize(gtk::pango::EllipsizeMode::None);
         buttons.append(&tag.button);
-        let text = gtk::Button::with_label("Add Text…");
+        let text = gtk::Button::with_label("Add Text");
         text.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,

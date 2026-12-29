@@ -263,13 +263,13 @@ impl SubtrackEditor {
         let end = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         end.append(&button(
             Icon::File,
-            "Open CUE Sheet…",
+            "Open CUE Sheet",
             "open",
             "Take the subtracks from a CUE sheet, which stays as it is",
         ));
         end.append(&button(
             Icon::Number,
-            "Split Evenly…",
+            "Split Evenly",
             "divide",
             "Divide the file into subtracks of the same length",
         ));

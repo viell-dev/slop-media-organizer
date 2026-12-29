@@ -233,7 +233,7 @@ impl Widgets {
         ));
         let formats = Format::ALL.map(Format::title).into_iter();
         let formats: Vec<_> = ["All file formats"].into_iter().chain(formats).collect();
-        let choose = button("Choose _File…");
+        let choose = button("Choose _File");
         choose.set_tooltip_text(Some("Show the fields of another file"));
         Self {
             name: gtk::Entry::builder()

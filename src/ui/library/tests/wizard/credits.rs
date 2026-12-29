@@ -7,7 +7,7 @@ struct People(gtk::Window);
 
 impl People {
     fn open(form: &Form, title: &str) -> Self {
-        press(&form.window, "Edit Credits…");
+        press(&form.window, "Edit Credits");
         Self(opened(title))
     }
 
@@ -41,7 +41,7 @@ impl People {
 pub(super) fn all_people(library: &Library) {
     let form = Form::open(library);
     let buttons = widgets::<gtk::Button>(&form.notebook).into_iter();
-    let buttons = buttons.filter(|button| button.label().is_some_and(|l| l == "Edit Credits…"));
+    let buttons = buttons.filter(|button| button.label().is_some_and(|l| l == "Edit Credits"));
     assert_eq!(buttons.count(), 1, "only the tab with people has it");
     let values = |tags: [&str; 3]| tags.map(|tag| form.value(tag));
     let tags = ["Composer", "Performer", "Producer"];

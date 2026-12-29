@@ -2,7 +2,7 @@
 
 Each kind of metadata has fields of its own for each tag. The tables list the default fields,
 including those for [several artists](#several-artists) and tags hidden on **Tag Mapping**. Hiding a
-tag leaves its fields in use. [**Edit Tag…**](../README.md#where-files-store-a-tag) shows what the
+tag leaves its fields in use. [**Edit Tag**](../README.md#where-files-store-a-tag) shows what the
 app does with each by default and changes it for any tag, and the **Metadata in Files** page of the
 settings [chooses which kinds of metadata](../README.md#the-metadata-of-a-file) the app reads,
 writes and removes.
@@ -203,8 +203,8 @@ instrument. MusicBrainz Picard writes the performers only to this list. In Mp3ta
   field counts, and a save makes the list the same. **Info** shows that before you save.
 - One text can name all of them, as in `Nora Vale (guitar); Tom Reed (bass)`. If the list has the
   same people, it stays as it is. Otherwise a save divides the text at each semicolon followed by a
-  space, except in parentheses. In [Split Cell…](../README.md#tags-with-several-values) and [Edit
-  Credits…](../README.md#credits) each row is one musician, also if the name has a semicolon. Only a
+  space, except in parentheses. In [Split Cell](../README.md#tags-with-several-values) and [Edit
+  Credits](../README.md#credits) each row is one musician, also if the name has a semicolon. Only a
   save that changes the tag to ID3v2.3 can divide such a name in the list of all people.
 - To write the list to every file, set `TMCL` to **Read and write** under **Tag Mapping** →
   **Performer**. To have it apart from the text field, choose **Ignore** there and add `TMCL` to a
@@ -325,7 +325,7 @@ has, also without an edit of the date. If they had different dates, only that on
 lists the change](../README.md#saving-edits) before you save.
 
 `RELEASE DATE`, with a space, is what CUETools and CUERipper write, and Symfonium reads it. In ID3
-they use `TDRL`, so there is no `TXXX:RELEASE DATE` in the table. You can add it in **Edit Tag…** if
+they use `TDRL`, so there is no `TXXX:RELEASE DATE` in the table. You can add it in **Edit Tag** if
 your files have it.
 
 If you use the plain date for something else, such as the date of a recording, [move it to another
@@ -376,7 +376,7 @@ ratings of other programs](#favorites-and-ratings), except the stars in Windows 
 leaves them as they are, even with **Remove all unmapped fields** on. **Pictures** start as **Read
 and write**, and a save leaves those that you have not edited as they are. To delete any of these
 fields, select their tags in **Tag Mapping** and choose **Set All Fields** → **Remove**. To change
-individual fields, use **Edit Tag…**. Choose **Read and write** to put a value in a text field, or
+individual fields, use **Edit Tag**. Choose **Read and write** to put a value in a text field, or
 **Read and update** if the field must already exist.
 
 | Tag                             | ID3                                                                         | Vorbis comment                           | APE                            | MP4                                                  | RIFF INFO | Windows Media         |
@@ -428,7 +428,7 @@ individual fields, use **Edit Tag…**. Choose **Read and write** to put a value
   a kind of metadata is on **Read and remove**, a save [moves the
   pictures](../README.md#pictures-in-two-tags) in fields on **Read and write** to another kind, and
   the others go with their metadata.
-- **Edit Tag…** lists each ID3 owner separately. A frame ID alone, such as `PRIV`, covers the
+- **Edit Tag** lists each ID3 owner separately. A frame ID alone, such as `PRIV`, covers the
   owners no tag lists. It stays last and offers **Ignore** and **Remove**. A trailing colon,
   as in `POPM:`, selects frames with no owner. In tags that can have a column, an owner field
   with a value also offers **Read only** and **Read and remove**. The latter leaves raw bytes
@@ -441,11 +441,11 @@ individual fields, use **Edit Tag…**. Choose **Read and write** to put a value
 - `PCNT` holds a play count. Some programs reversed the bytes, so for exactly four bytes the
   app uses the smaller of the two numbers. **Rating** ignores `POPM` by default and can [read
   it](#favorites-and-ratings) as stars. In a custom tag, `POPM:email` shows the number that is
-  stored. **Edit Tag…** shows the play count too. `RVA2` shows volume adjustments in dB.
+  stored. **Edit Tag** shows the play count too. `RVA2` shows volume adjustments in dB.
 - In MP4, `plID` holds the album ID and `pgap` the gapless album flag, 1 or 0. Neither these
   nor other numeric iTunes Store IDs can store edits.
 - A scan keeps a label for each embedded picture. The [**Pictures** column](../README.md#pictures)
-  shows the first in tag and field order. MP4 has no picture names. **Edit Tag…** reads the sample
+  shows the first in tag and field order. MP4 has no picture names. **Edit Tag** reads the sample
   file's pictures to show their type, format and size. Other binary data shows its size. A
   description never supplies a value for a tag or a search.
 - The [main field for lyrics](#fields-of-the-app) holds the text, including line breaks and any
@@ -477,11 +477,11 @@ In Windows Media files a save also writes `WM/SharedUserRating`. Windows has who
 five, stored as 1, 25, 50, 75 and 99. A rating in between goes to the nearest whole star, with half
 a star rounding up. Zero stars clears the Windows field. The app reads `FMPS_RATING` first, so that
 it can show the exact rating, including zero. If you change stars in Windows and want to see those,
-put `WM/SharedUserRating` above `FMPS_RATING` in **Edit Tag…**. Then the app shows whole stars. The
+put `WM/SharedUserRating` above `FMPS_RATING` in **Edit Tag**. Then the app shows whole stars. The
 fixed field `Rating` can mean different things in different files and has no part in the stars.
 
 The other fields for ratings are ignored at first, as the same number can stand for different
-ratings. To use one, select **Rating** under **Tag Mapping**, choose **Edit Tag…** and change what the
+ratings. To use one, select **Rating** under **Tag Mapping**, choose **Edit Tag** and change what the
 app does with the field:
 
 - **Read only** shows its rating if the file has no `FMPS_RATING`. The next save stores that in
@@ -499,7 +499,7 @@ app does with the field:
 
 A percentage of 5 or less in a `RATING` field would be read as stars. `POPM` is binary, so nothing is
 stored in it. Each program puts its own name into it, such as `POPM:Windows Media Player 9 Series`.
-Add that field in **Edit Tag…** to read it.
+Add that field in **Edit Tag** to read it.
 
 | Stars  | 0.5 | 1   | 1.5 | 2   | 2.5 | 3   | 3.5 | 4   | 4.5 | 5   |
 | ------ | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -511,7 +511,7 @@ app reads as such. Any other number counts for whole stars: up to 31 for one, up
 
 ## Several values
 
-[Split Cell…](../README.md#tags-with-several-values) lets you give a tag several values. For
+[Split Cell](../README.md#tags-with-several-values) lets you give a tag several values. For
 example, **Label** can have `Pine Records` and `Birch Music` on separate rows. A FLAC file gets
 two Vorbis comments for the label. With ID3v2.4 the two values go in the same `TPUB` frame.
 With ID3v2.3 that frame holds one text, `Pine Records; Birch Music`. **Info** lists such edits
@@ -522,7 +522,7 @@ under **Values saved together**. The choice of fields in **Tag Mapping** and the
 
 **Artist**, **Album artist**, **Artist sort** and **Album artist sort** can have a split, which says
 what the names in their text are. The tag itself always keeps the whole text, so other programs show
-it as before. **Edit Tag…** has a list of fields for each part. The rows below for
+it as before. **Edit Tag** has a list of fields for each part. The rows below for
 names and splits belong to the same tag as the text.
 
 - The **Split** fields have all names and the text between them, with the symbol `␟` around every
@@ -702,7 +702,7 @@ or `back.png` for **Cover (back)**. An unrecognized name gives **Image**.
 
 **Pictures** stands for all these attachments together. The main cover follows the [Matroska
 convention](https://www.rfc-editor.org/rfc/rfc9559.html#section-21.1). For other types the app uses
-the names of **Save As…**. Players differ in which picture they show. The app puts a new primary
+the names of **Save As**. Players differ in which picture they show. The app puts a new primary
 cover first and gives pictures with the same name a number, as in `cover-2.jpg`.
 
 Replacing a picture keeps its number in the file (`FileUID`) and the tags about it. Replacing

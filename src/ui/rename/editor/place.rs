@@ -10,7 +10,7 @@ use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::rename::Place;
 
 const OWN: &str = "in the library folder of each file";
-const OTHER: &str = "into another folder…";
+const OTHER: &str = "into another folder";
 
 /// Where a folder is, as the end of a sentence. `libraries` are the library folders.
 pub(in crate::ui::rename) fn name(folder: &Path, libraries: &[PathBuf]) -> String {

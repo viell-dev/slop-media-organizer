@@ -149,7 +149,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 fn show_the_one_of_the_app(library: &Library) {
     let canvas = &library.canvas;
     let dialog = manage_columns_dialog(canvas);
-    assert!(!is_offered(&dialog, "Edit…") && !is_offered(&dialog, "Delete…"));
+    assert!(!is_offered(&dialog, "Edit") && !is_offered(&dialog, "Delete"));
     let last = rows(&dialog).pop().unwrap();
     assert_eq!(last.1, "Full title ƒ");
     let label = check_list::label_of(&last.0).unwrap();
@@ -189,7 +189,7 @@ fn show_the_one_of_the_app(library: &Library) {
     canvas.with_grid(|grid| grid.sort_by_column(title, false));
     let dialog = manage_columns_dialog(canvas);
     select(&dialog, "Full title ƒ");
-    press(&dialog, "Edit…");
+    press(&dialog, "Edit");
     let window = opened("Edit Column");
     press(&window, "Save");
     wait_for(|| !window.is_visible());
@@ -204,7 +204,7 @@ fn change_it(library: &Library) {
     let canvas = &library.canvas;
     let dialog = manage_columns_dialog(canvas);
     select(&dialog, "Full title ƒ");
-    press(&dialog, "Edit…");
+    press(&dialog, "Edit");
     let window = opened("Edit Column");
     let texts_of = |parts: &[gtk::ToggleButton]| {
         let texts = parts.iter().map(|part| part.label().unwrap().to_string());
@@ -247,7 +247,7 @@ fn make_another(library: &Library) {
     let before = columns(playlist);
     let names = ["Glass Harbor", "Slow Tide", "Paper Lanterns"];
     let dialog = manage_columns_dialog(canvas);
-    press(&dialog, "New Column…");
+    press(&dialog, "New Column");
     let window = opened("New Column");
     let name = widgets::<gtk::Entry>(&window).remove(0);
     assert_eq!(preview(&window).0, "New column");
@@ -304,7 +304,7 @@ fn keep_them_apart_from_the_editor(library: &Library) {
     let (dialog, view) = open_editor(library, 3);
     let manage = manage_columns_dialog(&view.canvas);
     assert!(rows(&manage).iter().all(|(_, text)| !text.contains('ƒ')));
-    assert!(button(manage.upcast_ref(), "New Column…").is_none());
+    assert!(button(manage.upcast_ref(), "New Column").is_none());
     choose_preset(&manage, "Mine");
     save_preset(&manage, "Copy");
     manage.close();
@@ -335,12 +335,12 @@ fn delete_both(library: &Library) {
     );
     for name in ["Name", "Full title"] {
         select(&dialog, &format!("{name} ƒ"));
-        press(&dialog, "Delete…");
+        press(&dialog, "Delete");
         respond("Delete");
         wait_for(|| rows(&dialog).iter().all(|(_, text)| !text.contains(name)));
         assert!(!columns(canvas).contains(&name.to_owned()));
     }
-    assert!(!is_offered(&dialog, "Edit…"));
+    assert!(!is_offered(&dialog, "Edit"));
     assert!(!columns(playlist).contains(&"Name".to_owned()));
     assert_eq!(sorting(canvas), 0);
     assert_eq!(texts(canvas, "File name"), ["a.flac", "b.flac", "c.flac"]);

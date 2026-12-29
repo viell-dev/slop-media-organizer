@@ -181,7 +181,7 @@ impl Widgets {
                 "_Join with Previous",
                 "Make the selected name and the one above a single one",
             ),
-            never: button("_Never Split…", "Have a name stay whole from now on"),
+            never: button("_Never Split", "Have a name stay whole from now on"),
             replace: gtk::CheckButton::with_mnemonic("Re_place joiners"),
             origin: gtk::DropDown::from_strings(&[]),
             afterwards: wrapping("").build(),

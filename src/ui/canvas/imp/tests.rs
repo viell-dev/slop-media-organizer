@@ -683,7 +683,7 @@ fn picture_links() {
         label?.get::<String>()
     });
     let labels: Vec<_> = labels.collect();
-    assert_eq!(labels, ["Open Picture", "Edit Pictures…"]);
+    assert_eq!(labels, ["Open Picture", "Edit Pictures"]);
     imp.close_menu();
     let tip = imp.tip_at(0, 0, true).unwrap().0;
     assert_eq!(tip, "Front\nPress Enter to edit the pictures");

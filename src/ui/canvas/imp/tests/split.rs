@@ -377,7 +377,7 @@ fn never_split(window: &Window) {
     let dialog = Dialog::opened("Artist", "Three");
     assert_eq!(dialog.rows(), "|Paper| & |Glass| feat. |Kim");
     let ask = || {
-        dialog.button("_Never Split…").emit_clicked();
+        dialog.button("_Never Split").emit_clicked();
         Dialog(opened("Never Split"))
     };
     // A name without a joiner is never split anyway, so this suggests the whole text.

@@ -32,7 +32,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let nav = &library.navigation;
     let original = library.state.borrow().entries[0].id;
     assert!(!enabled(&library, "remove-library"));
-    command(&library, 0, "Entire collection", "New Library…");
+    command(&library, 0, "Entire collection", "New Library");
     let dialog = opened("New Library");
     let save = button(dialog.upcast_ref(), "Create").unwrap();
     let entry = &widgets::<gtk::Entry>(&dialog)[0];
@@ -44,7 +44,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     respond("Create");
     wait_for(|| library.summary.text() == "Books · 0 files");
     let books = nav.library().unwrap();
-    command(&library, 0, "Books", "Rename Library…");
+    command(&library, 0, "Books", "Rename Library");
     let dialog = opened("Rename Library");
     let entry = &widgets::<gtk::Entry>(&dialog)[0];
     assert_eq!(entry.text(), "Books");
@@ -78,7 +78,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let file = music.join("Music.flac");
     let hidden = dir.path().join("away");
     fs::rename(&file, &hidden).unwrap();
-    command(&library, 1, "Music", "Move to Library…");
+    command(&library, 1, "Music", "Move to Library");
     respond("Move");
     wait_for(|| nav.library() == Some(books) && settled(&library, 4, 0));
     assert_eq!(nav.name(), "Music");
@@ -96,10 +96,10 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.present();
     wait_for_library(&library, 4, 0);
     assert_eq!(library.navigation.library(), Some(books));
-    command(&library, 0, "Spoken", "Remove Library…");
+    command(&library, 0, "Spoken", "Remove Library");
     respond("Cancel");
     assert_eq!(names(&library).len(), 4);
-    command(&library, 0, "Spoken", "Remove Library…");
+    command(&library, 0, "Spoken", "Remove Library");
     respond("Remove Library");
     wait_for_library(&library, 0, 0);
     assert_eq!(library.navigation.target(), Some(Target::All));

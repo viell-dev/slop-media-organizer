@@ -143,16 +143,16 @@ impl Buttons {
             row.append(&button);
             button
         };
-        let add = button("_Add…", "Give all of these files another picture");
+        let add = button("_Add", "Give all of these files another picture");
         let paste = button(
             "Past_e",
             "Add the picture or the picture files on the clipboard (Ctrl+V)",
         );
-        let replace = button("Re_place…", "Take another picture in place of this one");
+        let replace = button("Re_place", "Take another picture in place of this one");
         let remove = button("_Remove", "Take the selected pictures out of the files");
         row.append(&gtk::Box::builder().hexpand(true).build());
         let open = button("_Open", "Show the picture in the image viewer");
-        let save = button("_Save As…", "Write the picture to a file of its own");
+        let save = button("_Save As", "Write the picture to a file of its own");
         content.append(&row);
         Self {
             add,

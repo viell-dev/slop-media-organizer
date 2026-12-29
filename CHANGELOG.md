@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Buttons and menu items no longer end in “…”, such as **Edit Tags (wizard)** and **Rename Files**.
+  In the tag wizard, the small buttons beside the tags say **Split** or **Choose** instead
+  ([#537](https://github.com/viell-dev/slop-media-organizer/issues/537)).
+
 ## [0.1.0-alpha.44] - 2026-12-29
 
 You can drop covers on **Edit Pictures…** or paste them there. A click in its list also selects only

@@ -1021,7 +1021,7 @@ impl Custom {
     /// Returns why the choice is unavailable, naming the first tag that rules it out.
     pub fn check_bulk_use(&self, fields: &[Field], usage: Use) -> Result<(), String> {
         if !Use::BULK.contains(&usage) {
-            return Err("Choose fields to write in Edit Tag…".to_owned());
+            return Err("Choose fields to write in Edit Tag".to_owned());
         }
         let mut any = false;
         for field in fields.iter().copied().flat_map(Field::panels) {
@@ -1037,7 +1037,7 @@ impl Custom {
                         .join(" or ");
                     return Err(format!(
                         "{name} ({}) only allows {choices}. \
-                         Use Edit Tag… to set individual fields.",
+                         Use Edit Tag to set individual fields.",
                         key.name
                     ));
                 }
@@ -1047,7 +1047,7 @@ impl Custom {
             let name = fields
                 .first()
                 .map_or("The selection", |&field| self.name(field));
-            return Err(format!("{name} has no fields. Use Edit Tag… to add one."));
+            return Err(format!("{name} has no fields. Use Edit Tag to add one."));
         }
         Ok(())
     }

@@ -503,13 +503,13 @@ fn context_menu(library: &Library, music: &Path) {
         ["b.flac"],
         "right-click selects an unselected row"
     );
-    assert_eq!(label(&menu, 0), "Edit Tags of 1 File…");
+    assert_eq!(label(&menu, 0), "Edit Tags of 1 File");
     assert_eq!(attribute(&menu, 0, "action"), "win.edit-tags");
-    assert_eq!(label(&menu, 1), "Edit Tags (wizard)…");
+    assert_eq!(label(&menu, 1), "Edit Tags (wizard)");
     assert_eq!(attribute(&menu, 1, "action"), "win.edit-in-wizard");
-    assert_eq!(label(&menu, 2), "Edit Subtracks…");
+    assert_eq!(label(&menu, 2), "Edit Subtracks");
     assert_eq!(attribute(&menu, 2, "action"), "win.edit-subtracks");
-    assert_eq!(label(&menu, 3), "Rename 1 File…");
+    assert_eq!(label(&menu, 3), "Rename 1 File");
     assert_eq!(attribute(&menu, 3, "action"), "win.rename-files");
     assert_eq!(label(&menu, 4), "Calculate ReplayGain");
     assert_eq!(label(&menu, 5), "Add 1 File to Playlist");
@@ -518,13 +518,13 @@ fn context_menu(library: &Library, music: &Path) {
     assert_eq!(attribute(&menu, 6, "action"), "win.play-next");
     assert_eq!(file_manager::target(&menu), path("b.flac"));
     assert_eq!(label(&menu, 8), "Select All");
-    assert_eq!(label(&menu, 9), "Delete 1 File…");
+    assert_eq!(label(&menu, 9), "Delete 1 File");
     // The menu's own action names reach the window and the grid from where the menu sits.
     menu.activate_action(&attribute(&menu, 8, "action"), None)
         .unwrap();
     menu.popdown();
     let menu = input::right_click_heading(canvas);
-    assert_eq!(label(&menu, 0), "Manage Columns…");
+    assert_eq!(label(&menu, 0), "Manage Columns");
     assert_eq!(attribute(&menu, 1, "action"), "grid.reset-columns");
     menu.popdown();
     let menu = input::right_click_row(canvas, row(library, "c.flac"));
@@ -533,7 +533,7 @@ fn context_menu(library: &Library, music: &Path) {
         5,
         "right-click inside the selection keeps it"
     );
-    assert_eq!(label(&menu, 0), "Edit Tags of 5 Files…");
+    assert_eq!(label(&menu, 0), "Edit Tags of 5 Files");
     assert_eq!(
         file_manager::target(&menu),
         path("c.flac"),
@@ -967,16 +967,16 @@ fn refresh_dialogs(library: &Library, music: &Path) {
     let [_, show, ..] = names[..] else {
         panic!("a library folder has four commands, not {names:?}");
     };
-    let remove = "Remove Folder from Library…";
-    assert_eq!(names, ["Refresh…", show, remove, "Delete Folder…"]);
+    let remove = "Remove Folder from Library";
+    assert_eq!(names, ["Refresh", show, remove, "Delete Folder"]);
     assert_eq!(file_manager::target(&menu).unwrap(), music);
     let (menu, items) = labels(2, "Other");
     assert_eq!(file_manager::target(&menu).unwrap(), music.join("Other"));
     let [(label, action, target), _, (last, ..)] = &items[..] else {
         panic!("a subfolder can only be refreshed, shown and deleted, not {items:?}");
     };
-    assert_eq!(last, "Delete Folder…");
-    assert_eq!(label, "Refresh…");
+    assert_eq!(last, "Delete Folder");
+    assert_eq!(label, "Refresh");
     menu.activate_action(action, Some(target)).unwrap();
     let opened = refresh::tests::opened("Refresh Folder");
     let other = music.join("Other");
@@ -1177,7 +1177,7 @@ fn remove_folder(library: &Library, music: &Path, database: &Path) {
     assert!(enabled(library, "remove-from-library"));
     let menu = library.navigation.right_click(1, "Music").unwrap();
     let (label, action, target) = menu_items(&menu.menu_model().unwrap()).remove(2);
-    assert_eq!(label, "Remove Folder from Library…");
+    assert_eq!(label, "Remove Folder from Library");
     menu.activate_action(&action, Some(&target)).unwrap();
     respond("Remove from Library");
     assert!(library.navigation.select(&my_library(library)));

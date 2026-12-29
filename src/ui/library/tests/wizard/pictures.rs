@@ -74,7 +74,7 @@ impl Form {
 
     /// Editing the pictures says why it is not possible, as the button does.
     fn refuses(&self, reason: &str) {
-        let edit = button(&self.pictures(), "Edit…").unwrap();
+        let edit = button(&self.pictures(), "Edit").unwrap();
         let tip = edit.tooltip_text().unwrap();
         assert!(tip.starts_with(reason), "{tip}");
         assert!(edit.is_sensitive(), "the focus can stay here");
@@ -119,7 +119,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     let form = Form::open(&library);
     form.notebook.set_current_page(Some(1));
-    press(&form.window, "Edit…");
+    press(&form.window, "Edit");
     remove_all("Edit Pictures of “a.mp3”");
     form.catch_up();
     form.save();
@@ -136,7 +136,7 @@ fn each_file(library: &Library) {
     let label = form.tag("Pictures");
     assert!(label.prev_sibling().and_downcast::<gtk::Entry>().is_none());
     form.shows([30, 20]);
-    button(&form.pictures(), "Edit…").unwrap().grab_focus();
+    button(&form.pictures(), "Edit").unwrap().grab_focus();
     form.next();
     form.shows([20, 30]);
     assert!(form.has_focus("Pictures"));
@@ -173,7 +173,7 @@ fn all_files(library: &Library) {
     form.notebook.set_current_page(Some(1));
     form.next();
     form.next();
-    let edits: [&dyn Fn(); 2] = [&|| press(&form.window, "Edit for All 4 Files…"), &|| {
+    let edits: [&dyn Fn(); 2] = [&|| press(&form.window, "Edit for All 4 Files"), &|| {
         let menu = widgets::<gtk::MenuButton>(&form.layout).remove(0);
         menu.activate_action("wizard.pictures", None).unwrap();
     }];
@@ -215,7 +215,7 @@ fn subtrack(library: &Library) {
 
 /// Make a template without the tab that has the pictures.
 fn leave_out_album(form: &Form) {
-    press(&form.window, "E_dit…");
+    press(&form.window, "E_dit");
     let window = opened("New Template");
     let places = widgets::<gtk::ListBox>(&window).remove(0);
     places.select_row(places.row_at_index(1).as_ref());
