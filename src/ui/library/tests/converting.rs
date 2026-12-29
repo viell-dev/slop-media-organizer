@@ -145,10 +145,14 @@ fn convert(library: &Library, music: &Path) {
     }
     wait_for_library(library, 5, 0);
 
-    // The names are taken now, but not in another folder.
+    // The names are taken now, but not in another folder, which has to be chosen first.
     let window = open(library, &["One.flac"]);
     wait_for(|| says(&window, "There is a file “One.mp3” already"));
     assert!(!is_offered(&window, "Convert"));
+    check(&window, "In a_nother folder").set_active(true);
+    wait_for(|| says(&window, "Choose the folder for the new files."));
+    assert!(says(&window, "One.mp3"));
+    assert!(!is_offered(&window, "Convert 1 File"));
     let folder = "In the folder “converted” of their _library folder";
     check(&window, folder).set_active(true);
     press(&window, "Convert 1 File");

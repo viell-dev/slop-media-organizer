@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Convert Files** and **Rip Songs** list the songs with their new names before you have chosen a
+  folder. Before, they only said that a folder has to be chosen.
+
 ## [0.1.0-alpha.45] - 2026-12-29
 
 **Convert Files** makes copies of songs as FLAC or MP3, and **Rip Songs** makes files of the songs

@@ -859,6 +859,18 @@ fn new_files_go_where_they_are_wanted() {
     let gone = Place::Folder(scene.at("Gone"));
     let plan = scene.selection().plan(Recipe::usual(Target::Mp3), &gone);
     assert!(plan.trouble.unwrap().ends_with("Gone is not there."));
+
+    // Before the folder is chosen, the names can be seen already.
+    let none = Place::Folder(PathBuf::new());
+    let plan = scene.selection().plan(Recipe::usual(Target::Mp3), &none);
+    let names: Vec<_> = plan.rows.iter().map(Row::to).collect();
+    let [one, two] = ["One.mp3", "Disc 2/Two.mp3"].map(Path::new);
+    assert_eq!(names, [Some(one), Some(two)]);
+    assert_eq!(
+        plan.trouble.as_deref(),
+        Some("Choose the folder for the new files.")
+    );
+    assert!(!plan.is_ready());
 }
 
 #[test]
