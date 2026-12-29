@@ -8,6 +8,7 @@
 
 mod actions;
 mod artwork;
+mod converting;
 mod deleting;
 mod editing;
 mod editor_playback;
@@ -98,7 +99,7 @@ use super::{
     editor::{self, APP_NAME, count},
     file_manager,
     issues::{self, ListButton},
-    settings::{self, Known, Settings},
+    settings::{self, Known, Pages, Settings},
     soon,
 };
 pub(super) use media_organizer::folder::printable_string as printable;
@@ -128,6 +129,8 @@ pub(super) struct Paths {
     pub(super) settings: PathBuf,
     /// The templates to rename files with.
     pub(super) templates: PathBuf,
+    /// The folder for programs that the app uses, such as FFmpeg.
+    pub(super) programs: PathBuf,
     /// Which template the tag wizard has.
     pub(super) wizard: PathBuf,
     /// Settings of the player.
@@ -161,6 +164,7 @@ impl Paths {
             computed_columns: config.join("computed-columns.ini"),
             settings: config.join("settings.ini"),
             templates: config.join("rename.ini"),
+            programs: data.join("programs"),
             wizard: config.join("wizard.ini"),
             player: config.join("player.ini"),
             panels: config.join("panels.ini"),
@@ -372,6 +376,8 @@ enum Pending {
     /// Reading the files of a closed editor again.
     Reread,
     Rename,
+    /// Reading files that the app has made.
+    Add,
     Delete,
 }
 
@@ -383,6 +389,7 @@ impl Pending {
             Job::Forget(_) => Self::Forget,
             Job::Reread(_) => Self::Reread,
             Job::Rename(_) => Self::Rename,
+            Job::Add(_) => Self::Add,
             Job::Delete(..) => Self::Delete,
         }
     }
@@ -1330,21 +1337,26 @@ impl Library {
     }
 
     fn open_settings(&self) {
-        let Some(window) = self.window.upgrade() else {
-            return;
-        };
+        if let Some(window) = self.window.upgrade() {
+            self.open_settings_over(window.upcast_ref(), || {});
+        }
+    }
+
+    /// Open the settings over a window. `applied` runs each time that others are in use.
+    fn open_settings_over(&self, window: &gtk::Window, applied: impl Fn() + 'static) -> Pages {
         let known = Known {
             libraries: self.state.borrow().libraries.clone(),
             custom: self.custom_tags.current(),
             updates: self.updates.clone(),
             menu_entry: self.paths.menu_entry.clone(),
+            programs: self.paths.programs.clone(),
         };
         // This decides nothing new, so what then differs on Apply is what the user changed.
         let settings = self.settings.borrow().complete(&known);
         self.settings.replace(settings.clone());
         let library = self.this.clone();
         let apply = move |from: &Settings, to: &Settings| match library.upgrade() {
-            Some(library) => library.apply_settings(from, to),
+            Some(library) => library.apply_settings(from, to).inspect(|_| applied()),
             None => Ok(to.clone()),
         };
         let library = self.this.clone();
@@ -1357,14 +1369,14 @@ impl Library {
             }
         };
         settings::open(
-            window.upcast_ref(),
+            window,
             &self.paths.settings,
             settings,
             &known,
             &self.custom_tags,
             apply,
             show,
-        );
+        )
     }
 
     /// Keep new settings that were made of `from` and put them to use, or change nothing if they
@@ -1668,6 +1680,8 @@ impl Library {
                 "Reading the edited files".to_owned()
             } else if has(|kind| *kind == Pending::Rename) {
                 "Renaming files".to_owned()
+            } else if has(|kind| *kind == Pending::Add) {
+                "Reading the new files".to_owned()
             } else if has(|kind| *kind == Pending::Delete) {
                 "Deleting files".to_owned()
             } else {

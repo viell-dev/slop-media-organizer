@@ -42,7 +42,7 @@ impl Renames {
 impl State {
     /// The files of a selection with the folder that each is in. For a file of a live list that is in
     /// a library too, what the library knows of it.
-    fn songs(&self, files: &[(Rc<Entry>, PathBuf)], live: bool) -> Vec<rename::Song> {
+    pub(super) fn songs(&self, files: &[(Rc<Entry>, PathBuf)], live: bool) -> Vec<rename::Song> {
         let folder = self.live.as_ref().map(live::Live::folder);
         let indexed = if live {
             self.indexed(files.iter().map(|(_, path)| path))
@@ -258,7 +258,7 @@ impl Library {
     }
 
     /// List the folder in view under **This device** again, with the same files selected.
-    fn list_renamed(&self, followed: &HashMap<PathBuf, PathBuf>) {
+    pub(super) fn list_renamed(&self, followed: &HashMap<PathBuf, PathBuf>) {
         let Some(folder) = self.live_folder() else {
             return;
         };

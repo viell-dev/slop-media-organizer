@@ -19,8 +19,8 @@ use media_organizer::{
 };
 
 use super::{
-    Library, Paths, activate, build, enabled, input, names, paths, playlist, selected, settled,
-    title_of, wait_for, wait_for_library,
+    Library, Paths, activate, build, enabled, input, names, paths, playlist, select, selected,
+    settled, title_of, wait_for, wait_for_library,
 };
 use crate::{
     testing::{Locked, native, slashes},
@@ -171,21 +171,7 @@ fn write_song(path: &Path, title: &str, track: &str) {
 /// Select these files, and open the window on them with the shortcut's action.
 fn open(library: &Library, files: &[&str]) -> gtk::Window {
     wait_for(|| library.state.borrow().is_idle());
-    let rows = names(library);
-    let mut rows = (0..).zip(rows).filter(|(_, name)| files.contains(&&**name));
-    let (first, _) = rows.next().unwrap();
-    input::click_row(&library.canvas, first);
-    let mut at = first;
-    for (row, _) in rows {
-        for _ in at..row {
-            let control = gdk::ModifierType::CONTROL_MASK;
-            assert!(input::press(&library.canvas, gdk::Key::Down, control));
-        }
-        let control = gdk::ModifierType::CONTROL_MASK;
-        assert!(input::press(&library.canvas, gdk::Key::space, control));
-        at = row;
-    }
-    assert_eq!(selected(library).len(), files.len());
+    select(library, files);
     wait_for(|| enabled(library, "rename-files"));
     activate(library, "rename-files");
     let window = opened("Rename Files");

@@ -149,6 +149,7 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
     // Names and places on the drive are those of files.
     let files = count(recordings.len(), "File", "Files");
     menu.append(Some(&format!("Rename {files}")), Some("win.rename-files"));
+    menu.append(Some(&format!("Convert {files}")), Some("win.convert-files"));
     replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
     let rows = playable.title();
     menu.append(

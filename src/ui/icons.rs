@@ -75,6 +75,7 @@ pub(super) enum Icon {
     Link,
     Wizard,
     Rename,
+    Convert,
     /// The panels at the left, the bottom and the right of the window.
     LeftPanel,
     BottomPanel,
@@ -283,6 +284,9 @@ impl Icon {
             )],
             Self::Rename => &[Solid(
                 "M0 4H6L8 6V7H0ZM0 8H17L15 16H0ZM9 3H13V0L18 4L13 8V5H9Z",
+            )],
+            Self::Convert => &[Solid(
+                "M1 3H10V0L17 5L10 10V7H1ZM17 11H8V8L1 13L8 18V15H17Z",
             )],
             Self::LeftPanel => &[Holed("M0 2H18V16H0ZM6 4H16V14H6Z")],
             Self::BottomPanel => &[Holed("M0 2H18V16H0ZM2 4H16V10H2Z")],

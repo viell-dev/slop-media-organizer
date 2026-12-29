@@ -397,7 +397,8 @@ describes how to choose which columns show.
 
 **Edit Tags** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files**,
-[**Rename _n_ Files**](#renaming-files), [**Calculate ReplayGain**](#calculate-replaygain),
+[**Rename _n_ Files**](#renaming-files), [**Convert _n_
+Files**](#converting-files), [**Calculate ReplayGain**](#calculate-replaygain),
 **Add _n_ Files to Playlist**, **Play _n_ Files Next**, [**Show in File
 Manager**](#files-in-the-file-manager), **Select All**, [**Remove _n_ Files from
 Library**](#files-that-are-not-found) for files that are unavailable,
@@ -405,7 +406,8 @@ Library**](#files-that-are-not-found) for files that are unavailable,
 [columns](#columns-and-presets).
 Right-clicking a file outside the selection selects it first. Of the library commands, only
 **Calculate ReplayGain** writes to audio files. Only **Rename Files** moves, copies and renames
-files, and it updates [their names in CUE sheets](#other-files). Only **Delete _n_ Files** and
+files, and it updates [their names in CUE sheets](#other-files). **Convert Files** only makes new
+ones. Only **Delete _n_ Files** and
 **Delete Folder** delete any.
 The editor reads the files again and has its own column layout. Close it to return to the library
 with the same selection. The library
@@ -1106,6 +1108,9 @@ The defaults below the rules are what the options of **Tags from File Name** sta
 names of files and folders when you rename files after their tags. The check mark turns a
 replacement on or off. The fields below the list edit the selected one, and **Add** puts one for a
 text of your own at the end.
+
+**Converting Files** has the program that [converts files](#converting-files), the folder for
+programs, and the formats that it can make.
 
 **Multiple Artists** has the rules for splitting a credit such as _A feat. B_ into its
 artists. Nothing is split before you [ask for it in the tag
@@ -2329,6 +2334,52 @@ moved to the trash stays where it is: the app never deletes it permanently inste
 for a file that is too large for the Recycle Bin of its drive, which has its size in its properties.
 **Stop** ends it after the current file.
 
+### Converting files
+
+**Convert _n_ Files** in the context menu makes copies of the selected files in another format, such
+as MP3 for a player in the car, or FLAC from WAV. The files that are there stay as they are, and no
+file is ever replaced.
+
+- **Format** has FLAC and MP3 so far. FLAC keeps the sound exactly as it is, with the bits and the
+  sample rate of the file. MP3 files get the best variable quality (V0).
+- Only formats that make sense for the selected files are in the list. FLAC is not there if one of
+  them is lossy, as that would only make it larger, and neither is a format that all of them have
+  already. **Show all formats** offers these too.
+- A warning says if the sound gets worse, for example because a lossy file gets another lossy
+  format, or because surround sound is mixed into two channels for MP3.
+- **Save** puts the new files next to the existing ones, into the folder `converted` at the top of
+  the library folder that each file is in, or into a folder that you choose. In the last two, they
+  are in the same folders as the originals, so that two files named `01 Intro` do not meet. New
+  files in a library folder are in the library at once.
+
+The table shows the new names and about how large the files get. A file is left out if there is one
+with its new name already, or if it has the format already. The table then says so. If two files
+would get the same name, such as `Song.wav` and `Song.ogg`, the lossless one is converted.
+
+You can go on playing music while files are converted, but not edit or rename any. **Stop** keeps
+the files that are done, and nothing of the others. A file that fails does not stop the others. The
+window lists it with the reason, for example that a part of it cannot be read because it is damaged.
+A damaged MP3 or other lossy file is converted as far as it goes, and the window says how much is
+missing. After making a FLAC file, the app reads it again and compares its sound with what went in.
+
+**What the new files get:** all [tags](#where-files-store-a-tag), where [your
+settings](#the-metadata-of-a-file) put them in the new format, also the values that [only the
+library has](#values-that-only-the-library-has) if the new format can hold them. Pictures and
+subtracks come along, as do texts that belong to no tag of the app, unless the settings remove
+those. A CUE sheet beside a file goes with it into another folder. Tags about the old file itself do
+not come along, such as its encoder. If something has no place in the new file, the window says
+what. Other files beside the songs are not copied, such as lyrics, and neither is binary data in the
+tags.
+
+Not everything fits into every format. DSD becomes FLAC with 24 bits and 88.2 kHz, and samples with
+32 bits get 24. MP3 has at most 48 kHz. Lossy files become FLAC with 16 bits. Videos cannot be
+converted.
+
+The program [FFmpeg](https://ffmpeg.org/) does the work. The gear opens the page **Converting
+Files** of the [settings](#settings), which shows the one that is used and what it can make. On
+Linux, install the package `ffmpeg`. The app also finds an FFmpeg that you put into its folder for
+programs, which **Open Folder** opens, and **This file** takes any other one.
+
 ### Calculate ReplayGain
 
 The app can measure how loud your files are and fill in the tags that **ReplayGain** needs to play
@@ -2829,6 +2880,9 @@ Fedora 43 meet those requirements with their GTK 4 runtime installed.
 From `0.1.0-alpha.6` on, you also need mpv's library, `libmpv.so.2`. The app does not start
 without it. It is in the package `libmpv2` on Ubuntu, `mpv-libs` on Fedora and `mpv` on
 Arch Linux.
+
+To [convert files](#converting-files), you also need the program `ffmpeg`, which is in the package
+of the same name. Everything else works without it.
 
 Download the tarball and matching `.sha256` file. In your download directory, substitute the
 version you downloaded and run:

@@ -741,5 +741,5 @@ fn formats_that_lose_or_gain_nothing_are_not_offered() {
             .warnings
     };
     assert!(warnings(Target::Mp3)[0].starts_with("1 file is lossy already."));
-    assert!(warnings(Target::Flac)[0].starts_with("1 file is lossy. In FLAC,"));
+    assert!(warnings(Target::Flac)[0].starts_with("1 file is lossy. FLAC does not"));
 }
