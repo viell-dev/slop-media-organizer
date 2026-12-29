@@ -117,8 +117,7 @@ the same fields as in WMA files. For [`.avi` files](#quicktime-and-avi-files), t
 read or remove the tags. For other kinds of video files, it neither reads nor writes tags. In both
 cases your edits, ratings and ReplayGain values stay in the library, as [values that
 only the library has](#values-that-only-the-library-has). Many videos have no tags, and as long as a
-file has no title, the column **Title** shows its file name in a lighter color, or the name of the
-folder for a disc.
+file has no title, the column **Title** shows its file name, or the name of the folder for a disc.
 
 The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
 file named `song.flac` plays and is saved as the Ogg file that it is, and an `.m4a` file with a

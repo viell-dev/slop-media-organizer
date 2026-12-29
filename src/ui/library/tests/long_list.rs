@@ -1,6 +1,6 @@
 //! The list of issues in a library with more of them than fit in view.
 
-use std::fs;
+use std::{collections::HashSet, fs};
 
 use gtk::prelude::*;
 use media_organizer::{
@@ -32,6 +32,7 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     wait_for(|| library.canvas.height() > 0);
     assert!(!input::row_in_view(&library.canvas, row(&library, &target)));
 
+    look_like_titles(&library);
     drag_over_rows(&library);
 
     library.issues.widget.emit_clicked();
@@ -56,6 +57,27 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     wait_for(|| !opened.window.is_visible());
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// The names of files in place of their titles have the color of any other text. In a lighter one, they
+/// would look as if they could not be played.
+fn look_like_titles(library: &Library) {
+    let canvas = &library.canvas;
+    let paintable = gtk::WidgetPaintable::new(Some(canvas));
+    let draw = || {
+        let snapshot = gtk::Snapshot::new();
+        paintable.snapshot(&snapshot, canvas.width().into(), canvas.height().into());
+        snapshot.to_node()
+    };
+    wait_for(|| draw().is_some());
+    let drawn = draw().unwrap().serialize();
+    let drawn = String::from_utf8_lossy(&drawn);
+    let texts = drawn.split("text {").skip(1);
+    let colors: HashSet<_> = texts
+        .filter_map(|text| text.lines().find(|line| line.contains("color:")))
+        .map(str::trim)
+        .collect();
+    assert_eq!(colors.len(), 1, "{colors:?}");
 }
 
 /// Dragging selects the rows from the pressed one to the pointer, and scrolls beyond the ends.
