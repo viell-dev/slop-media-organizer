@@ -5,6 +5,7 @@ mod choose;
 pub(super) mod credits;
 pub(super) mod entry_limit;
 mod from_name;
+pub(super) mod lookup;
 mod lyrics;
 mod number;
 pub(super) mod pictures;
@@ -71,6 +72,7 @@ mod imp {
         pub(super) status: glib::WeakRef<gtk::Label>,
         /// How **Tags from File Name** starts.
         pub(super) name_options: RefCell<Options>,
+        pub(super) settings: OnceCell<std::path::PathBuf>,
         /// How names are split.
         pub(super) split_rules: RefCell<Rules>,
         pub(super) value_rules: RefCell<media_organizer::folder::values::Rules>,
@@ -304,6 +306,10 @@ impl Cells {
     /// Set how **Tags from File Name** starts.
     pub(super) fn set_name_options(&self, options: Options) {
         self.imp().name_options.replace(options);
+    }
+
+    pub(super) fn set_settings_path(&self, path: std::path::PathBuf) {
+        let _ = self.imp().settings.set(path);
     }
 
     fn name_options(&self) -> Options {

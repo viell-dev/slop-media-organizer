@@ -333,6 +333,22 @@ tag](../README.md#release-date-and-recording-date).
 
 ### Release numbers
 
+[Look Up Tags](../README.md#looking-up-tags) takes the track position on the disc, even when the
+sleeve says `A1`. A hidden track before the first and separate data tracks are available for
+matching and stay out of **Total tracks**. **Release date** is the date of the edition you choose.
+**Original date** is the first release date of the album. A year alone stays a year. **Release
+country** gets a code, including `XE` for Europe and `XW` for Worldwide.
+
+The lookup takes the artists as credited, with their join words. Sort names and splits start off.
+Labels, catalog numbers, ISRCs and people can each have several values. Credits come from the
+recording and the works it performs. A credit on the release counts for a song only if it names
+that disc. **Compilation** is `1` for the MusicBrainz album artist _Various Artists_ and `0`
+for other album artists.
+
+Existing MusicBrainz release track IDs take precedence when matching. A recording ID also identifies
+a track if the recording appears only once on that release. Otherwise the app compares the disc,
+track position, title and length. It leaves ties for you to decide. The lookup adds no IDs.
+
 **Release type** describes the kind of release, **Release status** how official it is and
 **Medium** the format it came out on. **Compilation** tells players to group tracks by different
 artists together. A best-of album by one artist can have `compilation` as a type and `0` for

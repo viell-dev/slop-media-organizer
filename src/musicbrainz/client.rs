@@ -164,9 +164,21 @@ impl Request {
 
 /// Keep successful answers until the window closes. Clone the handle for the worker thread.
 #[derive(Clone, Default)]
-pub struct Client(Arc<Mutex<HashMap<Request, Arc<Answer>>>>);
+pub struct Client {
+    cache: Arc<Mutex<HashMap<Request, Arc<Answer>>>>,
+    local: Option<String>,
+}
 
 impl Client {
+    /// Use a fixture server on this machine for window tests.
+    #[must_use]
+    pub fn loopback(port: u16) -> Self {
+        Self {
+            local: Some(format!("http://127.0.0.1:{port}")),
+            ..Self::default()
+        }
+    }
+
     /// Run off the UI thread. Call `retrying` when the service is busy. Cancellation stops
     /// further requests and discards the result of an outstanding one.
     ///
@@ -178,7 +190,13 @@ impl Client {
         stop: &AtomicBool,
         retrying: impl Fn(),
     ) -> Result<Arc<Answer>, String> {
-        self.fetch(request, stop, retrying, SERVICE, PATIENCE)
+        self.fetch(
+            request,
+            stop,
+            retrying,
+            self.local.as_deref().unwrap_or(SERVICE),
+            PATIENCE,
+        )
     }
 
     pub(super) fn fetch(
@@ -189,7 +207,7 @@ impl Client {
         base: &str,
         patience: Duration,
     ) -> Result<Arc<Answer>, String> {
-        if let Some(answer) = self.0.lock().unwrap().get(request) {
+        if let Some(answer) = self.cache.lock().unwrap().get(request) {
             return Ok(answer.clone());
         }
         let end = Instant::now() + patience;
@@ -218,7 +236,7 @@ impl Client {
                 Err(error) => return Err(format!("Could not reach MusicBrainz. {error}")),
             };
             let answer = Arc::new(answer);
-            self.0
+            self.cache
                 .lock()
                 .unwrap()
                 .insert(request.clone(), answer.clone());

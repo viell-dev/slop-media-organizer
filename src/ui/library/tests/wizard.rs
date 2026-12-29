@@ -193,6 +193,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
         .canvas
         .activate_action("grid.select-all", None)
         .unwrap();
+    look_up(&library);
     entering(&library);
     typing(&library);
     locks(&library);
@@ -764,5 +765,18 @@ fn together(library: &Library, music: &Path) {
         form.undo();
     }
     assert!(!form.lock("Genre").is_active());
+    form.close();
+}
+
+fn look_up(library: &Library) {
+    let form = Form::open(library);
+    let commands = button(form.layout.upcast_ref(), "Undo").unwrap();
+    let worker = super::lookup::server();
+    commands.activate_action("wizard.look-up", None).unwrap();
+    super::lookup::choose();
+    worker.join().unwrap();
+    wait_for(|| form.value("Title") == "Low Tide");
+    form.undo();
+    assert_eq!(form.value("Title"), "One");
     form.close();
 }

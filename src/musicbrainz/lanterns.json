@@ -15,7 +15,10 @@
     {"catalog-number": "PIER 012", "label": {"name": "Pier Nine"}},
     {"catalog-number": "LT 12", "label": {"name": "Low Tide"}}
   ],
-  "relations": [{"type": "producer", "artist": {"name": "Someone Else"}}],
+  "relations": [
+    {"type": "producer", "artist": {"name": "Someone Else"}},
+    {"type": "mix-DJ", "artist": {"name": "The Quiet Hours"}, "attributes": ["medium 2"]}
+  ],
   "media": [
     {
       "position": 1, "format": "CD", "track-count": 3, "title": "Winter",

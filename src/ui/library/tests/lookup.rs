@@ -1,0 +1,138 @@
+//! Exercise the same search and matching page in both editors, with a local fixture server.
+
+use std::{
+    io::{BufRead, BufReader, Write},
+    net::TcpListener,
+    thread,
+};
+
+use super::*;
+use crate::ui::cells::lookup::PORT;
+
+const TITLE: &str = "Look Up Tags for 3 files";
+
+pub(super) fn server() -> thread::JoinHandle<()> {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    PORT.set(listener.local_addr().unwrap().port());
+    thread::spawn(move || {
+        let mut album: serde_json::Value =
+            serde_json::from_str(include_str!("../../../musicbrainz/lanterns.json")).unwrap();
+        let media = album["media"].as_array_mut().unwrap();
+        media.truncate(1);
+        let disc = media[0].as_object_mut().unwrap();
+        disc.remove("pregap");
+        disc.remove("data-tracks");
+        let page = serde_json::json!({"releases":[album]});
+        for body in [page.to_string(), album.to_string()] {
+            let (mut socket, _) = listener.accept().unwrap();
+            let request = BufReader::new(&socket)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(!request.contains(".flac"));
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    })
+}
+
+fn check(window: &gtk::Window, name: &str) -> gtk::CheckButton {
+    widgets::<gtk::CheckButton>(window)
+        .into_iter()
+        .find(|b| b.label().as_deref() == Some(name))
+        .unwrap()
+}
+
+pub(super) fn choose() {
+    let window = opened(TITLE);
+    let action = |name: &str| button(window.upcast_ref(), name).unwrap();
+    let entries = widgets::<gtk::Entry>(&window);
+    entries[0].set_text("Paper Lanterns");
+    entries[0].emit_activate();
+    wait_for(|| action("Next").is_sensitive());
+    action("Next").emit_clicked();
+    let ready = || button(window.upcast_ref(), "Back").is_some();
+    wait_for(ready);
+    action("Back").emit_clicked();
+    action("Next").emit_clicked();
+    wait_for(ready);
+    action("Match in File Order").emit_clicked();
+    let picks = widgets::<gtk::DropDown>(&window);
+    assert_eq!(picks.len(), 3);
+    picks[0].set_selected(2);
+    assert_eq!(picks[1].selected(), 1);
+    check(&window, "Overwrite existing values").set_active(true);
+    check(&window, "Composer").set_active(false);
+    assert!(action("Apply").is_sensitive());
+    action("Apply").emit_clicked();
+    wait_for(|| !window.is_visible());
+}
+
+pub(super) fn table(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    for name in ["a.flac", "b.flac", "c.flac"] {
+        let path = music.join(name);
+        fs::copy("tests/fixtures/tone.flac", &path).unwrap();
+        play::tag(&path, "Old");
+    }
+    let (window, library) = build(app, &paths(dir.path()), Some(music));
+    window.present();
+    wait_for_library(&library, 3, 0);
+    library
+        .canvas
+        .activate_action("grid.select-all", None)
+        .unwrap();
+    wait_for(|| enabled(&library, "edit-tags"));
+    activate(&library, "edit-tags");
+    let (editor, view) = editor_dialog("Edit Tags of 3 Files");
+    wait_for(|| view.frame.status.text().is_empty());
+    let canvas = &view.canvas;
+    canvas.activate_action("grid.select-all", None).unwrap();
+    let open = || canvas.activate_action("grid.look-up", None).unwrap();
+    let title = || {
+        canvas.read_grid(|grid| {
+            grid.value(CellId {
+                record: RecordId(0),
+                field: field(Column::Tag(Field::Title)),
+            })
+            .into_owned()
+        })
+    };
+    let worker = server();
+    open();
+    choose();
+    worker.join().unwrap();
+    assert_eq!(title(), "Low Tide");
+    canvas.activate_action("grid.undo", None).unwrap();
+    assert_eq!(title(), "Old");
+    let worker = server();
+    open();
+    let dialog = opened(TITLE);
+    let click = |name| button(dialog.upcast_ref(), name).unwrap().emit_clicked();
+    click("Search");
+    wait_for(|| button(dialog.upcast_ref(), "Next").unwrap().is_sensitive());
+    click("Next");
+    wait_for(|| button(dialog.upcast_ref(), "Back").is_some());
+    worker.join().unwrap();
+    click("Match in File Order");
+    assert!(!check(&dialog, "Composer").is_active());
+    click("Back");
+    click("Search by Track Lengths");
+    assert!(button(dialog.upcast_ref(), "Stop").unwrap().is_visible());
+    let weak = dialog.downgrade();
+    dialog.close();
+    drop(dialog);
+    wait_for(|| weak.upgrade().is_none());
+    editor.close();
+    wait_for(|| !editor.is_visible());
+    window.close();
+    wait_for(|| !window.is_visible());
+}

@@ -35,6 +35,7 @@ mod forgetting;
 mod libraries;
 mod locations;
 mod long_list;
+mod lookup;
 mod lyrics;
 mod marks;
 mod menu_entry;
@@ -209,6 +210,7 @@ pub(in crate::ui) fn write_tags(app: &gtk::Application) {
     replaygain::round_trip(app);
     only_in_library::round_trip(app);
     file_names::round_trip(app);
+    lookup::table(app);
     artists::round_trip(app);
 }
 
