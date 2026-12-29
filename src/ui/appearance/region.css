@@ -42,6 +42,8 @@ REGION curve, REGION strip { color: @PANEL_control; }
 REGION .insert-before { box-shadow: inset 0 2px @PANEL_control; }
 REGION .insert-after { box-shadow: inset 0 -2px @PANEL_control; }
 REGION row:hover { background: alpha(@PANEL_control, 0.1); }
+/* What a list to choose from shows while it is closed is a row as well. */
+REGION dropdown > button row:hover { background: none; }
 REGION .navigation-sidebar > row:hover { background: alpha(@PANEL_selected, 0.4); }
 REGION row:selected, REGION .navigation-sidebar > row:selected {
     background: linear-gradient(to bottom, @PANEL_selected_top, @PANEL_selected);

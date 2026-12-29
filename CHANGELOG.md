@@ -43,6 +43,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Windows open larger where the desktop has larger text, such as with a scale of 125% or 150% on
   Windows. Before, **Convert Files** cut off most names there
   ([#584](https://github.com/viell-dev/slop-media-organizer/issues/584)).
+- A list to choose from has no darker box behind its text any more with the pointer over it, and some
+  space before the check mark
+  ([#585](https://github.com/viell-dev/slop-media-organizer/issues/585)).
 
 ## [0.1.0-alpha.45] - 2026-12-29
 
