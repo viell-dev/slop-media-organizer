@@ -37,8 +37,56 @@ fn finish(task: impl Future<Output = ()> + 'static) {
 impl Dialog {
     /// Choose a file for a button.
     fn choose(self: &Rc<Self>, path: &Path, row: Option<usize>) {
-        let (dialog, path) = (Rc::clone(self), path.to_owned());
-        finish(async move { dialog.take(path, row).await });
+        let (dialog, files) = (Rc::clone(self), vec![path.to_owned()]);
+        finish(async move { dialog.take(Ok(New::Files(files)), row).await });
+    }
+
+    /// Drop files on the list.
+    fn drop_files(&self, files: &[gio::File]) {
+        assert_eq!(self.drops.widget().as_ref(), Some(self.list.upcast_ref()));
+        let files = glib::BoxedValue(gdk::FileList::from_array(files).to_value());
+        let is_taken = self
+            .drops
+            .emit_by_name::<bool>("drop", &[&files, &0.0f64, &0.0f64]);
+        assert!(is_taken);
+        self.wait_for_the_new();
+    }
+
+    /// Wait until the dialog says something about what it has got.
+    fn wait_for_the_new(&self) {
+        self.message.set_text("");
+        wait_for(|| self.editing.is_sensitive() && !self.message.text().is_empty());
+    }
+
+    /// Paste what is on the clipboard.
+    fn paste_content(&self, content: &gdk::ContentProvider) {
+        let clipboard = self.window.upgrade().unwrap().clipboard();
+        clipboard.set_content(Some(content)).unwrap();
+        self.paste_copied();
+    }
+
+    fn paste_copied(&self) {
+        self.buttons.paste.emit_clicked();
+        self.wait_for_the_new();
+    }
+
+    /// Whether the list shows all of a row.
+    fn is_in_view(&self, place: i32) -> bool {
+        let row = self.list.row_at_index(place).unwrap();
+        let view = self.list.parent().unwrap();
+        let bounds = row.compute_bounds(&view).unwrap();
+        let bottom = f64::from(bounds.y() + bounds.height());
+        row.height() > 0 && bounds.y() >= 0.0 && bottom <= f64::from(view.height())
+    }
+
+    /// The bytes of the picture in a row.
+    fn bytes(&self, canvas: &Canvas, row: usize) -> Vec<u8> {
+        let pictures = self.pictures.borrow();
+        let source = pictures
+            .as_ref()
+            .unwrap()
+            .source(&canvas.cells().grid(), row);
+        source.unwrap().read().unwrap().to_vec()
     }
 
     /// The texts of each row.
@@ -117,6 +165,7 @@ pub(in crate::ui) fn edit_pictures() {
         dialog
     };
     several_files(&canvas, folder.path(), &open);
+    drops_and_pastes(&canvas, folder.path(), &open);
     one_file(&canvas, folder.path(), &open);
     window.close();
 }
@@ -245,6 +294,118 @@ fn info_lists_the_pictures(canvas: &Canvas, folder: &Path, window: &gtk::Window)
     list.window.close();
 }
 
+fn drops_and_pastes(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) {
+    select(canvas, [0, 1]);
+    let dialog = open();
+    let kinds = |dialog: &Dialog| -> Vec<_> {
+        let texts = dialog.texts().into_iter();
+        texts
+            .map(|[name, format, ..]| (name, format.split(' ').next().unwrap().to_owned()))
+            .collect()
+    };
+    let row = |name: &str, format: &str| (name.to_owned(), format.to_owned());
+    let file = |name| gio::File::for_path(folder.join(name));
+    let link = gio::File::for_uri("https://example.com/cover.jpg");
+
+    // Files are added as they are, and the others are left out.
+    dialog.drop_files(&[file("red.png"), file("1.mp3"), file("blue.png")]);
+    let both = [row("Cover (front)", "PNG"), row("Other", "PNG")];
+    assert_eq!(kinds(&dialog), both);
+    assert!(dialog.says("Left out 1 of 3 files. 1.mp3: Only JPEG and PNG files can be added"));
+    let blue = std::fs::read(folder.join("blue.png")).unwrap();
+    assert_eq!(dialog.bytes(canvas, 1), blue);
+    dialog.drop_files(&[file("")]);
+    assert!(dialog.says("You can only add picture files, not a folder."));
+    dialog.drop_files(std::slice::from_ref(&link));
+    assert!(dialog.says("This is only a link to a picture."));
+    assert_eq!(kinds(&dialog), both);
+    dialog.list.select_all();
+    dialog.remove();
+
+    // Copied files, and a picture that is not in a file.
+    let files = |files: &[gio::File]| {
+        gdk::ContentProvider::for_value(&gdk::FileList::from_array(files).to_value())
+    };
+    dialog.paste_content(&files(&[file("broken.png")]));
+    assert!(dialog.says("The picture is damaged"));
+    dialog.paste_content(&files(&[file("blue.png")]));
+    assert_eq!(dialog.bytes(canvas, 2), blue);
+    let jpeg = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/crates/lofty/tests/picture/assets/jpeg_640x628.jpg"
+    ));
+    let bytes =
+        |format, bytes: &[u8]| gdk::ContentProvider::for_bytes(format, &glib::Bytes::from(bytes));
+    dialog.paste_content(&gdk::ContentProvider::new_union(&[
+        files(&[link]),
+        bytes("image/jpeg", jpeg),
+    ]));
+    assert_eq!(dialog.bytes(canvas, 3), jpeg);
+    let texture = gdk::Texture::from_filename(folder.join("blue.png")).unwrap();
+    dialog.paste_content(&bytes("image/tiff", &texture.save_to_tiff_bytes()));
+    let texture =
+        gdk::Texture::from_bytes(&glib::Bytes::from_owned(dialog.bytes(canvas, 4))).unwrap();
+    assert_eq!((texture.width(), texture.height()), (30, 20));
+    dialog.paste_content(&gdk::ContentProvider::for_value(&"Words".to_value()));
+    assert!(dialog.says("There is no picture on the clipboard."));
+    let now = [
+        ("Cover (front)", "PNG"),
+        ("Other", "JPEG"),
+        ("Other", "PNG"),
+    ];
+    assert_eq!(kinds(&dialog), now.map(|(name, format)| row(name, format)));
+    #[cfg(windows)]
+    pastes_from_another_program(&dialog, folder);
+    dialog.window.upgrade().unwrap().close();
+
+    let dialog = open();
+    let many = ["red.png", "blue.png"].repeat(4);
+    dialog.drop_files(&many.into_iter().map(file).collect::<Vec<_>>());
+    assert_eq!(dialog.selected(), [7]);
+    wait_for(|| dialog.is_in_view(7));
+    assert!(!dialog.is_in_view(0));
+    // It says why a file is left out, and also why the others cannot be stored.
+    for row in [0, 1] {
+        dialog.select(row);
+        dialog.choose_type("Icon");
+    }
+    let refusal = "A file can only have one picture of each of the two types for icons.";
+    assert!(dialog.says(refusal));
+    dialog.drop_files(&[file("1.mp3")]);
+    assert!(dialog.says("Only JPEG and PNG files can be added") && dialog.says(refusal));
+    assert!(!dialog.apply.is_sensitive());
+    dialog.window.upgrade().unwrap().close();
+}
+
+/// GTK only reads the files that the app itself has copied.
+#[cfg(windows)]
+fn pastes_from_another_program(dialog: &Dialog, folder: &Path) {
+    // The tests of the package only find the programs of one folder by their names.
+    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let program = system.join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    let copy = |command: &str| {
+        let mut shell = std::process::Command::new(&program);
+        let shell = shell.args(["-NoProfile", "-Command", command]);
+        let shell = RefCell::new(shell.current_dir(folder).spawn().unwrap());
+        // The app can have to hand over what it has copied before that.
+        wait_for(|| shell.borrow_mut().try_wait().unwrap().is_some());
+        assert!(shell.into_inner().wait().unwrap().success());
+    };
+    let clipboard = dialog.window.upgrade().unwrap().clipboard();
+    let before = dialog.texts().len();
+    std::fs::copy(folder.join("red.png"), folder.join("Ærø 桜.png")).unwrap();
+    copy("Set-Clipboard -Path *.png");
+    wait_for(|| !clipboard.is_local());
+    dialog.paste_copied();
+    assert!(dialog.says("Left out 1 of 4 files. broken.png: The picture is damaged"));
+    assert_eq!(dialog.texts().len(), before + 3);
+    let formats = clipboard.formats();
+    copy("Set-Clipboard -Value Words");
+    wait_for(|| clipboard.formats() != formats);
+    dialog.paste_copied();
+    assert!(dialog.says("There is no picture on the clipboard."));
+}
+
 fn one_file(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) {
     select(canvas, [1, 1]);
     let dialog = open();
@@ -253,6 +414,7 @@ fn one_file(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) {
     dialog.choose_type("Artist");
     // Nothing else can be done while a picture is read.
     let (reading, blue) = (Rc::clone(&dialog), folder.join("blue.png"));
+    let blue = Ok(New::Files(vec![blue]));
     glib::spawn_future_local(async move { reading.take(blue, Some(0)).await });
     wait_for(|| dialog.says("Reading the picture…"));
     assert!(!dialog.apply.is_sensitive() && !dialog.description.is_sensitive());

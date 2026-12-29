@@ -5,6 +5,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Edit Pictures…** takes picture files that you drop on its list. **Paste** and Ctrl+V add files
+  that you have copied, or a picture from a web browser or an image editor
+  ([#523](https://github.com/viell-dev/slop-media-organizer/issues/523)).
+
+### Fixed
+
+- A click on a picture in **Edit Pictures…** selects only that one. It kept the others selected
+  before, so **Remove** took them out of the files too. The list also goes to a picture that you have
+  just added ([#534](https://github.com/viell-dev/slop-media-organizer/issues/534)).
+
 ## [0.1.0-alpha.43] - 2026-12-29
 
 **Rename Files** keeps the playlists of an album working when its songs get new names. On Windows,

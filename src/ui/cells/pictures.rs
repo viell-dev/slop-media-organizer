@@ -1,6 +1,7 @@
 //! The pictures of one or more files: adding and removing them, what they show, and saving them as files
 //! of their own.
 
+mod adding;
 mod reading;
 mod row;
 #[cfg(test)]
@@ -22,6 +23,7 @@ use media_organizer::{
 
 use super::{Cells, split::songs};
 use crate::ui::{dialog, icons::Icon, key_file, picture, picture::Preview};
+use adding::New;
 use reading::Reading;
 use row::Row;
 
@@ -103,6 +105,8 @@ struct Dialog {
     /// Everything that changes the pictures. While some are being read, the user can only cancel.
     editing: gtk::Box,
     list: gtk::ListBox,
+    /// Takes picture files on the list, once there are files that can have them.
+    drops: gtk::DropTarget,
     /// What the list has now, in its order.
     rows: RefCell<Vec<Row>>,
     /// The row that the fields below the list are about.
@@ -119,6 +123,7 @@ struct Dialog {
 
 struct Buttons {
     add: gtk::Button,
+    paste: gtk::Button,
     replace: gtk::Button,
     remove: gtk::Button,
     open: gtk::Button,
@@ -139,6 +144,10 @@ impl Buttons {
             button
         };
         let add = button("_Add…", "Give all of these files another picture");
+        let paste = button(
+            "Past_e",
+            "Add the picture or the picture files on the clipboard (Ctrl+V)",
+        );
         let replace = button("Re_place…", "Take another picture in place of this one");
         let remove = button("_Remove", "Take the selected pictures out of the files");
         row.append(&gtk::Box::builder().hexpand(true).build());
@@ -147,6 +156,7 @@ impl Buttons {
         content.append(&row);
         Self {
             add,
+            paste,
             replace,
             remove,
             open,
@@ -159,6 +169,8 @@ impl Dialog {
     fn new(cells: &Cells, window: &gtk::Window, content: &gtk::Box) -> Rc<Self> {
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Multiple)
+            // A click would keep the other rows selected.
+            .activate_on_single_click(false)
             .show_separators(true)
             .build();
         list.update_property(&[Property::Label("Pictures")]);
@@ -215,6 +227,7 @@ impl Dialog {
             previews: RefCell::default(),
             editing,
             list,
+            drops: gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY),
             rows: RefCell::default(),
             described: Cell::default(),
             buttons,
@@ -300,6 +313,7 @@ impl Dialog {
             }
         ));
         self.list.add_controller(keys);
+        self.connect_new();
         let run = |button: &gtk::Button, command: Command| {
             button.connect_clicked(glib::clone!(
                 #[weak(rename_to = dialog)]
@@ -345,8 +359,13 @@ impl Dialog {
         let pictures = Pictures::new(&cells.grid(), chosen, found);
         let any = pictures.can_add();
         self.pictures.replace(Some(pictures));
+        let empty = if any {
+            "There are no pictures. Drop picture files here, or press Ctrl+V."
+        } else {
+            "There are no pictures"
+        };
         let empty = gtk::Label::builder()
-            .label("There are no pictures")
+            .label(empty)
             .css_classes(["dim-label"])
             .margin_top(24)
             .margin_bottom(24)
@@ -372,6 +391,10 @@ impl Dialog {
         self.set_busy(false);
         self.update(None);
         self.buttons.add.set_sensitive(any);
+        self.buttons.paste.set_sensitive(any);
+        if any {
+            self.list.add_controller(self.drops.clone());
+        }
         let has_focus = self.list.row_at_index(0).inspect(|row| {
             self.list.select_row(Some(row));
         });
@@ -412,6 +435,17 @@ impl Dialog {
             self.list.unselect_all();
             self.list.select_row(Some(&row));
             row.grab_focus();
+            // The list can only scroll to a new row once that has its size.
+            let view = self.list.parent().and_downcast::<gtk::Viewport>();
+            row.add_tick_callback(move |row, _| {
+                if row.height() == 0 {
+                    return glib::ControlFlow::Continue;
+                }
+                if let Some(view) = &view {
+                    view.scroll_to(row, None);
+                }
+                glib::ControlFlow::Break
+            });
         }
     }
 
@@ -458,12 +492,13 @@ impl Dialog {
         let refusal = outcome.refusal();
         let is_ready = self.editing.get_sensitive() && refusal.is_none() && outcome.changes();
         self.apply.set_sensitive(is_ready);
-        let text = problem.map(ToOwned::to_owned).or(refusal);
-        self.message.set_text(&text.unwrap_or_else(|| {
-            let mut notes = pictures.notes(&outcome);
-            notes.push("You can undo the edit before saving.".to_owned());
-            notes.join(" ")
-        }));
+        let mut texts: Vec<_> = problem.map(ToOwned::to_owned).into_iter().collect();
+        texts.extend(refusal);
+        if texts.is_empty() {
+            texts = pictures.notes(&outcome);
+            texts.push("You can undo the edit before saving.".to_owned());
+        }
+        self.message.set_text(&texts.join(" "));
         self.is_updating.set(false);
     }
 
@@ -564,12 +599,12 @@ impl Dialog {
         match (command, source) {
             (Command::Add, _) => {
                 if let Some(path) = choose(&window, "Add Picture", folder).await {
-                    self.take(path, None).await;
+                    self.take(Ok(New::Files(vec![path])), None).await;
                 }
             }
             (Command::Replace, _) => {
                 if let Some(path) = choose(&window, "Replace Picture", folder).await {
-                    self.take(path, row).await;
+                    self.take(Ok(New::Files(vec![path])), row).await;
                 }
             }
             (Command::Open, Some(source)) => picture::open(window, source).await,
@@ -586,45 +621,6 @@ impl Dialog {
                 self.save(source, path).await;
             }
             _ => {}
-        }
-    }
-
-    /// Give the files the picture that is in this one, or put it in place of that in a row.
-    async fn take(&self, path: PathBuf, row: Option<usize>) {
-        self.message.set_text("Reading the picture…");
-        self.set_busy(true);
-        let read = gio::spawn_blocking(move || {
-            let picture = Picture::open(&path)?;
-            let preview = picture.bytes().and_then(|bytes| Preview::of(bytes));
-            let preview = preview.ok_or("The picture is damaged, so it cannot be added.")?;
-            Ok::<_, String>((picture, preview))
-        });
-        let read = read.await.expect("reading a picture does not panic");
-        self.set_busy(false);
-        let (picture, preview) = match read {
-            Ok(read) => read,
-            Err(reason) => {
-                self.update(Some(&reason));
-                match row {
-                    Some(row) => self.select(row),
-                    None => _ = self.buttons.add.grab_focus(),
-                }
-                return;
-            }
-        };
-        self.previews.borrow_mut().insert(picture.digest(), preview);
-        let mut number = None;
-        self.changed(|pictures| {
-            number = Some(match row {
-                Some(row) => {
-                    pictures.replace(row, &picture);
-                    row
-                }
-                None => pictures.add(&picture),
-            });
-        });
-        if let Some(number) = number {
-            self.select(number);
         }
     }
 
