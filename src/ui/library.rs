@@ -191,8 +191,8 @@ fn build(
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
-        .default_width(1440)
-        .default_height(900)
+        .default_width(dialog::for_text(1440, gtk::Orientation::Horizontal))
+        .default_height(dialog::for_text(900, gtk::Orientation::Vertical))
         .build();
     dialog::fill_when_maximized(&window);
     let library = Library::new(&window, paths);

@@ -279,7 +279,7 @@ impl Library {
 fn open(parent: &gtk::ApplicationWindow, updates: Rc<Updates>, update: Update) -> gtk::Window {
     let (window, content) = dialog::titled(parent.upcast_ref(), Icon::App, "Update", 620);
     dialog::set_panel(&window, Panel::Files);
-    window.set_default_height(560);
+    dialog::set_height(&window, 560);
     let label = || gtk::Label::builder().wrap(true).xalign(0.0).build();
     let (text, error) = (label(), label());
     error.add_css_class("error");

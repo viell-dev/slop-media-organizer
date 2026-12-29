@@ -83,7 +83,7 @@ pub(in crate::ui) fn open(
     let list = chooser(&pages, &stack);
     let dialog = dialog::modal(parent, "Settings", 860);
     dialog::set_panel(&dialog, Panel::Files);
-    dialog.set_default_height(720);
+    dialog::set_height(&dialog, 720);
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     page.append(&page_heading(&dialog, &stack));
     page.append(&stack);

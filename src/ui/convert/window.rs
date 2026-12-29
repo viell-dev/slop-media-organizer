@@ -75,7 +75,7 @@ pub(in crate::ui) fn open(
 ) -> Rc<ConvertFiles> {
     let (window, content) = dialog::titled(parent, Icon::Convert, "Convert Files", 880);
     // Enough for the advanced view with a warning, as some systems do not let a window grow later.
-    window.set_default_height(720);
+    dialog::set_height(&window, 720);
     dialog::set_panel(&window, Panel::Files);
     let this = Rc::new(ConvertFiles {
         window: window.downgrade(),

@@ -50,7 +50,7 @@ impl Canvas {
         self.update_presets();
         let title = format!("Manage Columns · {}", self.table().name());
         let (window, content) = dialog::titled(&parent, Icon::Columns, &title, 546);
-        window.set_default_height(716);
+        dialog::set_height(&window, 716);
         dialog::set_panel(&window, self.panel.get());
 
         let list = check_list::new();

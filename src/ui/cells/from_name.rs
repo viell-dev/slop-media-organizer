@@ -89,7 +89,8 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
     let Some((pattern, status, preview)) = controls else {
         return;
     };
-    dialog.set_default_size(1000, 600);
+    dialog.set_default_width(dialog::for_text(1000, gtk::Orientation::Horizontal));
+    dialog::set_height(&dialog, 600);
     apply.set_tooltip_text(Some(
         "Change the cells. The files stay as they are until you save",
     ));

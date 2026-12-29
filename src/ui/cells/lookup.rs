@@ -100,7 +100,7 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, rows: Rows) {
     let title = count(selection.files.len(), one, several);
     let title = format!("Look Up Tags for {title}");
     let (window, content) = dialog::titled(parent, Icon::Search, &title, 1090);
-    window.set_default_height(742);
+    dialog::set_height(&window, 742);
     let search = search::Search::new(&selection);
     content.append(&search.page);
     let mut choices = Choices {

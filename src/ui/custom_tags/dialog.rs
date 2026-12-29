@@ -187,7 +187,7 @@ pub(in crate::ui) fn open(
         this: this.clone(),
     });
     let dialog = dialog::headed(parent, icon, title, 1000);
-    dialog.set_default_height(740);
+    dialog::set_height(&dialog, 740);
     dialog.set_child(Some(&form.layout()));
     let widgets = &form.widgets;
     dialog.set_default_widget(Some(&widgets.save));

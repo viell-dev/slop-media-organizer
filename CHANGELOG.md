@@ -40,6 +40,9 @@ uses [Semantic Versioning](https://semver.org/).
   ([#577](https://github.com/viell-dev/slop-media-organizer/issues/577)).
 - The menu of the visualizer's styles no longer covers a part of the heading with a gray strip
   ([#578](https://github.com/viell-dev/slop-media-organizer/issues/578)).
+- Windows open larger where the desktop has larger text, such as with a scale of 125% or 150% on
+  Windows. Before, **Convert Files** cut off most names there
+  ([#584](https://github.com/viell-dev/slop-media-organizer/issues/584)).
 
 ## [0.1.0-alpha.45] - 2026-12-29
 
