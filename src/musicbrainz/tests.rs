@@ -234,6 +234,79 @@ fn busy_then_success_cached_and_stoppable() {
     server.join().unwrap();
 }
 
+// What a request may ask for with `inc`. MusicBrainz answers any other word with an error. A release
+// takes more kinds of relationships than the ones here.
+const INC_FOR_DISC: &[&str] = &[
+    "artist-credits",
+    "artists",
+    "isrcs",
+    "labels",
+    "recordings",
+    "release-groups",
+];
+const INC_FOR_RELEASE: &[&str] = &[
+    "artist-credits",
+    "artist-rels",
+    "artists",
+    "discids",
+    "isrcs",
+    "labels",
+    "media",
+    "recording-level-rels",
+    "recordings",
+    "release-groups",
+    "work-level-rels",
+    "work-rels",
+];
+
+#[test]
+fn requests_ask_only_for_what_the_service_knows() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let page = format!(r#"{{"release-count":1,"releases":[{DATA}]}}"#);
+    let disc = Request::disc([Some(1000), Some(2000)].into_iter()).unwrap();
+    let cases = [
+        (disc, "/discid/-?", INC_FOR_DISC, page),
+        (
+            Request::release(ID).unwrap(),
+            "/release/",
+            INC_FOR_RELEASE,
+            DATA.to_owned(),
+        ),
+    ];
+    for (request, start, known, body) in cases {
+        thread::scope(|scope| {
+            let server = scope.spawn(|| {
+                let (mut socket, _) = listener.accept().unwrap();
+                let lines = BufReader::new(&socket).lines().map(Result::unwrap);
+                let lines: Vec<_> = lines.take_while(|line| !line.is_empty()).collect();
+                write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+                lines[0].split(' ').nth(1).unwrap().to_owned()
+            });
+            let stop = AtomicBool::new(false);
+            let wait = Duration::from_secs(15);
+            let answer = Client::default().fetch(&request, &stop, || (), &base, wait);
+            // The formats and track counts are there without a word for them.
+            let edition = match &*answer.unwrap() {
+                Answer::Page(rows, _) => rows[0].clone(),
+                Answer::Release(album) => album.edition.clone(),
+            };
+            assert_eq!(edition.media.len(), 2);
+            let path = server.join().unwrap();
+            assert!(path.starts_with(start), "{path}");
+            let (_, asked) = path.split_once("&inc=").unwrap();
+            for word in asked.split('+') {
+                assert!(known.contains(&word), "{word} in {path}");
+            }
+        });
+    }
+}
+
 #[test]
 fn hundreds_of_tracks_across_media_and_an_incomplete_last_disc() {
     let mut box_set: serde_json::Value = serde_json::from_str(DATA).unwrap();
