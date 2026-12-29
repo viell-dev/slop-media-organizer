@@ -30,6 +30,7 @@ use media_organizer::{
         Chapter, Closed, Contents, Event, Output, Playable, Player, ReplayGain, Sight, Spectrum,
     },
     tags::{Field as TagField, SEPARATOR},
+    visualizer::Style,
 };
 
 use controls::Controls;
@@ -90,6 +91,7 @@ impl Repeat {
 /// What the visualizer shows while nothing is played.
 const NOTHING: Shown = Shown {
     sight: Sight::Nothing,
+    position: Duration::ZERO,
     paused: false,
 };
 
@@ -279,6 +281,7 @@ impl PlayerBar {
             }
         });
         bar.video.set_open(kept.video, kept.visualizer);
+        bar.video.set_style(kept.style);
         let weak = Rc::downgrade(&bar);
         glib::spawn_future_local(async move {
             while let Ok((number, event)) = received.recv().await
@@ -787,14 +790,14 @@ impl PlayerBar {
 
     /// Have the visualizer look at the sound while it can be seen, and only then.
     fn connect_visualizer(self: &Rc<Self>) {
-        let bars = &self.video.bars;
+        let visualizer = &self.video.visualizer;
         let weak = Rc::downgrade(self);
-        bars.connect_look(move || {
+        visualizer.connect_look(move || {
             let shown = weak.upgrade().map(|bar| bar.sound());
             shown.unwrap_or(NOTHING)
         });
         let weak = Rc::downgrade(self);
-        bars.connect_unmap(move |_| {
+        visualizer.connect_unmap(move |_| {
             if let Some(bar) = weak.upgrade() {
                 bar.spectrum.borrow().stop();
             }
@@ -821,6 +824,7 @@ impl PlayerBar {
         };
         Shown {
             sight,
+            position: played.position(),
             paused: played.state != State::Playing,
         }
     }
@@ -967,6 +971,7 @@ impl PlayerBar {
             crossfade: self.crossfades.get(),
             video: self.video.watches(),
             visualizer: self.video.visualizes(),
+            style: self.video.visualizer.style(),
         };
         let path = &self.settings;
         if kept != Kept::read(path)
@@ -1410,6 +1415,7 @@ struct Kept {
     /// Whether the picture of videos is open, and the visualizer while none is played.
     video: bool,
     visualizer: bool,
+    style: Style,
 }
 
 impl Kept {
@@ -1431,6 +1437,7 @@ impl Kept {
             crossfade: is_on("crossfade", false),
             video: is_on("video", true),
             visualizer: is_on("visualizer", false),
+            style: Style::of(&file.string(GROUP, "style").unwrap_or_default()).unwrap_or_default(),
         }
     }
 
@@ -1441,6 +1448,7 @@ impl Kept {
             file.set_boolean(GROUP, "crossfade", self.crossfade);
             file.set_boolean(GROUP, "video", self.video);
             file.set_boolean(GROUP, "visualizer", self.visualizer);
+            file.set_string(GROUP, "style", self.style.key());
         })
     }
 }
@@ -1461,6 +1469,7 @@ mod tests {
             crossfade: false,
             video: true,
             visualizer: false,
+            style: Style::Bars,
         };
         assert_eq!(Kept::read(&path), first, "without a file");
         let kept = Kept {
@@ -1469,6 +1478,7 @@ mod tests {
             crossfade: true,
             video: false,
             visualizer: true,
+            style: Style::Whirl,
         };
         kept.store(&path).unwrap();
         assert_eq!(Kept::read(&path), kept);

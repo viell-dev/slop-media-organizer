@@ -1,5 +1,5 @@
-//! How loud the low, middle and high tones of a file are at each moment, for a picture that moves
-//! with its sound.
+//! How loud the low, middle and high tones of a file are at each moment, and the wave that they make
+//! together, for a picture that moves with its sound.
 //!
 //! libmpv does not hand out the sound that it plays. The file is decoded a second time for this,
 //! a few seconds ahead of what is heard, so that nothing here can disturb the playing.
@@ -8,7 +8,7 @@ use std::{
     array,
     collections::VecDeque,
     f64::consts::TAU,
-    fmt,
+    fmt, mem,
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
@@ -35,8 +35,11 @@ const HIGHEST: f64 = 16_000.0;
 const WIDTH: f64 = 0.2;
 
 /// How many samples a moment has, and how many moments a second.
-const SAMPLES: u32 = 800;
+const SAMPLES: usize = 800;
 const MOMENTS: f32 = 60.0;
+
+/// How many points the wave of a moment has.
+pub const POINTS: usize = 200;
 
 /// What is as low as a level can be and as high, in decibels.
 const SILENT: f32 = -50.0;
@@ -48,6 +51,9 @@ const FALL: f32 = 0.7;
 const MARK_FALL: f32 = 2.5;
 const MARK_WAIT: f32 = 0.5;
 
+/// What is left of the wave after one more moment, once there is no sound any more.
+const WAVE_LEFT: f32 = 0.85;
+
 /// How far ahead of what is heard the file is decoded, and how much of what was heard is kept.
 const AHEAD: Duration = Duration::from_secs(3);
 const KEPT: Duration = Duration::from_secs(1);
@@ -55,13 +61,15 @@ const KEPT: Duration = Duration::from_secs(1);
 /// How far forward a jump can go without that the file is opened again.
 const NEAR: Duration = Duration::from_secs(10);
 
-/// The levels at one moment, from 0 to 1.
+/// The sound at one moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Moment {
-    /// How loud each part is, from the lowest tones to the highest.
+    /// How loud each part is, from the lowest tones to the highest, and from 0 to 1.
     pub levels: [f32; PARTS],
     /// The highest levels of late.
     pub marks: [f32; PARTS],
+    /// The sound itself, from −1 to 1. That of the next moment goes on where it ends.
+    pub wave: [f32; POINTS],
 }
 
 impl Moment {
@@ -73,6 +81,7 @@ impl Moment {
                 *level = (*level - 1.0 / (step * MOMENTS)).max(0.0);
             }
         }
+        self.wave = self.wave.map(|point| point * WAVE_LEFT);
         self
     }
 
@@ -125,9 +134,10 @@ impl Filter {
 /// Makes moments of samples.
 struct Meter {
     filters: [[Filter; 2]; PARTS],
-    /// The power of each part in the moment so far, and how many samples of it there were.
+    /// The power of each part in the moment so far, its wave, and how many samples of it there were.
     power: [f64; PARTS],
-    samples: u32,
+    wave: [f32; POINTS],
+    samples: usize,
     last: Moment,
     /// How many moments ago each mark was set.
     since: [f32; PARTS],
@@ -146,10 +156,12 @@ impl Meter {
         Self {
             filters,
             power: [0.0; PARTS],
+            wave: [0.0; POINTS],
             samples: 0,
             last: Moment {
                 levels: [0.0; PARTS],
                 marks: [0.0; PARTS],
+                wave: [0.0; POINTS],
             },
             since: [0.0; PARTS],
         }
@@ -163,6 +175,7 @@ impl Meter {
                 let part = second.pass(first.pass(sample.into()));
                 *power += part * part;
             }
+            self.wave[self.samples * POINTS / SAMPLES] += sample;
             self.samples += 1;
             if self.samples == SAMPLES {
                 done(self.finish());
@@ -171,9 +184,12 @@ impl Meter {
     }
 
     fn finish(&mut self) -> Moment {
+        #[expect(clippy::cast_precision_loss, reason = "they are few")]
+        let (samples, each) = (SAMPLES as f64, (SAMPLES / POINTS) as f32);
+        self.last.wave = mem::replace(&mut self.wave, [0.0; POINTS]).map(|sum| sum / each);
         for (part, power) in self.power.iter_mut().enumerate() {
             #[expect(clippy::cast_possible_truncation, reason = "this is exact enough")]
-            let mean = (*power / f64::from(SAMPLES)) as f32;
+            let mean = (*power / samples) as f32;
             *power = 0.0;
             let level = 10.0 * mean.max(f32::MIN_POSITIVE).log10();
             let level = ((level - SILENT) / (LOUD - SILENT)).clamp(0.0, 1.0);
@@ -478,6 +494,12 @@ mod tests {
             heard.levels[8] < 0.05 && heard.levels[30] < 0.05,
             "{heard:?}"
         );
+        // A tone of 440 Hz begins to go up seven times in a sixtieth of a second, or eight.
+        let ups = heard.wave.windows(2);
+        let ups = ups.filter(|pair| pair[0] < 0.0 && pair[1] >= 0.0).count();
+        assert!((7..=8).contains(&ups), "{ups}");
+        let highest = heard.wave.iter().copied().fold(0.0, f32::max);
+        assert!((highest - 0.1).abs() < 0.002, "{highest}");
         // The bars go down first, and then the marks.
         let later = moments[60 + 25];
         assert!(later.levels[19] < level - 0.3);

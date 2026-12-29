@@ -4,12 +4,12 @@
 //! Each is one widget over the rest of the window, which only gets another size and place. In another
 //! part of the window, the picture of a video would lose its OpenGL context, and with that itself.
 
-mod bars;
 /// What libepoxy, which GTK uses, has under a name.
 #[cfg_attr(windows, path = "video/exported/windows.rs")]
 #[cfg_attr(not(windows), path = "video/exported/unix.rs")]
 mod exported;
 mod menu;
+mod visualizer;
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -20,14 +20,17 @@ use std::{
 };
 
 use futures_channel::mpsc;
-use gtk::{accessible::Property, gdk, glib, prelude::*};
-use media_organizer::player::{Contents, Kind, Output, Player, Screen};
+use gtk::{accessible::Property, gdk, gio, glib, prelude::*};
+use media_organizer::{
+    player::{Contents, Kind, Output, Player, Screen},
+    visualizer::Style,
+};
 
 use super::panels::{close_button, heading};
 use crate::ui::{appearance::Panel, context_menu, icons::Icon, show_hand};
-use bars::Bars;
-pub(super) use bars::Shown;
-use menu::Choices;
+use menu::{Choices, Styles};
+pub(super) use visualizer::Shown;
+use visualizer::Visualizer;
 
 /// How long after a click to wait for a second one, which makes it one for the whole screen.
 const CLICK: Duration = Duration::from_millis(250);
@@ -84,7 +87,7 @@ pub(super) struct Video {
     close: gtk::Button,
     around: OnceCell<Around>,
     pub(super) area: gtk::GLArea,
-    pub(super) bars: Bars,
+    pub(super) visualizer: Visualizer,
     /// The size of the picture in pixels of the screen.
     size: Cell<(c_int, c_int)>,
     screen: RefCell<Option<Screen>>,
@@ -111,6 +114,7 @@ pub(super) struct Video {
     /// Keeps the screen on.
     inhibits: Cell<Option<u32>>,
     choices: Rc<Choices>,
+    styles: Styles,
     /// Does what the user wants of the player.
     ask: Rc<OnceCell<Ask>>,
     position: Cell<Duration>,
@@ -121,14 +125,16 @@ type Ask = Box<dyn Fn(Wish)>;
 /// An area for the picture, or for the reason why there is none, with the heading above it.
 pub(super) struct Place {
     title: gtk::Label,
+    /// The buttons that open the menu of a video and that of the visualizer.
     choices: gtk::MenuButton,
+    styles: gtk::MenuButton,
     widget: gtk::Overlay,
     area: gtk::DrawingArea,
     pub(super) reason: gtk::Label,
 }
 
 impl Place {
-    fn new(choices: &Choices) -> Self {
+    fn new(choices: &Choices, styles: &Styles) -> Self {
         let area = gtk::DrawingArea::builder().vexpand(true).build();
         let reason = gtk::Label::builder()
             .wrap(true)
@@ -141,7 +147,8 @@ impl Place {
         widget.add_overlay(&reason);
         Self {
             title: gtk::Label::new(None),
-            choices: choices_button(choices),
+            choices: menu_button("Chapters and tracks", &choices.model),
+            styles: menu_button("Style", &styles.model),
             widget,
             area,
             reason,
@@ -152,6 +159,7 @@ impl Place {
     fn build(&self, column: &gtk::Box, buttons: &[&gtk::Button]) {
         let head = heading(&self.title, buttons);
         head.insert_child_after(&self.choices, Some(&self.title));
+        head.insert_child_after(&self.styles, Some(&self.choices));
         column.append(&head);
         column.append(&self.widget);
     }
@@ -160,8 +168,12 @@ impl Place {
     fn set_video(&self, video: bool) {
         self.title.set_text(name(video));
         self.choices.set_visible(video);
-        self.widget
-            .set_css_classes(&[if video { "video-place" } else { "bars-place" }]);
+        self.styles.set_visible(!video);
+        self.widget.set_css_classes(&[if video {
+            "video-place"
+        } else {
+            "visualizer-place"
+        }]);
         self.reason
             .set_visible(video && !self.reason.text().is_empty());
     }
@@ -199,13 +211,12 @@ fn framebuffer() -> c_int {
     number
 }
 
-/// The button in a heading that opens the menu.
-fn choices_button(choices: &Choices) -> gtk::MenuButton {
-    let label = "Chapters and tracks";
+/// The button in a heading that opens a menu.
+fn menu_button(label: &str, model: &gio::Menu) -> gtk::MenuButton {
     let button = gtk::MenuButton::builder()
         .child(&Icon::Choices.image())
         .tooltip_text(label)
-        .menu_model(&choices.model)
+        .menu_model(model)
         .focus_on_click(false)
         .valign(gtk::Align::Center)
         .build();
@@ -215,6 +226,33 @@ fn choices_button(choices: &Choices) -> gtk::MenuButton {
         open_at_choice(&menu);
     }
     button
+}
+
+/// Have the same menu as in the heading open where the pointer is in the picture.
+fn add_menu(picture: &impl IsA<gtk::Widget>, model: &gio::Menu) {
+    let menu = gtk::PopoverMenu::builder()
+        .menu_model(model)
+        .has_arrow(false)
+        .halign(gtk::Align::Start)
+        .css_classes(["menu"])
+        .build();
+    menu.set_parent(picture);
+    open_at_choice(&menu);
+    picture.connect_destroy(glib::clone!(
+        #[weak]
+        menu,
+        move |_| menu.unparent()
+    ));
+    let click = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_SECONDARY)
+        .build();
+    let weak = picture.downgrade();
+    click.connect_pressed(move |_, _, x, y| {
+        if let Some(picture) = weak.upgrade() {
+            context_menu::open(&menu, &picture, x, y);
+        }
+    });
+    picture.add_controller(click);
 }
 
 /// Have a list in this menu open where the current title, chapter or track is, which can be far from
@@ -307,7 +345,9 @@ impl Video {
                 ask(wish);
             }
         });
-        let places = [Place::new(&choices), Place::new(&choices)];
+        let visualizer = Visualizer::new();
+        let styles = Styles::new(&visualizer);
+        let places = [(); 2].map(|()| Place::new(&choices, &styles));
         let close = close_button("Video", &panel);
         places[0].build(&panel, &[&to_theater, &close]);
         let leave = close_button("theater mode", &theater);
@@ -326,7 +366,7 @@ impl Video {
             close: close.clone(),
             around: OnceCell::new(),
             area,
-            bars: Bars::new(),
+            visualizer,
             size: Cell::default(),
             screen: RefCell::default(),
             prepared: Cell::default(),
@@ -343,14 +383,16 @@ impl Video {
             pointer: Cell::default(),
             inhibits: Cell::default(),
             choices,
+            styles,
             ask,
             position: Cell::default(),
         });
         video.connect_closing(&close, &leave);
         video.connect_area();
         video.connect_clicks(&video.area);
-        video.connect_clicks(&video.bars);
-        video.connect_menu();
+        video.connect_clicks(&video.visualizer);
+        add_menu(&video.area, &video.choices.model);
+        add_menu(&video.visualizer, &video.styles.model);
         video
     }
 
@@ -375,7 +417,7 @@ impl Video {
     pub(super) fn set_position(&self, position: Duration) {
         self.position.set(position);
         self.choices.follow(position);
-        self.bars.follow();
+        self.visualizer.follow();
     }
 
     fn connect_closing(self: &Rc<Self>, close: &gtk::Button, leave: &gtk::Button) {
@@ -457,33 +499,6 @@ impl Video {
         picture.add_controller(click);
     }
 
-    /// The same menu as in the heading, where the pointer is.
-    fn connect_menu(&self) {
-        let menu = gtk::PopoverMenu::builder()
-            .menu_model(&self.choices.model)
-            .has_arrow(false)
-            .halign(gtk::Align::Start)
-            .css_classes(["menu"])
-            .build();
-        menu.set_parent(&self.area);
-        open_at_choice(&menu);
-        self.area.connect_destroy(glib::clone!(
-            #[weak]
-            menu,
-            move |_| menu.unparent()
-        ));
-        let click = gtk::GestureClick::builder()
-            .button(gdk::BUTTON_SECONDARY)
-            .build();
-        let area = self.area.downgrade();
-        click.connect_pressed(move |_, _, x, y| {
-            if let Some(area) = area.upgrade() {
-                context_menu::open(&menu, &area, x, y);
-            }
-        });
-        self.area.add_controller(click);
-    }
-
     fn activate(&self, action: &str) {
         // It says no if the command does not apply now.
         let _ = self.panel.activate_action(action, None);
@@ -504,11 +519,12 @@ impl Video {
         content.append(player);
         let whole = gtk::Overlay::builder().child(&content).build();
         whole.add_overlay(&self.area);
-        whole.add_overlay(&self.bars);
+        whole.add_overlay(&self.visualizer);
         let weak = Rc::downgrade(self);
         whole.connect_get_child_position(move |whole, child| {
             let video = weak.upgrade()?;
-            let pictures: [&gtk::Widget; 2] = [video.area.upcast_ref(), video.bars.upcast_ref()];
+            let pictures: [&gtk::Widget; 2] =
+                [video.area.upcast_ref(), video.visualizer.upcast_ref()];
             if !pictures.contains(&child) {
                 return None;
             }
@@ -534,6 +550,7 @@ impl Video {
             });
         }
         self.choices.install(&whole);
+        self.styles.install(&whole);
         self.connect_keys(&whole);
         self.connect_pointer(&whole);
         let around = Around {
@@ -703,7 +720,7 @@ impl Video {
             self.change();
         }
         self.keep_awake();
-        self.bars.follow();
+        self.visualizer.follow();
     }
 
     /// Have the picture of videos open, and the visualizer while none is played, or not.
@@ -711,6 +728,11 @@ impl Video {
         self.watches.set(watches);
         self.visualizes.set(visualizes);
         self.change();
+    }
+
+    /// Have the visualizer show the sound in this style.
+    pub(super) fn set_style(&self, style: Style) {
+        self.styles.choose(style);
     }
 
     /// Open or close what there is for what is played now. The other of the two stays as it is.
@@ -766,7 +788,7 @@ impl Video {
         if self.shows() {
             self.area.upcast_ref()
         } else {
-            self.bars.upcast_ref()
+            self.visualizer.upcast_ref()
         }
     }
 
@@ -776,7 +798,7 @@ impl Video {
 
     /// Have the desktop not turn the screen off while there is something to see.
     fn keep_awake(&self) {
-        let large = self.view.get() == View::Fullscreen && self.bars.get_visible();
+        let large = self.view.get() == View::Fullscreen && self.visualizer.get_visible();
         let wanted = (self.area.get_visible() || large) && !self.paused.get();
         let window = self.area.root().and_downcast::<gtk::Window>();
         let Some((window, app)) = window.and_then(|window| {
@@ -907,13 +929,13 @@ impl Video {
         around.columns.set_visible(view == View::Panel);
         around.line.set_visible(view != View::Fullscreen);
         self.theater.set_visible(view != View::Panel);
-        // On the whole screen, it could be seen between the bars.
+        // On the whole screen, it could be seen behind the bars of the visualizer.
         if let Some(heading) = self.places[1].title.parent() {
             heading.set_visible(view == View::Theater);
         }
         self.area
             .set_visible(shows && self.is_open() && self.screen.borrow().is_some());
-        self.bars.set_visible(visualizes);
+        self.visualizer.set_visible(visualizes);
         around.whole.queue_allocate();
         self.keep_awake();
     }

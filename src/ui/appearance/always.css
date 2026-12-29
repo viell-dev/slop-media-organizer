@@ -72,7 +72,7 @@ stars:focus-visible { outline: 1px solid; outline-offset: 0; }
 paned > separator { margin: 0; padding: 0; }
 
 .video-place { background: black; color: white; }
-.bars-place { background: @view_bg_color; }
+.visualizer-place { background: @view_bg_color; }
 
 .status-line { padding: 4px 8px; }
 headerbar.app-title { min-height: 32px; padding: 0 8px; }

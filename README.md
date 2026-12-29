@@ -608,7 +608,7 @@ one. Playing another file replaces the current one.
   equalizer is on.
 - **Visualizer** or **Video**: opens and closes the panel below [Now Playing](#now-playing). It has
   the picture of a [video](#playing-videos) while one plays, and otherwise the
-  [visualizer](#visualizer), which shows the low, middle and high tones of the song as moving bars.
+  [visualizer](#visualizer), a picture that moves with the song.
   The icon and the tooltip say which of the two the button is for now.
 
 The position bar in the player shows how far the file is. Click or drag on it to go to another place
@@ -668,24 +668,38 @@ is set is kept for the next start in `player.ini`, beside the volume, and your o
 
 ### Visualizer
 
-The button with the bars in the player opens a panel with a picture that moves with the music: one
-bar for each part of the sound, from the deepest bass on the left to the highest treble on the
-right. The line above a bar shows how loud that part was a moment ago. The panel is the one that
-[videos](#playing-videos) have, and it has the same buttons:
+The button with the bars in the player opens a panel with a picture that moves with the music. The
+button in the heading of the panel has the list of styles, which a right-click on the picture opens
+too:
 
-- **Theater mode**, in the heading of the panel, shows the bars in the whole window above the
+- **Bars**: one bar for each part of the sound, from the deepest bass on the left to the highest
+  treble on the right. The line above a bar shows how loud that part was a moment ago.
+- **Wave**: a glowing line with the shape of the sound.
+- **Fire** and **Mist**: flames that grow from the tones, and the same slow and in cold colors.
+- **Star**: the shape of the sound as rays around a circle.
+- **Dots**: the tones of the last two seconds as a landscape that moves away from you.
+- **Whirl**: the shape of the sound around a circle, which leaves traces that turn. Its colors
+  change over time.
+
+The bars follow the sound as fast as it changes. The other styles get brighter and darker slowly, so
+that they do not flash with the beat. If your system is set to show fewer animations, they also move
+at half the speed.
+
+The panel is the one that [videos](#playing-videos) have, and it has the same buttons:
+
+- **Theater mode**, in the heading of the panel, shows the picture in the whole window above the
   player.
-- **Fullscreen** (F11, or a double-click on the bars) shows them on the whole screen, which stays
+- **Fullscreen** (F11, or a double-click on the picture) shows it on the whole screen, which stays
   on while a song plays.
 - Escape goes back by one step, a click pauses the song, and the keys are the same as for videos.
 
-While a video plays, its picture takes the place of the bars, and they are back with the next song.
-The button is then for the video. The visualizer is closed until you open it, and stays as you left
-it for the next start, whether you closed the picture of a video or not.
+While a video plays, it takes the place of the visualizer, which is back with the next song. The
+button is then for the video. The visualizer is closed until you open it, and stays as you left it
+for the next start with its style, whether you closed the picture of a video or not.
 
-The bars show the sound as it is in the file. The volume, ReplayGain and the equalizer do not change
-them, and during a **Crossfade** they show the song that begins. The app reads the file a second
-time for this, but only while you can see the bars.
+It shows the sound as it is in the file. The volume, ReplayGain and the equalizer do not change it,
+and during a **Crossfade** it shows the song that begins. The app reads the file a second time for
+this, but only while you can see the visualizer.
 
 ### Playing videos
 

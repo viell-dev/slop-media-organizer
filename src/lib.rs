@@ -32,6 +32,7 @@ pub mod tempo;
 #[cfg(test)]
 mod testing;
 pub mod update;
+pub mod visualizer;
 
 /// The name of the program and of its folders, which `--version` prints as well.
 pub const PROGRAM: &str = env!("CARGO_PKG_NAME");

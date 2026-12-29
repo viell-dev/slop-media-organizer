@@ -1,5 +1,5 @@
-//! What there is to choose from in a video: the titles of a disc, chapters, audio tracks and
-//! subtitles.
+//! What there is to choose from in a video, which are the titles of a disc, chapters, audio tracks and
+//! subtitles, and for the visualizer, which are its styles.
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -8,12 +8,14 @@ use media_organizer::{
     folder::{clock, printable_string},
     languages,
     player::{Chapter, Contents, DiscTitle, Kind, Track},
+    visualizer::Style,
 };
 
-use super::Wish;
+use super::{Wish, visualizer::Visualizer};
 
-/// How the commands of the menu begin.
+/// How the commands of each menu begin.
 const GROUP: &str = "video";
+const STYLES: &str = "visualizer";
 
 /// Each has the number of what is chosen as its state: that of the title or the chapter from 0 on,
 /// or that of the track, or this.
@@ -54,10 +56,7 @@ impl Choices {
             choices.actions.add_action(&action);
         }
         choices.model.append_section(None, &choices.lists);
-        let views = gio::Menu::new();
-        views.append(Some("Theater mode"), Some("win.theater"));
-        views.append(Some("Fullscreen"), Some("win.fullscreen"));
-        choices.model.append_section(None, &views);
+        choices.model.append_section(None, &views());
         choices
     }
 
@@ -172,6 +171,61 @@ impl Choices {
         };
         let contents = self.contents.borrow();
         contents.chapters.get(index).map(|chapter| chapter.start)
+    }
+}
+
+/// The commands for larger places.
+fn views() -> gio::Menu {
+    let views = gio::Menu::new();
+    views.append(Some("Theater mode"), Some("win.theater"));
+    views.append(Some("Fullscreen"), Some("win.fullscreen"));
+    views
+}
+
+/// Commands that show the sound in another style.
+pub(super) struct Styles {
+    pub(super) model: gio::Menu,
+    /// It has the key of the current style as its state.
+    action: gio::SimpleAction,
+}
+
+impl Styles {
+    pub(super) fn new(visualizer: &Visualizer) -> Self {
+        let kind = Some(&*String::static_variant_type());
+        let first = visualizer.style().key().to_variant();
+        let action = gio::SimpleAction::new_stateful("style", kind, &first);
+        let visualizer = visualizer.downgrade();
+        action.connect_change_state(move |action, key| {
+            if let Some(key) = key
+                && let Some(style) = key.str().and_then(Style::of)
+                && let Some(visualizer) = visualizer.upgrade()
+            {
+                visualizer.set_style(style);
+                action.set_state(key);
+            }
+        });
+        let styles = gio::Menu::new();
+        for style in Style::ALL {
+            let action = format!("{STYLES}.style");
+            let item = gio::MenuItem::new(Some(style.name()), None);
+            item.set_action_and_target_value(Some(&action), Some(&style.key().to_variant()));
+            styles.append_item(&item);
+        }
+        let model = gio::Menu::new();
+        model.append_section(None, &styles);
+        model.append_section(None, &views());
+        Self { model, action }
+    }
+
+    /// Have the commands work in `widget` and what it contains.
+    pub(super) fn install(&self, widget: &impl IsA<gtk::Widget>) {
+        let actions = gio::SimpleActionGroup::new();
+        actions.add_action(&self.action);
+        widget.insert_action_group(STYLES, Some(&actions));
+    }
+
+    pub(super) fn choose(&self, style: Style) {
+        self.action.change_state(&style.key().to_variant());
     }
 }
 
