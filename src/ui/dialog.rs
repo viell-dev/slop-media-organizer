@@ -35,7 +35,20 @@ pub(super) fn modal(parent: &gtk::Window, title: &str, width: i32) -> gtk::Windo
         .build();
     #[cfg(windows)]
     window.connect_realize(return_to_parent);
+    fill_when_maximized(&window);
     window
+}
+
+/// Have a window fill the screen when Windows maximizes it, such as from the menu that a right-click
+/// on its heading opens. GTK would leave it as large as it was.
+pub(super) fn fill_when_maximized(window: &impl IsA<gtk::Window>) {
+    if cfg!(windows) {
+        window.connect_maximized_notify(|window| {
+            if window.is_maximized() {
+                window.maximize();
+            }
+        });
+    }
 }
 
 /// Have the window behind one that closes come to the front before that one is gone. Windows can

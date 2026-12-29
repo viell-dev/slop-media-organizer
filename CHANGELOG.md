@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A maximized window stays maximized on Windows after theater mode and the whole screen, and a dialog
+  fills the screen if you maximize it with the menu that a right-click on its heading opens
+  ([#577](https://github.com/viell-dev/slop-media-organizer/issues/577)).
+- The menu of the visualizer's styles no longer covers a part of the heading with a gray strip
+  ([#578](https://github.com/viell-dev/slop-media-organizer/issues/578)).
+
 ## [0.1.0-alpha.45] - 2026-12-29
 
 **Convert Files** makes copies of songs as FLAC or MP3, and **Rip Songs** makes files of the songs
