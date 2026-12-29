@@ -668,15 +668,19 @@ pub(super) fn tone(samples: u16) -> Vec<i16> {
 fn two_halves_of_a_tone_are_played_as_one() {
     let dir = tempfile::tempdir().unwrap();
     let path = |name| dir.path().join(name);
-    let tone = tone(30_000);
-    let (first, second) = tone.split_at(17_321);
+    // The first half has to wait at its start, and libmpv is over with a file at once then if all of it
+    // goes to the sound device before it is to be heard.
+    let tone = tone(60_000).repeat(3);
+    let (first, second) = tone.split_at(137_321);
     write_samples(&path("first.wav"), first);
     write_samples(&path("second.wav"), second);
     let (wake, inbox) = mpsc::channel();
     let mut engine = engine(ReplayGain::Off, wake).unwrap();
     let samples = path("samples");
     engine.record(&samples);
-    engine.play(1, path("first.wav").into(), false).unwrap();
+    // Once it plays, it is over in no time, and libmpv has to know the next one by then.
+    engine.play(1, path("first.wav").into(), true).unwrap();
+    wait_until_ready(&mut engine, &inbox);
     let events = RefCell::new(Vec::new());
     let news = |number, event| {
         if over(&event) {
@@ -686,6 +690,7 @@ fn two_halves_of_a_tone_are_played_as_one() {
     engine
         .set_next(1, Some((2, path("second.wav").into())), false, &news)
         .unwrap();
+    engine.set_paused(false).unwrap();
     while events.borrow().last() != Some(&(2, Event::Ended)) {
         inbox.recv_timeout(TIMEOUT).unwrap();
         engine.take_events(&news).unwrap();
