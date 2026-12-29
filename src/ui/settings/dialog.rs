@@ -8,8 +8,8 @@ use std::{cell::RefCell, path::Path, rc::Rc};
 use gtk::{accessible::Property, glib, prelude::*};
 
 use super::{
-    Known, Settings, advanced::Lock, artists, audio, files, mapping, menu_entry, metadata, names,
-    navigation, search, subtracks, tags, updates, values,
+    Known, Settings, advanced::Lock, artists, audio, converting, files, mapping, menu_entry,
+    metadata, names, navigation, search, subtracks, tags, updates, values,
 };
 use crate::ui::{
     appearance::{self, Appearance, Panel},
@@ -71,7 +71,7 @@ pub(in crate::ui) fn open(
     custom_tags: &Rc<CustomTags>,
     apply: impl Fn(&Settings, &Settings) -> Result<Settings, String> + 'static,
     show: impl Fn(Appearance) + 'static,
-) {
+) -> Pages {
     let draft = Rc::new(Draft {
         settings: RefCell::new(settings.clone()),
         listeners: RefCell::default(),
@@ -119,7 +119,11 @@ pub(in crate::ui) fn open(
     );
     draft.read(&update);
     draft.connect_changed(update);
-    let shown = pages.clone();
+    let shown = Rc::clone(&pages);
+    let chosen = Pages {
+        pages: Rc::clone(&pages),
+        list: list.clone(),
+    };
     buttons.reset.connect_clicked(glib::clone!(
         #[weak]
         list,
@@ -169,6 +173,26 @@ pub(in crate::ui) fn open(
     ));
     close_on_escape(&dialog);
     dialog.present();
+    chosen
+}
+
+/// The pages of an open dialog.
+pub(in crate::ui) struct Pages {
+    pages: Rc<[Page]>,
+    list: gtk::ListBox,
+}
+
+impl Pages {
+    /// Have the page with this name in view.
+    pub(in crate::ui) fn go_to(&self, name: &str) {
+        let index = self.pages.iter().position(|page| page.name == name);
+        let index = index.and_then(|index| i32::try_from(index).ok());
+        let row = index.and_then(|index| self.list.row_at_index(index));
+        if let Some(row) = row {
+            self.list.select_row(Some(&row));
+            row.grab_focus();
+        }
+    }
 }
 
 /// The pages in the order they are listed, those of a category after each other.
@@ -184,6 +208,7 @@ fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[
         tags::page(draft),
         names::page(draft),
         files::page(draft),
+        converting::page(draft, &known.programs),
         artists::page(draft),
         values::page(draft),
         subtracks::page(draft),

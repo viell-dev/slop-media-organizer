@@ -7,6 +7,7 @@ mod check_list;
 mod column_settings;
 mod computed;
 mod context_menu;
+mod convert;
 mod custom_tags;
 mod dialog;
 mod editor;

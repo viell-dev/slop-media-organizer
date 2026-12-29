@@ -54,6 +54,8 @@ pub(super) enum Job {
     Reread(Vec<Edited>),
     /// Rename files, or undo the last time that this was done.
     Rename(Renaming),
+    /// Find these new files, and keep what only the library can have for them.
+    Add(RenamedFiles),
     /// Delete files or folders that the user was asked about, once the player has closed those that it
     /// had open.
     Delete(Deletion, Way, Option<Closed>),
@@ -196,6 +198,11 @@ fn run(
                 .rename(what, &stop);
                 let _ = out.send(Message::Renamed(result, renames.last()));
                 Ok(())
+            }
+            Job::Add(files) => {
+                // They are there already, so nothing stops this.
+                let stop = AtomicBool::new(false);
+                library::follow(&mut store, &files, LOADER_THREADS, &stop, send)
             }
             Job::Delete(what, way, closed) => {
                 if let Some(closed) = closed {

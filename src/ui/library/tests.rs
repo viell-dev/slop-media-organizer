@@ -24,6 +24,7 @@ mod artists;
 mod browse;
 mod busy;
 mod computed;
+mod converting;
 mod custom;
 mod date_parts;
 mod deleting;
@@ -74,6 +75,7 @@ fn paths(dir: &Path) -> Paths {
         computed_columns: dir.join("config/computed-columns.ini"),
         settings: dir.join("config/settings.ini"),
         templates: dir.join("config/rename.ini"),
+        programs: dir.join("data/programs"),
         wizard: dir.join("config/wizard.ini"),
         player: dir.join("config/player.ini"),
         panels: dir.join("config/panels.ini"),
@@ -267,6 +269,11 @@ pub(in crate::ui) fn rate_songs(app: &gtk::Application) {
 pub(in crate::ui) fn rename_files(app: &gtk::Application) {
     renaming::round_trip(app);
     renaming::outside(app);
+}
+
+/// Make copies of files in another format.
+pub(in crate::ui) fn convert_files(app: &gtk::Application) {
+    converting::round_trip(app);
 }
 
 /// Delete files and folders.
@@ -515,16 +522,18 @@ fn context_menu(library: &Library, music: &Path) {
     assert_eq!(attribute(&menu, 2, "action"), "win.edit-subtracks");
     assert_eq!(label(&menu, 3), "Rename 1 File");
     assert_eq!(attribute(&menu, 3, "action"), "win.rename-files");
-    assert_eq!(label(&menu, 4), "Calculate ReplayGain");
-    assert_eq!(label(&menu, 5), "Add 1 File to Playlist");
-    assert_eq!(attribute(&menu, 5, "action"), "win.add-to-playlist");
-    assert_eq!(label(&menu, 6), "Play 1 File Next");
-    assert_eq!(attribute(&menu, 6, "action"), "win.play-next");
+    assert_eq!(label(&menu, 4), "Convert 1 File");
+    assert_eq!(attribute(&menu, 4, "action"), "win.convert-files");
+    assert_eq!(label(&menu, 5), "Calculate ReplayGain");
+    assert_eq!(label(&menu, 6), "Add 1 File to Playlist");
+    assert_eq!(attribute(&menu, 6, "action"), "win.add-to-playlist");
+    assert_eq!(label(&menu, 7), "Play 1 File Next");
+    assert_eq!(attribute(&menu, 7, "action"), "win.play-next");
     assert_eq!(file_manager::target(&menu), path("b.flac"));
-    assert_eq!(label(&menu, 8), "Select All");
-    assert_eq!(label(&menu, 9), "Delete 1 File");
+    assert_eq!(label(&menu, 9), "Select All");
+    assert_eq!(label(&menu, 10), "Delete 1 File");
     // The menu's own action names reach the window and the grid from where the menu sits.
-    menu.activate_action(&attribute(&menu, 8, "action"), None)
+    menu.activate_action(&attribute(&menu, 9, "action"), None)
         .unwrap();
     menu.popdown();
     let menu = input::right_click_heading(canvas);
@@ -1281,6 +1290,25 @@ fn row(library: &Library, name: &str) -> u32 {
 }
 
 /// The selected file names in display order.
+/// Select the files with these names.
+fn select(library: &Library, files: &[&str]) {
+    let rows = names(library);
+    let mut rows = (0..).zip(rows).filter(|(_, name)| files.contains(&&**name));
+    let (first, _) = rows.next().unwrap();
+    input::click_row(&library.canvas, first);
+    let mut at = first;
+    for (row, _) in rows {
+        for _ in at..row {
+            let control = gdk::ModifierType::CONTROL_MASK;
+            assert!(input::press(&library.canvas, gdk::Key::Down, control));
+        }
+        let control = gdk::ModifierType::CONTROL_MASK;
+        assert!(input::press(&library.canvas, gdk::Key::space, control));
+        at = row;
+    }
+    assert_eq!(selected(library).len(), files.len());
+}
+
 fn selected(library: &Library) -> Vec<String> {
     library
         .canvas

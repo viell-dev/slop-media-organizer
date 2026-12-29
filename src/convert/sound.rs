@@ -79,6 +79,23 @@ impl Sound {
         })
     }
 
+    /// What it is in a few words, such as `FLAC, 44.1 kHz, 16 bit`.
+    #[must_use]
+    pub fn about(&self) -> String {
+        let mut about = vec![self.format.label().to_owned()];
+        if let Some(rate) = self.rate {
+            about.push(format!("{} kHz", f64::from(rate) / 1000.0));
+        }
+        if self.is_lossless {
+            about.extend(self.bits.map(|bits| format!("{bits} bit")));
+        } else if let Some(rate) = u128::from(self.size * 8).checked_div(self.length.as_millis()) {
+            about.push(format!("{rate} kbit/s"));
+        }
+        let channels = self.channels.filter(|count| *count > 2);
+        about.extend(channels.map(|count| format!("{count} channels")));
+        about.join(", ")
+    }
+
     fn is_dsd(&self) -> bool {
         matches!(self.format, Format::Dsf | Format::Dsdiff)
             || self.bits == Some(1)

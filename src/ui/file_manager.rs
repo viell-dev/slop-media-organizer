@@ -74,6 +74,11 @@ pub(super) fn install(window: &impl IsA<gtk::Window>) {
     window.insert_action_group(GROUP, Some(&actions));
 }
 
+/// Show what is in a folder.
+pub(super) fn open(window: &gtk::Window, folder: PathBuf) {
+    glib::spawn_future_local(show(window.clone(), folder, true));
+}
+
 /// Show what is in a folder, or something selected in the folder it is in.
 async fn show(window: gtk::Window, path: PathBuf, open: bool) {
     let shown = match look(path.clone(), open).await {

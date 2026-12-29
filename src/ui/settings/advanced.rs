@@ -209,6 +209,7 @@ mod tests {
             custom: Custom::default(),
             updates: None,
             menu_entry: None,
+            programs: PathBuf::new(),
         });
         settings.subfolders.library = false;
         settings.store(&default, &path).unwrap();

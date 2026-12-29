@@ -169,6 +169,7 @@ row:selected .drag-handle { opacity: 0.75; }
 
 /* The new names of files, and the templates for them. */
 .file-panel { padding: 10px 14px; border-top: 1px solid @borders; }
+.notice { padding: 8px 12px; background: alpha(@warning_color, 0.12); box-shadow: inset 4px 0 @warning_color; }
 button.counter { padding: 2px 6px; font-weight: normal; }
 .steps > row { min-height: 26px; }
 .step-button { min-width: 22px; min-height: 22px; padding: 0; }

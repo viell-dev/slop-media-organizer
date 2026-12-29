@@ -147,8 +147,21 @@ impl Selection {
     #[must_use]
     pub fn suits(&self, target: Target) -> bool {
         let lossy = self.sounds().any(|sound| !sound.is_lossless);
-        let all_have_it = self.sounds().all(|sound| sound.format == target.format());
-        !(target.is_lossless() && lossy || all_have_it)
+        !(target.is_lossless() && lossy || self.have(target))
+    }
+
+    /// Whether all files that can be converted have this format already.
+    #[must_use]
+    pub fn have(&self, target: Target) -> bool {
+        self.sounds().all(|sound| sound.format == target.format())
+    }
+
+    /// Why no file can be converted to anything, if that is so. A sentence without a full stop.
+    #[must_use]
+    pub fn trouble(&self) -> Option<&str> {
+        let mut reasons = self.files.iter().map(|file| file.sound.as_ref().err());
+        let first = reasons.next()??;
+        reasons.all(|reason| reason.is_some()).then_some(first)
     }
 
     /// Whether all files are in library folders, as [`Place::Converted`] needs.
@@ -395,7 +408,7 @@ fn warnings(rows: &[Row], target: Target) -> Vec<String> {
         Target::Flac => {
             warn(
                 &is_lossy,
-                "lossy. In FLAC, the sound does not get better, and the files get much larger.",
+                "lossy. FLAC does not make the sound any better, and takes much more space.",
             );
             warn(
                 &|sound| !sound.fits_flac(),

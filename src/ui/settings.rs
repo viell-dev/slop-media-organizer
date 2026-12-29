@@ -3,6 +3,7 @@
 mod advanced;
 mod artists;
 mod audio;
+mod converting;
 pub(super) mod dialog;
 mod files;
 mod lists;
@@ -17,7 +18,10 @@ mod tags;
 mod updates;
 mod values;
 
-use std::{path::Path, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use gtk::glib;
 use media_organizer::{
@@ -32,7 +36,8 @@ use media_organizer::{
 use self::search::Search;
 pub(super) use self::{
     audio::Crossfade,
-    dialog::{heading, note, open},
+    converting::NAME as CONVERTING,
+    dialog::{Pages, heading, note, open},
 };
 use super::{
     appearance::Appearance,
@@ -58,6 +63,8 @@ pub(super) struct Known {
     pub(super) updates: Option<Rc<Updates>>,
     /// The entry in the application menu, if the app can make one.
     pub(super) menu_entry: Option<MenuEntry>,
+    /// The folder for programs.
+    pub(super) programs: PathBuf,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,6 +84,8 @@ pub(super) struct Settings {
     pub(super) names: Options,
     /// What the names of files do not have when the app writes them.
     pub(super) replacements: Replacements,
+    /// The FFmpeg that converts files, instead of the one that the app finds.
+    pub(super) converter: Option<PathBuf>,
     /// How the tag editor splits texts with several artists.
     pub(super) splitting: Rules,
     /// How to divide the other tags into values.
@@ -107,6 +116,7 @@ impl Default for Settings {
             crossfade: Crossfade::default(),
             names: Options::default(),
             replacements: Replacements::default(),
+            converter: None,
             splitting: Rules::default(),
             values: ValueRules::default(),
             subtracks_beside: false,
@@ -134,6 +144,7 @@ impl Settings {
             crossfade: Crossfade::load(&file),
             names: names::load(&file),
             replacements: files::load(&file),
+            converter: converting::load(&file),
             splitting: artists::load(&file),
             values: values::load(&file),
             subtracks_beside: subtracks::load(&file).unwrap_or(default.subtracks_beside),
@@ -172,6 +183,7 @@ impl Settings {
         self.crossfade.store(&file);
         names::store(&self.names, &file);
         files::store(&self.replacements, &file);
+        converting::store(self.converter.as_deref(), &file);
         artists::store(&self.splitting, &file);
         values::store(&self.values, &file);
         subtracks::store(self.subtracks_beside, &file);
@@ -190,6 +202,7 @@ impl Settings {
             crossfade: self.crossfade,
             names: self.names.clone(),
             replacements: self.replacements.complete(),
+            converter: self.converter.clone(),
             splitting: artists::tidy(&self.splitting),
             values: self.values.clone(),
             subtracks_beside: self.subtracks_beside,
@@ -224,12 +237,14 @@ mod tests {
             custom: Custom::default(),
             updates: None,
             menu_entry: None,
+            programs: PathBuf::new(),
         };
         let default = Settings::default().complete(&known);
         let mut settings = default.clone();
         settings.navigation.move_group(0, 2);
         settings.subfolders.library = false;
         settings.subfolders.device = true;
+        settings.converter = Some(PathBuf::from("/opt/ffmpeg"));
         settings.replay_gain = ReplayGain::Album;
         settings.updates = false;
         settings.subtracks_beside = true;

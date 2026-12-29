@@ -59,6 +59,7 @@ impl Library {
         add("edit-subtracks", &[], Self::edit_subtracks);
         add("remove-subtracks", &[], Self::remove_subtracks);
         add("rename-files", &["F2"], Self::rename_selection);
+        add("convert-files", &[], Self::convert_selection);
         add("forget-files", &[], Self::forget_selection);
         add("delete-files", &[], Self::delete_selection);
         add("delete-from-playlist", &[], Self::delete_listed);
@@ -243,6 +244,8 @@ impl Library {
             ("calculate-replaygain", editable),
             // Without the index, nothing would do it.
             ("rename-files", idle && selected),
+            // The library has to take the new files.
+            ("convert-files", idle && selected),
             ("forget-files", idle && files),
             ("delete-files", idle && files),
             ("delete-from-playlist", idle && listed),
