@@ -8,11 +8,11 @@ uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Convert Files** in the context menu makes copies of songs as FLAC or MP3, with their tags,
-  pictures and subtracks. It leaves out formats that would only make a file larger or worse, unless
-  you ask for them, and checks the new files. **Show Advanced Settings** has the bitrate and all
-  else that there is to choose, and remembers it. The program FFmpeg does the work, which comes with
-  the Windows packages and the AppImage. The new page **Converting Files** in the settings shows
-  which one is used, and lets you take another one
+  pictures and subtracks. Selected subtracks become files of their own. It leaves out formats that
+  would only make a file larger or worse, unless you ask for them, and checks the new files. **Show
+  Advanced Settings** has the bitrate and all else that there is to choose, and remembers it. The
+  program FFmpeg does the work, which comes with the Windows packages and the AppImage. The new page
+  **Converting Files** in the settings shows which one is used, and lets you take another one
   ([#542](https://github.com/viell-dev/slop-media-organizer/issues/542)).
 - **Remove from Library** in the context menu takes files that are missing or not reachable out of
   the library, such as those of a drive that will not be back. It asks first, and changes nothing on

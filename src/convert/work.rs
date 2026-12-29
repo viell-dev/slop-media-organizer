@@ -19,7 +19,7 @@ use std::{
 use tempfile::{Builder, TempPath};
 
 use super::{
-    Program, Recipe, Sound,
+    Program, Recipe, Settings, Sound,
     check::check,
     encode::encode,
     program::{Ended, Trouble},
@@ -28,8 +28,9 @@ use crate::{
     issues::access_reason,
     library::{Renamed, RenamedFiles},
     paths,
-    subtracks::{Beside, NewSheet, name_file},
-    tags::{self, Custom, Field, Kept, Original, Parts, carry, save::place},
+    player::Part,
+    subtracks::{self, Beside, Listed, NewSheet, name_file},
+    tags::{self, Field, Kept, Metadata, Original, Parts, carry, save::place},
 };
 
 /// A conversion that can be carried out.
@@ -37,9 +38,7 @@ use crate::{
 pub struct Work {
     pub(super) recipe: Recipe,
     pub(super) files: Vec<ToDo>,
-    pub(super) custom: Custom,
-    /// The library folders.
-    pub(super) libraries: Vec<PathBuf>,
+    pub(super) settings: Settings,
 }
 
 /// A file to be converted.
@@ -52,6 +51,8 @@ pub(super) struct ToDo {
     pub sound: Sound,
     /// What only the library has for it.
     pub kept: Kept,
+    /// Which of the songs within the file to take, if not all of it.
+    pub song: Option<(u32, Part)>,
 }
 
 /// What happens to a file of the [`Plan`](super::Plan), given by its place in that.
@@ -149,10 +150,13 @@ impl Work {
             to,
             sound,
             kept,
+            song,
             ..
         } = file;
         let failed = |error: tags::Error| Trouble::Failed(error.reason());
-        let data = tags::read(from, &self.custom).map_err(failed)?;
+        let data = tags::read(from, &self.settings.custom).map_err(failed)?;
+        let song = song.map(|song| song_in(from, &data, kept, song));
+        let song = song.transpose()?;
         let folder = to.parent().unwrap_or(to);
         made.create(folder).map_err(|error| at(&error))?;
         let new = placeholder(folder).map_err(|error| at(&error))?;
@@ -161,6 +165,7 @@ impl Work {
         notes.extend(check(program, sound, &ended, (&self.recipe, &new), stop)?);
 
         let in_library = self
+            .settings
             .libraries
             .iter()
             .any(|library| paths::within(to, library).is_some());
@@ -168,6 +173,7 @@ impl Work {
             path: from,
             data: &data,
             kept,
+            song: song.as_ref(),
         };
         let name = to.file_name().unwrap_or_default();
         let parts = Parts {
@@ -182,7 +188,7 @@ impl Work {
         notes.extend(carried.notes);
 
         let size = finish(new, to).map_err(|error| at(&error))?;
-        if self.recipe.tags {
+        if self.recipe.tags && song.is_none() {
             notes.extend(copy_sheet(from, to));
         }
         Ok(Done {
@@ -193,6 +199,22 @@ impl Work {
             kept: carried.kept,
         })
     }
+}
+
+/// One of the songs that a file has now, and what only the library has for it.
+fn song_in(
+    path: &Path,
+    data: &Metadata,
+    kept: &Kept,
+    place: (u32, Part),
+) -> Result<(Listed, Kept), Trouble> {
+    let beside = Beside::read(path).ok().flatten();
+    let length = data.properties.duration();
+    let songs = subtracks::list(&data.tags, beside.as_ref(), length);
+    let (kept, _) = subtracks::of_songs(kept.songs(), &songs);
+    let mut songs = songs.into_iter().zip(kept);
+    let song = songs.find(|(song, _)| (song.number, song.part) == place);
+    song.ok_or_else(|| Trouble::Failed("its file has other subtracks by now".to_owned()))
 }
 
 fn at(error: &io::Error) -> Trouble {

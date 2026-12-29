@@ -40,8 +40,8 @@ impl Renames {
 }
 
 impl State {
-    /// The files of a selection with the folder that each is in. For a file of a live list that is in
-    /// a library too, what the library knows of it.
+    /// The files of a selection, or songs within them, with the folder that each is in. For a file of a
+    /// live list that is in a library too, what the library knows of it.
     pub(super) fn songs(&self, files: &[(Rc<Entry>, PathBuf)], live: bool) -> Vec<rename::Song> {
         let folder = self.live.as_ref().map(live::Live::folder);
         let indexed = if live {
@@ -65,7 +65,10 @@ impl State {
                 path: path.clone(),
                 base: base.to_owned(),
                 in_library: root.is_some(),
-                entry: Entry::clone(known(path).unwrap_or(entry)),
+                entry: known(path).map_or_else(
+                    || Entry::clone(entry),
+                    |file| Rc::unwrap_or_clone(entry.in_file(file)),
+                ),
             }
         });
         songs.collect()

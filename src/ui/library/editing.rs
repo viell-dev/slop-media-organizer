@@ -15,7 +15,7 @@ use media_organizer::{
     tags::Custom,
 };
 
-use super::{Library, editor_playback::Playback, worker::Job};
+use super::{Library, editor_playback::Playback, rows, worker::Job};
 use crate::ui::{
     editor::{self, Versions},
     frame::Frame,
@@ -144,6 +144,20 @@ impl Library {
                     ..Opened::default()
                 };
                 ((Rc::clone(&song.entry), song.path()), file)
+            });
+            Some(selected.collect())
+        })?;
+        self.opening_on(files)
+    }
+
+    /// The files and songs that **Convert Files** makes new files of.
+    pub(super) fn selected_for_converting(&self) -> Option<Selection> {
+        let files = self.canvas.read_grid(|grid| {
+            let files = grid.source::<Files>()?;
+            let selected = rows::converted(grid, files).into_iter();
+            let selected = selected.map(|record| {
+                let song = files.song(record);
+                ((Rc::clone(&song.entry), song.path()), Opened::default())
             });
             Some(selected.collect())
         })?;

@@ -2,7 +2,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs, io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
@@ -14,16 +14,16 @@ use std::{
 };
 
 use super::{
-    Bitrate, Depth, Encoding, FOLDER, Recipe, Sound, Taken, Target,
+    Bitrate, Depth, Encoding, FOLDER, Recipe, Settings, Sound, Taken, Target,
     sound::MP3_CHANNELS,
     work::{ToDo, Work},
 };
 use crate::{
     issues::access_reason,
     paths,
-    rename::{LONGEST_PATH, Song, can_change, existing, key, left, longest_name},
+    rename::{LONGEST_PATH, Song, can_change, existing, key, left, longest_name, shorten},
     stat::Stat,
-    tags::Custom,
+    tags::{Field, SEPARATOR},
 };
 
 /// How many files are read at once.
@@ -41,10 +41,11 @@ pub enum Place {
     Folder(PathBuf),
 }
 
-/// A file with what it sounds like, or why that is not known.
+/// A file or a song within one, with what it sounds like, or why that is not known.
 #[derive(Debug)]
 struct Heard {
     song: Song,
+    name: Name,
     sound: Result<Sound, String>,
 }
 
@@ -52,9 +53,15 @@ struct Heard {
 #[derive(Debug)]
 pub struct Selection {
     files: Vec<Heard>,
-    custom: Custom,
-    /// The library folders.
-    libraries: Vec<PathBuf>,
+    settings: Settings,
+}
+
+/// What a file or a song within one is called.
+#[derive(Clone, Debug)]
+struct Name {
+    shown: String,
+    /// The name of the new file, without its extension.
+    new: OsString,
 }
 
 /// What becomes of a file.
@@ -66,11 +73,13 @@ pub enum Fate {
     LeftOut(String),
 }
 
-/// A file with what becomes of it.
+/// A file or a song within one, with what becomes of it.
 #[derive(Clone, Debug)]
 pub struct Row {
-    /// The file.
+    /// The file. Its entry is that of the song if it is one within it.
     pub song: Song,
+    /// What it is called.
+    pub name: String,
     /// What it sounds like, if it could be read.
     pub sound: Option<Sound>,
     /// What becomes of it.
@@ -90,20 +99,13 @@ pub struct Plan {
     pub warnings: Vec<String>,
     /// Why none of it can be done, although there are files for it.
     pub trouble: Option<String>,
-    custom: Custom,
-    libraries: Vec<PathBuf>,
+    settings: Settings,
 }
 
 impl Selection {
-    /// Read files, several at once. `custom` has the tags that they are read with, and `libraries` are
-    /// the library folders. Returns nothing if `stop` is set before that is done.
+    /// Read files, several at once. Returns nothing if `stop` is set before that is done.
     #[must_use]
-    pub fn new(
-        songs: Vec<Song>,
-        custom: Custom,
-        libraries: Vec<PathBuf>,
-        stop: &AtomicBool,
-    ) -> Option<Self> {
+    pub fn new(songs: Vec<Song>, settings: Settings, stop: &AtomicBool) -> Option<Self> {
         let next = AtomicUsize::new(0);
         let sounds = Mutex::new(Vec::new());
         let threads = thread::available_parallelism().map_or(1, NonZeroUsize::get);
@@ -115,6 +117,10 @@ impl Selection {
                         && let Some(song) = songs.get(index)
                     {
                         let sound = Sound::read(&song.path);
+                        let sound = sound.map(|sound| match &song.entry.within {
+                            Some(within) => sound.within(within.song.part),
+                            None => sound,
+                        });
                         if let Ok(mut sounds) = sounds.lock() {
                             sounds.push((index, sound));
                         }
@@ -127,12 +133,12 @@ impl Selection {
             return None;
         }
         sounds.sort_by_key(|(index, _)| *index);
-        let files = songs.into_iter().zip(sounds);
-        let files = files.map(|(song, (_, sound))| Heard { song, sound });
+        let names = names(&songs, &settings);
+        let files = songs.into_iter().zip(names).zip(sounds);
+        let files = files.map(|((song, name), (_, sound))| Heard { song, name, sound });
         Some(Self {
             files: files.collect(),
-            custom,
-            libraries,
+            settings,
         })
     }
 
@@ -154,13 +160,13 @@ impl Selection {
     /// Whether all files that can be converted have this format already.
     #[must_use]
     pub fn have(&self, target: Target) -> bool {
-        self.sounds().all(|sound| sound.format == target.format())
+        self.sounds().all(|sound| sound.is(target))
     }
 
     /// Whether some files have this format already and others do not.
     #[must_use]
     pub fn is_mixed(&self, target: Target) -> bool {
-        self.sounds().any(|sound| sound.format == target.format()) && !self.have(target)
+        self.sounds().any(|sound| sound.is(target)) && !self.have(target)
     }
 
     /// Why no file can be converted to anything, if that is so. A sentence without a full stop.
@@ -193,16 +199,17 @@ impl Selection {
                 let size = sound.map_or(0, |sound| sound.estimate(recipe.encoding));
                 let fate = match sound {
                     Err(reason) => Fate::LeftOut(reason.clone()),
-                    Ok(sound) if sound.format == target.format() && !again => {
+                    Ok(sound) if sound.is(target) && !again => {
                         Fate::LeftOut(format!("It is {} already", target.title()))
                     }
                     Ok(_) => {
                         let folder = folders.of(&file.song);
-                        names.fate(folder, &file.song.path, target, recipe.taken)
+                        names.fate(folder, file, target, recipe.taken)
                     }
                 };
                 Row {
                     song: file.song.clone(),
+                    name: file.name.shown.clone(),
                     sound: sound.ok().cloned(),
                     fate,
                     size,
@@ -217,10 +224,57 @@ impl Selection {
             rows,
             warnings,
             trouble,
-            custom: self.custom.clone(),
-            libraries: self.libraries.clone(),
+            settings: self.settings.clone(),
         }
     }
+}
+
+/// What files and songs within them are called. The new file of a song is called after its number and
+/// title, or after its recording if it has no title.
+fn names(songs: &[Song], settings: &Settings) -> Vec<Name> {
+    let Settings {
+        custom,
+        replacements,
+        ..
+    } = settings;
+    let text = |song: &Song, field| song.entry.values(field, custom).join(SEPARATOR);
+    let number = |song: &Song| {
+        let within = song.entry.within.as_ref()?;
+        let number = text(song, Field::TrackNumber).trim().parse();
+        Some(number.unwrap_or(within.song.number))
+    };
+    // As many digits as the highest number needs, so that a list by name has them in order.
+    let mut digits = HashMap::<_, usize>::new();
+    for song in songs {
+        let needed = number(song).map_or(0, |number: u32| number.to_string().len());
+        let digits = digits.entry(&song.path).or_insert(2);
+        *digits = needed.max(*digits);
+    }
+    let names = songs.iter().map(|song| {
+        let file = song.path.file_name().unwrap_or_default().to_string_lossy();
+        let stem = song.path.file_stem().unwrap_or_default();
+        let Some(number) = number(song) else {
+            return Name {
+                shown: file.into_owned(),
+                new: stem.to_owned(),
+            };
+        };
+        let digits = digits[&song.path];
+        let title = text(song, Field::Title);
+        let clean = replacements.clean(&title, false);
+        let (shown, new) = if clean.is_empty() {
+            let new = format!("{} {number:0digits$}", stem.display());
+            (format!("Subtrack {number}"), new)
+        } else {
+            let new = format!("{number:0digits$} {clean}");
+            (format!("{number}. {title}"), new)
+        };
+        Name {
+            shown: format!("{shown} ({file})"),
+            new: new.into(),
+        }
+    });
+    names.collect()
 }
 
 /// Which folder each new file goes to.
@@ -322,7 +376,7 @@ impl Names {
     fn fate(
         &mut self,
         folder: Result<PathBuf, String>,
-        from: &Path,
+        file: &Heard,
         target: Target,
         taken: Taken,
     ) -> Fate {
@@ -332,11 +386,16 @@ impl Names {
             if let Some(reason) = &known.closed {
                 return Err(reason.clone());
             }
+            let is_song = file.song.entry.within.is_some();
             let name = |number: Option<usize>| {
-                let mut name = from.file_stem().unwrap_or_default().to_owned();
-                name.push(number.map_or_default(|number| format!(" ({number})")));
-                name.push(".");
-                name.push(target.extension());
+                let number = number.map_or_default(|number| format!(" ({number})"));
+                let end = format!("{number}.{}", target.extension());
+                let mut name = file.name.new.clone();
+                if is_song {
+                    // A title can be longer than a name.
+                    name = shorten(&name.to_string_lossy(), &end, known.longest).into();
+                }
+                name.push(end);
                 name
             };
             let key = |name: &OsStr| name.to_string_lossy().to_lowercase();
@@ -385,8 +444,7 @@ fn leave_out_twins(rows: &mut [Row]) {
             continue;
         };
         if chosen != index {
-            let name = rows[chosen].song.path.file_name().unwrap_or_default();
-            let reason = format!("“{}” gets the same name", name.display());
+            let reason = format!("“{}” gets the same name", rows[chosen].name);
             rows[index].fate = Fate::LeftOut(reason);
         }
     }
@@ -428,16 +486,17 @@ fn warnings(rows: &[Row], recipe: &Recipe) -> Vec<String> {
     let encoding = recipe.encoding;
     let converted = rows.iter().filter(|row| row.to().is_some());
     let sounds: Vec<_> = converted.filter_map(|row| row.sound.as_ref()).collect();
+    let [one, several] = noun(rows);
     let mut warnings = Vec::new();
     let mut warn = |is_so: &dyn Fn(&Sound) -> bool, what: &str| {
         let count = sounds.iter().filter(|sound| is_so(sound)).count();
         if count > 0 {
             let which = match (count, sounds.len()) {
-                (1, 1) => "The file".to_owned(),
-                (2, 2) => "Both files".to_owned(),
-                (count, all) if count == all => format!("All {count} files"),
-                (1, _) => "1 file".to_owned(),
-                _ => format!("{count} files"),
+                (1, 1) => format!("The {one}"),
+                (2, 2) => format!("Both {several}"),
+                (count, all) if count == all => format!("All {count} {several}"),
+                (1, _) => format!("1 {one}"),
+                _ => format!("{count} {several}"),
             };
             let verb = if count == 1 { "is" } else { "are" };
             warnings.push(format!("{which} {verb} {what}"));
@@ -497,6 +556,17 @@ fn warnings(rows: &[Row], recipe: &Recipe) -> Vec<String> {
     warnings
 }
 
+/// What rows are called, one and several of them: files, unless all of them are songs within one.
+#[must_use]
+pub fn noun(rows: &[Row]) -> [&'static str; 2] {
+    let mut songs = rows.iter().map(|row| row.song.entry.within.is_some());
+    if songs.all(|is_song| is_song) {
+        ["subtrack", "subtracks"]
+    } else {
+        ["file", "files"]
+    }
+}
+
 impl Row {
     /// The path of the new file, if there is going to be one.
     #[must_use]
@@ -535,14 +605,17 @@ impl Plan {
                 from: file.song.path.clone(),
                 to: file.to()?.to_owned(),
                 sound: file.sound.clone()?,
-                kept: file.song.entry.kept.clone(),
+                kept: match &file.song.entry.within {
+                    Some(within) => within.kept_for_file().clone(),
+                    None => file.song.entry.kept.clone(),
+                },
+                song: file.song.entry.within.as_ref().map(|song| song.position()),
             })
         });
         Work {
             recipe: self.recipe.clone(),
             files: files.collect(),
-            custom: self.custom.clone(),
-            libraries: self.libraries.clone(),
+            settings: self.settings.clone(),
         }
     }
 }

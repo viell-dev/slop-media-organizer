@@ -1,13 +1,13 @@
 //! What FFmpeg is told to do.
 
-use std::{ffi::OsString, fs, io, path::Path, sync::atomic::AtomicBool};
+use std::{ffi::OsString, fs, io, path::Path, sync::atomic::AtomicBool, time::Duration};
 
 use super::{
     Bitrate, Channels, Depth, Encoding, Program, Recipe, Sound,
     program::{Ended, Trouble, run},
     sound::MP3_CHANNELS,
 };
-use crate::tags::hidden_start;
+use crate::{player::Part, tags::hidden_start};
 
 /// What FFmpeg may open. Some files, such as those with a list of others, could have it look
 /// elsewhere.
@@ -46,6 +46,16 @@ fn input(sound: &Sound, path: &Path) -> io::Result<Vec<OsString>> {
     input.extend(["-i".into(), address(&path, start)]);
     input.extend(["-map", "0:a:0"].map(Into::into));
     Ok(input)
+}
+
+/// What leaves out all of a file but a part of it. FFmpeg reads what is before that too: starting there
+/// is not exact in all formats, and the first moments of a lossy file need those before.
+fn cut(part: Part) -> String {
+    let seconds = |moment: Duration| format!("{:.6}", moment.as_secs_f64());
+    let start = seconds(part.start);
+    let end = part.end.map(seconds);
+    let end = end.map_or_default(|end| format!(":end={end}"));
+    format!("atrim=start={start}{end},asetpts=PTS-STARTPTS")
 }
 
 /// What tells FFmpeg how to make a file from this sound.
@@ -108,6 +118,9 @@ fn output(sound: &Sound, recipe: &Recipe) -> Vec<String> {
             // The app adds the tag. The first frame says how long the sound is.
             add(&["-id3v2_version", "0", "-write_xing", "1"]);
         }
+    }
+    if let Some(part) = sound.part {
+        filters.insert(0, cut(part));
     }
     if !filters.is_empty() {
         // FFmpeg would only take the last one of several options for them.

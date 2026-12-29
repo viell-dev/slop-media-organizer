@@ -4,7 +4,7 @@
 use std::{collections::HashMap, rc::Rc};
 
 use gtk::prelude::*;
-use media_organizer::library::RenamedFiles;
+use media_organizer::{convert, library::RenamedFiles};
 
 use super::{Library, worker::Job};
 use crate::ui::{
@@ -13,9 +13,10 @@ use crate::ui::{
 };
 
 impl Library {
-    /// Open **Convert Files** on the selected files.
+    /// Open **Convert Files** on the selected files and songs.
     pub(super) fn convert_selection(self: &Rc<Self>) {
-        let Some((window, selection)) = self.window.upgrade().zip(self.selection()) else {
+        let Some((window, selection)) = self.window.upgrade().zip(self.selected_for_converting())
+        else {
             return;
         };
         let live = selection.live.is_some();
@@ -52,10 +53,14 @@ impl Library {
 
     fn for_converting(&self) -> Settings {
         let roots = &self.state.borrow().roots;
+        let settings = self.settings.borrow();
         Settings {
-            custom: self.custom_tags.current(),
-            libraries: roots.iter().map(|root| root.path.clone()).collect(),
-            program: self.settings.borrow().converter.clone(),
+            files: convert::Settings {
+                custom: self.custom_tags.current(),
+                libraries: roots.iter().map(|root| root.path.clone()).collect(),
+                replacements: settings.replacements.clone(),
+            },
+            program: settings.converter.clone(),
             programs: self.paths.programs.clone(),
         }
     }

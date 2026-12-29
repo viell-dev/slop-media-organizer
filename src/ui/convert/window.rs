@@ -15,7 +15,7 @@ use std::{
 use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::convert::{
     Done, Encoding, Event, Fate, Place, Plan, Program, Recipe, Row, Search, Selection, Sound,
-    Target, Work,
+    Target, Work, noun,
 };
 
 use super::{
@@ -87,6 +87,8 @@ struct Running {
     done: Vec<Done>,
     /// Those that failed, with the reason.
     failed: Vec<(usize, String)>,
+    /// Those that lack something, with what that is.
+    notes: Vec<(usize, String)>,
     _hold: Hold,
 }
 
@@ -261,9 +263,8 @@ impl ConvertFiles {
             let search = gio::spawn_blocking(move || {
                 Search::new(settings.program.as_deref(), &settings.programs)
             });
-            let selection = gio::spawn_blocking(move || {
-                Selection::new(songs, settings.custom, settings.libraries, &stop)
-            });
+            let selection =
+                gio::spawn_blocking(move || Selection::new(songs, settings.files, &stop));
             let search = search.await.expect("looking for a program does not panic");
             let selection = selection.await.expect("reading files does not panic");
             if let Some(this) = this.upgrade()
@@ -361,7 +362,7 @@ impl ConvertFiles {
             widgets.warn(&[]);
             self.table.fill(Vec::new());
             widgets.say_instead(instead.as_deref());
-            self.show_count(0);
+            self.show_count(&[]);
             return;
         };
         widgets.advanced.show(target, selection.is_mixed(target));
@@ -398,15 +399,16 @@ impl ConvertFiles {
         let texts = plan.trouble.iter().chain(&plan.warnings);
         widgets.warn(&texts.cloned().collect::<Vec<_>>());
         widgets.say_what_comes_along(plan.recipe.tags, plan.recipe.pictures);
-        self.show_count(plan.count());
+        self.show_count(&plan.rows);
         widgets.commit.set_sensitive(plan.is_ready());
         self.state.borrow_mut().plan = Some(plan);
     }
 
-    fn show_count(&self, files: usize) {
-        let label = match files {
+    fn show_count(&self, rows: &[Row]) {
+        let [one, several] = noun(rows).map(capitalized);
+        let label = match rows.iter().filter(|row| row.to().is_some()).count() {
             0 => "Convert".to_owned(),
-            _ => format!("Convert {}", count(files, "File", "Files")),
+            converted => format!("Convert {}", count(converted, &one, &several)),
         };
         self.widgets.commit.set_label(&label);
     }
@@ -484,6 +486,7 @@ impl ConvertFiles {
             rows: plan.rows,
             done: Vec::new(),
             failed: Vec::new(),
+            notes: Vec::new(),
             _hold: Hold::new(self.window().as_ref(), "Files are being converted"),
         });
         glib::spawn_future_local(Rc::clone(self).run(work, program, stop));
@@ -536,6 +539,9 @@ impl ConvertFiles {
                         let new = glib::format_size(done.size);
                         let cell = Cell::new(format!("✓ {old} → {new}"));
                         self.table.set_last(row, [cell]);
+                        if !done.notes.is_empty() {
+                            running.notes.push((row, done.notes.join(" ")));
+                        }
                         running.done.push(done);
                     }
                     Err(reason) => {
@@ -567,7 +573,8 @@ impl ConvertFiles {
         bar.set_fraction(if all > 0.0 { done / all } else { 0.0 });
         let files = running.rows.iter().filter(|row| row.to().is_some()).count();
         let finished = running.done.len() + running.failed.len();
-        let about = format!("{finished} of {} are done", count(files, "file", "files"));
+        let [one, several] = noun(&running.rows);
+        let about = format!("{finished} of {} are done", count(files, one, several));
         if bar.tooltip_text().as_deref() != Some(&*about) {
             bar.set_tooltip_text(Some(&about));
             bar.update_property(&[Property::Label(&about)]);
@@ -593,6 +600,7 @@ impl ConvertFiles {
             parts,
             done,
             failed,
+            notes,
             ..
         } = running;
         let planned = rows.iter().zip(parts).enumerate();
@@ -604,23 +612,23 @@ impl ConvertFiles {
                 self.table.set_last(index, [Cell::new("Stopped")]);
             }
         }
-        let files = count(done.len(), "file was", "files were");
-        let mut text = format!("{files} converted.");
+        let [one, several] = noun(rows);
+        let files = count(done.len(), one, several);
+        let verb = if done.len() == 1 { "was" } else { "were" };
+        let mut text = format!("{files} {verb} converted.");
         if left > 0 {
             text = format!("Stopped. {text}");
         }
         widgets.note.set_text(&text);
-        let name = |row: usize| name(&rows[row].song.path);
+        let name = |row: usize| printable(&rows[row].name);
         let failures = failed.iter();
         let failures = failures.map(|(row, reason)| format!("{}: {reason}.", name(*row)));
         let failures: Vec<_> = failures.collect();
-        let title = count(failed.len(), "file", "files") + " could not be converted";
+        let title = count(failed.len(), one, several) + " could not be converted";
         widgets.say(&title, "error", &failures);
-        let notes = done.iter().filter(|done| !done.notes.is_empty());
-        let notes = notes.map(|done| (self::name(&done.from), done.notes.join(" ")));
-        let notes: Vec<_> = notes
-            .map(|(name, notes)| format!("{name}: {notes}"))
-            .collect();
+        let notes = notes.iter();
+        let notes = notes.map(|(row, notes)| format!("{}: {notes}", name(*row)));
+        let notes: Vec<_> = notes.collect();
         let title = count(notes.len(), "file lacks", "files lack") + " something of the original";
         widgets.say(&title, "warning", &notes);
         widgets.bar.set_visible(false);
@@ -653,7 +661,7 @@ fn capitalized(text: &str) -> String {
 
 /// What the table says about a file before it is converted.
 fn cells(row: &Row, encoding: Encoding) -> [Cell; 4] {
-    let path = |path: &Path| Cell::new(name(path)).tip(printable(&path.to_string_lossy()));
+    let at = |cell: Cell, path: &Path| cell.tip(printable(&path.to_string_lossy()));
     let old = size(row);
     let sound = row.sound.as_ref();
     let mut about = sound.map_or_default(Sound::about);
@@ -663,9 +671,10 @@ fn cells(row: &Row, encoding: Encoding) -> [Cell; 4] {
                 about = format!("{about} → {change}");
             }
             let new = glib::format_size(row.size);
-            (path(to), format!("{old} → about {new}"))
+            (at(Cell::new(name(to)), to), format!("{old} → about {new}"))
         }
         Fate::LeftOut(reason) => (Cell::new(reason.clone()).class("dim-label"), old.into()),
     };
-    [path(&row.song.path), Cell::new(about), new, Cell::new(size)]
+    let old = at(Cell::new(printable(&row.name)), &row.song.path);
+    [old, Cell::new(about), new, Cell::new(size)]
 }

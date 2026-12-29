@@ -6,11 +6,12 @@ use std::{env, fs, path::Path, rc::Rc};
 use gtk::prelude::*;
 use media_organizer::{
     convert::Search,
-    tags::{self, Custom, Format},
+    tags::{self, Custom, Field, Format},
 };
 
 use super::{
-    Library, activate, build, enabled, names, paths, refresh, select, wait_for, wait_for_library,
+    Library, activate, build, enabled, input, names, paths, refresh, row, select, wait_for,
+    wait_for_library,
 };
 use crate::ui::{
     convert::the_usual_settings_come_first,
@@ -46,6 +47,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
         convert(&library, &music);
         lossy(&library);
         stop(&library, &music);
+        songs(&library, &music);
         elsewhere(&library, &loose);
         advanced(&library, &loose, &paths.converting);
     } else {
@@ -201,6 +203,55 @@ fn stop(library: &Rc<Library>, music: &Path) {
     wait_for(|| !window.is_visible());
     let files = fs::read_dir(music.join("Album")).unwrap();
     assert_eq!(files.count(), 6);
+}
+
+/// Songs that are selected within a recording become files of their own. The recording itself is not
+/// meant then, even if it is selected with them.
+fn songs(library: &Rc<Library>, music: &Path) {
+    let folder = music.join("Concert");
+    fs::create_dir(&folder).unwrap();
+    write_tones(&folder.join("Concert.wav"), &[0.1; 4]);
+    let sheet = "TITLE \"Live\"\nFILE \"Concert.wav\" WAVE\n\
+        TRACK 01 AUDIO\n TITLE \"Harbor Lights\"\n INDEX 01 00:00:00\n\
+        TRACK 02 AUDIO\n TITLE \"Low Tide\"\n INDEX 01 00:01:00\n";
+    fs::write(folder.join("Concert.cue"), sheet).unwrap();
+    refresh(library);
+    wait_for_library(library, 8, 0);
+    let file = row(library, "Concert.wav");
+    let canvas = &library.canvas;
+    canvas.with_grid(|grid| {
+        grid.set_expanded(grid.record_at(file).unwrap(), true);
+        let selected = [file, file + 2].map(|row| grid.record_at(row).unwrap());
+        grid.select_records(selected, None);
+    });
+    wait_for(|| enabled(library, "convert-files"));
+    let menu = input::right_click_row(canvas, file + 2);
+    let model = menu.menu_model().unwrap();
+    let rows = model.item_link(0, "section").unwrap_or(model);
+    let labels = (0..rows.n_items()).filter_map(|item| {
+        let label = rows.item_attribute_value(item, "label", None)?;
+        label.get::<String>()
+    });
+    let labels: Vec<_> = labels.collect();
+    assert!(
+        labels.contains(&"Convert 1 Subtrack".to_owned()),
+        "{labels:?}"
+    );
+    menu.popdown();
+    activate(library, "convert-files");
+    let window = opened("Convert Files");
+    wait_for(|| is_offered(&window, "Convert 1 Subtrack"));
+    assert_eq!(formats(&window), ["FLAC", "MP3"]);
+    assert!(says(&window, "2. Low Tide (Concert.wav)"));
+    assert!(says(&window, "02 Low Tide.flac"));
+    press(&window, "Convert 1 Subtrack");
+    wait_for(|| says(&window, "1 subtrack was converted."));
+    press(&window, "Close");
+    wait_for(|| !window.is_visible());
+    let new = tags::read(&folder.join("02 Low Tide.flac"), &Custom::default()).unwrap();
+    assert_eq!(new.fields[&Field::Album], ["Live"]);
+    assert_eq!(new.properties.duration().as_secs(), 1);
+    wait_for_library(library, 9, 0);
 }
 
 /// New files in a folder under **This device** show up there.

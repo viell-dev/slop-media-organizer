@@ -115,11 +115,25 @@ fn uncovered(grid: &Grid, files: &Files) -> Vec<RecordId> {
     selected
 }
 
+/// The selected rows without those files of which songs are selected too. Those become files of their
+/// own, so that the whole file is not meant.
+pub(super) fn converted(grid: &Grid, files: &Files) -> Vec<RecordId> {
+    let mut selected = grid.selected_records();
+    let songs = selected.iter().map(|&record| files.entry(record));
+    let songs = songs.filter(|entry| entry.within.is_some());
+    let divided: HashSet<_> = songs.map(|entry| entry.id.file()).collect();
+    selected.retain(|&record| {
+        let entry = files.entry(record);
+        entry.within.is_some() || !divided.contains(&entry.id)
+    });
+    selected
+}
+
 /// The context menu of the list, which was opened on a row or beside them.
 pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
     let list = grid.source::<Files>();
     let song = list.zip(record).map(|(files, record)| files.song(record));
-    let (mut selected, mut playable) = (Rows::default(), Rows::default());
+    let [mut selected, mut playable, mut converts] = [Rows::default(); 3];
     let mut recordings = HashSet::new();
     let mut unavailable = 0;
     let mut opens = false;
@@ -135,6 +149,9 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
         for record in uncovered(grid, files) {
             playable.add(files.entry(record).within.is_none());
         }
+        for record in converted(grid, files) {
+            converts.add(files.entry(record).within.is_none());
+        }
     }
     let menu = gio::Menu::new();
     let rows = selected.title();
@@ -149,7 +166,8 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
     // Names and places on the drive are those of files.
     let files = count(recordings.len(), "File", "Files");
     menu.append(Some(&format!("Rename {files}")), Some("win.rename-files"));
-    menu.append(Some(&format!("Convert {files}")), Some("win.convert-files"));
+    let rows = converts.title();
+    menu.append(Some(&format!("Convert {rows}")), Some("win.convert-files"));
     replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
     let rows = playable.title();
     menu.append(

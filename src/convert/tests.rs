@@ -13,6 +13,7 @@ use std::{
 use tempfile::TempDir;
 
 mod recipes;
+mod songs;
 
 use super::*;
 use crate::{
@@ -113,7 +114,12 @@ impl Scene {
     fn selection(&self) -> Selection {
         let libraries = vec![self.at("Music")];
         let never = AtomicBool::new(false);
-        Selection::new(self.songs.clone(), self.custom.clone(), libraries, &never).unwrap()
+        let settings = Settings {
+            custom: self.custom.clone(),
+            libraries,
+            replacements: Replacements::default(),
+        };
+        Selection::new(self.songs.clone(), settings, &never).unwrap()
     }
 
     /// Where each new file goes from the folder of the scene, or why there is none.

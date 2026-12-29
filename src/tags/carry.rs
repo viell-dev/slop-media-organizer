@@ -9,7 +9,9 @@ use super::{
     plan_with, read,
     save::Change,
 };
-use crate::subtracks::{self, Beside, KeptSong, NewList, SongEdits, Source, arrange, kept_in_new};
+use crate::subtracks::{
+    self, Beside, KeptSong, Listed, NewList, SongEdits, Source, arrange, kept_in_new,
+};
 
 /// Names of texts that describe the data in a file, and not the song. Programs write them as they
 /// make the file, and those of another one are wrong.
@@ -41,6 +43,9 @@ pub(crate) struct Original<'a> {
     pub path: &'a Path,
     pub data: &'a Metadata,
     pub kept: &'a Kept,
+    /// The song within it that becomes a file of its own, if not all of it, with what only the library
+    /// has for that.
+    pub song: Option<&'a (Listed, Kept)>,
 }
 
 /// Which parts of a file a new one gets.
@@ -73,7 +78,12 @@ pub(crate) fn carry(
     without: impl Fn(Field) -> bool,
     in_library: bool,
 ) -> Result<Carried, Error> {
-    let Original { path, data, kept } = original;
+    let Original {
+        path,
+        data,
+        kept,
+        song,
+    } = original;
     let nothing = Kept::default();
     let kept = if parts.tags { kept } else { &nothing };
     let custom = &data.custom;
@@ -83,7 +93,10 @@ pub(crate) fn carry(
     let notes = &mut carried.notes;
 
     let (shown, _) = kept.shown(&data.fields);
-    let mut values = shown.into_owned();
+    let mut values = match song {
+        Some((song, kept)) => song.values(kept, &shown),
+        None => shown.into_owned(),
+    };
     values.retain(|&field, values| {
         let is_text = field.has_text_column() || field.companion_of().is_some();
         parts.tags && is_text && !without(field) && !values.is_empty()
@@ -103,7 +116,7 @@ pub(crate) fn carry(
             None
         });
     }
-    let list = NewList::of_tags(data).filter(|_| parts.tags);
+    let list = NewList::of_tags(data).filter(|_| parts.tags && song.is_none());
     let arranged = list.as_ref().and_then(|(list, shared)| {
         // Another list says the same about all songs, as far as the file itself does not.
         let mut heading = values.clone();
@@ -129,12 +142,12 @@ pub(crate) fn carry(
         items: &items,
     };
     let mut plan = plan_with(&new, &values, Some(&nothing), &others)?;
-    let songs = songs_after(
-        Original { path, data, kept },
-        &new,
-        (&plan, &values),
-        list.map(|(list, _)| list),
-    );
+    let songs = if song.is_none() {
+        let list = list.map(|(list, _)| list);
+        songs_after((path, data, kept), &new, (&plan, &values), list)
+    } else {
+        Vec::new()
+    };
     let library = std::mem::take(&mut plan.library);
     if in_library {
         carried.kept.apply(library);
@@ -164,7 +177,7 @@ pub(crate) fn carry(
 /// What only the library can have for the songs within the new file, which gets a `list` of them in its
 /// tags. That can have less room than the one of the original.
 fn songs_after(
-    Original { path, data, kept }: Original<'_>,
+    (path, data, kept): (&Path, &Metadata, &Kept),
     new: &Metadata,
     (plan, values): (&Plan, &Fields),
     list: Option<NewList>,
