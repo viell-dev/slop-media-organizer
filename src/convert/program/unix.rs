@@ -7,10 +7,13 @@ use rustix::process::{Pid, setpriority_process};
 /// How far the program stands back for others.
 const NICE: i32 = 10;
 
-pub(super) fn prepare(_command: &mut Command) {}
+pub(super) fn prepare(_command: &mut Command, _has_limit: bool) {}
 
-/// Have a program leave the processor to others that need it, such as the player.
-pub(super) fn started(child: &Child) {
-    // It works as well without.
-    let _ = setpriority_process(Some(Pid::from_child(child)), NICE);
+/// Have a program without a limit leave the processor to others. Only an administrator can have one
+/// go before them.
+pub(super) fn started(child: &Child, has_limit: bool) {
+    if !has_limit {
+        // It works as well without.
+        let _ = setpriority_process(Some(Pid::from_child(child)), NICE);
+    }
 }
