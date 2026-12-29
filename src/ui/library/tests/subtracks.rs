@@ -24,14 +24,15 @@ const START: FieldId = FieldId(0);
 const TITLE: FieldId = FieldId(3);
 const ARTIST: FieldId = FieldId(4);
 
-/// The menu items of a file, which is selected then.
+/// The commands for subtracks in the menu of a file, which is selected then.
 fn menu(library: &Library, name: &str) -> Vec<String> {
     let menu = input::right_click_row(&library.canvas, row(library, name));
     let rows = menu.menu_model().unwrap().item_link(0, "section").unwrap();
     let label = |item| rows.item_attribute_value(item, "label", None);
     let labels = (0..rows.n_items()).filter_map(label);
     let labels = labels.filter_map(|label| label.get::<String>());
-    let labels = labels.filter(|label| label.contains("Subtracks…"));
+    let commands = ["Edit Subtracks", "Remove Subtracks"];
+    let labels = labels.filter(|label| commands.contains(&label.as_str()));
     menu.popdown();
     labels.collect()
 }
@@ -103,7 +104,7 @@ fn in_tags(path: &Path) -> Vec<f64> {
 
 /// Mark the songs of a recording while it plays, and save them in its tags.
 fn marks_what_is_heard(library: &Rc<Library>, music: &Path) {
-    assert_eq!(menu(library, "a.flac"), ["Edit Subtracks…"]);
+    assert_eq!(menu(library, "a.flac"), ["Edit Subtracks"]);
     let editor = open(library, "a.flac");
     assert_eq!(editor.strip.songs(), ["0 "]);
     assert_eq!(editor.note.text(), "Split the file to give it subtracks.");
@@ -228,7 +229,7 @@ fn moves_and_removes(library: &Rc<Library>, music: &Path) {
     save(library, &editor);
     wait_for(|| songs(library, "a.flac") == ["Tidewater", "Encore"]);
 
-    let items = ["Edit Subtracks…", "Remove Subtracks…"];
+    let items = ["Edit Subtracks", "Remove Subtracks"];
     assert_eq!(menu(library, "a.flac"), items);
     wait_for(|| enabled(library, "remove-subtracks"));
     super::activate(library, "remove-subtracks");

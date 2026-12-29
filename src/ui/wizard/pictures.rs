@@ -42,8 +42,8 @@ impl Line {
                 .css_classes(["field-more"])
                 .build()
         };
-        let edit = button("Edit…");
-        let all = button(&format!("Edit for All {files} Files…"));
+        let edit = button("Edit");
+        let all = button(&format!("Edit for All {files} Files"));
         all.set_tooltip_text(Some(
             "Give all files the same cover, or change what they have",
         ));

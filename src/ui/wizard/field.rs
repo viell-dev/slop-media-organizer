@@ -77,7 +77,7 @@ pub(super) struct Tempo {
 }
 
 const TEMPO: [(&str, &str); 3] = [
-    ("calculate", "Calculate BPM…"),
+    ("calculate", "Calculate BPM"),
     ("halve", "Halve BPM"),
     ("double", "Double BPM"),
 ];
@@ -222,11 +222,11 @@ impl Field {
         lock.update_property(&[Property::Label(&format!("{title}: the same in all files"))]);
         let more = match tag {
             Tag::ReleaseType | Tag::ReleaseStatus | Tag::Medium => {
-                Some((More::Choices, "…", "Choose a value (F4)"))
+                Some((More::Choices, "Choose", "Choose a value (F4)"))
             }
-            Tag::Bpm => Some((More::Tap, "Tap…", "Tap along to the song (F4)")),
-            tag if tag.split().is_some() => Some((More::Split, "…", "Split into names (F4)")),
-            tag if values::is_list(tag) => Some((More::Values, "…", "Split into values (F4)")),
+            Tag::Bpm => Some((More::Tap, "Tap", "Tap along to the song (F4)")),
+            tag if tag.split().is_some() => Some((More::Split, "Split", "Split into names (F4)")),
+            tag if values::is_list(tag) => Some((More::Values, "Split", "Split into values (F4)")),
             _ => None,
         };
         let more = more.map(|(more, label, tip)| (beside(label, tip), more));
@@ -509,7 +509,7 @@ impl Tempo {
         let tip = "Calculate the tempo from the sound. Check it by ear";
         let unsure = gtk::Label::builder().label("? Unsure").visible(false);
         Self {
-            calculate: beside("Calculate…", tip),
+            calculate: beside("Calculate", tip),
             commands,
             unsure: unsure.build(),
         }

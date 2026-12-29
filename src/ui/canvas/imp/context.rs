@@ -113,7 +113,7 @@ impl Canvas {
         }
         self.menu_picture.replace(picture);
         if !self.selects_rows() && at.is_some_and(|at| self.has_pictures(at)) {
-            let item = gio::MenuItem::new(Some("Edit Pictures…"), Some("grid.pictures"));
+            let item = gio::MenuItem::new(Some("Edit Pictures"), Some("grid.pictures"));
             item.set_attribute_value("accel", Some(&"Return".to_variant()));
             menu.append_item(&item);
         }
@@ -170,7 +170,7 @@ fn measure_again(menu: &gtk::PopoverMenu) {
 /// What concerns all columns.
 fn heading_menu() -> gio::Menu {
     let menu = gio::Menu::new();
-    menu.append(Some("Manage Columns…"), Some("grid.manage-columns"));
+    menu.append(Some("Manage Columns"), Some("grid.manage-columns"));
     menu.append(Some("Reset Columns"), Some("grid.reset-columns"));
     menu
 }

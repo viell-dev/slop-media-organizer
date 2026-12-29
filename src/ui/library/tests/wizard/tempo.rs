@@ -81,7 +81,7 @@ fn one_song(form: &Form) {
 
     let unsure = || form.label("? Unsure");
     assert!(!unsure().is_visible());
-    press(&form.window, "Calculate…");
+    press(&form.window, "Calculate");
     calculate(form, false);
     let calculated = form.value("BPM");
     assert_ne!(calculated, "");
@@ -105,7 +105,7 @@ fn all_songs(form: &Form) {
     assert_eq!(tempos(form), ["50"; 3]);
     form.undo();
 
-    press(&form.window, "Tap…");
+    press(&form.window, "Tap");
     tap_tempo(&opened("Tap BPM for “a.wav”"));
     form.catch_up();
     let tapped = form.value("BPM");

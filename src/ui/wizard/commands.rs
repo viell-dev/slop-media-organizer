@@ -33,14 +33,14 @@ static BUTTONS: [Command; 2] = [
 /// The menu **More**, with a separator between the groups. The calculations come before the last one.
 static MENU: [&[Command]; 3] = [
     &[
-        ("from-name", "Tags from File Name…", None, |wizard| {
+        ("from-name", "Tags from File Name", None, |wizard| {
             if let Some(window) = wizard.window().filter(|_| wizard.select_all_files()) {
                 tags_from_name(&wizard.cells, &window);
             }
         }),
-        ("number", "Auto-number…", None, Wizard::number),
-        ("credits", "Edit Credits…", None, Wizard::credits),
-        ("pictures", "Edit Pictures…", None, Wizard::all_pictures),
+        ("number", "Auto-number", None, Wizard::number),
+        ("credits", "Edit Credits", None, Wizard::credits),
+        ("pictures", "Edit Pictures", None, Wizard::all_pictures),
     ],
     &[
         ("upper", "Uppercase", None, |wizard| {

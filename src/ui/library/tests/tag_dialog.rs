@@ -70,7 +70,7 @@ impl TagDialog {
                 "it has a label"
             );
         }
-        let choose = button(window.upcast_ref(), "Choose _File…").unwrap();
+        let choose = button(window.upcast_ref(), "Choose _File").unwrap();
         let place = choose.prev_sibling().and_downcast::<gtk::Label>().unwrap();
         let sample = place.prev_sibling().and_downcast().unwrap();
         Self {

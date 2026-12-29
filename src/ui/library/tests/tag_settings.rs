@@ -113,12 +113,12 @@ impl Tags {
 
     pub(super) fn edit(&self, name: &str, title: &str) -> TagDialog {
         self.select(name);
-        self.dialog.button("_Edit Tag…").emit_clicked();
+        self.dialog.button("_Edit Tag").emit_clicked();
         TagDialog::opened(title)
     }
 
     fn add(&self, name: &str) {
-        self.dialog.button("Add C_ustom Tag…").emit_clicked();
+        self.dialog.button("Add C_ustom Tag").emit_clicked();
         let dialog = TagDialog::opened("Add Custom Tag");
         dialog.name.as_ref().unwrap().set_text(name);
         dialog.save();
@@ -366,7 +366,7 @@ fn bulk_fields(library: &Library) {
     let picture = tags.select("Pictures");
     tags.list.select_row(Some(&first));
     assert_eq!(tags.list.selected_rows().len(), 2);
-    assert!(!tags.dialog.button("_Edit Tag…").is_sensitive());
+    assert!(!tags.dialog.button("_Edit Tag").is_sensitive());
     assert!(!tags.dialog.button("Re_move Custom Tag").is_sensitive());
     let menu = tags
         .dialog
@@ -401,7 +401,7 @@ fn bulk_fields(library: &Library) {
     }
     assert!(widgets::<gtk::Label>(&popover).iter().any(|label| {
         let reason = label.text();
-        reason.contains("Pictures") && reason.contains("Edit Tag…")
+        reason.contains("Pictures") && reason.contains("Edit Tag")
     }));
     assert!(choice("Remove").activate());
     wait_for(|| tags.changed().len() == 3);

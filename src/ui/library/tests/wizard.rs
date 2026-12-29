@@ -446,7 +446,7 @@ fn lyrics(library: &Library) {
         })
     };
     let remove = button("Remove Times").expect("the button is there");
-    assert!(button("Open File…").is_some() && !remove.is_sensitive());
+    assert!(button("Open File").is_some() && !remove.is_sensitive());
     buffer.set_text("[00:01.00]One\n[00:02.00]Two");
     assert!(remove.is_sensitive());
     remove.emit_clicked();
@@ -562,7 +562,7 @@ fn count(list: &gtk::ListBox) -> usize {
 }
 
 fn make_template(form: &Form) {
-    press(&form.window, "E_dit…");
+    press(&form.window, "E_dit");
     let window = opened("New Template");
     let [name, title]: [gtk::Entry; 2] = widgets(&window).try_into().unwrap();
     let [_, tags, unused]: [gtk::ListBox; 3] = widgets(&window).try_into().unwrap();
@@ -602,7 +602,7 @@ fn make_template(form: &Form) {
 }
 
 fn change_template(form: &Form) {
-    press(&form.window, "E_dit…");
+    press(&form.window, "E_dit");
     let window = opened("Edit Template");
     let name = widgets::<gtk::Entry>(&window).remove(0);
     assert_eq!(name.text(), "Mine");
@@ -618,7 +618,7 @@ fn change_template(form: &Form) {
 }
 
 fn delete_template(form: &Form) {
-    press(&form.window, "E_dit…");
+    press(&form.window, "E_dit");
     let window = opened("Edit Template");
     // Without a tab, there is nowhere to put a tag.
     let [places, inside, outside]: [gtk::ListBox; 3] = widgets(&window).try_into().unwrap();
@@ -627,7 +627,7 @@ fn delete_template(form: &Form) {
     }
     outside.row_at_index(0).unwrap().emit_activate();
     assert_eq!(count(&inside), 0);
-    press(&window, "_Delete…");
+    press(&window, "_Delete");
     respond("Delete");
     wait_for(|| !window.is_visible());
 }

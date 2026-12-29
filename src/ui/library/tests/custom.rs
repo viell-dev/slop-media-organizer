@@ -244,7 +244,7 @@ fn lists(library: &Library) -> [&Canvas; 2] {
 /// Define a tag in the settings and see its column with the indexed values appear.
 fn define(library: &Library) {
     let tags = Tags::open(library);
-    let add = tags.dialog.button("Add C_ustom Tag…");
+    let add = tags.dialog.button("Add C_ustom Tag");
     assert!(add.is_sensitive() && add.uses_underline() && add.tooltip_text().is_some());
 
     // Escape leaves without a tag.

@@ -86,10 +86,10 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
             imp.run_bulk(Grid::fill_down);
             imp.reveal_cursor();
         }),
-        command("Fill with Value…", "fill", &[], |imp| {
+        command("Fill with Value", "fill", &[], |imp| {
             imp.bulk_dialog(Icon::Fill, "Fill with Value", fill_fields);
         }),
-        command("Auto-number…", "number", &[], |imp| {
+        command("Auto-number", "number", &[], |imp| {
             let grid = imp.grid();
             let Some(cursor) = grid.cursor() else {
                 imp.report("Select a column to number");
@@ -107,17 +107,17 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
         }),
     ],
     &[
-        command("Find and Replace…", "replace", &["<Control>h"], |imp| {
+        command("Find and Replace", "replace", &["<Control>h"], |imp| {
             imp.bulk_dialog(Icon::Search, "Find and Replace", replace_fields);
         }),
-        command("Tags from File Name…", "from-name", &[], |imp| {
+        command("Tags from File Name", "from-name", &[], |imp| {
             if let Some(window) = imp.window() {
                 tags_from_name(&imp.cells, &window);
             }
         }),
     ],
     &[
-        command("Split Cell…", "split", &[], Canvas::split_cell),
+        command("Split Cell", "split", &[], Canvas::split_cell),
         command("Split Multiple Artists", "split-selected", &[], |imp| {
             split_selected(&imp.cells);
         }),
@@ -129,12 +129,12 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
                 values::split_selected(&imp.cells);
             },
         ),
-        command("Edit Credits…", "credits", &[], |imp| {
+        command("Edit Credits", "credits", &[], |imp| {
             if let Some(window) = imp.window() {
                 credits::open(&imp.cells, &window);
             }
         }),
-        command("Edit Pictures…", "pictures", &[], Canvas::edit_pictures),
+        command("Edit Pictures", "pictures", &[], Canvas::edit_pictures),
     ],
     &[
         command("Uppercase", "upper", &[], |imp| {

@@ -122,7 +122,7 @@ fn cover(lock: &Rc<Lock>) -> gtk::Box {
         cover.append(paragraph);
     }
     let unlock = gtk::Button::builder()
-        .label("_Unlock Advanced Settings…")
+        .label("_Unlock Advanced Settings")
         .use_underline(true)
         .halign(gtk::Align::Start)
         .margin_top(6)

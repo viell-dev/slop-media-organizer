@@ -65,10 +65,10 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, table: &Rc<Table>) -> gtk::
     };
     let edit = button(
         &row,
-        "_Edit Tag…",
+        "_Edit Tag",
         "Choose the fields that files store the selected tag in, or rename a custom tag (Enter)",
     );
-    let add = button(&custom, "Add C_ustom Tag…", "Define a tag of your own");
+    let add = button(&custom, "Add C_ustom Tag", "Define a tag of your own");
     let remove = button(
         &custom,
         "Re_move Custom Tag",

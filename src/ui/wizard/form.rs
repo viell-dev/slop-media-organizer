@@ -76,7 +76,7 @@ impl Tab {
             row += 1;
             if last_role.is_some_and(|last| last.id == field.id) {
                 let button = gtk::Button::builder()
-                    .label("Edit Credits…")
+                    .label("Edit Credits")
                     .tooltip_text("Show the people of all roles in one list")
                     .halign(gtk::Align::Start)
                     .focus_on_click(false)

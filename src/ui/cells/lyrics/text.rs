@@ -40,7 +40,7 @@ impl Default for Text {
                 .tooltip_text(tip)
                 .build()
         };
-        let from_file = button("Open _File…", "Take the text of an .lrc or .txt file");
+        let from_file = button("Open _File", "Take the text of an .lrc or .txt file");
         view.bind_property("sensitive", &from_file, "sensitive")
             .build();
         Self {

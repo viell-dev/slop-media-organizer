@@ -159,8 +159,8 @@ impl Widgets {
             .update_relation(&[Relation::DescribedBy(&[self.about.upcast_ref()])]);
         row.append(&label);
         row.append(&self.choice);
-        let edit = gtk::Button::with_mnemonic("_Edit…");
-        let new = gtk::Button::with_mnemonic("_New…");
+        let edit = gtk::Button::with_mnemonic("_Edit");
+        let new = gtk::Button::with_mnemonic("_New");
         for button in [&edit, &new, &self.delete] {
             row.append(button);
         }

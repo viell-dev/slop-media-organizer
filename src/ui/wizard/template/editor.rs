@@ -163,7 +163,7 @@ impl Widgets {
             list
         };
         let title = gtk::Entry::builder().hexpand(true).build();
-        let delete = button("_Delete…", "Delete this template");
+        let delete = button("_Delete", "Delete this template");
         delete.set_visible(asked.is_own);
         let copy = button(
             "Save as _New",

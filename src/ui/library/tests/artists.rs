@@ -178,7 +178,7 @@ fn split(library: &Library, paths: &Paths, song: &Path) {
         entries.join("|")
     };
     assert_eq!(names(), "|Paper| & |Glass| feat. |Kim");
-    press(&dialog, "_Never Split…");
+    press(&dialog, "_Never Split");
     let prompt = opened("Never Split");
     let name = widgets::<gtk::Entry>(&prompt).remove(0);
     name.set_text("Paper & Glass");

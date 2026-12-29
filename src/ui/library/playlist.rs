@@ -201,7 +201,7 @@ impl PlaylistPanel {
         menu.append_item(&file_manager::song_item(None));
         menu.append(Some("Select All"), Some("grid.select-all"));
         menu.append(
-            Some("Delete Files from Disk…"),
+            Some("Delete Files from Disk"),
             Some("win.delete-from-playlist"),
         );
         self.widget

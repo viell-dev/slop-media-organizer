@@ -173,7 +173,7 @@ impl Wizard {
         let template = gtk::DropDown::from_strings(&[]);
         template.set_tooltip_text(Some("Which tabs there are, and which tags are in them"));
         let edit = gtk::Button::builder()
-            .label("E_dit…")
+            .label("E_dit")
             .use_underline(true)
             .tooltip_text("Change the tabs, or have a template of your own")
             .build();

@@ -11,7 +11,7 @@ const PAGES: [&str; 2] = ["Metadata in Files", "Tag Mapping"];
 
 fn unlock(dialog: &Dialog) -> Option<gtk::Button> {
     let mut buttons = dialog.page::<gtk::Button>().into_iter();
-    buttons.find(|button| button.label().as_deref() == Some("_Unlock Advanced Settings…"))
+    buttons.find(|button| button.label().as_deref() == Some("_Unlock Advanced Settings"))
 }
 
 /// Whether the settings of the page in view are there. The first page has choices, the other a

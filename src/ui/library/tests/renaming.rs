@@ -454,7 +454,7 @@ pub(super) fn add_tag(editor: &gtk::Window, search: &str, title: &str) -> gtk::W
 /// Make a template with two folders. An empty one between them is gone once it is saved.
 fn make_a_template(library: &Library) {
     let window = open(library, &MIXED);
-    press(&window, "_New…");
+    press(&window, "_New");
     let editor = opened("New Template");
     let name = widgets::<gtk::Entry>(&editor).remove(0);
     assert_eq!(name.text(), "Loose Tracks 2");
@@ -506,10 +506,10 @@ fn make_a_template(library: &Library) {
     parts(&editor)[0].set_active(true);
     for other in [2, 1] {
         action.set_selected(other);
-        assert!(is_offered(&editor, "Edit…"));
+        assert!(is_offered(&editor, "Edit"));
     }
     go_to(1);
-    assert!(!is_offered(&editor, "Edit…"));
+    assert!(!is_offered(&editor, "Edit"));
     go_to(4);
 
     // Without a file name there is nothing to save.
@@ -526,7 +526,7 @@ fn make_a_template(library: &Library) {
     wait_for(|| !track.is_visible());
     assert_eq!(texts(&parts(&editor)), ["{Track}"]);
     // The rows for the conditions show from the start now, and go away with the first change.
-    press(&editor, "Edit…");
+    press(&editor, "Edit");
     let track = opened("Track");
     // A desktop confirms the size of a new window after its first frame.
     draw(&track);
@@ -535,7 +535,7 @@ fn make_a_template(library: &Library) {
     wait_for(|| track.height() < height);
     press(&track, "Cancel");
     wait_for(|| !track.is_visible());
-    press(&editor, "Add Text…");
+    press(&editor, "Add Text");
     let text = opened("Text");
     let field = &widgets::<gtk::Entry>(&text)[0];
     field.set_text(" ~ ");
@@ -690,7 +690,7 @@ fn undo_after_a_start(library: &Library, music: &Path) {
 fn change_and_delete(library: &Library, paths: &Paths) {
     let window = open(library, &["three.flac"]);
     wait_for(|| says(&window, "03 ~ Three.flac"));
-    press(&window, "_Edit…");
+    press(&window, "_Edit");
     let editor = opened("Edit Template");
     let name = widgets::<gtk::Entry>(&editor).remove(0);
     assert_eq!(name.text(), "My Albums");

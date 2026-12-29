@@ -15,6 +15,8 @@ mod frame;
 mod icons;
 mod issues;
 mod key_file;
+#[cfg(test)]
+mod labels;
 mod library;
 mod markdown;
 mod measuring;
