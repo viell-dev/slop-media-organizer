@@ -102,7 +102,13 @@ pub(super) fn round_trip(app: &gtk::Application) {
     dialog.check(by_album).set_active(true);
     dialog.finish();
     assert!(offers(&library, "Pause"), "it plays on");
-    wait_for(|| shows("Björk · Longer · Homogenic", "0:01 / 1:00"));
+    // The first second can be over by the time the settings close.
+    wait_for(|| {
+        let time = library.player.time.text();
+        library.player.text.text() == "Björk · Longer · Homogenic"
+            && time.ends_with(" / 1:00")
+            && time != "0:00 / 1:00"
+    });
     library.player.volume.set_value(40.0);
     window.close();
     wait_for(|| !window.is_visible());
