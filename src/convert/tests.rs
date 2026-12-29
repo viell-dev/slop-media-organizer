@@ -223,6 +223,11 @@ fn every_format_becomes_both() {
             let new = tags::summary(&done.to).unwrap();
             assert_eq!(new.format, target.format());
             assert_eq!(new.size, done.size);
+            if target == Target::Flac {
+                // The smallest and the largest block.
+                let start = fs::read(&done.to).unwrap();
+                assert_eq!(start[8..12], [0x10, 0, 0x10, 0], "{ending}");
+            }
             let old = tags::summary(&done.from).unwrap();
             let difference = new
                 .properties
