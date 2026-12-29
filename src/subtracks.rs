@@ -32,7 +32,7 @@ pub(crate) use new_list::{Arranged, SheetChange, arrange, is_writable};
 pub use new_list::{InTags, Known, NewList, Places};
 pub(crate) use plan::kept_in_new;
 pub use plan::{KeptSongs, Rewritten, SongEdits, is_none, kept_after};
-pub(crate) use sheet::{LARGEST, file_name, is_sheet, name_file};
+pub(crate) use sheet::{LARGEST, file_name, is_sheet, leave_out, name_file};
 pub use sheet::{Sheet, Unusable};
 
 /// A place in a recording, in the units that it was stored in. CUE sheets count in 1/75 of a second,

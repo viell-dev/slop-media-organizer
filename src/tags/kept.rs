@@ -45,6 +45,11 @@ impl Kept {
         self.songs = songs;
     }
 
+    /// Forget the values of these fields, but for those of the songs.
+    pub(crate) fn forget(&mut self, fields: impl Fn(Field) -> bool) {
+        self.fields.retain(|&field, _| !fields(field));
+    }
+
     /// Whether something other than a split of a text that has changed since is kept for a field.
     fn fits<Text: AsRef<str>>(&self, field: Field, in_file: &impl Fn(Field) -> Vec<Text>) -> bool {
         let Some(tag) = field.companion_of() else {

@@ -1,9 +1,9 @@
 //! Songs within files that become files of their own.
 
-use std::{collections::BTreeSet, time::Duration};
+use std::{collections::BTreeSet, ops::Range, time::Duration};
 
 use super::*;
-use crate::{player::Part, subtracks::KeptSong};
+use crate::player::Part;
 
 /// Three songs whose times are no whole numbers of anything.
 const SHEET: &str = "PERFORMER \"The Quiet Hours\"\nTITLE \"Live at Home\"\nREM DATE 2019\n\
@@ -14,23 +14,29 @@ const SHEET: &str = "PERFORMER \"The Quiet Hours\"\nTITLE \"Live at Home\"\nREM 
 /// A sound that never repeats, so that each part of it is a different one.
 const SWEEP: &str = "aevalsrc=0.4*sin(2000*(1+t)*t)|0.3*sin(3000*(1+t)*t):d=4:s=44100";
 
+/// The songs within files, as the library lists them.
+fn divided(files: &[Song]) -> Vec<Song> {
+    let songs = files.iter().flat_map(|file| {
+        let mut entry = file.entry.clone();
+        let Content::Readable(info) = &mut entry.content else {
+            panic!("{} cannot be read", file.path.display())
+        };
+        let info = Arc::make_mut(info);
+        info.sheet = Beside::read(&file.path).unwrap().map(Box::new);
+        let songs = entry.songs().into_iter();
+        let songs = songs.map(|entry| Song {
+            entry,
+            ..file.clone()
+        });
+        songs.collect::<Vec<_>>()
+    });
+    songs.collect()
+}
+
 impl Scene {
     /// Select all songs within the files instead of these, with what the library has for them.
     fn divide(mut self) -> Self {
-        let songs = self.songs.iter_mut().flat_map(|file| {
-            let Content::Readable(info) = &mut file.entry.content else {
-                panic!("{} cannot be read", file.path.display())
-            };
-            let info = Arc::make_mut(info);
-            info.sheet = Beside::read(&file.path).unwrap().map(Box::new);
-            let songs = file.entry.songs().into_iter();
-            let songs = songs.map(|entry| Song {
-                entry,
-                ..file.clone()
-            });
-            songs.collect::<Vec<_>>()
-        });
-        self.songs = songs.collect();
+        self.songs = divided(&self.songs);
         self
     }
 
@@ -40,7 +46,25 @@ impl Scene {
         fs::write(scene.at(path).with_extension("cue"), sheet).unwrap();
         scene
     }
+
+    /// Put zeros in place of a part of a file, from one thousandth of it to another, and select its
+    /// songs as they are then.
+    fn damage(&mut self, path: &str, part: Range<usize>) {
+        let file = self.at(path);
+        let mut bytes = fs::read(&file).unwrap();
+        let all = bytes.len();
+        bytes[part.start * all / 1000..part.end * all / 1000].fill(0);
+        fs::write(&file, bytes).unwrap();
+        self.songs.clear();
+        self.select(path);
+        self.songs = divided(&self.songs);
+        // What was made before would keep its names.
+        let _ = fs::remove_dir_all(self.at("Music/converted"));
+    }
 }
+
+/// Noise, which takes as many bytes in each moment.
+const NOISE: &str = "anoisesrc=duration=4:amplitude=0.3:seed=5";
 
 /// All samples of a file with 24 bits.
 fn samples(path: &Path) -> Vec<u8> {
@@ -93,12 +117,23 @@ fn a_song_of_a_lossy_file_has_its_length() {
     let arguments = ["-f", "lavfi", "-i", SWEEP, "-b:a", "128k"];
     let scene = Scene::recording("Music/Set.mp3", &arguments, SHEET).divide();
     let done = scene.convert(Target::Mp3, &Place::Converted);
+    assert_eq!(done.len(), 3);
     for (done, millis) in done.iter().zip([1146, 1546, 1306]) {
         let done = done.as_ref().unwrap();
         assert_eq!(done.notes, [""; 0]);
         let length = read(&done.to).properties.duration().as_millis();
         assert!(length.abs_diff(millis) < 60, "{length} instead of {millis}");
     }
+    // Together they are what the whole recording becomes, sample by sample.
+    let precise = recipes::flac(|flac| flac.depth = Depth::Bits24);
+    let parts = scene.make(precise.clone(), &Place::Converted);
+    let parts = parts.into_iter().map(|done| samples(&done.unwrap().to));
+    let parts: Vec<_> = parts.collect();
+    let mut scene = scene;
+    scene.songs.clear();
+    scene.select("Music/Set.mp3");
+    let whole = scene.make(precise, &Place::Converted).remove(0).unwrap();
+    assert!(parts.concat() == samples(&whole.to));
 }
 
 #[test]
@@ -184,44 +219,89 @@ fn a_song_has_its_own_tags_and_those_of_its_recording() {
 }
 
 #[test]
-fn damage_elsewhere_in_the_recording_does_not_matter() {
+fn damage_can_move_all_songs_after_it() {
     if program().is_none() {
         return;
     }
-    let arguments = [
-        "-f",
-        "lavfi",
-        "-i",
-        "anoisesrc=duration=4:amplitude=0.3:seed=5",
-    ];
-    let scene = Scene::recording("Music/Set.flac", &arguments, SHEET).divide();
-    let recording = scene.at("Music/Set.flac");
-    let whole = samples(&recording);
-    let mut bytes = fs::read(&recording).unwrap();
-    let middle = bytes.len() / 2;
-    bytes[middle] ^= 0x10;
-    fs::write(&recording, bytes).unwrap();
+    let arguments = ["-f", "lavfi", "-i", NOISE];
+    let mut scene = Scene::recording("Music/Set.flac", &arguments, SHEET).divide();
+    let whole = samples(&scene.at("Music/Set.flac"));
+    let damaged = |done: &Result<Done, String>| {
+        let reason = done.as_ref().unwrap_err();
+        let start = "the file is damaged in this subtrack or before it: ";
+        assert!(reason.starts_with(start), "{reason}");
+    };
+    // In the second song. What comes before that is as it was.
+    scene.damage("Music/Set.flac", 500..501);
     let done = scene.convert(Target::Flac, &Place::Converted);
-    let reason = done[1].as_ref().unwrap_err();
-    assert!(reason.starts_with("the file is damaged, and "), "{reason}");
-    let [first, last] = [0, 2].map(|song| samples(&done[song].as_ref().unwrap().to));
-    assert!(whole.starts_with(&first) && whole.ends_with(&last));
+    assert!(whole.starts_with(&samples(&done[0].as_ref().unwrap().to)));
+    done[1..].iter().for_each(damaged);
+    // In the first one, where FFmpeg loses several blocks and has as much sound for the second.
+    scene.damage("Music/Set.flac", 100..200);
+    let done = scene.convert(Target::Flac, &Place::Converted);
+    done.iter().for_each(damaged);
+
+    // Other files are damaged more often, and may still be all that there is.
+    let arguments = [&arguments[..], &["-b:a", "128k"]].concat();
+    let mut scene = Scene::recording("Music/Set.mp3", &arguments, SHEET).divide();
+    scene.damage("Music/Set.mp3", 400..450);
+    let done = scene.convert(Target::Flac, &Place::Converted);
+    let notes = done.iter().map(|done| &done.as_ref().unwrap().notes[..]);
+    let notes: Vec<_> = notes.collect();
+    assert_eq!(notes[0], [""; 0]);
+    let [note] = notes[1] else {
+        panic!("{notes:?}")
+    };
+    assert!(note.starts_with("The file seems to be damaged ("), "{note}");
+    assert!(note.ends_with("may start and end in the wrong places."));
 }
 
 #[test]
-fn a_recording_that_was_divided_in_another_way_is_left_alone() {
+fn a_recording_that_was_changed_is_left_alone() {
     if program().is_none() {
         return;
     }
-    let scene = Scene::recording("Music/Set.wav", &["-f", "lavfi", "-i", SWEEP], SHEET).divide();
+    let sound = ["-f", "lavfi", "-i", SWEEP];
+    let changed = "the file or its CUE sheet has changed since the app read it";
+    let reasons = |scene: &Scene, target| {
+        let done = scene.convert(target, &Place::Beside).into_iter();
+        done.map(Result::unwrap_err).collect::<Vec<_>>()
+    };
+    // The titles are in the names of the new files.
+    let scene = Scene::recording("Music/Set.wav", &sound, SHEET).divide();
     let sheet = scene.at("Music/Set.cue");
-    fs::write(sheet, SHEET.replace("00:01:11", "00:01:12")).unwrap();
-    let done = scene.convert(Target::Flac, &Place::Beside);
-    for song in &done[..2] {
-        let reason = song.as_ref().unwrap_err();
-        assert_eq!(reason, "its file has other subtracks by now");
-    }
-    assert!(done[2].is_ok());
+    fs::write(sheet, SHEET.replace("Low Tide", "High Tide")).unwrap();
+    assert_eq!(reasons(&scene, Target::Flac), [changed; 3]);
+    // Another recording can have the same songs.
+    let scene = Scene::recording("Music/Set.wav", &sound, SHEET).divide();
+    let precise = [&sound[..], &["-ar", "96000", "-c:a", "pcm_s24le"]].concat();
+    let other = Scene::new().made("Music/Set.wav", &precise);
+    fs::copy(other.at("Music/Set.wav"), scene.at("Music/Set.wav")).unwrap();
+    assert_eq!(reasons(&scene, Target::Flac), [changed; 3]);
+    assert_eq!(scene.names("Music"), ["Set.cue", "Set.wav"]);
+}
+
+#[test]
+fn a_song_gets_no_sheet_of_another_recording() {
+    let scene = Scene::new().tone("Music/Set.wav", "wav");
+    let sheet = "FILE \"Set.wav\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Low Tide\"\n    INDEX 01 \
+                 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"End\"\n    INDEX 01 00:00:05\n";
+    fs::write(scene.at("Music/Set.cue"), sheet).unwrap();
+    fs::write(scene.at("Music/02 end.CUE"), SHEET).unwrap();
+    let scene = scene.divide();
+    assert_eq!(
+        scene.fates(Target::Flac, &Place::Beside),
+        [
+            "Music/01 Low Tide.flac",
+            "(The CUE sheet “02 End.cue” would count for it)"
+        ]
+    );
+    let numbered = Recipe {
+        taken: Taken::Number,
+        ..Recipe::usual(Target::Flac)
+    };
+    let fates = scene.fates_with(numbered, &Place::Beside);
+    assert_eq!(fates[1], "Music/02 End (2).flac");
 }
 
 #[test]
@@ -272,6 +352,17 @@ fn they_are_called_after_their_number_and_title() {
     assert_eq!(fates[7], "Music/12 Last (2).mp3");
     // There is room for the number in a long name.
     assert_eq!(fates[6], format!("Music/03 {} (2).mp3", "a".repeat(244)));
+
+    // Those without a title keep what tells them apart.
+    let long = format!("Music/{}.wav", "b".repeat(250));
+    let mut scene = Scene::new();
+    scene.copy(&long, tone);
+    let path = scene.at(&long).with_extension("cue");
+    fs::write(path, sheet(&[(1, ""), (2, "")])).unwrap();
+    scene.select(&long);
+    let fates = scene.divide().fates(Target::Mp3, &Place::Beside);
+    let expected = ["01", "02"].map(|number| format!("Music/{} {number}.mp3", "b".repeat(248)));
+    assert_eq!(fates, expected);
 }
 
 /// What a song is made of does not depend on where it is.

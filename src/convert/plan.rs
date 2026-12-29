@@ -16,7 +16,7 @@ use std::{
 use super::{
     Bitrate, Depth, Encoding, FOLDER, Recipe, Settings, Sound, Taken, Target,
     sound::MP3_CHANNELS,
-    work::{ToDo, Work},
+    work::{Chosen, ToDo, Work},
 };
 use crate::{
     issues::access_reason,
@@ -62,6 +62,8 @@ struct Name {
     shown: String,
     /// The name of the new file, without its extension.
     new: OsString,
+    /// What comes after that, such as a number, and stays where a long name is cut off.
+    end: String,
 }
 
 /// What becomes of a file.
@@ -257,21 +259,23 @@ fn names(songs: &[Song], settings: &Settings) -> Vec<Name> {
             return Name {
                 shown: file.into_owned(),
                 new: stem.to_owned(),
+                end: String::new(),
             };
         };
         let digits = digits[&song.path];
         let title = text(song, Field::Title);
         let clean = replacements.clean(&title, false);
-        let (shown, new) = if clean.is_empty() {
-            let new = format!("{} {number:0digits$}", stem.display());
-            (format!("Subtrack {number}"), new)
-        } else {
-            let new = format!("{number:0digits$} {clean}");
-            (format!("{number}. {title}"), new)
-        };
+        if clean.is_empty() {
+            return Name {
+                shown: format!("Subtrack {number} ({file})"),
+                new: stem.to_owned(),
+                end: format!(" {number:0digits$}"),
+            };
+        }
         Name {
-            shown: format!("{shown} ({file})"),
-            new: new.into(),
+            shown: format!("{number}. {title} ({file})"),
+            new: format!("{number:0digits$} {clean}").into(),
+            end: String::new(),
         }
     });
     names.collect()
@@ -389,7 +393,7 @@ impl Names {
             let is_song = file.song.entry.within.is_some();
             let name = |number: Option<usize>| {
                 let number = number.map_or_default(|number| format!(" ({number})"));
-                let end = format!("{number}.{}", target.extension());
+                let end = format!("{}{number}.{}", file.name.end, target.extension());
                 let mut name = file.name.new.clone();
                 if is_song {
                     // A title can be longer than a name.
@@ -399,18 +403,23 @@ impl Names {
                 name
             };
             let key = |name: &OsStr| name.to_string_lossy().to_lowercase();
+            let has = |name: &OsStr| known.names.contains(&key(name));
+            // A CUE sheet with the name counts for the new file as well. That is right for the first
+            // name of a whole file, as the one that it is made from has the same sheet or a copy.
+            let sheet = |name: &OsStr| Path::new(name).with_extension("cue").into_os_string();
             let mut new = name(None);
-            if known.names.contains(&key(&new)) {
+            let is_there = has(&new);
+            if is_there || is_song && has(&sheet(&new)) {
                 if taken == Taken::LeaveOut {
-                    return Err(format!("There is a file “{}” already", new.display()));
+                    return Err(if is_there {
+                        format!("There is a file “{}” already", new.display())
+                    } else {
+                        let sheet = sheet(&new);
+                        format!("The CUE sheet “{}” would count for it", sheet.display())
+                    });
                 }
                 let mut numbered = (2..).map(|number| name(Some(number)));
-                // A CUE sheet with the name would count for the new file as well.
-                let sheet = |name: &OsStr| Path::new(name).with_extension("cue");
-                let free = numbered.find(|name| {
-                    let has = |name: &OsStr| known.names.contains(&key(name));
-                    !has(name) && !has(sheet(name).as_os_str())
-                });
+                let free = numbered.find(|name| !has(name) && !has(&sheet(name)));
                 new = free.expect("a folder does not have every number");
             }
             let path = folder.join(&new);
@@ -609,7 +618,7 @@ impl Plan {
                     Some(within) => within.kept_for_file().clone(),
                     None => file.song.entry.kept.clone(),
                 },
-                song: file.song.entry.within.as_ref().map(|song| song.position()),
+                song: Chosen::of(&file.song.entry),
             })
         });
         Work {

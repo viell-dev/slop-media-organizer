@@ -2368,7 +2368,8 @@ file is ever replaced.
 The table shows the new names, about how large the files get, and what changes about the sound, such
 as **FLAC, 96 kHz, 24 bit → 48 kHz**. A file is left out if there is one with its new name already,
 or if it has the format already while others do not. The table then says so. If two files would get
-the same name, such as `Song.wav` and `Song.ogg`, the lossless one is converted.
+the same name, such as `Song.wav` and `Song.ogg`, the lossless one is converted. A subtrack is also
+left out if there is a CUE sheet with its new name, which would count for the new file.
 
 **Select the subtracks of a recording to make a file of each**, such as the songs of a concert or
 the chapters of an audiobook. The command is **Convert _n_ Subtracks** then. Each new file has the
@@ -2387,10 +2388,10 @@ above are always one click away.
 - **For FLAC:** the level from 0 to 12, which only changes the size and the time that it takes, the
   bits of each sample, and the sample rate. **16, with dither** adds a very low noise, which hides
   that the other bits are missing. Not every player can play files of the levels 11 and 12.
-- **More options** are those of the encoder that have no setting of their own, each with its value,
-  such as `-reservoir 0` for [MP3](https://ffmpeg.org/ffmpeg-codecs.html#libmp3lame) and
-  `-lpc_type cholesky` for [FLAC](https://ffmpeg.org/ffmpeg-codecs.html#flac). The window lists them
-  if you write another one. With `-af`, the sound goes through [filters of
+- **More options** are others of the encoder, each with its value, such as `-reservoir 0` for
+  [MP3](https://ffmpeg.org/ffmpeg-codecs.html#libmp3lame) and `-lpc_type cholesky` for
+  [FLAC](https://ffmpeg.org/ffmpeg-codecs.html#flac). The window lists them if you write another
+  one. With `-af`, the sound goes through [filters of
   FFmpeg](https://ffmpeg.org/ffmpeg-filters.html), as in `-af "highpass=f=30, volume=-3dB"`. The
   table does not know what they do to the sound. If the new file is shorter afterward, the window
   says so.
@@ -2407,7 +2408,9 @@ You can go on playing music while files are converted, but not edit or rename an
 the files that are done, and nothing of the others. A file that fails does not stop the others. The
 window lists it with the reason, for example that a part of it cannot be read because it is damaged.
 A damaged MP3 or other lossy file is converted as far as it goes, and the window says how much is
-missing. After making a FLAC file, the app reads it again and compares its sound with what went in.
+missing. Damage in a recording can also move the subtracks after it: those of a lossless recording
+fail then, and with others, the window says that they may start and end in the wrong places. After
+making a FLAC file, the app reads it again and compares its sound with what went in.
 
 **What the new files get:** all [tags](#where-files-store-a-tag), where [your
 settings](#the-metadata-of-a-file) put them in the new format, also the values that [only the
@@ -2415,9 +2418,9 @@ library has](#values-that-only-the-library-has) if the new format can hold them.
 subtracks come along, as do texts that belong to no tag of the app, unless the settings remove
 those. A CUE sheet beside a file goes with it into another folder. Tags about the old file itself do
 not come along, such as its encoder. Neither do values for the loudness, such as ReplayGain, if the
-channels are mixed or you use a filter. If something has no place in the new file, the window says
-what. Other files beside the songs are not copied, such as lyrics, and neither is binary data in the
-tags.
+channels are mixed or you use a filter. Those in a CUE sheet that also counts for the new file stay,
+and the window says so. If something has no place in the new file, the window says what. Other files
+beside the songs are not copied, such as lyrics, and neither is binary data in the tags.
 
 Not everything fits into every format. DSD becomes FLAC with 24 bits and 88.2 kHz, and samples with
 32 bits get 24. MP3 has at most 48 kHz. Lossy files become FLAC with 16 bits. The advanced settings

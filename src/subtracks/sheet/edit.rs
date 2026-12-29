@@ -27,6 +27,16 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
     mark.to_owned() + &lines.concat()
 }
 
+/// Take these fields out of a sheet, those of the songs and of all together.
+pub(crate) fn leave_out(text: &str, fields: impl Fn(Field) -> bool) -> String {
+    let (mark, sheet) = split_mark(text);
+    let lines = sheet.split_inclusive('\n').filter(|line| {
+        let (_, of_song, of_all) = known(line).map_or(("", None, None), |known| VALUES[known]);
+        ![of_song, of_all].into_iter().flatten().any(&fields)
+    });
+    mark.to_owned() + &lines.collect::<String>()
+}
+
 /// Whether a sheet has a line for a field of a song.
 pub(crate) fn has_place(field: Field) -> bool {
     let mut known = VALUES.iter();
@@ -119,6 +129,18 @@ mod tests {
         \x20   title \"Harbor Lights\"\r\n    REM GENRE Jazz\r\n    INDEX 01 00:00:33\r\n\
         \tTRACK 03 AUDIO\n\t\tINDEX 00 04:01:00\n\t\tINDEX 01 04:03:74\n\
         \t\tREM REPLAYGAIN_TRACK_GAIN -7.03 dB";
+
+    #[test]
+    fn a_field_is_left_out_of_all_lines() {
+        let sheet = "\u{feff}REM GENRE Jazz\r\n".to_owned() + &SHEET["\u{feff}".len()..];
+        let new = leave_out(&sheet, |field| {
+            matches!(field, Field::Genre | Field::ReplayGainTrackGain)
+        });
+        let expected = SHEET.replace("    REM GENRE Jazz\r\n", "");
+        let expected = expected.replace("\t\tREM REPLAYGAIN_TRACK_GAIN -7.03 dB", "");
+        assert_eq!(new, expected);
+        assert_eq!(leave_out(SHEET, |_| false), SHEET);
+    }
 
     fn edits(edits: &[(u32, Field, &str)]) -> BTreeMap<u32, Fields> {
         let mut all = BTreeMap::<_, Fields>::new();

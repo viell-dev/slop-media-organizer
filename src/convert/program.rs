@@ -34,6 +34,12 @@ const INTERVAL: Duration = Duration::from_millis(10);
 /// How much of its errors is kept.
 const ERRORS: usize = 1 << 13;
 
+/// How it marks what it says about pictures. It also looks at those in a song, whatever it is told to
+/// take, and a broken one says nothing about the sound.
+const PICTURES: [&str; 6] = [
+    "[bmp @", "[gif @", "[mjpeg @", "[png @", "[tiff @", "[webp @",
+];
+
 /// Where a program was found.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Origin {
@@ -295,12 +301,22 @@ fn wait(
     }
 }
 
-/// The start of what a program prints, all of which has to be read so that it can go on.
+/// The start of what a program prints about the sound, all of which has to be read so that it can go
+/// on.
 fn start_of(mut errors: impl Read) -> String {
     let mut start = Vec::new();
     let _ = (&mut errors).take(ERRORS as u64).read_to_end(&mut start);
     let _ = io::copy(&mut errors, &mut io::sink());
-    String::from_utf8_lossy(&start).into_owned()
+    let start = String::from_utf8_lossy(&start);
+    let mut is_of_picture = false;
+    let lines = start.split_inclusive('\n').filter(|line| {
+        // Instead of the same line once more, there is one that says so.
+        if !line.trim_start().starts_with("Last message repeated ") {
+            is_of_picture = PICTURES.iter().any(|mark| line.contains(mark));
+        }
+        !is_of_picture
+    });
+    lines.collect()
 }
 
 #[cfg(test)]
@@ -371,6 +387,15 @@ mod tests {
         ];
         let names: Vec<_> = encoders.into_iter().filter_map(encoder_in).collect();
         assert_eq!(names, ["flac", "libmp3lame"]);
+    }
+
+    #[test]
+    fn what_ffmpeg_says_about_pictures_does_not_matter() {
+        let errors = "[png @ 0x55] chunk too big\n    Last message repeated 2 times\n\
+                      [flac @ 0x56] invalid sync code\n    Last message repeated 1 times\n\
+                      [mjpeg @ 0x57] No JPEG data found in image\nThe rest";
+        let start = "[flac @ 0x56] invalid sync code\n    Last message repeated 1 times\nThe rest";
+        assert_eq!(start_of(errors.as_bytes()), start);
     }
 
     #[test]
