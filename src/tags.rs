@@ -343,6 +343,17 @@ pub(crate) fn has_lossless_sound(path: &Path, format: Format) -> Result<Option<b
     })
 }
 
+/// The bits of each sample in a file whose [`Summary`] does not have them, as far as it says so.
+///
+/// # Errors
+/// Returns an error if the file cannot be read.
+pub(crate) fn other_bits(path: &Path, format: Format) -> Result<Option<u8>> {
+    Ok(match format {
+        Format::MatroskaAudio => matroska::bits(path)?,
+        _ => None,
+    })
+}
+
 /// What a library keeps of a file.
 pub(crate) struct Summary {
     pub(crate) format: Format,

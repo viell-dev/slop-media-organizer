@@ -68,10 +68,12 @@ impl Sound {
         }
         let known = is_lossless(file.format);
         let known = known.or_else(|| tags::has_lossless_sound(path, file.format).ok()?);
+        let bits = file.properties.bit_depth();
+        let bits = bits.or_else(|| tags::other_bits(path, file.format).ok()?);
         Ok(Self {
             format: file.format,
             is_lossless: known == Some(true),
-            bits: file.properties.bit_depth().filter(|bits| *bits > 0),
+            bits: bits.filter(|bits| *bits > 0),
             rate: file.properties.sample_rate().filter(|rate| *rate > 0),
             channels: file.properties.channels().filter(|count| *count > 0),
             length: file.properties.duration(),
@@ -94,6 +96,33 @@ impl Sound {
         let channels = self.channels.filter(|count| *count > 2);
         about.extend(channels.map(|count| format!("{count} channels")));
         about.join(", ")
+    }
+
+    /// What is different about a new file, in a few words such as `48 kHz, 2 channels`. The rest is as
+    /// it is now, as far as its format has that.
+    #[must_use]
+    pub fn becomes(&self, target: Target) -> Option<String> {
+        let shape = self.shape(target);
+        let rate = shape.rate.filter(|_| shape.rate != self.rate);
+        let bits = shape
+            .bits
+            .filter(|bits| self.bits.is_some_and(|old| old > *bits));
+        let channels = shape.channels.filter(|_| shape.channels != self.channels);
+        let new = [
+            rate.map(|rate| format!("{} kHz", f64::from(rate) / 1000.0)),
+            bits.map(|bits| format!("{bits} bit")),
+            channels.map(|count| format!("{count} channels")),
+        ];
+        let new: Vec<_> = new.into_iter().flatten().collect();
+        (!new.is_empty()).then(|| new.join(", "))
+    }
+
+    /// Whether the length is that of the sound to the sample. Matroska and Windows Media files only say
+    /// how long everything in them is together, and some files say nothing.
+    pub(super) fn has_exact_length(&self) -> bool {
+        self.is_lossless
+            && !self.length.is_zero()
+            && !matches!(self.format, Format::MatroskaAudio | Format::Wma)
     }
 
     fn is_dsd(&self) -> bool {
@@ -203,6 +232,21 @@ mod tests {
             assert_eq!(shape(&sound, Target::Mp3), mp3);
             assert_eq!(sound.fits_flac(), [8, 24].contains(&bits));
         }
+        let precise = Sound {
+            bits: Some(24),
+            rate: Some(96_000),
+            channels: Some(6),
+            ..usual.clone()
+        };
+        assert_eq!(usual.becomes(Target::Mp3), None);
+        assert_eq!(precise.becomes(Target::Flac), None);
+        let what = precise.becomes(Target::Mp3).unwrap();
+        assert_eq!(what, "48 kHz, 2 channels");
+        let float = Sound {
+            bits: Some(32),
+            ..usual.clone()
+        };
+        assert_eq!(float.becomes(Target::Flac).unwrap(), "24 bit");
         let lossy = sound(Format::Mp3, false);
         assert_eq!(shape(&lossy, Target::Flac), (44_100, Some(16), 2));
         assert!(lossy.fits_flac());

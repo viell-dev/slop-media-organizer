@@ -1,7 +1,7 @@
 //! **Convert Files**: the window, the page of the settings that belongs to it, and how the library and
 //! the lists take the new files.
 
-use std::{fs, path::Path, rc::Rc};
+use std::{env, fs, path::Path, rc::Rc};
 
 use gtk::prelude::*;
 use media_organizer::{
@@ -45,6 +45,8 @@ pub(super) fn round_trip(app: &gtk::Application) {
         stop(&library, &music);
         elsewhere(&library, &loose);
     } else {
+        // CI sets this for the test of the Windows package.
+        assert!(env::var_os("PACKAGE").is_none(), "the package has FFmpeg");
         eprintln!("There is no FFmpeg for this test.");
         let window = open(&library, &["One.flac"]);
         wait_for(|| says(&window, "FFmpeg, which was not found"));
@@ -52,7 +54,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
         window.close();
         wait_for(|| !window.is_visible());
     }
-    settings(&library);
+    settings(&library, dir.path());
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -101,10 +103,13 @@ fn check(window: &gtk::Window, label: &str) -> gtk::CheckButton {
         .unwrap()
 }
 
+fn list_of(window: &gtk::Window) -> gtk::DropDown {
+    widgets::<gtk::DropDown>(window).remove(0)
+}
+
 /// The formats in the list.
 fn formats(window: &gtk::Window) -> Vec<String> {
-    let list = &widgets::<gtk::DropDown>(window)[0];
-    let names = list.model().and_downcast::<gtk::StringList>();
+    let names = list_of(window).model().and_downcast::<gtk::StringList>();
     let names = names.into_iter().flat_map(|names| names.snapshot());
     let names = names.filter_map(|name| name.downcast::<gtk::StringObject>().ok());
     names.map(|name| name.string().into()).collect()
@@ -117,7 +122,7 @@ fn convert(library: &Library, music: &Path) {
     wait_for(|| is_offered(&window, "Convert 1 File"));
     assert!(says(&window, "It is FLAC already"));
     assert_eq!(formats(&window), ["FLAC", "MP3"]);
-    let list = &widgets::<gtk::DropDown>(&window)[0];
+    let list = list_of(&window);
     list.set_selected(1);
     press(&window, "Convert 2 Files");
     assert_eq!(session::held(), ["Files are being converted"]);
@@ -156,7 +161,7 @@ fn lossy(library: &Library) {
     assert!(says(&window, "The file is lossy already."));
     check(&window, FORMATS).set_active(true);
     assert_eq!(formats(&window), ["FLAC", "MP3"]);
-    let list = &widgets::<gtk::DropDown>(&window)[0];
+    let list = list_of(&window);
     assert_eq!(list.selected(), 1, "the format stays");
     list.set_selected(0);
     wait_for(|| says(&window, "FLAC does not make the sound any better"));
@@ -167,6 +172,12 @@ fn lossy(library: &Library) {
     wait_for(|| says(&window, "No format makes these files better"));
     assert_eq!(formats(&window), [""; 0]);
     assert!(!is_offered(&window, "Convert"));
+    // The format that all of them have is there too, for another folder.
+    check(&window, FORMATS).set_active(true);
+    list_of(&window).set_selected(1);
+    let folder = "In the folder “converted” of their _library folder";
+    check(&window, folder).set_active(true);
+    wait_for(|| is_offered(&window, "Convert 1 File"));
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -208,7 +219,10 @@ fn elsewhere(library: &Rc<Library>, folder: &Path) {
 }
 
 /// The gear opens the page about the programs. A file that is no FFmpeg is passed over.
-fn settings(library: &Library) {
+fn settings(library: &Library, folder: &Path) {
+    let wrong = folder.join("wrong");
+    fs::write(&wrong, "This is no program").unwrap();
+    library.settings.borrow_mut().converter = Some(wrong);
     let first = names(library).remove(0);
     let window = open(library, &[&first]);
     let mut gears = widgets::<gtk::Button>(&window).into_iter();
@@ -217,11 +231,12 @@ fn settings(library: &Library) {
     });
     gear.unwrap().emit_clicked();
     let settings = opened("Settings");
-    wait_for(|| says(&settings, "In use: ") || says(&settings, "There is no FFmpeg that works"));
-    let file = check(&settings, "_This file:");
-    assert!(!file.is_sensitive(), "no file was chosen");
+    wait_for(|| says(&settings, "wrong does not work: "));
+    assert!(says(&settings, "In use: ") || says(&settings, "There is no FFmpeg that works"));
+    assert!(check(&settings, "_This file:").is_active());
     settings.close();
     wait_for(|| !settings.is_visible());
+    library.settings.borrow_mut().converter = None;
     window.close();
     wait_for(|| !window.is_visible());
 }

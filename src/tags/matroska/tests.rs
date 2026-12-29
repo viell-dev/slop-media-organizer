@@ -43,6 +43,7 @@ fn tracks() -> Vec<u8> {
     let track = [
         build(id::TRACK_TYPE, &[2]),
         build(id::CODEC, b"A_FLAC"),
+        build(id::AUDIO, &build(id::BIT_DEPTH, &[24])),
         // Players need what is here.
         build(0xd7, &[1]),
     ];
@@ -885,6 +886,7 @@ fn the_tag_of_a_song_comes_after_that_of_its_album() {
     let album = [level(50), build(id::TARGET_TYPE, b"ALBUM")].concat();
     assert!(bytes.windows(album.len()).any(|part| part == album));
     assert_eq!(has_lossless_sound(&path).unwrap(), Some(true));
+    assert_eq!(bits(&path).unwrap(), Some(24));
 }
 
 #[test]

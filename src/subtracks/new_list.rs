@@ -76,17 +76,18 @@ pub struct NewList {
 
 impl NewList {
     /// The list in the tags of a recording as a new one, for the tags of another file with the same
-    /// sound. `None` if they have none.
-    pub(crate) fn of_tags(data: &Metadata) -> Option<Self> {
+    /// sound, and what it says about all songs together. `None` if they have none.
+    pub(crate) fn of_tags(data: &Metadata) -> Option<(Self, Fields)> {
         let found = find(&data.tags, None, data.properties.duration()).next()?;
-        let songs = found.songs.songs.iter();
-        let songs = songs.map(|song| Placed {
-            was: None,
+        let shared = found.songs.shared.clone();
+        let songs = (1..).zip(&found.songs.songs);
+        let songs = songs.map(|(number, song)| Placed {
+            was: Some(number),
             start: song.start,
         });
         let songs = songs.collect();
         let edits = (1..).zip(found.list());
-        Some(Self {
+        let list = Self {
             songs,
             edits: edits
                 .map(|(number, song)| (number, song.listed(&data.fields)))
@@ -96,7 +97,8 @@ impl NewList {
                 ..Places::default()
             },
             away: Away::Trash,
-        })
+        };
+        Some((list, shared))
     }
 }
 

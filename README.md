@@ -2352,9 +2352,10 @@ file is ever replaced.
   are in the same folders as the originals, so that two files named `01 Intro` do not meet. New
   files in a library folder are in the library at once.
 
-The table shows the new names and about how large the files get. A file is left out if there is one
-with its new name already, or if it has the format already. The table then says so. If two files
-would get the same name, such as `Song.wav` and `Song.ogg`, the lossless one is converted.
+The table shows the new names, about how large the files get, and what changes about the sound, such
+as **FLAC, 96 kHz, 24 bit → 48 kHz**. A file is left out if there is one with its new name already,
+or if it has the format already while others do not. The table then says so. If two files would get
+the same name, such as `Song.wav` and `Song.ogg`, the lossless one is converted.
 
 You can go on playing music while files are converted, but not edit or rename any. **Stop** keeps
 the files that are done, and nothing of the others. A file that fails does not stop the others. The
@@ -2376,9 +2377,10 @@ Not everything fits into every format. DSD becomes FLAC with 24 bits and 88.2 kH
 converted.
 
 The program [FFmpeg](https://ffmpeg.org/) does the work. The gear opens the page **Converting
-Files** of the [settings](#settings), which shows the one that is used and what it can make. On
-Linux, install the package `ffmpeg`. The app also finds an FFmpeg that you put into its folder for
-programs, which **Open Folder** opens, and **This file** takes any other one.
+Files** of the [settings](#settings), which shows the one that is used and what it can make. It
+comes with the Windows packages and the AppImage. For the tarball, install the package `ffmpeg`. The
+app also finds an FFmpeg that you put into its folder for programs, which **Open Folder** opens, and
+**This file** takes any other one.
 
 ### Calculate ReplayGain
 

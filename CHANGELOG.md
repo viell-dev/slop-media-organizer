@@ -9,9 +9,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 - **Convert Files** in the context menu makes copies of songs as FLAC or MP3, with their tags,
   pictures and subtracks. It leaves out formats that would only make a file larger or worse, unless
-  you ask for them, and checks the new files. The program FFmpeg does the work, and the new page
-  **Converting Files** in the settings shows which one. You can also put one into the app's own
-  folder for programs ([#542](https://github.com/viell-dev/slop-media-organizer/issues/542)).
+  you ask for them, and checks the new files. The program FFmpeg does the work, which comes with the
+  Windows packages and the AppImage. The new page **Converting Files** in the settings shows which
+  one is used, and lets you take another one
+  ([#542](https://github.com/viell-dev/slop-media-organizer/issues/542)).
 - **Remove from Library** in the context menu takes files that are missing or not reachable out of
   the library, such as those of a drive that will not be back. It asks first, and changes nothing on
   any drive ([#538](https://github.com/viell-dev/slop-media-organizer/issues/538)).

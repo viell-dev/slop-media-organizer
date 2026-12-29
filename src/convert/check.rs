@@ -8,14 +8,15 @@ use super::{
     program::{Ended, Trouble},
 };
 
-/// How much of a file that FFmpeg could not read without errors has to be missing before it counts, in
-/// seconds. A lossless file says how long it is to the sample, but the app only knows that roughly.
-const LOSSLESS_LOSS: f64 = 0.005;
+/// How much of a file has to be missing before it counts, in seconds, if it says how long it is to the
+/// sample. The app only keeps that in milliseconds.
+const EXACT_LOSS: f64 = 0.005;
 
-/// The same for a lossy file. The app only knows its length to a frame or two.
-const LOSSY_LOSS: f64 = 0.1;
+/// The same for another file that FFmpeg could not read without errors. The app only knows the length
+/// of a lossy one to a frame or two.
+const ROUGH_LOSS: f64 = 0.1;
 
-/// The same for a file of which FFmpeg has not said anything.
+/// The same for another file of which FFmpeg has not said anything.
 const SILENT_LOSS: f64 = 0.5;
 
 /// What the header of a new FLAC file says.
@@ -127,11 +128,17 @@ pub(super) fn check(
     if length <= 0.0 {
         return failed("there is no sound in it".to_owned());
     }
+    let is_silent = ended.errors.trim().is_empty();
+    let is_exact = sound.has_exact_length();
+    if sound.is_lossless && !is_exact && !is_silent {
+        // Without its length, nothing tells whether that matters.
+        return failed(format!("the file is damaged: {}", ended.reason()));
+    }
     let missing = sound.length.as_secs_f64() - length;
-    let allowed = match (ended.errors.trim().is_empty(), sound.is_lossless) {
-        (true, _) => SILENT_LOSS,
-        (false, true) => LOSSLESS_LOSS,
-        (false, false) => LOSSY_LOSS,
+    let allowed = match (is_exact, is_silent) {
+        (true, _) => EXACT_LOSS,
+        (false, false) => ROUGH_LOSS,
+        (false, true) => SILENT_LOSS,
     };
     if missing <= allowed {
         return Ok(None);
@@ -141,12 +148,12 @@ pub(super) fn check(
         0.1..10.0 => format!("{missing:.1} seconds"),
         _ => format!("{missing:.0} seconds"),
     };
-    if sound.is_lossless {
+    if is_exact {
         return failed(format!(
             "the file is damaged, and {missing} of it cannot be read"
         ));
     }
-    if ended.errors.trim().is_empty() {
+    if is_silent {
         // The file ends too early, or it does not say how long it is and the app's guess is wrong.
         return Ok(Some(format!(
             "The new file is {missing} shorter than this one seems to be, which may be damaged."

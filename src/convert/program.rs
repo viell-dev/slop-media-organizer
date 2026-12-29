@@ -218,12 +218,12 @@ pub(super) struct Ended {
 }
 
 impl Ended {
-    /// What went wrong, in a line. The last one says that, and those before it are often details.
+    /// What went wrong, in a line. The first one says that, and others only what came of it.
     pub(super) fn reason(&self) -> String {
-        let lines = self.errors.lines().map(str::trim);
-        let last = lines.rev().find(|line| !line.is_empty());
+        let mut lines = self.errors.lines().map(str::trim);
+        let first = lines.find(|line| !line.is_empty());
         // The part of the program that found it is in brackets, with a number that says nothing.
-        let mut text = last.unwrap_or("it ended without a reason");
+        let mut text = first.unwrap_or("it ended without a reason");
         while let Some((_, rest)) = text
             .strip_prefix('[')
             .and_then(|rest| rest.split_once("] "))
@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn the_reason_of_an_error_has_no_technical_names() {
         let errors =
-            "[mp3 @ 0x55] Header missing\n[in#0 @ 0x1] [dec:flac @ 0x2] It is cut off.\n\n";
+            "\n[in#0 @ 0x1] [dec:flac @ 0x2] It is cut off.\n[mp3 @ 0x55] Nothing was written\n";
         let ended = Ended {
             success: false,
             errors: errors.to_owned(),

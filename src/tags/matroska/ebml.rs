@@ -31,6 +31,8 @@ pub(super) mod id {
     pub const TRACK: u32 = 0xae;
     pub const TRACK_TYPE: u32 = 0x83;
     pub const CODEC: u32 = 0x86;
+    pub const AUDIO: u32 = 0xe1;
+    pub const BIT_DEPTH: u32 = 0x6264;
 
     pub const TAG: u32 = 0x7373;
     pub const TARGETS: u32 = 0x63c0;

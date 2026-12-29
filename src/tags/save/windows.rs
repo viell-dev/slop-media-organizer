@@ -204,6 +204,11 @@ pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Give a new file its name, where nothing is yet.
+pub(crate) fn place(new: &Path, to: &Path) -> io::Result<()> {
+    rename(new, to)
+}
+
 /// Put the copy in the place of the file. A network share does not replace a file that is open, as
 /// the one that plays is.
 pub(super) fn replace(copy: &Path, target: &Path) -> io::Result<()> {
