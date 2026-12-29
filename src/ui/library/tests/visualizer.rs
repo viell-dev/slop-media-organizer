@@ -7,7 +7,7 @@ use gtk::{gdk, prelude::*};
 use super::{
     super::{Library, video::View},
     activate, build, enabled, paths,
-    video::{play, press_button},
+    video::{button, play, press_button},
     wait_for, wait_for_library,
 };
 use crate::ui::testing::{press_key, widgets};
@@ -62,15 +62,15 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for_library(&library, 0, 0);
     let bar = &library.player;
     let video = Rc::clone(&bar.video);
-    let is_open = || (bar.visualizer.is_active(), video.panel.is_visible());
+    let is_open = || (bar.picture.is_active(), video.panel.is_visible());
     assert_eq!(is_open(), (false, false), "it starts closed");
     assert!(!enabled(&library, "theater"));
 
     // It can be opened before anything is played, and has nothing to do then.
-    bar.visualizer.emit_clicked();
+    bar.picture.emit_clicked();
     assert_eq!(is_open(), (true, true));
     wait_for(|| video.bars.is_mapped() && !video.bars.is_followed());
-    assert!(video.bars.moment().is_none() && !video.toggle.is_visible());
+    assert!(video.bars.moment().is_none());
     play(&library, song);
     wait_for_tone(&library, false);
     activate(&library, "play-pause");
@@ -78,27 +78,28 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert!(video.bars.moment().is_some(), "it stands still");
     views(&window, &library);
 
-    // While a video is played, it has the place.
+    // While a video is played, it has the place and the button.
     play(&library, "playback/video.mp4");
-    wait_for(|| video.shows() && !enabled(&library, "visualizer"));
+    wait_for(|| video.shows());
     assert!(!video.bars.is_visible());
+    assert_eq!(button(&library), ("Video".to_owned(), true));
     play(&library, song);
     wait_for_tone(&library, false);
-    wait_for(|| enabled(&library, "visualizer"));
+    assert_eq!(button(&library), ("Visualizer".to_owned(), true));
     assert!(video.panel.is_visible());
 
     // It goes with its own button or that of the panel, and is left as it was in the next window.
     press_button(&video.panel, "Close Visualizer");
     assert_eq!(is_open(), (false, false));
     wait_for(|| !video.bars.is_followed());
-    bar.visualizer.emit_clicked();
+    bar.picture.emit_clicked();
     wait_for_tone(&library, false);
     window.close();
     wait_for(|| !window.is_visible());
     let (window, library) = build(app, &paths, None);
     window.present();
     wait_for(|| library.player.video.bars.is_mapped());
-    assert!(library.player.visualizer.is_active());
+    assert_eq!(button(&library), ("Visualizer".to_owned(), true));
     window.close();
     wait_for(|| !window.is_visible());
 }

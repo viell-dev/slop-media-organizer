@@ -25,7 +25,8 @@ pub(in crate::ui::library) struct Controls {
     pub(in crate::ui::library) repeat: gtk::ToggleButton,
     pub(in crate::ui::library) crossfade: gtk::ToggleButton,
     pub(in crate::ui::library) equalizer: gtk::ToggleButton,
-    pub(in crate::ui::library) visualizer: gtk::ToggleButton,
+    /// Opens the picture of a video or the visualizer, which says how it looks.
+    pub(in crate::ui::library) picture: gtk::ToggleButton,
     pub(in crate::ui::library) seek: gtk::Scale,
     pub(in crate::ui::library) time: gtk::Label,
     pub(in crate::ui::library) cover: Cover,
@@ -69,7 +70,7 @@ impl Controls {
         let repeat = icon("win.repeat", "Repeat", Icon::Repeat);
         let crossfade = icon("win.crossfade", "Crossfade", Icon::Crossfade);
         let equalizer = icon("win.equalizer", "Equalizer", Icon::Equalizer);
-        let visualizer = icon("win.visualizer", "Visualizer", Icon::Visualizer);
+        let picture = icon("win.picture", "Visualizer", Icon::Visualizer);
         let mute = icon("win.mute", "Mute (Ctrl+M)", Icon::Speaker(3));
         let seek = track("Position", 1.0);
         seek.set_increments(STEPS.0, STEPS.1);
@@ -86,7 +87,7 @@ impl Controls {
         below.keep(&repeat);
         below.keep(&crossfade);
         below.yielding(1, &equalizer);
-        below.yielding(2, &visualizer);
+        below.keep(&picture);
         below.yielding(0, &time);
         let place = gtk::Box::new(gtk::Orientation::Vertical, 6);
         place.set_valign(gtk::Align::Center);
@@ -125,7 +126,7 @@ impl Controls {
             repeat,
             crossfade,
             equalizer,
-            visualizer,
+            picture,
             seek,
             time,
             cover,

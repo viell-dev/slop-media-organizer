@@ -78,7 +78,8 @@ pub(super) fn toggle(name: &str, key: &str, icon: Icon, panel: &gtk::Box) -> gtk
 pub(super) struct Side {
     /// What the file has it as.
     key: &'static str,
-    toggle: gtk::ToggleButton,
+    /// The button that opens it, unless something else decides when it is open.
+    toggle: Option<gtk::ToggleButton>,
     /// Has the panel at one end and the rest of the window at the other.
     pub(super) pair: Pair,
 }
@@ -89,7 +90,7 @@ impl Side {
     /// `part` is what the split has it in, which can be the panel itself.
     pub(super) fn new(
         key: &'static str,
-        toggle: &gtk::ToggleButton,
+        toggle: Option<&gtk::ToggleButton>,
         part: &impl IsA<gtk::Widget>,
         split: gtk::Paned,
         first: impl Fn(i32) -> i32 + 'static,
@@ -97,16 +98,20 @@ impl Side {
     ) -> Self {
         let stored = key_file::read(file);
         let chosen = stored.integer(GROUP, &size_key(key)).ok();
-        toggle.set_active(stored.boolean(GROUP, key).unwrap_or(true));
+        if let Some(toggle) = toggle {
+            toggle.set_active(stored.boolean(GROUP, key).unwrap_or(true));
+        }
         Self {
             key,
-            toggle: toggle.clone(),
+            toggle: toggle.cloned(),
             pair: Pair::new(split, part, chosen.filter(|size| *size > 0), first),
         }
     }
 
     fn store(&self, file: &glib::KeyFile) {
-        file.set_boolean(GROUP, self.key, self.toggle.is_active());
+        if let Some(toggle) = &self.toggle {
+            file.set_boolean(GROUP, self.key, toggle.is_active());
+        }
         if let Some(size) = self.pair.chosen() {
             file.set_integer(GROUP, &size_key(self.key), size);
         }
@@ -140,8 +145,9 @@ pub(super) struct Panels {
 impl Panels {
     /// Show the panel that the file has as `key`.
     pub(super) fn open(&self, key: &str) {
-        for edge in self.sides.iter().filter(|edge| edge.key == key) {
-            edge.toggle.set_active(true);
+        let side = self.sides.iter().find(|side| side.key == key);
+        if let Some(toggle) = side.and_then(|side| side.toggle.as_ref()) {
+            toggle.set_active(true);
         }
     }
 

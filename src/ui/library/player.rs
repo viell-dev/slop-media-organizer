@@ -232,6 +232,7 @@ impl PlayerBar {
         let now_playing = NowPlaying::new();
         artwork.show_in(&now_playing.cover);
         let (news, mut received) = mpsc::unbounded();
+        let video = Video::new(output, controls.picture.clone());
         let player = Player::new(output, move |number, event| {
             // Nothing listens any more once the window has closed.
             let _ = news.unbounded_send((number, event));
@@ -242,7 +243,7 @@ impl PlayerBar {
             artwork,
             playlist,
             now_playing,
-            video: Video::new(output),
+            video,
             equalizing: Equalizing::new(&settings),
             spectrum: RefCell::default(),
             chapters: RefCell::default(),
@@ -277,9 +278,7 @@ impl PlayerBar {
                 bar.seek_to(played.recording.start() + position);
             }
         });
-        if kept.visualizer {
-            bar.change_visualizer();
-        }
+        bar.video.set_open(kept.video, kept.visualizer);
         let weak = Rc::downgrade(&bar);
         glib::spawn_future_local(async move {
             while let Ok((number, event)) = received.recv().await
@@ -802,13 +801,6 @@ impl PlayerBar {
         });
     }
 
-    /// Open or close the visualizer.
-    pub(super) fn change_visualizer(&self) {
-        let visualizes = !self.video.visualizes();
-        self.video.visualize(visualizes);
-        self.visualizer.set_active(visualizes);
-    }
-
     /// What the visualizer is to show now.
     fn sound(&self) -> Shown {
         let played = self.played.borrow();
@@ -973,6 +965,7 @@ impl PlayerBar {
             volume: self.volume.value(),
             repeat: self.repeats.get(),
             crossfade: self.crossfades.get(),
+            video: self.video.watches(),
             visualizer: self.video.visualizes(),
         };
         let path = &self.settings;
@@ -1414,17 +1407,19 @@ struct Kept {
     repeat: Repeat,
     /// Whether songs go over into each other.
     crossfade: bool,
-    /// Whether the visualizer is there.
+    /// Whether the picture of videos is open, and the visualizer while none is played.
+    video: bool,
     visualizer: bool,
 }
 
 impl Kept {
-    /// Without a file, the volume is the files' own level, and everything else is turned off.
+    /// Without a file, the volume is the files' own level, videos are shown, and everything else is
+    /// turned off.
     fn read(path: &Path) -> Self {
         let file = key_file::read(path);
         let volume = file.double(GROUP, "volume").ok();
         let repeat = file.string(GROUP, "repeat").unwrap_or_default();
-        let is_on = |key| file.boolean(GROUP, key).unwrap_or(false);
+        let is_on = |key, first| file.boolean(GROUP, key).unwrap_or(first);
         Self {
             volume: volume
                 .filter(|volume| volume.is_finite())
@@ -1433,8 +1428,9 @@ impl Kept {
                 .into_iter()
                 .find(|known| known.key() == repeat)
                 .unwrap_or_default(),
-            crossfade: is_on("crossfade"),
-            visualizer: is_on("visualizer"),
+            crossfade: is_on("crossfade", false),
+            video: is_on("video", true),
+            visualizer: is_on("visualizer", false),
         }
     }
 
@@ -1443,6 +1439,7 @@ impl Kept {
             file.set_double(GROUP, "volume", self.volume);
             file.set_string(GROUP, "repeat", self.repeat.key());
             file.set_boolean(GROUP, "crossfade", self.crossfade);
+            file.set_boolean(GROUP, "video", self.video);
             file.set_boolean(GROUP, "visualizer", self.visualizer);
         })
     }
@@ -1462,6 +1459,7 @@ mod tests {
             volume: 100.0,
             repeat: Repeat::Nothing,
             crossfade: false,
+            video: true,
             visualizer: false,
         };
         assert_eq!(Kept::read(&path), first, "without a file");
@@ -1469,6 +1467,7 @@ mod tests {
             volume: 35.0,
             repeat: Repeat::Song,
             crossfade: true,
+            video: false,
             visualizer: true,
         };
         kept.store(&path).unwrap();

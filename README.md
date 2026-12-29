@@ -69,11 +69,12 @@ cargo run --locked
 The **Navigation** panel is on the left, the **Files** panel is beside it with the **Playlist**
 panel below it, [Now Playing](#now-playing) is on the right, and the player is at the bottom. The
 three buttons at the end of the toolbar above the files show and hide the other three panels, as
-does the × of each. While a [video](#playing-videos) plays, its panel **Video** is below **Now
-Playing**, and there is a fourth button for it. Drag the edge between two panels to resize them. In
-a window with too little room for all, the files get smaller first, and each panel has the size that
-you chose again as soon as there is room for it. A toolbar that is too narrow for its buttons goes
-on in a second line. The app remembers which panels are shown and how large they are.
+does the × of each. The picture of a [video](#playing-videos) and the [visualizer](#visualizer) are
+in a panel below **Now Playing**, which has its button in the player. Drag the edge between two
+panels to resize them. In a window with too little room for all, the files get smaller first, and
+each panel has the size that you chose again as soon as there is room for it. A toolbar that is too
+narrow for its buttons goes on in a second line. The app remembers which panels are shown and how
+large they are.
 
 ### The library
 
@@ -582,7 +583,10 @@ one. Playing another file replaces the current one.
   on. [The playlist](#the-playlist) describes it.
 - **Equalizer**: opens the window for [changing the sound](#equalizer). The button shows whether the
   equalizer is on.
-- **Visualizer**: shows the low, middle and high tones of the song as [moving bars](#visualizer).
+- **Visualizer** or **Video**: opens and closes the panel below [Now Playing](#now-playing). It has
+  the picture of a [video](#playing-videos) while one plays, and otherwise the
+  [visualizer](#visualizer), which shows the low, middle and high tones of the song as moving bars.
+  The icon and the tooltip say which of the two the button is for now.
 
 The position bar in the player shows how far the file is. Click or drag on it to go to another place
 in the file. The player goes there when you let go. With the keyboard, focus the position bar and
@@ -596,10 +600,10 @@ To play several files after each other, add them to [the playlist](#the-playlist
 **ReplayGain** evens out how loud files are, by values in their tags, which [the app can
 calculate](#calculate-replaygain). It is off until you choose it in [**Settings**](#settings).
 
-The slider sets the volume from 0 to 100%, where 100% is the file's own level. The
-speaker beside it (Ctrl+M) mutes the sound and keeps the volume, and moving the slider
-ends that. The volume belongs to the app, beside the volume of your desktop. The volume, what is
-repeated and whether **Crossfade** and the visualizer are on are kept for the next start in
+The slider sets the volume from 0 to 100%, where 100% is the file's own level. The speaker beside it
+(Ctrl+M) mutes the sound and keeps the volume, and moving the slider ends that. The volume belongs
+to the app, beside the volume of your desktop. The volume, what is repeated and whether
+**Crossfade**, the visualizer and the picture of videos are on are kept for the next start in
 `$XDG_CONFIG_HOME/media-organizer/player.ini` (`~/.config/media-organizer/player.ini` by default).
 
 Playing goes on while you browse, search, refresh or edit tags. You can save new tags to the file
@@ -653,7 +657,8 @@ right. The line above a bar shows how loud that part was a moment ago. The panel
 - Escape goes back by one step, a click pauses the song, and the keys are the same as for videos.
 
 While a video plays, its picture takes the place of the bars, and they are back with the next song.
-The visualizer is closed until you open it, and stays open for the next start after that.
+The button is then for the video. The visualizer is closed until you open it, and stays as you left
+it for the next start, whether you closed the picture of a video or not.
 
 The bars show the sound as it is in the file. The volume, ReplayGain and the equalizer do not change
 them, and during a **Crossfade** they show the song that begins. The app reads the file a second
@@ -663,8 +668,10 @@ time for this, but only while you can see the bars.
 
 A video is played like a song, also from the playlist and between songs. Its picture is in a panel
 of its own below [Now Playing](#now-playing). The panel comes and goes with the video, and its size,
-like that of the others, is yours to choose. Close it to only hear the sound, and open it again with
-the button at the end of the toolbar.
+like that of the others, is yours to choose. Close it to only hear the sound, with its × or with the
+button in the player, which opens it again. It stays closed for the videos after that until you open
+it, also after the next start. Whether the [visualizer](#visualizer) is open does not change with
+it.
 
 - **Theater mode**, the button in the heading of the panel, shows the picture in the whole window
   above the player.
