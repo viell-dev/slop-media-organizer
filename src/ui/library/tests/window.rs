@@ -152,8 +152,8 @@ fn give_way(window: &gtk::ApplicationWindow, library: &Library) {
     assert_eq!(shown(), [panels::WIDTH, chosen]);
 }
 
-/// In a narrow window, the player first leaves out the visualizer and the equalizer, and then the
-/// time. The seek track stays, however long the song is.
+/// In a narrow window, the player first leaves out the equalizer, and then the time. The seek track
+/// stays, however long the song is.
 fn leave_out(window: &gtk::ApplicationWindow, library: &Library) {
     let (seek, time) = (&library.player.seek, &library.player.time);
     time.set_text("1:23:45 / 2:34:56");
@@ -161,7 +161,7 @@ fn leave_out(window: &gtk::ApplicationWindow, library: &Library) {
     // It has the seek track above the row.
     let part = row.parent().and_then(|place| place.parent()).unwrap();
     let buttons = widgets::<gtk::Button>(&row);
-    let names = ["shuffle", "repeat", "crossfade", "equalizer", "visualizer"];
+    let names = ["shuffle", "repeat", "crossfade", "equalizer", "picture"];
     let shown = |width| {
         let height = part.measure(gtk::Orientation::Vertical, -1).0;
         part.size_allocate(&gtk::Allocation::new(0, 0, width, height), -1);
@@ -172,18 +172,17 @@ fn leave_out(window: &gtk::ApplicationWindow, library: &Library) {
         list.extend(time.is_child_visible().then_some("time"));
         list.join(" ")
     };
-    let kept = "shuffle repeat crossfade";
+    let left = |rest: &str| format!("shuffle repeat crossfade {rest}");
     let all = row.measure(gtk::Orientation::Horizontal, -1).1;
     let button = buttons[4].measure(gtk::Orientation::Horizontal, -1).1 + 12;
     let least = part.measure(gtk::Orientation::Horizontal, -1).0;
-    assert!(least < all - 2 * button, "the time needs more than that");
-    let whole = format!("{kept} equalizer visualizer time");
+    assert!(least < all - button, "the time needs more than that");
+    let whole = left("equalizer picture time");
     assert_eq!(shown(all), whole);
-    assert_eq!(shown(all - 1), format!("{kept} equalizer time"));
-    assert_eq!(shown(all - button - 1), format!("{kept} time"));
-    assert_eq!(shown(all - 2 * button), format!("{kept} time"));
-    assert_eq!(shown(all - 2 * button - 1), kept);
-    assert_eq!(shown(least), kept);
+    assert_eq!(shown(all - 1), left("picture time"));
+    assert_eq!(shown(all - button), left("picture time"));
+    assert_eq!(shown(all - button - 1), left("picture"));
+    assert_eq!(shown(least), left("picture"));
     assert_eq!(shown(all), whole, "they come back");
 
     let ends = || {

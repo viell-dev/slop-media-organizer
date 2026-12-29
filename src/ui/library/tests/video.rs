@@ -8,7 +8,25 @@ use super::{
     super::{live::unread_song, player::State, video::View},
     Library, activate, build, enabled, names, paths, refresh, wait_for, wait_for_library,
 };
-use crate::ui::testing::{press_key, widgets};
+use crate::ui::{
+    icons::Icon,
+    testing::{press_key, widgets},
+};
+
+/// What the player's button for the picture is for now, and whether it is lit.
+pub(super) fn button(library: &Library) -> (String, bool) {
+    let button = &library.player.picture;
+    assert!(button.is_sensitive() && button.is_visible());
+    let tip = button.tooltip_text().unwrap();
+    let what = tip.split(' ').next().unwrap();
+    let icon = if what == "Video" {
+        Icon::Video
+    } else {
+        Icon::Visualizer
+    };
+    assert_eq!(Icon::of(button), Some(icon));
+    (what.to_owned(), button.is_active())
+}
 
 /// Press the button of a panel's heading that has this tooltip.
 pub(super) fn press_button(panel: &gtk::Box, tip: &str) {
@@ -55,7 +73,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let video = Rc::clone(&library.player.video);
     let now_playing = &library.player.now_playing.widget;
     assert!(!enabled(&library, "fullscreen"));
-    assert!(!video.panel.is_visible() && !video.toggle.is_visible());
+    assert!(!video.panel.is_visible());
+    let is = |what: &str, lit| assert_eq!(button(&library), (what.to_owned(), lit));
+    is("Visualizer", false);
 
     // The panel is there with the video. It stays below the one about the song, or takes its place.
     play(&library, "playback/video.mp4");
@@ -75,11 +95,14 @@ pub(super) fn round_trip(app: &gtk::Application) {
     now_playing.set_visible(true);
     wait_for(|| video.panel.height() == height);
 
-    // Closed, it opens again with its button.
+    // Closed, it opens again with the button of the player.
+    is("Video", true);
     press_button(&video.panel, "Close Video");
     assert!(!video.panel.is_visible() && !video.area.is_visible());
-    video.toggle.set_active(true);
+    is("Video", false);
+    library.player.picture.emit_clicked();
     wait_for(|| video.panel.height() == height);
+    is("Video", true);
     assert_eq!(drawn(4), has_picture);
 
     if has_picture {
@@ -97,22 +120,51 @@ pub(super) fn round_trip(app: &gtk::Application) {
     play(&library, "playback/silence.flac");
     wait_for(|| !video.panel.is_visible());
 
-    // It is left closed for the next video too, and in the next window.
-    video.toggle.set_active(false);
+    // It is left closed for the next video too, also with a song in between, and in the next window.
+    // The visualizer goes its own way.
+    is("Visualizer", false);
     play(&library, "playback/video.mp4");
-    wait_for(|| video.toggle.is_visible());
+    wait_for(|| video.panel.is_mapped());
+    library.player.picture.emit_clicked();
+    is("Video", false);
+    play(&library, "playback/silence.flac");
+    wait_for(|| !video.shows());
+    library.player.picture.emit_clicked();
+    is("Visualizer", true);
+    play(&library, "playback/video.mp4");
+    wait_for(|| video.shows());
+    is("Video", false);
     assert!(!video.panel.is_visible());
+    if has_picture {
+        larger_while_closed(&library);
+    }
     window.close();
     wait_for(|| !window.is_visible());
     let (window, library) = build(app, &paths, None);
     window.present();
     wait_for_library(&library, 0, 0);
-    assert!(!library.player.video.toggle.is_active());
-    assert!(library.player.now_playing.widget.is_visible());
+    let video = &library.player.video;
+    assert_eq!(button(&library), ("Visualizer".to_owned(), true));
+    play(&library, "playback/video.mp4");
+    wait_for(|| video.shows());
+    assert_eq!(button(&library), ("Video".to_owned(), false));
+    assert!(!video.panel.is_visible() && library.player.now_playing.widget.is_visible());
     window.close();
     wait_for(|| !window.is_visible());
     without_picture(app);
     navigation(app);
+}
+
+/// The theater has the picture of a video whose panel is closed, and the button closes it there.
+fn larger_while_closed(library: &Library) {
+    let video = &library.player.video;
+    activate(library, "theater");
+    wait_for(|| video.area.is_mapped());
+    assert_eq!(button(library), ("Video".to_owned(), true));
+    library.player.picture.emit_clicked();
+    assert_eq!(button(library), ("Video".to_owned(), false));
+    assert_eq!(video.view(), View::Panel);
+    assert!(!video.panel.is_visible() && !video.area.is_visible());
 }
 
 /// Where OpenGL cannot be used, videos are heard, and the panel says why there is no picture.
@@ -145,8 +197,8 @@ fn without_picture(app: &gtk::Application) {
     // It is not said in the place of the visualizer, as when a video is to follow a song.
     let reason = &video.places[0].reason;
     play(&library, "playback/silence.flac");
-    wait_for(|| !video.shows() && enabled(&library, "visualizer"));
-    library.player.visualizer.emit_clicked();
+    wait_for(|| !video.shows());
+    library.player.picture.emit_clicked();
     video.go_without_picture("it is not there");
     assert!(video.panel.is_visible() && !reason.get_visible());
     play(&library, "playback/concert.mkv");

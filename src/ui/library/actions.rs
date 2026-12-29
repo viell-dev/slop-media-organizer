@@ -124,8 +124,8 @@ impl Library {
             library.player.change_crossfade();
         });
         add("equalizer", &[], Self::open_equalizer);
-        add("visualizer", &[], |library| {
-            library.player.change_visualizer();
+        add("picture", &[], |library| {
+            library.player.video.change_open();
             library.update_actions();
         });
         add("favorite", &[], Self::change_favorite);
@@ -260,7 +260,6 @@ impl Library {
             ("previous", previous),
             ("next", next),
             ("favorite", markable(Field::Favorite)),
-            ("visualizer", !self.player.video.shows()),
             ("theater", self.player.video.has_picture()),
             ("fullscreen", self.player.video.has_picture()),
             // The libraries are among what there is to choose about, so they have to be known.

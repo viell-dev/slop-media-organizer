@@ -74,7 +74,8 @@ struct Around {
 
 pub(super) struct Video {
     pub(super) panel: gtk::Box,
-    /// Opens the panel, and is there while a video plays.
+    /// The button of the player that opens and closes what there is to see, a video or the
+    /// visualizer.
     pub(super) toggle: gtk::ToggleButton,
     pub(super) theater: gtk::Box,
     /// The places for the picture in the panel and in the theater.
@@ -93,7 +94,8 @@ pub(super) struct Video {
     /// Whether a video is played, and whether what is played is paused.
     shows: Cell<bool>,
     paused: Cell<bool>,
-    /// Whether the user wants the visualizer while no video is played.
+    /// Whether the user wants the picture of videos, and the visualizer while none is played.
+    watches: Cell<bool>,
     visualizes: Cell<bool>,
     view: Cell<View>,
     /// Where the picture was before it had the whole screen.
@@ -279,7 +281,8 @@ fn find(widget: &gtk::Widget, is_it: &impl Fn(&gtk::Widget) -> bool) -> Option<g
 }
 
 impl Video {
-    pub(super) fn new(output: Output) -> Rc<Self> {
+    /// The picture that `toggle` opens and closes.
+    pub(super) fn new(output: Output, toggle: gtk::ToggleButton) -> Rc<Self> {
         let column = || {
             gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
@@ -309,17 +312,6 @@ impl Video {
         places[0].build(&panel, &[&to_theater, &close]);
         let leave = close_button("theater mode", &theater);
         places[1].build(&theater, &[&leave]);
-        let toggle = gtk::ToggleButton::builder()
-            .child(&Icon::Video.image())
-            .tooltip_text("Video")
-            .css_classes(["panel-toggle", "now_playing-toggle"])
-            .focus_on_click(false)
-            .has_frame(false)
-            .active(true)
-            .visible(false)
-            .build();
-        show_hand(&toggle);
-        toggle.update_property(&[Property::Label("Video")]);
         let area = gtk::GLArea::builder()
             .auto_render(false)
             .focusable(true)
@@ -341,6 +333,7 @@ impl Video {
             output,
             shows: Cell::default(),
             paused: Cell::new(true),
+            watches: Cell::new(true),
             visualizes: Cell::default(),
             view: Cell::default(),
             before: Cell::default(),
@@ -390,23 +383,13 @@ impl Video {
         let weak = Rc::downgrade(self);
         close.connect_clicked(move |_| {
             if let Some(video) = weak.upgrade() {
-                if video.shows() {
-                    video.toggle.set_active(false);
-                } else {
-                    video.activate("win.visualizer");
-                }
+                video.activate("win.picture");
             }
         });
         let weak = Rc::downgrade(self);
         leave.connect_clicked(move |_| {
             if let Some(video) = weak.upgrade() {
                 video.set_view(View::Panel);
-            }
-        });
-        let weak = Rc::downgrade(self);
-        self.toggle.connect_toggled(move |_| {
-            if let Some(video) = weak.upgrade() {
-                video.arrange();
             }
         });
     }
@@ -723,11 +706,39 @@ impl Video {
         self.bars.follow();
     }
 
-    /// Have the visualizer there while no video is played, or not.
-    pub(super) fn visualize(self: &Rc<Self>, visualizes: bool) {
-        if self.visualizes.replace(visualizes) != visualizes {
-            self.change();
+    /// Have the picture of videos open, and the visualizer while none is played, or not.
+    pub(super) fn set_open(self: &Rc<Self>, watches: bool, visualizes: bool) {
+        self.watches.set(watches);
+        self.visualizes.set(visualizes);
+        self.change();
+    }
+
+    /// Open or close what there is for what is played now. The other of the two stays as it is.
+    pub(super) fn change_open(self: &Rc<Self>) {
+        let open = !self.is_open();
+        if self.shows() {
+            self.watches.set(open);
+        } else {
+            self.visualizes.set(open);
         }
+        if !open {
+            self.set_view(View::Panel);
+        }
+        self.change();
+    }
+
+    /// Whether the picture of a video can be seen or, while none is played, the visualizer. In a
+    /// larger place than the panel, a video can be seen while its panel is closed.
+    pub(super) fn is_open(&self) -> bool {
+        if self.shows() {
+            self.watches() || self.view.get() != View::Panel
+        } else {
+            self.visualizes()
+        }
+    }
+
+    pub(super) fn watches(&self) -> bool {
+        self.watches.get()
     }
 
     pub(super) fn visualizes(&self) -> bool {
@@ -863,6 +874,20 @@ impl Video {
         }
     }
 
+    /// Have the button say what it opens and closes now, and whether that is open.
+    fn show_toggle(&self) {
+        let shows = self.shows();
+        let (icon, tip) = if shows {
+            (Icon::Video, "Video (or the visualizer for songs)")
+        } else {
+            (Icon::Visualizer, "Visualizer (or the picture of a video)")
+        };
+        icon.show_in(&self.toggle);
+        self.toggle.set_active(self.is_open());
+        self.toggle.set_tooltip_text(Some(tip));
+        self.toggle.update_property(&[Property::Label(name(shows))]);
+    }
+
     /// Show what there is to be shown for the current view.
     fn arrange(&self) {
         let Some(around) = self.around.get() else {
@@ -870,15 +895,15 @@ impl Video {
         };
         let (shows, view) = (self.shows.get(), self.view.get());
         let visualizes = !shows && self.visualizes();
-        let open = visualizes || shows && self.toggle.is_active();
-        self.toggle.set_visible(shows);
+        self.show_toggle();
         for place in &self.places {
             place.set_video(!visualizes);
         }
         let label = format!("Close {}", name(!visualizes));
         self.close.set_tooltip_text(Some(&label));
         self.close.update_property(&[Property::Label(&label)]);
-        self.panel.set_visible(open);
+        self.panel
+            .set_visible(visualizes || shows && self.watches());
         around.columns.set_visible(view == View::Panel);
         around.line.set_visible(view != View::Fullscreen);
         self.theater.set_visible(view != View::Panel);
@@ -886,9 +911,8 @@ impl Video {
         if let Some(heading) = self.places[1].title.parent() {
             heading.set_visible(view == View::Theater);
         }
-        let seen = open || shows && view != View::Panel;
         self.area
-            .set_visible(seen && shows && self.screen.borrow().is_some());
+            .set_visible(shows && self.is_open() && self.screen.borrow().is_some());
         self.bars.set_visible(visualizes);
         around.whole.queue_allocate();
         self.keep_awake();

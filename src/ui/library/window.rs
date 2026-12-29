@@ -77,7 +77,6 @@ impl Library {
             toggle("Navigation", "navigation", Icon::LeftPanel, &navigation),
             toggle("Playlist", "playlist", Icon::BottomPanel, playlist),
             toggle("Now Playing", "now_playing", Icon::RightPanel, now_playing),
-            self.player.video.toggle.clone(),
         ];
         let files = self.files_panel(&toggles);
         let file = &self.paths.panels;
@@ -85,13 +84,27 @@ impl Library {
         let songs = Rc::clone(&self.player.playlist);
         let height = move |width| songs.first_height(width);
         let lists = split(down, &files, playlist);
-        let lists = Side::new("playlist", &toggles[1], playlist, lists, height, file);
+        let lists = Side::new("playlist", Some(&toggles[1]), playlist, lists, height, file);
         let video = self.video_panel();
         let right = split(across, &lists.pair, &video.pair);
         let wide = |_| WIDTH;
-        let right = Side::new("now-playing", &toggles[2], &video.pair, right, wide, file);
+        let right = Side::new(
+            "now-playing",
+            Some(&toggles[2]),
+            &video.pair,
+            right,
+            wide,
+            file,
+        );
         let columns = split(across, &navigation, &right.pair);
-        let columns = Side::new("navigation", &toggles[0], &navigation, columns, wide, file);
+        let columns = Side::new(
+            "navigation",
+            Some(&toggles[0]),
+            &navigation,
+            columns,
+            wide,
+            file,
+        );
         let window = self.player.video.cover(&columns.pair, &self.player.widget);
         let panels = Panels {
             file: file.clone(),
@@ -113,7 +126,7 @@ impl Library {
         let file = &self.paths.panels;
         // As high as most videos are, with the heading.
         let height = |width| width * 9 / 16 + 30;
-        let side = Side::new("video", &video.toggle, &video.panel, split, height, file);
+        let side = Side::new("video", None, &video.panel, split, height, file);
         for panel in panels {
             let pair = side.pair.downgrade();
             let others = panels.map(ObjectExt::downgrade);

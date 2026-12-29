@@ -38,6 +38,11 @@ uses [Semantic Versioning](https://semver.org/).
 - The name of a file without a title has the usual text color in the column **Title**. In the
   lighter color, such a video looked as if it could not be played
   ([#344](https://github.com/viell-dev/slop-media-organizer/issues/344)).
+- One button in the player opens and closes the picture of a video and the visualizer, which share
+  the panel below **Now Playing**. Its icon and its tooltip say which of the two it is for now, and
+  each stays as you left it. The button for videos at the end of the toolbar, which was easy to miss
+  after closing the panel, is gone
+  ([#562](https://github.com/viell-dev/slop-media-organizer/issues/562)).
 
 ## [0.1.0-alpha.44] - 2026-12-29
 
