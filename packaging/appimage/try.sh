@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Start the AppImage on this system, on a virtual display, and have it play a file. This is for a
-# container of a distribution, in which it installs only what every desktop has.
+# Start the AppImage on this system, on a virtual display, and have it play a file. Then convert
+# songs with the FFmpeg in it. This is for a container of a distribution, in which it installs only
+# what every desktop has.
 set -euo pipefail
 
 # Wait until a command prints this.
@@ -34,6 +35,25 @@ try() {
     kill $!
 }
 
+# Run the FFmpeg in the AppImage as the app does, but without the variables that AppRun sets.
+ffmpeg() {
+    env -i "$folder/squashfs-root/usr/bin/ffmpeg" -nostdin -v error -xerror "$@"
+}
+
+convert() {
+    local tone=$fixtures/tone before after
+    (cd -- "$folder" && "$program" --appimage-extract >/dev/null)
+    ffmpeg -i "$tone.wav" -c:a flac "$folder/tone.flac"
+    before=$(ffmpeg -i "$tone.wav" -f md5 -)
+    after=$(ffmpeg -i "$folder/tone.flac" -f md5 -)
+    if [[ $before != "$after" ]]; then
+        echo "The FLAC file has other sound: $before, $after" >&2
+        return 1
+    fi
+    ffmpeg -i "$tone.m4a" -c:a libmp3lame -ar 48000 "$folder/tone.mp3"
+    ffmpeg -i "$folder/tone.mp3" -f null -
+}
+
 if [[ $# == 2 && $1 == --on-display ]]; then
     try "$2"
     exit
@@ -63,6 +83,7 @@ fi
 
 program=$(realpath -- "$1")
 song=$(realpath -- "$2")
+fixtures=$(realpath -- "$(dirname -- "$0")/../../tests/fixtures")
 folder=$(mktemp -d)
 export HOME=$folder ALSA_CONFIG_PATH=$folder/asound.conf
 # A sound device that takes everything and is silent.
@@ -79,4 +100,5 @@ if ! dbus-run-session -- xvfb-run -a "$0" --on-display "$program"; then
     exit 1
 fi
 cat "$HOME/log"
-echo "The window opens, and it plays a file."
+convert
+echo "The window opens, it plays a file, and its FFmpeg converts songs."

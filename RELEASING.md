@@ -152,7 +152,9 @@ chmod +x "$file" && "./$file" --version
   build installs the current packages.
 - `build-media.sh` builds FFmpeg and mpv's library from Debian's sources with only what the app
   uses. Debian's own packages need more than 200 libraries, one of which has a license that does
-  not fit the app's.
+  not fit the app's. FFmpeg's program, with which the app converts songs, goes beside the app. It
+  reads what the app plays, but writes only the formats that are named there, so add those that
+  the app gets.
 - `build-gtk.sh` does the same for GTK, with the changes in `patches`. Each of them says why it is
   there. Remove one when Debian's GTK has it.
 - `libraries.toml` names the libraries that go into the AppImage, and those that have to come
@@ -167,7 +169,8 @@ chmod +x "$file" && "./$file" --version
   code of the libraries into `Media_Organizer-VERSION-appimage-sources.tar`, with these
   scripts. The licenses of FFmpeg, mpv, GTK and others ask for that, so publish it with every
   AppImage. `licenses` has the notices of what is in the runtime and not in Debian.
-- `try-all.sh` starts the AppImage on several distributions, each in a new container.
+- `try-all.sh` starts the AppImage on several distributions, each in a new container without FFmpeg,
+  and converts songs with the one inside.
 
 A security fix in one of the libraries only reaches users with a new release. Check Debian's
 [security announcements](https://www.debian.org/security/) for FFmpeg, mpv and GTK during
@@ -194,6 +197,9 @@ and leaves the sources out.
 - **Libraries** come from the installed version of MSYS2, which the workflow updates first. The
   script follows what the program needs, and stops if a library is neither there nor part of
   Windows.
+- **FFmpeg's program** goes beside the app, which converts songs with it. It is the one of MSYS2, as
+  the libraries that it needs are there for the player already. `packaging/start_windows_app.ps1`
+  tries it.
 - **License texts** are in the package. A few packages of MSYS2 have none. The script stops at
   each new one: add the text to `packaging/licenses` and the library to `LEFT_OUT`.
 - **Sources** of all libraries whose license can ask for them go into an archive of their own.

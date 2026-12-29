@@ -27,8 +27,9 @@ SOURCES = "https://repo.msys2.org/mingw/sources"
 LOADERS = "lib/gdk-pixbuf-2.0/2.10.0"
 # The module for WebP. GTK reads all other usual formats of covers without one.
 WEBP = "libpixbufloader-webp.dll"
-# What GLib and GTK start or load without the app being linked to it.
-STARTED = ["bin/gdbus.exe", f"{LOADERS}/loaders/{WEBP}"]
+# What GLib and GTK start or load without the app being linked to it, and the program that the app
+# converts songs with.
+STARTED = ["bin/gdbus.exe", f"{LOADERS}/loaders/{WEBP}", "bin/ffmpeg.exe"]
 # This breaks the copy protection of DVDs, which some countries forbid to distribute. libdvdread
 # also works without it, and looks for one that the user has.
 UNWANTED = "libdvdcss-2.dll"
@@ -84,9 +85,10 @@ LEFT_OUT = {
 INTRODUCTION = """\
 Libraries of the Windows package
 
-The app uses the libraries listed below, which the MSYS2 project has built from the
-sources of their authors: https://www.msys2.org/. Their license texts are in the
-folder "licenses" beside this file.
+The app uses the libraries listed below, and the programs ffmpeg.exe of FFmpeg and
+gdbus.exe of GLib. The MSYS2 project has built them from the sources of their
+authors: https://www.msys2.org/. Their license texts are in the folder "licenses"
+beside this file.
 
 The sources of all libraries whose license asks for them, with MSYS2's recipes to
 build them, are in this file:
