@@ -334,3 +334,24 @@ fn a_scratch_is_told_and_a_missing_disc_ends_it() {
     let left = fs::read_dir(disc.folder()).unwrap();
     assert_eq!(left.count(), 3);
 }
+
+#[test]
+fn a_drive_that_is_unplugged_between_two_songs_is_told() {
+    if program().is_none() {
+        return;
+    }
+    let scene = Scene::new();
+    let (fake, opened) = (Arc::new(Fake::new()), AtomicUsize::default());
+    // The disc is looked at first, and then the first song is read.
+    let drive = move || match opened.fetch_add(1, Ordering::Relaxed) {
+        0 | 1 => Ok(Box::new(Arc::clone(&fake)) as Box<dyn Source>),
+        _ => Err(io::ErrorKind::NotFound.into()),
+    };
+    let disc = Arc::new(Disc::new(drive, Path::new("")).unwrap());
+    let songs = [1, 2].map(|number| (number, kept(&[])));
+    let done = rip(&scene, &disc, &songs, (Target::Flac, BTreeMap::new()));
+    assert!(done[0].is_ok());
+    let reason = done[1].as_ref().unwrap_err();
+    assert_eq!(reason, "the drive is no longer connected");
+    assert_eq!(scene.names("Music").len(), 1);
+}
