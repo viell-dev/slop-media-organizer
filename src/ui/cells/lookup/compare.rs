@@ -1,6 +1,9 @@
 //! Match files to tracks, then choose the values to take for all matched files.
 
-use std::{collections::BTreeSet, rc::Weak};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Weak,
+};
 
 use media_organizer::{
     folder::lookup::{Preview, Row},
@@ -24,6 +27,8 @@ pub(super) struct Compare {
     updating: Cell<bool>,
     unused: gtk::Label,
     tags: gtk::Box,
+    all: gtk::CheckButton,
+    lines: RefCell<BTreeMap<Field, TagLine>>,
     summary: gtk::Label,
     apply: gtk::Button,
     revision: Cell<u64>,
@@ -104,7 +109,9 @@ impl Compare {
             warnings.push(length);
             let pick = gtk::DropDown::builder()
                 .model(&names)
+                .expression(gtk::StringObject::this_expression("string"))
                 .enable_search(true)
+                .search_match_mode(gtk::StringFilterMatchMode::Substring)
                 .hexpand(true)
                 .build();
             pick.set_size_request(340, -1);
@@ -118,9 +125,7 @@ impl Compare {
         actions.append(&unused);
         page.append(&actions);
         page.append(&label("Take for all matched files"));
-        let tags = vertical();
-        tags.set_spacing(0);
-        page.append(&scroll(&tags));
+        let (tags, all) = tag_list(&page);
         let overwrite = gtk::CheckButton::with_label("Overwrite existing values");
         overwrite.set_active(owner.choices.borrow().overwrite);
         page.append(&overwrite);
@@ -146,6 +151,8 @@ impl Compare {
             updating: Cell::new(false),
             unused,
             tags,
+            all,
+            lines: RefCell::default(),
             summary,
             apply,
             revision: Cell::default(),
@@ -211,6 +218,7 @@ impl Compare {
             self,
             move |_, _| this.refresh()
         ));
+        self.connect_tag(&self.all, None);
         self.apply.connect_clicked(glib::clone!(
             #[weak(rename_to=this)]
             self,
@@ -364,42 +372,112 @@ impl Compare {
         self.summary.set_text(&message);
         self.summary.set_tooltip_text(Some(&message));
         self.apply.set_sensitive(preview.cells() > 0);
-        while let Some(child) = self.tags.first_child() {
-            self.tags.remove(&child);
+        // A different match can change the set of tags. Otherwise keep the focused
+        // check button and the scroll position while updating the comparison.
+        let mut lines = self.lines.borrow_mut();
+        if lines.keys().ne(preview.rows.keys()) {
+            while let Some(child) = self.tags.first_child() {
+                self.tags.remove(&child);
+            }
+            lines.clear();
+            for &field in preview.rows.keys() {
+                let line = TagLine::new(field.title());
+                self.connect_tag(&line.button, Some(field));
+                self.tags.append(&line.row);
+                lines.insert(field, line);
+            }
         }
-        let tags: Vec<_> = preview.rows.keys().copied().collect();
-        let active = tags
-            .iter()
-            .filter(|tag| owner.choices.borrow().take.contains(tag))
-            .count();
-        let all = gtk::CheckButton::with_label("Tag");
-        all.set_active(!tags.is_empty() && active == tags.len());
-        all.set_inconsistent(active > 0 && active < tags.len());
-        let header = tag_line(&all, "In the file", "From MusicBrainz", "Changes");
-        header.add_css_class("heading");
-        self.tags.append(&header);
-        all.connect_toggled(glib::clone!(
+        self.updating.set(true);
+        let choices = owner.choices.borrow();
+        let mut active = 0;
+        for (field, values) in preview.rows {
+            let take = choices.take.contains(&field);
+            active += usize::from(take);
+            lines[&field].update(take, &values);
+        }
+        self.all.set_sensitive(!lines.is_empty());
+        self.all.set_active(active > 0 && active == lines.len());
+        self.all
+            .set_inconsistent(active > 0 && active < lines.len());
+        self.updating.set(false);
+    }
+
+    fn connect_tag(self: &Rc<Self>, button: &gtk::CheckButton, field: Option<Field>) {
+        button.connect_toggled(glib::clone!(
             #[weak(rename_to=this)]
             self,
-            #[weak]
-            owner,
             move |button| {
-                for &field in &tags {
-                    set(&owner, field, button.is_active());
+                if this.updating.get() {
+                    return;
+                }
+                let Some(owner) = this.owner.upgrade() else {
+                    return;
+                };
+                let set = |tag| {
+                    if button.is_active() {
+                        owner.choices.borrow_mut().take.insert(tag);
+                    } else {
+                        owner.choices.borrow_mut().take.remove(&tag);
+                    }
+                };
+                if let Some(tag) = field {
+                    set(tag);
+                } else {
+                    for &tag in this.lines.borrow().keys() {
+                        set(tag);
+                    }
                 }
                 owner.remember();
                 this.refresh();
             }
         ));
-        for (tag, values) in preview.rows {
-            self.tag(&owner, tag, &values);
+    }
+}
+
+fn tag_list(page: &gtk::Box) -> (gtk::Box, gtk::CheckButton) {
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let header = TagLine::new("Tag");
+    header.show("In the file", "From MusicBrainz", "Changes");
+    header.row.add_css_class("heading");
+    list.append(&header.row);
+    let tags = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    list.append(&tags);
+    page.append(&scroll(&list));
+    (tags, header.button)
+}
+
+struct TagLine {
+    row: gtk::Box,
+    button: gtk::CheckButton,
+    old: gtk::Label,
+    new: gtk::Label,
+    changes: gtk::Label,
+}
+
+impl TagLine {
+    fn new(title: &str) -> Self {
+        let row = row();
+        let button = gtk::CheckButton::with_label(title);
+        button.set_size_request(178, -1);
+        row.append(&button);
+        let old = column("", 24);
+        let new = column("", 24);
+        let changes = column("", 17);
+        row.append(&old);
+        row.append(&new);
+        row.append(&changes);
+        Self {
+            row,
+            button,
+            old,
+            new,
+            changes,
         }
     }
 
-    fn tag(self: &Rc<Self>, owner: &Rc<Window>, field: Field, values: &Row) {
-        let button = gtk::CheckButton::with_label(field.title());
-        button.set_active(owner.choices.borrow().take.contains(&field));
-        let mut changes = if !button.is_active() {
+    fn update(&self, take: bool, values: &Row) {
+        self.button.set_active(take);
+        let mut changes = if !take {
             "—".into()
         } else if values.changes == 0 {
             "(kept)".into()
@@ -409,38 +487,17 @@ impl Compare {
         if values.library > 0 {
             changes = format!("{changes} · {} library only", values.library);
         }
-        let line = tag_line(&button, &values.old, &values.new, &changes);
-        self.tags.append(&line);
-        button.connect_toggled(glib::clone!(
-            #[weak(rename_to=this)]
-            self,
-            #[weak]
-            owner,
-            move |button| {
-                set(&owner, field, button.is_active());
-                owner.remember();
-                this.refresh();
-            }
-        ));
+        self.show(&values.old, &values.new, &changes);
     }
-}
 
-fn set(owner: &Window, field: Field, take: bool) {
-    if take {
-        owner.choices.borrow_mut().take.insert(field);
-    } else {
-        owner.choices.borrow_mut().take.remove(&field);
+    fn show(&self, old: &str, new: &str, changes: &str) {
+        let old = if old.is_empty() { "(empty)" } else { old };
+        let new = if new.is_empty() { "—" } else { new };
+        for (label, text) in [(&self.old, old), (&self.new, new), (&self.changes, changes)] {
+            label.set_text(text);
+            label.set_tooltip_text(Some(text));
+        }
     }
-}
-
-fn tag_line(button: &gtk::CheckButton, old: &str, new: &str, changes: &str) -> gtk::Box {
-    let line = row();
-    button.set_size_request(178, -1);
-    line.append(button);
-    line.append(&column(if old.is_empty() { "(empty)" } else { old }, 24));
-    line.append(&column(if new.is_empty() { "—" } else { new }, 24));
-    line.append(&column(changes, 17));
-    line
 }
 
 fn track_names(album: &Release) -> gtk::StringList {

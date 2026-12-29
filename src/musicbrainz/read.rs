@@ -76,8 +76,8 @@ fn artists(tags: &mut Values, source: &Value, album: bool) {
     if parts.len() > 3 && !parts.iter().any(|p| Split::divides(p)) {
         tags.insert(split, vec![Split::stored(parts)]);
     }
-    if album {
-        add(tags, Field::Compilation, if various { "1" } else { "0" });
+    if album && various {
+        add(tags, Field::Compilation, "1");
     }
 }
 

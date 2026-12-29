@@ -2094,13 +2094,14 @@ those songs take part, each with its own length.
 
 1. **Search** looks for a release in [MusicBrainz](https://musicbrainz.org/), a database maintained
    by volunteers. Check the album and artist first. You can also search by barcode or catalog
-   number. A release link or a MusicBrainz release ID goes straight to that edition. For a complete
-   CD in track order, try **Search by Track Lengths** instead.
+   number. A MusicBrainz release ID or a link to the release or one of its discs goes straight to
+   that edition. For a complete CD in track order, try **Search by Track Lengths** instead.
 2. Compare the dates, countries, labels and track counts. **Open Website** takes you to the selected
    release. Choose **Next** to see its tracks.
-3. Check the track beside each file. A warning marks a difference of more than ten seconds. Choose
-   another track to exchange two matches, or **(none)** to leave a file out. **Match in File Order**
-   starts over with the tracks of the release or one disc in order.
+3. Check the track beside each file. A warning marks a difference of more than ten seconds. Open the
+   track list and type any part of a title to find it. Choose another track to exchange two matches,
+   or **(none)** to leave a file out. **Match in File Order** starts over with the tracks of the
+   release or one disc in order.
 4. Select a file to compare its tags. The check boxes apply to **all matched files**. The app
    remembers which tags you take. **Overwrite existing values** starts with the setting for [tags
    from file names](#reading-tags-from-file-names). With it off, a cell only gets a value if it is
