@@ -2,10 +2,12 @@
 
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-use gtk::{accessible::Property, glib, prelude::*};
+use gtk::{accessible::Property, glib, pango::EllipsizeMode, prelude::*};
 
-/// The titles of the columns, and whether they get the space that is left.
-pub(super) type Columns = &'static [(&'static str, bool)];
+/// The titles of the columns, how many characters wide their texts are, and whether they get the space
+/// that is left. A column without a number is as wide as what it shows, which can change its place and
+/// that of the others. One with a number stays, and cuts off what is longer.
+pub(super) type Columns = &'static [(&'static str, Option<i32>, bool)];
 
 /// The place of a row and of a column.
 type Place = (u32, usize);
@@ -18,6 +20,8 @@ pub(super) struct Cell {
     pub(super) class: Option<&'static str>,
     /// What there is to know besides.
     pub(super) tip: Option<String>,
+    /// Whether the end of the text matters most, as that of a path does.
+    is_path: bool,
 }
 
 impl Cell {
@@ -42,8 +46,20 @@ impl Cell {
         }
     }
 
+    pub(super) fn path(self) -> Self {
+        Self {
+            is_path: true,
+            ..self
+        }
+    }
+
     fn show_in(&self, label: &gtk::Label) {
         label.set_text(&self.text);
+        label.set_ellipsize(if self.is_path {
+            EllipsizeMode::Start
+        } else {
+            EllipsizeMode::End
+        });
         let classes: Vec<_> = self.class.into_iter().collect();
         label.set_css_classes(&classes);
     }
@@ -87,8 +103,8 @@ impl Table {
             .build();
         list.update_property(&[Property::Label(name)]);
         let texts = Rc::<Texts>::default();
-        for (index, (title, expand)) in columns.iter().enumerate() {
-            let factory = factory(&texts, index);
+        for (index, (title, width, expand)) in columns.iter().enumerate() {
+            let factory = factory(&texts, index, *width);
             let column = gtk::ColumnViewColumn::new(Some(*title), Some(factory));
             column.set_expand(*expand);
             column.set_resizable(true);
@@ -124,15 +140,15 @@ impl Table {
     }
 }
 
-fn factory(texts: &Rc<Texts>, column: usize) -> gtk::SignalListItemFactory {
+fn factory(texts: &Rc<Texts>, column: usize, width: Option<i32>) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     let shown = Rc::downgrade(texts);
     factory.connect_setup(move |_, item| {
-        let label = gtk::Label::builder()
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .has_tooltip(true)
-            .build();
+        let label = gtk::Label::builder().xalign(0.0).has_tooltip(true).build();
+        if let Some(width) = width {
+            label.set_width_chars(width);
+            label.set_max_width_chars(width);
+        }
         let texts = shown.clone();
         label.connect_query_tooltip(move |label, _, _, _, tooltip| {
             let tip = texts.upgrade().and_then(|texts| texts.tip(label));

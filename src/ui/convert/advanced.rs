@@ -369,7 +369,7 @@ impl Mp3Choices {
                 }),
             ),
             rate: Choice::or_none(
-                "As in the file, up to 48 kHz",
+                "Unchanged, up to 48 kHz",
                 MP3_RATES.map(|rate| (rate, kilohertz(rate))),
             ),
             cutoff: Choice::or_none(BY_ENCODER, CUTOFFS.map(|tone| (tone, kilohertz(tone)))),
@@ -431,7 +431,7 @@ impl FlacChoices {
         Self {
             level,
             depth: Choice::new([
-                ("same", "As in the file, up to 24".to_owned(), Depth::Same),
+                ("same", "Unchanged, up to 24".to_owned(), Depth::Same),
                 ("24", "24".to_owned(), Depth::Bits24),
                 ("16", "16, with dither".to_owned(), Depth::Bits16),
                 (
@@ -440,10 +440,7 @@ impl FlacChoices {
                     Depth::Bits16Plain,
                 ),
             ]),
-            rate: Choice::or_none(
-                "As in the file",
-                FLAC_RATES.map(|rate| (rate, kilohertz(rate))),
-            ),
+            rate: Choice::or_none("Unchanged", FLAC_RATES.map(|rate| (rate, kilohertz(rate)))),
             options: more("-lpc_type cholesky"),
             files: FileChoices::new(Target::Flac),
         }

@@ -21,7 +21,7 @@ use media_organizer::{
     tags::Field,
 };
 
-use super::{Cells, Icon, count, dialog};
+use super::{Cells, Icon, changed_things, count, dialog};
 use crate::ui::key_file;
 
 const GROUP: &str = "MusicBrainz";
@@ -48,6 +48,8 @@ struct Wording {
     in_order: &'static str,
     /// Where the tags are that would change.
     before: &'static str,
+    /// What changes in each of them.
+    things: [&'static str; 2],
 }
 
 const FILES: Wording = Wording {
@@ -56,6 +58,7 @@ const FILES: Wording = Wording {
     title: ["File", "Files"],
     in_order: "Match in File Order",
     before: "In the file",
+    things: ["cell", "cells"],
 };
 
 const SONGS: Wording = Wording {
@@ -64,6 +67,7 @@ const SONGS: Wording = Wording {
     title: ["Song", "Songs"],
     in_order: "Match in Track Order",
     before: "Now",
+    things: ["tag", "tags"],
 };
 
 struct Window {
@@ -219,6 +223,15 @@ fn column(text: &str, width: i32) -> gtk::Label {
     cell.set_size_request(width * 8, -1);
     cell.set_hexpand(true);
     cell.set_tooltip_text(Some(text));
+    cell
+}
+
+/// A text that has the same width in all rows, whatever else is in them.
+fn narrow(text: &str, characters: i32) -> gtk::Label {
+    let cell = label(text);
+    cell.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    cell.set_width_chars(characters);
+    cell.set_max_width_chars(characters);
     cell
 }
 

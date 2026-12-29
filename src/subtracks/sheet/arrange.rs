@@ -124,12 +124,17 @@ pub(crate) fn create(
 
 /// The line that says which file a sheet is for.
 fn file_line(file: &str) -> String {
-    let kind = match file.rsplit_once('.') {
+    let kind = file_kind(file);
+    format!("FILE \"{}\" {kind}\n", super::edit::fitting(file))
+}
+
+/// What a sheet calls the format of a file with this name.
+fn file_kind(file: &str) -> &'static str {
+    match file.rsplit_once('.') {
         Some((_, extension)) if extension.eq_ignore_ascii_case("mp3") => "MP3",
         Some((_, extension)) if extension.to_ascii_lowercase().starts_with("aif") => "AIFF",
         _ => "WAVE",
-    };
-    format!("FILE \"{}\" {kind}\n", super::edit::fitting(file))
+    }
 }
 
 /// Have a sheet name this file as the one that it is for.
@@ -141,6 +146,13 @@ pub(crate) fn name_file(text: &str, file: &str) -> String {
         if let Some((start, end)) = super::file_name(line) {
             let (before, after) = (&line[..start], &line[end..]);
             let mark = if before.ends_with('"') { "" } else { "\"" };
+            // It keeps what it says about the format, unless the file has another one now.
+            let [old, new] = [&line[start..end], file].map(file_kind);
+            let after = if old == new {
+                after.to_owned()
+            } else {
+                after.replacen(old, new, 1)
+            };
             *line = format!("{before}{mark}{}{mark}{after}", super::edit::fitting(file));
             has_file = true;
         }
@@ -258,6 +270,10 @@ mod tests {
         assert_eq!(arrange(&marked(sheet), &second, 2), Ok(expected));
         let named = name_file(&marked("FILE one.wav WAVE\n"), "two.wav");
         assert_eq!(named, marked("FILE \"two.wav\" WAVE\n"));
+        let other = name_file("FILE \"one.flac\" WAVE\r\n", "two.mp3");
+        assert_eq!(other, "FILE \"two.mp3\" MP3\r\n");
+        let same = name_file("FILE \"one.mp3\" WAVE\n", "two.mp3");
+        assert_eq!(same, "FILE \"two.mp3\" WAVE\n", "nothing has changed there");
         let unnamed = name_file(&marked(sheet), "two.mp3");
         assert_eq!(unnamed, marked(&format!("FILE \"two.mp3\" MP3\n{sheet}")));
     }
