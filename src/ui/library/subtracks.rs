@@ -25,7 +25,7 @@ use media_organizer::{
         self, Beside, ChapterKind, Draft, Found, InTags, Known, MOST, NewList, Places, Position,
         Sheet, place_text, read_place,
     },
-    tags::{self, Custom, Field, Kept, Metadata, Version, is_cd},
+    tags::{self, Custom, Field, Kept, Metadata, Version, is_on_cd},
 };
 
 use self::{
@@ -127,7 +127,7 @@ impl Library {
             let file = first.entry.id.file();
             let has_others = grid.selects(|record| files.entry(record).id.file() != file);
             let selected = grid.selected_count() > 0 && !has_others;
-            let divides = first.entry.content.info().is_some() && !is_cd(&first.path());
+            let divides = first.entry.content.info().is_some() && !is_on_cd(&first.path());
             (selected && divides).then(|| Song {
                 entry: first.entry.file(),
                 folder: first.folder,

@@ -21,6 +21,9 @@ uses [Semantic Versioning](https://semver.org/).
   **Look Up Tags** in its window finds the album, also by the lengths of the songs alone, and your
   templates name the files. Each song is read until two readings are the same, and the window says
   where they never are ([#543](https://github.com/viell-dev/slop-media-organizer/issues/543)).
+- Music CDs show under **This device** on Windows as well, and play from there. The list has the
+  length of each song, and the names if the CD has them
+  ([#558](https://github.com/viell-dev/slop-media-organizer/issues/558)).
 - **Remove from Library** in the context menu takes files that are missing or not reachable out of
   the library, such as those of a drive that will not be back. It asks first, and changes nothing on
   any drive ([#538](https://github.com/viell-dev/slop-media-organizer/issues/538)).
@@ -47,6 +50,11 @@ uses [Semantic Versioning](https://semver.org/).
   each stays as you left it. The button for videos at the end of the toolbar, which was easy to miss
   after closing the panel, is gone
   ([#562](https://github.com/viell-dev/slop-media-organizer/issues/562)).
+
+### Fixed
+
+- **Edit Subtracks** is no longer offered for the songs of a music CD, where it cannot save any
+  ([#558](https://github.com/viell-dev/slop-media-organizer/issues/558)).
 
 ## [0.1.0-alpha.44] - 2026-12-29
 

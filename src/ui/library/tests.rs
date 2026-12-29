@@ -859,8 +859,10 @@ fn missing_files(library: &Library, music: &Path) {
     };
     let mut on_cd = song("broken.mp3");
     assert!(offered(&on_cd) && !offered(&song("d.flac")));
-    on_cd.folder = Path::new("/run/user/1000/gvfs/cdda:host=sr0").into();
-    assert!(!offered(&on_cd));
+    if cfg!(unix) {
+        on_cd.folder = Path::new("/run/user/1000/gvfs/cdda:host=sr0").into();
+        assert!(!offered(&on_cd));
+    }
     let note = |name| detail(library, name, Column::FileName);
     let gone = note("d.flac").unwrap();
     assert!(gone.starts_with("Missing: the last refresh"), "{gone}");

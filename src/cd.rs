@@ -9,11 +9,14 @@
 //! have just read, and would only repeat it, so each reading is longer than what they can keep.
 
 mod compare;
+mod song;
 #[cfg_attr(windows, path = "cd/windows.rs")]
 #[cfg_attr(not(windows), path = "cd/unix.rs")]
 mod system;
 #[cfg(test)]
 mod tests;
+#[cfg(any(windows, test))]
+mod text;
 
 use std::{
     fs::{self, File},
@@ -25,7 +28,10 @@ use std::{
 };
 
 use compare::{MARGIN, Merged, Take, merge};
+pub(crate) use song::Song;
 pub use system::Drive;
+#[cfg(windows)]
+pub(crate) use text::Texts;
 
 /// The two samples of 16 bits for the same moment, one for each side. A WAV file has the same bytes.
 pub type Frame = [u8; 4];
@@ -35,6 +41,9 @@ pub const FRAMES: u32 = 588;
 
 /// How many sectors a second has.
 const SECTORS_IN_A_SECOND: u32 = 75;
+
+/// How many bytes of sound a sector has.
+const SECTOR: u64 = size_of::<[Frame; FRAMES as usize]>() as u64;
 
 /// How many sectors a drive is asked for at once. With more than 64 KiB, some do not answer Windows.
 const AT_ONCE: u32 = 27;
@@ -137,12 +146,22 @@ impl Track {
         duration(self.length)
     }
 
+    /// How many bytes the song has as a WAV file.
+    pub(crate) fn size(&self) -> u64 {
+        header(self.length).len() as u64 + u64::from(self.length) * SECTOR
+    }
+
     fn end(&self) -> u32 {
         self.start + self.length
     }
 }
 
 impl Contents {
+    /// The tracks that are songs.
+    pub(crate) fn songs(&self) -> impl Iterator<Item = &Track> {
+        self.tracks.iter().filter(|track| !track.data)
+    }
+
     /// The sectors around a song that have sound as well, from other songs.
     fn around(&self, song: &Track) -> Range<u32> {
         let mut runs = self.tracks.chunk_by(|one, next| {

@@ -10,14 +10,14 @@ use std::{
 
 use windows::Win32::{
     Devices::Cdrom::{
-        CDDA, CDROM_TOC, CDROM_TOC_SESSION_DATA, IOCTL_CDROM_GET_LAST_SESSION,
-        IOCTL_CDROM_RAW_READ, IOCTL_CDROM_READ_TOC, RAW_READ_INFO,
+        CDDA, CDROM_READ_TOC_EX, CDROM_TOC, CDROM_TOC_SESSION_DATA, IOCTL_CDROM_GET_LAST_SESSION,
+        IOCTL_CDROM_RAW_READ, IOCTL_CDROM_READ_TOC, IOCTL_CDROM_READ_TOC_EX, RAW_READ_INFO,
     },
     Foundation::HANDLE,
     System::IO::DeviceIoControl,
 };
 
-use super::{FRAMES, Frame, SECTORS_IN_A_SECOND, Table};
+use super::{FRAMES, Frame, SECTORS_IN_A_SECOND, Table, text::Texts};
 
 /// The bit that is set for a track with files.
 const DATA: u8 = 4;
@@ -25,6 +25,10 @@ const DATA: u8 = 4;
 const BEFORE_START: u32 = 150;
 /// Windows counts places on a CD as if each sector had so many bytes, also those with sound.
 const COUNTED: i64 = 2048;
+/// The question for the texts of a CD, and how long the answer can be. That is up to 256 packs in each
+/// of 8 languages, and what comes before them.
+const CD_TEXT: u8 = 5;
+const TEXTS: usize = 4 + 8 * 256 * 18;
 
 /// A CD drive.
 #[derive(Debug)]
@@ -92,6 +96,23 @@ impl Drive {
         )?;
         let has_several = last.FirstCompleteSession != last.LastCompleteSession;
         Ok(has_several.then_some(last.TrackData[0].TrackNumber))
+    }
+
+    /// The texts that the disc has beside its songs. Most have none, and not every drive knows them.
+    pub(crate) fn texts(&self) -> io::Result<Texts> {
+        let question = CDROM_READ_TOC_EX {
+            _bitfield: CD_TEXT,
+            ..CDROM_READ_TOC_EX::default()
+        };
+        let mut answer = vec![0; TEXTS];
+        let read = self.ask(
+            IOCTL_CDROM_READ_TOC_EX,
+            Some(&question),
+            answer.as_mut_ptr().cast(),
+            TEXTS,
+        )?;
+        // Before the packs, the answer says how long it is.
+        Ok(Texts::read(answer.get(4..read).unwrap_or_default()))
     }
 
     pub(super) fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()> {

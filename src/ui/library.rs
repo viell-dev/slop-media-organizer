@@ -1830,8 +1830,9 @@ impl State {
                     menu.append_item(&item("Delete Folder", "win.delete-folder", &folder));
                 }
             }
-            // A music CD cannot be in the library.
-            Target::Place(folder) if is_cd(folder) => return None,
+            // A music CD cannot be in the library. On Windows, only the drive knows that it is one. The
+            // window must not wait for that, so the library says it there.
+            Target::Place(folder) if cfg!(unix) && is_cd(folder) => return None,
             Target::Place(folder) => {
                 let label = if self.locate(folder).is_some() {
                     "Show in Library"

@@ -2,6 +2,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, VecDeque},
     env,
+    io::{Read, Seek, SeekFrom},
     path::PathBuf,
     time::Instant,
 };
@@ -361,6 +362,86 @@ fn tracks_with_files_are_no_songs() {
     assert_eq!(lengths(&more), [5000, 3600, 10_000]);
     assert_eq!(more.around(&more.tracks[0]), 0..8600);
     assert_ne!(more, mixed);
+}
+
+/// Give everything that is asked of a drive to one that others look at as well.
+impl Source for &Fake {
+    fn contents(&self) -> io::Result<Contents> {
+        Fake::contents(self)
+    }
+
+    fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()> {
+        Fake::read(self, start, sound)
+    }
+}
+
+#[test]
+fn a_song_can_be_read_from_any_place_on() {
+    let fake = Fake::new(&[3, 5, 2]);
+    let (_, file) = fake.song(2, false).unwrap();
+    let mut song = Song::new(&fake, 2).unwrap();
+    assert_eq!(song.size(), file.len() as u64);
+    let mut whole = Vec::new();
+    song.read_to_end(&mut whole).unwrap();
+    assert!(whole == file);
+    let mut random = Rng::with_seed(3);
+    for _ in 0..50 {
+        let place = random.usize(..file.len());
+        let mut part = vec![0; random.usize(1..200_000)];
+        assert_eq!(
+            song.seek(SeekFrom::Start(place as u64)).unwrap(),
+            place as u64
+        );
+        let wanted = &file[place..file.len().min(place + part.len())];
+        song.read_exact(&mut part[..wanted.len()]).unwrap();
+        assert!(
+            part[..wanted.len()] == *wanted,
+            "{} bytes from {place}",
+            wanted.len()
+        );
+    }
+    assert_eq!(song.seek(SeekFrom::End(0)).unwrap(), file.len() as u64);
+    assert_eq!(song.read(&mut [0]).unwrap(), 0);
+    assert_eq!(song.seek(SeekFrom::Start(u64::MAX)).unwrap(), u64::MAX);
+    assert_eq!(song.read(&mut [0]).unwrap(), 0);
+    for number in [0, 4] {
+        assert!(Song::new(&fake, number).is_err(), "{number}");
+    }
+}
+
+#[test]
+fn a_song_is_silent_where_the_disc_is_scratched() {
+    let mut fake = Fake::new(&[5, 5]);
+    let (_, good) = fake.song(1, false).unwrap();
+    let broken = 200;
+    fake.broken = broken..broken + 1;
+    let mut read = Vec::new();
+    Song::new(&fake, 1).unwrap().read_to_end(&mut read).unwrap();
+    let place = |sector: u32| (sector * FRAMES * 4) as usize;
+    let silent = place(broken / AT_ONCE * AT_ONCE)..place((broken / AT_ONCE + 1) * AT_ONCE);
+    let (header, sound) = read.split_at(44);
+    assert_eq!(*header, good[..44]);
+    assert!(sound[..silent.start] == good[44..44 + silent.start]);
+    assert!(sound[silent.clone()].iter().all(|byte| *byte == 0));
+    assert!(sound[silent.end..] == good[44 + silent.end..]);
+
+    // If that is so right at the start, there is something else the matter.
+    fake.broken = 0..1;
+    assert!(Song::new(&fake, 1).is_err());
+    assert!(Song::new(&fake, 2).is_ok());
+}
+
+#[test]
+fn a_song_ends_with_its_disc() {
+    for next in [None, Some(songs(&[4, 6]))] {
+        let mut fake = Fake::new(&[5, 5]);
+        fake.changes = Some((100, next));
+        fake.broken = 100..u32::MAX;
+        let mut read = Vec::new();
+        let result = Song::new(&fake, 1).unwrap().read_to_end(&mut read);
+        assert!(result.is_err());
+        assert!(read.len() < 44 + (100 + AT_ONCE as usize) * FRAMES as usize * 4);
+    }
 }
 
 /// Read all songs of a CD that is in a drive, given by `CD`, into the folder `CD_SONGS`.

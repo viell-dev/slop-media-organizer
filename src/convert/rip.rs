@@ -173,11 +173,15 @@ impl Disc {
 
 /// What a CD says about its songs, given the folder that stands for it.
 fn texts(folder: &Path) -> BTreeMap<u8, Fields> {
-    let songs = fs::read_dir(folder).into_iter().flatten().flatten();
-    let texts = songs.filter_map(|song| {
-        let song = song.path();
-        let number = tags::number_on_cd(&song)?;
-        let data = tags::read(&song, &Custom::default()).ok()?;
+    let mut songs = tags::unlisted_on_cd(folder);
+    // What is in the folder of a CD with unlisted songs can be other files.
+    if songs.is_empty() {
+        let listed = fs::read_dir(folder).into_iter().flatten().flatten();
+        songs.extend(listed.map(|song| song.file_name().into()));
+    }
+    let texts = songs.iter().filter_map(|song| {
+        let number = tags::number_on_cd(song)?;
+        let data = tags::read(&folder.join(song), &Custom::default()).ok()?;
         Some((number, data.fields))
     });
     texts.collect()
