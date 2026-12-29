@@ -242,13 +242,17 @@ impl Ended {
 
 /// Run a program until it ends, `stop` is set or the time is over. `line` gets each line that it
 /// prints, other than errors.
+///
+/// Without a limit, it leaves the processor to others that need it, such as the player. With one, it
+/// goes before others where the system allows that, as it has to answer in time on a busy computer.
 pub(super) fn run(
     mut command: Command,
     stop: &AtomicBool,
     limit: Option<Duration>,
     mut line: impl FnMut(&str) + Send,
 ) -> Result<Ended, Trouble> {
-    system::prepare(&mut command);
+    let has_limit = limit.is_some();
+    system::prepare(&mut command, has_limit);
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -256,7 +260,7 @@ pub(super) fn run(
     let mut child = command
         .spawn()
         .map_err(|error| Trouble::Failed(access_reason(&error)))?;
-    system::started(&child);
+    system::started(&child, has_limit);
     let output = child.stdout.take().expect("it has a pipe");
     let errors = child.stderr.take().expect("it has a pipe");
     let (ended, errors) = thread::scope(|scope| {
@@ -371,6 +375,37 @@ mod tests {
         assert_eq!(broken[0], &chosen);
         assert_eq!(broken.len(), 3);
         assert_eq!(search.broken[0].reason, "not found");
+    }
+
+    #[test]
+    fn a_program_with_a_limit_goes_first() {
+        let command = || {
+            let (program, option, script) = if cfg!(windows) {
+                let script = "(Get-Process -Id $PID).PriorityClass";
+                ("powershell", "-Command", script)
+            } else {
+                // Its priority is set once it runs, which can take a moment on a busy computer.
+                ("sh", "-c", "sleep 1; nice")
+            };
+            let mut command = Command::new(program);
+            command.args([option, script]);
+            command
+        };
+        let priority = |limit| {
+            let mut lines = Vec::new();
+            let never = AtomicBool::new(false);
+            let ended = run(command(), &never, limit, |line| lines.push(line.to_owned()));
+            assert!(ended.unwrap().success);
+            lines.concat()
+        };
+        let usual = String::from_utf8(command().output().unwrap().stdout).unwrap();
+        let (high, low) = if cfg!(windows) {
+            ("AboveNormal", "BelowNormal")
+        } else {
+            (usual.trim(), "10")
+        };
+        assert_eq!(priority(Some(Duration::from_mins(1))), high);
+        assert_eq!(priority(None), low);
     }
 
     #[test]
