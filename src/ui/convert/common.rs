@@ -165,6 +165,8 @@ impl Common {
     /// Put the grid of choices in the window, the table below it, and the buttons at the bottom.
     pub(super) fn arrange(&self, content: &gtk::Box, grid: &gtk::Grid, table: &Table) {
         self.top.append(grid);
+        // Below all of them, so that no choice moves away while it is made.
+        self.top.append(&self.warnings);
         content.append(&self.top);
 
         let view = gtk::Box::new(gtk::Orientation::Vertical, 0);

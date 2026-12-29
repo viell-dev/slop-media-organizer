@@ -76,14 +76,12 @@ impl Widgets {
         grid.attach(&texts, 1, 0, 1, 1);
         common.attach_formats(&grid, 1);
         grid.attach(&common.advanced.view, 0, 2, 2, 1);
-        // Below them, so that no choice moves away while it is made.
-        grid.attach(&common.warnings, 0, 3, 2, 1);
         let place = line(&[self.folder.upcast_ref(), self.choose.upcast_ref()]);
-        grid.attach(&folder, 0, 4, 1, 1);
-        grid.attach(&place, 1, 4, 1, 1);
-        grid.attach(&names, 0, 5, 1, 1);
-        grid.attach(&self.names, 1, 5, 1, 1);
-        grid.attach(&self.again, 1, 6, 1, 1);
+        grid.attach(&folder, 0, 3, 1, 1);
+        grid.attach(&place, 1, 3, 1, 1);
+        grid.attach(&names, 0, 4, 1, 1);
+        grid.attach(&self.names, 1, 4, 1, 1);
+        grid.attach(&self.again, 1, 5, 1, 1);
         grid
     }
 }

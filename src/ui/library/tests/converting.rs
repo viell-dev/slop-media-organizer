@@ -161,8 +161,13 @@ fn convert(library: &Library, music: &Path) {
     let window = open(library, &["One.flac"]);
     wait_for(|| says(&window, "There is a file “One.mp3” already"));
     assert!(!is_offered(&window, "Convert"));
+    wait_for(|| place(&window, "In another folder")[2] > 1.0);
+    let before = place(&window, "In another folder");
     check(&window, "In a_nother folder").set_active(true);
-    wait_for(|| says(&window, "Choose the folder for the new files."));
+    let warning = "Choose the folder for the new files.";
+    wait_for(|| says(&window, warning) && place(&window, warning)[2] > 1.0);
+    let after = place(&window, "In another folder");
+    assert_eq!(after, before, "the button beside it stays in place");
     assert!(says(&window, "One.mp3"));
     assert!(!is_offered(&window, "Convert 1 File"));
     let folder = "In the folder “converted” of their _library folder";
