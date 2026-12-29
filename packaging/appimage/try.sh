@@ -26,10 +26,10 @@ try() {
     until_prints '"Media Organizer"' xwininfo -root -tree
     until_prints 'boolean true' player "$get" "$name" string:CanPlay
     # The silent device takes a whole song at once. Each time that it is played again it has the next
-    # number, and it is not after an error.
+    # number, and it is not after an error. If it does not go on, all properties say what it does.
     player freedesktop.DBus.Properties.Set "$name" string:LoopStatus variant:string:Track >/dev/null
     player mpris.MediaPlayer2.Player.Play >/dev/null
-    until_prints '/played/.*/[0-9][0-9][0-9]*"' player "$get" "$name" string:Metadata
+    until_prints '/played/.*/[0-9][0-9][0-9]*"' player freedesktop.DBus.Properties.GetAll "$name"
     # The app does not let others close it. This fails if it has ended by itself.
     kill $!
 }
