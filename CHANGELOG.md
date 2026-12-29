@@ -23,6 +23,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Look Up Tags** can also fill in MusicBrainz IDs. Save the release and track IDs to match the
   same files next time. The **MusicBrainz** group starts visible in **Tag Mapping**, with fields
   that store edits ([#496](https://github.com/viell-dev/slop-media-organizer/issues/496)).
+- **Look Up Tags** shows the front cover of the chosen release from the Cover Art Archive. Check
+  **Front cover** to add it to the matched files. The tags can be applied while it loads
+  ([#496](https://github.com/viell-dev/slop-media-organizer/issues/496)).
 
 ### Changed
 

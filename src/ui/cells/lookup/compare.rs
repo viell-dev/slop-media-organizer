@@ -6,13 +6,16 @@ use std::{
 };
 
 use media_organizer::{
-    folder::lookup::{Preview, Row},
+    folder::{
+        lookup::{Preview, Row},
+        pictures::Front,
+    },
     musicbrainz::{Release, Track, match_tracks},
 };
 
 use super::{
-    Cell, Edition, Field, Rc, RefCell, Window, column, count, horizontal, label, row, scroll,
-    value, vertical,
+    Cell, Edition, Field, Rc, RefCell, Window, column, count, cover::Cover, horizontal, label, row,
+    scroll, value, vertical,
 };
 use gtk::{glib, prelude::*};
 
@@ -30,6 +33,10 @@ pub(super) struct Compare {
     names: gtk::SizeGroup,
     all: gtk::CheckButton,
     lines: RefCell<BTreeMap<Field, TagLine>>,
+    cover: Option<Rc<Cover>>,
+    front: RefCell<Option<Front>>,
+    picture: TagLine,
+    image: gtk::Image,
     summary: gtk::Label,
     apply: gtk::Button,
     revision: Cell<u64>,
@@ -127,7 +134,10 @@ impl Compare {
         page.append(&actions);
         page.append(&label("Take for all matched files"));
         let names = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
-        let (tags, all) = tag_list(&page, &names);
+        let cover = owner.cover(&album.edition.id);
+        let (picture, image) = TagLine::front(&names);
+        picture.row.set_visible(cover.is_some());
+        let (tags, all) = tag_list(&page, &names, &picture.row);
         let overwrite = gtk::CheckButton::with_label("Overwrite existing values");
         overwrite.set_active(owner.choices.borrow().overwrite);
         page.append(&overwrite);
@@ -155,12 +165,30 @@ impl Compare {
             tags,
             names,
             all,
+            cover,
+            picture,
+            image,
+            front: RefCell::default(),
             lines: RefCell::default(),
             summary,
             apply,
             revision: Cell::default(),
         });
         this.order_button(&actions);
+        this.connect_buttons(owner, &back, &cancel, &overwrite);
+        this.files.select_row(this.files.row_at_index(0).as_ref());
+        this.connect();
+        this.update();
+        this
+    }
+
+    fn connect_buttons(
+        self: &Rc<Self>,
+        owner: &Rc<Window>,
+        back: &gtk::Button,
+        cancel: &gtk::Button,
+        overwrite: &gtk::CheckButton,
+    ) {
         back.connect_clicked(glib::clone!(
             #[weak]
             owner,
@@ -172,8 +200,8 @@ impl Compare {
             move |_| owner.close()
         ));
         overwrite.connect_toggled(glib::clone!(
-            #[weak]
-            this,
+            #[weak(rename_to=this)]
+            self,
             #[weak]
             owner,
             move |button| {
@@ -181,10 +209,6 @@ impl Compare {
                 this.refresh();
             }
         ));
-        this.files.select_row(this.files.row_at_index(0).as_ref());
-        this.connect();
-        this.update();
-        this
     }
 
     fn connect(self: &Rc<Self>) {
@@ -222,6 +246,7 @@ impl Compare {
             move |_, _| this.refresh()
         ));
         self.connect_tag(&self.all, None);
+        self.connect_tag(&self.picture.button, Some(Field::Pictures));
         self.apply.connect_clicked(glib::clone!(
             #[weak(rename_to=this)]
             self,
@@ -354,6 +379,7 @@ impl Compare {
             &self.matches.borrow(),
             focus,
             &owner.choices.borrow(),
+            self.front.borrow().as_ref(),
         )
     }
 
@@ -365,8 +391,10 @@ impl Compare {
             owner.close();
             return;
         }
-        self.revision.set(owner.cells.revision());
-        let preview = self.preview(&owner);
+        let changed = self.revision.replace(owner.cells.revision()) != owner.cells.revision();
+        let facts = self.update_cover(&owner, changed);
+        let mut preview = self.preview(&owner);
+        let front = preview.rows.remove(&Field::Pictures);
         let message = format!(
             "{} in {} would change.",
             count(preview.cells(), "cell", "cells"),
@@ -398,11 +426,39 @@ impl Compare {
             active += usize::from(take);
             lines[&field].update(take, &values);
         }
-        self.all.set_sensitive(!lines.is_empty());
-        self.all.set_active(active > 0 && active == lines.len());
-        self.all
-            .set_inconsistent(active > 0 && active < lines.len());
+        let total = lines.len() + usize::from(front.is_some());
+        if let Some(mut row) = front {
+            let take = choices.take.contains(&Field::Pictures);
+            active += usize::from(take);
+            row.new = facts;
+            self.picture.update(take, &row);
+        }
+        self.all.set_sensitive(total > 0);
+        self.all.set_active(active > 0 && active == total);
+        self.all.set_inconsistent(active > 0 && active < total);
         self.updating.set(false);
+    }
+
+    fn update_cover(&self, owner: &Window, changed: bool) -> String {
+        let Some(cover) = &self.cover else {
+            return String::new();
+        };
+        let result = cover.result.get();
+        let ready = result.is_some_and(Result::is_ok);
+        self.picture.button.set_sensitive(ready);
+        self.image.set_visible(ready);
+        match result {
+            Some(Ok(loaded)) => {
+                if changed || self.front.borrow().is_none() {
+                    self.front.replace(Some(loaded.plan(&owner.cells.grid())));
+                    self.image.set_paintable(Some(loaded.preview.texture()));
+                }
+                return loaded.facts();
+            }
+            Some(Err(message)) => self.picture.show("—", message, "—"),
+            None => self.picture.show("—", "Loading cover", "—"),
+        }
+        String::new()
     }
 
     fn connect_tag(self: &Rc<Self>, button: &gtk::CheckButton, field: Option<Field>) {
@@ -426,6 +482,13 @@ impl Compare {
                 if let Some(tag) = field {
                     set(tag);
                 } else {
+                    if this
+                        .cover
+                        .as_ref()
+                        .is_some_and(|c| c.result.get().is_none_or(Result::is_ok))
+                    {
+                        set(Field::Pictures);
+                    }
                     for &tag in this.lines.borrow().keys() {
                         set(tag);
                     }
@@ -437,12 +500,17 @@ impl Compare {
     }
 }
 
-fn tag_list(page: &gtk::Box, names: &gtk::SizeGroup) -> (gtk::Box, gtk::CheckButton) {
+fn tag_list(
+    page: &gtk::Box,
+    names: &gtk::SizeGroup,
+    picture: &gtk::Box,
+) -> (gtk::Box, gtk::CheckButton) {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let header = TagLine::new("Tag", names);
-    header.show("In the file", "From MusicBrainz", "Changes");
+    header.show("In the file", "From the release", "Changes");
     header.row.add_css_class("heading");
     list.append(&header.row);
+    list.append(picture);
     let tags = gtk::Box::new(gtk::Orientation::Vertical, 0);
     list.append(&tags);
     page.append(&scroll(&list));
@@ -481,6 +549,23 @@ impl TagLine {
             new,
             changes,
         }
+    }
+
+    fn front(names: &gtk::SizeGroup) -> (Self, gtk::Image) {
+        let line = Self::new("Front cover", names);
+        let image = gtk::Image::builder()
+            .pixel_size(crate::ui::picture::Preview::SIDE)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        // Keep the text columns aligned and the following rows still while the cover loads.
+        let group = horizontal();
+        group.set_size_request(line.new.width_request(), crate::ui::picture::Preview::SIDE);
+        line.new.set_width_request(1);
+        line.row.remove(&line.new);
+        group.append(&image);
+        group.append(&line.new);
+        line.row.insert_child_after(&group, Some(&line.old));
+        (line, image)
     }
 
     fn update(&self, take: bool, values: &Row) {

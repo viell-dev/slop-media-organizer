@@ -3,11 +3,15 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use super::{Column, Records, values};
+use super::{
+    Column, Records,
+    pictures::{Front, Pictures},
+    values,
+};
 use crate::{
     grid::{CellId, Grid, RecordId},
     musicbrainz::{Release, Song},
-    tags::{Field, Split},
+    tags::{Field, Split, pictures},
 };
 
 /// A row as it was when the window opened.
@@ -197,6 +201,7 @@ pub struct Preview {
     /// Number of files with edits.
     pub files: usize,
     edits: Vec<(CellId, Edit)>,
+    covers: Vec<(RecordId, Option<pictures::Edit>)>,
 }
 
 enum Edit {
@@ -218,6 +223,7 @@ impl Preview {
         matches: &[Option<usize>],
         focus: usize,
         choices: &Choices,
+        cover: Option<&Front>,
     ) -> Self {
         let mut preview = Self::default();
         let Some(records) = grid.source::<Records>() else {
@@ -227,7 +233,18 @@ impl Preview {
             let Some(track) = index.and_then(|n| album.tracks.get(n)) else {
                 continue;
             };
-            let before = preview.edits.len();
+            let before = preview.cells();
+            if let Some(front) = cover
+                && let Some(edit) = front.edits.get(&file.record)
+                && let Some(id) = cell(records, file.record, Field::Pictures)
+                && (choices.overwrite
+                    || !front.old.contains_key(&file.record) && !grid.is_pending(id))
+            {
+                preview.rows.entry(Field::Pictures).or_default().changes += 1;
+                if choices.take.contains(&Field::Pictures) {
+                    preview.covers.push((file.record, edit.clone()));
+                }
+            }
             let tags = album.edition.tags.iter().chain(&track.tags);
             for (&tag, values) in tags.filter(|(tag, _)| !tag.is_split()) {
                 if records.columns().custom().hidden(tag) {
@@ -255,7 +272,7 @@ impl Preview {
                     preview.edits.push((id, edit));
                 }
             }
-            preview.files += usize::from(preview.edits.len() != before);
+            preview.files += usize::from(preview.cells() != before);
         }
         // A tag offered on another track still has an old value on this one.
         if let Some(file) = selection.files.get(focus) {
@@ -271,13 +288,22 @@ impl Preview {
                 };
             }
         }
+        if let Some(front) = cover {
+            let row = preview.rows.entry(Field::Pictures).or_default();
+            row.old = selection
+                .files
+                .get(focus)
+                .and_then(|file| front.old.get(&file.record))
+                .cloned()
+                .unwrap_or_default();
+        }
         preview
     }
 
     /// The number of cells that Apply will change.
     #[must_use]
     pub fn cells(&self) -> usize {
-        self.edits.len()
+        self.edits.len() + self.covers.len()
     }
 
     /// Apply the comparison as a single undo step.
@@ -291,7 +317,7 @@ impl Preview {
                     Edit::List(list) => changed += values::apply(grid, &[id], &list),
                 }
             }
-            changed + grid.resplit(texts)
+            changed + grid.resplit(texts) + Pictures::apply_edits(grid, self.covers)
         })
     }
 }

@@ -262,3 +262,56 @@ fn hundreds_of_tracks_across_media_and_an_incomplete_last_disc() {
     let expected: Vec<_> = (0..400).rev().map(Some).collect();
     assert_eq!(match_tracks(&songs, &album.tracks), expected);
 }
+
+#[test]
+fn the_archive_gets_only_the_release_id_and_redirects_to_the_picture() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = thread::spawn(move || {
+        for step in 0..5 {
+            let (mut socket, _) = listener.accept().unwrap();
+            let request = BufReader::new(&socket)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect::<Vec<_>>();
+            let path = if step == 1 {
+                "/art.jpg".to_owned()
+            } else {
+                format!("/release/{ID}/front-1200")
+            };
+            assert_eq!(request[0], format!("GET {path} HTTP/1.1"));
+            assert!(
+                request
+                    .iter()
+                    .any(|line| line.contains(env!("CARGO_PKG_REPOSITORY")))
+            );
+            let (status, data) = match step {
+                0 => (
+                    format!("307 Redirect\r\nLocation: http://127.0.0.1:{port}/art.jpg"),
+                    vec![],
+                ),
+                1 => ("200 OK".into(), b"\xff\xd8\xff\xe0picture".to_vec()),
+                2 => ("404 Missing".into(), vec![]),
+                3 => ("200 OK".into(), b"not an image".to_vec()),
+                _ => ("200 OK".into(), vec![0; crate::tags::pictures::LIMIT + 1]),
+            };
+            write!(
+                socket,
+                "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+                data.len()
+            )
+            .unwrap();
+            socket.write_all(&data).unwrap();
+        }
+    });
+    let client = Client::loopback(port);
+    assert!(client.front("../other").unwrap_err().contains("release ID"));
+    let cover = client.front(ID).unwrap();
+    assert_eq!(cover.kind, crate::tags::pictures::Kind::FRONT);
+    assert_eq!(cover.bytes().unwrap().as_ref(), b"\xff\xd8\xff\xe0picture");
+    assert!(client.front(ID).unwrap_err().contains("No front cover"));
+    assert!(client.front(ID).unwrap_err().contains("JPEG"));
+    assert!(client.front(ID).unwrap_err().contains("12 MB"));
+    server.join().unwrap();
+}

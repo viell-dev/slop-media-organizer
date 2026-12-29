@@ -451,6 +451,10 @@ individual fields, use **Edit Tag**. Choose **Read and write** to put a value in
   a kind of metadata is on **Read and remove**, a save [moves the
   pictures](../README.md#pictures-in-two-tags) in fields on **Read and write** to another kind, and
   the others go with their metadata.
+- [**Look Up Tags**](../README.md#looking-up-tags) adds the **Front cover** through the same fields
+  as **Edit Pictures**. A back cover alone leaves room for a front cover. In MP4 and M4A, pictures
+  have no type, so the first counts as the front. **Overwrite existing values** lets a different
+  front cover replace it. A match with the same picture leaves its description alone.
 - **Edit Tag** lists each ID3 owner separately. A frame ID alone, such as `PRIV`, covers the
   owners no tag lists. It stays last and offers **Ignore** and **Remove**. A trailing colon,
   as in `POPM:`, selects frames with no owner. In tags that can have a column, an owner field

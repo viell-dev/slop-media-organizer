@@ -883,14 +883,20 @@ impl Pictures {
 
     /// Give the files their edits, as one step to undo. Returned is the number of cells that changed.
     pub fn apply(&self, grid: &mut Grid) -> usize {
-        let outcome = self.outcome(grid);
+        Self::apply_edits(grid, self.outcome(grid).edits)
+    }
+
+    pub(super) fn apply_edits(grid: &mut Grid, edits: Vec<(RecordId, Option<Edit>)>) -> usize {
+        if edits.is_empty() {
+            return 0;
+        }
         let Some(records) = grid.source::<Records>() else {
             return 0;
         };
         let Some(field) = records.columns().field(Column::Tag(Field::Pictures)) else {
             return 0;
         };
-        let edits = outcome.edits.into_iter().map(|(record, edit)| {
+        let edits = edits.into_iter().map(|(record, edit)| {
             let label = edit.and_then(|edit| {
                 let label = edit.label(records.metadata(record)?, records.kept(record));
                 Some((edit, label))
@@ -906,6 +912,50 @@ impl Pictures {
             edits.collect::<Vec<_>>()
         });
         grid.set_numbered(edits.unwrap_or_default())
+    }
+}
+
+/// Adding a front cover through Look Up Tags. Plan it once for all files using the same
+/// rules as Edit Pictures. Matching and the overwrite choice can then change independently.
+pub struct Front {
+    pub(super) old: BTreeMap<RecordId, String>,
+    pub(super) edits: BTreeMap<RecordId, Option<Edit>>,
+}
+
+impl Front {
+    /// Compare the downloaded picture with those in the files and any pending edits.
+    #[must_use]
+    pub fn new(
+        grid: &Grid,
+        chosen: Chosen,
+        found: Vec<Result<Found, &'static str>>,
+        picture: &Picture,
+    ) -> Self {
+        let mut pictures = Pictures::new(grid, chosen, found);
+        let mut old = BTreeMap::new();
+        let rows = &pictures.rows;
+        pictures.files.retain(|file| {
+            if file.is_outdated || file.webm {
+                return false;
+            }
+            let mut add = true;
+            for store in &file.stores {
+                for (i, entry) in store.now.iter().enumerate() {
+                    if rows[entry.row].is_front(store.location, i) {
+                        old.entry(file.record)
+                            .or_insert_with(|| entry.picture.format());
+                        // Keep the description and any additional covers when it is already there.
+                        if entry.picture.digest() == picture.digest() {
+                            add = false;
+                        }
+                    }
+                }
+            }
+            add
+        });
+        pictures.add(picture);
+        let edits = pictures.outcome(grid).edits.into_iter().collect();
+        Self { old, edits }
     }
 }
 

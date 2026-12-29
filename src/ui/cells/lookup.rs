@@ -2,6 +2,7 @@
 //! the result widgets stay on the main thread.
 
 mod compare;
+mod cover;
 mod search;
 
 use std::{
@@ -37,6 +38,7 @@ struct Window {
     generation: u64,
     selection: Selection,
     client: Client,
+    cover: RefCell<Option<Rc<cover::Cover>>>,
     pending: RefCell<Option<Arc<AtomicBool>>>,
     search: search::Search,
     compare: RefCell<Option<Rc<compare::Compare>>>,
@@ -76,6 +78,7 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
         client: Client::default(),
         #[cfg(test)]
         client: Client::loopback(PORT.get()),
+        cover: RefCell::default(),
         pending: RefCell::default(),
         search,
         compare: RefCell::default(),

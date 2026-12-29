@@ -121,7 +121,7 @@ impl Search {
         status.set_wrap(true);
         page.append(&status);
         let footer = horizontal();
-        let source = label("Data from MusicBrainz");
+        let source = label("Tags from MusicBrainz · Covers from the Cover Art Archive");
         source.set_hexpand(true);
         footer.append(&source);
         let website = gtk::Button::with_label("Open Website");

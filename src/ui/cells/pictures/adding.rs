@@ -10,7 +10,7 @@ use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::tags::pictures::{LIMIT, Picture};
 
 use super::Dialog;
-use crate::ui::picture::Preview;
+use crate::ui::picture::{Preview, added};
 
 /// The formats that files can have. Programs often offer a copied picture in both, and PNG keeps all
 /// of it then.
@@ -96,7 +96,7 @@ impl New {
                     let read = if path.is_dir() {
                         Err("You can only add picture files, not a folder.".to_owned())
                     } else {
-                        look(Picture::open(&path))
+                        added(Picture::open(&path))
                     };
                     if is_one {
                         return read;
@@ -106,8 +106,8 @@ impl New {
                 };
                 paths.into_iter().map(read).collect()
             }
-            Self::Bytes(bytes) => vec![look(Picture::with(&bytes))],
-            Self::Pixels(texture) => vec![look(Picture::with(&texture.save_to_png_bytes()))],
+            Self::Bytes(bytes) => vec![added(Picture::with(&bytes))],
+            Self::Pixels(texture) => vec![added(Picture::with(&texture.save_to_png_bytes()))],
         }
     }
 }
@@ -132,13 +132,6 @@ async fn bytes(stream: &gio::InputStream) -> Result<Vec<u8>, glib::Error> {
         bytes.extend_from_slice(&part);
     }
     Ok(bytes)
-}
-
-fn look(picture: Result<Picture, String>) -> Read {
-    let picture = picture?;
-    let preview = picture.bytes().and_then(|bytes| Preview::of(bytes));
-    let preview = preview.ok_or("The picture is damaged, so it cannot be added.")?;
-    Ok((picture, preview))
 }
 
 impl Dialog {

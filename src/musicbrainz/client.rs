@@ -13,7 +13,11 @@ use std::{
 use ureq::{Agent, Error};
 
 use super::{Answer, read};
-use crate::{PROGRAM, VERSION, update};
+use crate::{
+    PROGRAM, VERSION,
+    tags::pictures::{LIMIT as PICTURE_LIMIT, Picture},
+    update,
+};
 
 const SERVICE: &str = "https://musicbrainz.org/ws/2";
 const LIMIT: usize = 25;
@@ -126,17 +130,7 @@ impl Request {
     }
 
     fn send(&self, base: &str, timeout: Duration) -> Result<Vec<u8>, Error> {
-        let agent: Agent = Agent::config_builder()
-            .https_only(base.starts_with("https:"))
-            .user_agent(format!(
-                "{PROGRAM}/{VERSION} ( {} )",
-                env!("CARGO_PKG_REPOSITORY")
-            ))
-            .timeout_global(Some(timeout))
-            .max_redirects(0)
-            .tls_config(update::tls())
-            .build()
-            .into();
+        let agent = agent(base, timeout, 0);
         let request = match &self.0 {
             Kind::Search(q, offset) => agent
                 .get(format!(
@@ -161,6 +155,20 @@ impl Request {
     }
 }
 
+fn agent(base: &str, timeout: Duration, redirects: u32) -> Agent {
+    Agent::config_builder()
+        .https_only(base.starts_with("https:"))
+        .user_agent(format!(
+            "{PROGRAM}/{VERSION} ( {} )",
+            env!("CARGO_PKG_REPOSITORY")
+        ))
+        .timeout_global(Some(timeout))
+        .max_redirects(redirects)
+        .tls_config(update::tls())
+        .build()
+        .into()
+}
+
 /// Keep successful answers until the window closes. Clone the handle for the worker thread.
 #[derive(Clone, Default)]
 pub struct Client {
@@ -175,6 +183,37 @@ impl Client {
         Self {
             local: Some(format!("http://127.0.0.1:{port}")),
             ..Self::default()
+        }
+    }
+
+    /// Ask the Cover Art Archive for the front of this edition. The archive redirects to
+    /// the host of the picture. Only the local fixture server uses plain HTTP.
+    ///
+    /// # Errors
+    /// No such cover, the request failed or the answer is not a picture that the editor accepts.
+    pub fn front(&self, id: &str) -> Result<Picture, String> {
+        if !valid_id(id) {
+            return Err("Missing release ID.".into());
+        }
+        let base = self
+            .local
+            .as_deref()
+            .unwrap_or("https://coverartarchive.org");
+        let archive = agent(base, Duration::from_secs(12), 5);
+        let url = format!("{base}/release/{id}/front-1200");
+        let response = archive.get(url).call().and_then(|mut response| {
+            response
+                .body_mut()
+                .with_config()
+                .limit(PICTURE_LIMIT as u64)
+                .read_to_vec()
+        });
+        match response {
+            Ok(bytes) => Picture::with(&bytes),
+            Err(Error::StatusCode(404)) => Err("No front cover for this release.".into()),
+            Err(Error::BodyExceedsLimit(_)) => Err("The cover has more than 12 MB.".into()),
+            Err(Error::Timeout(_)) => Err("The Cover Art Archive did not respond in time.".into()),
+            Err(_) => Err("Could not load the cover from the Cover Art Archive.".into()),
         }
     }
 

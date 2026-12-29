@@ -899,3 +899,71 @@ fn the_header_decides_which_pictures_can_only_be_removed() {
         [(Location::MatroskaAudio, "Cover (front) 2".to_owned())]
     );
 }
+
+#[test]
+fn lookup_adds_the_front_to_matched_files_in_the_same_undo_step() {
+    use crate::{
+        folder::{
+            lookup::{Choices, Preview, Selection},
+            pictures::Front,
+        },
+        musicbrainz::{Edition, Release, Track},
+    };
+    let songs = Songs::new(&["a.flac", "b.mp3", "c.m4a", "d.flac"]);
+    let mut grid = songs.grid();
+    let chosen = Chosen::new(&grid, &[RecordId(0), RecordId(2)]).unwrap();
+    let before = found(&grid, &chosen);
+    let mut pictures = Pictures::new(&grid, chosen, before);
+    pictures.add(&picture(1));
+    let second = pictures.add(&picture(2));
+    pictures.describe(second, back(), "");
+    pictures.apply(&mut grid);
+    save_all(&grid);
+
+    let mut grid = songs.grid();
+    grid.select_all();
+    let selection = Selection::new(&grid);
+    let album = Release {
+        edition: Edition::default(),
+        tracks: vec![Track::default(); 4],
+        incomplete: false,
+    };
+    let compare = |grid: &Grid, number, overwrite| {
+        let chosen = Chosen::new(grid, &all(grid)).unwrap();
+        let before = found(grid, &chosen);
+        let front = Front::new(grid, chosen, before, &picture(number));
+        let choices = Choices {
+            take: [Field::Pictures].into(),
+            overwrite,
+        };
+        Preview::new(
+            grid,
+            &selection,
+            &album,
+            &[Some(0), Some(1), Some(2), None],
+            0,
+            &choices,
+            Some(&front),
+        )
+    };
+    let add = compare(&grid, 3, false);
+    assert_eq!((add.files, add.cells()), (1, 1));
+    assert_eq!(add.rows[&Field::Pictures].changes, 1);
+    assert_eq!(add.apply(&mut grid), 1);
+    assert_eq!(songs.stored("b.mp3"), []);
+    assert_eq!(compare(&grid, 4, false).cells(), 0);
+    assert_eq!(compare(&grid, 1, true).cells(), 1);
+    assert_eq!(compare(&grid, 3, true).cells(), 2);
+    grid.undo();
+    assert_eq!(grid.pending_edits(), 0);
+    assert_eq!(compare(&grid, 3, true).apply(&mut grid), 3);
+    assert_eq!(grid.pending_edits(), 3);
+    save_all(&grid);
+    for name in ["a.flac", "c.m4a"] {
+        let stored = songs.stored(name);
+        assert!(stored[0].1.ends_with(" 3"));
+        assert!(stored[1].1.ends_with(" 2"));
+    }
+    assert!(songs.stored("b.mp3")[0].1.ends_with(" 3"));
+    assert_eq!(songs.stored("d.flac"), []);
+}
