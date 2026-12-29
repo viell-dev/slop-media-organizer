@@ -53,7 +53,7 @@ mod tta;
 mod values;
 mod video;
 pub(crate) use carry::{Original, Parts, carry};
-pub use cd::is_cd;
+pub use cd::{is_cd, number_on_cd};
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;
 pub(crate) use date::{iso as iso_date, replace as replace_date, shown as shown_date};

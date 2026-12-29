@@ -7,42 +7,36 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc::{self, TryRecvError},
     },
     time::Duration,
 };
 
-use gtk::{accessible::Property, gio, glib, prelude::*};
+use gtk::{gio, glib, prelude::*};
 use media_organizer::convert::{
-    Done, Encoding, Event, Fate, Place, Plan, Program, Recipe, Row, Search, Selection, Sound,
-    Target, Work, noun,
+    Done, Encoding, Event, Fate, Place, Plan, Row, Search, Selection, Sound, Target, noun,
 };
 
 use super::{
-    Opening,
-    table::{Cell, Table},
+    Opening, capitalized, choose_folder,
+    common::Common,
+    no_program,
+    running::{News, Running, run},
+    table::{Cell, Columns, Table},
     widgets::Widgets,
 };
-use crate::ui::{
-    appearance::Panel,
-    dialog,
-    editor::{DELIVERY_INTERVAL, count},
-    icons::Icon,
-    library::printable,
-    session::Hold,
-    soon,
-};
+use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon, library::printable, soon};
+
+const COLUMNS: Columns = &[
+    ("File", true),
+    ("Sound", false),
+    ("New file", true),
+    ("Size", false),
+];
 
 /// How long the files can take to be read before the window says that they take a while.
 const PATIENCE: Duration = Duration::from_millis(200);
 
-/// How long nothing is typed before the window shows what the text comes to.
-const PAUSE: Duration = Duration::from_millis(400);
-
 const READING: &str = "Reading the files…";
-
-const NO_PROGRAM: &str = "The app converts files with the program FFmpeg, which was not found. \
-                          Install it, or click the gear above to say where it is.";
 
 const NO_FORMAT: &str = "No format makes these files better or smaller without a loss. Turn on \
                          “Show all formats” to convert them anyway.";
@@ -54,6 +48,7 @@ pub(in crate::ui) struct ConvertFiles {
     opening: Opening,
     state: RefCell<State>,
     table: Table,
+    common: Common,
     widgets: Widgets,
 }
 
@@ -65,31 +60,11 @@ struct State {
     reading: Arc<AtomicBool>,
     /// The files and what converts them, once they are read.
     known: Option<(Arc<Selection>, Search)>,
-    /// The formats in the list.
-    offered: Vec<Target>,
-    /// Whether the list of formats is being filled, which is no choice of the user.
-    filling: bool,
     /// The folder that the user has chosen for the new files.
     folder: Option<PathBuf>,
     /// What the choices come to, once that is worked out.
     plan: Option<Plan>,
     running: Option<Running>,
-}
-
-/// A conversion that is going on.
-struct Running {
-    /// Stops it.
-    stop: Arc<AtomicBool>,
-    /// The files, by the rows of the table.
-    rows: Vec<Row>,
-    /// How much of each is done, from 0 to 1.
-    parts: Vec<f64>,
-    done: Vec<Done>,
-    /// Those that failed, with the reason.
-    failed: Vec<(usize, String)>,
-    /// Those that lack something, with what that is.
-    notes: Vec<(usize, String)>,
-    _hold: Hold,
 }
 
 /// Open the window on files. `closed` runs once it has closed.
@@ -106,13 +81,15 @@ pub(in crate::ui) fn open(
         window: window.downgrade(),
         shown: Shared::new(false),
         state: RefCell::default(),
-        table: Table::new(),
-        widgets: Widgets::new(opening.choices.clone()),
+        table: Table::new("Files to convert", COLUMNS),
+        common: Common::new(opening.choices.clone()),
+        widgets: Widgets::new(),
         opening,
     });
-    this.widgets.set_advanced(false);
-    this.widgets.arrange(&content, &this.table);
-    window.set_default_widget(Some(&this.widgets.commit));
+    let grid = this.widgets.grid(&this.common);
+    this.common.arrange(&content, &grid, &this.table);
+    this.common.commit.set_label("Convert");
+    window.set_default_widget(Some(&this.common.commit));
     this.connect();
     this.connect_advanced();
     this.read();
@@ -144,7 +121,7 @@ impl ConvertFiles {
     }
 
     fn connect(self: &Rc<Self>) {
-        let widgets = &self.widgets;
+        let (common, widgets) = (&self.common, &self.widgets);
         let click = |button: &gtk::Button, run: fn(&Rc<Self>)| {
             button.connect_clicked(glib::clone!(
                 #[weak(rename_to = this)]
@@ -152,28 +129,24 @@ impl ConvertFiles {
                 move |_| run(&this)
             ));
         };
-        click(&widgets.settings, Self::open_settings);
+        click(&common.settings, Self::open_settings);
         click(&widgets.choose, |this| {
-            glib::spawn_future_local(Rc::clone(this).choose_folder());
+            glib::spawn_future_local(Rc::clone(this).ask_for_folder());
         });
-        click(&widgets.cancel, |this| {
+        click(&common.cancel, |this| {
             if let Some(window) = this.window() {
                 window.close();
             }
         });
-        click(&widgets.commit, Self::commit);
-        click(&widgets.mode, |this| {
-            this.widgets.set_advanced(!this.widgets.is_advanced());
+        click(&common.commit, Self::commit);
+        click(&common.mode, |this| {
+            this.common.set_advanced(!this.common.is_advanced());
             this.update();
         });
-        widgets.format.connect_selected_notify(glib::clone!(
+        common.formats.connect_chosen(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_| {
-                if !this.state.borrow().filling {
-                    this.update();
-                }
-            }
+            move || this.update()
         ));
         widgets.all.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
@@ -196,7 +169,7 @@ impl ConvertFiles {
     /// Follow what is chosen in the advanced view.
     fn connect_advanced(self: &Rc<Self>) {
         let [chosen, typed] = [(); 2].map(|()| Rc::downgrade(self));
-        self.widgets.advanced.connect_changed(
+        self.common.advanced.connect_changed(
             move || {
                 if let Some(this) = chosen.upgrade() {
                     this.update();
@@ -206,7 +179,7 @@ impl ConvertFiles {
                 let Some(this) = typed.upgrade() else { return };
                 let serial = this.begin();
                 let this = Rc::downgrade(&this);
-                glib::timeout_add_local_once(PAUSE, move || {
+                glib::timeout_add_local_once(super::PAUSE, move || {
                     if let Some(this) = this.upgrade()
                         && this.is_last(serial)
                     {
@@ -222,7 +195,7 @@ impl ConvertFiles {
         let mut state = self.state.borrow_mut();
         state.serial += 1;
         state.plan = None;
-        self.widgets.commit.set_sensitive(false);
+        self.common.commit.set_sensitive(false);
         state.serial
     }
 
@@ -240,7 +213,7 @@ impl ConvertFiles {
             let before = std::mem::replace(&mut state.reading, Arc::clone(&stop));
             before.store(true, Ordering::Relaxed);
         }
-        self.widgets.top.set_sensitive(false);
+        self.common.top.set_sensitive(false);
         glib::timeout_add_local_once(
             PATIENCE,
             glib::clone!(
@@ -249,7 +222,7 @@ impl ConvertFiles {
                 move || {
                     if this.state.borrow().known.is_none() {
                         this.table.fill(Vec::new());
-                        this.widgets.say_instead(Some(READING));
+                        this.common.say_instead(Some(READING));
                         this.present();
                     }
                 }
@@ -278,7 +251,7 @@ impl ConvertFiles {
 
     fn known(self: &Rc<Self>, selection: Arc<Selection>, search: Search) {
         let widgets = &self.widgets;
-        widgets.top.set_sensitive(true);
+        self.common.top.set_sensitive(true);
         let in_libraries = selection.is_in_libraries();
         widgets.converted.set_sensitive(in_libraries);
         widgets.converted.set_tooltip_text(
@@ -294,9 +267,7 @@ impl ConvertFiles {
 
     /// List the formats that make sense, or all of them.
     fn offer(self: &Rc<Self>) {
-        let format = &self.widgets.format;
-        let chosen = self.target();
-        let mut state = self.state.borrow_mut();
+        let state = self.state.borrow();
         let Some((selection, search)) = &state.known else {
             return;
         };
@@ -304,26 +275,11 @@ impl ConvertFiles {
         let targets = program.map_or_default(|program| program.targets.clone());
         let all = self.widgets.all.is_active();
         let targets = targets.into_iter();
-        let targets: Vec<_> = targets
-            .filter(|target| all || selection.suits(*target))
-            .collect();
-        let names: Vec<_> = targets.iter().map(|target| target.title()).collect();
-        let kept = targets.iter().position(|target| Some(*target) == chosen);
-        state.offered = targets;
-        state.filling = true;
+        let targets = targets.filter(|target| all || selection.suits(*target));
+        let targets = targets.collect();
         drop(state);
-        format.set_model(Some(&gtk::StringList::new(&names)));
-        format.set_sensitive(!names.is_empty());
-        let kept = kept.and_then(|index| u32::try_from(index).ok());
-        format.set_selected(kept.unwrap_or(0));
-        self.state.borrow_mut().filling = false;
+        self.common.formats.offer(targets);
         self.update();
-    }
-
-    fn target(&self) -> Option<Target> {
-        let state = self.state.borrow();
-        let selected = usize::try_from(self.widgets.format.selected()).ok()?;
-        state.offered.get(selected).copied()
     }
 
     /// Where the new files go, unless the user still has to say that.
@@ -341,43 +297,38 @@ impl ConvertFiles {
     /// Work out what the choices come to, and show that.
     fn update(self: &Rc<Self>) {
         let serial = self.begin();
-        let widgets = &self.widgets;
-        let target = self.target();
-        widgets.about.set_text(target.map_or_default(Target::about));
+        let common = &self.common;
+        let target = common.formats.chosen();
+        self.widgets
+            .about
+            .set_text(target.map_or_default(Target::about));
         let state = self.state.borrow();
         let Some((selection, search)) = &state.known else {
             return;
         };
-        let broken = search.broken.iter();
-        let broken = broken.map(|one| format!("\n\n{}: {}.", one.path.display(), one.reason));
         let instead = match (selection.trouble(), &search.program, target) {
             (Some(reason), ..) => Some(format!("{reason}.")),
-            (_, None, _) => Some(broken.fold(NO_PROGRAM.to_owned(), |all, one| all + &one)),
+            (_, None, _) => Some(no_program(search)),
             (.., None) => Some(NO_FORMAT.to_owned()),
             _ => None,
         };
         let selection = Arc::clone(selection);
         drop(state);
         let Some(target) = target.filter(|_| instead.is_none()) else {
-            widgets.warn(&[]);
+            common.warn(&[]);
             self.table.fill(Vec::new());
-            widgets.say_instead(instead.as_deref());
+            common.say_instead(instead.as_deref());
             self.show_count(&[]);
             return;
         };
-        widgets.advanced.show(target, selection.is_mixed(target));
+        common.advanced.show(target, selection.is_mixed(target));
         let Some(place) = self.place() else {
-            widgets.warn(&["Choose the folder for the new files.".to_owned()]);
+            common.warn(&["Choose the folder for the new files.".to_owned()]);
             return;
         };
-        let recipe = if widgets.is_advanced() {
-            widgets.advanced.recipe(target)
-        } else {
-            Ok(Recipe::usual(target))
-        };
-        let recipe = match recipe {
+        let recipe = match common.recipe(target) {
             Ok(recipe) => recipe,
-            Err(reason) => return widgets.warn(&[reason]),
+            Err(reason) => return common.warn(&[reason]),
         };
         let this = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -392,15 +343,17 @@ impl ConvertFiles {
     }
 
     fn show(&self, plan: Plan) {
-        let widgets = &self.widgets;
-        widgets.say_instead(None);
+        let common = &self.common;
+        common.say_instead(None);
         let rows = plan.rows.iter().map(|row| cells(row, plan.recipe.encoding));
         self.table.fill(rows.collect());
         let texts = plan.trouble.iter().chain(&plan.warnings);
-        widgets.warn(&texts.cloned().collect::<Vec<_>>());
-        widgets.say_what_comes_along(plan.recipe.tags, plan.recipe.pictures);
+        common.warn(&texts.cloned().collect::<Vec<_>>());
+        let what = what_comes_along(plan.recipe.tags, plan.recipe.pictures);
+        let note = format!("{what} The files that are there stay as they are.");
+        common.note.set_text(&note);
         self.show_count(&plan.rows);
-        widgets.commit.set_sensitive(plan.is_ready());
+        common.commit.set_sensitive(plan.is_ready());
         self.state.borrow_mut().plan = Some(plan);
     }
 
@@ -410,7 +363,7 @@ impl ConvertFiles {
             0 => "Convert".to_owned(),
             converted => format!("Convert {}", count(converted, &one, &several)),
         };
-        self.widgets.commit.set_label(&label);
+        self.common.commit.set_label(&label);
     }
 
     fn open_settings(self: &Rc<Self>) {
@@ -424,17 +377,9 @@ impl ConvertFiles {
         (self.opening.change)(&window, Box::new(changed));
     }
 
-    async fn choose_folder(self: Rc<Self>) {
-        let dialog = gtk::FileDialog::builder()
-            .title("Choose a Folder for the New Files")
-            .modal(true)
-            .build();
-        if let Some(folder) = &self.state.borrow().folder {
-            dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
-        }
-        let window = self.window();
-        let folder = dialog.select_folder_future(window.as_ref()).await;
-        if let Some(folder) = folder.ok().and_then(|folder| folder.path()) {
+    async fn ask_for_folder(self: Rc<Self>) {
+        let folder = self.state.borrow().folder.clone();
+        if let Some(folder) = choose_folder(self.window().as_ref(), folder).await {
             self.set_folder(folder);
         }
     }
@@ -462,123 +407,47 @@ impl ConvertFiles {
             };
             (plan, program)
         };
-        let widgets = &self.widgets;
-        if widgets.is_advanced() {
-            widgets.advanced.remember(plan.recipe.target());
-        }
-        widgets.top.set_sensitive(false);
-        widgets.mode.set_visible(false);
-        widgets.commit.set_visible(false);
-        widgets.cancel.set_label("Stop");
-        widgets.bar.set_visible(true);
-        widgets.warn(&[]);
-        if let Some(window) = self.window() {
-            // This can take long, and the app can go on playing meanwhile.
-            window.set_modal(false);
-            // Otherwise, a second Enter would stop it.
-            gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
-        }
+        let window = self.window();
+        self.common.start(window.as_ref(), plan.recipe.target());
         let work = plan.work();
-        let stop = Arc::<AtomicBool>::default();
-        self.state.borrow_mut().running = Some(Running {
-            stop: Arc::clone(&stop),
-            parts: plan.rows.iter().map(|_| 0.0).collect(),
-            rows: plan.rows,
-            done: Vec::new(),
-            failed: Vec::new(),
-            notes: Vec::new(),
-            _hold: Hold::new(self.window().as_ref(), "Files are being converted"),
-        });
-        glib::spawn_future_local(Rc::clone(self).run(work, program, stop));
-    }
-
-    async fn run(self: Rc<Self>, work: Work, program: Program, stop: Arc<AtomicBool>) {
-        let (send, events) = mpsc::channel();
-        let job = gio::spawn_blocking(move || {
-            work.run(&program, &stop, |event| {
-                let _ = send.send(event);
-            });
-        });
-        loop {
-            match events.try_recv() {
-                Ok(event) => self.follow(event),
-                Err(TryRecvError::Empty) => {
-                    self.show_progress();
-                    glib::timeout_future(DELIVERY_INTERVAL).await;
-                }
-                Err(TryRecvError::Disconnected) => break,
+        let running = Running::new(plan, window.as_ref(), "Files are being converted");
+        let stop = running.signal();
+        self.state.borrow_mut().running = Some(running);
+        let this = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            run(work, program, stop, |event| this.follow(event)).await;
+            let running = this.state.borrow_mut().running.take();
+            if let Some(running) = running {
+                this.end(&running);
             }
-        }
-        // No program runs after this.
-        let _ = job.await;
-        let running = self.state.borrow_mut().running.take();
-        if let Some(running) = running {
-            self.end(&running);
-        }
+        });
     }
 
-    /// Take the news about a file.
-    fn follow(&self, event: Event) {
+    /// Take the news about a file, or show how far all of them are.
+    fn follow(&self, event: Option<Event>) {
         let mut state = self.state.borrow_mut();
         let Some(running) = &mut state.running else {
             return;
         };
-        match event {
-            Event::Progress(row, part) => {
-                // Its tags are still to be written.
-                let part = part.min(0.99);
-                running.parts[row] = part;
-                let cell = Cell::new(format!("{:.0}%", part * 100.0));
-                self.table.set_last(row, [cell]);
-            }
-            Event::Done(row, result) => {
-                running.parts[row] = 1.0;
-                match result {
-                    Ok(done) => {
-                        let old = size(&running.rows[row]);
-                        let new = glib::format_size(done.size);
-                        let cell = Cell::new(format!("✓ {old} → {new}"));
-                        self.table.set_last(row, [cell]);
-                        if !done.notes.is_empty() {
-                            running.notes.push((row, done.notes.join(" ")));
-                        }
-                        running.done.push(done);
-                    }
-                    Err(reason) => {
-                        let what = Cell::new(capitalized(&reason)).class("error");
-                        self.table
-                            .set_last(row, [what, Cell::new("Failed").class("error")]);
-                        running.failed.push((row, reason));
-                    }
-                }
-            }
-        }
-    }
-
-    fn show_progress(&self) {
-        let state = self.state.borrow();
-        let Some(running) = &state.running else {
-            return;
+        let Some(event) = event else {
+            return running.show_in(&self.common.bar);
         };
-        let (mut all, mut done) = (0.0, 0.0);
-        for (row, part) in running.rows.iter().zip(&running.parts) {
-            if row.to().is_some() {
-                let length = row.sound.as_ref().map(|sound| sound.length);
-                let length = length.unwrap_or_default().as_secs_f64().max(1.0);
-                all += length;
-                done += length * part;
+        running.take(event, |index, row, news| match news {
+            News::Part(part) => {
+                let cell = Cell::new(format!("{:.0}%", part * 100.0));
+                self.table.set_last(index, [cell]);
             }
-        }
-        let bar = &self.widgets.bar;
-        bar.set_fraction(if all > 0.0 { done / all } else { 0.0 });
-        let files = running.rows.iter().filter(|row| row.to().is_some()).count();
-        let finished = running.done.len() + running.failed.len();
-        let [one, several] = noun(&running.rows);
-        let about = format!("{finished} of {} are done", count(files, one, several));
-        if bar.tooltip_text().as_deref() != Some(&*about) {
-            bar.set_tooltip_text(Some(&about));
-            bar.update_property(&[Property::Label(&about)]);
-        }
+            News::Done(done) => {
+                let new = glib::format_size(done.size);
+                let cell = Cell::new(format!("✓ {} → {new}", size(row)));
+                self.table.set_last(index, [cell]);
+            }
+            News::Failed(reason) => {
+                let what = Cell::new(capitalized(reason)).class("error");
+                let failed = Cell::new("Failed").class("error");
+                self.table.set_last(index, [what, failed]);
+            }
+        });
     }
 
     /// Stop what runs now, if anything does. The window stays until it has ended.
@@ -586,58 +455,32 @@ impl ConvertFiles {
         let state = self.state.borrow();
         state.reading.store(true, Ordering::Relaxed);
         if let Some(running) = &state.running {
-            running.stop.store(true, Ordering::Relaxed);
-            self.widgets.cancel.set_sensitive(false);
+            running.stop();
+            self.common.cancel.set_sensitive(false);
         }
         state.running.is_some()
     }
 
     /// Show what came of it. The window stays, as this can have taken long.
     fn end(&self, running: &Running) {
-        let widgets = &self.widgets;
-        let Running {
-            rows,
-            parts,
-            done,
-            failed,
-            notes,
-            ..
-        } = running;
-        let planned = rows.iter().zip(parts).enumerate();
-        let planned = planned.filter(|(_, (row, _))| row.to().is_some());
-        let mut left = 0;
-        for (index, (_, part)) in planned {
-            if *part < 1.0 {
-                left += 1;
-                self.table.set_last(index, [Cell::new("Stopped")]);
-            }
+        for row in running.left() {
+            self.table.set_last(row, [Cell::new("Stopped")]);
         }
-        let [one, several] = noun(rows);
-        let files = count(done.len(), one, several);
-        let verb = if done.len() == 1 { "was" } else { "were" };
-        let mut text = format!("{files} {verb} converted.");
-        if left > 0 {
-            text = format!("Stopped. {text}");
+        running.sum_up("converted", &self.common);
+        self.common.end();
+        if !running.done.is_empty() {
+            (self.opening.made)(Done::copies(&running.done));
         }
-        widgets.note.set_text(&text);
-        let name = |row: usize| printable(&rows[row].name);
-        let failures = failed.iter();
-        let failures = failures.map(|(row, reason)| format!("{}: {reason}.", name(*row)));
-        let failures: Vec<_> = failures.collect();
-        let title = count(failed.len(), one, several) + " could not be converted";
-        widgets.say(&title, "error", &failures);
-        let notes = notes.iter();
-        let notes = notes.map(|(row, notes)| format!("{}: {notes}", name(*row)));
-        let notes: Vec<_> = notes.collect();
-        let title = count(notes.len(), "file lacks", "files lack") + " something of the original";
-        widgets.say(&title, "warning", &notes);
-        widgets.bar.set_visible(false);
-        widgets.cancel.set_label("Close");
-        widgets.cancel.set_sensitive(true);
-        widgets.cancel.grab_focus();
-        if !done.is_empty() {
-            (self.opening.made)(Done::copies(done));
-        }
+    }
+}
+
+/// What the new files get besides the sound.
+fn what_comes_along(tags: bool, pictures: bool) -> &'static str {
+    match (tags, pictures) {
+        (true, true) => "Tags and pictures are copied.",
+        (true, false) => "Tags are copied, but no pictures.",
+        (false, true) => "Pictures are copied, but no tags.",
+        (false, false) => "Neither tags nor pictures are copied.",
     }
 }
 
@@ -653,14 +496,8 @@ fn size(row: &Row) -> glib::GString {
     glib::format_size(sound.or(stamp).unwrap_or(0))
 }
 
-fn capitalized(text: &str) -> String {
-    let mut letters = text.chars();
-    let first = letters.next().into_iter().flat_map(char::to_uppercase);
-    first.chain(letters).collect()
-}
-
 /// What the table says about a file before it is converted.
-fn cells(row: &Row, encoding: Encoding) -> [Cell; 4] {
+fn cells(row: &Row, encoding: Encoding) -> Vec<Cell> {
     let at = |cell: Cell, path: &Path| cell.tip(printable(&path.to_string_lossy()));
     let old = size(row);
     let sound = row.sound.as_ref();
@@ -676,5 +513,5 @@ fn cells(row: &Row, encoding: Encoding) -> [Cell; 4] {
         Fate::LeftOut(reason) => (Cell::new(reason.clone()).class("dim-label"), old.into()),
     };
     let old = at(Cell::new(printable(&row.name)), &row.song.path);
-    [old, Cell::new(about), new, Cell::new(size)]
+    vec![old, Cell::new(about), new, Cell::new(size)]
 }

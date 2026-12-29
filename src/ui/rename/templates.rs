@@ -39,7 +39,7 @@ struct Own {
 }
 
 /// Every template, of which one is chosen. An index counts the built-in ones first.
-pub(super) struct Templates {
+pub(in crate::ui) struct Templates {
     path: PathBuf,
     built_in: Vec<Template>,
     own: Vec<Own>,
@@ -53,7 +53,7 @@ pub(super) struct Templates {
 
 impl Templates {
     /// Read the templates in the file at `path`, and choose the one that was used last.
-    pub(super) fn load(path: PathBuf) -> Self {
+    pub(in crate::ui) fn load(path: PathBuf) -> Self {
         let file = key_file::read(&path);
         let mut this = Self {
             path,
@@ -84,7 +84,7 @@ impl Templates {
         this
     }
 
-    pub(super) fn all(&self) -> impl Iterator<Item = &Template> {
+    pub(in crate::ui) fn all(&self) -> impl Iterator<Item = &Template> {
         let own = self.own.iter().map(|own| &own.template);
         self.built_in.iter().chain(own)
     }
@@ -94,11 +94,11 @@ impl Templates {
         self.built_in.len()
     }
 
-    pub(super) fn index(&self) -> usize {
+    pub(in crate::ui) fn index(&self) -> usize {
         self.chosen
     }
 
-    pub(super) fn chosen(&self) -> &Template {
+    pub(in crate::ui) fn chosen(&self) -> &Template {
         self.all().nth(self.chosen).expect("one is always chosen")
     }
 
@@ -107,7 +107,7 @@ impl Templates {
         self.chosen >= self.built_in()
     }
 
-    pub(super) fn choose(&mut self, index: usize) {
+    pub(in crate::ui) fn choose(&mut self, index: usize) {
         if index < self.built_in.len() + self.own.len() {
             self.chosen = index;
         }

@@ -49,6 +49,7 @@ mod play;
 mod playlist;
 mod renaming;
 mod replaygain;
+mod ripping;
 mod same_name;
 mod search;
 mod session;
@@ -275,6 +276,11 @@ pub(in crate::ui) fn rename_files(app: &gtk::Application) {
 /// Make copies of files in another format.
 pub(in crate::ui) fn convert_files(app: &gtk::Application) {
     converting::round_trip(app);
+}
+
+/// Make files of the songs on a CD.
+pub(in crate::ui) fn rip_songs(app: &gtk::Application) {
+    ripping::round_trip(app);
 }
 
 /// Delete files and folders.

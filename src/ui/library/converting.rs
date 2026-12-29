@@ -1,14 +1,23 @@
-//! Converting files from the library window: it opens **Convert Files** on the selection, and has the
-//! library take the new files.
+//! Converting files from the library window: it opens **Convert Files** on the selection, or **Rip
+//! Songs** on that of a CD, and has the library take the new files.
 
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+};
 
 use gtk::prelude::*;
-use media_organizer::{convert, library::RenamedFiles};
+use media_organizer::{
+    convert::{self, Disc},
+    library::RenamedFiles,
+    tags::{is_cd, number_on_cd},
+};
 
 use super::{Library, worker::Job};
 use crate::ui::{
-    convert::{Opening, Settings, open},
+    convert::{Change, GetSettings, Opening, RipOpening, Settings, TagSettings, open, open_rip},
     settings::CONVERTING,
 };
 
@@ -21,33 +30,95 @@ impl Library {
         };
         let live = selection.live.is_some();
         let songs = self.state.borrow().songs(&selection.files, live);
-        let [settings, change, made, closed] = [(); 4].map(|()| self.this.clone());
         let opening = Opening {
             songs,
-            settings: Box::new(move || {
-                let library = settings.upgrade();
-                library.map_or_else(Settings::default, |library| library.for_converting())
-            }),
-            change: Box::new(move |window, applied| {
-                if let Some(library) = change.upgrade() {
-                    let pages = library.open_settings_over(window, applied);
-                    pages.go_to(CONVERTING);
-                }
-            }),
+            settings: self.settings_for_converting(),
+            change: self.changes_program(),
             choices: self.paths.converting.clone(),
-            made: Box::new(move |files| {
-                if let Some(library) = made.upgrade() {
-                    library.take_new(files);
-                }
-            }),
+            made: self.takes_new(),
         };
-        let converting = open(window.upcast_ref(), opening, move || {
-            if let Some(library) = closed.upgrade() {
-                library.window_closed();
-            }
-        });
+        let converting = open(window.upcast_ref(), opening, self.closes_window());
         if let Some(window) = converting.window() {
             self.opened(&window);
+        }
+    }
+
+    /// Open **Rip Songs** on the selected songs of a CD.
+    pub(super) fn rip_selection(self: &Rc<Self>) {
+        let Some((window, selection)) = self.window.upgrade().zip(self.selected_for_converting())
+        else {
+            return;
+        };
+        let paths = selection.files.iter().map(|(_, path)| &**path);
+        if let Some((folder, songs)) = songs_of_cd(paths) {
+            self.rip(window.upcast_ref(), folder, songs);
+        }
+    }
+
+    /// Open **Rip Songs** on these songs of the CD that a folder stands for.
+    pub(super) fn rip(self: &Rc<Self>, window: &gtk::Window, folder: PathBuf, songs: Vec<u8>) {
+        let tags = self.this.clone();
+        let opening = RipOpening {
+            songs,
+            disc: disc_at(folder),
+            settings: self.settings_for_converting(),
+            tags: Box::new(move || {
+                let library = tags.upgrade();
+                library.map_or_default(|library| library.for_look_up())
+            }),
+            change: self.changes_program(),
+            choices: self.paths.converting.clone(),
+            templates: self.paths.templates.clone(),
+            made: self.takes_new(),
+        };
+        let ripping = open_rip(window, opening, self.closes_window());
+        self.opened(&ripping);
+    }
+
+    fn settings_for_converting(&self) -> GetSettings {
+        let library = self.this.clone();
+        Box::new(move || {
+            let library = library.upgrade();
+            library.map_or_default(|library| library.for_converting())
+        })
+    }
+
+    /// What opens the settings for the program that converts files.
+    fn changes_program(&self) -> Change {
+        let library = self.this.clone();
+        Box::new(move |window, applied| {
+            if let Some(library) = library.upgrade() {
+                let pages = library.open_settings_over(window, applied);
+                pages.go_to(CONVERTING);
+            }
+        })
+    }
+
+    fn takes_new(&self) -> Box<dyn Fn(RenamedFiles)> {
+        let library = self.this.clone();
+        Box::new(move |files| {
+            if let Some(library) = library.upgrade() {
+                library.take_new(files);
+            }
+        })
+    }
+
+    fn closes_window(&self) -> impl FnOnce() + 'static {
+        let library = self.this.clone();
+        move || {
+            if let Some(library) = library.upgrade() {
+                library.window_closed();
+            }
+        }
+    }
+
+    fn for_look_up(&self) -> TagSettings {
+        let settings = self.settings.borrow();
+        TagSettings {
+            names: settings.names.clone(),
+            splitting: settings.splitting.clone(),
+            values: settings.values.clone(),
+            file: self.paths.settings.clone(),
         }
     }
 
@@ -70,4 +141,33 @@ impl Library {
         self.send_first(Job::Add(files));
         self.list_renamed(&HashMap::new());
     }
+}
+
+/// The folder of a CD and the numbers of its songs, if these are all from one.
+pub(super) fn songs_of_cd<'a>(files: impl Iterator<Item = &'a Path>) -> Option<(PathBuf, Vec<u8>)> {
+    let mut files = files.peekable();
+    let folder = files.peek()?.parent().filter(|folder| is_cd(folder))?;
+    let numbers = files.map(|file| {
+        let number = number_on_cd(file)?;
+        (file.parent() == Some(folder)).then_some(number)
+    });
+    Some((folder.to_owned(), numbers.collect::<Option<_>>()?))
+}
+
+type LooksAtDisc = Arc<dyn Fn() -> Result<Disc, String> + Send + Sync>;
+
+#[cfg(test)]
+thread_local! {
+    /// Used in place of a drive.
+    pub(super) static DISC: std::cell::RefCell<Option<LooksAtDisc>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// What looks at the disc that a folder stands for.
+fn disc_at(folder: PathBuf) -> LooksAtDisc {
+    #[cfg(test)]
+    if let Some(disc) = DISC.with_borrow(Clone::clone) {
+        return disc;
+    }
+    Arc::new(move || Disc::open(&folder))
 }

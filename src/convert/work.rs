@@ -19,12 +19,13 @@ use std::{
 use tempfile::{Builder, TempPath};
 
 use super::{
-    Program, Recipe, Settings, Sound,
+    Program, Recipe, Ripping, Settings, Sound,
     check::check,
     encode::encode,
     program::{Ended, Trouble},
 };
 use crate::{
+    cd::Outcome,
     issues::access_reason,
     library::{Entry, Renamed, RenamedFiles, Stamp},
     paths,
@@ -33,12 +34,17 @@ use crate::{
     tags::{self, Field, Kept, Metadata, Original, Parts, carry, save::place},
 };
 
+/// How much of the time for a song of a disc it takes to read that, about.
+const READING: f64 = 0.95;
+
 /// A conversion that can be carried out.
 #[derive(Debug)]
 pub struct Work {
     pub(super) recipe: Recipe,
     pub(super) files: Vec<ToDo>,
     pub(super) settings: Settings,
+    /// Where the sound is, if the files only stand for songs of a disc.
+    pub(super) ripping: Option<Ripping>,
 }
 
 /// A file to be converted.
@@ -53,6 +59,8 @@ pub(super) struct ToDo {
     pub kept: Kept,
     /// Which of the songs within the file to take, if not all of it.
     pub song: Option<Chosen>,
+    /// The number of the song on a disc for which the file stands.
+    pub track: Option<u8>,
 }
 
 /// One of the songs within a file, as the app has read it.
@@ -109,6 +117,8 @@ pub struct Done {
     pub size: u64,
     /// What it does not have of the other one, as sentences.
     pub notes: Vec<String>,
+    /// How it went to read it from a disc.
+    pub reading: Option<Outcome>,
     /// What only the library can have for it.
     pub(super) kept: Kept,
 }
@@ -144,7 +154,9 @@ impl Work {
         let made = Made::default();
         thread::scope(|scope| {
             let (send, events) = mpsc::channel();
-            for _ in 0..workers().min(self.files.len()) {
+            // A drive only reads one song at a time, and takes much longer for that than all the rest.
+            let workers = self.ripping.as_ref().map_or_else(workers, |_| 1);
+            for _ in 0..workers.min(self.files.len()) {
                 let send = send.clone();
                 let (next, made) = (&next, &made);
                 scope.spawn(move || {
@@ -177,7 +189,7 @@ impl Work {
         program: &Program,
         made: &Made,
         stop: &AtomicBool,
-        progress: impl FnMut(f64) + Send,
+        mut progress: impl FnMut(f64) + Send,
     ) -> Result<Done, Trouble> {
         let ToDo {
             from,
@@ -188,23 +200,28 @@ impl Work {
             ..
         } = file;
         let failed = |error: tags::Error| Trouble::Failed(error.reason());
+        let ripping = self.ripping.as_ref().zip(file.track);
+        if let Some((ripping, number)) = ripping {
+            ripping.prepare(number).map_err(failed)?;
+        }
         let data = tags::read(from, &self.settings.custom).map_err(failed)?;
         let song = song.as_ref().map(|song| song_in(from, &data, kept, song));
         let song = song.transpose()?;
-        // What the plan says about the new file, and how it is made, is only right for this sound.
-        let now = Sound::read(from).map_err(Trouble::Failed)?;
-        let now = match sound.part {
-            Some(part) => now.within(part),
-            None => now,
+        let (input, reading) = if let Some((ripping, number)) = ripping {
+            let progress = |part| progress(part * READING);
+            let (input, reading) = ripping.read(number, stop, progress)?;
+            (Some(input), Some(reading))
+        } else {
+            is_unchanged(from, sound)?;
+            (None, None)
         };
-        if !now.is_still(sound) {
-            let reason = "the file has changed since the app read it";
-            return Err(Trouble::Failed(reason.to_owned()));
-        }
+        let before = if reading.is_some() { READING } else { 0.0 };
+        let progress = |part: f64| progress(before + part * (1.0 - before));
         let folder = to.parent().unwrap_or(to);
         made.create(folder).map_err(|error| at(&error))?;
         let new = placeholder(folder).map_err(|error| at(&error))?;
-        let ended: Ended = encode(program, (sound, from), (&self.recipe, &new), stop, progress)?;
+        let input = (sound, input.as_deref().unwrap_or(from));
+        let ended: Ended = encode(program, input, (&self.recipe, &new), stop, progress)?;
         let mut notes = Vec::new();
         notes.extend(check(program, sound, &ended, (&self.recipe, &new), stop)?);
 
@@ -232,7 +249,7 @@ impl Work {
         notes.extend(carried.notes);
 
         let size = finish(new, to).map_err(|error| at(&error))?;
-        if song.is_none() && (self.recipe.tags || shares_sheet(from, to)) {
+        if reading.is_none() && song.is_none() && (self.recipe.tags || shares_sheet(from, to)) {
             notes.extend(copy_sheet(from, to, is_other));
         }
         Ok(Done {
@@ -240,9 +257,25 @@ impl Work {
             to: to.clone(),
             size,
             notes,
+            reading,
             kept: carried.kept,
         })
     }
+}
+
+/// Fail if a file does not have the sound any more that it had when the app read it. What the plan says
+/// about the new file, and how it is made, is only right for that.
+fn is_unchanged(path: &Path, sound: &Sound) -> Result<(), Trouble> {
+    let now = Sound::read(path).map_err(Trouble::Failed)?;
+    let now = match sound.part {
+        Some(part) => now.within(part),
+        None => now,
+    };
+    if now.is_still(sound) {
+        return Ok(());
+    }
+    let reason = "the file has changed since the app read it";
+    Err(Trouble::Failed(reason.to_owned()))
 }
 
 /// One of the songs that a file has now, and what only the library has for it.

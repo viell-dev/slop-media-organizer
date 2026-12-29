@@ -60,6 +60,7 @@ fn gtk_smoke() {
         ("playlist", crate::ui::library::tests::play_a_playlist),
         ("renaming", crate::ui::library::tests::rename_files),
         ("converting", crate::ui::library::tests::convert_files),
+        ("ripping", crate::ui::library::tests::rip_songs),
         ("deleting", crate::ui::library::tests::delete_files),
         ("dividing", crate::ui::library::tests::divide_recordings),
         ("updating", crate::ui::library::tests::update),

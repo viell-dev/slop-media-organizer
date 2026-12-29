@@ -87,22 +87,22 @@ fn open(library: &Library, files: &[&str]) -> gtk::Window {
     window
 }
 
-fn says(window: &gtk::Window, text: &str) -> bool {
+pub(super) fn says(window: &gtk::Window, text: &str) -> bool {
     let mut labels = widgets::<gtk::Label>(window).into_iter();
     labels.any(|label| label.is_mapped() && label.text().contains(text))
 }
 
-fn is_offered(window: &gtk::Window, label: &str) -> bool {
+pub(super) fn is_offered(window: &gtk::Window, label: &str) -> bool {
     button(window.upcast_ref(), label).is_some_and(|button| button.is_sensitive())
 }
 
 #[track_caller]
-fn press(window: &gtk::Window, label: &str) {
+pub(super) fn press(window: &gtk::Window, label: &str) {
     wait_for(|| is_offered(window, label));
     button(window.upcast_ref(), label).unwrap().emit_clicked();
 }
 
-fn check(window: &gtk::Window, label: &str) -> gtk::CheckButton {
+pub(super) fn check(window: &gtk::Window, label: &str) -> gtk::CheckButton {
     let mut checks = widgets::<gtk::CheckButton>(window).into_iter();
     checks
         .find(|check| check.is_mapped() && check.label().as_deref() == Some(label))
@@ -274,7 +274,7 @@ fn elsewhere(library: &Rc<Library>, folder: &Path) {
 }
 
 /// The list with this name in the advanced view.
-fn choice(window: &gtk::Window, name: &str) -> gtk::DropDown {
+pub(super) fn choice(window: &gtk::Window, name: &str) -> gtk::DropDown {
     let mut labels = widgets::<gtk::Label>(window).into_iter();
     let label = labels.find(|label| label.is_mapped() && label.text() == name);
     let next = label.unwrap().next_sibling();
@@ -284,7 +284,7 @@ fn choice(window: &gtk::Window, name: &str) -> gtk::DropDown {
 }
 
 /// Choose something by its title.
-fn choose(window: &gtk::Window, name: &str, title: &str) {
+pub(super) fn choose(window: &gtk::Window, name: &str, title: &str) {
     let list = choice(window, name);
     let titles = list.model().and_downcast::<gtk::StringList>().unwrap();
     let mut places = 0..titles.n_items();
@@ -292,7 +292,7 @@ fn choose(window: &gtk::Window, name: &str, title: &str) {
     list.set_selected(place.unwrap());
 }
 
-fn chosen(window: &gtk::Window, name: &str) -> String {
+pub(super) fn chosen(window: &gtk::Window, name: &str) -> String {
     let title = choice(window, name).selected_item();
     let title = title.and_downcast::<gtk::StringObject>();
     title.unwrap().string().into()

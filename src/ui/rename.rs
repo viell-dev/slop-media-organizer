@@ -17,7 +17,10 @@ use media_organizer::{
     tags::Custom,
 };
 
-pub(super) use self::window::{RenameFiles, open};
+pub(super) use self::{
+    templates::Templates,
+    window::{RenameFiles, open},
+};
 
 /// What the window is opened with.
 pub(super) struct Opening {

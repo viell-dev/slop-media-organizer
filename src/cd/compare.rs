@@ -87,27 +87,32 @@ impl Take {
     }
 }
 
+/// Several readings of a part as one.
+#[derive(Debug, Default)]
+pub(super) struct Merged {
+    pub(super) sound: Vec<Frame>,
+    /// The sectors that do not have enough readings that agree.
+    pub(super) doubtful: Vec<u32>,
+    /// The sectors that no reading has. They are silent.
+    pub(super) lost: Vec<u32>,
+}
+
 /// Whether sound is the same all the time, as silence is. That can be anywhere.
 fn is_even(sound: &Sector) -> bool {
     sound.iter().all(|frame| *frame == sound[0])
 }
 
-/// Return the sound of a part with so many sectors that follows the sound `before`, and which of its
-/// sectors do not have `enough` readings that agree.
+/// Return the sound of a part with so many sectors that follows the sound `before`, for which `enough`
+/// readings have to agree.
 ///
 /// A reading can be shifted against another one, and also change that in the middle, where the drive
 /// has lost its place. So each sector is looked for in the readings that do not have it where it
 /// should be. Where all of them went on in another place, only one tells what follows, so that is
 /// doubtful even if they have the same sound from there on.
-pub(super) fn merge(
-    before: &[Frame],
-    takes: &[Take],
-    sectors: u32,
-    enough: usize,
-) -> (Vec<Frame>, Vec<u32>) {
+pub(super) fn merge(before: &[Frame], takes: &[Take], sectors: u32, enough: usize) -> Merged {
     let mut shifts = start(before, takes, sectors);
-    let mut merged = Vec::with_capacity((sectors * FRAMES) as usize);
-    let mut doubtful = Vec::new();
+    let mut merged = Merged::default();
+    merged.sound.reserve_exact((sectors * FRAMES) as usize);
     // Where no readings agree, the one that did last goes on.
     let mut leader = 0;
     for sector in 0..sectors {
@@ -117,19 +122,21 @@ pub(super) fn merge(
         let agree = |one: &Option<_>| {
             one.is_some() && found.iter().filter(|other| *other == one).count() >= enough
         };
-        if let Some(agreed) = found.iter().position(agree) {
+        let agreed = found.iter().position(agree);
+        if let Some(agreed) = agreed {
             leader = agreed;
-        } else {
-            doubtful.push(sector);
-            if found[leader].is_none() {
-                leader = found.iter().position(Option::is_some).unwrap_or(leader);
-            }
+        } else if found[leader].is_none() {
+            leader = found.iter().position(Option::is_some).unwrap_or(leader);
         }
         let Some(sound) = found[leader] else {
-            merged.extend([Frame::default(); FRAMES as usize]);
+            merged.lost.push(sector);
+            merged.sound.extend([Frame::default(); FRAMES as usize]);
             continue;
         };
-        merged.extend(sound);
+        if agreed.is_none() {
+            merged.doubtful.push(sector);
+        }
+        merged.sound.extend(sound);
         if is_even(sound) {
             continue;
         }
@@ -140,7 +147,7 @@ pub(super) fn merge(
             }
         }
     }
-    (merged, doubtful)
+    merged
 }
 
 /// How each reading is shifted at the start of the part: against the sound before it, and otherwise

@@ -13,10 +13,11 @@ use crate::ui::cells::lookup::PORT;
 const TITLE: &str = "Look Up Tags for 3 Files";
 
 pub(super) fn server() -> thread::JoinHandle<()> {
-    serve(None)
+    serve(None, false)
 }
 
-fn serve(wait: Option<mpsc::Receiver<()>>) -> thread::JoinHandle<()> {
+/// With `more`, the disc has a hidden song before the first one and a track with files.
+pub(super) fn serve(wait: Option<mpsc::Receiver<()>>, more: bool) -> thread::JoinHandle<()> {
     let pixels = glib::Bytes::from_owned([10_u8, 20, 200, 255].repeat(30 * 20));
     let image = gdk::MemoryTexture::new(30, 20, gdk::MemoryFormat::R8g8b8a8, &pixels, 120);
     let png = image.save_to_png_bytes();
@@ -28,8 +29,10 @@ fn serve(wait: Option<mpsc::Receiver<()>>) -> thread::JoinHandle<()> {
         let media = album["media"].as_array_mut().unwrap();
         media.truncate(1);
         let disc = media[0].as_object_mut().unwrap();
-        disc.remove("pregap");
-        disc.remove("data-tracks");
+        if !more {
+            disc.remove("pregap");
+            disc.remove("data-tracks");
+        }
         let page = serde_json::json!({"releases":[album]});
         let replies = [
             page.to_string().into_bytes(),
@@ -112,22 +115,33 @@ fn toggle_tags(window: &gtk::Window) {
 }
 
 pub(super) fn choose() {
-    let window = opened(TITLE);
+    choose_for(TITLE, "Match in File Order");
+}
+
+/// Go on to the songs of the album in the window with this title.
+pub(super) fn find(title: &str) -> gtk::Window {
+    let window = opened(title);
     let action = |name: &str| button(window.upcast_ref(), name).unwrap();
     let entries = widgets::<gtk::Entry>(&window);
     entries[0].set_text("Paper Lanterns");
     entries[0].emit_activate();
     wait_for(|| action("Next").is_sensitive());
     action("Next").emit_clicked();
-    let ready = || button(window.upcast_ref(), "Back").is_some();
-    wait_for(ready);
+    wait_for(|| button(window.upcast_ref(), "Back").is_some());
     wait_for(|| check(&window, "Front cover").is_sensitive());
+    window
+}
+
+/// The same in a window with another title, given the button that matches everything in its order.
+pub(super) fn choose_for(title: &str, in_order: &str) {
+    let window = find(title);
+    let action = |name: &str| button(window.upcast_ref(), name).unwrap();
     assert!(!check(&window, "Front cover").is_active());
     check(&window, "Front cover").set_active(true);
     action("Back").emit_clicked();
     action("Next").emit_clicked();
-    wait_for(ready);
-    action("Match in File Order").emit_clicked();
+    wait_for(|| button(window.upcast_ref(), "Back").is_some());
+    action(in_order).emit_clicked();
     let picks = widgets::<gtk::DropDown>(&window);
     assert_eq!(picks.len(), 3);
     filter_tracks(&picks[0]);
@@ -208,7 +222,7 @@ pub(super) fn table(app: &gtk::Application) {
     assert_eq!(value(Field::Pictures), "");
     assert_eq!(value(Field::MbReleaseId), "");
     let (release, stalled) = mpsc::channel();
-    let worker = serve(Some(stalled));
+    let worker = serve(Some(stalled), false);
     open();
     let dialog = opened(TITLE);
     let click = |name| button(dialog.upcast_ref(), name).unwrap().emit_clicked();
