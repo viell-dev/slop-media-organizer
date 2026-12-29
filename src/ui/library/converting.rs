@@ -33,6 +33,7 @@ impl Library {
                     pages.go_to(CONVERTING);
                 }
             }),
+            choices: self.paths.converting.clone(),
             made: Box::new(move |files| {
                 if let Some(library) = made.upgrade() {
                     library.take_new(files);

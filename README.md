@@ -2357,6 +2357,30 @@ as **FLAC, 96 kHz, 24 bit → 48 kHz**. A file is left out if there is one with 
 or if it has the format already while others do not. The table then says so. If two files would get
 the same name, such as `Song.wav` and `Song.ogg`, the lossless one is converted.
 
+**Show Advanced Settings** has more to choose. The simple view never uses any of it, so the settings
+above are always one click away.
+
+- **For MP3:** a variable, constant or average bitrate and how high it is, how the two channels are
+  stored, how much effort goes into it, the sample rate, and above which tone the sound is cut off.
+- **For FLAC:** the level from 0 to 12, which only changes the size and the time that it takes, the
+  bits of each sample, and the sample rate. **16, with dither** adds a very low noise, which hides
+  that the other bits are missing. Not every player can play files of the levels 11 and 12.
+- **More options** are those of the encoder that have no setting of their own, each with its value,
+  such as `-reservoir 0` for [MP3](https://ffmpeg.org/ffmpeg-codecs.html#libmp3lame) and
+  `-lpc_type cholesky` for [FLAC](https://ffmpeg.org/ffmpeg-codecs.html#flac). The window lists them
+  if you write another one. With `-af`, the sound goes through [filters of
+  FFmpeg](https://ffmpeg.org/ffmpeg-filters.html), as in `-af "highpass=f=30, volume=-3dB"`. The
+  table does not know what they do to the sound. If the new file is shorter afterward, the window
+  says so.
+- **Files** can leave out tags or pictures. If only some of the files have the format already, you
+  can convert them again as well. **Add a number** makes `Song (2).mp3` if there is a `Song.mp3`.
+  Without tags, there is no list of subtracks in the new file either, but a CUE sheet with its name
+  beside it still counts.
+
+**Convert** keeps what you have chosen for the format, and the window offers it again the next time.
+It is in `$XDG_CONFIG_HOME/media-organizer/converting.ini`
+(`~/.config/media-organizer/converting.ini` by default).
+
 You can go on playing music while files are converted, but not edit or rename any. **Stop** keeps
 the files that are done, and nothing of the others. A file that fails does not stop the others. The
 window lists it with the reason, for example that a part of it cannot be read because it is damaged.
@@ -2368,13 +2392,14 @@ settings](#the-metadata-of-a-file) put them in the new format, also the values t
 library has](#values-that-only-the-library-has) if the new format can hold them. Pictures and
 subtracks come along, as do texts that belong to no tag of the app, unless the settings remove
 those. A CUE sheet beside a file goes with it into another folder. Tags about the old file itself do
-not come along, such as its encoder. If something has no place in the new file, the window says
+not come along, such as its encoder. Neither do values for the loudness, such as ReplayGain, if the
+channels are mixed or you use a filter. If something has no place in the new file, the window says
 what. Other files beside the songs are not copied, such as lyrics, and neither is binary data in the
 tags.
 
 Not everything fits into every format. DSD becomes FLAC with 24 bits and 88.2 kHz, and samples with
-32 bits get 24. MP3 has at most 48 kHz. Lossy files become FLAC with 16 bits. Videos cannot be
-converted.
+32 bits get 24. MP3 has at most 48 kHz. Lossy files become FLAC with 16 bits. The advanced settings
+can choose other numbers for DSD and lossy files. Videos cannot be converted.
 
 The program [FFmpeg](https://ffmpeg.org/) does the work. The gear opens the page **Converting
 Files** of the [settings](#settings), which shows the one that is used and what it can make. It

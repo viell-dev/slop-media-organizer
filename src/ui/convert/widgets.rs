@@ -1,12 +1,14 @@
 //! The widgets of the window around the table.
 
+use std::path::PathBuf;
+
 use gtk::{
     accessible::{Property, Relation},
     prelude::*,
 };
 use media_organizer::convert::FOLDER;
 
-use super::table::Table;
+use super::{advanced::Advanced, table::Table};
 use crate::ui::{dialog, icons::Icon, show_hand};
 
 /// The most space that a list of what went wrong takes from the table.
@@ -21,6 +23,7 @@ pub(super) struct Widgets {
     pub(super) all: gtk::CheckButton,
     /// What the chosen format is good for.
     pub(super) about: gtk::Label,
+    pub(super) advanced: Advanced,
     /// What there is to know about the new files.
     pub(super) warnings: gtk::Box,
     pub(super) beside: gtk::CheckButton,
@@ -34,13 +37,15 @@ pub(super) struct Widgets {
     /// What went wrong, and with which files.
     pub(super) panel: gtk::Box,
     pub(super) note: gtk::Label,
+    /// Goes to the other view.
+    pub(super) mode: gtk::Button,
     pub(super) bar: gtk::ProgressBar,
     pub(super) cancel: gtk::Button,
     pub(super) commit: gtk::Button,
 }
 
 impl Widgets {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(choices: PathBuf) -> Self {
         let line = || {
             let label = gtk::Label::builder()
                 .xalign(0.0)
@@ -56,14 +61,13 @@ impl Widgets {
         settings.update_property(&[Property::Label("Settings for converting files")]);
         settings.set_child(Some(&Icon::Settings.image()));
         show_hand(&settings);
-        let note = line();
-        note.set_text("Tags and pictures are copied. The files that are there stay as they are.");
         Self {
             top: gtk::Box::new(gtk::Orientation::Vertical, 12),
             format: gtk::DropDown::builder().width_request(200).build(),
             settings,
             all: option("Show _all formats"),
             about: line(),
+            advanced: Advanced::new(choices),
             warnings: gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
                 .spacing(4)
@@ -92,7 +96,8 @@ impl Widgets {
                 .css_classes(["file-panel"])
                 .visible(false)
                 .build(),
-            note,
+            note: line(),
+            mode: gtk::Button::new(),
             bar: gtk::ProgressBar::builder()
                 .valign(gtk::Align::Center)
                 .hexpand(true)
@@ -138,11 +143,13 @@ impl Widgets {
         grid.attach(&format, 0, 0, 1, 1);
         grid.attach(&formats, 1, 0, 1, 1);
         grid.attach(&self.about, 1, 1, 1, 1);
-        grid.attach(&self.warnings, 0, 2, 2, 1);
-        grid.attach(&save, 0, 3, 1, 1);
-        grid.attach(&self.beside, 1, 3, 1, 1);
-        grid.attach(&self.converted, 1, 4, 1, 1);
-        grid.attach(&elsewhere, 1, 5, 1, 1);
+        grid.attach(&self.advanced.view, 0, 2, 2, 1);
+        // Below them, so that no choice moves away while it is made.
+        grid.attach(&self.warnings, 0, 3, 2, 1);
+        grid.attach(&save, 0, 4, 1, 1);
+        grid.attach(&self.beside, 1, 4, 1, 1);
+        grid.attach(&self.converted, 1, 5, 1, 1);
+        grid.attach(&elsewhere, 1, 6, 1, 1);
         self.top.append(&grid);
         content.append(&self.top);
 
@@ -167,11 +174,45 @@ impl Widgets {
             .invert_boolean()
             .sync_create()
             .build();
+        self.top
+            .bind_property("sensitive", &self.mode, "sensitive")
+            .sync_create()
+            .build();
+        bottom.append(&self.mode);
         bottom.append(&space);
         bottom.append(&self.bar);
         bottom.append(&self.cancel);
         bottom.append(&self.commit);
         content.append(&bottom);
+    }
+
+    pub(super) fn is_advanced(&self) -> bool {
+        self.advanced.view.get_visible()
+    }
+
+    /// Show the simple view or the advanced one.
+    pub(super) fn set_advanced(&self, is_advanced: bool) {
+        self.advanced.view.set_visible(is_advanced);
+        // It says what the usual settings are.
+        self.about.set_visible(!is_advanced);
+        self.mode.set_label(if is_advanced {
+            "Use Simple Settings"
+        } else {
+            "Show Advanced Settings"
+        });
+    }
+
+    /// Say what the new files get besides the sound.
+    pub(super) fn say_what_comes_along(&self, tags: bool, pictures: bool) {
+        let what = match (tags, pictures) {
+            (true, true) => "Tags and pictures are copied.",
+            (true, false) => "Tags are copied, but no pictures.",
+            (false, true) => "Pictures are copied, but no tags.",
+            (false, false) => "Neither tags nor pictures are copied.",
+        };
+        self.note.set_text(&format!(
+            "{what} The files that are there stay as they are."
+        ));
     }
 
     /// Show texts with a sign before each, or nothing if there are none.
