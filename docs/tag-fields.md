@@ -341,9 +341,9 @@ country** gets a code, including `XE` for Europe and `XW` for Worldwide.
 
 The lookup takes the artists as credited, with their join words. Sort names and splits start off.
 Labels, catalog numbers, ISRCs and people can each have several values. Credits come from the
-recording and the works it performs. A credit on the release counts for a song only if it names
-that disc. **Compilation** is `1` for the MusicBrainz album artist _Various Artists_ and `0`
-for other album artists.
+recording and the works it performs. A credit on the release counts for a song only if it names that
+disc. The lookup offers **Compilation** with the value `1` only for the MusicBrainz album artist
+_Various Artists_. For any other album artist it leaves that tag alone.
 
 Existing MusicBrainz release track IDs take precedence when matching. A recording ID also identifies
 a track if the recording appears only once on that release. Otherwise the app compares the disc,

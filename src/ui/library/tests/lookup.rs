@@ -9,7 +9,7 @@ use std::{
 use super::*;
 use crate::ui::cells::lookup::PORT;
 
-const TITLE: &str = "Look Up Tags for 3 files";
+const TITLE: &str = "Look Up Tags for 3 Files";
 
 pub(super) fn server() -> thread::JoinHandle<()> {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -49,6 +49,45 @@ fn check(window: &gtk::Window, name: &str) -> gtk::CheckButton {
         .unwrap()
 }
 
+fn filter_tracks(pick: &gtk::DropDown) {
+    let search = widgets::<gtk::SearchEntry>(pick).remove(0);
+    let rows = widgets::<gtk::ListView>(pick).remove(0).model().unwrap();
+    assert_eq!(rows.n_items(), 4);
+    search.insert_text("harb", &mut 0);
+    wait_or_tell(
+        || rows.n_items() == 1,
+        || format!("Expected only Glass Harbor, got {} rows", rows.n_items()),
+    );
+    let only = rows
+        .item(0)
+        .unwrap()
+        .downcast::<gtk::StringObject>()
+        .unwrap();
+    assert!(only.string().contains("Glass Harbor"));
+    search.set_text("");
+    wait_for(|| rows.n_items() == 4);
+}
+
+fn toggle_tags(window: &gtk::Window) {
+    let title = check(window, "Title");
+    assert!(title.grab_focus());
+    title.set_active(false);
+    assert!(title.is_focus());
+    assert!(window.child_focus(gtk::DirectionType::TabForward));
+    let artist = check(window, "Artist");
+    assert!(artist.is_focus());
+    artist.set_active(false);
+    assert!(artist.is_focus());
+    title.set_active(true);
+    let all = check(window, "Tag");
+    assert!(all.is_inconsistent());
+    all.set_active(true);
+    assert!(!all.is_inconsistent());
+    all.set_active(false);
+    assert!(!check(window, "Title").is_active());
+    all.set_active(true);
+}
+
 pub(super) fn choose() {
     let window = opened(TITLE);
     let action = |name: &str| button(window.upcast_ref(), name).unwrap();
@@ -65,6 +104,17 @@ pub(super) fn choose() {
     action("Match in File Order").emit_clicked();
     let picks = widgets::<gtk::DropDown>(&window);
     assert_eq!(picks.len(), 3);
+    filter_tracks(&picks[0]);
+    toggle_tags(&window);
+    // Only Glass Harbor has a composer. Removing its match changes the available tags.
+    picks[0].set_selected(0);
+    assert!(
+        widgets::<gtk::CheckButton>(&window)
+            .iter()
+            .all(|b| b.label().as_deref() != Some("Composer"))
+    );
+    picks[0].set_selected(1);
+    assert!(check(&window, "Composer").is_active());
     picks[0].set_selected(2);
     assert_eq!(picks[1].selected(), 1);
     check(&window, "Overwrite existing values").set_active(true);

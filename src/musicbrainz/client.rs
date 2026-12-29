@@ -61,10 +61,9 @@ impl Request {
             let id = path
                 .strip_prefix("musicbrainz.org/release/")
                 .unwrap_or_default()
-                .split(['?', '#'])
+                .split(['/', '?', '#'])
                 .next()
-                .unwrap_or_default()
-                .trim_end_matches('/');
+                .unwrap_or_default();
             return Self::release(id);
         }
         let mut terms = Vec::new();

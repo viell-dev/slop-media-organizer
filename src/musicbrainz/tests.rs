@@ -25,15 +25,13 @@ fn search_links_terms_and_pages() {
     assert!(Request::search(" ", "", "").is_err());
     assert!(Request::search("", "", "https://elsewhere.test/release/123").is_err());
     assert!(Request::release("../release").is_err());
-    assert_eq!(
-        Request::search(
-            "album",
-            "artist",
-            &format!("https://musicbrainz.org/release/{ID}/?view=1")
-        )
-        .unwrap(),
-        Request::release(ID).unwrap()
-    );
+    for suffix in ["/?view=1", "/disc/2", "#disc1"] {
+        let link = format!("https://musicbrainz.org/release/{ID}{suffix}");
+        assert_eq!(
+            Request::search("album", "artist", &link).unwrap(),
+            Request::release(ID).unwrap()
+        );
+    }
     let request = Request::search("A \"name\"", "A + B", "CAT 7").unwrap();
     let client::Kind::Search(q, 0) = &request.0 else {
         panic!()
@@ -70,7 +68,7 @@ fn distinct_values_and_credits_never_copy_unscoped_people() {
     assert_eq!(tags[&Label], ["Pier Nine", "Low Tide"]);
     assert_eq!(tags[&CatalogNumber], ["PIER 012", "LT 12"]);
     assert_eq!(tags[&ReleaseType], ["album", "compilation"]);
-    assert_eq!(tags[&Compilation], ["0"]);
+    assert!(!tags.contains_key(&Compilation));
     assert_eq!(tags[&OriginalDate], ["2004"]);
     assert_eq!(tags[&ReleaseDate], ["2019-05-10"]);
     assert_eq!(tags[&ReleaseCountry], ["XW"]);

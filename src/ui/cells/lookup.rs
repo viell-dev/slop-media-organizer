@@ -52,7 +52,7 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
     }
     let title = format!(
         "Look Up Tags for {}",
-        count(selection.files.len(), "file", "files")
+        count(selection.files.len(), "File", "Files")
     );
     let (window, content) = dialog::titled(parent, Icon::Search, &title, 1090);
     window.set_default_height(742);
