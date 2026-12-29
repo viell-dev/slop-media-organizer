@@ -67,12 +67,10 @@ impl Widgets {
             .sync_create()
             .build();
         grid.attach(&common.advanced.view, 0, 2, 2, 1);
-        // Below them, so that no choice moves away while it is made.
-        grid.attach(&common.warnings, 0, 3, 2, 1);
-        grid.attach(&save, 0, 4, 1, 1);
-        grid.attach(&self.beside, 1, 4, 1, 1);
-        grid.attach(&self.converted, 1, 5, 1, 1);
-        grid.attach(&elsewhere, 1, 6, 1, 1);
+        grid.attach(&save, 0, 3, 1, 1);
+        grid.attach(&self.beside, 1, 3, 1, 1);
+        grid.attach(&self.converted, 1, 4, 1, 1);
+        grid.attach(&elsewhere, 1, 5, 1, 1);
         grid
     }
 }
