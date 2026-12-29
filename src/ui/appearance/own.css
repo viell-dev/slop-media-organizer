@@ -64,6 +64,8 @@ entry, spinbutton, dropdown > button {
     box-shadow: none;
 }
 entry:disabled, spinbutton:disabled { background: @window_bg_color; }
+/* Between a text to choose and its check mark. */
+dropdown > popover row > box { border-spacing: 6px; }
 entry.error, entry.error:focus-within { border-color: @error_color; color: @error_color; }
 spinbutton > button { background: none; border-width: 0 0 0 1px; }
 
