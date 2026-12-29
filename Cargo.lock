@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "media-organizer"
-version = "0.1.0-alpha.44"
+version = "0.1.0-alpha.45"
 dependencies = [
  "bliss-audio-aubio-rs",
  "csv",

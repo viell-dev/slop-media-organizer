@@ -5,6 +5,23 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.45] - 2026-12-29
+
+**Convert Files** makes copies of songs as FLAC or MP3, and **Rip Songs** makes files of the songs
+of a music CD, which now also shows up on Windows. **Look Up Tags** finds an album in MusicBrainz,
+with its cover. The visualizer has six more styles.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. It uses the `ffmpeg` of
+your system to convert and rip, which all other packages bring along. Everything else that they need
+is the same as before, and the library, the custom tags, the settings, the playlist and the columns
+stay.
+
+Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
+build. From an older one, the first start upgrades the index, and the README explains [how to back
+it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Export Template** and **Import Template** beside **Edit** in **Rename Files** and the tag wizard
