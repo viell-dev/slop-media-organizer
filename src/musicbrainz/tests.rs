@@ -296,12 +296,12 @@ fn the_archive_gets_only_the_release_id_and_redirects_to_the_picture() {
                 3 => ("200 OK".into(), b"not an image".to_vec()),
                 _ => ("200 OK".into(), vec![0; crate::tags::pictures::LIMIT + 1]),
             };
-            write!(
-                socket,
+            // The client can leave as soon as it sees Location. Send the headers together.
+            let headers = format!(
                 "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
                 data.len()
-            )
-            .unwrap();
+            );
+            socket.write_all(headers.as_bytes()).unwrap();
             socket.write_all(&data).unwrap();
         }
     });
