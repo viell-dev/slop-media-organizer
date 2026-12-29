@@ -481,6 +481,8 @@ and Alt+Left show and hide them there. Selected subtracks open by themselves.
 - The library finds its values for a subtrack again by the title and by where it starts and ends, so
   that you can change either one in another program.
 
+**Make files of them** with [**Convert**](#converting-files), one for each subtrack that you select.
+
 **Calculate ReplayGain** measures each subtrack that you select by itself, for a track gain of its
 own, and those with the same album together. A selected file is measured as a whole. If you select
 both, the sound of a recording counts once for its album. The values of a track go to where the
@@ -2367,6 +2369,15 @@ The table shows the new names, about how large the files get, and what changes a
 as **FLAC, 96 kHz, 24 bit → 48 kHz**. A file is left out if there is one with its new name already,
 or if it has the format already while others do not. The table then says so. If two files would get
 the same name, such as `Song.wav` and `Song.ogg`, the lossless one is converted.
+
+**Select the subtracks of a recording to make a file of each**, such as the songs of a concert or
+the chapters of an audiobook. The command is **Convert _n_ Subtracks** then. Each new file has the
+sound of its subtrack from the first sample to the last, its own tags, and those that it shares with
+the others, such as the album. It is called after its number and its title, as in `02 Low Tide.mp3`,
+or `Concert 02.mp3` if it has no title. [Characters that a name cannot
+have](#characters-that-are-replaced) are replaced. FLAC is offered for the subtracks of a FLAC file
+too. A recording that is converted as a whole keeps its subtracks. If it is selected together with
+some of them, only those are converted.
 
 **Show Advanced Settings** has more to choose. The simple view never uses any of it, so the settings
 above are always one click away.

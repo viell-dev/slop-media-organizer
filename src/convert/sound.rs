@@ -3,10 +3,11 @@
 use std::{path::Path, time::Duration};
 
 use super::{
-    Bitrate, Channels, Depth, Encoding,
+    Bitrate, Channels, Depth, Encoding, Target,
     recipe::{MP3_BITRATES, MP3_RATES},
 };
 use crate::{
+    player::Part,
     rename::is_lossless,
     tags::{self, Format},
 };
@@ -38,8 +39,10 @@ pub struct Sound {
     pub channels: Option<u8>,
     /// How long it is.
     pub length: Duration,
-    /// How many bytes the file has.
+    /// How many bytes the file has, or about how many it has for this part.
     pub size: u64,
+    /// Which part of the file this is, if it is not all of it.
+    pub part: Option<Part>,
 }
 
 /// The numbers of the sound in a new file.
@@ -73,7 +76,26 @@ impl Sound {
             channels: file.properties.channels().filter(|count| *count > 0),
             length: file.properties.duration(),
             size: file.size,
+            part: None,
         })
+    }
+
+    /// One of the songs within it.
+    pub(super) fn within(self, part: Part) -> Self {
+        let length = part.length(Some(self.length)).unwrap_or(self.length);
+        let millis = |length: Duration| length.as_millis().max(1);
+        let size = u128::from(self.size) * millis(length) / millis(self.length);
+        Self {
+            length,
+            size: u64::try_from(size).unwrap_or(self.size),
+            part: Some(part),
+            ..self
+        }
+    }
+
+    /// Whether it is a file of this format already, and no song within one.
+    pub(super) fn is(&self, target: Target) -> bool {
+        self.part.is_none() && self.format == target.format()
     }
 
     /// What it is in a few words, such as `FLAC, 44.1 kHz, 16 bit`.
@@ -225,7 +247,7 @@ impl Sound {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::convert::{Flac, Recipe, Target};
+    use crate::convert::{Flac, Recipe};
 
     fn usual(target: Target) -> Encoding {
         Recipe::usual(target).encoding
@@ -240,6 +262,7 @@ mod tests {
             channels: Some(2),
             length: Duration::from_mins(4),
             size: 30_000_000,
+            part: None,
         }
     }
 

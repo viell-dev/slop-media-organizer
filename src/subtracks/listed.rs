@@ -1,6 +1,6 @@
 //! What each song in a recording is and has, as opposed to the recording as a whole.
 
-use std::{borrow::Cow, sync::Arc, time::Duration};
+use std::{borrow::Cow, collections::BTreeSet, sync::Arc, time::Duration};
 
 use super::{Beside, Found, Song, Source, find, put};
 use crate::{
@@ -122,6 +122,30 @@ impl Listed {
         });
         let shared = shared.into_iter().flatten();
         shared.map(|value| value.as_str().into()).collect()
+    }
+
+    /// All that this song has: its own values, what is `kept` for it, and what it has from its `file`.
+    pub(crate) fn values(&self, kept: &Kept, file: &Fields) -> Fields {
+        let kept_fields = kept.iter().map(|(field, _)| field);
+        let own = self.own.keys().copied().chain(kept_fields);
+        let shared = self.shared.keys().copied().chain([Field::Artist]);
+        let fields: BTreeSet<_> = own.chain(shared).chain(file.keys().copied()).collect();
+        let values = fields.into_iter().map(|field| {
+            let own = self.own(field).iter().map(|own| own.as_str().into());
+            let own: Vec<Cow<'_, str>> = own.collect();
+            let values = if let Some(kept) = kept.values(field, &own) {
+                kept.to_vec()
+            } else if own.is_empty() {
+                let of_file = file.get(&field).into_iter().flatten();
+                let of_file = || of_file.map(|value| value.as_str().into()).collect();
+                let inherited = self.inherited(field, kept, of_file).into_iter();
+                inherited.map(Cow::into_owned).collect()
+            } else {
+                self.own(field).to_vec()
+            };
+            (field, values)
+        });
+        values.filter(|(_, values)| !values.is_empty()).collect()
     }
 
     /// What the list has for this song, by itself or for all of them together. The latter only counts

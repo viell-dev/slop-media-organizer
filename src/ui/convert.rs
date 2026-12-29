@@ -7,7 +7,7 @@ mod window;
 
 use std::path::PathBuf;
 
-use media_organizer::{library::RenamedFiles, rename::Song, tags::Custom};
+use media_organizer::{convert, library::RenamedFiles, rename::Song};
 
 pub(super) use self::window::open;
 
@@ -16,7 +16,7 @@ pub(super) use self::advanced::tests::the_usual_settings_come_first;
 
 /// What the window is opened with.
 pub(super) struct Opening {
-    /// The selected files.
+    /// The selected files and songs within files.
     pub(super) songs: Vec<Song>,
     /// Where it gets the settings from.
     pub(super) settings: Box<dyn Fn() -> Settings>,
@@ -34,9 +34,7 @@ type Change = Box<dyn Fn(&gtk::Window, Box<dyn Fn()>)>;
 /// The settings that a conversion depends on.
 #[derive(Default)]
 pub(super) struct Settings {
-    pub(super) custom: Custom,
-    /// The library folders.
-    pub(super) libraries: Vec<PathBuf>,
+    pub(super) files: convert::Settings,
     /// The program that the user has chosen.
     pub(super) program: Option<PathBuf>,
     /// The folder for programs.

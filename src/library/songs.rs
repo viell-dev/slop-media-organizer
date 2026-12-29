@@ -47,6 +47,11 @@ impl Within {
         (self.song.number, self.song.part)
     }
 
+    /// What only the library has for the file.
+    pub(crate) fn kept_for_file(&self) -> &Kept {
+        &self.file
+    }
+
     /// A song of a file that was not read yet, of which nothing but its place is known.
     #[must_use]
     pub fn unread(number: u32, part: Part) -> Self {
