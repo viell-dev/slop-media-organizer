@@ -7,8 +7,8 @@ use media_organizer::{
 use super::{Canvas, column_menu::COLUMN_MENU, picture::PICTURES};
 use crate::ui::{
     cells::{
-        Apply, auto_number, changed, credits, entry, entry_limit, split_selected, tags_from_name,
-        values,
+        Apply, auto_number, changed, credits, entry, entry_limit, lookup, split_selected,
+        tags_from_name, values,
     },
     icons::Icon,
 };
@@ -117,7 +117,7 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
         }),
         command("Look Up Tags", "look-up", &[], |imp| {
             if let Some(window) = imp.window() {
-                crate::ui::cells::lookup::open(&imp.cells, &window);
+                lookup::open(&imp.cells, &window, lookup::Rows::Files);
             }
         }),
     ],

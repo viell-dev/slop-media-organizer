@@ -195,7 +195,7 @@ impl Source for Fake {
 fn fine(readings: usize) -> Outcome {
     Outcome {
         readings,
-        doubtful: Vec::new(),
+        ..Outcome::default()
     }
 }
 
@@ -297,8 +297,12 @@ fn what_cannot_be_read_is_silent() {
         drive.broken = 200..203;
         let (outcome, file) = drive.song(2, again).unwrap();
         let place = duration(125)..duration(128);
-        let doubtful = vec![place];
-        assert_eq!(outcome, Outcome { readings, doubtful });
+        let lost = vec![place];
+        let expected = Outcome {
+            lost,
+            ..fine(readings)
+        };
+        assert_eq!(outcome, expected);
         // Once with others, and once alone.
         assert_eq!(drive.tries.get(), readings * 4);
         let first = drive.contents.tracks[1].start * FRAMES;

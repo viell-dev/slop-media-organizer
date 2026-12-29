@@ -14,8 +14,8 @@ use media_organizer::{
 };
 
 use super::{
-    Cell, Edition, Field, Rc, RefCell, Window, column, count, cover::Cover, horizontal, label, row,
-    scroll, value, vertical,
+    Cell, Edition, Field, Rc, RefCell, Rows, Window, Wording, column, count, cover::Cover,
+    horizontal, label, row, scroll, value, vertical,
 };
 use gtk::{glib, prelude::*};
 
@@ -108,7 +108,7 @@ impl Compare {
         let names = track_names(album);
         let files_to_match = owner.selection.files.iter().map(|file| file.song.clone());
         let matches = match_tracks(&files_to_match.collect::<Vec<_>>(), &album.tracks);
-        file_header(&page);
+        header(&page, owner.words.title[0]);
         for file in &owner.selection.files {
             let line = row();
             line.append(&column(&file.name, 32));
@@ -132,12 +132,13 @@ impl Compare {
         let unused = column("", 20);
         actions.append(&unused);
         page.append(&actions);
-        page.append(&label("Take for all matched files"));
+        let what = format!("Take for all matched {}", owner.words.several);
+        page.append(&label(&what));
         let names = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         let cover = owner.cover(&album.edition.id);
         let (picture, image) = TagLine::front(&names);
         picture.row.set_visible(cover.is_some());
-        let (tags, all) = tag_list(&page, &names, &picture.row);
+        let (tags, all) = tag_list(&page, &names, (&picture.row, owner.words.before));
         let overwrite = gtk::CheckButton::with_label("Overwrite existing values");
         overwrite.set_active(owner.choices.borrow().overwrite);
         page.append(&overwrite);
@@ -174,7 +175,7 @@ impl Compare {
             apply,
             revision: Cell::default(),
         });
-        this.order_button(&actions);
+        this.order_button(&actions, owner.words.in_order);
         this.connect_buttons(owner, &back, &cancel, &overwrite);
         this.files.select_row(this.files.row_at_index(0).as_ref());
         this.connect();
@@ -267,9 +268,8 @@ impl Compare {
         ));
     }
 
-    fn order_button(self: &Rc<Self>, actions: &gtk::Box) {
+    fn order_button(self: &Rc<Self>, actions: &gtk::Box, title: &str) {
         let discs: BTreeSet<_> = self.album.tracks.iter().map(|t| t.disc).collect();
-        let title = "Match in File Order";
         if discs.len() == 1 {
             let button = gtk::Button::with_label(title);
             button.connect_clicked(glib::clone!(
@@ -307,15 +307,30 @@ impl Compare {
     }
 
     fn in_order(self: &Rc<Self>, disc: Option<usize>) {
+        let Some(owner) = self.owner.upgrade() else {
+            return;
+        };
         let mut tracks = self
             .album
             .tracks
             .iter()
             .enumerate()
             .filter(|(_, t)| disc.is_none_or(|d| t.disc == d));
-        for index in &mut *self.matches.borrow_mut() {
-            *index = tracks.next().map(|(i, _)| i);
+        let mut matches = self.matches.borrow_mut();
+        if let Rows::Songs(numbers) = &owner.rows {
+            // MusicBrainz also lists what is hidden before the first song, and tracks with files.
+            for (index, number) in matches.iter_mut().zip(numbers) {
+                let mut tracks = tracks.clone();
+                *index = tracks
+                    .find(|(_, t)| t.position == usize::from(*number))
+                    .map(|(i, _)| i);
+            }
+        } else {
+            for index in &mut *matches {
+                *index = tracks.next().map(|(i, _)| i);
+            }
         }
+        drop(matches);
         self.update();
     }
 
@@ -398,7 +413,7 @@ impl Compare {
         let message = format!(
             "{} in {} would change.",
             count(preview.cells(), "cell", "cells"),
-            count(preview.files, "file", "files")
+            count(preview.files, owner.words.one, owner.words.several)
         );
         self.summary.set_text(&message);
         self.summary.set_tooltip_text(Some(&message));
@@ -424,14 +439,14 @@ impl Compare {
         for (field, values) in preview.rows {
             let take = choices.take.contains(&field);
             active += usize::from(take);
-            lines[&field].update(take, &values);
+            lines[&field].update(take, &values, owner.words);
         }
         let total = lines.len() + usize::from(front.is_some());
         if let Some(mut row) = front {
             let take = choices.take.contains(&Field::Pictures);
             active += usize::from(take);
             row.new = facts;
-            self.picture.update(take, &row);
+            self.picture.update(take, &row, owner.words);
         }
         self.all.set_sensitive(total > 0);
         self.all.set_active(active > 0 && active == total);
@@ -503,11 +518,11 @@ impl Compare {
 fn tag_list(
     page: &gtk::Box,
     names: &gtk::SizeGroup,
-    picture: &gtk::Box,
+    (picture, before): (&gtk::Box, &str),
 ) -> (gtk::Box, gtk::CheckButton) {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let header = TagLine::new("Tag", names);
-    header.show("In the file", "From the release", "Changes");
+    header.show(before, "From the release", "Changes");
     header.row.add_css_class("heading");
     list.append(&header.row);
     list.append(picture);
@@ -568,14 +583,14 @@ impl TagLine {
         (line, image)
     }
 
-    fn update(&self, take: bool, values: &Row) {
+    fn update(&self, take: bool, values: &Row, words: &Wording) {
         self.button.set_active(take);
         let mut changes = if !take {
             "—".into()
         } else if values.changes == 0 {
             "(kept)".into()
         } else {
-            count(values.changes, "file", "files")
+            count(values.changes, words.one, words.several)
         };
         if values.library > 0 {
             changes = format!("{changes} · {} library only", values.library);
@@ -601,10 +616,10 @@ fn track_names(album: &Release) -> gtk::StringList {
     names
 }
 
-fn file_header(page: &gtk::Box) {
+fn header(page: &gtk::Box, what: &str) {
     let headers = row();
     headers.add_css_class("heading");
-    headers.append(&column("File", 32));
+    headers.append(&column(what, 32));
     headers.append(&column("Length", 7));
     headers.append(&column("Track and length", 43));
     page.append(&headers);

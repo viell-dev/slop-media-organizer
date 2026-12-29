@@ -121,7 +121,7 @@ impl fmt::Display for Error {
             }
             Self::MusicCd => f.write_str(
                 "A music CD cannot be in the library, which would take the songs of the next CD for \
-                 the same ones. Rename Files can copy the songs to a folder of the library.",
+                 the same ones. Rip Songs can make files of them in a folder of the library.",
             ),
             Self::UnknownLibrary => f.write_str("This library has been removed."),
             Self::InvalidName => f.write_str("Enter a name that no other library has."),

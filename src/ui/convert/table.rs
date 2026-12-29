@@ -1,16 +1,11 @@
-//! The table with the files and what they become.
+//! The table with the files or songs and what they become.
 
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gtk::{accessible::Property, glib, prelude::*};
 
 /// The titles of the columns, and whether they get the space that is left.
-const COLUMNS: [(&str, bool); 4] = [
-    ("File", true),
-    ("Sound", false),
-    ("New file", true),
-    ("Size", false),
-];
+pub(super) type Columns = &'static [(&'static str, bool)];
 
 /// The place of a row and of a column.
 type Place = (u32, usize);
@@ -57,7 +52,7 @@ impl Cell {
 /// The texts by row, and the labels that show some of them now.
 #[derive(Default)]
 struct Texts {
-    rows: RefCell<Vec<[Cell; COLUMNS.len()]>>,
+    rows: RefCell<Vec<Vec<Cell>>>,
     labels: RefCell<HashMap<Place, gtk::Label>>,
 }
 
@@ -66,7 +61,7 @@ impl Texts {
         let labels = self.labels.borrow();
         let (&(row, column), _) = labels.iter().find(|(_, shown)| *shown == label)?;
         let rows = self.rows.borrow();
-        let cell = &rows.get(row as usize)?[column];
+        let cell = rows.get(row as usize)?.get(column)?;
         let cut_off = label.layout().is_ellipsized();
         cell.tip
             .clone()
@@ -79,28 +74,35 @@ pub(super) struct Table {
     /// It only has the number of rows.
     model: gtk::StringList,
     texts: Rc<Texts>,
+    columns: Columns,
 }
 
 impl Table {
-    pub(super) fn new() -> Self {
+    /// An empty table, whose name is only read out.
+    pub(super) fn new(name: &str, columns: Columns) -> Self {
         let model = gtk::StringList::new(&[]);
         let list = gtk::ColumnView::builder()
             .model(&gtk::NoSelection::new(Some(model.clone())))
             .show_column_separators(true)
             .build();
-        list.update_property(&[Property::Label("Files to convert")]);
+        list.update_property(&[Property::Label(name)]);
         let texts = Rc::<Texts>::default();
-        for (index, (title, expand)) in COLUMNS.into_iter().enumerate() {
+        for (index, (title, expand)) in columns.iter().enumerate() {
             let factory = factory(&texts, index);
-            let column = gtk::ColumnViewColumn::new(Some(title), Some(factory));
-            column.set_expand(expand);
+            let column = gtk::ColumnViewColumn::new(Some(*title), Some(factory));
+            column.set_expand(*expand);
             column.set_resizable(true);
             list.append_column(&column);
         }
-        Self { list, model, texts }
+        Self {
+            list,
+            model,
+            texts,
+            columns,
+        }
     }
 
-    pub(super) fn fill(&self, rows: Vec<[Cell; COLUMNS.len()]>) {
+    pub(super) fn fill(&self, rows: Vec<Vec<Cell>>) {
         let names = vec![""; rows.len()];
         self.model.splice(0, self.model.n_items(), &[]);
         self.texts.rows.replace(rows);
@@ -109,7 +111,7 @@ impl Table {
 
     /// Change what a row has in some of the last columns.
     pub(super) fn set_last<const COUNT: usize>(&self, row: usize, cells: [Cell; COUNT]) {
-        let first = COLUMNS.len() - COUNT;
+        let first = self.columns.len() - COUNT;
         for (cell, column) in cells.into_iter().zip(first..) {
             let place = (u32::try_from(row).unwrap_or(u32::MAX), column);
             if let Some(label) = self.texts.labels.borrow().get(&place) {
@@ -151,8 +153,10 @@ fn factory(texts: &Rc<Texts>, column: usize) -> gtk::SignalListItemFactory {
         if let Some((place, label)) = label(item)
             && let Some(texts) = shown.upgrade()
         {
-            if let Some(cells) = texts.rows.borrow().get(place.0 as usize) {
-                cells[column].show_in(&label);
+            if let Some(cells) = texts.rows.borrow().get(place.0 as usize)
+                && let Some(cell) = cells.get(column)
+            {
+                cell.show_in(&label);
             }
             texts.labels.borrow_mut().insert(place, label);
         }

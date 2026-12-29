@@ -24,14 +24,16 @@ use std::{
     time::Duration,
 };
 
-use compare::{MARGIN, Take, merge};
+use compare::{MARGIN, Merged, Take, merge};
 pub use system::Drive;
 
 /// The two samples of 16 bits for the same moment, one for each side. A WAV file has the same bytes.
-type Frame = [u8; 4];
+pub type Frame = [u8; 4];
 
-/// How many frames a sector has, and how many sectors a second.
-const FRAMES: u32 = 588;
+/// How many frames a sector has.
+pub const FRAMES: u32 = 588;
+
+/// How many sectors a second has.
 const SECTORS_IN_A_SECOND: u32 = 75;
 
 /// How many sectors a drive is asked for at once. With more than 64 KiB, some do not answer Windows.
@@ -82,7 +84,7 @@ struct Table {
 
 /// Reading one song into a WAV file.
 #[derive(Clone, Copy, Debug)]
-pub struct Reading<'a> {
+pub(crate) struct Reading<'a> {
     /// What is on the disc with the song.
     pub contents: &'a Contents,
     /// The number of its track.
@@ -98,9 +100,10 @@ pub struct Reading<'a> {
 pub struct Outcome {
     /// How often it was read, or the part of it that was read most often.
     pub readings: usize,
-    /// The places that never were the same twice, and those that the drive could not read, where the
-    /// file is silent.
+    /// The places that never were the same twice.
     pub doubtful: Vec<Range<Duration>>,
+    /// The places that the drive could not read, where the file is silent.
+    pub lost: Vec<Range<Duration>>,
 }
 
 /// Why reading ended early.
@@ -111,9 +114,19 @@ enum End {
 }
 
 /// A drive, or what stands for one in tests.
-trait Source {
+pub trait Source {
+    /// What is on the disc in it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is none.
     fn contents(&self) -> io::Result<Contents>;
+
     /// Fill `sound` with the sectors from `start` on.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the drive cannot read them all.
     fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()>;
 }
 
@@ -192,9 +205,9 @@ impl Reading<'_> {
     ///
     /// Returns why there is no new file: another one has its name or it cannot be written, or the disc
     /// is no longer in the drive.
-    pub fn run(
+    pub(crate) fn run<S: Source + ?Sized>(
         &self,
-        drive: &Drive,
+        drive: &S,
         stop: &AtomicBool,
         tell: impl FnMut(f64),
     ) -> Result<Option<Outcome>, String> {
@@ -211,7 +224,7 @@ impl Reading<'_> {
         }
     }
 
-    fn read<S: Source>(
+    fn read<S: Source + ?Sized>(
         &self,
         source: &S,
         file: &mut impl Write,
@@ -234,26 +247,29 @@ impl Reading<'_> {
             done: 0,
         };
         let mut outcome = Outcome::default();
-        let mut doubtful = Vec::new();
+        let (mut doubtful, mut lost) = (Vec::new(), Vec::new());
         let mut before = Vec::new();
         for part in 0..parts {
             let first = |part| song.start + share(song.length, part, parts);
             let range = first(part)..first(part + 1);
-            let (sound, unsure, readings) = reader.part(&range, &before)?;
+            let (merged, readings) = reader.part(&range, &before)?;
+            let sound = merged.sound;
             file.write_all(sound.as_flattened())?;
             let from = range.start - song.start;
-            doubtful.extend(unsure.into_iter().map(|sector| from + sector));
+            doubtful.extend(merged.doubtful.iter().map(|sector| from + sector));
+            lost.extend(merged.lost.iter().map(|sector| from + sector));
             outcome.readings = outcome.readings.max(readings);
             let tail = sound.len().saturating_sub((MARGIN * FRAMES) as usize);
             before = sound[tail..].to_vec();
         }
         outcome.doubtful = places(&doubtful);
+        outcome.lost = places(&lost);
         Ok(outcome)
     }
 }
 
 /// What reads the parts of a song.
-struct Reader<'a, S, T> {
+struct Reader<'a, S: ?Sized, T> {
     source: &'a S,
     contents: &'a Contents,
     /// The sectors that can be read, which is more than the song.
@@ -267,29 +283,23 @@ struct Reader<'a, S, T> {
     done: u32,
 }
 
-impl<S: Source, T: FnMut(f64)> Reader<'_, S, T> {
-    /// Read a part of the song that follows this sound. Return it with those of its sectors that are
-    /// doubtful, and how often it was read.
-    fn part(
-        &mut self,
-        range: &Range<u32>,
-        before: &[Frame],
-    ) -> Result<(Vec<Frame>, Vec<u32>, usize), End> {
+impl<S: Source + ?Sized, T: FnMut(f64)> Reader<'_, S, T> {
+    /// Read a part of the song that follows this sound. Return also how often it was read.
+    fn part(&mut self, range: &Range<u32>, before: &[Frame]) -> Result<(Merged, usize), End> {
         let mut takes = Vec::with_capacity(self.enough);
         loop {
             takes.push(self.take(range, &takes)?);
             if takes.len() < self.enough {
                 continue;
             }
-            let (sound, doubtful) = merge(before, &takes, range.end - range.start, self.enough);
-            let mut open = doubtful
-                .iter()
-                .filter(|sector| !given_up(&takes, i64::from(**sector)));
+            let merged = merge(before, &takes, range.end - range.start, self.enough);
+            let open = merged.doubtful.iter().chain(&merged.lost);
+            let mut open = open.filter(|sector| !given_up(&takes, i64::from(**sector)));
             if self.enough == 1 || takes.len() == MOST || open.next().is_none() {
                 self.check()?;
                 self.done += 1;
                 (self.tell)(f64::from(self.done) / f64::from(self.parts));
-                return Ok((sound, doubtful, takes.len()));
+                return Ok((merged, takes.len()));
             }
         }
     }

@@ -9,7 +9,7 @@ use media_organizer::{
     library::{Files, Playlist, Presence, Song},
 };
 
-use super::{super::editor::count, Library, actions};
+use super::{super::editor::count, Library, actions, converting::songs_of_cd};
 use crate::ui::{file_manager, replaygain};
 
 /// How many rows are files and how many are songs within one.
@@ -137,6 +137,7 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
     let mut recordings = HashSet::new();
     let mut unavailable = 0;
     let mut opens = false;
+    let mut on_cd = false;
     if let Some(files) = list {
         for record in grid.selected_records() {
             let entry = files.entry(record);
@@ -149,9 +150,12 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
         for record in uncovered(grid, files) {
             playable.add(files.entry(record).within.is_none());
         }
+        let mut paths = Vec::new();
         for record in converted(grid, files) {
             converts.add(files.entry(record).within.is_none());
+            paths.push(files.path(record));
         }
+        on_cd = songs_of_cd(paths.iter().map(|path| &**path)).is_some();
     }
     let menu = gio::Menu::new();
     let rows = selected.title();
@@ -166,8 +170,13 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
     // Names and places on the drive are those of files.
     let files = count(recordings.len(), "File", "Files");
     menu.append(Some(&format!("Rename {files}")), Some("win.rename-files"));
-    let rows = converts.title();
-    menu.append(Some(&format!("Convert {rows}")), Some("win.convert-files"));
+    if on_cd {
+        let songs = count(converts.files, "Song", "Songs");
+        menu.append(Some(&format!("Rip {songs}")), Some("win.rip-songs"));
+    } else {
+        let rows = converts.title();
+        menu.append(Some(&format!("Convert {rows}")), Some("win.convert-files"));
+    }
     replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
     let rows = playable.title();
     menu.append(

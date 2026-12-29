@@ -19,7 +19,7 @@ use super::{
     name, parent,
     replace::{Replacements, shorten},
     system::{self, LONGEST_PATH},
-    template::{Action, Content, Place, Template},
+    template::{Action, Content, Part, Place, Template},
     value::{Value, is_lossless},
     work::{self, Work},
 };
@@ -380,6 +380,30 @@ fn can_only_be_copied(song: &Song, template: &Template, access: &mut Permissions
         && (is_on_cd || !access.allows(parent(&song.path)))
 }
 
+/// The folders and the name that a template gives a new file with these tags, without an extension. The
+/// name is empty if the file has none of the values in it. No name is longer than the `limit`.
+pub(crate) fn names_for(
+    entry: &Entry,
+    template: &Template,
+    (replacements, custom): (&Replacements, &Custom),
+    limit: usize,
+) -> (PathBuf, String) {
+    let info = entry.content.info();
+    let lossless = info.and_then(|info| is_lossless(info.format));
+    let naming = Naming {
+        template,
+        replacements,
+        custom,
+    };
+    let find = |value: Value| value.of(entry, lossless, custom);
+    let folders = if template.action == Action::Rename {
+        PathBuf::new()
+    } else {
+        naming.folders(limit, &find)
+    };
+    (folders, naming.write(&template.file, false, &find))
+}
+
 /// What names are made with.
 struct Naming<'a> {
     template: &'a Template,
@@ -388,23 +412,30 @@ struct Naming<'a> {
 }
 
 impl Naming<'_> {
+    /// The name of one folder or file.
+    fn write(&self, parts: &[Part], folder: bool, find: name::Find<'_>) -> String {
+        self.replacements.clean(&name::level(parts, find), folder)
+    }
+
+    /// The folders of the template, below its place.
+    fn folders(&self, limit: usize, find: name::Find<'_>) -> PathBuf {
+        let folders = self.template.folders.iter();
+        let folders = folders.map(|parts| self.write(parts, true, find));
+        folders.map(|name| shorten(&name, "", limit)).collect()
+    }
+
     /// What a file is to be called, without a look at what is there.
     fn row(&self, song: &Song, base: &Path, limit: usize, find: name::Find<'_>) -> Row {
         let template = self.template;
-        let write = |parts: &[_], folder| {
-            let name = name::level(parts, find);
-            self.replacements.clean(&name, folder)
-        };
         let folder = if template.action == Action::Rename {
             let folder = parent(&song.path);
             folder.strip_prefix(base).unwrap_or(folder).to_owned()
         } else {
-            let folders = template.folders.iter().map(|parts| write(parts, true));
-            folders.map(|name| shorten(&name, "", limit)).collect()
+            self.folders(limit, find)
         };
         let extension = extension(song, template);
         let mut errors = Vec::new();
-        let name = shorten(&write(&template.file, false), &extension, limit);
+        let name = shorten(&self.write(&template.file, false, find), &extension, limit);
         let mut to = Some(base.join(&folder).join(format!("{name}{extension}")));
         if name.is_empty() {
             to = None;

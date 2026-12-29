@@ -27,6 +27,13 @@ pub fn is_cd(folder: &Path) -> bool {
     name(folder).starts_with(b"cdda:host=") && folder.parent().is_some_and(is_place)
 }
 
+/// The number of a song on a CD, given its file in the folder that [stands for the CD](is_cd).
+#[must_use]
+pub fn number_on_cd(song: &Path) -> Option<u8> {
+    let name = song.file_stem()?.to_str()?;
+    name.rsplit(' ').next()?.parse().ok()
+}
+
 /// How a song of this size sounds, which is the same on every CD.
 pub(super) fn properties(size: u64) -> FileProperties {
     const RATE: u32 = 44_100;
@@ -79,9 +86,8 @@ fn texts(song: &Path, cd: &gio::FileInfo, own: &gio::FileInfo) -> Id3v2Tag {
         let frame = TextInformationFrame::new(id, TextEncoding::UTF8, artist);
         tag.insert(Frame::Text(frame));
     }
-    let name = song.file_stem().unwrap_or_default().to_string_lossy();
-    if let Some(Ok(number)) = name.rsplit(' ').next().map(str::parse) {
-        tag.set_track(number);
+    if let Some(number) = number_on_cd(song) {
+        tag.set_track(number.into());
     }
     tag
 }

@@ -32,7 +32,43 @@ thread_local! {
     pub(in crate::ui) static PORT: Cell<u16> = const { Cell::new(0) };
 }
 
+/// What the window is for.
+pub(in crate::ui) enum Rows {
+    Files,
+    /// The songs of a CD, which are no files yet, by their numbers on it.
+    Songs(Vec<u8>),
+}
+
+/// What the window calls the rows that it is for.
+struct Wording {
+    one: &'static str,
+    several: &'static str,
+    /// The same as a title.
+    title: [&'static str; 2],
+    in_order: &'static str,
+    /// Where the tags are that would change.
+    before: &'static str,
+}
+
+const FILES: Wording = Wording {
+    one: "file",
+    several: "files",
+    title: ["File", "Files"],
+    in_order: "Match in File Order",
+    before: "In the file",
+};
+
+const SONGS: Wording = Wording {
+    one: "song",
+    several: "songs",
+    title: ["Song", "Songs"],
+    in_order: "Match in Track Order",
+    before: "Now",
+};
+
 struct Window {
+    rows: Rows,
+    words: &'static Wording,
     dialog: glib::WeakRef<gtk::Window>,
     cells: Cells,
     generation: u64,
@@ -46,16 +82,19 @@ struct Window {
     choices: RefCell<Choices>,
 }
 
-pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
+pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, rows: Rows) {
     let selection = Selection::new(&cells.grid());
     if selection.files.is_empty() {
         cells.report("Select the files of an album first.");
         return;
     }
-    let title = format!(
-        "Look Up Tags for {}",
-        count(selection.files.len(), "File", "Files")
-    );
+    let words = match rows {
+        Rows::Files => &FILES,
+        Rows::Songs(_) => &SONGS,
+    };
+    let [one, several] = words.title;
+    let title = count(selection.files.len(), one, several);
+    let title = format!("Look Up Tags for {title}");
     let (window, content) = dialog::titled(parent, Icon::Search, &title, 1090);
     window.set_default_height(742);
     let search = search::Search::new(&selection);
@@ -70,6 +109,8 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
         choices.take = keys.iter().filter_map(|s| Field::from_key(s)).collect();
     }
     let this = Rc::new(Window {
+        rows,
+        words,
         dialog: window.downgrade(),
         cells: cells.clone(),
         generation: cells.generation(),

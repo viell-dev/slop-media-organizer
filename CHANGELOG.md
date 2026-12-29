@@ -17,6 +17,10 @@ uses [Semantic Versioning](https://semver.org/).
   program FFmpeg does the work, which comes with the Windows packages and the AppImage. The new page
   **Converting Files** in the settings shows which one is used, and lets you take another one
   ([#542](https://github.com/viell-dev/slop-media-organizer/issues/542)).
+- **Rip Songs** in the context menu of the songs on a music CD makes FLAC or MP3 files of them.
+  **Look Up Tags** in its window finds the album, also by the lengths of the songs alone, and your
+  templates name the files. Each song is read until two readings are the same, and the window says
+  where they never are ([#543](https://github.com/viell-dev/slop-media-organizer/issues/543)).
 - **Remove from Library** in the context menu takes files that are missing or not reachable out of
   the library, such as those of a drive that will not be back. It asks first, and changes nothing on
   any drive ([#538](https://github.com/viell-dev/slop-media-organizer/issues/538)).

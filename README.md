@@ -396,24 +396,21 @@ those of its subfolders. Headings work as in the editor, except that
 Shift+click adds a column to the sort like Ctrl+click. [Columns and presets](#columns-and-presets)
 describes how to choose which columns show.
 
-**Edit Tags** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
-Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files**,
-[**Rename _n_ Files**](#renaming-files), [**Convert _n_
-Files**](#converting-files), [**Calculate ReplayGain**](#calculate-replaygain),
-**Add _n_ Files to Playlist**, **Play _n_ Files Next**, [**Show in File
-Manager**](#files-in-the-file-manager), **Select All**, [**Remove _n_ Files from
-Library**](#files-that-are-not-found) for files that are unavailable,
-[**Delete _n_ Files**](#deleting-files-and-folders) and the commands for
-[columns](#columns-and-presets).
+**Edit Tags** (Ctrl+E) opens the tag editor on the selected files, in the order shown. Right-click a
+row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files**, [**Rename _n_
+Files**](#renaming-files), [**Convert _n_ Files**](#converting-files), [**Calculate
+ReplayGain**](#calculate-replaygain), **Add _n_ Files to Playlist**, **Play _n_ Files Next**,
+[**Show in File Manager**](#files-in-the-file-manager), **Select All**, [**Remove _n_ Files from
+Library**](#files-that-are-not-found) for files that are unavailable, [**Delete _n_
+Files**](#deleting-files-and-folders) and the commands for [columns](#columns-and-presets).
 Right-clicking a file outside the selection selects it first. Of the library commands, only
 **Calculate ReplayGain** writes to audio files. Only **Rename Files** moves, copies and renames
-files, and it updates [their names in CUE sheets](#other-files). **Convert Files** only makes new
-ones. Only **Delete _n_ Files** and
-**Delete Folder** delete any.
-The editor reads the files again and has its own column layout. Close it to return to the library
-with the same selection. The library
-then reads the edited files again: saved values appear and sort into place, and
-discarded edits never reach the index.
+files, and it updates [their names in CUE sheets](#other-files). **Convert Files** and **Rip
+Songs**, which is there for the songs of a [CD](#ripping-a-music-cd), only make new ones. Only
+**Delete _n_ Files** and **Delete Folder** delete any. The editor reads the files again and has its
+own column layout. Close it to return to the library with the same selection. The library then reads
+the edited files again: saved values appear and sort into place, and discarded edits never reach the
+index.
 
 #### Files in the file manager
 
@@ -763,11 +760,11 @@ what is on it. The player says **Opening…** while it waits for the drive:
   **Include subfolders under This device** in [**Settings**](#settings).
 - **A music CD** has each song as a row, with **CD** as the file format. Some CDs have the names of
   the album, the artists and the songs on them. The others only have numbers, such as `Track 1.wav`.
-  The app does not look names up on the internet. A CD that has files as well shows as two discs,
-  one with the songs and one with the files.
+  A CD that has files as well shows as two discs, one with the songs and one with the files.
 
-Nothing can be saved on a disc, but **Rename Files** can copy its songs into a
-[folder](#files-that-cannot-be-moved). The copies of a CD are WAV files without tags.
+Nothing can be saved on a disc. [**Rip _n_ Songs**](#ripping-a-music-cd) in the context menu makes
+FLAC or MP3 files of the songs of a CD, with tags. **Rename Files** can copy the songs of any disc
+into a [folder](#files-that-cannot-be-moved). For a CD, these are WAV files without tags.
 
 The app knows a song of a CD only by its number. That is why a CD cannot be added to the library,
 and why the playlist plays the song of another CD once you have changed them.
@@ -2457,6 +2454,46 @@ Files** of the [settings](#settings), which shows the one that is used and what 
 comes with the Windows packages and the AppImage. For the tarball, install the package `ffmpeg`. The
 app also finds an FFmpeg that you put into its folder for programs, which **Open Folder** opens, and
 **This file** takes any other one.
+
+### Ripping a music CD
+
+Choose the CD under [**This device**](#discs-in-a-drive), select its songs, and choose **Rip _n_
+Songs** in the context menu. The table shows the titles and lengths, and what the new files are
+called.
+
+- **Album** and **Artist** are those that the CD names, if it has any. You can type others. The
+  artist is that of the album, and also that of each song that has no other one.
+- [**Look Up Tags**](#looking-up-tags) finds the album in MusicBrainz, for all songs of the CD at
+  once. **Search by Track Lengths** in it needs no name at all. The tags that you take replace those
+  that the CD has, as these are often cut off or in capitals.
+- **Format** has the same formats as [**Convert Files**](#converting-files), and **Show Advanced
+  Settings** the same choices. FLAC keeps the sound exactly as it is on the CD.
+- **Folder** and **Names** say where the files go. The names are your templates of [**Rename
+  Files**](#renaming-files), and the folders of a template are made in the chosen folder. At first,
+  this is your first library folder, with the template **Albums**. Files in a library folder are in
+  the library at once. A song without a title is called after its number, such as `Track 02`.
+- **Read each song until two readings are the same** is on at first. A CD does not tell if its
+  sound was read correctly, so a drive can give wrong sound at a scratch without any error. The app
+  reads each part twice, and up to five times where the readings differ. Without this, it reads
+  everything once, in half the time.
+
+You can go on playing music while songs are ripped, but not edit or rename any files. **State** has
+how it went:
+
+- **Two readings are the same**, or **The same after 3 readings**, for example: the sound is right
+  as far as reading it again can tell.
+- **No two of 5 readings agree at 1:07** says where to listen. The file is made anyway, with the
+  sound of one of them.
+- **Silent at 1:07–1:12, as the CD could not be read there** is a gap in the song, which keeps
+  its length. For both, cleaning the CD and ripping the song again can help, or another drive.
+- A song that cannot be ripped has the reason, such as that the disc is no longer in the drive.
+
+**Stop** keeps the songs that are done. No file is ever replaced: a song is left out if a file with
+its new name is there, unless you choose **Add a number** in the advanced settings.
+
+The app keeps the folder, the names, the format and how often to read for the next CD, in the same
+file as the choices for converting. It does not compare the sound with that of other people's CDs,
+and it leaves out songs that are hidden in front of the first one.
 
 ### Calculate ReplayGain
 

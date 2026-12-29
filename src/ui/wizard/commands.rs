@@ -14,7 +14,7 @@ use super::{
     field::{Field, More},
     locks,
 };
-use crate::ui::cells::{self, Choices, auto_number, split_cell, tags_from_name, tempo};
+use crate::ui::cells::{self, Choices, auto_number, lookup, split_cell, tags_from_name, tempo};
 
 /// A command of the menu or a button: its action, its name, its key, and what it does once the text
 /// that was typed is entered.
@@ -40,7 +40,7 @@ static MENU: [&[Command]; 3] = [
         }),
         ("look-up", "Look Up Tags", None, |wizard| {
             if let Some(window) = wizard.window().filter(|_| wizard.select_all_files()) {
-                cells::lookup::open(&wizard.cells, &window);
+                lookup::open(&wizard.cells, &window, lookup::Rows::Files);
             }
         }),
         ("number", "Auto-number", None, Wizard::number),

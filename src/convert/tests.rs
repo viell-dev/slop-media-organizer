@@ -12,6 +12,7 @@ use std::{
 
 use tempfile::TempDir;
 
+mod disc;
 mod recipes;
 mod songs;
 
