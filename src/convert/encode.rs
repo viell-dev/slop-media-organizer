@@ -13,6 +13,11 @@ use crate::tags::hidden_start;
 /// elsewhere.
 const PROTOCOLS: &str = "file,pipe,subfile";
 
+/// How many samples FLAC files have in each of their blocks, as with the encoder of FLAC itself.
+/// Without this, FFmpeg 9 takes as many as it happens to have at first. That can be so few that the
+/// file gets several times as large, or more than every player can play.
+const FLAC_BLOCK: &str = "4096";
+
 /// The address of a file, so that nothing in its name counts as one.
 fn address(path: &Path, start: Option<u64>) -> OsString {
     let mut address = OsString::from(match start {
@@ -59,12 +64,8 @@ fn output(sound: &Sound, recipe: &Recipe) -> Vec<String> {
     }
     match recipe.encoding {
         Encoding::Flac(flac) => {
-            add(&[
-                "-c:a",
-                "flac",
-                "-compression_level",
-                &flac.level.to_string(),
-            ]);
+            add(&["-c:a", "flac", "-frame_size", FLAC_BLOCK]);
+            add(&["-compression_level", &flac.level.to_string()]);
             // Lossy sound has no bits of its own, and neither has any that was changed.
             let is_exact = sound.is_lossless && rate.is_none() && filters.is_empty();
             let fits = is_exact && sound.bits.is_some_and(|bits| bits <= 16);
