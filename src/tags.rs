@@ -52,7 +52,7 @@ mod text;
 mod tta;
 mod values;
 mod video;
-pub(crate) use carry::{Original, carry};
+pub(crate) use carry::{Original, Parts, carry};
 pub use cd::is_cd;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;

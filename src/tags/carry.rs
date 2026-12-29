@@ -43,6 +43,14 @@ pub(crate) struct Original<'a> {
     pub kept: &'a Kept,
 }
 
+/// Which parts of a file a new one gets.
+#[derive(Clone, Copy)]
+pub(crate) struct Parts {
+    /// The tags and the subtracks.
+    pub tags: bool,
+    pub pictures: bool,
+}
+
 /// What came of it besides the tags of the new file.
 #[derive(Debug, Default)]
 pub(crate) struct Carried {
@@ -52,8 +60,8 @@ pub(crate) struct Carried {
     pub notes: Vec<String>,
 }
 
-/// Give a new file that has no tags those of another one, but for the fields that are `without` a
-/// meaning in it. It is going to be called `name`. If it is not going to be in the library, that
+/// Give a new file that has no tags these parts of another one, but for the fields that are `without`
+/// a meaning in it. It is going to be called `name`. If it is not going to be in the library, that
 /// cannot keep what the file has no place for.
 ///
 /// # Errors
@@ -61,10 +69,13 @@ pub(crate) struct Carried {
 pub(crate) fn carry(
     original: Original<'_>,
     (to, name): (&Path, &OsStr),
+    parts: Parts,
     without: impl Fn(Field) -> bool,
     in_library: bool,
 ) -> Result<Carried, Error> {
     let Original { path, data, kept } = original;
+    let nothing = Kept::default();
+    let kept = if parts.tags { kept } else { &nothing };
     let custom = &data.custom;
     let new = read(to, custom)?;
     let file = new.in_file();
@@ -75,21 +86,24 @@ pub(crate) fn carry(
     let mut values = shown.into_owned();
     values.retain(|&field, values| {
         let is_text = field.has_text_column() || field.companion_of().is_some();
-        is_text && !without(field) && !values.is_empty()
+        parts.tags && is_text && !without(field) && !values.is_empty()
     });
     while let Some((field, reason)) = mistakes(file, &values) {
         values.remove(&field);
         notes.push(format!("{}: {reason}.", custom.name(field)));
     }
-    let items = other_texts(data, file, &values, notes);
-    let edit = match images(path, file, notes) {
-        Ok(edit) => edit,
-        Err(error) => {
+    let mut items = Vec::new();
+    if parts.tags {
+        items = other_texts(data, file, &values, notes);
+    }
+    let mut edit = None;
+    if parts.pictures {
+        edit = images(path, file, notes).unwrap_or_else(|error| {
             notes.push(format!("Its pictures could not be read: {error}."));
             None
-        }
-    };
-    let list = NewList::of_tags(data);
+        });
+    }
+    let list = NewList::of_tags(data).filter(|_| parts.tags);
     let arranged = list.as_ref().and_then(|(list, shared)| {
         // Another list says the same about all songs, as far as the file itself does not.
         let mut heading = values.clone();
@@ -114,8 +128,13 @@ pub(crate) fn carry(
         pictures: edit.as_ref(),
         items: &items,
     };
-    let mut plan = plan_with(&new, &values, Some(&Kept::default()), &others)?;
-    let songs = songs_after(original, &new, (&plan, &values), list.map(|(list, _)| list));
+    let mut plan = plan_with(&new, &values, Some(&nothing), &others)?;
+    let songs = songs_after(
+        Original { path, data, kept },
+        &new,
+        (&plan, &values),
+        list.map(|(list, _)| list),
+    );
     let library = std::mem::take(&mut plan.library);
     if in_library {
         carried.kept.apply(library);

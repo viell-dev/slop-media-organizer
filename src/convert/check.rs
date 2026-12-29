@@ -3,7 +3,7 @@
 use std::{fs::File, io::Read as _, path::Path, sync::atomic::AtomicBool};
 
 use super::{
-    Program, Sound, Target,
+    Program, Recipe, Sound, Target,
     encode::checksum,
     program::{Ended, Trouble},
 };
@@ -102,14 +102,14 @@ pub(super) fn check(
     program: &Program,
     sound: &Sound,
     ended: &Ended,
-    (target, new): (Target, &Path),
+    (recipe, new): (&Recipe, &Path),
     stop: &AtomicBool,
 ) -> Result<Option<String>, Trouble> {
     let failed = |reason: String| Err(Trouble::Failed(reason));
     if !ended.success {
         return failed(ended.reason());
     }
-    let length = match target {
+    let length = match recipe.target() {
         Target::Flac => {
             let Some(flac) = Flac::read(new) else {
                 return failed("FFmpeg has not written a FLAC file".to_owned());
@@ -148,6 +148,12 @@ pub(super) fn check(
         0.1..10.0 => format!("{missing:.1} seconds"),
         _ => format!("{missing:.0} seconds"),
     };
+    if is_silent && recipe.options.has_filter() {
+        // That can be what the user wants from it.
+        return Ok(Some(format!(
+            "The new file is {missing} shorter than this one, maybe because of the filter."
+        )));
+    }
     if is_exact {
         return failed(format!(
             "the file is damaged, and {missing} of it cannot be read"

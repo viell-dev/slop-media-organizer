@@ -5,9 +5,9 @@ use crate::tags::Format;
 /// A format that the app can make.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Target {
-    /// FLAC at level 8.
+    /// FLAC.
     Flac,
-    /// MP3 with the best variable bitrate.
+    /// MP3.
     Mp3,
 }
 
@@ -24,7 +24,7 @@ impl Target {
         }
     }
 
-    /// What it is good for.
+    /// What it is good for, and what the usual settings are.
     #[must_use]
     pub const fn about(self) -> &'static str {
         match self {

@@ -8,6 +8,7 @@ mod check;
 mod encode;
 mod plan;
 mod program;
+mod recipe;
 mod sound;
 mod target;
 #[cfg(test)]
@@ -16,6 +17,9 @@ mod work;
 
 pub use plan::{Fate, Place, Plan, Row, Selection};
 pub use program::{Broken, Origin, Program, Search};
+pub use recipe::{
+    Bitrate, Channels, Depth, Encoding, Flac, MP3_BITRATES, MP3_RATES, Mp3, Options, Recipe, Taken,
+};
 pub use sound::Sound;
 pub use target::Target;
 pub use work::{Done, Event, Work};
