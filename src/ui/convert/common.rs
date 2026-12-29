@@ -233,7 +233,6 @@ impl Common {
         self.commit.set_visible(false);
         self.cancel.set_label("Stop");
         self.bar.set_visible(true);
-        self.warn(&[]);
         if let Some(window) = window {
             // This can take long, and the app can go on playing meanwhile.
             window.set_modal(false);

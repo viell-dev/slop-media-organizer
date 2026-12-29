@@ -375,8 +375,13 @@ pub(super) fn entry(content: &gtk::Box, label: &str) -> gtk::Entry {
 
 /// The status message after a command changed this number of `cells`.
 pub(super) fn changed(cells: usize) -> String {
-    match cells {
-        0 => "No cells changed".into(),
-        _ => format!("{} changed", count(cells, "cell", "cells")),
+    changed_things(cells, ["cell", "cells"])
+}
+
+/// The same for things that the user does not see as cells.
+fn changed_things(number: usize, [one, several]: [&str; 2]) -> String {
+    match number {
+        0 => format!("No {several} changed"),
+        _ => format!("{} changed", count(number, one, several)),
     }
 }

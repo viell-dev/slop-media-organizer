@@ -126,6 +126,23 @@ pub(super) fn find(title: &str) -> gtk::Window {
     entries[0].set_text("Paper Lanterns");
     entries[0].emit_activate();
     wait_for(|| action("Next").is_sensitive());
+    // The texts of a release are below the titles of their columns.
+    let place = |text: &str| {
+        let mut labels = widgets::<gtk::Label>(&window).into_iter();
+        let label = labels.find(|label| label.text() == text).unwrap();
+        label.compute_bounds(&window).unwrap().x()
+    };
+    let is_close = |one: f32, other: f32| (one - other).abs() < 0.5;
+    wait_or_tell(
+        || {
+            is_close(place("Label"), place("Pier Nine; Low Tide"))
+                && is_close(place("Barcode"), place("1234567890123"))
+        },
+        || {
+            let texts = ["Label", "Pier Nine; Low Tide", "Barcode", "1234567890123"];
+            format!("The columns are at {:?}", texts.map(place))
+        },
+    );
     action("Next").emit_clicked();
     wait_for(|| button(window.upcast_ref(), "Back").is_some());
     wait_for(|| check(&window, "Front cover").is_sensitive());
@@ -144,6 +161,16 @@ pub(super) fn choose_for(title: &str, in_order: &str) {
     action(in_order).emit_clicked();
     let picks = widgets::<gtk::DropDown>(&window);
     assert_eq!(picks.len(), 3);
+    // The columns are the same in all rows, whatever is chosen there.
+    picks[2].set_selected(0);
+    wait_for(|| picks.iter().all(|pick| pick.width() > 1));
+    let edges = picks.iter().map(|pick| {
+        let bounds = pick.compute_bounds(&window).unwrap();
+        (bounds.x(), bounds.width())
+    });
+    let edges: Vec<_> = edges.collect();
+    assert!(edges.iter().all(|edge| *edge == edges[0]), "{edges:?}");
+    action(in_order).emit_clicked();
     filter_tracks(&picks[0]);
     let front = check(&window, "Front cover");
     wait_for(|| front.is_sensitive());

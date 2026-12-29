@@ -36,11 +36,11 @@ use crate::ui::{
 };
 
 const COLUMNS: Columns = &[
-    ("Track", false),
-    ("Title", true),
-    ("Length", false),
-    ("New file", true),
-    ("State", true),
+    ("Track", None, false),
+    ("Title", Some(14), true),
+    ("Length", None, false),
+    ("New file", Some(28), true),
+    ("State", Some(28), false),
 ];
 
 const READING: &str = "Reading the CD…";
@@ -639,7 +639,7 @@ fn cells(row: &Row, folder: &Path) -> Vec<Cell> {
         Fate::Convert(to) => {
             let short = to.strip_prefix(folder).unwrap_or(to);
             let [short, whole] = [short, to].map(|path| printable(&path.to_string_lossy()));
-            Cell::new(short).tip(whole)
+            Cell::new(short).tip(whole).path()
         }
         Fate::LeftOut(reason) => Cell::new(reason.clone()).class("dim-label"),
     };

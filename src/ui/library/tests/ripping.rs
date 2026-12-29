@@ -24,7 +24,7 @@ use super::{
     Library, activate, build, enabled, input, names, paths, row, select, wait_for, wait_for_library,
 };
 use super::{
-    converting::{check, choose, chosen, is_offered, press, says},
+    converting::{check, choose, chosen, is_offered, place as place_of, press, says},
     lookup,
 };
 use crate::ui::{library::converting::DISC, opened, testing::write_tones, widgets};
@@ -214,8 +214,11 @@ fn with_texts(library: &Rc<Library>, music: &Path) {
     let first = place("Ada Fern/Paper Lanterns/01. Ada Fern - GLASS HARBOR.flac");
     assert!(says(&window, &first));
     assert!(says(&window, "0:03"));
+    wait_for(|| place_of(&window, &first)[2] > 1.0);
+    let before = place_of(&window, &first);
     press(&window, "Rip 2 Songs");
     wait_for(|| says(&window, "2 songs were ripped."));
+    assert_eq!(place_of(&window, &first), before, "nothing has moved");
     assert!(says(&window, "✓ Two readings are the same"));
     let doubt = "No two of 5 readings agree at 0:01";
     assert!(says(&window, &format!("⚠ {doubt}")));

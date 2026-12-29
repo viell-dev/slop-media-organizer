@@ -14,10 +14,16 @@ use media_organizer::{
 };
 
 use super::{
-    Cell, Edition, Field, Rc, RefCell, Rows, Window, Wording, column, count, cover::Cover,
-    horizontal, label, row, scroll, value, vertical,
+    Cell, Edition, Field, Rc, RefCell, Rows, Window, Wording, changed_things, column, count,
+    cover::Cover, horizontal, label, narrow, row, scroll, value, vertical,
 };
 use gtk::{glib, prelude::*};
+
+/// The widths of the columns with the files, their lengths, which can have a warning sign after them,
+/// and the tracks. The first and the last one also get the space that is left.
+const FILE: i32 = 24;
+const LENGTH: i32 = 8;
+const TRACKS: i32 = 56;
 
 pub(super) struct Compare {
     pub page: gtk::Box,
@@ -46,6 +52,7 @@ fn time(ms: Option<u64>) -> String {
     ms.map_or_default(|n| format!("{}:{:02}", n / 60000, n / 1000 % 60))
 }
 
+/// The number and the title of a track.
 fn track_name(track: &Track) -> String {
     let mut name = format!("{}-{}", track.disc, track.position);
     if !track.number.is_empty() && track.number != track.position.to_string() {
@@ -55,7 +62,7 @@ fn track_name(track: &Track) -> String {
         .tags
         .get(&Field::Title)
         .map_or_default(|v| v.join("; "));
-    format!("{name}  {title}    {}", time(track.length))
+    format!("{name}  {title}")
 }
 
 fn heading(edition: &Edition) -> gtk::Label {
@@ -111,18 +118,11 @@ impl Compare {
         header(&page, owner.words.title[0]);
         for file in &owner.selection.files {
             let line = row();
-            line.append(&column(&file.name, 32));
-            let length = column(&time(file.song.length), 7);
+            line.append(&column(&file.name, FILE));
+            let length = narrow(&time(file.song.length), LENGTH);
             line.append(&length);
             warnings.push(length);
-            let pick = gtk::DropDown::builder()
-                .model(&names)
-                .expression(gtk::StringObject::this_expression("string"))
-                .enable_search(true)
-                .search_match_mode(gtk::StringFilterMatchMode::Substring)
-                .hexpand(true)
-                .build();
-            pick.set_size_request(340, -1);
+            let pick = track_list(&names);
             line.append(&pick);
             picks.push(pick);
             files.append(&line);
@@ -261,7 +261,10 @@ impl Compare {
                         return;
                     }
                     let preview = this.preview(&owner);
-                    owner.cells.run_bulk(|grid| preview.apply(grid));
+                    let things = owner.words.things;
+                    owner
+                        .cells
+                        .report_bulk(|grid| Ok(changed_things(preview.apply(grid), things)));
                 }
                 owner.close();
             }
@@ -370,7 +373,10 @@ impl Compare {
             .iter()
             .zip(used)
             .filter(|(_, used)| !*used)
-            .map(|(track, _)| track_name(track))
+            .map(|(track, _)| match track.length {
+                Some(_) => format!("{} ({})", track_name(track), time(track.length)),
+                None => track_name(track),
+            })
             .collect();
         let text = if missing.is_empty() {
             "All tracks matched".into()
@@ -410,9 +416,10 @@ impl Compare {
         let facts = self.update_cover(&owner, changed);
         let mut preview = self.preview(&owner);
         let front = preview.rows.remove(&Field::Pictures);
+        let [thing, things] = owner.words.things;
         let message = format!(
             "{} in {} would change.",
-            count(preview.cells(), "cell", "cells"),
+            count(preview.cells(), thing, things),
             count(preview.files, owner.words.one, owner.words.several)
         );
         self.summary.set_text(&message);
@@ -611,16 +618,54 @@ impl TagLine {
 fn track_names(album: &Release) -> gtk::StringList {
     let names = gtk::StringList::new(&["(none)"]);
     for track in &album.tracks {
-        names.append(&track_name(track));
+        names.append(&format!("{}    {}", track_name(track), time(track.length)));
     }
     names
 }
 
+/// The tracks to choose from for a file. The list is as wide as those in the other rows, whatever is
+/// chosen in it.
+fn track_list(names: &gtk::StringList) -> gtk::DropDown {
+    let pick = gtk::DropDown::builder()
+        .model(names)
+        .expression(gtk::StringObject::this_expression("string"))
+        .enable_search(true)
+        .search_match_mode(gtk::StringFilterMatchMode::Substring)
+        .hexpand(true)
+        .width_request(8 * TRACKS)
+        .build();
+    // The list that opens has all of the texts, and the sign beside the chosen one.
+    pick.set_list_factory(pick.factory().as_ref());
+    let chosen = gtk::SignalListItemFactory::new();
+    chosen.connect_setup(|_, item| {
+        let text = column("", 0);
+        // The length is at the end.
+        text.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+            item.set_child(Some(&text));
+        }
+    });
+    chosen.connect_bind(|_, item| {
+        let item = item.downcast_ref::<gtk::ListItem>();
+        let shown = item.and_then(|item| item.child().and_downcast::<gtk::Label>());
+        let name = item.and_then(|item| item.item().and_downcast::<gtk::StringObject>());
+        if let Some((label, name)) = shown.zip(name) {
+            label.set_text(&name.string());
+            label.set_tooltip_text(Some(&name.string()));
+        }
+    });
+    pick.set_factory(Some(&chosen));
+    pick
+}
+
 fn header(page: &gtk::Box, what: &str) {
     let headers = row();
+    // The rows below it are in a frame and have a margin of their own.
+    headers.set_margin_start(9);
+    headers.set_margin_end(9);
     headers.add_css_class("heading");
-    headers.append(&column(what, 32));
-    headers.append(&column("Length", 7));
-    headers.append(&column("Track and length", 43));
+    headers.append(&column(what, FILE));
+    headers.append(&narrow("Length", LENGTH));
+    headers.append(&column("Track and length", TRACKS));
     page.append(&headers);
 }
