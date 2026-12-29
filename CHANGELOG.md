@@ -5,6 +5,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.46] - 2026-12-29
+
+**Rip Songs** repairs scratched places of a CD with the marks that many drives give for them. Both
+tag editors get **Review Edits** for what is left after a save that failed for some files. On
+Windows, maximized windows stay so, and windows open large enough for a scale of 125% or 150%.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. What each package needs
+is the same as before, and the library, the custom tags, the settings, the playlist and the columns
+stay.
+
+Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
+build. From an older one, the first start upgrades the index, and the README explains [how to back
+it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Review Edits** in both tag editors shows what is left after a save fails because files changed
