@@ -21,12 +21,19 @@ struct Fake {
     starts: RefCell<VecDeque<i64>>,
     /// How often a sector is wrong before it is right, each time in another way.
     wrong: RefCell<HashMap<u32, usize>>,
+    /// The sectors of which it cannot correct a few frames each time, and makes them up. It always makes
+    /// up the same for a frame.
+    scratched: Range<u32>,
+    /// A sector of which it can never correct the first frame.
+    hole: Option<u32>,
+    /// Whether it marks what it could not correct.
+    marks: bool,
     /// The sectors that it cannot read, and how often it has tried.
     broken: Range<u32>,
     tries: Cell<usize>,
     /// How many of the sectors that it has read last it keeps.
     keeps: usize,
-    kept: RefCell<VecDeque<(u32, Vec<Frame>)>>,
+    kept: RefCell<VecDeque<(u32, Sector)>>,
     /// After so many sectors, it has another disc, or none.
     changes: Option<(usize, Option<Contents>)>,
     /// After so many sectors, it loses its place by so many frames.
@@ -36,6 +43,9 @@ struct Fake {
     shift: Cell<i64>,
     random: RefCell<Rng>,
 }
+
+/// The sound of a sector, and which of its frames are marked.
+type Sector = (Vec<Frame>, Vec<bool>);
 
 fn songs(seconds: &[u32]) -> Contents {
     let mut start = 0;
@@ -72,6 +82,9 @@ impl Fake {
             jitter: 0,
             starts: RefCell::default(),
             wrong: RefCell::default(),
+            scratched: 0..0,
+            hole: None,
+            marks: false,
             broken: 0..0,
             tries: Cell::default(),
             keeps: 0,
@@ -96,7 +109,7 @@ impl Fake {
     }
 
     /// Read a sector off the disc, and not what the drive has kept.
-    fn turn(&self, sector: u32) -> io::Result<Vec<Frame>> {
+    fn turn(&self, sector: u32) -> io::Result<Sector> {
         if self.next.replace(sector + 1) != sector && self.jitter > 0 {
             let random = || self.random.borrow_mut().i64(-self.jitter..=self.jitter);
             let next = self.starts.borrow_mut().pop_front();
@@ -120,7 +133,21 @@ impl Fake {
             let mut random = self.random.borrow_mut();
             sound[random.usize(..FRAMES as usize)] = random.u32(..).to_le_bytes();
         }
-        Ok(sound)
+        let is_scratched = self.scratched.contains(&sector);
+        let is_made_up = |frame| {
+            is_scratched && self.random.borrow_mut().u8(..20) == 0
+                || frame == 0 && self.hole == Some(sector)
+        };
+        let mut marks: Vec<_> = (0..sound.len()).map(is_made_up).collect();
+        for (frame, is_made_up) in sound.iter_mut().zip(&marks) {
+            if *is_made_up {
+                *frame = frame.map(|byte| !byte);
+            }
+        }
+        if !self.marks {
+            marks.fill(false);
+        }
+        Ok((sound, marks))
     }
 
     /// Read a song and return how that went, with the WAV file.
@@ -133,10 +160,16 @@ impl Fake {
         };
         let mut file = Vec::new();
         let mut told = vec![0.0];
-        let tell = |share| told.push(share);
+        let mut again_told = None;
+        let tell = |progress: Progress| {
+            told.push(progress.part);
+            again_told = again_told.max(progress.again);
+        };
         let outcome = reading.read(self, &mut file, &AtomicBool::new(false), tell)?;
-        assert!(told.is_sorted(), "{told:?}");
+        assert!(told.is_sorted());
         assert_eq!(told.last(), Some(&1.0));
+        let is_more = outcome.readings > if again { 2 } else { 1 };
+        assert_eq!(again_told, is_more.then_some(outcome.readings));
         Ok((outcome, file))
     }
 
@@ -173,14 +206,21 @@ impl Source for Fake {
     }
 
     fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()> {
+        self.read_marked(start, sound, &mut vec![false; sound.len()])
+    }
+
+    fn read_marked(&self, start: u32, sound: &mut [Frame], marks: &mut [bool]) -> io::Result<()> {
         if self.contents().is_err() {
             return Err(io::ErrorKind::NotFound.into());
         }
-        for (sector, sound) in (start..).zip(sound.chunks_mut(FRAMES as usize)) {
+        let into = sound.chunks_mut(FRAMES as usize);
+        let into = into.zip(marks.chunks_mut(FRAMES as usize));
+        for (sector, (sound, marks)) in (start..).zip(into) {
             let mut kept = self.kept.borrow_mut();
             let known = kept.iter().find(|(known, _)| *known == sector);
-            let found = known.map_or_else(|| self.turn(sector), |(_, sound)| Ok(sound.clone()))?;
-            sound.copy_from_slice(&found);
+            let found = known.map_or_else(|| self.turn(sector), |(_, found)| Ok(found.clone()))?;
+            sound.copy_from_slice(&found.0);
+            marks.copy_from_slice(&found.1);
             if known.is_none() {
                 kept.push_back((sector, found));
                 if kept.len() > self.keeps {
@@ -196,6 +236,7 @@ impl Source for Fake {
 fn fine(readings: usize) -> Outcome {
     Outcome {
         readings,
+        again: readings > 1,
         ..Outcome::default()
     }
 }
@@ -291,6 +332,65 @@ fn places_that_are_never_the_same_are_listed() {
     assert_eq!(drive.song(2, false).unwrap().0, fine(1));
 }
 
+/// A disc with a scratch over 60 sectors of its second song.
+fn scratched() -> Fake {
+    let mut drive = Fake::new(&[2, 70]);
+    drive.scratched = 1000..1060;
+    drive.marks = true;
+    drive
+}
+
+#[test]
+fn a_scratch_is_repaired_with_the_marks_of_a_drive() {
+    for again in [false, true] {
+        let mut drive = scratched();
+        let (outcome, _) = drive.shifted(2, again);
+        assert_eq!((outcome.again, &outcome.doubtful), (again, &vec![]));
+        let least = if again { 3 } else { 2 };
+        assert!((least..12).contains(&outcome.readings), "{outcome:?}");
+
+        // Also if it starts beside the place each time.
+        drive.jitter = 1500;
+        assert_eq!(drive.shifted(2, again).0.doubtful, []);
+
+        // Songs without a scratch are not read more often.
+        assert_eq!(drive.shifted(1, again).0, fine(if again { 2 } else { 1 }));
+    }
+}
+
+/// The drive makes up the same each time, so there could be two readings with the same wrong sound.
+#[test]
+fn single_frames_do_not_count_without_marks() {
+    let mut drive = scratched();
+    drive.marks = false;
+    let (outcome, _) = drive.song(2, true).unwrap();
+    let place = duration(1000 - 150)..duration(1060 - 150);
+    let expected = Outcome {
+        doubtful: vec![place],
+        ..fine(MOST)
+    };
+    assert_eq!(outcome, expected);
+    assert_eq!(drive.song(2, false).unwrap().0, fine(1));
+}
+
+#[test]
+fn what_is_always_marked_is_listed() {
+    for again in [false, true] {
+        let mut drive = scratched();
+        drive.hole = Some(1040);
+        let (outcome, file) = drive.song(2, again).unwrap();
+        let place = duration(1040 - 150)..duration(1041 - 150);
+        assert_eq!(outcome.doubtful, [place]);
+        // It does not go on for long when only that is left.
+        let most = MOST_WITH_MARKS - 2;
+        assert!(outcome.readings < most, "{} readings", outcome.readings);
+        // All else is right, and that frame has what the drive made up for it.
+        let frame = (1040 * FRAMES) as usize;
+        drive.sound[frame] = drive.sound[frame].map(|byte| !byte);
+        assert!(file[44..] == *drive.sound[(150 * FRAMES) as usize..].as_flattened());
+    }
+}
+
 #[test]
 fn what_cannot_be_read_is_silent() {
     for (again, readings) in [(false, 1), (true, 2)] {
@@ -373,6 +473,10 @@ impl Source for &Fake {
     fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()> {
         Fake::read(self, start, sound)
     }
+
+    fn read_marked(&self, start: u32, sound: &mut [Frame], marks: &mut [bool]) -> io::Result<()> {
+        Fake::read_marked(self, start, sound, marks)
+    }
 }
 
 #[test]
@@ -444,7 +548,21 @@ fn a_song_ends_with_its_disc() {
     }
 }
 
-/// Read all songs of a CD that is in a drive, given by `CD`, into the folder `CD_SONGS`.
+/// A drive whose marks are not asked for.
+struct WithoutMarks(Drive);
+
+impl Source for WithoutMarks {
+    fn contents(&self) -> io::Result<Contents> {
+        self.0.contents()
+    }
+
+    fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()> {
+        self.0.read(start, sound)
+    }
+}
+
+/// Read all songs of a CD that is in a drive, given by `CD`, into the folder `CD_SONGS`, or only the one
+/// with the number `CD_SONG`. With `CD_WITHOUT_MARKS`, the drive is not asked for its marks.
 #[test]
 #[ignore = "it needs a drive with a music CD"]
 fn the_cd_in_a_drive_is_read() {
@@ -452,7 +570,15 @@ fn the_cd_in_a_drive_is_read() {
     let drive = Drive::open(&path("CD")).unwrap();
     let contents = drive.contents().unwrap();
     println!("{contents:?}");
-    for song in contents.tracks.iter().filter(|track| !track.data) {
+    let source: Box<dyn Source> = match env::var_os("CD_WITHOUT_MARKS") {
+        Some(_) => Box::new(WithoutMarks(drive)),
+        None => Box::new(drive),
+    };
+    let only = env::var("CD_SONG").map(|number| number.parse::<u8>().unwrap());
+    for song in contents.songs() {
+        if only.as_ref().is_ok_and(|only| *only != song.number) {
+            continue;
+        }
         for again in [false, true] {
             let name = format!("{}-{again}.wav", song.number);
             let reading = Reading {
@@ -462,7 +588,7 @@ fn the_cd_in_a_drive_is_read() {
                 again,
             };
             let start = Instant::now();
-            let outcome = reading.run(&drive, &AtomicBool::new(false), |_| ());
+            let outcome = reading.run(&*source, &AtomicBool::new(false), |_| ());
             let length = song.duration().as_secs_f64();
             let speed = length / start.elapsed().as_secs_f64();
             println!("{} ({length} s) at {speed:.1}x: {outcome:?}", song.number);

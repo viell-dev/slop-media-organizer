@@ -14,7 +14,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{
-    cd::Outcome,
+    cd::{Outcome, Progress},
     convert::{
         Disc, Done, Event, Fate, Naming, Place, Plan, Ripping, Row, Search, Selection, Target,
     },
@@ -582,7 +582,7 @@ impl RipSongs {
         };
         running.take(event, |index, _, news| {
             let cell = match news {
-                News::Part(part) => Cell::new(format!("{:.0}%", part * 100.0)),
+                News::Part(progress) => Cell::new(so_far(progress)),
                 News::Failed(reason) => Cell::new(capitalized(reason)).class("error"),
                 News::Done(done) => match done.reading.as_ref().map(told) {
                     Some((text, true)) => Cell::new(format!("✓ {text}")),
@@ -652,13 +652,27 @@ fn cells(row: &Row, folder: &Path) -> Vec<Cell> {
     ]
 }
 
+/// How far a song is. That stands still for minutes where the CD is scratched, so what is done there is
+/// counted.
+fn so_far(progress: Progress) -> String {
+    let part = format!("{:.0}%", progress.part * 100.0);
+    match progress.again {
+        Some(reading) => format!("{part} (reading {reading})"),
+        None => part,
+    }
+}
+
 /// How reading a song went, and whether all of its sound is certain.
 fn told(reading: &Outcome) -> (String, bool) {
     let readings = reading.readings;
     let mut texts = Vec::new();
     if !reading.doubtful.is_empty() {
         let places = places(&reading.doubtful);
-        texts.push(format!("No two of {readings} readings agree at {places}"));
+        texts.push(if reading.again {
+            format!("No two of {readings} readings agree at {places}")
+        } else {
+            format!("Not certain after {readings} readings at {places}")
+        });
     }
     if !reading.lost.is_empty() {
         let places = places(&reading.lost);
@@ -670,6 +684,7 @@ fn told(reading: &Outcome) -> (String, bool) {
     if is_certain {
         texts.push(match readings {
             0 | 1 => "Read once".to_owned(),
+            _ if !reading.again => format!("Repaired with {readings} readings"),
             2 => "Two readings are the same".to_owned(),
             _ => format!("The same after {readings} readings"),
         });
@@ -730,9 +745,20 @@ mod tests {
     }
 
     #[test]
+    fn readings_are_counted_at_a_scratch() {
+        assert_eq!(so_far(Progress::from(0.45)), "45%");
+        let part = Progress {
+            part: 0.5,
+            again: Some(7),
+        };
+        assert_eq!(so_far(part), "50% (reading 7)");
+    }
+
+    #[test]
     fn silence_is_told_from_doubt() {
         let mut reading = Outcome {
             readings: 5,
+            again: true,
             ..Outcome::default()
         };
         assert_eq!(told(&reading), ("The same after 5 readings".into(), true));
@@ -742,5 +768,19 @@ mod tests {
         reading.doubtful = vec![at(3000, 3013)];
         let doubt = "No two of 5 readings agree at 0:03";
         assert_eq!(told(&reading), (format!("{doubt}. {silent}"), false));
+    }
+
+    #[test]
+    fn a_repair_is_told_from_readings_that_agree() {
+        let mut reading = Outcome {
+            readings: 1,
+            ..Outcome::default()
+        };
+        assert_eq!(told(&reading), ("Read once".into(), true));
+        reading.readings = 3;
+        assert_eq!(told(&reading), ("Repaired with 3 readings".into(), true));
+        reading.doubtful = vec![at(3000, 3013)];
+        let doubt = "Not certain after 3 readings at 0:03";
+        assert_eq!(told(&reading), (doubt.into(), false));
     }
 }
