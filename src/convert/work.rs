@@ -19,24 +19,23 @@ use std::{
 use tempfile::{Builder, TempPath};
 
 use super::{
-    Program, Sound, Target,
+    Program, Recipe, Sound,
     check::check,
     encode::encode,
     program::{Ended, Trouble},
-    sound::MP3_CHANNELS,
 };
 use crate::{
     issues::access_reason,
     library::{Renamed, RenamedFiles},
     paths,
     subtracks::{Beside, NewSheet, name_file},
-    tags::{self, Custom, Field, Kept, Original, carry, save::place},
+    tags::{self, Custom, Field, Kept, Original, Parts, carry, save::place},
 };
 
 /// A conversion that can be carried out.
 #[derive(Debug)]
 pub struct Work {
-    pub(super) target: Target,
+    pub(super) recipe: Recipe,
     pub(super) files: Vec<ToDo>,
     pub(super) custom: Custom,
     /// The library folders.
@@ -157,9 +156,9 @@ impl Work {
         let folder = to.parent().unwrap_or(to);
         made.create(folder).map_err(|error| at(&error))?;
         let new = placeholder(folder).map_err(|error| at(&error))?;
-        let ended: Ended = encode(program, (sound, from), (self.target, &new), stop, progress)?;
+        let ended: Ended = encode(program, (sound, from), (&self.recipe, &new), stop, progress)?;
         let mut notes = Vec::new();
-        notes.extend(check(program, sound, &ended, (self.target, &new), stop)?);
+        notes.extend(check(program, sound, &ended, (&self.recipe, &new), stop)?);
 
         let in_library = self
             .libraries
@@ -171,14 +170,21 @@ impl Work {
             kept,
         };
         let name = to.file_name().unwrap_or_default();
-        let mixed =
-            self.target == Target::Mp3 && sound.channels.is_some_and(|count| count > MP3_CHANNELS);
-        let without = |field| is_about_file(field) || mixed && is_about_loudness(field);
-        let carried = carry(original, (&new, name), without, in_library).map_err(failed)?;
+        let parts = Parts {
+            tags: self.recipe.tags,
+            pictures: self.recipe.pictures,
+        };
+        let channels = sound.shape(self.recipe.encoding).channels;
+        // Another mix has another loudness, and nothing is known about that after a filter.
+        let is_other = channels != sound.channels || self.recipe.options.has_filter();
+        let without = |field| is_about_file(field) || is_other && is_about_loudness(field);
+        let carried = carry(original, (&new, name), parts, without, in_library).map_err(failed)?;
         notes.extend(carried.notes);
 
         let size = finish(new, to).map_err(|error| at(&error))?;
-        notes.extend(copy_sheet(from, to));
+        if self.recipe.tags {
+            notes.extend(copy_sheet(from, to));
+        }
         Ok(Done {
             from: from.clone(),
             to: to.clone(),
@@ -224,7 +230,7 @@ fn is_about_file(field: Field) -> bool {
     )
 }
 
-/// Whether a tag is only right for the channels that it was measured with.
+/// Whether a tag is only right for the sound that it was measured with.
 fn is_about_loudness(field: Field) -> bool {
     use Field::{
         RelativeVolume, ReplayGainAlbumGain, ReplayGainAlbumPeak, ReplayGainAlbumRange,
@@ -243,10 +249,11 @@ fn is_about_loudness(field: Field) -> bool {
     )
 }
 
-/// Copy the CUE sheet beside a recording for a new one in another folder. In the same one, both have
-/// the same sheet, as that goes by the name. Returns what went wrong, as a sentence.
+/// Copy the CUE sheet beside a recording for a new one in another folder or with another name. In any
+/// other case, both have the same sheet, as that goes by the name. Returns what went wrong, as a
+/// sentence.
 fn copy_sheet(from: &Path, to: &Path) -> Option<String> {
-    if from.parent() == to.parent() {
+    if Beside::place(from) == Beside::place(to) {
         return None;
     }
     let failed = |reason: String| Some(format!("Its CUE sheet was not copied: {reason}."));

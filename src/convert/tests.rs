@@ -12,6 +12,8 @@ use std::{
 
 use tempfile::TempDir;
 
+mod recipes;
+
 use super::*;
 use crate::{
     library::{Content, Entry, FileId, Info, Presence, RootId, Stamp},
@@ -20,7 +22,7 @@ use crate::{
     tags::{
         self, Custom, CustomId, CustomTag, Field, Fields, Kept, KeptValue, Location, NativeKey,
         Rules, Use,
-        pictures::{Edit, Kind, List, Picture},
+        pictures::{Digest, Edit, Kind, List, Picture},
         save::Change,
     },
     testing::slashes,
@@ -116,7 +118,11 @@ impl Scene {
 
     /// Where each new file goes from the folder of the scene, or why there is none.
     fn fates(&self, target: Target, place: &Place) -> Vec<String> {
-        let plan = self.selection().plan(target, place, false);
+        self.fates_with(Recipe::usual(target), place)
+    }
+
+    fn fates_with(&self, recipe: Recipe, place: &Place) -> Vec<String> {
+        let plan = self.selection().plan(recipe, place);
         let rows = plan.rows.iter().map(|row| match &row.fate {
             Fate::Convert(to) => slashes(to.strip_prefix(self.dir.path()).unwrap()),
             Fate::LeftOut(reason) => format!("({reason})"),
@@ -126,8 +132,12 @@ impl Scene {
 
     /// Convert the files, and return what came of each.
     fn convert(&self, target: Target, place: &Place) -> Vec<Result<Done, String>> {
+        self.make(again(target), place)
+    }
+
+    fn make(&self, recipe: Recipe, place: &Place) -> Vec<Result<Done, String>> {
         let program = program().unwrap();
-        let plan = self.selection().plan(target, place, true);
+        let plan = self.selection().plan(recipe, place);
         assert_eq!(plan.trouble, None);
         let mut done: Vec<_> = plan.rows.iter().map(|_| None).collect();
         let never = AtomicBool::new(false);
@@ -146,6 +156,14 @@ impl Scene {
         let mut names: Vec<_> = names.collect();
         names.sort();
         names
+    }
+}
+
+/// The usual settings, but also for files that have the format already.
+fn again(target: Target) -> Recipe {
+    Recipe {
+        again: true,
+        ..Recipe::usual(target)
     }
 }
 
@@ -394,16 +412,11 @@ fn texts_that_belong_to_no_tag_come_along() {
     assert!(read(&scene.at("Music/Song.mp3")).tags.is_empty());
 }
 
-#[test]
-fn pictures_come_along() {
-    if program().is_none() {
-        return;
-    }
-    let mut scene = tagged();
-    let old = scene.at("Music/Song.flac");
+/// Give a file two pictures.
+fn add_pictures(path: &Path) {
     let png = [&b"\x89PNG\r\n\x1a\n"[..], &[7; 3000]].concat();
     let jpeg = [&[0xff, 0xd8, 0xff][..], &[8; 5000]].concat();
-    let data = read(&old);
+    let data = read(path);
     let pictures = [(png, Kind::FRONT, ""), (jpeg, Kind::OTHER, "The tray")];
     let pictures =
         pictures.map(|(bytes, kind, text)| Picture::with(&bytes).unwrap().described(kind, text));
@@ -419,27 +432,35 @@ fn pictures_come_along() {
         ..tags::Others::default()
     };
     let plan = tags::plan_with(&data, &Fields::new(), None, &others).unwrap();
-    Change::new(&data, plan).save(&old).unwrap();
+    Change::new(&data, plan).save(path).unwrap();
+}
 
-    let all = |path: &Path| {
-        let mut all = Vec::new();
-        tags::each_picture(path, |_, picture, _| {
-            all.push((
-                picture.kind,
-                picture.own_description().to_owned(),
-                picture.digest(),
-            ));
-        })
-        .unwrap();
-        all
-    };
-    let expected = all(&old);
+/// What tells the pictures of a file apart.
+fn pictures(path: &Path) -> Vec<(Kind, String, Digest)> {
+    let mut all = Vec::new();
+    tags::each_picture(path, |_, picture, _| {
+        let text = picture.own_description().to_owned();
+        all.push((picture.kind, text, picture.digest()));
+    })
+    .unwrap();
+    all
+}
+
+#[test]
+fn pictures_come_along() {
+    if program().is_none() {
+        return;
+    }
+    let mut scene = tagged();
+    let old = scene.at("Music/Song.flac");
+    add_pictures(&old);
+    let expected = pictures(&old);
     assert_eq!(expected.len(), 2);
     scene
         .convert(Target::Mp3, &Place::Beside)
         .remove(0)
         .unwrap();
-    assert_eq!(all(&scene.at("Music/Song.mp3")), expected);
+    assert_eq!(pictures(&scene.at("Music/Song.mp3")), expected);
     scene.songs.clear();
     scene.select("Music/Song.mp3");
     fs::remove_file(&old).unwrap();
@@ -447,7 +468,7 @@ fn pictures_come_along() {
         .convert(Target::Flac, &Place::Beside)
         .remove(0)
         .unwrap();
-    assert_eq!(all(&old), expected);
+    assert_eq!(pictures(&old), expected);
 }
 
 const SHEET: &str = "PERFORMER \"The Quiet Hours\"\nFILE \"Set.flac\" WAVE\n  TRACK 01 AUDIO\n    \
@@ -663,7 +684,9 @@ fn surround_sound_is_mixed_for_mp3() {
             (Field::ReplayGainTrackGain, &["-7.03 dB"]),
         ],
     );
-    let plan = scene.selection().plan(Target::Mp3, &Place::Beside, false);
+    let plan = scene
+        .selection()
+        .plan(Recipe::usual(Target::Mp3), &Place::Beside);
     assert!(plan.warnings[0].starts_with("The file is in surround sound."));
     scene
         .convert(Target::Mp3, &Place::Beside)
@@ -711,7 +734,9 @@ fn sound_that_is_too_precise_for_flac_is_told() {
     let scene = Scene::new()
         .made("Music/One.mka", &precise)
         .made("Music/Two.mka", &usual);
-    let plan = scene.selection().plan(Target::Flac, &Place::Beside, false);
+    let plan = scene
+        .selection()
+        .plan(Recipe::usual(Target::Flac), &Place::Beside);
     let [warning] = &plan.warnings[..] else {
         panic!("{:?}", plan.warnings);
     };
@@ -735,7 +760,7 @@ fn a_conversion_can_be_stopped() {
     }
     let plan = scene
         .selection()
-        .plan(Target::Mp3, &Place::Converted, false);
+        .plan(Recipe::usual(Target::Mp3), &Place::Converted);
     let stop = AtomicBool::new(false);
     let mut done = 0;
     plan.work().run(&program, &stop, |event| match event {
@@ -791,7 +816,7 @@ fn new_files_go_where_they_are_wanted() {
         ["Music/One.mp3", "Music/Disc 2/Two.mp3"]
     );
     let gone = Place::Folder(scene.at("Gone"));
-    let plan = scene.selection().plan(Target::Mp3, &gone, false);
+    let plan = scene.selection().plan(Recipe::usual(Target::Mp3), &gone);
     assert!(plan.trouble.unwrap().ends_with("Gone is not there."));
 }
 
@@ -833,6 +858,7 @@ fn nothing_is_replaced() {
 fn formats_that_lose_or_gain_nothing_are_not_offered() {
     let suited = |scene: Scene| {
         let selection = scene.selection();
+        assert!(!selection.is_mixed(Target::Mp3));
         Target::ALL.map(|target| selection.suits(target))
     };
     let lossless = || Scene::new().tone("Music/One.wav", "wav");
@@ -850,13 +876,14 @@ fn formats_that_lose_or_gain_nothing_are_not_offered() {
         [false, false]
     );
     let both = lossless().tone("Music/Two.flac", "flac");
+    assert!(both.selection().is_mixed(Target::Flac));
     assert_eq!(suited(both), [true, true]);
 
     let mixed = lossless().tone("Music/Two.ogg", "ogg");
     let warnings = |target| {
         mixed
             .selection()
-            .plan(target, &Place::Beside, false)
+            .plan(Recipe::usual(target), &Place::Beside)
             .warnings
     };
     assert!(warnings(Target::Mp3)[0].starts_with("1 file is lossy already."));

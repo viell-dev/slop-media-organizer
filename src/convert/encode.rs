@@ -3,7 +3,7 @@
 use std::{ffi::OsString, fs, io, path::Path, sync::atomic::AtomicBool};
 
 use super::{
-    Program, Sound, Target,
+    Bitrate, Channels, Depth, Encoding, Program, Recipe, Sound,
     program::{Ended, Trouble, run},
     sound::MP3_CHANNELS,
 };
@@ -44,23 +44,34 @@ fn input(sound: &Sound, path: &Path) -> io::Result<Vec<OsString>> {
 }
 
 /// What tells FFmpeg how to make a file from this sound.
-fn output(sound: &Sound, target: Target) -> Vec<String> {
-    let shape = sound.shape(target);
+fn output(sound: &Sound, recipe: &Recipe) -> Vec<String> {
+    let shape = sound.shape(recipe.encoding);
+    let rate = shape.rate.filter(|_| shape.rate != sound.rate);
+    let mut filters: Vec<_> = recipe.options.filter.iter().cloned().collect();
     let mut output = Vec::new();
     let mut add = |options: &[&str]| output.extend(options.iter().map(|&option| option.to_owned()));
     // The app writes the tags, and those of FFmpeg would only say what it is.
     add(&["-map_metadata", "-1", "-map_chapters", "-1"]);
     add(&["-fflags", "+bitexact", "-flags:a", "+bitexact"]);
     add(&["-threads", "1"]);
-    if let Some(rate) = shape.rate.filter(|_| shape.rate != sound.rate) {
+    if let Some(rate) = rate {
         add(&["-ar", &rate.to_string()]);
     }
-    match target {
-        Target::Flac => {
-            add(&["-c:a", "flac", "-compression_level", "8"]);
-            if !sound.is_lossless {
-                // Lossy sound has no bits of its own, so the end of the numbers is not cut off.
-                add(&["-af", "aresample=osf=s16:dither_method=triangular"]);
+    match recipe.encoding {
+        Encoding::Flac(flac) => {
+            add(&[
+                "-c:a",
+                "flac",
+                "-compression_level",
+                &flac.level.to_string(),
+            ]);
+            // Lossy sound has no bits of its own, and neither has any that was changed.
+            let is_exact = sound.is_lossless && rate.is_none() && filters.is_empty();
+            let fits = is_exact && sound.bits.is_some_and(|bits| bits <= 16);
+            if shape.bits == Some(16) && flac.depth != Depth::Bits16Plain && !fits {
+                // Both happen in one step, as the noise has to come last.
+                let rate = rate.map_or_default(|rate| format!("osr={rate}:"));
+                filters.push(format!("aresample={rate}osf=s16:dither_method=triangular"));
             }
             match shape.bits {
                 Some(16) => add(&["-sample_fmt", "s16"]),
@@ -71,16 +82,39 @@ fn output(sound: &Sound, target: Target) -> Vec<String> {
                 None => {}
             }
         }
-        Target::Mp3 => {
-            if sound.channels.is_none_or(|count| count > MP3_CHANNELS) {
-                add(&["-ac", "2"]);
+        Encoding::Mp3(mp3) => {
+            match mp3.channels {
+                Channels::Mono => add(&["-ac", "1"]),
+                _ if sound.channels.is_none_or(|count| count > MP3_CHANNELS) => add(&["-ac", "2"]),
+                _ => {}
             }
-            add(&["-c:a", "libmp3lame", "-q:a", "0"]);
+            add(&["-c:a", "libmp3lame"]);
+            let kilobits = |rate: u16| format!("{rate}k");
+            match mp3.bitrate {
+                Bitrate::Variable(quality) => add(&["-q:a", &quality.to_string()]),
+                Bitrate::Constant(rate) => add(&["-b:a", &kilobits(rate)]),
+                Bitrate::Average(rate) => add(&["-abr", "1", "-b:a", &kilobits(rate)]),
+            }
+            if mp3.channels == Channels::Separate {
+                add(&["-joint_stereo", "0"]);
+            }
+            if let Some(effort) = mp3.effort {
+                add(&["-compression_level", &effort.to_string()]);
+            }
+            if let Some(cutoff) = mp3.cutoff {
+                add(&["-cutoff", &cutoff.to_string()]);
+            }
             // The app adds the tag. The first frame says how long the sound is.
             add(&["-id3v2_version", "0", "-write_xing", "1"]);
         }
     }
-    add(&["-f", target.extension()]);
+    if !filters.is_empty() {
+        // FFmpeg would only take the last one of several options for them.
+        output.extend(["-af".to_owned(), filters.join(",")]);
+    }
+    // Those of the user count, wherever both say something.
+    output.extend(recipe.options.encoder.iter().cloned());
+    output.extend(["-f", recipe.target().extension()].map(str::to_owned));
     output
 }
 
@@ -93,7 +127,7 @@ fn time_in(line: &str) -> Option<u64> {
 pub(super) fn encode(
     program: &Program,
     (sound, from): (&Sound, &Path),
-    (target, to): (Target, &Path),
+    (recipe, to): (&Recipe, &Path),
     stop: &AtomicBool,
     mut progress: impl FnMut(f64) + Send,
 ) -> Result<Ended, Trouble> {
@@ -101,7 +135,7 @@ pub(super) fn encode(
     let mut command = program.command();
     command.args(["-nostats", "-stats_period", "0.2", "-progress", "pipe:1"]);
     command.args(input);
-    command.args(output(sound, target));
+    command.args(output(sound, recipe));
     // The file is there already, with nothing in it, so that nothing else takes its name.
     command.arg("-y").arg(address(to, None));
     let length = sound.length.as_secs_f64() * 1e6;

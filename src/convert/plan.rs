@@ -2,6 +2,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    ffi::OsStr,
     fs, io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
@@ -13,7 +14,7 @@ use std::{
 };
 
 use super::{
-    FOLDER, Sound, Target,
+    Bitrate, Depth, Encoding, FOLDER, Recipe, Sound, Taken, Target,
     sound::MP3_CHANNELS,
     work::{ToDo, Work},
 };
@@ -81,8 +82,8 @@ pub struct Row {
 /// What a conversion is going to do.
 #[derive(Clone, Debug)]
 pub struct Plan {
-    /// The format of the new files.
-    pub target: Target,
+    /// How the new files are made.
+    pub recipe: Recipe,
     /// All files, in the order of the list.
     pub rows: Vec<Row>,
     /// What there is to know about the sound of the new files, as sentences.
@@ -156,6 +157,12 @@ impl Selection {
         self.sounds().all(|sound| sound.format == target.format())
     }
 
+    /// Whether some files have this format already and others do not.
+    #[must_use]
+    pub fn is_mixed(&self, target: Target) -> bool {
+        self.sounds().any(|sound| sound.format == target.format()) && !self.have(target)
+    }
+
     /// Why no file can be converted to anything, if that is so. A sentence without a full stop.
     #[must_use]
     pub fn trouble(&self) -> Option<&str> {
@@ -170,10 +177,12 @@ impl Selection {
         self.files.iter().all(|file| file.song.in_library)
     }
 
-    /// Work out what becomes of the files. Those that have the format already are only converted if
-    /// `again` is set.
+    /// Work out what becomes of the files.
     #[must_use]
-    pub fn plan(&self, target: Target, place: &Place, again: bool) -> Plan {
+    pub fn plan(&self, recipe: Recipe, place: &Place) -> Plan {
+        let target = recipe.target();
+        // Otherwise none of them would be converted.
+        let again = recipe.again || self.have(target);
         let folders = Folders::new(&self.files, place);
         let mut names = Names::default();
         let mut rows: Vec<_> = self
@@ -181,13 +190,16 @@ impl Selection {
             .iter()
             .map(|file| {
                 let sound = file.sound.as_ref();
-                let size = sound.map_or(0, |sound| sound.estimate(target));
+                let size = sound.map_or(0, |sound| sound.estimate(recipe.encoding));
                 let fate = match sound {
                     Err(reason) => Fate::LeftOut(reason.clone()),
                     Ok(sound) if sound.format == target.format() && !again => {
                         Fate::LeftOut(format!("It is {} already", target.title()))
                     }
-                    Ok(_) => names.fate(folders.of(&file.song), &file.song.path, target),
+                    Ok(_) => {
+                        let folder = folders.of(&file.song);
+                        names.fate(folder, &file.song.path, target, recipe.taken)
+                    }
                 };
                 Row {
                     song: file.song.clone(),
@@ -199,9 +211,9 @@ impl Selection {
             .collect();
         leave_out_twins(&mut rows);
         let trouble = trouble(&rows, place);
-        let warnings = warnings(&rows, target);
+        let warnings = warnings(&rows, &recipe);
         Plan {
-            target,
+            recipe,
             rows,
             warnings,
             trouble,
@@ -307,22 +319,48 @@ impl Folder {
 
 impl Names {
     /// What becomes of a file whose copy goes to this folder.
-    fn fate(&mut self, folder: Result<PathBuf, String>, from: &Path, target: Target) -> Fate {
+    fn fate(
+        &mut self,
+        folder: Result<PathBuf, String>,
+        from: &Path,
+        target: Target,
+        taken: Taken,
+    ) -> Fate {
         let path = folder.and_then(|folder| {
             let known = self.0.entry(folder.clone());
             let known = known.or_insert_with(|| Folder::new(&folder));
             if let Some(reason) = &known.closed {
                 return Err(reason.clone());
             }
-            let mut name = from.file_stem().unwrap_or_default().to_owned();
-            name.push(".");
-            name.push(target.extension());
-            let path = folder.join(&name);
-            if name.len() > known.longest || path.as_os_str().len() > LONGEST_PATH {
+            let name = |number: Option<usize>| {
+                let mut name = from.file_stem().unwrap_or_default().to_owned();
+                name.push(number.map_or_default(|number| format!(" ({number})")));
+                name.push(".");
+                name.push(target.extension());
+                name
+            };
+            let key = |name: &OsStr| name.to_string_lossy().to_lowercase();
+            let mut new = name(None);
+            if known.names.contains(&key(&new)) {
+                if taken == Taken::LeaveOut {
+                    return Err(format!("There is a file “{}” already", new.display()));
+                }
+                let mut numbered = (2..).map(|number| name(Some(number)));
+                // A CUE sheet with the name would count for the new file as well.
+                let sheet = |name: &OsStr| Path::new(name).with_extension("cue");
+                let free = numbered.find(|name| {
+                    let has = |name: &OsStr| known.names.contains(&key(name));
+                    !has(name) && !has(sheet(name).as_os_str())
+                });
+                new = free.expect("a folder does not have every number");
+            }
+            let path = folder.join(&new);
+            if new.len() > known.longest || path.as_os_str().len() > LONGEST_PATH {
                 return Err("The name of the new file would be too long".to_owned());
             }
-            if known.names.contains(&name.to_string_lossy().to_lowercase()) {
-                return Err(format!("There is a file “{}” already", name.display()));
+            if taken == Taken::Number {
+                // The next file with the same name gets another number.
+                known.names.insert(key(&new));
             }
             Ok(path)
         });
@@ -386,7 +424,8 @@ fn trouble(rows: &[Row], place: &Place) -> Option<String> {
 }
 
 /// What there is to know about the sound of the new files.
-fn warnings(rows: &[Row], target: Target) -> Vec<String> {
+fn warnings(rows: &[Row], recipe: &Recipe) -> Vec<String> {
+    let encoding = recipe.encoding;
     let converted = rows.iter().filter(|row| row.to().is_some());
     let sounds: Vec<_> = converted.filter_map(|row| row.sound.as_ref()).collect();
     let mut warnings = Vec::new();
@@ -395,6 +434,7 @@ fn warnings(rows: &[Row], target: Target) -> Vec<String> {
         if count > 0 {
             let which = match (count, sounds.len()) {
                 (1, 1) => "The file".to_owned(),
+                (2, 2) => "Both files".to_owned(),
                 (count, all) if count == all => format!("All {count} files"),
                 (1, _) => "1 file".to_owned(),
                 _ => format!("{count} files"),
@@ -404,28 +444,55 @@ fn warnings(rows: &[Row], target: Target) -> Vec<String> {
         }
     };
     let is_lossy = |sound: &Sound| !sound.is_lossless;
-    match target {
-        Target::Flac => {
+    match encoding {
+        Encoding::Flac(flac) => {
             warn(
                 &is_lossy,
                 "lossy. FLAC does not make the sound any better, and takes much more space.",
             );
+            let is_cut = |sound: &Sound| sound.is_more_than(sound.shape(encoding));
+            let is_chosen = flac.rate.is_some() || flac.depth != Depth::Same;
             warn(
-                &|sound| !sound.fits_flac(),
+                &|sound| !sound.fits_flac() && !is_chosen,
                 "more precise than FLAC files from this app. The sound gets 24 bits, and DSD also \
                  gets another sample rate.",
             );
+            warn(
+                &|sound| is_chosen && is_cut(sound),
+                "more precise than these settings, so a part of the sound gets lost.",
+            );
+            if !flac.is_streamable() {
+                warnings.push(format!(
+                    "Not every player can play FLAC files of level {}.",
+                    flac.level
+                ));
+            }
         }
-        Target::Mp3 => {
+        Encoding::Mp3(mp3) => {
             warn(
                 &is_lossy,
                 "lossy already. The sound gets worse each time that it is made into a lossy format.",
             );
             warn(
                 &|sound| sound.channels.is_some_and(|count| count > MP3_CHANNELS),
-                "in surround sound. MP3 only has two channels, so all of them are mixed into those.",
+                "in surround sound. MP3 has at most two channels, so all of them are mixed.",
             );
+            if let Bitrate::Constant(chosen) | Bitrate::Average(chosen) = mp3.bitrate {
+                for limit in [160, 64] {
+                    warn(
+                        &|sound| sound.mp3_limit(encoding) == limit && limit < chosen,
+                        &format!("at a sample rate for which MP3 has at most {limit} kbit/s."),
+                    );
+                }
+            }
         }
+    }
+    if recipe.options.has_filter() {
+        warnings.push(
+            "The app does not know what the filter does to the sound. Values for its loudness, \
+             such as ReplayGain, do not come along."
+                .to_owned(),
+        );
     }
     warnings
 }
@@ -472,7 +539,7 @@ impl Plan {
             })
         });
         Work {
-            target: self.target,
+            recipe: self.recipe.clone(),
             files: files.collect(),
             custom: self.custom.clone(),
             libraries: self.libraries.clone(),
