@@ -1757,14 +1757,15 @@ for
 There are also columns for [favorites and ratings](#favorites-and-ratings), and for [gain and peak
 values, identifiers, lyrics and
 more](./docs/tag-fields.md#fields-for-pictures-identifiers-ratings-and-lyrics). The
-groups **Links & series**, **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store IDs**,
-**MusicBrainz** and **AcoustID** start hidden on **Tag Mapping**. When you update,
+groups **Links & series**, **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store IDs**
+and **AcoustID** start hidden on **Tag Mapping**. When you update,
 tags you already show as columns or search stay available. The app gathers each group at its
 first tag and keeps the order within it.
 
 Most text and numbers in these additional tags start as **Read only**. To store edits in your
 files, choose the fields to write under **Tag Mapping**. **Favorite**, **Rating**,
-[**Lyrics**](#lyrics) and the tags in **Links & series** already have fields for edits.
+[**Lyrics**](#lyrics) and the tags in **MusicBrainz** and **Links & series** already have fields for
+edits.
 
 **Release series** groups releases that belong together, even across labels. **Purchase
 information** lists offers for a recording. **Payment website** is where you pay. In ID3, **Purchase
@@ -1946,6 +1947,8 @@ For ID3v2 frames with an owner, **Other fields of the sample file** lists each o
 For example, add `PRIV:PeakValue` to a custom tag to see the peak in its column. **Read only**
 leaves the frame in the file. **Read and remove** can move the value into a text field of the
 same tag. If the frame has no readable value, that choice leaves it in the file.
+The **MusicBrainz recording ID** has an owner field you can write, too. In ID3 it goes in
+`UFID:http://musicbrainz.org`. Other owners keep their own identifiers.
 
 `PRIV (any other)` in **Private frames** covers the owners that no tag lists. It stays last.
 Taking a field that you added out of its tag puts that owner back under **any other**. The same rule
@@ -2108,6 +2111,11 @@ those songs take part, each with its own length.
    empty and you have not just cleared it. Missing answers never clear a tag.
 5. **Apply** makes edits. Check **Info** to see what a save would write. **Undo** takes back the
    whole lookup in one step. Only **Save** writes to files.
+
+Take **MusicBrainz release ID** and **MusicBrainz release track ID** to find the same edition and
+match its tracks next time, even if you change the titles. The release ID fills in the search box.
+The track ID tells two appearances of the same recording apart. The **MusicBrainz recording ID**
+can also match it on another release where it appears just once.
 
 The tags follow [**Tag Mapping**](#where-files-store-a-tag). Hidden tags stay out of the list. A
 value marked **library only** has no place in the file. The artist names are as credited. To divide

@@ -89,6 +89,35 @@ fn distinct_values_and_credits_never_copy_unscoped_people() {
 }
 
 #[test]
+fn ids_follow_the_edition_track_and_each_credited_person_in_order() {
+    let album = release(DATA);
+    let tags = &album.edition.tags;
+    let ada = "22222222-2222-3333-4444-555555555555";
+    let tom = "55555555-2222-3333-4444-555555555555";
+    assert_eq!(tags[&MbReleaseId], [ID]);
+    assert_eq!(tags[&MbReleaseArtistId], [ada]);
+    assert_eq!(
+        tags[&MbReleaseGroupId],
+        ["33333333-2222-3333-4444-555555555555"]
+    );
+    let song = &album.tracks[1].tags;
+    assert_eq!(
+        song[&MbRecordingId],
+        ["66666666-2222-3333-4444-555555555555"]
+    );
+    assert_eq!(
+        song[&MbReleaseTrackId],
+        ["44444444-2222-3333-4444-555555555555"]
+    );
+    assert_eq!(song[&MbWorkId], ["77777777-2222-3333-4444-555555555555"]);
+    assert_eq!(song[&MbArtistId], [ada, tom]);
+    assert_eq!(song[&MbComposerId], [ada, tom]);
+    // Neither a missing ID nor the malformed "once" on the next recording is an edit.
+    assert!(!album.tracks[2].tags.contains_key(&MbReleaseTrackId));
+    assert!(!album.tracks[2].tags.contains_key(&MbRecordingId));
+}
+
+#[test]
 fn special_tracks_are_separate_and_missing_data_stays_missing() {
     let album = release(DATA);
     assert_eq!(album.tracks.len(), 7);
@@ -104,8 +133,8 @@ fn special_tracks_are_separate_and_missing_data_stays_missing() {
             .replace("\"track-count\": 3", "\"track-count\": 4")
             .replace("\"date\"", "\"missing\"")
             .replace(
-                "\"name\": \"Ada Fern\", \"sort-name\"",
-                "\"id\": \"89ad4ac3-39f7-470e-963a-56509c546377\", \"sort-name\"",
+                "22222222-2222-3333-4444-555555555555",
+                "89ad4ac3-39f7-470e-963a-56509c546377",
             ),
     );
     assert!(album.incomplete);
@@ -118,10 +147,10 @@ fn exact_ids_before_other_claims_and_no_shifts_or_ties() {
     let album = release(DATA);
     let mut songs = vec![Song::default(); 7];
     songs[0].title = "THE FERRY HOME".into();
-    songs[1].track = "first".into();
+    songs[1].track.clone_from(&album.tracks[1].id);
     songs[1].recording = "once".into();
     songs[2].recording = "once".into();
-    songs[3].recording = "twice".into();
+    songs[3].recording.clone_from(&album.tracks[1].recording);
     songs[4].title = "Glass Harbor".into();
     songs[5].position = Some(1);
     songs[5].disc = Some(2);

@@ -526,10 +526,11 @@ fn visibility_migrates_once_and_follows_the_tag() {
     let mut store = Store::open_with_tags(&db, || vec![work]).unwrap();
     let custom = store.custom_tags().unwrap();
     assert!(!custom.hidden(gain) && !custom.hidden(work));
-    assert!(custom.hidden(Field::MbArtistId));
+    assert!(!custom.hidden(Field::MbArtistId));
     let extra = Field::Custom(define(&mut store, "Shelf").id);
     let custom = redefine(&mut store, |custom| {
         custom.set_hidden(gain, true);
+        custom.set_hidden(Field::MbArtistId, true);
         custom.set_hidden(extra, true);
         custom.set_hidden(Field::Pictures, true);
         custom.set_hidden(Field::ReleaseDate, true);
@@ -540,7 +541,13 @@ fn visibility_migrates_once_and_follows_the_tag() {
     let position = |field| custom.order().iter().position(|f| *f == field).unwrap();
     assert!(position(Field::ReplayGainAlbumGain) < position(Field::Title));
     assert_eq!(store.custom_tags().unwrap(), custom);
-    for tag in [gain, extra, Field::Pictures, Field::ReleaseDate] {
+    for tag in [
+        gain,
+        extra,
+        Field::Pictures,
+        Field::ReleaseDate,
+        Field::MbArtistId,
+    ] {
         assert!(custom.hidden(tag));
     }
     assert!(!custom.hidden(work));
@@ -551,7 +558,7 @@ fn visibility_migrates_once_and_follows_the_tag() {
     assert_eq!(conn.execute(old, []).unwrap(), 1);
     let custom = store.custom_tags().unwrap();
     assert!(!custom.hidden(gain) && !custom.hidden(Field::ReplayGainTrackPeak));
-    assert!(custom.hidden(Field::ReleaseDate) && custom.hidden(work));
+    assert!(custom.hidden(Field::ReleaseDate) && !custom.hidden(work));
 }
 
 #[test]

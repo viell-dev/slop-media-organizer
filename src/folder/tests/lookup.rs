@@ -69,6 +69,60 @@ fn preview_and_undo_count_a_split_and_its_text_once() {
 }
 
 #[test]
+fn selected_ids_match_the_same_track_after_a_save_even_if_the_recording_repeats() {
+    use crate::{musicbrainz::match_tracks, tags};
+    let release = "11111111-2222-3333-4444-555555555555";
+    let track = "22222222-2222-3333-4444-555555555555";
+    let recording = "33333333-2222-3333-4444-555555555555";
+    let artists = [
+        "44444444-2222-3333-4444-555555555555",
+        "55555555-2222-3333-4444-555555555555",
+    ];
+    let mut album = album();
+    album.edition.tags = Values::from([(Field::MbReleaseId, vec![release.into()])]);
+    for song in &mut album.tracks {
+        song.recording = recording.into();
+    }
+    album.tracks[1].id = track.into();
+    album.tracks[1].tags = Values::from([
+        (Field::MbReleaseTrackId, vec![track.into()]),
+        (Field::MbRecordingId, vec![recording.into()]),
+        (Field::MbArtistId, artists.map(String::from).to_vec()),
+    ]);
+    let mut grid = songs([&[]]);
+    grid.select_all();
+    let selection = Selection::new(&grid);
+    let mut choices = Choices::default();
+    let preview =
+        |choices: &Choices| Preview::new(&grid, &selection, &album, &[Some(1)], 0, choices);
+    assert_eq!(preview(&choices).cells(), 4);
+    choices.take.remove(&Field::MbArtistId);
+    assert_eq!(preview(&choices).cells(), 3);
+    choices.take.insert(Field::MbArtistId);
+    preview(&choices).apply(&mut grid);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.flac");
+    fs::copy("tests/fixtures/tone.flac", &path).unwrap();
+    tags::write(&path, &edits(&grid), &Custom::default()).unwrap();
+    grid.undo();
+    assert!(edits(&grid).is_empty());
+    let saved = tags::read(&path, &Custom::default()).unwrap();
+    assert_eq!(saved.fields[&Field::MbArtistId], artists);
+    let mut records = Records::new(PathBuf::new(), vec![path], Custom::default());
+    records.set(RecordId(0), Ok(saved));
+    let mut reopened = Grid::new(Box::new(records));
+    reopened.select_all();
+    let selection = Selection::new(&reopened);
+    assert_eq!(selection.id, release);
+    let file = &selection.files[0].song;
+    assert_eq!(file.recording, recording);
+    assert_eq!(
+        match_tracks(std::slice::from_ref(file), &album.tracks),
+        [Some(1)]
+    );
+}
+
+#[test]
 fn keep_existing_splits_and_ignore_hidden_tags() {
     let mut grid = songs([&[
         (Field::Artist, &["Nora Vale feat. Tom Reed"]),

@@ -70,11 +70,13 @@ fn filter_tracks(pick: &gtk::DropDown) {
 
 fn toggle_tags(window: &gtk::Window) {
     let title = check(window, "Title");
+    let artist = check(window, "Artist");
+    // GTK orders focus by the positions of the rows after the match changes.
+    wait_for(|| artist.is_mapped() && artist.width() > 0);
     assert!(title.grab_focus());
     title.set_active(false);
     assert!(title.is_focus());
     assert!(window.child_focus(gtk::DirectionType::TabForward));
-    let artist = check(window, "Artist");
     assert!(artist.is_focus());
     artist.set_active(false);
     assert!(artist.is_focus());
@@ -115,6 +117,8 @@ pub(super) fn choose() {
     );
     picks[0].set_selected(1);
     assert!(check(&window, "Composer").is_active());
+    assert!(check(&window, Field::MbRecordingId.title()).is_active());
+    assert!(check(&window, Field::MbReleaseTrackId.title()).is_active());
     picks[0].set_selected(2);
     assert_eq!(picks[1].selected(), 1);
     check(&window, "Overwrite existing values").set_active(true);
@@ -147,11 +151,11 @@ pub(super) fn table(app: &gtk::Application) {
     let canvas = &view.canvas;
     canvas.activate_action("grid.select-all", None).unwrap();
     let open = || canvas.activate_action("grid.look-up", None).unwrap();
-    let title = || {
+    let value = |tag| {
         canvas.read_grid(|grid| {
             grid.value(CellId {
                 record: RecordId(0),
-                field: field(Column::Tag(Field::Title)),
+                field: field(Column::Tag(tag)),
             })
             .into_owned()
         })
@@ -160,9 +164,14 @@ pub(super) fn table(app: &gtk::Application) {
     open();
     choose();
     worker.join().unwrap();
-    assert_eq!(title(), "Low Tide");
+    assert_eq!(value(Field::Title), "Low Tide");
+    assert_eq!(
+        value(Field::MbReleaseId),
+        "11111111-2222-3333-4444-555555555555"
+    );
     canvas.activate_action("grid.undo", None).unwrap();
-    assert_eq!(title(), "Old");
+    assert_eq!(value(Field::Title), "Old");
+    assert_eq!(value(Field::MbReleaseId), "");
     let worker = server();
     open();
     let dialog = opened(TITLE);

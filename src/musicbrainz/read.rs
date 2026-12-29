@@ -39,6 +39,13 @@ fn add(tags: &mut Values, field: Field, value: &str) {
     }
 }
 
+fn add_id(tags: &mut Values, field: Field, source: &Value) {
+    let id = text(source, "id");
+    if valid_id(id) {
+        add(tags, field, id);
+    }
+}
+
 fn artists(tags: &mut Values, source: &Value, album: bool) {
     let (artist, sort, split) = if album {
         (
@@ -73,6 +80,14 @@ fn artists(tags: &mut Values, source: &Value, album: bool) {
     }
     add(tags, artist, &parts.concat());
     add(tags, sort, &sorted);
+    let ids = if album {
+        Field::MbReleaseArtistId
+    } else {
+        Field::MbArtistId
+    };
+    for credit in items(source, "artist-credit") {
+        add_id(tags, ids, &credit["artist"]);
+    }
     if parts.len() > 3 && !parts.iter().any(|p| Split::divides(p)) {
         tags.insert(split, vec![Split::stored(parts)]);
     }
@@ -87,6 +102,7 @@ fn edition(data: &Value) -> Result<Edition, String> {
         return Err(INVALID.into());
     }
     let mut tags = Values::new();
+    add(&mut tags, Field::MbReleaseId, id);
     artists(&mut tags, data, true);
     for (field, key) in [
         (Field::Album, "title"),
@@ -102,6 +118,7 @@ fn edition(data: &Value) -> Result<Edition, String> {
         &text(data, "status").to_lowercase(),
     );
     let group = &data["release-group"];
+    add_id(&mut tags, Field::MbReleaseGroupId, group);
     add(
         &mut tags,
         Field::OriginalDate,
@@ -175,6 +192,7 @@ fn credits(tags: &mut Values, source: &Value, scope: Scope) {
         }
         if matches!(scope, Scope::Recording) && kind == "performance" && rel["work"].is_object() {
             let work = &rel["work"];
+            add_id(tags, Field::MbWorkId, work);
             add(tags, Field::Work, text(work, "title"));
             let instrumental = attributes.any(|a| a == "instrumental");
             credits(tags, work, Scope::Work { instrumental });
@@ -188,7 +206,10 @@ fn credits(tags: &mut Values, source: &Value, scope: Scope) {
             continue;
         }
         let field = match kind {
-            "composer" => Field::Composer,
+            "composer" => {
+                add_id(tags, Field::MbComposerId, &rel["artist"]);
+                Field::Composer
+            }
             "lyricist" | "librettist" if matches!(scope, Scope::Work { instrumental: true }) => {
                 continue;
             }
@@ -225,6 +246,8 @@ fn credits(tags: &mut Values, source: &Value, scope: Scope) {
 fn track(data: &Value, medium: &Value, discs: usize, disc: usize, position: usize) -> Track {
     let recording = &data["recording"];
     let mut tags = Values::new();
+    add_id(&mut tags, Field::MbReleaseTrackId, data);
+    add_id(&mut tags, Field::MbRecordingId, recording);
     let source = if data["artist-credit"].is_array() {
         data
     } else {

@@ -161,7 +161,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for_library(&library, 2, 0);
 
     assert!(!library.custom_tags.current().hidden(Field::MbWorkId));
-    assert!(library.custom_tags.current().hidden(Field::MbArtistId));
+    assert!(!library.custom_tags.current().hidden(Field::MbArtistId));
     hide_and_restore(&library);
     credit_panels(&library);
     bulk_fields(&library);
@@ -783,14 +783,14 @@ fn put_in_order(tags: &Tags) {
             .filter(|field| field.group().is_none())
             .count()
             + 3,
-        "it has the new tag, ReplayGain and the group already in use"
+        "it has the new tag, ReplayGain and MusicBrainz"
     );
     let group = select(&list, "MusicBrainz");
     list.emit_by_name::<()>("row-activated", &[&group]);
     wait_for(|| rows(&list).contains(&"Work ID".to_owned()));
     let expanded = rows(&list);
     assert!(expanded.contains(&"Work ID".to_owned()));
-    assert!(!expanded.contains(&"Artist ID".to_owned()));
+    assert!(expanded.contains(&"Artist ID".to_owned()));
     select(&list, "Shelf mark");
     while list.selected_row().unwrap().index() > 0 {
         let before = list.selected_row().unwrap().index();

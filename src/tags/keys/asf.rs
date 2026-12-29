@@ -64,6 +64,17 @@ pub(super) const fn own(field: Field, fallback: &'static str) -> &'static str {
         OriginalFileName => "WM/OriginalFilename",
         ArtistNames => "WM/ARTISTS",
         AlbumArtistNames => "WM/ALBUMARTISTS",
+        Field::MbRecordingId => "MusicBrainz/Track Id",
+        Field::MbReleaseTrackId => "MusicBrainz/Release Track Id",
+        Field::MbReleaseId => "MusicBrainz/Album Id",
+        Field::MbReleaseGroupId => "MusicBrainz/Release Group Id",
+        Field::MbArtistId => "MusicBrainz/Artist Id",
+        Field::MbReleaseArtistId => "MusicBrainz/Album Artist Id",
+        Field::MbWorkId => "MusicBrainz/Work Id",
+        Field::MbDiscId => "MusicBrainz/Disc Id",
+        Field::MbComposerId => "MusicBrainz/Composer Id",
+        Field::MbOriginalArtistId => "MusicBrainz/Original Artist Id",
+        Field::MbOriginalReleaseId => "MusicBrainz/Original Album Id",
         _ => fallback,
     }
 }

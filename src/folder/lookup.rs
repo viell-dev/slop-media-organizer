@@ -163,6 +163,14 @@ impl Default for Choices {
                 Composer,
                 Lyricist,
                 Writer,
+                Field::MbReleaseId,
+                Field::MbReleaseGroupId,
+                Field::MbReleaseArtistId,
+                Field::MbReleaseTrackId,
+                Field::MbRecordingId,
+                Field::MbArtistId,
+                Field::MbWorkId,
+                Field::MbComposerId,
             ]),
         }
     }

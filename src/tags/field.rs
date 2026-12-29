@@ -435,7 +435,7 @@ impl Field {
     #[must_use]
     pub fn starts_hidden(self) -> bool {
         self.group()
-            .is_some_and(|group| group != TagGroup::ReplayGain)
+            .is_some_and(|group| !matches!(group, TagGroup::ReplayGain | TagGroup::MusicBrainz))
     }
 
     /// Pictures link to a viewer. The other columns hold text.

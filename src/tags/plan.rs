@@ -667,6 +667,13 @@ fn write(
     if !data.is_empty() || !slot.key.accepts_text() {
         return (!values.is_empty()).then_some(IS_DATA);
     }
+    // Never truncate an identifier or join several into one. Keep an existing frame intact.
+    if slot.key.is(Location::Id3, super::binary::MUSICBRAINZ)
+        && !values.is_empty()
+        && !matches!(values, [id] if (1..=64).contains(&id.len()) && id.bytes().all(|b| (32..=126).contains(&b)))
+    {
+        return Some("A MusicBrainz UFID holds one ID of up to 64 printable ASCII characters");
+    }
     let track = work.kind == TagKind::Id3v1 && !work.texts(id3v1::NUMBER).is_empty();
     let fit = fit(kind, field, slot, values, track);
     let unchanged = match slot.form {

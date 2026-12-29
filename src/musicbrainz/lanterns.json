@@ -6,9 +6,12 @@
   "status": "Official",
   "barcode": "1234567890123",
   "artist-credit": [
-    {"name": "Ada Fern", "artist": {"name": "Ada Fern", "sort-name": "Fern, Ada"}}
+    {"name": "Ada Fern", "artist": {
+      "id": "22222222-2222-3333-4444-555555555555", "name": "Ada Fern", "sort-name": "Fern, Ada"
+    }}
   ],
   "release-group": {
+    "id": "33333333-2222-3333-4444-555555555555",
     "primary-type": "Album", "secondary-types": ["Compilation"], "first-release-date": "2004"
   },
   "label-info": [
@@ -26,22 +29,27 @@
       "tracks": [
         {
           "position": 1, "number": "1", "title": "Glass Harbor", "length": 252000,
-          "id": "first",
+          "id": "44444444-2222-3333-4444-555555555555",
           "artist-credit": [
-            {"name": "Ada Fern", "joinphrase": " feat. ", "artist": {"sort-name": "Fern, Ada"}},
-            {"name": "Tom Reed", "artist": {"name": "Thomas Reed", "sort-name": "Reed, Thomas"}}
+            {"name": "Ada Fern", "joinphrase": " feat. ", "artist": {
+              "id": "22222222-2222-3333-4444-555555555555", "sort-name": "Fern, Ada"
+            }},
+            {"name": "Tom Reed", "artist": {
+              "id": "55555555-2222-3333-4444-555555555555", "name": "Thomas Reed", "sort-name": "Reed, Thomas"
+            }}
           ],
           "recording": {
-            "id": "twice", "isrcs": ["XX0000000001", "XX0000000002"],
+            "id": "66666666-2222-3333-4444-555555555555", "isrcs": ["XX0000000001", "XX0000000002"],
             "relations": [
               {"type": "instrument", "attributes": ["guitar"], "artist": {"name": "Tom Reed"}},
               {"type": "producer", "artist": {"name": "Nora Vale"}},
               {"type": "performance", "work": {
                 "title": "At the Quay",
+                "id": "77777777-2222-3333-4444-555555555555",
                 "relations": [
-                  {"type": "composer", "artist": {"name": "Ada Fern"}},
-                  {"type": "composer", "artist": {"name": "Tom Reed"}},
-                  {"type": "composer", "artist": {"name": "Ada Fern"}},
+                  {"type": "composer", "artist": {"name": "Ada Fern", "id": "22222222-2222-3333-4444-555555555555"}},
+                  {"type": "composer", "artist": {"name": "Tom Reed", "id": "55555555-2222-3333-4444-555555555555"}},
+                  {"type": "composer", "artist": {"name": "Ada Fern", "id": "22222222-2222-3333-4444-555555555555"}},
                   {"type": "writer", "artist": {"name": "Nora Vale"}}
                 ]
               }}
@@ -56,7 +64,7 @@
     {
       "position": 2, "format": "12\" Vinyl", "track-count": 2,
       "tracks": [
-        {"position": 1, "number": "A1", "title": "Glass Harbor", "recording": {"id": "twice"}},
+        {"position": 1, "number": "A1", "title": "Glass Harbor", "recording": {"id": "66666666-2222-3333-4444-555555555555"}},
         {"position": 2, "number": "B1", "title": "Salt", "recording": {"video": true}}
       ]
     }
