@@ -943,12 +943,14 @@ impl Canvas {
             let joiners = split.as_deref().and_then(Split::new).map(joiners);
             layout.set_attributes(joiners.as_ref());
             if let Some(stand_in) = grid.stand_in(cell) {
-                let subdued = if inherited {
+                // In a list of files it is the name of one, which would look as if it could not be
+                // played. In an editor it is no value.
+                let color = if inherited || grid.selects_rows() {
                     foreground
                 } else {
                     foreground.with_alpha(foreground.alpha() * SUBDUED)
                 };
-                label(snapshot, layout, &subdued, &stand_in, bounds);
+                label(snapshot, layout, &color, &stand_in, bounds);
             } else if bpm::level(grid, cell) == Some(Level::Unsure) {
                 label(snapshot, layout, &foreground, &format!("{text} ?"), bounds);
             } else {
