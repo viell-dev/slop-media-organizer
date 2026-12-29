@@ -14,6 +14,8 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
+# The tests take less than 9 minutes, and more after a new toolchain. Without a limit, one that never
+# ends would run for 6 hours.
 jobs:
   check:
     name: Check (${{ matrix.os }})
@@ -54,10 +56,12 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Tests
+        timeout-minutes: 25
         run: cargo test --workspace --all-targets --all-features --locked
       - name: Documentation
         run: cargo doc --workspace --no-deps --all-features --locked
       - name: Grid smoke test
+        timeout-minutes: 25
         env:
           GDK_BACKEND: x11
           GTK_A11Y: test
@@ -80,6 +84,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Tests
+        timeout-minutes: 25
         run: cargo test --workspace --all-targets --all-features --locked
       - name: Test with a disc and a drive
         run: cargo test --lib --locked _mounted_ -- --ignored
@@ -122,6 +127,7 @@ jobs:
           $setup = "$env:RUNNER_TEMP/dist/Media_Organizer-x86_64-setup.exe"
           ./packaging/try_windows_setup.ps1 $setup $env:PACKAGE -Older "$env:RUNNER_TEMP/older.exe"
       - name: Grid smoke test
+        timeout-minutes: 25
         env:
           G_DEBUG: fatal-criticals
         run: |

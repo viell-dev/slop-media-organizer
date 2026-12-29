@@ -176,7 +176,7 @@ fn busy_then_success_cached_and_stoppable() {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let server = thread::spawn(move || {
         let mut last = None;
-        for status in ["503 Busy", "200 OK", "200 OK", "200 OK"] {
+        for status in ["503 Busy", "200 OK", "200 OK"] {
             let (mut socket, _) = listener.accept().unwrap();
             let now = Instant::now();
             if let Some(start) = last {
@@ -191,10 +191,6 @@ fn busy_then_success_cached_and_stoppable() {
                 .join("\n");
             assert!(request.contains(env!("CARGO_PKG_REPOSITORY")));
             assert!(request.contains("query="));
-            if request.contains("silent") {
-                thread::sleep(Duration::from_secs(2));
-                break;
-            }
             let body = if request.contains("broken") {
                 "{"
             } else {
@@ -211,27 +207,31 @@ fn busy_then_success_cached_and_stoppable() {
     let client = Client::default();
     let stop = AtomicBool::new(false);
     let retry = AtomicBool::new(false);
-    let fetch = |name, seconds| {
+    let fetch = |base: &str, name, seconds| {
         client.fetch(
             &Request::search(name, "", "").unwrap(),
             &stop,
             || retry.store(true, Ordering::Relaxed),
-            &base,
+            base,
             Duration::from_secs(seconds),
         )
     };
-    let first = fetch("normal", 15).unwrap();
+    let first = fetch(&base, "normal", 15).unwrap();
     assert!(retry.load(Ordering::Relaxed));
     assert!(std::sync::Arc::ptr_eq(
         &first,
-        &fetch("normal", 15).unwrap()
+        &fetch(&base, "normal", 15).unwrap()
     ));
-    assert!(fetch("broken", 15).unwrap_err().contains("read"));
-    stop.store(true, Ordering::Relaxed);
-    assert!(fetch("stop", 15).unwrap_err().contains("stopped"));
-    stop.store(false, Ordering::Relaxed);
-    assert!(fetch("silent", 2).unwrap_err().contains("time"));
+    assert!(fetch(&base, "broken", 15).unwrap_err().contains("read"));
     server.join().unwrap();
+    stop.store(true, Ordering::Relaxed);
+    assert!(fetch(&base, "stop", 15).unwrap_err().contains("stopped"));
+    stop.store(false, Ordering::Relaxed);
+
+    // Nothing waits for this request, as it may not be sent in time on a busy computer.
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", silent.local_addr().unwrap());
+    assert!(fetch(&base, "silent", 2).unwrap_err().contains("time"));
 }
 
 // What a request may ask for with `inc`. MusicBrainz answers any other word with an error. A release
