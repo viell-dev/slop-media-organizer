@@ -7,7 +7,7 @@ use std::{borrow::Cow, collections::HashSet, path::PathBuf};
 use gtk::glib;
 use media_organizer::tags::Field;
 
-use super::{Entry, Tab, Template, built_in};
+use super::{BUILT_IN, Entry, Tab, TabTitle, Template, built_in};
 use crate::ui::{
     key_file,
     presets::{self, Presets},
@@ -19,6 +19,9 @@ const CHOSEN: &str = "template";
 
 /// How the keys of the tabs of a template start, which are numbered from 1.
 const TAB: &str = "tab-";
+/// How the keys start that say that the user typed a title which is also that of a tab that comes
+/// with the app. Otherwise, that tab is meant, and has another title in another language.
+const TYPED: &str = "typed-";
 /// How those of what is in them start.
 const TAGS: &str = "tags-";
 /// What stands for the custom tags that are nowhere else.
@@ -36,10 +39,19 @@ impl Templates {
         let mut presets = Presets::new(built_in(), 0);
         presets.load(&file, load);
         if let Ok(chosen) = file.string(GROUP, CHOSEN) {
-            let index = presets.names().position(|name| name == chosen);
-            presets.choose(index.unwrap_or(0));
+            match BUILT_IN.iter().position(|(name, _)| *name == chosen) {
+                Some(index) => presets.choose(index),
+                None => presets.choose_named(&chosen),
+            }
         }
         Self { presets, path }
+    }
+
+    /// What the file calls the chosen template. Those that come with the app have the same name
+    /// there in every language.
+    fn stored_name(&self) -> &str {
+        let built_in = BUILT_IN.get(self.index());
+        built_in.map_or_else(|| self.name(), |(name, _)| name)
     }
 
     pub(in crate::ui::wizard) fn names(&self) -> Vec<&str> {
@@ -67,16 +79,29 @@ impl Templates {
     pub(in crate::ui::wizard) fn choose(&mut self, index: usize) -> Result<(), String> {
         self.presets.choose(index);
         key_file::change(&self.path, |file| {
-            file.set_string(GROUP, CHOSEN, self.name());
+            file.set_string(GROUP, CHOSEN, self.stored_name());
         })
     }
 
     /// Whether a template has this name. The case makes no difference.
     pub(in crate::ui::wizard) fn is_taken(&self, name: &str) -> bool {
         let name = name.to_lowercase();
-        self.presets
-            .names()
-            .any(|other| other.to_lowercase() == name)
+        self.taken().any(|other| other.to_lowercase() == name)
+    }
+
+    /// The names that a new template cannot have. The file takes the English ones for those of the
+    /// templates that come with the app, whatever the user reads.
+    fn taken(&self) -> impl Iterator<Item = &str> {
+        self.presets.names().chain(self.presets.built_in_names())
+    }
+
+    /// The same without the name of the chosen template, if it is the user's own.
+    pub(in crate::ui::wizard) fn others(&self) -> Vec<String> {
+        let own = self.presets.own_name().map(str::to_lowercase);
+        let others = self.taken().map(ToOwned::to_owned);
+        others
+            .filter(|name| Some(name.to_lowercase()) != own)
+            .collect()
     }
 
     /// A name for a copy of the chosen template.
@@ -117,7 +142,7 @@ impl Templates {
         let former = self.presets.own_name();
         key_file::change(&self.path, |file| {
             presets::replace(file, former, None::<(_, fn(&_, &_))>);
-            file.set_string(GROUP, CHOSEN, self.presets.default_name());
+            file.set_string(GROUP, CHOSEN, BUILT_IN[0].0);
         })?;
         self.presets.delete();
         Ok(())
@@ -144,7 +169,11 @@ impl Entry {
 
 fn store(template: &Template, file: &glib::KeyFile, group: &str) {
     for (number, tab) in (1..).zip(&template.tabs) {
-        file.set_string(group, &format!("{TAB}{number}"), &tab.title);
+        let (title, typed) = tab.title.stored();
+        file.set_string(group, &format!("{TAB}{number}"), title);
+        if typed {
+            file.set_boolean(group, &format!("{TYPED}{number}"), true);
+        }
         let entries: Vec<_> = tab.entries.iter().map(|entry| entry.key()).collect();
         let entries = entries.iter().map(|entry| &**entry);
         key_file::set_texts(file, group, &format!("{TAGS}{number}"), entries);
@@ -157,11 +186,13 @@ fn load(file: &glib::KeyFile, group: &str) -> Option<Template> {
     let mut placed = HashSet::new();
     let tabs = (1..).map_while(|number| {
         let title = file.string(group, &format!("{TAB}{number}")).ok()?;
+        // Usually, it is not there.
+        let typed = file.boolean(group, &format!("{TYPED}{number}"));
         let entries = key_file::texts(file, group, &format!("{TAGS}{number}"));
         let entries = entries.unwrap_or_default().into_iter();
         let entries = entries.filter_map(|key| Entry::from_key(&key));
         Some(Tab {
-            title: title.into(),
+            title: TabTitle::read(&title, typed.unwrap_or(false)),
             entries: entries.filter(|entry| placed.insert(*entry)).collect(),
         })
     });
@@ -176,10 +207,11 @@ mod tests {
     use media_organizer::tags::CustomId;
 
     use super::*;
+    use crate::ui::presets::BuiltIn;
 
     fn mine() -> Template {
         let tab = |title: &str, entries: &[Entry]| Tab {
-            title: title.to_owned(),
+            title: TabTitle::Own(title.to_owned()),
             entries: entries.to_vec(),
         };
         let custom = Entry::Tag(Field::Custom(CustomId(7)));
@@ -260,6 +292,60 @@ mod tests {
     }
 
     #[test]
+    fn the_choice_of_a_built_in_template_is_stored_in_english() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wizard.ini");
+        let presets = BUILT_IN.into_iter().zip(["Standard", "Avancerad"]);
+        let presets =
+            presets.map(|((name, template), shown)| BuiltIn::new(name, shown, template()));
+        let mut templates = Templates {
+            presets: Presets::new(presets.collect(), 0),
+            path: path.clone(),
+        };
+        templates.choose(1).unwrap();
+        assert_eq!(templates.names(), ["Standard", "Avancerad"]);
+        assert_eq!(templates.name(), "Avancerad");
+        assert_eq!(Templates::load(path).name(), "Advanced");
+        assert!(templates.is_taken("advanced") && templates.is_taken("avancerad"));
+        let data = templates.export(&media_organizer::tags::Custom::default());
+        let data = data.unwrap();
+        assert!(data.contains("\"Advanced\"") && !data.contains("Avancerad"));
+        assert_eq!(
+            templates.others(),
+            ["Standard", "Avancerad", "Default", "Advanced"]
+        );
+        // One that was made in another language can keep its name.
+        templates.presets.save("standard", mine());
+        assert_eq!(templates.others(), ["Avancerad", "Default", "Advanced"]);
+    }
+
+    #[test]
+    fn a_title_that_the_user_typed_is_told_from_that_of_a_built_in_tab() {
+        use media_organizer::tags::Custom;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wizard.ini");
+        let mut template = BUILT_IN[0].1();
+        assert_eq!(template.tabs[1].title, TabTitle::BuiltIn("Album"));
+        template.tabs[0].title = TabTitle::Own("Lyrics".to_owned());
+        let mut templates = Templates::load(path.clone());
+        templates.save("Mine", template.clone(), false).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        for line in ["tab-1=Lyrics", "typed-1=true", "tab-2=Album"] {
+            assert!(text.lines().any(|other| other == line), "{line}: {text}");
+        }
+        assert!(!text.contains("typed-2"), "{text}");
+        let mut templates = Templates::load(path);
+        assert_eq!(*templates.chosen(), template);
+
+        let data = templates.export(&Custom::default()).unwrap();
+        assert_eq!(data.matches("typed").count(), 1, "{data}");
+        templates.import(&data, &Custom::default()).unwrap();
+        assert_eq!(templates.name(), "Mine 2");
+        assert_eq!(*templates.chosen(), template);
+    }
+
+    #[test]
     fn templates_and_the_choice_are_kept() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config/wizard.ini");
@@ -328,7 +414,7 @@ mod tests {
         };
         let mut templates = Templates::load(path.clone());
         assert_eq!(templates.names()[2..], ["Later", "Mine"]);
-        assert_eq!(templates.chosen().tabs[0].title, "A");
+        assert_eq!(templates.chosen().tabs[0].title.shown(), "A");
         templates.choose(1).unwrap();
         assert!(has_later());
         assert_eq!(Templates::load(path.clone()).name(), "Advanced");

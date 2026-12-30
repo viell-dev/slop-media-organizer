@@ -7,6 +7,7 @@ use media_organizer::{
     folder::{Column, Records, bpm, credits, values},
     grid::{CellId, FieldId, Grid, LetterCase, RecordId, Select},
     tags::Field as Tag,
+    tr, tr_mark, translation,
 };
 
 use super::{
@@ -16,8 +17,8 @@ use super::{
 };
 use crate::ui::cells::{self, Choices, auto_number, lookup, split_cell, tags_from_name, tempo};
 
-/// A command of the menu or a button: its action, its name, its key, and what it does once the text
-/// that was typed is entered.
+/// A command of the menu or a button: its action, its name in English, its key, and what it does
+/// once the text that was typed is entered.
 type Command = (
     &'static str,
     &'static str,
@@ -26,42 +27,58 @@ type Command = (
 );
 
 static BUTTONS: [Command; 2] = [
-    ("undo", "Undo", Some("<Control>z"), Wizard::undo),
-    ("redo", "Redo", Some("<Control><Shift>z"), Wizard::redo),
+    ("undo", tr_mark!("Undo"), Some("<Control>z"), Wizard::undo),
+    (
+        "redo",
+        tr_mark!("Redo"),
+        Some("<Control><Shift>z"),
+        Wizard::redo,
+    ),
 ];
 
 /// The menu **More**, with a separator between the groups. The calculations come before the last one.
 static MENU: [&[Command]; 3] = [
     &[
-        ("from-name", "Tags from File Name", None, |wizard| {
-            if let Some(window) = wizard.window().filter(|_| wizard.select_all_files()) {
-                tags_from_name(&wizard.cells, &window);
-            }
-        }),
-        ("look-up", "Look Up Tags", None, |wizard| {
+        (
+            "from-name",
+            tr_mark!("Tags from File Name"),
+            None,
+            |wizard| {
+                if let Some(window) = wizard.window().filter(|_| wizard.select_all_files()) {
+                    tags_from_name(&wizard.cells, &window);
+                }
+            },
+        ),
+        ("look-up", tr_mark!("Look Up Tags"), None, |wizard| {
             if let Some(window) = wizard.window().filter(|_| wizard.select_all_files()) {
                 lookup::open(&wizard.cells, &window, lookup::Rows::Files);
             }
         }),
-        ("number", "Auto-number", None, Wizard::number),
-        ("credits", "Edit Credits", None, Wizard::credits),
-        ("pictures", "Edit Pictures", None, Wizard::all_pictures),
+        ("number", tr_mark!("Auto-number"), None, Wizard::number),
+        ("credits", tr_mark!("Edit Credits"), None, Wizard::credits),
+        (
+            "pictures",
+            tr_mark!("Edit Pictures"),
+            None,
+            Wizard::all_pictures,
+        ),
     ],
     &[
-        ("upper", "Uppercase", None, |wizard| {
+        ("upper", tr_mark!("Uppercase"), None, |wizard| {
             wizard.convert(LetterCase::Upper);
         }),
-        ("lower", "Lowercase", None, |wizard| {
+        ("lower", tr_mark!("Lowercase"), None, |wizard| {
             wizard.convert(LetterCase::Lower);
         }),
-        ("title", "Title Case", None, |wizard| {
+        ("title", tr_mark!("Title Case"), None, |wizard| {
             wizard.convert(LetterCase::Title);
         }),
-        ("sentence", "Sentence Case", None, |wizard| {
+        ("sentence", tr_mark!("Sentence Case"), None, |wizard| {
             wizard.convert(LetterCase::Sentence);
         }),
     ],
-    &[("unlock", "Unlock All", None, |wizard| {
+    // Translators: Open the locks of all tags, so that each file has its own values.
+    &[("unlock", tr_mark!("Unlock All"), None, |wizard| {
         wizard.locks.borrow_mut().open_all();
         wizard.show_form();
     })],
@@ -84,7 +101,7 @@ impl Wizard {
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         for (name, label, ..) in &BUTTONS {
             let button = gtk::Button::builder()
-                .label(*label)
+                .label(translation::find(label))
                 .action_name(format!("wizard.{name}"))
                 // Clicking a button keeps the focus in the field.
                 .focus_on_click(false)
@@ -95,6 +112,7 @@ impl Wizard {
         for group in MENU {
             let section = gio::Menu::new();
             for (name, label, key, _) in group {
+                let label = translation::find(label);
                 let item = gio::MenuItem::new(Some(label), Some(&format!("wizard.{name}")));
                 if let Some(key) = key {
                     item.set_attribute_value("accel", Some(&key.to_variant()));
@@ -104,7 +122,7 @@ impl Wizard {
             menu.append_section(None, &section);
         }
         let more = gtk::MenuButton::builder()
-            .label("More")
+            .label(tr!("More"))
             .menu_model(&menu)
             .build();
         buttons.append(&more);
@@ -227,7 +245,8 @@ impl Wizard {
         let Some(at) = at else {
             let title = self.cells.grid().title(field).into_owned();
             self.cells
-                .report(format!("{title} is hidden under Tag Mapping"));
+                // Translators: {title} is the name of a tag. Tag Mapping is a page of the settings.
+                .report(tr!("{title} is hidden under Tag Mapping", title));
             return false;
         };
         let mut grid = self.cells.grid_mut();
@@ -320,15 +339,20 @@ impl Wizard {
         }
         let scope = {
             let grid = self.cells.grid();
-            let files = locks::files(&grid, grid.rows());
-            format!("{} of all {files}", grid.title(field))
+            tr!(
+                // Translators: {title} is the name of a tag, such as Track number. {files} is a
+                // text such as “3 files” or “3 subtracks”.
+                "{title} · all {files}",
+                title = grid.title(field),
+                files = locks::files(&grid, grid.rows())
+            )
         };
         auto_number(&self.cells, &window, &scope);
     }
 
     fn convert(&self, case: LetterCase) {
         let Some(field) = self.last_field() else {
-            self.cells.report("Go to a tag first");
+            self.cells.report(tr!("Go to a tag first"));
             return;
         };
         if self.select(field.id, false) {
@@ -464,10 +488,20 @@ impl Wizard {
         let changed = u32::try_from(changed).unwrap_or(u32::MAX);
         let files = locks::files(&grid, changed);
         let message = match (changed, locks::exceptions(&grid, cell)) {
-            (0, None) => format!("{title} is the same in all files"),
-            (_, None) => format!("{title} changed in {files}"),
-            (0, Some(others)) => format!("{title} could not be changed in {others}"),
-            (_, Some(others)) => format!("{title} changed in {files}, but not in {others}"),
+            // Translators: {title} is the name of a tag.
+            (0, None) => tr!("{title} is the same in all files", title),
+            // Translators: {title} is the name of a tag, {files} a text such as “3 files”.
+            (_, None) => tr!("{title} changed: {files}", title, files),
+            // Translators: {title} is the name of a tag, {others} are the names of files.
+            (0, Some(others)) => tr!("{title} not changed: {others}", title, others),
+            (_, Some(others)) => tr!(
+                // Translators: {title} is the name of a tag, {files} a text such as “3 files”, and
+                // {others} are the names of other files.
+                "{title} changed: {files} · Not changed: {others}",
+                title,
+                files,
+                others
+            ),
         };
         drop(grid);
         self.cells.report(message);

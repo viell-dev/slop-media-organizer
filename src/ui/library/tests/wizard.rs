@@ -406,7 +406,7 @@ fn locks(library: &Library) {
     form.previous();
     form.entry("Mood").grab_focus();
     assert!(form.press(Key::l, Mod::CONTROL_MASK));
-    assert!(lock.is_active() && form.says("Mood changed in 2 files"));
+    assert!(lock.is_active() && form.says("Mood changed: 2 files"));
     assert!(form.entry("Mood").has_css_class("locked"));
     form.next();
     assert_eq!(form.value("Mood"), "Calm");
@@ -469,7 +469,7 @@ fn lists(library: &Library) {
     form.write("Genre", "Folk/Pop");
     split("Split Genre of “One”");
     assert!(form.press(Key::l, Mod::CONTROL_MASK));
-    assert!(form.says("Genre changed in 2 files"));
+    assert!(form.says("Genre changed: 2 files"));
     form.next();
     form.next();
     split("Split Genre of 3 Files");
@@ -796,9 +796,9 @@ fn together(library: &Library, music: &Path) {
     let form = Form::open(library);
     form.write("Mood", "Calm");
     assert!(form.press(Key::l, Mod::CONTROL_MASK));
-    assert!(form.says("Mood could not be changed in “d.flac”"));
+    assert!(form.says("Mood not changed: “d.flac”"));
     form.write("Mood", "Wild").emit_activate();
-    assert!(form.says("Mood changed in 1 file, but not in “d.flac”"));
+    assert!(form.says("Mood changed: 1 file · Not changed: “d.flac”"));
     form.undo();
     form.undo();
     form.close();
@@ -820,7 +820,7 @@ fn together(library: &Library, music: &Path) {
     wait_for(|| marks() == [false, false]);
     form.entry("Genre").grab_focus();
     assert!(form.press(Key::l, Mod::CONTROL_MASK));
-    assert!(form.says("Genre changed in 1 song"));
+    assert!(form.says("Genre changed: 1 song"));
     form.previous();
     assert_eq!(form.value("Genre"), "");
     assert!(form.lock("Genre").is_active());

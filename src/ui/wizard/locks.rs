@@ -8,10 +8,10 @@ use media_organizer::{
         values::{has, same},
     },
     grid::{CellId, FieldId, Grid},
+    tr, tr_count,
 };
 
 use super::files::name_at;
-use crate::ui::editor::count;
 
 /// How many files a message names.
 const NAMED: usize = 3;
@@ -78,13 +78,20 @@ pub(super) fn exceptions(grid: &Grid, at: CellId) -> Option<String> {
     let name = |cell: &CellId| Some(format!("“{}”", name_at(grid, cell.record)?));
     let names: Vec<_> = others.iter().take(NAMED).filter_map(name).collect();
     let more = others.len().saturating_sub(NAMED);
-    if more > 0 {
-        return Some(format!("{} and {more} more", names.join(", ")));
+    if names.is_empty() {
+        return None;
     }
-    let (last, before) = names.split_last()?;
-    Some(match before {
-        [] => last.clone(),
-        before => format!("{} and {last}", before.join(", ")),
+    let names = names.join(", ");
+    Some(if more > 0 {
+        tr_count!(
+            // Translators: {names} are the names of files. {more} counts the others.
+            "{names} and {more} more",
+            "{names} and {more} more",
+            more,
+            names
+        )
+    } else {
+        names
     })
 }
 
@@ -94,15 +101,24 @@ pub(super) fn explain(grid: &Grid, at: CellId, typed: Option<&str>, closed: bool
         let cells = u32::try_from(cells.len()).expect("there are no more than rows");
         files(grid, cells)
     };
+    let all = files(grid, grid.rows());
     let mut others = targets(grid, at.field);
     if closed {
-        let targets = match others.len() {
-            all if all == grid.rows() as usize => format!("all {}", number(&others)),
-            some => format!("{some} of {}", files(grid, grid.rows())),
+        return if others.len() == grid.rows() as usize {
+            tr!(
+                // Translators: {files} is a text such as “3 files” or “3 subtracks”.
+                "What you enter goes to all {files}. Click to let each have its own value (Ctrl+L)",
+                files = all
+            )
+        } else {
+            tr!(
+                // Translators: {files} is a text such as “3 files” or “3 subtracks”.
+                "What you enter goes to {some} of {files}. Click to let each have its own value \
+                 (Ctrl+L)",
+                some = others.len(),
+                files = all
+            )
         };
-        return format!(
-            "What you enter goes to {targets}. Click to let each have its own value (Ctrl+L)"
-        );
     }
     others.retain(|cell| match typed {
         Some(typed) => !has(grid, *cell, at, typed),
@@ -114,13 +130,22 @@ pub(super) fn explain(grid: &Grid, at: CellId, typed: Option<&str>, closed: bool
         .into_iter()
         .partition(|cell| grid.carried(*cell).is_empty());
     let effect = match (&replaced[..], &empty[..]) {
-        ([], []) => "All have it already".to_owned(),
-        ([], empty) => format!("Fills it in for {}", number(empty)),
-        (replaced, _) if value.is_empty() => format!("Clears it in {}", number(replaced)),
-        (replaced, _) => format!("Replaces the value of {}", number(replaced)),
+        ([], []) => tr!("All have it already").to_owned(),
+        // Translators: What a click on a lock does. {files} is a text such as “3 files”.
+        ([], empty) => tr!("Fills in the value: {files}", files = number(empty)),
+        (replaced, _) if value.is_empty() => {
+            // Translators: What a click on a lock does. {files} is a text such as “3 files”.
+            tr!("Clears the value: {files}", files = number(replaced))
+        }
+        // Translators: What a click on a lock does. {files} is a text such as “3 files”.
+        (replaced, _) => tr!("Replaces the value: {files}", files = number(replaced)),
     };
-    let all = files(grid, grid.rows());
-    format!("Same value for all {all}, also as you change it (Ctrl+L)\n{effect}")
+    let what = tr!(
+        // Translators: {files} is a text such as “3 files” or “3 subtracks”.
+        "Same value for all {files}, also as you change it (Ctrl+L)",
+        files = all
+    );
+    format!("{what}\n{effect}")
 }
 
 /// So many of the rows, which are files, subtracks or both.
@@ -132,8 +157,15 @@ pub(super) fn files(grid: &Grid, number: u32) -> String {
     };
     let songs = (0..grid.rows()).filter(|row| is_song(*row)).count();
     match songs {
-        0 => count(number, "file", "files"),
-        songs if songs == grid.rows() as usize => count(number, "subtrack", "subtracks"),
-        _ => count(number, "song", "songs"),
+        0 => tr_count!("{files} file", "{files} files", files = number),
+        songs if songs == grid.rows() as usize => {
+            tr_count!(
+                "{subtracks} subtrack",
+                "{subtracks} subtracks",
+                subtracks = number
+            )
+        }
+        // Translators: Files and subtracks together.
+        _ => tr_count!("{songs} song", "{songs} songs", songs = number),
     }
 }

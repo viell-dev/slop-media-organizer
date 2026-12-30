@@ -6,7 +6,7 @@ use gtk::{accessible::Property, prelude::*};
 use media_organizer::{
     folder::{Records, credits},
     grid::Grid,
-    tags,
+    tags, tr,
 };
 
 use super::{
@@ -76,8 +76,8 @@ impl Tab {
             row += 1;
             if last_role.is_some_and(|last| last.id == field.id) {
                 let button = gtk::Button::builder()
-                    .label("Edit Credits")
-                    .tooltip_text("Show the people of all roles in one list")
+                    .label(tr!("Edit Credits"))
+                    .tooltip_text(tr!("Show the people of all roles in one list"))
                     .halign(gtk::Align::Start)
                     .focus_on_click(false)
                     .css_classes(["field-more"])
@@ -93,7 +93,7 @@ impl Tab {
             .visible(false)
             .build();
         let label = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        label.append(&gtk::Label::new(Some(&page.title)));
+        label.append(&gtk::Label::new(Some(page.title())));
         label.append(&mark);
         let content = gtk::ScrolledWindow::builder()
             .child(&rows)
@@ -113,11 +113,12 @@ impl Tab {
 
     pub(super) fn set_changed(&self, changed: bool) {
         self.mark.set_visible(changed);
-        let title = &self.page.title;
+        let title = self.page.title();
         let label = if changed {
-            format!("{title}, changed")
+            // Translators: The name of a tab with an edit in it, for screen readers.
+            tr!("{title}, changed", title)
         } else {
-            title.clone()
+            title.to_owned()
         };
         self.label.update_property(&[Property::Label(&label)]);
     }

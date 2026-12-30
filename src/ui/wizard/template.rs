@@ -30,12 +30,10 @@ use media_organizer::{
         },
         TagGroup,
     },
+    tr, tr_mark_in, translation,
 };
 
 use crate::ui::presets::BuiltIn;
-
-/// The last tab, with the tags of the files that are in no other one.
-pub(super) const REST: &str = "Not in This Template";
 
 /// A set of tabs.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -45,8 +43,17 @@ pub(super) struct Template {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Tab {
-    pub(super) title: String,
+    pub(super) title: TabTitle,
     pub(super) entries: Vec<Entry>,
+}
+
+/// What a tab is called.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum TabTitle {
+    /// The name of a tab that comes with the app, in English.
+    BuiltIn(&'static str),
+    /// What the user typed.
+    Own(String),
 }
 
 /// What is in a tab.
@@ -60,39 +67,100 @@ pub(super) enum Entry {
 /// A tab as the files need it.
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Page {
-    pub(super) title: String,
+    /// The last one has none. It is for the tags of the files that are in no tab of the template.
+    pub(super) tab: Option<TabTitle>,
     pub(super) fields: Vec<(Field, FieldId)>,
 }
 
+impl Page {
+    pub(super) fn title(&self) -> &str {
+        match &self.tab {
+            Some(title) => title.shown(),
+            // Translators: The name of the tab with tags that the files have and the template does
+            // not.
+            None => tr!("Not in This Template"),
+        }
+    }
+}
+
+impl TabTitle {
+    /// The title that a file has. If the user typed the name of a tab that comes with the app, the
+    /// file says so with `typed`.
+    fn read(title: &str, typed: bool) -> Self {
+        let title = title.trim();
+        match Self::built_in(title) {
+            Some(title) if !typed => Self::BuiltIn(title),
+            _ => Self::Own(title.to_owned()),
+        }
+    }
+
+    /// The same name of a tab that comes with the app, if there is one.
+    fn built_in(title: &str) -> Option<&'static str> {
+        let tabs = BUILT_IN.iter().flat_map(|(_, template)| template().tabs);
+        let mut names = tabs.filter_map(|tab| match tab.title {
+            Self::BuiltIn(name) => Some(name),
+            Self::Own(_) => None,
+        });
+        names.find(|name| *name == title)
+    }
+
+    /// What a file has, and whether it also has to say that the user typed it.
+    fn stored(&self) -> (&str, bool) {
+        match self {
+            Self::BuiltIn(name) => (name, false),
+            Self::Own(title) => (title, Self::built_in(title).is_some()),
+        }
+    }
+
+    /// What the user reads.
+    pub(super) fn shown(&self) -> &str {
+        match self {
+            Self::BuiltIn(name) => translation::find_in("tab", name),
+            Self::Own(title) => title,
+        }
+    }
+}
+
 impl Tab {
-    fn new(title: &str, tags: &[Field]) -> Self {
+    fn new(title: &'static str, tags: &[Field]) -> Self {
         Self {
-            title: title.to_owned(),
+            title: TabTitle::BuiltIn(title),
             entries: tags.iter().copied().map(Entry::Tag).collect(),
         }
     }
 
     fn custom() -> Self {
         Self {
-            title: "Custom".to_owned(),
+            // Translators: The name of the tab with the user's own tags.
+            title: TabTitle::BuiltIn(tr_mark_in!("tab", "Custom")),
             entries: vec![Entry::OtherCustom],
         }
     }
 }
 
-/// The templates that come with the app. The first one is the default.
+/// The name in English of a template that comes with the app, and how to make it.
+type Named = (&'static str, fn() -> Template);
+
+/// The first one is the default.
+const BUILT_IN: [Named; 2] = [
+    (tr_mark_in!("template", "Default"), default),
+    (tr_mark_in!("template", "Advanced"), advanced),
+];
+
 fn built_in() -> Vec<BuiltIn<Template>> {
-    vec![
-        BuiltIn::new("Default", "Default", default()),
-        BuiltIn::new("Advanced", "Advanced", advanced()),
-    ]
+    let templates = BUILT_IN.into_iter();
+    let templates = templates.map(|(name, template)| {
+        let shown = translation::find_in("template", name);
+        BuiltIn::new(name, shown, template())
+    });
+    templates.collect()
 }
 
 /// What most people edit by hand, with room to see all of a tab at once.
 fn default() -> Template {
     let tabs = vec![
         Tab::new(
-            "Song",
+            tr_mark_in!("tab", "Song"),
             &[
                 Title,
                 Subtitle,
@@ -111,7 +179,7 @@ fn default() -> Template {
             ],
         ),
         Tab::new(
-            "Album",
+            tr_mark_in!("tab", "Album"),
             &[
                 Album,
                 AlbumSubtitle,
@@ -131,16 +199,16 @@ fn default() -> Template {
             ],
         ),
         Tab::new(
-            "People",
+            tr_mark_in!("tab", "People"),
             &[
                 Composer, Lyricist, Writer, Arranger, Performer, Conductor, Ensemble, Producer,
                 Engineer, Mixer, DjMixer, Remixer,
             ],
         ),
-        Tab::new("Lyrics", &[Lyrics]),
-        Tab::new("Sort & Original", &sort_and_original()),
+        Tab::new(tr_mark_in!("tab", "Lyrics"), &[Lyrics]),
+        Tab::new(tr_mark_in!("tab", "Sort & Original"), &sort_and_original()),
         Tab::new(
-            "Other",
+            tr_mark_in!("tab", "Other"),
             &[
                 Grouping,
                 Keywords,
@@ -192,7 +260,7 @@ fn advanced() -> Template {
     ]);
     let tabs = vec![
         Tab::new(
-            "Song",
+            tr_mark_in!("tab", "Song"),
             &[
                 Title,
                 Subtitle,
@@ -212,7 +280,7 @@ fn advanced() -> Template {
             ],
         ),
         Tab::new(
-            "Recording",
+            tr_mark_in!("tab", "Recording"),
             &[
                 RecordingDate,
                 RecordingLocation,
@@ -225,7 +293,7 @@ fn advanced() -> Template {
             ],
         ),
         Tab::new(
-            "Album",
+            tr_mark_in!("tab", "Album"),
             &[
                 Album,
                 AlbumSubtitle,
@@ -239,7 +307,7 @@ fn advanced() -> Template {
             ],
         ),
         Tab::new(
-            "Release",
+            tr_mark_in!("tab", "Release"),
             &[
                 ReleaseDate,
                 ReleaseType,
@@ -255,17 +323,25 @@ fn advanced() -> Template {
             ],
         ),
         Tab::new(
-            "People",
+            tr_mark_in!("tab", "People"),
             &[
                 Performer, Conductor, Ensemble, Composer, Lyricist, Writer, Arranger, Remixer,
                 Producer, Engineer, Mixer, DjMixer,
             ],
         ),
-        Tab::new("Work", &[Work, MovementName, MovementNumber, MovementTotal]),
-        Tab::new("Lyrics", &[Lyrics]),
-        Tab::new("Sort & Original", &sort_and_original()),
         Tab::new(
-            "Links & File",
+            // Translators: A piece of music that can have several movements.
+            tr_mark_in!("tab", "Work"),
+            &[Work, MovementName, MovementNumber, MovementTotal],
+        ),
+        Tab::new(tr_mark_in!("tab", "Lyrics"), &[Lyrics]),
+        Tab::new(
+            // Translators: The names to sort by, and the original artist, album and date.
+            tr_mark_in!("tab", "Sort & Original"),
+            &sort_and_original(),
+        ),
+        Tab::new(
+            tr_mark_in!("tab", "Links & File"),
             &[
                 Website,
                 RecordingWebsite,
@@ -282,8 +358,8 @@ fn advanced() -> Template {
                 OriginalFileName,
             ],
         ),
-        Tab::new("Loudness", &loudness),
-        Tab::new("Identifiers", &identifiers),
+        Tab::new(tr_mark_in!("tab", "Loudness"), &loudness),
+        Tab::new(tr_mark_in!("tab", "Identifiers"), &identifiers),
         Tab::custom(),
     ];
     Template { tabs }
@@ -291,8 +367,7 @@ fn advanced() -> Template {
 
 impl Template {
     /// The tabs for the files of a grid. Tags that the user has hidden are in none, and a tab
-    /// without a tag is left out. The [last one](REST) has what is in the files but not in the
-    /// template.
+    /// without a tag is left out. The last one has what is in the files but not in the template.
     ///
     /// `others` are the fields of that.
     pub(super) fn pages(&self, grid: &Grid, others: &BTreeSet<FieldId>) -> Vec<Page> {
@@ -314,7 +389,7 @@ impl Template {
                     Entry::OtherCustom => custom().filter(|tag| !placed.contains(tag)).collect(),
                 });
                 Page {
-                    title: tab.title.clone(),
+                    tab: Some(tab.title.clone()),
                     fields: tags.filter_map(known).collect(),
                 }
             })
@@ -329,7 +404,7 @@ impl Template {
         let rest =
             rest.filter(|(tag, field)| !shown.contains(&(*tag, *field)) && others.contains(field));
         pages.push(Page {
-            title: REST.to_owned(),
+            tab: None,
             fields: rest.collect(),
         });
         pages.retain(|page| !page.fields.is_empty());
@@ -382,7 +457,8 @@ mod tests {
 
     #[test]
     fn each_tag_has_one_place_at_most() {
-        for (name, template) in [("Default", default()), ("Advanced", advanced())] {
+        for (name, template) in BUILT_IN {
+            let template = template();
             let entries: Vec<_> = template.entries().collect();
             for entry in &entries {
                 assert!(!matches!(entry, Entry::Tag(tag) if !tag.has_column()));
@@ -410,7 +486,7 @@ mod tests {
             let page = pages
                 .iter()
                 .find(|page| page.fields.iter().any(|&(field, _)| field == tag))?;
-            Some(&page.title)
+            Some(page.title())
         }
 
         let mut custom = tags::Custom::default();
@@ -433,7 +509,11 @@ mod tests {
         let advanced = pages(advanced());
         for tag in group {
             let filled = matches!(tag, RecordingWebsite | ReleaseSeries);
-            assert_eq!(tab(&default, tag), filled.then_some(REST), "{tag:?}");
+            assert_eq!(
+                tab(&default, tag),
+                filled.then_some("Not in This Template"),
+                "{tag:?}"
+            );
             let title = if tag == ReleaseSeries {
                 "Release"
             } else {
