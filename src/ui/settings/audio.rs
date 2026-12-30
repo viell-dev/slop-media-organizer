@@ -3,11 +3,11 @@
 use std::{ops::RangeInclusive, rc::Rc};
 
 use gtk::{accessible::Relation, glib, prelude::*};
-use media_organizer::player::ReplayGain;
+use media_organizer::{player::ReplayGain, tr, tr_mark, translation};
 
 use super::{
     Settings,
-    dialog::{Draft, Page, heading, note},
+    dialog::{Category, Draft, Page, heading, note},
     flag,
 };
 
@@ -61,17 +61,17 @@ const CHOICES: [(ReplayGain, &str, &str); 3] = [
     (
         ReplayGain::Off,
         "off",
-        "_Off: every file plays at its own level",
+        tr_mark!("_Off: every file plays at its own level"),
     ),
     (
         ReplayGain::Track,
         "track",
-        "By _track: all files are about equally loud",
+        tr_mark!("By _track: all files are about equally loud"),
     ),
     (
         ReplayGain::Album,
         "album",
-        "By a_lbum: the songs of an album keep their differences",
+        tr_mark!("By a_lbum: the songs of an album keep their differences"),
     ),
 ];
 
@@ -96,8 +96,10 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         part(&section, draft)
     });
     Page {
-        category: "Playback",
-        name: "Audio",
+        // Translators: A group of pages in the settings.
+        category: Category::Playback,
+        key: "audio",
+        name: tr!("Audio"),
         content,
         show: Box::new(move || shows.iter().for_each(|show| show())),
         reset: Box::new(|settings| {
@@ -112,10 +114,11 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
 fn replay_gain(content: &gtk::Box, draft: &Rc<Draft>) -> Box<dyn Fn()> {
     let title = heading("ReplayGain");
     content.append(&title);
-    let about = note(
-        "Evens out how loud files are, by values in their tags. Files without them play at their \
-         own level. To add them, right-click files in the library and choose Calculate ReplayGain.",
-    );
+    let about = note(tr!(
+        "Evens out how loud files are, by values in their tags. Files without them play at \
+             their own level. To add them, right-click files in the library and choose Calculate \
+             ReplayGain."
+    ));
     content.append(&about);
     let group = gtk::Box::builder()
         .accessible_role(gtk::AccessibleRole::RadioGroup)
@@ -128,7 +131,7 @@ fn replay_gain(content: &gtk::Box, draft: &Rc<Draft>) -> Box<dyn Fn()> {
     ]);
     content.append(&group);
     let buttons = CHOICES.map(|(gain, _, label)| {
-        let button = gtk::CheckButton::with_mnemonic(label);
+        let button = gtk::CheckButton::with_mnemonic(translation::find(label));
         button.connect_toggled(glib::clone!(
             #[strong]
             draft,
@@ -158,12 +161,12 @@ fn replay_gain(content: &gtk::Box, draft: &Rc<Draft>) -> Box<dyn Fn()> {
 
 /// Add the choices about the crossfade, and return what shows them.
 fn crossfade(content: &gtk::Box, draft: &Rc<Draft>) -> Box<dyn Fn()> {
-    let title = heading("Crossfade");
+    let title = heading(tr!("Crossfade"));
     content.append(&title);
-    let about = note(
+    let about = note(tr!(
         "Starts the next song before the end of the current one, which goes down in volume \
-         meanwhile. The crossfade button in the player bar turns it on and off.",
-    );
+             meanwhile. The crossfade button in the player bar turns it on and off."
+    ));
     content.append(&about);
     let group = gtk::Box::builder()
         .accessible_role(gtk::AccessibleRole::Group)
@@ -185,14 +188,15 @@ fn crossfade(content: &gtk::Box, draft: &Rc<Draft>) -> Box<dyn Fn()> {
             draft.change(|settings| settings.crossfade.seconds = seconds);
         }
     ));
-    let label = gtk::Label::with_mnemonic("_Length in seconds");
+    let label = gtk::Label::with_mnemonic(tr!("_Length in seconds"));
     label.set_mnemonic_widget(Some(&length));
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     row.append(&label);
     row.append(&length);
     group.append(&row);
-    let albums =
-        gtk::CheckButton::with_mnemonic("Also between songs that follow each other on an _album");
+    let albums = gtk::CheckButton::with_mnemonic(tr!(
+        "Also between songs that follow each other on an _album"
+    ));
     albums.connect_toggled(glib::clone!(
         #[strong]
         draft,

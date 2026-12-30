@@ -3,11 +3,11 @@
 use std::rc::Rc;
 
 use gtk::{glib, prelude::*};
-use media_organizer::folder::values::Rules;
+use media_organizer::{folder::values::Rules, tr};
 
 use super::{
     artists::{For, Names},
-    dialog::{Draft, Page, heading, note},
+    dialog::{Category, Draft, Page, heading, note},
     flag,
 };
 use crate::ui::key_file;
@@ -40,21 +40,23 @@ pub(super) fn store(rules: &Rules, file: &glib::KeyFile) {
 
 pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    content.append(&heading("Separators"));
-    content.append(&note(
+    content.append(&heading(tr!("Separators")));
+    content.append(&note(tr!(
+        // Translators: Split Cell and Split Multiple Values are commands. Multiple Artists is a
+        // page of the settings.
         "Split Cell and Split Multiple Values in the tag editor divide a text such as Rock/Pop at \
          any of these characters. Spaces around them are left out. Artists have settings of their \
-         own under Multiple Artists.",
-    ));
+         own under Multiple Artists."
+    )));
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let label = gtk::Label::with_mnemonic("Separate at each _character");
+    let label = gtk::Label::with_mnemonic(tr!("Separate at each _character"));
     let separators = gtk::Entry::builder().hexpand(true).build();
     label.set_mnemonic_widget(Some(&separators));
     row.append(&label);
     row.append(&separators);
     content.append(&row);
-    let lines = gtk::CheckButton::with_mnemonic("Split at _line breaks");
-    let nul = gtk::CheckButton::with_mnemonic("Split at _NUL characters (shown as ␀)");
+    let lines = gtk::CheckButton::with_mnemonic(tr!("Split at _line breaks"));
+    let nul = gtk::CheckButton::with_mnemonic(tr!("Split at _NUL characters (shown as ␀)"));
     content.append(&lines);
     content.append(&nul);
     separators.connect_changed(glib::clone!(
@@ -72,12 +74,13 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         draft,
         move |check| draft.change(|s| s.values.nul = check.is_active())
     ));
-    let title = heading("Never split");
+    let title = heading(tr!("Never split"));
     title.set_margin_top(6);
     content.append(&title);
-    content.append(&note(
-        "Keep these names whole, even among other values. Uppercase and lowercase count as the same.",
-    ));
+    content.append(&note(tr!(
+        "Keep these names whole, even among other values. Uppercase and lowercase count as the \
+         same."
+    )));
     let names = Names::new(draft, &title, &content, For::Values);
     let show = glib::clone!(
         #[weak]
@@ -91,8 +94,9 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         }
     );
     Page {
-        category: "Tagging",
-        name: GROUP,
+        category: Category::Tagging,
+        key: "values",
+        name: tr!("Multiple Values"),
         content,
         show: Box::new(show),
         reset: Box::new(|settings| settings.values = Rules::default()),

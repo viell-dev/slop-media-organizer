@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use gtk::prelude::*;
+use media_organizer::tr;
 
 use crate::ui::dialog;
 
@@ -43,14 +44,14 @@ pub(super) fn field(
 
 pub(super) fn buttons<T: 'static>(
     editor: &Rc<T>,
-    item: &str,
+    [add_tip, remove_tip]: [&str; 2],
     add: fn(&Rc<T>),
     remove: fn(&Rc<T>),
 ) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     for (label, tooltip, run) in [
-        ("Add", format!("Add a {item} to the end of the list"), add),
-        ("Remove", format!("Remove the selected {item}"), remove),
+        (tr!("Add"), add_tip, add),
+        (tr!("Remove"), remove_tip, remove),
     ] {
         let button = gtk::Button::builder()
             .label(label)

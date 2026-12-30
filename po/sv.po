@@ -1661,7 +1661,8 @@ msgstr ""
 #. Translators: There is no value.
 #. Translators: Stands where the value of a tag would be.
 #: src/rename/plan.rs src/ui/cells/lookup/compare.rs src/ui/cells/recovery.rs
-#: src/ui/issues.rs src/ui/library/now_playing.rs src/ui/wizard/field.rs
+#: src/ui/issues.rs src/ui/library/now_playing.rs src/ui/settings/files.rs
+#: src/ui/wizard/field.rs
 msgid "(empty)"
 msgstr ""
 
@@ -4019,6 +4020,99 @@ msgstr ""
 msgid "More"
 msgstr ""
 
+#: src/ui/appearance.rs
+msgid "GTK (built-in)"
+msgstr ""
+
+#: src/ui/appearance.rs
+msgid "System (desktop theme)"
+msgstr ""
+
+#: src/ui/appearance.rs
+msgid "Light"
+msgstr ""
+
+#: src/ui/appearance.rs
+msgid "Dark"
+msgstr ""
+
+#: src/ui/appearance.rs
+msgid "System (desktop preference)"
+msgstr ""
+
+#: src/ui/appearance.rs
+msgid "Purple"
+msgstr ""
+
+#: src/ui/appearance.rs
+msgid "Blue"
+msgstr ""
+
+#: src/ui/appearance.rs
+msgid "Teal"
+msgstr ""
+
+#. Translators: A yellowish color.
+#: src/ui/appearance.rs
+msgid "Amber"
+msgstr ""
+
+#. Translators: A dark pink color.
+#: src/ui/appearance.rs
+msgid "Berry"
+msgstr ""
+
+#: src/ui/appearance.rs src/ui/library/window.rs src/ui/settings/navigation.rs
+msgid "Navigation"
+msgstr ""
+
+#. Translators: The name of a table: the files of the library.
+#: src/ui/appearance.rs src/ui/column_settings/tables.rs
+#: src/ui/library/window.rs src/ui/wizard/files.rs
+msgid "Files"
+msgstr ""
+
+#: src/ui/appearance.rs src/ui/column_settings/tables.rs
+#: src/ui/library/playlist.rs src/ui/library/window.rs
+msgid "Playlist"
+msgstr ""
+
+#: src/ui/appearance.rs src/ui/library/now_playing.rs src/ui/library/window.rs
+msgid "Now Playing"
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "_Theme"
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "Color _mode"
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "Show _window controls"
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "The buttons in the title bar of the main window, such as Close"
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "Panel colors"
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "Each color comes with shades for rows, selections and icons. The Media Organizer theme uses them."
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "Example"
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "Appearance"
+msgstr ""
+
 #: src/ui/appearance/page.rs
 msgid "System language"
 msgstr ""
@@ -4436,7 +4530,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/canvas/imp/column_dialog.rs src/ui/issues.rs
-#: src/ui/library/equalizer.rs
+#: src/ui/library/equalizer.rs src/ui/settings/dialog.rs
 msgid "_Close"
 msgstr ""
 
@@ -4641,6 +4735,7 @@ msgid "People"
 msgstr ""
 
 #: src/ui/cells/credits.rs src/ui/cells/pictures.rs src/ui/cells/values.rs
+#: src/ui/settings/dialog.rs
 msgid "_Apply"
 msgstr ""
 
@@ -4743,7 +4838,7 @@ msgstr "Redigera taggar"
 msgid "_Insert Tag"
 msgstr ""
 
-#: src/ui/cells/from_name.rs
+#: src/ui/cells/from_name.rs src/ui/settings/names.rs
 msgid "Apply _cleanup rules"
 msgstr ""
 
@@ -4751,7 +4846,7 @@ msgstr ""
 msgid "Tidy names up before the pattern reads them"
 msgstr ""
 
-#: src/ui/cells/from_name.rs
+#: src/ui/cells/from_name.rs src/ui/settings/names.rs
 msgid "Include parent _folders"
 msgstr ""
 
@@ -4760,7 +4855,7 @@ msgstr ""
 msgid "Let the pattern start with folders, as in %album%/%track% - %title%"
 msgstr ""
 
-#: src/ui/cells/from_name.rs
+#: src/ui/cells/from_name.rs src/ui/settings/names.rs
 msgid "_Overwrite existing values"
 msgstr ""
 
@@ -5011,7 +5106,8 @@ msgstr ""
 #: src/ui/cells/lyrics.rs src/ui/dialog.rs src/ui/editor.rs
 #: src/ui/editor/saving.rs src/ui/library.rs src/ui/library/forgetting.rs
 #: src/ui/library/libraries.rs src/ui/library/subtracks.rs
-#: src/ui/library/updates.rs src/ui/wizard/template/editor.rs
+#: src/ui/library/updates.rs src/ui/settings/advanced.rs
+#: src/ui/wizard/template/editor.rs
 msgid "Cancel"
 msgstr ""
 
@@ -5240,6 +5336,7 @@ msgstr ""
 
 #: src/ui/cells/lyrics.rs src/ui/cells/split/dialog.rs
 #: src/ui/custom_tags/dialog.rs src/ui/library/subtracks.rs
+#: src/ui/settings/dialog.rs
 msgid "_Cancel"
 msgstr ""
 
@@ -5329,7 +5426,7 @@ msgstr ""
 msgid "Add the picture or the picture files on the clipboard (Ctrl+V)"
 msgstr ""
 
-#: src/ui/cells/pictures.rs
+#: src/ui/cells/pictures.rs src/ui/settings/files.rs
 msgid "Re_place"
 msgstr ""
 
@@ -5715,7 +5812,8 @@ msgid "Names in the file"
 msgstr "{files} fil"
 
 #. Translators: The texts between names, such as “feat.” or “&”.
-#: src/ui/cells/split/dialog.rs
+#. Translators: The texts between two artists, such as feat. and &.
+#: src/ui/cells/split/dialog.rs src/ui/settings/artists.rs
 msgid "Joiners"
 msgstr ""
 
@@ -5942,17 +6040,6 @@ msgstr ""
 
 #: src/ui/column_settings/tables.rs
 msgid "Tag Editor Advanced"
-msgstr ""
-
-#. Translators: The name of a table: the files of the library.
-#: src/ui/column_settings/tables.rs src/ui/library/window.rs
-#: src/ui/wizard/files.rs
-msgid "Files"
-msgstr ""
-
-#: src/ui/column_settings/tables.rs src/ui/library/playlist.rs
-#: src/ui/library/window.rs
-msgid "Playlist"
 msgstr ""
 
 #: src/ui/column_settings/tables.rs src/ui/library/window.rs
@@ -6256,6 +6343,7 @@ msgid "Add {field} to the fields above"
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs src/ui/library/libraries.rs
+#: src/ui/settings/artists.rs src/ui/settings/lists.rs
 msgid "Add"
 msgstr ""
 
@@ -7697,10 +7785,6 @@ msgctxt "tag heading"
 msgid "Release Type"
 msgstr ""
 
-#: src/ui/library/now_playing.rs src/ui/library/window.rs
-msgid "Now Playing"
-msgstr ""
-
 #: src/ui/library/now_playing.rs
 msgid "Close Now Playing"
 msgstr ""
@@ -7810,7 +7894,7 @@ msgstr ""
 msgid "Shuffle (Ctrl+U)"
 msgstr ""
 
-#: src/ui/library/player/controls.rs
+#: src/ui/library/player/controls.rs src/ui/settings/audio.rs
 msgid "Crossfade"
 msgstr ""
 
@@ -8140,7 +8224,7 @@ msgstr ""
 msgid "List of _Helium, as it is"
 msgstr ""
 
-#: src/ui/library/subtracks.rs
+#: src/ui/library/subtracks.rs src/ui/settings/subtracks.rs
 #, fuzzy
 msgid "Subtracks"
 msgstr "Redigera taggar"
@@ -8547,7 +8631,7 @@ msgid "Chapters"
 msgstr ""
 
 #. Translators: Opens the list of the audio tracks of a video.
-#: src/ui/library/video/menu.rs
+#: src/ui/library/video/menu.rs src/ui/settings/audio.rs
 msgid "Audio"
 msgstr ""
 
@@ -8601,10 +8685,6 @@ msgid "Track {number}"
 msgstr ""
 
 #: src/ui/library/window.rs
-msgid "Navigation"
-msgstr ""
-
-#: src/ui/library/window.rs
 msgid "Close Navigation"
 msgstr ""
 
@@ -8612,7 +8692,7 @@ msgstr ""
 msgid "Look for new, changed and missing files (F5)"
 msgstr ""
 
-#: src/ui/library/window.rs
+#: src/ui/library/window.rs src/ui/settings/dialog.rs
 msgid "Settings"
 msgstr "Inställningar"
 
@@ -8896,6 +8976,636 @@ msgstr[1] ""
 
 #: src/ui/search.rs
 msgid "Search"
+msgstr ""
+
+#. Translators: Metadata in Files and Tag Mapping are pages of the settings.
+#: src/ui/settings/advanced.rs
+msgid "Metadata in Files chooses which kinds of metadata a save writes or removes, such as ID3v1. Tag Mapping chooses the fields that files store each tag in, such as TPE1 for Artist."
+msgstr ""
+
+#: src/ui/settings/advanced.rs
+msgid "A wrong choice can delete tags from many files with one save, and the app cannot bring them back. It can also put tags where other programs do not look for them."
+msgstr ""
+
+#: src/ui/settings/advanced.rs
+msgid "Nothing is written before you save in the tag editor. Once unlocked, both pages stay unlocked."
+msgstr ""
+
+#: src/ui/settings/advanced.rs
+msgid "These settings are locked"
+msgstr ""
+
+#: src/ui/settings/advanced.rs
+msgid "_Unlock Advanced Settings"
+msgstr ""
+
+#: src/ui/settings/advanced.rs
+msgid "Unlock the advanced settings?"
+msgstr ""
+
+#: src/ui/settings/advanced.rs
+msgid "With a wrong choice, one save can delete tags from many files. You are only asked this once."
+msgstr ""
+
+#: src/ui/settings/advanced.rs
+msgid "Unlock"
+msgstr ""
+
+#: src/ui/settings/advanced.rs
+msgid "Could not unlock the advanced settings"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "The tag editor can split the artists of a song, such as A feat. B, where it finds one of these texts between two names. Their letter case does not matter, but their spaces do, which are shown as ␣. Of two that fit, the longer one counts. Sort orders are only split where the artists are."
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "Add a joiner to the end of the list"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "Remove the selected joiner"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialog that splits a single tag can choose differently."
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "Replace _joiners when splitting"
+msgstr ""
+
+#: src/ui/settings/artists.rs src/ui/settings/values.rs
+msgid "Never split"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "These names stay whole, also where they are in a longer text. Many come with the app. One that you remove does not come back with an update."
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "Multiple Artists"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "No joiners"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "J_oiner"
+msgstr ""
+
+#: src/ui/settings/artists.rs src/ui/settings/names.rs
+msgid "Replace _with"
+msgstr ""
+
+#. Translators: In the field Replace with, while it is empty. "It" is the joiner.
+#: src/ui/settings/artists.rs
+msgid "It stays as it is"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "Joiner"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgctxt "heading"
+msgid "Replace with"
+msgstr ""
+
+#. Translators: A column that says whether a joiner also splits the tags that artists are
+#. sorted by.
+#: src/ui/settings/artists.rs
+msgid "In sort orders"
+msgstr ""
+
+#. Translators: What a screen reader says of a joiner such as “feat.”. Sort orders are
+#. the tags that artists are sorted by.
+#: src/ui/settings/artists.rs
+#, rust-format
+msgid "{joiner}, also splits sort orders"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+#, rust-format
+msgid "{joiner}, does not split sort orders"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+#, rust-format
+msgid "{joiner}, replaced with {replacement}, also splits sort orders"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+#, rust-format
+msgid "{joiner}, replaced with {replacement}, does not split sort orders"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "Find or add a name"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "Never split the name in the field (Enter)"
+msgstr ""
+
+#: src/ui/settings/artists.rs src/ui/settings/lists.rs
+msgid "Remove"
+msgstr ""
+
+#: src/ui/settings/artists.rs
+msgid "Split the selected names like any other text"
+msgstr ""
+
+#: src/ui/settings/audio.rs
+msgid "_Off: every file plays at its own level"
+msgstr ""
+
+#: src/ui/settings/audio.rs
+msgid "By _track: all files are about equally loud"
+msgstr ""
+
+#: src/ui/settings/audio.rs
+msgid "By a_lbum: the songs of an album keep their differences"
+msgstr ""
+
+#: src/ui/settings/audio.rs
+msgid "Evens out how loud files are, by values in their tags. Files without them play at their own level. To add them, right-click files in the library and choose Calculate ReplayGain."
+msgstr ""
+
+#: src/ui/settings/audio.rs
+msgid "Starts the next song before the end of the current one, which goes down in volume meanwhile. The crossfade button in the player bar turns it on and off."
+msgstr ""
+
+#: src/ui/settings/audio.rs
+msgid "_Length in seconds"
+msgstr ""
+
+#: src/ui/settings/audio.rs
+msgid "Also between songs that follow each other on an _album"
+msgstr ""
+
+#. Translators: The program is FFmpeg.
+#: src/ui/settings/converting.rs
+msgid "This program converts files. The app takes the first one that it finds: in the folder for programs below, then the one that came with the app, and then the one of your system."
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "C_hoose"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "Formats"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "Folder for Programs"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "Put another FFmpeg into this folder, and the app uses that one. It can be in a folder of its own there, as in the archives that you can download."
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "Open _Folder"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "Converting Files"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "The one that the app _finds"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+#, fuzzy
+msgid "_This file:"
+msgstr "{files} fil"
+
+#: src/ui/settings/converting.rs
+msgid "No file chosen"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "Choose FFmpeg"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "Looking for FFmpeg…"
+msgstr ""
+
+#. Translators: Converting to this format loses nothing of the sound.
+#: src/ui/settings/converting.rs
+msgid "Lossless"
+msgstr ""
+
+#. Translators: Converting to this format loses some of the sound.
+#: src/ui/settings/converting.rs
+msgid "Lossy"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "Not available"
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "Made by FFmpeg"
+msgstr ""
+
+#. Translators: LAME is a program that makes MP3 files.
+#: src/ui/settings/converting.rs
+msgid "Made by LAME, which is in this FFmpeg"
+msgstr ""
+
+#. Translators: {path} is the path of a program.
+#: src/ui/settings/converting.rs
+#, rust-format
+msgid "{path} does not work: {reason}."
+msgstr ""
+
+#. Translators: Which FFmpeg the app uses. {path} is the path of the program.
+#: src/ui/settings/converting.rs
+#, rust-format
+msgid "In use: {path}, version {version}, which you have chosen."
+msgstr ""
+
+#. Translators: Which FFmpeg the app uses. {path} is the path of the program.
+#: src/ui/settings/converting.rs
+#, rust-format
+msgid "In use: {path}, version {version}, from the folder for programs."
+msgstr ""
+
+#. Translators: Which FFmpeg the app uses. {path} is the path of the program.
+#: src/ui/settings/converting.rs
+#, rust-format
+msgid "In use: {path}, version {version}, which came with the app."
+msgstr ""
+
+#. Translators: Which FFmpeg the app uses. {path} is the path of the program.
+#: src/ui/settings/converting.rs
+#, rust-format
+msgid "In use: {path}, version {version}, from your system."
+msgstr ""
+
+#: src/ui/settings/converting.rs
+msgid "There is no FFmpeg that works, so the app cannot convert files. Install it, or put it into the folder below."
+msgstr ""
+
+#. Translators: A group of pages in the settings, about what the main window shows.
+#: src/ui/settings/dialog.rs
+msgid "Views"
+msgstr ""
+
+#. Translators: A group of pages in the settings.
+#: src/ui/settings/dialog.rs
+msgid "Tagging"
+msgstr ""
+
+#. Translators: A group of pages in the settings.
+#: src/ui/settings/dialog.rs
+msgid "Playback"
+msgstr ""
+
+#. Translators: A group of pages in the settings, for this app itself.
+#: src/ui/settings/dialog.rs
+msgid "App"
+msgstr ""
+
+#. Translators: A group of pages in the settings.
+#: src/ui/settings/dialog.rs
+msgid "Advanced"
+msgstr ""
+
+#: src/ui/settings/dialog.rs
+msgid "Could not save the settings"
+msgstr ""
+
+#: src/ui/settings/dialog.rs
+msgid "_Reset Page"
+msgstr ""
+
+#: src/ui/settings/dialog.rs
+msgid "Put the settings of this page back to their defaults"
+msgstr ""
+
+#: src/ui/settings/dialog.rs
+msgid "Close without changes that were not applied"
+msgstr ""
+
+#: src/ui/settings/dialog.rs
+msgid "Keep these settings and use them now"
+msgstr ""
+
+#: src/ui/settings/dialog.rs
+msgid "Pages"
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "Line breaks and the like"
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "Full stop at the start"
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "Full stop at the end of a folder"
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "Names of devices, such as CON"
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "Replacements"
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "Tags can have characters that the names of files and folders cannot have on every system. Those with a check mark are replaced when you rename files. Turn off what your systems allow, change what takes its place, or add texts of your own."
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "Add a text to replace to the end of the list"
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "Remove the selected text to replace"
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "Spaces at the start and the end of a name are always removed, and a name that is too long for its drive is cut off before the extension."
+msgstr ""
+
+#: src/ui/settings/files.rs
+#, fuzzy
+msgid "Renaming Files"
+msgstr "{files} fil"
+
+#. Translators: The heading of the texts that are replaced in the names of files.
+#: src/ui/settings/files.rs
+msgctxt "heading"
+msgid "Replace"
+msgstr ""
+
+#. Translators: The heading of the texts that take their place.
+#: src/ui/settings/files.rs
+msgctxt "heading"
+msgid "With"
+msgstr ""
+
+#. Translators: The heading of the systems, such as Windows, that do not allow a text.
+#: src/ui/settings/files.rs
+msgctxt "heading"
+msgid "Not allowed on"
+msgstr ""
+
+#. Translators: A text is replaced with nothing.
+#: src/ui/settings/files.rs
+msgid "Nothing"
+msgstr ""
+
+#: src/ui/settings/files.rs
+msgid "_With"
+msgstr ""
+
+#. Translators: A text is replaced with nothing.
+#: src/ui/settings/files.rs
+msgid "(nothing)"
+msgstr ""
+
+#. Translators: A replacement that the user added.
+#: src/ui/settings/files.rs
+msgid "Your own"
+msgstr ""
+
+#. Translators: For screen readers. {text} is replaced in the names of files. {systems} says
+#. which systems do not allow it, or that the user added this.
+#: src/ui/settings/files.rs
+#, rust-format
+msgid "Replace {text} with {with}, {systems}"
+msgstr ""
+
+#: src/ui/settings/menu_entry.rs
+msgid "Show in the application _menu"
+msgstr ""
+
+#: src/ui/settings/menu_entry.rs
+msgid "Application Menu"
+msgstr ""
+
+#. Translators: {app} is the path of this app.
+#: src/ui/settings/menu_entry.rs
+#, rust-format
+msgid "Your desktop then lists Media Organizer with its other apps, for you only. The entry opens {app}. If you move this file, turn this on again from its new place."
+msgstr ""
+
+#. Translators: “This copy” is this copy of the app. {program} is a path.
+#: src/ui/settings/menu_entry.rs
+#, rust-format
+msgid "There is an entry already that this copy has not made. It opens {program}. If you turn this on, it is replaced."
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "Replace text"
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "Remove text"
+msgstr ""
+
+#. Translators: Remove a text only if a file name starts with it.
+#: src/ui/settings/names.rs
+msgid "Strip prefix"
+msgstr ""
+
+#. Translators: Remove a text only if a file name ends with it.
+#: src/ui/settings/names.rs
+msgid "Strip suffix"
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "The rules above tidy names up before the pattern reads them."
+msgstr ""
+
+#. Translators: Leave the words between % signs as they are.
+#: src/ui/settings/names.rs
+msgid "A pattern can start with the folders of a file, as in %album%/%track% - %title%."
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "Otherwise only empty cells get a value, and not the ones you have cleared."
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "Cleanup rules"
+msgstr ""
+
+#. Translators: Tags from File Name is a command.
+#: src/ui/settings/names.rs
+msgid "Tags from File Name in the tag editor changes a name by the rules with a check mark, in this order, before it looks for tags in it. The files keep their names."
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "Defaults"
+msgstr ""
+
+#. Translators: Tags from File Name is a command. "These" are the choices below.
+#: src/ui/settings/names.rs
+msgid "Tags from File Name starts with these. You can change them there for one run."
+msgstr ""
+
+#: src/ui/settings/names.rs
+#, fuzzy
+msgid "File Names"
+msgstr "{files} fil"
+
+#: src/ui/settings/names.rs
+msgid "No rules"
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "A_ction"
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "_Text"
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "Add a rule to the end of the list"
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "Remove the selected rule"
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "Move the selected rule up (Alt+Up)"
+msgstr ""
+
+#: src/ui/settings/names.rs
+msgid "Move the selected rule down (Alt+Down)"
+msgstr ""
+
+#. Translators: The groups of the Navigation panel, such as Artist or Album.
+#: src/ui/settings/navigation.rs
+msgid "Groups"
+msgstr ""
+
+#: src/ui/settings/navigation.rs
+msgid "The groups with a check mark are in the Navigation panel, in this order."
+msgstr ""
+
+#: src/ui/settings/navigation.rs
+msgid "Move the selected group up (Alt+Up)"
+msgstr ""
+
+#: src/ui/settings/navigation.rs
+msgid "Move the selected group down (Alt+Down)"
+msgstr ""
+
+#: src/ui/settings/navigation.rs
+msgid "Subfolders"
+msgstr ""
+
+#: src/ui/settings/navigation.rs
+msgid "Show files in the chosen folder and all folders below it."
+msgstr ""
+
+#: src/ui/settings/navigation.rs
+msgid "Include _subfolders of library folders"
+msgstr ""
+
+#: src/ui/settings/navigation.rs
+msgid "Choosing a drive then searches the whole drive, which can take a while."
+msgstr ""
+
+#. Translators: This device is a group in the Navigation panel, with the drives.
+#: src/ui/settings/navigation.rs
+msgid "Include subfolders under This _device"
+msgstr ""
+
+#. Translators: This follows the name of the group for unavailable files, which is only
+#. there while there are any.
+#: src/ui/settings/navigation.rs
+msgid "while there are any"
+msgstr ""
+
+#. Translators: Entire collection is the name of a group.
+#: src/ui/settings/navigation.rs
+msgid "Entire collection or a library is always shown, so that the files can be found"
+msgstr ""
+
+#: src/ui/settings/subtracks.rs
+msgid "Where new subtracks are saved"
+msgstr ""
+
+#: src/ui/settings/subtracks.rs
+msgid "In the _tags of the audio file"
+msgstr ""
+
+#: src/ui/settings/subtracks.rs
+msgid "They cannot get separated from it. A file whose tags have no place for them gets a CUE file."
+msgstr ""
+
+#: src/ui/settings/subtracks.rs
+msgid "In a _CUE file beside it"
+msgstr ""
+
+#: src/ui/settings/subtracks.rs
+msgid "The audio file stays as it is. The CUE file has the same name, such as Concert.cue for Concert.flac."
+msgstr ""
+
+#. Translators: Subtrack Editor is the name of a window.
+#: src/ui/settings/subtracks.rs
+msgid "This is what the Subtrack Editor starts with for a file that has no subtracks yet. Choose something else there for a single file. A file that has subtracks keeps them where they are until you change that there."
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgid "Check for _Updates"
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgid "Check _automatically"
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgid "When the app starts, and once a day while it is open. A button in the title bar then offers a new version. It is only installed if you choose that. The app asks GitHub for the list of versions, and sends nothing about your library."
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgid "Updates"
+msgstr ""
+
+#: src/ui/settings/values.rs
+msgid "Separators"
+msgstr ""
+
+#. Translators: Split Cell and Split Multiple Values are commands. Multiple Artists is a
+#. page of the settings.
+#: src/ui/settings/values.rs
+msgid "Split Cell and Split Multiple Values in the tag editor divide a text such as Rock/Pop at any of these characters. Spaces around them are left out. Artists have settings of their own under Multiple Artists."
+msgstr ""
+
+#: src/ui/settings/values.rs
+msgid "Separate at each _character"
+msgstr ""
+
+#: src/ui/settings/values.rs
+msgid "Split at _line breaks"
+msgstr ""
+
+#: src/ui/settings/values.rs
+msgid "Split at _NUL characters (shown as ␀)"
+msgstr ""
+
+#: src/ui/settings/values.rs
+msgid "Keep these names whole, even among other values. Uppercase and lowercase count as the same."
+msgstr ""
+
+#: src/ui/settings/values.rs
+msgid "Multiple Values"
 msgstr ""
 
 #: src/ui/stars.rs

@@ -9,8 +9,8 @@ use media_organizer::{
 };
 
 use super::{
-    Settings, advanced,
-    dialog::{Draft, Page, note},
+    Settings,
+    dialog::{Category, Draft, Page, note},
     tags::{Item, Table},
 };
 use crate::ui::custom_tags::{self, CustomTags, dialog::use_title};
@@ -41,7 +41,8 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
          keeps visibility, order and custom tags.",
     ));
     Page {
-        category: advanced::CATEGORY,
+        category: Category::Advanced,
+        key: "mapping",
         name: "Tag Mapping",
         content,
         show: Box::new(move || table.fill(None)),

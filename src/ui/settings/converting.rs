@@ -8,12 +8,15 @@ use std::{
 };
 
 use gtk::{accessible::Property, gio, glib, prelude::*};
-use media_organizer::convert::{Origin, Search, Target};
+use media_organizer::{
+    convert::{Origin, Search, Target},
+    tr,
+};
 
-use super::dialog::{Draft, Page, heading, note};
+use super::dialog::{Category, Draft, Page, heading, note};
 use crate::ui::{dialog::shorten, file_manager, library::printable};
 
-pub(in crate::ui) const NAME: &str = "Converting Files";
+pub(in crate::ui) const KEY: &str = "converting";
 
 const PROGRAM: (&str, &str) = ("Converting Files", "ffmpeg");
 
@@ -31,15 +34,16 @@ pub(super) fn page(draft: &Rc<Draft>, programs: &Path) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let chooser = Chooser::new(draft, programs);
     content.append(&heading("FFmpeg"));
-    content.append(&note(
-        "This program converts files. The app takes the first one that it finds: in the folder for \
-         programs below, then the one that came with the app, and then the one of your system.",
-    ));
+    content.append(&note(tr!(
+        // Translators: The program is FFmpeg.
+        "This program converts files. The app takes the first one that it finds: in the folder \
+         for programs below, then the one that came with the app, and then the one of your system."
+    )));
     content.append(&chooser.found);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     row.append(&chooser.own);
     row.append(&chooser.path);
-    let choose = gtk::Button::with_mnemonic("C_hoose");
+    let choose = gtk::Button::with_mnemonic(tr!("C_hoose"));
     row.append(&choose);
     content.append(&row);
     content.append(&chooser.about);
@@ -51,14 +55,14 @@ pub(super) fn page(draft: &Rc<Draft>, programs: &Path) -> Page {
         }
     ));
 
-    content.append(&heading("Formats"));
+    content.append(&heading(tr!("Formats")));
     content.append(&chooser.formats);
 
-    content.append(&heading("Folder for Programs"));
-    content.append(&note(
+    content.append(&heading(tr!("Folder for Programs")));
+    content.append(&note(tr!(
         "Put another FFmpeg into this folder, and the app uses that one. It can be in a folder of \
-         its own there, as in the archives that you can download.",
-    ));
+         its own there, as in the archives that you can download."
+    )));
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let path = gtk::Label::builder()
         .label(printable(&programs.to_string_lossy()))
@@ -67,7 +71,7 @@ pub(super) fn page(draft: &Rc<Draft>, programs: &Path) -> Page {
         .build();
     shorten(&path);
     row.append(&path);
-    let open = gtk::Button::with_mnemonic("Open _Folder");
+    let open = gtk::Button::with_mnemonic(tr!("Open _Folder"));
     row.append(&open);
     content.append(&row);
     let folder = programs.to_owned();
@@ -88,8 +92,9 @@ pub(super) fn page(draft: &Rc<Draft>, programs: &Path) -> Page {
         move |_| chooser.look()
     ));
     Page {
-        category: "Tagging",
-        name: NAME,
+        category: Category::Tagging,
+        key: KEY,
+        name: tr!("Converting Files"),
         content,
         show: Box::new(move || chooser.show()),
         reset: Box::new(|settings| settings.converter = None),
@@ -115,8 +120,8 @@ struct Chooser {
 
 impl Chooser {
     fn new(draft: &Rc<Draft>, programs: &Path) -> Rc<Self> {
-        let found = gtk::CheckButton::with_mnemonic("The one that the app _finds");
-        let own = gtk::CheckButton::with_mnemonic("_This file:");
+        let found = gtk::CheckButton::with_mnemonic(tr!("The one that the app _finds"));
+        let own = gtk::CheckButton::with_mnemonic(tr!("_This file:"));
         own.set_group(Some(&found));
         let path = gtk::Label::builder().xalign(0.0).hexpand(true).build();
         shorten(&path);
@@ -124,7 +129,7 @@ impl Chooser {
             .row_spacing(6)
             .column_spacing(24)
             .build();
-        formats.update_property(&[Property::Label("Formats")]);
+        formats.update_property(&[Property::Label(tr!("Formats"))]);
         let this = Rc::new(Self {
             draft: Rc::clone(draft),
             programs: programs.to_owned(),
@@ -165,7 +170,7 @@ impl Chooser {
         let last = self.last.borrow().clone();
         let last = last.map(|path| printable(&path.to_string_lossy()));
         self.path
-            .set_text(last.as_deref().unwrap_or("No file chosen"));
+            .set_text(last.as_deref().unwrap_or_else(|| tr!("No file chosen")));
         self.own.set_sensitive(last.is_some());
         let chosen = if program.is_some() {
             &self.own
@@ -180,7 +185,7 @@ impl Chooser {
 
     async fn choose(self: Rc<Self>) {
         let dialog = gtk::FileDialog::builder()
-            .title("Choose FFmpeg")
+            .title(tr!("Choose FFmpeg"))
             .modal(true)
             .build();
         if let Some(path) = &*self.last.borrow() {
@@ -199,7 +204,7 @@ impl Chooser {
     fn look(self: &Rc<Self>) {
         let serial = self.serial.get() + 1;
         self.serial.set(serial);
-        self.about.set_text("Looking for FFmpeg…");
+        self.about.set_text(tr!("Looking for FFmpeg…"));
         let chosen = self.draft.read(|settings| settings.converter.clone());
         let programs = self.programs.clone();
         let this = Rc::downgrade(self);
@@ -224,14 +229,17 @@ impl Chooser {
         for (row, target) in (0..).zip(Target::ALL) {
             let is_there = targets.is_some_and(|targets| targets.contains(&target));
             let kind = if target.is_lossless() {
-                "Lossless"
+                // Translators: Converting to this format loses nothing of the sound.
+                tr!("Lossless")
             } else {
-                "Lossy"
+                // Translators: Converting to this format loses some of the sound.
+                tr!("Lossy")
             };
             let maker = match (target, is_there) {
-                (_, false) => "Not available",
-                (Target::Flac, true) => "Made by FFmpeg",
-                (Target::Mp3, true) => "Made by LAME, which is in this FFmpeg",
+                (_, false) => tr!("Not available"),
+                (Target::Flac, true) => tr!("Made by FFmpeg"),
+                // Translators: LAME is a program that makes MP3 files.
+                (Target::Mp3, true) => tr!("Made by LAME, which is in this FFmpeg"),
             };
             for (column, text) in (0..).zip([target.title(), kind, maker]) {
                 let label = gtk::Label::builder().label(text).xalign(0.0).build();
@@ -247,21 +255,46 @@ impl Chooser {
 /// Which program the app uses, and which ones do not work.
 fn about(search: &Search) -> String {
     let broken = search.broken.iter();
-    let broken = broken.map(|one| format!("{} does not work: {}.", one.path.display(), one.reason));
+    let broken = broken.map(|one| {
+        let (path, reason) = (one.path.display(), &one.reason);
+        // Translators: {path} is the path of a program.
+        tr!("{path} does not work: {reason}.", path, reason)
+    });
     let used = match &search.program {
         Some(program) => {
-            let origin = match program.origin {
-                Origin::Chosen => "which you have chosen",
-                Origin::Folder => "from the folder for programs",
-                Origin::App => "which came with the app",
-                Origin::System => "from your system",
-            };
-            let path = program.path.display();
-            format!("In use: {path}, version {}, {origin}.", program.version)
+            let (path, version) = (program.path.display(), &program.version);
+            match program.origin {
+                Origin::Chosen => tr!(
+                    // Translators: Which FFmpeg the app uses. {path} is the path of the program.
+                    "In use: {path}, version {version}, which you have chosen.",
+                    path,
+                    version
+                ),
+                Origin::Folder => tr!(
+                    // Translators: Which FFmpeg the app uses. {path} is the path of the program.
+                    "In use: {path}, version {version}, from the folder for programs.",
+                    path,
+                    version
+                ),
+                Origin::App => tr!(
+                    // Translators: Which FFmpeg the app uses. {path} is the path of the program.
+                    "In use: {path}, version {version}, which came with the app.",
+                    path,
+                    version
+                ),
+                Origin::System => tr!(
+                    // Translators: Which FFmpeg the app uses. {path} is the path of the program.
+                    "In use: {path}, version {version}, from your system.",
+                    path,
+                    version
+                ),
+            }
         }
-        None => "There is no FFmpeg that works, so the app cannot convert files. Install it, or \
-                 put it into the folder below."
-            .to_owned(),
+        None => tr!(
+            "There is no FFmpeg that works, so the app cannot convert files. Install it, or put \
+             it into the folder below."
+        )
+        .to_owned(),
     };
     let lines: Vec<_> = broken.chain([used]).collect();
     lines.join("\n")

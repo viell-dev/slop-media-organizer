@@ -118,7 +118,8 @@ impl Dialog {
         let mut rows = rows.filter(|row| widgets::<gtk::Label>(row)[0].text() == name);
         self.pages.select_row(rows.next().as_ref());
         let pages = widgets::<gtk::Stack>(&self.window).remove(0);
-        assert_eq!(pages.visible_child_name().as_deref(), Some(name));
+        let page = pages.page(&pages.visible_child().unwrap());
+        assert_eq!(page.title().as_deref(), Some(name));
     }
 
     /// Show one of the advanced pages, which are locked at first.

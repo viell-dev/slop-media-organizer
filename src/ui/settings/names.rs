@@ -7,11 +7,14 @@ use gtk::{
     glib,
     prelude::*,
 };
-use media_organizer::folder::names::{Action, Options, Rule, visible};
+use media_organizer::{
+    folder::names::{Action, Options, Rule, visible},
+    tr, tr_mark, translation,
+};
 
 use super::{
     Settings,
-    dialog::{Draft, Page, heading, note},
+    dialog::{Category, Draft, Page, heading, note},
     lists,
 };
 use crate::ui::{check_list, key_file, remove_rows, reorder::Reorder};
@@ -25,10 +28,12 @@ const OFF: &str = "off";
 
 /// What a rule can do, with the names in the settings file and on the page.
 const ACTIONS: [(Action, &str, &str); 4] = [
-    (Action::Replace, "replace", "Replace text"),
-    (Action::Remove, "remove", "Remove text"),
-    (Action::StripStart, "strip-prefix", "Strip prefix"),
-    (Action::StripEnd, "strip-suffix", "Strip suffix"),
+    (Action::Replace, "replace", tr_mark!("Replace text")),
+    (Action::Remove, "remove", tr_mark!("Remove text")),
+    // Translators: Remove a text only if a file name starts with it.
+    (Action::StripStart, "strip-prefix", tr_mark!("Strip prefix")),
+    // Translators: Remove a text only if a file name ends with it.
+    (Action::StripEnd, "strip-suffix", tr_mark!("Strip suffix")),
 ];
 
 /// One of the other choices.
@@ -42,20 +47,25 @@ struct Choice {
 const CHOICES: [Choice; 3] = [
     Choice {
         key: "cleanup",
-        name: "Apply _cleanup rules",
-        about: "The rules above tidy names up before the pattern reads them.",
+        name: tr_mark!("Apply _cleanup rules"),
+        about: tr_mark!("The rules above tidy names up before the pattern reads them."),
         of: |options| &mut options.cleanup,
     },
     Choice {
         key: "parent-folders",
-        name: "Include parent _folders",
-        about: "A pattern can start with the folders of a file, as in %album%/%track% - %title%.",
+        name: tr_mark!("Include parent _folders"),
+        about: tr_mark!(
+            // Translators: Leave the words between % signs as they are.
+            "A pattern can start with the folders of a file, as in %album%/%track% - %title%."
+        ),
         of: |options| &mut options.folders,
     },
     Choice {
         key: "overwrite",
-        name: "_Overwrite existing values",
-        about: "Otherwise only empty cells get a value, and not the ones you have cleared.",
+        name: tr_mark!("_Overwrite existing values"),
+        about: tr_mark!(
+            "Otherwise only empty cells get a value, and not the ones you have cleared."
+        ),
         of: |options| &mut options.overwrite,
     },
 ];
@@ -108,26 +118,29 @@ fn position(action: Action) -> usize {
 
 pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let title = heading("Cleanup rules");
+    let title = heading(tr!("Cleanup rules"));
     content.append(&title);
-    content.append(&note(
+    content.append(&note(tr!(
+        // Translators: Tags from File Name is a command.
         "Tags from File Name in the tag editor changes a name by the rules with a check mark, in \
-         this order, before it looks for tags in it. The files keep their names.",
-    ));
+         this order, before it looks for tags in it. The files keep their names."
+    )));
     let rules = Rules::new(draft, &title);
     content.append(&lists::frame(&rules.list, LIST_HEIGHT));
     content.append(&rules.buttons());
     content.append(&rules.fields);
 
-    let title = heading("Defaults");
+    let title = heading(tr!("Defaults"));
     title.set_margin_top(6);
     content.append(&title);
-    content.append(&note(
-        "Tags from File Name starts with these. You can change them there for one run.",
-    ));
+    content.append(&note(tr!(
+        // Translators: Tags from File Name is a command. "These" are the choices below.
+        "Tags from File Name starts with these. You can change them there for one run."
+    )));
     let checks = CHOICES.map(|choice| {
-        let about = note(choice.about);
-        let check = crate::ui::dialog::option(&content, choice.name, &about);
+        let about = note(translation::find(choice.about));
+        let name = translation::find(choice.name);
+        let check = crate::ui::dialog::option(&content, name, &about);
         check.connect_toggled(glib::clone!(
             #[strong]
             draft,
@@ -149,8 +162,9 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         }
     );
     Page {
-        category: "Tagging",
-        name: "File Names",
+        category: Category::Tagging,
+        key: "file-names",
+        name: tr!("File Names"),
         content,
         show: Box::new(show),
         reset: Box::new(|settings| settings.names = Settings::default().names),
@@ -173,12 +187,13 @@ impl Rules {
     fn new(draft: &Rc<Draft>, title: &gtk::Label) -> Rc<Self> {
         let list = check_list::new();
         list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
-        list.set_placeholder(Some(&note("No rules")));
+        list.set_placeholder(Some(&note(tr!("No rules"))));
         let fields = gtk::Grid::builder()
             .row_spacing(6)
             .column_spacing(12)
             .build();
-        let action = gtk::DropDown::from_strings(&ACTIONS.map(|(.., name)| name));
+        let actions = ACTIONS.map(|(.., name)| translation::find(name));
+        let action = gtk::DropDown::from_strings(&actions);
         // A field with only spaces looks empty, so the label after it says what it has.
         let entry = |row| {
             let entry = gtk::Entry::builder().hexpand(true).build();
@@ -203,10 +218,10 @@ impl Rules {
             entry
         };
         let (text, replacement) = (entry(1), entry(2));
-        lists::field(&fields, 0, "A_ction", &action);
-        lists::field(&fields, 1, "_Text", &text);
+        lists::field(&fields, 0, tr!("A_ction"), &action);
+        lists::field(&fields, 1, tr!("_Text"), &text);
         let replacement = (
-            lists::field(&fields, 2, "Replace _with", &replacement),
+            lists::field(&fields, 2, tr!("Replace _with"), &replacement),
             replacement,
         );
         let rules = Rc::new(Self {
@@ -240,7 +255,11 @@ impl Rules {
 
     /// The buttons that add, remove and move rules.
     fn buttons(self: &Rc<Self>) -> gtk::Box {
-        let row = lists::buttons(self, "rule", Self::add, Self::remove);
+        let tips = [
+            tr!("Add a rule to the end of the list"),
+            tr!("Remove the selected rule"),
+        ];
+        let row = lists::buttons(self, tips, Self::add, Self::remove);
         let reorder = Reorder::new(
             &self.list,
             glib::clone!(
@@ -257,8 +276,8 @@ impl Rules {
         self.list.add_controller(reorder.keys());
         reorder.add_buttons(
             &row,
-            "Move the selected rule up (Alt+Up)",
-            "Move the selected rule down (Alt+Down)",
+            tr!("Move the selected rule up (Alt+Up)"),
+            tr!("Move the selected rule down (Alt+Down)"),
         );
         row
     }

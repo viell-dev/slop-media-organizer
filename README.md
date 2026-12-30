@@ -1206,7 +1206,7 @@ editor](#songs-with-several-artists).
   order is only split at joiners that also separate the artists themselves.
 - **Never split** has names that stay whole although they have a joiner in them, such as
   _Earth, Wind & Fire_, in any letter case and also within a longer credit. The field below
-  finds names in the list and adds new ones. Many well-known names come with the program.
+  finds names in the list and adds new ones. Many well-known names come with the app.
   One that you remove does not come back with an update.
 
 **Audio** has **ReplayGain**. **By track** makes all files about equally loud. **By album** changes

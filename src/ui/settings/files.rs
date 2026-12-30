@@ -10,10 +10,11 @@ use gtk::{
 use media_organizer::{
     folder::names::visible,
     rename::{Found, Replacement, Replacements},
+    tr, tr_in, tr_mark, translation,
 };
 
 use super::{
-    dialog::{Draft, Page, heading, note},
+    dialog::{Category, Draft, Page, heading, note},
     lists,
 };
 use crate::ui::{TRAILING, check_list, dialog::shorten, key_file, remove_rows, spaces};
@@ -27,14 +28,26 @@ const OFF: &str = "off";
 
 /// What is no text of its own, with the names in the settings file and on the page.
 const OTHERS: [(Found, &str, &str); 4] = [
-    (Found::Control, "control", "Line breaks and the like"),
-    (Found::FirstStop, "first-stop", "Full stop at the start"),
+    (
+        Found::Control,
+        "control",
+        tr_mark!("Line breaks and the like"),
+    ),
+    (
+        Found::FirstStop,
+        "first-stop",
+        tr_mark!("Full stop at the start"),
+    ),
     (
         Found::LastStop,
         "last-stop",
-        "Full stop at the end of a folder",
+        tr_mark!("Full stop at the end of a folder"),
     ),
-    (Found::Device, "device", "Names of devices, such as CON"),
+    (
+        Found::Device,
+        "device",
+        tr_mark!("Names of devices, such as CON"),
+    ),
 ];
 
 /// The name of a text in the settings file.
@@ -86,21 +99,21 @@ fn other_names(found: &Found) -> (&'static str, &'static str) {
 /// What is replaced, as it is listed.
 fn name(found: &Found) -> String {
     match found {
-        Found::Text(text) if text.is_empty() => "(empty)".to_owned(),
+        Found::Text(text) if text.is_empty() => tr!("(empty)").to_owned(),
         Found::Text(text) => visible(text),
-        other => other_names(other).1.to_owned(),
+        other => translation::find(other_names(other).1).to_owned(),
     }
 }
 
 pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let title = heading("Replacements");
+    let title = heading(tr!("Replacements"));
     content.append(&title);
-    content.append(&note(
-        "Tags can have characters that the names of files and folders cannot have on every system. \
-         Those with a check mark are replaced when you rename files. Turn off what your systems \
-         allow, change what takes its place, or add texts of your own.",
-    ));
+    content.append(&note(tr!(
+        "Tags can have characters that the names of files and folders cannot have on every \
+         system. Those with a check mark are replaced when you rename files. Turn off what your \
+         systems allow, change what takes its place, or add texts of your own."
+    )));
     let list = Table::new(draft, &title);
     let table = gtk::Box::new(gtk::Orientation::Vertical, 4);
     table.append(&list.columns.heading());
@@ -108,7 +121,10 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     content.append(&table);
     content.append(&lists::buttons(
         &list,
-        "text to replace",
+        [
+            tr!("Add a text to replace to the end of the list"),
+            tr!("Remove the selected text to replace"),
+        ],
         Table::add,
         Table::remove,
     ));
@@ -119,13 +135,14 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         list.remove.set(Some(&remove));
     }
     content.append(&list.fields);
-    content.append(&note(
-        "Spaces at the start and the end of a name are always removed, and a name that is too long \
-         for its drive is cut off before the extension.",
-    ));
+    content.append(&note(tr!(
+        "Spaces at the start and the end of a name are always removed, and a name that is too \
+         long for its drive is cut off before the extension."
+    )));
     Page {
-        category: "Tagging",
-        name: "Renaming Files",
+        category: Category::Tagging,
+        key: "renaming",
+        name: tr!("Renaming Files"),
         content,
         show: Box::new(move || list.fill(0)),
         reset: Box::new(|settings| settings.replacements = Replacements::default()),
@@ -147,7 +164,15 @@ impl Columns {
             // As in the list, which has space for a scrollbar.
             .margin_end(TRAILING + 4)
             .build();
-        for (group, name) in self.0.iter().zip(["Replace", "With", "Not allowed on"]) {
+        let names = [
+            // Translators: The heading of the texts that are replaced in the names of files.
+            tr_in!("heading", "Replace"),
+            // Translators: The heading of the texts that take their place.
+            tr_in!("heading", "With"),
+            // Translators: The heading of the systems, such as Windows, that do not allow a text.
+            tr_in!("heading", "Not allowed on"),
+        ];
+        for (group, name) in self.0.iter().zip(names) {
             let label = gtk::Label::builder()
                 .label(name)
                 .xalign(0.0)
@@ -183,9 +208,10 @@ impl Table {
             .column_spacing(12)
             .build();
         let (text, with) = (spaces::entry(), spaces::entry());
-        with.set_placeholder_text(Some("Nothing"));
-        lists::field(&fields, 0, "Re_place", &text);
-        lists::field(&fields, 1, "_With", &with);
+        // Translators: A text is replaced with nothing.
+        with.set_placeholder_text(Some(tr!("Nothing")));
+        lists::field(&fields, 0, tr!("Re_place"), &text);
+        lists::field(&fields, 1, tr!("_With"), &with);
         let list = Rc::new(Self {
             draft: Rc::clone(draft),
             list,
@@ -334,11 +360,13 @@ fn is_own(index: usize) -> bool {
 /// Say in a row what is replaced.
 fn describe(row: &gtk::ListBoxRow, one: &Replacement) {
     let with = match one.with.as_str() {
-        "" => "(nothing)".to_owned(),
+        // Translators: A text is replaced with nothing.
+        "" => tr!("(nothing)").to_owned(),
         with => visible(with),
     };
     let own = if one.is_own() {
-        "Your own"
+        // Translators: A replacement that the user added.
+        tr!("Your own")
     } else {
         one.systems()
     };
@@ -356,7 +384,15 @@ fn describe(row: &gtk::ListBoxRow, one: &Replacement) {
             label.set_text(text);
         }
     }
-    let about = format!("Replace {} with {}, {}", texts[0], texts[1], texts[2]);
+    let [text, with, systems] = &texts;
+    let about = tr!(
+        // Translators: For screen readers. {text} is replaced in the names of files. {systems} says
+        // which systems do not allow it, or that the user added this.
+        "Replace {text} with {with}, {systems}",
+        text,
+        with,
+        systems
+    );
     row.update_property(&[Property::Label(&about)]);
 }
 

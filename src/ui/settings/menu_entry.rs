@@ -4,18 +4,21 @@
 use std::rc::Rc;
 
 use gtk::{glib, prelude::*};
-use media_organizer::menu_entry::{MenuEntry, Opens};
+use media_organizer::{
+    menu_entry::{MenuEntry, Opens},
+    tr,
+};
 
 use super::{
     Settings,
-    dialog::{Draft, Page, note},
+    dialog::{Category, Draft, Page, note},
 };
 use crate::ui::dialog;
 
 pub(super) fn page(draft: &Rc<Draft>, entry: &MenuEntry) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let about = note(&about(entry));
-    let option = dialog::option(&content, "Show in the application _menu", &about);
+    let option = dialog::option(&content, tr!("Show in the application _menu"), &about);
     option.connect_toggled(glib::clone!(
         #[strong]
         draft,
@@ -28,8 +31,9 @@ pub(super) fn page(draft: &Rc<Draft>, entry: &MenuEntry) -> Page {
     let entry = entry.clone();
     draft.connect_changed(move |_| about.set_text(&self::about(&entry)));
     Page {
-        category: "App",
-        name: "Application Menu",
+        category: Category::App,
+        key: "menu-entry",
+        name: tr!("Application Menu"),
         content,
         show: Box::new(glib::clone!(
             #[weak]
@@ -42,15 +46,20 @@ pub(super) fn page(draft: &Rc<Draft>, entry: &MenuEntry) -> Page {
 
 fn about(entry: &MenuEntry) -> String {
     let app = entry.app().display();
-    let about = format!(
-        "Your desktop then lists Media Organizer with its other apps, for you only. The entry opens \
-         {app}. If you move this file, turn this on again from its new place."
+    let about = tr!(
+        // Translators: {app} is the path of this app.
+        "Your desktop then lists Media Organizer with its other apps, for you only. The entry \
+         opens {app}. If you move this file, turn this on again from its new place.",
+        app
     );
     let Opens::Other(program) = entry.opens() else {
         return about;
     };
-    format!(
-        "{about}\n\nThere is an entry already that this copy has not made. It opens {program}. If \
-         you turn this on, it is replaced."
-    )
+    let replaces = tr!(
+        // Translators: “This copy” is this copy of the app. {program} is a path.
+        "There is an entry already that this copy has not made. It opens {program}. If you turn \
+         this on, it is replaced.",
+        program
+    );
+    format!("{about}\n\n{replaces}")
 }

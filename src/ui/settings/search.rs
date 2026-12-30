@@ -10,7 +10,7 @@ use media_organizer::{
 
 use super::{
     Settings,
-    dialog::{Draft, Page, heading, note},
+    dialog::{Category, Draft, Page, heading, note},
     flag,
 };
 
@@ -225,7 +225,8 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         }
     );
     Page {
-        category: "Views",
+        category: Category::Views,
+        key: "search",
         name: "Search",
         content,
         show: Box::new(show),

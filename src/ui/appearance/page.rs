@@ -3,10 +3,14 @@
 use std::rc::Rc;
 
 use gtk::{accessible::Relation, glib, pango, prelude::*};
-use media_organizer::{tags::Field, tr, translation::Language};
+use media_organizer::{
+    tags::Field,
+    tr,
+    translation::{self, Language},
+};
 
 use super::{
-    super::settings::dialog::{Draft, Page, heading, note},
+    super::settings::dialog::{Category, Draft, Page, heading, note},
     Appearance, Choice, ColorMode, Panel, Swatch, Theme,
 };
 use crate::ui::icons::Icon;
@@ -24,12 +28,14 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
     let first = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let theme = chooser::<Theme>(draft, |settings, theme| settings.theme = theme);
     let mode = chooser::<ColorMode>(draft, |settings, mode| settings.mode = mode);
-    first.append(&labelled("_Theme", &theme));
-    first.append(&labelled("Color _mode", &mode));
+    first.append(&labelled(tr!("_Theme"), &theme));
+    first.append(&labelled(tr!("Color _mode"), &mode));
     let controls = gtk::CheckButton::builder()
-        .label("Show _window controls")
+        .label(tr!("Show _window controls"))
         .use_underline(true)
-        .tooltip_text("The buttons in the title bar of the main window, such as Close")
+        .tooltip_text(tr!(
+            "The buttons in the title bar of the main window, such as Close"
+        ))
         .valign(gtk::Align::End)
         .build();
     controls.connect_toggled(glib::clone!(
@@ -42,13 +48,13 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
 
     let (language, available) = language_row(draft, &content);
 
-    let title = heading("Panel colors");
+    let title = heading(tr!("Panel colors"));
     title.set_margin_top(6);
     content.append(&title);
-    let about = note(
+    let about = note(tr!(
         "Each color comes with shades for rows, selections and icons. The Media Organizer theme \
-         uses them.",
-    );
+         uses them."
+    ));
     content.append(&about);
     let row = gtk::Box::builder().spacing(12).homogeneous(true).build();
     let swatches = Panel::ALL.map(|panel| {
@@ -61,7 +67,7 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
         choice
     });
     content.append(&row);
-    let title = heading("Example");
+    let title = heading(tr!("Example"));
     title.set_margin_top(6);
     content.append(&title);
     content.append(&example());
@@ -92,8 +98,10 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
         move |settings| row.set_sensitive(settings.appearance.theme == Theme::Own)
     ));
     Page {
-        category: "Views",
-        name: "Appearance",
+        // Translators: A group of pages in the settings, about what the main window shows.
+        category: Category::Views,
+        key: "appearance",
+        name: tr!("Appearance"),
         content,
         show: Box::new(show),
         reset: Box::new(|settings| settings.appearance = Appearance::default()),
@@ -140,7 +148,10 @@ fn chooser<T: Choice>(
     draft: &Rc<Draft>,
     choose: impl Fn(&mut Appearance, T) + 'static,
 ) -> gtk::DropDown {
-    let names: Vec<_> = T::ALL.iter().map(|(.., name)| *name).collect();
+    let names: Vec<_> = T::ALL
+        .iter()
+        .map(|(.., name)| translation::find(name))
+        .collect();
     let list = gtk::DropDown::from_strings(&names);
     list.connect_selected_notify(glib::clone!(
         #[strong]
@@ -169,7 +180,7 @@ fn chips() -> gtk::SignalListItemFactory {
         let line = item.child().expect("patch and name");
         let label = line.last_child().and_downcast::<gtk::Label>();
         if let Some((_, key, name)) = Swatch::ALL.get(item.position() as usize) {
-            label.expect("name").set_text(name);
+            label.expect("name").set_text(translation::find(name));
             let patch = line.first_child().expect("patch");
             patch.set_css_classes(&["chip", key]);
         }
@@ -204,7 +215,7 @@ fn example() -> gtk::Box {
         .accessible_role(gtk::AccessibleRole::Presentation)
         .overflow(gtk::Overflow::Hidden)
         .build();
-    let navigation = panel(Panel::Navigation, "Navigation");
+    let navigation = panel(Panel::Navigation);
     for (icon, name) in [
         (Icon::Collection, tr!("Entire collection")),
         (Icon::Library, "My Library"),
@@ -227,8 +238,8 @@ fn example() -> gtk::Box {
         .css_classes(["lists"])
         .hexpand(true)
         .build();
-    let files = panel(Panel::Files, "Files");
-    let playlist = panel(Panel::Playlist, "Playlist");
+    let files = panel(Panel::Files);
+    let playlist = panel(Panel::Playlist);
     for (list, rows) in [
         (
             &files,
@@ -248,7 +259,7 @@ fn example() -> gtk::Box {
         }
         lists.append(list);
     }
-    let playing = panel(Panel::NowPlaying, "Now Playing");
+    let playing = panel(Panel::NowPlaying);
     for value in ["Slow Tide", "Ada Fern", "Paper Lanterns"] {
         let line = line("plain");
         line.append(&text(value));
@@ -261,13 +272,13 @@ fn example() -> gtk::Box {
     example
 }
 
-fn panel(panel: Panel, title: &str) -> gtk::Box {
+fn panel(panel: Panel) -> gtk::Box {
     let widget = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes([format!("{}-panel", panel.key())])
         .build();
     let heading = gtk::Label::builder()
-        .label(title)
+        .label(panel.name())
         .css_classes(["panel-heading"])
         .xalign(0.0)
         .build();

@@ -3,10 +3,11 @@
 use std::rc::Rc;
 
 use gtk::{glib, prelude::*};
+use media_organizer::tr;
 
 use super::{
     Settings,
-    dialog::{Draft, Page, heading, note},
+    dialog::{Category, Draft, Page, heading, note},
     flag,
 };
 use crate::ui::dialog;
@@ -23,29 +24,30 @@ pub(super) fn store(beside: bool, file: &glib::KeyFile) {
 
 pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    content.append(&heading("Where new subtracks are saved"));
+    content.append(&heading(tr!("Where new subtracks are saved")));
     let tags = dialog::option(
         &content,
-        "In the _tags of the audio file",
-        &note(
+        tr!("In the _tags of the audio file"),
+        &note(tr!(
             "They cannot get separated from it. A file whose tags have no place for them gets a \
-             CUE file.",
-        ),
+             CUE file."
+        )),
     );
     let beside = dialog::option(
         &content,
-        "In a _CUE file beside it",
-        &note(
-            "The audio file stays as it is. The CUE file has the same name, such as Concert.cue for \
-             Concert.flac.",
-        ),
+        tr!("In a _CUE file beside it"),
+        &note(tr!(
+            "The audio file stays as it is. The CUE file has the same name, such as Concert.cue \
+             for Concert.flac."
+        )),
     );
     beside.set_group(Some(&tags));
-    content.append(&note(
-        "This is what the Subtrack Editor starts with for a file that has no subtracks yet. Choose \
-         something else there for a single file. A file that has subtracks keeps them where they are \
-         until you change that there.",
-    ));
+    content.append(&note(tr!(
+        // Translators: Subtrack Editor is the name of a window.
+        "This is what the Subtrack Editor starts with for a file that has no subtracks yet. \
+         Choose something else there for a single file. A file that has subtracks keeps them where \
+         they are until you change that there."
+    )));
     beside.connect_toggled(glib::clone!(
         #[strong]
         draft,
@@ -55,8 +57,9 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         }
     ));
     Page {
-        category: "Tagging",
-        name: "Subtracks",
+        category: Category::Tagging,
+        key: "subtracks",
+        name: tr!("Subtracks"),
         content,
         show: Box::new(glib::clone!(
             #[weak]
