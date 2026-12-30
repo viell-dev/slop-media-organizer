@@ -2,6 +2,9 @@
 Type=Application
 Name=Media Organizer
 Comment=Play and organize your media library
+# A language counts here once it is signed off in po/languages. A test compares the two.
+#Comment[en_GB]=Play and organise your media library
+#Comment[sv]=Spela upp och organisera ditt mediebibliotek
 Exec=media-organizer
 Icon=io.github.viell_dev.MediaOrganizer
 Terminal=false
