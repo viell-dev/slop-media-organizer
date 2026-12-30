@@ -142,7 +142,7 @@ impl Choices {
         values.extend(words.suggested());
         append(name, single, &values);
         if types {
-            append("Further types", Choice::Further, FURTHER);
+            append("Further Types", Choice::Further, FURTHER);
         }
         let others = words.others();
         if !others.is_empty() {
@@ -152,7 +152,7 @@ impl Choices {
                 Choice::Single
             };
             let values: Vec<_> = others.iter().map(String::as_str).collect();
-            append("Other values", choice, &values);
+            append("Other Values", choice, &values);
         }
         buttons
     }

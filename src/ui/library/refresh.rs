@@ -24,7 +24,7 @@ pub(super) enum Folders<'a> {
 pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(Refresh) + 'static) {
     let (title, what, choice) = match folders {
         Folders::All(libraries, roots) => (
-            "Refresh All",
+            "Refresh",
             "Look for new, changed and missing files in these folders:",
             Choice::Checks(Branch::all(libraries, roots)),
         ),
@@ -292,7 +292,7 @@ pub(super) mod tests {
                 refreshed.replace(what.folders);
             }
         });
-        let opened = opened("Refresh All");
+        let opened = opened("Refresh");
         let names = ["Mine", "a", "d", "Yours", "c"];
         assert_eq!(
             opened.labels[1..6],

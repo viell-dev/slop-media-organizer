@@ -134,7 +134,7 @@ starting the app again brings its window forward and shows the folder given on t
 
 A library folder goes by the last part of its path. If several have the same name, the folder above
 each follows in parentheses, as in `Music (old)` and `Music (new)`, or as much of the path as tells
-them apart. **Navigation**, **Refresh All** and the column **Folder** all use this name, and a search
+them apart. **Navigation**, **Refresh** and the column **Folder** all use this name, and a search
 finds it. It is only for display: the folder on disk keeps its name.
 
 The library keeps an index of its files, their tags and file properties in
@@ -709,10 +709,9 @@ it.
 - In the theater and on the whole screen, Space pauses, Left and Right go back and forward by 5
   seconds, and Page Up and Page Down go to the chapter before and the next one.
 
-**Chapters and tracks**, the button beside **Theater mode**, has a menu with what the video offers:
-its chapters, its audio tracks if there are several, and its subtitles, which can also be switched
-off. A right-click on the picture opens the same menu. Marks above the position bar show
-where chapters start. Each video starts with the audio track and the subtitles that the file has as
+**Video menu**, the button beside **Theater mode**, has what the video offers: its chapters, its
+audio tracks if there are several, and its subtitles, which can also be switched off. A right-click
+on the picture opens the same menu. Marks above the position bar show where chapters start. Each video starts with the audio track and the subtitles that the file has as
 its default.
 
 Subtitles can also be in files of their own beside the video. They need its name, and can have a
@@ -742,12 +741,12 @@ and use **Add Folder** to open the `VIDEO_TS` folder.
 
 A disc can have several videos, which are called titles, such as a concert and an interview. It
 plays the main one, which is the longest, and that is also the one whose duration and resolution the
-columns show. **Titles** in the menu [**Chapters and tracks**](#playing-videos) has the others, but
+columns show. **Titles** in the [**Video menu**](#playing-videos) has the others, but
 for those of less than 10 seconds, which are empty, or a logo or a warning. The menu needs a newer
 mpv than 0.37, which Ubuntu 24.04 has. The column **Size** has the size of the whole disc.
 
 To open the menu on the disc itself, right-click the picture and choose **Disc Menu**. It is also in
-**Chapters and tracks**. On a Blu-ray disc, **Disc Menu** starts the disc from the beginning,
+the **Video menu**. On a Blu-ray disc, **Disc Menu** starts the disc from the beginning,
 even if it has no menu. There can be an introduction before the menu. While the player waits for
 it, you can choose a video under **Titles** to play it directly. To bring up a menu over a playing
 video, choose **Disc Menu** again. If the disc has no pop-up menu, the player tries the top menu.

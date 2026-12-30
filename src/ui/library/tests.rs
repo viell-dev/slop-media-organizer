@@ -944,12 +944,12 @@ fn unavailable_files(library: &Library, find_again: impl Fn()) {
     wait_for(|| library.summary.text() == "My Library · 5 files");
 }
 
-/// Refresh All asks which library folders to look at and how, and Enter starts it as it is. The
+/// Refresh asks which library folders to look at and how, and Enter starts it as it is. The
 /// context menu of a folder asks the same for that folder, where a missing file is forgotten.
 fn refresh_dialogs(library: &Library, music: &Path) {
     let open = |action: &str| {
         activate(library, action);
-        refresh::tests::opened("Refresh All")
+        refresh::tests::opened("Refresh")
     };
     let active = |opened: &Opened| -> Vec<bool> {
         let checks = opened.checks.iter();

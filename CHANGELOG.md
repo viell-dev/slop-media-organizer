@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- A few names are the same everywhere now. The window that **Refresh** opens is called **Refresh**
+  too, instead of **Refresh All**. The menu button of the **Video** panel is called **Video menu**
+  instead of **Chapters and tracks**, as it also has the menu and the titles of a disc.
+
 ## [0.1.0-beta.1] - 2026-12-30
 
 The first beta. Everything that is planned for `0.1.0` is in the app. Its main tasks were tried on

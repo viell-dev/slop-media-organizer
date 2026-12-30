@@ -104,7 +104,7 @@ pub(super) fn release_cells() {
     assert!(album.is_inconsistent() && ep.is_inconsistent() && live.is_inconsistent());
     assert_label(&album, "album");
     assert_label(&album.parent().unwrap(), "Main type");
-    assert_label(&live.parent().unwrap(), "Further types");
+    assert_label(&live.parent().unwrap(), "Further Types");
     assert_checked(&album, Mixed);
     assert_checked(&live, Mixed);
     album.emit_activate();
