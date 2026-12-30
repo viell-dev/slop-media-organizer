@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gtk::{gio, prelude::*};
-use media_organizer::{folder::bpm, grid::RecordId, tags::Field};
+use media_organizer::{folder::bpm, grid::RecordId, tags::Field, tr, tr_count};
 
 use super::Editor;
 use crate::ui::cells::tempo;
@@ -16,11 +16,11 @@ impl Editor {
         }
         let bpm = gio::Menu::new();
         for (name, label) in [
-            ("tap", "Tap BPM"),
-            ("calculate", "Calculate BPM"),
-            ("unsure", "Select Unsure BPM"),
-            ("halve", "Halve BPM"),
-            ("double", "Double BPM"),
+            ("tap", tr!("Tap BPM")),
+            ("calculate", tr!("Calculate BPM")),
+            ("unsure", tr!("Select Unsure BPM")),
+            ("halve", tr!("Halve BPM")),
+            ("double", tr!("Double BPM")),
         ] {
             self.tempo_command(actions, &bpm, name, label);
         }
@@ -34,7 +34,7 @@ impl Editor {
         menu: &gio::Menu,
     ) {
         if !self.custom_tags.current().hidden(Field::Bpm) {
-            self.tempo_command(actions, menu, "calculate", "Calculate BPM");
+            self.tempo_command(actions, menu, "calculate", tr!("Calculate BPM"));
         }
     }
 
@@ -88,11 +88,14 @@ impl Editor {
                 .collect()
         };
         if unsure.is_empty() {
-            self.cells.report("No unsure BPM values in the list");
+            self.cells.report(tr!("No unsure BPM values in the list"));
         } else {
             self.front.show_files(&unsure);
-            self.cells
-                .report(format!("Unsure BPM · {} selected", unsure.len()));
+            self.cells.report(tr_count!(
+                "Unsure BPM · {files} selected",
+                "Unsure BPM · {files} selected",
+                files = unsure.len()
+            ));
         }
     }
 }

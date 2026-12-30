@@ -11,6 +11,7 @@ use media_organizer::{
     grid::{FieldId, Grid},
     library::LibraryId,
     tags::{Custom, Field},
+    tr, tr_mark,
 };
 
 use crate::ui::{
@@ -38,20 +39,20 @@ fn tag_field(grid: &Grid, field: Field) -> Option<FieldId> {
 pub(super) static COLUMN_MENU: [&[MenuCommand]; 2] = [
     &[
         command(
-            "Manage Columns",
+            tr_mark!("Manage Columns"),
             "manage-columns",
             &[],
             Canvas::manage_columns,
         ),
         command(
-            "Sort by Current Column",
+            tr_mark!("Sort by Current Column"),
             "sort-column",
             &[],
             Canvas::sort_column,
         ),
     ],
     &[command(
-        "Reset Columns",
+        tr_mark!("Reset Columns"),
         "reset-columns",
         &[],
         Canvas::reset_columns,
@@ -264,8 +265,9 @@ impl Canvas {
         };
         let table = controls.table.get();
         let layout = Layout::load(path, table, grid).unwrap_or_else(|error| {
-            self.report_column_settings(&format!(
-                "Using default columns. Could not load column settings ({error})"
+            self.report_column_settings(&tr!(
+                "Using default columns. Could not load column settings ({error})",
+                error
             ));
             Layout::first(path, table, grid)
         });
@@ -349,7 +351,7 @@ impl Canvas {
             self.columns_changed();
             self.schedule_column_save();
         } else if !shown && self.grid().columns() == 1 {
-            self.report("At least one column must stay visible.");
+            self.report(tr!("At least one column must stay visible."));
             return true;
         }
         shown
@@ -370,7 +372,7 @@ impl Canvas {
             && let Err(error) = column_settings::save_presets(path, &controls.presets.borrow())
         {
             // Saving the columns now would take the message away.
-            self.report_column_settings(&format!("Could not save column presets ({error})"));
+            self.report_column_settings(&tr!("Could not save column presets ({error})", error));
             return;
         }
         self.schedule_column_save();
@@ -468,8 +470,9 @@ impl Canvas {
                     }
                 }
                 Err(error) if !controls.reported_save_error.replace(true) => {
-                    self.report_column_settings(&format!(
-                        "Could not save column settings ({error})"
+                    self.report_column_settings(&tr!(
+                        "Could not save column settings ({error})",
+                        error
                     ));
                 }
                 Err(_) => {}

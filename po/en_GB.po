@@ -4033,6 +4033,442 @@ msgstr ""
 msgid "Entire collection"
 msgstr ""
 
+#: src/ui/canvas/imp.rs
+msgid "Tag grid"
+msgstr ""
+
+#: src/ui/canvas/imp.rs
+msgid "File list"
+msgstr ""
+
+#: src/ui/canvas/imp.rs
+msgid "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move without selecting and Ctrl+Space to add or remove a row."
+msgstr ""
+
+#: src/ui/canvas/imp.rs
+msgid "Use arrow keys to move and Shift with arrows to extend the selection. Type or press F2 to edit, F4 to split names or choose a release type, status or medium, and Alt+Up and Alt+Down to move rows."
+msgstr ""
+
+#: src/ui/canvas/imp.rs
+#, rust-format
+msgid "{rows} row"
+msgid_plural "{rows} rows"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/canvas/imp.rs
+#, rust-format
+msgid "{columns} column"
+msgid_plural "{columns} columns"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Both values include the noun: “12 rows, 5 columns.”
+#: src/ui/canvas/imp.rs
+#, rust-format
+msgid "{rows}, {columns}."
+msgstr ""
+
+#: src/ui/canvas/imp.rs
+msgid "Use Left and Right to expand or collapse a row."
+msgstr ""
+
+#: src/ui/canvas/imp.rs
+msgid "Use Alt+Left and Alt+Right to expand or collapse a row."
+msgstr ""
+
+#: src/ui/canvas/imp.rs
+msgid "Choose an editable cell in Release type, Release status or Medium"
+msgstr ""
+
+#: src/ui/canvas/imp.rs src/ui/canvas/imp/input.rs
+msgid "This cell is read-only"
+msgstr ""
+
+#. Translators: {title} is a column whose values follow from a template.
+#: src/ui/canvas/imp.rs
+#, rust-format
+msgid "{title}, computed"
+msgstr ""
+
+#: src/ui/canvas/imp/accessibility.rs
+msgid "Column headers"
+msgstr ""
+
+#. Translators: A screen reader says this about a cell, followed by its value.
+#: src/ui/canvas/imp/accessibility.rs src/ui/canvas/imp/input.rs
+#, rust-format
+msgid "{title}, row {row}"
+msgstr ""
+
+#. Translators: {name} is what an empty cell shows instead, such as the name of a file.
+#: src/ui/canvas/imp/accessibility.rs
+#, rust-format
+msgid "empty, {name}"
+msgstr ""
+
+#: src/ui/canvas/imp/accessibility.rs
+msgid "unsaved"
+msgstr ""
+
+#: src/ui/canvas/imp/accessibility.rs
+#, rust-format
+msgid "split into {names}"
+msgstr ""
+
+#: src/ui/canvas/imp/accessibility.rs
+msgid "level 2"
+msgstr ""
+
+#: src/ui/canvas/imp/accessibility.rs
+msgid "level 1"
+msgstr ""
+
+#. Translators: Said about a row by a screen reader.
+#: src/ui/canvas/imp/accessibility.rs
+msgid "expanded"
+msgstr ""
+
+#. Translators: Said about a row by a screen reader.
+#: src/ui/canvas/imp/accessibility.rs
+msgid "collapsed"
+msgstr ""
+
+#: src/ui/canvas/imp/accessibility.rs
+#, rust-format
+msgid "number {number}"
+msgstr ""
+
+#: src/ui/canvas/imp/accessibility.rs
+msgid "inherited from parent"
+msgstr ""
+
+#. Translators: {reason} is a sentence that says why the value cannot be saved.
+#: src/ui/canvas/imp/accessibility.rs
+#, rust-format
+msgid "invalid. {reason}"
+msgstr ""
+
+#. Translators: {cell} is what a screen reader says about a cell.
+#: src/ui/canvas/imp/accessibility.rs
+#, rust-format
+msgid "{cell}. {rows} row selected."
+msgid_plural "{cell}. {rows} rows selected."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/canvas/imp/accessibility.rs
+#, rust-format
+msgid "row {row}, column {column}"
+msgstr ""
+
+#: src/ui/canvas/imp/accessibility.rs
+#, rust-format
+msgid "row {row}, column {column} through row {last_row}, column {last_column}"
+msgstr ""
+
+#. Translators: {cell} is what a screen reader says about a cell. {cells} is a list such
+#. as “row 1, column 2; row 3, column 2 through row 5, column 4”.
+#: src/ui/canvas/imp/accessibility.rs
+#, rust-format
+msgid "{cell}. Selected {cells}."
+msgstr ""
+
+#: src/ui/canvas/imp/accessibility.rs
+#, rust-format
+msgid "Row {row}"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Undo"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Redo"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Cut"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs src/ui/issues.rs
+msgid "Copy"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Paste"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs src/ui/library/playlist.rs src/ui/library/rows.rs
+msgid "Select All"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Keep Empty"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Fill Down"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Fill with Value"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Auto-number"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Select a column to number"
+msgstr ""
+
+#. Translators: {title} is the name of a column.
+#: src/ui/canvas/imp/bulk.rs
+#, rust-format
+msgid "{title} · rows {first} through {last}"
+msgstr ""
+
+#. Translators: {title} is the name of a column.
+#: src/ui/canvas/imp/bulk.rs
+#, rust-format
+msgid "{title} · selected cells only"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Find and Replace"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Tags from File Name"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Look Up Tags"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Split Cell"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Split Multiple Artists"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Split Multiple Values"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Edit Credits"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs src/ui/canvas/imp/context.rs
+msgid "Edit Pictures"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Uppercase"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Lowercase"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Title Case"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Sentence Case"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Move Rows Up"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Move Rows Down"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Clear Cells"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Clear Visible Tags of Selected Files"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Value for selected cells only (leave blank to clear)"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Find"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Replace with"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Regular expression"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Match case"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "Entire grid"
+msgstr ""
+
+#: src/ui/canvas/imp/bulk.rs
+msgid "This text is too long, so its end may be missing."
+msgstr ""
+
+#: src/ui/canvas/imp/clipboard.rs
+msgid "Copied active range"
+msgstr ""
+
+#. Translators: {changed} is a text such as “3 cells changed”.
+#: src/ui/canvas/imp/clipboard.rs
+#, rust-format
+msgid "Cut active range · {changed}"
+msgstr ""
+
+#: src/ui/canvas/imp/clipboard.rs
+msgid "Clipboard has no text"
+msgstr ""
+
+#: src/ui/canvas/imp/column_menu.rs src/ui/canvas/imp/context.rs
+msgid "Manage Columns"
+msgstr ""
+
+#: src/ui/canvas/imp/column_menu.rs
+msgid "Sort by Current Column"
+msgstr ""
+
+#: src/ui/canvas/imp/column_menu.rs src/ui/canvas/imp/context.rs
+msgid "Reset Columns"
+msgstr ""
+
+#: src/ui/canvas/imp/column_menu.rs
+#, rust-format
+msgid "Using default columns. Could not load column settings ({error})"
+msgstr ""
+
+#: src/ui/canvas/imp/column_menu.rs
+msgid "At least one column must stay visible."
+msgstr ""
+
+#: src/ui/canvas/imp/column_menu.rs
+#, rust-format
+msgid "Could not save column presets ({error})"
+msgstr ""
+
+#: src/ui/canvas/imp/column_menu.rs
+#, rust-format
+msgid "Could not save column settings ({error})"
+msgstr ""
+
+#: src/ui/canvas/imp/context.rs
+msgid "Expand All"
+msgstr ""
+
+#: src/ui/canvas/imp/context.rs
+msgid "Collapse All"
+msgstr ""
+
+#: src/ui/canvas/imp/context.rs
+msgid "Open Picture"
+msgstr ""
+
+#: src/ui/canvas/imp/input.rs
+msgid "The cell was not changed, as the text is too long to edit there and its end may be missing. Paste the text without opening the cell"
+msgstr ""
+
+#: src/ui/canvas/imp/input.rs
+msgid "This cell is split. Press Enter to change its names, or Delete to clear it"
+msgstr ""
+
+#: src/ui/canvas/imp/input.rs
+msgid "Press Enter to edit the lyrics, or Delete to clear them"
+msgstr ""
+
+#: src/ui/canvas/imp/input.rs
+msgid "This text is too long to edit in its cell. Find and Replace can change parts of it, and typing replaces it"
+msgstr ""
+
+#: src/ui/canvas/imp/input.rs
+#, rust-format
+msgid "{title} (read-only)"
+msgstr ""
+
+#: src/ui/canvas/imp/input.rs
+msgid "Split into names (F4)"
+msgstr ""
+
+#: src/ui/canvas/imp/input.rs
+msgid "Edit the lyrics (F4)"
+msgstr ""
+
+#: src/ui/canvas/imp/input.rs
+msgid "Choose a value (F4)"
+msgstr ""
+
+#: src/ui/canvas/imp/input.rs
+msgid "Split into values (F4)"
+msgstr ""
+
+#. Translators: {reason} is a sentence.
+#: src/ui/canvas/imp/input.rs
+#, rust-format
+msgid "Cannot save this value. {reason}"
+msgstr ""
+
+#: src/ui/canvas/imp/picture.rs
+msgid "Press Enter to edit the pictures"
+msgstr ""
+
+#. Translators: The arrow key.
+#: src/ui/canvas/imp/tree.rs
+msgctxt "key"
+msgid "Right"
+msgstr ""
+
+#. Translators: The arrow key.
+#: src/ui/canvas/imp/tree.rs
+msgctxt "key"
+msgid "Left"
+msgstr ""
+
+#: src/ui/canvas/imp/tree.rs
+msgid "Alt+Right"
+msgstr ""
+
+#: src/ui/canvas/imp/tree.rs
+msgid "Alt+Left"
+msgstr ""
+
+#: src/ui/canvas/imp/tree.rs
+#, rust-format
+msgid "Collapse ({keys})"
+msgstr ""
+
+#: src/ui/canvas/imp/tree.rs
+#, rust-format
+msgid "Expand ({keys})"
+msgstr ""
+
+#: src/ui/canvas/imp/tree.rs
+msgid "Paste discarded because the visible rows changed"
+msgstr ""
+
+#: src/ui/canvas/imp/tree.rs
+msgid "Cannot expand beyond one million visible rows. Filter the list first."
+msgstr ""
+
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Date"
@@ -4062,9 +4498,9 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: src/ui/dialog.rs src/ui/library.rs src/ui/library/forgetting.rs
-#: src/ui/library/libraries.rs src/ui/library/subtracks.rs
-#: src/ui/library/updates.rs
+#: src/ui/dialog.rs src/ui/editor.rs src/ui/editor/saving.rs src/ui/library.rs
+#: src/ui/library/forgetting.rs src/ui/library/libraries.rs
+#: src/ui/library/subtracks.rs src/ui/library/updates.rs
 msgid "Cancel"
 msgstr ""
 
@@ -4076,6 +4512,265 @@ msgstr ""
 #: src/ui/dialog.rs
 msgid "Delete"
 msgstr ""
+
+#: src/ui/editor.rs
+msgid "Review Edits"
+msgstr ""
+
+#: src/ui/editor.rs
+msgid "A save also writes the open files without an edit in which the settings under Metadata in Files and Tag Mapping change something"
+msgstr ""
+
+#: src/ui/editor.rs
+msgid "Discard unsaved edits?"
+msgstr ""
+
+#: src/ui/editor.rs
+#, rust-format
+msgid "{edits} edited cell has not been saved."
+msgid_plural "{edits} edited cells have not been saved."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/editor.rs
+msgid "Discard Edits"
+msgstr ""
+
+#: src/ui/editor.rs src/ui/library/progress.rs
+#, rust-format
+msgid "Reading tags: {read} of {all} file"
+msgid_plural "Reading tags: {read} of {all} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/editor.rs
+#, rust-format
+msgid "Edit Tags of {files} File"
+msgid_plural "Edit Tags of {files} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/editor.rs
+#, rust-format
+msgid "Edit Tags of {songs} Subtrack"
+msgid_plural "Edit Tags of {songs} Subtracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
+#. Translators: A part of menu items such as “Convert 2 Files”.
+#: src/ui/editor.rs src/ui/library/rows.rs
+#, rust-format
+msgid "{files} File"
+msgid_plural "{files} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
+#. Translators: A part of menu items such as “Convert 2 Subtracks”.
+#: src/ui/editor.rs src/ui/library/rows.rs
+#, rust-format
+msgid "{songs} Subtrack"
+msgid_plural "{songs} Subtracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: The values include the nouns: “Edit Tags of 2 Files and 3 Subtracks”.
+#: src/ui/editor.rs
+#, rust-format
+msgid "Edit Tags of {files} and {subtracks}"
+msgstr ""
+
+#. Translators: Part of “A save changes 2 edited files and 3 others”.
+#: src/ui/editor.rs
+#, rust-format
+msgid "{files} edited file"
+msgid_plural "{files} edited files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+#: src/ui/editor.rs
+#, rust-format
+msgid "{songs} edited subtrack"
+msgid_plural "{songs} edited subtracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Part of “A save changes 2 edited files and 3 others”.
+#: src/ui/editor.rs
+#, rust-format
+msgid "{others} other"
+msgid_plural "{others} others"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+#: src/ui/editor.rs
+#, rust-format
+msgid "{others} other file"
+msgid_plural "{others} other files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/editor.rs
+#, rust-format
+msgid "A save changes {others} file without an edit"
+msgid_plural "A save changes {others} files without an edit"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {edited} is “2 edited files” or “3 edited subtracks”.
+#: src/ui/editor.rs
+#, rust-format
+msgid "A save changes {edited}"
+msgstr ""
+
+#. Translators: The values include the nouns: “2 edited files and 3 others”.
+#: src/ui/editor.rs
+#, rust-format
+msgid "A save changes {first} and {last}"
+msgstr ""
+
+#. Translators: “1 edited file, 2 edited subtracks and 3 other files”.
+#: src/ui/editor.rs
+#, rust-format
+msgid "A save changes {first}, {second} and {last}"
+msgstr ""
+
+#: src/ui/editor/gain.rs
+msgid "Wait for the calculation to finish, or stop it, before closing"
+msgstr ""
+
+#: src/ui/editor/gain.rs
+#, rust-format
+msgid "Calculated {files} of {total}"
+msgstr ""
+
+#. Translators: How many files got only a part of their ReplayGain tags.
+#: src/ui/editor/gain.rs
+#, rust-format
+msgid "{partly} partly"
+msgid_plural "{partly} partly"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: How many files were skipped.
+#: src/ui/editor/gain.rs
+#, rust-format
+msgid "{skipped} skipped"
+msgid_plural "{skipped} skipped"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: How many files have no album.
+#: src/ui/editor/gain.rs
+#, rust-format
+msgid "{without_album} without an album"
+msgid_plural "{without_album} without an album"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: How many files have the new tags only in the library.
+#: src/ui/editor/gain.rs
+#, rust-format
+msgid "{library} only in the library"
+msgid_plural "{library} only in the library"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/editor/gain.rs
+msgid "Info lists the edits in hidden columns"
+msgstr ""
+
+#: src/ui/editor/gain.rs src/ui/editor/saving.rs
+msgid "Stopped"
+msgstr ""
+
+#: src/ui/editor/saving.rs
+msgid "Save"
+msgstr ""
+
+#: src/ui/editor/saving.rs
+msgid "Paste discarded because a review started"
+msgstr ""
+
+#: src/ui/editor/saving.rs src/ui/library/subtracks.rs
+msgid "Paste discarded because a save started"
+msgstr ""
+
+#: src/ui/editor/saving.rs
+msgid "Wait for the save to finish, or stop it, before closing"
+msgstr ""
+
+#: src/ui/editor/saving.rs
+msgid "Wait for the files to finish loading"
+msgstr ""
+
+#: src/ui/editor/saving.rs src/ui/library/deleting.rs
+#: src/ui/library/editor_playback.rs src/ui/library/subtracks.rs
+msgid "Stop"
+msgstr ""
+
+#: src/ui/editor/saving.rs
+#, rust-format
+msgid "Saving {done} of {total} · {failed} failed"
+msgstr ""
+
+#. Translators: {copying} is a text such as “Copying a large file: 40%”.
+#: src/ui/editor/saving.rs
+#, rust-format
+msgid "Saving {done} of {total} · {copying} · {failed} failed"
+msgstr ""
+
+#: src/ui/editor/saving.rs
+#, rust-format
+msgid "Saved {succeeded} of {total} · {failed} failed"
+msgstr ""
+
+#: src/ui/editor/saving.rs
+msgid "The save ended early. Reopen the files to check them"
+msgstr ""
+
+#: src/ui/editor/saving.rs
+msgid "Finishing a large file"
+msgstr ""
+
+#: src/ui/editor/saving.rs
+#, rust-format
+msgid "Copying a large file: {percent}%"
+msgstr ""
+
+#: src/ui/editor/tempo.rs
+msgid "Tap BPM"
+msgstr ""
+
+#: src/ui/editor/tempo.rs
+msgid "Calculate BPM"
+msgstr ""
+
+#: src/ui/editor/tempo.rs
+msgid "Select Unsure BPM"
+msgstr ""
+
+#: src/ui/editor/tempo.rs
+msgid "Halve BPM"
+msgstr ""
+
+#: src/ui/editor/tempo.rs
+msgid "Double BPM"
+msgstr ""
+
+#: src/ui/editor/tempo.rs
+msgid "No unsure BPM values in the list"
+msgstr ""
+
+#: src/ui/editor/tempo.rs
+#, rust-format
+msgid "Unsure BPM · {files} selected"
+msgid_plural "Unsure BPM · {files} selected"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/file_manager.rs
 msgid "Show in Explorer"
@@ -4250,10 +4945,6 @@ msgstr ""
 
 #: src/ui/issues.rs
 msgid "Show in List"
-msgstr ""
-
-#: src/ui/issues.rs
-msgid "Copy"
 msgstr ""
 
 #: src/ui/library.rs
@@ -4634,11 +5325,6 @@ msgstr ""
 
 #: src/ui/library/deleting.rs
 msgid "There is nothing to delete."
-msgstr ""
-
-#: src/ui/library/deleting.rs src/ui/library/editor_playback.rs
-#: src/ui/library/subtracks.rs
-msgid "Stop"
 msgstr ""
 
 #. Translators: This counts files and folders that are moved to the trash.
@@ -5299,10 +5985,6 @@ msgstr ""
 msgid "Close Playlist"
 msgstr ""
 
-#: src/ui/library/playlist.rs src/ui/library/rows.rs
-msgid "Select All"
-msgstr ""
-
 #: src/ui/library/playlist.rs
 msgid "Delete Files from Disk"
 msgstr ""
@@ -5354,13 +6036,6 @@ msgstr ""
 #: src/ui/library/progress.rs
 msgid "Looking for files"
 msgstr ""
-
-#: src/ui/library/progress.rs
-#, rust-format
-msgid "Reading tags: {read} of {all} file"
-msgid_plural "Reading tags: {read} of {all} files"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/ui/library/progress.rs
 msgid "Refreshing · Looking for files"
@@ -5447,22 +6122,6 @@ msgstr[1] ""
 #, rust-format
 msgid "{songs} subtrack"
 msgid_plural "{songs} subtracks"
-msgstr[0] ""
-msgstr[1] ""
-
-#. Translators: A part of menu items such as “Convert 2 Files”.
-#: src/ui/library/rows.rs
-#, rust-format
-msgid "{files} File"
-msgid_plural "{files} Files"
-msgstr[0] ""
-msgstr[1] ""
-
-#. Translators: A part of menu items such as “Convert 2 Subtracks”.
-#: src/ui/library/rows.rs
-#, rust-format
-msgid "{songs} Subtrack"
-msgid_plural "{songs} Subtracks"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -5738,10 +6397,6 @@ msgstr ""
 
 #: src/ui/library/subtracks.rs
 msgid "_Split"
-msgstr ""
-
-#: src/ui/library/subtracks.rs
-msgid "Paste discarded because a save started"
 msgstr ""
 
 #: src/ui/library/subtracks.rs
@@ -6200,6 +6855,32 @@ msgstr ""
 
 #: src/ui/picture.rs
 msgid "The picture is damaged or its format is not supported."
+msgstr ""
+
+#: src/ui/replaygain.rs
+msgid "Calculate ReplayGain"
+msgstr ""
+
+#: src/ui/replaygain.rs
+msgid "Tracks and Albums"
+msgstr ""
+
+#: src/ui/replaygain.rs
+msgid "Tracks"
+msgstr ""
+
+#: src/ui/replaygain.rs
+msgid "Albums"
+msgstr ""
+
+#. Translators: Calculate one value, as if the selected files were a single track.
+#: src/ui/replaygain.rs
+msgid "Selection as One Track"
+msgstr ""
+
+#. Translators: Calculate one value, as if the selected files were a single album.
+#: src/ui/replaygain.rs
+msgid "Selection as One Album"
 msgstr ""
 
 #: src/ui/search.rs

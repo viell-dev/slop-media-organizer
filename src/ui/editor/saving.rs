@@ -13,6 +13,7 @@ use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     folder::Records,
     library::{Job, Saver},
+    tr,
 };
 
 use super::{DELIVERY_INTERVAL, Editor, Work, gain::CALCULATIONS};
@@ -56,7 +57,7 @@ impl Editor {
         footer.append(&self.cancel);
         footer.append(
             &gtk::Button::builder()
-                .label("Save")
+                .label(tr!("Save"))
                 .action_name("batch.save")
                 .build(),
         );
@@ -84,10 +85,7 @@ impl Editor {
         let editor = Rc::clone(self);
         window.connect_close_request(move |window| {
             if let Some(work) = &editor.state.borrow().work {
-                let name = work.name;
-                editor.status.set_text(&format!(
-                    "Wait for the {name} to finish, or stop it, before closing"
-                ));
+                editor.status.set_text(work.unfinished);
                 return glib::Propagation::Stop;
             }
             let edits = editor.unsaved();
@@ -150,7 +148,7 @@ impl Editor {
             return;
         }
         self.front
-            .discard_pastes(Some("Paste discarded because a review started"));
+            .discard_pastes(Some(tr!("Paste discarded because a review started")));
         let saved = self.state.borrow().saved.unwrap_or_default();
         // The button can disappear with the last edit. Leave the focus where Undo works.
         self.front.take_focus();
@@ -165,14 +163,16 @@ impl Editor {
             return;
         }
         self.front
-            .discard_pastes(Some("Paste discarded because a save started"));
+            .discard_pastes(Some(tr!("Paste discarded because a save started")));
         let jobs = self.pending();
         if jobs.is_empty() {
             self.cells.grid_mut().finish_save();
             window.close();
             return;
         }
-        let stop = self.begin("save");
+        let stop = self.begin(tr!(
+            "Wait for the save to finish, or stop it, before closing"
+        ));
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
             let saved = editor.run_batch(jobs, stop).await;
@@ -192,23 +192,25 @@ impl Editor {
             return false;
         }
         if state.loading.is_some() {
-            self.status.set_text("Wait for the files to finish loading");
+            self.status
+                .set_text(tr!("Wait for the files to finish loading"));
             return false;
         }
         drop(state);
         self.front.commit_edit()
     }
 
-    /// Start a save or a calculation, and leave only the button that stops it. What is returned
-    /// is set once it has to.
-    pub(super) fn begin(&self, name: &'static str) -> Arc<AtomicBool> {
+    /// Start a save or a calculation, and leave only the button that stops it. The status says
+    /// `unfinished` if the window is to close meanwhile. What is returned is set once it has to
+    /// stop.
+    pub(super) fn begin(&self, unfinished: &'static str) -> Arc<AtomicBool> {
         let stop = Arc::new(AtomicBool::new(false));
         let work = Work {
-            name,
+            unfinished,
             stop: Arc::clone(&stop),
         };
         self.state.borrow_mut().work = Some(work);
-        self.cancel.set_label("Stop");
+        self.cancel.set_label(tr!("Stop"));
         self.review();
         self.lock(true);
         stop
@@ -217,7 +219,7 @@ impl Editor {
     /// Give everything back after a save or a calculation.
     pub(super) fn end(&self) {
         self.state.borrow_mut().work = None;
-        self.cancel.set_label("Cancel");
+        self.cancel.set_label(tr!("Cancel"));
         self.cancel.set_sensitive(true);
         self.review();
         self.lock(false);
@@ -251,11 +253,23 @@ impl Editor {
         let mut done = 0;
         let mut failed = 0;
         'receive: while done < total {
-            let copying = copying(copied.load(Ordering::Relaxed));
-            let copying = copying.map_or_else(String::new, |copying| format!(" · {copying}"));
-            self.status.set_text(&format!(
-                "Saving {done} of {total}{copying} · {failed} failed"
-            ));
+            let text = match copying(copied.load(Ordering::Relaxed)) {
+                None => tr!(
+                    "Saving {done} of {total} · {failed} failed",
+                    done,
+                    total,
+                    failed
+                ),
+                Some(copying) => tr!(
+                    // Translators: {copying} is a text such as “Copying a large file: 40%”.
+                    "Saving {done} of {total} · {copying} · {failed} failed",
+                    done,
+                    total,
+                    copying,
+                    failed
+                ),
+            };
+            self.status.set_text(&text);
             glib::timeout_future(DELIVERY_INTERVAL).await;
             for _ in 0..BATCH_SIZE {
                 let outcome = match receiver.try_recv() {
@@ -273,13 +287,19 @@ impl Editor {
         self.cells.grid_mut().finish_save();
         let succeeded = done - failed;
         self.state.borrow_mut().saved = (failed > 0 || done != total).then_some(succeeded);
-        let mut summary = format!("Saved {succeeded} of {total} · {failed} failed");
+        let mut parts = vec![tr!(
+            "Saved {succeeded} of {total} · {failed} failed",
+            succeeded,
+            total,
+            failed
+        )];
         if interrupted {
-            summary.push_str(" · Worker stopped early. Reopen the files to check them");
+            let problem = tr!("The save ended early. Reopen the files to check them");
+            parts.push(problem.to_owned());
         } else if done != total {
-            summary.push_str(" · Stopped");
+            parts.push(tr!("Stopped").to_owned());
         }
-        self.status.set_text(&summary);
+        self.status.set_text(&parts.join(" · "));
         !interrupted && succeeded == total
     }
 }
@@ -289,7 +309,7 @@ pub(in crate::ui) fn copying(percent: u64) -> Option<String> {
     match percent {
         0 => None,
         // A drive can still be writing the copy for a while.
-        100 => Some("Finishing a large file".to_owned()),
-        _ => Some(format!("Copying a large file: {percent}%")),
+        100 => Some(tr!("Finishing a large file").to_owned()),
+        _ => Some(tr!("Copying a large file: {percent}%", percent)),
     }
 }

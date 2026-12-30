@@ -1,17 +1,22 @@
 use std::{borrow::Cow, cell::Cell, rc::Rc};
 
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
-use media_organizer::grid::{Grid, Move, Position, Select, Symbols};
+use media_organizer::{
+    grid::{Grid, Move, Position, Select, Symbols},
+    tr, tr_mark, translation,
+};
 
-use super::{Canvas, Editor, picture::PICTURES, pixel};
+use super::{Canvas, Editor, picture, pixel};
 use crate::ui::{cells::entry_limit, soon};
 
 /// The most lines of a text that a tooltip has.
 const TIP_LINES: usize = 16;
 
 /// Why a cell does not take the text that was put into it.
-const TOO_LONG: &str = "The cell was not changed, as the text is too long to edit there and its \
-                        end may be missing. Paste the text without opening the cell";
+const TOO_LONG: &str = tr_mark!(
+    "The cell was not changed, as the text is too long to edit there and its end may be missing. \
+     Paste the text without opening the cell"
+);
 
 impl Canvas {
     pub(super) fn install_controllers(&self) {
@@ -285,11 +290,15 @@ impl Canvas {
             return glib::Propagation::Proceed;
         }
         let refusal = if self.cursor_is_split() {
-            Some("This cell is split. Press Enter to change its names, or Delete to clear it")
+            Some(tr!(
+                "This cell is split. Press Enter to change its names, or Delete to clear it"
+            ))
         } else if self.cursor_has_lines() && self.cursor_is_editable() {
-            Some("Press Enter to edit the lyrics, or Delete to clear them")
+            Some(tr!(
+                "Press Enter to edit the lyrics, or Delete to clear them"
+            ))
         } else if self.cursor_has_pictures() {
-            Some(PICTURES)
+            Some(picture::hint())
         } else {
             None
         };
@@ -320,7 +329,8 @@ impl Canvas {
         // GTK text cannot hold NUL characters, so such a value cannot be edited faithfully.
         if !grid.editable(cell) || grid.value(cell).contains('\0') {
             obj.error_bell();
-            self.report(grid.no_place(cell).unwrap_or("This cell is read-only"));
+            let reason = grid.no_place(cell);
+            self.report(reason.unwrap_or_else(|| tr!("This cell is read-only")));
             return None;
         }
         let entry = gtk::Entry::builder()
@@ -331,10 +341,10 @@ impl Canvas {
             let text = grid.value(cell);
             if !entry_limit::fits(&text) {
                 obj.error_bell();
-                self.report(
+                self.report(tr!(
                     "This text is too long to edit in its cell. Find and Replace can change parts \
-                     of it, and typing replaces it",
-                );
+                     of it, and typing replaces it"
+                ));
                 return None;
             }
             entry.set_text(&text);
@@ -346,10 +356,10 @@ impl Canvas {
             changed,
             move |_| changed.set(true)
         ));
-        entry.update_property(&[Property::Label(&format!(
-            "{}, row {}",
-            grid.title(cell.field),
-            cursor.row + 1
+        entry.update_property(&[Property::Label(&tr!(
+            "{title}, row {row}",
+            title = grid.title(cell.field),
+            row = cursor.row + 1
         ))]);
         drop(grid);
 
@@ -494,7 +504,7 @@ impl Canvas {
         if commit && changed.get() {
             let edit = |grid: &mut Grid| grid.edit(cell, &entry.text());
             let result = if cut.get() {
-                (false, Some(TOO_LONG.into()))
+                (false, Some(translation::find(TOO_LONG).into()))
             } else {
                 self.grid_mut().refusals(edit)
             };
@@ -547,10 +557,12 @@ impl Canvas {
         } else {
             let (column, left, width) = self.hit_column(x)?;
             if y < height {
-                let mut title = super::column_heading(&grid, column).into_owned();
-                if grid.read_only_field(grid.field(column)) {
-                    title.push_str(" (read-only)");
-                }
+                let title = super::column_heading(&grid, column);
+                let title = if grid.read_only_field(grid.field(column)) {
+                    tr!("{title} (read-only)", title)
+                } else {
+                    title.into_owned()
+                };
                 return Some((title, gdk::Rectangle::new(left, 0, width, height)));
             }
             Position {
@@ -563,28 +575,29 @@ impl Canvas {
             let (left, top, width) = self.cell_bounds(position);
             let bounds = gdk::Rectangle::new(left, top, width, height);
             let tip = if grid.has_splits(cell.field) {
-                "Split into names (F4)"
+                tr!("Split into names (F4)")
             } else if grid.has_lines(cell.field) {
-                "Edit the lyrics (F4)"
+                tr!("Edit the lyrics (F4)")
             } else if media_organizer::folder::release::tag(&grid, cell.field).is_some() {
-                "Choose a value (F4)"
+                tr!("Choose a value (F4)")
             } else {
-                "Split into values (F4)"
+                tr!("Split into values (F4)")
             };
             return Some((tip.to_owned(), bounds));
         }
         let text = if let Some(reason) = grid.invalid_reason(cell) {
-            format!("Cannot save this value. {reason}")
+            tr!(
+                // Translators: {reason} is a sentence.
+                "Cannot save this value. {reason}",
+                reason
+            )
         } else if grid.symbols(cell.field) == Some(Symbols::Picture) {
             let value = grid.value(cell);
-            let lines = [&*value, PICTURES];
+            let lines = [&*value, picture::hint()];
             lines[usize::from(value.is_empty())..].join("\n")
         } else if !grid.editable(cell) {
-            format!(
-                "{} (read-only)\n{}",
-                grid.title(cell.field),
-                first_lines(grid.value(cell))
-            )
+            let title = tr!("{title} (read-only)", title = grid.title(cell.field));
+            format!("{title}\n{}", first_lines(grid.value(cell)))
         } else {
             let hint = crate::ui::cells::tempo::hint(&grid, cell);
             match (hint, grid.remark(cell)) {

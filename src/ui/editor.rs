@@ -27,6 +27,7 @@ use media_organizer::{
     library::FileId,
     subtracks::Beside,
     tags::{self, Custom, Kept, Metadata, Version},
+    tr, tr_count,
 };
 
 use super::{
@@ -150,7 +151,8 @@ struct State {
 
 /// A save or a calculation, during which nothing else can be done.
 struct Work {
-    name: &'static str,
+    /// What the status says if the window is to close before it is done.
+    unfinished: &'static str,
     /// Tells it to stop once it is set.
     stop: Arc<AtomicBool>,
 }
@@ -303,18 +305,18 @@ impl Editor {
             info: frame.info.clone(),
             issues: frame.issues.clone(),
             review_edits: gtk::Button::builder()
-                .label("Review Edits")
+                .label(tr!("Review Edits"))
                 .visible(false)
                 .build(),
-            cancel: gtk::Button::with_label("Cancel"),
+            cancel: gtk::Button::with_label(tr!("Cancel")),
             save: gio::SimpleAction::new("save", None),
             custom_tags: Rc::clone(custom_tags),
             state: RefCell::default(),
         });
-        editor.changes.set_tooltip_text(Some(
+        editor.changes.set_tooltip_text(Some(tr!(
             "A save also writes the open files without an edit in which the settings under Metadata \
-             in Files and Tag Mapping change something",
-        ));
+             in Files and Tag Mapping change something"
+        )));
         // Reading, saving and edits raise issues, and editing a file can settle its own.
         let weak = Rc::downgrade(&editor);
         editor.cells.connect_changed(move || {
@@ -499,13 +501,13 @@ impl Editor {
     async fn confirm_discard(&self, edits: usize) -> bool {
         let dialog = gtk::AlertDialog::builder()
             .modal(true)
-            .message("Discard unsaved edits?")
-            .detail(format!(
-                "{} {} not been saved.",
-                count(edits, "edited cell", "edited cells"),
-                if edits == 1 { "has" } else { "have" },
+            .message(tr!("Discard unsaved edits?"))
+            .detail(tr_count!(
+                "{edits} edited cell has not been saved.",
+                "{edits} edited cells have not been saved.",
+                edits
             ))
-            .buttons(["Cancel", "Discard Edits"])
+            .buttons([tr!("Cancel"), tr!("Discard Edits")])
             .cancel_button(0)
             .default_button(0)
             .build();
@@ -694,23 +696,46 @@ fn status(progress: Progress) -> String {
     if progress.done() {
         return String::new();
     }
-    let read = progress.loaded + progress.failed;
-    format!(
-        "Reading tags: {read} of {}",
-        count(progress.total, "file", "files")
+    tr_count!(
+        "Reading tags: {read} of {all} file",
+        "Reading tags: {read} of {all} files",
+        all = progress.total,
+        read = progress.loaded + progress.failed
     )
 }
 
 /// The title of the window that these files are opened in.
 fn title(files: &[File]) -> String {
-    let songs = files.iter().map(|file| file.opened.songs.len()).sum();
+    let songs: usize = files.iter().map(|file| file.opened.songs.len()).sum();
     let files = files.iter().filter(|file| file.opened.file).count();
-    let parts = [(files, "File", "Files"), (songs, "Subtrack", "Subtracks")].into_iter();
-    let parts = parts.filter(|(number, ..)| *number > 0);
-    let parts: Vec<_> = parts
-        .map(|(number, one, many)| count(number, one, many))
-        .collect();
-    format!("Edit Tags of {}", parts.join(" and "))
+    match (files, songs) {
+        (_, 0) => tr_count!(
+            "Edit Tags of {files} File",
+            "Edit Tags of {files} Files",
+            files
+        ),
+        (0, _) => tr_count!(
+            "Edit Tags of {songs} Subtrack",
+            "Edit Tags of {songs} Subtracks",
+            songs
+        ),
+        _ => tr!(
+            // Translators: The values include the nouns: “Edit Tags of 2 Files and 3 Subtracks”.
+            "Edit Tags of {files} and {subtracks}",
+            files = tr_count!(
+                // Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
+                "{files} File",
+                "{files} Files",
+                files
+            ),
+            subtracks = tr_count!(
+                // Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
+                "{songs} Subtrack",
+                "{songs} Subtracks",
+                songs
+            )
+        ),
+    }
 }
 
 /// How many files and songs have an edit, and how many files a save changes without one.
@@ -728,31 +753,65 @@ fn changes(edited: Edited) -> String {
         songs,
         others,
     } = edited;
-    let parts = [
-        (files, "edited file", "edited files"),
-        (songs, "edited subtrack", "edited subtracks"),
-        if songs == 0 {
-            (others, "other", "others")
+    let files = (files > 0).then(|| {
+        tr_count!(
+            // Translators: Part of “A save changes 2 edited files and 3 others”.
+            "{files} edited file",
+            "{files} edited files",
+            files
+        )
+    });
+    let songs = (songs > 0).then(|| {
+        tr_count!(
+            // Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+            "{songs} edited subtrack",
+            "{songs} edited subtracks",
+            songs
+        )
+    });
+    let rest = (others > 0).then(|| {
+        if songs.is_none() {
+            tr_count!(
+                // Translators: Part of “A save changes 2 edited files and 3 others”.
+                "{others} other",
+                "{others} others",
+                others
+            )
         } else {
-            (others, "other file", "other files")
-        },
-    ];
-    let parts = parts.into_iter().filter(|(number, ..)| *number > 0);
-    let parts: Vec<_> = parts
-        .map(|(number, one, many)| count(number, one, many))
-        .collect();
-    match &parts[..] {
-        [] => String::new(),
-        [_] if files + songs == 0 => {
-            format!(
-                "A save changes {} without an edit",
-                count(others, "file", "files")
+            tr_count!(
+                // Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+                "{others} other file",
+                "{others} other files",
+                others
             )
         }
-        [first @ .., last] if !first.is_empty() => {
-            format!("A save changes {} and {last}", first.join(", "))
-        }
-        _ => format!("A save changes {}", parts.concat()),
+    });
+    let parts: Vec<_> = [files, songs, rest].into_iter().flatten().collect();
+    match &parts[..] {
+        [] => String::new(),
+        [_] if others > 0 => tr_count!(
+            "A save changes {others} file without an edit",
+            "A save changes {others} files without an edit",
+            others
+        ),
+        [edited] => tr!(
+            // Translators: {edited} is “2 edited files” or “3 edited subtracks”.
+            "A save changes {edited}",
+            edited
+        ),
+        [first, last] => tr!(
+            // Translators: The values include the nouns: “2 edited files and 3 others”.
+            "A save changes {first} and {last}",
+            first,
+            last
+        ),
+        [first, second, last, ..] => tr!(
+            // Translators: “1 edited file, 2 edited subtracks and 3 other files”.
+            "A save changes {first}, {second} and {last}",
+            first,
+            second,
+            last
+        ),
     }
 }
 

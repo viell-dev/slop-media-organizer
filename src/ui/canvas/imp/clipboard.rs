@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
-use media_organizer::lyrics::in_lines;
+use media_organizer::{lyrics::in_lines, tr};
 
 use super::Canvas;
 use crate::ui::cells::{changed, together};
@@ -20,7 +20,7 @@ type ClipboardText = Result<Option<glib::GString>, glib::Error>;
 impl Canvas {
     pub(super) fn copy(&self) {
         if self.grid().cursor().is_some() && self.copy_range() {
-            self.report("Copied active range");
+            self.report(tr!("Copied active range"));
         }
     }
 
@@ -28,9 +28,10 @@ impl Canvas {
     pub(super) fn cut(&self) {
         if self.copy_range() {
             self.report_bulk(|grid| {
-                Ok(format!(
-                    "Cut active range · {}",
-                    changed(grid.clear_active_range())
+                Ok(tr!(
+                    // Translators: {changed} is a text such as “3 cells changed”.
+                    "Cut active range · {changed}",
+                    changed = changed(grid.clear_active_range())
                 ))
             });
         }
@@ -133,7 +134,7 @@ impl Canvas {
                             grid.paste(&text).map(changed).map_err(|e| e.to_string())
                         });
                     }
-                    Ok(None) => imp.report("Clipboard has no text"),
+                    Ok(None) => imp.report(tr!("Clipboard has no text")),
                     Err(error) => imp.report(error.to_string()),
                 }
             }

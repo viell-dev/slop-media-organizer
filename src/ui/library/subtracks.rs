@@ -250,7 +250,7 @@ impl SubtrackEditor {
         for command in &BUTTONS {
             let name = command.name.to_owned();
             let button = gtk::Button::builder()
-                .label(command.label)
+                .label(command.label())
                 .action_name(format!("subtracks.{name}"))
                 .focus_on_click(false)
                 .build();

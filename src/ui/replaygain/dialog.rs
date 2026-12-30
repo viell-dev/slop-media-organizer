@@ -21,7 +21,7 @@ use media_organizer::{
     library::{FileId, Job, Saver},
 };
 
-use super::{Measuring, TITLE, count_rows};
+use super::{Measuring, count_rows, title};
 use crate::ui::{
     appearance::Panel,
     custom_tags::CustomTags,
@@ -101,7 +101,7 @@ pub(in crate::ui) fn open(
     show: impl Fn(Vec<RecordId>) + 'static,
     closed: impl FnOnce(Versions) + 'static,
 ) -> gtk::Window {
-    let (window, content) = dialog::titled(parent, Icon::Equalizer, TITLE, 460);
+    let (window, content) = dialog::titled(parent, Icon::Equalizer, title(), 460);
     dialog::set_panel(&window, Panel::Files);
     let label = || gtk::Label::builder().wrap(true).xalign(0.0).build();
     let (text, note) = (label(), label());
