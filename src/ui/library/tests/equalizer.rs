@@ -72,7 +72,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     button(equalizer.upcast_ref(), "_Save")
         .unwrap()
         .emit_clicked();
-    let save = opened("Save preset");
+    let save = opened("Save Preset");
     widgets::<gtk::Entry>(&save).remove(0).set_text("Bright");
     save.default_widget()
         .and_downcast::<gtk::Button>()

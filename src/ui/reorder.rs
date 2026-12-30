@@ -8,6 +8,7 @@ pub(super) use self::together::Together;
 use std::rc::Rc;
 
 use gtk::{gdk, glib, prelude::*};
+use media_organizer::tr;
 
 /// Moves the rows of a list.
 #[derive(Clone)]
@@ -61,7 +62,7 @@ impl Reorder {
 
     /// One set of buttons for lists that share one selection.
     pub(super) fn shared_buttons(lists: &[Self], buttons: &gtk::Box, up: &str, down: &str) {
-        for (label, tooltip, step) in [("Move Up", up, -1), ("Move Down", down, 1)] {
+        for (label, tooltip, step) in [(tr!("Move Up"), up, -1), (tr!("Move Down"), down, 1)] {
             let button = gtk::Button::builder()
                 .label(label)
                 .tooltip_text(tooltip)

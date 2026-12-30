@@ -9,7 +9,7 @@ use std::{
 };
 
 use gtk::{gdk, glib, prelude::*};
-use media_organizer::reorder::To;
+use media_organizer::{reorder::To, tr};
 
 use crate::ui::{check_list::check_of, icons::Icon};
 
@@ -92,22 +92,24 @@ impl Together {
 
     /// Buttons that move the selected rows up and down, while there is room for that.
     pub(in crate::ui) fn buttons(self: &Rc<Self>, up: &str, down: &str) -> [gtk::Button; 2] {
-        [("Move Up", up, To::Earlier), ("Move Down", down, To::Later)].map(
-            |(label, tooltip, to)| {
-                let button = gtk::Button::builder()
-                    .label(label)
-                    .tooltip_text(tooltip)
-                    .build();
-                button.connect_clicked(glib::clone!(
-                    #[weak(rename_to = this)]
-                    self,
-                    move |_| this.step(to)
-                ));
-                self.buttons.borrow_mut().push((button.clone(), to));
-                self.update_buttons();
-                button
-            },
-        )
+        [
+            (tr!("Move Up"), up, To::Earlier),
+            (tr!("Move Down"), down, To::Later),
+        ]
+        .map(|(label, tooltip, to)| {
+            let button = gtk::Button::builder()
+                .label(label)
+                .tooltip_text(tooltip)
+                .build();
+            button.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.step(to)
+            ));
+            self.buttons.borrow_mut().push((button.clone(), to));
+            self.update_buttons();
+            button
+        })
     }
 
     fn update_buttons(&self) {

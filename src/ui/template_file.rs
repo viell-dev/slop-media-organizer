@@ -8,13 +8,22 @@ pub(super) use chooser::{buttons, export, import};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use media_organizer::tags::{Custom, CustomId, Field};
+use media_organizer::{
+    tags::{Custom, CustomId, Field},
+    tr,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 const VERSION: u32 = 1;
 const LIMIT: usize = 1024 * 1024;
-const TOO_LARGE: &str = "The template file is larger than 1 MB.";
-const INVALID: &str = "This is not a Media Organizer template file.";
+
+fn too_large() -> &'static str {
+    tr!("The template file is larger than 1 MB.")
+}
+
+fn invalid() -> &'static str {
+    tr!("This is not a Media Organizer template file.")
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,9 +59,9 @@ impl Kind {
         let mut custom_tags = BTreeMap::new();
         for field in fields {
             if let Field::Custom(id) = field {
-                let tag = custom
-                    .get(id)
-                    .ok_or("The template uses a removed custom tag. Edit the template first.")?;
+                let tag = custom.get(id).ok_or_else(|| {
+                    tr!("The template uses a removed custom tag. Edit the template first.")
+                })?;
                 custom_tags.insert(id.0, tag.name.clone());
             }
         }
@@ -65,7 +74,7 @@ impl Kind {
         };
         let text = serde_json::to_string_pretty(&doc).map_err(|error| error.to_string())?;
         if text.len() > LIMIT {
-            return Err(TOO_LARGE.into());
+            return Err(too_large().into());
         }
         Ok(text)
     }
@@ -76,31 +85,32 @@ impl Kind {
         custom: &Custom,
     ) -> Result<(String, T, Tags), String> {
         // Check the header first, even if a newer build writes a different template.
-        let json: serde_json::Value = serde_json::from_str(text).map_err(|_| INVALID)?;
-        let kind = json["kind"].as_str().ok_or(INVALID)?;
+        let json: serde_json::Value = serde_json::from_str(text).map_err(|_| invalid())?;
+        let kind = json["kind"].as_str().ok_or_else(invalid)?;
         if kind != self.key() {
             return Err(match kind {
-                "rename" => "This template is for Rename Files.",
-                "wizard" => "This template is for the tag wizard.",
-                _ => INVALID,
+                // Translators: Rename Files is the name of a window.
+                "rename" => tr!("This template is for Rename Files."),
+                "wizard" => tr!("This template is for the tag wizard."),
+                _ => invalid(),
             }
             .into());
         }
-        match json["version"].as_u64().ok_or(INVALID)? {
+        match json["version"].as_u64().ok_or_else(invalid)? {
             version if version > u64::from(VERSION) => {
-                return Err("This template needs a newer version of Media Organizer.".into());
+                return Err(tr!("This template needs a newer version of Media Organizer.").into());
             }
-            0 => return Err(INVALID.into()),
+            0 => return Err(invalid().into()),
             _ => {}
         }
         if !json["template"].is_object() || has_nul(&json) {
-            return Err(INVALID.into());
+            return Err(invalid().into());
         }
         let doc: Document<T> = serde_json::from_str(text)
-            .map_err(|error| format!("The template cannot be read. {error}"))?;
+            .map_err(|error| tr!("The template cannot be read. {error}", error))?;
         let name = doc.name.trim();
         if name.is_empty() || name.chars().any(char::is_control) {
-            return Err("The template needs a valid name.".to_owned());
+            return Err(tr!("The template needs a valid name.").to_owned());
         }
         let tags = Tags::new(doc.custom_tags, custom)?;
         Ok((name.into(), doc.template, tags))
@@ -136,7 +146,7 @@ impl Tags {
         let mut matched = BTreeMap::new();
         for (id, name) in &names {
             if name.trim().is_empty() || name.chars().any(char::is_control) {
-                return Err("The template has an invalid custom tag name.".into());
+                return Err(tr!("The template has an invalid custom tag name.").into());
             }
             if let Some(local_id) = local.get(&name.to_lowercase()) {
                 matched.insert(*id, *local_id);
@@ -160,7 +170,7 @@ impl Tags {
             return Ok(true);
         }
         if !self.names.contains_key(&id) {
-            return Err("The file does not name a custom tag it uses.".into());
+            return Err(tr!("The file does not name a custom tag it uses.").into());
         }
         self.missing.insert(id);
         Ok(false)
@@ -176,14 +186,23 @@ impl Tags {
 
     pub(super) fn empty(self, message: &str) -> String {
         match self.missing() {
-            Some(names) => format!("{message} Missing custom tags: {names}."),
+            Some(names) => tr!(
+                // Translators: {message} is a whole sentence: why a template cannot be used.
+                "{message} Missing custom tags: {names}.",
+                message,
+                names
+            ),
             None => message.to_owned(),
         }
     }
 
     pub(super) fn warning(self) -> Option<String> {
         self.missing().map(|names| {
-            format!("Parts that use these missing custom tags were left out: {names}.")
+            tr!(
+                // Translators: Parts of a template.
+                "Parts that use these missing custom tags were left out: {names}.",
+                names
+            )
         })
     }
 }

@@ -290,7 +290,7 @@ fn make_another(library: &Library) {
 fn keep_them_apart_from_the_editor(library: &Library) {
     let save_preset = |dialog: &gtk::Window, name: &str| {
         press(dialog, "_Save");
-        let window = opened("Save preset");
+        let window = opened("Save Preset");
         widgets::<gtk::Entry>(&window).remove(0).set_text(name);
         press(&window, "Save");
         wait_for(|| !window.is_visible());

@@ -127,7 +127,10 @@ impl ComputedColumns {
         let name = name.trim().to_lowercase();
         let current = self.current.borrow();
         let mut others = current.iter().filter(|column| Some(column.id) != id);
-        others.any(|other| other.name.to_lowercase() == name)
+        others.any(|other| {
+            let mut names = [&other.name, other.display_name()].into_iter();
+            names.any(|other| other.to_lowercase() == name)
+        })
     }
 
     /// Keep a column in place of the one with this ID, or as a new one, and return its ID.
@@ -137,6 +140,11 @@ impl ComputedColumns {
         name: &str,
         parts: Level,
     ) -> Result<ComputedId, String> {
+        // A name that comes with the app stays the English one if the user leaves it as shown.
+        let current = self.current();
+        let mut same = current.iter().filter(|column| Some(column.id) == id);
+        let same = same.find(|column| column.display_name() == name);
+        let name = same.map_or(name, |column| &column.name);
         let mut kept = ComputedId(0);
         self.change(|file| {
             kept = id.unwrap_or_else(|| next(file));

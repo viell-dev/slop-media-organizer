@@ -32,6 +32,8 @@ use media_organizer::{
     },
 };
 
+use crate::ui::presets::BuiltIn;
+
 /// The last tab, with the tags of the files that are in no other one.
 pub(super) const REST: &str = "Not in This Template";
 
@@ -79,10 +81,10 @@ impl Tab {
 }
 
 /// The templates that come with the app. The first one is the default.
-fn built_in() -> Vec<(String, Template)> {
+fn built_in() -> Vec<BuiltIn<Template>> {
     vec![
-        ("Default".to_owned(), default()),
-        ("Advanced".to_owned(), advanced()),
+        BuiltIn::new("Default", "Default", default()),
+        BuiltIn::new("Advanced", "Advanced", advanced()),
     ]
 }
 
@@ -380,7 +382,7 @@ mod tests {
 
     #[test]
     fn each_tag_has_one_place_at_most() {
-        for (name, template) in built_in() {
+        for (name, template) in [("Default", default()), ("Advanced", advanced())] {
             let entries: Vec<_> = template.entries().collect();
             for entry in &entries {
                 assert!(!matches!(entry, Entry::Tag(tag) if !tag.has_column()));

@@ -4343,6 +4343,100 @@ msgstr ""
 msgid "Clipboard has no text"
 msgstr ""
 
+#. Translators: {table} is Files, Playlist or Edit Tags.
+#: src/ui/canvas/imp/column_dialog.rs
+#, rust-format
+msgid "Manage Columns · {table}"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "Columns"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+#, fuzzy
+msgid "Edit"
+msgstr "Redigera taggar"
+
+#: src/ui/canvas/imp/column_dialog.rs src/ui/dialog.rs
+msgid "Delete"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "Shift-click for a range or Ctrl-click to select individual columns."
+msgstr ""
+
+#. Translators: {table} is Files, Playlist or Edit Tags.
+#: src/ui/canvas/imp/column_dialog.rs
+#, rust-format
+msgid "Reset Columns · {table}"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "Column _preset only"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "Column _sizes only"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "_Both preset and sizes"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+#, rust-format
+msgid "Default preset: {name}"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "_Reset"
+msgstr ""
+
+#. Translators: {title} is a column whose values cannot be edited.
+#: src/ui/canvas/imp/column_dialog.rs src/ui/canvas/imp/input.rs
+#, rust-format
+msgid "{title} (read-only)"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs src/ui/computed/dialog.rs
+msgid "New Column"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "Make a column that shows several tags in one text"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "Delete Column"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+#, rust-format
+msgid "Could not delete the column ({error})"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "Move the selected columns left (Alt+Up)"
+msgstr ""
+
+#: src/ui/canvas/imp/column_dialog.rs
+msgid "Move the selected columns right (Alt+Down)"
+msgstr ""
+
+#. Translators: Columns.
+#: src/ui/canvas/imp/column_dialog.rs
+#, rust-format
+msgid "{count} selected"
+msgid_plural "{count} selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/canvas/imp/column_dialog.rs src/ui/issues.rs
+#: src/ui/library/equalizer.rs
+msgid "_Close"
+msgstr ""
+
 #: src/ui/canvas/imp/column_menu.rs src/ui/canvas/imp/context.rs
 msgid "Manage Columns"
 msgstr ""
@@ -4400,11 +4494,6 @@ msgstr ""
 
 #: src/ui/canvas/imp/input.rs
 msgid "This text is too long to edit in its cell. Find and Replace can change parts of it, and typing replaces it"
-msgstr ""
-
-#: src/ui/canvas/imp/input.rs
-#, rust-format
-msgid "{title} (read-only)"
 msgstr ""
 
 #: src/ui/canvas/imp/input.rs
@@ -4691,7 +4780,7 @@ msgctxt "heading"
 msgid "Preview"
 msgstr ""
 
-#: src/ui/cells/from_name.rs
+#: src/ui/cells/from_name.rs src/ui/computed/dialog.rs
 msgid "File name"
 msgstr ""
 
@@ -5144,7 +5233,7 @@ msgid "Ctrl+Enter"
 msgstr ""
 
 #: src/ui/cells/lyrics.rs src/ui/cells/split/dialog.rs
-#: src/ui/library/subtracks.rs
+#: src/ui/custom_tags/dialog.rs src/ui/library/subtracks.rs
 msgid "_Cancel"
 msgstr ""
 
@@ -5177,7 +5266,7 @@ msgid "Lyrics (.lrc, .txt)"
 msgstr ""
 
 #: src/ui/cells/lyrics/text.rs src/ui/cells/pictures.rs
-#: src/ui/library/subtracks.rs
+#: src/ui/library/subtracks.rs src/ui/template_file/chooser.rs
 msgid "All files"
 msgstr ""
 
@@ -5185,7 +5274,7 @@ msgstr ""
 msgid "Open Lyrics"
 msgstr ""
 
-#: src/ui/cells/lyrics/text.rs
+#: src/ui/cells/lyrics/text.rs src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Could not read the file: {error}"
 msgstr ""
@@ -5243,7 +5332,7 @@ msgid "Take another picture in place of this one"
 msgstr ""
 
 #: src/ui/cells/pictures.rs src/ui/cells/rows.rs src/ui/cells/split/dialog.rs
-#: src/ui/library/subtracks/removal.rs
+#: src/ui/custom_tags/dialog.rs src/ui/library/subtracks/removal.rs
 msgid "_Remove"
 msgstr ""
 
@@ -5828,6 +5917,497 @@ msgstr ""
 msgid "Each row is one value. You can undo the edit before saving."
 msgstr ""
 
+#: src/ui/column_settings/tables.rs
+#, fuzzy
+msgid "Files Simple"
+msgstr "{files} fil"
+
+#: src/ui/column_settings/tables.rs
+msgid "Files Advanced"
+msgstr ""
+
+#: src/ui/column_settings/tables.rs
+msgid "Playlist Simple"
+msgstr ""
+
+#: src/ui/column_settings/tables.rs
+msgid "Tag Editor Simple"
+msgstr ""
+
+#: src/ui/column_settings/tables.rs
+msgid "Tag Editor Advanced"
+msgstr ""
+
+#. Translators: The name of a table: the files of the library.
+#: src/ui/column_settings/tables.rs src/ui/library/window.rs
+msgid "Files"
+msgstr ""
+
+#: src/ui/column_settings/tables.rs src/ui/library/playlist.rs
+#: src/ui/library/window.rs
+msgid "Playlist"
+msgstr ""
+
+#: src/ui/column_settings/tables.rs src/ui/library/window.rs
+msgid "Edit Tags"
+msgstr "Redigera taggar"
+
+#: src/ui/computed/dialog.rs
+msgid "Edit Column"
+msgstr ""
+
+#. Translators: The heading above the parts of a column that the user makes.
+#: src/ui/computed/dialog.rs
+msgid "What it shows"
+msgstr ""
+
+#: src/ui/computed/dialog.rs src/ui/editor/saving.rs src/ui/presets/row.rs
+msgid "Save"
+msgstr ""
+
+#: src/ui/computed/dialog.rs
+msgid "Preview"
+msgstr ""
+
+#: src/ui/computed/dialog.rs
+msgid "What the column shows for files in the list. The files do not change."
+msgstr ""
+
+#: src/ui/computed/dialog.rs
+msgid "(empty) Add a tag or a text."
+msgstr ""
+
+#: src/ui/computed/dialog.rs
+#, rust-format
+msgid "Could not save the column ({error})"
+msgstr ""
+
+#: src/ui/computed/dialog.rs src/ui/custom_tags/dialog.rs
+msgid "_Name"
+msgstr ""
+
+#. Translators: {name} is the name of a file with several songs in it.
+#: src/ui/computed/dialog.rs
+#, rust-format
+msgid "{name}, subtrack {number}"
+msgstr ""
+
+#. Translators: The heading of a column that has no name yet.
+#: src/ui/computed/dialog.rs
+msgid "New column"
+msgstr ""
+
+#: src/ui/computed/dialog.rs
+msgid "There is another computed column with this name."
+msgstr ""
+
+#. Translators: {name} is the name of a tag.
+#: src/ui/custom_tags.rs
+#, rust-format
+msgid "{name} has unsaved edits, which were made for its current fields. Save or discard them in the tag editor before changing the fields."
+msgstr ""
+
+#. Translators: The value of a custom tag that is about to be removed.
+#: src/ui/custom_tags.rs
+#, rust-format
+msgid "Only the library has its value for {files} file. This value is lost."
+msgid_plural "Only the library has its value for {files} files. These values are lost."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: The app decides what to do with a field.
+#: src/ui/custom_tags/dialog.rs
+msgid "Default"
+msgstr ""
+
+#. Translators: Ignore and Remove are choices of what the app does with a field.
+#: src/ui/custom_tags/dialog.rs
+msgid "This field comes with the app, so it stays in the list. Choose Ignore to leave it alone in files, or Remove to take it out of them."
+msgstr ""
+
+#. Translators: The name of a list: the artists of a credit, split from its text.
+#: src/ui/custom_tags/dialog.rs
+msgctxt "list"
+msgid "Split"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "The artists and the text between them"
+msgstr ""
+
+#. Translators: The name of a list: the names of artists.
+#: src/ui/custom_tags/dialog.rs
+msgctxt "list"
+msgid "Names"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "The artists alone, for other programs"
+msgstr ""
+
+#. Translators: The name of a list: the credit of an artist as one text.
+#: src/ui/custom_tags/dialog.rs
+msgctxt "list"
+msgid "Text"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "The whole credit"
+msgstr ""
+
+#. Translators: Two technical names of fields in files, such as TRSO.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "For example {field} or {other}"
+msgstr ""
+
+#. Translators: {field} is the technical name of a field in files: IKEY.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Four letters or digits, for example {field}"
+msgstr ""
+
+#. Translators: The technical names of the only two fields that are possible.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{field} or {other}"
+msgstr ""
+
+#. Translators: {field} is the technical name of a field in files, such as ANNO.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "For example {field}"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Add Custom Tag"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+#, fuzzy
+msgid "Edit Custom Tag"
+msgstr "Redigera taggar"
+
+#: src/ui/custom_tags/dialog.rs
+#, fuzzy
+msgid "Edit Tag"
+msgstr "Redigera taggar"
+
+#: src/ui/custom_tags/dialog.rs
+msgid "A_dd"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Add this field after the others of its kind of metadata (Enter)"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "All file formats"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Choose _File"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Show the fields of another file"
+msgstr ""
+
+#. Translators: Shown in the empty entry for the name of a new tag.
+#: src/ui/custom_tags/dialog.rs
+msgid "The column title"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Reset _All"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs src/ui/library/subtracks.rs
+#: src/ui/presets/row.rs
+msgid "_Save"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Ne_w field"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Metadata of the new field"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "List of the new field"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Other fields of the sample file"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Fields, in the order they are tried"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "No field. Only the library keeps the values of this tag."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "No fields in this list."
+msgstr ""
+
+#. Translators: The heading of the kinds of metadata, such as ID3v2.
+#: src/ui/custom_tags/dialog.rs
+msgid "Metadata"
+msgstr ""
+
+#. Translators: The heading of the technical names of fields in files, such as TIT2.
+#: src/ui/custom_tags/dialog.rs
+msgid "Field"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+#, fuzzy
+msgid "In the sample file"
+msgstr "{files} fil"
+
+#. Translators: The heading of the names of tags that have the fields, such as Title.
+#: src/ui/custom_tags/dialog.rs
+#, fuzzy
+msgid "Tag"
+msgstr "Redigera taggar"
+
+#: src/ui/custom_tags/dialog.rs
+msgid "What the app does"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs src/ui/presets/row.rs
+msgid "Name"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "File f_ormat"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+#, fuzzy
+msgid "Sample file"
+msgstr "{files} fil"
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Try the selected field earlier (Alt+Up)"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Try the selected field later (Alt+Down)"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Find Sample with This Field"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Take the selected field out of the list (Delete)"
+msgstr ""
+
+#. Translators: What the app does with a field, for screen readers. {field} is its
+#. technical name, {kind} is a kind of metadata, such as ID3v2.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Use of {field} in {kind}"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "No such file in the library"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Put every field of this tag on Default and in its usual place, and take out the added ones"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Every field of this tag is on Default already"
+msgstr ""
+
+#. Translators: {field} is a technical name. Ignore and Remove are
+#. choices of what the app does with it.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Add {field} to the fields above. Choose Ignore or Remove for this data"
+msgstr ""
+
+#. Translators: {field} is a technical name. Read only is a choice of
+#. what the app does with it.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Add {field} to the fields above. It starts as Read only"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Add {field} to the fields above"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs src/ui/library/libraries.rs
+msgid "Add"
+msgstr ""
+
+#. Translators: The place of the shown file among those with a field in them.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{place} of {count} with {field}"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "No file of this format in the library has {field} ({kind})"
+msgstr ""
+
+#. Translators: {kind} is a kind of metadata, such as ID3v2.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "No file in the library has {field} ({kind})"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Choose a Sample File"
+msgstr ""
+
+#. Translators: {usage} is a choice of what the app does with a field, such as Ignore.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Not used: this field is on {usage}."
+msgstr ""
+
+#. Translators: Metadata in Files is a group of the settings. {usage} is a choice there,
+#. such as Ignore, and {kind} a kind of metadata, such as ID3v2.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Not used: Metadata in Files has {usage} for {kind}."
+msgstr ""
+
+#. Translators: {field} is a technical name, {kind} a kind of metadata, such as ID3v2.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Not used: the tag has the value of {field} ({kind})."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Not used: the tag cannot have this value."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "No default, as you added this field"
+msgstr ""
+
+#. Translators: {usage} is what the app does with a field, such as Ignore.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Default: {usage}"
+msgstr ""
+
+#. Translators: A field in files that can say which program it belongs to, but does not.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{field} (no owner)"
+msgstr ""
+
+#. Translators: The fields of all programs (owners) that are not listed by themselves.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{field} (any other)"
+msgstr ""
+
+#. Translators: {usage} is Read and write. "There" and "it" mean a field in files.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: a save stores the value there, and adds it if it is missing."
+msgstr ""
+
+#. Translators: {usage} is Read and update.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: a save stores the value there if the file has it."
+msgstr ""
+
+#. Translators: {usage} is Read only.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: a save leaves it as it is."
+msgstr ""
+
+#. Translators: {usage} is Read and remove.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: a save takes it out of the file, but its value stays in the tag."
+msgstr ""
+
+#. Translators: {usage} is Remove.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: a save deletes it, and its value does not count."
+msgstr ""
+
+#. Translators: {usage} is Ignore.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: the app does nothing with it."
+msgstr ""
+
+#. Translators: {usage} is Read and write. "There" means a field in files.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: a save stores the pictures there that you add, replace or describe, and removes those that you remove. It leaves all others as they are."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "The tag has the pictures of all these fields."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Each list uses the first field with a value."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "The tag shows the first field with a value."
+msgstr ""
+
+#. Translators: {usage} is Default.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: the app does what the last column says, also after an update that changes it."
+msgstr ""
+
+#. Translators: “Any other” is in the name of a field, such as PRIV (any other). An
+#. owner is the program that a field belongs to.
+#: src/ui/custom_tags/dialog.rs
+msgid "“Any other” applies only to owners that no tag lists separately."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Choose Ignore to keep binary data or Remove to delete it."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "A save changes a field of the sample file to the value that is shown."
+msgstr ""
+
+#. Translators: Pictures is the name of a tag.
+#: src/ui/custom_tags/dialog.rs
+msgid "In Matroska and WebM files, only Pictures decides what happens to attached pictures."
+msgstr ""
+
+#. Translators: Metadata in Files is a group of the settings.
+#: src/ui/custom_tags/dialog.rs
+msgid "What Metadata in Files has for a kind of metadata comes first."
+msgstr ""
+
+#. Translators: Metadata in Files is a group of the settings. {choices} are the choices
+#. there, such as: Read only (ID3v1, Lyrics3), Ignore (APEv2)
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "Metadata in Files comes first: {choices}."
+msgstr ""
+
 #: src/ui/dialog.rs src/ui/library/deleting.rs src/ui/library/subtracks.rs
 msgid "Close"
 msgstr ""
@@ -5835,10 +6415,6 @@ msgstr ""
 #: src/ui/dialog.rs
 #, rust-format
 msgid "Are you sure you want to delete “{name}”?"
-msgstr ""
-
-#: src/ui/dialog.rs
-msgid "Delete"
 msgstr ""
 
 #: src/ui/editor.rs
@@ -5988,10 +6564,6 @@ msgstr[1] ""
 
 #: src/ui/editor/gain.rs
 msgid "Info lists the edits in hidden columns"
-msgstr ""
-
-#: src/ui/editor/saving.rs
-msgid "Save"
 msgstr ""
 
 #: src/ui/editor/saving.rs
@@ -6223,10 +6795,6 @@ msgstr ""
 #: src/ui/issues.rs
 #, rust-format
 msgid "Subtracks: also change in the {list}"
-msgstr ""
-
-#: src/ui/issues.rs src/ui/library/equalizer.rs
-msgid "_Close"
 msgstr ""
 
 #: src/ui/issues.rs
@@ -6848,10 +7416,6 @@ msgid "Move"
 msgstr ""
 
 #: src/ui/library/libraries.rs
-msgid "Add"
-msgstr ""
-
-#: src/ui/library/libraries.rs
 #, rust-format
 msgid "and {folders} folder more"
 msgid_plural "and {folders} folders more"
@@ -7256,11 +7820,11 @@ msgctxt "player"
 msgid "Volume"
 msgstr ""
 
-#: src/ui/library/playlist.rs
+#: src/ui/library/playlist.rs src/ui/reorder.rs src/ui/reorder/together.rs
 msgid "Move Up"
 msgstr ""
 
-#: src/ui/library/playlist.rs
+#: src/ui/library/playlist.rs src/ui/reorder.rs src/ui/reorder/together.rs
 msgid "Move Down"
 msgstr ""
 
@@ -7282,10 +7846,6 @@ msgstr ""
 
 #: src/ui/library/playlist.rs
 msgid "Delete Files from Disk"
-msgstr ""
-
-#: src/ui/library/playlist.rs src/ui/library/window.rs
-msgid "Playlist"
 msgstr ""
 
 #: src/ui/library/playlist.rs
@@ -7618,10 +8178,6 @@ msgstr ""
 #. Translators: The places to choose follow, such as “Tags of the audio file”.
 #: src/ui/library/subtracks.rs
 msgid "Save in"
-msgstr ""
-
-#: src/ui/library/subtracks.rs
-msgid "_Save"
 msgstr ""
 
 #: src/ui/library/subtracks.rs
@@ -8047,20 +8603,12 @@ msgid "Look for new, changed and missing files (F5)"
 msgstr ""
 
 #: src/ui/library/window.rs
-msgid "Files"
-msgstr ""
-
-#: src/ui/library/window.rs
 msgid "Settings"
 msgstr "Inställningar"
 
 #: src/ui/library/window.rs
 msgid "Choose how the app looks and works (Ctrl+,)"
 msgstr ""
-
-#: src/ui/library/window.rs
-msgid "Edit Tags"
-msgstr "Redigera taggar"
 
 #: src/ui/library/window.rs
 msgid "Edit the tags of the selected files (Ctrl+E)"
@@ -8123,6 +8671,55 @@ msgstr ""
 msgid "The picture is damaged or its format is not supported."
 msgstr ""
 
+#. Translators: The settings are the user's own, not those of a preset.
+#: src/ui/presets.rs
+msgctxt "preset"
+msgid "Custom"
+msgstr ""
+
+#. Translators: {name} is a preset of the user, from which the settings differ by now.
+#: src/ui/presets.rs
+#, rust-format
+msgid "{name} (changed)"
+msgstr ""
+
+#: src/ui/presets/row.rs
+msgid "_Preset"
+msgstr ""
+
+#: src/ui/presets/row.rs
+msgid "_Delete"
+msgstr ""
+
+#: src/ui/presets/row.rs
+msgid "Save Preset"
+msgstr ""
+
+#: src/ui/presets/row.rs
+msgid "Enter a preset name"
+msgstr ""
+
+#: src/ui/presets/row.rs
+msgid ""
+"This name is reserved.\n"
+"Enter another one."
+msgstr ""
+
+#: src/ui/presets/row.rs
+msgid ""
+"Saving will overwrite this preset.\n"
+"Change the name to save a copy."
+msgstr ""
+
+#: src/ui/presets/row.rs
+msgid "Overwrite"
+msgstr ""
+
+#: src/ui/presets/row.rs
+#, fuzzy
+msgid "Delete Preset"
+msgstr "{files} fil"
+
 #: src/ui/replaygain.rs
 msgid "Calculate ReplayGain"
 msgstr ""
@@ -8176,6 +8773,110 @@ msgstr ""
 #: src/ui/stars.rs
 #, rust-format
 msgid "Rating of the whole file · {rating}"
+msgstr ""
+
+#: src/ui/template_file.rs
+msgid "The template file is larger than 1 MB."
+msgstr ""
+
+#: src/ui/template_file.rs
+msgid "This is not a Media Organizer template file."
+msgstr ""
+
+#: src/ui/template_file.rs
+msgid "The template uses a removed custom tag. Edit the template first."
+msgstr ""
+
+#. Translators: Rename Files is the name of a window.
+#: src/ui/template_file.rs
+msgid "This template is for Rename Files."
+msgstr ""
+
+#: src/ui/template_file.rs
+msgid "This template is for the tag wizard."
+msgstr ""
+
+#: src/ui/template_file.rs
+msgid "This template needs a newer version of Media Organizer."
+msgstr ""
+
+#: src/ui/template_file.rs
+#, fuzzy, rust-format
+msgid "The template cannot be read. {error}"
+msgstr "{files} fil"
+
+#: src/ui/template_file.rs
+msgid "The template needs a valid name."
+msgstr ""
+
+#: src/ui/template_file.rs
+msgid "The template has an invalid custom tag name."
+msgstr ""
+
+#: src/ui/template_file.rs
+msgid "The file does not name a custom tag it uses."
+msgstr ""
+
+#. Translators: {message} is a whole sentence: why a template cannot be used.
+#: src/ui/template_file.rs
+#, rust-format
+msgid "{message} Missing custom tags: {names}."
+msgstr ""
+
+#. Translators: Parts of a template.
+#: src/ui/template_file.rs
+#, rust-format
+msgid "Parts that use these missing custom tags were left out: {names}."
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "Export Template"
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "Import Template"
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "Export or import a template"
+msgstr ""
+
+#. Translators: The name of a menu for screen readers.
+#: src/ui/template_file/chooser.rs
+msgid "Template actions"
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "Templates (.json)"
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "Cannot use this file"
+msgstr ""
+
+#. Translators: Not one that only a program or a service can reach.
+#: src/ui/template_file/chooser.rs
+msgid "Choose a file with a local path."
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "Could not choose a file"
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "Could not export the template"
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "The file is not UTF-8 text."
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "Template imported"
+msgstr ""
+
+#: src/ui/template_file/chooser.rs
+msgid "Could not import the template"
 msgstr ""
 
 #: src/visualizer.rs

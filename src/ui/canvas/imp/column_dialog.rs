@@ -12,6 +12,7 @@ use gtk::{accessible::Property, glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     folder::{Column, Computed},
     grid::FieldId,
+    tr, tr_count,
 };
 
 use super::{Canvas, Widget, column_menu::Offered, marked_title, spoken_title};
@@ -48,13 +49,14 @@ impl Canvas {
             return;
         };
         self.update_presets();
-        let title = format!("Manage Columns · {}", self.table().name());
+        // Translators: {table} is Files, Playlist or Edit Tags.
+        let title = tr!("Manage Columns · {table}", table = self.table().name());
         let (window, content) = dialog::titled(&parent, Icon::Columns, &title, 546);
         dialog::set_height(&window, 716);
         dialog::set_panel(&window, self.panel.get());
 
         let list = check_list::new();
-        list.update_property(&[Property::Label("Columns")]);
+        list.update_property(&[Property::Label(tr!("Columns"))]);
         list.add_css_class("column-list");
         let together = Together::new(&list);
         let button = |label| gtk::Button::builder().label(label).build();
@@ -66,8 +68,8 @@ impl Canvas {
             presets: Row::new(manager.clone()),
             rows: RefCell::default(),
             filling: Cell::default(),
-            edit: button("Edit"),
-            delete: button("Delete"),
+            edit: button(tr!("Edit")),
+            delete: button(tr!("Delete")),
         });
         let controls = &self.column_controls;
         controls.manager.replace(Rc::downgrade(&manager));
@@ -84,7 +86,9 @@ impl Canvas {
         );
         content.append(
             &gtk::Label::builder()
-                .label("Shift-click for a range or Ctrl-click to select individual columns.")
+                .label(tr!(
+                    "Shift-click for a range or Ctrl-click to select individual columns."
+                ))
                 .wrap(true)
                 .xalign(0.0)
                 .css_classes(["dim-label"])
@@ -117,13 +121,14 @@ impl Canvas {
         let Some(parent) = canvas.root().and_downcast::<gtk::Window>() else {
             return;
         };
-        let title = format!("Reset Columns · {}", self.table().name());
+        // Translators: {table} is Files, Playlist or Edit Tags.
+        let title = tr!("Reset Columns · {table}", table = self.table().name());
         let (window, content) = dialog::titled(&parent, Icon::Columns, &title, 374);
         dialog::set_panel(&window, self.panel.get());
         let [preset, sizes, both] = [
-            "Column _preset only",
-            "Column _sizes only",
-            "_Both preset and sizes",
+            tr!("Column _preset only"),
+            tr!("Column _sizes only"),
+            tr!("_Both preset and sizes"),
         ]
         .map(gtk::CheckButton::with_mnemonic);
         content.set_spacing(14);
@@ -138,7 +143,7 @@ impl Canvas {
         preset.set_active(true);
         let default = {
             let presets = self.column_controls.presets.borrow();
-            format!("Default preset: {}", presets.default_name())
+            tr!("Default preset: {name}", name = presets.default_name())
         };
         content.append(
             &gtk::Label::builder()
@@ -147,7 +152,7 @@ impl Canvas {
                 .css_classes(["dim-label"])
                 .build(),
         );
-        let reset = gtk::Button::with_mnemonic("_Reset");
+        let reset = gtk::Button::with_mnemonic(tr!("_Reset"));
         reset.add_css_class("suggested-action");
         dialog::buttons(&window, &content, &reset);
         reset.connect_clicked(glib::clone!(
@@ -198,13 +203,17 @@ impl Manager {
     fn row(self: &Rc<Self>, field: FieldId) -> gtk::ListBoxRow {
         let label = {
             let grid = self.canvas.imp().grid();
-            let read_only = if grid.read_only_field(field) {
-                " (read-only)"
-            } else {
-                ""
-            };
-            let label = gtk::Label::new(Some(&(marked_title(&grid, field) + read_only)));
-            label.update_property(&[Property::Label(&(spoken_title(&grid, field) + read_only))]);
+            let [title, spoken] = [marked_title, spoken_title].map(|title| {
+                let title = title(&grid, field);
+                if grid.read_only_field(field) {
+                    // Translators: {title} is a column whose values cannot be edited.
+                    tr!("{title} (read-only)", title).into()
+                } else {
+                    title
+                }
+            });
+            let label = gtk::Label::new(Some(&title));
+            label.update_property(&[Property::Label(&spoken)]);
             label
         };
         let (content, check) = check_list::content(&label, is_shown(&self.canvas, field));
@@ -247,8 +256,8 @@ impl Manager {
     fn computed(self: &Rc<Self>, offered: &Offered) -> gtk::Box {
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let new = gtk::Button::builder()
-            .label("New Column")
-            .tooltip_text("Make a column that shows several tags in one text")
+            .label(tr!("New Column"))
+            .tooltip_text(tr!("Make a column that shows several tags in one text"))
             .build();
         for button in [&new, &self.edit, &self.delete] {
             buttons.append(button);
@@ -345,12 +354,17 @@ impl Manager {
         };
         let (columns, id) = (Rc::clone(&offered.columns), column.id);
         let canvas = self.canvas.downgrade();
-        dialog::ask_to_delete(&window, "Delete Column", &column.name, move || {
-            if let (Err(error), Some(canvas)) = (columns.delete(id), canvas.upgrade()) {
-                let message = format!("Could not delete the column ({error})");
-                canvas.imp().report_column_settings(&message);
-            }
-        });
+        dialog::ask_to_delete(
+            &window,
+            tr!("Delete Column"),
+            column.display_name(),
+            move || {
+                if let (Err(error), Some(canvas)) = (columns.delete(id), canvas.upgrade()) {
+                    let message = tr!("Could not delete the column ({error})", error);
+                    canvas.imp().report_column_settings(&message);
+                }
+            },
+        );
     }
 
     /// Give the grid the order of the rows. Columns without a row keep their places.
@@ -431,8 +445,8 @@ fn is_shown(canvas: &Widget, field: FieldId) -> bool {
 fn buttons(window: &gtk::Window, list: &gtk::ListBox, together: &Rc<Together>) -> gtk::Box {
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let [up, down] = together.buttons(
-        "Move the selected columns left (Alt+Up)",
-        "Move the selected columns right (Alt+Down)",
+        tr!("Move the selected columns left (Alt+Up)"),
+        tr!("Move the selected columns right (Alt+Down)"),
     );
     let count = gtk::Label::builder()
         .css_classes(["dim-label"])
@@ -444,12 +458,17 @@ fn buttons(window: &gtk::Window, list: &gtk::ListBox, together: &Rc<Together>) -
         #[weak]
         count,
         move |list: &gtk::ListBox| {
-            count.set_text(&format!("{} selected", list.selected_rows().len()));
+            count.set_text(&tr_count!(
+                // Translators: Columns.
+                "{count} selected",
+                "{count} selected",
+                count = list.selected_rows().len()
+            ));
         }
     );
     update(list);
     list.connect_selected_rows_changed(update);
-    let close = gtk::Button::with_mnemonic("_Close");
+    let close = gtk::Button::with_mnemonic(tr!("_Close"));
     dialog::close_on_click(&close, window);
     for widget in [
         up.upcast_ref::<gtk::Widget>(),
