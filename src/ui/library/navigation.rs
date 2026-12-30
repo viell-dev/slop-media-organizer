@@ -64,6 +64,17 @@ impl Target {
         matches!(self, Self::Locations | Self::Place(_) | Self::Drive(_))
     }
 
+    /// Whether it lists files that can be played.
+    pub(super) fn can_play(&self) -> bool {
+        match self {
+            Self::All | Self::Library(_) | Self::Folder { .. } | Self::Place(_) => true,
+            Self::Tagged { by, within } => !within.is_empty() || by.own().is_some(),
+            Self::Unavailable | Self::UnavailableIn { .. } | Self::Locations | Self::Drive(_) => {
+                false
+            }
+        }
+    }
+
     /// The group it belongs to, if `library_of` finds the library of a library folder.
     fn group(&self, library_of: impl Fn(RootId) -> Option<LibraryId>) -> Option<Group> {
         Some(match self {

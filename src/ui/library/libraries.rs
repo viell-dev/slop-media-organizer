@@ -8,6 +8,9 @@ use media_organizer::library::{self as index, LibraryId, Root, RootId, Store};
 use super::{Job, Library, Target, count, refresh};
 use crate::ui::{appearance::Panel, dialog, icons::Icon};
 
+/// How many of the folders to add the question for their library names.
+const SHOWN: usize = 5;
+
 impl Library {
     /// Ask for the name of a new or existing library.
     pub(super) fn name_library(self: &Rc<Self>, rename: Option<LibraryId>) {
@@ -98,12 +101,12 @@ impl Library {
             .find(|root| root.path == folder)
             .cloned();
         if let Some(root) = root {
-            self.choose_library(folder, Some(root));
+            self.choose_library(vec![folder], Some(root));
         }
     }
 
     /// Show only possible destinations. Moving is a change to the index alone.
-    pub(super) fn choose_library(self: &Rc<Self>, folder: PathBuf, moving: Option<Root>) {
+    pub(super) fn choose_library(self: &Rc<Self>, folders: Vec<PathBuf>, moving: Option<Root>) {
         let Some(parent) = self.window.upgrade() else {
             return;
         };
@@ -119,7 +122,13 @@ impl Library {
         }
         let (window, content) = dialog::titled(parent.upcast_ref(), Icon::Library, title, 440);
         dialog::set_panel(&window, Panel::Navigation);
-        content.append(&refresh::path(&folder));
+        for folder in folders.iter().take(SHOWN) {
+            content.append(&refresh::path(folder));
+        }
+        if let more @ 1.. = folders.len().saturating_sub(SHOWN) {
+            let more = format!("and {} more", count(more, "folder", "folders"));
+            content.append(&gtk::Label::builder().label(more).xalign(0.0).build());
+        }
         let names: Vec<_> = libraries
             .iter()
             .map(|library| library.name.as_str())
@@ -163,7 +172,7 @@ impl Library {
                         move |library, ()| library.moved_folder(id, to),
                     );
                 } else {
-                    library.add_folder(to, folder.clone());
+                    library.add_folders(to, folders.clone());
                 }
             }
         ));
@@ -186,13 +195,21 @@ impl Library {
         self.show_work();
     }
 
-    pub(super) fn add_folder(self: &Rc<Self>, id: LibraryId, folder: PathBuf) {
+    /// Add folders to a library, and show the first one.
+    pub(super) fn add_folders(self: &Rc<Self>, id: LibraryId, folders: Vec<PathBuf>) {
         self.end_search();
-        self.state.borrow_mut().requested = Some(folder.clone());
+        self.state.borrow_mut().requested = folders.first().cloned();
         self.change_folders(
-            "Could not add the folder",
-            move |store| store.add_root(id, &folder),
-            Self::added_folder,
+            "Could not change the library",
+            move |store| {
+                let folders = folders.into_iter();
+                let added = folders.map(|folder| {
+                    let root = store.add_root(id, &folder);
+                    (folder, root)
+                });
+                Ok(added.collect())
+            },
+            Self::added_folders,
         );
     }
 
@@ -215,14 +232,7 @@ impl Library {
                 Ok(value) => done(&library, value),
                 Err(error) => {
                     library.state.borrow_mut().requested = None;
-                    if let Some(window) = library.window.upgrade() {
-                        gtk::AlertDialog::builder()
-                            .modal(true)
-                            .message(failure)
-                            .detail(error.to_string())
-                            .build()
-                            .show(Some(&window));
-                    }
+                    library.refuse(failure, &error.to_string());
                 }
             }
             library.update_actions();

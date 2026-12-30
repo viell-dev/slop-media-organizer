@@ -5,7 +5,6 @@ use std::{path::PathBuf, rc::Rc};
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     folder::Calculation,
-    grid::Grid,
     library::{LibraryId, Playlist},
     tags::Field,
 };
@@ -77,15 +76,24 @@ impl Library {
         add(
             "add-to-playlist",
             &["<Control>Return", "<Control>KP_Enter"],
-            |library| library.add_to_playlist(library.selected_songs(false), false),
+            |library| {
+                library.add_to_playlist(library.selected_songs(false), false);
+            },
         );
         add(
             "play-next",
             &["<Control><Shift>Return", "<Control><Shift>KP_Enter"],
-            |library| library.add_to_playlist(library.selected_songs(false), true),
+            |library| {
+                library.add_to_playlist(library.selected_songs(false), true);
+            },
         );
         add("add-subtracks-to-playlist", &[], |library| {
             library.add_to_playlist(library.selected_songs(true), false);
+        });
+        // For the chosen row of the Navigation panel, which is what the list shows.
+        add("play-listed", &[], |library| library.play_listed());
+        add("add-listed-to-playlist", &[], |library| {
+            library.add_to_playlist(library.listed_songs(), false);
         });
         Self::add_player_actions(&add);
         let video = Rc::downgrade(&self.player.video);
@@ -210,7 +218,9 @@ impl Library {
         let free = state.editor.is_none();
         let idle = state.ready && free;
         let change = idle && !state.is_removing() && state.changing == 0;
-        let selected = self.canvas.read_grid(Grid::selected_count) > 0;
+        let (rows, selected) = self
+            .canvas
+            .read_grid(|grid| (grid.rows(), grid.selected_count() > 0));
         let playlist = &self.player.playlist.canvas;
         // Only whole files can be deleted or forgotten, and a song within one is a part of it.
         let files = self.selects_files();
@@ -225,7 +235,9 @@ impl Library {
         let editable = (idle || place && free) && selected;
         let refreshable = idle && !state.roots.is_empty();
         // Before the stored playlist is there, songs would end up in front of it.
-        let addable = selected && (state.ready || state.unavailable);
+        let has_playlist = state.ready || state.unavailable;
+        let addable = selected && has_playlist;
+        let listed_addable = rows > 0 && has_playlist;
         let [playable, stoppable, previous, next] = self.player.offers();
         // The tag editor can have the file open, with other edits.
         let markable = |field| free && self.player.can_mark(field);
@@ -257,6 +269,8 @@ impl Library {
             ("add-to-playlist", addable),
             ("add-subtracks-to-playlist", addable),
             ("play-next", addable),
+            ("play-listed", listed_addable),
+            ("add-listed-to-playlist", listed_addable),
             ("play-pause", playable),
             ("stop", stoppable),
             ("previous", previous),
