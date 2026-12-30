@@ -71,9 +71,9 @@ NotDeleted=Not everything in the folder could be deleted. Maybe a program still 
 sv.StillOpen={#App} är fortfarande öppet.%n%nDet stängs inte så länge det har ändringar som inte är sparade, eller medan det sparar eller byter namn på filer. Gör klart det, stäng programmet och klicka sedan på Försök igen.
 sv.Elsewhere={#App} är installerat i %1. Avinstallera det där först om du vill flytta det. Ingenting har ändrats.
 sv.NotClosed={#App} är fortfarande öppet. Ingenting har ändrats.
-sv.DeleteData=Ditt bibliotek, din spellista och dina inställningar finns kvar i den här mappen. {#App} hittar dem där om du installerar det igen.%n%n%1%n%nVill du ta bort mappen också? Taggar som bara finns i biblioteket går då förlorade. Filer på andra ställen, till exempel din musik, lämnas som de är.
-sv.Halfway=Ett namnbyte på filer avbröts. De filer som fortfarande har tillfälliga namn får inte tillbaka sina egna om du tar bort mappen.
-sv.NotDeleted=Allt i mappen kunde inte tas bort. Ett program kanske fortfarande använder något i den.
+sv.DeleteData=Ditt bibliotek, din spellista och dina inställningar finns kvar i den här mappen. {#App} hittar dem där om du installerar det igen.%n%n%1%n%nVill du radera mappen också? Taggar som bara finns i biblioteket går då förlorade. Filer på andra ställen, till exempel din musik, lämnas som de är.
+sv.Halfway=Ett namnbyte på filer avbröts. De filer som fortfarande har tillfälliga namn får inte tillbaka sina egna om du raderar mappen.
+sv.NotDeleted=Det gick inte att radera allt i mappen. Ett program kanske fortfarande använder något i den.
 #endif
 
 [Files]
