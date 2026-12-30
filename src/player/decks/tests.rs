@@ -671,6 +671,47 @@ fn disc_menus_play_the_chosen_video_in_the_same_playlist_entry() {
     }
 }
 
+/// A BD-J disc can wait indefinitely for its menu to draw. Choosing a title must
+/// interrupt the open itself, even before the player gets the first picture.
+#[test]
+fn a_title_can_replace_a_blu_ray_menu_while_it_opens() {
+    let (player, events) = cinema();
+    let number = player.play(disc("hdmv/BDMV/index.bdmv"));
+    let first = contents(&events, number);
+    if first.menu == DiscMenu::Unavailable {
+        return;
+    }
+    let mut interview = *first
+        .titles
+        .iter()
+        .find(|t| t.length.as_secs() == 13)
+        .unwrap();
+    player.navigate(number, DiscAction::Open);
+    player.choose_title(number, interview.number);
+    let opening = contents(&events, number);
+    assert_eq!(opening.menu, DiscMenu::Opening);
+    assert!(opening.picture && opening.chapters.is_empty());
+    assert_eq!(opening.titles.len(), first.titles.len());
+    assert!(opening.titles.iter().all(|t| !t.chosen));
+    // The menu might already have appeared by the time the command reaches the player.
+    interview.chosen = true;
+    let start = Instant::now();
+    loop {
+        let next = contents(&events, number);
+        assert!(start.elapsed() < TIMEOUT, "{next:?}");
+        if next.menu == DiscMenu::Available {
+            assert!(next.titles.contains(&interview));
+            break;
+        }
+    }
+    wait(
+        &events,
+        number,
+        |event| matches!(event, Event::Length(d, true) if d.as_secs() == 13),
+    );
+    wait(&events, number, |event| at(event, 1));
+}
+
 /// What is missing depends on the libraries that are here. None has a key for this one.
 #[test]
 fn a_protected_blu_ray_disc_says_what_it_needs() {

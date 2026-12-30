@@ -406,10 +406,17 @@ impl Decks {
         title: i64,
         send: &impl Fn(u64, Event),
     ) -> Result<(), Error> {
-        let plays = |current: &Engine| {
-            current.number == number && current.stage == Stage::Playing && current.disc.is_some()
+        let Some(current) = &self.current else {
+            return Ok(());
         };
-        if !self.current.as_ref().is_some_and(plays) {
+        // A Blu-ray menu can take a long time to start or never finish opening.
+        // The titles were already known before the disc was opened again.
+        let opening_menu = current.navigation.is_some()
+            && matches!(current.stage, Stage::Waiting | Stage::Opening);
+        if current.number != number
+            || current.disc.is_none()
+            || (current.stage != Stage::Playing && !opening_menu)
+        {
             return Ok(());
         }
         self.fade_out();

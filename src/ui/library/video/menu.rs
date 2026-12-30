@@ -107,7 +107,10 @@ impl Choices {
         }
         // GTK would go on to show the lists of the video before if the whole section was replaced.
         self.lists.remove_all();
-        if contents.menu != DiscMenu::Unavailable {
+        if matches!(
+            contents.menu,
+            DiscMenu::Available | DiscMenu::Playing | DiscMenu::Shown
+        ) {
             self.lists.append(Some("Disc Menu"), Some("video.disc"));
         }
         let add = |title: &str, name: &str, items: Vec<(i64, String)>| {
@@ -131,7 +134,10 @@ impl Choices {
         };
         let titles = contents.titles.iter();
         let titles = titles.map(|title| (title.number, describe_title(title)));
-        if matches!(contents.menu, DiscMenu::Playing | DiscMenu::Shown) {
+        if matches!(
+            contents.menu,
+            DiscMenu::Opening | DiscMenu::Playing | DiscMenu::Shown
+        ) {
             // Even a single title is a way out of the disc's menus.
             add("Titles", "title", titles.collect());
         } else {
@@ -366,8 +372,12 @@ mod tests {
             action.as_ref().and_then(gtk::glib::Variant::str),
             Some("video.disc")
         );
-        contents.menu = DiscMenu::Shown;
+        contents.menu = DiscMenu::Opening;
         contents.titles[0].chosen = false;
+        choices.show(&contents);
+        assert_eq!(choices.lists.n_items(), 1);
+        assert!(choices.lists.item_link(0, gio::MENU_LINK_SUBMENU).is_some());
+        contents.menu = DiscMenu::Shown;
         choices.show(&contents);
         assert_eq!(choices.lists.n_items(), 2);
         let chosen = choices.actions.action_state("title");

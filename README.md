@@ -740,8 +740,9 @@ for those of less than 10 seconds, which are empty, or a logo or a warning. The 
 mpv than 0.37, which Ubuntu 24.04 has. The column **Size** has the size of the whole disc.
 
 To open the menu on the disc itself, right-click the picture and choose **Disc Menu**. It is also in
-**Chapters and tracks**. A Blu-ray disc can start with an introduction. To bring up a menu over the
-video after that, choose **Disc Menu** again. If the disc has no pop-up menu, the player tries the
+**Chapters and tracks**. A Blu-ray disc can start with an introduction. While the player waits for
+the menu, you can choose a video under **Titles** to play it directly. To bring up a menu over a
+playing video, choose **Disc Menu** again. If the disc has no pop-up menu, the player tries the
 top menu.
 
 - Click a button in the picture, or use the arrow keys and Enter. Backspace returns to the video
@@ -757,7 +758,9 @@ top menu.
 Blu-ray menus made with HDMV work without Java. For BD-J menus, libbluray needs a compatible Java
 runtime and its matching BD-J files. Neither comes with the app.
 
-- On Debian, the package for the files is `libbluray-bdj`.
+- On Linux, Java needs its graphics libraries. With only a headless runtime, the player can wait
+  for the menu indefinitely. On Debian 13, install both `libbluray-bdj` and `openjdk-21-jre`.
+  Installing `libbluray-bdj` alone can leave you with just the headless runtime.
 - On Windows, set `JAVA_HOME` to the folder of a 64-bit Java installation. Java 8, 11, 17 and 21
   worked in tests. Java 25 did not. Put both files in the app's `bin` folder. For example, for
   libbluray 1.5.0 they are `libbluray-j2se-1.5.0.jar` and `libbluray-awt-j2se-1.5.0.jar`.
