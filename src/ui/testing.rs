@@ -92,7 +92,13 @@ pub(super) fn unmarked(root: &impl IsA<gtk::Widget>) -> (usize, Vec<String>) {
             missing.push(text.to_owned());
         }
     };
+    // GTK moves its only tooltip into the window under the pointer. It keeps the text of the last
+    // one while it is hidden, which can be from an earlier window.
+    let tooltip = glib::Type::from_name("GtkTooltipWindow");
     for widget in widgets::<gtk::Widget>(root) {
+        if tooltip.is_some_and(|tooltip| widget.ancestor(tooltip).is_some()) {
+            continue;
+        }
         // GTK supplies the window controls and the icons inside its entry fields.
         if widget
             .ancestor(gtk::WindowControls::static_type())
