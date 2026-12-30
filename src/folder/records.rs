@@ -25,6 +25,7 @@ use crate::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
         Preview, SaveChange, Split, Stuck, TagKind, Tags, ValueChange, Version, pictures,
     },
+    tr, tr_in, translation,
 };
 
 /// Separates the values of a multi-valued field in its cell text.
@@ -740,7 +741,7 @@ impl Records {
             let path = || self.root.join(&entry.path);
             let failed = match &entry.state {
                 State::Failed(error) if entry.row == record => Some(Issue::new(
-                    "Failed to read",
+                    tr!("Failed to read"),
                     path(),
                     error.reason(),
                     error.to_string(),
@@ -748,9 +749,17 @@ impl Records {
                 _ => None,
             };
             let unsaved = self.unsaved.get(&record);
-            let unsaved = unsaved.map(|error| Issue::new("Failed to save", path(), error, error));
+            let unsaved =
+                unsaved.map(|error| Issue::new(tr!("Failed to save"), path(), error, error));
             let skipped = self.skipped.get(&record);
-            let skipped = skipped.map(|reason| Issue::new("Skipped", path(), &**reason, &**reason));
+            let skipped = skipped.map(|reason| {
+                Issue::new(
+                    tr_in!("file issue", "Skipped"),
+                    path(),
+                    &**reason,
+                    &**reason,
+                )
+            });
             let song = row.song.as_ref().map(OpenSong::number);
             let issues = [failed, unsaved, skipped].into_iter().flatten();
             let issues = issues.map(move |issue| issue.of_song(song));
@@ -1042,12 +1051,12 @@ fn losses(path: &Path, data: &Metadata, plan: &Plan) -> Vec<Issue> {
         && let Some(kind) = plan.tags().and_then(id3)
         && kind != TagKind::Id3v22
     {
-        let reason = format!(
-            "ID3v2.2 becomes {}, which can lose data that the app cannot read",
-            kind.name()
+        let reason = tr!(
+            "ID3v2.2 becomes {version}, which can lose data that the app cannot read",
+            version = kind.name()
         );
         issues.push(Issue::new(
-            "Save converts the tag",
+            tr!("Save converts the tag"),
             path,
             &*reason,
             &*reason,
@@ -1055,19 +1064,32 @@ fn losses(path: &Path, data: &Metadata, plan: &Plan) -> Vec<Issue> {
     }
     let mut add = |found: &[Found], kind, reason: &dyn Fn(&str) -> String| {
         for found in found.chunk_by(|a, b| a.tag == b.tag) {
-            let values = found.iter();
-            let values =
-                values.map(|found| format!("{}: {}", found.name, found.values.join(SEPARATOR)));
+            let values = found.iter().map(|found| {
+                tr!(
+                    "{tag}: {values}",
+                    tag = found.name,
+                    values = found.values.join(SEPARATOR)
+                )
+            });
             let values = values.collect::<Vec<_>>().join("\n");
             let reason = reason(found[0].tag.name());
             issues.push(Issue::new(kind, path, reason, values));
         }
     };
-    add(&plan.lost, "Save removes values", &|tag| {
-        format!("The settings remove these values from the {tag} tag, and nothing else has them")
+    add(&plan.lost, tr!("Save removes values"), &|tag| {
+        tr!(
+            // Translators: {tag} is a kind of metadata such as ID3v1.
+            "The settings remove these values from the {tag} tag, and nothing else has them",
+            tag
+        )
     });
-    add(&plan.stays, "Save leaves values", &|tag| {
-        format!("These values stay in {tag} because nothing else has a place for them")
+    let leaves = tr!("Save leaves values");
+    add(&plan.stays, leaves, &|tag| {
+        tr!(
+            // Translators: {tag} is a kind of metadata such as ID3v1.
+            "These values stay in {tag} because nothing else has a place for them",
+            tag
+        )
     });
     let same = |a: &Stuck, b: &Stuck| (a.tag, a.reason) == (b.tag, b.reason);
     for stuck in plan.stuck.chunk_by(same) {
@@ -1075,10 +1097,20 @@ fn losses(path: &Path, data: &Metadata, plan: &Plan) -> Vec<Issue> {
         let names: Vec<_> = stuck.iter().map(|stuck| stuck.name.as_str()).collect();
         let name = data.custom.display_name(Field::Pictures);
         issues.push(Issue::new(
-            "Save leaves values",
+            leaves,
             path,
-            format!("{reason}. All of the {} tag stays", tag.name()),
-            format!("{name}: {}", names.join(SEPARATOR)),
+            tr!(
+                // Translators: {reason} explains why a picture cannot move, {tag} is the
+                // kind of metadata containing it, such as APEv2.
+                "{reason}. All of the {tag} tag stays",
+                reason = translation::find(reason),
+                tag = tag.name()
+            ),
+            tr!(
+                "{tag}: {values}",
+                tag = name,
+                values = names.join(SEPARATOR)
+            ),
         ));
     }
     issues

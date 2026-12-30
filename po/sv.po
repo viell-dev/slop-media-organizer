@@ -8,6 +8,73 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/folder/records.rs
+msgid "Failed to read"
+msgstr ""
+
+#: src/folder/records.rs
+msgid "Failed to save"
+msgstr ""
+
+#: src/folder/records.rs
+msgctxt "file issue"
+msgid "Skipped"
+msgstr ""
+
+#: src/folder/records.rs
+#, rust-format
+msgid "ID3v2.2 becomes {version}, which can lose data that the app cannot read"
+msgstr ""
+
+#: src/folder/records.rs
+msgid "Save converts the tag"
+msgstr ""
+
+#: src/folder/records.rs
+#, rust-format
+msgid "{tag}: {values}"
+msgstr ""
+
+#: src/folder/records.rs
+msgid "Save removes values"
+msgstr ""
+
+#. Translators: {tag} is a kind of metadata such as ID3v1.
+#: src/folder/records.rs
+#, rust-format
+msgid "The settings remove these values from the {tag} tag, and nothing else has them"
+msgstr ""
+
+#: src/folder/records.rs
+msgid "Save leaves values"
+msgstr ""
+
+#. Translators: {tag} is a kind of metadata such as ID3v1.
+#: src/folder/records.rs
+#, rust-format
+msgid "These values stay in {tag} because nothing else has a place for them"
+msgstr ""
+
+#. Translators: {reason} explains why a picture cannot move, {tag} is the
+#. kind of metadata containing it, such as APEv2.
+#: src/folder/records.rs
+#, rust-format
+msgid "{reason}. All of the {tag} tag stays"
+msgstr ""
+
+#. Translators: {heading} is the issue or change, {song} the subtrack number and
+#. {name} the name of the file that contains it.
+#: src/issues.rs
+#, rust-format
+msgid "{heading}: Subtrack {song} of {name}"
+msgstr ""
+
+#. Translators: {heading} is the issue or change, {name} a file or folder name.
+#: src/issues.rs
+#, rust-format
+msgid "{heading}: {name}"
+msgstr ""
+
 #: src/languages.rs
 msgctxt "language"
 msgid "Afar"
@@ -2117,6 +2184,63 @@ msgstr ""
 #. Translators: INFO: and INFO:TITLE are literal keys.
 #: src/tags/matroska.rs
 msgid "Enter one level before the name. INFO: only has INFO:TITLE."
+msgstr ""
+
+#: src/tags/pictures.rs
+msgid "An APE tag can only have one picture of each type"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgid "A file can only have one picture of each of the two types for icons"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgid "The pictures are too large for an Ogg FLAC file together"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "The file has another picture of this type in its other tag"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "This type of file has no other place for pictures"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "No other kind of metadata that can have pictures is on Read and write"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "The settings let no save write a picture of this type elsewhere"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "An APE tag has no place for a picture of this type"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "The file has only a link to the picture"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "The app does not know the format of the picture"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "The picture has more than 12 MB"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "The app cannot read this picture"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "The app has not read the picture yet. Open the file again"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgctxt "picture type"
+msgid "Image"
 msgstr ""
 
 #: src/tags/release.rs

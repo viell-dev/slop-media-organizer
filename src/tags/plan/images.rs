@@ -10,24 +10,24 @@ use crate::tags::{
     matroska::Attached,
     pictures::{self, Edit, Encoding, Kind, LIMIT, List, Picture},
 };
+use crate::{tr_in, tr_mark};
 
 /// Why an edit of pictures cannot be saved.
 const KEPT: &str = "The settings leave pictures alone in this kind of metadata now";
 const WHOLE: &str =
     "A picture there has no other place, and the app cannot change only a part of it";
 /// Why a picture stays where it is.
-const TAKEN: &str = "The file has another picture of this type in its other tag";
-const ONLY: &str = "This type of file has no other place for pictures";
-const NO_OTHER: &str = "No other kind of metadata that can have pictures is on Read and write";
-const NO_FIELD: &str = "The settings let no save write a picture of this type elsewhere";
-const NO_TYPE: &str = "An APE tag has no place for a picture of this type";
-const LINK: &str = "The file has only a link to the picture";
-const UNKNOWN: &str = "The app does not know the format of the picture";
-const LARGE: &str = "The picture has more than 12 MB";
-const UNREADABLE: &str = "The app cannot read this picture";
-const NOT_READ: &str = "The app has not read the picture yet. Open the file again";
-/// What a picture is called whose type is not known.
-const IMAGE: &str = "Image";
+const TAKEN: &str = tr_mark!("The file has another picture of this type in its other tag");
+const ONLY: &str = tr_mark!("This type of file has no other place for pictures");
+const NO_OTHER: &str =
+    tr_mark!("No other kind of metadata that can have pictures is on Read and write");
+const NO_FIELD: &str = tr_mark!("The settings let no save write a picture of this type elsewhere");
+const NO_TYPE: &str = tr_mark!("An APE tag has no place for a picture of this type");
+const LINK: &str = tr_mark!("The file has only a link to the picture");
+const UNKNOWN: &str = tr_mark!("The app does not know the format of the picture");
+const LARGE: &str = tr_mark!("The picture has more than 12 MB");
+const UNREADABLE: &str = tr_mark!("The app cannot read this picture");
+const NOT_READ: &str = tr_mark!("The app has not read the picture yet. Open the file again");
 
 /// A picture that stays although it is to be read and removed. All of its metadata stays with it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -36,7 +36,7 @@ pub struct Stuck {
     pub tag: TagKind,
     /// What it is called.
     pub name: String,
-    /// Why it has no other place, without a full stop.
+    /// Why it has no other place, in English for grouping. Translate it in the issue.
     pub reason: &'static str,
 }
 
@@ -200,9 +200,10 @@ impl Planner<'_> {
             let stay: Vec<_> = names.map(|(_, name)| stuck(name, NOT_READ)).collect();
             return if stay.is_empty() { Ok(()) } else { Err(stay) };
         };
+        let image = tr_in!("picture type", "Image");
         let unread = pictures::unread(&list, items);
         let unread = unread.into_iter().filter(|key| moves(key));
-        let mut stay: Vec<_> = unread.map(|_| stuck(IMAGE, UNREADABLE)).collect();
+        let mut stay: Vec<_> = unread.map(|_| stuck(image, UNREADABLE)).collect();
         let mut target = self.target(location, read, lists);
         for picture in std::mem::take(&mut list.after) {
             if !picture.key(location).is_some_and(moves) {
@@ -217,7 +218,7 @@ impl Planner<'_> {
             };
             stay.extend(added.err().map(|reason| match location {
                 // Such a file does not store the type.
-                Location::Mp4 => stuck(IMAGE, reason),
+                Location::Mp4 => stuck(image, reason),
                 _ => stuck(&picture.name(), reason),
             }));
         }
