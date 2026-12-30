@@ -5254,7 +5254,7 @@ msgstr ""
 msgid "Cut"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs src/ui/issues.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/issues.rs src/ui/rename/window.rs
 msgid "Copy"
 msgstr ""
 
@@ -5341,7 +5341,7 @@ msgstr ""
 msgid "Lowercase"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/rename/part.rs src/ui/wizard/commands.rs
 msgid "Title Case"
 msgstr ""
 
@@ -5417,7 +5417,8 @@ msgstr ""
 msgid "Columns"
 msgstr ""
 
-#: src/ui/canvas/imp/column_dialog.rs src/ui/wizard/pictures.rs
+#: src/ui/canvas/imp/column_dialog.rs src/ui/rename/parts.rs
+#: src/ui/wizard/pictures.rs
 msgid "Edit"
 msgstr ""
 
@@ -5795,8 +5796,8 @@ msgstr ""
 msgid "Find a tag"
 msgstr ""
 
-#: src/ui/cells/from_name.rs src/ui/settings/search.rs src/ui/settings/tags.rs
-#: src/ui/wizard/template/editor.rs
+#: src/ui/cells/from_name.rs src/ui/rename/picker.rs src/ui/settings/search.rs
+#: src/ui/settings/tags.rs src/ui/wizard/template/editor.rs
 msgid "Tags"
 msgstr ""
 
@@ -5845,7 +5846,7 @@ msgid "Preview"
 msgstr ""
 
 #: src/ui/cells/from_name.rs src/ui/computed/dialog.rs
-#: src/ui/settings/search.rs
+#: src/ui/rename/editor/steps.rs src/ui/settings/search.rs
 msgid "File name"
 msgstr ""
 
@@ -6085,8 +6086,8 @@ msgstr ""
 #: src/ui/editor.rs src/ui/editor/saving.rs src/ui/library.rs
 #: src/ui/library/forgetting.rs src/ui/library/libraries.rs
 #: src/ui/library/subtracks.rs src/ui/library/updates.rs
-#: src/ui/settings/advanced.rs src/ui/settings/mapping.rs
-#: src/ui/wizard/template/editor.rs
+#: src/ui/rename/window.rs src/ui/settings/advanced.rs
+#: src/ui/settings/mapping.rs src/ui/wizard/template/editor.rs
 msgid "Cancel"
 msgstr ""
 
@@ -6228,7 +6229,7 @@ msgstr ""
 #: src/ui/cells/lookup/search.rs src/ui/cells/tempo.rs src/ui/convert/common.rs
 #: src/ui/editor/saving.rs src/ui/library/deleting.rs
 #: src/ui/library/editor_playback.rs src/ui/library/subtracks.rs
-#: src/ui/replaygain/dialog.rs
+#: src/ui/rename/window.rs src/ui/replaygain/dialog.rs
 msgid "Stop"
 msgstr ""
 
@@ -6757,7 +6758,7 @@ msgstr ""
 msgid "Names"
 msgstr ""
 
-#: src/ui/cells/split/dialog.rs
+#: src/ui/cells/split/dialog.rs src/ui/rename/part.rs
 msgid "Text before"
 msgstr ""
 
@@ -6886,7 +6887,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/cells/tempo.rs src/ui/convert/rip.rs src/ui/convert/window.rs
-#: src/ui/editor/gain.rs src/ui/editor/saving.rs
+#: src/ui/editor/gain.rs src/ui/editor/saving.rs src/ui/rename/window.rs
 msgid "Stopped"
 msgstr ""
 
@@ -7027,6 +7028,7 @@ msgid "What it shows"
 msgstr ""
 
 #: src/ui/computed/dialog.rs src/ui/editor/saving.rs src/ui/presets/row.rs
+#: src/ui/rename/editor.rs
 msgid "Save"
 msgstr ""
 
@@ -7048,7 +7050,7 @@ msgid "Could not save the column ({error})"
 msgstr ""
 
 #: src/ui/computed/dialog.rs src/ui/custom_tags/dialog.rs
-#: src/ui/wizard/template/editor.rs
+#: src/ui/rename/editor.rs src/ui/wizard/template/editor.rs
 msgid "_Name"
 msgstr ""
 
@@ -7817,7 +7819,7 @@ msgid "In the sample file"
 msgstr ""
 
 #. Translators: The heading of the names of tags that have the fields, such as Title.
-#: src/ui/custom_tags/dialog.rs
+#: src/ui/custom_tags/dialog.rs src/ui/rename/part.rs
 msgid "Tag"
 msgstr ""
 
@@ -8572,6 +8574,7 @@ msgid "New Library"
 msgstr ""
 
 #: src/ui/library.rs src/ui/library/adding.rs src/ui/library/window.rs
+#: src/ui/rename/editor/steps.rs
 msgid "Add Folder"
 msgstr ""
 
@@ -9034,7 +9037,7 @@ msgstr ""
 msgid "Another copy of the app has it open. Close that one first."
 msgstr ""
 
-#: src/ui/library/libraries.rs
+#: src/ui/library/libraries.rs src/ui/rename/window.rs
 msgid "Rename"
 msgstr ""
 
@@ -9055,7 +9058,7 @@ msgstr ""
 msgid "Could not save the library name"
 msgstr ""
 
-#: src/ui/library/libraries.rs
+#: src/ui/library/libraries.rs src/ui/rename/window.rs
 msgid "Move"
 msgstr ""
 
@@ -9664,7 +9667,7 @@ msgstr[1] ""
 msgid "{name} · {what}"
 msgstr ""
 
-#: src/ui/library/rows.rs
+#: src/ui/library/rows.rs src/ui/rename/window.rs
 #, rust-format
 msgid "Rename {files} File"
 msgid_plural "Rename {files} Files"
@@ -10221,7 +10224,7 @@ msgstr ""
 msgid "Edit the selected files one after the other, with all of their tags (Ctrl+Shift+E)"
 msgstr ""
 
-#: src/ui/library/window.rs
+#: src/ui/library/window.rs src/ui/rename/window.rs
 msgid "Rename Files"
 msgstr ""
 
@@ -10290,7 +10293,8 @@ msgstr ""
 msgid "_Preset"
 msgstr ""
 
-#: src/ui/presets/row.rs src/ui/wizard/template/editor.rs
+#: src/ui/presets/row.rs src/ui/rename/window.rs
+#: src/ui/wizard/template/editor.rs
 msgid "_Delete"
 msgstr ""
 
@@ -10322,6 +10326,371 @@ msgstr ""
 msgid "Delete Preset"
 msgstr ""
 
+#: src/ui/rename/editor.rs
+msgid "Rename only"
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "Move and rename"
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "Copy and rename"
+msgstr ""
+
+#: src/ui/rename/editor.rs src/ui/wizard/template/editor.rs
+msgid "Edit Template"
+msgstr ""
+
+#: src/ui/rename/editor.rs src/ui/wizard/template/editor.rs
+msgid "New Template"
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "_What it does"
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "Covers and the like go too, once all audio and video files of their folder do."
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "Take the _other files of a folder along"
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "A FLAC file named .mp3 becomes .flac, and an .mp4 file with only sound becomes .m4a."
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "Correct file _extensions"
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "Folders and file"
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "(empty) A file needs a name. Add a tag or a text."
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "(empty) Add a tag or a text, or this folder is dropped when you save."
+msgstr ""
+
+#: src/ui/rename/editor.rs
+msgid "There is another template with this name."
+msgstr ""
+
+#. Translators: The end of a sentence that starts with “Move and rename” or “Copy and
+#. rename”.
+#: src/ui/rename/editor/place.rs
+msgid "in the library folder of each file"
+msgstr ""
+
+#. Translators: The end of a sentence that starts with “Move and rename” or “Copy and
+#. rename”. {library} is the name of a folder.
+#: src/ui/rename/editor/place.rs
+#, rust-format
+msgid "into the library folder {library}"
+msgstr ""
+
+#. Translators: The end of a sentence that starts with “Move and rename” or “Copy and
+#. rename”. {folder} is the path of a folder.
+#: src/ui/rename/editor/place.rs
+#, rust-format
+msgid "into {folder}"
+msgstr ""
+
+#: src/ui/rename/editor/place.rs
+msgid "Where the folders are"
+msgstr ""
+
+#. Translators: The end of a sentence that starts with “Move and rename” or “Copy and
+#. rename”. It lets the user choose a folder.
+#: src/ui/rename/editor/place.rs
+msgid "into another folder"
+msgstr ""
+
+#: src/ui/rename/editor/place.rs
+msgid "Choose a Folder"
+msgstr ""
+
+#: src/ui/rename/editor/steps.rs
+msgid "Remove this folder"
+msgstr ""
+
+#. Translators: {number} says how far in the folder is: 1 for the outermost one.
+#: src/ui/rename/editor/steps.rs
+#, rust-format
+msgid "Folder {number}"
+msgstr ""
+
+#. Translators: Stands for the name of a folder or a file without any parts yet.
+#: src/ui/rename/editor/steps.rs
+msgctxt "name"
+msgid "(empty)"
+msgstr ""
+
+#: src/ui/rename/editor/steps.rs
+msgid "＋ Add Folder"
+msgstr ""
+
+#: src/ui/rename/editor/steps.rs
+msgid "Add a folder above the file"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "As in the tag"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Sentence case"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "UPPERCASE"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "lowercase"
+msgstr ""
+
+#. Translators: A condition, after the name of a tag.
+#: src/ui/rename/part.rs
+msgctxt "condition"
+msgid "is there"
+msgstr ""
+
+#. Translators: A condition, after the name of a tag.
+#: src/ui/rename/part.rs
+msgctxt "condition"
+msgid "is missing"
+msgstr ""
+
+#. Translators: Between a tag and a text that it is compared with.
+#: src/ui/rename/part.rs
+msgctxt "condition"
+msgid "is"
+msgstr ""
+
+#. Translators: Between a tag and a text that it is compared with.
+#: src/ui/rename/part.rs
+msgctxt "condition"
+msgid "is not"
+msgstr ""
+
+#. Translators: Between a tag and a number: “Total discs is more than 1”.
+#: src/ui/rename/part.rs
+msgctxt "condition"
+msgid "is more than"
+msgstr ""
+
+#. Translators: Between two tags.
+#: src/ui/rename/part.rs
+msgctxt "condition"
+msgid "is the same as"
+msgstr ""
+
+#. Translators: Between two tags.
+#: src/ui/rename/part.rs
+msgctxt "condition"
+msgid "is not the same as"
+msgstr ""
+
+#. Translators: Between two conditions.
+#: src/ui/rename/part.rs
+msgctxt "condition"
+msgid "and"
+msgstr ""
+
+#. Translators: Between two conditions.
+#: src/ui/rename/part.rs
+msgctxt "condition"
+msgid "or"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgctxt "part of a name"
+msgid "Text"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "OK"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "A slash is replaced here too. It does not start a new folder."
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Use this part"
+msgstr ""
+
+#. Translators: {name} is another tag. A file without “Artist sort” uses “Artist”.
+#: src/ui/rename/part.rs
+#, rust-format
+msgid "A file without it uses {name}."
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Both are only written together with the tag."
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Text after"
+msgstr ""
+
+#. Translators: Uppercase or lowercase letters are chosen after this.
+#: src/ui/rename/part.rs
+msgid "Case"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "With 2 digits, 3 becomes 03."
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Digits"
+msgstr ""
+
+#. Translators: What is written between the year, the month and the day of a date.
+#: src/ui/rename/part.rs
+msgid "Between parts"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Only before a part that is known: 2019.xx.12, but 2019.11 without a day."
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Unknown digits"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Characters of the tag. The rest is cut off."
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Max length"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "If it is missing"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "No limit"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Leave it out, with the text before and after it"
+msgstr ""
+
+#. Translators: A choice for a file without the tag. The field for the text comes after it.
+#: src/ui/rename/part.rs
+msgid "Write"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Text for a file without it"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Use another tag"
+msgstr ""
+
+#. Translators: A choice for a file without the tag. The other tag comes after it.
+#: src/ui/rename/part.rs
+msgid "Use"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Other tag"
+msgstr ""
+
+#. Translators: No text is written.
+#. Translators: A text is replaced with nothing.
+#: src/ui/rename/part.rs src/ui/settings/files.rs
+msgid "Nothing"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Text for a file without both"
+msgstr ""
+
+#. Translators: Goes on after “Use” and another tag. The field for a text comes after this.
+#: src/ui/rename/part.rs
+msgid "and without that, write"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Always"
+msgstr ""
+
+#. Translators: A condition comes after this, as in “Only if Total discs is more than 1”.
+#: src/ui/rename/part.rs
+msgid "Only if"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Compared with"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Add Condition"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "How the conditions go together"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Remove this condition"
+msgstr ""
+
+#: src/ui/rename/part.rs
+#, rust-format
+msgid "Condition {number}"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "Tag to look at"
+msgstr ""
+
+#: src/ui/rename/part.rs
+msgid "What it has to be"
+msgstr ""
+
+#: src/ui/rename/parts.rs
+msgid "Parts"
+msgstr ""
+
+#: src/ui/rename/parts.rs
+msgid "Move Left"
+msgstr ""
+
+#: src/ui/rename/parts.rs
+msgid "Move Right"
+msgstr ""
+
+#: src/ui/rename/parts.rs src/ui/settings/artists.rs src/ui/settings/lists.rs
+#: src/ui/settings/mapping.rs
+msgid "Remove"
+msgstr ""
+
+#: src/ui/rename/parts.rs
+msgid "Add Tag"
+msgstr ""
+
+#: src/ui/rename/parts.rs
+msgid "Add Text"
+msgstr ""
+
+#: src/ui/rename/picker.rs
+msgid "About the file"
+msgstr ""
+
 #: src/ui/rename/templates.rs
 msgctxt "rename template"
 msgid "Loose Tracks"
@@ -10330,6 +10699,283 @@ msgstr ""
 #: src/ui/rename/templates.rs
 msgctxt "rename template"
 msgid "Albums"
+msgstr ""
+
+#: src/ui/rename/templates/share.rs
+msgid "The template has an unknown action."
+msgstr ""
+
+#: src/ui/rename/templates/share.rs
+msgid "The destination folder is not a path on this computer."
+msgstr ""
+
+#: src/ui/rename/templates/share.rs
+msgid "A template that only renames files cannot make folders."
+msgstr ""
+
+#: src/ui/rename/templates/share.rs
+msgid "The template has no usable file name."
+msgstr ""
+
+#: src/ui/rename/templates/share.rs
+msgid "The template has an invalid file or folder name."
+msgstr ""
+
+#: src/ui/rename/templates/share.rs
+msgid "The template has an empty text part."
+msgstr ""
+
+#: src/ui/rename/templates/share.rs
+msgid "A tag in the template cannot be used in names."
+msgstr ""
+
+#: src/ui/rename/templates/share.rs
+msgid "The template has an invalid number or length setting."
+msgstr ""
+
+#: src/ui/rename/tree.rs
+#, rust-format
+msgid "Error: {text}"
+msgstr ""
+
+#: src/ui/rename/tree.rs
+#, rust-format
+msgid "Warning: {text}"
+msgstr ""
+
+#. Translators: The path that a file has before it is renamed.
+#: src/ui/rename/tree.rs
+#, rust-format
+msgid "Now: {path}"
+msgstr ""
+
+#. Translators: What happens to a playlist or a CUE sheet.
+#: src/ui/rename/tree.rs
+msgid "Updates the file names inside."
+msgstr ""
+
+#: src/ui/rename/tree.rs
+msgid "A disc. Its folder gets this name, with all that is in it."
+msgstr ""
+
+#: src/ui/rename/tree.rs
+msgid "New names"
+msgstr ""
+
+#: src/ui/rename/tree.rs
+#, rust-format
+msgid "{name}, warning"
+msgstr ""
+
+#: src/ui/rename/tree.rs
+#, rust-format
+msgid "{name}, error"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Go to the next one"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Working out the new names…"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "_Undo Last Rename"
+msgstr ""
+
+#: src/ui/rename/window.rs src/ui/wizard.rs
+msgid "_Template"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "_New"
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "{files} file with errors"
+msgid_plural "{files} files with errors"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "{files} file with warnings"
+msgid_plural "{files} files with warnings"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/rename/window.rs
+msgid "_Edit"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "All files have these names already."
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "This template cannot be used now"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Moves and renames inside the library folder that each file is in."
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Copies and renames inside the library folder that each file is in."
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Moves and renames into the library folder {library}."
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Moves and renames into {folder}. The files leave the library."
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Moves and renames into {folder}."
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Copies and renames into the library folder {library}, as these files cannot be moved."
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Copies and renames into {folder}, as these files cannot be moved."
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Copies and renames into the library folder {library}."
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Copies and renames into {folder}."
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "There is nothing to undo"
+msgstr ""
+
+#. Translators: “The last one” is the last rename, which has copied files.
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Delete the {copies} copy that the last one has made"
+msgid_plural "Delete the {copies} copies that the last one has made"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Give the {files} file its old name and folder back"
+msgid_plural "Give the {files} files their old names and folders back"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/rename/window.rs
+msgid "Could not delete the template"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Leave the Files as They Are"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Forget the earlier rename. Its files stay where they are now, and some can have names that start with ~rename-"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Files are being renamed"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Copying and comparing the files"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "The files have changed"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "The last rename cannot be undone"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Nothing was changed."
+msgstr ""
+
+#. Translators: {needed} and {left} are sizes such as 2.5 GB. {place} is the path
+#. of a folder.
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "The files need {needed}, and {place} has {left} left. Nothing was changed."
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Not enough space"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Could not rename the files"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Could not move the files"
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Could not copy the files"
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "{path}: {reason}. Nothing was changed."
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "An earlier rename is still halfway"
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "The app was interrupted, and cannot finish it or put its files back now: {reason}. It tries again when you open this window, when the library is refreshed (F5), and when it starts."
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Only renames. The files stay in their folders."
+msgstr ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Move {files} File"
+msgid_plural "Move {files} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/rename/window.rs
+#, rust-format
+msgid "Copy {files} File"
+msgid_plural "Copy {files} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: The heading of the templates that come with the app.
+#: src/ui/rename/window.rs
+msgid "Built-in"
+msgstr ""
+
+#. Translators: The heading of the templates that the user has made.
+#. Translators: A replacement that the user added.
+#: src/ui/rename/window.rs src/ui/settings/files.rs
+msgid "Your own"
 msgstr ""
 
 #: src/ui/replaygain.rs
@@ -10630,11 +11276,6 @@ msgstr ""
 msgid "Never split the name in the field (Enter)"
 msgstr ""
 
-#: src/ui/settings/artists.rs src/ui/settings/lists.rs
-#: src/ui/settings/mapping.rs
-msgid "Remove"
-msgstr ""
-
 #: src/ui/settings/artists.rs
 msgid "Split the selected names like any other text"
 msgstr ""
@@ -10880,11 +11521,6 @@ msgctxt "heading"
 msgid "Not allowed on"
 msgstr ""
 
-#. Translators: A text is replaced with nothing.
-#: src/ui/settings/files.rs
-msgid "Nothing"
-msgstr ""
-
 #: src/ui/settings/files.rs
 msgid "_With"
 msgstr ""
@@ -10892,11 +11528,6 @@ msgstr ""
 #. Translators: A text is replaced with nothing.
 #: src/ui/settings/files.rs
 msgid "(nothing)"
-msgstr ""
-
-#. Translators: A replacement that the user added.
-#: src/ui/settings/files.rs
-msgid "Your own"
 msgstr ""
 
 #. Translators: For screen readers. {text} is replaced in the names of files. {systems} says
@@ -11528,10 +12159,6 @@ msgstr ""
 msgid "Go to the next file (Alt+N or Page Down)"
 msgstr ""
 
-#: src/ui/wizard.rs
-msgid "_Template"
-msgstr ""
-
 #. Translators: The place of the current file among all files.
 #: src/ui/wizard.rs
 #, rust-format
@@ -11807,14 +12434,6 @@ msgstr ""
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Identifiers"
-msgstr ""
-
-#: src/ui/wizard/template/editor.rs
-msgid "Edit Template"
-msgstr ""
-
-#: src/ui/wizard/template/editor.rs
-msgid "New Template"
 msgstr ""
 
 #. Translators: An entry in a list of tags: all of the user's own tags that no tab has.

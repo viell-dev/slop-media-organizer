@@ -6,7 +6,10 @@ use std::{
 };
 
 use gtk::{accessible::Relation, glib, prelude::*};
-use media_organizer::rename::{Content, Level, Part};
+use media_organizer::{
+    rename::{Content, Level, Part},
+    tr,
+};
 
 use super::{
     part,
@@ -51,7 +54,7 @@ impl Parts {
     /// is called.
     pub(in crate::ui) fn new(offer: Offer, title: &gtk::Label) -> Rc<Self> {
         let button = |label: &str| gtk::Button::builder().label(label).build();
-        let row = Toolbar::new("Parts");
+        let row = Toolbar::new(tr!("Parts"));
         row.set_css_classes(&["name-parts"]);
         row.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
         let this = Rc::new(Self {
@@ -61,10 +64,10 @@ impl Parts {
             chosen: Cell::default(),
             row,
             empty: note(""),
-            edit: button("Edit"),
-            left: button("Move Left"),
-            right: button("Move Right"),
-            remove: button("Remove"),
+            edit: button(tr!("Edit")),
+            left: button(tr!("Move Left")),
+            right: button(tr!("Move Right")),
+            remove: button(tr!("Remove")),
             changed: OnceCell::new(),
         });
         let parts = gtk::Box::builder()
@@ -100,7 +103,7 @@ impl Parts {
     fn buttons(self: &Rc<Self>) -> gtk::Box {
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let tag = Picker::new(
-            "Add Tag",
+            tr!("Add Tag"),
             &self.offer,
             glib::clone!(
                 #[weak(rename_to = this)]
@@ -111,7 +114,7 @@ impl Parts {
         // Its name is short and stays the same, unlike that of a chosen tag.
         tag.label.set_ellipsize(gtk::pango::EllipsizeMode::None);
         buttons.append(&tag.button);
-        let text = gtk::Button::with_label("Add Text");
+        let text = gtk::Button::with_label(tr!("Add Text"));
         text.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,

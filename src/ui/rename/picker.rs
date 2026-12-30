@@ -6,6 +6,7 @@ use gtk::{accessible::Property, glib, prelude::*};
 use media_organizer::{
     rename::Value,
     tags::{Custom, Field},
+    tr,
 };
 
 use crate::ui::{dialog, search};
@@ -124,7 +125,11 @@ fn list(values: &[(Value, String)], about: usize) -> gtk::ListBox {
         let starts = before.is_none_or(|before| is_about(before) != about);
         let heading = starts.then(|| {
             gtk::Label::builder()
-                .label(if about { "About the file" } else { "Tags" })
+                .label(if about {
+                    tr!("About the file")
+                } else {
+                    tr!("Tags")
+                })
                 .xalign(0.0)
                 .margin_start(8)
                 .margin_top(4)

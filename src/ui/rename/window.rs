@@ -21,6 +21,7 @@ use media_organizer::{
         Action, Failure, Last, Place, Plan, Progress, Refused, Replacements, Selection, Template,
     },
     tags::Custom,
+    tr, tr_count,
 };
 
 use super::{
@@ -28,9 +29,7 @@ use super::{
     templates::Templates,
     tree::{State, Tree, problems},
 };
-use crate::ui::{
-    appearance::Panel, dialog, editor::count, icons::Icon, session::Hold, soon, template_file,
-};
+use crate::ui::{appearance::Panel, dialog, icons::Icon, session::Hold, soon, template_file};
 
 /// How long the names can take to be worked out before the window says that they take a while. Most
 /// take less.
@@ -107,7 +106,7 @@ impl Widgets {
     fn new() -> Self {
         let counter = |class: &str| {
             let button = gtk::Button::builder()
-                .tooltip_text("Go to the next one")
+                .tooltip_text(tr!("Go to the next one"))
                 .css_classes(["flat", "counter", class])
                 .visible(false)
                 .build();
@@ -122,11 +121,11 @@ impl Widgets {
         };
         Self {
             choice: gtk::DropDown::builder().hexpand(true).build(),
-            delete: gtk::Button::with_mnemonic("_Delete"),
+            delete: gtk::Button::with_mnemonic(tr!("_Delete")),
             about: line(),
             top: gtk::Box::new(gtk::Orientation::Vertical, 12),
             working: gtk::Label::builder()
-                .label("Working out the new names…")
+                .label(tr!("Working out the new names…"))
                 .css_classes(["dim-label"])
                 .halign(gtk::Align::Center)
                 .valign(gtk::Align::Center)
@@ -146,8 +145,8 @@ impl Widgets {
                 .hexpand(true)
                 .visible(false)
                 .build(),
-            undo: gtk::Button::with_mnemonic("_Undo Last Rename"),
-            cancel: gtk::Button::with_label("Cancel"),
+            undo: gtk::Button::with_mnemonic(tr!("_Undo Last Rename")),
+            cancel: gtk::Button::with_label(tr!("Cancel")),
             commit: gtk::Button::with_label(verb(Action::Rename)),
         }
     }
@@ -155,7 +154,7 @@ impl Widgets {
     /// Put them in the window, around the tree.
     fn arrange(&self, content: &gtk::Box, tree: &Tree, edit: &gtk::Box) -> gtk::Button {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let label = gtk::Label::with_mnemonic("_Template");
+        let label = gtk::Label::with_mnemonic(tr!("_Template"));
         label.set_mnemonic_widget(Some(&self.choice));
         self.choice
             .update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
@@ -163,7 +162,7 @@ impl Widgets {
             .update_relation(&[Relation::DescribedBy(&[self.about.upcast_ref()])]);
         row.append(&label);
         row.append(&self.choice);
-        let new = gtk::Button::with_mnemonic("_New");
+        let new = gtk::Button::with_mnemonic(tr!("_New"));
         row.append(edit);
         row.append(&new);
         row.append(&self.delete);
@@ -224,12 +223,22 @@ impl Widgets {
     /// Show how many files have something wrong.
     fn count(&self, plan: Option<&Plan>) {
         let numbers = plan.map_or((0, 0), |plan| (plan.errors(), plan.warnings()));
-        for (button, number, what) in [
-            (&self.errors, numbers.0, "errors"),
-            (&self.warnings, numbers.1, "warnings"),
+        let errors = tr_count!(
+            "{files} file with errors",
+            "{files} files with errors",
+            files = numbers.0
+        );
+        let warnings = tr_count!(
+            "{files} file with warnings",
+            "{files} files with warnings",
+            files = numbers.1
+        );
+        for (button, number, label) in [
+            (&self.errors, numbers.0, errors),
+            (&self.warnings, numbers.1, warnings),
         ] {
             button.set_visible(number > 0);
-            button.set_label(&format!("{} with {what}", count(number, "file", "files")));
+            button.set_label(&label);
         }
     }
 }
@@ -242,7 +251,7 @@ pub(in crate::ui) fn open(
     run: impl Fn(Renaming) -> Arc<AtomicBool> + 'static,
     closed: impl FnOnce() + 'static,
 ) -> Rc<RenameFiles> {
-    let (window, content) = dialog::titled(parent, Icon::Rename, "Rename Files", 760);
+    let (window, content) = dialog::titled(parent, Icon::Rename, tr!("Rename Files"), 760);
     dialog::set_height(&window, 620);
     dialog::set_panel(&window, Panel::Files);
     let in_library = opening.songs.iter().any(|song| song.in_library);
@@ -270,7 +279,7 @@ pub(in crate::ui) fn open(
         tree: Tree::new(),
         widgets: Widgets::new(),
     });
-    let edit = gtk::Button::with_mnemonic("_Edit");
+    let edit = gtk::Button::with_mnemonic(tr!("_Edit"));
     let actions = template_file::buttons(
         &edit,
         glib::clone!(
@@ -369,7 +378,7 @@ impl RenameFiles {
     /// Offer the templates there are.
     fn list_templates(&self) {
         let templates = self.templates.borrow();
-        let names: Vec<_> = templates.all().map(|template| &*template.name).collect();
+        let names: Vec<_> = templates.titles().collect();
         let (built_in, own) = names.split_at(templates.built_in());
         let groups = gio::ListStore::new::<gtk::StringList>();
         for group in [built_in, own] {
@@ -459,20 +468,18 @@ impl RenameFiles {
         self.action.set(plan.action());
         let about = self.about(self.templates.borrow().chosen());
         widgets.about.set_text(&about);
-        let verb = verb(plan.action());
-        let label = format!("{verb} {}", count(names, "File", "Files"));
-        widgets.commit.set_label(&label);
+        widgets.commit.set_label(&command(plan.action(), names));
         widgets.count(Some(&plan));
         // A file that stays for another reason has no new name.
         let all_go = plan.songs.iter().all(|row| row.to.is_some());
         let same = plan.trouble.is_none() && plan.errors() == 0 && changed == 0 && all_go;
         widgets.note.set_text(if same {
-            "All files have these names already."
+            tr!("All files have these names already.")
         } else {
             ""
         });
         let trouble = plan.trouble.clone().map(|trouble| Message {
-            title: "This template cannot be used now".to_owned(),
+            title: tr!("This template cannot be used now").to_owned(),
             lines: vec![trouble],
             halfway: false,
         });
@@ -503,42 +510,70 @@ impl RenameFiles {
     /// What a template does, in a line.
     fn about(&self, template: &Template) -> String {
         let action = self.action.get();
-        let does = match action {
-            Action::Rename => return "Only renames. The files stay in their folders.".to_owned(),
-            Action::Move => "Moves",
-            Action::Copy => "Copies",
-        };
         let Place::Folder(folder) = &template.place else {
-            return format!("{does} and renames inside the library folder that each file is in.");
+            return match action {
+                Action::Rename => only_renames(),
+                Action::Move => {
+                    tr!("Moves and renames inside the library folder that each file is in.")
+                }
+                Action::Copy => {
+                    tr!("Copies and renames inside the library folder that each file is in.")
+                }
+            }
+            .to_owned();
         };
-        let place = editor::place_name(folder, &self.folders);
-        if action != template.action {
-            return format!("{does} and renames {place}, as these files cannot be moved.");
-        }
-        let mut about = format!("{does} and renames {place}.");
         let outside = !self.folders.iter().any(|root| folder.starts_with(root));
-        if action == Action::Move && outside && self.in_library {
-            about.push_str(" The files leave the library.");
+        let library = editor::library_name(folder, &self.folders);
+        let folder = folder.display();
+        match (action, library) {
+            (Action::Rename, _) => only_renames().to_owned(),
+            (Action::Move, Some(library)) => {
+                tr!(
+                    "Moves and renames into the library folder {library}.",
+                    library
+                )
+            }
+            (Action::Move, None) if outside && self.in_library => tr!(
+                "Moves and renames into {folder}. The files leave the library.",
+                folder
+            ),
+            (Action::Move, None) => tr!("Moves and renames into {folder}.", folder),
+            (Action::Copy, Some(library)) if action != template.action => tr!(
+                "Copies and renames into the library folder {library}, as these files cannot be \
+                 moved.",
+                library
+            ),
+            (Action::Copy, None) if action != template.action => tr!(
+                "Copies and renames into {folder}, as these files cannot be moved.",
+                folder
+            ),
+            (Action::Copy, Some(library)) => tr!(
+                "Copies and renames into the library folder {library}.",
+                library
+            ),
+            (Action::Copy, None) => tr!("Copies and renames into {folder}.", folder),
         }
-        about
     }
 
     /// Say what **Undo Last Rename** does.
     fn show_last(&self) {
         let undo = &self.widgets.undo;
         undo.set_tooltip_text(Some(&match self.last.get() {
-            None => "There is nothing to undo".to_owned(),
+            None => tr!("There is nothing to undo").to_owned(),
             Some(Last {
                 copies: true,
                 songs,
-            }) => {
-                let songs = count(songs, "copy", "copies");
-                format!("Delete the {songs} that the last one has made")
-            }
-            Some(Last { songs, .. }) => {
-                let songs = count(songs, "file its", "files their");
-                format!("Give the {songs} old name and folder back")
-            }
+            }) => tr_count!(
+                // Translators: “The last one” is the last rename, which has copied files.
+                "Delete the {copies} copy that the last one has made",
+                "Delete the {copies} copies that the last one has made",
+                copies = songs
+            ),
+            Some(Last { songs, .. }) => tr_count!(
+                "Give the {files} file its old name and folder back",
+                "Give the {files} files their old names and folders back",
+                files = songs
+            ),
         }));
         self.update_buttons();
     }
@@ -630,7 +665,7 @@ impl RenameFiles {
         let deleted = self.templates.borrow_mut().delete();
         if let Err(error) = deleted {
             self.tell(Some(&Message {
-                title: "Could not delete the template".to_owned(),
+                title: tr!("Could not delete the template").to_owned(),
                 lines: vec![error],
                 halfway: false,
             }));
@@ -651,11 +686,11 @@ impl RenameFiles {
         self.widgets.say(&message.title, &lines);
         if message.halfway {
             let abandon = gtk::Button::builder()
-                .label("Leave the Files as They Are")
-                .tooltip_text(
+                .label(tr!("Leave the Files as They Are"))
+                .tooltip_text(tr!(
                     "Forget the earlier rename. Its files stay where they are now, and some can \
-                     have names that start with ~rename-",
-                )
+                     have names that start with ~rename-"
+                ))
                 .halign(gtk::Align::Start)
                 .margin_top(4)
                 .build();
@@ -678,9 +713,9 @@ impl RenameFiles {
 
     fn start(&self, what: Renaming) {
         self.widgets.say("", &[]);
-        let hold = Hold::new(self.window().as_ref(), "Files are being renamed");
+        let hold = Hold::new(self.window().as_ref(), tr!("Files are being renamed"));
         self.running.replace(Some(((self.run)(what), hold)));
-        self.widgets.cancel.set_label("Stop");
+        self.widgets.cancel.set_label(tr!("Stop"));
         self.update_buttons();
         // It stays where it is, and nothing gets the focus. A second click or Enter would stop it
         // otherwise.
@@ -708,7 +743,7 @@ impl RenameFiles {
         widgets
             .bar
             .set_fraction(progress.done as f64 / progress.total.max(1) as f64);
-        let about = "Copying and comparing the files";
+        let about = tr!("Copying and comparing the files");
         widgets.bar.set_tooltip_text(Some(about));
         widgets.bar.update_property(&[Property::Label(about)]);
     }
@@ -725,7 +760,7 @@ impl RenameFiles {
         let widgets = &self.widgets;
         widgets.bar.set_visible(false);
         widgets.note.set_visible(true);
-        widgets.cancel.set_label("Cancel");
+        widgets.cancel.set_label(tr!("Cancel"));
         widgets.cancel.set_sensitive(true);
         self.show_last();
         let message = match renamed {
@@ -738,12 +773,12 @@ impl RenameFiles {
             Renamed::Recovered | Renamed::Abandoned | Renamed::Refused(Refused::NotReady) => None,
             // The preview is made again below, of the files as they are now.
             Renamed::Refused(Refused::Outdated(changed)) => Some(Message {
-                title: "The files have changed".to_owned(),
+                title: tr!("The files have changed").to_owned(),
                 lines: vec![changed.clone()],
                 halfway: false,
             }),
             Renamed::NotUndone(reasons) => Some(Message {
-                title: "The last rename cannot be undone".to_owned(),
+                title: tr!("The last rename cannot be undone").to_owned(),
                 lines: reasons.clone(),
                 halfway: false,
             }),
@@ -758,31 +793,47 @@ impl RenameFiles {
     }
 
     fn explain(&self, failure: &Failure) -> Message {
-        let verb = verb(self.action.get()).to_lowercase();
         let (title, text) = match failure {
-            Failure::Stopped => ("Stopped".to_owned(), "Nothing was changed.".to_owned()),
+            Failure::Stopped => (
+                tr!("Stopped").to_owned(),
+                tr!("Nothing was changed.").to_owned(),
+            ),
             Failure::Space {
                 needed,
                 left,
                 place,
             } => {
                 let [needed, left] = [needed, left].map(|size| glib::format_size(*size));
-                let place = place.display();
-                let text = format!(
-                    "The files need {needed}, and {place} has {left} left. Nothing was changed."
+                let text = tr!(
+                    // Translators: {needed} and {left} are sizes such as 2.5 GB. {place} is the path
+                    // of a folder.
+                    "The files need {needed}, and {place} has {left} left. Nothing was changed.",
+                    needed,
+                    place = place.display(),
+                    left
                 );
-                ("Not enough space".to_owned(), text)
+                (tr!("Not enough space").to_owned(), text)
             }
             Failure::Failed { path, reason } => (
-                format!("Could not {verb} the files"),
-                format!("{}: {reason}. Nothing was changed.", path.display()),
+                match self.action.get() {
+                    Action::Rename => tr!("Could not rename the files"),
+                    Action::Move => tr!("Could not move the files"),
+                    Action::Copy => tr!("Could not copy the files"),
+                }
+                .to_owned(),
+                tr!(
+                    "{path}: {reason}. Nothing was changed.",
+                    path = path.display(),
+                    reason
+                ),
             ),
             Failure::Stuck(reason) => (
-                "An earlier rename is still halfway".to_owned(),
-                format!(
+                tr!("An earlier rename is still halfway").to_owned(),
+                tr!(
                     "The app was interrupted, and cannot finish it or put its files back now: \
                      {reason}. It tries again when you open this window, when the library is \
-                     refreshed (F5), and when it starts."
+                     refreshed (F5), and when it starts.",
+                    reason
                 ),
             ),
         };
@@ -794,11 +845,24 @@ impl RenameFiles {
     }
 }
 
-const fn verb(action: Action) -> &'static str {
+fn only_renames() -> &'static str {
+    tr!("Only renames. The files stay in their folders.")
+}
+
+fn verb(action: Action) -> &'static str {
     match action {
-        Action::Rename => "Rename",
-        Action::Move => "Move",
-        Action::Copy => "Copy",
+        Action::Rename => tr!("Rename"),
+        Action::Move => tr!("Move"),
+        Action::Copy => tr!("Copy"),
+    }
+}
+
+/// What the button says for this many files.
+fn command(action: Action, files: usize) -> String {
+    match action {
+        Action::Rename => tr_count!("Rename {files} File", "Rename {files} Files", files),
+        Action::Move => tr_count!("Move {files} File", "Move {files} Files", files),
+        Action::Copy => tr_count!("Copy {files} File", "Copy {files} Files", files),
     }
 }
 
@@ -808,9 +872,15 @@ fn headers(first: usize) -> gtk::SignalListItemFactory {
     factory.connect_bind(move |_, header| {
         let header = header.downcast_ref::<gtk::ListHeader>().expect("header");
         let name = if (header.start() as usize) < first {
-            "Built-in"
+            tr!(
+                // Translators: The heading of the templates that come with the app.
+                "Built-in"
+            )
         } else {
-            "Your own"
+            tr!(
+                // Translators: The heading of the templates that the user has made.
+                "Your own"
+            )
         };
         let label = gtk::Label::builder()
             .label(name)

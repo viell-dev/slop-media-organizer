@@ -3,6 +3,7 @@
 mod converting;
 mod dialogs;
 mod editing;
+mod renaming;
 
 use super::*;
 use crate::ui::testing::{unmarked, unmarked_in_menu};
@@ -50,6 +51,7 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
     dialogs::open_all(app);
     converting::open_all(app);
+    renaming::open_all(app);
 }
 
 /// A translation changes the label, even in a template, without changing its meaning.

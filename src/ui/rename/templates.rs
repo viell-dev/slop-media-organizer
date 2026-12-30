@@ -131,6 +131,16 @@ impl Templates {
         let alike = |other: &str| other.to_lowercase() == name;
         others.any(|(index, other)| !(renamed && index == self.chosen) && alike(&other.name))
             || self.taken.iter().any(|taken| alike(taken))
+            || self.is_shown(&name, renamed)
+    }
+
+    /// Whether the list has this name for a built-in template in the language of the app. A template
+    /// that got it in another language can keep it.
+    fn is_shown(&self, lowercase: &str, renamed: bool) -> bool {
+        let alike = |other: &str| other.to_lowercase() == lowercase;
+        let mut built_in = self.built_in.iter();
+        built_in.any(|template| alike(title(&template.name)))
+            && !(renamed && alike(&self.chosen().name))
     }
 
     /// A copy of a template with a name of its own.

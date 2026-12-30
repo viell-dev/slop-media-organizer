@@ -3,6 +3,7 @@
 use media_organizer::{
     rename::{Content, Level, Missing, Test, Value},
     tags::Custom,
+    tr,
 };
 use serde::{Deserialize, Serialize};
 
@@ -55,18 +56,18 @@ impl Templates {
         let (action, _) = ACTIONS
             .into_iter()
             .find(|(_, key)| *key == pattern.action)
-            .ok_or("The template has an unknown action.")?;
+            .ok_or_else(|| tr!("The template has an unknown action."))?;
         let place = if let Some(uri) = pattern.place {
             let path = gio::File::for_uri(&uri)
                 .path()
                 .filter(|path| path.is_absolute())
-                .ok_or("The destination folder is not a path on this computer.")?;
+                .ok_or_else(|| tr!("The destination folder is not a path on this computer."))?;
             Place::Folder(path)
         } else {
             Place::Own
         };
         if action == Action::Rename && !pattern.folders.is_empty() {
-            return Err("A template that only renames files cannot make folders.".into());
+            return Err(tr!("A template that only renames files cannot make folders.").into());
         }
         let folders = pattern
             .folders
@@ -75,7 +76,7 @@ impl Templates {
             .collect::<Result<_, _>>()?;
         let file = level(&pattern.file, &mut tags)?;
         if file.is_empty() {
-            return Err(tags.empty("The template has no usable file name."));
+            return Err(tags.empty(tr!("The template has no usable file name.")));
         }
         let mut template = Template {
             name,
@@ -96,18 +97,19 @@ impl Templates {
 }
 
 fn level(source: &str, tags: &mut Tags) -> Result<Level, String> {
-    let parts = text::read(source).ok_or("The template has an invalid file or folder name.")?;
+    let parts = text::read(source)
+        .ok_or_else(|| tr!("The template has an invalid file or folder name."))?;
     let mut level = Vec::new();
     for mut part in parts {
         if matches!(&part.content, Content::Text(text) if text.is_empty()) {
-            return Err("The template has an empty text part.".into());
+            return Err(tr!("The template has an empty text part.").into());
         }
         // Never make a conditional part unconditional, even when only the comparison is missing.
         let mut keep = true;
         let mut resolve = |value: &mut Value| -> Result<(), String> {
             if let Value::Tag(field) = value {
                 if !field.has_text_column() {
-                    return Err("A tag in the template cannot be used in names.".into());
+                    return Err(tr!("A tag in the template cannot be used in names.").into());
                 }
                 keep &= tags.resolve(field)?;
             }
@@ -118,7 +120,7 @@ fn level(source: &str, tags: &mut Tags) -> Result<Level, String> {
                 || written.length > 999
                 || written.unknown.chars().count() > 1
             {
-                return Err("The template has an invalid number or length setting.".into());
+                return Err(tr!("The template has an invalid number or length setting.").into());
             }
             resolve(&mut written.value)?;
             if let Missing::Other(other, _) = &mut written.missing {
