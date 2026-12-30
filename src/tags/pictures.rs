@@ -34,7 +34,10 @@ const LINK: &str = "-->";
 const DAMAGE: usize = 1024;
 
 /// Why an edit cannot change a picture that goes with the next save of the file anyway.
-pub(crate) const REMOVED: &str = "A save removes it, as the settings say";
+pub(crate) const REMOVED: &str = tr_mark!(
+    // Translators: “it” is a picture that the user cannot edit.
+    "A save removes it, as the settings say"
+);
 
 const TWO_OF_A_TYPE: &str = tr_mark!("An APE tag can only have one picture of each type");
 const TWO_ICONS: &str =
@@ -970,7 +973,10 @@ pub fn lock(file: InFile<'_>, location: Location, picture: &Picture) -> Option<&
     Some(if goes {
         REMOVED
     } else {
-        "The settings leave it alone"
+        tr_mark!(
+            // Translators: “it” is a picture that the user cannot edit.
+            "The settings leave it alone"
+        )
     })
 }
 

@@ -13,22 +13,22 @@ use super::{Column, Records};
 use crate::{
     grid::{CellId, Grid, RecordId},
     tags::{
-        self, Field, Format, InFile, Location, Use, Version,
+        self, Custom, Field, Format, InFile, Location, Use, Version,
         pictures::{
             Digest, Edit, Kind, List, Picture, REMOVED, edit_use, fit, holds, lock, moves,
             takes_new, webm, writable,
         },
     },
+    tr, tr_count, tr_mark, translation,
 };
 
-const WEBM: &str =
-    "the WebM guidelines do not support attachments. You can only remove pictures from WebM files";
-const SUBTRACK: &str = "the app edits the pictures of the whole recording";
-const UNKNOWN: &str = "the tags are not read yet, or cannot be read";
 /// Why a file is left out whose pictures could not be read.
-pub const UNREADABLE: &str = "the pictures cannot be read";
-const HIDDEN: &str = "The tag Pictures is hidden in the settings";
-const NO_PLACE: &str = "The settings let no save write pictures of this type to such files";
+pub const UNREADABLE: &str = tr_mark!(
+    // Translators: In “1 file is left out: the pictures cannot be read.”
+    "the pictures cannot be read"
+);
+const NO_PLACE: &str =
+    tr_mark!("The settings let no save write pictures of this type to such files");
 
 /// The pictures of a file, with the kind of metadata that has each.
 pub type Found = Vec<(Location, Picture)>;
@@ -139,8 +139,8 @@ impl Source {
                 read.map(|()| found)
             }
         };
-        let found = read.map_err(|error| error.to_string())?;
-        let (bytes, is_damaged) = found.ok_or("The picture is missing or damaged.")?;
+        let found = read.map_err(|error| error.describe(&Custom::default()))?;
+        let (bytes, is_damaged) = found.ok_or(tr!("The picture is missing or damaged."))?;
         Ok((bytes.into(), is_damaged))
     }
 }
@@ -214,11 +214,65 @@ fn pending(grid: &Grid, cell: CellId) -> Option<&Edit> {
 pub struct Chosen {
     /// Their records, each once.
     pub files: Vec<RecordId>,
-    left_out: LeftOut,
+    left_out: BTreeMap<Skip, usize>,
 }
 
-/// Why something is left out, and how many files and subtracks that is about.
-type LeftOut = BTreeMap<String, usize>;
+/// Keep the reason for skipping a file or subtrack separate from the way it is shown.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Skip {
+    Webm,
+    Unsupported(Format),
+    Subtrack,
+    Read(&'static str),
+    Unknown,
+}
+
+impl Skip {
+    /// The reason when no file can be edited.
+    fn sentence(self) -> String {
+        match self {
+            Self::Webm => tr!(
+                "The WebM guidelines do not support attachments. You can only remove pictures from WebM files"
+            ).to_owned(),
+            Self::Unsupported(format) => tr!(
+                "The app cannot write pictures to {format} files", format = format.title()
+            ),
+            Self::Subtrack => tr!("The app edits the pictures of the whole recording").to_owned(),
+            Self::Read(_) => tr!("The pictures cannot be read").to_owned(),
+            Self::Unknown => tr!("The tags are not read yet, or cannot be read").to_owned(),
+        }
+    }
+
+    /// The same reason with a count when other files can still be edited.
+    fn note(self, count: usize) -> String {
+        let reason = match self {
+            Self::Webm => tr!(
+                // Translators: After “1 file is left out:” in Edit Pictures.
+                "the WebM guidelines do not support attachments. You can only remove pictures from WebM files"
+            ).to_owned(),
+            Self::Unsupported(format) => tr!(
+                // Translators: After “1 file is left out:” in Edit Pictures.
+                "the app cannot write pictures to {format} files", format = format.title()
+            ),
+            Self::Subtrack => return tr_count!(
+                "{count} subtrack is left out: the app edits the pictures of the whole recording.",
+                "{count} subtracks are left out: the app edits the pictures of the whole recording.",
+                count
+            ),
+            Self::Read(reason) => translation::find(reason).to_owned(),
+            Self::Unknown => tr!(
+                // Translators: After “1 file is left out:” in Edit Pictures.
+                "the tags are not read yet, or cannot be read"
+            ).to_owned(),
+        };
+        tr_count!(
+            "{count} file is left out: {reason}.",
+            "{count} files are left out: {reason}.",
+            count,
+            reason,
+        )
+    }
+}
 
 impl Chosen {
     /// The files among these records.
@@ -228,10 +282,10 @@ impl Chosen {
     pub fn new(grid: &Grid, chosen: &[RecordId]) -> Result<Self, String> {
         let mut list = Self::default();
         let Some(records) = grid.source::<Records>() else {
-            return Err(sentence(UNKNOWN));
+            return Err(Skip::Unknown.sentence());
         };
         if records.columns().custom().hidden(Field::Pictures) {
-            return Err(HIDDEN.to_owned());
+            return Err(tr!("The tag Pictures is hidden in the settings").to_owned());
         }
         let empty_webm =
             |data: &tags::Metadata| webm(data.in_file()) && data.tags.picture_text().is_empty();
@@ -244,14 +298,13 @@ impl Chosen {
                 if !records.is_song(file) && all.contains(&file) {
                     continue;
                 }
-                SUBTRACK.to_owned()
+                Skip::Subtrack
             } else {
                 match records.metadata(record) {
-                    None => UNKNOWN.to_owned(),
-                    Some(data) if empty_webm(data) => WEBM.to_owned(),
+                    None => Skip::Unknown,
+                    Some(data) if empty_webm(data) => Skip::Webm,
                     Some(data) if locations(data.format).next().is_none() => {
-                        let format = data.format.title();
-                        format!("the app cannot write pictures to {format} files")
+                        Skip::Unsupported(data.format)
                     }
                     Some(_) => continue,
                 }
@@ -268,17 +321,11 @@ impl Chosen {
         };
         list.files = chosen.iter().filter(is_file).copied().collect();
         if list.files.is_empty() {
-            let reasons = list.left_out.keys().next();
-            return Err(sentence(reasons.map_or(UNKNOWN, String::as_str)));
+            let reason = list.left_out.keys().next().unwrap_or(&Skip::Unknown);
+            return Err(reason.sentence());
         }
         Ok(list)
     }
-}
-
-fn sentence(reason: &str) -> String {
-    let mut letters = reason.chars();
-    let first = letters.next().into_iter().flat_map(char::to_uppercase);
-    first.chain(letters).collect()
 }
 
 /// The kinds of metadata with pictures that a save can write to files of a format.
@@ -295,7 +342,7 @@ pub struct Pictures {
     rows: Vec<Row>,
     /// Whether a new front cover takes the place of those that the files have.
     replaces: bool,
-    left_out: LeftOut,
+    left_out: BTreeMap<Skip, usize>,
 }
 
 /// The pictures of a file.
@@ -623,12 +670,13 @@ impl Pictures {
         let field = records.columns().field(Column::Tag(Field::Pictures));
         let mut ids = HashMap::new();
         for (record, found) in chosen.files.into_iter().zip(found) {
-            let found =
-                found.and_then(|found| Ok((found, records.metadata(record).ok_or(UNKNOWN)?)));
+            let found = found
+                .map_err(Skip::Read)
+                .and_then(|found| Ok((found, records.metadata(record).ok_or(Skip::Unknown)?)));
             let (found, data) = match found {
                 Ok(found) => found,
                 Err(reason) => {
-                    *pictures.left_out.entry(reason.to_owned()).or_default() += 1;
+                    *pictures.left_out.entry(reason).or_default() += 1;
                     continue;
                 }
             };
@@ -740,7 +788,10 @@ impl Pictures {
             (is_shown && fate != Fate::Removed).then_some(Shown {
                 row: number,
                 picture: &row.picture,
-                fate,
+                fate: match fate {
+                    Fate::Locked(reason) => Fate::Locked(translation::find(reason)),
+                    other => other,
+                },
                 files,
                 damaged: outcome.damage.rows[number],
                 has_type: !row.is_plain,
@@ -927,66 +978,83 @@ impl Pictures {
                 let is_damaged = |store: &Store| store.before.iter().any(Picture::is_damaged);
                 let files = self.files.iter();
                 let files = files.filter(|file| file.stores.iter().any(is_damaged));
-                (files.count(), "After you save, no damaged picture is left.")
+                (
+                    files.count(),
+                    tr!("After you save, no damaged picture is left."),
+                )
             }
             Damage {
                 files,
                 can_repair: true,
                 ..
-            } => (*files, "Most programs do not show them."),
-            damage => (damage.files, "The settings let no save change them."),
+            } => (
+                *files,
+                tr!(
+                    // Translators: “them” means the pictures that Windows has damaged.
+                    "Most programs do not show them."
+                ),
+            ),
+            damage => (
+                damage.files,
+                tr!(
+                    // Translators: “them” means the pictures that Windows has damaged.
+                    "The settings let no save change them."
+                ),
+            ),
         };
-        let place = match files {
-            0 => return None,
-            1 if self.files.len() == 1 => "this file".to_owned(),
-            1 => "1 file".to_owned(),
-            files => format!("{files} files"),
+        if files == 0 {
+            return None;
+        }
+        let damage = if self.files.len() == 1 {
+            tr!("Windows has damaged pictures in this file.").to_owned()
+        } else {
+            tr_count!(
+                "Windows has damaged pictures in {files} file.",
+                "Windows has damaged pictures in {files} files.",
+                files
+            )
         };
-        Some(format!("Windows has damaged pictures in {place}. {more}"))
+        Some(format!("{damage} {more}"))
     }
 
     /// What the user should know about the files, one sentence each.
     #[must_use]
     pub fn notes(&self, outcome: &Outcome) -> Vec<String> {
-        let count = |number, one: &str, more: &str| match number {
-            1 => format!("1 {one}"),
-            _ => format!("{number} {more}"),
-        };
-        let left_out = self.left_out.iter().map(|(reason, number)| {
-            let what = if reason == SUBTRACK {
-                count(*number, "subtrack is", "subtracks are")
-            } else {
-                count(*number, "file is", "files are")
-            };
-            format!("{what} left out: {reason}.")
-        });
+        let left_out = self
+            .left_out
+            .iter()
+            .map(|(reason, count)| reason.note(*count));
         let mut notes: Vec<_> = left_out.collect();
-        if self.files.iter().any(|file| file.webm) && !self.left_out.contains_key(WEBM) {
-            notes.push(format!("{}.", sentence(WEBM)));
+        if self.files.iter().any(|file| file.webm) && !self.left_out.contains_key(&Skip::Webm) {
+            notes.push(format!("{}.", Skip::Webm.sentence()));
         }
         let outdated = self.files.iter().filter(|file| file.is_outdated).count();
         if outdated > 0 {
-            let files = count(outdated, "file", "files");
-            notes.push(format!(
-                "Another program has changed the pictures of {files}, so your earlier edit is gone there."
+            notes.push(tr_count!(
+                "Another program has changed the pictures of {files} file, so your earlier edit is gone there.",
+                "Another program has changed the pictures of {files} files, so your earlier edit is gone there.",
+                files = outdated
             ));
         }
         if outcome.without_new > 0 {
-            let files = count(outcome.without_new, "file does", "files do");
-            notes.push(format!(
-                "{files} not get the new picture, as the settings let no save write it there."
+            notes.push(tr_count!(
+                "{files} file does not get the new picture, as the settings let no save write it there.",
+                "{files} files do not get the new picture, as the settings let no save write it there.",
+                files = outcome.without_new
             ));
         }
         if outcome.kept > 0 {
-            let files = count(outcome.kept, "file keeps", "files keep");
-            notes.push(format!(
-                "{files} the picture as it was, as the settings let no save change it there."
+            notes.push(tr_count!(
+                "{files} file keeps the picture as it was, as the settings let no save change it there.",
+                "{files} files keep the picture as it was, as the settings let no save change it there.",
+                files = outcome.kept
             ));
         }
         if outcome.plain > 0 {
-            let files = count(outcome.plain, "MP4 file does", "MP4 files do");
-            notes.push(format!(
-                "{files} not get the type and the description, as pictures have none there."
+            notes.push(tr_count!(
+                "{files} MP4 file does not get the type and the description, as pictures have none there.",
+                "{files} MP4 files do not get the type and the description, as pictures have none there.",
+                files = outcome.plain
             ));
         }
         notes
@@ -1139,9 +1207,14 @@ impl Outcome {
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         let (reason, number) = self.refused.iter().next()?;
+        let reason = translation::find(reason);
         Some(match number {
             1 => format!("{reason}."),
-            _ => format!("{reason}. This is about {number} of the files."),
+            _ => tr!(
+                "{reason}. This is about {number} of the files.",
+                reason,
+                number
+            ),
         })
     }
 

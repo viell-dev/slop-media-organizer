@@ -596,3 +596,67 @@ fn picture_types_are_translated_only_for_display() {
     assert!(own.name().contains("My {description}"));
     assert!(format!("{own:?}").starts_with("Other “My {description}”, JPEG, 11 bytes "));
 }
+
+#[test]
+fn picture_notes_count_files_before_translating_the_reasons() {
+    use media_organizer::{
+        folder::pictures::{Chosen, Pictures, UNREADABLE},
+        tags::pictures::{Kind, Picture},
+    };
+
+    start();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let custom = Custom::default();
+    let names = [
+        "tone.webm",
+        "tone.wv",
+        "tone.wv",
+        "tone.m4a",
+        "tone.mp3",
+        "tone.flac",
+    ];
+    let mut records = Records::new(
+        dir.clone(),
+        names.iter().map(Into::into).collect(),
+        custom.clone(),
+    );
+    let all = [0, 1, 2, 3, 4, 5].map(RecordId);
+    for (record, name) in all.into_iter().zip(names) {
+        records.set(record, tags::read(&dir.join(name), &custom));
+    }
+    let grid = Grid::new(Box::new(records));
+    translated(&Chosen::new(&grid, &[RecordId(0)]).unwrap_err());
+    let chosen = Chosen::new(&grid, &all).unwrap();
+    assert_eq!(chosen.files, all[1..]);
+    let found = vec![
+        Ok(vec![]),
+        Ok(vec![]),
+        Ok(vec![]),
+        Err(UNREADABLE),
+        Err(UNREADABLE),
+    ];
+    let mut pictures = Pictures::new(&grid, chosen, found);
+    let picture = Picture::with(b"\xff\xd8first").unwrap();
+    let row = pictures.add(&picture);
+    pictures.describe(row, Kind::FRONT, "Cover");
+    let notes = pictures.notes(&pictures.outcome(&grid));
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    for note in &notes {
+        translated(note);
+    }
+    let unreadable = translation::find(UNREADABLE);
+    translated(unreadable);
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.contains(unreadable) && note.contains('2'))
+    );
+    let row = pictures.add(&Picture::with(b"\xff\xd8second").unwrap());
+    pictures.describe(row, Kind::FRONT, "Second");
+    let refusal = pictures.outcome(&grid).refusal().unwrap();
+    translated(&refusal);
+    assert!(refusal.contains('2'));
+    assert!(refusal.contains(translation::find(
+        "An APE tag can only have one picture of each type"
+    )));
+}
