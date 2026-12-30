@@ -11,6 +11,11 @@ uses [Semantic Versioning](https://semver.org/).
   too, instead of **Refresh All**. The menu button of the **Video** panel is called **Video menu**
   instead of **Chapters and tracks**, as it also has the menu and the titles of a disc.
 
+### Fixed
+
+- **Open Website** in the search for an album opens the page of the release on Windows. Before, it
+  only said "Failed to execute helper program".
+
 ## [0.1.0-beta.1] - 2026-12-30
 
 The first beta. Everything that is planned for `0.1.0` is in the app. Its main tasks were tried on
