@@ -13,6 +13,7 @@ have them. What has no key of its own is in a menu or on a button that Tab reach
 | Alt and an underlined letter | Press the button with that letter                     |
 | Enter, Space                 | Press the button that has the focus                   |
 | Escape                       | Close a window or a menu without what was not applied |
+| F1                           | Open this guide in your browser                       |
 
 Hold the pointer over a button without text to read what it does, with its key.
 

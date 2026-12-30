@@ -173,7 +173,8 @@ not belong can only be read, removed or ignored.
 
 ## App
 
-These two pages are only there in the copies of the app that can use them.
+The first two pages are only there in the copies of the app that can use them. **About** is in
+every copy.
 
 ### Application Menu
 
@@ -188,3 +189,10 @@ Updates** looks for a newer one at once.
 **Check automatically** is on at first: the app then looks when it starts, and once a day while it
 is open. It asks GitHub for the list of versions, and sends nothing about your library. A new
 version is only installed if you choose that.
+
+### About
+
+The name and the version of the app, as text that you can select and copy, for example into a
+report. **Open Guide** opens this guide in your browser, as F1 does in every window of the app.
+**Report a Problem** opens [Problems and reports](./reporting.md). The last line names the license
+of the app. The page has no settings, so **Reset Page** is gray there.

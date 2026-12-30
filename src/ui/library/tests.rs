@@ -18,6 +18,7 @@ use crate::ui::{
     wait_for, wait_or_tell, widgets,
 };
 
+mod about;
 mod adding;
 mod advanced;
 mod appearance;
@@ -239,6 +240,7 @@ pub(in crate::ui) fn update(app: &gtk::Application) {
     updates::round_trip(app);
     updates::by_hand(app);
     menu_entry::round_trip(app);
+    about::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {

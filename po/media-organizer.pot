@@ -8321,6 +8321,10 @@ msgstr ""
 msgid "Filepath:"
 msgstr ""
 
+#: src/ui/guide.rs
+msgid "Could not open the guide"
+msgstr ""
+
 #: src/ui/issues.rs
 msgid "Tag editor issues"
 msgstr ""
@@ -11171,6 +11175,33 @@ msgstr[1] ""
 
 #: src/ui/search.rs
 msgid "Search"
+msgstr ""
+
+#. Translators: The guide is the documentation of the app on its website.
+#: src/ui/settings/about.rs
+msgid "Open _Guide"
+msgstr ""
+
+#: src/ui/settings/about.rs
+msgid "Open the guide in your browser (F1)"
+msgstr ""
+
+#: src/ui/settings/about.rs
+msgid "Report a _Problem"
+msgstr ""
+
+#. Translators: The buttons are “Open Guide” and “Report a Problem”.
+#: src/ui/settings/about.rs
+msgid "Both buttons open a page of the guide, which is in English."
+msgstr ""
+
+#: src/ui/settings/about.rs
+msgid "Media Organizer is free software under the GNU General Public License, version 3 or later."
+msgstr ""
+
+#. Translators: A page of the settings, about the app itself.
+#: src/ui/settings/about.rs
+msgid "About"
 msgstr ""
 
 #. Translators: Metadata in Files and Tag Mapping are pages of the settings.

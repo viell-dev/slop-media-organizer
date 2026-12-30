@@ -1,5 +1,6 @@
 //! What the user chooses in **Settings**, the file that keeps it, and the dialog.
 
+mod about;
 mod advanced;
 mod artists;
 mod audio;

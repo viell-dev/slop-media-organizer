@@ -13,6 +13,7 @@ mod dialog;
 mod editor;
 mod file_manager;
 mod frame;
+mod guide;
 mod icons;
 mod issues;
 mod key_file;
