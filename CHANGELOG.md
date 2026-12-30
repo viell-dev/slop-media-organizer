@@ -12,6 +12,8 @@ uses [Semantic Versioning](https://semver.org/).
   instead of **Chapters and tracks**, as it also has the menu and the titles of a disc.
 - The tooltip for a rating of half a star in **Navigation** says “0.5 stars”, as the one in the player
   does.
+- The window that **Edit Subtracks** opens is called **Edit Subtracks of** the file, instead of
+  **Subtracks of** it.
 
 ### Fixed
 

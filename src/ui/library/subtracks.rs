@@ -161,7 +161,7 @@ impl SubtrackEditor {
     ) -> Rc<Self> {
         let path = file.path();
         let name = path.file_name().unwrap_or_default().display();
-        let title = tr!("Subtracks of {name}", name);
+        let title = tr!("Edit Subtracks of {name}", name);
         let window = dialog::headed(parent, Icon::Split, &title, 1150);
         dialog::set_panel(&window, Panel::Files);
         dialog::set_height(&window, 560);
