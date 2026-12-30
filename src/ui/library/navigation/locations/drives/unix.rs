@@ -1,6 +1,6 @@
 //! The drives that the desktop knows.
 
-use std::rc::Rc;
+use std::{collections::HashSet, future, path::PathBuf, rc::Rc};
 
 use gtk::{gio, glib, prelude::*};
 
@@ -136,6 +136,11 @@ fn drive_icon(class: Option<&str>, icons: impl Iterator<Item = gio::Icon>) -> Ic
 pub(super) async fn can_follow(folder: &gio::File) -> bool {
     let drive = folder.query_filesystem_info_future(REMOTE, glib::Priority::DEFAULT);
     drive.await.is_ok_and(|drive| is_local(&drive))
+}
+
+/// The links in a folder that only the system itself uses, which only Windows has.
+pub(super) fn own_links(_folder: &gio::File) -> impl Future<Output = HashSet<PathBuf>> {
+    future::ready(HashSet::new())
 }
 
 /// Whether a drive is local, given its [`REMOTE`] attribute.

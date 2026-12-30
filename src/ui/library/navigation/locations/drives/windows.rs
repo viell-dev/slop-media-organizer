@@ -2,9 +2,13 @@
 //! the main thread.
 
 use std::{
+    collections::HashSet,
     fs,
-    os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
-    path::{Component, Path, Prefix},
+    os::windows::{
+        fs::{MetadataExt, OpenOptionsExt},
+        io::AsRawHandle,
+    },
+    path::{Component, Path, PathBuf, Prefix},
     rc::Rc,
 };
 
@@ -17,7 +21,8 @@ use windows::{
         Foundation::{ERROR_NOT_READY, HANDLE, NO_ERROR},
         NetworkManagement::WNet::WNetGetConnectionW,
         Storage::FileSystem::{
-            BusTypeUsb, FILE_FLAGS_AND_ATTRIBUTES, GetDriveTypeW, GetLogicalDrives,
+            BusTypeUsb, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_FLAGS_AND_ATTRIBUTES,
+            GetDriveTypeW, GetLogicalDrives,
         },
         System::{
             IO::DeviceIoControl,
@@ -224,6 +229,25 @@ pub(super) async fn can_follow(folder: &gio::File) -> bool {
     };
     let local = gio::spawn_blocking(move || is_local(&folder));
     local.await.is_ok_and(|local| local)
+}
+
+/// The links in a folder that only Windows itself uses, by their names. A home folder has some for
+/// old programs, such as **My Documents** beside **Documents**, and nobody can list what is in them.
+pub(super) async fn own_links(folder: &gio::File) -> HashSet<PathBuf> {
+    const OWN: u32 = FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0;
+    let Some(folder) = folder.path() else {
+        return HashSet::new();
+    };
+    let links = gio::spawn_blocking(move || {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        // These are the attributes of a link itself.
+        let own = entries.filter(|entry| {
+            let entry = entry.metadata();
+            entry.is_ok_and(|entry| entry.file_attributes() & OWN == OWN)
+        });
+        own.map(|entry| entry.file_name().into()).collect()
+    });
+    links.await.unwrap_or_default()
 }
 
 /// Whether a folder is on this computer. A network drive turns out to be a share.

@@ -4,6 +4,7 @@ use std::{
     cell::{Cell, RefCell},
     fs,
     path::Path,
+    process::Command,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -50,6 +51,13 @@ pub(super) fn round_trip(app: &gtk::Application) {
         fs::create_dir_all(dir.path().join(folder)).unwrap();
     }
     symlink(home.join("Other"), home.join("Music/link")).unwrap();
+    if cfg!(windows) {
+        let link = home.join("My Music");
+        symlink(home.join("Music"), &link).unwrap();
+        let mut hide = Command::new("attrib");
+        let status = hide.args(["+h", "+s"]).arg(link).arg("/l").status();
+        assert!(status.unwrap().success());
+    }
     for (name, title) in [
         ("home/Music/top.flac", "Tango"),
         ("home/Music/Album/a.flac", "Alpha"),
@@ -207,7 +215,7 @@ fn tree(library: &Library, dir: &Path) {
     assert_eq!(
         pc_rows(library)[2..6],
         rows(&[(2, "Big"), (2, "Lib"), (2, "Music"), (2, "Other")]),
-        "the home folder leaves out names starting with a dot"
+        "the home folder leaves out names starting with a dot, and links that are for Windows"
     );
     navigation.expand(2, "Music", true);
     wait_for(|| has_row(library, 3, "link"));

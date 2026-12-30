@@ -26,7 +26,7 @@ use media_organizer::{natural, tr, tr_in};
 #[cfg(test)]
 pub(in crate::ui::library) use self::open::Failure;
 use self::{
-    drives::{Monitor, can_follow},
+    drives::{Monitor, can_follow, own_links},
     open::{Opener, Progress},
 };
 use super::{Icon, Node, Target, printable, selection_target};
@@ -244,6 +244,8 @@ impl Locations {
         let list = gtk::DirectoryList::new(Some(&attributes), gio::File::NONE);
         let weak = list.downgrade();
         let file = gio::File::for_path(folder);
+        let kept = Rc::<RefCell<HashSet<_>>>::default();
+        let found = Rc::clone(&kept);
         soon(move || {
             if weak.upgrade().is_none() {
                 return;
@@ -252,6 +254,9 @@ impl Locations {
                 // Following starts on the main thread, which a network drive that has stopped answering
                 // would block. Such a drive would not report what other computers change either.
                 let follow = can_follow(&file).await;
+                if follow {
+                    found.replace(own_links(&file).await);
+                }
                 if let Some(list) = weak.upgrade() {
                     list.set_monitored(follow);
                     list.set_file(Some(&file));
@@ -268,6 +273,7 @@ impl Locations {
             let info = info(item);
             info.file_type() == gio::FileType::Directory
                 && !is_hidden(&info, hide)
+                && !kept.borrow().contains(&info.name())
                 && !passed.borrow().contains(&info.name())
         });
         let mut listings = self.listings.borrow_mut();
@@ -423,7 +429,8 @@ fn place(name: &str, path: &Path, icon: Icon) -> Node {
 }
 
 /// Whether a folder is left out: one that Windows keeps for itself always, and any other hidden one
-/// if they are to be.
+/// if they are to be. The attributes of a link are those of the folder that it leads to, so
+/// [`own_links`] has the links that Windows keeps for itself.
 fn is_hidden(info: &gio::FileInfo, hide: bool) -> bool {
     let has = |attribute| cfg!(windows) && info.boolean(attribute);
     let dot = || info.name().as_os_str().as_encoded_bytes().starts_with(b".");
