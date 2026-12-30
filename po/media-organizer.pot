@@ -1847,6 +1847,128 @@ msgctxt "file column"
 msgid "Lossless or lossy"
 msgstr ""
 
+#. Translators: In “{path}: {reason}. Nothing was changed.”
+#: src/rename/work.rs
+msgid "the drive is full"
+msgstr ""
+
+#. Translators: In “{path}: {reason}. Nothing was changed.”
+#: src/rename/work.rs
+msgid "there is something with this name by now"
+msgstr ""
+
+#. Translators: In “{path}: {reason}. Nothing was changed.” “it” means the file being renamed.
+#: src/rename/work.rs
+msgid "it has changed in the meantime"
+msgstr ""
+
+#. Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
+#. “one” refers to a rename.
+#: src/rename/work.rs
+msgid "an earlier one has to be finished first"
+msgstr ""
+
+#. Translators: In “{path}: {reason}. Nothing was changed.” “its” refers to the file, “it” to the rename.
+#: src/rename/work.rs
+msgid "its drive does not allow it"
+msgstr ""
+
+#. Translators: In “{path}: {reason}. Nothing was changed.” “it” means the file being renamed.
+#: src/rename/work.rs
+msgid "another program has taken it away"
+msgstr ""
+
+#: src/rename/work.rs
+#, rust-format
+msgid "{path}: {reason}"
+msgstr ""
+
+#. Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
+#: src/rename/work.rs
+#, rust-format
+msgid "the drive at {missing} is not connected"
+msgstr ""
+
+#: src/rename/work.rs
+#, rust-format
+msgid "The drive at {path} is not connected."
+msgstr ""
+
+#: src/rename/work.rs
+#, rust-format
+msgid "{to} is not there any more."
+msgstr ""
+
+#: src/rename/work.rs
+#, rust-format
+msgid "{to} cannot be reached: {reason}."
+msgstr ""
+
+#: src/rename/work.rs
+#, rust-format
+msgid "There is another file at {from} by now."
+msgstr ""
+
+#: src/rename/work.rs
+#, rust-format
+msgid "{to} cannot be read: {reason}."
+msgstr ""
+
+#. Translators: {to} and {other} are the paths of the recording and its CUE sheet, in either order.
+#: src/rename/work.rs
+#, rust-format
+msgid "{to} stays with {other} to keep the recording and its CUE sheet together."
+msgstr ""
+
+#: src/rename/work.rs
+#, rust-format
+msgid "{to} has changed since it was copied, so it stays."
+msgstr ""
+
+#. Translators: {to} is the copy and {from} is the original.
+#: src/rename/work.rs
+#, rust-format
+msgid "{to} stays, as {from} is not the same as it was when it was copied."
+msgstr ""
+
+#. Translators: {to} is the copy and {from} is the original.
+#: src/rename/work.rs
+#, rust-format
+msgid "{to} stays, as {from} is not there any more."
+msgstr ""
+
+#: src/rename/work.rs
+#, rust-format
+msgid "The copy of the disc at {to} has changed since it was made, so all of it stays."
+msgstr ""
+
+#. Translators: {to} is the copy and {from} is the original.
+#: src/rename/work.rs
+#, rust-format
+msgid "The copy of the disc at {to} stays, as the disc at {from} is not the same as it was when it was copied."
+msgstr ""
+
+#: src/rename/work.rs
+#, rust-format
+msgid "There is something else at {from} by now."
+msgstr ""
+
+#. Translators: In “{path}: {reason}. Nothing was changed.” “it” is the original file.
+#: src/rename/work/fill.rs
+msgid "its copy on the other drive differs from it"
+msgstr ""
+
+#. Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
+#. “its notes” are the record of an earlier rename.
+#: src/rename/work/journal.rs
+msgid "its notes are by another version of the app"
+msgstr ""
+
+#. Translators: A reason in “{path}: {reason}. Nothing was changed.”
+#: src/rename/work/sync.rs
+msgid "the drive is not connected"
+msgstr ""
+
 #: src/subtracks/chapters.rs
 msgid "The app cannot write this tag in an ID3 chapter"
 msgstr ""

@@ -27,6 +27,7 @@ use crate::{
     stat::Stat,
     subtracks::KeptSong,
     tags::{Field, Kept, KeptValue},
+    tr,
 };
 
 const ORIGINAL: &[u8] = b"renames\t1\n";
@@ -427,7 +428,11 @@ impl Record {
             Some(line) if !line.ends_with(b"\n") || line.contains(&0) => return Ok((record, 0)),
             None => return Ok((record, 0)),
             Some(_) => {
-                let reason = "its notes are by another version of the app";
+                let reason = tr!(
+                    // Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
+                    // “its notes” are the record of an earlier rename.
+                    "its notes are by another version of the app"
+                );
                 return Err(io::Error::new(io::ErrorKind::InvalidData, reason));
             }
         }

@@ -775,3 +775,28 @@ fn deletion_explains_which_folder_it_protects_and_where_it_is() {
     let missing = refused(&dir.path().join("Missing"), &Guard::default());
     assert!(missing.contains(translation::find("not found")));
 }
+
+#[test]
+fn an_unfinished_rename_explains_why_it_stops_without_changing_the_journal() {
+    use media_organizer::rename::{Control, Failure, Renames, Work};
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let renames = Renames::new(dir.path());
+    let pending = dir.path().join("rename-pending.txt");
+    let newer = b"renames\t100\n";
+    fs::write(&pending, newer).unwrap();
+    let control = Control {
+        stop: &AtomicBool::new(false),
+        progress: &|_| {},
+    };
+    let Err(Failure::Stuck(reason)) = renames.run(&Work::default(), &control) else {
+        panic!("a new rename must wait for the earlier one");
+    };
+    translated(&reason);
+    let Err(Failure::Stuck(reason)) = renames.recover() else {
+        panic!("this version cannot read the notes");
+    };
+    translated(&reason);
+    assert_eq!(fs::read(pending).unwrap(), newer);
+}
