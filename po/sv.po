@@ -1043,924 +1043,924 @@ msgstr "Windows tar dess namn för ett annat"
 #: src/languages.rs
 msgctxt "language"
 msgid "Afar"
-msgstr ""
+msgstr "Afar"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Abkhazian"
-msgstr ""
+msgstr "Abchaziska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Avestan"
-msgstr ""
+msgstr "Avestiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Afrikaans"
-msgstr ""
+msgstr "Afrikaans"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Akan"
-msgstr ""
+msgstr "Akan"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Amharic"
-msgstr ""
+msgstr "Amhariska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Aragonese"
-msgstr ""
+msgstr "Aragonska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Arabic"
-msgstr ""
+msgstr "Arabiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Assamese"
-msgstr ""
+msgstr "Assamesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Avar"
-msgstr ""
+msgstr "Avariska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Aymara"
-msgstr ""
+msgstr "Aymara"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Azerbaijani"
-msgstr ""
+msgstr "Azerbajdzjanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Bashkir"
-msgstr ""
+msgstr "Basjkiriska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Belarusian"
-msgstr ""
+msgstr "Belarusiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Bulgarian"
-msgstr ""
+msgstr "Bulgariska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Bislama"
-msgstr ""
+msgstr "Bislama"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Bambara"
-msgstr ""
+msgstr "Bambara"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Bengali"
-msgstr ""
+msgstr "Bengali"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tibetan"
-msgstr ""
+msgstr "Tibetanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Breton"
-msgstr ""
+msgstr "Bretonska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Bosnian"
-msgstr ""
+msgstr "Bosniska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Catalan"
-msgstr ""
+msgstr "Katalanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Chechen"
-msgstr ""
+msgstr "Tjetjenska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Chamorro"
-msgstr ""
+msgstr "Chamorro"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Corsican"
-msgstr ""
+msgstr "Korsikanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Cree"
-msgstr ""
+msgstr "Cree"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Czech"
-msgstr ""
+msgstr "Tjeckiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Church Slavic"
-msgstr ""
+msgstr "Fornkyrkslaviska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Chuvash"
-msgstr ""
+msgstr "Tjuvasjiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Welsh"
-msgstr ""
+msgstr "Kymriska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Danish"
-msgstr ""
+msgstr "Danska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "German"
-msgstr ""
+msgstr "Tyska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Divehi"
-msgstr ""
+msgstr "Divehi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Dzongkha"
-msgstr ""
+msgstr "Dzongkha"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Ewe"
-msgstr ""
+msgstr "Ewe"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Greek"
-msgstr ""
+msgstr "Grekiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "English"
-msgstr ""
+msgstr "Engelska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Esperanto"
-msgstr ""
+msgstr "Esperanto"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Spanish"
-msgstr ""
+msgstr "Spanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Estonian"
-msgstr ""
+msgstr "Estniska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Basque"
-msgstr ""
+msgstr "Baskiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Persian"
-msgstr ""
+msgstr "Persiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Fulah"
-msgstr ""
+msgstr "Fulani"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Finnish"
-msgstr ""
+msgstr "Finska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Fijian"
-msgstr ""
+msgstr "Fijianska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Faroese"
-msgstr ""
+msgstr "Färöiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "French"
-msgstr ""
+msgstr "Franska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Western Frisian"
-msgstr ""
+msgstr "Västfrisiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Irish"
-msgstr ""
+msgstr "Iriska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Scottish Gaelic"
-msgstr ""
+msgstr "Skotsk gäliska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Galician"
-msgstr ""
+msgstr "Galiciska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Guarani"
-msgstr ""
+msgstr "Guaraní"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Gujarati"
-msgstr ""
+msgstr "Gujarati"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Manx"
-msgstr ""
+msgstr "Manx"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Hausa"
-msgstr ""
+msgstr "Hausa"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Hebrew"
-msgstr ""
+msgstr "Hebreiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Hindi"
-msgstr ""
+msgstr "Hindi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Hiri Motu"
-msgstr ""
+msgstr "Hiri motu"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Croatian"
-msgstr ""
+msgstr "Kroatiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Haitian Creole"
-msgstr ""
+msgstr "Haitisk kreol"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Hungarian"
-msgstr ""
+msgstr "Ungerska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Armenian"
-msgstr ""
+msgstr "Armeniska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Herero"
-msgstr ""
+msgstr "Herero"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Interlingua"
-msgstr ""
+msgstr "Interlingua"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Indonesian"
-msgstr ""
+msgstr "Indonesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Interlingue"
-msgstr ""
+msgstr "Interlingue"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Igbo"
-msgstr ""
+msgstr "Igbo"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Sichuan Yi"
-msgstr ""
+msgstr "Sichuan yi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Inupiaq"
-msgstr ""
+msgstr "Inupiaq"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Ido"
-msgstr ""
+msgstr "Ido"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Icelandic"
-msgstr ""
+msgstr "Isländska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Italian"
-msgstr ""
+msgstr "Italienska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Inuktitut"
-msgstr ""
+msgstr "Inuktitut"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Japanese"
-msgstr ""
+msgstr "Japanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Javanese"
-msgstr ""
+msgstr "Javanesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Georgian"
-msgstr ""
+msgstr "Georgiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kongo"
-msgstr ""
+msgstr "Kikongo"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kikuyu"
-msgstr ""
+msgstr "Kikuyu"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kuanyama"
-msgstr ""
+msgstr "Kuanyama"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kazakh"
-msgstr ""
+msgstr "Kazakiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Greenlandic"
-msgstr ""
+msgstr "Grönländska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Khmer"
-msgstr ""
+msgstr "Khmer"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kannada"
-msgstr ""
+msgstr "Kannada"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Korean"
-msgstr ""
+msgstr "Koreanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kanuri"
-msgstr ""
+msgstr "Kanuri"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kashmiri"
-msgstr ""
+msgstr "Kashmiri"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kurdish"
-msgstr ""
+msgstr "Kurdiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Komi"
-msgstr ""
+msgstr "Komi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Cornish"
-msgstr ""
+msgstr "Korniska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kyrgyz"
-msgstr ""
+msgstr "Kirgiziska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Latin"
-msgstr ""
+msgstr "Latin"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Luxembourgish"
-msgstr ""
+msgstr "Luxemburgiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Ganda"
-msgstr ""
+msgstr "Luganda"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Limburgish"
-msgstr ""
+msgstr "Limburgiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Lingala"
-msgstr ""
+msgstr "Lingala"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Lao"
-msgstr ""
+msgstr "Laotiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Lithuanian"
-msgstr ""
+msgstr "Litauiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Luba-Katanga"
-msgstr ""
+msgstr "Luba-Katanga"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Latvian"
-msgstr ""
+msgstr "Lettiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Malagasy"
-msgstr ""
+msgstr "Malagassiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Marshallese"
-msgstr ""
+msgstr "Marshallesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Maori"
-msgstr ""
+msgstr "Maori"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Macedonian"
-msgstr ""
+msgstr "Makedonska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Malayalam"
-msgstr ""
+msgstr "Malayalam"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Mongolian"
-msgstr ""
+msgstr "Mongoliska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Marathi"
-msgstr ""
+msgstr "Marathi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Malay"
-msgstr ""
+msgstr "Malajiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Maltese"
-msgstr ""
+msgstr "Maltesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Burmese"
-msgstr ""
+msgstr "Burmesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Nauru"
-msgstr ""
+msgstr "Nauriska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Norwegian Bokmål"
-msgstr ""
+msgstr "Norskt bokmål"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "North Ndebele"
-msgstr ""
+msgstr "Nordndebele"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Nepali"
-msgstr ""
+msgstr "Nepali"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Ndonga"
-msgstr ""
+msgstr "Ndonga"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Dutch"
-msgstr ""
+msgstr "Nederländska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Norwegian Nynorsk"
-msgstr ""
+msgstr "Nynorska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Norwegian"
-msgstr ""
+msgstr "Norska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "South Ndebele"
-msgstr ""
+msgstr "Sydndebele"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Navajo"
-msgstr ""
+msgstr "Navajo"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Chichewa"
-msgstr ""
+msgstr "Chichewa"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Occitan"
-msgstr ""
+msgstr "Occitanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Ojibwe"
-msgstr ""
+msgstr "Ojibwe"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Oromo"
-msgstr ""
+msgstr "Oromo"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Odia"
-msgstr ""
+msgstr "Odia"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Ossetian"
-msgstr ""
+msgstr "Ossetiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Punjabi"
-msgstr ""
+msgstr "Punjabi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Pali"
-msgstr ""
+msgstr "Pali"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Polish"
-msgstr ""
+msgstr "Polska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Pashto"
-msgstr ""
+msgstr "Pashto"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Portuguese"
-msgstr ""
+msgstr "Portugisiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Quechua"
-msgstr ""
+msgstr "Quechua"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Romansh"
-msgstr ""
+msgstr "Rätoromanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Rundi"
-msgstr ""
+msgstr "Kirundi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Romanian"
-msgstr ""
+msgstr "Rumänska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Russian"
-msgstr ""
+msgstr "Ryska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Kinyarwanda"
-msgstr ""
+msgstr "Kinyarwanda"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Sanskrit"
-msgstr ""
+msgstr "Sanskrit"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Sardinian"
-msgstr ""
+msgstr "Sardiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Sindhi"
-msgstr ""
+msgstr "Sindhi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Northern Sami"
-msgstr ""
+msgstr "Nordsamiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Sango"
-msgstr ""
+msgstr "Sango"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Sinhala"
-msgstr ""
+msgstr "Singalesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Slovak"
-msgstr ""
+msgstr "Slovakiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Slovenian"
-msgstr ""
+msgstr "Slovenska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Samoan"
-msgstr ""
+msgstr "Samoanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Shona"
-msgstr ""
+msgstr "Shona"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Somali"
-msgstr ""
+msgstr "Somaliska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Albanian"
-msgstr ""
+msgstr "Albanska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Serbian"
-msgstr ""
+msgstr "Serbiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Swati"
-msgstr ""
+msgstr "Swazi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Southern Sotho"
-msgstr ""
+msgstr "Sydsotho"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Sundanese"
-msgstr ""
+msgstr "Sundanesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Swedish"
-msgstr ""
+msgstr "Svenska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Swahili"
-msgstr ""
+msgstr "Swahili"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tamil"
-msgstr ""
+msgstr "Tamil"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Telugu"
-msgstr ""
+msgstr "Telugu"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tajik"
-msgstr ""
+msgstr "Tadzjikiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Thai"
-msgstr ""
+msgstr "Thailändska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tigrinya"
-msgstr ""
+msgstr "Tigrinja"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Turkmen"
-msgstr ""
+msgstr "Turkmeniska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tagalog"
-msgstr ""
+msgstr "Tagalog"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tswana"
-msgstr ""
+msgstr "Tswana"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tongan"
-msgstr ""
+msgstr "Tonganska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Turkish"
-msgstr ""
+msgstr "Turkiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tsonga"
-msgstr ""
+msgstr "Tsonga"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tatar"
-msgstr ""
+msgstr "Tatariska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Twi"
-msgstr ""
+msgstr "Twi"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Tahitian"
-msgstr ""
+msgstr "Tahitiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Uyghur"
-msgstr ""
+msgstr "Uiguriska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Ukrainian"
-msgstr ""
+msgstr "Ukrainska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Urdu"
-msgstr ""
+msgstr "Urdu"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Uzbek"
-msgstr ""
+msgstr "Uzbekiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Venda"
-msgstr ""
+msgstr "Venda"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Vietnamese"
-msgstr ""
+msgstr "Vietnamesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Volapük"
-msgstr ""
+msgstr "Volapük"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Walloon"
-msgstr ""
+msgstr "Vallonska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Wolof"
-msgstr ""
+msgstr "Wolof"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Xhosa"
-msgstr ""
+msgstr "Xhosa"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Yiddish"
-msgstr ""
+msgstr "Jiddisch"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Yoruba"
-msgstr ""
+msgstr "Yoruba"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Zhuang"
-msgstr ""
+msgstr "Zhuang"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Chinese"
-msgstr ""
+msgstr "Kinesiska"
 
 #: src/languages.rs
 msgctxt "language"
 msgid "Zulu"
-msgstr ""
+msgstr "Zulu"
 
 #. Translators: A language with its full code, for example “English (en-US)”.
 #: src/languages.rs
 #, rust-format
 msgctxt "language with region"
 msgid "{name} ({code})"
-msgstr ""
+msgstr "{name} ({code})"
 
 #: src/library.rs
 msgid "Missing: the last refresh did not find this file in its folder. It may have been deleted, or moved out of the library. Its last known values are kept."
@@ -2871,2128 +2871,2128 @@ msgstr "I CUE-listan måste det stå på en rad, utan citattecken"
 
 #: src/tags.rs
 msgid "Musepack from before version 7 is not supported"
-msgstr ""
+msgstr "Musepack från före version 7 stöds inte"
 
 #: src/tags.rs
 msgid "This kind of Ogg file is not supported"
-msgstr ""
+msgstr "Den här sortens Ogg-fil stöds inte"
 
 #: src/tags.rs
 msgid "This audio format is not supported"
-msgstr ""
+msgstr "Det här ljudformatet stöds inte"
 
 #: src/tags/asf.rs
 msgid "Copy-protected Windows Media is not supported"
-msgstr ""
+msgstr "Kopieringsskyddad Windows Media stöds inte"
 
 #: src/tags/asf/write.rs
 msgid "This much Windows Media metadata is not supported"
-msgstr ""
+msgstr "Så här mycket metadata i Windows Media stöds inte"
 
 #: src/tags/asf/write.rs
 msgid "Windows Media without a header extension is not supported"
-msgstr ""
+msgstr "Windows Media utan rubriktillägg (header extension) stöds inte"
 
 #: src/tags/asf/write.rs
 msgid "Signed Windows Media is not supported"
-msgstr ""
+msgstr "Signerad Windows Media stöds inte"
 
 #: src/tags/asf/write.rs
 msgid "Incomplete or broadcast Windows Media is not supported"
-msgstr ""
+msgstr "Ofullständig eller strömmad Windows Media stöds inte"
 
 #. Translators: “Its” refers to the original file.
 #: src/tags/carry.rs
 #, rust-format
 msgid "Its pictures could not be read: {error}."
-msgstr ""
+msgstr "Dess bilder kunde inte läsas: {error}."
 
 #. Translators: “its” refers to the original file.
 #: src/tags/carry.rs
 #, rust-format
 msgid "The subtracks in its tags were not copied: {reason}."
-msgstr ""
+msgstr "Delspåren i dess taggar kopierades inte: {reason}."
 
 #. Translators: In “{tag}: {reason}.” “it” is the value of the tag.
 #: src/tags/carry.rs
 msgid "The file has no place for all of it"
-msgstr ""
+msgstr "Filen har inte plats för hela värdet"
 
 #: src/tags/carry.rs
 #, rust-format
 msgid "{tag}: {reason}."
-msgstr ""
+msgstr "{tag}: {reason}."
 
 #. Translators: “its” refers to the file. {tags} lists the names of the tags.
 #: src/tags/carry.rs
 #, rust-format
 msgid "There is no place for values of its subtracks: {tags}."
-msgstr ""
+msgstr "Det finns ingen plats för värden för dess delspår: {tags}."
 
 #. Translators: {keys} lists the keys of tags that the new file cannot have.
 #: src/tags/carry.rs
 #, rust-format
 msgid "There is no place for {keys}."
-msgstr ""
+msgstr "Det finns ingen plats för {keys}."
 
 #. Translators: {picture} describes a picture in the original file.
 #: src/tags/carry.rs
 #, rust-format
 msgid "{picture} was not copied, as it is only a link."
-msgstr ""
+msgstr "{picture} kopierades inte, eftersom det bara är en länk."
 
 #. Translators: {picture} describes a picture in the original file.
 #: src/tags/carry.rs
 #, rust-format
 msgid "{picture} was not copied, as it has more than 12 MB."
-msgstr ""
+msgstr "{picture} kopierades inte, eftersom bilden är större än 12 MB."
 
 #. Translators: {picture} describes a picture in the original file.
 #: src/tags/carry.rs
 #, rust-format
 msgid "{picture} was not copied, as the app does not know its format."
-msgstr ""
+msgstr "{picture} kopierades inte, eftersom appen inte känner till bildens format."
 
 #. Translators: “Its” refers to the original file.
 #: src/tags/carry.rs
 #, rust-format
 msgid "Its pictures were not copied: {reason}."
-msgstr ""
+msgstr "Dess bilder kopierades inte: {reason}."
 
 #: src/tags/custom.rs
 msgid "Use only ASCII letters, digits, spaces and punctuation, without = or ~."
-msgstr ""
+msgstr "Använd bara ASCII-bokstäver, siffror, mellanslag och skiljetecken, utan = eller ~."
 
 #: src/tags/custom.rs
 msgid "This field holds a picture. It can only be ignored or removed."
-msgstr ""
+msgstr "Det här fältet innehåller en bild. Det kan bara ignoreras eller tas bort."
 
 #: src/tags/custom.rs
 msgid "Use a name that fits in 65,534 bytes of UTF-16 including its end."
-msgstr ""
+msgstr "Använd ett namn som får plats i 65 534 byte UTF-16, slutet inräknat."
 
 #: src/tags/custom.rs
 msgid "Use 2 to 255 characters."
-msgstr ""
+msgstr "Använd 2 till 255 tecken."
 
 #: src/tags/custom.rs
 msgid "Use only ASCII letters, digits, spaces and punctuation."
-msgstr ""
+msgstr "Använd bara ASCII-bokstäver, siffror, mellanslag och skiljetecken."
 
 #: src/tags/custom.rs
 msgid "APE tags reserve this key."
-msgstr ""
+msgstr "Den här nyckeln är reserverad i APE-taggar."
 
 #: src/tags/custom.rs
 msgid "Use exactly four ASCII letters or digits, such as ISBJ."
-msgstr ""
+msgstr "Använd exakt fyra ASCII-bokstäver eller siffror, till exempel ISBJ."
 
 #. Translators: Keep the five chunk IDs as written, including (c).
 #: src/tags/custom.rs
 msgid "AIFF files only have the text chunks NAME, AUTH, (c), ANNO and COMT."
-msgstr ""
+msgstr "AIFF-filer har bara textblocken NAME, AUTH, (c), ANNO och COMT."
 
 #: src/tags/custom.rs
 msgid "DSDIFF files only have the fields DITI and DIAR, for the title and the artist."
-msgstr ""
+msgstr "DSDIFF-filer har bara fälten DITI och DIAR, för titeln och artisten."
 
 #: src/tags/custom.rs
 msgid "Lyrics3 tags only have the fields ETT, EAR, EAL, AUT, INF, LYR and IMG."
-msgstr ""
+msgstr "Lyrics3-taggar har bara fälten ETT, EAR, EAL, AUT, INF, LYR och IMG."
 
 #. Translators: The seven field names are literal keys. Keep them in English.
 #: src/tags/custom.rs
 msgid "ID3v1 tags only have the fields Title, Artist, Album, Year, Comment, Track and Genre."
-msgstr ""
+msgstr "ID3v1-taggar har bara fälten Title, Artist, Album, Year, Comment, Track och Genre."
 
 #: src/tags/custom.rs
 msgid "The atom cannot contain control characters."
-msgstr ""
+msgstr "Atomen kan inte innehålla styrtecken."
 
 #. Translators: Keep the ----: prefix, colons and the example key as written.
 #: src/tags/custom.rs
 msgid "Use ----:namespace:name, such as ----:com.apple.iTunes:MOOD."
-msgstr ""
+msgstr "Använd ----:namnrymd:namn, till exempel ----:com.apple.iTunes:MOOD."
 
 #: src/tags/custom.rs
 msgid "Enter both a namespace and a name after ----:"
-msgstr ""
+msgstr "Ange både en namnrymd och ett namn efter ----:"
 
 #: src/tags/custom.rs
 msgid "The owner cannot contain control characters."
-msgstr ""
+msgstr "Ägaren kan inte innehålla styrtecken."
 
 #: src/tags/custom.rs
 msgid "Enter the description of the frame after its ID and the colon."
-msgstr ""
+msgstr "Ange ramens beskrivning efter dess ID och kolonet."
 
 #: src/tags/custom.rs
 msgid "The description cannot contain control characters."
-msgstr ""
+msgstr "Beskrivningen kan inte innehålla styrtecken."
 
 #: src/tags/custom.rs
 msgid "Enter the role of the people after TIPL:"
-msgstr ""
+msgstr "Ange personernas roll efter TIPL:"
 
 #: src/tags/custom.rs
 msgid "The role cannot contain control characters."
-msgstr ""
+msgstr "Rollen kan inte innehålla styrtecken."
 
 #: src/tags/custom.rs
 msgid "A tag has all musicians or none. Enter TMCL without an instrument."
-msgstr ""
+msgstr "En tagg har alla musiker eller inga. Ange TMCL utan instrument."
 
 #: src/tags/custom.rs
 msgid "Enter a colon and the description of the frame after its ID."
-msgstr ""
+msgstr "Ange ett kolon och ramens beskrivning efter dess ID."
 
 #. Translators: TIPL: is a literal frame identifier followed by a colon.
 #: src/tags/custom.rs
 msgid "Enter TIPL: and the role of the people."
-msgstr ""
+msgstr "Ange TIPL: och personernas roll."
 
 #. Translators: TXXX: and TRSO are literal frame identifiers.
 #: src/tags/custom.rs
 msgid "Use TXXX: and a description, or the ID of a frame, such as TRSO."
-msgstr ""
+msgstr "Använd TXXX: och en beskrivning, eller ID:t för en ram, till exempel TRSO."
 
 #: src/tags/custom.rs
 msgid "This frame does not hold plain text, so it can only be ignored or removed. Use TXXX: and a description for text."
-msgstr ""
+msgstr "Den här ramen innehåller inte vanlig text, så den kan bara ignoreras eller tas bort. Använd TXXX: och en beskrivning för text."
 
 #. Translators: {field} is a key like COVERARTMIME. The choices are menu labels.
 #: src/tags/custom.rs
 #, rust-format
 msgid "{tag} ({field}) only allows {first} or {second}. Use Edit Tag to set individual fields."
-msgstr ""
+msgstr "{tag} ({field}) tillåter bara {first} eller {second}. Använd Redigera tagg för att ställa in enskilda fält."
 
 #. Translators: {field} is a key like APIC. The choices are menu labels.
 #: src/tags/custom.rs
 #, rust-format
 msgid "{tag} ({field}) only allows {first}, {second} or {third}. Use Edit Tag to set individual fields."
-msgstr ""
+msgstr "{tag} ({field}) tillåter bara {first}, {second} eller {third}. Använd Redigera tagg för att ställa in enskilda fält."
 
 #: src/tags/custom.rs
 msgid "Choose fields to write in Edit Tag"
-msgstr ""
+msgstr "Välj fält att skriva i Redigera tagg"
 
 #: src/tags/custom.rs
 #, rust-format
 msgid "{tag} has no fields. Use Edit Tag to add one."
-msgstr ""
+msgstr "{tag} har inga fält. Använd Redigera tagg för att lägga till ett."
 
 #: src/tags/custom.rs
 msgid "The selection has no fields. Use Edit Tag to add one."
-msgstr ""
+msgstr "Markeringen har inga fält. Använd Redigera tagg för att lägga till ett."
 
 #: src/tags/custom.rs
 msgid "Enter a name."
-msgstr ""
+msgstr "Ange ett namn."
 
 #: src/tags/custom.rs src/tags/matroska.rs
 msgid "The name cannot contain control characters."
-msgstr ""
+msgstr "Namnet kan inte innehålla styrtecken."
 
 #: src/tags/custom.rs
 #, rust-format
 msgid "Another tag is already named {name}."
-msgstr ""
+msgstr "En annan tagg heter redan {name}."
 
 #: src/tags/custom.rs
 #, rust-format
 msgid "{name} already stores the custom tag {tag}."
-msgstr ""
+msgstr "{name} lagrar redan den egna taggen {tag}."
 
 #. Translators: {field} is a key in the file. Ignore is a choice in Tag Mapping.
 #: src/tags/custom.rs
 #, rust-format
 msgid "{field} already stores {tag}. Choose Ignore for it in that tag first."
-msgstr ""
+msgstr "{field} lagrar redan {tag}. Välj Ignorera för det i den taggen först."
 
 #: src/tags/custom.rs
 #, rust-format
 msgid "{name} already stores {tag}."
-msgstr ""
+msgstr "{name} lagrar redan {tag}."
 
 #: src/tags/custom.rs
 msgid "Enter a field."
-msgstr ""
+msgstr "Ange ett fält."
 
 #: src/tags/custom.rs
 msgid "The app cannot write Lyrics3 tags."
-msgstr ""
+msgstr "Appen kan inte skriva Lyrics3-taggar."
 
 #: src/tags/custom.rs
 msgid "This field can only be read and written, ignored or removed."
-msgstr ""
+msgstr "Det här fältet kan bara läsas och skrivas, ignoreras eller tas bort."
 
 #: src/tags/custom.rs
 msgid "The app cannot write a shared release number."
-msgstr ""
+msgstr "Appen kan inte skriva ett delat utgåvenummer."
 
 #. Translators: Bars are vertical bars separating the names of artists.
 #: src/tags/custom.rs
 msgid "The app cannot write a split with bars."
-msgstr ""
+msgstr "Appen kan inte skriva en uppdelning med lodstreck."
 
 #: src/tags/custom.rs
 msgid "This field can only be ignored or removed."
-msgstr ""
+msgstr "Det här fältet kan bara ignoreras eller tas bort."
 
 #: src/tags/custom.rs
 msgid "This field cannot store text."
-msgstr ""
+msgstr "Det här fältet kan inte lagra text."
 
 #: src/tags/custom.rs
 #, rust-format
 msgid "{field} is in the list already."
-msgstr ""
+msgstr "{field} finns redan i listan."
 
 #: src/tags/custom.rs
 #, rust-format
 msgid "{field} is listed twice."
-msgstr ""
+msgstr "{field} finns två gånger i listan."
 
 #. Translators: The name of a tag and why its field was rejected.
 #: src/tags/custom.rs src/tags/error.rs
 #, rust-format
 msgid "{tag}: {reason}"
-msgstr ""
+msgstr "{tag}: {reason}"
 
 #: src/tags/custom/defaults.rs
 #, rust-format
 msgid "{tag} is a custom tag, which has no defaults."
-msgstr ""
+msgstr "{tag} är en egen tagg, som inte har några standardvärden."
 
 #: src/tags/date.rs
 msgid "Enter the year with four digits, such as 2004."
-msgstr ""
+msgstr "Ange årtalet med fyra siffror, till exempel 2004."
 
 #: src/tags/date.rs
 msgid "Enter the month as a number from 1 to 12."
-msgstr ""
+msgstr "Ange månaden som ett tal från 1 till 12."
 
 #: src/tags/date.rs
 msgid "Enter the day as a number from 1 to 31."
-msgstr ""
+msgstr "Ange dagen som ett tal från 1 till 31."
 
 #: src/tags/date.rs
 msgid "This date is not written like 2004-06-05. Change the whole date instead."
-msgstr ""
+msgstr "Det här datumet är inte skrivet som 2004-06-05. Ändra hela datumet i stället."
 
 #: src/tags/date.rs
 msgid "Other text follows in this date. Change the whole date to remove both."
-msgstr ""
+msgstr "Det finns annan text efter det här datumet. Ändra hela datumet för att ta bort båda."
 
 #: src/tags/date.rs
 msgid "Enter a month or a day without its year in its own column."
-msgstr ""
+msgstr "Ange en månad eller en dag utan årtal i dess egen kolumn."
 
 #: src/tags/date.rs
 msgid "Enter a date like 2004, 2004-06 or 2004-06-05."
-msgstr ""
+msgstr "Ange ett datum som 2004, 2004-06 eller 2004-06-05."
 
 #: src/tags/date.rs
 msgid "Use YYYY, YYYY-MM or YYYY-MM-DD"
-msgstr ""
+msgstr "Använd ÅÅÅÅ, ÅÅÅÅ-MM eller ÅÅÅÅ-MM-DD"
 
 #: src/tags/date.rs
 msgid "The month has to be from 01 to 12"
-msgstr ""
+msgstr "Månaden måste vara från 01 till 12"
 
 #: src/tags/date.rs
 msgid "The month does not have this day"
-msgstr ""
+msgstr "Månaden har inte den dagen"
 
 #. Translators: In “The DSD file cannot take the tags: {reason}”. “It” is the file.
 #: src/tags/dsd.rs
 msgid "it is damaged or incomplete"
-msgstr ""
+msgstr "den är skadad eller ofullständig"
 
 #. Translators: In “The DSD file cannot take the tags: {reason}”. “It” is the file.
 #: src/tags/dsd.rs
 msgid "it has tags of several songs"
-msgstr ""
+msgstr "den har taggar för flera låtar"
 
 #. Translators: In “The DSD file cannot take the tags: {reason}”. “It” is the file.
 #: src/tags/dsd.rs
 msgid "the tags are in front of its compressed sound, which cannot be moved"
-msgstr ""
+msgstr "taggarna ligger före dess komprimerade ljud, som inte kan flyttas"
 
 #: src/tags/error.rs
 msgid "Cannot access the file"
-msgstr ""
+msgstr "Kommer inte åt filen"
 
 #: src/tags/error.rs
 msgid "The CUE sheet beside it could not be read"
-msgstr ""
+msgstr "CUE-filen bredvid kunde inte läsas"
 
 #. Translators: A save failed. {path} is where to find the original file.
 #: src/tags/error.rs
 #, rust-format
 msgid "Cannot access the file: {error}. The file is now {path}"
-msgstr ""
+msgstr "Kommer inte åt filen: {error}. Filen är nu {path}"
 
 #: src/tags/error.rs
 #, rust-format
 msgid "{message}: {cause}"
-msgstr ""
+msgstr "{message}: {cause}"
 
 #: src/tags/error.rs
 msgid "Another file has taken its place. Open it again to edit it"
-msgstr ""
+msgstr "En annan fil har tagit dess plats. Öppna den igen för att redigera den"
 
 #. Translators: A hard link is a second name of a file. Both have the same content.
 #: src/tags/error.rs
 msgid "The file has a hard link or special permissions, so a save cannot replace it. Edit a copy of it instead"
-msgstr ""
+msgstr "Filen har en hård länk eller särskilda behörigheter, så den kan inte ersättas när du sparar. Redigera en kopia av den i stället"
 
 #: src/tags/error.rs
 msgid "File is read-only or not writable"
-msgstr ""
+msgstr "Filen är skrivskyddad eller kan inte skrivas"
 
 #: src/tags/error.rs
 msgid "Cannot save the file because its folder cannot be changed"
-msgstr ""
+msgstr "Kan inte spara filen eftersom dess mapp inte kan ändras"
 
 #: src/tags/error.rs
 msgid "Replacement would change file owner or group"
-msgstr ""
+msgstr "Filen skulle få en annan ägare eller grupp om den ersattes"
 
 #: src/tags/error.rs
 msgid "Replacement would change who can access the file"
-msgstr ""
+msgstr "Andra skulle få eller förlora åtkomst till filen om den ersattes"
 
 #: src/tags/error.rs
 msgid "File size changed during copy"
-msgstr ""
+msgstr "Filens storlek ändrades under kopieringen"
 
 #: src/tags/error.rs
 msgid "Tags changed on disk. Refused to overwrite newer values"
-msgstr ""
+msgstr "Taggarna i filen har ändrats. Nyare värden skrivs inte över"
 
 #: src/tags/error.rs
 msgid "Another program has changed the pictures in this file. Save again, or edit them again if you had done that"
-msgstr ""
+msgstr "Ett annat program har ändrat bilderna i filen. Spara igen, eller redigera dem igen om du hade gjort det"
 
 #: src/tags/error.rs
 msgid "File changed during save"
-msgstr ""
+msgstr "Filen ändrades medan den sparades"
 
 #: src/tags/error.rs
 msgid "The save was stopped"
-msgstr ""
+msgstr "Sparandet stoppades"
 
 #: src/tags/error.rs
 msgid "Verification failed. The saved fields differ from the requested values"
-msgstr ""
+msgstr "Kontrollen misslyckades. De sparade fälten skiljer sig från de begärda värdena"
 
 #: src/tags/error.rs
 msgid "Cannot read audio metadata"
-msgstr ""
+msgstr "Kan inte läsa ljudfilens metadata"
 
 #: src/tags/error.rs
 msgid "Cannot save audio metadata"
-msgstr ""
+msgstr "Kan inte spara ljudfilens metadata"
 
 #: src/tags/error.rs
 msgid "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
-msgstr ""
+msgstr "ID3-taggen är skadad eller använder en funktion som inte stöds. En del av den kan gå förlorad om du sparar"
 
 #: src/tags/error.rs
 msgid "Cannot save audio metadata: The app cannot safely move the chapters in this MP4 file"
-msgstr ""
+msgstr "Kan inte spara ljudfilens metadata: Appen kan inte flytta kapitlen i den här MP4-filen på ett säkert sätt"
 
 #: src/tags/error.rs
 #, rust-format
 msgid "The Matroska file cannot take the tags: {reason}"
-msgstr ""
+msgstr "Matroska-filen kan inte ta emot taggarna: {reason}"
 
 #: src/tags/error.rs
 #, rust-format
 msgid "The DSD file cannot take the tags: {reason}"
-msgstr ""
+msgstr "DSD-filen kan inte ta emot taggarna: {reason}"
 
 #: src/tags/error.rs
 #, rust-format
 msgid "The {tag} tag cannot be removed: {reason}"
-msgstr ""
+msgstr "{tag}-taggen kan inte tas bort: {reason}"
 
 #: src/tags/error.rs
 #, rust-format
 msgid "The {tag} tag marks something as read-only that this would change"
-msgstr ""
+msgstr "{tag}-taggen har något som är markerat som skrivskyddat och som skulle ändras"
 
 #: src/tags/error.rs
 msgid "Damaged tags or audio data"
-msgstr ""
+msgstr "Skadade taggar eller ljuddata"
 
 #: src/tags/error.rs
 msgid "Not a recognized audio file"
-msgstr ""
+msgstr "Inte en ljudfil som känns igen"
 
 #: src/tags/error.rs
 #, rust-format
 msgid "The file cannot be played: {reason}"
-msgstr ""
+msgstr "Filen kan inte spelas upp: {reason}"
 
 #: src/tags/error.rs
 #, rust-format
 msgid "Cannot access the file: {reason}"
-msgstr ""
+msgstr "Kommer inte åt filen: {reason}"
 
 #. Translators: “It” is the audio file beside the CUE sheet.
 #: src/tags/error.rs
 #, rust-format
 msgid "The CUE sheet beside it could not be read: {reason}"
-msgstr ""
+msgstr "CUE-filen bredvid kunde inte läsas: {reason}"
 
 #: src/tags/field.rs
 msgctxt "tag group"
 msgid "Links & series"
-msgstr ""
+msgstr "Länkar och serier"
 
 #: src/tags/field.rs
 msgctxt "tag group"
 msgid "ReplayGain"
-msgstr ""
+msgstr "ReplayGain"
 
 #: src/tags/field.rs
 msgctxt "tag group"
 msgid "MP3Gain"
-msgstr ""
+msgstr "MP3Gain"
 
 #: src/tags/field.rs
 msgctxt "tag group"
 msgid "iTunes playback"
-msgstr ""
+msgstr "iTunes-uppspelning"
 
 #: src/tags/field.rs
 msgctxt "tag group"
 msgid "CD identifiers"
-msgstr ""
+msgstr "CD-identifierare"
 
 #: src/tags/field.rs
 msgctxt "tag group"
 msgid "iTunes Store IDs"
-msgstr ""
+msgstr "ID:n i iTunes Store"
 
 #: src/tags/field.rs
 msgctxt "tag group"
 msgid "MusicBrainz"
-msgstr ""
+msgstr "MusicBrainz"
 
 #: src/tags/field.rs
 msgctxt "tag group"
 msgid "AcoustID"
-msgstr ""
+msgstr "AcoustID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Custom tag"
-msgstr ""
+msgstr "Egen tagg"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Title"
-msgstr ""
+msgstr "Titel"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Artist"
-msgstr ""
+msgstr "Artist"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album"
-msgstr ""
+msgstr "Album"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album artist"
-msgstr ""
+msgstr "Albumartist"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Track"
-msgstr ""
+msgstr "Spår"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Total tracks"
-msgstr ""
+msgstr "Antal spår"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Disc"
-msgstr ""
+msgstr "Skiva"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Total discs"
-msgstr ""
+msgstr "Antal skivor"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Release date"
-msgstr ""
+msgstr "Utgivningsdatum"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Genre"
-msgstr ""
+msgstr "Genre"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Composer"
-msgstr ""
+msgstr "Kompositör"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Comment"
-msgstr ""
+msgstr "Kommentar"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Title sort"
-msgstr ""
+msgstr "Titel (sortering)"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Artist sort"
-msgstr ""
+msgstr "Artist (sortering)"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album sort"
-msgstr ""
+msgstr "Album (sortering)"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album artist sort"
-msgstr ""
+msgstr "Albumartist (sortering)"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Composer sort"
-msgstr ""
+msgstr "Kompositör (sortering)"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Original artist"
-msgstr ""
+msgstr "Originalartist"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Original lyricist"
-msgstr ""
+msgstr "Originaltextförfattare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Original album"
-msgstr ""
+msgstr "Originalalbum"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Original date"
-msgstr ""
+msgstr "Originaldatum"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Recording date"
-msgstr ""
+msgstr "Inspelningsdatum"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Conductor"
-msgstr ""
+msgstr "Dirigent"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Performer"
-msgstr ""
+msgstr "Musiker"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Ensemble"
-msgstr ""
+msgstr "Ensemble"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Lyricist"
-msgstr ""
+msgstr "Textförfattare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Writer"
-msgstr ""
+msgstr "Låtskrivare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Arranger"
-msgstr ""
+msgstr "Arrangör"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Remixer"
-msgstr ""
+msgstr "Remixare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "DJ mixer"
-msgstr ""
+msgstr "DJ-mixare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Mixer"
-msgstr ""
+msgstr "Mixare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Engineer"
-msgstr ""
+msgstr "Ljudtekniker"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Producer"
-msgstr ""
+msgstr "Producent"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Label"
-msgstr ""
+msgstr "Skivbolag"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Label code"
-msgstr ""
+msgstr "Skivbolagskod"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Catalog number"
-msgstr ""
+msgstr "Katalognummer"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Barcode"
-msgstr ""
+msgstr "Streckkod"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Medium"
-msgstr ""
+msgstr "Medium"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Release type"
-msgstr ""
+msgstr "Utgåvetyp"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Release status"
-msgstr ""
+msgstr "Utgåvestatus"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Release country"
-msgstr ""
+msgstr "Utgivningsland"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Compilation"
-msgstr ""
+msgstr "Samlingsalbum"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "ISRC"
-msgstr ""
+msgstr "ISRC"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "BPM"
-msgstr ""
+msgstr "BPM"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Key"
-msgstr ""
+msgstr "Tonart"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Mood"
-msgstr ""
+msgstr "Stämning"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Language"
-msgstr ""
+msgstr "Språk"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Grouping"
-msgstr ""
+msgstr "Gruppering"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Work"
-msgstr ""
+msgstr "Verk"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Movement"
-msgstr ""
+msgstr "Sats"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Movement number"
-msgstr ""
+msgstr "Satsnummer"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Total movements"
-msgstr ""
+msgstr "Antal satser"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Subtitle"
-msgstr ""
+msgstr "Undertitel"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Version"
-msgstr ""
+msgstr "Version"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album subtitle"
-msgstr ""
+msgstr "Albumets undertitel"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album version"
-msgstr ""
+msgstr "Albumversion"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Disc subtitle"
-msgstr ""
+msgstr "Skivans undertitel"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Description"
-msgstr ""
+msgstr "Beskrivning"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Keywords"
-msgstr ""
+msgstr "Nyckelord"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Recording location"
-msgstr ""
+msgstr "Inspelningsplats"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Copyright"
-msgstr ""
+msgstr "Copyright"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Recording copyright"
-msgstr ""
+msgstr "Copyright för inspelningen"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "License"
-msgstr ""
+msgstr "Licens"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Artist website"
-msgstr ""
+msgstr "Artistens webbplats"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Contact"
-msgstr ""
+msgstr "Kontakt"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Encoded by"
-msgstr ""
+msgstr "Kodad av"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Encoder"
-msgstr ""
+msgstr "Kodare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Original file name"
-msgstr ""
+msgstr "Originalfilnamn"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "File owner"
-msgstr ""
+msgstr "Filägare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Radio station"
-msgstr ""
+msgstr "Radiostation"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Artist split"
-msgstr ""
+msgstr "Artistuppdelning"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album artist split"
-msgstr ""
+msgstr "Albumartistuppdelning"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Artist sort split"
-msgstr ""
+msgstr "Artistuppdelning (sortering)"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album artist sort split"
-msgstr ""
+msgstr "Albumartistuppdelning (sortering)"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Artist names"
-msgstr ""
+msgstr "Artistnamn"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album artist names"
-msgstr ""
+msgstr "Albumartistnamn"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Recording website"
-msgstr ""
+msgstr "Inspelningens webbplats"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Source website"
-msgstr ""
+msgstr "Källans webbplats"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Label website"
-msgstr ""
+msgstr "Skivbolagets webbplats"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Radio station website"
-msgstr ""
+msgstr "Radiostationens webbplats"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Purchase information"
-msgstr ""
+msgstr "Köpinformation"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Payment website"
-msgstr ""
+msgstr "Webbplats för betalning"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Release series"
-msgstr ""
+msgstr "Utgåveserie"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Track gain"
-msgstr ""
+msgstr "Spårförstärkning"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Track peak"
-msgstr ""
+msgstr "Spårtoppvärde"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Track range"
-msgstr ""
+msgstr "Spårdynamik"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album gain"
-msgstr ""
+msgstr "Albumförstärkning"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album peak"
-msgstr ""
+msgstr "Albumtoppvärde"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Album range"
-msgstr ""
+msgstr "Albumdynamik"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Reference loudness"
-msgstr ""
+msgstr "Referensljudstyrka"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MP3Gain undo"
-msgstr ""
+msgstr "MP3Gain, ångra"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Undo"
-msgstr ""
+msgstr "Ångra"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MP3Gain track range"
-msgstr ""
+msgstr "MP3Gain, spårintervall"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Track range"
-msgstr ""
+msgstr "Spårintervall"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MP3Gain album range"
-msgstr ""
+msgstr "MP3Gain, albumintervall"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Album range"
-msgstr ""
+msgstr "Albumintervall"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes Sound Check"
-msgstr ""
+msgstr "iTunes Sound Check"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Sound Check"
-msgstr ""
+msgstr "Sound Check"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes gapless data"
-msgstr ""
+msgstr "iTunes-data för skarvfri uppspelning"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Gapless data"
-msgstr ""
+msgstr "Data för skarvfri uppspelning"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes gapless album"
-msgstr ""
+msgstr "iTunes, skarvfritt album"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Gapless album"
-msgstr ""
+msgstr "Skarvfritt album"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Relative volume"
-msgstr ""
+msgstr "Relativ volym"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Pictures"
-msgstr ""
+msgstr "Bilder"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Private frames"
-msgstr ""
+msgstr "Privata ramar"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Play count"
-msgstr ""
+msgstr "Antal uppspelningar"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Favorite"
-msgstr ""
+msgstr "Favorit"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Rating"
-msgstr ""
+msgstr "Betyg"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Lyrics"
-msgstr ""
+msgstr "Låttext"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Unique file identifiers"
-msgstr ""
+msgstr "Unika filidentifierare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "CD identifier"
-msgstr ""
+msgstr "CD-identifierare"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Identifier"
-msgstr ""
+msgstr "Identifierare"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "CD table of contents"
-msgstr ""
+msgstr "CD-innehållsförteckning"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Table of contents"
-msgstr ""
+msgstr "Innehållsförteckning"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Disc ID"
-msgstr ""
+msgstr "Skiv-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "AccurateRip disc ID"
-msgstr ""
+msgstr "AccurateRip-skiv-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes CDDB IDs"
-msgstr ""
+msgstr "iTunes CDDB-ID:n"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes CDDB data"
-msgstr ""
+msgstr "iTunes CDDB-data"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes content ID"
-msgstr ""
+msgstr "iTunes innehålls-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Content ID"
-msgstr ""
+msgstr "Innehålls-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes artist ID"
-msgstr ""
+msgstr "iTunes artist-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Artist ID"
-msgstr ""
+msgstr "Artist-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes album ID"
-msgstr ""
+msgstr "iTunes album-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Album ID"
-msgstr ""
+msgstr "Album-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes composer ID"
-msgstr ""
+msgstr "iTunes kompositörs-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Composer ID"
-msgstr ""
+msgstr "Kompositörs-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes genre ID"
-msgstr ""
+msgstr "iTunes genre-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Genre ID"
-msgstr ""
+msgstr "Genre-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes storefront ID"
-msgstr ""
+msgstr "iTunes butiks-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Storefront ID"
-msgstr ""
+msgstr "Butiks-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "iTunes account ID"
-msgstr ""
+msgstr "iTunes konto-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Account ID"
-msgstr ""
+msgstr "Konto-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz recording ID"
-msgstr ""
+msgstr "MusicBrainz inspelnings-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Recording ID"
-msgstr ""
+msgstr "Inspelnings-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz release track ID"
-msgstr ""
+msgstr "MusicBrainz utgåvespår-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Release track ID"
-msgstr ""
+msgstr "Utgåvespår-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz release ID"
-msgstr ""
+msgstr "MusicBrainz utgåve-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Release ID"
-msgstr ""
+msgstr "Utgåve-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz release group ID"
-msgstr ""
+msgstr "MusicBrainz utgåvegrupps-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Release group ID"
-msgstr ""
+msgstr "Utgåvegrupps-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz artist ID"
-msgstr ""
+msgstr "MusicBrainz artist-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz release artist ID"
-msgstr ""
+msgstr "MusicBrainz utgåveartist-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Release artist ID"
-msgstr ""
+msgstr "Utgåveartist-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz work ID"
-msgstr ""
+msgstr "MusicBrainz verk-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Work ID"
-msgstr ""
+msgstr "Verk-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz disc ID"
-msgstr ""
+msgstr "MusicBrainz skiv-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Disc ID"
-msgstr ""
+msgstr "Skiv-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz composer ID"
-msgstr ""
+msgstr "MusicBrainz kompositörs-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz original artist ID"
-msgstr ""
+msgstr "MusicBrainz originalartist-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Original artist ID"
-msgstr ""
+msgstr "Originalartist-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "MusicBrainz original release ID"
-msgstr ""
+msgstr "MusicBrainz originalutgåve-ID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Original release ID"
-msgstr ""
+msgstr "Originalutgåve-ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "AcoustID"
-msgstr ""
+msgstr "AcoustID"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "ID"
-msgstr ""
+msgstr "ID"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "AcoustID fingerprint"
-msgstr ""
+msgstr "AcoustID-fingeravtryck"
 
 #: src/tags/field.rs
 msgctxt "short tag name"
 msgid "Fingerprint"
-msgstr ""
+msgstr "Fingeravtryck"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Original year"
-msgstr ""
+msgstr "Originalår"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Original month"
-msgstr ""
+msgstr "Originalmånad"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Original day"
-msgstr ""
+msgstr "Originaldag"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Release year"
-msgstr ""
+msgstr "Utgivningsår"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Release month"
-msgstr ""
+msgstr "Utgivningsmånad"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Release day"
-msgstr ""
+msgstr "Utgivningsdag"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Recording year"
-msgstr ""
+msgstr "Inspelningsår"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Recording month"
-msgstr ""
+msgstr "Inspelningsmånad"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Recording day"
-msgstr ""
+msgstr "Inspelningsdag"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Year"
-msgstr ""
+msgstr "År"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Month"
-msgstr ""
+msgstr "Månad"
 
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Day"
-msgstr ""
+msgstr "Dag"
 
 #: src/tags/format.rs
 msgctxt "file format"
 msgid "MPEG audio"
-msgstr ""
+msgstr "MPEG-ljud"
 
 #: src/tags/format.rs
 msgctxt "file format"
 msgid "Raw AAC"
-msgstr ""
+msgstr "Rå AAC"
 
 #: src/tags/format.rs
 msgctxt "file format"
 msgid "MP4 audio"
-msgstr ""
+msgstr "MP4-ljud"
 
 #: src/tags/format.rs
 msgctxt "file format"
 msgid "Windows Media audio"
-msgstr ""
+msgstr "Windows Media-ljud"
 
 #: src/tags/format.rs
 msgctxt "file format"
 msgid "RF64 and BW64"
-msgstr ""
+msgstr "RF64 och BW64"
 
 #: src/tags/format.rs
 msgctxt "file format"
 msgid "Matroska audio"
-msgstr ""
+msgstr "Matroska-ljud"
 
 #: src/tags/format.rs
 msgctxt "metadata"
 msgid "Vorbis comment"
-msgstr ""
+msgstr "Vorbis-kommentar"
 
 #: src/tags/format.rs
 msgctxt "file format"
 msgid "Matroska video"
-msgstr ""
+msgstr "Matroska-video"
 
 #: src/tags/format.rs
 msgctxt "metadata"
 msgid "AIFF text"
-msgstr ""
+msgstr "AIFF-text"
 
 #: src/tags/format.rs
 msgctxt "metadata"
 msgid "DSDIFF text"
-msgstr ""
+msgstr "DSDIFF-text"
 
 #: src/tags/format.rs
 msgctxt "metadata"
 msgid "Vorbis comment (not UTF-8)"
-msgstr ""
+msgstr "Vorbis-kommentar (inte UTF-8)"
 
 #: src/tags/format.rs
 msgctxt "use of a metadata field"
 msgid "Read and write"
-msgstr ""
+msgstr "Läs och skriv"
 
 #: src/tags/format.rs
 msgctxt "use of a metadata field"
 msgid "Read and update"
-msgstr ""
+msgstr "Läs och uppdatera"
 
 #: src/tags/format.rs
 msgctxt "use of a metadata field"
 msgid "Read only"
-msgstr ""
+msgstr "Endast läsning"
 
 #: src/tags/format.rs
 msgctxt "use of a metadata field"
 msgid "Read and remove"
-msgstr ""
+msgstr "Läs och ta bort"
 
 #: src/tags/format.rs
 msgctxt "use of a metadata field"
 msgid "Remove"
-msgstr ""
+msgstr "Ta bort"
 
 #: src/tags/format.rs
 msgctxt "use of a metadata field"
 msgid "Ignore"
-msgstr ""
+msgstr "Ignorera"
 
 #: src/tags/format.rs
 msgid "The version that the file has"
-msgstr ""
+msgstr "Versionen som filen har"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has only the characters of Western European languages"
-msgstr ""
+msgstr "ID3v1 har bara tecknen i västeuropeiska språk"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has one value in this field"
-msgstr ""
+msgstr "ID3v1 har ett värde i det här fältet"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has only a year with four digits"
-msgstr ""
+msgstr "ID3v1 har bara ett årtal med fyra siffror"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has only numbers from 1 to 255, without leading zeros"
-msgstr ""
+msgstr "ID3v1 har bara tal från 1 till 255, utan inledande nollor"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has only the genres with a number"
-msgstr ""
+msgstr "ID3v1 har bara de genrer som har ett nummer"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has room for 28 characters of a comment beside a track number"
-msgstr ""
+msgstr "ID3v1 har plats för 28 tecken i en kommentar bredvid ett spårnummer"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has room for 30 characters"
-msgstr ""
+msgstr "ID3v1 har plats för 30 tecken"
 
 #: src/tags/kept.rs
 msgid "The file can hold it by now, and gets it when its tags are saved again"
-msgstr ""
+msgstr "Filen har plats för det nu, och får det när dess taggar sparas igen"
 
 #. Translators: A split records where one value ends and another begins in a tag.
 #: src/tags/kept.rs
 #, rust-format
 msgid "The split is only in the library: {reason}"
-msgstr ""
+msgstr "Uppdelningen finns bara i biblioteket: {reason}"
 
 #: src/tags/kept.rs
 #, rust-format
 msgid "Only in the library: {reason}"
-msgstr ""
+msgstr "Bara i biblioteket: {reason}"
 
 #. Translators: In “The {tag} tag cannot be removed: {reason}”. “Its” refers to the Lyrics3 tag.
 #: src/tags/lyrics3.rs
 msgid "its start is missing"
-msgstr ""
+msgstr "dess början saknas"
 
 #. Translators: 30:MOOD is an example of a Matroska field key.
 #: src/tags/matroska.rs
 msgid "Enter a level, a colon and a name, such as 30:MOOD, or only a name."
-msgstr ""
+msgstr "Ange en nivå, ett kolon och ett namn, till exempel 30:MOOD, eller bara ett namn."
 
 #. Translators: INFO: and INFO:TITLE are literal keys.
 #: src/tags/matroska.rs
 msgid "Enter one level before the name. INFO: only has INFO:TITLE."
-msgstr ""
+msgstr "Ange en nivå före namnet. INFO: har bara INFO:TITLE."
 
 #: src/tags/matroska/attachments.rs
 msgid "The attached files need distinct, nonzero numbers"
-msgstr ""
+msgstr "De bifogade filerna behöver olika nummer som inte är noll"
 
 #: src/tags/matroska/attachments.rs
 msgid "A track refers to a picture that would be removed"
-msgstr ""
+msgstr "Ett spår hänvisar till en bild som skulle tas bort"
 
 #: src/tags/matroska/attachments.rs
 msgid "The attached pictures have changed"
-msgstr ""
+msgstr "De bifogade bilderna har ändrats"
 
 #: src/tags/matroska/attachments.rs
 msgid "Tag about a removed picture"
-msgstr ""
+msgstr "Tagg om en borttagen bild"
 
 #: src/tags/matroska/attachments.rs
 msgid "Link from a tag to a removed picture"
-msgstr ""
+msgstr "Länk från en tagg till en borttagen bild"
 
 #. Translators: In “The Matroska file cannot take the tags: {reason}”.
 #. “Its” refers to the file.
 #: src/tags/matroska/attachments.rs
 msgid "its attached files would be too large"
-msgstr ""
+msgstr "dess bifogade filer skulle bli för stora"
 
 #. Translators: In “The Matroska file cannot take the tags: {reason}”.
 #. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "it is damaged, or not complete"
-msgstr ""
+msgstr "den är skadad eller inte fullständig"
 
 #. Translators: In “The Matroska file cannot take the tags: {reason}”.
 #. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "something else follows at its end"
-msgstr ""
+msgstr "något annat följer i slutet av den"
 
 #. Translators: In “The Matroska file cannot take the tags: {reason}”.
 #. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "its list of contents cannot be changed"
-msgstr ""
+msgstr "dess innehållsförteckning kan inte ändras"
 
 #. Translators: In “The Matroska file cannot take the tags: {reason}”.
 #. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "its list of contents does not identify all the attachments and their links"
-msgstr ""
+msgstr "dess innehållsförteckning anger inte alla bilagor och länkarna till dem"
 
 #. Translators: In “The Matroska file cannot take the tags: {reason}”.
 #. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "there is no room for them"
-msgstr ""
+msgstr "det finns ingen plats för dem"
 
 #. Translators: In “The Matroska file cannot take the tags: {reason}”.
 #. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "its size cannot be changed"
-msgstr ""
+msgstr "dess storlek kan inte ändras"
 
 #: src/tags/musicians.rs
 msgid "ID3v2.3 has no list for the musicians alone"
-msgstr ""
+msgstr "ID3v2.3 har ingen egen lista för musikerna"
 
 #. Translators: “it” is a picture that the user cannot edit.
 #: src/tags/pictures.rs
 msgid "A save removes it, as the settings say"
-msgstr ""
+msgstr "Den tas bort när du sparar, enligt inställningarna"
 
 #: src/tags/pictures.rs
 msgid "An APE tag can only have one picture of each type"
-msgstr ""
+msgstr "En APE-tagg kan bara ha en bild av varje typ"
 
 #: src/tags/pictures.rs
 msgid "A file can only have one picture of each of the two types for icons"
-msgstr ""
+msgstr "En fil kan bara ha en bild av var och en av de två ikontyperna"
 
 #: src/tags/pictures.rs
 msgid "The pictures are too large for an Ogg FLAC file together"
-msgstr ""
+msgstr "Bilderna är tillsammans för stora för en Ogg FLAC-fil"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Other"
-msgstr ""
+msgstr "Övrigt"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Png Icon"
-msgstr ""
+msgstr "PNG-ikon"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Icon"
-msgstr ""
+msgstr "Ikon"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Cover (front)"
-msgstr ""
+msgstr "Omslag (framsida)"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Cover (back)"
-msgstr ""
+msgstr "Omslag (baksida)"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Leaflet"
-msgstr ""
+msgstr "Häfte"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Media"
-msgstr ""
+msgstr "Medium"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Lead Artist"
-msgstr ""
+msgstr "Huvudartist"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Artist"
-msgstr ""
+msgstr "Artist"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Conductor"
-msgstr ""
+msgstr "Dirigent"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Band"
-msgstr ""
+msgstr "Band"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Composer"
-msgstr ""
+msgstr "Kompositör"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Lyricist"
-msgstr ""
+msgstr "Textförfattare"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Recording Location"
-msgstr ""
+msgstr "Inspelningsplats"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "During Recording"
-msgstr ""
+msgstr "Under inspelning"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "During Performance"
-msgstr ""
+msgstr "Under framträdande"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Video Capture"
-msgstr ""
+msgstr "Bild från video"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Fish"
-msgstr ""
+msgstr "Fisk"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Illustration"
-msgstr ""
+msgstr "Illustration"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Band Logotype"
-msgstr ""
+msgstr "Bandlogotyp"
 
 #: src/tags/pictures.rs
 msgctxt "picture type"
 msgid "Publisher Logotype"
-msgstr ""
+msgstr "Utgivarlogotyp"
 
 #: src/tags/pictures.rs src/tags/plan/images.rs
 msgctxt "picture type"
 msgid "Image"
-msgstr ""
+msgstr "Bild"
 
 #: src/tags/pictures.rs
 msgid "Unknown format"
-msgstr ""
+msgstr "Okänt format"
 
 #: src/tags/pictures.rs
 #, rust-format
 msgid "Cannot read the picture: {error}."
-msgstr ""
+msgstr "Kan inte läsa bilden: {error}."
 
 #: src/tags/pictures.rs
 msgid "The picture has more than 12 MB. Make it smaller first."
-msgstr ""
+msgstr "Bilden är större än 12 MB. Gör den mindre först."
 
 #: src/tags/pictures.rs
 msgid "Only JPEG and PNG files can be added, as every player shows them."
-msgstr ""
+msgstr "Bara JPEG- och PNG-filer kan läggas till, eftersom alla spelare visar dem."
 
 #: src/tags/pictures.rs
 #, rust-format
 msgid "{kind} “{description}”"
-msgstr ""
+msgstr "{kind} ”{description}”"
 
 #: src/tags/pictures.rs
 #, rust-format
 msgid "{kind} ({file})"
-msgstr ""
+msgstr "{kind} ({file})"
 
 #: src/tags/pictures.rs
 #, rust-format
 msgid "{kind} ({file}) “{description}”"
-msgstr ""
+msgstr "{kind} ({file}) ”{description}”"
 
 #. Translators: A picture in the file, e.g. “Cover (front), JPEG, 240 kB, damaged by Windows”.
 #: src/tags/pictures.rs
 #, rust-format
 msgid "{picture}, {format}, damaged by Windows"
-msgstr ""
+msgstr "{picture}, {format}, skadad av Windows"
 
 #: src/tags/pictures.rs
 #, rust-format
 msgid "{picture}, {format}"
-msgstr ""
+msgstr "{picture}, {format}"
 
 #: src/tags/pictures.rs
 msgctxt "picture stored as a link"
 msgid "Link"
-msgstr ""
+msgstr "Länk"
 
 #: src/tags/pictures.rs
 #, rust-format
 msgid "{bytes} byte"
 msgid_plural "{bytes} bytes"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{bytes} byte"
+msgstr[1] "{bytes} byte"
 
 #. Translators: “it” is a picture that the user cannot edit.
 #: src/tags/pictures.rs
 msgid "The settings leave it alone"
-msgstr ""
+msgstr "Den ändras inte enligt inställningarna"
 
 #: src/tags/plan.rs
 msgid "The file still has a value in a field that a save leaves alone"
-msgstr ""
+msgstr "Filen har fortfarande ett värde i ett fält som inte ändras när du sparar"
 
 #: src/tags/plan.rs
 msgid "The settings give this tag no field that a save writes in such files"
-msgstr ""
+msgstr "Inställningarna ger inte taggen något fält som skrivs i sådana filer när du sparar"
 
 #: src/tags/plan.rs
 msgid "A save only updates the fields of this tag, and the file has none of them"
-msgstr ""
+msgstr "När du sparar uppdateras bara fält som filen redan har, och den har inget av taggens fält"
 
 #: src/tags/plan.rs
 msgid "The comment is in its place, and the settings leave that alone"
-msgstr ""
+msgstr "Kommentaren är på dess plats, och den ändras inte enligt inställningarna"
 
 #: src/tags/plan.rs
 msgid "This field cannot store text"
-msgstr ""
+msgstr "Det här fältet kan inte lagra text"
 
 #: src/tags/plan.rs
 msgid "The app cannot write tags to this kind of video"
-msgstr ""
+msgstr "Appen kan inte skriva taggar till den här sortens video"
 
 #: src/tags/plan.rs
 msgid "Nothing can be saved on a CD"
-msgstr ""
+msgstr "Inget kan sparas på en cd-skiva"
 
 #: src/tags/plan.rs
 msgid "WCOP holds one web address"
-msgstr ""
+msgstr "WCOP har plats för en webbadress"
 
 #: src/tags/plan.rs
 msgid "A MusicBrainz UFID holds one ID of up to 64 printable ASCII characters"
-msgstr ""
+msgstr "En MusicBrainz-UFID har plats för ett ID med högst 64 utskrivbara ASCII-tecken"
 
 #: src/tags/plan/images.rs
 msgid "The settings leave pictures alone in this kind of metadata now"
-msgstr ""
+msgstr "Enligt inställningarna ändras inte bilder i det här slagets metadata nu"
 
 #: src/tags/plan/images.rs
 msgid "The picture has no other place, and the app cannot change only a part of that tag"
-msgstr ""
+msgstr "Bilden kan inte lagras någon annanstans, och appen kan inte ändra bara en del av den taggen"
 
 #: src/tags/plan/images.rs
 msgid "The file has another picture of this type in its other tag"
-msgstr ""
+msgstr "Filen har en annan bild av den här typen i sin andra tagg"
 
 #: src/tags/plan/images.rs
 msgid "This type of file has no other place for pictures"
-msgstr ""
+msgstr "Den här filtypen har ingen annan plats för bilder"
 
 #: src/tags/plan/images.rs
 msgid "No other kind of metadata that can have pictures is on Read and write"
-msgstr ""
+msgstr "Inget annat slags metadata som kan ha bilder står på Läs och skriv"
 
 #: src/tags/plan/images.rs
 msgid "The settings let no save write a picture of this type elsewhere"
-msgstr ""
+msgstr "Enligt inställningarna skrivs ingen bild av den här typen någon annanstans"
 
 #: src/tags/plan/images.rs
 msgid "An APE tag has no place for a picture of this type"
-msgstr ""
+msgstr "En APE-tagg har ingen plats för en bild av den här typen"
 
 #: src/tags/plan/images.rs
 msgid "The file has only a link to the picture"
-msgstr ""
+msgstr "Filen har bara en länk till bilden"
 
 #: src/tags/plan/images.rs
 msgid "The app does not know the format of the picture"
-msgstr ""
+msgstr "Appen känner inte till bildens format"
 
 #: src/tags/plan/images.rs
 msgid "The picture has more than 12 MB"
-msgstr ""
+msgstr "Bilden är större än 12 MB"
 
 #: src/tags/plan/images.rs
 msgid "The app cannot read this picture"
-msgstr ""
+msgstr "Appen kan inte läsa den här bilden"
 
 #: src/tags/plan/images.rs
 msgid "The app has not read the picture yet. Open the file again"
-msgstr ""
+msgstr "Appen har inte läst bilden ännu. Öppna filen igen"
 
 #: src/tags/preview.rs
 msgid "Tags about pictures"
-msgstr ""
+msgstr "Taggar om bilder"
 
 #: src/tags/preview.rs
 msgid "Attachments"
-msgstr ""
+msgstr "Bilagor"
 
 #: src/tags/rating.rs
 msgid "Enter a number of stars from 0 to 5, such as 3.5"
-msgstr ""
+msgstr "Ange ett antal stjärnor från 0 till 5, till exempel 3.5"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Album"
-msgstr ""
+msgstr "Album"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Single"
-msgstr ""
+msgstr "Singel"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "EP"
-msgstr ""
+msgstr "EP"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Broadcast"
-msgstr ""
+msgstr "Radio- eller tv-sändning"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Other"
-msgstr ""
+msgstr "Övrigt"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Compilation"
-msgstr ""
+msgstr "Samling"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Soundtrack"
-msgstr ""
+msgstr "Soundtrack"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Spokenword"
-msgstr ""
+msgstr "Tal"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Interview"
-msgstr ""
+msgstr "Intervju"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Audiobook"
-msgstr ""
+msgstr "Ljudbok"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Audio drama"
-msgstr ""
+msgstr "Ljuddrama"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Live"
-msgstr ""
+msgstr "Live"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Remix"
-msgstr ""
+msgstr "Remix"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "DJ-mix"
-msgstr ""
+msgstr "DJ-mix"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Mixtape/street"
-msgstr ""
+msgstr "Mixtape/street"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Demo"
-msgstr ""
+msgstr "Demo"
 
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Field recording"
-msgstr ""
+msgstr "Fältinspelning"
 
 #. Translators: The translated release type and the exact value written to the file.
 #: src/tags/release.rs
 #, rust-format
 msgctxt "release type choice"
 msgid "{name} ({word})"
-msgstr ""
+msgstr "{name} ({word})"
 
 #: src/tags/rf64.rs
 msgid "An RF64 or BW64 size table for extra chunks is not supported"
-msgstr ""
+msgstr "En storlekstabell för extra block i RF64 eller BW64 stöds inte"
 
 #: src/tags/rf64.rs
 msgid "An RF64 or BW64 file with several ID3 chunks is not supported"
-msgstr ""
+msgstr "En RF64- eller BW64-fil med flera ID3-block stöds inte"
 
 #: src/tags/rf64.rs
 msgid "An RF64 or BW64 file with several INFO lists is not supported"
-msgstr ""
+msgstr "En RF64- eller BW64-fil med flera INFO-listor stöds inte"
 
 #: src/tags/tak.rs
 msgid "This version of TAK is not supported"
-msgstr ""
+msgstr "Den här versionen av TAK stöds inte"
 
 #: src/tags/tak.rs
 msgid "This TAK sample format is not supported"
-msgstr ""
+msgstr "Det här samplingsformatet i TAK stöds inte"
 
 #: src/tags/text.rs
 msgid "Text contains an empty value"
-msgstr ""
+msgstr "Texten innehåller ett tomt värde"
 
 #: src/tags/text.rs
 msgid "Text contains a NUL character"
-msgstr ""
+msgstr "Texten innehåller ett NUL-tecken"
 
 #: src/tags/text.rs
 msgid "ID3 reads this as a genre number. Enter the name"
-msgstr ""
+msgstr "ID3 läser det här som ett genrenummer. Ange namnet"
 
 #. Translators: A split records where to divide the text into separate tag values.
 #: src/tags/text.rs
 msgid "This is not a split of a text"
-msgstr ""
+msgstr "Det här är inte en uppdelning av en text"
 
 #: src/tags/text.rs
 msgid "Enter 1 for a favorite, or nothing"
-msgstr ""
+msgstr "Ange 1 för en favorit, eller ingenting"
 
 #: src/tags/text.rs
 msgid "Enter 1 for a compilation, or 0"
-msgstr ""
+msgstr "Ange 1 för ett samlingsalbum, eller 0"
 
 #: src/tags/text.rs
 msgid "Enter the number and the total without a slash, each in its own column"
-msgstr ""
+msgstr "Ange numret och antalet utan snedstreck, i var sin kolumn"
 
 #: src/tags/text.rs
 msgid "ID3 stores each address only once"
-msgstr ""
+msgstr "ID3 lagrar varje adress bara en gång"
 
 #: src/tags/text.rs
 msgid "This field holds one name"
-msgstr ""
+msgstr "Det här fältet har plats för ett namn"
 
 #: src/tags/text.rs
 msgid "This field holds one value"
-msgstr ""
+msgstr "Det här fältet har plats för ett värde"
 
 #: src/tags/text.rs
 msgid "R128 needs a gain of at least -123 dB and less than 133 dB"
-msgstr ""
+msgstr "R128 behöver en förstärkning på minst -123 dB och mindre än 133 dB"
 
 #: src/tags/text.rs
 msgid "R128 stores gain in steps of 1/256 dB and shows two decimals"
-msgstr ""
+msgstr "R128 lagrar förstärkning i steg om 1/256 dB och visar två decimaler"
 
 #: src/tags/text.rs
 msgid "ID3 stores a web address only in ASCII characters"
-msgstr ""
+msgstr "ID3 lagrar en webbadress bara med ASCII-tecken"
 
 #: src/tags/text.rs
 msgid "M4A stores numbers from 1 to 65535 without leading zeros"
-msgstr ""
+msgstr "M4A lagrar tal från 1 till 65535 utan inledande nollor"
 
 #: src/tags/text.rs
 msgid "M4A stores this as a whole number from 1 to 32767"
-msgstr ""
+msgstr "M4A lagrar det här som ett heltal från 1 till 32767"
 
 #: src/tags/text.rs
 msgid "M4A stores this only as 0 or 1"
-msgstr ""
+msgstr "M4A lagrar det här bara som 0 eller 1"
 
 #: src/tags/text.rs
 msgid "M4A stores numbers without leading zeros"
-msgstr ""
+msgstr "M4A lagrar tal utan inledande nollor"
 
 #: src/tags/text.rs
 msgid "M4A stores this only as a whole number"
-msgstr ""
+msgstr "M4A lagrar det här bara som ett heltal"
 
 #: src/tags/text.rs
 msgid "No file can store a date without its year or month"
-msgstr ""
+msgstr "Ingen fil kan lagra ett datum utan dess år eller månad"
 
 #: src/tags/text.rs
 msgid "This field is for the year"
-msgstr ""
+msgstr "Det här fältet är för året"
 
 #: src/tags/text.rs
 msgid "ID3v2.3 stores only the year of the original date"
-msgstr ""
+msgstr "ID3v2.3 lagrar bara året i originaldatumet"
 
 #: src/tags/text.rs
 msgid "ID3v2.3 stores a date as YYYY or YYYY-MM-DD"
-msgstr ""
+msgstr "ID3v2.3 lagrar ett datum som ÅÅÅÅ eller ÅÅÅÅ-MM-DD"
 
 #: src/tags/text.rs
 msgid "ID3 stores a date as YYYY, YYYY-MM or YYYY-MM-DD"
-msgstr ""
+msgstr "ID3 lagrar ett datum som ÅÅÅÅ, ÅÅÅÅ-MM eller ÅÅÅÅ-MM-DD"
 
 #: src/tags/text.rs
 msgid "The old Windows Media track index needs a track number from 1 on"
-msgstr ""
+msgstr "Det gamla spårindexet i Windows Media behöver ett spårnummer från 1 och uppåt"
 
 #: src/tags/text.rs
 msgid "The file can only have a total together with its number"
-msgstr ""
+msgstr "Filen kan bara ha ett antal tillsammans med dess nummer"
 
 #: src/tags/text.rs
 msgid "Windows has one to five whole stars"
-msgstr ""
+msgstr "Windows har en till fem hela stjärnor"
 
 #: src/tags/text.rs
 msgid "This field has ratings in steps of 1%"
-msgstr ""
+msgstr "Det här fältet har betyg i steg om 1 %"
 
 #: src/tags/tta.rs
 msgid "Password-protected True Audio is not supported"
-msgstr ""
+msgstr "Lösenordsskyddad True Audio stöds inte"
 
 #: src/tags/tta.rs
 msgid "This kind of True Audio is not supported"
-msgstr ""
+msgstr "Den här sortens True Audio stöds inte"
 
 #: src/tags/tta.rs
 msgid "This True Audio sample format is not supported"
-msgstr ""
+msgstr "Det här samplingsformatet i True Audio stöds inte"
 
 #. Translators: The sample file has this many other fields of the same kind.
 #: src/tags/values.rs
 #, rust-format
 msgid "{count} other"
 msgid_plural "{count} others"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} till"
+msgstr[1] "{count} till"
 
 #: src/tags/video.rs
 msgctxt "file format"
 msgid "MP4 video"
-msgstr ""
+msgstr "MP4-video"
 
 #: src/tags/video.rs
 msgctxt "file format"
 msgid "MPEG transport stream"
-msgstr ""
+msgstr "MPEG-transportström"
 
 #: src/tags/video.rs
 msgctxt "file format"
 msgid "MPEG program stream"
-msgstr ""
+msgstr "MPEG-programström"
 
 #: src/tags/video.rs
 msgctxt "file format"
 msgid "Windows Media video"
-msgstr ""
+msgstr "Windows Media-video"
 
 #: src/tags/video.rs
 msgctxt "file format"
 msgid "Ogg video"
-msgstr ""
+msgstr "Ogg-video"
 
 #. Translators: The quotation marks around a name, a value or a literal text.
 #: src/translation.rs
