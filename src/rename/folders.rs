@@ -250,7 +250,7 @@ impl Inside {
 /// # Errors
 /// Returns why the folder cannot be renamed as the disc: it has more than the disc, or something
 /// that cannot go along.
-pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, &'static str> {
+pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, String> {
     const UNREAD: &str = "a folder in it cannot be read";
     let own = index.strip_prefix(folder).map_err(|_| UNREAD)?;
     // The folder with the videos, if the disc has one.
@@ -272,37 +272,39 @@ pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, &'static str
             let entry = entry.map_err(|_| UNREAD)?;
             let kind = entry.file_type().map_err(|_| UNREAD)?;
             let (name, full) = (entry.file_name(), entry.path());
-            if pending::is_ours(&name) {
-                return Err("a file in it is being saved");
-            }
             let path = within.join(&name);
             if kind.is_dir() {
                 let part = part || videos == Some(&path);
                 let here = Stat::at(&full).is_ok_and(|inner| inner.id.0 == device);
                 if !here || is_trash(&name) {
-                    return Err("a part of it is another drive");
+                    return Err("a part of it is another drive".to_owned());
                 }
                 if !part && disc::index_in(&full).is_some() {
-                    return Err("its folder has another disc in it");
+                    return Err("its folder has another disc in it".to_owned());
                 }
                 inside.folders.push(path.clone());
                 pending.push((path, part));
             } else if kind.is_symlink() {
-                return Err("it has a link in it");
+                return Err("it has a link in it".to_owned());
             } else if !kind.is_file() {
-                return Err("it has something in it that is neither a file nor a folder");
+                return Err("it has something in it that is neither a file nor a folder".to_owned());
+            } else if pending::is_ours(&name) {
+                return Err(format!(
+                    "its folder contains {} from an unfinished copy",
+                    path.display()
+                ));
             } else if path == own {
                 // That is the disc.
             } else if !part && disc::index(&full).is_some() {
-                return Err("its folder has another disc in it");
+                return Err("its folder has another disc in it".to_owned());
             } else if !part && is_media(&full) && !(loose && disc::is_part(&full)) {
-                return Err("its folder also has other audio or video files");
+                return Err("its folder also has other audio or video files".to_owned());
             } else {
                 inside.files.push(path);
             }
         }
         if inside.files.len() + inside.folders.len() > MOST_OF_DISC {
-            return Err("it has very many files");
+            return Err("it has very many files".to_owned());
         }
     }
     inside.files.sort_unstable();

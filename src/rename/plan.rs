@@ -238,7 +238,7 @@ impl Selection {
         }
         let inside = match inside(disc, &song.path) {
             Ok(inside) => Arc::new(inside),
-            Err(why) => return stays(why),
+            Err(why) => return stays(&why),
         };
         // A folder can have another path through a link, which is how a library folder can be
         // given.

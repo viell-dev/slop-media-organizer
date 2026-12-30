@@ -512,6 +512,17 @@ fn a_folder_with_more_than_a_disc_stays() {
         scene
     };
     stays(&linked, "it has a link in it");
+    for extension in ["tmp", "lock"] {
+        let name = format!("~media-organizer-aB12F56789abcdef.{extension}");
+        let path = Path::new("Extras").join(&name);
+        stays(
+            &|scene| scene.file(&format!("Music/New/live/Extras/{name}"), ""),
+            &format!(
+                "its folder contains {} from an unfinished copy",
+                path.display()
+            ),
+        );
+    }
 }
 
 #[test]
