@@ -271,7 +271,7 @@ fn convert(library: &Library, other: &Path) {
         assert_eq!(run.pattern.text(), pattern);
     }
     run.pattern.set_text("%track% - %title%");
-    assert!(run.says("3 cells would change · 1 value kept · 1 file skipped"));
+    wait_for(|| run.says("3 cells would change · 1 value kept · 1 file skipped"));
     assert!(run.button("Apply").is_sensitive());
     // Another change to the grid, such as a file that was read, holds Apply back until it shows.
     let empty = CellId {
@@ -281,7 +281,7 @@ fn convert(library: &Library, other: &Path) {
     assert!(canvas.with_grid(|grid| grid.edit(empty, "New")));
     assert!(!run.button("Apply").is_sensitive());
     wait_for(|| run.button("Apply").is_sensitive());
-    assert!(run.says("2 cells would change · 2 values kept · 1 file skipped"));
+    wait_for(|| run.says("2 cells would change · 2 values kept · 1 file skipped"));
     assert!(canvas.with_grid(|grid| grid.edit(empty, "")));
     wait_for(|| run.says("3 cells would change · 1 value kept · 1 file skipped"));
     assert!(run.preview()[2].ends_with("1 change · 1 kept | 2 | Second · stays empty"));
@@ -320,12 +320,12 @@ fn convert(library: &Library, other: &Path) {
 fn start(canvas: &Canvas) -> Run {
     canvas.with_grid(|grid| grid.select_row_at(Position { row: 1, column: 0 }, Select::Replace));
     let run = Run::open(canvas);
-    assert!(run.says("1 cell would change · 1 value kept"));
+    wait_for(|| run.says("1 cell would change · 1 value kept"));
     run.close("Cancel");
     canvas.with_grid(|grid| grid.select(Position { row: 1, column: 1 }, Select::Replace));
     let run = Run::open(canvas);
     assert_eq!(run.pattern.text(), "%track% - %title%");
-    assert!(run.says("3 cells would change · 1 value kept · 1 file skipped"));
+    wait_for(|| run.says("3 cells would change · 1 value kept · 1 file skipped"));
     run.pattern.set_text("");
     assert!(!run.button("Apply").is_sensitive());
     assert!(run.says("3 files"));
@@ -348,7 +348,7 @@ fn choose_patterns(canvas: &Canvas) {
     let run = Run::open(canvas);
     run.check("Include parent folders").set_active(true);
     run.pattern.set_text(folders);
-    assert!(run.says("2 cells would change · 1 file skipped"));
+    wait_for(|| run.says("2 cells would change · 1 file skipped"));
     run.close("Apply");
     canvas.activate_action("grid.undo", None).unwrap();
     let run = Run::open(canvas);
