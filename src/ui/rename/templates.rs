@@ -155,7 +155,8 @@ impl Templates {
 
     /// A copy of a template with a name of its own.
     pub(super) fn copy(&self, template: &Template) -> Template {
-        let mut names = (2..).map(|count| format!("{} {count}", template.name));
+        let name = title(&template.name);
+        let mut names = (2..).map(|count| format!("{name} {count}"));
         let free = names.find(|name| !self.is_taken(name, false));
         Template {
             name: free.expect("there are more numbers than templates"),

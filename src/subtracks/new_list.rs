@@ -17,8 +17,8 @@ use crate::{
 };
 
 const FOR_OTHERS: &str = tr_mark!(
-    "The CUE sheet beside this file is not for this file alone. Give it another \
-     name to have one here"
+    "The CUE sheet beside this file is not for this file alone. Rename that CUE \
+     file to have one here"
 );
 const NOT_USABLE: &str = tr_mark!(
     "The tags have a CUE sheet that does not divide this file, such as one for \

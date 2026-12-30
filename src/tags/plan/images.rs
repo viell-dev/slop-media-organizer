@@ -15,7 +15,7 @@ use crate::{tr_in, tr_mark};
 /// Why an edit of pictures cannot be saved.
 const KEPT: &str = tr_mark!("The settings leave pictures alone in this kind of metadata now");
 const WHOLE: &str =
-    tr_mark!("A picture there has no other place, and the app cannot change only a part of it");
+    tr_mark!("The picture has no other place, and the app cannot change only a part of that tag");
 /// Why a picture stays where it is.
 const TAKEN: &str = tr_mark!("The file has another picture of this type in its other tag");
 const ONLY: &str = tr_mark!("This type of file has no other place for pictures");

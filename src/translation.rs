@@ -15,6 +15,8 @@ use std::{
 
 use catalog::Catalog;
 
+use crate::tr;
+
 static TEXTS: OnceLock<Catalog> = OnceLock::new();
 
 /// A language offered by this build.
@@ -94,6 +96,16 @@ pub fn find(text: &str) -> &str {
 #[must_use]
 pub fn find_in(context: &str, text: &'static str) -> &'static str {
     lookup(context, text, None, false)
+}
+
+/// A name or a value in the quotation marks of the language.
+#[must_use]
+pub fn quoted(text: &str) -> String {
+    tr!(
+        // Translators: The quotation marks around a name, a value or a literal text.
+        "“{text}”",
+        text
+    )
 }
 
 // A fixed text is used as it stands. Only a format with arguments expands doubled braces.

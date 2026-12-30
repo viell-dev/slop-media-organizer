@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::{tr, tr_count, tr_in};
+use crate::{tr, tr_count, tr_in, translation};
 
 /// What a rule does with its text. Upper and lower case differ.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -99,11 +99,7 @@ pub fn visible(text: &str) -> String {
         }
         before = Some(character);
     }
-    tr!(
-        // Translators: Quote a literal text in a file name or tag cleanup rule.
-        "“{text}”",
-        text = shown
-    )
+    translation::quoted(&shown)
 }
 
 #[cfg(test)]

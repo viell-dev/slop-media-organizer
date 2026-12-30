@@ -47,6 +47,8 @@ uses [Semantic Versioning](https://semver.org/).
   kbps.
 - Under **Settings → Renaming Files**, two replacements are for a **Period** instead of a **Full
   stop**, as the app is in American English.
+- A save that refuses a file because of a hard link or special permissions says so in plain words, and
+  what to do.
 
 ### Fixed
 

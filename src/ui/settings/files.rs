@@ -365,8 +365,8 @@ fn describe(row: &gtk::ListBoxRow, one: &Replacement) {
         with => visible(with),
     };
     let own = if one.is_own() {
-        // Translators: A replacement that the user added.
-        tr!("Your own")
+        // Translators: A replacement that the user added. The others name a system here.
+        tr_in!("replacement", "Your own")
     } else {
         one.systems()
     };

@@ -291,7 +291,7 @@ impl Editor {
             column
         };
         let buttons = [&widgets.add_tab, &widgets.remove_tab];
-        place(&heading(tr!("Tabs")), None, &widgets.tabs, &buttons).set_width_request(200);
+        place(&heading(tr!("Tabs")), None, &widgets.tabs, &buttons).set_width_request(225);
         let title = labeled(tr!("Ta_b name"), &widgets.title);
         let title = Some(title.upcast_ref());
         let buttons = [&widgets.remove];

@@ -478,7 +478,7 @@ impl Canvas {
         let help = if grid.selects_rows() {
             tr!(
                 "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move \
-                 without selecting and Ctrl+Space to add or remove a row."
+                 without selecting and Ctrl+Space to select or deselect a row."
             )
         } else {
             tr!(
