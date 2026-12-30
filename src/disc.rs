@@ -116,7 +116,7 @@ impl Disc {
                 )
             }
         } else if let Some(cause) = cause {
-            cause
+            aacs::narrowed(cause, &self.place)
         } else if blu_ray {
             tr_mark!(
                 // Translators: A reason why a Blu-ray disc cannot be played.

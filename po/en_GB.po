@@ -401,6 +401,11 @@ msgstr ""
 msgid "it is copy-protected, and could not be unlocked. With MakeMKV, its own key can be missing or out of date"
 msgstr ""
 
+#. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc. Keep “sg”.
+#: src/disc/aacs.rs
+msgid "it is copy-protected, and could not be unlocked. MakeMKV needs the kernel module sg to find a drive, and it is not loaded"
+msgstr ""
+
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
 msgid "it has the second copy protection BD+, and the library libbdplus was not found"

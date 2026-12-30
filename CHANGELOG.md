@@ -14,6 +14,8 @@ uses [Semantic Versioning](https://semver.org/).
   does.
 - The window that **Edit Subtracks** opens is called **Edit Subtracks of** the file, instead of
   **Subtracks of** it.
+- If a Blu-ray disc in a drive cannot be unlocked because MakeMKV finds no drive on Linux, the player
+  says that the kernel module `sg` is missing.
 
 ### Fixed
 

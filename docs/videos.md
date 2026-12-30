@@ -91,7 +91,8 @@ Menu** again.
 - **Most discs from a shop are copy-protected.** The app cannot remove that. It plays such a disc
   or a copy of it if your system has the library for it: `libdvdcss` for DVDs, and `libaacs` with a
   file of keys, or the program MakeMKV, for Blu-ray discs. If something is missing, the player says
-  what. A copy that was made without the protection needs none of these.
+  what. A copy that was made without the protection needs none of these. On Linux, MakeMKV only finds
+  a drive when the kernel module `sg` is loaded, for example with `sudo modprobe sg`.
 
 ## A disc in the drive
 
