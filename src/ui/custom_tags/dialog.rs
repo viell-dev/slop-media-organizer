@@ -441,12 +441,12 @@ impl Form {
         let name = &self.widgets.name;
         let custom = self.custom.borrow();
         if self.is_custom() {
-            name.set_text(custom.name(self.field));
+            name.set_text(custom.display_name(self.field));
             let label = row(0, "_Name", name.upcast_ref());
             name.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
         } else {
             let name = gtk::Label::builder()
-                .label(custom.name(self.field))
+                .label(custom.display_name(self.field))
                 .xalign(0.0)
                 .build();
             row(0, "Name", name.upcast_ref());
@@ -1086,7 +1086,7 @@ impl Form {
             match (other.owner, custom.check_new_key(field, &other.key)) {
                 (Some(owner), _) => {
                     let owner = gtk::Label::builder()
-                        .label(custom.name(owner.companion_of().unwrap_or(owner)))
+                        .label(custom.display_name(owner.companion_of().unwrap_or(owner)))
                         .xalign(0.0)
                         .max_width_chars(22)
                         .ellipsize(pango::EllipsizeMode::End)
@@ -1288,7 +1288,7 @@ impl Form {
             Ok(()) => return true,
             Err(Refused::Library(Error::InvalidTag(invalid))) => match invalid.part {
                 Part::Name => self.show_message(&invalid.reason, Some(&self.widgets.name)),
-                Part::Key(index) => self.show_invalid(&invalid.tag, index, &invalid.reason),
+                Part::Key(index) => self.show_invalid(invalid.field, index, &invalid.reason),
             },
             Err(error) => self.show_message(&error.to_string(), None),
         }
@@ -1296,12 +1296,8 @@ impl Form {
     }
 
     /// Show what is wrong with a key, and select it.
-    fn show_invalid(&self, name: &str, index: usize, reason: &str) {
-        let Some(panel) = self
-            .panels
-            .iter()
-            .find(|p| self.custom.borrow().name(p.field) == name)
-        else {
+    fn show_invalid(&self, field: Field, index: usize, reason: &str) {
+        let Some(panel) = self.panels.iter().find(|p| p.field == field) else {
             return self.show_message(reason, None);
         };
         let keys = self.keys(panel);
@@ -1417,7 +1413,7 @@ pub(in crate::ui) fn use_title(usage: Option<Use>) -> &'static str {
 
 fn field_name(key: &NativeKey) -> String {
     if key.location.is_matroska() && key.holds_picture() {
-        "Pictures".to_owned()
+        Field::Pictures.display_name().to_owned()
     } else if let Some(id) = key.empty_owner() {
         format!("{id} (no owner)")
     } else if key.catch_all() {

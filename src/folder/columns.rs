@@ -341,11 +341,11 @@ impl Columns {
 
 /// The heading of a file column. Those of the user's own columns are their names, which
 /// [`Columns::title`] knows.
-const fn column_title(column: Column) -> &'static str {
+fn column_title(column: Column) -> &'static str {
     match column {
         Column::FileName => "File name",
-        Column::Tag(field) => field.title(),
-        Column::DatePart(date, part) => date.part_title(part),
+        Column::Tag(field) => field.display_name(),
+        Column::DatePart(date, part) => date.display_part_name(part),
         Column::Format => "File format",
         Column::Duration => "Duration",
         Column::Bitrate => "Bitrate",

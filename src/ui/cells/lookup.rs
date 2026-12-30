@@ -18,7 +18,7 @@ use gtk::{glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     folder::lookup::{Choices, Selection},
     musicbrainz::{Answer, Client, Edition, Request},
-    tags::Field,
+    tags::{Field, release},
 };
 
 use super::{Cells, Icon, changed_things, count, dialog};
@@ -245,10 +245,17 @@ fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
 }
 
 fn value(edition: &Edition, tag: Field) -> String {
-    let mut text = edition
-        .tags
-        .get(&tag)
-        .map_or_default(|values| values.join("; "));
+    let Some(values) = edition.tags.get(&tag) else {
+        return String::new();
+    };
+    if tag == Field::ReleaseType {
+        return values
+            .iter()
+            .map(|value| release::display_value(value))
+            .collect::<Vec<_>>()
+            .join("; ");
+    }
+    let mut text = values.join("; ");
     if tag == Field::ReleaseCountry {
         match text.as_str() {
             "XE" => "Europe".clone_into(&mut text),

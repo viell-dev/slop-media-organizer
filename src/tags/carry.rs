@@ -103,7 +103,7 @@ pub(crate) fn carry(
     });
     while let Some((field, reason)) = mistakes(file, &values) {
         values.remove(&field);
-        notes.push(format!("{}: {reason}.", custom.name(field)));
+        notes.push(format!("{}: {reason}.", custom.display_name(field)));
     }
     let mut items = Vec::new();
     if parts.tags {
@@ -164,22 +164,33 @@ pub(crate) fn carry(
         for field in library.keys() {
             let reason = plan.reasons.get(field).copied();
             let reason = reason.unwrap_or("The file has no place for all of it");
-            notes.push(format!("{}: {reason}.", custom.name(*field)));
+            notes.push(format!("{}: {reason}.", custom.display_name(*field)));
         }
-        let fields = songs.iter().flat_map(|song| song.kept.iter());
-        let fields: BTreeSet<_> = fields.map(|(field, _)| field).collect();
-        if !fields.is_empty() {
-            let names: Vec<_> = fields.into_iter().map(|field| custom.name(field)).collect();
-            notes.push(format!(
-                "There is no place for values of its subtracks: {}.",
-                names.join(", ")
-            ));
+        if let Some(reason) = missing_song_tags(&songs, custom) {
+            notes.push(reason);
         }
     }
     if plan.writes() {
         Change::new(&new, plan).fill(to)?;
     }
     Ok(carried)
+}
+
+/// A conversion outside the library has nowhere to keep these subtrack values.
+fn missing_song_tags(songs: &[KeptSong], custom: &Custom) -> Option<String> {
+    let fields = songs.iter().flat_map(|song| song.kept.iter());
+    let fields: BTreeSet<_> = fields.map(|(field, _)| field).collect();
+    if fields.is_empty() {
+        return None;
+    }
+    let names: Vec<_> = fields
+        .into_iter()
+        .map(|field| custom.display_name(field))
+        .collect();
+    Some(format!(
+        "There is no place for values of its subtracks: {}.",
+        names.join(", ")
+    ))
 }
 
 /// What only the library can have for the songs within the new file, which gets a `list` of them in its

@@ -229,7 +229,7 @@ fn remove_selected(draft: &Rc<Draft>, tags: &CustomTags, table: &Rc<Table>) {
         .modal(true)
         .message(format!(
             "Remove the custom tag “{}”?",
-            draft.read(|settings| settings.tags.name(tag).to_owned())
+            draft.read(|settings| settings.tags.display_name(tag).to_owned())
         ))
         .detail(reason)
         .buttons(["Cancel", "Remove"])

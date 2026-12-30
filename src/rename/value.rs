@@ -112,11 +112,11 @@ impl Value {
     #[must_use]
     pub fn title(self, custom: &Custom) -> Cow<'_, str> {
         match self {
-            Self::Tag(field) => match custom.name(field) {
+            Self::Tag(field) => match custom.display_name(field) {
                 "" => "Removed tag".into(),
                 name => name.into(),
             },
-            Self::DatePart(date, part) => date.part_title(part).into(),
+            Self::DatePart(date, part) => date.display_part_name(part).into(),
             Self::FileName => "File name".into(),
             Self::Format => "File format".into(),
             Self::Quality => "Lossless or lossy".into(),

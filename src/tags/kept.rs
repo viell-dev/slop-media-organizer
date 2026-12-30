@@ -213,11 +213,11 @@ pub(super) fn marked_names<'a>(
 ) -> Vec<&'a str> {
     let (values, in_file) = (joined(values), joined(in_file));
     if adds(field, None, &values, &in_file) {
-        return vec![custom.name(field)];
+        return vec![custom.display_name(field)];
     }
     let parts = DatePart::ALL.into_iter().filter(|_| field.is_date());
     let parts = parts.filter(|part| adds(field, Some(*part), &values, &in_file));
-    parts.map(|part| field.part_title(part)).collect()
+    parts.map(|part| field.display_part_name(part)).collect()
 }
 
 /// Whether a column for a field, or for one part of its date, shows something else of the values

@@ -201,13 +201,23 @@ fn pattern_row(content: &gtk::Box, cells: &Cells) -> (gtk::Entry, gtk::Label) {
     row.append(&pattern);
     let tags: Vec<_> = {
         let grid = cells.grid();
-        let records = grid.source::<Records>().into_iter();
-        let tags = records.flat_map(|records| names::placeholders(records.columns().custom()));
-        tags.map(|(name, placeholder)| (name.to_owned(), placeholder))
+        let custom = grid
+            .source::<Records>()
+            .map(|records| records.columns().custom());
+        custom
+            .into_iter()
+            .flat_map(|custom| {
+                names::placeholders(custom).map(|(field, key)| {
+                    let name = custom.display_name(field).to_owned();
+                    let english = custom.english_name(field);
+                    let search = format!("{name} {key} {english}").to_lowercase();
+                    Placeholder { name, key, search }
+                })
+            })
             .collect()
     };
     row.append(&common_button(&pattern));
-    row.append(&tag_button(&pattern, &tags));
+    row.append(&tag_button(&pattern, tags));
     let status = gtk::Label::builder()
         .wrap(true)
         .xalign(0.0)
@@ -254,13 +264,19 @@ fn common_button(pattern: &gtk::Entry) -> gtk::MenuButton {
     button
 }
 
+struct Placeholder {
+    name: String,
+    key: String,
+    search: String,
+}
+
 /// A button with a list of all tags, which puts the placeholder of the chosen one in the pattern.
-fn tag_button(pattern: &gtk::Entry, tags: &[(String, String)]) -> gtk::MenuButton {
+fn tag_button(pattern: &gtk::Entry, tags: Vec<Placeholder>) -> gtk::MenuButton {
     let search = gtk::SearchEntry::new();
     search.update_property(&[Property::Label("Find a tag")]);
     let list = gtk::ListBox::new();
     list.update_property(&[Property::Label("Tags")]);
-    for (name, placeholder) in tags {
+    for tag in &tags {
         let label = |text: &str| {
             gtk::Label::builder()
                 .label(text)
@@ -268,7 +284,7 @@ fn tag_button(pattern: &gtk::Entry, tags: &[(String, String)]) -> gtk::MenuButto
                 .ellipsize(EllipsizeMode::End)
                 .build()
         };
-        let (name, placeholder) = (label(name), label(placeholder));
+        let (name, placeholder) = (label(&tag.name), label(&tag.key));
         name.set_hexpand(true);
         placeholder.add_css_class("dim-label");
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -276,10 +292,7 @@ fn tag_button(pattern: &gtk::Entry, tags: &[(String, String)]) -> gtk::MenuButto
         row.append(&placeholder);
         list.append(&row);
     }
-    let shown: Rc<[String]> = tags
-        .iter()
-        .map(|(name, placeholder)| format!("{name} {placeholder}").to_lowercase())
-        .collect();
+    let (shown, keys): (Vec<_>, Vec<_>) = tags.into_iter().map(|tag| (tag.search, tag.key)).unzip();
     let index = |row: &gtk::ListBoxRow| usize::try_from(row.index()).ok();
     list.set_filter_func(glib::clone!(
         #[weak]
@@ -316,10 +329,8 @@ fn tag_button(pattern: &gtk::Entry, tags: &[(String, String)]) -> gtk::MenuButto
         popover,
         #[weak]
         pattern,
-        #[to_owned]
-        tags,
         move |row: &gtk::ListBoxRow| {
-            if let Some((_, placeholder)) = index(row).and_then(|index| tags.get(index)) {
+            if let Some(placeholder) = index(row).and_then(|index| keys.get(index)) {
                 pattern.delete_selection();
                 let mut position = pattern.position();
                 pattern.insert_text(placeholder, &mut position);
@@ -494,7 +505,8 @@ impl Preview {
         let fields: Vec<_> = {
             let grid = self.cells.grid();
             let records = grid.source::<Records>();
-            let name = |field| records.map(|records| records.columns().custom().name(field));
+            let name =
+                |field| records.map(|records| records.columns().custom().display_name(field));
             let fields = reader.fields().iter();
             fields
                 .filter_map(|&field| Some((field, name(field)?.to_owned())))

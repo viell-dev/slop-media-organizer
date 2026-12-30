@@ -53,7 +53,7 @@ impl Custom {
         match tags.find(|tag| matches!(tag, Field::Custom(_))) {
             Some(&tag) => Err(format!(
                 "{} is a custom tag, which has no defaults.",
-                self.name(tag)
+                self.display_name(tag)
             )),
             None => Ok(()),
         }

@@ -134,9 +134,9 @@ fn the_documentation_has_the_keys_of_every_field() {
                 documented(location, keys.filter(|key| is_own(key) == own))
             })
         };
-        let own = own.remove(field.title()).unwrap_or(vec![""; 6]);
+        let own = own.remove(field.english_name()).unwrap_or(vec![""; 6]);
         assert_eq!(own, keys(true), "{field:?}");
-        let other = other.remove(field.title()).unwrap_or(vec![""; 6]);
+        let other = other.remove(field.english_name()).unwrap_or(vec![""; 6]);
         assert_eq!(other, keys(false), "{field:?}");
     }
     assert!(own.is_empty() && other.is_empty(), "{own:?} {other:?}");
@@ -172,10 +172,12 @@ fn the_documentation_has_the_fields_of_matroska_files() {
             documented(audio, own(field, audio)),
             documented(audio, both.into_iter()),
         ];
-        let found = rows.remove(field.title()).unwrap_or(vec![""; 2]);
+        let found = rows.remove(field.english_name()).unwrap_or(vec![""; 2]);
         assert_eq!(found, expected, "{field:?}");
         let expected = [only(of_audio.clone(), &of_video), only(of_video, &of_audio)];
-        let found = different.remove(field.title()).unwrap_or(vec![""; 2]);
+        let found = different
+            .remove(field.english_name())
+            .unwrap_or(vec![""; 2]);
         assert_eq!(found, expected, "{field:?}");
     }
     assert!(

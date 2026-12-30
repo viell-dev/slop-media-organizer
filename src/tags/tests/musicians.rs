@@ -401,6 +401,7 @@ fn a_list_that_no_tag_has_goes_with_the_unmapped_fields() -> Result<()> {
     let edits = super::edit(Title, "New");
     let planned = plan(&data, &edits, None)?;
     let lost = Found {
+        field: None,
         tag: TagKind::Id3v24,
         name: LIST.into(),
         values: shown.clone(),

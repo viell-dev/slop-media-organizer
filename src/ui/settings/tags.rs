@@ -45,8 +45,8 @@ impl Item {
 
     fn name(self, tags: &Custom) -> &str {
         match self {
-            Self::Tag(field) => tags.name(field),
-            Self::Group(group) => group.title(),
+            Self::Tag(field) => tags.display_name(field),
+            Self::Group(group) => group.display_name(),
         }
     }
 }
@@ -483,8 +483,8 @@ impl Table {
         let label = gtk::Label::builder()
             .label(
                 item.tag()
-                    .and_then(Field::grouped)
-                    .map_or(name, |(_, short)| short),
+                    .and_then(Field::display_short_name)
+                    .unwrap_or(name),
             )
             .hexpand(true)
             .xalign(0.0)

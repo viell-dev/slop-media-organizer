@@ -98,7 +98,7 @@ impl Search {
             .filter_map(|(searched, name)| searched.then_some(name));
         let fields = custom.text_columns();
         let fields = fields.filter(|field| targets.fields.contains(field));
-        let fields = fields.map(|field| custom.name(field));
+        let fields = fields.map(|field| custom.display_name(field));
         files.chain(fields).map(str::to_owned).collect()
     }
 
@@ -271,7 +271,7 @@ fn tags(draft: &Rc<Draft>, checks: &Checks, title: &gtk::Label) -> gtk::Box {
                 .retain(|(target, _)| !matches!(target, Target::Tag(_)));
             let tags: Vec<_> = custom
                 .text_columns()
-                .map(|tag| (Target::Tag(tag), custom.name(tag)))
+                .map(|tag| (Target::Tag(tag), custom.display_name(tag)))
                 .collect();
             section.append(&check_grid(&draft, &checks, &title, &tags));
         }

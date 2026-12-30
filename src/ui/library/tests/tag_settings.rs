@@ -442,7 +442,11 @@ fn collapsed_tags() -> Vec<&'static str> {
     let mut names: Vec<_> = Field::ALL
         .into_iter()
         .filter(|field| field.companion_of().is_none())
-        .map(|field| field.group().map_or(field.title(), tags::TagGroup::title))
+        .map(|field| {
+            field
+                .group()
+                .map_or(field.display_name(), tags::TagGroup::display_name)
+        })
         .collect();
     names.dedup();
     names
@@ -739,7 +743,10 @@ fn custom_tags(library: &Library) {
     put_in_order(&tags);
     tags.dialog.finish();
     let order = library.custom_tags.current().order()[..2].to_vec();
-    assert_eq!(library.custom_tags.current().name(order[0]), "Shelf mark");
+    assert_eq!(
+        library.custom_tags.current().display_name(order[0]),
+        "Shelf mark"
+    );
     assert_eq!(order[1], Field::Artist);
     library.canvas.read_grid(|grid| {
         assert_eq!(grid.fields(), list_fields(1));

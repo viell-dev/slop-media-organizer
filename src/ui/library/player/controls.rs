@@ -1,6 +1,7 @@
 //! What the player bar consists of.
 
 use gtk::{accessible::Property, pango, prelude::*};
+use media_organizer::tags::Field;
 
 use super::{super::artwork::Cover, FULL, fields::Fields, flexible::Flexible, yielding::Yielding};
 use crate::ui::{
@@ -78,7 +79,11 @@ impl Controls {
         let volume = track("Volume", FULL);
         volume.set_increments(5.0, 20.0);
         volume.set_round_digits(0);
-        let favorite = icon("win.favorite", "Favorite", Icon::Heart(false));
+        let favorite = icon(
+            "win.favorite",
+            Field::Favorite.display_name(),
+            Icon::Heart(false),
+        );
         favorite.add_css_class("favorite");
         let stars = Stars::new();
 

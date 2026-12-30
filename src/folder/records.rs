@@ -698,7 +698,7 @@ impl Records {
         for (record, edits) in self.edits(unseen) {
             let changes = edits.into_iter().map(|(field, after)| ValueChange {
                 field,
-                tag: self.columns.custom().name(field).to_owned(),
+                tag: self.columns.custom().display_name(field).to_owned(),
                 before: self.values_of(record, field),
                 after: if is_none(&after) { Vec::new() } else { after },
             });
@@ -1073,7 +1073,7 @@ fn losses(path: &Path, data: &Metadata, plan: &Plan) -> Vec<Issue> {
     for stuck in plan.stuck.chunk_by(same) {
         let Stuck { tag, reason, .. } = &stuck[0];
         let names: Vec<_> = stuck.iter().map(|stuck| stuck.name.as_str()).collect();
-        let name = data.custom.name(Field::Pictures);
+        let name = data.custom.display_name(Field::Pictures);
         issues.push(Issue::new(
             "Save leaves values",
             path,

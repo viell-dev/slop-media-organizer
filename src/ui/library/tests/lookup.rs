@@ -191,8 +191,8 @@ pub(super) fn choose_for(title: &str, in_order: &str) {
     );
     picks[0].set_selected(1);
     assert!(check(&window, "Composer").is_active());
-    assert!(check(&window, Field::MbRecordingId.title()).is_active());
-    assert!(check(&window, Field::MbReleaseTrackId.title()).is_active());
+    assert!(check(&window, Field::MbRecordingId.display_name()).is_active());
+    assert!(check(&window, Field::MbReleaseTrackId.display_name()).is_active());
     picks[0].set_selected(2);
     assert_eq!(picks[1].selected(), 1);
     check(&window, "Overwrite existing values").set_active(true);

@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use super::{CustomId, DatePart, keys};
+use crate::{tr_in, tr_mark_in, translation};
 
 /// Independent tags that move together in settings.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -28,23 +29,25 @@ pub enum TagGroup {
 impl TagGroup {
     /// The name on the row above the grouped tags.
     #[must_use]
-    pub const fn title(self) -> &'static str {
+    pub fn display_name(self) -> &'static str {
         match self {
-            Self::LinksAndSeries => "Links & series",
-            Self::ReplayGain => "ReplayGain",
-            Self::Mp3Gain => "MP3Gain",
-            Self::Playback => "iTunes playback",
-            Self::Cd => "CD identifiers",
-            Self::Store => "iTunes Store IDs",
-            Self::MusicBrainz => "MusicBrainz",
-            Self::AcoustId => "AcoustID",
+            Self::LinksAndSeries => tr_in!("tag group", "Links & series"),
+            Self::ReplayGain => tr_in!("tag group", "ReplayGain"),
+            Self::Mp3Gain => tr_in!("tag group", "MP3Gain"),
+            Self::Playback => tr_in!("tag group", "iTunes playback"),
+            Self::Cd => tr_in!("tag group", "CD identifiers"),
+            Self::Store => tr_in!("tag group", "iTunes Store IDs"),
+            Self::MusicBrainz => tr_in!("tag group", "MusicBrainz"),
+            Self::AcoustId => tr_in!("tag group", "AcoustID"),
         }
     }
 }
 
+const CUSTOM: &str = tr_mark_in!("tag", "Custom tag");
+
 // Declaration order is also the order of Field::ALL and the derived Ord implementation.
 macro_rules! standard_fields {
-    ($($(#[$doc:meta])+ $field:ident, $key:literal, $title:literal $(, $group:ident, $short:literal)?;)+) => {
+    ($($(#[$doc:meta])+ $field:ident, $key:literal, $title:expr $(, $group:ident $(, $short:expr)?)?;)+) => {
         /// A tag in the library or in Tag Mapping.
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
         pub enum Field {
@@ -66,22 +69,39 @@ macro_rules! standard_fields {
                 }
             }
 
-            /// Group and short name to show within it.
+            /// The group this tag moves with in settings.
             #[must_use]
-            pub const fn grouped(self) -> Option<(TagGroup, &'static str)> {
+            pub const fn group(self) -> Option<TagGroup> {
                 match self {
-                    $($(Self::$field => Some((TagGroup::$group, $short)),)?)+
+                    $($(Self::$field => Some(TagGroup::$group),)?)+
                     _ => None,
                 }
             }
 
-            /// A standard tag's title, or a placeholder for a custom tag.
+            /// A shorter label when the group heading already names the system.
             #[must_use]
-            pub const fn title(self) -> &'static str {
+            pub fn display_short_name(self) -> Option<&'static str> {
+                match self {
+                    $($($(Self::$field => Some($short),)?)?)+
+                    _ => None,
+                }
+            }
+
+            /// The English name for placeholders and comparisons. Use [`Self::display_name`]
+            /// for labels and [`super::Custom::english_name`] for a user's own tag.
+            #[must_use]
+            pub const fn english_name(self) -> &'static str {
                 match self {
                     $(Self::$field => $title,)+
-                    Self::Custom(_) => "Custom tag",
+                    Self::Custom(_) => CUSTOM,
                 }
+            }
+
+            /// The label to show. Use [`Self::english_name`] for placeholders and comparisons
+            /// and [`super::Custom::display_name`] to include the user's own tags.
+            #[must_use]
+            pub fn display_name(self) -> &'static str {
+                translation::find_in("tag", self.english_name())
             }
         }
     };
@@ -89,265 +109,302 @@ macro_rules! standard_fields {
 
 standard_fields! {
     /// Track title.
-    Title, "title", "Title";
+    Title, "title", tr_mark_in!("tag", "Title");
     /// Track performers.
-    Artist, "artist", "Artist";
+    Artist, "artist", tr_mark_in!("tag", "Artist");
     /// Release title.
-    Album, "album", "Album";
+    Album, "album", tr_mark_in!("tag", "Album");
     /// Release performers.
-    AlbumArtist, "album-artist", "Album artist";
+    AlbumArtist, "album-artist", tr_mark_in!("tag", "Album artist");
     /// Position on the disc.
-    TrackNumber, "track-number", "Track";
+    TrackNumber, "track-number", tr_mark_in!("tag", "Track");
     /// Tracks on the disc.
-    TrackTotal, "track-total", "Total tracks";
+    TrackTotal, "track-total", tr_mark_in!("tag", "Total tracks");
     /// Disc position in the release.
-    DiscNumber, "disc-number", "Disc";
+    DiscNumber, "disc-number", tr_mark_in!("tag", "Disc");
     /// Discs in the release.
-    DiscTotal, "disc-total", "Total discs";
+    DiscTotal, "disc-total", tr_mark_in!("tag", "Total discs");
     /// Date of this release, retaining the supplied precision.
-    ReleaseDate, "release-date", "Release date";
+    ReleaseDate, "release-date", tr_mark_in!("tag", "Release date");
     /// Musical genre.
-    Genre, "genre", "Genre";
+    Genre, "genre", tr_mark_in!("tag", "Genre");
     /// Composers.
-    Composer, "composer", "Composer";
+    Composer, "composer", tr_mark_in!("tag", "Composer");
     /// General comment.
-    Comment, "comment", "Comment";
+    Comment, "comment", tr_mark_in!("tag", "Comment");
     /// Sort key for the title.
-    TitleSort, "title-sort", "Title sort";
+    TitleSort, "title-sort", tr_mark_in!("tag", "Title sort");
     /// Sort key for the track artist.
-    ArtistSort, "artist-sort", "Artist sort";
+    ArtistSort, "artist-sort", tr_mark_in!("tag", "Artist sort");
     /// Sort key for the album.
-    AlbumSort, "album-sort", "Album sort";
+    AlbumSort, "album-sort", tr_mark_in!("tag", "Album sort");
     /// Sort key for the album artist.
-    AlbumArtistSort, "album-artist-sort", "Album artist sort";
+    AlbumArtistSort, "album-artist-sort", tr_mark_in!("tag", "Album artist sort");
     /// Sort key for the composer.
-    ComposerSort, "composer-sort", "Composer sort";
+    ComposerSort, "composer-sort", tr_mark_in!("tag", "Composer sort");
     /// Performers of the original recording.
-    OriginalArtist, "original-artist", "Original artist";
+    OriginalArtist, "original-artist", tr_mark_in!("tag", "Original artist");
     /// Writers of the original lyrics.
-    OriginalLyricist, "original-lyricist", "Original lyricist";
+    OriginalLyricist, "original-lyricist", tr_mark_in!("tag", "Original lyricist");
     /// Title of the original release.
-    OriginalAlbum, "original-album", "Original album";
+    OriginalAlbum, "original-album", tr_mark_in!("tag", "Original album");
     /// Date of the original release.
-    OriginalDate, "original-date", "Original date";
+    OriginalDate, "original-date", tr_mark_in!("tag", "Original date");
     /// Date of the recording.
-    RecordingDate, "recording-date", "Recording date";
+    RecordingDate, "recording-date", tr_mark_in!("tag", "Recording date");
     /// Conductor.
-    Conductor, "conductor", "Conductor";
+    Conductor, "conductor", tr_mark_in!("tag", "Conductor");
     /// Performers, each as the tagger wrote them, such as with an instrument.
-    Performer, "performer", "Performer";
+    Performer, "performer", tr_mark_in!("tag", "Performer");
     /// Orchestra, choir or other ensemble.
-    Ensemble, "ensemble", "Ensemble";
+    Ensemble, "ensemble", tr_mark_in!("tag", "Ensemble");
     /// Writers of the lyrics.
-    Lyricist, "lyricist", "Lyricist";
+    Lyricist, "lyricist", tr_mark_in!("tag", "Lyricist");
     /// Writers of the song, where the tagger does not say of what.
-    Writer, "writer", "Writer";
+    Writer, "writer", tr_mark_in!("tag", "Writer");
     /// Arrangers.
-    Arranger, "arranger", "Arranger";
+    Arranger, "arranger", tr_mark_in!("tag", "Arranger");
     /// Remixers.
-    Remixer, "remixer", "Remixer";
+    Remixer, "remixer", tr_mark_in!("tag", "Remixer");
     /// People who mixed the tracks of a release into each other.
-    DjMixer, "dj-mixer", "DJ mixer";
+    DjMixer, "dj-mixer", tr_mark_in!("tag", "DJ mixer");
     /// Mixing engineers.
-    Mixer, "mixer", "Mixer";
+    Mixer, "mixer", tr_mark_in!("tag", "Mixer");
     /// Recording and other engineers.
-    Engineer, "engineer", "Engineer";
+    Engineer, "engineer", tr_mark_in!("tag", "Engineer");
     /// Producers.
-    Producer, "producer", "Producer";
+    Producer, "producer", tr_mark_in!("tag", "Producer");
     /// Record label.
-    Label, "label", "Label";
+    Label, "label", tr_mark_in!("tag", "Label");
     /// The label's number at a collecting society, such as LC 0193.
-    LabelCode, "label-code", "Label code";
+    LabelCode, "label-code", tr_mark_in!("tag", "Label code");
     /// The label's catalog number of the release.
-    CatalogNumber, "catalog-number", "Catalog number";
+    CatalogNumber, "catalog-number", tr_mark_in!("tag", "Catalog number");
     /// Barcode of the release.
-    Barcode, "barcode", "Barcode";
+    Barcode, "barcode", tr_mark_in!("tag", "Barcode");
     /// What the music was released on, such as a CD.
-    Medium, "medium", "Medium";
+    Medium, "medium", tr_mark_in!("tag", "Medium");
     /// Kind of release, such as an album or a single.
-    ReleaseType, "release-type", "Release type";
+    ReleaseType, "release-type", tr_mark_in!("tag", "Release type");
     /// Whether the release is official, a promotion or a bootleg.
-    ReleaseStatus, "release-status", "Release status";
+    ReleaseStatus, "release-status", tr_mark_in!("tag", "Release status");
     /// Country of the release.
-    ReleaseCountry, "release-country", "Release country";
+    ReleaseCountry, "release-country", tr_mark_in!("tag", "Release country");
     /// Whether the release has tracks of various artists, as 1 or 0.
-    Compilation, "compilation", "Compilation";
+    Compilation, "compilation", tr_mark_in!("tag", "Compilation");
     /// International Standard Recording Code.
-    Isrc, "isrc", "ISRC";
+    Isrc, "isrc", tr_mark_in!("tag", "ISRC");
     /// Beats per minute.
-    Bpm, "bpm", "BPM";
+    Bpm, "bpm", tr_mark_in!("tag", "BPM");
     /// Musical key.
-    Key, "key", "Key";
+    Key, "key", tr_mark_in!("tag", "Key");
     /// Mood.
-    Mood, "mood", "Mood";
+    Mood, "mood", tr_mark_in!("tag", "Mood");
     /// Language of the lyrics.
-    Language, "language", "Language";
+    Language, "language", tr_mark_in!("tag", "Language");
     /// Content group.
-    Grouping, "grouping", "Grouping";
+    Grouping, "grouping", tr_mark_in!("tag", "Grouping");
     /// The work that a movement is part of.
-    Work, "work", "Work";
+    Work, "work", tr_mark_in!("tag", "Work");
     /// Title of the movement.
-    MovementName, "movement-name", "Movement";
+    MovementName, "movement-name", tr_mark_in!("tag", "Movement");
     /// Position of the movement in the work.
-    MovementNumber, "movement-number", "Movement number";
+    MovementNumber, "movement-number", tr_mark_in!("tag", "Movement number");
     /// Movements of the work.
-    MovementTotal, "movement-total", "Total movements";
+    MovementTotal, "movement-total", tr_mark_in!("tag", "Total movements");
     /// Subtitle of the track.
-    Subtitle, "subtitle", "Subtitle";
+    Subtitle, "subtitle", tr_mark_in!("tag", "Subtitle");
     /// Which version of the track it is, such as a remix.
-    Version, "version", "Version";
+    Version, "version", tr_mark_in!("tag", "Version");
     /// Subtitle of the release.
-    AlbumSubtitle, "album-subtitle", "Album subtitle";
+    AlbumSubtitle, "album-subtitle", tr_mark_in!("tag", "Album subtitle");
     /// Which version of the release it is, such as an anniversary edition.
-    AlbumVersion, "album-version", "Album version";
+    AlbumVersion, "album-version", tr_mark_in!("tag", "Album version");
     /// Title of the disc within the release.
-    DiscSubtitle, "disc-subtitle", "Disc subtitle";
+    DiscSubtitle, "disc-subtitle", tr_mark_in!("tag", "Disc subtitle");
     /// Description of the track.
-    Description, "description", "Description";
+    Description, "description", tr_mark_in!("tag", "Description");
     /// Keywords.
-    Keywords, "keywords", "Keywords";
+    Keywords, "keywords", tr_mark_in!("tag", "Keywords");
     /// Where the track was recorded.
-    RecordingLocation, "recording-location", "Recording location";
+    RecordingLocation, "recording-location", tr_mark_in!("tag", "Recording location");
     /// Copyright notice.
-    Copyright, "copyright", "Copyright";
+    Copyright, "copyright", tr_mark_in!("tag", "Copyright");
     /// Copyright notice of the recording, as after a ℗.
-    RecordingCopyright, "recording-copyright", "Recording copyright";
+    RecordingCopyright, "recording-copyright", tr_mark_in!("tag", "Recording copyright");
     /// License, or its address on the web.
-    License, "license", "License";
+    License, "license", tr_mark_in!("tag", "License");
     /// Website of the artist.
-    Website, "website", "Artist website";
+    Website, "website", tr_mark_in!("tag", "Artist website");
     /// How to reach the people behind the track.
-    Contact, "contact", "Contact";
+    Contact, "contact", tr_mark_in!("tag", "Contact");
     /// Person or organization that encoded the file.
-    EncodedBy, "encoded-by", "Encoded by";
+    EncodedBy, "encoded-by", tr_mark_in!("tag", "Encoded by");
     /// Software that encoded the file, with its settings.
-    Encoder, "encoder", "Encoder";
+    Encoder, "encoder", tr_mark_in!("tag", "Encoder");
     /// Name that the file had at first.
-    OriginalFileName, "original-file-name", "Original file name";
+    OriginalFileName, "original-file-name", tr_mark_in!("tag", "Original file name");
     /// Owner or licensee of the file.
-    FileOwner, "file-owner", "File owner";
+    FileOwner, "file-owner", tr_mark_in!("tag", "File owner");
     /// Radio station that the track was recorded from.
-    RadioStation, "radio-station", "Radio station";
+    RadioStation, "radio-station", tr_mark_in!("tag", "Radio station");
     /// The [`Split`](super::Split) of the artist.
-    ArtistSplit, "artist-split", "Artist split";
+    ArtistSplit, "artist-split", tr_mark_in!("tag", "Artist split");
     /// The [`Split`](super::Split) of the album artist.
-    AlbumArtistSplit, "album-artist-split", "Album artist split";
+    AlbumArtistSplit, "album-artist-split", tr_mark_in!("tag", "Album artist split");
     /// The [`Split`](super::Split) of the sort key for the track artist.
-    ArtistSortSplit, "artist-sort-split", "Artist sort split";
+    ArtistSortSplit, "artist-sort-split", tr_mark_in!("tag", "Artist sort split");
     /// The [`Split`](super::Split) of the sort key for the album artist.
-    AlbumArtistSortSplit, "album-artist-sort-split", "Album artist sort split";
+    AlbumArtistSortSplit, "album-artist-sort-split", tr_mark_in!("tag", "Album artist sort split");
     /// The names in the split of the artist, for other programs.
-    ArtistNames, "artist-names", "Artist names";
+    ArtistNames, "artist-names", tr_mark_in!("tag", "Artist names");
     /// The names in the split of the album artist, for other programs.
-    AlbumArtistNames, "album-artist-names", "Album artist names";
+    AlbumArtistNames, "album-artist-names", tr_mark_in!("tag", "Album artist names");
     /// Official page of the recording.
-    RecordingWebsite, "recording-website", "Recording website", LinksAndSeries, "Recording website";
+    RecordingWebsite, "recording-website", tr_mark_in!("tag", "Recording website"), LinksAndSeries;
     /// Official page of the source of the recording.
-    SourceWebsite, "source-website", "Source website", LinksAndSeries, "Source website";
+    SourceWebsite, "source-website", tr_mark_in!("tag", "Source website"), LinksAndSeries;
     /// Official page of the label or publisher.
-    LabelWebsite, "label-website", "Label website", LinksAndSeries, "Label website";
+    LabelWebsite, "label-website", tr_mark_in!("tag", "Label website"), LinksAndSeries;
     /// Official page of the radio station.
-    RadioWebsite, "radio-station-website", "Radio station website", LinksAndSeries, "Radio station website";
+    RadioWebsite, "radio-station-website",
+        tr_mark_in!("tag", "Radio station website"), LinksAndSeries;
     /// Where to find offers for the recording.
-    PurchaseInfo, "purchase-information", "Purchase information", LinksAndSeries, "Purchase information";
+    PurchaseInfo, "purchase-information",
+        tr_mark_in!("tag", "Purchase information"), LinksAndSeries;
     /// Where to pay for the recording.
-    PaymentWebsite, "payment-website", "Payment website", LinksAndSeries, "Payment website";
+    PaymentWebsite, "payment-website", tr_mark_in!("tag", "Payment website"), LinksAndSeries;
     /// A named series of releases.
-    ReleaseSeries, "release-series", "Release series", LinksAndSeries, "Release series";
+    ReleaseSeries, "release-series", tr_mark_in!("tag", "Release series"), LinksAndSeries;
     /// `ReplayGain` track gain.
-    ReplayGainTrackGain, "replay-gain-track-gain", "Track gain", ReplayGain, "Track gain";
+    ReplayGainTrackGain, "replay-gain-track-gain", tr_mark_in!("tag", "Track gain"), ReplayGain;
     /// `ReplayGain` track peak.
-    ReplayGainTrackPeak, "replay-gain-track-peak", "Track peak", ReplayGain, "Track peak";
+    ReplayGainTrackPeak, "replay-gain-track-peak", tr_mark_in!("tag", "Track peak"), ReplayGain;
     /// `ReplayGain` track loudness range.
-    ReplayGainTrackRange, "replay-gain-track-range", "Track range", ReplayGain, "Track range";
+    ReplayGainTrackRange, "replay-gain-track-range", tr_mark_in!("tag", "Track range"), ReplayGain;
     /// `ReplayGain` album gain.
-    ReplayGainAlbumGain, "replay-gain-album-gain", "Album gain", ReplayGain, "Album gain";
+    ReplayGainAlbumGain, "replay-gain-album-gain", tr_mark_in!("tag", "Album gain"), ReplayGain;
     /// `ReplayGain` album peak.
-    ReplayGainAlbumPeak, "replay-gain-album-peak", "Album peak", ReplayGain, "Album peak";
+    ReplayGainAlbumPeak, "replay-gain-album-peak", tr_mark_in!("tag", "Album peak"), ReplayGain;
     /// `ReplayGain` album loudness range.
-    ReplayGainAlbumRange, "replay-gain-album-range", "Album range", ReplayGain, "Album range";
+    ReplayGainAlbumRange, "replay-gain-album-range", tr_mark_in!("tag", "Album range"), ReplayGain;
     /// `ReplayGain` reference loudness.
-    ReplayGainReferenceLoudness, "replay-gain-reference-loudness", "Reference loudness", ReplayGain, "Reference loudness";
+    ReplayGainReferenceLoudness, "replay-gain-reference-loudness",
+        tr_mark_in!("tag", "Reference loudness"), ReplayGain;
     /// `MP3Gain` undo.
-    Mp3GainUndo, "mp3-gain-undo", "MP3Gain undo", Mp3Gain, "Undo";
+    Mp3GainUndo, "mp3-gain-undo", tr_mark_in!("tag", "MP3Gain undo"), Mp3Gain,
+        tr_in!("short tag name", "Undo");
     /// `MP3Gain` track range.
-    Mp3GainMinMax, "mp3-gain-min-max", "MP3Gain track range", Mp3Gain, "Track range";
+    Mp3GainMinMax, "mp3-gain-min-max", tr_mark_in!("tag", "MP3Gain track range"), Mp3Gain,
+        tr_in!("short tag name", "Track range");
     /// `MP3Gain` album range.
-    Mp3GainAlbumMinMax, "mp3-gain-album-min-max", "MP3Gain album range", Mp3Gain, "Album range";
+    Mp3GainAlbumMinMax, "mp3-gain-album-min-max",
+        tr_mark_in!("tag", "MP3Gain album range"), Mp3Gain,
+        tr_in!("short tag name", "Album range");
     /// iTunes Sound Check.
-    SoundCheck, "sound-check", "iTunes Sound Check", Playback, "Sound Check";
+    SoundCheck, "sound-check", tr_mark_in!("tag", "iTunes Sound Check"), Playback,
+        tr_in!("short tag name", "Sound Check");
     /// iTunes gapless data.
-    Gapless, "gapless", "iTunes gapless data", Playback, "Gapless data";
+    Gapless, "gapless", tr_mark_in!("tag", "iTunes gapless data"), Playback,
+        tr_in!("short tag name", "Gapless data");
     /// iTunes gapless album.
-    GaplessAlbum, "gapless-album", "iTunes gapless album", Playback, "Gapless album";
+    GaplessAlbum, "gapless-album", tr_mark_in!("tag", "iTunes gapless album"), Playback,
+        tr_in!("short tag name", "Gapless album");
     /// Relative volume.
-    RelativeVolume, "relative-volume", "Relative volume";
+    RelativeVolume, "relative-volume", tr_mark_in!("tag", "Relative volume");
     /// Pictures.
-    Pictures, "pictures", "Pictures";
+    Pictures, "pictures", tr_mark_in!("tag", "Pictures");
     /// Private frames.
-    PrivateFrames, "private-frames", "Private frames";
+    PrivateFrames, "private-frames", tr_mark_in!("tag", "Private frames");
     /// Play count.
-    PlayCount, "play-count", "Play count";
+    PlayCount, "play-count", tr_mark_in!("tag", "Play count");
     /// Whether the user likes the song best, as 1.
-    Favorite, "favorite", "Favorite";
+    Favorite, "favorite", tr_mark_in!("tag", "Favorite");
     /// Stars from 0 to 5.
-    Rating, "rating", "Rating";
+    Rating, "rating", tr_mark_in!("tag", "Rating");
     /// Lyrics.
-    Lyrics, "lyrics", "Lyrics";
+    Lyrics, "lyrics", tr_mark_in!("tag", "Lyrics");
     /// Unique file identifiers.
-    UniqueFileIds, "unique-file-ids", "Unique file identifiers";
+    UniqueFileIds, "unique-file-ids", tr_mark_in!("tag", "Unique file identifiers");
     /// CD identifier.
-    CdIdentifier, "cd-identifier", "CD identifier", Cd, "Identifier";
+    CdIdentifier, "cd-identifier", tr_mark_in!("tag", "CD identifier"), Cd,
+        tr_in!("short tag name", "Identifier");
     /// CD table of contents.
-    CdToc, "cd-toc", "CD table of contents", Cd, "Table of contents";
+    CdToc, "cd-toc", tr_mark_in!("tag", "CD table of contents"), Cd,
+        tr_in!("short tag name", "Table of contents");
     /// Disc ID.
-    DiscId, "disc-id", "Disc ID", Cd, "Disc ID";
+    DiscId, "disc-id", tr_mark_in!("tag", "Disc ID"), Cd;
     /// `AccurateRip` disc ID.
-    AccurateRipDiscId, "accurate-rip-disc-id", "AccurateRip disc ID", Cd, "AccurateRip disc ID";
+    AccurateRipDiscId, "accurate-rip-disc-id", tr_mark_in!("tag", "AccurateRip disc ID"), Cd;
     /// iTunes CDDB IDs.
-    ItunesCddb, "itunes-cddb", "iTunes CDDB IDs", Cd, "iTunes CDDB IDs";
+    ItunesCddb, "itunes-cddb", tr_mark_in!("tag", "iTunes CDDB IDs"), Cd;
     /// iTunes CDDB data.
-    ItunesCddbData, "itunes-cddb-data", "iTunes CDDB data", Cd, "iTunes CDDB data";
+    ItunesCddbData, "itunes-cddb-data", tr_mark_in!("tag", "iTunes CDDB data"), Cd;
     /// iTunes content ID.
-    ItunesContentId, "itunes-content-id", "iTunes content ID", Store, "Content ID";
+    ItunesContentId, "itunes-content-id", tr_mark_in!("tag", "iTunes content ID"), Store,
+        tr_in!("short tag name", "Content ID");
     /// iTunes artist ID.
-    ItunesArtistId, "itunes-artist-id", "iTunes artist ID", Store, "Artist ID";
+    ItunesArtistId, "itunes-artist-id", tr_mark_in!("tag", "iTunes artist ID"), Store,
+        tr_in!("short tag name", "Artist ID");
     /// iTunes album ID.
-    ItunesAlbumId, "itunes-album-id", "iTunes album ID", Store, "Album ID";
+    ItunesAlbumId, "itunes-album-id", tr_mark_in!("tag", "iTunes album ID"), Store,
+        tr_in!("short tag name", "Album ID");
     /// iTunes composer ID.
-    ItunesComposerId, "itunes-composer-id", "iTunes composer ID", Store, "Composer ID";
+    ItunesComposerId, "itunes-composer-id", tr_mark_in!("tag", "iTunes composer ID"), Store,
+        tr_in!("short tag name", "Composer ID");
     /// iTunes genre ID.
-    ItunesGenreId, "itunes-genre-id", "iTunes genre ID", Store, "Genre ID";
+    ItunesGenreId, "itunes-genre-id", tr_mark_in!("tag", "iTunes genre ID"), Store,
+        tr_in!("short tag name", "Genre ID");
     /// iTunes storefront ID.
-    ItunesStorefrontId, "itunes-storefront-id", "iTunes storefront ID", Store, "Storefront ID";
+    ItunesStorefrontId, "itunes-storefront-id", tr_mark_in!("tag", "iTunes storefront ID"), Store,
+        tr_in!("short tag name", "Storefront ID");
     /// iTunes account ID.
-    ItunesAccountId, "itunes-account-id", "iTunes account ID", Store, "Account ID";
+    ItunesAccountId, "itunes-account-id", tr_mark_in!("tag", "iTunes account ID"), Store,
+        tr_in!("short tag name", "Account ID");
     /// `MusicBrainz` recording ID.
-    MbRecordingId, "mb-recording-id", "MusicBrainz recording ID", MusicBrainz, "Recording ID";
+    MbRecordingId, "mb-recording-id", tr_mark_in!("tag", "MusicBrainz recording ID"), MusicBrainz,
+        tr_in!("short tag name", "Recording ID");
     /// `MusicBrainz` release track ID.
-    MbReleaseTrackId, "mb-release-track-id", "MusicBrainz release track ID", MusicBrainz, "Release track ID";
+    MbReleaseTrackId, "mb-release-track-id",
+        tr_mark_in!("tag", "MusicBrainz release track ID"), MusicBrainz,
+        tr_in!("short tag name", "Release track ID");
     /// `MusicBrainz` release ID.
-    MbReleaseId, "mb-release-id", "MusicBrainz release ID", MusicBrainz, "Release ID";
+    MbReleaseId, "mb-release-id", tr_mark_in!("tag", "MusicBrainz release ID"), MusicBrainz,
+        tr_in!("short tag name", "Release ID");
     /// `MusicBrainz` release group ID.
-    MbReleaseGroupId, "mb-release-group-id", "MusicBrainz release group ID", MusicBrainz, "Release group ID";
+    MbReleaseGroupId, "mb-release-group-id",
+        tr_mark_in!("tag", "MusicBrainz release group ID"), MusicBrainz,
+        tr_in!("short tag name", "Release group ID");
     /// `MusicBrainz` artist ID.
-    MbArtistId, "mb-artist-id", "MusicBrainz artist ID", MusicBrainz, "Artist ID";
+    MbArtistId, "mb-artist-id", tr_mark_in!("tag", "MusicBrainz artist ID"), MusicBrainz,
+        tr_in!("short tag name", "Artist ID");
     /// `MusicBrainz` release artist ID.
-    MbReleaseArtistId, "mb-release-artist-id", "MusicBrainz release artist ID", MusicBrainz, "Release artist ID";
+    MbReleaseArtistId, "mb-release-artist-id",
+        tr_mark_in!("tag", "MusicBrainz release artist ID"), MusicBrainz,
+        tr_in!("short tag name", "Release artist ID");
     /// `MusicBrainz` work ID.
-    MbWorkId, "mb-work-id", "MusicBrainz work ID", MusicBrainz, "Work ID";
+    MbWorkId, "mb-work-id", tr_mark_in!("tag", "MusicBrainz work ID"), MusicBrainz,
+        tr_in!("short tag name", "Work ID");
     /// `MusicBrainz` disc ID.
-    MbDiscId, "mb-disc-id", "MusicBrainz disc ID", MusicBrainz, "Disc ID";
+    MbDiscId, "mb-disc-id", tr_mark_in!("tag", "MusicBrainz disc ID"), MusicBrainz,
+        tr_in!("short tag name", "Disc ID");
     /// `MusicBrainz` composer ID.
-    MbComposerId, "mb-composer-id", "MusicBrainz composer ID", MusicBrainz, "Composer ID";
+    MbComposerId, "mb-composer-id", tr_mark_in!("tag", "MusicBrainz composer ID"), MusicBrainz,
+        tr_in!("short tag name", "Composer ID");
     /// `MusicBrainz` original artist ID.
-    MbOriginalArtistId, "mb-original-artist-id", "MusicBrainz original artist ID", MusicBrainz, "Original artist ID";
+    MbOriginalArtistId, "mb-original-artist-id",
+        tr_mark_in!("tag", "MusicBrainz original artist ID"), MusicBrainz,
+        tr_in!("short tag name", "Original artist ID");
     /// `MusicBrainz` original release ID.
-    MbOriginalReleaseId, "mb-original-release-id", "MusicBrainz original release ID", MusicBrainz, "Original release ID";
+    MbOriginalReleaseId, "mb-original-release-id",
+        tr_mark_in!("tag", "MusicBrainz original release ID"), MusicBrainz,
+        tr_in!("short tag name", "Original release ID");
     /// An `AcoustID` identifier.
-    AcoustId, "acoust-id", "AcoustID", AcoustId, "ID";
+    AcoustId, "acoust-id", tr_mark_in!("tag", "AcoustID"), AcoustId,
+        tr_in!("short tag name", "ID");
     /// An audio fingerprint for `AcoustID`.
-    AcoustFingerprint, "acoust-fingerprint", "AcoustID fingerprint", AcoustId, "Fingerprint";
+    AcoustFingerprint, "acoust-fingerprint", tr_mark_in!("tag", "AcoustID fingerprint"), AcoustId,
+        tr_in!("short tag name", "Fingerprint");
 }
 
 impl Field {
@@ -425,12 +482,6 @@ impl Field {
             .chain(self.split())
     }
 
-    /// The group this tag moves with in settings.
-    #[must_use]
-    pub fn group(self) -> Option<TagGroup> {
-        self.grouped().map(|(group, _)| group)
-    }
-
     /// Whether the tag is hidden until the user chooses otherwise, as few people need it.
     #[must_use]
     pub fn starts_hidden(self) -> bool {
@@ -473,23 +524,29 @@ impl Field {
         )
     }
 
-    /// The title of a part of the field's date.
+    /// The label to show for a date part. Settings use the field key and the part.
     #[must_use]
-    pub const fn part_title(self, part: DatePart) -> &'static str {
+    pub fn display_part_name(self, part: DatePart) -> &'static str {
+        translation::find_in("tag", self.english_part_name(part))
+    }
+
+    /// The English name for searching by either name. Show [`Self::display_part_name`].
+    #[must_use]
+    pub const fn english_part_name(self, part: DatePart) -> &'static str {
         use DatePart::{Day, Month, Year};
         match (self, part) {
-            (Self::OriginalDate, Year) => "Original year",
-            (Self::OriginalDate, Month) => "Original month",
-            (Self::OriginalDate, Day) => "Original day",
-            (Self::ReleaseDate, Year) => "Release year",
-            (Self::ReleaseDate, Month) => "Release month",
-            (Self::ReleaseDate, Day) => "Release day",
-            (Self::RecordingDate, Year) => "Recording year",
-            (Self::RecordingDate, Month) => "Recording month",
-            (Self::RecordingDate, Day) => "Recording day",
-            (_, Year) => "Year",
-            (_, Month) => "Month",
-            (_, Day) => "Day",
+            (Self::OriginalDate, Year) => tr_mark_in!("tag", "Original year"),
+            (Self::OriginalDate, Month) => tr_mark_in!("tag", "Original month"),
+            (Self::OriginalDate, Day) => tr_mark_in!("tag", "Original day"),
+            (Self::ReleaseDate, Year) => tr_mark_in!("tag", "Release year"),
+            (Self::ReleaseDate, Month) => tr_mark_in!("tag", "Release month"),
+            (Self::ReleaseDate, Day) => tr_mark_in!("tag", "Release day"),
+            (Self::RecordingDate, Year) => tr_mark_in!("tag", "Recording year"),
+            (Self::RecordingDate, Month) => tr_mark_in!("tag", "Recording month"),
+            (Self::RecordingDate, Day) => tr_mark_in!("tag", "Recording day"),
+            (_, Year) => tr_mark_in!("tag", "Year"),
+            (_, Month) => tr_mark_in!("tag", "Month"),
+            (_, Day) => tr_mark_in!("tag", "Day"),
         }
     }
 

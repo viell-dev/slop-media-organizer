@@ -17,7 +17,8 @@ use media_organizer::{
     library::{
         Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId, SortOrder,
     },
-    tags::{Custom, Field, of_half_stars},
+    tags::{Custom, DatePart, Field, of_half_stars, release},
+    tr,
 };
 
 use super::{Icon, Node, Target, layout::Group, printable};
@@ -57,17 +58,33 @@ impl Browse {
 
     pub(super) fn name(self) -> &'static str {
         match self {
-            Self::Artist => "Artist",
-            Self::AlbumArtist => "Album artist",
-            Self::Album => "Album",
-            Self::Title => "Title",
-            Self::Genre => "Genre",
-            Self::ReleaseYear => "Release year",
-            Self::RecordingYear => "Recording year",
-            Self::ReleaseType => "Release type",
-            Self::Label => "Label",
-            Self::Favorite => "Favorite",
-            Self::Rating => "Rating",
+            Self::Artist => Field::Artist.display_name(),
+            Self::AlbumArtist => Field::AlbumArtist.display_name(),
+            Self::Album => Field::Album.display_name(),
+            Self::Title => Field::Title.display_name(),
+            Self::Genre => Field::Genre.display_name(),
+            Self::ReleaseYear => Field::ReleaseDate.display_part_name(DatePart::Year),
+            Self::RecordingYear => Field::RecordingDate.display_part_name(DatePart::Year),
+            Self::ReleaseType => Field::ReleaseType.display_name(),
+            Self::Label => Field::Label.display_name(),
+            Self::Favorite => Field::Favorite.display_name(),
+            Self::Rating => Field::Rating.display_name(),
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Artist => tr!("The files of every library by artist"),
+            Self::AlbumArtist => tr!("The files of every library by album artist"),
+            Self::Album => tr!("The files of every library by album"),
+            Self::Title => tr!("The files of every library by title"),
+            Self::Genre => tr!("The files of every library by genre"),
+            Self::ReleaseYear => tr!("The files of every library by release year"),
+            Self::RecordingYear => tr!("The files of every library by recording year"),
+            Self::ReleaseType => tr!("The files of every library by release type"),
+            Self::Label => tr!("The files of every library by label"),
+            Self::Favorite => tr!("The favorites of every library"),
+            Self::Rating => tr!("The files of every library by rating"),
         }
     }
 
@@ -186,24 +203,25 @@ fn available(level: Level, tags: &Custom) -> bool {
 fn name(condition: &Condition) -> String {
     match condition {
         Condition::Initial(_, initial) => initial.to_string(),
-        Condition::Value(_, Some(value)) => printable(value),
-        Condition::Value(field, None) => {
-            let field = match field {
-                Field::Artist => "Artist",
-                Field::AlbumArtist => "Album Artist",
-                Field::Album => "Album",
-                Field::Title => "Title",
-                Field::Genre => "Genre",
-                Field::Label => "Label",
-                Field::ReleaseType => "Release Type",
-                _ => unreachable!("no rows are made for this field"),
-            };
-            format!("No {field}")
+        Condition::Value(Field::ReleaseType, Some(value)) => {
+            printable(release::display_name(value))
         }
+        Condition::Value(_, Some(value)) => printable(value),
+        Condition::Value(field, None) => match field {
+            Field::Artist => tr!("No Artist"),
+            Field::AlbumArtist => tr!("No Album Artist"),
+            Field::Album => tr!("No Album"),
+            Field::Title => tr!("No Title"),
+            Field::Genre => tr!("No Genre"),
+            Field::Label => tr!("No Label"),
+            Field::ReleaseType => tr!("No Release Type"),
+            _ => unreachable!("no rows are made for this field"),
+        }
+        .to_owned(),
         Condition::Decade(_, year) => format!("{year}s"),
         Condition::Year(_, Some(year)) => year.to_string(),
-        Condition::Year(Field::RecordingDate, None) => "No Recording Year".to_owned(),
-        Condition::Year(_, None) => "No Release Year".to_owned(),
+        Condition::Year(Field::RecordingDate, None) => tr!("No Recording Year").to_owned(),
+        Condition::Year(_, None) => tr!("No Release Year").to_owned(),
         Condition::HalfStars(_, halves) => of_half_stars(*halves),
     }
 }
@@ -383,8 +401,7 @@ impl Indexed {
                 "Files that are missing or whose folder cannot be read now".to_owned()
             }
             Group::Tags(by) if !by.available(&self.tags.borrow()) => return None,
-            Group::Tags(Browse::Favorite) => "The favorites of every library".to_owned(),
-            Group::Tags(_) => format!("The files of every library by {}", name.to_lowercase()),
+            Group::Tags(by) => by.description().to_owned(),
         };
         Some(Node {
             icon: Some(group.icon()),

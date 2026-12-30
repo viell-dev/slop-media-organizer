@@ -634,17 +634,19 @@ impl Naming<'_> {
         for part in &self.template.file {
             if let Content::Value(written) = &part.content
                 && find(written.value).is_empty()
+                && !missing.contains(&written.value)
             {
-                let title = written.value.title(self.custom);
-                if !missing.contains(&title) {
-                    missing.push(title);
-                }
+                missing.push(written.value);
             }
         }
         if missing.is_empty() {
             return "The new name is empty.".to_owned();
         }
-        let missing = joined(&missing, "or");
+        let titles: Vec<_> = missing
+            .iter()
+            .map(|value| value.title(self.custom))
+            .collect();
+        let missing = joined(&titles, "or");
         format!("The new name is empty, as the file has no {missing}.")
     }
 }

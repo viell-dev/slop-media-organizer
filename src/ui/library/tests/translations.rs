@@ -7,6 +7,7 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
     media_organizer::translation::start_test_language(include_str!(
         "../../../../po/media-organizer.pot"
     ));
+    names_and_keys();
     let dir = tempfile::tempdir().unwrap();
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, None);
@@ -40,13 +41,77 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
 }
 
+/// A translation changes the label, even in a template, without changing its meaning.
+fn names_and_keys() {
+    use media_organizer::{
+        folder::{Columns, names},
+        languages,
+        rename::Value,
+        tags::{CustomId, CustomTag, DatePart, release},
+    };
+
+    let mut custom = Custom::default();
+    let id = CustomId(1);
+    custom.insert(CustomTag::named(id, "Studio note"));
+    let columns = Columns::new(custom.clone());
+    for tag in Field::ALL {
+        let name = tag.display_name();
+        assert!(name.starts_with('⟦'), "{name}");
+        assert_eq!(Field::from_key(&tag.key()), Some(tag));
+        assert_eq!(custom.english_name(tag), tag.english_name());
+        assert!(!tag.english_name().contains('⟦'));
+        if let Some(field) = columns.field(Column::Tag(tag)) {
+            assert_eq!(columns.title(field), name);
+        }
+        if let Some(short) = tag.display_short_name() {
+            assert!(short.starts_with('⟦'), "{short}");
+        }
+    }
+    let error = tags::Error::InvalidValue {
+        field: Field::Artist,
+        reason: "Test",
+    };
+    assert!(
+        error
+            .describe(&custom)
+            .starts_with(Field::Artist.display_name())
+    );
+    assert_eq!(error.to_string(), "Artist: Test");
+    let note = Field::Custom(id);
+    assert_eq!(custom.display_name(note), "Studio note");
+    let placeholder = |tag| {
+        names::placeholders(&custom)
+            .find(|(t, _)| *t == tag)
+            .unwrap()
+            .1
+    };
+    assert_eq!(placeholder(Field::AlbumArtist), "%albumartist%");
+    assert_eq!(placeholder(note), "%studionote%");
+    for value in [
+        Value::Tag(Field::Title),
+        Value::DatePart(Field::ReleaseDate, DatePart::Year),
+    ] {
+        assert!(value.title(&custom).starts_with('⟦'));
+        assert!(!value.key().contains('⟦'));
+        assert_eq!(Value::from_key(&value.key()), Some(value));
+    }
+
+    assert_eq!(release::english_names(&["live; album"]), ["Album", "Live"]);
+    assert!(release::display_name("Album").starts_with('⟦'));
+    let choice = release::display_value("album");
+    assert!(choice.contains(release::display_name("Album")) && choice.contains("(album)"));
+    assert_eq!(release::display_name("My type"), "My type");
+    assert_eq!(languages::english_name("en-US"), Some("English"));
+    assert_eq!(languages::long("en-US"), Some("eng"));
+    let language = languages::display_name("en-US");
+    assert!(language.starts_with('⟦') && language.contains("en-US"));
+    assert_eq!(languages::display_name("xyz"), "xyz");
+}
+
 // The app name, shortcuts and values, and the texts of panels still to be translated.
 // Remove the latter as each panel gets its marks.
 const UNTRANSLATED: &[&str] = &[
     "100%",
-    "Album",
-    "Album artist",
-    "Artist",
     "Bars",
     "Close Video",
     "Crossfade: 5 seconds",
@@ -55,13 +120,9 @@ const UNTRANSLATED: &[&str] = &[
     "Every file in My Library",
     "Every file of every library",
     "F11",
-    "Favorite",
     "Fire",
     "Folders on this computer and its drives, outside the library",
     "Fullscreen",
-    "Genre",
-    "Label",
-    "Lyrics",
     "Media Organizer",
     "Mist",
     "Mute (Ctrl+M)",
@@ -71,31 +132,15 @@ const UNTRANSLATED: &[&str] = &[
     "Nothing was played yet.",
     "Play (Ctrl+P)",
     "Previous (Ctrl+B)",
-    "Rating",
-    "Recording year",
-    "Release type",
-    "Release year",
     "Repeat: off (Ctrl+L)",
     "Shuffle (Ctrl+U)",
     "Star",
     "Stop (Ctrl+Shift+P)",
     "Style",
-    "The favorites of every library",
-    "The files of every library by album",
-    "The files of every library by album artist",
-    "The files of every library by artist",
-    "The files of every library by genre",
-    "The files of every library by label",
-    "The files of every library by rating",
-    "The files of every library by recording year",
-    "The files of every library by release type",
-    "The files of every library by release year",
-    "The files of every library by title",
     "The playlist is empty. Select files and press Ctrl+Enter to add them.",
     "Theater Mode",
     "Theater mode",
     "This device",
-    "Title",
     "Video",
     "Video menu",
     "Visualizer (or the picture of a video)",

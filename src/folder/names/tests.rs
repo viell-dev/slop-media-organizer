@@ -128,10 +128,10 @@ fn every_text_column_has_a_placeholder() {
     custom.move_field(custom.order().len() - 1, 0);
     let mut all = HashSet::new();
     assert!(custom.columns().any(|field| field == Field::Pictures));
-    assert!(!placeholders(&custom).any(|(name, _)| name == "Pictures"));
+    assert!(!placeholders(&custom).any(|(tag, _)| tag == Field::Pictures));
     assert_eq!(placeholders(&custom).count(), custom.text_columns().count());
-    for (field, (name, placeholder)) in custom.text_columns().zip(placeholders(&custom)) {
-        assert_eq!(name, custom.name(field));
+    for (field, (tag, placeholder)) in custom.text_columns().zip(placeholders(&custom)) {
+        assert_eq!(tag, field);
         let pattern = Pattern::parse(&placeholder, false, &custom).unwrap();
         assert_eq!(pattern.fields, [field], "{placeholder}");
         assert!(all.insert(placeholder));
@@ -419,7 +419,7 @@ fn old_custom_tags_keep_their_placeholders() {
 fn hidden_tags_are_neither_offered_nor_accepted() {
     let mut tags = Custom::default();
     tags.set_hidden(Field::Artist, true);
-    assert!(!placeholders(&tags).any(|(name, _)| name == "Artist"));
+    assert!(!placeholders(&tags).any(|(tag, _)| tag == Field::Artist));
     assert_eq!(find("artist", &tags), None);
     tags.set_hidden(Field::Artist, false);
     assert_eq!(find("artist", &tags), Some(Field::Artist));

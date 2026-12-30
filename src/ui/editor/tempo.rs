@@ -24,7 +24,7 @@ impl Editor {
         ] {
             self.tempo_command(actions, &bpm, name, label);
         }
-        menu.append_submenu(Some("BPM"), &bpm);
+        menu.append_submenu(Some(Field::Bpm.display_name()), &bpm);
     }
 
     /// Only offer to calculate the tempos of all songs.

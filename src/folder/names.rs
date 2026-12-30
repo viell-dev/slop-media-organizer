@@ -117,12 +117,12 @@ fn squashed(name: &str) -> String {
     kept.collect::<String>().to_lowercase()
 }
 
-/// The name of each tag with the placeholder for it, in the user's order.
-pub fn placeholders(custom: &Custom) -> impl Iterator<Item = (&str, String)> {
+/// Each tag with its placeholder, in the user's order.
+pub fn placeholders(custom: &Custom) -> impl Iterator<Item = (Field, String)> {
     let keys = keys(custom);
     custom.text_columns().filter_map(move |field| {
         let (_, key) = keys.iter().find(|(other, _)| *other == field)?;
-        Some((custom.name(field), format!("%{key}%")))
+        Some((field, format!("%{key}%")))
     })
 }
 
@@ -148,7 +148,7 @@ fn keys(custom: &Custom) -> Vec<(Field, String)> {
     fields.sort_by_key(|&field| yields_to_custom_tag(field));
     let long = fields
         .into_iter()
-        .map(|field| match squashed(custom.name(field)) {
+        .map(|field| match squashed(custom.english_name(field)) {
             name if name.is_empty() => (field, "tag".to_owned()),
             name => (field, name),
         });

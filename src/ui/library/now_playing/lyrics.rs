@@ -10,7 +10,10 @@ use std::{
 };
 
 use gtk::{gdk, gio, glib, graphene, pango, prelude::*};
-use media_organizer::lyrics::{self, Lyrics};
+use media_organizer::{
+    lyrics::{self, Lyrics},
+    tags::Field,
+};
 
 /// How opaque the lines are that are not heard now.
 const FADED: u16 = u16::MAX / 100 * 60;
@@ -65,7 +68,7 @@ pub(in crate::ui::library) struct Words {
 impl Words {
     pub(super) fn new() -> Rc<Self> {
         let title = gtk::Label::builder()
-            .label("Lyrics")
+            .label(Field::Lyrics.display_name())
             .xalign(0.0)
             .hexpand(true)
             .css_classes(["card-title"])

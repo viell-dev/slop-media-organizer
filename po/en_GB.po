@@ -8,6 +8,1905 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/languages.rs
+msgctxt "language"
+msgid "Afar"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Abkhazian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Avestan"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Afrikaans"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Akan"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Amharic"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Aragonese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Arabic"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Assamese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Avar"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Aymara"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Azerbaijani"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Bashkir"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Belarusian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Bulgarian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Bislama"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Bambara"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Bengali"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tibetan"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Breton"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Bosnian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Catalan"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Chechen"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Chamorro"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Corsican"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Cree"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Czech"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Church Slavic"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Chuvash"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Welsh"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Danish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "German"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Divehi"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Dzongkha"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Ewe"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Greek"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "English"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Esperanto"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Spanish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Estonian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Basque"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Persian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Fulah"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Finnish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Fijian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Faroese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "French"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Western Frisian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Irish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Scottish Gaelic"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Galician"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Guarani"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Gujarati"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Manx"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Hausa"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Hebrew"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Hindi"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Hiri Motu"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Croatian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Haitian Creole"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Hungarian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Armenian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Herero"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Interlingua"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Indonesian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Interlingue"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Igbo"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Sichuan Yi"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Inupiaq"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Ido"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Icelandic"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Italian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Inuktitut"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Japanese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Javanese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Georgian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kongo"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kikuyu"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kuanyama"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kazakh"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Greenlandic"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Khmer"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kannada"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Korean"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kanuri"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kashmiri"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kurdish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Komi"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Cornish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kyrgyz"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Latin"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Luxembourgish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Ganda"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Limburgish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Lingala"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Lao"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Lithuanian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Luba-Katanga"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Latvian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Malagasy"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Marshallese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Maori"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Macedonian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Malayalam"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Mongolian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Marathi"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Malay"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Maltese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Burmese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Nauru"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Norwegian Bokmål"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "North Ndebele"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Nepali"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Ndonga"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Dutch"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Norwegian Nynorsk"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Norwegian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "South Ndebele"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Navajo"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Chichewa"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Occitan"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Ojibwe"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Oromo"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Odia"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Ossetian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Punjabi"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Pali"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Polish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Pashto"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Portuguese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Quechua"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Romansh"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Rundi"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Romanian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Russian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Kinyarwanda"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Sanskrit"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Sardinian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Sindhi"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Northern Sami"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Sango"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Sinhala"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Slovak"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Slovenian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Samoan"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Shona"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Somali"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Albanian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Serbian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Swati"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Southern Sotho"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Sundanese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Swedish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Swahili"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tamil"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Telugu"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tajik"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Thai"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tigrinya"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Turkmen"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tagalog"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tswana"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tongan"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Turkish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tsonga"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tatar"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Twi"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Tahitian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Uyghur"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Ukrainian"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Urdu"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Uzbek"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Venda"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Vietnamese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Volapük"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Walloon"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Wolof"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Xhosa"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Yiddish"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Yoruba"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Zhuang"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Chinese"
+msgstr ""
+
+#: src/languages.rs
+msgctxt "language"
+msgid "Zulu"
+msgstr ""
+
+#. Translators: A language with its full code, for example “English (en-US)”.
+#: src/languages.rs
+#, rust-format
+msgctxt "language with region"
+msgid "{name} ({code})"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag group"
+msgid "Links & series"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag group"
+msgid "ReplayGain"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag group"
+msgid "MP3Gain"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag group"
+msgid "iTunes playback"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag group"
+msgid "CD identifiers"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag group"
+msgid "iTunes Store IDs"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag group"
+msgid "MusicBrainz"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag group"
+msgid "AcoustID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Custom tag"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Title"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Artist"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album artist"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Track"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Total tracks"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Disc"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Total discs"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Release date"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Genre"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Composer"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Comment"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Title sort"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Artist sort"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album sort"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album artist sort"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Composer sort"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Original artist"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Original lyricist"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Original album"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Original date"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Recording date"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Conductor"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Performer"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Ensemble"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Lyricist"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Writer"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Arranger"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Remixer"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "DJ mixer"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Mixer"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Engineer"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Producer"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Label"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Label code"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Catalog number"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Barcode"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Medium"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Release type"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Release status"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Release country"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Compilation"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "ISRC"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "BPM"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Key"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Mood"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Language"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Grouping"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Work"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Movement"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Movement number"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Total movements"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Subtitle"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Version"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album subtitle"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album version"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Disc subtitle"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Description"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Keywords"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Recording location"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Copyright"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Recording copyright"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "License"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Artist website"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Contact"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Encoded by"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Encoder"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Original file name"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "File owner"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Radio station"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Artist split"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album artist split"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Artist sort split"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album artist sort split"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Artist names"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album artist names"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Recording website"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Source website"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Label website"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Radio station website"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Purchase information"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Payment website"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Release series"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Track gain"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Track peak"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Track range"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album gain"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album peak"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Album range"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Reference loudness"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MP3Gain undo"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Undo"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MP3Gain track range"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Track range"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MP3Gain album range"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Album range"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes Sound Check"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Sound Check"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes gapless data"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Gapless data"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes gapless album"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Gapless album"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Relative volume"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Pictures"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Private frames"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Play count"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Favorite"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Rating"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Lyrics"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Unique file identifiers"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "CD identifier"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Identifier"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "CD table of contents"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Table of contents"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Disc ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "AccurateRip disc ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes CDDB IDs"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes CDDB data"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes content ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Content ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes artist ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Artist ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes album ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Album ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes composer ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Composer ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes genre ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Genre ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes storefront ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Storefront ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "iTunes account ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Account ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz recording ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Recording ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz release track ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Release track ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz release ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Release ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz release group ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Release group ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz artist ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz release artist ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Release artist ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz work ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Work ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz disc ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Disc ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz composer ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz original artist ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Original artist ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "MusicBrainz original release ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Original release ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "AcoustID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "ID"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "AcoustID fingerprint"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "short tag name"
+msgid "Fingerprint"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Original year"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Original month"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Original day"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Release year"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Release month"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Release day"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Recording year"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Recording month"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Recording day"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Year"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Month"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Day"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Album"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Single"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "EP"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Broadcast"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Other"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Compilation"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Soundtrack"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Spokenword"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Interview"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Audiobook"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Audio drama"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Live"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Remix"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "DJ-mix"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Mixtape/street"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Demo"
+msgstr ""
+
+#: src/tags/release.rs
+msgctxt "release type"
+msgid "Field recording"
+msgstr ""
+
+#. Translators: The translated release type and the exact value written to the file.
+#: src/tags/release.rs
+#, rust-format
+msgctxt "release type choice"
+msgid "{name} ({word})"
+msgstr ""
+
 #: src/ui/appearance/page.rs
 msgid "System language"
 msgstr ""
@@ -22,6 +1921,31 @@ msgstr ""
 
 #: src/ui/appearance/page.rs src/ui/library/navigation/layout.rs
 msgid "Entire collection"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgctxt "release column"
+msgid "Date"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgctxt "release column"
+msgid "Country"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgctxt "release column"
+msgid "Type"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgctxt "release column"
+msgid "Catalog"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgctxt "release column"
+msgid "Tracks"
 msgstr ""
 
 #: src/ui/issues.rs
@@ -133,6 +2057,101 @@ msgstr[1] ""
 #: src/ui/library/live.rs
 #, rust-format
 msgid "{text} · Reading tags: {read} of {total}"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by artist"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by album artist"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by album"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by title"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by genre"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by release year"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by recording year"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by release type"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by label"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The favorites of every library"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "The files of every library by rating"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "No Artist"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "No Album Artist"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "No Album"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "No Title"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "No Genre"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "No Label"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "No Release Type"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "No Recording Year"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "No Release Year"
+msgstr ""
+
+#: src/ui/library/now_playing.rs
+msgctxt "tag heading"
+msgid "Album Artist"
+msgstr ""
+
+#: src/ui/library/now_playing.rs
+msgctxt "tag heading"
+msgid "Release Year"
+msgstr ""
+
+#: src/ui/library/now_playing.rs
+msgctxt "tag heading"
+msgid "Release Type"
 msgstr ""
 
 #: src/ui/library/now_playing.rs src/ui/library/window.rs

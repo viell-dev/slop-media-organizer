@@ -7,7 +7,7 @@ use gtk::{accessible::Property, glib, pango::EllipsizeMode, prelude::*};
 /// The titles of the columns, how many characters wide their texts are, and whether they get the space
 /// that is left. A column without a number is as wide as what it shows, which can change its place and
 /// that of the others. One with a number stays, and cuts off what is longer.
-pub(super) type Columns = &'static [(&'static str, Option<i32>, bool)];
+pub(super) type Columns = [(&'static str, Option<i32>, bool)];
 
 /// The place of a row and of a column.
 type Place = (u32, usize);
@@ -90,12 +90,12 @@ pub(super) struct Table {
     /// It only has the number of rows.
     model: gtk::StringList,
     texts: Rc<Texts>,
-    columns: Columns,
+    columns: usize,
 }
 
 impl Table {
     /// An empty table, whose name is only read out.
-    pub(super) fn new(name: &str, columns: Columns) -> Self {
+    pub(super) fn new(name: &str, columns: &Columns) -> Self {
         let model = gtk::StringList::new(&[]);
         let list = gtk::ColumnView::builder()
             .model(&gtk::NoSelection::new(Some(model.clone())))
@@ -114,7 +114,7 @@ impl Table {
             list,
             model,
             texts,
-            columns,
+            columns: columns.len(),
         }
     }
 
@@ -127,7 +127,7 @@ impl Table {
 
     /// Change what a row has in some of the last columns.
     pub(super) fn set_last<const COUNT: usize>(&self, row: usize, cells: [Cell; COUNT]) {
-        let first = self.columns.len() - COUNT;
+        let first = self.columns - COUNT;
         for (cell, column) in cells.into_iter().zip(first..) {
             let place = (u32::try_from(row).unwrap_or(u32::MAX), column);
             if let Some(label) = self.texts.labels.borrow().get(&place) {

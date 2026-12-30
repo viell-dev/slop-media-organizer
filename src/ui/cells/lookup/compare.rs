@@ -434,7 +434,7 @@ impl Compare {
             }
             lines.clear();
             for &field in preview.rows.keys() {
-                let line = TagLine::new(field.title(), &self.names);
+                let line = TagLine::new(field.display_name(), &self.names);
                 self.connect_tag(&line.button, Some(field));
                 self.tags.append(&line.row);
                 lines.insert(field, line);
