@@ -163,7 +163,7 @@ impl Place {
             option
         };
         let program = self.folder.join("bin").join(PROGRAM);
-        crate::translation::command(&setup.path)
+        crate::environment::command(&setup.path)
             .args(["/SILENT", "/NORESTART"])
             .arg(option("/DIR=", self.folder.clone()))
             .arg(option("/OPEN=", program.with_extension("exe")))

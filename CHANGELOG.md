@@ -19,6 +19,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Menus of Blu-ray discs that are written in Java show up on Linux if your system writes numbers
+  with a decimal comma, as in Swedish or German. There was only a blue picture
+  ([#539](https://github.com/viell-dev/slop-media-organizer/issues/539)).
 - **Open Website** in the search for an album opens the page of the release on Windows. Before, it
   only said "Failed to execute helper program".
 

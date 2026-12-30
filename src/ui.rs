@@ -40,10 +40,10 @@ mod wizard;
 
 pub(crate) use canvas::MAX_ROWS;
 
-use std::{path::PathBuf, rc::Rc, sync::OnceLock};
+use std::{env, path::PathBuf, rc::Rc, sync::OnceLock};
 
 use gtk::{gdk, gio, glib, prelude::*};
-use media_organizer::{APP_ID, PROGRAM, grid::Grid, player, synthetic::Synthetic, tr};
+use media_organizer::{APP_ID, PROGRAM, environment, grid::Grid, player, synthetic::Synthetic, tr};
 
 #[cfg(test)]
 use self::testing::{opened, press_key, wait_for, wait_or_tell, widgets};
@@ -82,12 +82,10 @@ fn set_locale() {
 
 /// Have libdvdread only get the key of a DVD's title that is played. It would get those of all titles
 /// first, for which a drive can take half a minute. To be called before anything else starts a thread.
-#[expect(unsafe_code, reason = "this is the only way to tell the library")]
 fn prepare_dvds() {
-    // SAFETY: No other thread uses the environment meanwhile.
-    let set = unsafe { glib::setenv("DVDREAD_NOKEYS", "1", false) };
-    if let Err(error) = set {
-        eprintln!("Protected DVDs can take longer to start: {error}");
+    let name = "DVDREAD_NOKEYS";
+    if env::var_os(name).is_none() {
+        environment::set(name, Some("1".as_ref()));
     }
 }
 

@@ -751,9 +751,12 @@ even if it has no menu. There can be an introduction before the menu. While the 
 it, you can choose a video under **Titles** to play it directly. To bring up a menu over a playing
 video, choose **Disc Menu** again. If the disc has no pop-up menu, the player tries the top menu.
 
-- Click a button in the picture, or use the arrow keys and Enter. Backspace returns to the video
-  or, on some discs, to the previous menu. Right-click, F11 and Escape still work as in other
-  videos. On the whole screen, move the pointer to the bottom edge to show the player.
+- Click a button in the picture, or use the arrow keys and Enter. Some Blu-ray menus are made for a
+  remote control and only take the keys. Backspace returns to the video or, on some discs, to the
+  previous menu. Right-click, F11 and Escape still work as in other videos. On the whole screen, move
+  the pointer to the bottom edge to show the player.
+- When you go back to the menu from a video, some Blu-ray discs show a black picture for up to a
+  minute before the menu appears. You can choose a video under **Titles** meanwhile.
 - While the menu is open there is no time to jump to. When a video starts, the position bar,
   chapters, audio tracks and subtitles follow it.
 - The disc decides what plays next and can return to its menu. To play a video straight through and

@@ -69,8 +69,8 @@ From here, there are two ways to the other videos of the disc:
 - **Titles** lists them with their lengths. A title is one video of a disc. Choose one, and it
   plays from its start to its end. After that, the playlist goes on with its next file.
 - **Disc Menu** opens the menu that is on the disc itself. Click one of its buttons in the picture,
-  or go to it with the arrow keys and press Enter. Backspace goes back to the video, or on some
-  discs to the menu before.
+  or go to it with the arrow keys and press Enter. Some menus of Blu-ray discs only take the keys.
+  Backspace goes back to the video, or on some discs to the menu before.
 
 While you use the menu of the disc, the disc decides what plays next, and it can come back to its
 menu after a video. The buttons for the previous and the next file and for stop still belong to the
@@ -78,7 +78,8 @@ playlist. While a menu is shown, the position bar has nothing to show.
 
 On a Blu-ray disc, **Disc Menu** starts the disc from its beginning, as a player for discs does, so
 there can be an introduction before the menu. To open a menu over a video that plays, choose **Disc
-Menu** again.
+Menu** again. On the way back to the main menu, some discs show a black picture for up to a minute.
+You can choose a video under **Titles** meanwhile.
 
 ### What discs need
 
@@ -86,8 +87,7 @@ Menu** again.
   archive for Linux uses the mpv of your system, which has to be version 0.42 or later for them.
   With an older one, discs still play, and **Disc Menu** is missing.
 - **Many Blu-ray menus are programs written in Java.** They only work if Java is installed on your
-  computer. Without it, play the videos through **Titles**. Menus of bought Blu-ray discs have not
-  been tried with the app yet.
+  computer. Without it, play the videos through **Titles**.
 - **Most discs from a shop are copy-protected.** The app cannot remove that. It plays such a disc
   or a copy of it if your system has the library for it: `libdvdcss` for DVDs, and `libaacs` with a
   file of keys, or the program MakeMKV, for Blu-ray discs. If something is missing, the player says

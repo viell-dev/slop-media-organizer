@@ -1,26 +1,19 @@
 //! Choose one language for both the app and GTK, before starting any thread.
 
 use gtk::glib;
-use media_organizer::{PROGRAM, translation::Language};
+use media_organizer::{PROGRAM, environment, translation::Language};
 
 use super::{appearance::Appearance, key_file};
 
 /// Read only the appearance here. Taking over the index and the other settings, if necessary,
 /// is for the process that owns the library.
-#[expect(
-    unsafe_code,
-    reason = "gettext takes the language from the process environment"
-)]
 pub(super) fn start() {
     let path = glib::user_config_dir().join(PROGRAM).join("settings.ini");
     let language = Appearance::load(&key_file::read(&path))
         .language
         .unwrap_or_else(Language::system);
     language.start();
-    // SAFETY: No other thread uses the environment before GTK starts.
-    if let Err(error) = unsafe { glib::setenv("LANGUAGE", language.key, true) } {
-        eprintln!("Could not set the language for GTK: {error}");
-    }
+    environment::set("LANGUAGE", Some(language.key.as_ref()));
 }
 
 /// GTK sets the folder when it starts. In an AppImage that folder was on the build machine.
