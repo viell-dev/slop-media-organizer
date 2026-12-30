@@ -5,6 +5,25 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.48] - 2026-12-30
+
+DVDs and Blu-ray discs can show their menus, and **Rename Files** sorts discs that are folders like
+your other files. DVDs in a drive also play on Windows. This version has everything that is planned
+for `0.1.0`. What follows are fixes, translations and a website with a guide.
+
+The menus were tried with a bought DVD and with discs made for testing, but not with a bought Blu-ray
+disc yet. If one does not work, please
+[report it](https://github.com/viell-dev/slop-media-organizer/issues/539).
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. The library, the custom
+tags, the settings, the playlist and the columns stay.
+
+Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
+build. From an older one, the first start upgrades the index, and the README explains [how to back
+it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Rename Files** names and moves a DVD or Blu-ray disc that is a folder, like one file without an
