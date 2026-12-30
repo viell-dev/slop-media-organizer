@@ -1,6 +1,6 @@
 //! The formats that files can be converted to.
 
-use crate::tags::Format;
+use crate::{tags::Format, tr};
 
 /// A format that the app can make.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -26,15 +26,15 @@ impl Target {
 
     /// What it is good for, and what the usual settings are.
     #[must_use]
-    pub const fn about(self) -> &'static str {
+    pub fn about(self) -> &'static str {
         match self {
-            Self::Flac => {
+            Self::Flac => tr!(
                 "Lossless: the sound stays exactly as it is. Files are about half as large as WAV."
-            }
-            Self::Mp3 => {
+            ),
+            Self::Mp3 => tr!(
                 "Lossy: small files that play everywhere. Best variable quality (V0), often about \
                  245 kbit/s."
-            }
+            ),
         }
     }
 

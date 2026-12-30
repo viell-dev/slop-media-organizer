@@ -826,3 +826,43 @@ fn look_up_tags_translates_local_errors_and_keeps_release_ids() {
             .unwrap_err(),
     );
 }
+
+#[test]
+fn conversion_settings_translate_explanations_and_keep_the_ffmpeg_options() {
+    use media_organizer::convert::{Options, Recipe, Sound, Target};
+
+    start();
+    for target in Target::ALL {
+        translated(target.about());
+        let error = Options::read("-{options} 10", target).unwrap_err();
+        translated(&error);
+        assert!(error.contains("-{options}") && error.contains("-af"));
+        translated(&Options::read("-af", target).unwrap_err());
+        translated(&Options::read("-af 'volume=0.5", target).unwrap_err());
+        assert!(
+            Options::read("-af 'volume=0.5'", target)
+                .unwrap()
+                .has_filter()
+        );
+    }
+    assert_eq!(Target::Flac.title(), "FLAC");
+    assert_eq!(Target::Mp3.title(), "MP3");
+    let sound = Sound {
+        format: Format::Flac,
+        is_lossless: true,
+        bits: Some(24),
+        rate: Some(44_100),
+        channels: Some(6),
+        length: Duration::from_secs(30),
+        size: 2_000_000,
+        part: None,
+    };
+    let about = sound.about();
+    assert!(about.starts_with("FLAC, 44.1 kHz, "));
+    for fact in about.split(", ").skip(2) {
+        translated(fact);
+    }
+    let changes = sound.becomes(Recipe::usual(Target::Mp3).encoding).unwrap();
+    translated(&changes);
+    assert!(changes.contains('2'));
+}
