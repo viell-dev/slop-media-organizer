@@ -160,10 +160,8 @@ fn a_new_cover_takes_the_place_of_the_old_ones() {
     let before = [stays("Cover (front)"), stays("Cover (back)")];
     assert_eq!(shown(&pictures, &outcome), before);
     assert!(!outcome.changes());
-    assert_eq!(pictures.replaces(), None);
 
     let row = pictures.add(&picture(3));
-    assert_eq!(pictures.replaces(), Some(true));
     let outcome = pictures.outcome(&grid);
     let mut after = vec![stays("Cover (front)")];
     after.push(("Cover (front)".into(), Fate::Replaced, 5));

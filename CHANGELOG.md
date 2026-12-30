@@ -22,6 +22,8 @@ uses [Semantic Versioning](https://semver.org/).
     how to go on.
   - **Edit Credits** and **Split Artist** no longer ask for a name as soon as they open for a file
     without one.
+  - **Replace the front covers that the files have** in **Edit Pictures** can be turned off before you
+    add a picture.
 
 ### Fixed
 

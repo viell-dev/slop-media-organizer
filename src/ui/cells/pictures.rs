@@ -244,7 +244,6 @@ impl Dialog {
         let replaces =
             gtk::CheckButton::with_mnemonic(tr!("Replace the _front covers that the files have"));
         replaces.set_active(true);
-        replaces.set_sensitive(false);
         editing.append(&replaces);
         let kinds: Vec<_> = Kind::all().map(Kind::title).collect();
         let kinds: Vec<_> = kinds.iter().map(String::as_str).collect();
@@ -555,7 +554,6 @@ impl Dialog {
         self.show_selected(&shown);
         let damage = pictures.damage(&outcome);
         self.damage.show(damage.as_deref(), outcome.can_repair());
-        self.replaces.set_sensitive(pictures.replaces().is_some());
         let refusal = outcome.refusal();
         let is_ready = self.editing.get_sensitive() && refusal.is_none() && outcome.changes();
         self.apply.set_sensitive(is_ready);
