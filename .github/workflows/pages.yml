@@ -1,0 +1,122 @@
+name: Pages
+
+# Publishes the documentation site to GitHub Pages, as docs/versions.md describes: the guide in
+# docs/ as the newest release has it, built from the tag of that release. Then it reads the
+# published site back, and fails unless every page is from that commit.
+#
+# For now it only runs on request, with `gh workflow run pages.yml --ref main`. It always runs on
+# main, as the github-pages environment only lets main deploy, and checks out what it builds
+# itself. No job can push, tag or publish a release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: >-
+          A commit of main to build in place of the tag of the newest release, for a correction
+          to the guide that cannot wait for the next release. Cargo.toml must still have the
+          version of that release there.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The newest stable release, or the newest test build as long as there is no stable one.
+      - name: Choose what to build
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null) ||
+            release=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 \
+              --json tagName --jq '.[0].tagName')
+          [ -n "$release" ] || { echo "There is no release yet" >&2; exit 1; }
+          commit=$(git rev-parse "refs/tags/$release^{commit}")
+          if [ -n "$COMMIT" ]; then
+            correction=$(git rev-parse "$COMMIT^{commit}")
+            git merge-base --is-ancestor "$commit" "$correction"
+            git merge-base --is-ancestor "$correction" origin/main
+            commit=$correction
+          fi
+          git checkout --detach "$commit"
+          if [ ! -e docs/package.json ]; then
+            echo "$release has no documentation site yet" >&2
+            exit 1
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: docs/.nvmrc
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci
+        working-directory: docs
+      # The build fails if Cargo.toml has another version than the release.
+      - name: Build the site
+        working-directory: docs
+        env:
+          DOCS_RELEASE: ${{ steps.source.outputs.release }}
+          DOCS_COMMIT: ${{ steps.source.outputs.commit }}
+        run: npm run build
+      - name: Check the links, also to the files of the release
+        working-directory: docs
+        run: node check-links.mjs --external --downloads
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the site
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  verify:
+    name: verify deployment
+    needs: [build, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: docs/.nvmrc
+      - name: Read the published site back
+        env:
+          URL: ${{ needs.deploy.outputs.url }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: node docs/check-deployment.mjs "$URL"

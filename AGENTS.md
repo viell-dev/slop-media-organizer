@@ -21,5 +21,10 @@ candidate and reports on its main workflow. Repeat that check after substantial
 UI or workflow changes. Track any required human action in an assigned issue;
 automation and agent review do not replace it. Before leaving alpha, obtain an
 agreed stable release goal. Publish prereleases by following
-[RELEASING.md](./RELEASING.md). A documentation site is deferred until a release is
-intended for general use; keep public claims accurate in the meantime.
+[RELEASING.md](./RELEASING.md).
+
+The documentation site is in [`docs/`](./docs), and
+[CONTRIBUTING.md](./CONTRIBUTING.md#the-documentation-site) says how to build it and how its
+pictures are taken. It is published from the tag of the newest release, so its pages describe
+that release, while [README.md](./README.md) describes `main`. Where a change alters what a page
+says, change the page in the same pull request, and keep public claims accurate on both.
