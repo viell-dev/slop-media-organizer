@@ -815,14 +815,5 @@ fn changes(edited: Edited) -> String {
     }
 }
 
-pub(super) fn count<T: Copy + std::fmt::Display + PartialEq + From<u8>>(
-    number: T,
-    one: &str,
-    many: &str,
-) -> String {
-    let noun = if number == T::from(1) { one } else { many };
-    format!("{number} {noun}")
-}
-
 #[cfg(test)]
 pub(super) mod tests;

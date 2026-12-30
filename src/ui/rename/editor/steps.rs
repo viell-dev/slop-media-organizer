@@ -6,7 +6,10 @@ use std::{
 };
 
 use gtk::{accessible::Property, glib, prelude::*};
-use media_organizer::rename::{Level, outline};
+use media_organizer::{
+    rename::{Level, outline},
+    tr, tr_in,
+};
 
 use super::Editor;
 use crate::ui::{dialog, icons::Icon, remove_rows, reorder::Reorder, show_hand};
@@ -79,11 +82,11 @@ impl Steps {
             let row = step(index, Icon::Folder, &text(level), false);
             let remove = gtk::Button::builder()
                 .child(&Icon::Close.image())
-                .tooltip_text("Remove this folder")
+                .tooltip_text(tr!("Remove this folder"))
                 .has_frame(false)
                 .css_classes(["step-button"])
                 .build();
-            remove.update_property(&[Property::Label("Remove this folder")]);
+            remove.update_property(&[Property::Label(tr!("Remove this folder"))]);
             show_hand(&remove);
             remove.connect_clicked(glib::clone!(
                 #[weak]
@@ -128,12 +131,32 @@ fn indented(depth: usize, handle: bool) -> gtk::Box {
     content
 }
 
+/// What a step is called.
+pub(super) fn name(depth: usize, file: bool) -> String {
+    if file {
+        tr!("File name").to_owned()
+    } else {
+        tr!(
+            // Translators: {number} says how far in the folder is: 1 for the outermost one.
+            "Folder {number}",
+            number = depth + 1
+        )
+    }
+}
+
 /// The row of a folder, or of the file.
 fn step(depth: usize, icon: Icon, text: &str, file: bool) -> gtk::ListBoxRow {
     let content = indented(depth, !file);
     content.append(&icon.image());
     let label = gtk::Label::builder()
-        .label(if text.is_empty() { "(empty)" } else { text })
+        .label(if text.is_empty() {
+            tr_in!(
+                // Translators: Stands for the name of a folder or a file without any parts yet.
+                "name", "(empty)"
+            )
+        } else {
+            text
+        })
         .xalign(0.0)
         .hexpand(true)
         .build();
@@ -143,11 +166,7 @@ fn step(depth: usize, icon: Icon, text: &str, file: bool) -> gtk::ListBoxRow {
     dialog::shorten(&label);
     content.append(&label);
     let row = gtk::ListBoxRow::builder().child(&content).build();
-    let name = if file {
-        "File name".to_owned()
-    } else {
-        format!("Folder {}", depth + 1)
-    };
+    let name = name(depth, file);
     row.update_property(&[Property::Label(&format!("{name}: {}", label.text()))]);
     row
 }
@@ -155,14 +174,14 @@ fn step(depth: usize, icon: Icon, text: &str, file: bool) -> gtk::ListBoxRow {
 /// The row that adds a folder.
 fn add_row(depth: usize) -> gtk::ListBoxRow {
     let content = indented(depth, false);
-    content.append(&gtk::Label::new(Some("＋ Add Folder")));
+    content.append(&gtk::Label::new(Some(tr!("＋ Add Folder"))));
     content.add_css_class("add-step");
     let row = gtk::ListBoxRow::builder()
         .child(&content)
         .selectable(false)
-        .tooltip_text("Add a folder above the file")
+        .tooltip_text(tr!("Add a folder above the file"))
         .build();
     show_hand(&row);
-    row.update_property(&[Property::Label("Add Folder")]);
+    row.update_property(&[Property::Label(tr!("Add Folder"))]);
     row
 }

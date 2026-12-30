@@ -12,6 +12,7 @@ use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     natural,
     rename::{Plan, Row},
+    tr,
 };
 
 use crate::ui::{icons::Icon, library::printable};
@@ -49,9 +50,9 @@ impl State {
 /// What is wrong with a file, with the errors first.
 pub(super) fn problems(row: &Row) -> impl Iterator<Item = (State, String)> {
     let errors = row.errors.iter();
-    let errors = errors.map(|text| (State::Error, format!("Error: {text}")));
+    let errors = errors.map(|text| (State::Error, tr!("Error: {text}", text)));
     let warnings = row.warnings.iter();
-    errors.chain(warnings.map(|text| (State::Warning, format!("Warning: {text}"))))
+    errors.chain(warnings.map(|text| (State::Warning, tr!("Warning: {text}", text))))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -133,22 +134,28 @@ fn nodes(plan: &Plan, libraries: &[PathBuf]) -> Vec<Rc<Node>> {
             tops.push((&row.base, Folder::default()));
             tops.len() - 1
         });
-        let mut tooltip = format!("Now: {}", printable(&row.from.to_string_lossy()));
+        let mut tooltip = vec![tr!(
+            // Translators: The path that a file has before it is renamed.
+            "Now: {path}",
+            path = printable(&row.from.to_string_lossy())
+        )];
         if row.follows() {
-            tooltip.push_str("\nUpdates the file names inside.");
+            let text = tr!(
+                // Translators: What happens to a playlist or a CUE sheet.
+                "Updates the file names inside."
+            );
+            tooltip.push(text.to_owned());
         }
         if row.is_disc() {
-            tooltip.push_str("\nA disc. Its folder gets this name, with all that is in it.");
+            let text = tr!("A disc. Its folder gets this name, with all that is in it.");
+            tooltip.push(text.to_owned());
         }
-        for (_, problem) in problems(row) {
-            tooltip.push('\n');
-            tooltip.push_str(&problem);
-        }
+        tooltip.extend(problems(row).map(|(_, problem)| problem));
         let file = Node {
             name: printable(&row.name),
             kind,
             state: State::of(row),
-            tooltip: Some(tooltip),
+            tooltip: Some(tooltip.join("\n")),
             within: Vec::new(),
         };
         tops[place].1.add(&row.folder, file);
@@ -200,7 +207,7 @@ impl Tree {
             .factory(&factory())
             .css_classes(["navigation-tree", "new-names"])
             .build();
-        list.update_property(&[gtk::accessible::Property::Label("New names")]);
+        list.update_property(&[gtk::accessible::Property::Label(tr!("New names"))]);
         list.connect_activate(|list, position| {
             let row = list.model().and_then(|model| model.item(position));
             if let Some(row) = row.and_downcast::<gtk::TreeListRow>() {
@@ -363,10 +370,10 @@ fn factory() -> gtk::SignalListItemFactory {
 
 /// What a row says to those who do not see its color.
 fn describe(node: &Node) -> String {
-    let state = match node.state {
-        State::Fine => return node.name.clone(),
-        State::Warning => "warning",
-        State::Error => "error",
-    };
-    format!("{}, {state}", node.name)
+    let name = &node.name;
+    match node.state {
+        State::Fine => name.clone(),
+        State::Warning => tr!("{name}, warning", name),
+        State::Error => tr!("{name}, error", name),
+    }
 }

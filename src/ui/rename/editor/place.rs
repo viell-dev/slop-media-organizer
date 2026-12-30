@@ -7,20 +7,41 @@ use std::{
 };
 
 use gtk::{accessible::Property, gio, glib, prelude::*};
-use media_organizer::rename::Place;
+use media_organizer::{rename::Place, tr};
 
-const OWN: &str = "in the library folder of each file";
-const OTHER: &str = "into another folder";
+/// The name of a folder that is one of the library folders and the only one with that name.
+pub(in crate::ui::rename) fn library_name(folder: &Path, libraries: &[PathBuf]) -> Option<String> {
+    let own = folder.file_name()?;
+    let mut alike = libraries
+        .iter()
+        .filter(|other| other.file_name() == Some(own));
+    let is_only = alike.next()? == folder && alike.next().is_none();
+    is_only.then(|| own.to_string_lossy().into_owned())
+}
 
-/// Where a folder is, as the end of a sentence. `libraries` are the library folders.
-pub(in crate::ui::rename) fn name(folder: &Path, libraries: &[PathBuf]) -> String {
-    let own = folder.file_name();
-    let mut alike = libraries.iter().filter(|other| other.file_name() == own);
-    match (own, alike.next(), alike.next()) {
-        (Some(own), Some(library), None) if library == folder => {
-            format!("into the library folder {}", own.to_string_lossy())
-        }
-        _ => format!("into {}", folder.display()),
+/// The row for a place.
+fn title(place: &Place, libraries: &[PathBuf]) -> String {
+    let Place::Folder(folder) = place else {
+        return tr!(
+            // Translators: The end of a sentence that starts with “Move and rename” or “Copy and
+            // rename”.
+            "in the library folder of each file"
+        )
+        .to_owned();
+    };
+    match library_name(folder, libraries) {
+        Some(library) => tr!(
+            // Translators: The end of a sentence that starts with “Move and rename” or “Copy and
+            // rename”. {library} is the name of a folder.
+            "into the library folder {library}",
+            library
+        ),
+        None => tr!(
+            // Translators: The end of a sentence that starts with “Move and rename” or “Copy and
+            // rename”. {folder} is the path of a folder.
+            "into {folder}",
+            folder = folder.display()
+        ),
     }
 }
 
@@ -40,7 +61,7 @@ pub(super) struct Places {
 impl Places {
     pub(super) fn new(window: &gtk::Window, place: &Place, libraries: &[PathBuf]) -> Rc<Self> {
         let widget = gtk::DropDown::builder().hexpand(true).build();
-        widget.update_property(&[Property::Label("Where the folders are")]);
+        widget.update_property(&[Property::Label(tr!("Where the folders are"))]);
         let places = Rc::new(Self {
             widget,
             window: window.downgrade(),
@@ -82,12 +103,14 @@ impl Places {
         if !places.contains(&chosen) {
             places.push(chosen.clone());
         }
-        let names = places.iter().map(|place| match place {
-            Place::Own => OWN.to_owned(),
-            Place::Folder(folder) => name(folder, &self.libraries),
-        });
+        let names = places.iter().map(|place| title(place, &self.libraries));
         let mut names: Vec<_> = names.collect();
-        names.push(OTHER.to_owned());
+        let other = tr!(
+            // Translators: The end of a sentence that starts with “Move and rename” or “Copy and
+            // rename”. It lets the user choose a folder.
+            "into another folder"
+        );
+        names.push(other.to_owned());
         let names: Vec<_> = names.iter().map(String::as_str).collect();
         let index = places.iter().position(|place| *place == chosen);
         // The first row is chosen while the list changes, which is not the user's choice.
@@ -111,7 +134,7 @@ impl Places {
     /// Have the user choose another folder. Without one, everything stays as it is.
     async fn ask(self: Rc<Self>) {
         let dialog = gtk::FileDialog::builder()
-            .title("Choose a Folder")
+            .title(tr!("Choose a Folder"))
             .modal(true)
             .build();
         if let Place::Folder(folder) = &*self.chosen.borrow() {

@@ -13,32 +13,46 @@ use gtk::{
 use media_organizer::{
     rename::{Case, Condition, Content, Kind, Missing, Part, Test, Value, When, Written},
     tags::Field,
+    tr, tr_in, tr_mark, tr_mark_in,
+    translation::{find, find_in},
 };
 
 use super::picker::{Offer, Picker};
 use crate::ui::{dialog, icons::Icon, settings::note, show_hand, spaces};
 
 const CASES: [(Case, &str); 5] = [
-    (Case::Same, "As in the tag"),
-    (Case::Sentence, "Sentence case"),
-    (Case::Title, "Title Case"),
-    (Case::Upper, "UPPERCASE"),
-    (Case::Lower, "lowercase"),
+    (Case::Same, tr_mark!("As in the tag")),
+    (Case::Sentence, tr_mark!("Sentence case")),
+    (Case::Title, tr_mark!("Title Case")),
+    (Case::Upper, tr_mark!("UPPERCASE")),
+    (Case::Lower, tr_mark!("lowercase")),
 ];
 
 /// What a part can depend on.
 const TESTS: [&str; 7] = [
-    "is there",
-    "is missing",
-    "is",
-    "is not",
-    "is more than",
-    "is the same as",
-    "is not the same as",
+    // Translators: A condition, after the name of a tag.
+    tr_mark_in!("condition", "is there"),
+    // Translators: A condition, after the name of a tag.
+    tr_mark_in!("condition", "is missing"),
+    // Translators: Between a tag and a text that it is compared with.
+    tr_mark_in!("condition", "is"),
+    // Translators: Between a tag and a text that it is compared with.
+    tr_mark_in!("condition", "is not"),
+    // Translators: Between a tag and a number: “Total discs is more than 1”.
+    tr_mark_in!("condition", "is more than"),
+    // Translators: Between two tags.
+    tr_mark_in!("condition", "is the same as"),
+    // Translators: Between two tags.
+    tr_mark_in!("condition", "is not the same as"),
 ];
 
 /// How several conditions go together.
-const TOGETHER: [&str; 2] = ["and", "or"];
+const TOGETHER: [&str; 2] = [
+    // Translators: Between two conditions.
+    tr_mark_in!("condition", "and"),
+    // Translators: Between two conditions.
+    tr_mark_in!("condition", "or"),
+];
 
 /// Those of the tests that compare with a text. The ones after them compare with another tag.
 const WITH_TEXT: std::ops::Range<usize> = 2..5;
@@ -273,7 +287,7 @@ pub(super) fn open(
 ) {
     let draft = Draft::new(part);
     let (icon, title) = if draft.is_text {
-        (Icon::Title, "Text".to_owned())
+        (Icon::Title, tr_in!("part of a name", "Text").to_owned())
     } else {
         let title = draft.written.value.title(&offer.custom).into_owned();
         (Icon::EditTags, title)
@@ -288,7 +302,7 @@ pub(super) fn open(
             others: gtk::Box::new(gtk::Orientation::Vertical, 6),
             starts: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
         },
-        commit: gtk::Button::with_label("OK"),
+        commit: gtk::Button::with_label(tr!("OK")),
     });
     content.append(&this.rows());
     let custom = offer.custom.clone();
@@ -330,16 +344,16 @@ impl Window {
         let draft = self.draft.borrow().clone();
         if draft.is_text {
             let text = self.field(&draft.text, |draft| &mut draft.text);
-            rows.add("Text", &text, "");
+            rows.add(tr_in!("part of a name", "Text"), &text, "");
             if self.offer.names {
-                let hint = "A slash is replaced here too. It does not start a new folder.";
+                let hint = tr!("A slash is replaced here too. It does not start a new folder.");
                 rows.add("", &explanation(hint), "");
             }
         } else {
             self.add_tag(&mut rows, &draft);
         }
         rows.line();
-        rows.add("Use this part", &self.usage(&draft), "");
+        rows.add(tr!("Use this part"), &self.usage(&draft), "");
         rows.grid
     }
 
@@ -428,49 +442,65 @@ impl Window {
     fn add_tag(self: &Rc<Self>, rows: &mut Rows, draft: &Draft) {
         let written = &draft.written;
         let tag = self.picker(
-            "Tag",
+            tr!("Tag"),
             |draft| Some(draft.written.value),
             |draft, value| {
                 draft.written.digits = value.usual_digits();
                 draft.written.value = value;
             },
         );
-        let hint = rows.add("Tag", &tag, "");
+        let hint = rows.add(tr!("Tag"), &tag, "");
         let custom = self.offer.custom.clone();
         self.follow(&hint, move |hint, draft| {
             let name = draft.written.value.stand_in();
             hint.set_visible(name.is_some());
             if let Some(name) = name {
                 let name = name.title(&custom);
-                explain(hint, &format!("A file without it uses {name}."));
+                let text = tr!(
+                    // Translators: {name} is another tag. A file without “Artist sort” uses “Artist”.
+                    "A file without it uses {name}.",
+                    name
+                );
+                explain(hint, &text);
             }
         });
         let before = self.short(&written.before, |draft| &mut draft.written.before);
-        rows.add("Text before", &before, "");
+        rows.add(tr!("Text before"), &before, "");
         let after = self.short(&written.after, |draft| &mut draft.written.after);
-        let hint = "Both are only written together with the tag.";
-        rows.add("Text after", &after, hint);
+        let hint = tr!("Both are only written together with the tag.");
+        rows.add(tr!("Text after"), &after, hint);
         rows.line();
 
-        rows.add("Case", &self.case(written.case), "");
+        let case = tr!(
+            // Translators: Uppercase or lowercase letters are chosen after this.
+            "Case"
+        );
+        rows.add(case, &self.case(written.case), "");
         self.only_for(rows, Kind::Text);
-        let hint = "With 2 digits, 3 becomes 03.";
-        rows.add("Digits", &self.digits(), hint);
+        let hint = tr!("With 2 digits, 3 becomes 03.");
+        rows.add(tr!("Digits"), &self.digits(), hint);
         self.only_for(rows, Kind::Number);
         let between = self.short(&written.between, |draft| &mut draft.written.between);
         let example = |between: &str| format!("2019{between}11{between}12");
-        let hint = rows.add("Between parts", &between, &example(&written.between));
+        let hint = rows.add(
+            tr!(
+                // Translators: What is written between the year, the month and the day of a date.
+                "Between parts"
+            ),
+            &between,
+            &example(&written.between),
+        );
         between.connect_changed(move |between| explain(&hint, &example(&between.text())));
         self.only_for(rows, Kind::Date);
         let unknown = self.short(&written.unknown, |draft| &mut draft.written.unknown);
         unknown.set_max_length(1);
-        let hint = "Only before a part that is known: 2019.xx.12, but 2019.11 without a day.";
-        rows.add("Unknown digits", &unknown, hint);
+        let hint = tr!("Only before a part that is known: 2019.xx.12, but 2019.11 without a day.");
+        rows.add(tr!("Unknown digits"), &unknown, hint);
         self.only_for(rows, Kind::Date);
-        let hint = "Characters of the tag. The rest is cut off.";
-        rows.add("Max length", &self.length(written.length), hint);
+        let hint = tr!("Characters of the tag. The rest is cut off.");
+        rows.add(tr!("Max length"), &self.length(written.length), hint);
         rows.line();
-        rows.add("If it is missing", &self.missing(draft), "");
+        rows.add(tr!("If it is missing"), &self.missing(draft), "");
     }
 
     /// Only show the last row for tags of one kind.
@@ -485,7 +515,7 @@ impl Window {
     }
 
     fn case(self: &Rc<Self>, case: Case) -> gtk::DropDown {
-        let choice = gtk::DropDown::from_strings(&CASES.map(|(_, name)| name));
+        let choice = gtk::DropDown::from_strings(&CASES.map(|(_, name)| find(name)));
         let chosen = (0..).zip(CASES).find(|(_, (known, _))| *known == case);
         choice.set_selected(chosen.map_or(0, |(index, _)| index));
         choice.connect_selected_notify(glib::clone!(
@@ -518,12 +548,14 @@ impl Window {
     }
 
     fn length(self: &Rc<Self>, length: u16) -> gtk::Entry {
+        let none = tr!("No limit");
+        let width = i32::try_from(none.chars().count()).unwrap_or(8);
         let field = gtk::Entry::builder()
             .input_purpose(gtk::InputPurpose::Digits)
             .max_length(3)
-            .width_chars(8)
-            .max_width_chars(8)
-            .placeholder_text("No limit")
+            .width_chars(width)
+            .max_width_chars(width)
+            .placeholder_text(none)
             .activates_default(true)
             .build();
         if length > 0 {
@@ -552,37 +584,50 @@ impl Window {
     /// The choices for a file without the tag.
     fn missing(self: &Rc<Self>, draft: &Draft) -> gtk::Box {
         let choices = Choices::new();
-        let leave_out = choices.add("Leave it out, with the text before and after it");
-        let write = choices.add("Write");
+        let leave_out = choices.add(tr!("Leave it out, with the text before and after it"));
+        let write = choices.add(tr!(
+            // Translators: A choice for a file without the tag. The field for the text comes after it.
+            "Write"
+        ));
         let field = self.field(&draft.missing, |draft| &mut draft.missing);
-        field.update_property(&[Property::Label("Text for a file without it")]);
+        field.update_property(&[Property::Label(tr!("Text for a file without it"))]);
         self.follow(&field, |field, draft| {
             field.set_sensitive(matches!(draft.written.missing, Missing::Text(_)));
             follow_text(field, &draft.missing);
         });
         write.beside(&field);
-        let use_other = choices.add("Use another tag");
+        let use_other = choices.add(tr!("Use another tag"));
         let is_other = |draft: &Draft| matches!(draft.written.missing, Missing::Other(..));
         self.follow(&use_other.check, move |check, draft| {
             let name = if is_other(draft) {
-                "Use"
+                tr!(
+                    // Translators: A choice for a file without the tag. The other tag comes after it.
+                    "Use"
+                )
             } else {
-                "Use another tag"
+                tr!("Use another tag")
             };
             check.set_label(Some(name));
         });
         let other = self.picker(
-            "Other tag",
+            tr!("Other tag"),
             |draft| Some(draft.other),
             |draft, value| draft.other = value,
         );
         let last = self.field(&draft.missing, |draft| &mut draft.missing);
-        last.set_placeholder_text(Some("Nothing"));
+        last.set_placeholder_text(Some(tr!(
+            // Translators: No text is written.
+            "Nothing"
+        )));
         last.set_width_chars(SHORT);
-        last.update_property(&[Property::Label("Text for a file without both")]);
+        last.update_property(&[Property::Label(tr!("Text for a file without both"))]);
         self.follow(&last, |field, draft| follow_text(field, &draft.missing));
         let without = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        without.append(&gtk::Label::new(Some("and without that, write")));
+        let label = tr!(
+            // Translators: Goes on after “Use” and another tag. The field for a text comes after this.
+            "and without that, write"
+        );
+        without.append(&gtk::Label::new(Some(label)));
         without.append(&last);
         use_other.beside(&other);
         use_other.below(&without);
@@ -634,8 +679,11 @@ impl Window {
     /// The choices for when the part is used.
     fn usage(self: &Rc<Self>, draft: &Draft) -> gtk::Box {
         let choices = Choices::new();
-        let always = choices.add("Always");
-        let only_if = choices.add("Only if");
+        let always = choices.add(tr!("Always"));
+        let only_if = choices.add(tr!(
+            // Translators: A condition comes after this, as in “Only if Total discs is more than 1”.
+            "Only if"
+        ));
         let active = if draft.only { &only_if } else { &always };
         active.check.set_active(true);
         self.when_chosen(&always, None, |draft| draft.only = false);
@@ -689,14 +737,14 @@ impl Window {
                     // The choice of the line before counts for this one too.
                     let word = gtk::Label::builder().xalign(0.0).margin_start(11).build();
                     self.follow(&word, |word, draft| {
-                        word.set_text(TOGETHER[usize::from(draft.any)]);
+                        word.set_text(find_in("condition", TOGETHER[usize::from(draft.any)]));
                     });
                     self.add_line(&word, &line);
                 }
             }
             last = Some(line);
             let other = self.picker(
-                "Compared with",
+                tr!("Compared with"),
                 move |draft| Some(draft.conditions.get(index)?.with_value),
                 move |draft, value| draft.conditions[index].with_value = value,
             );
@@ -708,7 +756,7 @@ impl Window {
                 });
             }
         }
-        let add = gtk::Button::with_label("Add Condition");
+        let add = gtk::Button::with_label(tr!("Add Condition"));
         add.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -733,9 +781,10 @@ impl Window {
 
     /// The choice of whether a file has to be like all conditions, or like one of them.
     fn together(self: &Rc<Self>) -> gtk::DropDown {
-        let together = gtk::DropDown::from_strings(&TOGETHER);
+        let together =
+            gtk::DropDown::from_strings(&TOGETHER.map(|word| find_in("condition", word)));
         together.set_selected(self.draft.borrow().any.into());
-        together.update_property(&[Property::Label("How the conditions go together")]);
+        together.update_property(&[Property::Label(tr!("How the conditions go together"))]);
         together.connect_selected_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -747,10 +796,10 @@ impl Window {
     fn remove_button(self: &Rc<Self>, index: usize) -> gtk::Button {
         let remove = gtk::Button::builder()
             .child(&Icon::Close.image())
-            .tooltip_text("Remove this condition")
+            .tooltip_text(tr!("Remove this condition"))
             .has_frame(false)
             .build();
-        remove.update_property(&[Property::Label("Remove this condition")]);
+        remove.update_property(&[Property::Label(tr!("Remove this condition"))]);
         show_hand(&remove);
         remove.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
@@ -767,17 +816,17 @@ impl Window {
             .hexpand(true)
             .accessible_role(gtk::AccessibleRole::Group)
             .build();
-        let name = format!("Condition {}", index + 1);
+        let name = tr!("Condition {number}", number = index + 1);
         line.update_property(&[Property::Label(&name)]);
         let value = self.picker(
-            "Tag to look at",
+            tr!("Tag to look at"),
             move |draft| Some(draft.conditions.get(index)?.value),
             move |draft, value| draft.conditions[index].value = value,
         );
         line.append(&value);
-        let tests = gtk::DropDown::from_strings(&TESTS);
+        let tests = gtk::DropDown::from_strings(&TESTS.map(|test| find_in("condition", test)));
         tests.set_selected(u32::try_from(asked.test).unwrap_or(0));
-        tests.update_property(&[Property::Label("What it has to be")]);
+        tests.update_property(&[Property::Label(tr!("What it has to be"))]);
         tests.connect_selected_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -787,7 +836,7 @@ impl Window {
         line.append(&tests);
         let with = self.short(&asked.with, move |draft| &mut draft.conditions[index].with);
         with.set_hexpand(true);
-        with.update_property(&[Property::Label("Compared with")]);
+        with.update_property(&[Property::Label(tr!("Compared with"))]);
         self.follow(&with, move |with, draft| {
             let asked = draft.conditions.get(index);
             with.set_visible(asked.is_some_and(|asked| WITH_TEXT.contains(&asked.test)));

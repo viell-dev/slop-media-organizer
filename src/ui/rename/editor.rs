@@ -4,7 +4,7 @@
 mod place;
 mod steps;
 
-pub(super) use self::place::name as place_name;
+pub(super) use self::place::library_name;
 
 use std::{
     cell::{Cell, RefCell},
@@ -16,6 +16,8 @@ use gtk::{accessible::Relation, glib, prelude::*};
 use media_organizer::{
     rename::{Action, Level, Template},
     tags::Custom,
+    tr, tr_mark,
+    translation::find,
 };
 
 use self::{place::Places, steps::Steps};
@@ -31,9 +33,9 @@ use crate::ui::{
 const STEPS: i32 = 4 * 30 + TRAILING;
 
 const ACTIONS: [(Action, &str); 3] = [
-    (Action::Rename, "Rename only"),
-    (Action::Move, "Move and rename"),
-    (Action::Copy, "Copy and rename"),
+    (Action::Rename, tr_mark!("Rename only")),
+    (Action::Move, tr_mark!("Move and rename")),
+    (Action::Copy, tr_mark!("Copy and rename")),
 ];
 
 /// What the window has to know about the library.
@@ -81,9 +83,9 @@ pub(super) fn open(
     save: impl Fn(Template) -> Result<(), String> + 'static,
 ) {
     let title = if exists {
-        "Edit Template"
+        tr!("Edit Template")
     } else {
-        "New Template"
+        tr!("New Template")
     };
     let (window, content) = dialog::titled(parent, Icon::Rename, title, 700);
     let step = if template.action == Action::Rename {
@@ -135,7 +137,7 @@ pub(super) fn open(
 
 impl Widgets {
     fn new(template: &Template) -> Self {
-        let action = gtk::DropDown::from_strings(&ACTIONS.map(|(_, name)| name));
+        let action = gtk::DropDown::from_strings(&ACTIONS.map(|(_, name)| find(name)));
         let chosen = (0..).zip(ACTIONS);
         let mut chosen = chosen.filter(|(_, (action, _))| *action == template.action);
         action.set_selected(chosen.next().map_or(0, |(index, _)| index));
@@ -154,7 +156,7 @@ impl Widgets {
                 .css_classes(["error"])
                 .visible(false)
                 .build(),
-            save: gtk::Button::with_label("Save"),
+            save: gtk::Button::with_label(tr!("Save")),
         }
     }
 }
@@ -178,16 +180,17 @@ impl Editor {
     fn arrange(self: &Rc<Self>, content: &gtk::Box) {
         let widgets = &self.widgets;
         let names = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
-        content.append(&row(&names, "_Name", &widgets.name));
-        let does = row(&names, "_What it does", &widgets.action);
+        content.append(&row(&names, tr!("_Name"), &widgets.name));
+        let does = row(&names, tr!("_What it does"), &widgets.action);
         does.append(&self.places.widget);
         content.append(&does);
 
         let options = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        let about =
-            note("Covers and the like go too, once all audio and video files of their folder do.");
+        let about = note(tr!(
+            "Covers and the like go too, once all audio and video files of their folder do."
+        ));
         let draft = self.draft.borrow();
-        let label = "Take the _other files of a folder along";
+        let label = tr!("Take the _other files of a folder along");
         let others = dialog::option(&widgets.moving, label, &about);
         others.set_active(draft.others);
         others.connect_toggled(glib::clone!(
@@ -196,10 +199,10 @@ impl Editor {
             move |check| editor.draft.borrow_mut().others = check.is_active()
         ));
         options.append(&widgets.moving);
-        let about = note(
-            "A FLAC file named .mp3 becomes .flac, and an .mp4 file with only sound becomes .m4a.",
-        );
-        let extensions = dialog::option(&options, "Correct file _extensions", &about);
+        let about = note(tr!(
+            "A FLAC file named .mp3 becomes .flac, and an .mp4 file with only sound becomes .m4a."
+        ));
+        let extensions = dialog::option(&options, tr!("Correct file _extensions"), &about);
         extensions.set_active(draft.extensions);
         extensions.connect_toggled(glib::clone!(
             #[weak(rename_to = editor)]
@@ -208,7 +211,7 @@ impl Editor {
         ));
         content.append(&row(&names, "", &options));
 
-        let title = heading("Folders and file");
+        let title = heading(tr!("Folders and file"));
         self.steps
             .list
             .update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
@@ -355,16 +358,12 @@ impl Editor {
         let widgets = &self.widgets;
         let (step, folders) = (self.step.get(), self.folders());
         let file = step == folders;
-        widgets.title.set_text(&if file {
-            "File name".to_owned()
-        } else {
-            format!("Folder {}", step + 1)
-        });
+        widgets.title.set_text(&steps::name(step, file));
         let parts = self.with_step(|parts| parts.clone());
         let empty = if file {
-            "(empty) A file needs a name. Add a tag or a text."
+            tr!("(empty) A file needs a name. Add a tag or a text.")
         } else {
-            "(empty) Add a tag or a text, or this folder is dropped when you save."
+            tr!("(empty) Add a tag or a text, or this folder is dropped when you save.")
         };
         self.parts.show(parts, empty);
         self.check();
@@ -378,7 +377,7 @@ impl Editor {
         let ready = !draft.name.trim().is_empty() && !taken && !draft.file.is_empty();
         widgets.save.set_sensitive(ready);
         self.say(if taken {
-            "There is another template with this name."
+            tr!("There is another template with this name.")
         } else {
             ""
         });

@@ -16,6 +16,7 @@ use media_organizer::{
     library::{Playlist, Renamed, RenamedFiles},
     rename::{Part, Template, Value, text},
     tags::{self, Custom, Field, Fields, Kept},
+    tr,
 };
 
 use super::{
@@ -291,7 +292,7 @@ fn start(
     (window, library)
 }
 
-fn write_song(path: &Path, title: &str, track: &str) {
+pub(super) fn write_song(path: &Path, title: &str, track: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
     fs::copy(fixture, path).unwrap();
@@ -312,7 +313,7 @@ pub(super) fn open(library: &Library, files: &[&str]) -> gtk::Window {
     select(library, files);
     wait_for(|| enabled(library, "rename-files"));
     activate(library, "rename-files");
-    let window = opened("Rename Files");
+    let window = opened(tr!("Rename Files"));
     assert!(!enabled(library, "rename-files"), "it is open already");
     window
 }
