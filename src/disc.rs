@@ -111,7 +111,7 @@ impl Disc {
             } else {
                 tr_mark!(
                     // Translators: A reason why a DVD cannot be played. Keep VIDEO_TS.
-                    "the disc could not be opened. It needs the names VIDEO_TS, with the same \
+                    "the disc could not be opened. It needs the name VIDEO_TS, with the same \
                      capital letters"
                 )
             }

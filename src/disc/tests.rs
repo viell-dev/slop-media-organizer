@@ -266,7 +266,7 @@ fn folders_with_other_capitals_are_named_as_the_reason() {
         (
             Container::Dvd,
             "d/Video_ts/VIDEO_TS.IFO",
-            "the names VIDEO_TS",
+            "the name VIDEO_TS",
         ),
         (Container::Dvd, "e/video_ts/video_ts.ifo", "opened"),
         (Container::Dvd, "f/Video_ts.ifo", "opened"),

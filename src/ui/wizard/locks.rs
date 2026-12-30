@@ -9,6 +9,7 @@ use media_organizer::{
     },
     grid::{CellId, FieldId, Grid},
     tr, tr_count,
+    translation::quoted,
 };
 
 use super::files::name_at;
@@ -75,7 +76,7 @@ pub(super) fn exceptions(grid: &Grid, at: CellId) -> Option<String> {
     let others: Vec<_> = all(grid, at.field)
         .filter(|cell| !same(grid, at, *cell))
         .collect();
-    let name = |cell: &CellId| Some(format!("“{}”", name_at(grid, cell.record)?));
+    let name = |cell: &CellId| Some(quoted(&name_at(grid, cell.record)?));
     let names: Vec<_> = others.iter().take(NAMED).filter_map(name).collect();
     let more = others.len().saturating_sub(NAMED);
     if names.is_empty() {

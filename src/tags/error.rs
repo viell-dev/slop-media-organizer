@@ -136,7 +136,11 @@ impl Error {
                 tr_mark!("Another file has taken its place. Open it again to edit it")
             }
             Self::FileKind => {
-                tr_mark!("Expected a regular file without hard links or special mode bits")
+                tr_mark!(
+                    // Translators: A hard link is a second name of a file. Both have the same content.
+                    "The file has a hard link or special permissions, so a save cannot replace it. \
+                     Edit a copy of it instead"
+                )
             }
             Self::NotWritable => tr_mark!("File is read-only or not writable"),
             Self::FolderNotWritable => {

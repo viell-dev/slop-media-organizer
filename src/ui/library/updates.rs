@@ -404,10 +404,12 @@ impl Offer {
         self.error.set_text(error.unwrap_or_default());
         self.error.set_visible(error.is_some());
         self.bar.set_visible(stage == Stage::Running);
+        // Translators: The button that installs the new version now.
+        let update = tr_in!("button", "Update");
         let (cancel, commit) = match stage {
             Stage::Offered if error.is_some() => (tr!("Later"), tr!("Try Again")),
-            Stage::Offered | Stage::ByHand => (tr!("Later"), tr!("Update")),
-            Stage::Running => (tr!("Cancel"), tr!("Update")),
+            Stage::Offered | Stage::ByHand => (tr!("Later"), update),
+            Stage::Running => (tr!("Cancel"), update),
             Stage::Installed => (tr!("Later"), tr!("Restart Now")),
         };
         self.cancel.set_label(cancel);

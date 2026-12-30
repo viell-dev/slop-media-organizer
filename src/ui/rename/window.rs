@@ -22,7 +22,7 @@ use media_organizer::{
         Template,
     },
     tags::Custom,
-    tr, tr_count,
+    tr, tr_count, tr_in,
 };
 
 use super::{
@@ -889,10 +889,8 @@ fn headers(first: usize) -> gtk::SignalListItemFactory {
                 "Built-in"
             )
         } else {
-            tr!(
-                // Translators: The heading of the templates that the user has made.
-                "Your own"
-            )
+            // Translators: The heading of the templates that the user has made.
+            tr_in!("templates", "Your own")
         };
         let label = gtk::Label::builder()
             .label(name)

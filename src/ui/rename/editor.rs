@@ -363,7 +363,7 @@ impl Editor {
         let empty = if file {
             tr!("(empty) A file needs a name. Add a tag or a text.")
         } else {
-            tr!("(empty) Add a tag or a text, or this folder is dropped when you save.")
+            tr!("(empty) Add a tag or a text, or this folder leaves the template when you save.")
         };
         self.parts.show(parts, empty);
         self.check();

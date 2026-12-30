@@ -32,6 +32,14 @@ fn translated(text: &str) {
 }
 
 #[test]
+fn quotation_marks_are_those_of_the_language() {
+    start();
+    let quoted = media_organizer::translation::quoted("{x}");
+    translated(&quoted);
+    assert!(quoted.contains("“{x}”"), "{quoted}");
+}
+
+#[test]
 fn the_labels_in_metadata_settings_leave_the_codes_and_file_names_alone() {
     start();
     for usage in Use::ALL {

@@ -9,7 +9,7 @@ use media_organizer::{
     issues::{self, Issue},
     tags::{Field, SaveChange, Split, TagKind},
     tr, tr_count, tr_mark,
-    translation::find,
+    translation::{find, quoted},
 };
 
 use super::{
@@ -339,14 +339,14 @@ fn display(values: &[String], split: bool) -> String {
                 .enumerate()
                 .map(|(index, part)| {
                     if index % 2 == 1 {
-                        format!("“{part}”")
+                        quoted(part)
                     } else {
                         part.to_owned()
                     }
                 })
                 .collect::<String>();
         }
-        format!("“{value}”")
+        quoted(value)
     });
     quoted.collect::<Vec<_>>().join(", ")
 }

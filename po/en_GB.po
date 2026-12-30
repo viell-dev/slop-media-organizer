@@ -539,7 +539,7 @@ msgstr ""
 
 #. Translators: A reason why a DVD cannot be played. Keep VIDEO_TS.
 #: src/disc.rs
-msgid "the disc could not be opened. It needs the names VIDEO_TS, with the same capital letters"
+msgid "the disc could not be opened. It needs the name VIDEO_TS, with the same capital letters"
 msgstr ""
 
 #. Translators: A reason why a Blu-ray disc cannot be played.
@@ -794,12 +794,6 @@ msgid "{count} space"
 msgid_plural "{count} spaces"
 msgstr[0] ""
 msgstr[1] ""
-
-#. Translators: Quote a literal text in a file name or tag cleanup rule.
-#: src/folder/names/cleanup.rs
-#, rust-format
-msgid "“{text}”"
-msgstr ""
 
 #. Translators: In “1 file is left out: the pictures cannot be read.”
 #: src/folder/pictures.rs
@@ -2837,7 +2831,7 @@ msgid "The list of Helium has only whole numbers, and none for 0"
 msgstr ""
 
 #: src/subtracks/new_list.rs
-msgid "The CUE sheet beside this file is not for this file alone. Give it another name to have one here"
+msgid "The CUE sheet beside this file is not for this file alone. Rename that CUE file to have one here"
 msgstr ""
 
 #: src/subtracks/new_list.rs
@@ -3252,8 +3246,9 @@ msgstr ""
 msgid "Another file has taken its place. Open it again to edit it"
 msgstr ""
 
+#. Translators: A hard link is a second name of a file. Both have the same content.
 #: src/tags/error.rs
-msgid "Expected a regular file without hard links or special mode bits"
+msgid "The file has a hard link or special permissions, so a save cannot replace it. Edit a copy of it instead"
 msgstr ""
 
 #: src/tags/error.rs
@@ -4682,7 +4677,7 @@ msgid "The settings leave pictures alone in this kind of metadata now"
 msgstr ""
 
 #: src/tags/plan/images.rs
-msgid "A picture there has no other place, and the app cannot change only a part of it"
+msgid "The picture has no other place, and the app cannot change only a part of that tag"
 msgstr ""
 
 #: src/tags/plan/images.rs
@@ -5003,6 +4998,12 @@ msgctxt "file format"
 msgid "Ogg video"
 msgstr ""
 
+#. Translators: The quotation marks around a name, a value or a literal text.
+#: src/translation.rs
+#, rust-format
+msgid "“{text}”"
+msgstr ""
+
 #: src/ui.rs src/ui/wizard/commands.rs
 msgid "More"
 msgstr ""
@@ -5125,7 +5126,7 @@ msgid "File list"
 msgstr ""
 
 #: src/ui/canvas/imp.rs
-msgid "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move without selecting and Ctrl+Space to add or remove a row."
+msgid "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move without selecting and Ctrl+Space to select or deselect a row."
 msgstr ""
 
 #: src/ui/canvas/imp.rs
@@ -10110,6 +10111,12 @@ msgstr ""
 msgid "Version {version} is installed. It starts the next time you open the app, or now if you restart."
 msgstr ""
 
+#. Translators: The button that installs the new version now.
+#: src/ui/library/updates.rs
+msgctxt "button"
+msgid "Update"
+msgstr ""
+
 #: src/ui/library/updates.rs
 msgid "Later"
 msgstr ""
@@ -10397,7 +10404,7 @@ msgid "(empty) A file needs a name. Add a tag or a text."
 msgstr ""
 
 #: src/ui/rename/editor.rs
-msgid "(empty) Add a tag or a text, or this folder is dropped when you save."
+msgid "(empty) Add a tag or a text, or this folder leaves the template when you save."
 msgstr ""
 
 #: src/ui/rename/editor.rs
@@ -11002,8 +11009,8 @@ msgid "Built-in"
 msgstr ""
 
 #. Translators: The heading of the templates that the user has made.
-#. Translators: A replacement that the user added.
-#: src/ui/rename/window.rs src/ui/settings/files.rs
+#: src/ui/rename/window.rs
+msgctxt "templates"
 msgid "Your own"
 msgstr ""
 
@@ -11557,6 +11564,12 @@ msgstr ""
 #. Translators: A text is replaced with nothing.
 #: src/ui/settings/files.rs
 msgid "(nothing)"
+msgstr ""
+
+#. Translators: A replacement that the user added. The others name a system here.
+#: src/ui/settings/files.rs
+msgctxt "replacement"
+msgid "Your own"
 msgstr ""
 
 #. Translators: For screen readers. {text} is replaced in the names of files. {systems} says
