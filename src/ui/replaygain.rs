@@ -58,12 +58,3 @@ pub(super) fn action(
     });
     action
 }
-
-/// In the progress and results a track can be a file or one song of a recording.
-pub(super) fn count_rows(total: usize, with_songs: bool) -> String {
-    if with_songs {
-        super::editor::count(total, "track", "tracks")
-    } else {
-        super::editor::count(total, "file", "files")
-    }
-}
