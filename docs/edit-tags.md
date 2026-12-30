@@ -1,0 +1,109 @@
+# Edit tags in the table
+
+The [quick guide](./quick-guide.md#correct-its-tags) opened the tag editor and changed one title.
+The editor is made for more than that: it changes a tag in a hundred files as easily as in one.
+This page shows how. Nothing on it changes a file before you choose **Save**, which has
+[a page of its own](./saving.md).
+
+## Open the files that you want to change
+
+Select the files in the **Files** panel and choose **Edit Tags** (Ctrl+E). The editor has a row for
+each of them. Open only the files that you mean to change, as a save looks at all open files.
+
+The editor has columns of its own. Right-click a heading and choose
+[**Manage Columns**](./columns.md#choose-the-columns) to show other tags, or choose the preset
+**Tag Editor Advanced** there. A heading in italics belongs to a column that cannot be edited, such
+as **File name**. **Filepath** below the table shows where the file of the current row is.
+
+## Move around and select
+
+The table works like a spreadsheet.
+
+- **Move** with the arrow keys and Tab. Ctrl with an arrow key jumps to the end of the data in
+  that direction.
+- **Select several cells** by dragging over them, or hold Shift while you move or click. Ctrl with
+  a click starts another selection beside the first one.
+- **Select whole rows and columns:** click the number of a row, or hold Shift and click a heading.
+  Ctrl+A selects everything.
+
+## Change a cell
+
+Double-click a cell, or press F2 or Enter on it, and type. If you start typing without that, the
+new text replaces the old one. Enter keeps the edit, Escape drops it, and Tab keeps it and goes to
+the next cell.
+
+Delete empties the selected cells. An empty cell means that the file has no such tag after the
+save.
+
+A red bar and a red line under a value mean that it cannot be stored, such as `Spring 2023` as a
+date. Hold the pointer over the cell for the reason. A save leaves the file of such a value as it
+is and keeps your edits of it in the table, so that you can correct the value and save again.
+
+## Give many files the same value
+
+To set the album, the year or the genre of a whole album, there are three ways:
+
+- **Fill Down** (Ctrl+D): type the value into the topmost cell, then select that cell and those
+  below it, and press Ctrl+D. With only one cell selected, the value goes into all rows below it.
+- **Fill with Value** under **More** asks for a text and puts it into all selected cells.
+- **Paste:** copy one value, select the cells that are to get it, and press Ctrl+V.
+
+## Number the tracks
+
+1. Put the rows into the order of the album. Click a heading to sort by it, or drag rows by their
+   numbers. Alt+Up and Alt+Down move the selected rows too.
+2. Click the first cell of the column **Track**.
+3. Choose **More** → **Auto-number**.
+
+The window shows which cells get a number before you apply it. From one cell, it numbers the
+column down to its end, and from several selected cells only those. **Minimum digits** writes
+`01` in place of `1`.
+
+The order of the rows only lasts while the editor is open. It changes nothing in the files.
+
+## Replace text and correct capitals
+
+**Find and Replace** (Ctrl+H) under **More** works on the selected cells, or on the whole table.
+With **Regular expression** turned on, the replacement can use parts of what was found, as `$1`.
+
+**Uppercase**, **Lowercase**, **Title Case** and **Sentence Case** in the same menu change the
+capitals of the selected cells.
+
+## Copy and paste
+
+Ctrl+C, Ctrl+X and Ctrl+V work on the selected cells, and they are in the menu of a right-click
+too. Several cells are copied as a spreadsheet copies them, so you can paste them into one, change
+them there, and paste them back. A paste starts at the current cell and ends at the edges of the
+table.
+
+## Several values in one tag
+
+A song can have two genres or three composers. In the tags that take several values, a semicolon
+with a space after it separates them: `Rock; Pop` is two genres, and `Rock;Pop` is one.
+
+**Split Cell** (F4) shows the values of the current cell as a list, in which you can add, remove
+and reorder them.
+
+An artist such as _Ada Fern feat. Milo Reyes_ is one text, and it stays one artist unless you
+split it. For **Artist** and **Album artist**, F4 opens a window in which you say where the names
+are.
+
+## Listen while you edit
+
+The four buttons in front of **Filepath** play the file of the current row, so that you can hear
+what a song is before you name it. A ▶ beside the row number marks the row that plays. This is the
+player of the main window, and the playlist stays as it is.
+
+## Find the tempo
+
+**BPM** under **More** fills the tag of that name, the beats per minute.
+
+- **Tap BPM** is for the current song. Play it, and press Space on each beat.
+- **Calculate BPM** measures every song that has a selected cell. A calculated tempo can be wrong,
+  often by half or by double, and **Halve BPM** and **Double BPM** correct that. A **?** marks a
+  result that the app is unsure of.
+
+## Take an edit back
+
+**Undo** (Ctrl+Z) takes back the last edit, and a command that changed many cells counts as one.
+**Redo** (Ctrl+Shift+Z) brings it back.

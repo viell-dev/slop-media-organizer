@@ -110,6 +110,28 @@ const VIDEO: &str = "Signal Fires (music video).mp4";
 const DISC: &str = "Live at the Lighthouse.iso";
 
 /// How many songs the collection has.
+/// A concert in one file, with a CUE sheet beside it that lists its songs.
+const RECORDING: &str = "Harbor Sessions.mp3";
+
+/// The songs of the concert, and the second at which each starts.
+const SETS: [(&str, usize); 3] = [("Lamplight", 0), ("Salt Road", 215), ("Night Ferry", 452)];
+
+/// How many seconds the concert lasts.
+const CONCERT: usize = 600;
+
+/// New songs that have no tags yet, in the folder where such files wait.
+const NEW: [&str; 3] = [
+    "01 - Hollow Pines - First Frost.mp3",
+    "02 - Hollow Pines - Kindling.mp3",
+    "03 - Hollow Pines - Thaw.mp3",
+];
+
+/// An artist whose songs have tags as old programs wrote them.
+const OLD: &str = "Marigold";
+
+/// How many files the pages about putting a collection in order add.
+const ADDED: usize = 1 + NEW.len() + 2;
+
 fn songs() -> usize {
     ALBUMS.iter().map(|album| album.songs.len()).sum()
 }
@@ -158,18 +180,13 @@ fn cover([from, to]: [[u8; 3]; 2]) -> Picture {
 /// right length for each song. One album has a music video beside its songs, and one artist the
 /// copy of a DVD.
 fn collection(music: &Path) {
-    // The sample has a tag of 20 bytes and a frame that tells how long it is, and then four frames
-    // of sound. Without the first two, a player takes the length from the size of the file.
-    const SOUND: usize = 202;
-    const SAMPLES: usize = 4 * 1152;
-    let tone = fs::read(fixture("fixtures/tone.mp3")).unwrap();
     for album in &ALBUMS {
         let folder = music.join(album.artist).join(album.title);
         fs::create_dir_all(&folder).unwrap();
         let total = album.songs.len().to_string();
         for (number, (title, seconds)) in (1..).zip(album.songs) {
             let path = folder.join(format!("{number:02} {title}.mp3"));
-            fs::write(&path, tone[SOUND..].repeat(seconds * 44100 / SAMPLES)).unwrap();
+            fs::write(&path, tone(*seconds)).unwrap();
             let mut tag = Id3v2Tag::new();
             tag.insert_picture(cover(album.colors));
             tag.save_to_path(&path, WriteOptions::new()).unwrap();
@@ -204,6 +221,90 @@ fn collection(music: &Path) {
     write(&video, values);
     let disc = music.join(ALBUMS[2].artist).join(DISC);
     fs::copy(fixture("discs/menu.iso"), disc).unwrap();
+}
+
+/// The sound of a song that lasts this many seconds, without any tags.
+fn tone(seconds: usize) -> Vec<u8> {
+    // The sample has a tag of 20 bytes and a frame that tells how long it is, and then four frames
+    // of sound. Without the first two, a player takes the length from the size of the file.
+    const SOUND: usize = 202;
+    const SAMPLES: usize = 4 * 1152;
+    let tone = fs::read(fixture("fixtures/tone.mp3")).unwrap();
+    tone[SOUND..].repeat(seconds * 44100 / SAMPLES)
+}
+
+/// Add what the later pages show: a concert with a CUE sheet, new songs without tags, and two songs
+/// with a tag of ID3v2.3 and an older one at their end that names the artist in capitals.
+fn more_files(music: &Path) {
+    let album = &ALBUMS[0];
+    let concert = music.join(album.artist).join(RECORDING);
+    fs::write(&concert, tone(CONCERT)).unwrap();
+    let title = Path::new(RECORDING).file_stem().unwrap().to_str().unwrap();
+    let values = vec![
+        (Field::Title, title),
+        (Field::Artist, album.artist),
+        (Field::Album, title),
+        (Field::ReleaseDate, "2022"),
+        (Field::Genre, album.genre),
+    ];
+    write(&concert, values);
+    let head = format!(
+        "PERFORMER \"{}\"\nTITLE \"{title}\"\nFILE \"{RECORDING}\" MP3\n",
+        album.artist
+    );
+    let tracks = (1..).zip(SETS).map(|(number, (song, start))| {
+        let (minutes, seconds) = (start / 60, start % 60);
+        format!(
+            "  TRACK {number:02} AUDIO\n    TITLE \"{song}\"\n    INDEX 01 {minutes:02}:{seconds:02}:00\n"
+        )
+    });
+    let sheet: String = std::iter::once(head).chain(tracks).collect();
+    fs::write(concert.with_extension("cue"), sheet).unwrap();
+
+    let new = music.join("incoming");
+    fs::create_dir_all(&new).unwrap();
+    for name in NEW {
+        fs::write(new.join(name), tone(200)).unwrap();
+    }
+
+    let old = music.join(OLD).join("Tin Roof");
+    fs::create_dir_all(&old).unwrap();
+    for (number, song) in (1..).zip(["Kettle Song", "Dry Season"]) {
+        let frame = |name: &str, value: &str| {
+            let size = u32::try_from(value.len() + 1).unwrap().to_be_bytes();
+            [name.as_bytes(), &size[..], &[0; 3], value.as_bytes()].concat()
+        };
+        let track = number.to_string();
+        let frames = [
+            frame("TIT2", song),
+            frame("TPE1", OLD),
+            frame("TALB", "Tin Roof"),
+            frame("TYER", "2004"),
+            frame("TRCK", &track),
+        ];
+        let frames = frames.concat();
+        let size = [21, 14, 7, 0].map(|shift| u8::try_from((frames.len() >> shift) & 127).unwrap());
+        let padded = |value: &str| {
+            let mut bytes = value.as_bytes().to_vec();
+            bytes.resize(30, 0);
+            bytes
+        };
+        // The comment ends with a zero and the number of the track.
+        let mut comment = vec![0; 30];
+        comment[29] = number;
+        let old_tag = [
+            b"TAG".to_vec(),
+            padded(song),
+            padded(&OLD.to_uppercase()),
+            padded("Tin Roof"),
+            b"2004".to_vec(),
+            comment,
+            vec![255],
+        ];
+        let file = [b"ID3\x03\0\0".to_vec(), size.to_vec(), frames, tone(180)];
+        let path = old.join(format!("{number:02} {song}.mp3"));
+        fs::write(path, [file.concat(), old_tag.concat()].concat()).unwrap();
+    }
 }
 
 /// Save these tags in a file.
@@ -376,10 +477,19 @@ pub(super) fn take_all(app: &gtk::Application) {
     watching(app, &paths, &camera, false);
     prepare(&paths, [1100, 640], true, sides);
     watching(app, &paths, &camera, true);
+    // The pictures of the pages about putting a collection in order need more files. They come
+    // last, so that the pictures before them stay as they are.
+    more_files(&music);
+    let files_only = "now-playing=false\nplaylist=false\n";
+    prepare(&paths, [1100, 620], false, files_only);
+    ordering(app, &paths, &camera);
+    prepare(&paths, [1100, 780], true, files_only);
+    wizard(app, &paths, &camera);
     // The collection of kept pictures is not in a folder that goes by itself.
     if !camera.folder.starts_with(&dir) {
-        for album in &ALBUMS {
-            let _ = fs::remove_dir_all(music.join(album.artist));
+        let artists = ALBUMS.iter().map(|album| album.artist);
+        for folder in artists.chain(["incoming", OLD]) {
+            let _ = fs::remove_dir_all(music.join(folder));
         }
         let _ = fs::remove_dir_all(&dir);
     }
@@ -625,4 +735,120 @@ fn watching(app: &gtk::Application, paths: &Paths, camera: &Camera, theater: boo
     camera.take(&window, None, if theater { "theater" } else { "album" });
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// Choose a folder of the collection and select all its files.
+fn all_of(library: &Library, path: &str, summary: &str) {
+    assert!(library.navigation.select(&folder(library, Path::new(path))));
+    wait_for(|| library.summary.text() == summary);
+    library.canvas.grab_focus();
+    library.canvas.with_grid(Grid::select_all);
+}
+
+/// Whether a window has a label with this text.
+fn says(window: &gtk::Window, text: &str) -> bool {
+    let labels = widgets::<gtk::Label>(window).into_iter();
+    labels.map(|label| label.text()).any(|label| label == text)
+}
+
+fn close(window: &gtk::Window) {
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// The pictures of the pages about putting a collection in order: a recording with its subtracks
+/// and the window that marks them, the new names of an album, the tags that the names of new
+/// files give, and what a save changes in files that nobody has edited.
+fn ordering(app: &gtk::Application, paths: &Paths, camera: &Camera) {
+    let (window, library) = build(app, paths, None);
+    window.present();
+    wait_for_library(&library, files() + ADDED, 0);
+    let album = &ALBUMS[0];
+    let artist = format!("{} · 6 files, 3 subtracks", album.artist);
+    all_of(&library, album.artist, &artist);
+    select(&library, &[RECORDING]);
+    library
+        .canvas
+        .activate_action("grid.expand-all", None)
+        .unwrap();
+    let panel = around(&library.summary, &library.canvas);
+    camera.take(&window, Some((&panel, Some(330.0))), "subtracks");
+    wait_for(|| super::enabled(&library, "edit-subtracks"));
+    let editor = library.open_subtracks().unwrap();
+    wait_for(|| editor.strip.songs().len() == SETS.len() && editor.strip.width() > 0);
+    let marks = editor.window.upgrade().unwrap();
+    camera.take(&marks, None, "edit-subtracks");
+    close(&marks);
+
+    let album = &ALBUMS[2];
+    let songs = Path::new(album.artist).join(album.title);
+    let summary = format!("{} · {} files", album.title, album.songs.len());
+    all_of(&library, songs.to_str().unwrap(), &summary);
+    wait_for(|| super::enabled(&library, "rename-files"));
+    activate(&library, "rename-files");
+    let rename = opened("Rename Files");
+    // The second template sorts the files into folders.
+    widgets::<gtk::DropDown>(&rename).remove(0).set_selected(1);
+    let first = format!("01. {} - {}.mp3", album.artist, album.songs[0].0);
+    wait_for(|| says(&rename, &first));
+    camera.take(&rename, None, "rename-files");
+    close(&rename);
+
+    all_of(&library, "incoming", "incoming · 3 files");
+    wait_for(|| super::enabled(&library, "edit-tags"));
+    activate(&library, "edit-tags");
+    let (dialog, view) = editor_dialog("Edit Tags of 3 Files");
+    wait_for(|| view.frame.status.text().is_empty());
+    view.canvas.activate_action("grid.from-name", None).unwrap();
+    let names = opened("Tags from File Name");
+    let pattern = widgets::<gtk::Entry>(&names).remove(0);
+    pattern.set_text("%track% - %artist% - %title%");
+    wait_for(|| says(&names, "9 cells would change"));
+    camera.take(&names, None, "file-names");
+    close(&names);
+    close(&dialog);
+
+    all_of(&library, OLD, &format!("{OLD} · 2 files"));
+    wait_for(|| super::enabled(&library, "edit-tags"));
+    activate(&library, "edit-tags");
+    let (dialog, view) = editor_dialog("Edit Tags of 2 Files");
+    wait_for(|| view.frame.status.text().is_empty() && view.frame.info.count() == 2);
+    view.frame.info.widget.emit_clicked();
+    let info = opened("Save Information");
+    camera.take(&info, None, "save-information");
+    close(&info);
+    close(&dialog);
+    close(window.upcast_ref());
+}
+
+/// The wizard on an album, with a lock closed that gives all its songs the same genre.
+fn wizard(app: &gtk::Application, paths: &Paths, camera: &Camera) {
+    let (window, library) = build(app, paths, None);
+    window.present();
+    wait_for_library(&library, files() + ADDED, 0);
+    let album = &ALBUMS[2];
+    let songs = Path::new(album.artist).join(album.title);
+    let summary = format!("{} · {} files", album.title, album.songs.len());
+    all_of(&library, songs.to_str().unwrap(), &summary);
+    wait_for(|| super::enabled(&library, "edit-in-wizard"));
+    activate(&library, "edit-in-wizard");
+    let form = opened("Edit Tags (wizard)");
+    let lock = || {
+        let labels = widgets::<gtk::Label>(&form).into_iter();
+        let mut tags = labels.filter(|label| label.is_mapped() && label.text() == "Genre");
+        tags.find_map(|label| label.prev_sibling().and_downcast::<gtk::ToggleButton>())
+    };
+    // The form shows the sound of a file once it has read the files.
+    let read = || {
+        let labels = widgets::<gtk::Label>(&form).into_iter();
+        labels
+            .map(|label| label.text())
+            .any(|text| text.contains("Hz"))
+    };
+    wait_for(|| read() && lock().is_some());
+    lock().unwrap().emit_clicked();
+    wait_for(|| lock().unwrap().is_active() && says(&form, "Genre is the same in all files"));
+    camera.take(&form, None, "wizard");
+    close(&form);
+    close(window.upcast_ref());
 }

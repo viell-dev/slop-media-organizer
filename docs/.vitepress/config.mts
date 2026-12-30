@@ -146,6 +146,22 @@ export default defineConfig({
         ],
       },
       {
+        text: "Putting your collection in order",
+        items: [
+          { text: "Edit tags in the table", link: "/edit-tags" },
+          { text: "Save your edits", link: "/saving" },
+          { text: "Edit tags one file at a time", link: "/wizard" },
+          { text: "Tags from file names", link: "/file-names" },
+          { text: "Look up tags", link: "/lookup" },
+          { text: "Pictures, lyrics and credits", link: "/pictures" },
+          { text: "Rename and sort files", link: "/renaming" },
+          { text: "Convert files", link: "/converting" },
+          { text: "Rip a CD", link: "/ripping" },
+          { text: "Recordings with several songs", link: "/subtracks" },
+          { text: "Problems with files, and deleting", link: "/problems" },
+        ],
+      },
+      {
         text: "Reference",
         items: [{ text: "Versions of this site", link: "/versions" }],
       },
