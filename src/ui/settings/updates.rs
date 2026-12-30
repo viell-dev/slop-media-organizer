@@ -57,7 +57,6 @@ pub(super) fn page(draft: &Rc<Draft>, updates: &Rc<Updates>) -> Page {
         }
     ));
     Page {
-        // Translators: A group of pages in the settings, for this app itself.
         category: Category::App,
         key: "updates",
         name: tr!("Updates"),
