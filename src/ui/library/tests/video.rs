@@ -1,11 +1,6 @@
 //! Showing videos, in the panel, in the theater and on the whole screen.
 
-use std::{
-    fs,
-    path::Path,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{fs, path::Path, rc::Rc, time::Duration};
 
 use gtk::{gdk, prelude::*};
 use media_organizer::player::{Contents, DiscMenu, DiscTitle, Event};
@@ -233,9 +228,7 @@ fn disc_menus(window: &gtk::ApplicationWindow, library: &Library) {
         wait_for(|| player.played.borrow().as_ref().unwrap().menu() == DiscMenu::Shown);
         assert!(player.time.text().is_empty() && !player.seek.is_sensitive());
         assert!(!player.played.borrow().as_ref().unwrap().can_seek());
-        // The disc signals its menu before the buttons are drawn.
-        let opened = Instant::now();
-        wait_for(|| opened.elapsed() >= Duration::from_secs(1));
+        buttons_drawn(library);
     };
     let controllers = area.observe_controllers();
     let all = || controllers.iter::<gtk::glib::Object>().map(Result::unwrap);
@@ -271,7 +264,9 @@ fn disc_menus(window: &gtk::ApplicationWindow, library: &Library) {
     }
     let number = player.number();
     activate(library, "play-pause");
+    library.canvas.grab_focus();
     open();
+    assert!(area.is_focus());
     press(gdk::Key::Right);
     // GTK can send a motion signal without a real pointer event after a key press.
     point(4.0 / 3.0, -1.0);
@@ -290,19 +285,51 @@ fn disc_menus(window: &gtk::ApplicationWindow, library: &Library) {
     length(13.0);
     assert_eq!(player.number(), number);
     assert!(player.is(&State::Playing));
+    video.change_theater();
+    wait_for(|| video.panel.is_mapped());
+    automatic_menu(library, &whole);
+    video.change_theater();
+    wait_for(|| video.theater.is_mapped());
 
     play(library, "discs/hdmv/BDMV/index.bdmv");
     length(24.0);
     activate(library, "fullscreen");
     wait_for(|| area.height() == whole.height());
     open();
+    wait_for(|| !player.widget.is_visible());
+    assert!(whole.cursor().is_none());
     click(16.0 / 9.0);
     length(13.0);
     assert_eq!(video.view(), View::Fullscreen);
+    wait_for(|| whole.cursor().and_then(|c| c.name()).as_deref() == Some("none"));
     press(gdk::Key::Escape);
     press(gdk::Key::Escape);
     wait_for(|| video.panel.is_mapped());
     slow_menu(library);
+}
+
+// The titles are solid colors. Only the menu has two buttons on a third color.
+fn buttons_drawn(library: &Library) {
+    let area = &library.player.video.area;
+    wait_for(|| colors(library, area).is_some_and(|count| count >= 3));
+}
+
+/// When the interview ends, the disc returns to its menu of its own accord.
+fn automatic_menu(library: &Library, whole: &gtk::Widget) {
+    let player = &library.player;
+    library.canvas.grab_focus();
+    assert!(library.canvas.is_focus());
+    player
+        .seek
+        .emit_by_name::<bool>("change-value", &[&gtk::ScrollType::Jump, &11.0]);
+    wait_for(|| player.played.borrow().as_ref().unwrap().menu() == DiscMenu::Shown);
+    buttons_drawn(library);
+    assert!(library.canvas.is_focus());
+    assert!(!press_key(
+        whole,
+        gdk::Key::Return,
+        gdk::ModifierType::empty()
+    ));
 }
 
 /// Hold back the news that a Blu-ray menu is ready, as when Java starts slowly.

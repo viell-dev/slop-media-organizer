@@ -740,10 +740,10 @@ for those of less than 10 seconds, which are empty, or a logo or a warning. The 
 mpv than 0.37, which Ubuntu 24.04 has. The column **Size** has the size of the whole disc.
 
 To open the menu on the disc itself, right-click the picture and choose **Disc Menu**. It is also in
-**Chapters and tracks**. A Blu-ray disc can start with an introduction. While the player waits for
-the menu, you can choose a video under **Titles** to play it directly. To bring up a menu over a
-playing video, choose **Disc Menu** again. If the disc has no pop-up menu, the player tries the
-top menu.
+**Chapters and tracks**. On a Blu-ray disc, **Disc Menu** starts the disc from the beginning,
+even if it has no menu. There can be an introduction before the menu. While the player waits for
+it, you can choose a video under **Titles** to play it directly. To bring up a menu over a playing
+video, choose **Disc Menu** again. If the disc has no pop-up menu, the player tries the top menu.
 
 - Click a button in the picture, or use the arrow keys and Enter. Backspace returns to the video
   or, on some discs, to the previous menu. Right-click, F11 and Escape still work as in other
@@ -754,7 +754,10 @@ top menu.
   then go on with the playlist, choose it under **Titles**. **Previous**, **Next** and **Stop**
   still work on the playlist. Starting the disc again plays the main video.
 
-**Disc Menu** needs mpv 0.42 or later with support for the disc format. Some discs have no menu.
+The AppImage and the Windows packages include **Disc Menu**. The [tarball](#the-tarball) uses the
+mpv of your system and needs version 0.42 or later with support for the disc format. With the mpv
+of Ubuntu 24.04, for example, the tarball plays titles but has no disc menus.
+
 Blu-ray menus made with HDMV work without Java. For BD-J menus, libbluray needs a compatible Java
 runtime and its matching BD-J files. Neither comes with the app.
 

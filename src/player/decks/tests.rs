@@ -310,10 +310,17 @@ fn what_is_to_come_after_a_song_can_change_once_it_is_open() {
 /// A player that decodes the picture of videos, which goes nowhere.
 fn cinema() -> (Player, Receiver<(u64, Event)>) {
     let (player, events) = player();
+    player.send(Message::Screen(screen()));
+    (player, events)
+}
+
+fn screen() -> Core {
     let mpv = core(Output::Silent, true).unwrap();
     mpv.set_property("vo", "null").unwrap();
-    player.send(Message::Screen(Core { mpv, running: None }));
-    (player, events)
+    Core {
+        mpv,
+        running: Some(std::sync::mpsc::channel().0),
+    }
 }
 
 fn video(name: &str) -> PathBuf {
@@ -588,16 +595,151 @@ fn a_disc_has_titles_to_choose_from() {
     while events.recv_timeout(TIMEOUT).unwrap() != (next, Event::Follows) {}
 }
 
+#[test]
+fn a_disc_without_a_screen_does_not_offer_its_menu() {
+    let (player, events) = player();
+    let number = player.play(disc("menu.iso"));
+    let first = contents(&events, number);
+    assert!(first.picture);
+    assert_eq!(first.menu, DiscMenu::Unavailable);
+}
+
+/// A four-second video with silence, made with dvdauthor without any menus.
+#[test]
+fn a_dvd_without_a_menu_keeps_playing_its_title() {
+    let (player, events) = cinema();
+    let number = player.play(disc("no-menu/VIDEO_TS/VIDEO_TS.IFO"));
+    if contents(&events, number).menu == DiscMenu::Unavailable {
+        return;
+    }
+    player.open_menu(number);
+    let seen = wait(&events, number, |event| {
+        matches!(event, Event::NoMenu(_) | Event::Ended)
+    });
+    assert!(matches!(seen.last(), Some(Event::NoMenu(_))), "{seen:?}");
+    assert!(play_out(&events, number).as_secs() >= 3);
+}
+
+/// A second handle can see the menu clip that is hidden from the playlist.
+fn with_menu() -> (Player, Receiver<(u64, Event)>, libmpv2::Mpv) {
+    let (player, events) = player();
+    let screen = screen();
+    let mpv = screen.mpv.create_client(None).unwrap();
+    player.send(Message::Screen(screen));
+    (player, events, mpv)
+}
+
+fn buttons(mpv: &libmpv2::Mpv, dvd: bool) {
+    let start = Instant::now();
+    loop {
+        // The highlight of the DVD button is a subtitle. The Blu-ray buttons
+        // appear during the first second of the menu clip.
+        if dvd {
+            if mpv.get_property::<i64>("current-tracks/sub/id").is_ok() {
+                return;
+            }
+        } else if mpv.get_property::<f64>("time-pos").is_ok_and(|t| t > 0.5) {
+            return;
+        }
+        assert!(start.elapsed() < TIMEOUT, "no menu buttons");
+        thread::sleep(TICK);
+    }
+}
+
+#[test]
+fn a_dvd_with_only_a_title_menu_opens_it() {
+    let (player, events) = cinema();
+    let number = player.play(disc("dvd.iso"));
+    if contents(&events, number).menu == DiscMenu::Unavailable {
+        return;
+    }
+    player.open_menu(number);
+    let seen = wait(&events, number, |event| {
+        matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown)
+            || matches!(event, Event::NoMenu(_) | Event::Ended)
+    });
+    assert!(matches!(seen.last(), Some(Event::Opened(_))), "{seen:?}");
+}
+
+#[test]
+fn the_dvd_menu_has_a_highlight_and_returns_to_the_film() {
+    let (player, events, mpv) = with_menu();
+    let number = player.play(disc("menu.iso"));
+    if contents(&events, number).menu == DiscMenu::Unavailable {
+        return;
+    }
+    player.choose(number, Kind::Subtitles, None);
+    wait(&events, number, |event| at(event, 4));
+    player.open_menu(number);
+    wait(
+        &events,
+        number,
+        |event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown),
+    );
+    buttons(&mpv, true);
+    player.navigate(number, DiscAction::Back);
+    let seen = wait(&events, number, |event| at(event, 5) || at(event, 6));
+    let mut length = 0;
+    let mut jump = None;
+    for event in &seen {
+        match event {
+            Event::Length(d, _) => length = d.as_secs(),
+            Event::Sought(d) => jump = Some((length, d.as_secs())),
+            _ => {}
+        }
+    }
+    assert!(matches!(jump, Some((24, 3..=5))), "{seen:?}");
+    seek_in_menu_mode(&player, &events, number);
+}
+
+// A seek from the controls has just one destination, also in menu mode.
+fn seek_in_menu_mode(player: &Player, events: &Receiver<(u64, Event)>, number: u64) {
+    let to = Duration::from_secs(9);
+    player.seek(number, to);
+    let mut seen = wait(events, number, |event| at(event, 10) || at(event, 11));
+    seen.retain(|event| matches!(event, Event::Sought(_)));
+    assert_eq!(seen, [Event::Sought(to)]);
+}
+
+#[test]
+fn closing_a_blu_ray_popup_reports_the_position_in_the_video() {
+    let (player, events, mpv) = with_menu();
+    let number = player.play(disc("hdmv/BDMV/index.bdmv"));
+    if contents(&events, number).menu == DiscMenu::Unavailable {
+        return;
+    }
+    let open = || {
+        player.open_menu(number);
+        wait(
+            &events,
+            number,
+            |event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown),
+        );
+    };
+    open();
+    buttons(&mpv, false);
+    player.navigate(number, DiscAction::Select);
+    wait(&events, number, |event| at(event, 4));
+    open();
+    player.navigate(number, DiscAction::Back);
+    let seen = wait(&events, number, |event| at(event, 6) || at(event, 7));
+    assert!(
+        seen.iter()
+            .any(|e| matches!(e, Event::Sought(d) if (4..=6).contains(&d.as_secs()))),
+        "{seen:?}"
+    );
+    seek_in_menu_mode(&player, &events, number);
+}
+
 /// A DVD made with dvdauthor and a Blu-ray made with bdmvkit. Each starts with
 /// a blue video, with an orange one on the second button of a two-button menu.
 #[test]
 fn disc_menus_play_the_chosen_video_in_the_same_playlist_entry() {
     for name in ["menu.iso", "hdmv/BDMV/index.bdmv"] {
-        let (player, events) = cinema();
+        let (player, events, mpv) = with_menu();
         let number = player.play(disc(name));
         let first = contents(&events, number);
         if first.menu == DiscMenu::Unavailable {
-            let mpv = libmpv2::Mpv::new().unwrap();
             let version = mpv.get_property::<String>("mpv-version").unwrap();
             assert!(!version.contains("0.42."), "{name} {first:?}");
             continue;
@@ -641,14 +783,13 @@ fn disc_menus_play_the_chosen_video_in_the_same_playlist_entry() {
                 }
             }
         };
-        go(DiscAction::Open);
+        player.open_menu(number);
         until(
             &|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown && c.picture && c.chapters.is_empty() && c.titles.len() == 2),
         );
         until(&|event| *event == Event::Length(Duration::ZERO, false));
         player.seek(number, Duration::from_secs(8));
-        // Let the buttons appear and the menu reach its still picture or loop.
-        thread::sleep(Duration::from_millis(1500));
+        buttons(&mpv, name == "menu.iso");
         go(DiscAction::Right);
         go(DiscAction::Select);
         until(
@@ -658,7 +799,7 @@ fn disc_menus_play_the_chosen_video_in_the_same_playlist_entry() {
         // Two seconds into the Blu-ray interview there is no pop-up, and the top
         // menu can take more than a second to appear after mpv is asked for it.
         until(&|event| at(event, 2));
-        go(DiscAction::Open);
+        player.open_menu(number);
         until(&|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown));
         player.choose_title(number, interview.number);
         until(
@@ -686,7 +827,7 @@ fn a_title_can_replace_a_blu_ray_menu_while_it_opens() {
         .iter()
         .find(|t| t.length.as_secs() == 13)
         .unwrap();
-    player.navigate(number, DiscAction::Open);
+    player.open_menu(number);
     player.choose_title(number, interview.number);
     let opening = contents(&events, number);
     assert_eq!(opening.menu, DiscMenu::Opening);

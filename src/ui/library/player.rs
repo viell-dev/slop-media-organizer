@@ -27,8 +27,8 @@ use media_organizer::{
     grid::{RecordId, Source},
     library::{Playing, Playlist, Song},
     player::{
-        Chapter, Closed, Contents, DiscAction, DiscMenu, Event, Output, Playable, Player,
-        ReplayGain, Sight, Spectrum,
+        Chapter, Closed, Contents, DiscMenu, Event, Output, Playable, Player, ReplayGain, Sight,
+        Spectrum,
     },
     tags::{Field as TagField, SEPARATOR},
     visualizer::Style,
@@ -173,12 +173,15 @@ impl Played {
             .map_or(DiscMenu::Unavailable, |c| c.menu)
     }
 
-    fn in_menu(&self) -> bool {
+    fn menu_open_or_opening(&self) -> bool {
         matches!(self.menu(), DiscMenu::Opening | DiscMenu::Shown)
     }
 
     pub(super) fn can_seek(&self) -> bool {
-        self.seekable && !self.length.is_zero() && self.in_progress() && !self.in_menu()
+        self.seekable
+            && !self.length.is_zero()
+            && self.in_progress()
+            && !self.menu_open_or_opening()
     }
 
     fn in_progress(&self) -> bool {
@@ -194,7 +197,7 @@ impl Played {
 
     /// Where it is by now. The player only tells it once a second.
     pub(super) fn position(&self) -> Duration {
-        if self.in_menu() {
+        if self.menu_open_or_opening() {
             return Duration::ZERO;
         }
         let since = self.since.filter(|_| self.state == State::Playing);
@@ -388,7 +391,7 @@ impl PlayerBar {
         let Some(played) = current.as_ref().filter(|played| played.in_progress()) else {
             return false;
         };
-        if played.in_menu() {
+        if played.menu_open_or_opening() {
             return false;
         }
         match self.held.get() {
@@ -438,7 +441,7 @@ impl PlayerBar {
     /// Do what the user wants of the video that plays.
     fn grant(&self, wish: Wish) {
         match wish {
-            Wish::Navigate(action) => {
+            Wish::OpenMenu => {
                 let current = self.played.borrow();
                 let Some(played) = current
                     .as_ref()
@@ -447,13 +450,20 @@ impl PlayerBar {
                     return;
                 };
                 let number = played.number;
-                let resume = played.state == State::Paused && action == DiscAction::Open;
+                let resume = played.state == State::Paused;
                 drop(current);
+                // A disc can also return to a menu on its own. Only take focus on request.
+                self.video.area.grab_focus();
                 if resume {
                     self.pause(false);
                 }
                 if let Some(player) = &*self.player.borrow() {
-                    player.navigate(number, action);
+                    player.open_menu(number);
+                }
+            }
+            Wish::Navigate(action) => {
+                if let Some(player) = &*self.player.borrow() {
+                    player.navigate(self.number(), action);
                 }
             }
             Wish::GoBy(far, forward) => self.jump_by(far, forward),
@@ -1301,13 +1311,13 @@ impl PlayerBar {
     /// What is on screen can change within the same playlist entry.
     fn opened(&self, played: &mut Played, contents: Contents) {
         let slow = played.opens_slowly();
-        let before = played.in_menu();
+        let before = played.menu_open_or_opening();
         if contents.menu == DiscMenu::Opening {
             played.asked = Instant::now();
             self.await_opening();
         }
         played.contents = Some(contents);
-        let menu = played.in_menu();
+        let menu = played.menu_open_or_opening();
         let changed = menu != before;
         if changed {
             if menu {
@@ -1419,7 +1429,8 @@ impl PlayerBar {
 
     fn show_details(&self, played: &Played) {
         let custom = self.playlist.custom();
-        let length = (!played.in_menu()).then(|| played.recording.length(played.length).as_secs());
+        let length = (!played.menu_open_or_opening())
+            .then(|| played.recording.length(played.length).as_secs());
         self.now_playing
             .show(played.number, played.heard(), &custom, length);
     }
@@ -1439,7 +1450,7 @@ impl PlayerBar {
     }
 
     fn show_clock(&self, played: &Played) {
-        let menu = played.in_progress() && played.in_menu();
+        let menu = played.in_progress() && played.menu_open_or_opening();
         let active = played.in_progress() && !menu && played.length.as_secs() > 0;
         if self.seek.is_sensitive() != active {
             self.seek.set_sensitive(active);

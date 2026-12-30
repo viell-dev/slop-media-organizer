@@ -54,6 +54,7 @@ pub(super) enum View {
 /// What the user wants of the player.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Wish {
+    OpenMenu,
     Navigate(DiscAction),
     /// Go this far from the current position, forward or back.
     GoBy(Duration, bool),
@@ -414,23 +415,20 @@ impl Video {
     }
 
     /// Offer what a video has to choose from.
-    pub(super) fn set_contents(&self, contents: &Contents) {
-        if contents.menu == DiscMenu::Available && self.screen.borrow().is_none() {
-            let mut sound_only = contents.clone();
-            sound_only.menu = DiscMenu::Unavailable;
-            self.choices.show(&sound_only);
-            return;
-        }
+    pub(super) fn set_contents(self: &Rc<Self>, contents: &Contents) {
         self.choices.show(contents);
         let active = contents.menu == DiscMenu::Shown;
-        if self.in_menu.replace(active) != active && active {
-            if let Some(waiting) = self.click.take() {
-                waiting.remove();
-            }
-            if let Some(around) = self.around.get() {
-                around.whole.set_cursor(None);
-            }
-            self.area.grab_focus();
+        if self.in_menu.replace(active) == active {
+            return;
+        }
+        if !active {
+            return self.reveal_player();
+        }
+        if let Some(waiting) = self.click.take() {
+            waiting.remove();
+        }
+        if let Some(around) = self.around.get() {
+            around.whole.set_cursor(None);
         }
     }
 
