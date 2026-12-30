@@ -2,7 +2,7 @@
 //! the main thread.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     os::windows::{
         fs::{MetadataExt, OpenOptionsExt},
@@ -21,8 +21,8 @@ use windows::{
         Foundation::{ERROR_NOT_READY, HANDLE, NO_ERROR},
         NetworkManagement::WNet::WNetGetConnectionW,
         Storage::FileSystem::{
-            BusTypeUsb, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_FLAGS_AND_ATTRIBUTES,
-            GetDriveTypeW, GetLogicalDrives,
+            BusTypeUsb, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM,
+            FILE_FLAGS_AND_ATTRIBUTES, GetDriveTypeW, GetLogicalDrives,
         },
         System::{
             IO::DeviceIoControl,
@@ -111,7 +111,7 @@ fn drives() -> Vec<Drive> {
                 None => match drive_type(&top) {
                     DRIVE_REMOTE => (None, Icon::NetworkDrive),
                     _ if is_empty(&top) => return None,
-                    kind => (name(&top), local_icon(kind, || is_usb(&letter))),
+                    kind => (name(Path::new(&top)), local_icon(kind, || is_usb(&letter))),
                 },
             };
             Some(Drive {
@@ -203,15 +203,15 @@ fn is_empty(top: &str) -> bool {
     code.and_then(|code| u32::try_from(code).ok()) == Some(ERROR_NOT_READY.0)
 }
 
-/// The name that the Explorer gives a drive.
+/// The name that the Explorer gives a drive or a folder.
 #[expect(unsafe_code, reason = "GLib only gives it on the main thread")]
-fn name(top: &str) -> Option<String> {
+fn name(path: &Path) -> Option<String> {
     let mut info = SHFILEINFOW::default();
     let size = u32::try_from(size_of::<SHFILEINFOW>()).ok()?;
     // SAFETY: The call writes to the structure, which has the given size.
     let found = unsafe {
         SHGetFileInfoW(
-            &HSTRING::from(top),
+            &HSTRING::from(path),
             FILE_FLAGS_AND_ATTRIBUTES::default(),
             Some(&raw mut info),
             size,
@@ -248,6 +248,30 @@ pub(super) async fn own_links(folder: &gio::File) -> HashSet<PathBuf> {
         own.map(|entry| entry.file_name().into()).collect()
     });
     links.await.unwrap_or_default()
+}
+
+/// The names that the Explorer shows for folders in a folder in place of their own, such as “Musik”
+/// for `Music` in the home folder of a Swedish Windows.
+pub(super) async fn other_names(folder: &gio::File) -> HashMap<PathBuf, String> {
+    // The Explorer only looks for a name in the `desktop.ini` of such a folder.
+    const MARKED: u32 = FILE_ATTRIBUTE_READONLY.0 | FILE_ATTRIBUTE_SYSTEM.0;
+    let Some(folder) = folder.path() else {
+        return HashMap::new();
+    };
+    let names = gio::spawn_blocking(move || {
+        let _apartment = Apartment::new();
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        let marked = entries.filter(|entry| {
+            let entry = entry.metadata();
+            entry.is_ok_and(|entry| entry.is_dir() && entry.file_attributes() & MARKED != 0)
+        });
+        let names = marked.filter_map(|entry| {
+            let shown = name(&entry.path())?;
+            (*entry.file_name() != *shown).then(|| (entry.file_name().into(), shown))
+        });
+        names.collect()
+    });
+    names.await.unwrap_or_default()
 }
 
 /// Whether a folder is on this computer. A network drive turns out to be a share.

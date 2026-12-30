@@ -67,7 +67,8 @@ forgets the folder and its files. The files themselves stay on your drive.
 
 **This device** in **Navigation** leads to every folder of your computer. Click its arrow for
 **Home**, **File System** and your drives, or on Windows for **Home** and each drive with a letter.
-Then go on to the folder that you want, and click it.
+Then go on to the folder that you want, and click it. On Windows, the folders in **Home** have the
+names that Explorer shows in the language of Windows. Point to one to see its path.
 
 The **Files** panel lists the audio and video files of that folder, and you can play them and edit
 their tags as in the library. Nothing is added to the library by that. This is useful for a USB
