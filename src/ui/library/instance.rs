@@ -13,7 +13,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::PROGRAM;
+use media_organizer::{PROGRAM, tr};
 
 use super::{Library, Paths, build, updates::App};
 
@@ -90,8 +90,10 @@ impl Instance {
 
     fn refuse(&self, app: &gtk::Application) {
         let dialog = gtk::AlertDialog::builder()
-            .message("The library is open already")
-            .detail("Another copy of the app has it open. Close that one first.")
+            .message(tr!("The library is open already"))
+            .detail(tr!(
+                "Another copy of the app has it open. Close that one first."
+            ))
             .build();
         self.refusing.set(true);
         let refusing = Rc::clone(&self.refusing);

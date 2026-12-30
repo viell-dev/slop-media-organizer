@@ -72,7 +72,7 @@ fn write_song(path: &Path) {
     tag(path, &path.file_stem().unwrap().to_string_lossy());
 }
 
-fn select(library: &Library, files: &[&str]) {
+pub(super) fn select(library: &Library, files: &[&str]) {
     let known = names(library);
     let rows = (0..).zip(known);
     let rows: Vec<_> = rows

@@ -38,7 +38,7 @@ fn menu(library: &Library, name: &str) -> Vec<String> {
 }
 
 /// Open the editor on a file, once it has been read.
-fn open(library: &Rc<Library>, name: &str) -> Rc<SubtrackEditor> {
+pub(super) fn open(library: &Rc<Library>, name: &str) -> Rc<SubtrackEditor> {
     menu(library, name);
     wait_for(|| enabled(library, "edit-subtracks"));
     let editor = library.open_subtracks().unwrap();

@@ -366,7 +366,7 @@ msgstr[1] ""
 msgid "{reason}. This is about {number} of the files."
 msgstr ""
 
-#: src/folder/records.rs
+#: src/folder/records.rs src/ui/library.rs
 msgid "Failed to read"
 msgstr ""
 
@@ -1659,7 +1659,7 @@ msgstr ""
 
 #. Translators: A missing file name in the preview, before the extension.
 #. Translators: Stands where the value of a tag would be.
-#: src/rename/plan.rs src/ui/library/now_playing.rs
+#: src/rename/plan.rs src/ui/issues.rs src/ui/library/now_playing.rs
 msgid "(empty)"
 msgstr ""
 
@@ -4013,6 +4013,10 @@ msgctxt "file format"
 msgid "Ogg video"
 msgstr ""
 
+#: src/ui.rs
+msgid "More"
+msgstr ""
+
 #: src/ui/appearance/page.rs
 msgid "System language"
 msgstr ""
@@ -4054,12 +4058,63 @@ msgctxt "release column"
 msgid "Tracks"
 msgstr ""
 
+#: src/ui/dialog.rs src/ui/library/deleting.rs src/ui/library/subtracks.rs
+msgid "Close"
+msgstr ""
+
+#: src/ui/dialog.rs src/ui/library.rs src/ui/library/forgetting.rs
+#: src/ui/library/libraries.rs src/ui/library/subtracks.rs
+#: src/ui/library/updates.rs
+msgid "Cancel"
+msgstr ""
+
+#: src/ui/dialog.rs
+#, rust-format
+msgid "Are you sure you want to delete “{name}”?"
+msgstr ""
+
+#: src/ui/dialog.rs
+msgid "Delete"
+msgstr ""
+
 #: src/ui/file_manager.rs
 msgid "Show in Explorer"
 msgstr ""
 
 #: src/ui/file_manager.rs
 msgid "Show in File Manager"
+msgstr ""
+
+#: src/ui/file_manager.rs
+msgid "Could not open the folder"
+msgstr ""
+
+#: src/ui/file_manager.rs
+msgid "Could not show the file"
+msgstr ""
+
+#: src/ui/frame.rs
+msgid "Filepath:"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Tag editor issues"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Library issues"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "ReplayGain issues"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Save Information"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Info"
 msgstr ""
 
 #: src/ui/issues.rs
@@ -4071,6 +4126,180 @@ msgstr[1] ""
 
 #: src/ui/issues.rs
 msgid "No issues"
+msgstr ""
+
+#: src/ui/issues.rs
+#, rust-format
+msgid "Edits in hidden columns, pictures, values only in the library and other changes on save · {files} file"
+msgid_plural "Edits in hidden columns, pictures, values only in the library and other changes on save · {files} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/issues.rs
+#, rust-format
+msgid "The first {listed} of {total} issues"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Show _other changes"
+msgstr ""
+
+#: src/ui/issues.rs
+#, fuzzy, rust-format
+msgid "({files} file)"
+msgid_plural "({files} files)"
+msgstr[0] "{files} fil"
+msgstr[1] "{files} filer"
+
+#: src/ui/issues.rs
+#, rust-format
+msgid "Show other changes in {files} file"
+msgid_plural "Show other changes in {files} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/issues.rs
+msgid "There are no edits in hidden columns or pictures and no values only in the library."
+msgstr ""
+
+#: src/ui/issues.rs
+#, rust-format
+msgid "Could not save setting: {error}"
+msgstr ""
+
+#: src/ui/issues.rs
+#, rust-format
+msgid "Path: {path}"
+msgstr ""
+
+#. Translators: {tag} is a tag, {values} are those that only the library has, and
+#. {file} are those in the file.
+#: src/ui/issues.rs
+#, rust-format
+msgid "{tag}: {values} · File: {file}"
+msgstr ""
+
+#: src/ui/issues.rs
+#, rust-format
+msgid "{tag} · This tag holds one value. Save writes {value}."
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Edits in hidden columns"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Only in the library"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Values saved together"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Other changes"
+msgstr ""
+
+#. Translators: {format} is what a save adds to the file, such as ID3v2.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Add {format}"
+msgstr ""
+
+#. Translators: {format} is what a save removes from the file, such as APEv1.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Remove {format}"
+msgstr ""
+
+#. Translators: {old} and {new} are formats of tags, such as APEv1 and APEv2.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Convert {old} to {new}"
+msgstr ""
+
+#. Translators: These are lists in the file, such as “CUE sheet in its tags”.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Subtracks: also change in the {first} and the {second} and the {third}"
+msgstr ""
+
+#. Translators: These are lists in the file, such as “CUE sheet in its tags”.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Subtracks: also change in the {first} and the {second}"
+msgstr ""
+
+#. Translators: {list} is a list in the file, such as “CUE sheet in its tags”.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Subtracks: also change in the {list}"
+msgstr ""
+
+#: src/ui/issues.rs src/ui/library/equalizer.rs
+msgid "_Close"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "_Show in List"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Close this window and select the chosen files in the list"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Show in List"
+msgstr ""
+
+#: src/ui/issues.rs
+msgid "Copy"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Failed to open the library index"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Failed to update the library index"
+msgstr ""
+
+#: src/ui/library.rs
+#, rust-format
+msgid "Cannot access the library folder: {reason}"
+msgstr ""
+
+#: src/ui/library.rs
+#, rust-format
+msgid "Cannot access the folder: {reason}"
+msgstr ""
+
+#: src/ui/library.rs
+#, rust-format
+msgid "The library forgets {files} file in {path}. The file stays on disk, and adding the folder again lists it anew."
+msgid_plural "The library forgets {files} files in {path}. The files stay on disk, and adding the folder again lists them anew."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library.rs src/ui/library/libraries.rs
+msgid "Failed to read the library index"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Remove this folder from the library?"
+msgstr ""
+
+#: src/ui/library.rs src/ui/library/forgetting.rs
+msgid "Remove from Library"
+msgstr ""
+
+#: src/ui/library.rs
+#, rust-format
+msgid "It can have {most} files. Nothing was added."
+msgstr ""
+
+#: src/ui/library.rs
+msgid "The playlist is full"
 msgstr ""
 
 #: src/ui/library.rs
@@ -4130,7 +4359,8 @@ msgstr ""
 msgid "Deleting files"
 msgstr ""
 
-#: src/ui/library.rs src/ui/library/player.rs src/ui/library/player/controls.rs
+#: src/ui/library.rs src/ui/library/editor_playback.rs src/ui/library/player.rs
+#: src/ui/library/player/controls.rs
 msgctxt "command"
 msgid "Play"
 msgstr ""
@@ -4139,7 +4369,7 @@ msgstr ""
 msgid "Add to Playlist"
 msgstr ""
 
-#: src/ui/library.rs
+#: src/ui/library.rs src/ui/library/libraries.rs
 msgid "New Library"
 msgstr ""
 
@@ -4147,19 +4377,19 @@ msgstr ""
 msgid "Add Folder"
 msgstr ""
 
-#: src/ui/library.rs
+#: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Rename Library"
 msgstr ""
 
-#: src/ui/library.rs
+#: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Remove Library"
 msgstr ""
 
-#: src/ui/library.rs src/ui/library/window.rs
+#: src/ui/library.rs src/ui/library/refresh.rs src/ui/library/window.rs
 msgid "Refresh"
 msgstr ""
 
-#: src/ui/library.rs
+#: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Move to Library"
 msgstr ""
 
@@ -4167,7 +4397,7 @@ msgstr ""
 msgid "Remove Folder from Library"
 msgstr ""
 
-#: src/ui/library.rs
+#: src/ui/library.rs src/ui/library/deleting.rs
 msgid "Delete Folder"
 msgstr ""
 
@@ -4175,8 +4405,30 @@ msgstr ""
 msgid "Show in Library"
 msgstr ""
 
-#: src/ui/library.rs
+#: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Add to Library"
+msgstr ""
+
+#: src/ui/library.rs
+#, rust-format
+msgid "Only the library has some values of {files} file. They are lost."
+msgid_plural "Only the library has some values of {files} files. They are lost."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: The user is to do this, as something about the subtracks of a file is unclear.
+#: src/ui/library.rs
+#, fuzzy
+msgid "Check subtracks"
+msgstr "Redigera taggar"
+
+#: src/ui/library.rs
+#, rust-format
+msgid "Cannot access it: {reason}"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Failed to list"
 msgstr ""
 
 #: src/ui/library/adding.rs src/ui/library/window.rs
@@ -4195,12 +4447,470 @@ msgstr ""
 msgid "Add a folder to start your library"
 msgstr ""
 
+#: src/ui/library/adding.rs
+msgid "Add a Folder"
+msgstr ""
+
+#: src/ui/library/adding.rs
+msgid "The tag editor was opened meanwhile. Close it, and drop them again."
+msgstr ""
+
+#: src/ui/library/adding.rs
+msgid "Could not add the folders"
+msgstr ""
+
+#: src/ui/library/adding.rs
+msgid "Could not add the folder"
+msgstr ""
+
+#: src/ui/library/adding.rs
+#, rust-format
+msgid "Could not add {folders} folder"
+msgid_plural "Could not add {folders} folders"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/library/artwork.rs src/ui/library/now_playing.rs
 msgid "Cover"
 msgstr ""
 
 #: src/ui/library/artwork.rs
 msgid "No cover"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Move to _Recycle Bin"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Cannot move it to the Recycle Bin"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Move to _Trash"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Cannot move it to the trash"
+msgstr ""
+
+#. Translators: {name} is a file and {size} how large it is, such as 3.5 MB.
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "Delete “{name}” ({size})?"
+msgstr ""
+
+#. Translators: {size} is how large they are together, such as 3.5 MB.
+#: src/ui/library/deleting.rs
+#, fuzzy, rust-format
+msgid "Delete {files} file ({size})?"
+msgid_plural "Delete {files} files ({size})?"
+msgstr[0] "{files} fil"
+msgstr[1] "{files} filer"
+
+#: src/ui/library/deleting.rs
+msgid "Delete this link to a folder?"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Delete this folder and everything in it?"
+msgstr ""
+
+#. Translators: “It” is a folder that the user can delete.
+#: src/ui/library/deleting.rs
+msgid "It has no files."
+msgstr ""
+
+#. Translators: “It” is a folder that the user can delete.
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "It has {media} song or video."
+msgid_plural "It has {media} songs and videos."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: “It” is a folder that the user can delete, and {name} is a file in it.
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "It has {files} file, “{name}”."
+msgid_plural "It has {files} files, such as “{name}”."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: “It” is a folder that the user can delete, and {name} is a file in it.
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "It has 1 song or video, and {others} other file, “{name}”."
+msgid_plural "It has 1 song or video, and {others} other files, such as “{name}”."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: “It” is a folder that the user can delete, and {name} is a file in it.
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "It has {media} songs and videos, and {others} other file, “{name}”."
+msgid_plural "It has {media} songs and videos, and {others} other files, such as “{name}”."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {size} is how large the files in a folder are together, such as 3.5 MB.
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "That is {size}."
+msgstr ""
+
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "{files} file is unavailable, and will be left out."
+msgid_plural "{files} files are unavailable, and will be left out."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "{files} file was replaced by another program since the last refresh, and will be left out. Refresh to see what is there now."
+msgid_plural "{files} files were replaced by another program since the last refresh, and will be left out. Refresh to see what is there now."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/deleting.rs
+msgid "The folder that it leads to stays, with its files."
+msgstr ""
+
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "{folders} folder in it cannot be read. What is in there is not counted, and cannot be deleted permanently."
+msgid_plural "{folders} folders in it cannot be read. What is in there is not counted, and cannot be deleted permanently."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/deleting.rs
+msgid "The folder also leaves the library."
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "The library folders in it also leave the library."
+msgstr ""
+
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "Only the library has some values of {files} file. They are lost, also if you take the file out of the Recycle Bin again."
+msgid_plural "Only the library has some values of {files} files. They are lost, also if you take the files out of the Recycle Bin again."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "Only the library has some values of {files} file. They are lost, also if you take the file out of the trash again."
+msgid_plural "Only the library has some values of {files} files. They are lost, also if you take the files out of the trash again."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/deleting.rs
+msgid "There is no Recycle Bin for this, so it can only be deleted permanently."
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "There is no trash for this, so it can only be deleted permanently."
+msgstr ""
+
+#: src/ui/library/deleting.rs src/ui/library/rows.rs
+#, fuzzy, rust-format
+msgid "Delete {files} File"
+msgid_plural "Delete {files} Files"
+msgstr[0] "{files} fil"
+msgstr[1] "{files} filer"
+
+#: src/ui/library/deleting.rs
+msgid "Counting the files…"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Delete _Permanently"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "This folder cannot be deleted."
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "There is nothing to delete."
+msgstr ""
+
+#: src/ui/library/deleting.rs src/ui/library/editor_playback.rs
+#: src/ui/library/subtracks.rs
+msgid "Stop"
+msgstr ""
+
+#. Translators: This counts files and folders that are moved to the trash.
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "Moved {done} of {steps}"
+msgstr ""
+
+#. Translators: This counts files and folders.
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "Deleted {done} of {steps}"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "It was changed or replaced meanwhile"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Something was added to it meanwhile"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+#, rust-format
+msgid "Cannot delete it: {reason}"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Failed to delete"
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Stopped. What was deleted until then is gone."
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "It could not be deleted."
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "One of them could not be deleted."
+msgstr ""
+
+#: src/ui/library/deleting.rs
+msgid "Some of them could not be deleted."
+msgstr ""
+
+#: src/ui/library/editor_playback.rs
+msgid "Previous"
+msgstr ""
+
+#: src/ui/library/editor_playback.rs
+msgid "Next"
+msgstr ""
+
+#: src/ui/library/editor_playback.rs src/ui/library/player.rs
+#: src/ui/library/subtracks.rs
+msgctxt "command"
+msgid "Pause"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgctxt "equalizer preset"
+msgid "Flat"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgctxt "equalizer preset"
+msgid "Acoustic"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgctxt "equalizer preset"
+msgid "Bass Boost"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgctxt "equalizer preset"
+msgid "Classical"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgctxt "equalizer preset"
+msgid "Electronic"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgctxt "equalizer preset"
+msgid "Rock"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgctxt "equalizer preset"
+msgid "Spoken Word"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgctxt "equalizer preset"
+msgid "Treble Boost"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+#, rust-format
+msgid "{frequency} Hz"
+msgstr ""
+
+#. Translators: {thousands} is a number. The unit below the slider is Hz.
+#: src/ui/library/equalizer.rs
+#, rust-format
+msgid "{thousands}k"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+#, rust-format
+msgid "{frequency} kHz"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgid "Equalizer"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgid "_Enabled"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgid "_Reset to Flat"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgid "dB"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgid "Hz"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+msgid "Preamp"
+msgstr ""
+
+#: src/ui/library/equalizer.rs
+#, rust-format
+msgid "{gain} dB"
+msgstr ""
+
+#: src/ui/library/forgetting.rs
+msgid "The library forgets this file. Nothing on your drives changes."
+msgstr ""
+
+#: src/ui/library/forgetting.rs
+msgid "The library forgets these files. Nothing on your drives changes."
+msgstr ""
+
+#: src/ui/library/forgetting.rs
+#, rust-format
+msgid "{files} file is not reachable at the moment, and comes back with the next refresh once the drive is there."
+msgid_plural "{files} files are not reachable at the moment, and come back with the next refresh once the drive is there."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/forgetting.rs
+#, rust-format
+msgid "Only the library has some values of {files} file. They are lost, and do not come back with a refresh."
+msgid_plural "Only the library has some values of {files} files. They are lost, and do not come back with a refresh."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/forgetting.rs
+#, rust-format
+msgid "Remove {files} unavailable file from the library?"
+msgid_plural "Remove {files} unavailable files from the library?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/forgetting.rs
+#, rust-format
+msgid "Remove {files} missing file from the library?"
+msgid_plural "Remove {files} missing files from the library?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/forgetting.rs
+msgid "The library has values that did not fit into the tags of this file. They are nowhere else, and are lost if you remove it."
+msgstr ""
+
+#: src/ui/library/forgetting.rs
+msgid "The library has values that did not fit into the tags of these files. They are nowhere else, and are lost if you remove them."
+msgstr ""
+
+#: src/ui/library/forgetting.rs
+msgid "Keep"
+msgstr ""
+
+#: src/ui/library/instance.rs
+msgid "The library is open already"
+msgstr ""
+
+#: src/ui/library/instance.rs
+msgid "Another copy of the app has it open. Close that one first."
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgid "Rename"
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgid "Create"
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgctxt "library"
+msgid "Name"
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgid "A library already has this name."
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgid "Could not save the library name"
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgid "Move"
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgid "Add"
+msgstr ""
+
+#: src/ui/library/libraries.rs
+#, rust-format
+msgid "and {folders} folder more"
+msgid_plural "and {folders} folders more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/libraries.rs src/ui/library/navigation/layout.rs
+msgid "Library"
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgid "Files stay where they are. Values kept only in the library move with the folder."
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgid "Could not move the folder"
+msgstr ""
+
+#: src/ui/library/libraries.rs
+msgid "Could not change the library"
+msgstr ""
+
+#: src/ui/library/libraries.rs
+#, rust-format
+msgid "The library leaves the index along with 1 folder and {files} file. Nothing on disk is deleted."
+msgid_plural "The library leaves the index along with 1 folder and {files} files. Nothing on disk is deleted."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/libraries.rs
+#, rust-format
+msgid "The library leaves the index along with {folders} folders and {files} file. Nothing on disk is deleted."
+msgid_plural "The library leaves the index along with {folders} folders and {files} files. Nothing on disk is deleted."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/libraries.rs
+#, rust-format
+msgid "Remove the library “{name}”?"
 msgstr ""
 
 #: src/ui/library/live.rs
@@ -4228,6 +4938,14 @@ msgstr ""
 
 #: src/ui/library/marks.rs
 msgid "Favorite for the whole file"
+msgstr ""
+
+#: src/ui/library/marks.rs
+msgid "Could not save the rating"
+msgstr ""
+
+#: src/ui/library/marks.rs
+msgid "Could not save the favorite"
 msgstr ""
 
 #: src/ui/library/navigation.rs
@@ -4338,10 +5056,6 @@ msgstr ""
 
 #: src/ui/library/navigation/indexed.rs
 msgid "Files that are missing or whose folder cannot be read now"
-msgstr ""
-
-#: src/ui/library/navigation/layout.rs
-msgid "Library"
 msgstr ""
 
 #: src/ui/library/navigation/layout.rs
@@ -4497,11 +5211,6 @@ msgid "Crossfade: {seconds} second"
 msgid_plural "Crossfade: {seconds} seconds"
 msgstr[0] ""
 msgstr[1] ""
-
-#: src/ui/library/player.rs
-msgctxt "command"
-msgid "Pause"
-msgstr ""
 
 #: src/ui/library/player.rs
 #, rust-format
@@ -4672,6 +5381,62 @@ msgid_plural "Refreshing · Reading tags: {read} of {all} files found so far"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/ui/library/refresh.rs
+msgid "Look for new, changed and missing files in these folders:"
+msgstr ""
+
+#: src/ui/library/refresh.rs
+msgid "Refresh Folder"
+msgstr ""
+
+#: src/ui/library/refresh.rs
+msgid "Look for new, changed and missing files in this folder and its subfolders:"
+msgstr ""
+
+#: src/ui/library/refresh.rs
+msgid "Remove _missing files"
+msgstr ""
+
+#: src/ui/library/refresh.rs
+msgid "The library forgets files that are no longer in their folder. It keeps files whose folder cannot be read now, such as on a network share that is not connected."
+msgstr ""
+
+#: src/ui/library/refresh.rs
+msgid "_Force refresh"
+msgstr ""
+
+#: src/ui/library/refresh.rs
+msgid "Reads the tags of every file again, also of files that look unchanged."
+msgstr ""
+
+#: src/ui/library/refresh.rs
+msgid "_Refresh"
+msgstr ""
+
+#: src/ui/library/renaming.rs
+msgid "The app was interrupted while it renamed files, and cannot finish it or put them back now. It tries again when it starts, when the library is refreshed (F5), and when you open Rename Files."
+msgstr ""
+
+#: src/ui/library/renaming.rs
+msgid "Renaming is still halfway"
+msgstr ""
+
+#: src/ui/library/renaming.rs
+msgid "The last rename is undone, but there is something to know"
+msgstr ""
+
+#: src/ui/library/renaming.rs
+msgid "The files are renamed, but there is something to know"
+msgstr ""
+
+#. Translators: This ends a list of notes about a rename.
+#: src/ui/library/renaming.rs
+#, rust-format
+msgid "and {more} more"
+msgid_plural "and {more} more"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{files} file"
@@ -4783,7 +5548,7 @@ msgstr ""
 msgid "Edit Subtracks"
 msgstr "Redigera taggar"
 
-#: src/ui/library/rows.rs
+#: src/ui/library/rows.rs src/ui/library/subtracks/removal.rs
 msgid "Remove Subtracks"
 msgstr ""
 
@@ -4816,13 +5581,6 @@ msgid_plural "Remove {files} Files from Library"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/library/rows.rs
-#, fuzzy, rust-format
-msgid "Delete {files} File"
-msgid_plural "Delete {files} Files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
-
 #: src/ui/library/search.rs
 msgid "Search these files"
 msgstr ""
@@ -4849,6 +5607,311 @@ msgid ""
 "Searched: {searched}. Settings can change that."
 msgstr ""
 
+#: src/ui/library/subtracks.rs
+#, rust-format
+msgid "Subtracks of {name}"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "_Cancel"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "_Tags of the audio file"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "CUE _file beside it"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "List of _Helium, as it is"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+#, fuzzy
+msgid "Subtracks"
+msgstr "Redigera taggar"
+
+#: src/ui/library/subtracks.rs
+msgid "Play the file from the start of the selected subtrack"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Play from Here"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Split at Playback Position"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Have a subtrack start at the place that is heard now (Ctrl+T)"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Have the subtrack before the selected one go on through it"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Join with Previous"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Open CUE Sheet"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Take the subtracks from a CUE sheet, which stays as it is"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Split Evenly"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Divide the file into subtracks of the same length"
+msgstr ""
+
+#. Translators: The places to choose follow, such as “Tags of the audio file”.
+#: src/ui/library/subtracks.rs
+msgid "Save in"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "_Save"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Discard the changes to the subtracks?"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Discard Changes"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "It is not known how long this file is, so it cannot be divided."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Could not open the subtracks"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "The Subtrack Editor has changes that are not saved"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Resume"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Resume (Ctrl+P)"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Pause (Ctrl+P)"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+#, rust-format
+msgid "Subtrack {number} starts at {start}"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "CUE sheets (.cue)"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "All files"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Could not use this CUE sheet"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "_Number of subtracks"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "The subtracks that there are keep their titles and artists, from the first one on."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "_Split"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Paste discarded because a save started"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Saving…"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Could not save the subtracks"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Not everything was saved"
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+#, rust-format
+msgid "“{sheet}” is moved to the Recycle Bin."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+#, rust-format
+msgid "“{sheet}” is moved to the trash."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+#, rust-format
+msgid "“{sheet}” gets the name “{sheet}.bak”."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "The file is one song again."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Split the file to give it subtracks."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "A CUE sheet has starts in steps of 1/75 second."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "The tags of this file only have room for the titles."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "Choose where to save the subtracks."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "The lists of subtracks differ. Save makes them the same."
+msgstr ""
+
+#: src/ui/library/subtracks.rs
+msgid "The subtracks in the tags are removed."
+msgstr ""
+
+#: src/ui/library/subtracks/removal.rs
+msgid "Reading the files…"
+msgstr ""
+
+#: src/ui/library/subtracks/removal.rs
+msgid "_Remove"
+msgstr ""
+
+#: src/ui/library/subtracks/removal.rs
+msgid "There are no subtracks to remove."
+msgstr ""
+
+#: src/ui/library/subtracks/removal.rs
+#, rust-format
+msgid "Remove the subtracks of “{name}”?"
+msgstr ""
+
+#: src/ui/library/subtracks/removal.rs
+#, rust-format
+msgid "Remove the subtracks of {files} file?"
+msgid_plural "Remove the subtracks of {files} files?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/subtracks/removal.rs
+#, fuzzy, rust-format
+msgid "{files} file cannot be read."
+msgid_plural "{files} files cannot be read."
+msgstr[0] "{files} fil"
+msgstr[1] "{files} filer"
+
+#: src/ui/library/subtracks/removal.rs
+msgid "Subtracks are being removed"
+msgstr ""
+
+#: src/ui/library/subtracks/removal.rs
+#, rust-format
+msgid "The subtracks of {files} file could not be removed."
+msgid_plural "The subtracks of {files} files could not be removed."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: This ends a list of files.
+#: src/ui/library/subtracks/removal.rs
+#, rust-format
+msgid "… and {files} other"
+msgid_plural "… and {files} others"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/subtracks/removal.rs
+#, rust-format
+msgid "{files} CUE file is moved to the Recycle Bin."
+msgid_plural "{files} CUE files are moved to the Recycle Bin."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/subtracks/removal.rs
+#, rust-format
+msgid "{files} CUE file is moved to the trash."
+msgid_plural "{files} CUE files are moved to the trash."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/subtracks/removal.rs
+#, rust-format
+msgid "{files} CUE file gets “.bak” at the end."
+msgid_plural "{files} CUE files get “.bak” at the end."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/subtracks/removal.rs
+#, rust-format
+msgid "The list in the tags of {files} file is removed."
+msgid_plural "The lists in the tags of {files} files are removed."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/subtracks/removal.rs
+msgid "The sound stays as it is."
+msgstr ""
+
+#: src/ui/library/subtracks/table.rs
+msgid "Type a time such as 5:12.480"
+msgstr ""
+
+#: src/ui/library/subtracks/table.rs
+msgctxt "place in a file"
+msgid "Start"
+msgstr ""
+
+#: src/ui/library/subtracks/table.rs
+msgctxt "place in a file"
+msgid "End"
+msgstr ""
+
+#: src/ui/library/subtracks/table.rs
+msgid "Length"
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} is available. Choose Update in the title bar to see what is new."
+msgstr ""
+
+#. Translators: This is about the version that the user has.
+#: src/ui/library/updates.rs
+msgid "It is the newest one."
+msgstr ""
+
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available"
@@ -4870,6 +5933,72 @@ msgstr ""
 
 #: src/ui/library/updates.rs
 msgid "Restart to Update"
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "This is version {version}."
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} is ready to be installed."
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} starts with the app."
+msgstr ""
+
+#: src/ui/library/updates.rs
+msgid "Looking for a newer one…"
+msgstr ""
+
+#: src/ui/library/updates.rs
+msgctxt "window title"
+msgid "Update"
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} is available. You have {current}."
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} is available. You have {current}, which cannot install it by itself. Download it from {website}"
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Downloading version {version}…"
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} is ready. If you restart, the app closes, installs it and opens again."
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} is installed. It starts the next time you open the app, or now if you restart."
+msgstr ""
+
+#: src/ui/library/updates.rs
+msgid "Later"
+msgstr ""
+
+#: src/ui/library/updates.rs
+msgid "Try Again"
+msgstr ""
+
+#: src/ui/library/updates.rs
+msgid "Restart Now"
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "{done} of {all} MB"
 msgstr ""
 
 #: src/ui/library/video.rs
@@ -5029,6 +6158,55 @@ msgstr ""
 
 #: src/ui/library/window.rs
 msgid "Name the selected files after their tags (F2)"
+msgstr ""
+
+#: src/ui/library/worker.rs
+#, rust-format
+msgid "Some of the old files could not be deleted: {reason}. The app tries again when it starts."
+msgstr ""
+
+#: src/ui/library/worker.rs
+#, rust-format
+msgid "The folder {folder} keeps its capitals, as a program uses something in it."
+msgstr ""
+
+#: src/ui/library/worker.rs
+#, rust-format
+msgid "The library could not take the new names: {error}. It tries again when the app starts."
+msgstr ""
+
+#: src/ui/measuring.rs
+msgid "The file has changed since it was read"
+msgstr ""
+
+#: src/ui/measuring.rs
+#, rust-format
+msgid "Measuring {done} of {total} track"
+msgid_plural "Measuring {done} of {total} tracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/measuring.rs
+#, rust-format
+msgid "Measuring {done} of {total} file"
+msgid_plural "Measuring {done} of {total} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/picture.rs
+msgid "Could not open the picture"
+msgstr ""
+
+#: src/ui/picture.rs
+msgid "The picture is damaged, so it cannot be added."
+msgstr ""
+
+#: src/ui/picture.rs
+msgid "The picture is damaged or its format is not supported."
+msgstr ""
+
+#: src/ui/search.rs
+msgid "Search"
 msgstr ""
 
 #: src/ui/stars.rs

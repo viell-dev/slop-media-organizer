@@ -26,6 +26,7 @@ use media_organizer::{
         Sheet, place_text, read_place,
     },
     tags::{self, Custom, Field, Kept, Metadata, Version, is_on_cd},
+    tr, tr_in,
 };
 
 use self::{
@@ -34,7 +35,6 @@ use self::{
 };
 use super::{
     Library,
-    deleting::BIN,
     window::{divider, labelled},
 };
 use crate::ui::{
@@ -50,10 +50,6 @@ use crate::ui::{
 
 /// How often the place that is heard is looked up.
 const TICK: Duration = Duration::from_millis(50);
-const CANCEL: &str = "_Cancel";
-const STEPS: &str = "A CUE sheet has starts in steps of 1/75 second.";
-const ONLY_TITLES: &str = "The tags of this file only have room for the titles.";
-const NO_LENGTH: &str = "It is not known how long this file is, so it cannot be divided.";
 
 /// The window for one recording.
 pub(super) struct SubtrackEditor {
@@ -165,7 +161,7 @@ impl SubtrackEditor {
     ) -> Rc<Self> {
         let path = file.path();
         let name = path.file_name().unwrap_or_default().display();
-        let title = format!("Subtracks of {name}");
+        let title = tr!("Subtracks of {name}", name);
         let window = dialog::headed(parent, Icon::Split, &title, 1150);
         dialog::set_panel(&window, Panel::Files);
         dialog::set_height(&window, 560);
@@ -191,7 +187,7 @@ impl SubtrackEditor {
                 gtk::Box::new(gtk::Orientation::Vertical, 8),
                 gtk::Box::new(gtk::Orientation::Horizontal, 12),
             ],
-            cancel: gtk::Button::with_mnemonic(CANCEL),
+            cancel: gtk::Button::with_mnemonic(tr!("_Cancel")),
             strip: Strip::new(),
             canvas,
             message,
@@ -202,9 +198,9 @@ impl SubtrackEditor {
                 .focus_on_click(false)
                 .build(),
             places: [
-                check("_Tags of the audio file"),
-                check("CUE _file beside it"),
-                check("List of _Helium, as it is"),
+                check(tr!("_Tags of the audio file")),
+                check(tr!("CUE _file beside it")),
+                check(tr!("List of _Helium, as it is")),
             ],
             note: label(&["dim-label"]),
             actions: gio::SimpleActionGroup::new(),
@@ -232,24 +228,24 @@ impl SubtrackEditor {
 
     fn build(self: &Rc<Self>, window: &gtk::Window) {
         self.add_actions(window);
-        let toolbar = Toolbar::new("Subtracks");
+        let toolbar = Toolbar::new(tr!("Subtracks"));
         let button = |icon, label, name: &str, tooltip| {
             labelled(icon, label, &format!("subtracks.{name}"), tooltip)
         };
-        let play = "Play the file from the start of the selected subtrack";
-        toolbar.append(&button(Icon::Play, "Play from Here", "play", play));
+        let play = tr!("Play the file from the start of the selected subtrack");
+        toolbar.append(&button(Icon::Play, tr!("Play from Here"), "play", play));
         self.show_paused(false);
         show_hand(&self.pause);
         toolbar.append(&self.pause);
         toolbar.append(&divider());
         toolbar.append(&button(
             Icon::Split,
-            "Split at Playback Position",
+            tr!("Split at Playback Position"),
             "split",
-            "Have a subtrack start at the place that is heard now (Ctrl+T)",
+            tr!("Have a subtrack start at the place that is heard now (Ctrl+T)"),
         ));
-        let join = "Have the subtrack before the selected one go on through it";
-        toolbar.append(&button(Icon::Link, "Join with Previous", "join", join));
+        let join = tr!("Have the subtrack before the selected one go on through it");
+        toolbar.append(&button(Icon::Link, tr!("Join with Previous"), "join", join));
         toolbar.append(&divider());
         for command in &BUTTONS {
             let name = command.name.to_owned();
@@ -263,22 +259,25 @@ impl SubtrackEditor {
         let end = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         end.append(&button(
             Icon::File,
-            "Open CUE Sheet",
+            tr!("Open CUE Sheet"),
             "open",
-            "Take the subtracks from a CUE sheet, which stays as it is",
+            tr!("Take the subtracks from a CUE sheet, which stays as it is"),
         ));
         end.append(&button(
             Icon::Number,
-            "Split Evenly",
+            tr!("Split Evenly"),
             "divide",
-            "Divide the file into subtracks of the same length",
+            tr!("Divide the file into subtracks of the same length"),
         ));
         toolbar.append_end(&end);
 
         let table = self.canvas.scrolled();
         table.add_css_class("editor-table");
         let [body, places] = &self.parts;
-        places.append(&gtk::Label::new(Some("Save in")));
+        places.append(&gtk::Label::new(Some(
+            // Translators: The places to choose follow, such as “Tags of the audio file”.
+            tr!("Save in"),
+        )));
         for place in &self.places {
             places.append(place);
         }
@@ -297,7 +296,7 @@ impl SubtrackEditor {
             }
         ));
         let save = gtk::Button::builder()
-            .label("_Save")
+            .label(tr!("_Save"))
             .use_underline(true)
             .action_name("batch.save")
             .css_classes(["suggested-action"])
@@ -480,8 +479,8 @@ impl SubtrackEditor {
         let window = self.window.upgrade();
         let question = gtk::AlertDialog::builder()
             .modal(true)
-            .message("Discard the changes to the subtracks?")
-            .buttons(["Cancel", "Discard Changes"])
+            .message(tr!("Discard the changes to the subtracks?"))
+            .buttons([tr!("Cancel"), tr!("Discard Changes")])
             .cancel_button(0)
             .default_button(0)
             .build();
@@ -516,7 +515,8 @@ impl SubtrackEditor {
         }
         let read = read.and_then(|(data, sheet, name, away)| {
             if data.properties.duration().is_zero() {
-                return Err(NO_LENGTH.to_owned());
+                let reason = tr!("It is not known how long this file is, so it cannot be divided.");
+                return Err(reason.to_owned());
             }
             let beside = self.library.upgrade();
             let beside = beside.is_some_and(|library| library.settings.borrow().subtracks_beside);
@@ -525,7 +525,8 @@ impl SubtrackEditor {
         });
         if let Err(reason) = read {
             self.done.set(true);
-            self.tell("Could not open the subtracks", &reason).await;
+            self.tell(tr!("Could not open the subtracks"), &reason)
+                .await;
             if let Some(window) = self.window.upgrade() {
                 window.close();
             }
@@ -641,7 +642,7 @@ impl SubtrackEditor {
         }
         let taken = self.change(|draft| {
             if !is_time {
-                return Err(table::NO_TIME);
+                return Err(table::no_time());
             }
             draft.edit(&starts, &texts)
         });
@@ -737,7 +738,7 @@ impl SubtrackEditor {
         if !changed {
             *unsaved = None;
         } else if unsaved.is_none() {
-            let reason = "The Subtrack Editor has changes that are not saved";
+            let reason = tr!("The Subtrack Editor has changes that are not saved");
             *unsaved = Some(Hold::new(self.window.upgrade().as_ref(), reason));
         }
     }
@@ -784,14 +785,17 @@ impl SubtrackEditor {
     }
 
     fn show_paused(&self, paused: bool) {
-        let (icon, name) = if paused {
-            (Icon::Play, "Resume")
+        let (icon, name, tooltip) = if paused {
+            (Icon::Play, tr!("Resume"), tr!("Resume (Ctrl+P)"))
         } else {
-            (Icon::Pause, "Pause")
+            (
+                Icon::Pause,
+                tr_in!("command", "Pause"),
+                tr!("Pause (Ctrl+P)"),
+            )
         };
         self.pause.set_child(Some(&icon.image()));
-        self.pause
-            .set_tooltip_text(Some(&format!("{name} (Ctrl+P)")));
+        self.pause.set_tooltip_text(Some(tooltip));
         let label = gtk::accessible::Property::Label(name);
         self.pause.update_property(&[label]);
     }
@@ -875,7 +879,11 @@ impl SubtrackEditor {
                 });
                 self.strip.show(songs.collect(), draft.length());
                 let start = place_text(at);
-                let text = format!("Subtrack {} starts at {start}", song + 1);
+                let text = tr!(
+                    "Subtrack {number} starts at {start}",
+                    number = song + 1,
+                    start
+                );
                 self.message.set_text(&text);
             }
             Touch::Dropped { song, at } => {
@@ -902,16 +910,16 @@ impl SubtrackEditor {
     async fn open_sheet(self: Rc<Self>) {
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         let sheets = gtk::FileFilter::new();
-        sheets.set_name(Some("CUE sheets (.cue)"));
+        sheets.set_name(Some(tr!("CUE sheets (.cue)")));
         sheets.add_suffix("cue");
         let all = gtk::FileFilter::new();
-        all.set_name(Some("All files"));
+        all.set_name(Some(tr!("All files")));
         all.add_pattern("*");
         filters.append(&sheets);
         filters.append(&all);
         let folder = self.file.path().parent().map(gio::File::for_path);
         let chooser = gtk::FileDialog::builder()
-            .title("Open CUE Sheet")
+            .title(tr!("Open CUE Sheet"))
             .modal(true)
             .filters(&filters)
             .build();
@@ -939,7 +947,10 @@ impl SubtrackEditor {
         });
         match taken {
             Ok(()) => self.show(Some(0)),
-            Err(reason) => self.tell("Could not use this CUE sheet", &reason).await,
+            Err(reason) => {
+                self.tell(tr!("Could not use this CUE sheet"), &reason)
+                    .await;
+            }
         }
     }
 
@@ -953,13 +964,13 @@ impl SubtrackEditor {
             .read
             .as_ref()
             .map(|read| read.draft.count());
-        let (question, content) = dialog::titled(&window, Icon::Number, "Split Evenly", 360);
+        let (question, content) = dialog::titled(&window, Icon::Number, tr!("Split Evenly"), 360);
         let most = u32::try_from(MOST).map_or(f64::MAX, f64::from);
         let number = gtk::SpinButton::with_range(2.0, most, 1.0);
         let count = count.and_then(|count| u32::try_from(count).ok());
         number.set_value(count.map_or(2.0, f64::from).max(2.0));
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let label = gtk::Label::with_mnemonic("_Number of subtracks");
+        let label = gtk::Label::with_mnemonic(tr!("_Number of subtracks"));
         label.set_mnemonic_widget(Some(&number));
         label.set_hexpand(true);
         label.set_xalign(0.0);
@@ -967,14 +978,16 @@ impl SubtrackEditor {
         row.append(&number);
         content.append(&row);
         let about = gtk::Label::builder()
-            .label("The subtracks that there are keep their titles and artists, from the first one on.")
+            .label(tr!(
+                "The subtracks that there are keep their titles and artists, from the first one on."
+            ))
             .wrap(true)
             .xalign(0.0)
             .css_classes(["dim-label"])
             .build();
         content.append(&about);
         let split = gtk::Button::builder()
-            .label("_Split")
+            .label(tr!("_Split"))
             .use_underline(true)
             .css_classes(["suggested-action"])
             .build();
@@ -1021,7 +1034,7 @@ impl SubtrackEditor {
             return;
         };
         let path = self.file.path();
-        let started = "Paste discarded because a save started";
+        let started = tr!("Paste discarded because a save started");
         self.canvas.discard_pastes(Some(started));
         let stop = Arc::<AtomicBool>::default();
         let (known, new, edited) = {
@@ -1053,8 +1066,8 @@ impl SubtrackEditor {
             (known, new, edited)
         };
         self.lock(true);
-        self.cancel.set_label("Stop");
-        self.message.set_text("Saving…");
+        self.cancel.set_label(tr!("Stop"));
+        self.message.set_text(tr!("Saving…"));
         // It is saved to the end if the app is closed meanwhile.
         let app = library
             .window
@@ -1079,7 +1092,7 @@ impl SubtrackEditor {
         drop(running);
         self.state.borrow_mut().saving = None;
         self.message.set_text("");
-        self.cancel.set_label(CANCEL);
+        self.cancel.set_label(tr!("_Cancel"));
         self.cancel.set_sensitive(true);
         self.lock(false);
         self.canvas.grab_focus();
@@ -1096,7 +1109,10 @@ impl SubtrackEditor {
                 }
             }
             Err(reason) if stop.load(Ordering::Relaxed) => self.message.set_text(&reason),
-            Err(reason) => self.tell("Could not save the subtracks", &reason).await,
+            Err(reason) => {
+                self.tell(tr!("Could not save the subtracks"), &reason)
+                    .await;
+            }
         }
     }
 
@@ -1109,7 +1125,7 @@ impl SubtrackEditor {
             state.read.as_mut().expect("it was saved").known = known;
         }
         self.update();
-        self.tell("Not everything was saved", &reason).await;
+        self.tell(tr!("Not everything was saved"), &reason).await;
         if is_old {
             return;
         }
@@ -1132,7 +1148,7 @@ impl SubtrackEditor {
             .modal(true)
             .message(message)
             .detail(detail)
-            .buttons(["Close"])
+            .buttons([tr!("Close")])
             .build();
         // There is only one answer.
         let _ = alert.choose_future(self.window.upgrade().as_ref()).await;
@@ -1212,6 +1228,15 @@ fn select(grid: &mut Grid, song: usize) {
     }
 }
 
+/// What becomes of the sheet beside a file that is not to be there any more.
+fn sheet_goes(sheet: &str, away: Away) -> String {
+    match away {
+        Away::Trash if cfg!(windows) => tr!("“{sheet}” is moved to the Recycle Bin.", sheet),
+        Away::Trash => tr!("“{sheet}” is moved to the trash.", sheet),
+        Away::Rename => tr!("“{sheet}” gets the name “{sheet}.bak”.", sheet),
+    }
+}
+
 /// What a save does besides storing the list where it is wanted.
 fn note(read: &Read, wanted: Places) -> String {
     let divides = read.draft.count() > 1;
@@ -1219,33 +1244,29 @@ fn note(read: &Read, wanted: Places) -> String {
     let had = !read.known.songs.is_empty();
     if !divides {
         notes.push(if had {
-            "The file is one song again.".to_owned()
+            tr!("The file is one song again.").to_owned()
         } else {
-            "Split the file to give it subtracks.".to_owned()
+            tr!("Split the file to give it subtracks.").to_owned()
         });
     } else if wanted.tags || wanted.beside {
         let in_tags = read.in_tags.as_ref().filter(|_| wanted.tags);
         if wanted.beside || matches!(in_tags, Some(InTags::Sheet(_))) {
-            notes.push(STEPS.to_owned());
+            notes.push(tr!("A CUE sheet has starts in steps of 1/75 second.").to_owned());
         } else if matches!(in_tags, Some(InTags::Chapters(kind)) if *kind != ChapterKind::Id3) {
-            notes.push(ONLY_TITLES.to_owned());
+            notes.push(tr!("The tags of this file only have room for the titles.").to_owned());
         }
     } else {
-        notes.push("Choose where to save the subtracks.".to_owned());
+        notes.push(tr!("Choose where to save the subtracks.").to_owned());
     }
     if divides && read.differ && wanted == read.known.places {
-        notes.push("The lists of subtracks differ. Save makes them the same.".to_owned());
+        notes.push(tr!("The lists of subtracks differ. Save makes them the same.").to_owned());
     }
     let keeps = |place: bool| divides && place;
     if read.known.places.beside && had && !keeps(wanted.beside) {
-        let sheet = &read.sheet;
-        notes.push(match read.away {
-            Away::Trash => format!("“{sheet}” is moved to the {BIN}."),
-            Away::Rename => format!("“{sheet}” gets the name “{sheet}.bak”."),
-        });
+        notes.push(sheet_goes(&read.sheet, read.away));
     }
     if read.known.places.tags && had && !keeps(wanted.tags) {
-        notes.push("The subtracks in the tags are removed.".to_owned());
+        notes.push(tr!("The subtracks in the tags are removed.").to_owned());
     }
     notes.join(" ")
 }

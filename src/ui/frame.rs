@@ -2,6 +2,7 @@
 //! is going to do.
 
 use gtk::{accessible::Relation, gio, pango, prelude::*};
+use media_organizer::tr;
 
 use super::{cells::Cells, issues::ListButton};
 
@@ -89,7 +90,7 @@ impl Frame {
 /// A field with a path that can be selected and copied, but not changed.
 fn path_row() -> (gtk::Box, gtk::Entry) {
     let path = gtk::Entry::builder().editable(false).hexpand(true).build();
-    let label = gtk::Label::new(Some("Filepath:"));
+    let label = gtk::Label::new(Some(tr!("Filepath:")));
     path.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
     let row = gtk::Box::builder()
         .spacing(8)

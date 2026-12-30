@@ -7,6 +7,7 @@ use gtk::{
     gdk, glib,
     prelude::*,
 };
+use media_organizer::tr;
 #[cfg(windows)]
 use {
     gdk4_win32::{Win32Monitor, Win32Surface},
@@ -255,12 +256,12 @@ pub(super) fn heading(
     row.append(&title);
     let close = gtk::Button::builder()
         .child(&Icon::Close.image())
-        .tooltip_text("Close")
+        .tooltip_text(tr!("Close"))
         .valign(gtk::Align::Center)
         .has_frame(false)
         .build();
     show_hand(&close);
-    close.update_property(&[Property::Label("Close")]);
+    close.update_property(&[Property::Label(tr!("Close"))]);
     close_on_click(&close, window);
     row.append(&close);
     let handle = gtk::WindowHandle::builder()
@@ -334,7 +335,7 @@ pub(super) fn button_row(
 ) -> gtk::Button {
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     buttons.set_halign(gtk::Align::End);
-    let cancel = gtk::Button::with_label("Cancel");
+    let cancel = gtk::Button::with_label(tr!("Cancel"));
     buttons.append(&cancel);
     buttons.append(action);
     content.append(&buttons);
@@ -353,14 +354,14 @@ pub(super) fn ask_to_delete(
     content.set_spacing(16);
     content.append(
         &gtk::Label::builder()
-            .label(format!("Are you sure you want to delete “{name}”?"))
+            .label(tr!("Are you sure you want to delete “{name}”?", name))
             .wrap(true)
             .wrap_mode(gtk::pango::WrapMode::WordChar)
             .max_width_chars(40)
             .xalign(0.0)
             .build(),
     );
-    let button = gtk::Button::with_label("Delete");
+    let button = gtk::Button::with_label(tr!("Delete"));
     button.add_css_class("destructive-action");
     let cancel = buttons(&window, &content, &button);
     window.set_default_widget(Some(&cancel));

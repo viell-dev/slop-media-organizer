@@ -31,6 +31,14 @@ fn press(window: &gtk::Window, label: &str) {
     button(window.upcast_ref(), label).unwrap().emit_clicked();
 }
 
+/// A copy of the app in `folder` that can be updated, and the server that has the newer version.
+pub(super) fn updatable(folder: &Path) -> (App, github::Server) {
+    let copy = installed(folder, VERSION);
+    let server = one(NEW, program(NEW), |release| release["body"] = "".into());
+    let releases = format!("http://{}/releases", server.address);
+    (App::new(copy, VERSION, &releases).unwrap(), server)
+}
+
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let copy = installed(dir.path(), VERSION);

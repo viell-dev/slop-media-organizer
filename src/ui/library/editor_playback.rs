@@ -10,6 +10,7 @@ use media_organizer::{
     folder::Records,
     grid::{Grid, RecordId},
     library::{Playing, Song},
+    tr, tr_in,
 };
 
 use super::player::{PlayerBar, State};
@@ -60,10 +61,10 @@ impl Playback {
     pub(super) fn new(player: &Rc<PlayerBar>, cells: &Cells, songs: Vec<Song>) -> Rc<Self> {
         let buttons = Rc::new(Self {
             widget: gtk::Box::new(gtk::Orientation::Horizontal, 6),
-            previous: button(Icon::Previous, "Previous"),
-            play: button(Icon::Play, "Play"),
-            stop: button(Icon::Stop, "Stop"),
-            next: button(Icon::Next, "Next"),
+            previous: button(Icon::Previous, tr!("Previous")),
+            play: button(Icon::Play, tr_in!("command", "Play")),
+            stop: button(Icon::Stop, tr!("Stop")),
+            next: button(Icon::Next, tr!("Next")),
             player: Rc::clone(player),
             cells: cells.downgrade(),
             songs,
@@ -97,8 +98,8 @@ impl Playback {
     /// The same player, but for just the one song whose beats are being tapped.
     fn listen(self: &Rc<Self>, record: RecordId) -> gtk::Box {
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let play = button(Icon::Play, "Play");
-        let stop = button(Icon::Stop, "Stop");
+        let play = button(Icon::Play, tr_in!("command", "Play"));
+        let stop = button(Icon::Stop, tr!("Stop"));
         self.stop
             .bind_property("sensitive", &stop, "sensitive")
             .sync_create()
@@ -220,9 +221,9 @@ impl Playback {
 
 fn show_play(button: &gtk::Button, playing: bool) {
     let (icon, label) = if playing {
-        (Icon::Pause, "Pause")
+        (Icon::Pause, tr_in!("command", "Pause"))
     } else {
-        (Icon::Play, "Play")
+        (Icon::Play, tr_in!("command", "Play"))
     };
     if button.tooltip_text().as_deref() != Some(label) {
         icon.show_in(button);

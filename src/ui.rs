@@ -43,7 +43,7 @@ pub(crate) use canvas::MAX_ROWS;
 use std::{path::PathBuf, rc::Rc, sync::OnceLock};
 
 use gtk::{gdk, gio, glib, prelude::*};
-use media_organizer::{APP_ID, PROGRAM, grid::Grid, player, synthetic::Synthetic};
+use media_organizer::{APP_ID, PROGRAM, grid::Grid, player, synthetic::Synthetic, tr};
 
 #[cfg(test)]
 use self::testing::{opened, press_key, wait_for, wait_or_tell, widgets};
@@ -319,7 +319,7 @@ fn command_buttons(canvas: &Canvas) -> (gtk::Box, gio::Menu) {
     let menu = gio::Menu::new();
     append_commands(&menu, canvas::MORE_MENU, forward);
     let more = gtk::MenuButton::builder()
-        .label("More")
+        .label(tr!("More"))
         .menu_model(&menu)
         .build();
     commands.append(&more);

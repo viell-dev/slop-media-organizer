@@ -1,6 +1,7 @@
 //! A field above a list that searches it.
 
 use gtk::{gdk, glib, prelude::*};
+use media_organizer::tr;
 
 /// Search each row by the label the user sees and, for tags, also by the English name.
 pub(super) fn field(
@@ -9,7 +10,7 @@ pub(super) fn field(
     english: impl Fn(usize) -> Option<&'static str> + 'static,
 ) -> gtk::SearchEntry {
     let search = gtk::SearchEntry::builder()
-        .placeholder_text("Search")
+        .placeholder_text(tr!("Search"))
         .build();
     list.set_filter_func({
         let search = search.downgrade();

@@ -24,6 +24,7 @@ use media_organizer::{
     player::Closed,
     rename::{Control, Done, Failure, Last, Progress, Recovered, Renames},
     tags::{Custom, Field},
+    tr,
 };
 
 use crate::ui::{
@@ -324,19 +325,24 @@ impl<'a> Follower<'a> {
             Err(failure) => return Renamed::Failed(failure),
         };
         if let Some(reason) = &done.left {
-            notes.push(format!(
+            notes.push(tr!(
                 "Some of the old files could not be deleted: {reason}. The app tries again when it \
-                 starts."
+                 starts.",
+                reason
             ));
         }
         notes.extend(done.recased.iter().map(|folder| {
             let folder = folder.display();
-            format!("The folder {folder} keeps its capitals, as a program uses something in it.")
+            tr!(
+                "The folder {folder} keeps its capitals, as a program uses something in it.",
+                folder
+            )
         }));
         if let Err(error) = self.follow(done) {
-            notes.push(format!(
+            notes.push(tr!(
                 "The library could not take the new names: {error}. It tries again when the app \
-                 starts."
+                 starts.",
+                error
             ));
         }
         Renamed::Done { notes, undone }

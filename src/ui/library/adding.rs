@@ -5,10 +5,10 @@ use std::{path::PathBuf, rc::Rc};
 use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::{
     library::{self as index, Files, LibraryId, Refresh, Root},
-    tr,
+    tr, tr_count,
 };
 
-use super::{Job, Library, count, window::labelled};
+use super::{Job, Library, window::labelled};
 use crate::ui::icons::Icon;
 
 /// What the middle of the list shows as long as the library has no folders. It can be scrolled where
@@ -56,7 +56,7 @@ pub(super) fn welcome() -> gtk::ScrolledWindow {
 impl Library {
     pub(super) async fn choose_folder(self: Rc<Self>) {
         let dialog = gtk::FileDialog::builder()
-            .title("Add a Folder")
+            .title(tr!("Add a Folder"))
             .modal(true)
             .build();
         // Later, the dialog of the desktop knows the last place.
@@ -118,8 +118,8 @@ impl Library {
             return;
         }
         if !self.can_add() {
-            let reason = "The tag editor was opened meanwhile. Close it, and drop them again.";
-            return self.refuse("Could not add the folders", reason);
+            let reason = tr!("The tag editor was opened meanwhile. Close it, and drop them again.");
+            return self.refuse(tr!("Could not add the folders"), reason);
         }
         let is_known = |folder: &PathBuf| self.state.borrow().locate(folder).is_some();
         let (mut known, new): (Vec<_>, Vec<_>) = folders.into_iter().partition(is_known);
@@ -164,12 +164,16 @@ impl Library {
             }
         }
         if !failed.is_empty() {
-            let folders = if is_one {
-                "the folder".to_owned()
+            let failure = if is_one {
+                tr!("Could not add the folder").to_owned()
             } else {
-                count(failed.len(), "folder", "folders")
+                tr_count!(
+                    "Could not add {folders} folder",
+                    "Could not add {folders} folders",
+                    folders = failed.len()
+                )
             };
-            self.refuse(&format!("Could not add {folders}"), &failed.join("\n\n"));
+            self.refuse(&failure, &failed.join("\n\n"));
         }
         let folders = roots.iter().map(|root| (root.id, PathBuf::new()));
         let what = Refresh {
