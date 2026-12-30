@@ -167,7 +167,6 @@ impl Panels {
             let save = Rc::clone(&self.save);
             side.pair.connect_moved(move || save.later());
         }
-        self.save.later();
     }
 
     /// Show the panel that the file has as `key`.

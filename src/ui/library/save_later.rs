@@ -30,9 +30,7 @@ impl SaveLater {
     }
 
     pub(super) fn later(self: &Rc<Self>) {
-        if let Some(timer) = self.timer.take() {
-            timer.remove();
-        }
+        self.cancel();
         let this = Rc::clone(self);
         let timer = glib::timeout_add_local_once(Duration::from_millis(500), move || {
             this.timer.take();
@@ -41,11 +39,15 @@ impl SaveLater {
         self.timer.set(Some(timer));
     }
 
-    /// Do not lose the last change when the user closes the window right away.
-    pub(super) fn flush(&self) {
+    fn cancel(&self) {
         if let Some(timer) = self.timer.take() {
             timer.remove();
-            (self.save)();
         }
+    }
+
+    /// Always keep the settings at close, even if the last timer has already run.
+    pub(super) fn flush(&self) {
+        self.cancel();
+        (self.save)();
     }
 }
