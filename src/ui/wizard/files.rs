@@ -12,6 +12,7 @@ use media_organizer::{
     folder::{Column, Records, bpm},
     grid::{CellId, Grid, RecordId},
     tags::Field,
+    tr,
 };
 
 use crate::ui::{
@@ -63,7 +64,7 @@ impl Files {
             .factory(&factory(&shown))
             .css_classes(["wizard-files"])
             .build();
-        view.update_property(&[Property::Label("Files")]);
+        view.update_property(&[Property::Label(tr!("Files"))]);
         let widget = dialog::scrolled(&view)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .width_request(170)
@@ -129,17 +130,17 @@ impl Shown {
         row.heard.set_visible(mark.is_some());
         let unsure = bpm::unsure(&grid, record);
         row.unsure.set_visible(unsure);
-        let mut label = title;
-        if let Some(mark) = mark {
-            label.push_str(", ");
-            label.push_str(mark.meaning);
-        }
+        let mut label = vec![&*title];
+        label.extend(mark.map(|mark| mark.meaning));
         if changed {
-            label.push_str(", changed");
+            // Translators: A file in a list, for screen readers.
+            label.push(tr!("changed"));
         }
         if unsure {
-            label.push_str(", unsure BPM");
+            // Translators: A file in a list, for screen readers.
+            label.push(tr!("unsure BPM"));
         }
+        let label = label.join(", ");
         row.widget.update_property(&[Property::Label(&label)]);
     }
 }
@@ -181,7 +182,7 @@ fn factory(shown: &Rc<Shown>) -> gtk::SignalListItemFactory {
         row.append(
             &gtk::Label::builder()
                 .label("?")
-                .tooltip_text("Unsure BPM")
+                .tooltip_text(tr!("Unsure BPM"))
                 .visible(false)
                 .build(),
         );

@@ -10,9 +10,10 @@ use gtk::{accessible::Property, prelude::*};
 use media_organizer::{
     folder::{Column, Columns},
     tags::Field,
+    tr,
 };
 
-use super::{Entry, Tab, Template};
+use super::{Entry, Tab, TabTitle, Template};
 use crate::ui::{
     dialog,
     icons::Icon,
@@ -94,9 +95,9 @@ pub(in crate::ui::wizard) fn open(
     done: impl Fn(Done) -> Result<(), String> + 'static,
 ) {
     let title = if asked.is_own {
-        "Edit Template"
+        tr!("Edit Template")
     } else {
-        "New Template"
+        tr!("New Template")
     };
     let (window, content) = dialog::titled(parent, Icon::Wizard, title, WIDTH);
     let widgets = Widgets::new(&asked);
@@ -136,7 +137,8 @@ fn known(columns: &Columns) -> Vec<Known> {
     });
     let other = Known {
         entry: Entry::OtherCustom,
-        title: "Other custom tags".to_owned(),
+        // Translators: An entry in a list of tags: all of the user's own tags that no tab has.
+        title: tr!("Other custom tags").to_owned(),
         hidden: false,
     };
     let mut all: Vec<_> = tags.chain([other]).collect();
@@ -163,11 +165,11 @@ impl Widgets {
             list
         };
         let title = gtk::Entry::builder().hexpand(true).build();
-        let delete = button("_Delete", "Delete this template");
+        let delete = button(tr!("_Delete"), tr!("Delete this template"));
         delete.set_visible(asked.is_own);
         let copy = button(
-            "Save as _New",
-            "Keep the former template too. This one needs another name",
+            tr!("Save as _New"),
+            tr!("Keep the former template too. This one needs another name"),
         );
         copy.set_visible(asked.is_own);
         Self {
@@ -176,18 +178,23 @@ impl Widgets {
                 .activates_default(true)
                 .width_chars(32)
                 .build(),
-            tabs: list("Tabs"),
-            add_tab: button("Add _Tab", "Add a tab after the selected one"),
+            tabs: list(tr!("Tabs")),
+            add_tab: button(tr!("Add _Tab"), tr!("Add a tab after the selected one")),
             remove_tab: button(
-                "Remo_ve",
-                "Remove the selected tab. Its tags are in no tab then",
+                // Translators: Remove a tab. The window also has the button “_Remove ›”.
+                tr!("Remo_ve"),
+                tr!("Remove the selected tab. Its tags are in no tab then"),
             ),
             title,
             tags_title: heading(""),
-            tags: list("Tags in the tab"),
-            remove: button("_Remove ›", "Take the selected tag out of the tab"),
-            unused: list("Tags in no tab"),
-            add: button("", "Put the selected tag into the tab"),
+            tags: list(tr!("Tags in the tab")),
+            remove: button(
+                // Translators: Move a tag from the tab to the list beside it.
+                tr!("_Remove ›"),
+                tr!("Take the selected tag out of the tab"),
+            ),
+            unused: list(tr!("Tags in no tab")),
+            add: button("", tr!("Put the selected tag into the tab")),
             message: gtk::Label::builder()
                 .xalign(0.0)
                 .hexpand(true)
@@ -195,7 +202,7 @@ impl Widgets {
                 .build(),
             delete,
             copy,
-            save: button("_Save", "Keep the template and use it"),
+            save: button(tr!("_Save"), tr!("Keep the template and use it")),
         }
     }
 }
@@ -211,9 +218,10 @@ fn row(title: &str, hidden: bool, moves: bool) -> gtk::ListBoxRow {
     let label = gtk::Label::builder().label(title).xalign(0.0).build();
     if hidden {
         label.add_css_class("dim-label");
-        content.set_tooltip_text(Some(
-            "Hidden under Tag Mapping, so that the wizard leaves it out",
-        ));
+        content.set_tooltip_text(Some(tr!(
+            // Translators: Tag Mapping is a page of the settings.
+            "Hidden under Tag Mapping, so that the wizard leaves it out"
+        )));
     } else {
         dialog::shorten(&label);
     }
@@ -249,7 +257,7 @@ fn select(list: &gtk::ListBox, index: usize) {
 impl Editor {
     fn arrange(self: &Rc<Self>, window: &gtk::Window, content: &gtk::Box) {
         let widgets = &self.widgets;
-        content.append(&labeled("_Name", &widgets.name));
+        content.append(&labeled(tr!("_Name"), &widgets.name));
 
         let filter = search::field(&widgets.unused, label_of, {
             let editor = Rc::downgrade(self);
@@ -258,7 +266,7 @@ impl Editor {
                 Entry::Tag(tag) => Some(tag.english_name()),
             }
         });
-        filter.set_placeholder_text(Some("Search tags"));
+        filter.set_placeholder_text(Some(tr!("Search tags")));
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 14);
         let place = |title: &gtk::Label, field: Option<&gtk::Widget>, list, buttons: &[&_]| {
             let column = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -283,27 +291,28 @@ impl Editor {
             column
         };
         let buttons = [&widgets.add_tab, &widgets.remove_tab];
-        place(&heading("Tabs"), None, &widgets.tabs, &buttons).set_width_request(200);
-        let title = labeled("Ta_b name", &widgets.title);
+        place(&heading(tr!("Tabs")), None, &widgets.tabs, &buttons).set_width_request(200);
+        let title = labeled(tr!("Ta_b name"), &widgets.title);
         let title = Some(title.upcast_ref());
         let buttons = [&widgets.remove];
         place(&widgets.tags_title, title, &widgets.tags, &buttons).set_hexpand(true);
         let filter = Some(filter.upcast_ref());
         let buttons = [&widgets.add];
-        let unused = place(&heading("In no tab"), filter, &widgets.unused, &buttons);
+        let title = heading(tr!("In no tab"));
+        let unused = place(&title, filter, &widgets.unused, &buttons);
         unused.set_width_request(240);
         columns.set_vexpand(true);
         columns.set_height_request(HEIGHTS.1);
         content.append(&columns);
-        content.append(&note(
+        content.append(&note(tr!(
             "A tag can be in one tab only. Drag tabs and tags, or press Alt+Up and Alt+Down, to \
-             move them. If a file has a tag that is in no tab, an extra tab shows it.",
-        ));
+             move them. If a file has a tag that is in no tab, an extra tab shows it."
+        )));
 
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         buttons.append(&widgets.delete);
         buttons.append(&widgets.message);
-        let cancel = gtk::Button::with_label("Cancel");
+        let cancel = gtk::Button::with_label(tr!("Cancel"));
         dialog::close_on_click(&cancel, window);
         buttons.append(&cancel);
         buttons.append(&widgets.copy);
@@ -413,17 +422,14 @@ impl Editor {
         self.widgets.delete.connect_clicked(move |_| {
             if let (Some(window), Some(name)) = (window.upgrade(), &name) {
                 let delete = Rc::clone(&delete);
-                dialog::ask_to_delete(&window, "Delete Template", name, move || delete());
+                dialog::ask_to_delete(&window, tr!("Delete Template"), name, move || delete());
             }
         });
     }
 
     /// The template as it is now, with its name.
     fn result(&self) -> (String, Template) {
-        let mut tabs = self.draft.borrow().clone();
-        for tab in &mut tabs {
-            tab.title = tab.title.trim().to_owned();
-        }
+        let tabs = self.draft.borrow().clone();
         (self.name(), Template { tabs })
     }
 
@@ -452,7 +458,7 @@ impl Editor {
 
     fn show_tabs(&self) {
         let draft = self.draft.borrow();
-        let rows = draft.iter().map(|tab| row(&tab.title, false, true));
+        let rows = draft.iter().map(|tab| row(tab.title.shown(), false, true));
         self.fill(&self.widgets.tabs, rows, self.open.get());
         drop(draft);
         self.show_tab(0);
@@ -466,12 +472,12 @@ impl Editor {
         self.filling.set(true);
         self.widgets
             .title
-            .set_text(tab.map_or("", |tab| &tab.title));
+            .set_text(tab.map_or("", |tab| tab.title.shown()));
         let entries = tab.map_or(&[][..], |tab| &tab.entries);
         let rows = entries.iter().map(|entry| match self.known(*entry) {
             Some(known) => row(&known.title, known.hidden, true),
             // The template keeps it until the user takes it out.
-            None => row("(deleted custom tag)", true, true),
+            None => row(tr!("(deleted custom tag)"), true, true),
         });
         self.fill(&self.widgets.tags, rows, at);
         drop(draft);
@@ -500,13 +506,17 @@ impl Editor {
     fn update(&self) {
         let widgets = &self.widgets;
         let draft = self.draft.borrow();
-        let title = draft.get(self.open.get()).map(|tab| tab.title.trim());
-        let shown = title.filter(|title| !title.is_empty()).unwrap_or("the tab");
-        widgets.tags_title.set_text(&match title {
-            Some(_) => format!("Tags in {shown}"),
-            None => "Tags".to_owned(),
+        let title = draft.get(self.open.get()).map(|tab| tab.title.shown());
+        let tab = title.filter(|title| !title.is_empty());
+        widgets.tags_title.set_text(&match (title, tab) {
+            (_, Some(tab)) => tr!("Tags in {tab}", tab),
+            (Some(_), None) => tr!("Tags in the tab").to_owned(),
+            (None, None) => tr!("Tags").to_owned(),
         });
-        widgets.add.set_label(&format!("‹ Add to {shown}"));
+        widgets.add.set_label(&match tab {
+            Some(tab) => tr!("‹ Add to {tab}", tab),
+            None => tr!("‹ Add to the tab").to_owned(),
+        });
         widgets.title.set_sensitive(title.is_some());
         widgets.remove_tab.set_sensitive(title.is_some());
         widgets
@@ -519,13 +529,13 @@ impl Editor {
         let name = self.name();
         let is = |other: &String| other.to_lowercase() == name.to_lowercase();
         let reason = if name.is_empty() {
-            "Enter a name for the template"
+            tr!("Enter a name for the template")
         } else if self.others.iter().any(is) {
-            "Another template has this name"
-        } else if draft.iter().any(|tab| tab.title.trim().is_empty()) {
-            "Give each tab a name"
+            tr!("Another template has this name")
+        } else if draft.iter().any(|tab| tab.title.shown().is_empty()) {
+            tr!("Give each tab a name")
         } else if draft.iter().all(|tab| tab.entries.is_empty()) {
-            "Put a tag into a tab"
+            tr!("Put a tag into a tab")
         } else {
             ""
         };
@@ -550,7 +560,8 @@ impl Editor {
 
     fn add_tab(&self) {
         let new = Tab {
-            title: "New Tab".to_owned(),
+            // Translators: The name of a new tab until the user gives it another one.
+            title: TabTitle::Own(tr!("New Tab").to_owned()),
             entries: Vec::new(),
         };
         let mut draft = self.draft.borrow_mut();
@@ -577,7 +588,7 @@ impl Editor {
     fn rename_tab(&self) {
         let title = self.widgets.title.text();
         if let Some(tab) = self.draft.borrow_mut().get_mut(self.open.get()) {
-            title.trim().clone_into(&mut tab.title);
+            tab.title = TabTitle::Own(title.trim().to_owned());
         }
         let row = self.widgets.tabs.selected_row();
         if let Some(label) = row.as_ref().and_then(label_of) {

@@ -21,7 +21,7 @@ use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     folder::{Column, Records, values},
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source as _},
-    tags,
+    tags, tr,
 };
 
 use self::{
@@ -43,8 +43,13 @@ use super::{
 };
 
 /// Why a text is not entered.
-const TOO_LONG: &str = "The text is too long to enter here, and its end may be missing. Paste it into \
-                        the table of Edit Tags instead";
+fn too_long() -> &'static str {
+    tr!(
+        // Translators: Edit Tags is the name of a window.
+        "The text is too long to enter here, and its end may be missing. Paste it into the table \
+         of Edit Tags instead"
+    )
+}
 
 struct Wizard {
     cells: Cells,
@@ -93,7 +98,7 @@ pub(super) fn open_dialog(
     let (buttons, more) = wizard.commands();
     let frame = Frame::new(&cells, &wizard.body(), &buttons, more);
     wizard.connect_keys(&frame.layout);
-    let window = editor::window(parent, Icon::Wizard, "Edit Tags (wizard)", &frame);
+    let window = editor::window(parent, Icon::Wizard, tr!("Edit Tags (wizard)"), &frame);
     let front = Box::new(Rc::clone(&wizard));
     let own = paths.settings.clone();
     let editor = Editor::new(&window, &frame, front, custom_tags, settings, own);
@@ -171,11 +176,13 @@ impl Front for Rc<Wizard> {
 impl Wizard {
     fn new(cells: &Cells, settings: PathBuf) -> Rc<Self> {
         let template = gtk::DropDown::from_strings(&[]);
-        template.set_tooltip_text(Some("Which tabs there are, and which tags are in them"));
+        template.set_tooltip_text(Some(tr!(
+            "Which tabs there are, and which tags are in them"
+        )));
         let edit = gtk::Button::builder()
-            .label("E_dit")
+            .label(tr!("E_dit"))
             .use_underline(true)
-            .tooltip_text("Change the tabs, or have a template of your own")
+            .tooltip_text(tr!("Change the tabs, or have a template of your own"))
             .build();
         let wizard = Rc::new_cyclic(|this: &Weak<Self>| Self {
             cells: cells.clone(),
@@ -371,7 +378,7 @@ impl Wizard {
             has_typed = true;
             let result = match typed {
                 Typed::Text(text) => self.enter(field, &text),
-                Typed::Cut => Err(TOO_LONG.to_owned()),
+                Typed::Cut => Err(too_long().to_owned()),
             };
             if let Err(reason) = result {
                 self.cells.report(reason);
@@ -411,7 +418,7 @@ impl Wizard {
         });
         drop(grid);
         let Some(changed) = changed else {
-            let reason = refusal.unwrap_or("This value can no longer be changed".into());
+            let reason = refusal.unwrap_or(tr!("This value can no longer be changed").into());
             return Err(reason.into_owned());
         };
         if is_locked {
@@ -460,7 +467,7 @@ impl Wizard {
         if found {
             let tabs = Rc::clone(&self.tabs.borrow());
             // Only this tab gets other fields.
-            if let Some(rest) = tabs.last().filter(|tab| tab.page.title == template::REST) {
+            if let Some(rest) = tabs.last().filter(|tab| tab.page.tab.is_none()) {
                 self.enter_typed(&rest.fields);
             }
             self.rebuild(true);
@@ -557,8 +564,8 @@ impl Wizard {
         };
         let place = with(focused);
         let place = place.or_else(|| {
-            let open = &open?.page.title;
-            tabs.iter().position(|tab| tab.page.title == *open)
+            let open = &open?.page.tab;
+            tabs.iter().position(|tab| tab.page.tab == *open)
         });
         let place = place.or_else(|| with(self.focused.get()));
         for _ in kept..self.notebook.n_pages() as usize {
@@ -619,8 +626,9 @@ impl Wizard {
         let kept = self.templates.borrow_mut().choose(chosen);
         self.use_template();
         if let Err(error) = kept {
-            self.cells.report(format!(
-                "The choice of the template could not be saved: {error}"
+            self.cells.report(tr!(
+                "The choice of the template could not be saved: {error}",
+                error
             ));
         }
     }
@@ -684,9 +692,6 @@ impl Wizard {
         let asked = {
             let templates = self.templates.borrow();
             let is_own = templates.is_own();
-            let own = is_own.then(|| templates.index());
-            let others = templates.names().into_iter().enumerate();
-            let others = others.filter(|(index, _)| Some(*index) != own);
             template::Asked {
                 name: if is_own {
                     templates.name().to_owned()
@@ -695,7 +700,7 @@ impl Wizard {
                 },
                 template: templates.chosen().clone(),
                 is_own,
-                others: others.map(|(_, name)| name.to_owned()).collect(),
+                others: templates.others(),
             }
         };
         let grid = self.cells.grid();
@@ -932,8 +937,16 @@ impl Header {
                 .focus_on_click(false)
                 .build()
         };
-        let previous = button("_Previous", "Go to the file before (Alt+P or Page Up)");
-        let next = button("_Next", "Go to the next file (Alt+N or Page Down)");
+        let previous = button(
+            tr!("_Previous"),
+            // Translators: Alt+P is the underlined letter of _Previous.
+            tr!("Go to the file before (Alt+P or Page Up)"),
+        );
+        let next = button(
+            tr!("_Next"),
+            // Translators: Alt+N is the underlined letter of _Next.
+            tr!("Go to the next file (Alt+N or Page Down)"),
+        );
         let place = gtk::Label::builder().css_classes(["heading"]).build();
         let name = gtk::Label::builder().xalign(0.0).build();
         super::dialog::shorten(&name);
@@ -945,7 +958,7 @@ impl Header {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
         let label = gtk::Label::builder()
-            .label("_Template")
+            .label(tr!("_Template"))
             .use_underline(true)
             .mnemonic_widget(template)
             .css_classes(["dim-label"])
@@ -991,7 +1004,12 @@ impl Header {
         let (row, rows) = (cursor.row, grid.rows());
         self.previous.set_sensitive(row > 0);
         self.next.set_sensitive(row + 1 < rows);
-        self.place.set_text(&format!("{} of {rows}", row + 1));
+        self.place.set_text(&tr!(
+            // Translators: The place of the current file among all files.
+            "{place} of {count}",
+            place = row + 1,
+            count = rows
+        ));
         let record = grid.cell(cursor).record;
         let text = |column| {
             let field = records.columns().field(column)?;
@@ -1005,7 +1023,7 @@ impl Header {
         let song = title.and_then(|title| records.stand_in(record, title));
         let columns = [Column::Format, Column::Duration, Column::SampleRate];
         let details = if records.progress().done() && records.metadata(record).is_none() {
-            "This file could not be read".to_owned()
+            tr!("This file could not be read").to_owned()
         } else {
             let song = song.map(Cow::into_owned).into_iter();
             let details: Vec<_> = song.chain(columns.into_iter().filter_map(text)).collect();

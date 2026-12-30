@@ -8,11 +8,12 @@ use std::{
 };
 
 use gtk::{accessible::Property, gio, glib, prelude::*};
-use media_organizer::folder::pictures::{First, Summary};
+use media_organizer::{
+    folder::pictures::{First, Summary},
+    tr, tr_count,
+};
 
 use crate::ui::{dialog, icons::Icon, picture::Preview};
-
-const EDIT: &str = "Add, replace or remove pictures of this file (F4)";
 
 /// How long the picture of the file before can stay while the next one is read. Otherwise, going
 /// through an album has the same cover come and go for each song.
@@ -44,11 +45,15 @@ impl Line {
                 .css_classes(["field-more"])
                 .build()
         };
-        let edit = button("Edit");
-        let all = button(&format!("Edit for All {files} Files"));
-        all.set_tooltip_text(Some(
-            "Give all files the same cover, or change what they have",
+        let edit = button(tr!("Edit"));
+        let all = button(&tr_count!(
+            "Edit for All {files} File",
+            "Edit for All {files} Files",
+            files
         ));
+        all.set_tooltip_text(Some(tr!(
+            "Give all files the same cover, or change what they have"
+        )));
         all.set_visible(files > 1);
         // Tab goes from value to value, and the menu has this too.
         all.set_focusable(false);
@@ -58,8 +63,11 @@ impl Line {
         let text = gtk::Label::builder().xalign(0.0).build();
         dialog::shorten(&text);
         let damage = gtk::Label::builder()
-            .label("Damaged by Windows")
-            .tooltip_text("Most programs do not show this picture. Repair it with Edit.")
+            .label(tr!("Damaged by Windows"))
+            .tooltip_text(tr!(
+                // Translators: Edit is the button beside the picture.
+                "Most programs do not show this picture. Repair it with Edit."
+            ))
             .css_classes(["dim-label"])
             .visible(false)
             .build();
@@ -104,12 +112,14 @@ impl Line {
 
     pub(super) fn show(self: &Rc<Self>, summary: &Summary) {
         let text = match &*summary.text {
-            "" => "No pictures",
+            "" => tr!("No pictures"),
             text => text,
         };
         self.text.set_text(text);
         let refusal = summary.refusal.as_deref();
-        self.edit.set_tooltip_text(Some(refusal.unwrap_or(EDIT)));
+        self.edit.set_tooltip_text(Some(
+            refusal.unwrap_or_else(|| tr!("Add, replace or remove pictures of this file (F4)")),
+        ));
         let about = [Some(text), refusal].into_iter().flatten();
         let about = about.collect::<Vec<_>>().join(". ");
         self.edit.update_property(&[Property::Description(&about)]);

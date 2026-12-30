@@ -16,6 +16,7 @@ use media_organizer::{
     grid::{CellId, FieldId, Grid},
     tags::{self, Field as Tag, Split},
     tempo::Level,
+    tr, tr_in, tr_mark, translation,
 };
 
 use super::{files::set_class, pictures::Line as Pictures};
@@ -76,10 +77,11 @@ pub(super) struct Tempo {
     unsure: gtk::Label,
 }
 
+/// The actions, with their names in English.
 const TEMPO: [(&str, &str); 3] = [
-    ("calculate", "Calculate BPM"),
-    ("halve", "Halve BPM"),
-    ("double", "Double BPM"),
+    ("calculate", tr_mark!("Calculate BPM")),
+    ("halve", tr_mark!("Halve BPM")),
+    ("double", tr_mark!("Double BPM")),
 ];
 
 pub(super) struct Field {
@@ -146,9 +148,11 @@ impl State {
         let is_read = |records: &Records| records.metadata(cell.record).is_some();
         let read = grid.source::<Records>().is_some_and(is_read);
         let tip = match invalid {
-            Some(reason) => Some(format!("Cannot save this value. {reason}")),
+            // Translators: {reason} is a sentence.
+            Some(reason) => Some(tr!("Cannot save this value. {reason}", reason)),
             None if read && !editable => {
-                Some(grid.no_place(cell).unwrap_or("Read-only").to_owned())
+                let reason = grid.no_place(cell);
+                Some(reason.unwrap_or_else(|| tr!("Read-only")).to_owned())
             }
             None => match tempo::hint(grid, cell) {
                 Some(hint) => Some(hint.to_owned()),
@@ -157,7 +161,7 @@ impl State {
         };
         let stand_in = match grid.stand_in(cell) {
             Some(text) => text.into_owned(),
-            None if grid.is_kept_empty(cell) => "(empty)".to_owned(),
+            None if grid.is_kept_empty(cell) => tr!("(empty)").to_owned(),
             None => String::new(),
         };
         Self {
@@ -187,7 +191,8 @@ impl State {
             ("inherited", grid.source::<Records>().is_some_and(is_song)),
         ];
         let classes = classes.into_iter().filter(|(_, has)| *has);
-        let invalid = invalid.map(|reason| format!("Cannot save this edit. {reason}"));
+        // Translators: {reason} is a sentence.
+        let invalid = invalid.map(|reason| tr!("Cannot save this edit. {reason}", reason));
         Self {
             cell: Some(cell),
             text: pictures.text.clone(),
@@ -219,14 +224,30 @@ impl Field {
             .has_tooltip(true)
             .valign(gtk::Align::Center)
             .build();
-        lock.update_property(&[Property::Label(&format!("{title}: the same in all files"))]);
+        // Translators: The lock of a tag, for screen readers. {title} is the name of the tag.
+        let locked = tr!("{title}: the same in all files", title);
+        lock.update_property(&[Property::Label(&locked)]);
         let more = match tag {
-            Tag::ReleaseType | Tag::ReleaseStatus | Tag::Medium => {
-                Some((More::Choices, "Choose", "Choose a value (F4)"))
-            }
-            Tag::Bpm => Some((More::Tap, "Tap", "Tap along to the song (F4)")),
-            tag if tag.split().is_some() => Some((More::Split, "Split", "Split into names (F4)")),
-            tag if values::is_list(tag) => Some((More::Values, "Split", "Split into values (F4)")),
+            Tag::ReleaseType | Tag::ReleaseStatus | Tag::Medium => Some((
+                More::Choices,
+                tr_in!("button", "Choose"),
+                tr!("Choose a value (F4)"),
+            )),
+            Tag::Bpm => Some((
+                More::Tap,
+                tr_in!("button", "Tap"),
+                tr!("Tap along to the song (F4)"),
+            )),
+            tag if tag.split().is_some() => Some((
+                More::Split,
+                tr_in!("button", "Split"),
+                tr!("Split into names (F4)"),
+            )),
+            tag if values::is_list(tag) => Some((
+                More::Values,
+                tr_in!("button", "Split"),
+                tr!("Split into values (F4)"),
+            )),
             _ => None,
         };
         let more = more.map(|(more, label, tip)| (beside(label, tip), more));
@@ -235,7 +256,11 @@ impl Field {
         let actions = gio::SimpleActionGroup::new();
         actions.add_action(&empty);
         main.insert_action_group("field", Some(&actions));
-        let item = gio::MenuItem::new(Some("Keep Empty"), Some("field.keep-empty"));
+        let item = gio::MenuItem::new(
+            // Translators: Leave the value empty, and do not take that of the parent file.
+            Some(tr!("Keep Empty")),
+            Some("field.keep-empty"),
+        );
         item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
         let menu = gio::Menu::new();
         menu.append_item(&item);
@@ -440,7 +465,7 @@ impl Field {
         let tip = if fits {
             state.tip.as_deref()
         } else {
-            Some("This text is too long to edit here")
+            Some(tr!("This text is too long to edit here"))
         };
         self.widget.set_tooltip_text(tip);
         main.update_property(&[Property::Description(tip.unwrap_or_default())]);
@@ -503,13 +528,17 @@ impl Tempo {
         let commands = TEMPO.map(|(name, label)| {
             let action = gio::SimpleAction::new(name, None);
             actions.add_action(&action);
-            menu.append(Some(label), Some(&format!("field.{name}")));
+            menu.append(
+                Some(translation::find(label)),
+                Some(&format!("field.{name}")),
+            );
             action
         });
-        let tip = "Calculate the tempo from the sound. Check it by ear";
-        let unsure = gtk::Label::builder().label("? Unsure").visible(false);
+        let tip = tr!("Calculate the tempo from the sound. Check it by ear");
+        // Translators: The calculated tempo beside this may be wrong.
+        let unsure = gtk::Label::builder().label(tr!("? Unsure")).visible(false);
         Self {
-            calculate: beside("Calculate", tip),
+            calculate: beside(tr_in!("button", "Calculate"), tip),
             commands,
             unsure: unsure.build(),
         }

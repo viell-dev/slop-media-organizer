@@ -1661,7 +1661,7 @@ msgstr ""
 #. Translators: There is no value.
 #. Translators: Stands where the value of a tag would be.
 #: src/rename/plan.rs src/ui/cells/lookup/compare.rs src/ui/cells/recovery.rs
-#: src/ui/issues.rs src/ui/library/now_playing.rs
+#: src/ui/issues.rs src/ui/library/now_playing.rs src/ui/wizard/field.rs
 msgid "(empty)"
 msgstr ""
 
@@ -4015,7 +4015,7 @@ msgctxt "file format"
 msgid "Ogg video"
 msgstr ""
 
-#: src/ui.rs
+#: src/ui.rs src/ui/wizard/commands.rs
 msgid "More"
 msgstr ""
 
@@ -4181,11 +4181,11 @@ msgstr ""
 msgid "Row {row}"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Undo"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Redo"
 msgstr ""
 
@@ -4205,7 +4205,8 @@ msgstr ""
 msgid "Select All"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#. Translators: Leave the value empty, and do not take that of the parent file.
+#: src/ui/canvas/imp/bulk.rs src/ui/wizard/field.rs
 msgid "Keep Empty"
 msgstr ""
 
@@ -4217,7 +4218,7 @@ msgstr ""
 msgid "Fill with Value"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs src/ui/cells/number.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/cells/number.rs src/ui/wizard/commands.rs
 msgid "Auto-number"
 msgstr ""
 
@@ -4242,10 +4243,11 @@ msgid "Find and Replace"
 msgstr ""
 
 #: src/ui/canvas/imp/bulk.rs src/ui/cells/from_name.rs
+#: src/ui/wizard/commands.rs
 msgid "Tags from File Name"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Look Up Tags"
 msgstr ""
 
@@ -4261,27 +4263,28 @@ msgstr ""
 msgid "Split Multiple Values"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs src/ui/wizard/form.rs
 msgid "Edit Credits"
 msgstr ""
 
 #: src/ui/canvas/imp/bulk.rs src/ui/canvas/imp/context.rs
+#: src/ui/wizard/commands.rs
 msgid "Edit Pictures"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Uppercase"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Lowercase"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Title Case"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Sentence Case"
 msgstr ""
 
@@ -4353,7 +4356,7 @@ msgstr ""
 msgid "Columns"
 msgstr ""
 
-#: src/ui/canvas/imp/column_dialog.rs
+#: src/ui/canvas/imp/column_dialog.rs src/ui/wizard/pictures.rs
 #, fuzzy
 msgid "Edit"
 msgstr "Redigera taggar"
@@ -4496,7 +4499,7 @@ msgstr ""
 msgid "This text is too long to edit in its cell. Find and Replace can change parts of it, and typing replaces it"
 msgstr ""
 
-#: src/ui/canvas/imp/input.rs
+#: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
 msgid "Split into names (F4)"
 msgstr ""
 
@@ -4504,16 +4507,16 @@ msgstr ""
 msgid "Edit the lyrics (F4)"
 msgstr ""
 
-#: src/ui/canvas/imp/input.rs
+#: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
 msgid "Choose a value (F4)"
 msgstr ""
 
-#: src/ui/canvas/imp/input.rs
+#: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
 msgid "Split into values (F4)"
 msgstr ""
 
 #. Translators: {reason} is a sentence.
-#: src/ui/canvas/imp/input.rs
+#: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
 #, rust-format
 msgid "Cannot save this value. {reason}"
 msgstr ""
@@ -4731,7 +4734,7 @@ msgstr ""
 msgid "Find a tag"
 msgstr ""
 
-#: src/ui/cells/from_name.rs
+#: src/ui/cells/from_name.rs src/ui/wizard/template/editor.rs
 #, fuzzy
 msgid "Tags"
 msgstr "Redigera taggar"
@@ -4798,6 +4801,7 @@ msgid "Write the name with a tag in place of each value. %% stands for %."
 msgstr ""
 
 #: src/ui/cells/from_name.rs src/ui/cells/lookup.rs src/ui/library/rows.rs
+#: src/ui/wizard/locks.rs
 #, rust-format
 msgid "{files} file"
 msgid_plural "{files} files"
@@ -4937,7 +4941,8 @@ msgctxt "heading"
 msgid "Now"
 msgstr ""
 
-#: src/ui/cells/lookup.rs
+#. Translators: Files and subtracks together.
+#: src/ui/cells/lookup.rs src/ui/wizard/locks.rs
 #, rust-format
 msgid "{songs} song"
 msgid_plural "{songs} songs"
@@ -5006,7 +5011,7 @@ msgstr ""
 #: src/ui/cells/lyrics.rs src/ui/dialog.rs src/ui/editor.rs
 #: src/ui/editor/saving.rs src/ui/library.rs src/ui/library/forgetting.rs
 #: src/ui/library/libraries.rs src/ui/library/subtracks.rs
-#: src/ui/library/updates.rs
+#: src/ui/library/updates.rs src/ui/wizard/template/editor.rs
 msgid "Cancel"
 msgstr ""
 
@@ -5442,7 +5447,7 @@ msgstr[1] ""
 msgid "Reading {done} of {total}"
 msgstr ""
 
-#: src/ui/cells/pictures/row.rs
+#: src/ui/cells/pictures/row.rs src/ui/wizard/pictures.rs
 msgid "Damaged by Windows"
 msgstr ""
 
@@ -5780,7 +5785,7 @@ msgstr ""
 msgid "Name that is never split"
 msgstr ""
 
-#: src/ui/cells/tempo.rs src/ui/editor/tempo.rs
+#: src/ui/cells/tempo.rs src/ui/editor/tempo.rs src/ui/wizard/field.rs
 msgid "Calculate BPM"
 msgstr ""
 
@@ -5843,7 +5848,7 @@ msgid "Tap BPM for “{song}”"
 msgstr ""
 
 #. Translators: The user presses this button on each beat of the song.
-#: src/ui/cells/tempo/tap.rs
+#: src/ui/cells/tempo/tap.rs src/ui/wizard/field.rs
 msgctxt "button"
 msgid "Tap"
 msgstr ""
@@ -5940,6 +5945,7 @@ msgstr ""
 
 #. Translators: The name of a table: the files of the library.
 #: src/ui/column_settings/tables.rs src/ui/library/window.rs
+#: src/ui/wizard/files.rs
 msgid "Files"
 msgstr ""
 
@@ -5983,6 +5989,7 @@ msgid "Could not save the column ({error})"
 msgstr ""
 
 #: src/ui/computed/dialog.rs src/ui/custom_tags/dialog.rs
+#: src/ui/wizard/template/editor.rs
 msgid "_Name"
 msgstr ""
 
@@ -6123,7 +6130,7 @@ msgid "Reset _All"
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs src/ui/library/subtracks.rs
-#: src/ui/presets/row.rs
+#: src/ui/presets/row.rs src/ui/wizard/template/editor.rs
 msgid "_Save"
 msgstr ""
 
@@ -6619,11 +6626,11 @@ msgstr ""
 msgid "Select Unsure BPM"
 msgstr ""
 
-#: src/ui/editor/tempo.rs
+#: src/ui/editor/tempo.rs src/ui/wizard/field.rs
 msgid "Halve BPM"
 msgstr ""
 
-#: src/ui/editor/tempo.rs
+#: src/ui/editor/tempo.rs src/ui/wizard/field.rs
 msgid "Double BPM"
 msgstr ""
 
@@ -8045,7 +8052,7 @@ msgstr[1] ""
 msgid "Edit Tags of {rows}"
 msgstr "Redigera taggar"
 
-#: src/ui/library/rows.rs src/ui/library/window.rs
+#: src/ui/library/rows.rs src/ui/library/window.rs src/ui/wizard.rs
 msgid "Edit Tags (wizard)"
 msgstr ""
 
@@ -8097,7 +8104,8 @@ msgid "nothing"
 msgstr ""
 
 #. Translators: {names} lists the first tags searched. {more} counts the others.
-#: src/ui/library/search.rs
+#. Translators: {names} are the names of files. {more} counts the others.
+#: src/ui/library/search.rs src/ui/wizard/locks.rs
 #, rust-format
 msgid "{names} and {more} more"
 msgid_plural "{names} and {more} more"
@@ -8687,7 +8695,7 @@ msgstr ""
 msgid "_Preset"
 msgstr ""
 
-#: src/ui/presets/row.rs
+#: src/ui/presets/row.rs src/ui/wizard/template/editor.rs
 msgid "_Delete"
 msgstr ""
 
@@ -8878,6 +8886,497 @@ msgstr ""
 #: src/ui/template_file/chooser.rs
 msgid "Could not import the template"
 msgstr ""
+
+#. Translators: Edit Tags is the name of a window.
+#: src/ui/wizard.rs
+msgid "The text is too long to enter here, and its end may be missing. Paste it into the table of Edit Tags instead"
+msgstr ""
+
+#: src/ui/wizard.rs
+msgid "Which tabs there are, and which tags are in them"
+msgstr ""
+
+#: src/ui/wizard.rs
+msgid "E_dit"
+msgstr ""
+
+#: src/ui/wizard.rs
+msgid "Change the tabs, or have a template of your own"
+msgstr ""
+
+#: src/ui/wizard.rs
+msgid "This value can no longer be changed"
+msgstr ""
+
+#: src/ui/wizard.rs
+#, fuzzy, rust-format
+msgid "The choice of the template could not be saved: {error}"
+msgstr "{files} fil"
+
+#: src/ui/wizard.rs
+msgid "_Previous"
+msgstr ""
+
+#. Translators: Alt+P is the underlined letter of _Previous.
+#: src/ui/wizard.rs
+msgid "Go to the file before (Alt+P or Page Up)"
+msgstr ""
+
+#: src/ui/wizard.rs
+msgid "_Next"
+msgstr ""
+
+#. Translators: Alt+N is the underlined letter of _Next.
+#: src/ui/wizard.rs
+msgid "Go to the next file (Alt+N or Page Down)"
+msgstr ""
+
+#: src/ui/wizard.rs
+msgid "_Template"
+msgstr ""
+
+#. Translators: The place of the current file among all files.
+#: src/ui/wizard.rs
+#, fuzzy, rust-format
+msgid "{place} of {count}"
+msgstr "Redigera taggar"
+
+#: src/ui/wizard.rs
+#, fuzzy
+msgid "This file could not be read"
+msgstr "{files} fil"
+
+#. Translators: Open the locks of all tags, so that each file has its own values.
+#: src/ui/wizard/commands.rs
+msgid "Unlock All"
+msgstr ""
+
+#. Translators: {title} is the name of a tag. Tag Mapping is a page of the settings.
+#: src/ui/wizard/commands.rs
+#, rust-format
+msgid "{title} is hidden under Tag Mapping"
+msgstr ""
+
+#. Translators: {title} is the name of a tag, such as Track number. {files} is a
+#. text such as “3 files” or “3 subtracks”.
+#: src/ui/wizard/commands.rs
+#, fuzzy, rust-format
+msgid "{title} · all {files}"
+msgstr "{files} fil"
+
+#: src/ui/wizard/commands.rs
+msgid "Go to a tag first"
+msgstr ""
+
+#. Translators: {title} is the name of a tag.
+#: src/ui/wizard/commands.rs
+#, rust-format
+msgid "{title} is the same in all files"
+msgstr ""
+
+#. Translators: {title} is the name of a tag, {files} a text such as “3 files”.
+#: src/ui/wizard/commands.rs
+#, fuzzy, rust-format
+msgid "{title} changed: {files}"
+msgstr "{files} fil"
+
+#. Translators: {title} is the name of a tag, {others} are the names of files.
+#: src/ui/wizard/commands.rs
+#, rust-format
+msgid "{title} not changed: {others}"
+msgstr ""
+
+#. Translators: {title} is the name of a tag, {files} a text such as “3 files”, and
+#. {others} are the names of other files.
+#: src/ui/wizard/commands.rs
+#, rust-format
+msgid "{title} changed: {files} · Not changed: {others}"
+msgstr ""
+
+#: src/ui/wizard/field.rs
+msgid "Read-only"
+msgstr ""
+
+#. Translators: {reason} is a sentence.
+#: src/ui/wizard/field.rs
+#, rust-format
+msgid "Cannot save this edit. {reason}"
+msgstr ""
+
+#. Translators: The lock of a tag, for screen readers. {title} is the name of the tag.
+#: src/ui/wizard/field.rs
+#, rust-format
+msgid "{title}: the same in all files"
+msgstr ""
+
+#: src/ui/wizard/field.rs
+msgctxt "button"
+msgid "Choose"
+msgstr ""
+
+#: src/ui/wizard/field.rs
+msgid "Tap along to the song (F4)"
+msgstr ""
+
+#: src/ui/wizard/field.rs
+msgctxt "button"
+msgid "Split"
+msgstr ""
+
+#: src/ui/wizard/field.rs
+msgid "This text is too long to edit here"
+msgstr ""
+
+#: src/ui/wizard/field.rs
+msgid "Calculate the tempo from the sound. Check it by ear"
+msgstr ""
+
+#. Translators: The calculated tempo beside this may be wrong.
+#: src/ui/wizard/field.rs
+msgid "? Unsure"
+msgstr ""
+
+#: src/ui/wizard/field.rs
+msgctxt "button"
+msgid "Calculate"
+msgstr ""
+
+#. Translators: A file in a list, for screen readers.
+#: src/ui/wizard/files.rs
+msgid "changed"
+msgstr ""
+
+#. Translators: A file in a list, for screen readers.
+#: src/ui/wizard/files.rs
+msgid "unsure BPM"
+msgstr ""
+
+#: src/ui/wizard/files.rs
+msgid "Unsure BPM"
+msgstr ""
+
+#: src/ui/wizard/form.rs
+msgid "Show the people of all roles in one list"
+msgstr ""
+
+#. Translators: The name of a tab with an edit in it, for screen readers.
+#: src/ui/wizard/form.rs
+#, rust-format
+msgid "{title}, changed"
+msgstr ""
+
+#. Translators: {files} is a text such as “3 files” or “3 subtracks”.
+#: src/ui/wizard/locks.rs
+#, rust-format
+msgid "What you enter goes to all {files}. Click to let each have its own value (Ctrl+L)"
+msgstr ""
+
+#. Translators: {files} is a text such as “3 files” or “3 subtracks”.
+#: src/ui/wizard/locks.rs
+#, rust-format
+msgid "What you enter goes to {some} of {files}. Click to let each have its own value (Ctrl+L)"
+msgstr ""
+
+#: src/ui/wizard/locks.rs
+msgid "All have it already"
+msgstr ""
+
+#. Translators: What a click on a lock does. {files} is a text such as “3 files”.
+#: src/ui/wizard/locks.rs
+#, fuzzy, rust-format
+msgid "Fills in the value: {files}"
+msgstr "{files} fil"
+
+#. Translators: What a click on a lock does. {files} is a text such as “3 files”.
+#: src/ui/wizard/locks.rs
+#, fuzzy, rust-format
+msgid "Clears the value: {files}"
+msgstr "{files} fil"
+
+#. Translators: What a click on a lock does. {files} is a text such as “3 files”.
+#: src/ui/wizard/locks.rs
+#, rust-format
+msgid "Replaces the value: {files}"
+msgstr ""
+
+#. Translators: {files} is a text such as “3 files” or “3 subtracks”.
+#: src/ui/wizard/locks.rs
+#, rust-format
+msgid "Same value for all {files}, also as you change it (Ctrl+L)"
+msgstr ""
+
+#: src/ui/wizard/locks.rs
+#, fuzzy, rust-format
+msgid "{subtracks} subtrack"
+msgid_plural "{subtracks} subtracks"
+msgstr[0] "Redigera taggar"
+msgstr[1] "Redigera taggar"
+
+#: src/ui/wizard/pictures.rs
+#, fuzzy, rust-format
+msgid "Edit for All {files} File"
+msgid_plural "Edit for All {files} Files"
+msgstr[0] "Redigera taggar"
+msgstr[1] "Redigera taggar"
+
+#: src/ui/wizard/pictures.rs
+msgid "Give all files the same cover, or change what they have"
+msgstr ""
+
+#. Translators: Edit is the button beside the picture.
+#: src/ui/wizard/pictures.rs
+msgid "Most programs do not show this picture. Repair it with Edit."
+msgstr ""
+
+#: src/ui/wizard/pictures.rs
+msgid "No pictures"
+msgstr ""
+
+#: src/ui/wizard/pictures.rs
+msgid "Add, replace or remove pictures of this file (F4)"
+msgstr ""
+
+#. Translators: The name of the tab with tags that the files have and the template does
+#. not.
+#: src/ui/wizard/template.rs
+msgid "Not in This Template"
+msgstr ""
+
+#. Translators: The name of the tab with the user's own tags.
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Custom"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "template"
+msgid "Default"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "template"
+msgid "Advanced"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Song"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Album"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "People"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Lyrics"
+msgstr ""
+
+#. Translators: The names to sort by, and the original artist, album and date.
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Sort & Original"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Other"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Recording"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Release"
+msgstr ""
+
+#. Translators: A piece of music that can have several movements.
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Work"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Links & File"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Loudness"
+msgstr ""
+
+#: src/ui/wizard/template.rs
+msgctxt "tab"
+msgid "Identifiers"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+#, fuzzy
+msgid "Edit Template"
+msgstr "Redigera taggar"
+
+#: src/ui/wizard/template/editor.rs
+msgid "New Template"
+msgstr ""
+
+#. Translators: An entry in a list of tags: all of the user's own tags that no tab has.
+#: src/ui/wizard/template/editor.rs
+#, fuzzy
+msgid "Other custom tags"
+msgstr "Redigera taggar"
+
+#: src/ui/wizard/template/editor.rs
+#, fuzzy
+msgid "Delete this template"
+msgstr "{files} fil"
+
+#: src/ui/wizard/template/editor.rs
+msgid "Save as _New"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Keep the former template too. This one needs another name"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Tabs"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Add _Tab"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Add a tab after the selected one"
+msgstr ""
+
+#. Translators: Remove a tab. The window also has the button “_Remove ›”.
+#: src/ui/wizard/template/editor.rs
+msgid "Remo_ve"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Remove the selected tab. Its tags are in no tab then"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+#, fuzzy
+msgid "Tags in the tab"
+msgstr "{files} fil"
+
+#. Translators: Move a tag from the tab to the list beside it.
+#: src/ui/wizard/template/editor.rs
+msgid "_Remove ›"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Take the selected tag out of the tab"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Tags in no tab"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Put the selected tag into the tab"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Keep the template and use it"
+msgstr ""
+
+#. Translators: Tag Mapping is a page of the settings.
+#: src/ui/wizard/template/editor.rs
+msgid "Hidden under Tag Mapping, so that the wizard leaves it out"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Search tags"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Ta_b name"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "In no tab"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "A tag can be in one tab only. Drag tabs and tags, or press Alt+Up and Alt+Down, to move them. If a file has a tag that is in no tab, an extra tab shows it."
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+#, fuzzy
+msgid "Delete Template"
+msgstr "{files} fil"
+
+#: src/ui/wizard/template/editor.rs
+#, fuzzy
+msgid "(deleted custom tag)"
+msgstr "Redigera taggar"
+
+#: src/ui/wizard/template/editor.rs
+#, rust-format
+msgid "Tags in {tab}"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+#, rust-format
+msgid "‹ Add to {tab}"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "‹ Add to the tab"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Enter a name for the template"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Another template has this name"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Give each tab a name"
+msgstr ""
+
+#: src/ui/wizard/template/editor.rs
+msgid "Put a tag into a tab"
+msgstr ""
+
+#. Translators: The name of a new tab until the user gives it another one.
+#: src/ui/wizard/template/editor.rs
+msgid "New Tab"
+msgstr ""
+
+#: src/ui/wizard/template/file/share.rs
+msgid "Each tab needs a valid name."
+msgstr ""
+
+#: src/ui/wizard/template/file/share.rs
+msgid "The template has an unknown tag."
+msgstr ""
+
+#: src/ui/wizard/template/file/share.rs
+msgid "A tag occurs more than once in the template."
+msgstr ""
+
+#: src/ui/wizard/template/file/share.rs
+#, fuzzy
+msgid "The template has no usable tags."
+msgstr "{files} fil"
 
 #: src/visualizer.rs
 msgctxt "visualizer"
