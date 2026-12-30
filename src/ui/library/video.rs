@@ -27,6 +27,7 @@ use media_organizer::{
 };
 
 use super::panels::{close_button, heading};
+use super::save_later::SaveLater;
 use crate::ui::{appearance::Panel, context_menu, icons::Icon, show_hand};
 use menu::{Choices, Styles};
 pub(super) use visualizer::Shown;
@@ -119,6 +120,7 @@ pub(super) struct Video {
     inhibits: Cell<Option<u32>>,
     choices: Rc<Choices>,
     styles: Styles,
+    save: OnceCell<Rc<SaveLater>>,
     /// Does what the user wants of the player.
     ask: Rc<OnceCell<Ask>>,
     position: Cell<Duration>,
@@ -390,6 +392,7 @@ impl Video {
             inhibits: Cell::default(),
             choices,
             styles,
+            save: OnceCell::new(),
             ask,
             position: Cell::default(),
         });
@@ -816,6 +819,15 @@ impl Video {
         self.styles.choose(style);
     }
 
+    /// Start listening after restoring the choices from the file.
+    pub(super) fn keep_changes(&self, save: &Rc<SaveLater>) {
+        assert!(self.save.set(Rc::clone(save)).is_ok());
+        let save = Rc::clone(save);
+        self.styles
+            .action
+            .connect_state_notify(move |_| save.later());
+    }
+
     /// Open or close what there is for what is played now. The other of the two stays as it is.
     pub(super) fn change_open(self: &Rc<Self>) {
         let open = !self.is_open();
@@ -828,6 +840,7 @@ impl Video {
             self.set_view(View::Panel);
         }
         self.change();
+        self.save.get().expect("the player is ready").later();
     }
 
     /// Whether the picture of a video can be seen or, while none is played, the visualizer. In a

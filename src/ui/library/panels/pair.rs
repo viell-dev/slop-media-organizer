@@ -189,8 +189,17 @@ impl Pair {
         self.imp().chosen.get()
     }
 
+    /// Only movements by the user count, not the space that the window gives the pair.
+    pub(super) fn connect_moved(&self, moved: impl Fn() + 'static) {
+        let pair = self.downgrade();
+        self.paned().connect_position_notify(move |_| {
+            if pair.upgrade().is_some_and(|pair| !pair.imp().placing.get()) {
+                moved();
+            }
+        });
+    }
+
     /// GTK's pair with the edge.
-    #[cfg(test)]
     pub(in crate::ui::library) fn paned(&self) -> &gtk::Paned {
         &self.imp().parts.get().expect("it has its parts").paned
     }

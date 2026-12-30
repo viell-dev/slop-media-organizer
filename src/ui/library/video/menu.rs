@@ -206,7 +206,7 @@ fn views() -> gio::Menu {
 pub(super) struct Styles {
     pub(super) model: gio::Menu,
     /// It has the key of the current style as its state.
-    action: gio::SimpleAction,
+    pub(super) action: gio::SimpleAction,
 }
 
 impl Styles {

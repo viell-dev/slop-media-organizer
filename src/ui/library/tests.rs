@@ -239,6 +239,7 @@ pub(in crate::ui) fn update(app: &gtk::Application) {
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
+    play::before_closing(app);
     editor_playback::round_trip(app);
     play::round_trip(app);
     play::bar(app);

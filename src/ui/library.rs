@@ -32,6 +32,7 @@ mod remote;
 mod renaming;
 mod rows;
 mod samples;
+mod save_later;
 mod search;
 #[cfg(windows)]
 mod smtc;
@@ -1681,7 +1682,7 @@ impl Library {
         self.player.close();
         self.canvas.flush_column_settings();
         if let Some(panels) = self.panels.get() {
-            panels.store(self.player.video.was_maximized());
+            panels.save.flush();
         }
     }
 }

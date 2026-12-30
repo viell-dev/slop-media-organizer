@@ -21,6 +21,36 @@ use super::{
     wait_for,
 };
 
+/// Signing out may leave no time to close the window. Keep a run of changes together.
+pub(super) fn before_closing(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths(dir.path());
+    let (window, library) = build(app, &paths, None);
+    window.present();
+    wait_for(|| library.state.borrow().is_idle());
+    let bar = &library.player;
+    let read = || crate::ui::key_file::read(&paths.player);
+    let volume = || read().double("Player", "volume").ok();
+    let before = volume();
+    for level in 40..=60 {
+        bar.volume.set_value(f64::from(level));
+        assert_eq!(volume(), before);
+    }
+    activate(&library, "repeat");
+    activate(&library, "crossfade");
+    activate(&library, "picture");
+    wait_for(|| volume() == Some(60.0));
+    let file = read();
+    assert_eq!(file.string("Player", "repeat").unwrap(), "playlist");
+    assert!(file.boolean("Player", "crossfade").unwrap());
+    assert!(file.boolean("Player", "visualizer").unwrap());
+    // Closing before the delay ends must keep the last change too.
+    bar.volume.set_value(35.0);
+    window.close();
+    wait_for(|| !window.is_visible());
+    assert_eq!(volume(), Some(35.0));
+}
+
 /// Play files with the pointer and the keyboard, pause and repeat them, follow an edit of the
 /// file that plays, say why one cannot be played, and keep the volume and the choice
 /// of the stored gain.
