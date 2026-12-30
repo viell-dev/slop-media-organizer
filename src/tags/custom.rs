@@ -457,7 +457,7 @@ fn in_order(mut keys: Vec<NativeKey>) -> Vec<NativeKey> {
 pub struct CustomTag {
     /// The tag's stable identity.
     pub id: CustomId,
-    /// The column title.
+    /// The name as entered, without any extra text that tells the column apart.
     pub name: String,
     /// The keys of all kinds of metadata in the order they are tried.
     pub keys: Vec<NativeKey>,
@@ -582,6 +582,9 @@ pub(super) struct Slot {
 struct Definitions {
     /// In the order of their identities, which is the order they were created in.
     tags: Vec<CustomTag>,
+    /// Longer labels for custom tags that have the name of a built-in tag in this language.
+    /// The language stays the same until the next start.
+    longer: BTreeMap<CustomId, String>,
     /// The keys of the standard tags that the user changed, of [every part](Field::panels) of such a
     /// tag. Those of the others are the default ones.
     ///
@@ -600,6 +603,7 @@ impl Definitions {
     fn new() -> Self {
         let mut definitions = Self {
             tags: Vec::new(),
+            longer: BTreeMap::new(),
             chosen: BTreeMap::new(),
             order: Field::ALL.into(),
             hidden: Field::ALL
@@ -912,12 +916,16 @@ impl Custom {
         }
     }
 
-    /// The label to show, leaving user-defined names alone. For placeholders and
-    /// comparisons use [`Self::english_name`].
+    /// The label to show, distinguishing a custom tag from a built-in one with the same name.
+    /// For editing the name, placeholders and comparisons use [`Self::english_name`].
     #[must_use]
     pub fn display_name(&self, field: Field) -> &str {
         match field {
-            Field::Custom(_) => self.english_name(field),
+            Field::Custom(id) => self
+                .0
+                .longer
+                .get(&id)
+                .map_or_else(|| self.english_name(field), String::as_str),
             _ => field.display_name(),
         }
     }
@@ -1068,11 +1076,22 @@ impl Custom {
     /// Add a custom tag, or replace the one with its identity.
     pub fn insert(&mut self, mut tag: CustomTag) {
         tag.keys = in_order(tag.keys);
-        self.change(|Definitions { tags, order, .. }| {
+        self.change(|definitions| {
+            if built_in_label(&tag.name) {
+                let label = tr!(
+                    // Translators: A custom tag that has the same name as a translated tag.
+                    "{name} (custom tag)",
+                    name = tag.name
+                );
+                definitions.longer.insert(tag.id, label);
+            } else {
+                definitions.longer.remove(&tag.id);
+            }
+            let tags = &mut definitions.tags;
             match tags.binary_search_by_key(&tag.id, |tag| tag.id) {
                 Ok(position) => tags[position] = tag,
                 Err(position) => {
-                    order.push(Field::Custom(tag.id));
+                    definitions.order.push(Field::Custom(tag.id));
                     tags.insert(position, tag);
                 }
             }
@@ -1083,6 +1102,7 @@ impl Custom {
     pub fn remove(&mut self, id: CustomId) {
         self.change(|definitions| {
             definitions.tags.retain(|tag| tag.id != id);
+            definitions.longer.remove(&id);
             definitions.hidden.remove(&Field::Custom(id));
             definitions
                 .order
@@ -1245,8 +1265,10 @@ impl Custom {
         if name.chars().any(char::is_control) {
             return Err(tr!("The name cannot contain control characters.").into());
         }
-        let same = |other: &str| other.to_lowercase() == name.to_lowercase();
-        if Field::ALL.iter().any(|field| same(field.english_name()))
+        let lower = name.to_lowercase();
+        let same = |other: &str| other.to_lowercase() == lower;
+        if built_in_label(name)
+            || Field::ALL.iter().any(|field| same(field.english_name()))
             || self.iter().any(|tag| tag.id != id && same(&tag.name))
         {
             return Err(tr!("Another tag is already named {name}.", name));
@@ -1498,6 +1520,13 @@ impl Custom {
             (!same).then_some(field)
         })
     }
+}
+
+fn built_in_label(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    Field::ALL
+        .iter()
+        .any(|field| field.display_name().to_lowercase() == lower)
 }
 
 impl FromIterator<CustomTag> for Custom {

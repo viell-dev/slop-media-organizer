@@ -17,6 +17,10 @@ and sort by it, and use it in file names.
 The column is then at the end of the columns in the **Files** panel, the playlist and the tag
 editor. [**Manage Columns**](./columns.md#choose-the-columns) moves and hides it.
 
+Choose a name that no built-in tag has in English or in the language of the app. If two tags have
+the same name after an update or a change of language, the app adds “(custom tag)” to yours in
+headings and lists. The name you edit and the fields in your files stay the same.
+
 ## Where its values are stored
 
 These are the fields that a new tag gets:

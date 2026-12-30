@@ -480,7 +480,9 @@ fn existing_custom_tags_keep_newly_recognized_keys() {
     let mut store = Store::open(&db).unwrap();
     let rating = Field::Custom(CustomId(1));
     let before = store.custom_tags().unwrap();
-    assert_eq!(before.display_name(rating), "Rating");
+    assert_eq!(before.get(CustomId(1)).unwrap().name, "Rating");
+    assert_eq!(before.display_name(rating), "Rating (custom tag)");
+    assert_eq!(before.display_name(Field::Rating), "Rating");
     let keys: Vec<_> = before.keys(rating).cloned().collect();
     assert_eq!(keys.len(), 2);
     for key in &keys {

@@ -715,7 +715,11 @@ fn repeated_links_are_read_once_more_without_taking_over_custom_tags() {
     let custom = store.custom_tags().unwrap();
     let purchase = Field::Custom(CustomId(1));
     let label = Field::Custom(CustomId(2));
-    assert_eq!(custom.display_name(purchase), "Purchase information");
+    assert_eq!(custom.english_name(purchase), "Purchase information");
+    assert_eq!(
+        custom.display_name(purchase),
+        "Purchase information (custom tag)"
+    );
     let before = store.entries().unwrap();
     assert_eq!(before[0].values(purchase, &custom), ["My link"]);
     assert_eq!(before[1].values(Field::License, &custom), [urls[0]]);

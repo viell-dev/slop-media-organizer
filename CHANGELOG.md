@@ -18,6 +18,9 @@ uses [Semantic Versioning](https://semver.org/).
   ([#646](https://github.com/viell-dev/slop-media-organizer/issues/646)).
 - For a file outside the library, the number of tracks or discs no longer stays marked in red after
   you have entered the number of the track or the disc beside it.
+- When two tags have the same name after an update or a change of language, “(custom tag)” tells
+  yours apart. When you add or rename a tag, the app checks the name in both English and the
+  language of the app ([#652](https://github.com/viell-dev/slop-media-organizer/issues/652)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 

@@ -110,6 +110,63 @@ fn tag_mapping_explains_the_problem_without_changing_the_field() {
 }
 
 #[test]
+fn a_new_name_cannot_be_a_tag_in_either_language() {
+    start();
+    let id = CustomId(1);
+    let original = Custom::from_iter([CustomTag::named(id, "Shelf")]);
+    for name in [Field::Title.english_name(), Field::Title.display_name()] {
+        let name = format!("  {}  ", name.to_uppercase());
+        for before in [Custom::default(), original.clone()] {
+            let mut custom = before.clone();
+            let mut tag = original.get(id).unwrap().clone();
+            tag.name.clone_from(&name);
+            custom.insert(tag);
+            let error = custom.checked(&before).unwrap_err();
+            assert_eq!(error.part, Part::Name);
+            translated(&error.reason);
+            assert!(error.reason.contains(name.trim()));
+        }
+    }
+}
+
+#[test]
+fn an_older_custom_tag_keeps_its_name_when_the_language_changes() {
+    start();
+    let id = CustomId(1);
+    let field = Field::Custom(id);
+    let name = Field::Title.display_name();
+    let mut tag = CustomTag::named(id, "Shelf");
+    name.clone_into(&mut tag.name);
+    let before = Custom::from_iter([tag]);
+    let mut draft = before.clone();
+    draft.choose(field, Some(vec![NativeKey::new(Location::Vorbis, "OTHER")]));
+    let mut custom = draft.checked_together(&before).unwrap();
+    let label = custom.display_name(field);
+    assert_ne!(label, name);
+    assert!(label.contains(name));
+    assert_eq!(custom.english_name(field), name);
+    assert_eq!(custom.get(id).unwrap().name, name);
+    assert_eq!(custom.keys(field).next().unwrap().name, "OTHER");
+    let columns = Columns::new(custom.clone());
+    let title = |tag| columns.title(columns.field(Column::Tag(tag)).unwrap());
+    assert_eq!(title(Field::Title), name);
+    assert_eq!(title(field), label);
+    let (_, key) = names::placeholders(&custom)
+        .find(|(f, _)| *f == field)
+        .unwrap();
+    assert_eq!(key, format!("%{}%", name.to_lowercase().replace(' ', "")));
+
+    let mut renamed = custom.clone();
+    renamed.insert(CustomTag::named(id, "Shelf"));
+    assert_eq!(
+        renamed.checked(&custom).unwrap().display_name(field),
+        "Shelf"
+    );
+    custom.remove(id);
+    assert_eq!(custom.display_name(field), "");
+}
+
+#[test]
 fn unavailable_bulk_choices_name_the_field_and_its_allowed_uses() {
     start();
     let mut custom = Custom::default();

@@ -2,7 +2,7 @@
 
 use media_organizer::{
     folder::Records,
-    tags::{Location, NativeKey, Use},
+    tags::{CustomId, CustomTag, Location, NativeKey, Use},
     tr, tr_in,
 };
 
@@ -164,6 +164,7 @@ fn missing(library: &Rc<Library>, music: &Path) {
 
 /// Those that are not about files.
 fn of_the_app(library: &Rc<Library>, window: &gtk::Window, dir: &Path) {
+    edit_custom_tag(library, window);
     activate(library, "equalizer");
     let equalizer = opened(tr!("Equalizer"));
     // The names of the presets are in a list, which only opens on a click.
@@ -191,6 +192,21 @@ fn of_the_app(library: &Rc<Library>, window: &gtk::Window, dir: &Path) {
     missing.retain(|text| !text.contains(" → "));
     check("what a save changes", (marked, missing), 8);
     window.close();
+}
+
+/// The extra text in the list must never become part of the name that the user edits.
+fn edit_custom_tag(library: &Library, window: &gtk::Window) {
+    let id = CustomId(1);
+    let name = Field::Title.display_name();
+    let custom = Custom::from_iter([CustomTag::named(id, name)]);
+    let tag = Field::Custom(id);
+    assert_ne!(custom.display_name(tag), name);
+    crate::ui::custom_tags::dialog::open(window, &library.custom_tags, &custom, tag, |_| Ok(()));
+    let dialog = opened(tr!("Edit Custom Tag"));
+    let entries = widgets::<gtk::Entry>(&dialog);
+    assert_eq!(entries[0].text(), name);
+    dialog.close();
+    wait_for(|| !dialog.is_visible());
 }
 
 /// The settings file has none of the shown names. A preset of the user's own cannot have the name of
