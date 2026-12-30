@@ -13,6 +13,7 @@ use super::{Entry, search::fold};
 use crate::{
     natural::{self, Natural},
     tags::{Custom, Field, half_stars, release},
+    tr_in,
 };
 
 /// The group that a name is listed under, after its first character. Letter case and accents
@@ -62,7 +63,7 @@ impl fmt::Display for Initial {
         match self {
             Self::Digit => f.write_str("0-9"),
             Self::Letter(letter) => write!(f, "{letter}"),
-            Self::Other => f.write_str("Other"),
+            Self::Other => f.write_str(tr_in!("initial letter", "Other")),
         }
     }
 }
