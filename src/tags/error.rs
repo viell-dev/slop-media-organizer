@@ -189,12 +189,16 @@ impl Error {
                 write!(f, "The DSD file cannot take the tags: {reason}")?;
             }
             Self::NotRemoved(tag, reason) => {
-                write!(f, "The {} tag cannot be removed: {reason}", tag.name())?;
+                write!(
+                    f,
+                    "The {} tag cannot be removed: {reason}",
+                    tag.english_name()
+                )?;
             }
             Self::ReadOnly(tag) => write!(
                 f,
                 "The {} tag marks something as read-only that this would change",
-                tag.name()
+                tag.english_name()
             )?,
         }
         let mut cause = self.source();

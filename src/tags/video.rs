@@ -7,7 +7,7 @@ use std::{
 };
 
 use super::{Format, matroska, mp4};
-use crate::disc;
+use crate::{disc, tr_in};
 
 /// How many bytes at the start of a file tell its kind.
 const START: u64 = 1024;
@@ -60,20 +60,19 @@ impl Container {
 
     /// What the kind is called.
     #[must_use]
-    pub const fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
-            Self::Mp4 => "MP4 video",
+            Self::Mp4 => tr_in!("file format", "MP4 video"),
             Self::QuickTime => "QuickTime",
             Self::Matroska => "Matroska",
             Self::WebM => "WebM",
             Self::Avi => "AVI",
-            Self::MpegTs => "MPEG transport stream",
-            Self::MpegPs => "MPEG program stream",
-            Self::Asf => "Windows Media video",
+            Self::MpegTs => tr_in!("file format", "MPEG transport stream"),
+            Self::MpegPs => tr_in!("file format", "MPEG program stream"),
+            Self::Asf => tr_in!("file format", "Windows Media video"),
             Self::Flash => "Flash Video",
-            Self::Ogg => "Ogg video",
-            Self::Dvd => "DVD",
-            Self::BluRay => "Blu-ray",
+            Self::Ogg => tr_in!("file format", "Ogg video"),
+            Self::Dvd | Self::BluRay => Format::Video(self).label(),
         }
     }
 
