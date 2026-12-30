@@ -64,6 +64,7 @@ fn gtk_smoke() {
         ("deleting", crate::ui::library::tests::delete_files),
         ("dividing", crate::ui::library::tests::divide_recordings),
         ("updating", crate::ui::library::tests::update),
+        ("picturing", crate::ui::library::tests::take_pictures),
     ];
     let mut ran = false;
     for &(name, part) in parts {

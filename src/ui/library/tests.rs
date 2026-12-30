@@ -52,6 +52,7 @@ mod renaming;
 mod replaygain;
 mod ripping;
 mod same_name;
+mod screenshots;
 mod search;
 mod session;
 mod settings;
@@ -300,6 +301,11 @@ pub(in crate::ui) fn divide_recordings(app: &gtk::Application) {
 pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {
     playlist::round_trip(app);
     adding::round_trip(app);
+}
+
+/// Take the pictures of the documentation site.
+pub(in crate::ui) fn take_pictures(app: &gtk::Application) {
+    screenshots::take_all(app);
 }
 
 /// A slow computer can draw without a pause while a song plays. The commands follow the selection
