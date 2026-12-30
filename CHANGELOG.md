@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A file with an edit that cannot be saved, such as the date `2021-13`, is an issue in the tag editor
+  as soon as you enter it, and no longer counts among the files that a save changes. Until now, the
+  editor said **No issues** until a save had failed
+  ([#646](https://github.com/viell-dev/slop-media-organizer/issues/646)).
+
 ## [0.1.0-beta.2] - 2026-12-30
 
 The second beta. The [guide](https://viell-dev.github.io/slop-media-organizer/) on the website is

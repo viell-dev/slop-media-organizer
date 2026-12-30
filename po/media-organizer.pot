@@ -918,6 +918,10 @@ msgid "Failed to save"
 msgstr ""
 
 #: src/folder/records.rs
+msgid "Cannot save"
+msgstr ""
+
+#: src/folder/records.rs
 msgctxt "file issue"
 msgid "Skipped"
 msgstr ""

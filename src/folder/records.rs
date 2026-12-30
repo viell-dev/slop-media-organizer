@@ -65,16 +65,27 @@ pub struct Records {
 struct Outlook {
     /// What they would lose.
     issues: HashMap<RecordId, Vec<Issue>>,
+    /// Why the edits of these files cannot be saved.
+    refused: HashMap<usize, Refused>,
     /// What the info button lists, in record order.
     previews: BTreeMap<RecordId, Preview>,
-    /// The number of files with edits.
+    /// The number of files with edits that it would write.
     edited: usize,
-    /// The songs within files with edits.
+    /// The same for the songs within files.
     edited_songs: usize,
     /// The files without any that it would write.
     others: BTreeSet<RecordId>,
     /// The files that were read, edited or written since this was found.
     stale: HashSet<usize>,
+}
+
+/// Why a save would refuse the edits of one file, such as a date that does not exist.
+#[derive(Debug)]
+struct Refused {
+    /// Those of the file itself.
+    file: Option<String>,
+    /// Those of the songs in it.
+    songs: Option<String>,
 }
 
 /// What a save does to a record that its cells do not show.
@@ -564,8 +575,9 @@ impl Records {
     }
 
     /// Find out what a save of the pending `changes` would do: which [`others`](Self::others) it
-    /// would write, and what files would lose, which the [`issues`](Self::issues) then say. This
-    /// only looks at files that were read or edited since the last time.
+    /// would write, and what files would lose or why it would refuse them, which the
+    /// [`issues`](Self::issues) then say. This only looks at files that were read or edited since the
+    /// last time.
     pub fn review<'a>(&self, changes: impl Iterator<Item = (CellId, &'a str)>) {
         let outlook = &mut *self.outlook.borrow_mut();
         let stale = mem::take(&mut outlook.stale);
@@ -586,12 +598,10 @@ impl Records {
             review
         });
         let mut edits = self.file_edits(changes);
-        let songs = edited.iter().filter(|record| self.is_song(**record));
-        outlook.edited_songs = songs.count();
-        outlook.edited = edited.len() - outlook.edited_songs;
         for file in stale {
             let entry = &self.entries[file];
             outlook.issues.remove(&entry.row);
+            outlook.refused.remove(&file);
             outlook.others.remove(&entry.row);
             for record in self.rows_of(file) {
                 outlook.previews.remove(&record);
@@ -601,6 +611,11 @@ impl Records {
                 self.review_file(outlook, file, data, &edits);
             }
         }
+        edited.retain(|record| !self.is_refused(outlook, *record));
+        let songs = edited.iter().filter(|record| self.is_song(**record));
+        outlook.edited_songs = songs.count();
+        outlook.edited = edited.len() - outlook.edited_songs;
+        joined.retain(|(record, _)| edited.contains(record));
         for (record, values) in joined {
             outlook
                 .previews
@@ -611,10 +626,50 @@ impl Records {
         }
     }
 
+    /// Whether a save would refuse the edits of a record.
+    fn is_refused(&self, outlook: &Outlook, record: RecordId) -> bool {
+        let refused = outlook.refused.get(&self.rows[record.0 as usize].file);
+        refused.is_some_and(|refused| {
+            if self.is_song(record) {
+                refused.songs.is_some()
+            } else {
+                refused.file.is_some()
+            }
+        })
+    }
+
+    /// Why a save would refuse edits, by the record that says so after one: that of the file, or of
+    /// the first song in it. A save that has failed already says it itself.
+    fn refusals<'a>(&self, outlook: &'a Outlook) -> HashMap<RecordId, &'a String> {
+        let refused = outlook.refused.iter().flat_map(|(&file, refused)| {
+            let row = self.entries[file].row;
+            let of_file = refused.file.as_ref().map(|reason| (row, reason));
+            // One reason is enough if they are saved together with the file.
+            let songs = refused.songs.as_ref();
+            let songs = songs.filter(|songs| refused.file.as_ref() != Some(songs));
+            let first = || self.songs_beside(row).first().copied().unwrap_or(row);
+            of_file
+                .into_iter()
+                .chain(songs.map(|reason| (first(), reason)))
+        });
+        let refused = refused.filter(|(record, _)| !self.unsaved.contains_key(record));
+        refused.collect()
+    }
+
     fn review_file(&self, outlook: &mut Outlook, file: usize, data: &Metadata, edits: &FileEdits) {
         let record = self.entries[file].row;
-        // A save skips files with invalid edits.
         let Planned { file: plan, songs } = self.plan_all(record, edits);
+        if !edits.is_empty() {
+            let refused = Refused {
+                file: plan.as_ref().and_then(|plan| plan.as_ref().err().cloned()),
+                songs: songs
+                    .as_ref()
+                    .and_then(|songs| songs.as_ref().err().cloned()),
+            };
+            if refused.file.is_some() || refused.songs.is_some() {
+                outlook.refused.insert(file, refused);
+            }
+        }
         let (plan, songs) = (plan.and_then(Result::ok), songs.and_then(Result::ok));
         let edited = edits.of_file() || songs.as_ref().is_some_and(SongPlan::needs_tags);
         for (record, library) in self.library_values(file, songs.as_ref()) {
@@ -654,13 +709,15 @@ impl Records {
         }
     }
 
-    /// The number of files with edits, as of the last [`review`](Self::review).
+    /// The number of files with edits that a save would write, as of the last
+    /// [`review`](Self::review).
     #[must_use]
     pub fn edited_files(&self) -> usize {
         self.outlook.borrow().edited
     }
 
-    /// The number of songs within files with edits, as of the last [`review`](Self::review).
+    /// The number of songs within files with edits that a save would write, as of the last
+    /// [`review`](Self::review).
     #[must_use]
     pub fn edited_songs(&self) -> usize {
         self.outlook.borrow().edited_songs
@@ -683,10 +740,12 @@ impl Records {
     /// How many files the info button lists, given the changes that no column shows.
     #[must_use]
     pub fn preview_count<'a>(&self, unseen: impl Iterator<Item = (CellId, &'a str)>) -> usize {
-        let previews = &self.outlook.borrow().previews;
+        let outlook = &*self.outlook.borrow();
+        let previews = &outlook.previews;
         // The pictures are among those of the last review, also with the column.
         let others = unseen.filter(|(_, text)| grid::numbered(text).is_none());
         let others = others.map(|(cell, _)| cell.record);
+        let others = others.filter(|record| !self.is_refused(outlook, *record));
         let others: HashSet<_> = others.filter(|file| !previews.contains_key(file)).collect();
         previews.len() + others.len()
     }
@@ -695,7 +754,9 @@ impl Records {
     /// that no column shows.
     #[must_use]
     pub fn previews<'a>(&self, unseen: impl Iterator<Item = (CellId, &'a str)>) -> Vec<Changed> {
-        let mut previews = self.outlook.borrow().previews.clone();
+        let outlook = &*self.outlook.borrow();
+        let mut previews = outlook.previews.clone();
+        let unseen = unseen.filter(|(cell, _)| !self.is_refused(outlook, cell.record));
         for (record, edits) in self.edits(unseen) {
             let changes = edits.into_iter().map(|(field, after)| ValueChange {
                 field,
@@ -725,16 +786,18 @@ impl Records {
     pub fn issue_count(&self) -> usize {
         let outlook = self.outlook.borrow();
         let losses: usize = outlook.issues.values().map(Vec::len).sum();
-        self.progress.failed as usize + self.unsaved.len() + self.skipped.len() + losses
+        let refused = self.refusals(&outlook).len();
+        self.progress.failed as usize + self.unsaved.len() + refused + self.skipped.len() + losses
     }
 
     /// What went wrong or will be lost, each with the record of its file, in record order: files
     /// that could not be read, that could not be saved, or that a bulk edit skipped, and what a save
-    /// removes, as of the last [`review`](Self::review). Editing a file settles the second and the
-    /// third.
+    /// refuses or removes, as of the last [`review`](Self::review). Editing a file settles the second
+    /// and the third.
     #[must_use]
     pub fn issues(&self) -> Vec<(Issue, RecordId)> {
         let outlook = self.outlook.borrow();
+        let refused = self.refusals(&outlook);
         let records = (0..).map(RecordId).zip(&self.rows);
         let issues = records.flat_map(|(record, row)| {
             let entry = &self.entries[row.file];
@@ -751,6 +814,9 @@ impl Records {
             let unsaved = self.unsaved.get(&record);
             let unsaved =
                 unsaved.map(|error| Issue::new(tr!("Failed to save"), path(), error, error));
+            let refused = refused.get(&record);
+            let refused =
+                refused.map(|&reason| Issue::new(tr!("Cannot save"), path(), reason, reason));
             let skipped = self.skipped.get(&record);
             let skipped = skipped.map(|reason| {
                 Issue::new(
@@ -761,7 +827,7 @@ impl Records {
                 )
             });
             let song = row.song.as_ref().map(OpenSong::number);
-            let issues = [failed, unsaved, skipped].into_iter().flatten();
+            let issues = [failed, unsaved, refused, skipped].into_iter().flatten();
             let issues = issues.map(move |issue| issue.of_song(song));
             let losses = outlook.issues.get(&record).into_iter().flatten().cloned();
             issues.chain(losses).map(move |issue| (issue, record))

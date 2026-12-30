@@ -758,6 +758,29 @@ fn values_without_a_place_in_the_sheet_are_refused() {
     assert!(open.grid.editable(open.cell(1, Title)));
 }
 
+/// The first song stands for all of them, as after a save. What is for the file itself is saved.
+#[test]
+fn refused_songs_are_an_issue_before_a_save() {
+    let mut open = Open::new(with_sheet(&[]), &["a.flac"], |rows| rows);
+    open.edit(0, Album, "Harbor");
+    open.edit(2, Title, "Slow \"Signal\"");
+    let reason = open.grid.invalid_reason(open.cell(2, Title)).unwrap();
+    let reason = format!("1: Title: {reason}");
+    open.records().review(open.grid.changes());
+    let edited = |open: &Open| (open.records().edited_files(), open.records().edited_songs());
+    assert_eq!(edited(&open), (1, 0));
+    assert_eq!(open.issues(), [&*reason]);
+    assert_eq!(open.save(), [false]);
+    assert_eq!(edited(&open), (0, 0));
+    assert_eq!(open.issues(), [&*reason]);
+    let saved = read(&open.files[0], &Custom::default()).unwrap();
+    assert_eq!(saved.fields[&Album], ["Harbor"]);
+    open.edit(2, Title, "Slow");
+    open.records().review(open.grid.changes());
+    assert_eq!(edited(&open), (0, 1));
+    assert_eq!(open.issues(), [""; 0]);
+}
+
 /// A library has a place for everything, and finds it again for the song that it is for.
 #[test]
 fn a_library_keeps_what_the_sheet_has_no_place_for() {
