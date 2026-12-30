@@ -6,6 +6,7 @@ use gtk::{glib, prelude::*};
 use media_organizer::{
     library::Targets,
     tags::{Custom, Field},
+    tr, tr_in,
 };
 
 use super::{
@@ -92,7 +93,10 @@ impl Search {
     /// The names of what searches look at, in the order of the page.
     pub(in crate::ui) fn names(&self, custom: &Custom) -> Vec<String> {
         let targets = self.targets(custom);
-        let files = [(targets.file_name, "File name"), (targets.folder, "Folder")];
+        let files = [
+            (targets.file_name, tr!("File name")),
+            (targets.folder, tr!("Folder")),
+        ];
         let files = files
             .into_iter()
             .filter_map(|(searched, name)| searched.then_some(name));
@@ -177,22 +181,25 @@ type Checks = Rc<RefCell<Vec<(Target, gtk::CheckButton)>>>;
 
 pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    content.append(&note(
+    content.append(&note(tr!(
         "A search finds the files that have each of its words in at least one of the places checked \
-         here. It makes no difference which columns are shown.",
-    ));
-    let files = [(Target::FileName, "File name"), (Target::Folder, "Folder")];
-    let label = gtk::Label::with_mnemonic("Also search custom tags that are added _later");
+         here. It makes no difference which columns are shown."
+    )));
+    let files = [
+        (Target::FileName, tr!("File name")),
+        (Target::Folder, tr!("Folder")),
+    ];
+    let label = gtk::Label::with_mnemonic(tr!("Also search custom tags that are added _later"));
     let new_tags = gtk::CheckButton::builder().child(&label).build();
-    let nothing = note("Nothing is checked, so a search finds no files.");
+    let nothing = note(tr!("Nothing is checked, so a search finds no files."));
 
     let checks = Checks::default();
     content.append(&select_buttons(&checks));
     content.append(&nothing);
-    let title = heading("Files");
+    let title = heading(tr!("Files"));
     content.append(&title);
     content.append(&check_grid(draft, &checks, &title, &files));
-    let title = heading("Tags");
+    let title = heading(tr!("Tags"));
     content.append(&title);
     content.append(&tags(draft, &checks, &title));
     content.append(&new_tags);
@@ -227,7 +234,7 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     Page {
         category: Category::Views,
         key: "search",
-        name: "Search",
+        name: tr_in!("settings", "Search"),
         content,
         show: Box::new(show),
         reset: Box::new(|settings| settings.search = Search::default().complete(&settings.tags)),
@@ -237,7 +244,7 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
 /// The buttons that check all or none of `checks`.
 fn select_buttons(checks: &Checks) -> gtk::Box {
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    for (label, searched) in [("_Select All", true), ("Select _None", false)] {
+    for (label, searched) in [(tr!("_Select All"), true), (tr!("Select _None"), false)] {
         let button = gtk::Button::with_mnemonic(label);
         let checks = Rc::clone(checks);
         button.connect_clicked(move |_| {
