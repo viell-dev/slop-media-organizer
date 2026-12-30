@@ -3339,7 +3339,7 @@ msgstr "Skadade taggar eller ljuddata"
 
 #: src/tags/error.rs
 msgid "Not a recognized audio file"
-msgstr "Inte en ljudfil som känns igen"
+msgstr "Filen känns inte igen som en ljudfil"
 
 #: src/tags/error.rs
 #, rust-format
