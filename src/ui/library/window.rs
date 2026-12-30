@@ -243,6 +243,7 @@ impl Library {
             .build();
         self.welcome.set_margin_top(self.canvas.row_height());
         list.add_overlay(&self.welcome);
+        self.leave_search_from(&list);
         panel.append(&list);
         panel.append(&self.canvas.column_status());
         panel.append(&self.status_line());

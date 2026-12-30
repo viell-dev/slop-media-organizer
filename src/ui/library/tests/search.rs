@@ -13,7 +13,11 @@ use super::{
     Grid, Library, Target, activate, build, field, my_library, names, paths, refresh, row,
     selected, settings::Dialog, title_of, wait_for,
 };
-use crate::ui::{canvas::input, widgets};
+use crate::ui::{
+    canvas::input,
+    library::search::{KEYS, LEAVE},
+    widgets,
+};
 
 /// Search a library and a folder under This device, go on to the files found, follow tags that
 /// change under a search, end it by key and by showing particular files or folders, and choose
@@ -80,11 +84,24 @@ fn in_field(library: &Library) -> bool {
 
 /// Press a key in the search field, as its own key handling sees it.
 fn press(library: &Library, key: gdk::Key) -> bool {
-    let controllers = library.search.observe_controllers();
+    press_in(&library.search, KEYS, key)
+}
+
+/// Press Escape in the file list, and return whether anything had a use for it.
+pub(super) fn escape(library: &Library) -> bool {
+    let canvas = &library.canvas;
+    let around = canvas.ancestor(gtk::Overlay::static_type()).unwrap();
+    input::press(canvas, gdk::Key::Escape, gdk::ModifierType::empty())
+        || press_in(&around, LEAVE, gdk::Key::Escape)
+}
+
+/// Have the key controller of a widget that is called `name` handle a key.
+fn press_in(widget: &impl IsA<gtk::Widget>, name: &str, key: gdk::Key) -> bool {
+    let controllers = widget.observe_controllers();
     let keys = (0..controllers.n_items())
         .filter_map(|index| controllers.item(index))
         .filter_map(|item| item.downcast::<gtk::EventControllerKey>().ok())
-        .find(|keys| keys.name().as_deref() == Some(super::super::search::KEYS))
+        .find(|keys| keys.name().as_deref() == Some(name))
         .unwrap();
     keys.emit_by_name("key-pressed", &[&key, &0u32, &gdk::ModifierType::empty()])
 }
@@ -138,6 +155,21 @@ fn narrow(library: &Library) {
     assert!(library.canvas.is_focus());
     wait_for(|| library.summary.text() == "My Library · 1 of 4 files selected");
     assert_eq!(selected(library), ["a.flac"]);
+
+    // Escape does the same in the list, unless several files are selected.
+    library.search.set_text("bjork");
+    wait_for(|| library.summary.text() == "My Library · 1 of 3 found files selected");
+    let select_all = |grid: &mut Grid| grid.select_all();
+    library.canvas.with_grid(select_all);
+    assert!(!escape(library));
+    assert_eq!(library.search.text(), "bjork");
+    input::click_row(&library.canvas, row(library, "b.flac"));
+    assert!(escape(library));
+    assert_eq!(library.search.text(), "");
+    wait_for(|| library.summary.text() == "My Library · 1 of 4 files selected");
+    assert_eq!(selected(library), ["b.flac"]);
+    assert!(!escape(library), "the key is free without a search");
+    library.canvas.with_grid(Grid::select_none);
 
     // Too many files found are not listed, as without a search.
     library.state.borrow_mut().max_rows = 2;

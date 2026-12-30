@@ -8,9 +8,9 @@ use std::{
     task::{Context, Waker},
 };
 
-use gtk::{glib, prelude::*};
+use gtk::{gdk, glib, prelude::*};
 use media_organizer::{
-    grid::{CellId, FieldId, Position, RecordId, Select},
+    grid::{CellId, FieldId, Grid, Position, RecordId, Select},
     subtracks,
     tags::{self, Custom, Field, Fields},
 };
@@ -339,6 +339,38 @@ fn takes_a_sheet(library: &Rc<Library>, music: &Path) {
     library.settings.borrow_mut().subtracks_beside = false;
 }
 
+/// Escape ends a selection in the table first, and closes the window after that, which asks if
+/// there are changes.
+fn closes_with_escape(library: &Rc<Library>, long: &str) {
+    let escape = |editor: &SubtrackEditor, window: &gtk::Window| {
+        let handled = input::press(&editor.canvas, gdk::Key::Escape, gdk::ModifierType::empty());
+        if !handled {
+            input::escape(window);
+        }
+    };
+    let editor = open(library, long);
+    let window = editor.window.upgrade().unwrap();
+    input::press(
+        &editor.canvas,
+        gdk::Key::Down,
+        gdk::ModifierType::SHIFT_MASK,
+    );
+    escape(&editor, &window);
+    assert!(window.is_visible());
+    assert!(editor.canvas.read_grid(Grid::selects_one_cell));
+    escape(&editor, &window);
+    wait_for(|| !window.is_visible() && enabled(library, "edit-tags"));
+
+    let before = songs(library, long);
+    let editor = open(library, long);
+    let window = editor.window.upgrade().unwrap();
+    type_in(&editor, 1, TITLE, "Encore");
+    escape(&editor, &window);
+    respond("Discard Changes");
+    wait_for(|| !window.is_visible() && enabled(library, "edit-tags"));
+    assert_eq!(songs(library, long), before);
+}
+
 /// Try a save again that could only do one half.
 fn saves_the_other_half(library: &Rc<Library>, long: &str) {
     let editor = open(library, long);
@@ -443,6 +475,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     marks_what_is_heard(&library, &music);
     moves_and_removes(&library, &music);
     takes_a_sheet(&library, &music);
+    closes_with_escape(&library, &long);
     saves_the_other_half(&library, &long);
     saves_the_tags_later(&library, &music.join(&long));
     window.close();

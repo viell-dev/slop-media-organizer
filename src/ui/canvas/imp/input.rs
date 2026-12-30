@@ -128,6 +128,10 @@ impl Canvas {
                 if self.cancel_drag() {
                     return Stop;
                 }
+                // The window can use the key if there is nothing to end here.
+                if self.grid().selects_one_cell() {
+                    return Proceed;
+                }
                 self.grid_mut().select(cursor, Select::Replace);
                 return Stop;
             }
