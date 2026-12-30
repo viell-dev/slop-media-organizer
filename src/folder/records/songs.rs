@@ -1,6 +1,6 @@
 //! The songs within the open files, each with a row of its own.
 
-use std::{borrow::Cow, collections::BTreeMap, sync::Arc, time::Duration};
+use std::{borrow::Cow, collections::BTreeMap, iter, sync::Arc, time::Duration};
 
 use super::{Entry, Records, Row, State};
 use crate::{
@@ -105,8 +105,19 @@ pub struct SongPlan {
     pub sheet: Option<Rewritten>,
     /// Whether they are listed in the tags of the file.
     pub in_tags: bool,
+    /// The other lists of the same songs in the tags of the file, which change with the one that
+    /// counts. They are part of the plan for those.
+    pub also: Vec<&'static str>,
     /// What the library has for them, which it cannot have for a file that it does not know.
     pub kept: KeptSongs,
+}
+
+impl SongPlan {
+    /// Whether the save of the songs changes the tags of the file.
+    #[must_use]
+    pub fn needs_tags(&self) -> bool {
+        self.in_tags || !self.also.is_empty()
+    }
 }
 
 impl Entry {
@@ -204,12 +215,15 @@ impl Entry {
         let (beside, length) = (self.sheet.as_ref(), data.properties.duration());
         let list = self.songs.as_deref().ok_or_else(gone)?;
         let new = Rewritten::new(&data.tags, beside, length, songs).ok_or_else(gone)?;
-        let plan = if new.source.location().is_some() {
-            let key = new.source.key().filter(|_| new.changes());
-            let text = key.map(|key| (key, Some(&*new.after)));
+        let others = Rewritten::others(data, beside, songs);
+        let in_tags = new.source.location().is_some();
+        let plan = if in_tags || !others.is_empty() {
+            let lists = iter::once(&new).filter(|_| in_tags).chain(&others);
+            let texts = lists.clone().filter(|list| list.changes());
+            let texts = texts.filter_map(|list| Some((list.source.key()?, Some(&*list.after))));
             let others = tags::Others {
-                songs: text.as_slice(),
-                chapters: new.chapters.as_ref(),
+                songs: &texts.collect::<Vec<_>>(),
+                chapters: lists.clone().find_map(|list| list.chapters.as_ref()),
                 pictures: edits.pictures.as_deref(),
                 items: &[],
             };
@@ -220,9 +234,12 @@ impl Entry {
         };
         let after = {
             let written = plan.as_ref().and_then(Plan::tags);
-            let sheet = beside.map(|beside| match plan {
-                Some(_) => beside.clone(),
-                None => Beside::planned(&new.after),
+            let sheet = beside.map(|beside| {
+                if in_tags {
+                    beside.clone()
+                } else {
+                    Beside::planned(&new.after)
+                }
             });
             subtracks::list(written.unwrap_or(&data.tags), sheet.as_ref(), length)
         };
@@ -238,13 +255,13 @@ impl Entry {
         {
             return Err(Error::invalid(field, list.reason(field, &value.values)));
         }
-        let in_tags = plan.is_some();
         let sheet = (!in_tags && new.changes()).then_some(new);
         Ok((
             plan,
             SongPlan {
                 sheet,
                 in_tags,
+                also: others.iter().map(|list| list.source.name()).collect(),
                 kept,
             },
         ))
