@@ -418,7 +418,11 @@ impl Compare {
         let facts = self.update_cover(&owner, changed);
         let mut preview = self.preview(&owner);
         let front = preview.rows.remove(&Field::Pictures);
-        let message = owner.rows.changes(preview.cells(), preview.files);
+        let message = if self.matches.borrow().iter().all(Option::is_none) {
+            owner.rows.unmatched()
+        } else {
+            owner.rows.changes(preview.cells(), preview.files)
+        };
         self.summary.set_text(&message);
         self.summary.set_tooltip_text(Some(&message));
         self.apply.set_sensitive(preview.cells() > 0);

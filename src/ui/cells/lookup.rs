@@ -71,6 +71,23 @@ impl Rows {
         }
     }
 
+    /// What to do if none of them has a track.
+    fn unmatched(&self) -> String {
+        let command = self.in_order();
+        match self {
+            Self::Files => tr!(
+                // Translators: {command} is “Match in File Order”.
+                "No file was matched. Choose the tracks above, or “{command}”.",
+                command
+            ),
+            Self::Songs(_) => tr!(
+                // Translators: {command} is “Match in Track Order”.
+                "No song was matched. Choose the tracks above, or “{command}”.",
+                command
+            ),
+        }
+    }
+
     fn take(&self) -> &'static str {
         match self {
             // Translators: Below it is a list of tags to choose from.
