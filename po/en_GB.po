@@ -5607,7 +5607,7 @@ msgstr ""
 
 #: src/ui/library/subtracks.rs
 #, rust-format
-msgid "Subtracks of {name}"
+msgid "Edit Subtracks of {name}"
 msgstr ""
 
 #: src/ui/library/subtracks.rs

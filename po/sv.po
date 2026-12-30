@@ -5608,9 +5608,9 @@ msgid ""
 msgstr ""
 
 #: src/ui/library/subtracks.rs
-#, rust-format
-msgid "Subtracks of {name}"
-msgstr ""
+#, fuzzy, rust-format
+msgid "Edit Subtracks of {name}"
+msgstr "Redigera taggar"
 
 #: src/ui/library/subtracks.rs
 msgid "_Cancel"
