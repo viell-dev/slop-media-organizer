@@ -11,6 +11,7 @@ use crate::{
     grid::{CellId, Grid, RecordId},
     loudness::{Loudness, Values, reference},
     tags::Field,
+    tr, tr_mark, translation,
 };
 
 /// What the values are calculated for.
@@ -223,14 +224,21 @@ impl Group {
 
     /// Why a file has no values, if it could not be measured.
     fn not_measured(&self, calculation: Calculation, reason: &str) -> String {
-        let others = if self.shares.is_none() {
-            ""
+        if self.shares.is_none() {
+            tr!("Not measured: {reason}", reason)
         } else if calculation.by_album() {
-            ", so its album has no new values"
+            tr!(
+                // Translators: “its” refers to the file whose loudness could not be measured.
+                "Not measured, so its album has no new values: {reason}",
+                reason
+            )
         } else {
-            ", so the files that count as one with it have no values"
-        };
-        format!("Not measured{others}: {reason}")
+            tr!(
+                // Translators: “it” is one of several files measured as one track or album.
+                "Not measured, so the files that count as one with it have no values: {reason}",
+                reason
+            )
+        }
     }
 }
 
@@ -267,13 +275,16 @@ impl Measured {
             if self.calculation.by_album()
                 && let Some(album) = source.lost_album(record)
             {
-                let reason = "Not read, so its album has no new values";
+                let reason = tr!(
+                    // Translators: “its” refers to the file whose tags could not be read.
+                    "Not read, so its album has no new values"
+                );
                 self.skipped.insert(record, reason.into());
                 lost.insert(album);
             }
             if source.is_song(record) && source.song_part(record).is_none() {
                 if source.known(record).is_ok() {
-                    let reason = "The list of subtracks no longer has this song";
+                    let reason = tr!("The list of subtracks no longer has this song");
                     self.skipped.insert(record, reason.into());
                 }
                 // There is no part to measure. Never substitute the whole file for a missing
@@ -355,7 +366,8 @@ impl Measured {
             let fits = fits[self.places[record]];
             if !fits {
                 self.places.remove(record);
-                self.skipped.insert(*record, NO_PLACE.into());
+                self.skipped
+                    .insert(*record, translation::find(NO_PLACE).into());
             }
             fits
         });
@@ -505,7 +517,7 @@ impl Measured {
                     self.partly.insert(*record);
                 }
                 if let Err(note) = result {
-                    self.skipped.insert(*record, note.into());
+                    self.skipped.insert(*record, translation::find(note).into());
                 }
             }
         }
@@ -544,11 +556,13 @@ fn fill<'a>(
     missing.map_or(Ok(library), Err)
 }
 
-const NO_PLACE: &str = "The file has no place for these tags";
+const NO_PLACE: &str = tr_mark!("The file has no place for these tags");
 
 /// Why a file has no gain.
-const SILENT: &str = "It is silent or shorter than 0.4 seconds, so there is no loudness to \
-                      calculate a gain from";
+const SILENT: &str = tr_mark!(
+    // Translators: “It” is the audio being measured for ReplayGain.
+    "It is silent or shorter than 0.4 seconds, so there is no loudness to calculate a gain from"
+);
 
 #[cfg(test)]
 mod tests;

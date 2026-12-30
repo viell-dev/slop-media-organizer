@@ -24,6 +24,7 @@ use crate::{
     folder::clock,
     issues::access_reason,
     tags::{self, is_dsd},
+    tr,
 };
 
 /// How long to wait for libmpv before looking whether to stop, in seconds.
@@ -94,9 +95,19 @@ pub(crate) fn decode<T: Send>(
     take: impl Fn(&mut T, &[f32]) + Send,
 ) -> Result<T, String> {
     if disc::kind(path).is_ok_and(|disc| disc.is_some()) {
-        return Err("discs cannot be measured yet".to_owned());
+        return Err(tr!(
+            // Translators: In “Not measured: {reason}”.
+            "discs cannot be measured yet"
+        )
+        .to_owned());
     }
-    let unusable = || "its sound has a form that the app does not know".to_owned();
+    let unusable = || {
+        tr!(
+            // Translators: In “Not measured: {reason}”. “its” refers to the file.
+            "its sound has a form that the app does not know"
+        )
+        .to_owned()
+    };
     let measures = !matches!(purpose, Purpose::Show(_));
     let dsd = purpose == Purpose::Measure && is_dsd(path);
     let (reader, sink) = system::pipe().map_err(|error| error.to_string())?;
@@ -125,7 +136,11 @@ pub(crate) fn decode<T: Send>(
     let mpv = mpv.and_then(|mpv| source::add_own(&mpv).map(|()| mpv));
     let mpv = mpv.map_err(|error| reason(&error))?;
     if stop.load(Ordering::Relaxed) {
-        return Err("it is not needed any more".to_owned());
+        return Err(tr!(
+            // Translators: In “Not measured: {reason}”. “it” is the measurement that was stopped.
+            "it is not needed any more"
+        )
+        .to_owned());
     }
     if measures {
         // By the time the FileLoaded event is read, the file can be closed again and its
@@ -149,7 +164,11 @@ pub(crate) fn decode<T: Send>(
                 Some(News::Event(Ok(Event::EndFile(_)))) => break Ok(()),
                 // It can still have a picture, which is not asked for here.
                 Some(News::Event(Err(Error::Raw(mpv_error::NothingToPlay)))) => {
-                    break Err("it has no sound that can be played".to_owned());
+                    break Err(tr!(
+                        // Translators: In “Not measured: {reason}”. “it” is the file.
+                        "it has no sound that can be played"
+                    )
+                    .to_owned());
                 }
                 Some(News::Event(Err(error))) => break Err(reason(&error)),
                 Some(_) | None => {}
@@ -172,7 +191,12 @@ pub(crate) fn decode<T: Send>(
             // libmpv says nothing of damaged sound, or of a drive that is gone.
             Some(length) if heard + MISSING < length && !stop.load(Ordering::Relaxed) => {
                 let [heard, length] = [heard, length].map(|seconds| clock(whole(seconds)));
-                Err(format!("it ends after {heard} of {length}"))
+                Err(tr!(
+                    // Translators: In “Not measured: {reason}”. The audio ends early, e.g. after 0:01 of 0:04.
+                    "it ends after {heard} of {length}",
+                    heard,
+                    length
+                ))
             }
             _ => Ok(result),
         }

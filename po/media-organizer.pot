@@ -557,6 +557,14 @@ msgstr ""
 msgid "it has the second copy protection BD+, and the library libbdplus could not undo that"
 msgstr ""
 
+#: src/folder/bpm.rs src/ui/cells/tempo/tap.rs
+msgid "BPM is read-only"
+msgstr ""
+
+#: src/folder/bpm.rs
+msgid "Could not find a beat"
+msgstr ""
+
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "File name"
@@ -618,6 +626,41 @@ msgstr ""
 
 #: src/folder/credits.rs
 msgid "There is no place for people in these files"
+msgstr ""
+
+#: src/folder/gain.rs
+#, rust-format
+msgid "Not measured: {reason}"
+msgstr ""
+
+#. Translators: “its” refers to the file whose loudness could not be measured.
+#: src/folder/gain.rs
+#, rust-format
+msgid "Not measured, so its album has no new values: {reason}"
+msgstr ""
+
+#. Translators: “it” is one of several files measured as one track or album.
+#: src/folder/gain.rs
+#, rust-format
+msgid "Not measured, so the files that count as one with it have no values: {reason}"
+msgstr ""
+
+#. Translators: “its” refers to the file whose tags could not be read.
+#: src/folder/gain.rs
+msgid "Not read, so its album has no new values"
+msgstr ""
+
+#: src/folder/gain.rs
+msgid "The list of subtracks no longer has this song"
+msgstr ""
+
+#: src/folder/gain.rs
+msgid "The file has no place for these tags"
+msgstr ""
+
+#. Translators: “It” is the audio being measured for ReplayGain.
+#: src/folder/gain.rs
+msgid "It is silent or shorter than 0.4 seconds, so there is no loudness to calculate a gain from"
 msgstr ""
 
 #: src/folder/names.rs
@@ -2034,6 +2077,32 @@ msgstr ""
 #: src/player.rs
 #, rust-format
 msgid "the player reported an error ({error})"
+msgstr ""
+
+#. Translators: In “Not measured: {reason}”.
+#: src/player/decode.rs
+msgid "discs cannot be measured yet"
+msgstr ""
+
+#. Translators: In “Not measured: {reason}”. “its” refers to the file.
+#: src/player/decode.rs
+msgid "its sound has a form that the app does not know"
+msgstr ""
+
+#. Translators: In “Not measured: {reason}”. “it” is the measurement that was stopped.
+#: src/player/decode.rs
+msgid "it is not needed any more"
+msgstr ""
+
+#. Translators: In “Not measured: {reason}”. “it” is the file.
+#: src/player/decode.rs
+msgid "it has no sound that can be played"
+msgstr ""
+
+#. Translators: In “Not measured: {reason}”. The audio ends early, e.g. after 0:01 of 0:04.
+#: src/player/decode.rs
+#, rust-format
+msgid "it ends after {heard} of {length}"
 msgstr ""
 
 #: src/player/navigation.rs
@@ -6655,10 +6724,6 @@ msgstr ""
 
 #: src/ui/cells/tempo.rs
 msgid "Unsure BPM · Tap along to check the tempo"
-msgstr ""
-
-#: src/ui/cells/tempo/tap.rs
-msgid "BPM is read-only"
 msgstr ""
 
 #: src/ui/cells/tempo/tap.rs

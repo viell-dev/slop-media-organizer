@@ -1023,3 +1023,42 @@ fn the_playlist_explains_its_marks_and_keeps_the_players_reason() {
     translated(&detail);
     assert!(detail.contains("Error {reason}"));
 }
+
+fn editor() -> Grid {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let custom = Custom::default();
+    let mut records = Records::new(dir.clone(), vec!["tone.flac".into()], custom.clone());
+    records.set(
+        RecordId(0),
+        Ok(tags::read(&dir.join("tone.flac"), &custom).unwrap()),
+    );
+    Grid::new(Box::new(records))
+}
+
+#[test]
+fn the_editor_explains_why_bpm_or_replaygain_was_skipped() {
+    use media_organizer::folder::{Calculation, Measured, bpm::Tempos};
+
+    start();
+    let mut grid = editor();
+    let record = RecordId(0);
+    let note = |grid: &Grid| {
+        let records = grid.source::<Records>().unwrap();
+        let issues = records.issues();
+        assert_eq!(issues.len(), 1);
+        let reason = issues[0].0.reason();
+        translated(&reason);
+        reason.into_owned()
+    };
+    let mut tempos = Tempos::new(&grid, &[record], true);
+    tempos.add(record, Ok(None));
+    assert_eq!(tempos.apply(&mut grid), (0, 0, 1));
+    note(&grid);
+    for calculation in [Calculation::Tracks, Calculation::OneAlbum] {
+        let mut measured = Measured::new(calculation, &grid, &[record]);
+        measured.add(record, Err("Error {reason}".to_owned()));
+        measured.apply(&mut grid);
+        assert!(note(&grid).contains("Error {reason}"));
+    }
+    assert_eq!(grid.pending_edits(), 0);
+}
