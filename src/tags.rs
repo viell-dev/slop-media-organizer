@@ -53,6 +53,8 @@ mod tta;
 mod values;
 mod video;
 pub(crate) use carry::{Original, Parts, carry};
+#[cfg(windows)]
+pub(crate) use cd::is_disc_drive;
 pub(crate) use cd::unlisted_on_cd;
 pub use cd::{is_cd, is_on_cd, number_on_cd};
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};

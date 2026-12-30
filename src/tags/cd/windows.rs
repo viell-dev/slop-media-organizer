@@ -26,8 +26,8 @@ fn last() -> MutexGuard<'static, Option<(Contents, cd::Texts)>> {
     LAST.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The top folders of the drives for discs, such as `D:\`.
-fn is_place(folder: &Path) -> bool {
+/// Whether a folder is the top one of a drive for discs, such as `D:\`.
+pub(crate) fn is_disc_drive(folder: &Path) -> bool {
     let mut parts = folder.components();
     let is_top = matches!(parts.next(), Some(Component::Prefix(_)))
         && matches!(parts.next(), Some(Component::RootDir))
@@ -48,13 +48,13 @@ pub(super) fn is_cd(folder: &Path) -> bool {
 pub(super) fn is_song(file: &Path) -> bool {
     let extension = file.extension();
     extension.is_some_and(|extension| extension.eq_ignore_ascii_case("cda"))
-        && file.parent().is_some_and(is_place)
+        && file.parent().is_some_and(is_disc_drive)
 }
 
 /// Windows only shows the songs of a disc without files, as files of 44 bytes that say where the song
 /// is. This gives them the same names on every disc.
 pub(super) fn unlisted(folder: &Path) -> Vec<PathBuf> {
-    if !is_place(folder) {
+    if !is_disc_drive(folder) {
         return Vec::new();
     }
     last().take();

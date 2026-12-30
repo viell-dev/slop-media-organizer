@@ -8,12 +8,15 @@ mod css;
 mod image;
 
 use std::{
+    borrow::Cow,
     ffi::{OsStr, OsString},
     fs,
     io::{self, ErrorKind},
     path::{Path, PathBuf},
 };
 
+#[cfg(windows)]
+use crate::tags;
 use crate::tags::Container;
 pub(crate) use aacs::cause;
 
@@ -51,6 +54,21 @@ impl Disc {
             place: place.to_owned(),
         };
         Ok(kind(path)?.map(disc))
+    }
+
+    /// The path of the place for the library that reads the disc.
+    pub(crate) fn device(&self) -> Cow<'_, Path> {
+        #[cfg(windows)]
+        if self.kind == Container::Dvd && self.place.parent().is_none() {
+            // libdvdread does not find the folder `E:\`, as it looks for `E:`. It then takes the path
+            // for an image, which works for a drive with libdvdcss, and only that way it asks the
+            // drive for the keys. Without libdvdcss, this is a name for the folder that it does find.
+            let has_keys = tags::is_disc_drive(&self.place) && css::is_there();
+            if !has_keys {
+                return self.place.join(".").into();
+            }
+        }
+        self.place.as_path().into()
     }
 
     /// Why the disc cannot be played here, as far as that is known beforehand.

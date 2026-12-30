@@ -97,7 +97,8 @@ pub(super) fn set(
         return Ok(address(path));
     };
     // The libraries for discs take no address, and the bindings only take Unicode.
-    let place = disc.place.to_str();
+    let place = disc.device();
+    let place = place.to_str();
     let place = place.ok_or(Error::Raw(mpv_error::LoadingFailed))?;
     let (device, address) = if dvd {
         ("dvd-device", "dvd://")

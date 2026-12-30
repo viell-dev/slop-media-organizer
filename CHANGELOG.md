@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- DVDs in a drive play on Windows, and so do those whose files are at the top of any other drive.
+  Before, the player said that the disc could not be opened
+  ([#609](https://github.com/viell-dev/slop-media-organizer/issues/609)).
+
 ## [0.1.0-alpha.47] - 2026-12-30
 
 The first steps in the app are easier: drag your folders to the window, play a whole folder or artist

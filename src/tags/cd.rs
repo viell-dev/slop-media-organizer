@@ -19,6 +19,8 @@ use lofty::{
 };
 
 use crate::stat::Stat;
+#[cfg(windows)]
+pub(crate) use system::is_disc_drive;
 
 /// The texts for a song. Most CDs have none.
 #[derive(Default)]
