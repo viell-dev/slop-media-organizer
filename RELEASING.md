@@ -8,11 +8,13 @@ CLI with permission to push tags. GitHub Actions publishes the assets for Linux 
 
 1. Choose a bare SemVer version such as `0.1.0-alpha.2`. Set it in `Cargo.toml` and
    run `cargo check --offline` to update the lockfile. Check that the lockfile diff
-   only changes the package version. Update the version in the README's status and
-   installation sections.
+   only changes the package version. Update the version everywhere in the README, which
+   also has links to the files of the release.
 2. Move the **Unreleased** changes in [CHANGELOG.md](./CHANGELOG.md) to a section for
    the version, dated in UTC, and leave an empty **Unreleased** section. The workflow
-   copies the dated section's body into the release notes.
+   copies the dated section's body into the release notes, after a line with links to the
+   installer and the AppImage. It joins the lines of each paragraph, as GitHub would show
+   every line break.
 3. Decide whether the build has something that only a person can judge: how it looks
    and feels, or which of several ways to go. Without that, it needs no test request.
    Otherwise open and assign one before publication. Link it from the changelog section,

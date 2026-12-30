@@ -98,7 +98,7 @@ pub(crate) fn release(server: SocketAddr, version: &str, path: &str, file: &[u8]
         "tag_name": version,
         "draft": false,
         "prerelease": version.contains('-'),
-        "body": format!("New in {version}"),
+        "body": format!("**Download:** [Installer](https://example.com)\n\nNew in {version}"),
         "assets": [
             { "name": "sources.tar", "state": "uploaded", "size": 1, "digest": "sha256:00",
               "browser_download_url": "" },

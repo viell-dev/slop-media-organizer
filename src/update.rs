@@ -177,7 +177,13 @@ impl App {
         let chosen = newer.iter().position(usable).unwrap_or(0);
         let notes = newer.iter().skip(chosen).map(|(version, release)| {
             let notes = release["body"].as_str().unwrap_or_default();
-            (version.clone(), notes.to_owned())
+            // The line with the links for a first installation is not needed here.
+            let rest = notes.strip_prefix("**Download:**");
+            let rest = rest.and_then(|rest| rest.split_once("\n\n"));
+            (
+                version.clone(),
+                rest.map_or(notes, |(_, rest)| rest).to_owned(),
+            )
         });
         Ok(newer.get(chosen).map(|(version, release)| Update {
             version: version.clone(),
