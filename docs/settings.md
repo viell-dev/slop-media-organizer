@@ -10,7 +10,7 @@ while a tag editor is open.
   waits for **Apply** too.
 - No setting changes a file. What the pages under **Advanced** say counts from the next save.
 
-The settings are in the file `settings.ini`, in [the folder of the app](./app-files.md).
+[Folders and files of the app](./app-files.md) says in which files the settings are.
 
 ## Views
 
@@ -79,8 +79,8 @@ For [**Tags from File Name**](./file-names.md).
 
 The [characters that are replaced](./renaming.md#characters-that-a-name-cannot-have) in the names
 of files and folders. At first, each character that Windows, macOS or Linux does not allow in a
-name becomes `_`. The check mark turns a replacement on or off, and **Add** makes one for a text
-of your own.
+name becomes `_`. The check mark turns a replacement on or off, except for those that your own
+system needs, and **Add** makes one for a text of your own.
 
 ### Converting Files
 

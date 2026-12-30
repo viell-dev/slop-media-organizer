@@ -9,17 +9,21 @@ Click it for the window **Library issues**.
 Each entry says what failed, with which file and in which folder, and why. These are the kinds:
 
 - **Failed to read:** a file could not be read. **Not a recognized audio file** is a file that has
-  the ending of a song and something else in it, often a download that was cut off. **Damaged
-  tags or audio data** is a file that starts right and then breaks.
+  the ending of a song and something else in it, or nothing at all. **Damaged tags or audio
+  data** is a file that starts right, and whose tags or description of the sound then break off.
 - **Failed to list:** a file or folder could not be looked at, mostly because you are not allowed
   to open it.
 - **Check subtracks:** the songs that a [recording](./subtracks.md) lists do not fit it, or the CUE
   sheet beside it cannot be read.
 
+A file that is only cut off later, such as half a download, is no issue here. The app reads the
+start of each file, and not all of its sound. Such a song ends too early when you play it, or does
+not play at all.
+
 Select an entry and choose **Show in List**, or double-click it. The window closes, and the list
 behind it selects the file, so that you can play it, open its folder with **Show in File
-Manager**, or [delete it](#delete-files). Ctrl+C copies the selected entries as text, with the
-full path of each file.
+Manager** or **Show in Explorer**, or [delete it](#delete-files). Ctrl+C copies the selected
+entries as text, with the full path of each file.
 
 An issue goes away once a refresh finds it settled: after you have replaced the file with a good
 copy, for example, or removed it.

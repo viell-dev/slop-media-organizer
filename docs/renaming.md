@@ -64,7 +64,9 @@ other file has taken one of the old names.
 A title can have characters that a file name cannot have, such as `?` or `:`. At first, each of
 them becomes `_`. **Renaming Files** in **Settings** lists what is replaced and by what. The list
 covers what Windows, macOS and Linux do not allow, so that you can copy your files anywhere. Turn
-off what your systems allow, choose other replacements, or add texts of your own.
+off what your systems allow, choose other replacements, or add texts of your own. What the system
+that you use the app on does not allow is always replaced, which on Windows is nearly all of the
+list.
 
 ## Your own templates
 
