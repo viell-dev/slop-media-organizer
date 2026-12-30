@@ -1,11 +1,14 @@
 //! Run library checks with conspicuous translations in their own process. Other tests rely on
 //! the original English messages.
 
-use std::sync::Once;
+use std::{fs, path::Path, sync::Once};
 
 use media_organizer::{
+    folder::Records,
+    grid::RecordId,
+    issues::Issue,
     tags::{
-        Container, Custom, CustomId, CustomTag, Error, Field, Format, Id3Version, Location,
+        self, Container, Custom, CustomId, CustomTag, Error, Field, Format, Id3Version, Location,
         NativeKey, Part, TagKind, Use,
     },
     translation,
@@ -110,4 +113,59 @@ fn unavailable_bulk_choices_name_the_field_and_its_allowed_uses() {
             assert!(reason.contains(usage.title()), "{reason}");
         }
     }
+}
+
+#[test]
+fn the_save_warning_keeps_the_file_name_and_the_values_that_would_be_lost() {
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let name = Path::new("Track {heading}.mp3");
+    let path = dir.path().join(name);
+    let mut bytes = include_bytes!("fixtures/tone.mp3").to_vec();
+    let mut legacy = [0; 128];
+    legacy[..3].copy_from_slice(b"TAG");
+    let title = "Song {tag}";
+    legacy[3..][..title.len()].copy_from_slice(title.as_bytes());
+    legacy[127] = 255; // No genre, so only the title is lost.
+    bytes.extend(legacy);
+    fs::write(&path, &bytes).unwrap();
+
+    let mut custom = Custom::default();
+    let mut rules = custom.rules().clone();
+    rules.choose(Format::Mp3, Location::Id3v1, Use::Remove);
+    custom.set_rules(rules);
+    let mut records = Records::new(dir.path().into(), vec![name.into()], custom.clone());
+    records.set(RecordId(0), Ok(tags::read(&path, &custom).unwrap()));
+    records.review(std::iter::empty());
+    let issues = records.issues();
+    let [(warning, RecordId(0))] = &issues[..] else {
+        panic!("{issues:?}");
+    };
+    let heading = translation::find("Save removes values");
+    translated(heading);
+    let shown = warning.title();
+    translated(&shown);
+    assert!(
+        shown.contains(heading) && shown.contains("Track {heading}.mp3"),
+        "{shown}"
+    );
+    translated(&warning.reason());
+    assert!(warning.reason().contains("ID3v1"));
+    let detail = warning.detail().unwrap();
+    translated(&detail);
+    assert!(
+        detail.contains(title) && detail.contains(Field::Title.display_name()),
+        "{detail}"
+    );
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn issue_headings_keep_the_subtrack_number_and_technical_details() {
+    start();
+    let issue = Issue::new("Failed", "Album {song}.flac", "Reason", "Details").of_song(Some(17));
+    let title = issue.title();
+    translated(&title);
+    assert!(title.contains("17") && title.contains("Album {song}.flac"));
+    assert_eq!(issue.detail().as_deref(), Some("Details"));
 }

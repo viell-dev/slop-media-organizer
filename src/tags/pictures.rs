@@ -14,6 +14,7 @@ use super::{
     Error, Fields, Format, InFile, ItemContent, Items, Kept, Location, Metadata, Others, Plan,
     TagKind, Use, binary, plan_with, text::PICTURE, values::within,
 };
+use crate::tr_mark;
 
 /// The most bytes that a new picture can have. An Ogg file stores it as text, which is a third longer,
 /// and the app reads no item of more than 16 MiB.
@@ -35,9 +36,10 @@ const DAMAGE: usize = 1024;
 /// Why an edit cannot change a picture that goes with the next save of the file anyway.
 pub(crate) const REMOVED: &str = "A save removes it, as the settings say";
 
-const TWO_OF_A_TYPE: &str = "An APE tag can only have one picture of each type";
-const TWO_ICONS: &str = "A file can only have one picture of each of the two types for icons";
-const OGG_FLAC_FULL: &str = "The pictures are too large for an Ogg FLAC file together";
+const TWO_OF_A_TYPE: &str = tr_mark!("An APE tag can only have one picture of each type");
+const TWO_ICONS: &str =
+    tr_mark!("A file can only have one picture of each of the two types for icons");
+const OGG_FLAC_FULL: &str = tr_mark!("The pictures are too large for an Ogg FLAC file together");
 
 /// What a picture shows, by the number that `ID3v2` and FLAC files store.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]

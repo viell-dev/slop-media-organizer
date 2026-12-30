@@ -6,7 +6,10 @@ use std::{
     path::{Component, MAIN_SEPARATOR as SLASH, Path, PathBuf},
 };
 
-use crate::folder::{printable, root_name};
+use crate::{
+    folder::{printable, root_name},
+    tr,
+};
 
 /// Something that went wrong, with the file or folder it is about.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,8 +80,20 @@ impl Issue {
 pub fn file_title(heading: &str, path: &Path, song: Option<u32>) -> String {
     let name = printable(root_name(path).to_string_lossy());
     match song {
-        Some(song) => format!("{heading}: Subtrack {song} of {name}"),
-        None => format!("{heading}: {name}"),
+        Some(song) => tr!(
+            // Translators: {heading} is the issue or change, {song} the subtrack number and
+            // {name} the name of the file that contains it.
+            "{heading}: Subtrack {song} of {name}",
+            heading,
+            song,
+            name
+        ),
+        None => tr!(
+            // Translators: {heading} is the issue or change, {name} a file or folder name.
+            "{heading}: {name}",
+            heading,
+            name
+        ),
     }
 }
 
