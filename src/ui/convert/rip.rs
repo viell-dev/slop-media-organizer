@@ -390,7 +390,7 @@ impl RipSongs {
             let targets = found.program.as_ref();
             let targets = targets.map_or_default(|program| program.targets.clone());
             this.state.borrow_mut().search = Some(found);
-            this.common.formats.offer(targets);
+            this.common.formats.offer(targets, None);
             let format = this.state.borrow_mut().format.take();
             if let Some(format) = format {
                 this.common.formats.choose(format);

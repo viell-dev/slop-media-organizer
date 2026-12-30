@@ -270,12 +270,14 @@ impl ConvertFiles {
         };
         let program = search.program.as_ref();
         let targets = program.map_or_default(|program| program.targets.clone());
+        let is_able = !targets.is_empty();
         let all = self.widgets.all.is_active();
         let targets = targets.into_iter();
         let targets = targets.filter(|target| all || selection.suits(*target));
         let targets = targets.collect();
         drop(state);
-        self.common.formats.offer(targets);
+        let none = is_able.then_some(tr!("No useful format"));
+        self.common.formats.offer(targets, none);
         self.update();
     }
 
@@ -308,8 +310,7 @@ impl ConvertFiles {
             (.., None) => Some(
                 tr!(
                     // Translators: “Show all formats” is the check box with that name.
-                    "No format makes these files better or smaller without a loss. Turn on “Show \
-                     all formats” to convert them anyway."
+                    "Turn on “Show all formats” to convert these files anyway."
                 )
                 .to_owned(),
             ),

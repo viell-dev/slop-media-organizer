@@ -2555,7 +2555,8 @@ file is ever replaced.
   sample rate of the file. MP3 files get the best variable quality (V0).
 - Only formats that make sense for the selected files are in the list. FLAC is not there if one of
   them is lossy, as that would only make it larger, and neither is a format that all of them have
-  already. **Show all formats** offers these too.
+  already. **Show all formats** offers these too. If the list says **No useful format**, as for
+  files that are all MP3, this is the way to convert them anyway.
 - A warning says if the sound gets worse, for example because a lossy file gets another lossy
   format, or because surround sound is mixed into two channels for MP3.
 - **Save** puts the new files next to the existing ones, into the folder
