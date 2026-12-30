@@ -26,19 +26,26 @@ use crate::{
     player::{Level, Levels, Playable},
     reorder::To,
     tags::{Container, Custom, Field, Format, SEPARATOR},
+    tr, tr_mark, translation,
 };
 
 /// The mark of the song that the playlist is at.
 const CURRENT: Mark = Mark {
     kind: MarkKind::Current,
-    meaning: "current song",
+    meaning: tr_mark!(
+        // Translators: A mark beside the song being played, read by screen readers.
+        "current song"
+    ),
     highlighted: false,
 };
 
 /// The mark of a song that could not be played.
 const FAILED: Mark = Mark {
     kind: MarkKind::Failed,
-    meaning: "could not be played",
+    meaning: tr_mark!(
+        // Translators: A mark beside a song in the playlist, read by screen readers.
+        "could not be played"
+    ),
     highlighted: false,
 };
 
@@ -79,7 +86,7 @@ impl Song {
         let title = self.entry.values(Field::Title, custom).join(SEPARATOR);
         if title.is_empty() {
             if let Some(number) = self.entry.number() {
-                return format!("Subtrack {number}");
+                return tr!("Subtrack {number}", number);
             }
             return disc::name(&self.path()).to_string_lossy().into_owned();
         }
@@ -740,7 +747,7 @@ impl Source for Playlist {
             return None;
         }
         if let Some(reason) = self.failures.get(&record) {
-            return Some(format!("Could not be played: {reason}").into());
+            return Some(tr!("Could not be played: {reason}", reason).into());
         }
         self.song(record).entry.note().map(printable)
     }
@@ -754,11 +761,17 @@ impl Source for Playlist {
     }
 
     fn mark(&self, record: RecordId) -> Option<Mark> {
-        if self.failures.contains_key(&record) {
-            Some(FAILED)
+        let mark = if self.failures.contains_key(&record) {
+            FAILED
+        } else if self.current() == Some(record) {
+            CURRENT
         } else {
-            (self.current() == Some(record)).then_some(CURRENT)
-        }
+            return None;
+        };
+        Some(Mark {
+            meaning: translation::find(mark.meaning),
+            ..mark
+        })
     }
 
     fn place(&self, record: RecordId) -> Option<u32> {

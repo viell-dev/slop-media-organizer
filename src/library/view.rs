@@ -19,6 +19,7 @@ use crate::{
     },
     grid::{Branch, CellId, FieldId, Mark, MarkKind, Part, RecordId, Source, Symbols},
     tags::{Custom, Field},
+    tr,
 };
 
 /// Which indexed files the file list shows.
@@ -153,7 +154,7 @@ impl Playing {
     pub fn mark(&self) -> Mark {
         Mark {
             kind: MarkKind::Current,
-            meaning: "current song",
+            meaning: tr!("current song"),
             highlighted: self.listed,
         }
     }
@@ -481,7 +482,7 @@ pub(super) fn file_stand_in<'a>(
     let title = columns.get(field) == Column::Tag(Field::Title);
     title.then(|| {
         if let Some(within) = &entry.within {
-            return format!("Subtrack {}", within.song.number).into();
+            return tr!("Subtrack {number}", number = within.song.number).into();
         }
         let path = root.join(&entry.path);
         if disc::folder(&path).is_none() {

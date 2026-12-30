@@ -932,7 +932,7 @@ impl Source for Records {
     fn stand_in(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
         let song = self.rows[record.0 as usize].song.as_ref()?;
         let title = self.columns.get(field) == Column::Tag(Field::Title);
-        title.then(|| format!("Subtrack {}", song.number()).into())
+        title.then(|| tr!("Subtrack {number}", number = song.number()).into())
     }
 
     fn edited(&mut self, record: RecordId) {

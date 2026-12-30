@@ -853,6 +853,12 @@ msgctxt "file issue"
 msgid "Skipped"
 msgstr ""
 
+#: src/folder/records.rs src/library/playlist.rs src/library/view.rs
+#: src/subtracks/check.rs
+#, rust-format
+msgid "Subtrack {number}"
+msgstr ""
+
 #: src/folder/records.rs
 #, rust-format
 msgid "ID3v2.2 becomes {version}, which can lose data that the app cannot read"
@@ -1868,6 +1874,21 @@ msgstr ""
 msgid "Not reachable: the last refresh could not read the folder of this file. Its drive or network share may not be connected. Its last known values are kept."
 msgstr ""
 
+#. Translators: A mark beside the song being played, read by screen readers.
+#: src/library/playlist.rs src/library/view.rs
+msgid "current song"
+msgstr ""
+
+#. Translators: A mark beside a song in the playlist, read by screen readers.
+#: src/library/playlist.rs
+msgid "could not be played"
+msgstr ""
+
+#: src/library/playlist.rs
+#, rust-format
+msgid "Could not be played: {reason}"
+msgstr ""
+
 #: src/library/saving.rs
 #, rust-format
 msgid "CUE sheet: {error}"
@@ -2013,6 +2034,14 @@ msgstr ""
 #: src/player.rs
 #, rust-format
 msgid "the player reported an error ({error})"
+msgstr ""
+
+#: src/player/navigation.rs
+msgid "Could not open the disc menu. You can still play titles directly."
+msgstr ""
+
+#: src/player/navigation.rs
+msgid "This disc needs Java and BD-J support in libbluray for its menus. Playing the main title."
 msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the file.
@@ -2507,11 +2536,6 @@ msgstr ""
 #: src/subtracks/check.rs
 #, rust-format
 msgid "{source}: {song}"
-msgstr ""
-
-#: src/subtracks/check.rs
-#, rust-format
-msgid "Subtrack {number}"
 msgstr ""
 
 #. Translators: More subtracks that differ between the two lists.
