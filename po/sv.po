@@ -4068,7 +4068,7 @@ msgstr ""
 
 #. Translators: The name of a table: the files of the library.
 #: src/ui/appearance.rs src/ui/column_settings/tables.rs
-#: src/ui/library/window.rs src/ui/wizard/files.rs
+#: src/ui/library/window.rs src/ui/settings/search.rs src/ui/wizard/files.rs
 msgid "Files"
 msgstr ""
 
@@ -4829,7 +4829,8 @@ msgstr ""
 msgid "Find a tag"
 msgstr ""
 
-#: src/ui/cells/from_name.rs src/ui/wizard/template/editor.rs
+#: src/ui/cells/from_name.rs src/ui/settings/search.rs src/ui/settings/tags.rs
+#: src/ui/wizard/template/editor.rs
 #, fuzzy
 msgid "Tags"
 msgstr "Redigera taggar"
@@ -4879,6 +4880,7 @@ msgid "Preview"
 msgstr ""
 
 #: src/ui/cells/from_name.rs src/ui/computed/dialog.rs
+#: src/ui/settings/search.rs
 msgid "File name"
 msgstr ""
 
@@ -5107,7 +5109,7 @@ msgstr ""
 #: src/ui/editor/saving.rs src/ui/library.rs src/ui/library/forgetting.rs
 #: src/ui/library/libraries.rs src/ui/library/subtracks.rs
 #: src/ui/library/updates.rs src/ui/settings/advanced.rs
-#: src/ui/wizard/template/editor.rs
+#: src/ui/settings/mapping.rs src/ui/wizard/template/editor.rs
 msgid "Cancel"
 msgstr ""
 
@@ -5138,7 +5140,7 @@ msgstr ""
 msgid "Loading cover"
 msgstr ""
 
-#: src/ui/cells/lookup/compare.rs
+#: src/ui/cells/lookup/compare.rs src/ui/settings/tags.rs
 msgctxt "heading"
 msgid "Tag"
 msgstr ""
@@ -9110,6 +9112,7 @@ msgid "Never split the name in the field (Enter)"
 msgstr ""
 
 #: src/ui/settings/artists.rs src/ui/settings/lists.rs
+#: src/ui/settings/mapping.rs
 msgid "Remove"
 msgstr ""
 
@@ -9386,6 +9389,67 @@ msgstr ""
 msgid "Replace {text} with {with}, {systems}"
 msgstr ""
 
+#. Translators: Space, Shift and Ctrl are keys. Set All Fields is a menu.
+#: src/ui/settings/mapping.rs
+msgid "Space hides or shows a tag without changing how it is saved. Select several rows with Shift or Ctrl. Set All Fields applies to every tag in a selected group."
+msgstr ""
+
+#. Translators: Reset Page is a button. Default is what the column Fields says then.
+#: src/ui/settings/mapping.rs
+msgid "Reset Page puts the fields of every tag on Default, except those used by custom tags. It keeps visibility, order and custom tags."
+msgstr ""
+
+#: src/ui/settings/mapping.rs
+msgid "Tag Mapping"
+msgstr ""
+
+#: src/ui/settings/mapping.rs
+#, fuzzy
+msgid "_Edit Tag"
+msgstr "Redigera taggar"
+
+#: src/ui/settings/mapping.rs
+msgid "Choose the fields that files store the selected tag in, or rename a custom tag (Enter)"
+msgstr ""
+
+#: src/ui/settings/mapping.rs
+#, fuzzy
+msgid "Add C_ustom Tag"
+msgstr "Redigera taggar"
+
+#: src/ui/settings/mapping.rs
+msgid "Define a tag of your own"
+msgstr ""
+
+#: src/ui/settings/mapping.rs
+#, fuzzy
+msgid "Re_move Custom Tag"
+msgstr "Redigera taggar"
+
+#: src/ui/settings/mapping.rs
+msgid "Remove the selected custom tag. Files keep their values unless unmapped fields are removed"
+msgstr ""
+
+#: src/ui/settings/mapping.rs
+#, fuzzy
+msgid "Could not add a custom tag"
+msgstr "Redigera taggar"
+
+#. Translators: A menu. A choice there applies to all fields of the selected tags.
+#: src/ui/settings/mapping.rs
+msgid "Set All _Fields"
+msgstr ""
+
+#: src/ui/settings/mapping.rs
+#, fuzzy, rust-format
+msgid "Selected tags: {count}"
+msgstr "Redigera taggar"
+
+#: src/ui/settings/mapping.rs
+#, rust-format
+msgid "Remove the custom tag “{name}”?"
+msgstr ""
+
 #: src/ui/settings/menu_entry.rs
 msgid "Show in the application _menu"
 msgstr ""
@@ -9404,6 +9468,77 @@ msgstr ""
 #: src/ui/settings/menu_entry.rs
 #, rust-format
 msgid "There is an entry already that this copy has not made. It opens {program}. If you turn this on, it is replaced."
+msgstr ""
+
+#. Translators: Tag Mapping is a page of the settings.
+#: src/ui/settings/metadata.rs
+msgid "A file can have several kinds of metadata. Here you choose for each what the app reads, and what a save in the tag editor does with it. Tag Mapping has the same choice for single fields."
+msgstr ""
+
+#. Translators: {metadata} is a kind of metadata, such as ID3v2. {format} is a file
+#. format, such as FLAC.
+#: src/ui/settings/metadata.rs
+#, rust-format
+msgid "{metadata} in {format} files"
+msgstr ""
+
+#: src/ui/settings/metadata.rs
+msgid "Metadata that does not belong in its file format"
+msgstr ""
+
+#: src/ui/settings/metadata.rs
+msgid "Such as an ID3v2 tag in a FLAC file"
+msgstr ""
+
+#: src/ui/settings/metadata.rs
+msgid "ID3v2.3 is for players that cannot read the newer version. It has no fields for some tags, and no place for a date with a month but no day."
+msgstr ""
+
+#: src/ui/settings/metadata.rs
+msgid "Unmapped fields"
+msgstr ""
+
+#: src/ui/settings/metadata.rs
+#, fuzzy
+msgid "Metadata in Files"
+msgstr "{files} fil"
+
+#: src/ui/settings/metadata.rs
+msgid "What the choices do"
+msgstr ""
+
+#. Translators: Read and update is one of the choices.
+#: src/ui/settings/metadata.rs
+msgid "Nothing is added to metadata with Read and update, not even another tag. Such metadata can be there for one purpose, such as an APE tag with nothing but ReplayGain."
+msgstr ""
+
+#: src/ui/settings/metadata.rs
+msgid "The tag editor lists under Issues what is lost with a save. Where no metadata is written, only the library has the tags."
+msgstr ""
+
+#. Translators: Pictures is a tag on the page Tag Mapping of the settings.
+#: src/ui/settings/metadata.rs
+msgid "Attached pictures in Matroska and WebM files are separate from the tags. Only Pictures in Tag Mapping can remove them automatically."
+msgstr ""
+
+#: src/ui/settings/metadata.rs
+msgid "Version that a save writes"
+msgstr ""
+
+#: src/ui/settings/metadata.rs
+msgid "Remove all _unmapped fields"
+msgstr ""
+
+#. Translators: The text between {start} and {end} is bold.
+#: src/ui/settings/metadata.rs
+#, rust-format
+msgid "{start}Every save deletes unmapped fields from the metadata it writes in every open file.{end} This cannot be undone. No copy is kept."
+msgstr ""
+
+#. Translators: Tag Mapping is a page of the settings, and Set All Fields a menu there with
+#. the choice Remove. Ignore is a choice for a field.
+#: src/ui/settings/metadata.rs
+msgid "A field is unmapped if no tag lists it in Tag Mapping. The common fields for pictures, ReplayGain, ratings and lyrics are mapped. To remove them too, select their tags under Tag Mapping and choose Set All Fields → Remove. To keep another field, add it to a custom tag and choose Ignore. Metadata that is only read or ignored stays as it is."
 msgstr ""
 
 #: src/ui/settings/names.rs
@@ -9537,6 +9672,35 @@ msgstr ""
 msgid "Entire collection or a library is always shown, so that the files can be found"
 msgstr ""
 
+#: src/ui/settings/search.rs
+msgid "Folder"
+msgstr ""
+
+#: src/ui/settings/search.rs
+msgid "A search finds the files that have each of its words in at least one of the places checked here. It makes no difference which columns are shown."
+msgstr ""
+
+#: src/ui/settings/search.rs
+msgid "Also search custom tags that are added _later"
+msgstr ""
+
+#: src/ui/settings/search.rs
+msgid "Nothing is checked, so a search finds no files."
+msgstr ""
+
+#: src/ui/settings/search.rs
+msgctxt "settings"
+msgid "Search"
+msgstr ""
+
+#: src/ui/settings/search.rs
+msgid "_Select All"
+msgstr ""
+
+#: src/ui/settings/search.rs
+msgid "Select _None"
+msgstr ""
+
 #: src/ui/settings/subtracks.rs
 msgid "Where new subtracks are saved"
 msgstr ""
@@ -9560,6 +9724,80 @@ msgstr ""
 #. Translators: Subtrack Editor is the name of a window.
 #: src/ui/settings/subtracks.rs
 msgid "This is what the Subtrack Editor starts with for a file that has no subtracks yet. Choose something else there for a single file. A file that has subtracks keeps them where they are until you change that there."
+msgstr ""
+
+#. Translators: Tag Mapping is a page of the settings, in the group Advanced.
+#: src/ui/settings/tags.rs
+msgid "This order applies to lists of tags. Columns have their own order. To show hidden tags or add custom tags, go to Tag Mapping under Advanced."
+msgstr ""
+
+#: src/ui/settings/tags.rs
+msgid "Move the selected tag or group up (Alt+Up)"
+msgstr ""
+
+#: src/ui/settings/tags.rs
+msgid "Move the selected tag or group down (Alt+Down)"
+msgstr ""
+
+#. Translators: Whether a tag is hidden.
+#: src/ui/settings/tags.rs
+msgctxt "heading"
+msgid "Hidden"
+msgstr ""
+
+#: src/ui/settings/tags.rs
+msgid "What a save does"
+msgstr ""
+
+#: src/ui/settings/tags.rs
+msgctxt "heading"
+msgid "Fields"
+msgstr ""
+
+#: src/ui/settings/tags.rs
+msgid "Collapse group"
+msgstr ""
+
+#: src/ui/settings/tags.rs
+msgid "Expand group"
+msgstr ""
+
+#: src/ui/settings/tags.rs
+#, rust-format
+msgid "{count} tag"
+msgid_plural "{count} tags"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/settings/tags.rs
+#, fuzzy
+msgid "Custom tag"
+msgstr "Redigera taggar"
+
+#. Translators: The fields of a tag, which are not the default ones.
+#: src/ui/settings/tags.rs
+msgctxt "fields"
+msgid "Changed"
+msgstr ""
+
+#. Translators: The name of a check box. {name} is a tag.
+#: src/ui/settings/tags.rs
+#, rust-format
+msgid "Hidden: {name}"
+msgstr ""
+
+#: src/ui/settings/tags.rs
+msgid "These fields have no value to show in a column"
+msgstr ""
+
+#: src/ui/settings/tags.rs
+msgid "No fields"
+msgstr ""
+
+#. Translators: A save does different things with the fields of a tag.
+#: src/ui/settings/tags.rs
+msgctxt "fields"
+msgid "Mixed"
 msgstr ""
 
 #: src/ui/settings/updates.rs

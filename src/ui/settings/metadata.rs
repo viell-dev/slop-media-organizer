@@ -7,7 +7,10 @@ use gtk::{
     glib,
     prelude::*,
 };
-use media_organizer::tags::{Format, Id3Version, Rules, Use};
+use media_organizer::{
+    tags::{Format, Id3Version, Rules, Use},
+    tr,
+};
 
 use super::{
     Settings,
@@ -31,11 +34,12 @@ impl Settings {
 
 pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    content.append(&note(
+    content.append(&note(tr!(
+        // Translators: Tag Mapping is a page of the settings.
         "A file can have several kinds of metadata. Here you choose for each what the app reads, \
          and what a save in the tag editor does with it. Tag Mapping has the same choice for single \
-         fields.",
-    ));
+         fields."
+    )));
     let grid = gtk::Grid::builder()
         .row_spacing(6)
         .column_spacing(12)
@@ -50,7 +54,13 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
             } else {
                 &UNWRITTEN
             };
-            let label = format!("{} in {} files", location.title(), format.title());
+            let label = tr!(
+                // Translators: {metadata} is a kind of metadata, such as ID3v2. {format} is a file
+                // format, such as FLAC.
+                "{metadata} in {format} files",
+                metadata = location.title(),
+                format = format.title()
+            );
             let (choice, show) = choice(
                 draft,
                 &label,
@@ -70,7 +80,7 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
             line += 1;
         }
     }
-    let others = "Metadata that does not belong in its file format";
+    let others = tr!("Metadata that does not belong in its file format");
     let (choice, show) = choice(
         draft,
         others,
@@ -81,35 +91,21 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     );
     shows.push(show);
     let label = text(others);
-    label.set_tooltip_text(Some("Such as an ID3v2 tag in a FLAC file"));
+    label.set_tooltip_text(Some(tr!("Such as an ID3v2 tag in a FLAC file")));
     grid.attach(&label, 0, line, 2, 1);
     grid.attach(&choice, 2, line, 1, 1);
     content.append(&grid);
-    content.append(&heading("What the choices do"));
-    content.append(&note(&Use::ALL.map(about_use).join("\n")));
-    content.append(&note(
-        "Nothing is added to metadata with Read and update, not even another tag. Such metadata can \
-         be there for one purpose, such as an APE tag with nothing but ReplayGain.",
-    ));
-    content.append(&note(
-        "The tag editor lists under Issues what is lost with a save. Where no metadata is written, \
-         only the library has the tags.",
-    ));
-
-    content.append(&note(
-        "Attached pictures in Matroska and WebM files are separate from the tags. Only Pictures in Tag Mapping can remove them automatically.",
-    ));
-
+    about_choices(&content);
     content.append(&heading("ID3v2"));
     let (row, show) = version(draft);
     shows.push(show);
     content.append(&row);
-    content.append(&note(
+    content.append(&note(tr!(
         "ID3v2.3 is for players that cannot read the newer version. It has no fields for some tags, \
-         and no place for a date with a month but no day.",
-    ));
+         and no place for a date with a month but no day."
+    )));
 
-    content.append(&heading("Unmapped fields"));
+    content.append(&heading(tr!("Unmapped fields")));
     let (option, show) = unmapped(draft);
     shows.push(show);
     content.append(&option);
@@ -126,16 +122,37 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     Page {
         category: Category::Advanced,
         key: "metadata",
-        name: "Metadata in Files",
+        name: tr!("Metadata in Files"),
         content,
         show: Box::new(show),
         reset: Box::new(|settings| settings.tags.set_rules(Rules::default())),
     }
 }
 
+/// What each choice does, and what else to know about them.
+fn about_choices(content: &gtk::Box) {
+    content.append(&heading(tr!("What the choices do")));
+    content.append(&note(&Use::ALL.map(about_use).join("\n")));
+    content.append(&note(tr!(
+        // Translators: Read and update is one of the choices.
+        "Nothing is added to metadata with Read and update, not even another tag. Such metadata can \
+         be there for one purpose, such as an APE tag with nothing but ReplayGain."
+    )));
+    content.append(&note(tr!(
+        "The tag editor lists under Issues what is lost with a save. Where no metadata is written, \
+         only the library has the tags."
+    )));
+
+    content.append(&note(tr!(
+        // Translators: Pictures is a tag on the page Tag Mapping of the settings.
+        "Attached pictures in Matroska and WebM files are separate from the tags. Only Pictures in \
+         Tag Mapping can remove them automatically."
+    )));
+}
+
 /// The choice of the version of `ID3v2`, with its name before it.
 fn version(draft: &Rc<Draft>) -> (gtk::Box, Show) {
-    let name = "Version that a save writes";
+    let name = tr!("Version that a save writes");
     let (choice, show) = choice(
         draft,
         name,
@@ -154,23 +171,28 @@ fn version(draft: &Rc<Draft>) -> (gtk::Box, Show) {
 
 /// The option to remove every field that is in the list of no tag, with its warning.
 fn unmapped(draft: &Rc<Draft>) -> (gtk::Box, Show) {
-    let check = gtk::CheckButton::with_mnemonic("Remove all _unmapped fields");
+    let check = gtk::CheckButton::with_mnemonic(tr!("Remove all _unmapped fields"));
     let warning = gtk::Label::builder()
-        .label(
-            "<b>Every save deletes unmapped fields from the metadata it writes in every open \
-             file.</b> This cannot be undone. No copy is kept.",
-        )
+        .label(tr!(
+            // Translators: The text between {start} and {end} is bold.
+            "{start}Every save deletes unmapped fields from the metadata it writes in every open \
+             file.{end} This cannot be undone. No copy is kept.",
+            start = "<b>",
+            end = "</b>"
+        ))
         .use_markup(true)
         .css_classes(["error"])
         .wrap(true)
         .xalign(0.0)
         .build();
-    let about = note(
+    let about = note(tr!(
+        // Translators: Tag Mapping is a page of the settings, and Set All Fields a menu there with
+        // the choice Remove. Ignore is a choice for a field.
         "A field is unmapped if no tag lists it in Tag Mapping. The common fields for pictures, \
          ReplayGain, ratings and lyrics are mapped. To remove them too, select their tags under \
          Tag Mapping and choose Set All Fields → Remove. To keep another field, add it to a \
-         custom tag and choose Ignore. Metadata that is only read or ignored stays as it is.",
-    );
+         custom tag and choose Ignore. Metadata that is only read or ignored stays as it is."
+    ));
     for label in [&warning, &about] {
         label.set_margin_start(24);
     }

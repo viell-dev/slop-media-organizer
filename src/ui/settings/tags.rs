@@ -7,7 +7,10 @@ use gtk::{
     gdk, glib,
     prelude::*,
 };
-use media_organizer::tags::{Custom, Field, TagGroup, Use};
+use media_organizer::{
+    tags::{Custom, Field, TagGroup, Use},
+    tr, tr_count, tr_in,
+};
 
 use super::dialog::{Category, Draft, Page, note};
 use crate::ui::{
@@ -148,14 +151,15 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     table.activate(|_| {});
     table.moves(&buttons);
     content.append(&buttons);
-    content.append(&note(
+    content.append(&note(tr!(
+        // Translators: Tag Mapping is a page of the settings, in the group Advanced.
         "This order applies to lists of tags. Columns have their own order. To show hidden tags \
-         or add custom tags, go to Tag Mapping under Advanced.",
-    ));
+         or add custom tags, go to Tag Mapping under Advanced."
+    )));
     Page {
         category: Category::Tagging,
         key: "tags",
-        name: "Tags",
+        name: tr!("Tags"),
         content,
         show: Box::new(move || table.fill(None)),
         reset: Box::new(|settings| settings.tags.reorder([])),
@@ -186,7 +190,7 @@ impl Table {
             })
             .accessible_role(gtk::AccessibleRole::Tree)
             .build();
-        list.update_property(&[Property::Label("Tags")]);
+        list.update_property(&[Property::Label(tr!("Tags"))]);
         let column = || gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         let table = Rc::new(Self {
             list: list.clone(),
@@ -255,8 +259,8 @@ impl Table {
         self.list.add_controller(keys);
         reorder.add_buttons(
             buttons,
-            "Move the selected tag or group up (Alt+Up)",
-            "Move the selected tag or group down (Alt+Down)",
+            tr!("Move the selected tag or group up (Alt+Up)"),
+            tr!("Move the selected tag or group down (Alt+Down)"),
         );
     }
 
@@ -439,10 +443,11 @@ impl Table {
         for (title, column) in [
             ("", Some(&self.numbers)),
             ("", Some(&self.expanders)),
-            ("Tag", None),
-            ("Hidden", Some(&self.checks)),
-            ("What a save does", Some(&self.usages)),
-            ("Fields", Some(&self.kinds)),
+            (tr_in!("heading", "Tag"), None),
+            // Translators: Whether a tag is hidden.
+            (tr_in!("heading", "Hidden"), Some(&self.checks)),
+            (tr!("What a save does"), Some(&self.usages)),
+            (tr_in!("heading", "Fields"), Some(&self.kinds)),
         ] {
             let label = gtk::Label::builder()
                 .label(title)
@@ -507,9 +512,9 @@ impl Table {
                 .css_classes(["flat", "circular", "expander"])
                 .focusable(false)
                 .tooltip_text(if open {
-                    "Collapse group"
+                    tr!("Collapse group")
                 } else {
-                    "Expand group"
+                    tr!("Expand group")
                 })
                 .build();
             button.connect_clicked(glib::clone!(
@@ -522,8 +527,7 @@ impl Table {
             label.set_hexpand(false);
             content.append(&label);
             let count = fields.len();
-            let unit = if count == 1 { "tag" } else { "tags" };
-            let count = note(&format!("{count} {unit}"));
+            let count = note(&tr_count!("{count} tag", "{count} tags", count));
             count.set_hexpand(true);
             count.set_wrap(false);
             content.append(&count);
@@ -544,9 +548,10 @@ impl Table {
                 .flat_map(Field::panels)
                 .any(|f| tags.chosen(f).is_some());
             let kind = if custom {
-                "Custom tag"
+                tr!("Custom tag")
             } else if changed {
-                "Changed"
+                // Translators: The fields of a tag, which are not the default ones.
+                tr_in!("fields", "Changed")
             } else {
                 use_title(None)
             };
@@ -582,7 +587,7 @@ impl Table {
             gtk::AccessibleTristate::False
         };
         row.update_state(&[State::Checked(state)]);
-        row.update_property(&[Property::Description("Hidden")]);
+        row.update_property(&[Property::Description(tr_in!("heading", "Hidden"))]);
         let check = gtk::CheckButton::builder()
             .active(all)
             .inconsistent(mixed)
@@ -590,10 +595,11 @@ impl Table {
             .focusable(false)
             .halign(gtk::Align::Center)
             .build();
-        check.update_property(&[Property::Label(&format!("Hidden: {name}"))]);
+        // Translators: The name of a check box. {name} is a tag.
+        check.update_property(&[Property::Label(&tr!("Hidden: {name}", name))]);
         if !check.is_sensitive() {
             check.set_opacity(0.5);
-            check.set_tooltip_text(Some("These fields have no value to show in a column"));
+            check.set_tooltip_text(Some(tr!("These fields have no value to show in a column")));
         }
         let cell = gtk::CenterBox::new();
         cell.set_center_widget(Some(&check));
@@ -627,12 +633,13 @@ fn summary(tags: &Custom, fields: &[Field]) -> &'static str {
     }
     let mut uses = uses();
     let Some(first) = uses.next() else {
-        return "No fields";
+        return tr!("No fields");
     };
     if uses.all(|u| u == first) {
         first.title()
     } else {
-        "Mixed"
+        // Translators: A save does different things with the fields of a tag.
+        tr_in!("fields", "Mixed")
     }
 }
 

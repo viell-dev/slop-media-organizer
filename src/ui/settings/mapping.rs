@@ -6,6 +6,7 @@ use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     library::Error,
     tags::{Custom, CustomId, Field, Use},
+    tr,
 };
 
 use super::{
@@ -32,18 +33,20 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let table = Table::new(draft, &content, true);
     content.append(&buttons(draft, tags, &table));
-    content.append(&note(
+    content.append(&note(tr!(
+        // Translators: Space, Shift and Ctrl are keys. Set All Fields is a menu.
         "Space hides or shows a tag without changing how it is saved. Select several rows with \
-         Shift or Ctrl. Set All Fields applies to every tag in a selected group.",
-    ));
-    content.append(&note(
+         Shift or Ctrl. Set All Fields applies to every tag in a selected group."
+    )));
+    content.append(&note(tr!(
+        // Translators: Reset Page is a button. Default is what the column Fields says then.
         "Reset Page puts the fields of every tag on Default, except those used by custom tags. It \
-         keeps visibility, order and custom tags.",
-    ));
+         keeps visibility, order and custom tags."
+    )));
     Page {
         category: Category::Advanced,
         key: "mapping",
-        name: "Tag Mapping",
+        name: tr!("Tag Mapping"),
         content,
         show: Box::new(move || table.fill(None)),
         reset: Box::new(Settings::reset_fields),
@@ -66,15 +69,23 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, table: &Rc<Table>) -> gtk::
     };
     let edit = button(
         &row,
-        "_Edit Tag",
-        "Choose the fields that files store the selected tag in, or rename a custom tag (Enter)",
+        tr!("_Edit Tag"),
+        tr!(
+            "Choose the fields that files store the selected tag in, or rename a custom tag (Enter)"
+        ),
     );
-    let add = button(&custom, "Add C_ustom Tag", "Define a tag of your own");
+    let add = button(
+        &custom,
+        tr!("Add C_ustom Tag"),
+        tr!("Define a tag of your own"),
+    );
     let remove = button(
         &custom,
-        "Re_move Custom Tag",
-        "Remove the selected custom tag. Files keep their values unless unmapped fields are \
-         removed",
+        tr!("Re_move Custom Tag"),
+        tr!(
+            "Remove the selected custom tag. Files keep their values unless unmapped fields are \
+             removed"
+        ),
     );
     let bulk = bulk_menu(draft, table);
     row.append(&bulk);
@@ -105,7 +116,7 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, table: &Rc<Table>) -> gtk::
             Ok(id) => opens(Field::Custom(id)),
             Err(error) => gtk::AlertDialog::builder()
                 .modal(true)
-                .message("Could not add a custom tag")
+                .message(tr!("Could not add a custom tag"))
                 .detail(error.to_string())
                 .build()
                 .show(add.root().and_downcast::<gtk::Window>().as_ref()),
@@ -139,7 +150,8 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, table: &Rc<Table>) -> gtk::
 /// always be removed or ignored, but cannot be made writable as text.
 fn bulk_menu(draft: &Rc<Draft>, table: &Rc<Table>) -> gtk::MenuButton {
     let menu = gtk::MenuButton::builder()
-        .label("Set All _Fields")
+        // Translators: A menu. A choice there applies to all fields of the selected tags.
+        .label(tr!("Set All _Fields"))
         .use_underline(true)
         .build();
     let popover = gtk::Popover::new();
@@ -153,7 +165,8 @@ fn bulk_menu(draft: &Rc<Draft>, table: &Rc<Table>) -> gtk::MenuButton {
             let tags = table.selection();
             let custom = draft.read(|settings| settings.tags.clone());
             let content = gtk::Box::new(gtk::Orientation::Vertical, 3);
-            content.append(&note(&format!("Selected tags: {}", tags.len())));
+            let count = tags.len();
+            content.append(&note(&tr!("Selected tags: {count}", count)));
             let mut reasons = Vec::new();
             for usage in [None].into_iter().chain(Use::BULK.map(Some)) {
                 let button = gtk::Button::with_label(use_title(usage));
@@ -228,12 +241,12 @@ fn remove_selected(draft: &Rc<Draft>, tags: &CustomTags, table: &Rc<Table>) {
     };
     let dialog = gtk::AlertDialog::builder()
         .modal(true)
-        .message(format!(
-            "Remove the custom tag “{}”?",
-            draft.read(|settings| settings.tags.display_name(tag).to_owned())
+        .message(tr!(
+            "Remove the custom tag “{name}”?",
+            name = draft.read(|settings| settings.tags.display_name(tag).to_owned())
         ))
         .detail(reason)
-        .buttons(["Cancel", "Remove"])
+        .buttons([tr!("Cancel"), tr!("Remove")])
         .cancel_button(0)
         .default_button(0)
         .build();
