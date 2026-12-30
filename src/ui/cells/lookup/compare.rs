@@ -11,11 +11,12 @@ use media_organizer::{
         pictures::Front,
     },
     musicbrainz::{Release, Track, match_tracks},
+    tr, tr_count, tr_in,
 };
 
 use super::{
-    Cell, Edition, Field, Rc, RefCell, Rows, Window, Wording, changed_things, column, count,
-    cover::Cover, horizontal, label, narrow, row, scroll, value, vertical,
+    Cell, Edition, Field, Rc, RefCell, Rows, Window, column, cover::Cover, horizontal, label,
+    narrow, row, scroll, value, vertical,
 };
 use gtk::{glib, prelude::*};
 
@@ -104,9 +105,9 @@ impl Compare {
         let page = vertical();
         page.append(&heading(&album.edition));
         if album.incomplete {
-            page.append(&label(
-                "MusicBrainz returned fewer tracks than listed. Check each match.",
-            ));
+            page.append(&label(tr!(
+                "MusicBrainz returned fewer tracks than listed. Check each match."
+            )));
         }
         let files = gtk::ListBox::new();
         files.set_show_separators(true);
@@ -115,7 +116,7 @@ impl Compare {
         let names = track_names(album);
         let files_to_match = owner.selection.files.iter().map(|file| file.song.clone());
         let matches = match_tracks(&files_to_match.collect::<Vec<_>>(), &album.tracks);
-        header(&page, owner.words.title[0]);
+        header(&page, owner.rows.heading());
         for file in &owner.selection.files {
             let line = row();
             line.append(&column(&file.name, FILE));
@@ -132,22 +133,22 @@ impl Compare {
         let unused = column("", 20);
         actions.append(&unused);
         page.append(&actions);
-        let what = format!("Take for all matched {}", owner.words.several);
-        page.append(&label(&what));
+        page.append(&label(owner.rows.take()));
         let names = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         let cover = owner.cover(&album.edition.id);
         let (picture, image) = TagLine::front(&names);
         picture.row.set_visible(cover.is_some());
-        let (tags, all) = tag_list(&page, &names, (&picture.row, owner.words.before));
-        let overwrite = gtk::CheckButton::with_label("Overwrite existing values");
+        let (tags, all) = tag_list(&page, &names, (&picture.row, owner.rows.before()));
+        let overwrite = gtk::CheckButton::with_label(tr!("Overwrite existing values"));
         overwrite.set_active(owner.choices.borrow().overwrite);
         page.append(&overwrite);
         let footer = horizontal();
         let summary = column("", 24);
         footer.append(&summary);
-        let back = gtk::Button::with_label("Back");
-        let cancel = gtk::Button::with_label("Cancel");
-        let apply = gtk::Button::with_label("Apply");
+        // Translators: Go back to the page before this one.
+        let back = gtk::Button::with_label(tr_in!("page", "Back"));
+        let cancel = gtk::Button::with_label(tr!("Cancel"));
+        let apply = gtk::Button::with_label(tr!("Apply"));
         apply.add_css_class("suggested-action");
         footer.append(&back);
         footer.append(&cancel);
@@ -175,7 +176,7 @@ impl Compare {
             apply,
             revision: Cell::default(),
         });
-        this.order_button(&actions, owner.words.in_order);
+        this.order_button(&actions, owner.rows.in_order());
         this.connect_buttons(owner, &back, &cancel, &overwrite);
         this.files.select_row(this.files.row_at_index(0).as_ref());
         this.connect();
@@ -261,10 +262,9 @@ impl Compare {
                         return;
                     }
                     let preview = this.preview(&owner);
-                    let things = owner.words.things;
                     owner
                         .cells
-                        .report_bulk(|grid| Ok(changed_things(preview.apply(grid), things)));
+                        .report_bulk(|grid| Ok(owner.rows.changed(preview.apply(grid))));
                 }
                 owner.close();
             }
@@ -286,7 +286,8 @@ impl Compare {
             let popup = gtk::Popover::new();
             let list = vertical();
             for disc in std::iter::once(None).chain(discs.into_iter().map(Some)) {
-                let choice = disc.map_or_else(|| "All discs".into(), |d| format!("Disc {d}"));
+                let choice =
+                    disc.map_or_else(|| tr!("All discs").into(), |disc| tr!("Disc {disc}", disc));
                 let button = gtk::Button::with_label(&choice);
                 button.connect_clicked(glib::clone!(
                     #[weak(rename_to=this)]
@@ -364,7 +365,7 @@ impl Compare {
             };
             self.warnings[i].set_text(&text);
             self.warnings[i]
-                .set_tooltip_text(warn.then_some("Lengths differ by more than ten seconds"));
+                .set_tooltip_text(warn.then_some(tr!("Lengths differ by more than ten seconds")));
         }
         self.updating.set(false);
         let missing: Vec<_> = self
@@ -379,9 +380,10 @@ impl Compare {
             })
             .collect();
         let text = if missing.is_empty() {
-            "All tracks matched".into()
+            tr!("All tracks matched").into()
         } else {
-            format!("Not used: {}", missing.join(", "))
+            // Translators: {tracks} lists the tracks of a release that match no file.
+            tr!("Not used: {tracks}", tracks = missing.join(", "))
         };
         self.unused.set_text(&text);
         self.unused.set_tooltip_text(Some(&text));
@@ -416,12 +418,7 @@ impl Compare {
         let facts = self.update_cover(&owner, changed);
         let mut preview = self.preview(&owner);
         let front = preview.rows.remove(&Field::Pictures);
-        let [thing, things] = owner.words.things;
-        let message = format!(
-            "{} in {} would change.",
-            count(preview.cells(), thing, things),
-            count(preview.files, owner.words.one, owner.words.several)
-        );
+        let message = owner.rows.changes(preview.cells(), preview.files);
         self.summary.set_text(&message);
         self.summary.set_tooltip_text(Some(&message));
         self.apply.set_sensitive(preview.cells() > 0);
@@ -446,14 +443,14 @@ impl Compare {
         for (field, values) in preview.rows {
             let take = choices.take.contains(&field);
             active += usize::from(take);
-            lines[&field].update(take, &values, owner.words);
+            lines[&field].update(take, &values, &owner.rows);
         }
         let total = lines.len() + usize::from(front.is_some());
         if let Some(mut row) = front {
             let take = choices.take.contains(&Field::Pictures);
             active += usize::from(take);
             row.new = facts;
-            self.picture.update(take, &row, owner.words);
+            self.picture.update(take, &row, &owner.rows);
         }
         self.all.set_sensitive(total > 0);
         self.all.set_active(active > 0 && active == total);
@@ -478,7 +475,7 @@ impl Compare {
                 return loaded.facts();
             }
             Some(Err(message)) => self.picture.show("—", message, "—"),
-            None => self.picture.show("—", "Loading cover", "—"),
+            None => self.picture.show("—", tr!("Loading cover"), "—"),
         }
         String::new()
     }
@@ -528,8 +525,10 @@ fn tag_list(
     (picture, before): (&gtk::Box, &str),
 ) -> (gtk::Box, gtk::CheckButton) {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let header = TagLine::new("Tag", names);
-    header.show(before, "From the release", "Changes");
+    let header = TagLine::new(tr_in!("heading", "Tag"), names);
+    // Translators: The heading above how many files a tag changes in.
+    let changes = tr_in!("heading", "Changes");
+    header.show(before, tr!("From the release"), changes);
     header.row.add_css_class("heading");
     list.append(&header.row);
     list.append(picture);
@@ -574,7 +573,7 @@ impl TagLine {
     }
 
     fn front(names: &gtk::SizeGroup) -> (Self, gtk::Image) {
-        let line = Self::new("Front cover", names);
+        let line = Self::new(tr!("Front cover"), names);
         let image = gtk::Image::builder()
             .pixel_size(crate::ui::picture::Preview::SIDE)
             .accessible_role(gtk::AccessibleRole::Presentation)
@@ -590,23 +589,31 @@ impl TagLine {
         (line, image)
     }
 
-    fn update(&self, take: bool, values: &Row, words: &Wording) {
+    fn update(&self, take: bool, values: &Row, rows: &Rows) {
         self.button.set_active(take);
         let mut changes = if !take {
             "—".into()
         } else if values.changes == 0 {
-            "(kept)".into()
+            // Translators: The value of the tag stays as it is.
+            tr!("(kept)").into()
         } else {
-            count(values.changes, words.one, words.several)
+            rows.count(values.changes)
         };
         if values.library > 0 {
-            changes = format!("{changes} · {} library only", values.library);
+            changes = tr_count!(
+                // Translators: {changes} is a text such as “3 files”. {library} is how many of them
+                // get the value only in the library. There is little space.
+                "{changes} · {library} library only",
+                "{changes} · {library} library only",
+                library = values.library,
+                changes
+            );
         }
         self.show(&values.old, &values.new, &changes);
     }
 
     fn show(&self, old: &str, new: &str, changes: &str) {
-        let old = if old.is_empty() { "(empty)" } else { old };
+        let old = if old.is_empty() { tr!("(empty)") } else { old };
         let new = if new.is_empty() { "—" } else { new };
         for (label, text) in [(&self.old, old), (&self.new, new), (&self.changes, changes)] {
             label.set_text(text);
@@ -616,7 +623,8 @@ impl TagLine {
 }
 
 fn track_names(album: &Release) -> gtk::StringList {
-    let names = gtk::StringList::new(&["(none)"]);
+    // Translators: No track of the release belongs to this file.
+    let names = gtk::StringList::new(&[tr!("(none)")]);
     for track in &album.tracks {
         names.append(&format!("{}    {}", track_name(track), time(track.length)));
     }
@@ -665,7 +673,7 @@ fn header(page: &gtk::Box, what: &str) {
     headers.set_margin_end(9);
     headers.add_css_class("heading");
     headers.append(&column(what, FILE));
-    headers.append(&narrow("Length", LENGTH));
-    headers.append(&column("Track and length", TRACKS));
+    headers.append(&narrow(tr_in!("heading", "Length"), LENGTH));
+    headers.append(&column(tr!("Track and length"), TRACKS));
     page.append(&headers);
 }

@@ -35,7 +35,7 @@ use media_organizer::{
     tr, tr_count,
 };
 
-use super::{dialog, editor::count, icons::Icon, soon};
+use super::{dialog, icons::Icon, soon};
 
 /// Counts words of the library.
 type LibraryWords = Box<dyn Fn(&mut Words)>;
@@ -379,13 +379,5 @@ pub(super) fn changed(cells: usize) -> String {
     match cells {
         0 => tr!("No cells changed").to_owned(),
         _ => tr_count!("{cells} cell changed", "{cells} cells changed", cells),
-    }
-}
-
-/// The same for things that the user does not see as cells.
-fn changed_things(number: usize, [one, several]: [&str; 2]) -> String {
-    match number {
-        0 => format!("No {several} changed"),
-        _ => format!("{} changed", count(number, one, several)),
     }
 }

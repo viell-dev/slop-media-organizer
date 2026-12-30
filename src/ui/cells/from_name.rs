@@ -21,10 +21,11 @@ use media_organizer::{
     },
     grid::{Grid, RecordId},
     tags::Field,
+    tr, tr_count, tr_in,
 };
 
 use super::{Cells, changed};
-use crate::ui::{TRAILING, dialog, editor::count, icons::Icon, key_file};
+use crate::ui::{TRAILING, dialog, icons::Icon, key_file};
 
 /// How long to count what would change before letting other work run.
 const SLICE: Duration = Duration::from_millis(4);
@@ -95,8 +96,11 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
     let mut options = cells.name_options();
     options.folders |= start.contains('/');
     let mut controls = None;
-    let (dialog, apply) =
-        cells.build_dialog(parent, Icon::Rename, "Tags from File Name", |content| {
+    let (dialog, apply) = cells.build_dialog(
+        parent,
+        Icon::Rename,
+        tr!("Tags from File Name"),
+        |content| {
             let (pattern, status) = pattern_row(content, cells);
             pattern.set_text(&start);
             let choices = Choices::new(content, &options);
@@ -106,18 +110,24 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
                 let done = preview.apply(grid);
                 Ok(match preview.remember(&pattern.text()) {
                     Ok(()) => done,
-                    Err(reason) => format!("{done}. Could not remember the pattern. {reason}"),
+                    Err(reason) => tr!(
+                        // Translators: {done} says what has changed, such as “3 cells changed”.
+                        "{done}. Could not remember the pattern. {reason}",
+                        done,
+                        reason
+                    ),
                 })
             })
-        });
+        },
+    );
     let Some((pattern, status, preview)) = controls else {
         return;
     };
     dialog.set_default_width(dialog::for_text(1000, gtk::Orientation::Horizontal));
     dialog::set_height(&dialog, 600);
-    apply.set_tooltip_text(Some(
-        "Change the cells. The files stay as they are until you save",
-    ));
+    apply.set_tooltip_text(Some(tr!(
+        "Change the cells. The files stay as they are until you save"
+    )));
     preview.apply.set(Some(&apply));
     let update = Rc::new(glib::clone!(
         #[weak]
@@ -192,7 +202,7 @@ fn pattern_row(content: &gtk::Box, cells: &Cells) -> (gtk::Entry, gtk::Label) {
         .placeholder_text("%track% - %artist% - %title%")
         .build();
     let label = gtk::Label::builder()
-        .label("_Pattern, without the extension")
+        .label(tr!("_Pattern, without the extension"))
         .use_underline(true)
         .mnemonic_widget(&pattern)
         .xalign(0.0)
@@ -256,7 +266,7 @@ fn common_button(pattern: &gtk::Entry) -> gtk::MenuButton {
     let actions = gio::SimpleActionGroup::new();
     actions.add_action(&choose);
     let button = gtk::MenuButton::builder()
-        .label("Co_mmon Patterns")
+        .label(tr!("Co_mmon Patterns"))
         .use_underline(true)
         .menu_model(&menu)
         .build();
@@ -273,9 +283,9 @@ struct Placeholder {
 /// A button with a list of all tags, which puts the placeholder of the chosen one in the pattern.
 fn tag_button(pattern: &gtk::Entry, tags: Vec<Placeholder>) -> gtk::MenuButton {
     let search = gtk::SearchEntry::new();
-    search.update_property(&[Property::Label("Find a tag")]);
+    search.update_property(&[Property::Label(tr!("Find a tag"))]);
     let list = gtk::ListBox::new();
-    list.update_property(&[Property::Label("Tags")]);
+    list.update_property(&[Property::Label(tr!("Tags"))]);
     for tag in &tags {
         let label = |text: &str| {
             gtk::Label::builder()
@@ -363,7 +373,7 @@ fn tag_button(pattern: &gtk::Entry, tags: Vec<Placeholder>) -> gtk::MenuButton {
         }
     ));
     gtk::MenuButton::builder()
-        .label("_Insert Tag")
+        .label(tr!("_Insert Tag"))
         .use_underline(true)
         .popover(&popover)
         .build()
@@ -384,18 +394,19 @@ impl Choices {
         };
         let choices = Self {
             cleanup: check(
-                "Apply _cleanup rules",
-                "Tidy names up before the pattern reads them",
+                tr!("Apply _cleanup rules"),
+                tr!("Tidy names up before the pattern reads them"),
                 options.cleanup,
             ),
             folders: check(
-                "Include parent _folders",
-                "Let the pattern start with folders, as in %album%/%track% - %title%",
+                tr!("Include parent _folders"),
+                // Translators: Leave the words between % signs as they are.
+                tr!("Let the pattern start with folders, as in %album%/%track% - %title%"),
                 options.folders,
             ),
             overwrite: check(
-                "_Overwrite existing values",
-                "Otherwise only empty cells get a value, and not the ones you have cleared",
+                tr!("_Overwrite existing values"),
+                tr!("Otherwise only empty cells get a value, and not the ones you have cleared"),
                 options.overwrite,
             ),
         };
@@ -407,9 +418,10 @@ impl Choices {
             .map(ToString::to_string)
             .collect();
         let rules = if rules.is_empty() {
-            "No cleanup rule is on. Settings has them under File Names.".to_owned()
+            tr!("No cleanup rule is on. Settings has them under File Names.").to_owned()
         } else {
-            format!("Cleanup, from Settings: {}", rules.join(" · "))
+            // Translators: {rules} lists the names of the rules that are on.
+            tr!("Cleanup, from Settings: {rules}", rules = rules.join(" · "))
         };
         let rules = gtk::Label::builder()
             .label(rules)
@@ -441,7 +453,7 @@ impl Preview {
             .model(&gtk::NoSelection::new(Some(model)))
             .show_column_separators(true)
             .build();
-        list.update_property(&[Property::Label("Preview")]);
+        list.update_property(&[Property::Label(tr_in!("heading", "Preview"))]);
         let summary = gtk::Label::builder().wrap(true).xalign(0.0).build();
         let preview = Rc::new_cyclic(|weak| {
             let column = |title, part, width| {
@@ -450,9 +462,9 @@ impl Preview {
                 list.append_column(&column);
                 column
             };
-            column("File name", Part::Original, 220);
-            let cleaned = column("After cleanup", Part::Cleaned, 220);
-            column("Result", Part::Result, 215);
+            column(tr!("File name"), Part::Original, 220);
+            let cleaned = column(tr!("After cleanup"), Part::Cleaned, 220);
+            column(tr_in!("heading", "Result"), Part::Result, 215);
             Self {
                 cells: cells.clone(),
                 records,
@@ -494,7 +506,8 @@ impl Preview {
         let (reader, problem) = match reader {
             Ok(reader) => (reader, None),
             Err(_) if pattern.is_empty() => {
-                let problem = "Write the name with a tag in place of each value. %% stands for %.";
+                let problem =
+                    tr!("Write the name with a tag in place of each value. %% stands for %.");
                 (Reader::without_pattern(options), Some(problem.to_owned()))
             }
             Err(error) => {
@@ -568,15 +581,18 @@ impl Preview {
     fn count(self: &Rc<Self>) {
         self.invalidate();
         if self.reader.borrow().fields().is_empty() {
-            self.summary
-                .set_text(&count(self.records.len(), "file", "files"));
+            self.summary.set_text(&tr_count!(
+                "{files} file",
+                "{files} files",
+                files = self.records.len()
+            ));
             return;
         }
         let (mut next, mut total) = (0, Conversion::default());
         if self.count_on(&mut next, &mut total) {
             return;
         }
-        self.summary.set_text("Counting the changes…");
+        self.summary.set_text(tr!("Counting the changes…"));
         let weak = Rc::downgrade(self);
         self.counting.set(Some(glib::idle_add_local(move || {
             let Some(preview) = weak.upgrade() else {
@@ -608,8 +624,12 @@ impl Preview {
         let done = *next == self.records.len();
         if done {
             let cells = match total.changed {
-                0 => "No cells would change".to_owned(),
-                cells => format!("{} would change", count(cells, "cell", "cells")),
+                0 => tr!("No cells would change").to_owned(),
+                cells => tr_count!(
+                    "{cells} cell would change",
+                    "{cells} cells would change",
+                    cells
+                ),
             };
             self.summary.set_text(&summary(cells, *total));
             self.allow(true);
@@ -660,15 +680,18 @@ impl Drop for Preview {
 fn summary(cells: String, conversion: Conversion) -> String {
     let mut parts = vec![cells];
     if conversion.kept > 0 {
-        parts.push(format!(
-            "{} kept",
-            count(conversion.kept, "value", "values")
+        parts.push(tr_count!(
+            // Translators: These existing values are not overwritten.
+            "{values} value kept",
+            "{values} values kept",
+            values = conversion.kept
         ));
     }
     if conversion.skipped > 0 {
-        parts.push(format!(
-            "{} skipped",
-            count(conversion.skipped, "file", "files")
+        parts.push(tr_count!(
+            "{files} file skipped",
+            "{files} files skipped",
+            files = conversion.skipped
         ));
     }
     parts.join(" · ")
@@ -731,24 +754,38 @@ fn text(reading: &Reading, part: Part, pattern: bool) -> Text {
                 total.add(reading);
                 let mut parts = Vec::new();
                 if total.changed > 0 {
-                    parts.push(count(total.changed, "change", "changes"));
+                    parts.push(tr_count!(
+                        "{changes} change",
+                        "{changes} changes",
+                        changes = total.changed
+                    ));
                 }
                 if total.kept > 0 {
-                    parts.push(format!("{} kept", total.kept));
+                    parts.push(tr_count!(
+                        // Translators: How many existing values are not overwritten.
+                        "{values} kept",
+                        "{values} kept",
+                        values = total.kept
+                    ));
                 }
                 let lost = found
                     .iter()
                     .filter(|found| found.outcome == Outcome::NoPlace);
                 let lost = lost.count();
                 if lost > 0 {
-                    parts.push(format!("{lost} without a place"));
+                    parts.push(tr_count!(
+                        // Translators: How many values have no place in the file.
+                        "{values} without a place",
+                        "{values} without a place",
+                        values = lost
+                    ));
                 }
                 if parts.is_empty() {
-                    return text("No change", true);
+                    return text(tr!("No change"), true);
                 }
                 text(&parts.join(" · "), total.changed == 0)
             }
-            Err(skip) => text(&format!("Skipped: {}", skip.reason()), true),
+            Err(skip) => text(&tr!("Skipped: {reason}", reason = skip.reason()), true),
         },
         Part::Tag(field) => {
             let found = found.ok().and_then(|found| {
@@ -765,9 +802,16 @@ fn text(reading: &Reading, part: Part, pattern: bool) -> Text {
                 Outcome::Change if old.is_empty() => text(new, false),
                 Outcome::Change => text(&format!("{old} → {new}"), false),
                 Outcome::Same => text(new, true),
-                Outcome::Keep if old.is_empty() => text(&format!("{new} · stays empty"), true),
-                Outcome::Keep => text(&format!("{new} · keeps {old}"), true),
-                Outcome::NoPlace => text(&format!("{new} · no place in this file"), true),
+                Outcome::Keep if old.is_empty() => {
+                    // Translators: {new} is the value that the cell does not get.
+                    text(&tr!("{new} · stays empty", new), true)
+                }
+                // Translators: {new} is the value that the cell does not get. It has {old}.
+                Outcome::Keep => text(&tr!("{new} · keeps {old}", new, old), true),
+                Outcome::NoPlace => {
+                    // Translators: {new} is the value that the file cannot take.
+                    text(&tr!("{new} · no place in this file", new), true)
+                }
             }
         }
     }

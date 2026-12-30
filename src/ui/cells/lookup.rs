@@ -19,9 +19,10 @@ use media_organizer::{
     folder::lookup::{Choices, Selection},
     musicbrainz::{Answer, Client, Edition, Request},
     tags::{Field, release},
+    tr, tr_count, tr_in,
 };
 
-use super::{Cells, Icon, changed_things, count, dialog};
+use super::{Cells, Icon, changed, dialog};
 use crate::ui::key_file;
 
 const GROUP: &str = "MusicBrainz";
@@ -39,40 +40,96 @@ pub(in crate::ui) enum Rows {
     Songs(Vec<u8>),
 }
 
-/// What the window calls the rows that it is for.
-struct Wording {
-    one: &'static str,
-    several: &'static str,
-    /// The same as a title.
-    title: [&'static str; 2],
-    in_order: &'static str,
+impl Rows {
+    fn title(&self, number: usize) -> String {
+        match self {
+            Self::Files => tr_count!(
+                "Look Up Tags for {files} File",
+                "Look Up Tags for {files} Files",
+                files = number
+            ),
+            Self::Songs(_) => tr_count!(
+                "Look Up Tags for {songs} Song",
+                "Look Up Tags for {songs} Songs",
+                songs = number
+            ),
+        }
+    }
+
+    /// The heading of the column that has them.
+    fn heading(&self) -> &'static str {
+        match self {
+            Self::Files => tr_in!("heading", "File"),
+            Self::Songs(_) => tr_in!("heading", "Song"),
+        }
+    }
+
+    fn in_order(&self) -> &'static str {
+        match self {
+            Self::Files => tr!("Match in File Order"),
+            Self::Songs(_) => tr!("Match in Track Order"),
+        }
+    }
+
+    fn take(&self) -> &'static str {
+        match self {
+            // Translators: Below it is a list of tags to choose from.
+            Self::Files => tr!("Take for all matched files"),
+            // Translators: Below it is a list of tags to choose from.
+            Self::Songs(_) => tr!("Take for all matched songs"),
+        }
+    }
+
     /// Where the tags are that would change.
-    before: &'static str,
-    /// What changes in each of them.
-    things: [&'static str; 2],
+    fn before(&self) -> &'static str {
+        match self {
+            Self::Files => tr!("In the file"),
+            // Translators: The heading above the tags as they are now.
+            Self::Songs(_) => tr_in!("heading", "Now"),
+        }
+    }
+
+    fn count(&self, number: usize) -> String {
+        match self {
+            Self::Files => tr_count!("{files} file", "{files} files", files = number),
+            Self::Songs(_) => tr_count!("{songs} song", "{songs} songs", songs = number),
+        }
+    }
+
+    /// What changes in so many of them.
+    fn changes(&self, changes: usize, rows: usize) -> String {
+        let rows = self.count(rows);
+        match self {
+            Self::Files => tr_count!(
+                // Translators: {files} is a text such as “3 files”.
+                "{cells} cell in {files} would change.",
+                "{cells} cells in {files} would change.",
+                cells = changes,
+                files = rows
+            ),
+            Self::Songs(_) => tr_count!(
+                // Translators: {songs} is a text such as “3 songs”.
+                "{tags} tag in {songs} would change.",
+                "{tags} tags in {songs} would change.",
+                tags = changes,
+                songs = rows
+            ),
+        }
+    }
+
+    fn changed(&self, changes: usize) -> String {
+        match (self, changes) {
+            (Self::Files, _) => changed(changes),
+            (Self::Songs(_), 0) => tr!("No tags changed").to_owned(),
+            (Self::Songs(_), _) => {
+                tr_count!("{tags} tag changed", "{tags} tags changed", tags = changes)
+            }
+        }
+    }
 }
-
-const FILES: Wording = Wording {
-    one: "file",
-    several: "files",
-    title: ["File", "Files"],
-    in_order: "Match in File Order",
-    before: "In the file",
-    things: ["cell", "cells"],
-};
-
-const SONGS: Wording = Wording {
-    one: "song",
-    several: "songs",
-    title: ["Song", "Songs"],
-    in_order: "Match in Track Order",
-    before: "Now",
-    things: ["tag", "tags"],
-};
 
 struct Window {
     rows: Rows,
-    words: &'static Wording,
     dialog: glib::WeakRef<gtk::Window>,
     cells: Cells,
     generation: u64,
@@ -89,16 +146,10 @@ struct Window {
 pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, rows: Rows) {
     let selection = Selection::new(&cells.grid());
     if selection.files.is_empty() {
-        cells.report("Select the files of an album first.");
+        cells.report(tr!("Select the files of an album first."));
         return;
     }
-    let words = match rows {
-        Rows::Files => &FILES,
-        Rows::Songs(_) => &SONGS,
-    };
-    let [one, several] = words.title;
-    let title = count(selection.files.len(), one, several);
-    let title = format!("Look Up Tags for {title}");
+    let title = rows.title(selection.files.len());
     let (window, content) = dialog::titled(parent, Icon::Search, &title, 1090);
     dialog::set_height(&window, 742);
     let search = search::Search::new(&selection);
@@ -114,7 +165,6 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, rows: Rows) {
     }
     let this = Rc::new(Window {
         rows,
-        words,
         dialog: window.downgrade(),
         cells: cells.clone(),
         generation: cells.generation(),
@@ -172,7 +222,7 @@ impl Window {
                 key_file::set_texts(file, GROUP, KEY, keys.iter().map(AsRef::as_ref));
             }) {
                 self.cells
-                    .report(format!("Could not remember the tags. {reason}"));
+                    .report(tr!("Could not remember the tags. {reason}", reason));
             }
         }
     }
@@ -258,8 +308,8 @@ fn value(edition: &Edition, tag: Field) -> String {
     let mut text = values.join("; ");
     if tag == Field::ReleaseCountry {
         match text.as_str() {
-            "XE" => "Europe".clone_into(&mut text),
-            "XW" => "Worldwide".clone_into(&mut text),
+            "XE" => tr!("Europe").clone_into(&mut text),
+            "XW" => tr!("Worldwide").clone_into(&mut text),
             _ => (),
         }
     }
