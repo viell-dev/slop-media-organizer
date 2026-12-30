@@ -604,7 +604,19 @@ fn disc_menus_play_the_chosen_video_in_the_same_playlist_entry() {
         }
         assert_eq!(first.menu, DiscMenu::Available);
         assert_eq!(first.titles.len(), 2, "{name} {first:?}");
-        assert!(first.titles[0].chosen);
+        // On Blu-ray, mpv numbers titles in the order it finds the playlists.
+        // The short menu clip can have a number between the two videos.
+        let title = |seconds| {
+            first
+                .titles
+                .iter()
+                .find(|t| t.length.as_secs() == seconds)
+                .unwrap_or_else(|| panic!("{name} {first:?}"))
+        };
+        assert!(title(24).chosen);
+        let mut interview = *title(13);
+        assert!(!interview.chosen);
+        interview.chosen = true;
         let next = player.set_next(
             number,
             Some(fixture("tone.flac")),
@@ -640,16 +652,17 @@ fn disc_menus_play_the_chosen_video_in_the_same_playlist_entry() {
         go(DiscAction::Right);
         go(DiscAction::Select);
         until(
-            &|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Playing && c.chapters.len() == 2 && c.titles.get(1).is_some_and(|t| t.chosen)),
+            &|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Playing && c.chapters.len() == 2 && c.titles.contains(&interview)),
         );
         until(&|event| matches!(event, Event::Length(d, true) if d.as_secs() == 13));
         until(&|event| at(event, 1));
         go(DiscAction::Open);
         until(&|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown));
-        player.choose_title(number, 1);
+        player.choose_title(number, interview.number);
         until(
-            &|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Available && c.titles[1].chosen),
+            &|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Available && c.titles.contains(&interview)),
         );
+        until(&|event| matches!(event, Event::Length(d, true) if d.as_secs() == 13));
         player.seek(number, Duration::from_secs(11));
         wait(&events, number, |event| at(event, 11) || at(event, 12));
         while events.recv_timeout(TIMEOUT).unwrap() != (next, Event::Follows) {}
