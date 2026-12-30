@@ -57,6 +57,7 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
         }
     ));
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    row.set_visible(Language::ALL.len() > 1);
     row.append(&labelled(tr!("_Language"), &language));
     let restart = note(tr!("Takes effect the next time the app starts."));
     restart.set_hexpand(true);
