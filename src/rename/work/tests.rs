@@ -759,9 +759,17 @@ fn copies_from_a_mounted_disc_can_be_changed() {
         assert!(output.status.success(), "{output:?}");
         String::from_utf8(output.stdout).unwrap().trim().to_owned()
     };
+    // The disc can be there before it has a letter.
     let drive = powershell(
-        "(Mount-DiskImage $env:IMAGE -StorageType ISO -PassThru | Get-Volume).DriveLetter",
+        "$null = Mount-DiskImage $env:IMAGE -StorageType ISO
+        foreach ($try in 1..100) {
+            $letter = (Get-DiskImage $env:IMAGE | Get-Volume).DriveLetter
+            if ($letter) { break }
+            Start-Sleep -Milliseconds 100
+        }
+        $letter",
     );
+    assert_eq!(drive.len(), 1, "no drive letter: {drive:?}");
     let place = Place::new();
     let from = PathBuf::from(format!("{drive}:/VIDEO_TS/VIDEO_TS.IFO"));
     // Windows can need a moment to read a new disc.
