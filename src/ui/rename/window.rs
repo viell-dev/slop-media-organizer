@@ -503,7 +503,7 @@ impl RenameFiles {
         };
         let place = editor::place_name(folder, &self.folders);
         if action != template.action {
-            return format!("{does} and renames {place}, as these files are in a read-only place.");
+            return format!("{does} and renames {place}, as these files cannot be moved.");
         }
         let mut about = format!("{does} and renames {place}.");
         let outside = !self.folders.iter().any(|root| folder.starts_with(root));

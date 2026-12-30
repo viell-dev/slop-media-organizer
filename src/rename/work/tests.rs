@@ -34,7 +34,7 @@ pub(super) fn point(what: &'static str) {
 }
 
 /// Run something in which the app crashes after passing this many points. Returns `None` if it did.
-fn crash_after<R>(points: usize, run: impl FnOnce() -> R) -> Option<R> {
+pub(in crate::rename) fn crash_after<R>(points: usize, run: impl FnOnce() -> R) -> Option<R> {
     NEXT.set(Some((
         points,
         Box::new(|| resume_unwind(Box::new("crash"))),
@@ -45,9 +45,9 @@ fn crash_after<R>(points: usize, run: impl FnOnce() -> R) -> Option<R> {
 }
 
 /// What is in a folder: each file with its text, and each folder with nothing.
-type Tree = BTreeMap<String, Option<String>>;
+pub(in crate::rename) type Tree = BTreeMap<String, Option<String>>;
 
-fn tree(folder: &Path) -> Tree {
+pub(in crate::rename) fn tree(folder: &Path) -> Tree {
     let mut tree = Tree::new();
     let mut pending = vec![folder.to_owned()];
     while let Some(inner) = pending.pop() {
@@ -101,7 +101,7 @@ fn set_time(path: &Path) {
 
 /// A folder on another drive.
 #[cfg(not(windows))]
-fn other_drive() -> TempDir {
+pub(in crate::rename) fn other_drive() -> TempDir {
     tempfile::tempdir_in("/dev/shm").unwrap()
 }
 
@@ -110,7 +110,7 @@ fn other_drive() -> TempDir {
 const OTHER_DRIVE: &str = "other-drive-";
 
 #[cfg(windows)]
-fn other_drive() -> TempDir {
+pub(in crate::rename) fn other_drive() -> TempDir {
     // This can be a real one.
     let folder = std::env::var_os("OTHER_DRIVE").map_or_else(std::env::temp_dir, PathBuf::from);
     let mut builder = tempfile::Builder::new();

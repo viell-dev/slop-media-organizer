@@ -13,7 +13,7 @@ use std::{
 
 use super::{
     existing,
-    folders::{Folders, Kind, Listing},
+    folders::{Folders, Inside, Kind, Listing, inside},
     key,
     lists::Rewrite,
     name, parent,
@@ -26,7 +26,7 @@ use super::{
 use crate::{
     disc, incoming,
     library::{Content as Known, Entry, Info, Presence, Stamp},
-    mounts,
+    mounts::{self, Mounts},
     tags::{self, Custom, Format, Kept},
 };
 
@@ -50,6 +50,20 @@ pub struct Song {
     pub entry: Entry,
 }
 
+/// What a selected file has to do with a disc that is a folder.
+#[derive(Debug)]
+enum OfDisc {
+    /// It is the index of the disc, which is renamed by its folder with all that is in it.
+    Whole {
+        folder: PathBuf,
+        inside: Arc<Inside>,
+        /// Why the folder cannot leave its place, whoever asks.
+        held: Option<&'static str>,
+    },
+    /// It stays as it is, with this warning.
+    Stays(String),
+}
+
 /// The files to be renamed, with what is learned about them and their folders.
 #[derive(Debug)]
 pub struct Selection {
@@ -58,8 +72,8 @@ pub struct Selection {
     lossless: Vec<Option<bool>>,
     /// Whether each file is not the one that the library has for its path, but on another drive.
     elsewhere: Vec<bool>,
-    /// The folder of the disc that each file is a part of, if it is one.
-    discs: Vec<Option<PathBuf>>,
+    /// What each file has to do with a disc that is a folder, if anything.
+    discs: Vec<Option<OfDisc>>,
     custom: Custom,
     /// Folders that have more than one album or other things: library folders and those for new
     /// files in them, the home folder and those in it for downloads and the like. They stay, and so
@@ -85,10 +99,10 @@ pub struct Plan {
     emptied: Vec<PathBuf>,
 }
 
-/// What happens to one file.
+/// What happens to one file, or to a disc that is a folder.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Row {
-    /// Where it is now.
+    /// Where it is now. For a disc, that is its folder.
     pub from: PathBuf,
     /// The folder at the top: a library folder, or another one.
     pub base: PathBuf,
@@ -106,6 +120,8 @@ pub struct Row {
     rewrite: Option<Rewrite>,
     /// What only the library has for it.
     kept: Kept,
+    /// What is in it, if it is the folder of a disc. All of that goes where the folder goes.
+    disc: Option<Arc<Inside>>,
 }
 
 /// Texts as they are listed in a sentence.
@@ -149,7 +165,7 @@ impl Selection {
         Self {
             lossless: vec![None; songs.len()],
             elsewhere: vec![false; songs.len()],
-            discs: vec![None; songs.len()],
+            discs: songs.iter().map(|_| None).collect(),
             songs,
             custom,
             shared,
@@ -169,14 +185,16 @@ impl Selection {
     /// Read the files again that have changed since the library did.
     fn look(&mut self) {
         let mut folders = HashMap::new();
+        let mut mounts = None;
         let discs = self.songs.iter().map(|song| {
             let folder = parent(&song.path);
             let around = folders
                 .entry(folder)
                 .or_insert_with(|| disc::around(folder));
             let disc = around.or_else(|| disc::folder(&song.path));
-            let disc = disc.or_else(|| disc::directly_around(&song.path));
-            disc.map(Path::to_owned)
+            let disc = disc.or_else(|| disc::directly_around(&song.path))?;
+            let mounts = mounts.get_or_insert_with(Mounts::now);
+            Some(self.of_disc(song, disc, mounts))
         });
         self.discs = discs.collect();
         for (song, elsewhere) in self.songs.iter_mut().zip(&mut self.elsewhere) {
@@ -201,6 +219,87 @@ impl Selection {
             }
             song.entry.presence = Presence::Found;
         }
+    }
+
+    /// What a file has to do with the disc whose folder it is in.
+    fn of_disc(&self, song: &Song, disc: &Path, mounts: &Mounts) -> OfDisc {
+        let name = disc.file_name().unwrap_or(disc.as_os_str()).display();
+        if disc::folder(&song.path) != Some(disc) {
+            let warning = format!("It is a part of the disc {name}, which only moves as a whole.");
+            return OfDisc::Stays(warning);
+        }
+        let inside = match inside(disc, &song.path) {
+            Ok(inside) => Arc::new(inside),
+            Err(why) => return OfDisc::Stays(format!("The disc {name} stays as it is, as {why}.")),
+        };
+        let kept = self
+            .shared
+            .iter()
+            .chain(&self.libraries)
+            .chain([&song.base]);
+        let held = if mounts.of(disc) == disc {
+            Some("Its folder is a drive, so it can only be copied.")
+        } else if kept.into_iter().any(|kept| kept.starts_with(disc)) {
+            Some(
+                "Its folder stays where it is, as a library folder or the folder in view does. \
+                 So it can only be copied.",
+            )
+        } else {
+            None
+        };
+        OfDisc::Whole {
+            folder: disc.to_owned(),
+            inside,
+            held,
+        }
+    }
+
+    /// The disc that a file is, with its folder and what is in that.
+    fn disc(&self, index: usize) -> Option<(&Path, &Arc<Inside>)> {
+        match &self.discs[index] {
+            Some(OfDisc::Whole { folder, inside, .. }) => Some((folder, inside)),
+            _ => None,
+        }
+    }
+
+    /// What gets the new name: the file, or the folder of the disc that it is.
+    fn unit(&self, index: usize) -> &Path {
+        self.disc(index)
+            .map_or(&self.songs[index].path, |(folder, _)| folder)
+    }
+
+    /// Why a file cannot leave its folder, if it cannot. It can still be copied.
+    fn held(&self, index: usize, access: &mut Permissions) -> Option<String> {
+        const DENIED: &str = "You are not allowed to change its folder.";
+        let song = &self.songs[index];
+        let Some(OfDisc::Whole {
+            folder,
+            inside,
+            held,
+        }) = &self.discs[index]
+        else {
+            let info = song.entry.content.info();
+            if info.is_some_and(|info| info.format == Format::Cd) {
+                return Some("The songs on a CD can only be copied.".to_owned());
+            }
+            let allowed = access.allows(parent(&song.path));
+            return (!allowed).then(|| DENIED.to_owned());
+        };
+        if let Some(held) = held {
+            return Some((*held).to_owned());
+        }
+        if !access.allows(parent(folder)) || !access.allows(folder) {
+            return Some(DENIED.to_owned());
+        }
+        // Every file in the disc leaves its folder.
+        let denied = inside
+            .folders
+            .iter()
+            .find(|inner| !access.allows(&folder.join(inner)))?;
+        let denied = denied.display();
+        Some(format!(
+            "You are not allowed to change the folder {denied} in it."
+        ))
     }
 
     /// Find out whether the sound of the files is lossless, for a template that says so.
@@ -241,10 +340,10 @@ impl Selection {
             replacements,
             custom: &self.custom,
         };
-        let songs = self.songs.iter().zip(&self.lossless).zip(&self.discs);
-        let songs = songs.map(|((song, sound), disc)| {
-            if let Some(disc) = disc {
-                return Row::of_disc(song, disc);
+        let songs = self.songs.iter().zip(&self.lossless).enumerate();
+        let songs = songs.map(|(index, (song, sound))| {
+            if let Some(OfDisc::Stays(warning)) = &self.discs[index] {
+                return Row::staying(song, warning);
             }
             let base = match &template.place {
                 Place::Folder(folder) if template.action != Action::Rename => folder,
@@ -252,7 +351,7 @@ impl Selection {
             };
             let limit = limits.entry(base);
             let limit = limit.or_insert_with(|| system::longest_name(existing(base)));
-            naming.row(song, base, *limit, &|value| {
+            naming.row((song, self.disc(index)), base, *limit, &|value| {
                 value.of(&song.entry, *sound, &self.custom)
             })
         });
@@ -270,11 +369,23 @@ impl Selection {
 
     /// Whether a template that moves files can only copy each of these.
     fn can_only_be_copied(&self, template: &Template, access: &mut Permissions) -> bool {
-        let songs = self.songs.iter().zip(&self.discs);
-        // The files of a disc stay in any case.
-        let songs = songs.filter(|(_, disc)| disc.is_none());
-        let mut songs = songs.map(|(song, _)| song).peekable();
-        songs.peek().is_some() && songs.all(|song| can_only_be_copied(song, template, access))
+        // What stays with its disc does so in any case.
+        let stays = |index: &usize| matches!(self.discs[*index], Some(OfDisc::Stays(_)));
+        let mut songs = (0..self.songs.len())
+            .filter(|index| !stays(index))
+            .peekable();
+        songs.peek().is_some() && songs.all(|index| self.is_only_copied(index, template, access))
+    }
+
+    /// Whether a template that moves files into one folder can only copy this one, as it cannot
+    /// leave its own. If it is in that folder already, a copy would only be the same song twice.
+    fn is_only_copied(&self, index: usize, template: &Template, access: &mut Permissions) -> bool {
+        let Place::Folder(place) = &template.place else {
+            return false;
+        };
+        template.action == Action::Move
+            && !self.unit(index).starts_with(place)
+            && self.held(index, access).is_some()
     }
 
     /// Find what is in the way of the new names.
@@ -286,64 +397,39 @@ impl Selection {
                 twins.entry(key(to)).or_default().push(index);
             }
         }
-        let leaving = plan.songs.iter().filter(|_| !copies);
-        let leaving: HashSet<_> = leaving.map(|row| key(&row.from)).collect();
+        // What a file leaves is free for a file, and the folder of a disc for another disc. That
+        // folder is still there when the files get their names.
+        let leaving = [false, true].map(|disc| {
+            let rows = plan.songs.iter().filter(|row| row.disc.is_some() == disc);
+            let rows = rows.filter(|_| !copies);
+            rows.map(|row| key(&row.from)).collect::<HashSet<_>>()
+        });
+        let discs = plan.songs.iter().enumerate().filter_map(|(index, row)| {
+            let to = row.to.as_ref().filter(|_| row.disc.is_some())?;
+            Some((index, PathBuf::from(key(to))))
+        });
+        let discs: Vec<_> = discs.collect();
         let mut names = Names::default();
         let mut links = HashMap::new();
         for index in 0..plan.songs.len() {
-            let song = &self.songs[index];
-            if self.discs[index].is_some() {
+            if matches!(self.discs[index], Some(OfDisc::Stays(_))) {
                 continue;
             }
-            let format = song.entry.content.info().map(|info| info.format);
-            if cfg!(windows) && format == Some(Format::Cd) {
+            let info = self.songs[index].entry.content.info();
+            if cfg!(windows) && info.is_some_and(|info| info.format == Format::Cd) {
                 let error = "Windows has no files for the songs on a CD. Rip Songs can make them.";
                 plan.songs[index].errors.push(error.to_owned());
                 continue;
             }
             let row = &plan.songs[index];
-            let mut errors = Vec::new();
-            let (own, name) = (parent(&song.path), song.path.file_name());
-            let mut there = true;
-            match self.folders.get(own) {
-                Listing::Found(items) => {
-                    let item = items.iter().find(|item| Some(&*item.name) == name);
-                    there = item.is_some();
-                    let elsewhere = |to: &Path| parent(to) != own;
-                    if item.is_some_and(|item| item.tied)
-                        && !copies
-                        && row.to.as_deref().is_some_and(elsewhere)
-                    {
-                        errors.push(
-                            "It is a link to another file, which it would not find from the new \
-                             folder."
-                                .to_owned(),
-                        );
-                    }
-                }
-                Listing::Absent => there = false,
-                Listing::Failed(reason) => {
-                    errors.push(format!("Its folder cannot be read: {reason}."));
-                }
+            // The folder that it leaves. That of a disc is not the one that has its index.
+            let own = parent(self.unit(index)).to_owned();
+            let leaves = !copies && row.to.as_deref().is_some_and(|to| parent(to) != own);
+            let mut errors = self.missing(index, leaves);
+            if !copies && let Some(held) = self.held(index, access) {
+                errors.push(held);
             }
-            if !there {
-                errors.push("It is not in its folder any more.".to_owned());
-            } else if self.elsewhere[index] {
-                // What the library has for that one must not go with this one, or be forgotten.
-                errors.push(
-                    "It is on another drive than the file that the library has here. Refresh the \
-                     library first."
-                        .to_owned(),
-                );
-            } else if let Known::Unreadable { reason, .. } = &song.entry.content {
-                errors.push(format!("Its tags could not be read: {reason}"));
-            }
-            if !copies && format == Some(Format::Cd) {
-                errors.push("The songs on a CD can only be copied.".to_owned());
-            } else if !copies && !access.allows(own) {
-                errors.push("You are not allowed to change its folder.".to_owned());
-            }
-            if can_only_be_copied(song, template, access) {
+            if self.is_only_copied(index, template, access) {
                 errors.push(SEPARATELY.to_owned());
             }
             if let Some(to) = &row.to {
@@ -352,7 +438,18 @@ impl Selection {
                 if !same.is_empty() {
                     errors.push(format!("{} would get the same name.", listed(&same)));
                 }
-                errors.extend(names.problem(&mut self.folders, to, &leaving));
+                let place = PathBuf::from(key(to));
+                let around = |(other, disc): &&(usize, PathBuf)| {
+                    *other != index && place != *disc && place.starts_with(disc)
+                };
+                if let Some((other, _)) = discs.iter().find(around) {
+                    let disc = &plan.songs[*other].name;
+                    errors.push(format!(
+                        "It would be in the folder of the disc {disc}, which moves as a whole."
+                    ));
+                }
+                let leaving = &leaving[usize::from(row.disc.is_some())];
+                errors.extend(names.problem(&mut self.folders, to, leaving));
                 let folder = parent(to);
                 let link = links.entry(folder.to_owned());
                 let link = link.or_insert_with(|| linked(folder, &self.libraries));
@@ -373,19 +470,44 @@ impl Selection {
             plan.songs[index].errors.extend(errors);
         }
     }
-}
 
-/// Whether a template that moves files into one folder can only copy this one, as it cannot leave its
-/// own. If it is in that folder already, a copy would only be the same song twice.
-fn can_only_be_copied(song: &Song, template: &Template, access: &mut Permissions) -> bool {
-    let Place::Folder(place) = &template.place else {
-        return false;
-    };
-    let info = song.entry.content.info();
-    let is_on_cd = info.is_some_and(|info| info.format == Format::Cd);
-    template.action == Action::Move
-        && !song.path.starts_with(place)
-        && (is_on_cd || !access.allows(parent(&song.path)))
+    /// What is wrong with a file where it is now. A link only counts if the file `leaves` its
+    /// folder.
+    fn missing(&mut self, index: usize, leaves: bool) -> Vec<String> {
+        let song = &self.songs[index];
+        let mut errors = Vec::new();
+        let name = song.path.file_name();
+        let mut there = true;
+        match self.folders.get(parent(&song.path)) {
+            Listing::Found(items) => {
+                let item = items.iter().find(|item| Some(&*item.name) == name);
+                there = item.is_some();
+                if item.is_some_and(|item| item.tied) && leaves {
+                    errors.push(
+                        "It is a link to another file, which it would not find from the new folder."
+                            .to_owned(),
+                    );
+                }
+            }
+            Listing::Absent => there = false,
+            Listing::Failed(reason) => {
+                errors.push(format!("Its folder cannot be read: {reason}."));
+            }
+        }
+        if !there {
+            errors.push("It is not in its folder any more.".to_owned());
+        } else if self.elsewhere[index] {
+            // What the library has for that one must not go with this one, or be forgotten.
+            errors.push(
+                "It is on another drive than the file that the library has here. Refresh the \
+                 library first."
+                    .to_owned(),
+            );
+        } else if let Known::Unreadable { reason, .. } = &song.entry.content {
+            errors.push(format!("Its tags could not be read: {reason}"));
+        }
+        errors
+    }
 }
 
 /// The folders and the name that a template gives a new file with these tags, without an extension. The
@@ -432,18 +554,30 @@ impl Naming<'_> {
         folders.map(|name| shorten(&name, "", limit)).collect()
     }
 
-    /// What a file is to be called, without a look at what is there.
-    fn row(&self, song: &Song, base: &Path, limit: usize, find: name::Find<'_>) -> Row {
+    /// What a file is to be called, without a look at what is there. A disc that is a folder is
+    /// named like a file without an extension, by the rules for folders.
+    fn row(
+        &self,
+        (song, disc): (&Song, Option<(&Path, &Arc<Inside>)>),
+        base: &Path,
+        limit: usize,
+        find: name::Find<'_>,
+    ) -> Row {
         let template = self.template;
+        let from = disc.map_or(song.path.as_path(), |(folder, _)| folder);
         let folder = if template.action == Action::Rename {
-            let folder = parent(&song.path);
+            let folder = parent(from);
             folder.strip_prefix(base).unwrap_or(folder).to_owned()
         } else {
             self.folders(limit, find)
         };
-        let extension = extension(song, template);
+        let extension = match disc {
+            Some(_) => String::new(),
+            None => extension(song, template),
+        };
         let mut errors = Vec::new();
-        let name = shorten(&self.write(&template.file, false, find), &extension, limit);
+        let name = self.write(&template.file, disc.is_some(), find);
+        let name = shorten(&name, &extension, limit);
         let mut to = Some(base.join(&folder).join(format!("{name}{extension}")));
         if name.is_empty() {
             to = None;
@@ -456,13 +590,15 @@ impl Naming<'_> {
             let error = "It is not in a library folder, so this template has no place to put it.";
             errors.push(error.to_owned());
         }
-        let long = |to: &PathBuf| to.as_os_str().len() > LONGEST_PATH;
+        // The longest path in a disc counts.
+        let inner = disc.map_or(0, |(_, inside)| inside.longest());
+        let long = |to: &PathBuf| to.as_os_str().len() + inner > LONGEST_PATH;
         if to.as_ref().is_some_and(long) {
             errors.push("Its new path would be too long.".to_owned());
         }
         let shown = if name.is_empty() { "(empty)" } else { &name };
         Row {
-            from: song.path.clone(),
+            from: from.to_owned(),
             base: base.to_owned(),
             folder,
             name: format!("{shown}{extension}"),
@@ -471,6 +607,7 @@ impl Naming<'_> {
             warnings: Vec::new(),
             rewrite: None,
             kept: song.entry.kept.clone(),
+            disc: disc.map(|(_, inside)| Arc::clone(inside)),
         }
     }
 
@@ -601,15 +738,10 @@ impl Permissions {
 }
 
 impl Row {
-    /// The files of a disc have names that belong to it.
-    fn of_disc(song: &Song, disc: &Path) -> Self {
+    /// A part of a disc, or a disc whose folder has more than the disc, stays as it is.
+    fn staying(song: &Song, warning: &str) -> Self {
         let folder = parent(&song.path);
         let name = song.path.file_name().unwrap_or_default();
-        let what = if disc::folder(&song.path).is_some() {
-            "is"
-        } else {
-            "is a part of"
-        };
         Self {
             from: song.path.clone(),
             base: song.base.clone(),
@@ -617,12 +749,10 @@ impl Row {
             name: name.to_string_lossy().into_owned(),
             to: None,
             errors: Vec::new(),
-            warnings: vec![format!(
-                "It {what} the disc {}. The files and folders of a disc stay as they are.",
-                disc.file_name().unwrap_or_default().display()
-            )],
+            warnings: vec![warning.to_owned()],
             rewrite: None,
             kept: Kept::default(),
+            disc: None,
         }
     }
 
@@ -630,6 +760,12 @@ impl Row {
     fn place(&self) -> String {
         let path = self.from.strip_prefix(&self.base);
         path.unwrap_or(&self.from).display().to_string()
+    }
+
+    /// Whether it is a disc that is a folder, which gets the new name with all that is in it.
+    #[must_use]
+    pub fn is_disc(&self) -> bool {
+        self.disc.is_some()
     }
 
     /// Whether the file gets new names in its text.
@@ -693,25 +829,45 @@ impl Plan {
             return None;
         }
         let copies = self.action == Action::Copy;
-        let songs = self.songs.into_iter().map(|row| (row, true));
-        let files = songs.chain(self.others.into_iter().map(|row| (row, false)));
-        let files = files.filter(|(row, _)| copies || row.changes());
-        let files = files.filter_map(|(row, song)| {
-            Some(work::File {
-                to: row.to?,
-                from: row.from,
-                base: row.base,
-                song,
-                sheet: row.rewrite,
-                kept: row.kept,
-            })
-        });
-        Some(Work {
+        let mut work = Work {
             copies,
-            files: files.collect(),
             emptied: self.emptied,
             ..Work::default()
-        })
+        };
+        let songs = self.songs.into_iter().map(|row| (row, true));
+        let files = songs.chain(self.others.into_iter().map(|row| (row, false)));
+        for (row, song) in files.filter(|(row, _)| copies || row.changes()) {
+            let Some(to) = row.to else { continue };
+            let Some(inside) = row.disc else {
+                work.files.push(work::File {
+                    to,
+                    from: row.from,
+                    base: row.base,
+                    song,
+                    sheet: row.rewrite,
+                    kept: row.kept,
+                });
+                continue;
+            };
+            // Each file of a disc gets its path in the new folder, as the files of an album do. The
+            // library has the disc by its index.
+            let file = |path: &PathBuf, song, kept| work::File {
+                from: row.from.join(path),
+                to: to.join(path),
+                base: row.base.clone(),
+                song,
+                sheet: None,
+                kept,
+            };
+            work.files.push(file(&inside.index, true, row.kept));
+            let others = inside.files.iter();
+            work.files
+                .extend(others.map(|path| file(path, false, Kept::default())));
+            // Those without files are to be there too.
+            let folders = inside.folders.iter().map(|folder| to.join(folder));
+            work.folders.extend(folders);
+        }
+        Some(work)
     }
 }
 

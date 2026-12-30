@@ -766,10 +766,9 @@ details.
 
 Discs can be rated, tagged and put in the playlist like other videos, and all that you enter for
 them stays [in the library](#values-that-only-the-library-has). **Rename Files** renames an image
-like any other file, but leaves the folders of discs and the files in them as they are, also if
-there are other files beside them that go to another folder. ReplayGain cannot be calculated for
-discs yet. A refresh reads a folder with a disc again when its file `VIDEO_TS.IFO` or `index.bdmv`
-has changed. Use **Force refresh** if only others have.
+like any other file, and [a disc in a folder by that folder](#discs-in-folders), with everything in
+it. ReplayGain cannot be calculated for discs yet. A refresh reads a folder with a disc again when
+its file `VIDEO_TS.IFO` or `index.bdmv` has changed. Use **Force refresh** if only others have.
 
 ### Discs in a drive
 
@@ -789,7 +788,8 @@ what is on it. The player says **Opening…** while it waits for the drive:
 Nothing can be saved on a disc. [**Rip _n_ Songs**](#ripping-a-music-cd) in the context menu makes
 FLAC or MP3 files of the songs of a CD, with tags. **Rename Files** can copy the songs of any disc
 into a [folder](#files-that-cannot-be-moved). For a CD, these are WAV files without tags, and only on
-Linux.
+Linux. It copies a DVD or Blu-ray disc [as a whole](#discs-in-folders), as it is on the disc. The
+copy of a disc that is copy-protected still is.
 
 The app knows a song of a CD only by its number. That is why a CD cannot be added to the library,
 and why the playlist plays the song of another CD once you have changed them.
@@ -2318,12 +2318,54 @@ as is a `.m3u8` file that the app cannot read as UTF-8. If the app guesses Windo
 find a name with non-ASCII characters in the playlist's own folder, it warns that the encoding may
 be wrong. It only checks names without a folder for this warning.
 
+#### Discs in folders
+
+A DVD or Blu-ray disc that is a folder is renamed like one file without an extension. The folder
+that has `VIDEO_TS` or `BDMV` in it gets the name that the template makes, and goes into the folders
+of the template. So does a folder that directly has the files of a DVD. Everything in the folder
+goes along and stays as it is: the files of the disc, a cover, an `.nfo` file and folders such as
+`Extras`, also those without files. The preview has one row with a disc for it, and it counts as one
+file. **Undo Last Rename** brings it back.
+
+The folders of **Albums** can be the ones that the disc is in now. A disc in
+`Ada Fern/Paper Lanterns (2019)/VIDEO_TS` then goes one folder deeper, to
+`Ada Fern/Paper Lanterns (2019)/Ada Fern - Live in Lisbon/VIDEO_TS`, like a file of that album.
+
+- **The name** follows the rules for folders, such as no full stop at the end on Windows. There is
+  no extension, so **Correct file extensions** does nothing, and **File name** in a template is the
+  name of the folder. A disc whose tags make no name is red, like any file. A disc has no title
+  until you give it one: what the column **Title** shows before that is the name of its folder. The
+  longest path in the disc counts for the limit of the system.
+- **What is beside the folder stays**, such as a cover for several discs, unless songs there take it
+  along. A playlist beside the folder gets the new path of the disc if it names its `VIDEO_TS.IFO`
+  or `index.bdmv`.
+- **A folder with more than the disc stays as it is**, and its row is yellow. That is one with other
+  audio or video files, which are files of the library by themselves, or with a second disc. It is
+  also one with a link in it, with a folder on another drive or one that cannot be read, or with
+  more than 20,000 files and folders. A file of a disc that you select by itself, such as one
+  `.vob`, never leaves its disc.
+- **A disc that cannot leave its place can only be copied**, like other
+  [files that cannot be moved](#files-that-cannot-be-moved): a disc in a drive, a folder that is a
+  library folder or has one in it, the folder in view, and folders such as **Music**. The same goes
+  if you are not allowed to change the folder, the one that it is in, or a folder in it. Folders
+  that were copied from a disc can be read-only on Linux, until you allow changes to them in the
+  file manager.
+- **Stop a disc before you rename it.** One that plays can stop at its next part. On Windows, the
+  app can say that a file of it is in use, and then nothing is renamed.
+
+Each file of the disc gets its new path by itself, [as other files do](#how-files-are-moved): on
+the same drive only another path, and to another drive a copy that is compared before the original
+is deleted. Either the whole disc has its new place or nothing has changed, also after a crash or a
+power cut. The folders of the disc are made anew, so they do not keep their own dates and
+permissions. The files keep theirs.
+
 #### Files that cannot be moved
 
 Files on a disc, or on another drive or share that can only be read, cannot leave their folder. The
 same goes for a folder that you are not allowed to change. A template that moves files into one
 folder copies them instead, and so do covers and the other files that go along. The line below the
-template and the button say so before you start.
+template and the button say so before you start. A [disc in a folder](#discs-in-folders) is copied
+with everything in it.
 
 This needs all selected files to be in such a place. If some of them can be moved, the others are
 red, and you rename the two separately. A template that only renames, or that moves files inside

@@ -1018,4 +1018,4 @@ fn in_real_folders(mut record: Record) -> Record {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
