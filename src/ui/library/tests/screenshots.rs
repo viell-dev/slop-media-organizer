@@ -847,7 +847,7 @@ fn wizard(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     };
     wait_for(|| read() && lock().is_some());
     lock().unwrap().emit_clicked();
-    wait_for(|| lock().unwrap().is_active() && says(&form, "Genre is the same in all files"));
+    wait_for(|| lock().unwrap().is_active() && says(&form, "Genre now goes to all files"));
     camera.take(&form, None, "wizard");
     close(&form);
     close(window.upcast_ref());

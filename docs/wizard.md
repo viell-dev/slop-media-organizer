@@ -15,7 +15,7 @@ Select the files and choose **Edit Tags (wizard)** above the list (Ctrl+Shift+E)
 - **The bottom row** is that of the table, with **Undo**, **Redo**, **More**, **Info**, the warning
   button, **Cancel** and **Save**, and the buttons to listen are above it.
 
-![The wizard in the dark look, with four songs listed at the left and the tab "Song" of the first one. Each tag has a lock in front of it. The lock of "Genre" is closed and blue, and the line at the bottom says "Genre is the same in all files".](./screenshots/wizard.png)
+![The wizard in the dark look, with four songs listed at the left and the tab "Song" of the first one. Each tag has a lock in front of it. The lock of "Genre" is closed and blue, and the line at the bottom says "Genre now goes to all files".](./screenshots/wizard.png)
 
 As in the table, nothing is written before you choose **Save**, and
 [a save does the same](./saving.md) here. A colored bar marks each tag that you have changed, and
