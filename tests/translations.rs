@@ -660,3 +660,72 @@ fn picture_notes_count_files_before_translating_the_reasons() {
         "An APE tag can only have one picture of each type"
     )));
 }
+
+#[test]
+fn the_rename_preview_translates_labels_and_conflicts_but_keeps_the_file_names() {
+    use media_organizer::{
+        library::{Entry, FileId, RootId},
+        rename::{Part, Selection, Song, Template, Value, outline},
+    };
+
+    start();
+    let custom = Custom::default();
+    for &value in Value::about_the_file() {
+        translated(&value.title(&custom));
+        assert_eq!(Value::from_key(&value.key()), Some(value));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let path = folder.join("My {file}.flac");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+    fs::copy(source, &path).unwrap();
+    let entry = Entry {
+        id: FileId(1),
+        root: RootId(1),
+        path: path.clone(),
+        stamp: None,
+        content: Content::Unread,
+        kept: Kept::default(),
+        presence: Presence::Found,
+        within: None,
+    };
+    let song = Song {
+        path,
+        base: folder.to_owned(),
+        in_library: true,
+        entry,
+    };
+    let mut selection = Selection::new(
+        vec![song],
+        custom.clone(),
+        std::collections::HashSet::new(),
+        vec![folder.to_owned()],
+    );
+    let [mut template, _] = Template::built_in();
+    template.file = vec![
+        Part::value(Value::FileName),
+        Part::text(" - "),
+        Part::value(Value::Quality),
+    ];
+    let preview = outline(&template.file, &custom);
+    assert!(preview.contains(&*Value::Quality.title(&custom)));
+    let replacements = Replacements::default();
+    let plan = selection.plan(&template, &replacements);
+    let to = folder.join("My {file} - Lossless.flac");
+    assert_eq!(plan.songs[0].to.as_ref(), Some(&to));
+    assert_eq!(plan.songs[0].errors, [""; 0]);
+    fs::write(&to, b"already there").unwrap();
+    selection.refresh();
+    let plan = selection.plan(&template, &replacements);
+    translated(&plan.songs[0].errors[0]);
+    assert_eq!(fs::read(&to).unwrap(), b"already there");
+
+    template.file.clear();
+    let plan = selection.plan(&template, &replacements);
+    assert!(plan.songs[0].to.is_none());
+    assert_eq!(
+        plan.songs[0].name,
+        format!("{}.flac", translation::find("(empty)"))
+    );
+    translated(&plan.songs[0].errors[0]);
+}

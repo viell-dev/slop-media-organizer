@@ -34,6 +34,7 @@ pub use self::{
 };
 
 pub(crate) use self::{
+    columns::column_title,
     load::load_fed,
     records::{duration, megabytes, printable, resolution, root_name},
     scan::{Errors, Media, file_key, is_media, is_trash, path_key, walk},

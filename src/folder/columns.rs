@@ -340,7 +340,7 @@ impl Columns {
 
 /// The heading of a file column. Those of the user's own columns are their names, which
 /// [`Columns::title`] knows.
-fn column_title(column: Column) -> &'static str {
+pub(crate) fn column_title(column: Column) -> &'static str {
     match column {
         Column::FileName => tr_in!("file column", "File name"),
         Column::Tag(field) => field.display_name(),

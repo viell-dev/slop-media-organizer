@@ -29,12 +29,14 @@ use crate::{
     mounts::{self, Mounts},
     stat::Stat,
     tags::{self, Custom, Format, Kept},
-    tr,
+    tr, tr_count, tr_mark, translation,
 };
 
 /// What to do with a file that can only be copied, if others in the selection can be moved.
-const SEPARATELY: &str =
-    "This template would copy it, but not together with files that it can move.";
+const SEPARATELY: &str = tr_mark!(
+    // Translators: “it” is a file in the Rename Files preview.
+    "This template would copy it, but not together with files that it can move."
+);
 
 /// How many files a message names before it only counts them.
 const NAMED: usize = 3;
@@ -126,12 +128,12 @@ pub struct Row {
     disc: Option<Arc<Inside>>,
 }
 
-/// Texts as they are listed in a sentence.
-fn joined(texts: &[Cow<'_, str>], word: &str) -> String {
+/// Texts as they are listed in a sentence. Join the last one to the others with “and” or “or”.
+fn joined(texts: &[Cow<'_, str>], join: impl FnOnce(String, &str) -> String) -> String {
     match texts {
         [] => String::new(),
         [one] => one.to_string(),
-        [first @ .., last] => format!("{} {word} {last}", first.join(", ")),
+        [first @ .., last] => join(first.join(", "), last),
     }
 }
 
@@ -144,9 +146,16 @@ fn listed(names: &[String]) -> String {
     };
     let mut texts: Vec<Cow<'_, str>> = names[..count].iter().map(Into::into).collect();
     if count < names.len() {
-        texts.push(format!("{} other files", names.len() - count).into());
+        texts.push(
+            tr_count!(
+                "{other} other file",
+                "{other} other files",
+                other = names.len() - count
+            )
+            .into(),
+        );
     }
-    joined(&texts, "and")
+    joined(&texts, |files, last| tr!("{files} and {last}", files, last))
 }
 
 impl Selection {
@@ -229,12 +238,20 @@ impl Selection {
     /// What a file has to do with the disc whose folder it is in. The drives come with the real
     /// paths of the folders that stay where they are.
     fn of_disc(song: &Song, disc: &Path, places: &(Mounts, Vec<PathBuf>)) -> OfDisc {
-        const DRIVE: &str = "Its folder is a drive, so it can only be copied.";
+        const DRIVE: &str = tr_mark!(
+            // Translators: “it” is a disc in the Rename Files preview.
+            "Its folder is a drive, so it can only be copied."
+        );
         let (mounts, kept) = places;
         let name = disc.file_name().unwrap_or(disc.as_os_str()).display();
-        let stays = |why: &str| OfDisc::Stays(format!("The disc {name} stays as it is, as {why}."));
+        let stays =
+            |why: &str| OfDisc::Stays(tr!("The disc {name} stays as it is, as {why}.", name, why));
         if disc::folder(&song.path) != Some(disc) {
-            let warning = format!("It is a part of the disc {name}, which only moves as a whole.");
+            let warning = tr!(
+                // Translators: “It” is a file in the Rename Files preview.
+                "It is a part of the disc {name}, which only moves as a whole.",
+                name
+            );
             return OfDisc::Stays(warning);
         }
         let inside = match inside(disc, &song.path) {
@@ -248,11 +265,17 @@ impl Selection {
         let held = match mounts::mounted_in(place) {
             _ if mounts.of(disc) == disc => Some(DRIVE),
             Ok(Some(drive)) if drive == *place => Some(DRIVE),
-            Ok(Some(_)) => return stays("a part of it is another drive"),
-            _ if kept.any(|kept| kept.starts_with(place)) => Some(
+            Ok(Some(_)) => {
+                return stays(tr!(
+                    // Translators: In “The disc {name} stays as it is, as a part of it is another drive.”
+                    "a part of it is another drive"
+                ));
+            }
+            _ if kept.any(|kept| kept.starts_with(place)) => Some(tr_mark!(
+                // Translators: “it” is a disc in the Rename Files preview.
                 "Its folder stays where it is, as a library folder or the folder in view does. \
                  So it can only be copied.",
-            ),
+            )),
             _ => None,
         };
         OfDisc::Whole {
@@ -278,7 +301,10 @@ impl Selection {
 
     /// Why a file cannot leave its folder, if it cannot. It can still be copied.
     fn held(&self, index: usize, access: &mut Permissions) -> Option<String> {
-        const DENIED: &str = "You are not allowed to change its folder.";
+        let denied = tr!(
+            // Translators: “its” refers to the file or disc being renamed.
+            "You are not allowed to change its folder."
+        );
         let song = &self.songs[index];
         let Some(OfDisc::Whole {
             folder,
@@ -288,16 +314,16 @@ impl Selection {
         else {
             let info = song.entry.content.info();
             if info.is_some_and(|info| info.format == Format::Cd) {
-                return Some("The songs on a CD can only be copied.".to_owned());
+                return Some(tr!("The songs on a CD can only be copied.").to_owned());
             }
             let allowed = access.allows(parent(&song.path));
-            return (!allowed).then(|| DENIED.to_owned());
+            return (!allowed).then(|| denied.to_owned());
         };
         if let Some(held) = held {
-            return Some((*held).to_owned());
+            return Some(translation::find(held).to_owned());
         }
         if !access.allows(parent(folder)) || !access.allows(folder) {
-            return Some(DENIED.to_owned());
+            return Some(denied.to_owned());
         }
         // Every file in the disc leaves its folder.
         let denied = inside
@@ -305,8 +331,10 @@ impl Selection {
             .iter()
             .find(|inner| !access.allows(&folder.join(inner)))?;
         let denied = denied.display();
-        Some(format!(
-            "You are not allowed to change the folder {denied} in it."
+        Some(tr!(
+            // Translators: “it” is a disc in the Rename Files preview.
+            "You are not allowed to change the folder {denied} in it.",
+            denied
         ))
     }
 
@@ -432,7 +460,8 @@ impl Selection {
             }
             let info = self.songs[index].entry.content.info();
             if cfg!(windows) && info.is_some_and(|info| info.format == Format::Cd) {
-                let error = "Windows has no files for the songs on a CD. Rip Songs can make them.";
+                let error =
+                    tr!("Windows has no files for the songs on a CD. Rip Songs can make them.");
                 plan.songs[index].errors.push(error.to_owned());
                 continue;
             }
@@ -445,13 +474,16 @@ impl Selection {
                 errors.push(held);
             }
             if self.is_only_copied(index, template, access) {
-                errors.push(SEPARATELY.to_owned());
+                errors.push(translation::find(SEPARATELY).to_owned());
             }
             if let Some(to) = &row.to {
                 let same = twins[&key(to)].iter().filter(|&&other| other != index);
                 let same: Vec<_> = same.map(|&other| plan.songs[other].place()).collect();
                 if !same.is_empty() {
-                    errors.push(format!("{} would get the same name.", listed(&same)));
+                    errors.push(tr!(
+                        "{files} would get the same name.",
+                        files = listed(&same)
+                    ));
                 }
                 let place = PathBuf::from(key(to));
                 let around = |(other, disc): &&(usize, PathBuf)| {
@@ -459,8 +491,10 @@ impl Selection {
                 };
                 if let Some((other, _)) = discs.iter().find(around) {
                     let disc = &plan.songs[*other].name;
-                    errors.push(format!(
-                        "It would be in the folder of the disc {disc}, which moves as a whole."
+                    errors.push(tr!(
+                        // Translators: This is about a file in the Rename Files preview.
+                        "It would be in the folder of the disc {disc}, which moves as a whole.",
+                        disc
                     ));
                 }
                 errors.extend(match &row.disc {
@@ -480,8 +514,9 @@ impl Selection {
                     && !access.allows(folder)
                 {
                     let folder = folder.display();
-                    errors.push(format!(
-                        "You are not allowed to change the folder {folder}."
+                    errors.push(tr!(
+                        "You are not allowed to change the folder {folder}.",
+                        folder
                     ));
                 }
             }
@@ -502,24 +537,40 @@ impl Selection {
                 there = item.is_some();
                 if item.is_some_and(|item| item.tied) && leaves {
                     errors.push(
-                        "It is a link to another file, which it would not find from the new folder."
-                            .to_owned(),
+                        tr!(
+                            // Translators: “It” is a file in the Rename Files preview.
+                            "It is a link to another file, which it would not find from the new folder."
+                        )
+                        .to_owned(),
                     );
                 }
             }
             Listing::Absent => there = false,
             Listing::Failed(reason) => {
-                errors.push(format!("Its folder cannot be read: {reason}."));
+                errors.push(tr!(
+                    // Translators: This is about a file in the Rename Files preview.
+                    "Its folder cannot be read: {reason}.",
+                    reason
+                ));
             }
         }
         if !there {
-            errors.push("It is not in its folder any more.".to_owned());
+            errors.push(
+                tr!(
+                    // Translators: This is about a file in the Rename Files preview.
+                    "It is not in its folder any more."
+                )
+                .to_owned(),
+            );
         } else if self.elsewhere[index] {
             // What the library has for that one must not go with this one, or be forgotten.
             errors.push(
-                "It is on another drive than the file that the library has here. Refresh the \
-                 library first."
-                    .to_owned(),
+                tr!(
+                    // Translators: This is about a file in the Rename Files preview.
+                    "It is on another drive than the file that the library has here. Refresh the \
+                     library first."
+                )
+                .to_owned(),
             );
         } else if let Known::Unreadable { reason, .. } = &song.entry.content {
             errors.push(tr!(
@@ -609,16 +660,32 @@ impl Naming<'_> {
             }
         }
         if template.action != Action::Rename && template.place == Place::Own && !song.in_library {
-            let error = "It is not in a library folder, so this template has no place to put it.";
+            let error = tr!(
+                // Translators: This is about a file in the Rename Files preview.
+                "It is not in a library folder, so this template has no place to put it."
+            );
             errors.push(error.to_owned());
         }
         // The longest path in a disc counts.
         let inner = disc.map_or(0, |(_, inside)| inside.longest());
         let long = |to: &PathBuf| to.as_os_str().len() + inner > LONGEST_PATH;
         if to.as_ref().is_some_and(long) {
-            errors.push("Its new path would be too long.".to_owned());
+            errors.push(
+                tr!(
+                    // Translators: This is about a file in the Rename Files preview.
+                    "Its new path would be too long."
+                )
+                .to_owned(),
+            );
         }
-        let shown = if name.is_empty() { "(empty)" } else { &name };
+        let shown = if name.is_empty() {
+            tr!(
+                // Translators: A missing file name in the preview, before the extension.
+                "(empty)"
+            )
+        } else {
+            &name
+        };
         Row {
             from: from.to_owned(),
             base: base.to_owned(),
@@ -645,14 +712,17 @@ impl Naming<'_> {
             }
         }
         if missing.is_empty() {
-            return "The new name is empty.".to_owned();
+            return tr!("The new name is empty.").to_owned();
         }
         let titles: Vec<_> = missing
             .iter()
             .map(|value| value.title(self.custom))
             .collect();
-        let missing = joined(&titles, "or");
-        format!("The new name is empty, as the file has no {missing}.")
+        let missing = joined(&titles, |tags, last| tr!("{tags} or {last}", tags, last));
+        tr!(
+            "The new name is empty, as the file has no {missing}.",
+            missing
+        )
     }
 }
 
@@ -675,9 +745,9 @@ pub(crate) fn linked(folder: &Path, libraries: &[PathBuf]) -> Option<String> {
         .find(|library| folder.starts_with(library))?;
     let mut within = folder.ancestors().take_while(|folder| folder != library);
     let link = within.find(|folder| folder.is_symlink())?;
-    Some(format!(
-        "The folder {} is a link, and the library does not follow links",
-        link.display()
+    Some(tr!(
+        "The folder {folder} is a link, and the library does not follow links",
+        folder = link.display()
     ))
 }
 
@@ -695,8 +765,12 @@ fn trouble(template: &Template) -> Option<String> {
         return None;
     }
     let shown = folder.display();
-    (!is_there(folder))
-        .then(|| format!("The folder {shown} is not there. Its drive may not be connected."))
+    (!is_there(folder)).then(|| {
+        tr!(
+            "The folder {shown} is not there. Its drive may not be connected.",
+            shown
+        )
+    })
 }
 
 /// The names in folders, to tell which of them are taken.
@@ -739,8 +813,7 @@ impl Names {
             return Some(unusable);
         }
         let folder = self.taken(folders, to, leaving)?;
-        let what = if folder { "folder" } else { "file" };
-        Some(format!("There is a {what} with this name already."))
+        Some(taken(folder))
     }
 }
 
@@ -750,7 +823,11 @@ fn unusable(folders: &mut Folders, to: &Path) -> Option<String> {
         return None;
     };
     let folder = parent(to).display();
-    Some(format!("The folder {folder} cannot be used: {reason}."))
+    Some(tr!(
+        "The folder {folder} cannot be used: {reason}.",
+        folder,
+        reason
+    ))
 }
 
 /// Why a disc cannot have this folder, if something is there already. A disc never goes into a
@@ -767,11 +844,15 @@ fn occupied(folders: &mut Folders, to: &Path, left: &HashSet<(u64, u64)>) -> Opt
         let found = Stat::at(&folder.join(&item.name));
         !found.is_ok_and(|found| left.contains(&found.id))
     })?;
-    let what = match found.kind {
-        Kind::Folder | Kind::Foreign => "folder",
-        _ => "file",
-    };
-    Some(format!("There is a {what} with this name already."))
+    Some(taken(matches!(found.kind, Kind::Folder | Kind::Foreign)))
+}
+
+fn taken(folder: bool) -> String {
+    if folder {
+        tr!("There is a folder with this name already.").to_owned()
+    } else {
+        tr!("There is a file with this name already.").to_owned()
+    }
 }
 
 /// The path of a folder without links, or the given one if that cannot be told.
@@ -904,10 +985,10 @@ impl Plan {
             let same = now.is_ok_and(|now| now == **known) && free;
             let name = row.from.file_name().unwrap_or(row.from.as_os_str());
             (!same).then(|| {
-                format!(
-                    "The disc {} or its new place is not as it was when this preview was made. \
+                tr!(
+                    "The disc {name} or its new place is not as it was when this preview was made. \
                      Nothing was renamed.",
-                    name.display()
+                    name = name.display()
                 )
             })
         })

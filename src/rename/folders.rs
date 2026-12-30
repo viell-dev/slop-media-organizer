@@ -18,6 +18,7 @@ use crate::{
     stat::Stat,
     subtracks::{LARGEST, is_sheet},
     tags::save::is_replaced,
+    tr, tr_mark,
 };
 
 /// The most files that a folder without songs can have to go along with the songs beside it. More
@@ -145,7 +146,10 @@ impl Folders {
         let mut pending = vec![PathBuf::new()];
         while let Some(inner) = pending.pop() {
             let Listing::Found(items) = self.get(&folder.join(&inner)) else {
-                return Within::Unknown("it has a folder that cannot be read");
+                return Within::Unknown(tr_mark!(
+                    // Translators: In “{names} stay in {place}, as …”. “it” is a folder.
+                    "it has a folder that cannot be read"
+                ));
             };
             for item in items {
                 let path = inner.join(&item.name);
@@ -155,15 +159,26 @@ impl Folders {
                         folders.push(path.clone());
                         pending.push(path);
                     }
-                    Kind::Foreign => return Within::Unknown("a part of it is another drive"),
+                    Kind::Foreign => {
+                        return Within::Unknown(tr_mark!(
+                            // Translators: In “{names} stay in {place}, as …”. “it” is a folder.
+                            "a part of it is another drive"
+                        ));
+                    }
                     Kind::List(_) | Kind::Other if item.tied => {
-                        return Within::Unknown("it has a link to another file");
+                        return Within::Unknown(tr_mark!(
+                            // Translators: In “{names} stay in {place}, as …”. “it” is a folder.
+                            "it has a link to another file"
+                        ));
                     }
                     Kind::List(_) | Kind::Other => files.push(path),
                 }
             }
             if files.len() + pending.len() > MANY {
-                return Within::Unknown("it has very many files");
+                return Within::Unknown(tr_mark!(
+                    // Translators: In “{names} stay in {place}, as …”. “it” is a folder.
+                    "it has very many files"
+                ));
             }
         }
         files.sort_unstable();
@@ -251,15 +266,18 @@ impl Inside {
 /// Returns why the folder cannot be renamed as the disc: it has more than the disc, or something
 /// that cannot go along.
 pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, String> {
-    const UNREAD: &str = "a folder in it cannot be read";
-    let own = index.strip_prefix(folder).map_err(|_| UNREAD)?;
+    let unread = tr!(
+        // Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+        "a folder in it cannot be read"
+    );
+    let own = index.strip_prefix(folder).map_err(|_| unread)?;
     // The folder with the videos, if the disc has one.
     let videos = own.parent().filter(|inner| !inner.as_os_str().is_empty());
-    let id = Stat::at(folder).map_err(|_| UNREAD)?.id;
+    let id = Stat::at(folder).map_err(|_| unread)?.id;
     let device = id.0;
     let mut inside = Inside {
         id,
-        real: fs::canonicalize(folder).map_err(|_| UNREAD)?,
+        real: fs::canonicalize(folder).map_err(|_| unread)?,
         index: own.to_owned(),
         ..Inside::default()
     };
@@ -268,43 +286,72 @@ pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, String> {
     while let Some((within, part)) = pending.pop() {
         // The parts of a DVD without a folder for them are beside its index.
         let loose = videos.is_none() && within.as_os_str().is_empty();
-        for entry in fs::read_dir(folder.join(&within)).map_err(|_| UNREAD)? {
-            let entry = entry.map_err(|_| UNREAD)?;
-            let kind = entry.file_type().map_err(|_| UNREAD)?;
+        for entry in fs::read_dir(folder.join(&within)).map_err(|_| unread)? {
+            let entry = entry.map_err(|_| unread)?;
+            let kind = entry.file_type().map_err(|_| unread)?;
             let (name, full) = (entry.file_name(), entry.path());
             let path = within.join(&name);
             if kind.is_dir() {
                 let part = part || videos == Some(&path);
                 let here = Stat::at(&full).is_ok_and(|inner| inner.id.0 == device);
                 if !here || is_trash(&name) {
-                    return Err("a part of it is another drive".to_owned());
+                    return Err(tr!(
+                        // Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+                        "a part of it is another drive"
+                    )
+                    .to_owned());
                 }
                 if !part && disc::index_in(&full).is_some() {
-                    return Err("its folder has another disc in it".to_owned());
+                    return Err(tr!(
+                        // Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+                        "its folder has another disc in it"
+                    )
+                    .to_owned());
                 }
                 inside.folders.push(path.clone());
                 pending.push((path, part));
             } else if kind.is_symlink() {
-                return Err("it has a link in it".to_owned());
+                return Err(tr!(
+                    // Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+                    "it has a link in it"
+                )
+                .to_owned());
             } else if !kind.is_file() {
-                return Err("it has something in it that is neither a file nor a folder".to_owned());
+                return Err(tr!(
+                    // Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+                    "it has something in it that is neither a file nor a folder"
+                )
+                .to_owned());
             } else if pending::is_ours(&name) {
-                return Err(format!(
-                    "its folder contains {} from an unfinished copy",
-                    path.display()
+                return Err(tr!(
+                    // Translators: In “The disc {name} stays as it is, as …”. “its” refers to the disc.
+                    "its folder contains {path} from an unfinished copy",
+                    path = path.display()
                 ));
             } else if path == own {
                 // That is the disc.
             } else if !part && disc::index(&full).is_some() {
-                return Err("its folder has another disc in it".to_owned());
+                return Err(tr!(
+                    // Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+                    "its folder has another disc in it"
+                )
+                .to_owned());
             } else if !part && is_media(&full) && !(loose && disc::is_part(&full)) {
-                return Err("its folder also has other audio or video files".to_owned());
+                return Err(tr!(
+                    // Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+                    "its folder also has other audio or video files"
+                )
+                .to_owned());
             } else {
                 inside.files.push(path);
             }
         }
         if inside.files.len() + inside.folders.len() > MOST_OF_DISC {
-            return Err("it has very many files".to_owned());
+            return Err(tr!(
+                // Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+                "it has very many files"
+            )
+            .to_owned());
         }
     }
     inside.files.sort_unstable();
