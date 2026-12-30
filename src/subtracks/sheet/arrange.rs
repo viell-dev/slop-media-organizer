@@ -7,10 +7,13 @@ use super::{first_word, is_song, is_track, position, split_mark};
 use crate::{
     subtracks::{Placed, Position},
     tags::{Field, Fields},
+    tr_mark,
 };
 
-const IN_THE_WAY: &str = "The CUE sheet has a track that is no subtrack, such as one with data, and \
-                          a subtrack cannot start within that or move past it";
+const IN_THE_WAY: &str = tr_mark!(
+    "The CUE sheet has a track that is no subtrack, such as one with data, and \
+     a subtrack cannot start within that or move past it"
+);
 
 /// The lines about one track, of which the first one starts it.
 pub(super) type Track = Vec<String>;

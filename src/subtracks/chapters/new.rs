@@ -5,14 +5,15 @@ use super::{Change, Kind, Position, Song, Write, id3, nero, vorbis};
 use crate::{
     subtracks::{SongEdits, is_chapter},
     tags::{Format, Location, Metadata, TagKind, Use},
+    tr_mark,
 };
 
-const UNSUPPORTED: &str = "The tags of this kind of file have no place for subtracks";
-pub(crate) const DISABLED: &str = "The settings do not let a save write these tags";
-const COMPLEX: &str = "The app cannot replace these chapters without losing other data";
-const TRACK: &str = "The app cannot replace a QuickTime chapter track";
-const LAYOUT: &str = "The app cannot write a new chapter list in this MP4 layout";
-const BORDERS: &str = "The chapter borders do not fit in this file";
+const UNSUPPORTED: &str = tr_mark!("The tags of this kind of file have no place for subtracks");
+pub(crate) const DISABLED: &str = tr_mark!("The settings do not let a save write these tags");
+const COMPLEX: &str = tr_mark!("The app cannot replace these chapters without losing other data");
+const TRACK: &str = tr_mark!("The app cannot replace a QuickTime chapter track");
+const LAYOUT: &str = tr_mark!("The app cannot write a new chapter list in this MP4 layout");
+const BORDERS: &str = tr_mark!("The chapter borders do not fit in this file");
 
 fn comments(data: &Metadata) -> impl Iterator<Item = (&str, &str)> {
     data.tags

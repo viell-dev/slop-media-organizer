@@ -16,6 +16,7 @@ use super::{Position, Song, Songs, put};
 use crate::{
     encoding::decode,
     tags::{Field, Fields},
+    tr, tr_mark, translation,
 };
 
 pub(crate) use arrange::name_file;
@@ -52,13 +53,28 @@ pub enum Unusable {
     Start,
 }
 
+impl Unusable {
+    const fn reason(self) -> &'static str {
+        match self {
+            Self::SeveralFiles => tr_mark!(
+                // Translators: “It” is the CUE sheet being imported.
+                "It is for several audio files."
+            ),
+            Self::TooFew => tr_mark!(
+                // Translators: “It” is the CUE sheet being imported.
+                "It has less than two songs."
+            ),
+            Self::Start => tr_mark!(
+                // Translators: “Its” refers to the CUE sheet being imported.
+                "The starts of its songs are missing or not in order."
+            ),
+        }
+    }
+}
+
 impl fmt::Display for Unusable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::SeveralFiles => "It is for several audio files.",
-            Self::TooFew => "It has less than two songs.",
-            Self::Start => "The starts of its songs are missing or not in order.",
-        })
+        f.write_str(self.reason())
     }
 }
 
@@ -130,10 +146,10 @@ impl Sheet {
             .take(LARGEST + 1)
             .read_to_end(&mut bytes)?;
         if u64::try_from(bytes.len()).is_ok_and(|size| size > LARGEST) {
-            return Err(io::Error::other("It is too large to be a CUE sheet."));
+            return Err(io::Error::other(tr!("It is too large to be a CUE sheet.")));
         }
         let (_, text) = decode(&bytes);
-        Self::new(&text).map_err(io::Error::other)
+        Self::new(&text).map_err(|why| io::Error::other(translation::find(why.reason())))
     }
 
     /// Read the text of a sheet.

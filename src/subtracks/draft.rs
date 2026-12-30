@@ -6,16 +6,18 @@ use super::{Identity, KeptSong, Listed, Placed, Position, SongEdits, Songs, of_s
 use crate::{
     player::Part,
     tags::{Field, Fields, Kept, SEPARATOR},
+    tr, tr_mark, translation,
 };
 
 /// The shortest song that a border can leave.
 const SHORTEST: Duration = Duration::from_millis(100);
-const TOO_NEAR: &str = "A subtrack has to last a tenth of a second";
-const NOT_IN_ORDER: &str = "Each subtrack has to start after the one before it, and before the end";
-const FIRST: &str = "There is no subtrack before the first one";
+const TOO_NEAR: &str = tr_mark!("A subtrack has to last a tenth of a second");
+const NOT_IN_ORDER: &str =
+    tr_mark!("Each subtrack has to start after the one before it, and before the end");
+const FIRST: &str = tr_mark!("There is no subtrack before the first one");
 /// The most songs that a recording can be divided into. CUE sheets have two digits for the number.
 pub const MOST: usize = 99;
-const TOO_MANY: &str = "A CUE sheet has room for 99 subtracks";
+const TOO_MANY: &str = tr_mark!("A CUE sheet has room for 99 subtracks");
 
 /// One of the songs in a [`Draft`].
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -156,7 +158,7 @@ impl Draft {
         };
         fits(before, at.time(), after)?;
         if self.songs.len() >= MOST {
-            return Err(TOO_MANY);
+            return Err(translation::find(TOO_MANY));
         }
         self.change(|songs| songs.insert(place, Drafted::new(at)));
         Ok(place)
@@ -169,7 +171,7 @@ impl Draft {
     /// Returns why that cannot be.
     pub fn join(&mut self, place: usize) -> Result<(), &'static str> {
         if place == 0 {
-            return Err(FIRST);
+            return Err(translation::find(FIRST));
         }
         self.change(|songs| drop(songs.remove(place)));
         Ok(())
@@ -204,7 +206,7 @@ impl Draft {
         }
         let mut times = songs.iter().map(|song| song.placed.start.time());
         if !times.clone().is_sorted() || times.any(|time| time > self.length) {
-            return Err(NOT_IN_ORDER);
+            return Err(translation::find(NOT_IN_ORDER));
         }
         let times = songs.iter().map(|song| song.placed.start.time());
         let ends = times.clone().skip(1).chain([self.length]);
@@ -237,11 +239,11 @@ impl Draft {
     /// Returns why that cannot be.
     pub fn divide(&mut self, count: usize) -> Result<(), &'static str> {
         if count > MOST {
-            return Err(TOO_MANY);
+            return Err(translation::find(TOO_MANY));
         }
         let number = u32::try_from(count).unwrap_or(u32::MAX).max(1);
         if self.length / number < SHORTEST {
-            return Err(TOO_NEAR);
+            return Err(translation::find(TOO_NEAR));
         }
         let length = self.length.as_millis();
         self.change(|songs| {
@@ -265,10 +267,13 @@ impl Draft {
         let within = songs.iter().filter(|song| song.start.time() < self.length);
         let count = within.count();
         if count < 2 {
-            return Err("It has no two subtracks before the end of this file");
+            return Err(tr!(
+                // Translators: “It” is the CUE sheet being imported.
+                "It has no two subtracks before the end of this file"
+            ));
         }
         if count > MOST {
-            return Err(TOO_MANY);
+            return Err(translation::find(TOO_MANY));
         }
         let songs = &songs[..count];
         let ends = songs[1..].iter().map(|song| Some(song.start.time()));
@@ -379,7 +384,7 @@ impl Draft {
 fn fits(before: Option<Duration>, at: Duration, after: Duration) -> Result<(), &'static str> {
     let is_near = |start: Duration, end: Duration| end.saturating_sub(start) < SHORTEST;
     if before.is_some_and(|before| is_near(before, at)) || is_near(at, after) {
-        return Err(TOO_NEAR);
+        return Err(translation::find(TOO_NEAR));
     }
     Ok(())
 }

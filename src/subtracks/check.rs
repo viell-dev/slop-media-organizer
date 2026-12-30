@@ -6,6 +6,7 @@ use super::{Beside, Found, Song, Source, found::all};
 use crate::{
     folder::duration,
     tags::{self, Field, SEPARATOR, Tags},
+    tr, tr_count, tr_in,
 };
 
 /// What does not fit in the lists of songs of a recording.
@@ -30,12 +31,14 @@ pub fn check(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Option<M
     let all: Vec<_> = all(tags, beside, length).collect();
     let beyond = all.iter().find(|found| found.beyond > 0);
     if let Some(Found { source, beyond, .. }) = beyond {
-        let songs = match beyond {
-            1 => "a subtrack that starts after the end of the file. It is".to_owned(),
-            _ => format!("{beyond} subtracks that start after the end of the file. They are"),
-        };
         return Some(Mismatch {
-            reason: format!("The {} has {songs} left out", source.name()),
+            reason: tr_count!(
+                // Translators: {source} is a CUE sheet or a list of chapters or songs.
+                "The {source} has {count} subtrack that starts after the end of the file. It is left out",
+                "The {source} has {count} subtracks that start after the end of the file. They are left out",
+                count = *beyond,
+                source = source.name()
+            ),
             detail: None,
         });
     }
@@ -48,23 +51,36 @@ pub fn check(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Option<M
     let number = differences[0];
     let songs = [used, other].map(|found| {
         let song = found.songs.songs.get(number);
-        let song = song.map_or_else(|| "none".to_owned(), |song| found.describe(song));
-        let mut name = found.source.name().to_owned();
-        name[..1].make_ascii_uppercase();
-        format!("{name}: {song}")
+        let song = song.map_or_else(
+            || tr_in!("missing subtrack", "none").to_owned(),
+            |song| found.describe(song),
+        );
+        tr!(
+            // Translators: The list that describes the subtrack, then its start time, artist and title.
+            "{source}: {song}",
+            source = found.source.heading(),
+            song
+        )
     });
-    let more = match differences.len() - 1 {
-        0 => String::new(),
-        1 => "\nOne more is different".to_owned(),
-        more => format!("\n{more} more are different"),
-    };
+    let mut lines = vec![tr!("Subtrack {number}", number = number + 1)];
+    lines.extend(songs);
+    let more = differences.len() - 1;
+    if more > 0 {
+        lines.push(tr_count!(
+            // Translators: More subtracks that differ between the two lists.
+            "{more} more is different",
+            "{more} more are different",
+            more
+        ));
+    }
     Some(Mismatch {
-        reason: format!("The app goes by the {first}. The {second} lists other subtracks"),
-        detail: Some(format!(
-            "Subtrack {}\n{}{more}",
-            number + 1,
-            songs.join("\n")
-        )),
+        reason: tr!(
+            // Translators: Two lists of subtracks for the same recording, for example two CUE sheets.
+            "The app goes by the {first}. The {second} lists other subtracks",
+            first,
+            second
+        ),
+        detail: Some(lines.join("\n")),
     })
 }
 
@@ -78,12 +94,50 @@ pub fn differ(tags: &Tags, beside: Option<&Beside>, length: Duration) -> bool {
 
 impl Source {
     /// What it is to someone who looks at the file.
-    pub(crate) const fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         match self {
-            Self::Beside => "CUE sheet beside it",
-            Self::Sheet(_) => "CUE sheet in its tags",
-            Self::Chapters(_) => "list of chapters in its tags",
-            Self::Helium(_) => "list of Helium Music Manager in its tags",
+            Self::Beside => tr!(
+                // Translators: In “The {source} has {count} subtracks”. “It” is the audio file.
+                "CUE sheet beside it"
+            ),
+            Self::Sheet(_) => tr!(
+                // Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
+                "CUE sheet in its tags"
+            ),
+            Self::Chapters(_) => tr!(
+                // Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
+                "list of chapters in its tags"
+            ),
+            Self::Helium(_) => tr!(
+                // Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
+                "list of Helium Music Manager in its tags"
+            ),
+        }
+    }
+
+    /// The same list at the start of a line comparing two subtracks.
+    fn heading(&self) -> &'static str {
+        match self {
+            Self::Beside => tr_in!(
+                "subtrack list heading",
+                // Translators: A subtrack list heading. The pronoun refers to the audio file.
+                "CUE sheet beside it"
+            ),
+            Self::Sheet(_) => tr_in!(
+                "subtrack list heading",
+                // Translators: A subtrack list heading. The pronoun refers to the audio file.
+                "CUE sheet in its tags"
+            ),
+            Self::Chapters(_) => tr_in!(
+                "subtrack list heading",
+                // Translators: A subtrack list heading. The pronoun refers to the audio file.
+                "List of chapters in its tags"
+            ),
+            Self::Helium(_) => tr_in!(
+                "subtrack list heading",
+                // Translators: A subtrack list heading. The pronoun refers to the audio file.
+                "List of Helium Music Manager in its tags"
+            ),
         }
     }
 }
@@ -207,7 +261,7 @@ mod tests {
             reason.contains(". The list of Helium Music Manager"),
             "{reason}"
         );
-        assert!(detail.ends_with("\nOne more is different"), "{detail}");
+        assert!(detail.ends_with("\n1 more is different"), "{detail}");
         let [_, detail] = checked(Some(&fewer.replace("04:20:00", "04:10:00")), &[helium], 10);
         assert!(
             detail.contains("Subtrack 3\nCUE sheet beside it: none\n"),
@@ -218,7 +272,7 @@ mod tests {
     #[test]
     fn songs_after_the_end_are_counted() {
         let [reason, _] = checked(Some(SHEET), &[], 5);
-        let expected = "The CUE sheet beside it has a subtrack that starts after the end of \
+        let expected = "The CUE sheet beside it has 1 subtrack that starts after the end of \
                         the file. It is left out";
         assert_eq!(reason, expected);
         // Not even two are left of this one.

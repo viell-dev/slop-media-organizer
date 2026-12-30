@@ -5,6 +5,7 @@ use std::{
     fs, io,
     path::Path,
     sync::{Once, atomic::AtomicBool},
+    time::Duration,
 };
 
 use media_organizer::{
@@ -12,6 +13,7 @@ use media_organizer::{
     grid::{CellId, Grid, RecordId},
     issues::Issue,
     library::{Content, Job, LibraryId, Presence, Refresh, Saver, Store, refresh},
+    subtracks::{self, Beside, Draft, Sheet},
     tags::{
         self, Container, Custom, CustomId, CustomTag, Error, Field, Fields, Format, Id3Version,
         Kept, Location, NativeKey, Part, TagKind, Use,
@@ -407,4 +409,65 @@ fn file_problems_translate_known_reasons_and_preserve_arbitrary_details() {
     let (issue, _) = records.issues().pop().unwrap();
     translated(&issue.reason());
     assert_eq!(issue.detail(), None);
+}
+
+#[test]
+fn subtrack_problems_name_the_lists_and_keep_the_song_titles() {
+    use media_organizer::tags::{Items, Tags};
+    start();
+    let sheet = "FILE \"a.wav\" WAVE\n\
+                 TRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
+                 TRACK 02 AUDIO\nTITLE \"Song {source}\"\nINDEX 01 01:00:00\n\
+                 TRACK 03 AUDIO\nTITLE \"Three\"\nINDEX 01 02:00:00\n";
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("a.cue"), sheet).unwrap();
+    let beside = Beside::read(&dir.path().join("a.wav")).unwrap().unwrap();
+    let other = sheet
+        .replace("Song {source}", "Other {song}")
+        .replace("Three", "Third");
+    let items = Items::from_iter([("CUESHEET", other.as_str())]);
+    let tags = Tags::from_iter([(TagKind::Vorbis, items)]);
+    let check =
+        |seconds| subtracks::check(&tags, Some(&beside), Duration::from_secs(seconds)).unwrap();
+    let mismatch = check(180);
+    translated(&mismatch.reason);
+    assert!(
+        mismatch
+            .reason
+            .contains(translation::find("CUE sheet beside it"))
+    );
+    assert!(
+        mismatch
+            .reason
+            .contains(translation::find("CUE sheet in its tags"))
+    );
+    let detail = mismatch.detail.unwrap();
+    assert!(detail.contains("Song {source}") && detail.contains("Other {song}"));
+    assert_eq!(detail.lines().count(), 4);
+    for line in detail.lines() {
+        translated(line);
+    }
+    for (seconds, count) in [(90, "1 subtrack"), (30, "2 subtracks")] {
+        let late = check(seconds);
+        translated(&late.reason);
+        assert!(late.reason.contains(count));
+        assert_eq!(late.detail, None);
+    }
+}
+
+#[test]
+fn the_subtrack_editor_explains_why_it_cannot_use_an_edit_or_a_sheet() {
+    start();
+    let mut draft = Draft::new(Vec::new(), &[], Duration::from_secs(10), &[]);
+    translated(draft.join(0).unwrap_err());
+    translated(draft.divide(100).unwrap_err());
+    assert_eq!(draft.count(), 1);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("empty.cue");
+    fs::write(&path, "").unwrap();
+    translated(&Sheet::read(&path).unwrap_err().to_string());
+    assert_eq!(
+        Sheet::new("").unwrap_err().to_string(),
+        "It has less than two songs."
+    );
 }
