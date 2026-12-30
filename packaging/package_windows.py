@@ -15,6 +15,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import gtk_translations
 import release_version
 import third_party_licenses
 
@@ -288,6 +289,7 @@ def assemble(package, executable, stage, archive):
     for schema in (prefix / schemas).glob("org.gtk.gtk4.*.xml"):
         copy(schema, package / schemas / schema.name)
     run("glib-compile-schemas", package / schemas)
+    gtk_translations.install(package, prefix, prefix)
     for schema in (package / schemas).glob("*.xml"):
         schema.unlink()
     documents(package, used, root, archive)

@@ -5,10 +5,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use media_organizer::library::{Event, Refresh, RootId};
+use media_organizer::{
+    library::{Event, Refresh, RootId},
+    tr, tr_count,
+};
 
 use super::{Library, Pending, State, Target};
-use crate::ui::editor::count;
 
 /// How long a refresh has a folder to do before its row says so. Most have nothing new, and are done
 /// sooner.
@@ -26,8 +28,8 @@ pub(super) enum Work {
 impl Work {
     pub(super) fn text(self) -> String {
         match self {
-            Self::Waiting => "Waiting for its turn".to_owned(),
-            Self::Looking => "Looking for files".to_owned(),
+            Self::Waiting => tr!("Waiting for its turn").to_owned(),
+            Self::Looking => tr!("Looking for files").to_owned(),
             Self::Reading(files) => files.text(),
         }
     }
@@ -54,8 +56,12 @@ pub(super) struct Files {
 
 impl Files {
     fn text(self) -> String {
-        let all = count(self.all, "file", "files");
-        format!("Reading tags: {} of {all}", self.read)
+        tr_count!(
+            "Reading tags: {read} of {all} file",
+            "Reading tags: {read} of {all} files",
+            all = self.all,
+            read = self.read
+        )
     }
 }
 
@@ -123,13 +129,23 @@ impl Progress {
 
     /// The text of the status line while there are refreshes.
     pub(super) fn text(&self) -> String {
-        let so_far = if self.looking { " found so far" } else { "" };
-        let text = if self.files.all > 0 {
-            self.files.text()
-        } else {
-            Work::Looking.text()
-        };
-        format!("Refreshing · {text}{so_far}")
+        let Files { read, all } = self.files;
+        match (all, self.looking) {
+            (0, false) => tr!("Refreshing · Looking for files").to_owned(),
+            (0, true) => tr!("Refreshing · Looking for files found so far").to_owned(),
+            (_, false) => tr_count!(
+                "Refreshing · Reading tags: {read} of {all} file",
+                "Refreshing · Reading tags: {read} of {all} files",
+                all,
+                read,
+            ),
+            (_, true) => tr_count!(
+                "Refreshing · Reading tags: {read} of {all} file found so far",
+                "Refreshing · Reading tags: {read} of {all} files found so far",
+                all,
+                read,
+            ),
+        }
     }
 
     /// What the running refresh does with a library folder, which it may have been `asked` for.

@@ -11,6 +11,7 @@ use media_organizer::{
     library::{Entry, FileId, Files, Query, Targets},
     tags::{Custom, Field},
 };
+use media_organizer::{tr, tr_count, tr_in, tr_mark, translation};
 
 use super::{Library, Navigation};
 use crate::ui::{icons::Icon, show_hand};
@@ -22,8 +23,10 @@ pub(super) const KEYS: &str = "search-keys";
 const MOST_NAMES: usize = 10;
 
 pub(super) fn field() -> gtk::SearchEntry {
+    const SEARCH: &str = tr_mark!("Search these files");
+    let label = translation::find(SEARCH);
     let field = gtk::SearchEntry::builder()
-        .placeholder_text("Search these files")
+        .placeholder_text(label)
         .max_width_chars(24)
         .width_request(100)
         .hexpand(true)
@@ -32,7 +35,7 @@ pub(super) fn field() -> gtk::SearchEntry {
     if let Some(icon) = field.first_child().and_downcast::<gtk::Image>() {
         icon.set_visible(false);
     }
-    field.update_property(&[gtk::accessible::Property::Label("Search these files")]);
+    field.update_property(&[gtk::accessible::Property::Label(label)]);
     field
 }
 
@@ -137,13 +140,20 @@ impl Library {
         };
         let more = names.len().saturating_sub(MOST_NAMES);
         let searched = match (names.is_empty(), more) {
-            (true, _) => "nothing".to_owned(),
+            (true, _) => tr_in!("tags searched", "nothing").to_owned(),
             (_, 0) => names.join(", "),
-            _ => format!("{} and {more} more", names[..MOST_NAMES].join(", ")),
+            _ => tr_count!(
+                "{names} and {more} more",
+                "{names} and {more} more",
+                more,
+                names = names[..MOST_NAMES].join(", ")
+            ),
         };
-        self.search.set_tooltip_text(Some(&format!(
+        self.search.set_tooltip_text(Some(&tr!(
+            // Translators: {searched} lists the tags in which the library looks for the words.
             "List only files that have every word (Ctrl+F). Escape ends the search.\n\nSearched: \
-             {searched}. Settings can change that."
+             {searched}. Settings can change that.",
+            searched
         )));
     }
 

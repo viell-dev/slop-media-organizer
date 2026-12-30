@@ -9,9 +9,9 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         acl build-essential ca-certificates curl dbus-daemon dconf-gsettings-backend \
-        desktop-file-utils dpkg-dev ffmpeg git glslc gvfs libasound2-dev libass-dev \
+        desktop-file-utils dpkg-dev ffmpeg gettext git glslc gvfs libasound2-dev libass-dev \
         libbluray-dev libbz2-dev libdav1d-dev libdrm-dev libdvdnav-dev libdvdread-dev \
-        libgtk-4-dev liblcms2-dev liblzma-dev libmp3lame-dev libpipewire-0.3-dev \
+        libglib2.0-data libgtk-4-dev liblcms2-dev liblzma-dev libmp3lame-dev libpipewire-0.3-dev \
         libpulse-dev libuchardet-dev libvulkan-dev libxml2-utils libzimg-dev \
         meson nasm ninja-build opus-tools patchelf pkg-config python3 python3-glad rustup sassc \
         squashfs-tools wayland-protocols webp-pixbuf-loader xauth xvfb zlib1g-dev
@@ -35,6 +35,7 @@ ENV PKG_CONFIG_PATH=/opt/libraries/lib/pkgconfig LIBRARY_PATH=/opt/libraries/lib
 ENV LD_LIBRARY_PATH=/opt/libraries/lib
 
 FROM tools AS source
+ARG ALLOW_UNCHECKED_LANGUAGES=0
 COPY . /source
 WORKDIR /source
 

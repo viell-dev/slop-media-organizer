@@ -61,11 +61,14 @@ pub(in crate::ui) mod smtc;
 mod subtracks;
 mod tag_dialog;
 mod tag_settings;
+mod translations;
 mod updates;
 mod video;
 mod visualizer;
 mod window;
 mod wizard;
+
+pub(in crate::ui) use translations::translate;
 
 /// Data, settings and the places of **This device** inside a test's own folder, so that no test lists
 /// a real one, and no sound.

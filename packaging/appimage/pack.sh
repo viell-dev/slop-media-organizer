@@ -39,6 +39,7 @@ ln -s "$app_id.svg" "$root/.DirIcon"
 desktop-file-validate "$root/$app_id.desktop"
 install -Dm644 -t "$root/usr/share/glib-2.0/schemas" /opt/libraries/share/glib-2.0/schemas/*.xml
 glib-compile-schemas --strict "$root/usr/share/glib-2.0/schemas"
+python3 packaging/gtk_translations.py "$root/usr" /opt/libraries /usr
 # Without a folder in its name, a module is looked for where the libraries are.
 pixbuf=/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0
 "$pixbuf"/gdk-pixbuf-query-loaders "$pixbuf"/2.10.0/loaders/libpixbufloader-{bmp,gif,webp}.so |

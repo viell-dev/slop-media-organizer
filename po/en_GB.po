@@ -1,0 +1,340 @@
+# Media Organizer. Draft translations for testing.
+msgid ""
+msgstr ""
+"Project-Id-Version: media-organizer\n"
+"Language: en_GB\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/ui/appearance/page.rs
+msgid "System language"
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "_Language"
+msgstr ""
+
+#: src/ui/appearance/page.rs
+msgid "Takes effect the next time the app starts."
+msgstr ""
+
+#: src/ui/appearance/page.rs src/ui/library/navigation/layout.rs
+msgid "Entire collection"
+msgstr ""
+
+#: src/ui/issues.rs
+#, rust-format
+msgid "{issues} issue"
+msgid_plural "{issues} issues"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/issues.rs
+msgid "No issues"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Choose a folder under This device to list its files"
+msgstr ""
+
+#: src/ui/library.rs
+#, rust-format
+msgid "{gone} is no longer available · {text}"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Opening the library…"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "The library could not be opened"
+msgstr ""
+
+#: src/ui/library.rs
+#, rust-format
+msgid "Choose a row under {name} to list its files"
+msgstr ""
+
+#: src/ui/library.rs
+#, rust-format
+msgid "{name} has {hidden} found file, more than the {limit} a list can show. Search for more words."
+msgid_plural "{name} has {hidden} found files, more than the {limit} a list can show. Search for more words."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library.rs
+#, rust-format
+msgid "{name} has {hidden} file, more than the {limit} a list can show. Choose a row with fewer."
+msgid_plural "{name} has {hidden} files, more than the {limit} a list can show. Choose a row with fewer."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library.rs
+msgid "Opening the library index"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Reading the edited files"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Renaming files"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Reading the new files"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Deleting files"
+msgstr ""
+
+#: src/ui/library/adding.rs src/ui/library/window.rs
+msgid "Add Folder"
+msgstr ""
+
+#: src/ui/library/adding.rs src/ui/library/window.rs
+msgid "Add a folder to the library (Ctrl+O)"
+msgstr ""
+
+#: src/ui/library/adding.rs
+msgid "You can also drag folders from Explorer to this window."
+msgstr ""
+
+#: src/ui/library/adding.rs
+msgid "You can also drag folders from your file manager to this window."
+msgstr ""
+
+#: src/ui/library/adding.rs
+msgid "Add a folder to start your library"
+msgstr ""
+
+#: src/ui/library/live.rs
+#, rust-format
+msgid "{name} · Looking for files…"
+msgstr ""
+
+#: src/ui/library/live.rs
+#, rust-format
+msgid "{name} could not be read: {error}"
+msgstr ""
+
+#: src/ui/library/live.rs
+#, rust-format
+msgid "{name} has {files} file, more than the {max_rows} a list can show. Choose a folder with fewer."
+msgid_plural "{name} has {files} files, more than the {max_rows} a list can show. Choose a folder with fewer."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/live.rs
+#, rust-format
+msgid "{text} · Reading tags: {read} of {total}"
+msgstr ""
+
+#: src/ui/library/panels.rs
+#, rust-format
+msgid "Close {name}"
+msgstr ""
+
+#: src/ui/library/progress.rs
+msgid "Waiting for its turn"
+msgstr ""
+
+#: src/ui/library/progress.rs
+msgid "Looking for files"
+msgstr ""
+
+#: src/ui/library/progress.rs
+#, rust-format
+msgid "Reading tags: {read} of {all} file"
+msgid_plural "Reading tags: {read} of {all} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/progress.rs
+msgid "Refreshing · Looking for files"
+msgstr ""
+
+#: src/ui/library/progress.rs
+msgid "Refreshing · Looking for files found so far"
+msgstr ""
+
+#: src/ui/library/progress.rs
+#, rust-format
+msgid "Refreshing · Reading tags: {read} of {all} file"
+msgid_plural "Refreshing · Reading tags: {read} of {all} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/progress.rs
+#, rust-format
+msgid "Refreshing · Reading tags: {read} of {all} file found so far"
+msgid_plural "Refreshing · Reading tags: {read} of {all} files found so far"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{files} file"
+msgid_plural "{files} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{songs} subtrack"
+msgid_plural "{songs} subtracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{files}, {subtracks}"
+msgstr ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{rows} of {all} found"
+msgstr ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{selected} selected of {rows}"
+msgstr ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{selected} selected of {rows} found"
+msgstr ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{files} of {all} file found"
+msgid_plural "{files} of {all} files found"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{selected} of {files} file selected"
+msgid_plural "{selected} of {files} files selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{selected} of {files} found file selected"
+msgid_plural "{selected} of {files} found files selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{name} · {what}"
+msgstr ""
+
+#: src/ui/library/search.rs
+msgid "Search these files"
+msgstr ""
+
+#: src/ui/library/search.rs
+msgctxt "tags searched"
+msgid "nothing"
+msgstr ""
+
+#: src/ui/library/search.rs
+#, rust-format
+msgid "{names} and {more} more"
+msgid_plural "{names} and {more} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {searched} lists the tags in which the library looks for the words.
+#: src/ui/library/search.rs
+#, rust-format
+msgid ""
+"List only files that have every word (Ctrl+F). Escape ends the search.\n"
+"\n"
+"Searched: {searched}. Settings can change that."
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} is available"
+msgstr ""
+
+#: src/ui/library/updates.rs
+msgid "Update"
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} is ready to be installed"
+msgstr ""
+
+#: src/ui/library/updates.rs
+#, rust-format
+msgid "Version {version} is installed, and starts with the app"
+msgstr ""
+
+#: src/ui/library/updates.rs
+msgid "Restart to Update"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Navigation"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Playlist"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Now Playing"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Refresh"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Look for new, changed and missing files (F5)"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Files"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Settings"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Choose how the app looks and works (Ctrl+,)"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Edit Tags"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Edit the tags of the selected files (Ctrl+E)"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Edit Tags (wizard)"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Edit the selected files one after the other, with all of their tags (Ctrl+Shift+E)"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Rename Files"
+msgstr ""
+
+#: src/ui/library/window.rs
+msgid "Name the selected files after their tags (F2)"
+msgstr ""

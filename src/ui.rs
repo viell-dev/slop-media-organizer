@@ -18,6 +18,7 @@ mod issues;
 mod key_file;
 #[cfg(test)]
 mod labels;
+mod language;
 mod library;
 mod markdown;
 mod measuring;
@@ -93,6 +94,7 @@ fn prepare_dvds() {
 /// Run the application until its windows close.
 pub(crate) fn run(start: Start) -> glib::ExitCode {
     prepare_dvds();
+    language::start();
     set_locale();
     let folder = match start {
         Start::Synthetic(rows) => {
@@ -100,7 +102,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
                 .application_id(APP_ID)
                 .flags(gio::ApplicationFlags::NON_UNIQUE)
                 .build();
-            app.connect_startup(|_| keep_inspector_closed());
+            app.connect_startup(on_startup);
             app.connect_activate(move |app| synthetic(app, rows).present());
             return app.run_with_args(&ARGS);
         }
@@ -114,7 +116,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         .build();
     let instance = Rc::new(library::Instance::default());
     let next = instance.next();
-    app.connect_startup(|_| keep_inspector_closed());
+    app.connect_startup(on_startup);
     app.connect_activate({
         let instance = Rc::clone(&instance);
         move |app| instance.present(app, library::Paths::user, None)
@@ -142,6 +144,12 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
     code
+}
+
+fn on_startup(_: &gtk::Application) {
+    #[cfg(unix)]
+    language::appimage();
+    keep_inspector_closed();
 }
 
 /// Keep Ctrl+Shift+D and Ctrl+Shift+I from opening GTK's inspector, in every window from now on. The

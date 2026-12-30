@@ -11,6 +11,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
+use media_organizer::tr;
 pub(in crate::ui) use media_organizer::update::App;
 use media_organizer::{
     VERSION,
@@ -188,16 +189,19 @@ impl Updates {
 
     fn show_button(&self) {
         let (label, tip) = if let Some(update) = self.newer() {
-            let tip = format!("Version {} is available", update.version);
-            ("Update", tip)
+            let tip = tr!("Version {version} is available", version = update.version);
+            (tr!("Update"), tip)
         } else if self.is_updated() {
             let version = self.installed.borrow().version().clone();
             let tip = if INSTALLS_LATER {
-                format!("Version {version} is ready to be installed")
+                tr!("Version {version} is ready to be installed", version)
             } else {
-                format!("Version {version} is installed, and starts with the app")
+                tr!(
+                    "Version {version} is installed, and starts with the app",
+                    version
+                )
             };
-            ("Restart to Update", tip)
+            (tr!("Restart to Update"), tip)
         } else {
             self.button.set_visible(false);
             return;

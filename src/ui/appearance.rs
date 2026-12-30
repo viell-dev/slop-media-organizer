@@ -10,6 +10,7 @@ mod page;
 use std::{cell::RefCell, fmt::Write, rc::Rc};
 
 use gtk::{gdk, glib, prelude::*};
+use media_organizer::translation::Language;
 
 use self::desktop::{Desktop, Preference};
 pub(super) use self::page::page;
@@ -220,6 +221,8 @@ impl Panel {
 /// What the user chooses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Appearance {
+    /// None follows the system at the next start.
+    pub(super) language: Option<Language>,
     pub(super) theme: Theme,
     pub(super) mode: ColorMode,
     /// Whether the window has buttons such as Close, if that was chosen.
@@ -231,6 +234,7 @@ pub(super) struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
+            language: None,
             theme: Theme::default(),
             mode: ColorMode::default(),
             controls: None,
@@ -243,6 +247,10 @@ impl Appearance {
     pub(super) fn load(file: &glib::KeyFile) -> Self {
         let controls = file.string(GROUP, "window-controls").unwrap_or_default();
         Self {
+            language: file
+                .string(GROUP, "language")
+                .ok()
+                .and_then(|key| Language::named(&key)),
             theme: Theme::stored(file, "theme").unwrap_or_default(),
             mode: ColorMode::stored(file, "color-mode").unwrap_or_default(),
             controls: match controls.as_str() {
@@ -256,6 +264,11 @@ impl Appearance {
     }
 
     pub(super) fn store(self, file: &glib::KeyFile) {
+        file.set_string(
+            GROUP,
+            "language",
+            self.language.map_or("system", |language| language.key),
+        );
         file.set_string(GROUP, "theme", self.theme.key());
         file.set_string(GROUP, "color-mode", self.mode.key());
         let controls = match self.controls {
@@ -547,6 +560,7 @@ mod tests {
         let file = glib::KeyFile::new();
         assert_eq!(Appearance::load(&file), Appearance::default());
         let mut appearance = Appearance {
+            language: Some(Language::ENGLISH),
             theme: Theme::Gtk,
             mode: ColorMode::Dark,
             ..Appearance::default()
@@ -559,9 +573,11 @@ mod tests {
             assert_eq!(Appearance::load(&file), appearance);
         }
         file.set_string(GROUP, "theme", "later");
+        file.set_string(GROUP, "language", "later");
         file.set_string(GROUP, "files", "later");
         let loaded = Appearance::load(&file);
         assert_eq!(loaded.theme, Theme::Own);
+        assert_eq!(loaded.language, None);
         assert_eq!(loaded.mode, ColorMode::Dark);
         assert_eq!(loaded.swatch(Panel::Files), Swatch::Blue);
     }

@@ -7,7 +7,6 @@
 
 use std::{
     collections::HashMap,
-    fmt::Write as _,
     io,
     path::{Path, PathBuf},
     rc::Rc,
@@ -30,12 +29,10 @@ use media_organizer::{
     },
     tags::Kept,
 };
+use media_organizer::{tr, tr_count};
 
 use super::{
-    super::editor::{LOADER_THREADS, count},
-    Library, file_issue,
-    player::PlayerBar,
-    unlisted_issue,
+    super::editor::LOADER_THREADS, Library, file_issue, player::PlayerBar, unlisted_issue,
     worker::Job,
 };
 
@@ -238,22 +235,32 @@ impl Live {
     /// files. `listed` counts the files in the list.
     pub(super) fn summary(&self, name: &str, listed: String, max_rows: usize) -> String {
         let total = self.entries.len();
-        let mut text = match &self.stage {
-            Stage::Looking => return format!("{name} · Looking for files…"),
-            Stage::Failed(error) => return format!("{name} could not be read: {error}"),
+        let text = match &self.stage {
+            Stage::Looking => return tr!("{name} · Looking for files…", name),
+            Stage::Failed(error) => return tr!("{name} could not be read: {error}", name, error),
             Stage::TooMany(files) => {
-                return format!(
-                    "{name} has {}, more than the {max_rows} a list can show. Choose a folder \
-                     with fewer.",
-                    count(*files, "file", "files"),
+                return tr_count!(
+                    "{name} has {files} file, more than the {max_rows} a list can show. \
+                     Choose a folder with fewer.",
+                    "{name} has {files} files, more than the {max_rows} a list can show. \
+                     Choose a folder with fewer.",
+                    files = *files,
+                    name,
+                    max_rows,
                 );
             }
             Stage::Listed => listed,
         };
         if self.reading() {
-            let _ = write!(text, " · Reading tags: {} of {total}", self.read);
+            tr!(
+                "{text} · Reading tags: {read} of {total}",
+                text,
+                read = self.read,
+                total
+            )
+        } else {
+            text
         }
-        text
     }
 
     /// What went wrong in the folder, each issue with the file it is about if that is listed.

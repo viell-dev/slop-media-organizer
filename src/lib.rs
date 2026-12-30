@@ -33,6 +33,7 @@ pub mod tags;
 pub mod tempo;
 #[cfg(test)]
 mod testing;
+pub mod translation;
 pub mod update;
 pub mod visualizer;
 
