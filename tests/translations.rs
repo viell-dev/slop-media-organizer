@@ -370,6 +370,34 @@ fn the_index_keeps_english_and_translates_a_problem_after_reopening() {
 }
 
 #[test]
+fn windows_filename_problems_stay_in_english_in_the_index() {
+    use media_organizer::issues::access_reason;
+
+    start();
+    for key in [
+        "its name is not valid Unicode",
+        "Windows takes its name for another one",
+    ] {
+        let error = io::Error::new(io::ErrorKind::InvalidFilename, key);
+        let shown = access_reason(&error);
+        translated(&shown);
+        assert_eq!(shown, translation::find(key));
+        let error = Error::from(error);
+        let Content::Unreadable { reason, .. } = Content::from(&error) else {
+            unreachable!();
+        };
+        assert_eq!(&*reason, format!("Cannot access the file: {key}"));
+        assert!(error.reason().contains(&shown));
+    }
+    let raw = "BPM is read-only";
+    translated(translation::find(raw));
+    assert_eq!(
+        access_reason(&io::Error::new(io::ErrorKind::InvalidFilename, raw)),
+        raw
+    );
+}
+
+#[test]
 fn file_problems_translate_known_reasons_and_preserve_arbitrary_details() {
     start();
     let error = Error::Sheet(io::ErrorKind::PermissionDenied.into());

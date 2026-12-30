@@ -6,6 +6,8 @@ use std::{
     path::{Component, Path, PathBuf, Prefix},
 };
 
+use crate::issues::{NOT_UNICODE, OTHER_NAME};
+
 pub(super) fn spelled(path: &Path) -> PathBuf {
     let path = ordinary(path);
     let Ok(real) = fs::canonicalize(&path) else {
@@ -54,11 +56,11 @@ fn folded(path: &Path) -> PathBuf {
 /// it finds `Album` by `Album.`, and a device by `nul`.
 pub(super) fn trouble(path: &Path) -> Option<&'static str> {
     if path.to_str().is_none() {
-        return Some("its name is not valid Unicode");
+        return Some(NOT_UNICODE);
     }
     let path = Path::new(r"C:\").join(path);
     let found = std::path::absolute(&path).ok();
-    (found? != path).then_some("Windows takes its name for another one")
+    (found? != path).then_some(OTHER_NAME)
 }
 
 pub(super) fn within<'a>(path: &'a Path, folder: &Path) -> Option<&'a Path> {

@@ -36,6 +36,7 @@ use crate::{
     paths,
     stat::Stat,
     tags::save::{create_new, is_encrypted, keep_access},
+    tr,
 };
 
 /// A path as Windows takes it, whatever its length.
@@ -97,9 +98,11 @@ pub(in crate::rename) fn create(
         keep_access(source, &file).map_err(io::Error::other)?;
     }
     if is_encrypted(&source.metadata()?) && !is_encrypted(&file.metadata()?) {
-        let original = original.display();
-        let reason = format!("{original} is encrypted, and would not be there");
-        return Err(io::Error::other(reason));
+        return Err(io::Error::other(tr!(
+            // Translators: In “{folder}: {reason}”. The file would lose encryption in that folder.
+            "{original} is encrypted, and would not be there",
+            original = original.display()
+        )));
     }
     Ok(file)
 }

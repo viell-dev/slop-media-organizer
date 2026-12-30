@@ -487,6 +487,26 @@ msgstr ""
 msgid "Cannot access the file or folder: {reason}."
 msgstr ""
 
+#. Translators: “Its” refers to the file or folder to be deleted.
+#: src/delete/windows.rs
+msgid "Its drive has no Recycle Bin"
+msgstr ""
+
+#. Translators: The drive and path are those of the file or folder to be deleted.
+#: src/delete/windows.rs
+msgid "It is too large for the Recycle Bin of its drive"
+msgstr ""
+
+#. Translators: The drive and path are those of the file or folder to be deleted.
+#: src/delete/windows.rs
+msgid "Its path is too long for the Recycle Bin"
+msgstr ""
+
+#. Translators: The drive and path are those of the file or folder to be deleted.
+#: src/delete/windows.rs
+msgid "The Recycle Bin of its drive is turned off"
+msgstr ""
+
 #. Translators: A reason why a disc image cannot be opened.
 #: src/disc.rs
 msgid "its path is not valid text"
@@ -1010,6 +1030,16 @@ msgstr ""
 #. Translators: A reason in “Cannot access the file: {reason}”. “It” is the file.
 #: src/issues.rs
 msgid "another program is using it"
+msgstr ""
+
+#. Translators: In “Cannot access it: {reason}”, about a file or folder.
+#: src/issues.rs
+msgid "its name is not valid Unicode"
+msgstr ""
+
+#. Translators: In “Cannot access it: {reason}”. Windows would open a different file or folder.
+#: src/issues.rs
+msgid "Windows takes its name for another one"
 msgstr ""
 
 #: src/languages.rs
@@ -2515,6 +2545,12 @@ msgctxt "file name restriction"
 msgid "Windows"
 msgstr ""
 
+#. Translators: In “{folder}: {reason}”. The file would lose encryption in that folder.
+#: src/rename/system/windows.rs
+#, rust-format
+msgid "{original} is encrypted, and would not be there"
+msgstr ""
+
 #: src/rename/value.rs
 msgid "Removed tag"
 msgstr ""
@@ -3191,6 +3227,12 @@ msgstr ""
 
 #: src/tags/error.rs
 msgid "The CUE sheet beside it could not be read"
+msgstr ""
+
+#. Translators: A save failed. {path} is where to find the original file.
+#: src/tags/error.rs
+#, rust-format
+msgid "Cannot access the file: {error}. The file is now {path}"
 msgstr ""
 
 #: src/tags/error.rs

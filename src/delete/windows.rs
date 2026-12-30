@@ -30,9 +30,12 @@ use windows::{
     core::{Error, HSTRING, PCWSTR, Result as Outcome, w},
 };
 
-use crate::apartment::Apartment;
+use crate::{apartment::Apartment, tr, tr_mark, translation};
 
-const NO_BIN: &str = "Its drive has no Recycle Bin";
+const NO_BIN: &str = tr_mark!(
+    // Translators: “Its” refers to the file or folder to be deleted.
+    "Its drive has no Recycle Bin"
+);
 
 /// Whether something can be moved to the Recycle Bin, unless it is too large for that. Not every drive
 /// has one.
@@ -154,15 +157,24 @@ fn text(path: &Path) -> HSTRING {
 fn explain(error: &Error, path: &Path) -> io::Error {
     match error.code() {
         COPYENGINE_E_RECYCLE_SIZE_TOO_BIG => {
-            io::Error::other("It is too large for the Recycle Bin of its drive")
+            io::Error::other(tr!(
+                // Translators: The drive and path are those of the file or folder to be deleted.
+                "It is too large for the Recycle Bin of its drive"
+            ))
         }
         COPYENGINE_E_RECYCLE_PATH_TOO_LONG => {
-            io::Error::other("Its path is too long for the Recycle Bin")
+            io::Error::other(tr!(
+                // Translators: The drive and path are those of the file or folder to be deleted.
+                "Its path is too long for the Recycle Bin"
+            ))
         }
         COPYENGINE_E_RECYCLE_FORCE_NUKE => {
-            io::Error::other("The Recycle Bin of its drive is turned off")
+            io::Error::other(tr!(
+                // Translators: The drive and path are those of the file or folder to be deleted.
+                "The Recycle Bin of its drive is turned off"
+            ))
         }
-        COPYENGINE_E_RECYCLE_BIN_NOT_FOUND => io::Error::other(NO_BIN),
+        COPYENGINE_E_RECYCLE_BIN_NOT_FOUND => io::Error::other(translation::find(NO_BIN)),
         COPYENGINE_E_SHARING_VIOLATION_SRC | COPYENGINE_E_SHARING_VIOLATION_DEST => {
             reason(ERROR_SHARING_VIOLATION)
         }
@@ -171,7 +183,7 @@ fn explain(error: &Error, path: &Path) -> io::Error {
         _ => match WIN32_ERROR::from_error(error) {
             Some(error) => reason(error),
             // A removable drive fails without saying why.
-            None if !has_bin(&near(path)) => io::Error::other(NO_BIN),
+            None if !has_bin(&near(path)) => io::Error::other(translation::find(NO_BIN)),
             None => io::Error::other(error.to_string()),
         },
     }

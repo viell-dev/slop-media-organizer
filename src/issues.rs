@@ -142,9 +142,21 @@ const IN_USE: &str = tr_mark!(
     "another program is using it"
 );
 
+pub(crate) const NOT_UNICODE: &str = tr_mark!(
+    // Translators: In “Cannot access it: {reason}”, about a file or folder.
+    "its name is not valid Unicode"
+);
+pub(crate) const OTHER_NAME: &str = tr_mark!(
+    // Translators: In “Cannot access it: {reason}”. Windows would open a different file or folder.
+    "Windows takes its name for another one"
+);
+
 /// Why the system refused access to a file or folder, to end a short reason with.
 #[must_use]
 pub fn access_reason(error: &io::Error) -> String {
+    if error.kind() == io::ErrorKind::InvalidFilename {
+        return display_access_reason(&error.to_string()).to_owned();
+    }
     access_message(error).map_or_else(
         || error.to_string(),
         |key| translation::find(key).to_owned(),
@@ -164,10 +176,10 @@ fn access_message(error: &io::Error) -> Option<&'static str> {
     }
 }
 
-/// A reason from the index. Leave any other system error as it was.
+/// A reason from the index or a filename check. Leave any other system error as it was.
 pub(crate) fn display_access_reason(reason: &str) -> &str {
     match reason {
-        DENIED | NOT_FOUND | IN_USE => translation::find(reason),
+        DENIED | NOT_FOUND | IN_USE | NOT_UNICODE | OTHER_NAME => translation::find(reason),
         _ => reason,
     }
 }

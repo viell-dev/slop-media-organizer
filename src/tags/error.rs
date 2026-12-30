@@ -11,6 +11,25 @@ type Cause = Box<dyn StdError + Send + Sync>;
 const ACCESS: &str = tr_mark!("Cannot access the file");
 const SHEET: &str = tr_mark!("The CUE sheet beside it could not be read");
 
+// After a failed replacement on a share, the old name may already be taken.
+// Keep the recovery path separate from the system error until the editor shows it.
+#[cfg(windows)]
+#[derive(Debug)]
+pub(super) struct Displaced {
+    pub(super) error: io::Error,
+    pub(super) path: std::path::PathBuf,
+}
+
+#[cfg(windows)]
+impl fmt::Display for Displaced {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}. The file is now {}", self.error, self.path.display())
+    }
+}
+
+#[cfg(windows)]
+impl StdError for Displaced {}
+
 /// A failure inspecting or editing one audio file.
 #[derive(Debug)]
 pub enum Error {
@@ -94,6 +113,17 @@ impl Error {
         let Some(first) = self.source() else {
             return message;
         };
+        #[cfg(windows)]
+        if let Some(error) = first.downcast_ref::<io::Error>()
+            && let Some(moved) = error.get_ref().and_then(|e| e.downcast_ref::<Displaced>())
+        {
+            return tr!(
+                // Translators: A save failed. {path} is where to find the original file.
+                "Cannot access the file: {error}. The file is now {path}",
+                error = moved.error,
+                path = moved.path.display()
+            );
+        }
         tr!("{message}: {cause}", message, cause = Causes(first))
     }
 
