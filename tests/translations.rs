@@ -729,3 +729,49 @@ fn the_rename_preview_translates_labels_and_conflicts_but_keeps_the_file_names()
     );
     translated(&plan.songs[0].errors[0]);
 }
+
+#[test]
+fn deletion_explains_which_folder_it_protects_and_where_it_is() {
+    use media_organizer::delete::{Deletion, Guard, Refusal, Vital, What};
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let protected = dir.path().join("Protected");
+    fs::create_dir(&protected).unwrap();
+    let stop = AtomicBool::new(false);
+    let refused = |folder: &Path, guard: &Guard| {
+        let Err(Refusal::Because(reason)) =
+            Deletion::find(What::Folder(folder.to_owned()), guard, &stop)
+        else {
+            panic!("expected a refusal for {folder:?}");
+        };
+        translated(&reason);
+        reason
+    };
+    for (what, itself, within) in [
+        (
+            Vital::Home,
+            "This is your home folder.",
+            "This folder has your home folder in it.",
+        ),
+        (
+            Vital::Index,
+            "The app keeps its library index in this folder.",
+            "The app keeps its library index in a folder inside this one.",
+        ),
+        (
+            Vital::Settings,
+            "The app keeps its settings in this folder.",
+            "The app keeps its settings in a folder inside this one.",
+        ),
+    ] {
+        let guard = Guard {
+            vital: vec![(protected.clone(), what)],
+            ..Guard::default()
+        };
+        assert_eq!(refused(&protected, &guard), translation::find(itself));
+        assert_eq!(refused(dir.path(), &guard), translation::find(within));
+    }
+    let missing = refused(&dir.path().join("Missing"), &Guard::default());
+    assert!(missing.contains(translation::find("not found")));
+}

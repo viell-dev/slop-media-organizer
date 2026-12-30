@@ -20,12 +20,14 @@ use std::{
 use crate::{
     disc,
     folder::is_media,
+    issues::access_reason,
     mounts,
     stat::{
         Stat,
         listing::{self, Drive, list},
     },
     tags::{Container, Version},
+    tr,
 };
 
 /// What the user wants to delete.
@@ -53,11 +55,44 @@ pub enum Way {
     Forever,
 }
 
+/// Why the app must keep a folder.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Vital {
+    /// The user's home folder.
+    Home,
+    /// Where the app stores the library index.
+    Index,
+    /// Where the app stores its settings.
+    Settings,
+}
+
+impl Vital {
+    /// The folder itself was selected.
+    fn itself(self) -> Refusal {
+        let reason = match self {
+            Self::Home => tr!("This is your home folder."),
+            Self::Index => tr!("The app keeps its library index in this folder."),
+            Self::Settings => tr!("The app keeps its settings in this folder."),
+        };
+        Refusal::Because(reason.to_owned())
+    }
+
+    /// The folder was found inside the one the user selected.
+    fn within(self) -> Refusal {
+        let reason = match self {
+            Self::Home => tr!("This folder has your home folder in it."),
+            Self::Index => tr!("The app keeps its library index in a folder inside this one."),
+            Self::Settings => tr!("The app keeps its settings in a folder inside this one."),
+        };
+        Refusal::Because(reason.to_owned())
+    }
+}
+
 /// Folders that are not to be deleted.
 #[derive(Clone, Debug, Default)]
 pub struct Guard {
     /// Folders that have to stay, with what they are. Nothing is deleted that one of them is in.
-    pub vital: Vec<(PathBuf, &'static str)>,
+    pub vital: Vec<(PathBuf, Vital)>,
     /// Folders that do not go with a disc in them, even if it is all that they have.
     pub shared: HashSet<PathBuf>,
 }
@@ -404,7 +439,7 @@ struct Search<'a> {
     deletion: Deletion,
     guard: &'a Guard,
     /// The numbers of the folders that have to stay, as they can have several paths.
-    vital: Vec<((u64, u64), &'static str)>,
+    vital: Vec<((u64, u64), Vital)>,
     stop: &'a AtomicBool,
 }
 
@@ -503,7 +538,7 @@ impl<'a> Search<'a> {
             self.go_on()?;
             let folder = Part::at(folder, Kind::Folder);
             if let Some(what) = self.vital(&folder) {
-                return Err(because(format!("This folder has {what} in it.")));
+                return Err(what.within());
             }
             for (path, drive) in self.look_into(&folder.path, drive, on_disc, &mut parts) {
                 let on_disc = on_disc || disc::directly_around(&path).is_some();
@@ -569,7 +604,7 @@ impl<'a> Search<'a> {
     }
 
     /// What a folder is, if it has to stay.
-    fn vital(&self, folder: &Part) -> Option<&'static str> {
+    fn vital(&self, folder: &Part) -> Option<Vital> {
         let id = folder.stat?.id;
         let mut vital = self.vital.iter();
         vital.find_map(|(known, what)| (*known == id).then_some(*what))
@@ -579,9 +614,9 @@ impl<'a> Search<'a> {
     fn check_path(&self, folder: &Path) -> Result<(), Refusal> {
         for (vital, what) in &self.guard.vital {
             if vital == folder {
-                return Err(because(format!("This is {what}.")));
+                return Err(what.itself());
             } else if vital.starts_with(folder) {
-                return Err(because(format!("This folder has {what} in it.")));
+                return Err(what.within());
             }
         }
         Ok(())
@@ -591,27 +626,35 @@ impl<'a> Search<'a> {
     fn check(&self, folder: &Path) -> Result<(), Refusal> {
         self.check_path(folder)?;
         if let Some(what) = self.vital(&Part::at(folder.to_owned(), Kind::Folder)) {
-            return Err(because(format!("This is {what}.")));
+            return Err(what.itself());
         }
         let real = fs::canonicalize(folder).map_err(because)?;
         match mounts::mounted_in(&real) {
             Ok(None) => Ok(()),
-            Ok(Some(drive)) if drive == real => Err(because("This is the folder of a drive.")),
-            Ok(Some(drive)) => Err(because(format!(
-                "Another drive is mounted in it, at {}. What is on that drive would be deleted \
+            Ok(Some(drive)) if drive == real => Err(Refusal::Because(
+                tr!("This is the folder of a drive.").to_owned(),
+            )),
+            Ok(Some(drive)) => Err(Refusal::Because(tr!(
+                // Translators: “it” is the folder selected for deletion. {path} is the mount point.
+                "Another drive is mounted in it, at {path}. What is on that drive would be deleted \
                  as well.",
-                drive.display()
+                path = drive.display()
             ))),
-            Err(error) => Err(because(format!(
-                "The app could not find out whether another drive is mounted in it: {error}"
+            Err(error) => Err(Refusal::Because(tr!(
+                // Translators: “it” is the folder selected for deletion.
+                "The app could not find out whether another drive is mounted in it: {error}",
+                error = access_reason(&error)
             ))),
         }
     }
 }
 
 #[expect(clippy::needless_pass_by_value, reason = "errors are passed like this")]
-fn because(reason: impl ToString) -> Refusal {
-    Refusal::Because(reason.to_string())
+fn because(error: io::Error) -> Refusal {
+    Refusal::Because(tr!(
+        "Cannot access the file or folder: {reason}.",
+        reason = access_reason(&error)
+    ))
 }
 
 /// The path of the folder that something is in, without links.

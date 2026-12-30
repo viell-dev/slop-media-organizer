@@ -2527,9 +2527,10 @@ What goes with them:
   has](#values-that-only-the-library-has), and the playlist. If one of them was being played, the
   playlist goes on with the next file that is left.
 
-A folder cannot be deleted if a drive is mounted in it, or if it has your home folder or the
-library of the app in it. **Home**, **File System** and the drives under **This device** do not have
-the command.
+The app protects your home folder and the folders where it keeps its settings and library index. You
+cannot delete any of these folders or a folder that contains one of them. You also cannot delete a
+folder with a drive mounted in it. **Home**, **File System** and the drives under **This device** do
+not have the command.
 
 **Delete Permanently** only deletes what was counted: a file that comes into the folder after that
 stays, with the folders it is in, and so does one that was changed or replaced. If a file cannot
