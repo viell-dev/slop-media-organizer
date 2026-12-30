@@ -9,7 +9,7 @@ use super::*;
 mod discs;
 use crate::{
     library::{FileId, RootId},
-    rename::{Control, Part, Renames},
+    rename::{Condition, Control, Part, Renames, Test},
     tags::{Field, Format, Location, TagKind, Tags},
     testing::{Locked, native, slashes, symlink},
 };
@@ -554,7 +554,7 @@ fn errors_say_what_is_in_the_way() {
     assert_eq!((plan.errors(), plan.is_ready()), (4, false));
     let errors = plan.songs.iter().map(|row| slashes(row.errors.concat()));
     let errors: Vec<_> = errors.collect();
-    let empty = "The new name is empty, as the file has no Disc, Track, Artist or Title.";
+    let empty = "The new name is empty, as the file has no Track, Artist or Title.";
     assert_eq!(
         errors,
         [
@@ -585,6 +585,33 @@ fn errors_say_what_is_in_the_way() {
     let text = |path| fs::read_to_string(scene.at(path)).unwrap();
     assert_eq!(text("Music/A - 1.flac"), "Music/A - 2.flac");
     assert_eq!(text("Music/A - X.flac"), "Music/a - x.flac");
+}
+
+#[test]
+fn a_file_without_a_name_only_lacks_the_tags_that_would_give_it_one() {
+    let scene = Scene::new().song("Music/One.mp3", &[], ["", "", "One"]);
+    let resolution = Part::value(Value::Resolution);
+    // Its file name would not have an artist either way.
+    let mut artist = Part::value(Value::Tag(Field::Artist));
+    artist.when.conditions.push(Condition {
+        value: Value::Tag(Field::DiscTotal),
+        test: Test::MoreThan("1".to_owned()),
+    });
+    for (part, error) in [
+        (
+            resolution,
+            "The new name is empty, as the file has no Resolution.",
+        ),
+        (artist, "The new name is empty."),
+    ] {
+        let template = Template {
+            file: vec![part],
+            ..loose()
+        };
+        let row = &scene.plan(&template).songs[0];
+        assert_eq!(row.name, "One.mp3 gets no name");
+        assert_eq!(row.errors, [error]);
+    }
 }
 
 #[test]

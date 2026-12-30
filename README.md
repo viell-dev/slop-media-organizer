@@ -2269,11 +2269,11 @@ a missing album artist. The window starts with the template that you used last.
 
 #### What is in the way
 
-- A **red** file has an error, and then no file can be renamed: it gets no name, as the tags for it
-  are missing, another file has the name or would get it, or the file or its folder cannot be
-  changed. Names that only differ in capitals count as the same, as they do on Windows and macOS.
-  Files can take each other's names. Once there are no errors, the button at the bottom says how
-  many files it renames.
+- A **red** file has an error, and then no file can be renamed: it gets no name, for example because
+  the tags for it are missing, another file has the name or would get it, or the file or its folder
+  cannot be changed. Names that only differ in capitals count as the same, as they do on Windows and
+  macOS. Files can take each other's names. Once there are no errors, the button at the bottom says
+  how many files it renames.
 - A **yellow** file can be renamed, but something stays behind, such as a cover, or a CUE sheet or
   playlist keeps an old name in it.
 

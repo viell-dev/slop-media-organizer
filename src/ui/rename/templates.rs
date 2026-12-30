@@ -93,9 +93,19 @@ impl Templates {
     }
 
     /// What each of them is called in a list. Only this translates the names of the built-in ones:
-    /// the file, exports, copies and the names that are taken have the English ones.
+    /// the file, exports, copies and the names that are taken have the English ones. So does the
+    /// list if the user has one with the translated name, from the time with another language.
     pub(in crate::ui) fn titles(&self) -> impl Iterator<Item = &str> {
-        let built_in = self.built_in.iter().map(|template| title(&template.name));
+        let built_in = self.built_in.iter().map(|template| {
+            let title = title(&template.name);
+            let lowercase = title.to_lowercase();
+            let mut own = self.own.iter().map(|own| own.template.name.to_lowercase());
+            if own.any(|own| own == lowercase) {
+                template.name.as_str()
+            } else {
+                title
+            }
+        });
         built_in.chain(self.own.iter().map(|own| own.template.name.as_str()))
     }
 

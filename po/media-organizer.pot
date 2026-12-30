@@ -7407,6 +7407,7 @@ msgid "Silent at {places}, as the CD could not be read there"
 msgstr ""
 
 #: src/ui/convert/rip.rs
+msgctxt "result"
 msgid "Read once"
 msgstr ""
 
@@ -10543,6 +10544,7 @@ msgstr ""
 msgid "A file without it uses {name}."
 msgstr ""
 
+#. Translators: Both are the text before the tag and the one after it.
 #: src/ui/rename/part.rs
 msgid "Both are only written together with the tag."
 msgstr ""
@@ -10626,7 +10628,7 @@ msgid "Nothing"
 msgstr ""
 
 #: src/ui/rename/part.rs
-msgid "Text for a file without both"
+msgid "Text for a file that has neither tag"
 msgstr ""
 
 #. Translators: Goes on after “Use” and another tag. The field for a text comes after this.
@@ -10902,8 +10904,10 @@ msgstr ""
 msgid "Leave the Files as They Are"
 msgstr ""
 
+#. Translators: {start} is how the names of these files start, in every language.
 #: src/ui/rename/window.rs
-msgid "Forget the earlier rename. Its files stay where they are now, and some can have names that start with ~rename-"
+#, rust-format
+msgid "Forget the earlier rename. Its files stay where they are now, and some can have names that start with {start}"
 msgstr ""
 
 #: src/ui/rename/window.rs

@@ -18,7 +18,8 @@ use gtk::{
 };
 use media_organizer::{
     rename::{
-        Action, Failure, Last, Place, Plan, Progress, Refused, Replacements, Selection, Template,
+        Action, Failure, HALFWAY, Last, Place, Plan, Progress, Refused, Replacements, Selection,
+        Template,
     },
     tags::Custom,
     tr, tr_count,
@@ -697,8 +698,10 @@ impl RenameFiles {
             let abandon = gtk::Button::builder()
                 .label(tr!("Leave the Files as They Are"))
                 .tooltip_text(tr!(
+                    // Translators: {start} is how the names of these files start, in every language.
                     "Forget the earlier rename. Its files stay where they are now, and some can \
-                     have names that start with ~rename-"
+                     have names that start with {start}",
+                    start = HALFWAY
                 ))
                 .halign(gtk::Align::Start)
                 .margin_top(4)

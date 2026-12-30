@@ -61,12 +61,17 @@ impl<T> Presets<T> {
         }
     }
 
-    /// The name that the user reads, and what the preset has.
+    /// The name that the user reads, and what the preset has. A built-in one goes by its English name
+    /// if the user has one with the other, from the time with another language.
     fn at(&self, index: usize) -> (&str, &T) {
-        match index.checked_sub(self.built_in.len()) {
-            Some(own) => (&self.own[own].0, &self.own[own].1),
-            None => (self.built_in[index].shown, &self.built_in[index].value),
-        }
+        let Some(own) = index.checked_sub(self.built_in.len()) else {
+            let BuiltIn { name, shown, value } = &self.built_in[index];
+            let lowercase = shown.to_lowercase();
+            let is_used = |(own, _): &(String, T)| own.to_lowercase() == lowercase;
+            let is_used = self.own.iter().any(is_used);
+            return (if is_used { *name } else { *shown }, value);
+        };
+        (&self.own[own].0, &self.own[own].1)
     }
 
     pub(super) fn index(&self) -> usize {
@@ -255,6 +260,7 @@ mod tests {
         // One that was made in another language can be saved again.
         presets.set_own(vec![("Låg".to_owned(), 5)]);
         assert!(!presets.is_reserved("Låg") && presets.is_reserved("Low"));
+        assert_eq!(presets.names().collect::<Vec<_>>(), ["Low", "High", "Låg"]);
     }
 
     #[test]

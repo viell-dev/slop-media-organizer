@@ -40,6 +40,8 @@ mod journal;
 mod steps;
 mod sync;
 
+pub use self::steps::HALFWAY;
+
 /// Something is about to happen, after which a crash finds other files or notes than before. Tests
 /// crash here.
 fn point(what: &'static str) {
