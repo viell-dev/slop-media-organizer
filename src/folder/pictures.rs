@@ -800,15 +800,13 @@ impl Pictures {
         })
     }
 
-    /// Whether a new front cover is there that could take the place of others, and if so, whether it does.
-    #[must_use]
-    pub fn replaces(&self) -> Option<bool> {
+    /// Whether a new front cover is there that could take the place of others.
+    fn has_new_front(&self) -> bool {
         let mut new = self
             .rows
             .iter()
             .filter(|row| row.is_new() && !row.is_removed);
         new.any(|row| row.picture.kind == Kind::FRONT)
-            .then_some(self.replaces)
     }
 
     /// Choose whether a new front cover takes the place of those that the files have.
@@ -819,9 +817,10 @@ impl Pictures {
     /// Give all files a new picture, and return its row. It is a front cover, or nothing in particular
     /// if there is a new front cover already.
     pub fn add(&mut self, picture: &Picture) -> usize {
-        let kind = match self.replaces() {
-            None => Kind::FRONT,
-            Some(_) => Kind::OTHER,
+        let kind = if self.has_new_front() {
+            Kind::OTHER
+        } else {
+            Kind::FRONT
         };
         self.rows.push(Row {
             was: None,

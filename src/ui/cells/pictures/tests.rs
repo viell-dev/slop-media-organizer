@@ -213,7 +213,7 @@ fn several_files(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) 
     assert_eq!(dialog.texts(), [[""; 4]; 0]);
     assert!(!dialog.apply.is_sensitive());
     assert!(dialog.says("1 file is left out: the WebM guidelines do not support attachments"));
-    assert!(!dialog.replaces.is_sensitive() && dialog.replaces.is_active());
+    assert!(dialog.replaces.is_sensitive() && dialog.replaces.is_active());
     dialog.choose(&broken, None);
     assert!(dialog.says("The picture is damaged"));
     dialog.choose(&folder.join("1.mp3"), None);
@@ -222,7 +222,6 @@ fn several_files(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) 
     let row =
         |state: &str, count: &str| ["Cover (front)", &size, state, count].map(ToOwned::to_owned);
     assert_eq!(dialog.texts(), [row("New", "All 3 files")]);
-    assert!(dialog.replaces.is_sensitive());
     dialog.apply.emit_clicked();
     let front = ["Cover (front)", "Cover (front)", "1 picture", ""];
     let first = labels(canvas);
@@ -238,6 +237,8 @@ fn several_files(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) 
     let dialog = open();
     assert_eq!(dialog.texts(), [row("New", "All 3 files")]);
     assert_eq!(dialog.selected(), [0]);
+    // The choice can also be made before there is a new cover.
+    dialog.replaces.set_active(false);
     dialog.choose(&blue, None);
     let states = |dialog: &Dialog| -> Vec<_> {
         let texts = dialog.texts().into_iter();
@@ -245,15 +246,13 @@ fn several_files(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) 
             .map(|[name, _, state, _]| format!("{name}: {state}"))
             .collect()
     };
+    assert_eq!(states(&dialog), ["Cover (front): New"; 2]);
+    assert_eq!(dialog.selected(), [1], "the new one is selected");
+    dialog.replaces.set_active(true);
     let replaced = "Cover (front): Replaced by the new cover";
     assert_eq!(states(&dialog), ["Cover (front): New", replaced]);
-    assert_eq!(dialog.selected(), [1], "the new one is selected");
-    dialog.replaces.set_active(false);
-    assert_eq!(states(&dialog), ["Cover (front): New"; 2]);
-    dialog.replaces.set_active(true);
     dialog.choose_type("Cover (back)");
     assert_eq!(states(&dialog), ["Cover (back): New", "Cover (front): New"]);
-    assert!(!dialog.replaces.is_sensitive());
     dialog.description.set_text("Tray");
     assert_eq!(states(&dialog)[0], "Cover (back) “Tray”: New");
     assert!(dialog.says("1 MP4 file does not get the type and the description"));

@@ -17,7 +17,7 @@ like any other: **Undo** takes it back, and only **Save** writes it.
 The picture is stored in each file as it is, without being made smaller or converted. It becomes
 the front cover, and takes the place of a front cover that a file has. The list then marks the old
 one as **Replaced by the new cover**. To keep it beside the new one, turn off **Replace the front
-covers that the files have** after you have added the picture.
+covers that the files have**.
 
 ## The pictures of a file
 
