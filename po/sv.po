@@ -1660,8 +1660,8 @@ msgstr ""
 #. Translators: A missing file name in the preview, before the extension.
 #. Translators: There is no value.
 #. Translators: Stands where the value of a tag would be.
-#: src/rename/plan.rs src/ui/cells/recovery.rs src/ui/issues.rs
-#: src/ui/library/now_playing.rs
+#: src/rename/plan.rs src/ui/cells/lookup/compare.rs src/ui/cells/recovery.rs
+#: src/ui/issues.rs src/ui/library/now_playing.rs
 msgid "(empty)"
 msgstr ""
 
@@ -4241,7 +4241,7 @@ msgstr ""
 msgid "Find and Replace"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/cells/from_name.rs
 msgid "Tags from File Name"
 msgstr ""
 
@@ -4475,7 +4475,7 @@ msgstr ""
 msgid "No unsaved change to undo."
 msgstr ""
 
-#: src/ui/cells.rs src/ui/cells/recovery.rs
+#: src/ui/cells.rs src/ui/cells/lookup/compare.rs src/ui/cells/recovery.rs
 msgid "Apply"
 msgstr ""
 
@@ -4620,6 +4620,389 @@ msgid_plural "{files} files have no place for {role}."
 msgstr[0] "{files} fil"
 msgstr[1] "{files} filer"
 
+#. Translators: {done} says what has changed, such as “3 cells changed”.
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "{done}. Could not remember the pattern. {reason}"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "Change the cells. The files stay as they are until you save"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "_Pattern, without the extension"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "Co_mmon Patterns"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "Find a tag"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+#, fuzzy
+msgid "Tags"
+msgstr "Redigera taggar"
+
+#: src/ui/cells/from_name.rs
+msgid "_Insert Tag"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "Apply _cleanup rules"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "Tidy names up before the pattern reads them"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "Include parent _folders"
+msgstr ""
+
+#. Translators: Leave the words between % signs as they are.
+#: src/ui/cells/from_name.rs
+msgid "Let the pattern start with folders, as in %album%/%track% - %title%"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "_Overwrite existing values"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "Otherwise only empty cells get a value, and not the ones you have cleared"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "No cleanup rule is on. Settings has them under File Names."
+msgstr ""
+
+#. Translators: {rules} lists the names of the rules that are on.
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "Cleanup, from Settings: {rules}"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgctxt "heading"
+msgid "Preview"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "File name"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "After cleanup"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgctxt "heading"
+msgid "Result"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "Write the name with a tag in place of each value. %% stands for %."
+msgstr ""
+
+#: src/ui/cells/from_name.rs src/ui/cells/lookup.rs src/ui/library/rows.rs
+#, rust-format
+msgid "{files} file"
+msgid_plural "{files} files"
+msgstr[0] "{files} fil"
+msgstr[1] "{files} filer"
+
+#: src/ui/cells/from_name.rs
+msgid "Counting the changes…"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+msgid "No cells would change"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "{cells} cell would change"
+msgid_plural "{cells} cells would change"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: These existing values are not overwritten.
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "{values} value kept"
+msgid_plural "{values} values kept"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/from_name.rs
+#, fuzzy, rust-format
+msgid "{files} file skipped"
+msgid_plural "{files} files skipped"
+msgstr[0] "{files} fil"
+msgstr[1] "{files} filer"
+
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "{changes} change"
+msgid_plural "{changes} changes"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: How many existing values are not overwritten.
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "{values} kept"
+msgid_plural "{values} kept"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: How many values have no place in the file.
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "{values} without a place"
+msgid_plural "{values} without a place"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/from_name.rs
+msgid "No change"
+msgstr ""
+
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "Skipped: {reason}"
+msgstr ""
+
+#. Translators: {new} is the value that the cell does not get.
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "{new} · stays empty"
+msgstr ""
+
+#. Translators: {new} is the value that the cell does not get. It has {old}.
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "{new} · keeps {old}"
+msgstr ""
+
+#. Translators: {new} is the value that the file cannot take.
+#: src/ui/cells/from_name.rs
+#, rust-format
+msgid "{new} · no place in this file"
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+#, fuzzy, rust-format
+msgid "Look Up Tags for {files} File"
+msgid_plural "Look Up Tags for {files} Files"
+msgstr[0] "Redigera taggar"
+msgstr[1] "Redigera taggar"
+
+#: src/ui/cells/lookup.rs
+#, rust-format
+msgid "Look Up Tags for {songs} Song"
+msgid_plural "Look Up Tags for {songs} Songs"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/lookup.rs
+msgctxt "heading"
+msgid "File"
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+msgctxt "heading"
+msgid "Song"
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+msgid "Match in File Order"
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+msgid "Match in Track Order"
+msgstr ""
+
+#. Translators: Below it is a list of tags to choose from.
+#: src/ui/cells/lookup.rs
+msgid "Take for all matched files"
+msgstr ""
+
+#. Translators: Below it is a list of tags to choose from.
+#: src/ui/cells/lookup.rs
+msgid "Take for all matched songs"
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+#, fuzzy
+msgid "In the file"
+msgstr "{files} fil"
+
+#. Translators: The heading above the tags as they are now.
+#: src/ui/cells/lookup.rs
+msgctxt "heading"
+msgid "Now"
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+#, rust-format
+msgid "{songs} song"
+msgid_plural "{songs} songs"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {files} is a text such as “3 files”.
+#: src/ui/cells/lookup.rs
+#, rust-format
+msgid "{cells} cell in {files} would change."
+msgid_plural "{cells} cells in {files} would change."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {songs} is a text such as “3 songs”.
+#: src/ui/cells/lookup.rs
+#, rust-format
+msgid "{tags} tag in {songs} would change."
+msgid_plural "{tags} tags in {songs} would change."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/lookup.rs
+msgid "No tags changed"
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+#, rust-format
+msgid "{tags} tag changed"
+msgid_plural "{tags} tags changed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/lookup.rs
+msgid "Select the files of an album first."
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+#, rust-format
+msgid "Could not remember the tags. {reason}"
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+msgid "Europe"
+msgstr ""
+
+#: src/ui/cells/lookup.rs
+msgid "Worldwide"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgid "MusicBrainz returned fewer tracks than listed. Check each match."
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgid "Overwrite existing values"
+msgstr ""
+
+#. Translators: Go back to the page before this one.
+#: src/ui/cells/lookup/compare.rs
+msgctxt "page"
+msgid "Back"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs src/ui/cells/lookup/search.rs
+#: src/ui/cells/lyrics.rs src/ui/dialog.rs src/ui/editor.rs
+#: src/ui/editor/saving.rs src/ui/library.rs src/ui/library/forgetting.rs
+#: src/ui/library/libraries.rs src/ui/library/subtracks.rs
+#: src/ui/library/updates.rs
+msgid "Cancel"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgid "All discs"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+#, rust-format
+msgid "Disc {disc}"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgid "Lengths differ by more than ten seconds"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgid "All tracks matched"
+msgstr ""
+
+#. Translators: {tracks} lists the tracks of a release that match no file.
+#: src/ui/cells/lookup/compare.rs
+#, rust-format
+msgid "Not used: {tracks}"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgid "Loading cover"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgctxt "heading"
+msgid "Tag"
+msgstr ""
+
+#. Translators: The heading above how many files a tag changes in.
+#: src/ui/cells/lookup/compare.rs
+msgctxt "heading"
+msgid "Changes"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgid "From the release"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgid "Front cover"
+msgstr ""
+
+#. Translators: The value of the tag stays as it is.
+#: src/ui/cells/lookup/compare.rs
+msgid "(kept)"
+msgstr ""
+
+#. Translators: {changes} is a text such as “3 files”. {library} is how many of them
+#. get the value only in the library. There is little space.
+#: src/ui/cells/lookup/compare.rs
+#, rust-format
+msgid "{changes} · {library} library only"
+msgid_plural "{changes} · {library} library only"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: No track of the release belongs to this file.
+#: src/ui/cells/lookup/compare.rs
+msgid "(none)"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgctxt "heading"
+msgid "Length"
+msgstr ""
+
+#: src/ui/cells/lookup/compare.rs
+msgid "Track and length"
+msgstr ""
+
+#: src/ui/cells/lookup/cover.rs
+msgid "Stopped."
+msgstr ""
+
+#: src/ui/cells/lookup/cover.rs
+msgid "Could not read the cover."
+msgstr ""
+
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Date"
@@ -4630,19 +5013,109 @@ msgctxt "release column"
 msgid "Country"
 msgstr ""
 
+#. Translators: The kind of a release, such as an album or a single.
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Type"
 msgstr ""
 
+#. Translators: The catalog number of a release. There is little space.
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Catalog"
 msgstr ""
 
+#. Translators: How many tracks a release has.
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Tracks"
+msgstr ""
+
+#. Translators: A short text of MusicBrainz about a release, such as “deluxe edition”.
+#: src/ui/cells/lookup/search.rs
+msgctxt "heading"
+msgid "Note"
+msgstr ""
+
+#. Translators: What to enter there. The link is that of a release at MusicBrainz.
+#: src/ui/cells/lookup/search.rs
+msgid "Barcode, catalog number or release link"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgctxt "button"
+msgid "Search"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "Search by Track Lengths"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "Use one complete disc, in track order"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs src/ui/cells/tempo.rs src/ui/editor/saving.rs
+#: src/ui/library/deleting.rs src/ui/library/editor_playback.rs
+#: src/ui/library/subtracks.rs
+msgid "Stop"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "Search sends the terms above to MusicBrainz. Search by Track Lengths sends only lengths."
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "Tags from MusicBrainz · Covers from the Cover Art Archive"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "Open Website"
+msgstr ""
+
+#. Translators: Go on to the next page of the window.
+#: src/ui/cells/lookup/search.rs
+msgctxt "page"
+msgid "Next"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "More results"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "No releases found. Try another search."
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+#, rust-format
+msgid "{releases} release"
+msgid_plural "{releases} releases"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "Select one complete CD with known track lengths in file order."
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "Search stopped."
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "Waiting for MusicBrainz"
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "MusicBrainz is busy. Trying again for up to 30 seconds."
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "The search stopped unexpectedly."
+msgstr ""
+
+#: src/ui/cells/lookup/search.rs
+msgid "Choose a release or search again."
 msgstr ""
 
 #: src/ui/cells/lyrics.rs
@@ -4677,13 +5150,6 @@ msgstr ""
 
 #: src/ui/cells/lyrics.rs
 msgid "Discard the changes to the lyrics?"
-msgstr ""
-
-#: src/ui/cells/lyrics.rs src/ui/dialog.rs src/ui/editor.rs
-#: src/ui/editor/saving.rs src/ui/library.rs src/ui/library/forgetting.rs
-#: src/ui/library/libraries.rs src/ui/library/subtracks.rs
-#: src/ui/library/updates.rs
-msgid "Cancel"
 msgstr ""
 
 #: src/ui/cells/lyrics.rs src/ui/library/subtracks.rs
@@ -5235,11 +5701,6 @@ msgstr ""
 
 #: src/ui/cells/tempo.rs
 msgid "Calculate"
-msgstr ""
-
-#: src/ui/cells/tempo.rs src/ui/editor/saving.rs src/ui/library/deleting.rs
-#: src/ui/library/editor_playback.rs src/ui/library/subtracks.rs
-msgid "Stop"
 msgstr ""
 
 #. Translators: How many songs have a consistent and an unsure BPM.
@@ -6944,13 +7405,6 @@ msgid "and {more} more"
 msgid_plural "and {more} more"
 msgstr[0] ""
 msgstr[1] ""
-
-#: src/ui/library/rows.rs
-#, rust-format
-msgid "{files} file"
-msgid_plural "{files} files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
 
 #: src/ui/library/rows.rs
 #, rust-format

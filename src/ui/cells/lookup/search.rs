@@ -4,10 +4,10 @@ use std::{sync::mpsc, time::Duration};
 
 use super::{
     Answer, Arc, AtomicBool, Edition, Field, Ordering, Rc, RefCell, Request, Selection, Window,
-    count, horizontal, label, row, scroll, value, vertical,
+    horizontal, label, row, scroll, value, vertical,
 };
 use gtk::{glib, prelude::*};
-use media_organizer::tr_in;
+use media_organizer::{tr, tr_count, tr_in};
 
 pub(super) struct Search {
     pub page: gtk::Box,
@@ -74,8 +74,11 @@ fn release_row(columns: &Columns, edition: Option<&Edition>) -> gtk::Box {
                 Field::AlbumArtist => Field::Artist.display_name(),
                 Field::ReleaseDate => tr_in!("release column", "Date"),
                 Field::ReleaseCountry => tr_in!("release column", "Country"),
+                // Translators: The kind of a release, such as an album or a single.
                 Field::ReleaseType => tr_in!("release column", "Type"),
+                // Translators: The catalog number of a release. There is little space.
                 Field::CatalogNumber => tr_in!("release column", "Catalog"),
+                // Translators: How many tracks a release has.
                 Field::TrackTotal => tr_in!("release column", "Tracks"),
                 _ => field.display_name(),
             }
@@ -96,7 +99,8 @@ fn release_row(columns: &Columns, edition: Option<&Edition>) -> gtk::Box {
         };
         columns.add(&line, index, &text, width, expand);
     }
-    let note = edition.map_or("Note", |e| &e.note);
+    // Translators: A short text of MusicBrainz about a release, such as “deluxe edition”.
+    let note = edition.map_or_else(|| tr_in!("heading", "Note"), |e| &e.note);
     columns.add(&line, COLUMNS.len(), note, NOTE, false);
     if edition.is_none() {
         line.add_css_class("heading");
@@ -125,14 +129,15 @@ impl Search {
         let line = horizontal();
         let code = input(
             &line,
-            "Barcode, catalog number or release link",
+            // Translators: What to enter there. The link is that of a release at MusicBrainz.
+            tr!("Barcode, catalog number or release link"),
             &selection.id,
         );
         let actions = horizontal();
-        let search = gtk::Button::with_label("Search");
-        let lengths = gtk::Button::with_label("Search by Track Lengths");
-        lengths.set_tooltip_text(Some("Use one complete disc, in track order"));
-        let stop = gtk::Button::with_label("Stop");
+        let search = gtk::Button::with_label(tr_in!("button", "Search"));
+        let lengths = gtk::Button::with_label(tr!("Search by Track Lengths"));
+        lengths.set_tooltip_text(Some(tr!("Use one complete disc, in track order")));
+        let stop = gtk::Button::with_label(tr!("Stop"));
         stop.set_visible(false);
         actions.append(&search);
         actions.append(&lengths);
@@ -148,18 +153,22 @@ impl Search {
         results.set_show_separators(true);
         table.append(&results);
         page.append(&scroll(&table));
-        let status = label(
-            "Search sends the terms above to MusicBrainz. Search by Track Lengths sends only lengths.",
-        );
+        let status = label(tr!(
+            "Search sends the terms above to MusicBrainz. Search by Track Lengths sends only \
+             lengths."
+        ));
         status.set_wrap(true);
         page.append(&status);
         let footer = horizontal();
-        let source = label("Tags from MusicBrainz · Covers from the Cover Art Archive");
+        let source = label(tr!(
+            "Tags from MusicBrainz · Covers from the Cover Art Archive"
+        ));
         source.set_hexpand(true);
         footer.append(&source);
-        let website = gtk::Button::with_label("Open Website");
-        let cancel = gtk::Button::with_label("Cancel");
-        let next = gtk::Button::with_label("Next");
+        let website = gtk::Button::with_label(tr!("Open Website"));
+        let cancel = gtk::Button::with_label(tr!("Cancel"));
+        // Translators: Go on to the next page of the window.
+        let next = gtk::Button::with_label(tr_in!("page", "Next"));
         next.add_css_class("suggested-action");
         website.set_sensitive(false);
         next.set_sensitive(false);
@@ -218,13 +227,17 @@ impl Search {
                 .append(&release_row(&self.columns, Some(edition)));
         }
         if more.is_some() {
-            self.results.append(&label("More results"));
+            self.results.append(&label(tr!("More results")));
         }
         self.more.replace(more);
         let message = if rows.is_empty() {
-            "No releases found. Try another search.".into()
+            tr!("No releases found. Try another search.").into()
         } else {
-            count(rows.len(), "release", "releases")
+            tr_count!(
+                "{releases} release",
+                "{releases} releases",
+                releases = rows.len()
+            )
         };
         self.rows.replace(rows);
         self.status.set_text(&message);
@@ -268,9 +281,9 @@ impl Window {
                 if let Some(request) = Request::disc(lengths) {
                     this.start(request, false);
                 } else {
-                    this.search
-                        .status
-                        .set_text("Select one complete CD with known track lengths in file order.");
+                    this.search.status.set_text(tr!(
+                        "Select one complete CD with known track lengths in file order."
+                    ));
                 }
             }
         ));
@@ -302,7 +315,7 @@ impl Window {
             move |_| {
                 this.stop();
                 this.search.busy(false);
-                this.search.status.set_text("Search stopped.");
+                this.search.status.set_text(tr!("Search stopped."));
             }
         ));
         form.website.connect_clicked(glib::clone!(
@@ -344,7 +357,7 @@ impl Window {
         let stop = Arc::new(AtomicBool::new(false));
         self.pending.replace(Some(stop.clone()));
         self.search.busy(true);
-        self.search.status.set_text("Waiting for MusicBrainz");
+        self.search.status.set_text(tr!("Waiting for MusicBrainz"));
         let (send, recv) = mpsc::channel();
         let client = self.client.clone();
         let cancel = stop.clone();
@@ -364,15 +377,15 @@ impl Window {
             }
             let result = match recv.try_recv() {
                 Ok(None) => {
-                    this.search
-                        .status
-                        .set_text("MusicBrainz is busy. Trying again for up to 30 seconds.");
+                    this.search.status.set_text(tr!(
+                        "MusicBrainz is busy. Trying again for up to 30 seconds."
+                    ));
                     return glib::ControlFlow::Continue;
                 }
                 Ok(Some(answer)) => answer,
                 Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    Err("The search stopped unexpectedly.".to_owned())
+                    Err(tr!("The search stopped unexpectedly.").to_owned())
                 }
             };
             this.pending.take();
@@ -387,7 +400,7 @@ impl Window {
                     Answer::Release(album) => {
                         this.search
                             .status
-                            .set_text("Choose a release or search again.");
+                            .set_text(tr!("Choose a release or search again."));
                         this.show_release(album);
                     }
                 },

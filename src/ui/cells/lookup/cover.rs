@@ -11,6 +11,7 @@ use media_organizer::{
     },
     grid::Grid,
     tags::pictures::Picture,
+    tr,
 };
 
 use super::Window;
@@ -72,7 +73,7 @@ impl Window {
             let mut found = Vec::new();
             for path in paths {
                 if live.strong_count() == 0 {
-                    return Err("Stopped.".into());
+                    return Err(tr!("Stopped.").into());
                 }
                 found.push(pictures::read(&path, |_, _| {}));
             }
@@ -90,7 +91,7 @@ impl Window {
             if let (Some(window), Some(current)) = (window.upgrade(), current.upgrade()) {
                 let _ = current
                     .result
-                    .set(answer.unwrap_or_else(|_| Err("Could not read the cover.".into())));
+                    .set(answer.unwrap_or_else(|_| Err(tr!("Could not read the cover.").into())));
                 if let Some(compare) = window.compare.borrow().as_ref() {
                     compare.refresh();
                 }
