@@ -49,6 +49,11 @@ A click on the heart or the stars now leaves the file as it is. Only the library
 favorites and ratings then, so they are not there for other apps, and not for a file that is
 outside the library.
 
+Decide this before you mark many files. Marks that are in your files already stay in them, but the
+app no longer looks there, so it shows these files without a heart and without stars until you
+mark them again. If you change the two tags back to **Default**, the marks in the files are there
+again.
+
 ## Ratings from other apps
 
 Other apps do not agree on where a rating is stored in a file, or on how it counts. So the app does
