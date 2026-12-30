@@ -66,11 +66,15 @@ fn stay_below_the_toolbar(window: &gtk::ApplicationWindow, library: &Library) {
         assert!(top >= 20.0 && end <= height, "{top} {end} {height}");
     };
     wait_for(|| list.height() > 200);
-    // The size of a window depends on its frame, and that of what is in it does not.
+    // The size of a window depends on its frame, and the height of the toolbar on the font. So this
+    // takes the space away bit by bit, until there is less than the text needs.
     let content = window.child().unwrap();
     content.set_margin_end(window.width() - 980);
-    content.set_margin_bottom(window.height() - 560);
-    wait_for(|| list.height() < 140);
+    while list.height() >= 110 {
+        let before = list.height();
+        content.set_margin_bottom(content.margin_bottom() + 20);
+        wait_for(|| list.height() < before);
+    }
     fits();
     let text = widgets::<gtk::Viewport>(&library.welcome)[0].child();
     assert!(
