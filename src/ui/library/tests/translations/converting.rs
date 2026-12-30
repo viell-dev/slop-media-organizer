@@ -21,8 +21,10 @@ fn look(place: &str, window: &gtk::Window, least: usize) {
         let is_file = Path::new(text)
             .extension()
             .is_some_and(|end| end == "flac" || end == "mp3");
-        let is_value = is_file || text == "GLASS HARBOR";
-        !has_sign && !is_uncertain && !is_value && !SOUNDS.contains(&text.as_str())
+        // What the sound of a file is comes after the name of its format.
+        let is_sound = text.starts_with("FLAC, ⟦") && text.ends_with('⟧');
+        let is_value = is_file || is_sound || text == "GLASS HARBOR";
+        !has_sign && !is_uncertain && !is_value
     });
     check(place, (marked, missing), least);
 }
@@ -104,10 +106,3 @@ fn rip(library: &Rc<Library>, has_program: bool) {
     look("Rip Songs at the end", &window, 80);
     close(&window);
 }
-
-// Still to be marked: what the files have, and what the formats are good for.
-const SOUNDS: &[&str] = &[
-    "FLAC, 44.1 kHz, 16 bit",
-    "Lossless: the sound stays exactly as it is. Files are about half as large as WAV.",
-    "Lossy: small files that play everywhere. Best variable quality (V0), often about 245 kbit/s.",
-];

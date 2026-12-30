@@ -894,8 +894,8 @@ fn conversion_settings_translate_explanations_and_keep_the_ffmpeg_options() {
         part: None,
     };
     let about = sound.about();
-    assert!(about.starts_with("FLAC, 44.1 kHz, "));
-    for fact in about.split(", ").skip(2) {
+    assert!(about.starts_with("FLAC, ") && about.contains("44.1 kHz"));
+    for fact in about.split(", ").skip(1) {
         translated(fact);
     }
     let changes = sound.becomes(Recipe::usual(Target::Mp3).encoding).unwrap();

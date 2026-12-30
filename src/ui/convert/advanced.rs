@@ -9,7 +9,7 @@ use gtk::{
 use media_organizer::{
     convert::{
         Bitrate, Channels, Depth, Encoding, Flac, MP3_BITRATES, MP3_RATES, Mp3, Options, Recipe,
-        Taken, Target,
+        Taken, Target, kilohertz,
     },
     tr, tr_in,
 };
@@ -523,10 +523,6 @@ fn variable(quality: u8) -> String {
         9 => tr!("V9 (smallest, about {rate} kbit/s)", rate),
         _ => tr!("V{quality} (about {rate} kbit/s)", quality, rate),
     }
-}
-
-fn kilohertz(rate: u32) -> String {
-    tr!("{rate} kHz", rate = f64::from(rate) / 1000.0)
 }
 
 /// Where more options for FFmpeg are written.

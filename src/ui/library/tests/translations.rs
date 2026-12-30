@@ -138,7 +138,7 @@ fn check_except(
         !text.contains(char::is_alphabetic)
             || (text.starts_with('⟦') && text.ends_with('⟧'))
             || Path::new(text).is_absolute()
-            || [UNTRANSLATED, GTK, VALUES, OTHERS]
+            || [UNTRANSLATED, GTK, VALUES]
                 .iter()
                 .any(|texts| texts.contains(&text))
             || is_known(text)
@@ -226,8 +226,16 @@ fn pictures(window: &gtk::ApplicationWindow, library: &Library) {
     }
 }
 
-// The app name, a shortcut, formats, and the name of the first library, which is in the index.
-const UNTRANSLATED: &[&str] = &["F11", "FLAC", "MP3", "Media Organizer", "My Library"];
+// The app name, a shortcut, formats, the name of the first library, which is in the index, and the
+// technical details of a file that cannot be read.
+const UNTRANSLATED: &[&str] = &[
+    "Cannot read audio metadata: no format could be determined from the provided file",
+    "F11",
+    "FLAC",
+    "MP3",
+    "Media Organizer",
+    "My Library",
+];
 
 // GTK translates these itself, which has no test language: the button of a message without another
 // one, and what a list to choose from has while it is closed.
@@ -245,10 +253,4 @@ const VALUES: &[&str] = &[
     "Music",
     "Music {name}",
     "Second song",
-];
-
-// Still to be marked: why a file cannot be read.
-const OTHERS: &[&str] = &[
-    "Cannot read audio metadata: no format could be determined from the provided file",
-    "Not a recognized audio file",
 ];
