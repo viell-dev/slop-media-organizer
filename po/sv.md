@@ -45,20 +45,21 @@ The first table was agreed with the maintainer.
 
 ### Files and the library
 
-| English                 | Swedish                | Remark                                                                                                  |
-| ----------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| file, folder, subfolder | fil, mapp, undermapp   |                                                                                                         |
-| drive, disc, CD         | enhet, skiva, cd-skiva | “Enhet” is a drive, so **This device** is “Den här datorn”.                                             |
-| delete                  | radera                 | Only for files and folders on a drive, so that nobody takes it for “ta bort från biblioteket”.          |
-| remove                  | ta bort                | Also for “delete” where only something of the app goes, such as a template or a preset.                 |
-| trash, Recycle Bin      | papperskorgen          |                                                                                                         |
-| Refresh                 | Uppdatera              | For the library. A new version of the app is “Ny version”, as both buttons are in one window.           |
-| missing, unavailable    | saknas, otillgänglig   | Missing files are gone from their folder. Unavailable ones also include those whose drive is not there. |
-| only in the library     | bara i biblioteket     |                                                                                                         |
-| song                    | låt                    | Files and subtracks together, and what is on a CD.                                                      |
-| file extension          | filändelse             |                                                                                                         |
-| CUE sheet, CUE file     | CUE-lista, CUE-fil     | The list can also be in the tags of a file. Where only the file can be meant, it is “CUE-fil”.          |
-| issue                   | problem                |                                                                                                         |
+| English                 | Swedish                | Remark                                                                                                                                       |
+| ----------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| file, folder, subfolder | fil, mapp, undermapp   |                                                                                                                                              |
+| drive, disc, CD         | enhet, skiva, cd-skiva | “Enhet” is a drive, so **This device** is “Den här datorn”.                                                                                  |
+| delete                  | radera                 | Only for files and folders on a drive, so that nobody takes it for “ta bort från biblioteket”.                                               |
+| remove                  | ta bort                | Also for “delete” where only something of the app goes, such as a template or a preset.                                                      |
+| trash, Recycle Bin      | papperskorgen          |                                                                                                                                              |
+| Refresh                 | Uppdatera              | For the library. A new version of the app is “Ny version”, as both buttons are in one window. The button that installs it is **Installera**. |
+| missing, unavailable    | saknas, otillgänglig   | Missing files are gone from their folder. Unavailable ones also include those whose drive is not there.                                      |
+| only in the library     | bara i biblioteket     |                                                                                                                                              |
+| song                    | låt                    | Files and subtracks together, and what is on a CD.                                                                                           |
+| file extension          | filändelse             |                                                                                                                                              |
+| CUE sheet, CUE file     | CUE-lista, CUE-fil     | The list can also be in the tags of a file. Where only the file can be meant, it is “CUE-fil”.                                               |
+| check mark, select      | ikryssad, markerad     | What is checked is “ikryssat”. What is selected in a list is “markerat”.                                                                     |
+| issue                   | problem                |                                                                                                                                              |
 
 ### Tags and the tag editor
 
