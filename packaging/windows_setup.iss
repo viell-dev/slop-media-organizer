@@ -13,14 +13,16 @@
 ; What the installer has put into the folder of the app. Later installers read it.
 #define List "installed-files.txt"
 #define Site "https://github.com/viell-dev/slop-media-organizer"
+; The guide. Windows shows these addresses with the app in its list of installed apps.
+#define Guide "https://viell-dev.github.io/slop-media-organizer"
 
 [Setup]
 AppId={#Id}
 AppName={#App}
 AppVersion={#Version}
 AppPublisher=viell
-AppPublisherURL={#Site}
-AppSupportURL={#Site}/issues
+AppPublisherURL={#Guide}/
+AppSupportURL={#Guide}/reporting
 AppUpdatesURL={#Site}/releases
 VersionInfoVersion={#Number}
 ; Everything is only for the user who installs it, which takes no administrator.
