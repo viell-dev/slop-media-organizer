@@ -311,7 +311,9 @@ msgid "The app does not know what the filter does to the sound. Values for its l
 msgstr ""
 
 #. Translators: In “{path}: {reason}.” “it” is the program chosen for conversion.
-#: src/convert/program.rs
+#. Translators: In “The new version does not start on this system: {why}”.
+#. “it” is the new version of Media Organizer.
+#: src/convert/program.rs src/update/unix.rs
 msgid "it does not answer"
 msgstr ""
 
@@ -11199,6 +11201,71 @@ msgstr ""
 
 #: src/ui/wizard/template/file/share.rs
 msgid "The template has no usable tags."
+msgstr ""
+
+#. Translators: A failed update. {what} says what failed, {why} gives the reason.
+#: src/update.rs
+#, rust-format
+msgid "{what}: {why}"
+msgstr ""
+
+#: src/update.rs
+#, rust-format
+msgid "{file} was moved or deleted"
+msgstr ""
+
+#: src/update.rs
+#, rust-format
+msgid "Could not read the list of versions: {error}"
+msgstr ""
+
+#: src/update.rs
+msgid "GitHub refused to answer, as it does after many requests from one network. Try again later."
+msgstr ""
+
+#: src/update.rs
+msgid "The new version has nothing that this one can install"
+msgstr ""
+
+#: src/update.rs
+msgid "Could not download the new version"
+msgstr ""
+
+#. Translators: In “Could not download the new version: {why}”. “it” is the download.
+#: src/update.rs
+msgid "it is not complete, or damaged"
+msgstr ""
+
+#. Translators: The path of the AppImage no longer points to a file.
+#: src/update/unix.rs
+msgid "not a file"
+msgstr ""
+
+#: src/update/unix.rs src/update/windows.rs
+#, rust-format
+msgid "Could not write to {folder}"
+msgstr ""
+
+#: src/update/unix.rs
+msgid "The new version does not start on this system"
+msgstr ""
+
+#: src/update/unix.rs
+msgid "The file that was downloaded is not the version that it should be"
+msgstr ""
+
+#: src/update/unix.rs
+#, rust-format
+msgid "Could not replace {file}"
+msgstr ""
+
+#: src/update/unix.rs
+msgid "There is another file by now. Close the app, and open that one"
+msgstr ""
+
+#. Translators: In “Could not start the new version: {error}”.
+#: src/update/windows.rs
+msgid "there is no installer"
 msgstr ""
 
 #: src/visualizer.rs

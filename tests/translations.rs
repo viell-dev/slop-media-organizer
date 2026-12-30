@@ -1062,3 +1062,42 @@ fn the_editor_explains_why_bpm_or_replaygain_was_skipped() {
     }
     assert_eq!(grid.pending_edits(), 0);
 }
+
+#[test]
+fn the_updater_explains_a_missing_download_without_changing_the_installed_version() {
+    use media_organizer::update::{App, Control, Failure, Update};
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("App {why}");
+    #[cfg(windows)]
+    fs::create_dir(&path).unwrap();
+    #[cfg(not(windows))]
+    fs::write(&path, b"old version").unwrap();
+    let app = App::new(path.clone(), "1.0.0", "unused").unwrap();
+    let update = Update {
+        version: "2.0.0".parse().unwrap(),
+        notes: Vec::new(),
+        download: None,
+    };
+    let control = Control {
+        stop: &AtomicBool::new(false),
+        progress: &|_| unreachable!(),
+    };
+    let Failure::Failed(message) = app.install(&update, &control).unwrap_err() else {
+        panic!("no stop was requested");
+    };
+    translated(&message);
+    assert_eq!(app.version().to_string(), "1.0.0");
+    app.check().unwrap();
+    #[cfg(not(windows))]
+    {
+        assert_eq!(fs::read(&path).unwrap(), b"old version");
+        fs::remove_file(path).unwrap();
+        let Failure::Failed(message) = app.check().unwrap_err() else {
+            panic!("the file was removed");
+        };
+        translated(&message);
+        assert!(message.contains("App {why}"));
+    }
+}
