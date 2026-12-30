@@ -120,7 +120,7 @@ fn keep_size(app: &gtk::Application, paths: &Paths) {
         let (window, library) = build(app, paths, None);
         window.present();
         wait_for_library(&library, 0, 0);
-        window
+        (window, library)
     };
     let end = |window: &gtk::ApplicationWindow| {
         window.close();
@@ -143,10 +143,14 @@ fn keep_size(app: &gtk::Application, paths: &Paths) {
     // An open window does not always take another size from the app: the desktop can still answer to
     // the one before. So this only opens windows with a size.
     fs::write(&paths.panels, "[Window]\nwidth=1000\nheight=640\n").unwrap();
-    let window = start();
+    let (window, library) = start();
     wait_for_size(&window);
+    // Close with no changes left on the timer.
+    library.panels.get().unwrap().save.flush();
     fs::remove_file(&paths.panels).unwrap();
     end(&window);
+    assert!(paths.panels.exists());
+    let start = || start().0;
     let window = start();
     wait_for_size(&window);
     // Not every desktop of these tests can do this.
