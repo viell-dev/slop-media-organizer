@@ -2430,10 +2430,11 @@ have their new names.
 
 Either all files get their new names or none. If something goes wrong halfway, the app puts
 everything back. After a crash or a power cut, it does so when it starts again. If it cannot, for
-example because a drive is not connected, this is in the list of [issues](#issues), and the app
-tries again at the next start and when you rename files. Then the window also offers **Leave the
-Files as They Are**. After that, some of them can have names that start with `~rename-`, or with
-`.rename-` from an earlier version, which are hidden on Linux.
+example because a drive is not connected, this is in the list of [issues](#issues). Connect the
+drive again and choose **Refresh**. The app also tries again when it starts and when you open
+**Rename Files**. If it still cannot, that window offers **Leave the Files as They Are**. After
+that, some of them can have names that start with `~rename-`, or with `.rename-` from an earlier
+version, which are hidden on Linux.
 
 On Windows, a file cannot be renamed while another program uses it and does not allow that. The app
 says so. The file that it plays itself can be renamed. If only the capital letters of a folder are
@@ -2458,8 +2459,8 @@ is gone. Only the last rename can be undone, and only while nothing else has one
 
 On Linux, if you opened a share in the file manager, connect to that share again before undoing a
 rename on it. If the app starts while the share is away, it keeps the notes of an interrupted
-rename and tries again the next time it starts. For drives that mount on demand, the app opens
-the drive itself.
+rename and tries again when you choose **Refresh** or open **Rename Files**, and at the next start.
+For drives that mount on demand, the app opens the drive itself.
 
 ### New files and the folder incoming
 

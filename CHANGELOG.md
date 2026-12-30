@@ -28,6 +28,13 @@ uses [Semantic Versioning](https://semver.org/).
 - DVDs in a drive play on Windows, and so do those whose files are at the top of any other drive.
   Before, the player said that the disc could not be opened
   ([#609](https://github.com/viell-dev/slop-media-organizer/issues/609)).
+- If a drive goes away while its files are renamed, **Refresh** (F5) finishes the rename or puts the
+  files back once the drive is there again, and so does **Rename Files** when it opens. Before, only
+  the next start of the app or another rename did. A refresh listed the files as missing until then
+  ([#613](https://github.com/viell-dev/slop-media-organizer/issues/613)).
+- If a file cannot be renamed on Windows because another program uses it, the message names the file
+  where it is, and no longer the path that it was to get
+  ([#613](https://github.com/viell-dev/slop-media-organizer/issues/613)).
 
 ## [0.1.0-alpha.47] - 2026-12-30
 

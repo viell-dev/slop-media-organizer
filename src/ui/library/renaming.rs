@@ -37,6 +37,18 @@ impl Renames {
     pub(super) fn has_followed(&self, from: &Path, to: &Path) -> bool {
         self.followed.get(from).is_some_and(|known| known == to)
     }
+
+    /// Keep whether a rename is halfway now, and the last one that can be undone. Returns the files
+    /// that were followed.
+    fn end(
+        &mut self,
+        halfway: Option<String>,
+        last: Option<rename::Last>,
+    ) -> HashMap<PathBuf, PathBuf> {
+        self.last = last;
+        self.halfway = halfway;
+        std::mem::take(&mut self.followed)
+    }
 }
 
 impl State {
@@ -124,7 +136,8 @@ impl State {
     pub(super) fn halfway_issue(&self) -> Option<Issue> {
         let reason = self.renames.halfway.as_ref()?;
         let text = "The app was interrupted while it renamed files, and cannot finish it or put \
-                    them back now. It tries again when it starts, and when you rename files.";
+                    them back now. It tries again when it starts, when the library is refreshed \
+                    (F5), and when you open Rename Files.";
         let folder = glib::user_data_dir();
         Some(Issue::new(
             "Renaming is still halfway",
@@ -151,6 +164,7 @@ impl Library {
                 replacements: self.settings.borrow().replacements.clone(),
                 templates: self.paths.templates.clone(),
                 last: state.renames.last,
+                halfway: state.renames.halfway.is_some(),
             }
         };
         let library = self.this.clone();
@@ -232,16 +246,12 @@ impl Library {
 
     /// Take what came of a rename.
     pub(super) fn renamed(self: &Rc<Self>, renamed: &Renamed, last: Option<rename::Last>) {
-        let followed = {
-            let mut state = self.state.borrow_mut();
-            state.renames.last = last;
-            state.renames.halfway = match renamed {
-                Renamed::Failed(rename::Failure::Stuck(reason)) => Some(reason.clone()),
-                _ => None,
-            };
-            std::mem::take(&mut state.renames.followed)
+        let halfway = match renamed {
+            Renamed::Failed(rename::Failure::Stuck(reason)) => Some(reason.clone()),
+            _ => None,
         };
-        if matches!(renamed, Renamed::Done { .. }) {
+        let followed = self.state.borrow_mut().renames.end(halfway, last);
+        if matches!(renamed, Renamed::Done { .. } | Renamed::Recovered) {
             self.list_renamed(&followed);
         }
         if let Some(window) = self.renaming() {
@@ -262,6 +272,15 @@ impl Library {
                 .detail(shortened(notes))
                 .build()
                 .show(Some(&window));
+        }
+    }
+
+    /// Take what came of trying again to put back or finish a rename that was interrupted.
+    pub(super) fn retried(&self, halfway: Option<String>, last: Option<rename::Last>) {
+        let ended = halfway.is_none();
+        let followed = self.state.borrow_mut().renames.end(halfway, last);
+        if ended {
+            self.list_renamed(&followed);
         }
     }
 

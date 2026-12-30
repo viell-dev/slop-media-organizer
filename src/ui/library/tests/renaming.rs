@@ -19,8 +19,8 @@ use media_organizer::{
 };
 
 use super::{
-    Library, Paths, activate, build, enabled, input, names, paths, playlist, select, selected,
-    settled, title_of, wait_for, wait_for_library,
+    Library, Paths, activate, build, enabled, input, names, paths, playlist, refresh, select,
+    selected, settled, title_of, wait_for, wait_for_library,
 };
 use crate::{
     testing::{Locked, native, slashes},
@@ -200,6 +200,84 @@ pub(super) fn disc(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
 }
 
+/// Start without the drive of a rename that was interrupted. Once the drive is there, the files get
+/// their old names back when **Rename Files** opens. Another rename is finished by a refresh.
+pub(super) fn interrupted(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    write_song(&music.join("a.flac"), "One", "1");
+    write_song(&music.join("b.flac"), "Two", "2");
+    let paths = paths(dir.path());
+    let (window, library) = start(app, &paths, &music, 2);
+    playlist::add(&library, &["a.flac"]);
+    wait_for(|| songs_of_the_playlist(&library).len() == 1);
+    let close = |window: gtk::ApplicationWindow| {
+        window.close();
+        wait_for(|| !window.is_visible());
+    };
+    close(window);
+
+    let pending = dir.path().join("data/rename-pending.txt");
+    let [old, new] = ["a.flac", "c.flac"].map(|name| music.join(name));
+    let interrupt = |drive: &str, end: &str| {
+        let [old, new, music] = [&old, &new, &music].map(|path| path.display());
+        let notes = format!(
+            "renames\t1\nact\tmove\n{drive}file\t1\t{old}\t{new}\t{music}\t0\t0\nready\n\
+             rename\t{old}\t{new}\nparking\nplacing\n{end}"
+        );
+        fs::write(&pending, notes).unwrap();
+    };
+    let is_halfway = |library: &Library| library.state.borrow().renames.halfway.is_some();
+    let away = "mount\t/nowhere\n";
+    let start = || {
+        let (window, library) = build(app, &paths, None);
+        window.present();
+        wait_for(|| library.state.borrow().is_idle() && is_halfway(&library));
+        (window, library)
+    };
+
+    fs::rename(&old, &new).unwrap();
+    interrupt(away, "");
+    let (window, library) = start();
+    look(&library, "b.flac", |renaming| {
+        wait_for(|| says(renaming, "An earlier rename is still halfway"));
+    });
+    interrupt("", "");
+    look(&library, "b.flac", |renaming| {
+        wait_for(|| is_offered(renaming, "Rename 1 File"));
+        assert!(!says(renaming, "halfway"));
+        assert!(!is_halfway(&library) && !pending.exists());
+        assert_eq!(files(&music), ["a.flac", "b.flac"]);
+    });
+    refresh(&library);
+    wait_for_library(&library, 2, 0);
+    assert_eq!(names(&library), ["a.flac", "b.flac"]);
+    close(window);
+
+    // This one only has to be noted, and its files are not there before the refresh.
+    fs::rename(&old, &new).unwrap();
+    let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let committed = format!("committed\t{}\n", time.as_nanos());
+    interrupt(away, &committed);
+    let drive = dir.path().join("drive");
+    fs::rename(&music, &drive).unwrap();
+    let (window, library) = start();
+    refresh(&library);
+    wait_for(|| library.state.borrow().is_idle());
+    assert!(is_halfway(&library) && pending.exists());
+    assert_eq!(songs_of_the_playlist(&library), [&*old]);
+    fs::rename(&drive, &music).unwrap();
+    interrupt("", &committed);
+    refresh(&library);
+    wait_for_library(&library, 2, 0);
+    assert!(!is_halfway(&library) && !pending.exists());
+    assert_eq!(names(&library), ["b.flac", "c.flac"]);
+    assert_eq!(songs_of_the_playlist(&library), [&*new]);
+    finish(&library, &open(&library, &["c.flac"]), "_Undo Last Rename");
+    assert_eq!(files(&music), ["a.flac", "b.flac"]);
+    close(window);
+}
+
 fn start(
     app: &gtk::Application,
     paths: &Paths,
@@ -237,6 +315,14 @@ pub(super) fn open(library: &Library, files: &[&str]) -> gtk::Window {
     let window = opened("Rename Files");
     assert!(!enabled(library, "rename-files"), "it is open already");
     window
+}
+
+/// Open the window on a file, look at it, and close it.
+fn look(library: &Library, file: &str, check: impl FnOnce(&gtk::Window)) {
+    let window = open(library, &[file]);
+    check(&window);
+    press(&window, "Cancel");
+    wait_for(|| !window.is_visible());
 }
 
 /// The rows of the tree: how deep each is, its text, and the class for its color.
@@ -909,7 +995,6 @@ fn files_of_a_folder(library: &Library, dir: &Path) {
 /// Nothing can be renamed while an earlier rename is halfway, until the user leaves it so.
 fn halfway(library: &Library, pending: &Path) {
     let window = open(library, &["a.flac"]);
-    press(&window, "Rename 1 File");
     wait_for(|| says(&window, "An earlier rename is still halfway"));
     assert!(says(&window, "the drive at /nowhere is not connected"));
     assert!(pending.exists());
