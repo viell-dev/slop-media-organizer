@@ -16,6 +16,10 @@ uses [Semantic Versioning](https://semver.org/).
   **Subtracks of** it.
 - If a Blu-ray disc in a drive cannot be unlocked because MakeMKV finds no drive on Linux, the player
   says that the kernel module `sg` is missing.
+- Some texts say more, or come at a better time
+  ([#634](https://github.com/viell-dev/slop-media-organizer/issues/634)):
+  - If no file fits a track of the album that you chose in **Look Up Tags**, the window says so, and
+    how to go on.
 
 ### Fixed
 

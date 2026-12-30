@@ -5986,6 +5986,18 @@ msgstr ""
 msgid "Match in Track Order"
 msgstr ""
 
+#. Translators: {command} is “Match in File Order”.
+#: src/ui/cells/lookup.rs
+#, rust-format
+msgid "No file was matched. Choose the tracks above, or “{command}”."
+msgstr ""
+
+#. Translators: {command} is “Match in Track Order”.
+#: src/ui/cells/lookup.rs
+#, rust-format
+msgid "No song was matched. Choose the tracks above, or “{command}”."
+msgstr ""
+
 #. Translators: Below it is a list of tags to choose from.
 #: src/ui/cells/lookup.rs
 msgid "Take for all matched files"

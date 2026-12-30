@@ -158,9 +158,16 @@ pub(super) fn choose_for(title: &str, in_order: &str) {
     action("Back").emit_clicked();
     action("Next").emit_clicked();
     wait_for(|| button(window.upcast_ref(), "Back").is_some());
-    action(in_order).emit_clicked();
     let picks = widgets::<gtk::DropDown>(&window);
     assert_eq!(picks.len(), 3);
+    for pick in &picks {
+        pick.set_selected(0);
+    }
+    let labels = widgets::<gtk::Label>(&window).into_iter();
+    let mut texts = labels.map(|label| label.text());
+    let hint = format!("matched. Choose the tracks above, or “{in_order}”.");
+    assert!(texts.any(|text| text.starts_with("No ") && text.ends_with(&hint)));
+    action(in_order).emit_clicked();
     // The columns are the same in all rows, whatever is chosen there.
     picks[2].set_selected(0);
     wait_for(|| picks.iter().all(|pick| pick.width() > 1));
