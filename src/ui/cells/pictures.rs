@@ -22,6 +22,7 @@ use media_organizer::{
         Field,
         pictures::{DESCRIPTION, Digest, Encoding, Kind, Picture},
     },
+    tr, tr_in,
 };
 
 use super::{Cells, split::songs};
@@ -57,7 +58,11 @@ fn show(cells: &Cells, parent: &gtk::Window, files: &[RecordId]) -> Option<Rc<Di
     let reading = Reading::start(&grid, &chosen);
     drop(grid);
     cells.report("");
-    let title = format!("Edit Pictures of {title}");
+    let title = tr!(
+        // Translators: {songs} is “Song title” in quotes, or a number such as “3 Files”.
+        "Edit Pictures of {songs}",
+        songs = title
+    );
     let (window, content) = dialog::titled(parent, Icon::Picture, &title, 620);
     dialog::set_height(&window, 560);
     let dialog = Dialog::new(cells, &window, &content);
@@ -140,9 +145,11 @@ impl Damage {
             .wrap(true)
             .build();
         let repair = gtk::Button::builder()
-            .label("Repa_ir All")
+            .label(tr!("Repa_ir All"))
             .use_underline(true)
-            .tooltip_text("Store the pictures and their descriptions as they were before")
+            .tooltip_text(tr!(
+                "Store the pictures and their descriptions as they were before"
+            ))
             .valign(gtk::Align::Center)
             .build();
         let line = gtk::Box::builder().spacing(12).visible(false).build();
@@ -181,16 +188,25 @@ impl Buttons {
             row.append(&button);
             button
         };
-        let add = button("_Add", "Give all of these files another picture");
+        let add = button(tr!("_Add"), tr!("Give all of these files another picture"));
         let paste = button(
-            "Past_e",
-            "Add the picture or the picture files on the clipboard (Ctrl+V)",
+            tr!("Past_e"),
+            tr!("Add the picture or the picture files on the clipboard (Ctrl+V)"),
         );
-        let replace = button("Re_place", "Take another picture in place of this one");
-        let remove = button("_Remove", "Take the selected pictures out of the files");
+        let replace = button(
+            tr!("Re_place"),
+            tr!("Take another picture in place of this one"),
+        );
+        let remove = button(
+            tr!("_Remove"),
+            tr!("Take the selected pictures out of the files"),
+        );
         row.append(&gtk::Box::builder().hexpand(true).build());
-        let open = button("_Open", "Show the picture in the image viewer");
-        let save = button("_Save As", "Write the picture to a file of its own");
+        let open = button(tr!("_Open"), tr!("Show the picture in the image viewer"));
+        let save = button(
+            tr!("_Save As"),
+            tr!("Write the picture to a file of its own"),
+        );
         content.append(&row);
         Self {
             add,
@@ -226,7 +242,7 @@ impl Dialog {
         editing.append(&scrolled);
         let buttons = Buttons::new(&editing);
         let replaces =
-            gtk::CheckButton::with_mnemonic("Replace the _front covers that the files have");
+            gtk::CheckButton::with_mnemonic(tr!("Replace the _front covers that the files have"));
         replaces.set_active(true);
         replaces.set_sensitive(false);
         editing.append(&replaces);
@@ -242,8 +258,9 @@ impl Dialog {
             .row_spacing(6)
             .build();
         let widgets: [(_, &gtk::Widget); 2] = [
-            ("_Type", kind.upcast_ref()),
-            ("_Description", description.upcast_ref()),
+            // Translators: What a picture shows, such as the front cover.
+            (tr_in!("picture", "_Type"), kind.upcast_ref()),
+            (tr!("_Description"), description.upcast_ref()),
         ];
         for (row, (name, widget)) in (0..).zip(widgets) {
             let name = gtk::Label::builder()
@@ -280,7 +297,7 @@ impl Dialog {
                 .width_chars(50)
                 .max_width_chars(60)
                 .build(),
-            apply: gtk::Button::with_mnemonic("_Apply"),
+            apply: gtk::Button::with_mnemonic(tr!("_Apply")),
             is_updating: Cell::default(),
         });
         content.append(&dialog.message);
@@ -408,9 +425,9 @@ impl Dialog {
         let any = pictures.can_add();
         self.pictures.replace(Some(pictures));
         let empty = if any {
-            "There are no pictures. Drop picture files here, or press Ctrl+V."
+            tr!("There are no pictures. Drop picture files here, or press Ctrl+V.")
         } else {
-            "There are no pictures"
+            tr!("There are no pictures")
         };
         let empty = gtk::Label::builder()
             .label(empty)
@@ -546,7 +563,7 @@ impl Dialog {
         texts.extend(refusal);
         if texts.is_empty() {
             texts = pictures.notes(&outcome);
-            texts.push("You can undo the edit before saving.".to_owned());
+            texts.push(tr!("You can undo the edit before saving.").to_owned());
         }
         self.message.set_text(&texts.join(" "));
         self.is_updating.set(false);
@@ -648,12 +665,12 @@ impl Dialog {
         let (folder, source, file) = asked;
         match (command, source) {
             (Command::Add, _) => {
-                if let Some(path) = choose(&window, "Add Picture", folder).await {
+                if let Some(path) = choose(&window, tr!("Add Picture"), folder).await {
                     self.take(Ok(New::Files(vec![path])), None).await;
                 }
             }
             (Command::Replace, _) => {
-                if let Some(path) = choose(&window, "Replace Picture", folder).await {
+                if let Some(path) = choose(&window, tr!("Replace Picture"), folder).await {
                     self.take(Ok(New::Files(vec![path])), row).await;
                 }
             }
@@ -678,8 +695,8 @@ impl Dialog {
         let name = path.file_name().unwrap_or_default().display().to_string();
         let write = gio::spawn_blocking(move || key_file::write(&path, &source.read()?));
         let text = match write.await.expect("writing a picture does not panic") {
-            Ok(()) => format!("Saved the picture as {name}."),
-            Err(reason) => format!("Could not save the picture: {reason}"),
+            Ok(()) => tr!("Saved the picture as {name}.", name),
+            Err(reason) => tr!("Could not save the picture: {reason}", reason),
         };
         self.message.set_text(&text);
     }
@@ -689,7 +706,7 @@ impl Dialog {
 fn saving(kind: Kind, encoding: Encoding) -> gtk::FileDialog {
     let extension = encoding.extension();
     let chooser = gtk::FileDialog::builder()
-        .title("Save Picture As")
+        .title(tr!("Save Picture As"))
         .modal(true)
         .initial_name(format!("{}.{extension}", kind.file_name()))
         .build();
@@ -707,12 +724,12 @@ fn saving(kind: Kind, encoding: Encoding) -> gtk::FileDialog {
 async fn choose(window: &gtk::Window, title: &str, folder: Option<PathBuf>) -> Option<PathBuf> {
     let filters = gio::ListStore::new::<gtk::FileFilter>();
     let pictures = gtk::FileFilter::new();
-    pictures.set_name(Some("Pictures (.jpg, .png)"));
+    pictures.set_name(Some(tr!("Pictures (.jpg, .png)")));
     for ending in ["jpg", "jpeg", "png"] {
         pictures.add_suffix(ending);
     }
     let all = gtk::FileFilter::new();
-    all.set_name(Some("All files"));
+    all.set_name(Some(tr!("All files")));
     all.add_pattern("*");
     filters.append(&pictures);
     filters.append(&all);

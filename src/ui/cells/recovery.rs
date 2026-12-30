@@ -13,9 +13,10 @@ use media_organizer::{
     grid::{CellId, Grid, NO_VALUE, RecordId},
     library::Info,
     tags::{Field, SEPARATOR},
+    tr, tr_count, tr_in,
 };
 
-use super::{Cells, Icon, count, dialog, song};
+use super::{Cells, Icon, dialog, song};
 
 struct Review {
     window: glib::WeakRef<gtk::Window>,
@@ -51,20 +52,23 @@ fn heading(text: &str, class: &str) -> gtk::Label {
 fn status(blocked: &Blocked) -> (&'static str, &'static str) {
     match blocked.unavailable {
         None => (
-            "Changed",
-            "The file was read again. Your edits are still pending.",
+            tr_in!("file", "Changed"),
+            tr!("The file was read again. Your edits are still pending."),
         ),
         Some(Unavailable::Missing) => (
-            "Missing",
-            "Reconnect the drive or restore the file, then try again.",
+            tr_in!("file", "Missing"),
+            tr!("Reconnect the drive or restore the file, then try again."),
         ),
         Some(Unavailable::Unreadable) => (
-            "Cannot read",
-            "The file could not be read. Check the file and your access to it.",
+            tr!("Cannot read"),
+            tr!("The file could not be read. Check the file and your access to it."),
         ),
         Some(Unavailable::Replaced) => (
-            "Different recording",
-            "Another recording has taken this file’s place. Restore the original to use your edits.",
+            tr!("Different recording"),
+            tr!(
+                "Another recording has taken this file’s place. Restore the original to use your \
+                 edits."
+            ),
         ),
     }
 }
@@ -118,11 +122,15 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, saved: usize) {
     if files.is_empty() {
         return;
     }
-    let (window, content) = dialog::titled(parent, Icon::EditTags, "Review Edits", 810);
+    let (window, content) = dialog::titled(parent, Icon::EditTags, tr!("Review Edits"), 810);
     dialog::set_height(&window, 500);
-    let saved = count(saved, "file", "files");
-    let listed = count(files.len(), "file", "files");
-    content.append(&label(&format!("{saved} saved · {listed} to review")));
+    let saved = tr_count!("{files} file saved", "{files} files saved", files = saved);
+    let listed = tr_count!(
+        "{files} file to review",
+        "{files} files to review",
+        files = files.len()
+    );
+    content.append(&label(&format!("{saved} · {listed}")));
     let body = gtk::Box::new(gtk::Orientation::Horizontal, 16);
     body.set_vexpand(true);
     body.append(
@@ -138,10 +146,10 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, saved: usize) {
         .build();
     body.append(&page);
     content.append(&body);
-    content.append(&label(
-        "You can undo your choices in the editor. Only Save writes to files.",
-    ));
-    let apply = gtk::Button::with_label("Apply");
+    content.append(&label(tr!(
+        "You can undo your choices in the editor. Only Save writes to files."
+    )));
+    let apply = gtk::Button::with_label(tr!("Apply"));
     dialog::buttons(&window, &content, &apply);
     let review = Rc::new(Review {
         window: window.downgrade(),
@@ -204,7 +212,7 @@ impl Review {
         file.status.set_text(state);
         page.append(&label(reason));
         if block.unavailable.is_some() {
-            let retry = gtk::Button::with_label("Try Again");
+            let retry = gtk::Button::with_label(tr!("Try Again"));
             retry.set_halign(gtk::Align::Start);
             retry.connect_clicked(glib::clone!(
                 #[weak(rename_to = review)]
@@ -226,7 +234,8 @@ impl Review {
             }
             page.append(&heading(&title, "card-title"));
             let mine = if text.is_empty() || text == NO_VALUE {
-                "(clear)".to_owned()
+                // Translators: The edit removes the value.
+                tr!("(clear)").to_owned()
             } else {
                 grid.value(cell).into_owned()
             };
@@ -239,7 +248,10 @@ impl Review {
             }
         }
         if special {
-            page.append(&label("Use the editor for splits, pictures, subtracks and values kept only in the library."));
+            page.append(&label(tr!(
+                "Use the editor for splits, pictures, subtracks and values kept only in the \
+                 library."
+            )));
         }
         if block.unavailable.is_some() {
             self.discard(&page, edits.into_iter().map(|(cell, _)| cell).collect());
@@ -264,8 +276,9 @@ impl Review {
             page.append(&button);
             button
         };
-        let keep = option("Your edit", mine);
-        let take = option("In file", other);
+        let keep = option(tr!("Your edit"), mine);
+        // Translators: The value that is in the file now.
+        let take = option(tr!("In file"), other);
         take.set_group(Some(&keep));
         let selected = self.drop_edits.borrow().contains(&cell);
         if selected {
@@ -277,7 +290,7 @@ impl Review {
     }
 
     fn discard(self: &Rc<Self>, page: &gtk::Box, cells: Vec<CellId>) {
-        let discard = gtk::CheckButton::with_label("Discard edits for this file");
+        let discard = gtk::CheckButton::with_label(tr!("Discard edits for this file"));
         discard.set_active(
             cells
                 .iter()
@@ -320,7 +333,7 @@ impl Review {
         self.drop_edits
             .borrow_mut()
             .retain(|cell| records.place(cell.record) != place);
-        self.files[index].status.set_text("Reading…");
+        self.files[index].status.set_text(tr!("Reading…"));
         self.list.set_sensitive(false);
         self.page.set_sensitive(false);
         self.apply.set_sensitive(false);
@@ -390,7 +403,8 @@ fn comparison(
         return Comparison::Pending;
     }
     let value = if disk.is_empty() {
-        "(empty)".to_owned()
+        // Translators: There is no value.
+        tr!("(empty)").to_owned()
     } else {
         printable_string(&disk.join(SEPARATOR))
     };

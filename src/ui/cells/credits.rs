@@ -14,10 +14,11 @@ use media_organizer::{
     },
     grid::{CellId, FieldId, RecordId},
     tags::Field,
+    tr, tr_count, tr_in,
 };
 
 use super::{Cells, entry_limit, rows::Rows, split::songs};
-use crate::ui::{dialog, editor::count, icons::Icon};
+use crate::ui::{dialog, icons::Icon};
 
 /// Edit the people that all files and subtracks with a selected cell have.
 pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
@@ -71,12 +72,17 @@ fn show(
         Ok(credits) if fits(&credits) => credits,
         refused => {
             parent.error_bell();
-            cells.report(refused.err().unwrap_or("A name is too long to edit here"));
+            let reason = refused.err();
+            cells.report(reason.unwrap_or_else(|| tr!("A name is too long to edit here")));
             return;
         }
     };
     cells.report("");
-    let title = format!("Edit Credits of {title}");
+    let title = tr!(
+        // Translators: {songs} is “Song title” in quotes, or a number such as “3 Files”.
+        "Edit Credits of {songs}",
+        songs = title
+    );
     let (window, content) = dialog::titled(parent, Icon::Artist, &title, 620);
     let is_locked = targets.iter().any(|target| target.record != record);
     let list = List::new(&content, credits, files.len(), is_locked);
@@ -152,13 +158,19 @@ impl Fields {
 impl List {
     fn new(content: &gtk::Box, credits: Credits, chosen: usize, is_locked: bool) -> Rc<Self> {
         let titles = columns();
-        let [role, name, instrument] = ["Role", "Name", "Instrument"].map(|title| {
+        let [role, name, instrument] = [
+            tr!("Role"),
+            // Translators: The heading above the names of people.
+            tr_in!("heading", "Name"),
+            tr!("Instrument"),
+        ]
+        .map(|title| {
             let title = gtk::Label::builder().label(title).xalign(0.0).build();
             titles.append(&title);
             title
         });
         name.set_hexpand(true);
-        let rows = Rows::new(content, "People", Some(&titles));
+        let rows = Rows::new(content, tr!("People"), Some(&titles));
         let list = Rc::new(Self {
             credits,
             chosen,
@@ -178,7 +190,7 @@ impl List {
                 .width_chars(50)
                 .max_width_chars(60)
                 .build(),
-            apply: gtk::Button::with_mnemonic("_Apply"),
+            apply: gtk::Button::with_mnemonic(tr!("_Apply")),
         });
         content.append(&list.message);
         list.rows.connect(
@@ -289,12 +301,16 @@ impl List {
         let rows = self.in_order();
         for (number, row) in (1..).zip(&rows) {
             let widgets: [(_, &gtk::Widget); 3] = [
-                ("Role", row.role.upcast_ref()),
-                ("Name", row.name.upcast_ref()),
-                ("Instrument", row.instrument.upcast_ref()),
+                (tr!("Role {number}", number), row.role.upcast_ref()),
+                // Translators: The field for the name of a person in a numbered row.
+                (tr!("Name {number}", number), row.name.upcast_ref()),
+                (
+                    tr!("Instrument {number}", number),
+                    row.instrument.upcast_ref(),
+                ),
             ];
             for (label, widget) in widgets {
-                widget.update_property(&[Property::Label(&format!("{label} {number}"))]);
+                widget.update_property(&[Property::Label(&label)]);
             }
             let role = row.role(&self.credits);
             row.instrument.set_visible(role.has_instrument);
@@ -309,11 +325,11 @@ impl List {
         let empty = rows.iter().any(|row| row.name.text().trim().is_empty());
         self.apply.set_sensitive(!cut && !empty);
         self.message.set_text(&if cut {
-            "This text is too long. Clear it and enter a shorter one.".into()
+            tr!("This text is too long. Clear it and enter a shorter one.").into()
         } else if empty {
-            "Enter a name in each row, or remove the row.".into()
+            tr!("Enter a name in each row, or remove the row.").into()
         } else if rows.is_empty() {
-            "Apply removes everyone who was in this list.".into()
+            tr!("Apply removes everyone who was in this list.").into()
         } else {
             self.about(&rows)
         });
@@ -324,29 +340,34 @@ impl List {
         let files = self.credits.songs();
         let mut about = Vec::new();
         if files == 1 {
-            about.push("The order counts among people with the same role.".into());
+            about.push(tr!("The order counts among people with the same role.").into());
         } else {
-            about.push("This list is for all files.".into());
-            let others = self.credits.with_others();
-            let who = match others {
-                0 => String::new(),
-                1 => format!("1 of the {files} also has"),
-                _ if others == files => "They also have".into(),
-                _ => format!("{others} of the {files} also have"),
-            };
-            if others > 0 {
-                about.push(format!("{who} other people, who stay as they are."));
+            about.push(tr!("This list is for all files.").into());
+            match self.credits.with_others() {
+                0 => {}
+                others if others == files => {
+                    // Translators: “They” are all of the files.
+                    about.push(tr!("They also have other people, who stay as they are.").into());
+                }
+                others => about.push(tr_count!(
+                    // Translators: {others} and {files} are numbers of files.
+                    "{others} of the {files} also has other people, who stay as they are.",
+                    "{others} of the {files} also have other people, who stay as they are.",
+                    others,
+                    files
+                )),
             }
         }
         if self.is_locked {
-            about.push("Locked tags get the same people in all files.".into());
+            about.push(tr!("Locked tags get the same people in all files.").into());
         }
-        match self.chosen - files {
-            0 => {}
-            1 => about.push("1 more file has not been read, and stays as it is.".into()),
-            unread => about.push(format!(
-                "{unread} more files have not been read, and stay as they are."
-            )),
+        let unread = self.chosen - files;
+        if unread > 0 {
+            about.push(tr_count!(
+                "{unread} more file has not been read, and stays as it is.",
+                "{unread} more files have not been read, and stay as they are.",
+                unread
+            ));
         }
         let used: BTreeSet<_> = rows.iter().map(|row| row.role.selected()).collect();
         let roles = (0..).zip(self.credits.roles());
@@ -354,8 +375,13 @@ impl List {
         for (_, role) in roles {
             let without = self.credits.without(role.tag);
             if without > 0 {
-                let files = count(without, "file has", "files have");
-                about.push(format!("{files} no place for {}.", role.name));
+                about.push(tr_count!(
+                    // Translators: {role} is one such as “Composer” or “Performer”.
+                    "{files} file has no place for {role}.",
+                    "{files} files have no place for {role}.",
+                    files = without,
+                    role = role.name
+                ));
             }
         }
         about.join(" ")

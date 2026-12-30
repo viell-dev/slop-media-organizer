@@ -15,6 +15,7 @@ use media_organizer::{
         Field,
         release::{self, FURTHER},
     },
+    tr, tr_count, tr_in,
 };
 
 use super::Cells;
@@ -52,7 +53,13 @@ impl Choices {
         let tag = words.field.display_name();
         let title = match cells.len() {
             1 => tag.to_owned(),
-            n => format!("{tag} · {n} cells"),
+            cells => tr_count!(
+                // Translators: {tag} is the name of a tag.
+                "{tag} · {cells} cell",
+                "{tag} · {cells} cells",
+                cells,
+                tag
+            ),
         };
         popup.update_property(&[Property::Label(&title)]);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -111,7 +118,8 @@ impl Choices {
                     .build();
                 let text;
                 let label = if word.is_empty() {
-                    "None"
+                    // Translators: The choice that leaves a tag such as Release type empty.
+                    tr_in!("value", "None")
                 } else if types {
                     text = release::display_value(word);
                     &text
@@ -145,15 +153,15 @@ impl Choices {
         };
         let single = if types { Choice::Main } else { Choice::Single };
         let name = if types {
-            "Main type"
+            tr!("Main type")
         } else {
-            "Suggested values"
+            tr!("Suggested values")
         };
         let mut values = vec![""];
         values.extend(words.suggested());
         append(name, single, &values);
         if types {
-            append("Further Types", Choice::Further, FURTHER);
+            append(tr!("Further Types"), Choice::Further, FURTHER);
         }
         let others = words.others();
         if !others.is_empty() {
@@ -163,7 +171,7 @@ impl Choices {
                 Choice::Single
             };
             let values: Vec<_> = others.iter().map(String::as_str).collect();
-            append("Other Values", choice, &values);
+            append(tr!("Other Values"), choice, &values);
         }
         buttons
     }

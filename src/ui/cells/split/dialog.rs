@@ -18,13 +18,14 @@ use media_organizer::{
     },
     grid::{CellId, Grid},
     tags::{Field, Split},
+    tr, tr_count,
 };
 
 use super::{
     super::{Cells, changed},
     joiners,
 };
-use crate::ui::{TRAILING, announce, close_on_escape, dialog, editor::count, icons::Icon, spaces};
+use crate::ui::{TRAILING, announce, close_on_escape, dialog, icons::Icon, spaces};
 
 /// The most that the list of names takes before it scrolls.
 const LIST_HEIGHT: i32 = 320;
@@ -91,7 +92,13 @@ struct Widgets {
 pub(super) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId, others: Vec<CellId>) {
     let grid = cells.grid();
     let title = grid.title(cell.field).into_owned();
-    let heading = format!("Split {title} of {}", songs(&grid, cell, others.len() + 1));
+    let heading = tr!(
+        // Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
+        // such as “3 Files”.
+        "Split {tag} of {songs}",
+        tag = title,
+        songs = songs(&grid, cell, others.len() + 1)
+    );
     let window = dialog::headed(parent, Icon::Split, &heading, 620);
     let dialog = Rc::new(Dialog {
         cells: cells.clone(),
@@ -129,8 +136,10 @@ pub(super) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId, others: Ve
 /// What the title of a dialog calls the songs whose cells it changes, of which `cell` is one.
 pub(in crate::ui) fn songs(grid: &Grid, cell: CellId, number: usize) -> String {
     match number {
-        1 => format!("“{}”", song(grid, cell)),
-        _ => format!("{number} Files"),
+        // Translators: The title of a song in quotes.
+        1 => tr!("“{song}”", song = song(grid, cell)),
+        // Translators: Part of titles such as “Edit Pictures of 3 Files”.
+        _ => tr_count!("{files} File", "{files} Files", files = number),
     }
 }
 
@@ -167,27 +176,37 @@ impl Widgets {
                 .visible(false)
                 .css_classes(["dim-label"])
                 .build(),
-            add: button("_Add", "Add a name below the selected one"),
+            add: button(tr!("_Add"), tr!("Add a name below the selected one")),
             remove: button(
-                "_Remove",
-                "Take the selected name and the text before it out of the tag",
+                tr!("_Remove"),
+                tr!("Take the selected name and the text before it out of the tag"),
             ),
-            up: button("Move _Up", "Let the name change places with the one above"),
+            up: button(
+                tr!("Move _Up"),
+                tr!("Let the name change places with the one above"),
+            ),
             down: button(
-                "Move _Down",
-                "Let the name change places with the one below",
+                tr!("Move _Down"),
+                tr!("Let the name change places with the one below"),
             ),
             join: button(
-                "_Join with Previous",
-                "Make the selected name and the one above a single one",
+                tr!("_Join with Previous"),
+                tr!("Make the selected name and the one above a single one"),
             ),
-            never: button("_Never Split", "Have a name stay whole from now on"),
-            replace: gtk::CheckButton::with_mnemonic("Re_place joiners"),
+            never: button(
+                tr!("_Never Split"),
+                tr!("Have a name stay whole from now on"),
+            ),
+            // Translators: Joiners are the texts between names, such as “feat.” or “&”.
+            replace: gtk::CheckButton::with_mnemonic(tr!("Re_place joiners")),
             origin: gtk::DropDown::from_strings(&[]),
             afterwards: wrapping("").build(),
-            unsplit: button("Remove Spl_it", "Keep the text, but as a single name"),
-            cancel: gtk::Button::with_mnemonic("_Cancel"),
-            split: gtk::Button::with_mnemonic("_Split"),
+            unsplit: button(
+                tr!("Remove Spl_it"),
+                tr!("Keep the text, but as a single name"),
+            ),
+            cancel: gtk::Button::with_mnemonic(tr!("_Cancel")),
+            split: gtk::Button::with_mnemonic(tr!("_Split")),
         }
     }
 }
@@ -217,7 +236,7 @@ impl Dialog {
         let widgets = &self.widgets;
         let content = dialog::content(SPACE);
         let list = &widgets.list;
-        list.update_property(&[Property::Label("Names")]);
+        list.update_property(&[Property::Label(tr!("Names"))]);
         let scrolled = dialog::scrolled(list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
@@ -255,7 +274,7 @@ impl Dialog {
     /// The titles of the columns.
     fn titles(&self) -> gtk::Box {
         let title = |text: &str| gtk::Label::builder().label(text).xalign(0.0).build();
-        let before = title("Text before");
+        let before = title(tr!("Text before"));
         self.widgets.before.add_widget(&before);
         let name = title(&self.title);
         name.set_hexpand(true);
@@ -295,9 +314,9 @@ impl Dialog {
         let origin = &self.widgets.origin;
         origin.set_halign(gtk::Align::Start);
         let rows: [(&str, &gtk::Widget); 3] = [
-            ("_Guessed from", origin.upcast_ref()),
-            ("The tag now", now.upcast_ref()),
-            ("Afterwards", self.widgets.afterwards.upcast_ref()),
+            (tr!("_Guessed from"), origin.upcast_ref()),
+            (tr!("The tag now"), now.upcast_ref()),
+            (tr!("Afterwards"), self.widgets.afterwards.upcast_ref()),
         ];
         for (row, (text, widget)) in (0..).zip(rows) {
             let label = gtk::Label::builder()
@@ -418,10 +437,12 @@ impl Dialog {
         let splitter = Splitter::new(&rules);
         let guesses = splitting::guesses(&grid, self.cell, &splitter);
         let origins = guesses.iter().map(|guess| match guess.origin {
-            Origin::Split => "The split of the tag",
-            Origin::Values => "Separate values",
-            Origin::Names => "Names in the file",
-            Origin::Joiners => "Joiners",
+            // Translators: These say where a guess about the names in a text comes from.
+            Origin::Split => tr!("The split of the tag"),
+            Origin::Values => tr!("Separate values"),
+            Origin::Names => tr!("Names in the file"),
+            // Translators: The texts between names, such as “feat.” or “&”.
+            Origin::Joiners => tr!("Joiners"),
         });
         let origins: Vec<_> = origins.collect();
         let drop_down = &self.widgets.origin;
@@ -511,19 +532,21 @@ impl Dialog {
         before.set_hexpand(false);
         before.set_width_chars(12);
         before.set_text(row.before());
-        before.update_property(&[Property::Label(&format!("Text before name {number}"))]);
+        before.update_property(&[Property::Label(&tr!("Text before name {number}", number))]);
         if index == 0 && row.before().is_empty() {
             // It joins nothing. A tag that does start with something else, such as a bracket, keeps
             // that until the user takes it out.
             before.set_sensitive(false);
-            before.set_tooltip_text(Some(
+            before.set_tooltip_text(Some(tr!(
                 "Nothing comes before the first name. To put another one first, add it and move \
-                 it up",
-            ));
+                 it up"
+            )));
         }
         self.widgets.before.add_widget(&before);
         let name = gtk::Entry::builder().hexpand(true).text(row.name()).build();
-        name.update_property(&[Property::Label(&format!("{} {number}", self.title))]);
+        // Translators: The name of an entry, for screen readers, such as “Artist 2”.
+        let label = tr!("{tag} {number}", tag = self.title, number);
+        name.update_property(&[Property::Label(&label)]);
         for (entry, part) in [(before, Part::Before), (name, Part::Name)] {
             entry.set_activates_default(true);
             let this = self.this();
@@ -632,24 +655,31 @@ impl Dialog {
                 let name = |row: usize| draft.rows()[row].name();
                 match (name(row - 1), name(row)) {
                     ("", _) | (_, "") => {
-                        format!("Enter the text before name {}, such as a joiner.", row + 1)
+                        tr!(
+                            // Translators: A joiner is a text between names, such as “feat.” or “&”.
+                            "Enter the text before name {number}, such as a joiner.",
+                            number = row + 1
+                        )
                     }
-                    (one, other) => format!(
+                    (one, other) => tr!(
                         "Enter the text between “{one}” and “{other}”, such as “ & ” with its \
-                         spaces."
+                         spaces.",
+                        one,
+                        other
                     ),
                 }
             }
             Missing::Name(row) if draft.rows().len() == 1 => {
-                format!("Enter a name in row {}.", row + 1)
+                tr!("Enter a name in row {row}.", row = row + 1)
             }
-            Missing::Name(row) => format!("Enter a name in row {}, or remove the row.", row + 1),
-            Missing::Mark(row) => {
-                format!(
-                    "Files mark the parts of a split with ␟. Remove it from row {}.",
-                    row + 1
-                )
-            }
+            Missing::Name(row) => tr!(
+                "Enter a name in row {row}, or remove the row.",
+                row = row + 1
+            ),
+            Missing::Mark(row) => tr!(
+                "Files mark the parts of a split with ␟. Remove it from row {row}.",
+                row = row + 1
+            ),
         }
     }
 
@@ -666,14 +696,23 @@ impl Dialog {
         let differs = of_library > 0 && names > 0 && of_library != names;
         uneven.set_visible(differs);
         if let Some(of) = self.sort_order_of().filter(|_| differs) {
-            let has = if sorted.guessed {
-                "is not split".to_owned()
+            uneven.set_text(&if sorted.guessed {
+                tr!(
+                    // Translators: {tag} is a tag with a sort order, such as “Artist”.
+                    "{tag} is not split. The library only uses a sort order with as many names.",
+                    tag = of
+                )
             } else {
-                format!("has {}", count(of_library, "name", "names"))
-            };
-            uneven.set_text(&format!(
-                "{of} {has}. The library only uses a sort order with as many names."
-            ));
+                tr_count!(
+                    // Translators: {tag} is a tag with a sort order, such as “Artist”.
+                    "{tag} has {names} name. The library only uses a sort order with as many \
+                     names.",
+                    "{tag} has {names} names. The library only uses a sort order with as many \
+                     names.",
+                    names = of_library,
+                    tag = of
+                )
+            });
         }
     }
 
@@ -783,22 +822,22 @@ fn never_split(
     name: &str,
     keep: impl Fn(&str) -> Result<(), String> + 'static,
 ) {
-    let (window, content) = dialog::titled(parent, Icon::Link, "Never Split", 420);
+    let (window, content) = dialog::titled(parent, Icon::Link, tr!("Never Split"), 420);
     content.set_spacing(SPACE);
-    let about = wrapping(
+    let about = wrapping(tr!(
         "This name stays whole from now on, also within a longer text. The Multiple Artists page \
-         of the settings lists such names.",
-    )
+         of the settings lists such names."
+    ))
     .build();
     let entry = gtk::Entry::builder()
         .text(name)
         .activates_default(true)
         .build();
-    entry.update_property(&[Property::Label("Name that is never split")]);
+    entry.update_property(&[Property::Label(tr!("Name that is never split"))]);
     entry.update_relation(&[Relation::DescribedBy(&[about.upcast_ref()])]);
     let message = wrapping("").visible(false).css_classes(["error"]).build();
-    let cancel = gtk::Button::with_mnemonic("_Cancel");
-    let accept = gtk::Button::with_mnemonic("_Never Split");
+    let cancel = gtk::Button::with_mnemonic(tr!("_Cancel"));
+    let accept = gtk::Button::with_mnemonic(tr!("_Never Split"));
     let buttons = row_of(&[&cancel, &accept]);
     buttons.set_halign(gtk::Align::End);
     content.append(&about);

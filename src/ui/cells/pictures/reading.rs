@@ -17,6 +17,7 @@ use media_organizer::{
     },
     grid::Grid,
     tags::pictures::Digest,
+    tr,
 };
 
 use crate::ui::{editor::DELIVERY_INTERVAL, picture::Preview};
@@ -85,7 +86,7 @@ impl Reading {
                     if !is_open() {
                         return None;
                     }
-                    show(&format!("Reading {done} of {}", self.total));
+                    show(&tr!("Reading {done} of {total}", done, total = self.total));
                     glib::timeout_future(DELIVERY_INTERVAL).await;
                 }
             }

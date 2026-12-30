@@ -462,7 +462,7 @@ fn damaged_by_windows(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dial
             .collect()
     };
     let row = |state: &str| ["Cover (front) “Tray”", state, "All 2 files"].map(ToOwned::to_owned);
-    assert_eq!(states(), [row("Damaged by Windows in 1")]);
+    assert_eq!(states(), [row("Damaged by Windows in 1 file")]);
     let text = "Windows has damaged pictures in 1 file. Most programs do not show them.";
     assert_eq!(dialog.damage.text.text(), text);
     assert!(dialog.damage.repair.is_visible() && !dialog.apply.is_sensitive());

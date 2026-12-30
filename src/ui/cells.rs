@@ -32,6 +32,7 @@ use gtk::{accessible::Property, glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     folder::{names::Options, release::Words, splitting},
     grid::{Grid, Source},
+    tr, tr_count,
 };
 
 use super::{dialog, editor::count, icons::Icon, soon};
@@ -229,7 +230,7 @@ impl Cells {
         self.report_bulk(|grid| {
             Ok(match grid.undo() {
                 // Saving settles edits, so after a save there may be nothing left here.
-                0 => "No unsaved change to undo.".into(),
+                0 => tr!("No unsaved change to undo.").into(),
                 count => changed(count),
             })
         });
@@ -279,7 +280,7 @@ impl Cells {
             .visible(false)
             .build();
         content.append(&error);
-        let commit = gtk::Button::with_label("Apply");
+        let commit = gtk::Button::with_label(tr!("Apply"));
         dialog::buttons(&dialog, &content, &commit);
         let generation = self.generation();
         commit.connect_clicked(glib::clone!(
@@ -375,7 +376,10 @@ pub(super) fn entry(content: &gtk::Box, label: &str) -> gtk::Entry {
 
 /// The status message after a command changed this number of `cells`.
 pub(super) fn changed(cells: usize) -> String {
-    changed_things(cells, ["cell", "cells"])
+    match cells {
+        0 => tr!("No cells changed").to_owned(),
+        _ => tr_count!("{cells} cell changed", "{cells} cells changed", cells),
+    }
 }
 
 /// The same for things that the user does not see as cells.

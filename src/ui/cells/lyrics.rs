@@ -16,6 +16,7 @@ use media_organizer::{
     folder::Records,
     grid::{CellId, Grid, Position},
     lyrics::in_lines,
+    tr, tr_count,
 };
 
 use super::{Cells, split::song};
@@ -91,17 +92,17 @@ impl Dialog {
     fn open(cells: &Cells, parent: &gtk::Window, asked: Asked) -> Rc<Self> {
         let files = asked.cells.len();
         let title = match files {
-            1 => format!("Lyrics of “{}”", asked.song),
-            _ => format!("Lyrics of {files} Files"),
+            1 => tr!("Lyrics of “{song}”", song = asked.song),
+            _ => tr_count!("Lyrics of {files} File", "Lyrics of {files} Files", files),
         };
         let window = dialog::headed(parent, Icon::EditTags, &title, 560);
         dialog::set_height(&window, 620);
         let content = dialog::content(12);
         if asked.differ {
-            let about = format!(
+            let about = tr!(
                 "These files have different lyrics now. With OK, all of them get this text, which \
-                 is that of “{}”.",
-                asked.song
+                 is that of “{song}”.",
+                song = asked.song
             );
             let about = gtk::Label::builder()
                 .label(about)
@@ -112,9 +113,9 @@ impl Dialog {
             content.append(&about);
         }
         let ok = gtk::Button::builder()
-            .label("_OK")
+            .label(tr!("_OK"))
             .use_underline(true)
-            .tooltip_text("Ctrl+Enter")
+            .tooltip_text(tr!("Ctrl+Enter"))
             .build();
         let text = Text::default();
         text.show(&asked.text);
@@ -139,7 +140,7 @@ impl Dialog {
                 .build(),
         );
         content.append(&text.message);
-        let cancel = gtk::Button::with_mnemonic("_Cancel");
+        let cancel = gtk::Button::with_mnemonic(tr!("_Cancel"));
         let end = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         end.set_hexpand(true);
         end.set_halign(gtk::Align::End);
@@ -246,8 +247,8 @@ impl Dialog {
     async fn ask_to_discard(self: Rc<Self>) {
         let question = gtk::AlertDialog::builder()
             .modal(true)
-            .message("Discard the changes to the lyrics?")
-            .buttons(["Cancel", "Discard Changes"])
+            .message(tr!("Discard the changes to the lyrics?"))
+            .buttons([tr!("Cancel"), tr!("Discard Changes")])
             .cancel_button(0)
             .default_button(0)
             .build();
