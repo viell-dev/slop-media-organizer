@@ -70,11 +70,8 @@ fn names_and_keys() {
         field: Field::Artist,
         reason: "Test",
     };
-    assert!(
-        error
-            .describe(&custom)
-            .starts_with(Field::Artist.display_name())
-    );
+    let message = error.describe(&custom);
+    assert!(message.contains(Field::Artist.display_name()) && message.contains("Test"));
     assert_eq!(error.to_string(), "Artist: Test");
     let note = Field::Custom(id);
     assert_eq!(custom.display_name(note), "Studio note");

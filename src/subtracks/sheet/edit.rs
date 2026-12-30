@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, ops::Range};
 
 use super::{VALUES, first_word, is_song, is_track, split_mark, value};
 use crate::tags::{Field, Fields, SEPARATOR};
+use crate::tr_mark;
 
 /// Give songs these values, by their number. A sheet has no place for every field. What cannot be
 /// written stays as it was.
@@ -46,10 +47,14 @@ pub(crate) fn has_place(field: Field) -> bool {
 /// Why a sheet does not hold a value of a song as it is, if so.
 pub(crate) fn misfit(field: Field, value: &str) -> Option<&'static str> {
     if !has_place(field) {
-        return Some("The CUE sheet has no place for this tag of a subtrack");
+        return Some(tr_mark!(
+            "The CUE sheet has no place for this tag of a subtrack"
+        ));
     }
     let differs = fitting(value) != value;
-    differs.then_some("The CUE sheet has it in one line, without quotation marks in it")
+    differs.then_some(tr_mark!(
+        "The CUE sheet has it in one line, without quotation marks in it"
+    ))
 }
 
 /// A value as a sheet can have it, in which it ends with its line or the next quotation mark.

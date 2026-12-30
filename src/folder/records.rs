@@ -960,19 +960,20 @@ impl Source for Records {
         let Column::Tag(field) = self.columns.get(cell.field) else {
             return None;
         };
-        if self.is_song(cell.record) {
-            return self.song(cell.record)?.refusal(field, text);
-        }
         let entry = self.entry(cell.record);
         let data = entry.metadata()?;
-        if field == Field::Pictures {
+        let reason = if self.is_song(cell.record) {
+            self.song(cell.record)?.refusal(field, text)
+        } else if field == Field::Pictures {
             let edit = self.picture_edit(cell.record, text)?;
-            return tags::pictures_refusal(data, edit);
-        }
-        let (values, split) = entry.divided(data, field, text);
-        let mut edits = Fields::from([(field, values)]);
-        edits.extend(field.split().map(|field| (field, split)));
-        tags::refusal(data, &edits, entry.kept.is_some())
+            tags::pictures_refusal(data, edit)
+        } else {
+            let (values, split) = entry.divided(data, field, text);
+            let mut edits = Fields::from([(field, values)]);
+            edits.extend(field.split().map(|field| (field, split)));
+            tags::refusal(data, &edits, entry.kept.is_some())
+        };
+        reason.map(translation::find)
     }
 
     fn remark<'a>(

@@ -8,7 +8,7 @@ use super::{
     split,
     values::{get, owned},
 };
-use crate::subtracks::KeptSong;
+use crate::{subtracks::KeptSong, tr, tr_mark, translation};
 
 /// A value that only the library has.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -202,7 +202,7 @@ impl FromIterator<(Field, KeptValue)> for Kept {
 }
 
 pub(super) const WRITABLE: &str =
-    "The file can hold it by now, and gets it when its tags are saved again";
+    tr_mark!("The file can hold it by now, and gets it when its tags are saved again");
 
 /// The same marks as in the grid, naming only the affected parts if the date looks unchanged.
 pub(super) fn marked_names<'a>(
@@ -259,10 +259,15 @@ pub fn remark_on_edit(
 }
 
 /// What to know about a value that only the library has, given why.
-pub(crate) fn only_kept(field: Field, reason: &str) -> String {
+pub(crate) fn only_kept(field: Field, reason: &'static str) -> String {
+    let reason = translation::find(reason);
     if field.is_split() {
-        format!("The split is only in the library: {reason}")
+        tr!(
+            // Translators: A split records where one value ends and another begins in a tag.
+            "The split is only in the library: {reason}",
+            reason
+        )
     } else {
-        format!("Only in the library: {reason}")
+        tr!("Only in the library: {reason}", reason)
     }
 }

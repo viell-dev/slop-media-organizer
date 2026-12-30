@@ -9,6 +9,7 @@ use super::{
     Items, SEPARATOR, TagKind,
     text::{CREDIT, role},
 };
+use crate::tr_mark;
 
 /// The frame with the list, which is also the key of its items.
 pub(super) const LIST: &str = "TMCL";
@@ -18,7 +19,7 @@ pub(super) const LIST: &str = "TMCL";
 const NO_INSTRUMENT: &str = "performer";
 
 /// Why a tag of `ID3v2.3` does not have the list.
-pub(super) const NO_LIST: &str = "ID3v2.3 has no list for the musicians alone";
+pub(super) const NO_LIST: &str = tr_mark!("ID3v2.3 has no list for the musicians alone");
 
 pub(super) fn item(instrument: &str, name: &str) -> String {
     format!("{instrument}\0{name}")

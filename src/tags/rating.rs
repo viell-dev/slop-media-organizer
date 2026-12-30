@@ -1,6 +1,8 @@
 //! Ratings. The app has them as stars from 0 to 5 with up to three decimals, such as `3.5`. A song
 //! without one is not rated, which is not the same as `0`. Files have ratings on several scales.
 
+use crate::tr_mark;
+
 /// The most stars.
 const FULL: f64 = 5.0;
 
@@ -169,7 +171,7 @@ pub fn of_half_stars(halves: u8) -> String {
 pub(super) fn error(value: &str) -> Option<&'static str> {
     half_stars(value)
         .is_none()
-        .then_some("Enter a number of stars from 0 to 5, such as 3.5")
+        .then_some(tr_mark!("Enter a number of stars from 0 to 5, such as 3.5"))
 }
 
 /// A rating as the user enters it in place of another one. What is no rating stays as it is, so that

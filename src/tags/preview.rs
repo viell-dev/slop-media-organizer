@@ -11,7 +11,7 @@ use super::{
     split_of, text,
     values::{get, owned},
 };
-use crate::subtracks;
+use crate::{subtracks, translation};
 
 /// What a save does to one file that the grid does not show, and the values only the library has.
 #[derive(Clone, Debug, Default)]
@@ -167,7 +167,7 @@ fn library(data: &Metadata, edits: &Fields, kept: &Kept, plan: Option<&Plan>) ->
                 tag: tag.to_owned(),
                 values: wanted.to_vec(),
                 in_file: instead.to_vec(),
-                reason,
+                reason: translation::find(reason),
             });
         }
     }

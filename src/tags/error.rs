@@ -1,5 +1,5 @@
 use super::{Custom, Field, TagKind};
-use crate::issues::access_reason;
+use crate::{issues::access_reason, tr, translation};
 use lofty::error::{FileEncodingError, FileParseError, UnknownFormatError};
 use std::{error::Error as StdError, fmt, io};
 
@@ -86,21 +86,16 @@ impl Error {
     /// The plain message for logs uses English names and a placeholder for custom tags.
     #[must_use]
     pub fn describe(&self, custom: &Custom) -> String {
-        struct Named<'a>(&'a Error, Option<&'a str>);
-        impl fmt::Display for Named<'_> {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                self.0.write(f, self.1)
-            }
-        }
-        let name = match self {
-            Self::InvalidValue {
-                field: Field::Custom(id),
-                ..
-            } => custom.get(*id).map(|tag| tag.name.as_str()),
-            Self::InvalidValue { field, .. } => Some(field.display_name()),
-            _ => None,
+        let Self::InvalidValue { field, reason } = self else {
+            return self.to_string();
         };
-        Named(self, name).to_string()
+        let name = custom.display_name(*field);
+        let tag = if name.is_empty() {
+            field.display_name()
+        } else {
+            name
+        };
+        tr!("{tag}: {reason}", tag, reason = translation::find(reason))
     }
 
     /// A short reason in plain language for a file that could not be read, for a list of
@@ -132,10 +127,10 @@ impl Error {
             _ => self.to_string(),
         }
     }
+}
 
-    /// Write the message, calling the field it is about `name`, or else by its title.
-    fn write(&self, f: &mut fmt::Formatter<'_>, name: Option<&str>) -> fmt::Result {
-        let name = |field: &Field| name.unwrap_or(field.english_name());
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Replaced => write!(
                 f,
@@ -176,7 +171,7 @@ impl Error {
             Self::NotPlayable(reason) => write!(f, "The file cannot be played: {reason}")?,
             Self::UnsupportedFormat(format) => write!(f, "{format} is not supported")?,
             Self::InvalidValue { field, reason } => {
-                write!(f, "{}: {reason}", name(field))?;
+                write!(f, "{}: {reason}", field.english_name())?;
             }
             Self::Id3Layout => write!(
                 f,
@@ -217,12 +212,6 @@ impl StdError for Error {
             Self::Sheet(e) => Some(e),
             _ => None,
         }
-    }
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.write(f, None)
     }
 }
 
