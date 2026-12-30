@@ -88,8 +88,71 @@ A tag in a name has options of its own. The ones that matter most:
 - **Use this part** can depend on a tag. That is how **Albums** writes the disc only for albums
   with more than one.
 
+The other options:
+
+- **Case** writes a text in sentence case, title case, uppercase or lowercase, and **Max length**
+  cuts off a long value.
+- **Between parts** and **Unknown digits** are for dates. A day whose month is unknown is written
+  as in `2019.xx.12`, and parts without a known one after them are left out, as in `2019`.
+- **Add Condition** makes a part depend on several tags. With **and** between them, a file needs
+  all of them, and with **or**, one is enough.
+- Besides tags, a name can have the name of the file, its format, its bitrate, its sample rate,
+  its channels and its resolution, and `Lossless` or `Lossy`.
+- A slash in a tag or a text is replaced, and never starts a new folder. A folder in which nothing
+  is written is left out for that file.
+
+Two options are for the whole template:
+
+- **Correct file extensions** gives a file the usual ending for what it is, such as `.flac` for
+  a FLAC file that is named `.mp3`. It is off at first.
+- **Take the other files of a folder along** is on at first. Turn it off to leave covers and
+  other files where they are.
+
 To take a template to another computer, open the arrow beside **Edit** and choose **Export
-Template**. **Import Template** in the same place reads the file there.
+Template**. **Import Template** in the same place reads the file there. If the other computer
+already has a template with that name, the new one gets a number. Tags of your own are found by
+their names: the app lists those that are missing, and leaves out the parts that use them. Add
+the tags and import the template again to get all of it.
+
+## Files that cannot be moved
+
+Files on a disc, on a drive that can only be read, or in a folder that you may not change cannot
+leave their place. A template that moves files into one folder copies them instead, with the
+covers and the other files that go along. The line below the template and the button say so
+before you start.
+
+This needs all selected files to be in such a place. If some of them can be moved, the others
+are red, and you rename the two groups separately.
+
+## Discs in folders
+
+A [DVD or Blu-ray disc that is a folder](./videos.md#dvds-and-blu-ray-discs) is renamed as one
+file without an ending: the folder that has `VIDEO_TS` or `BDMV` in it gets the name that the
+template makes, and everything in it goes along as it is.
+
+- **Stop a disc before you rename it.** One that plays can stop at its next part.
+- **A folder with more than the disc stays where it is**, and its row is yellow. That is a folder
+  that also has other songs or videos, or a second disc.
+- **The folder that a disc gets must not be there yet**, so that a disc is never mixed with what
+  another folder has.
+- **A disc that cannot leave its place can only be copied**, such as a disc in a drive, or a
+  folder that is a library folder.
+
+## Other drives, and a rename that was interrupted
+
+On the same drive, a file only gets another path. To another drive, the app copies all files,
+compares the copies with the originals, and only then deletes the originals. It checks the free
+room before it starts, and **Stop** ends it without a change until all files have their new
+names.
+
+If the app or the computer stops in the middle of a rename, the app puts every file back when it
+starts again. If it cannot, for example because a drive is not connected, **Library issues**
+says so. Connect the drive and choose **Refresh**. If that still does not help, **Rename Files**
+offers **Leave the Files as They Are**. Some files can then have names that start with
+`~rename-`.
+
+On Windows, a file cannot be renamed while another program uses it, and the app says so. The
+file that the app plays itself can be renamed.
 
 ## New files wait in the folder incoming
 

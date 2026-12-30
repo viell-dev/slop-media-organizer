@@ -51,10 +51,15 @@ computer that uses the folder.
 - **Screen readers cannot read the app**, as the GTK in the package was built without that.
 - **Do not change the tags of MP3 files in the Properties window of Windows.** It writes the
   other tags of the file again and damages some: ratings, the values for equal loudness and tags
-  of your own lose their values, people with a role lose their names, and pictures can stop
-  showing in other programs. Looking at the properties changes nothing, and FLAC, M4A and WMA
-  files keep all their tags. **Edit Pictures** can repair the pictures. The rest has to be
-  entered or calculated again.
+  of your own lose their values, people with a role lose their names, comments and lyrics that
+  another program has stored can become empty, and pictures can stop showing in other programs.
+  Looking at the properties changes nothing, and FLAC, M4A and WMA files keep all their tags.
+  [**Edit Pictures**](./pictures.md#the-pictures-of-a-file) can repair the pictures. The rest has
+  to be entered or calculated again.
+- **A file on a network share cannot be replaced while it plays.** A save then gives the old file
+  a name such as `Song.flac~old-x7Kp2a`, puts the new one in its place, and removes the old one
+  when the song ends. If the computer stops in between and `Song.flac` is missing, give the old
+  file its name back. If both are there, check the new file before you delete the old one.
 - **The theme of the desktop** is the look of GTK there, as Windows has no theme for GTK apps.
 
 ## Linux

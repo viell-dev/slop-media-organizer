@@ -99,9 +99,12 @@ player of the main window, and the playlist stays as it is.
 **BPM** under **More** fills the tag of that name, the beats per minute.
 
 - **Tap BPM** is for the current song. Play it, and press Space on each beat.
-- **Calculate BPM** measures every song that has a selected cell. A calculated tempo can be wrong,
-  often by half or by double, and **Halve BPM** and **Double BPM** correct that. A **?** marks a
-  result that the app is unsure of.
+- **Calculate BPM** measures every song that has a selected cell, and fills in the cells that are
+  empty. Turn on **Replace existing BPM values** to change the others too. A calculated tempo can
+  be wrong, often by half or by double, and **Halve BPM** and **Double BPM** correct that.
+- **A ?** beside the number of a row marks a result that the app is unsure of, and **Select
+  Unsure BPM** selects those songs together. Songs under 90 seconds always get the mark. So do
+  songs over ten minutes, of which only the first ten minutes are measured.
 
 ## Take an edit back
 

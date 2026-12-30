@@ -40,6 +40,15 @@ meant to be. A file without the tags plays as loud as it was made.
 To see the values before they are in your files, use the same command in the tag editor instead.
 There they are edits like any other, and wait for **Save**.
 
+The same menu has more ways to measure:
+
+- **Tracks** and **Albums** measure only the one or the other.
+- **Selection as One Track** measures the files together and gives all of them the same values
+  for the track. Use it for songs that run into each other, such as an opening and the song that
+  it leads into. Measured one by one, they would change the volume where they join.
+- **Selection as One Album** does the same for the values of the album, whatever album the files
+  have in their tags.
+
 ## Between two songs
 
 One song follows the other without a gap, so a live album or a mix plays through as it should.

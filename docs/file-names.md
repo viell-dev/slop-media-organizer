@@ -26,6 +26,10 @@ the name of the tag between percent signs.
 
 - **Common Patterns** has a few to choose from, and **Insert Tag** lists the placeholders of all
   tags.
+- A placeholder is the name of the tag between percent signs, as in `%albumartist%`. Capitals and
+  spaces do not matter in it. The totals of tracks and discs are `%tracktotal%` and
+  `%disctotal%`, the release date is also `%date%`, and `%%` is a percent sign.
+- Use each tag once. A placeholder takes the shortest text that lets the rest of the pattern fit.
 - The pattern has to fit the whole name. Text between the placeholders, such as ` - `, has to be
   in the name exactly as in the pattern.
 - A track or disc number loses its zeros at the front, so `03` becomes `3`.

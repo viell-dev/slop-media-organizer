@@ -178,6 +178,8 @@ export default defineConfig({
           { text: "Supported formats", link: "/formats" },
           { text: "Fields of each tag", link: "/tag-fields" },
           { text: "Folders and files of the app", link: "/app-files" },
+          { text: "Other packages and older versions", link: "/packages" },
+          { text: "What discs need", link: "/discs" },
           { text: "Known limits", link: "/limits" },
           { text: "Problems and reports", link: "/reporting" },
           { text: "Versions of this site", link: "/versions" },

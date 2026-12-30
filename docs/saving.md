@@ -82,7 +82,10 @@ If a file cannot be written, the editor stays open with your edits. The other fi
 - **The file is read-only**, or it is on a drive that cannot be written.
 - **Another program has changed the file** since the editor read it. The editor reads it again, and
   **Review Edits** shows what is different. Where both of you changed the same tag, choose **Your
-  edit** or **In file**. Then save again.
+  edit** or **In file**. Then save again. If the window says **Missing**, **Cannot read** or
+  **Different recording** for a file, the editor could not read the file that it had opened. Put
+  the file back or connect the drive, and choose **Try Again**. **Discard edits for this file**
+  goes on without it, and drops all its edits.
 - **The file has something that the app cannot keep safely**, such as a damaged tag. The app then
   leaves the whole file alone instead of losing a part of it.
 

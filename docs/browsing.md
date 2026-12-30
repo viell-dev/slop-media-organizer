@@ -48,6 +48,8 @@ heading. Small numbers in the headings show which column comes first.
 - **It looks at the file name, the folder, the title, the artist, the album artist and the
   album.** The page **Search** of **Settings** adds other tags, such as the genre, and takes these
   out. Hold the pointer over the search field to see what is searched at the moment.
+- **Capitals and accents make no difference**, and neither do typographic quotes and dashes. So
+  `bjork` finds _Björk_.
 
 ## What to do with the files
 
