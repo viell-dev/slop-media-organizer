@@ -11,7 +11,7 @@ use media_organizer::{
     folder::{Column, Records},
     grid::{CellId, Grid, RecordId},
     issues::Issue,
-    library::{Job, Saver},
+    library::{Content, Job, LibraryId, Presence, Refresh, Saver, Store, refresh},
     tags::{
         self, Container, Custom, CustomId, CustomTag, Error, Field, Fields, Format, Id3Version,
         Kept, Location, NativeKey, Part, TagKind, Use,
@@ -325,4 +325,86 @@ fn the_save_of_an_old_edit_reports_the_conflict_in_the_chosen_language() {
         tags::read(&path, &custom).unwrap().fields[&Field::Title],
         ["Newer"]
     );
+}
+
+#[test]
+fn the_index_keeps_english_and_translates_a_problem_after_reopening() {
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("library.db");
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    fs::write(music.join("unknown.mp3"), b"not audio").unwrap();
+    let mut store = Store::open(&database).unwrap();
+    store.add_root(LibraryId(1), &music).unwrap();
+    refresh(
+        &mut store,
+        &Refresh::default(),
+        1.try_into().unwrap(),
+        &AtomicBool::new(false),
+        |_| true,
+    )
+    .unwrap();
+    drop(store);
+
+    let store = Store::open(&database).unwrap();
+    let mut entry = store.entries().unwrap().pop().unwrap();
+    let Content::Unreadable { reason, error } = &entry.content else {
+        panic!("the file has no audio");
+    };
+    assert_eq!(&**reason, "Not a recognized audio file");
+    assert!(error.starts_with("Cannot read audio metadata: "));
+    let (shown, detail) = entry.problem().unwrap();
+    translated(&shown);
+    assert_eq!(detail, &**error);
+    assert_eq!(entry.note().unwrap(), shown);
+
+    for presence in [Presence::Missing, Presence::Unreachable] {
+        entry.presence = presence;
+        assert!(entry.problem().is_none());
+        translated(&entry.note().unwrap());
+    }
+}
+
+#[test]
+fn file_problems_translate_known_reasons_and_preserve_arbitrary_details() {
+    start();
+    let error = Error::Sheet(io::ErrorKind::PermissionDenied.into());
+    let shown = error.reason();
+    translated(&shown);
+    let denied = translation::find("permission denied");
+    translated(denied);
+    assert!(shown.contains(denied));
+    let Content::Unreadable { reason, .. } = Content::from(&error) else {
+        unreachable!();
+    };
+    assert_eq!(
+        &*reason,
+        "The CUE sheet beside it could not be read: permission denied"
+    );
+
+    let cause = "raw: {reason} (123)";
+    let error = Error::from(io::Error::other(cause));
+    translated(&error.reason());
+    assert!(error.reason().contains(cause));
+    let error = Error::NotPlayable(format!("the player reported an error ({cause})"));
+    let shown = error.reason();
+    translated(&shown);
+    assert!(shown.contains(cause));
+    assert_eq!(shown, error.describe(&Custom::default()));
+    assert_eq!(
+        error.to_string(),
+        format!("The file cannot be played: the player reported an error ({cause})")
+    );
+
+    let mut records = Records::new(
+        Path::new("Music").to_owned(),
+        vec!["a.ogg".into()],
+        Custom::default(),
+    );
+    let key = "This kind of Ogg file is not supported";
+    records.set(RecordId(0), Err(Error::UnsupportedFormat(key)));
+    let (issue, _) = records.issues().pop().unwrap();
+    translated(&issue.reason());
+    assert_eq!(issue.detail(), None);
 }

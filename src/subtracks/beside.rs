@@ -59,7 +59,7 @@ pub struct Beside {
     pub stamp: SheetStamp,
     /// Its text, unless it does not divide a recording into songs.
     pub text: Option<Box<str>>,
-    /// Why it could not be read when it was last tried. The text is what the library knew before.
+    /// The English reason it could not be read last time. The text is what the library knew before.
     pub problem: Option<Box<str>>,
 }
 
@@ -113,7 +113,7 @@ impl Beside {
         Self {
             stamp: SheetStamp::NONE,
             text: None,
-            problem: Some(error.reason().into()),
+            problem: Some(error.english_reason().into()),
         }
     }
 

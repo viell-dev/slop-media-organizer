@@ -8,7 +8,7 @@ use std::{
 
 use crate::{
     folder::{printable, root_name},
-    tr,
+    tr, tr_mark, translation,
 };
 
 /// Something that went wrong, with the file or folder it is about.
@@ -129,14 +129,46 @@ pub fn full(path: &Path) -> String {
     printable(path.to_string_lossy()).into_owned()
 }
 
+const DENIED: &str = tr_mark!(
+    // Translators: A reason in “Cannot access the file: {reason}”.
+    "permission denied"
+);
+const NOT_FOUND: &str = tr_mark!(
+    // Translators: A reason in “Cannot access the file: {reason}”.
+    "not found"
+);
+const IN_USE: &str = tr_mark!(
+    // Translators: A reason in “Cannot access the file: {reason}”. “It” is the file.
+    "another program is using it"
+);
+
 /// Why the system refused access to a file or folder, to end a short reason with.
 #[must_use]
 pub fn access_reason(error: &io::Error) -> String {
+    access_message(error).map_or_else(
+        || error.to_string(),
+        |key| translation::find(key).to_owned(),
+    )
+}
+
+pub(crate) fn english_access_reason(error: &io::Error) -> String {
+    access_message(error).map_or_else(|| error.to_string(), str::to_owned)
+}
+
+fn access_message(error: &io::Error) -> Option<&'static str> {
     match error.kind() {
-        io::ErrorKind::PermissionDenied => "permission denied".to_owned(),
-        io::ErrorKind::NotFound => "not found".to_owned(),
-        _ if is_in_use(error) => "another program is using it".to_owned(),
-        _ => error.to_string(),
+        io::ErrorKind::PermissionDenied => Some(DENIED),
+        io::ErrorKind::NotFound => Some(NOT_FOUND),
+        _ if is_in_use(error) => Some(IN_USE),
+        _ => None,
+    }
+}
+
+/// A reason from the index. Leave any other system error as it was.
+pub(crate) fn display_access_reason(reason: &str) -> &str {
+    match reason {
+        DENIED | NOT_FOUND | IN_USE => translation::find(reason),
+        _ => reason,
     }
 }
 

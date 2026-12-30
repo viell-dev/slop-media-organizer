@@ -28,6 +28,7 @@ use crate::{
         self, Custom, DatePart, Field, Format, InFile, Kept, Metadata, Split, Summary, Tags,
         Version,
     },
+    tr_mark, translation,
 };
 
 mod absence;
@@ -306,7 +307,7 @@ pub enum Content {
     Readable(Arc<Info>),
     /// The read failed.
     Unreadable {
-        /// A short reason in plain language, from [`tags::Error::reason`].
+        /// The short English reason. [`Entry::problem`] looks it up for display.
         reason: Box<str>,
         /// The full technical message.
         error: Box<str>,
@@ -335,7 +336,7 @@ impl Content {
 impl From<&tags::Error> for Content {
     fn from(error: &tags::Error) -> Self {
         Self::Unreadable {
-            reason: error.reason().into(),
+            reason: error.english_reason().into(),
             error: error.to_string().into(),
         }
     }
@@ -374,21 +375,25 @@ pub struct Entry {
     pub within: Option<Box<Within>>,
 }
 
-const MISSING: &str = "Missing: the last refresh did not find this file in its folder. It may \
-                       have been deleted, or moved out of the library. Its last known values are \
-                       kept.";
-const UNREACHABLE: &str = "Not reachable: the last refresh could not read the folder of this file. \
-                           Its drive or network share may not be connected. Its last known values \
-                           are kept.";
+const MISSING: &str = tr_mark!(
+    "Missing: the last refresh did not find this file in its folder. It may \
+     have been deleted, or moved out of the library. Its last known values are \
+     kept."
+);
+const UNREACHABLE: &str = tr_mark!(
+    "Not reachable: the last refresh could not read the folder of this file. \
+     Its drive or network share may not be connected. Its last known values \
+     are kept."
+);
 
 impl Entry {
     /// Why the file could not be read, as a short reason and the full message. A file that was
     /// not found has no such reason, whatever its last read gave.
     #[must_use]
-    pub fn problem(&self) -> Option<(&str, &str)> {
+    pub fn problem(&self) -> Option<(Cow<'_, str>, Cow<'_, str>)> {
         match &self.content {
             Content::Unreadable { reason, error } if self.presence == Presence::Found => {
-                Some((reason, error))
+                Some(tags::read_problem(reason, error))
             }
             _ => None,
         }
@@ -397,11 +402,11 @@ impl Entry {
     /// What to know about the file beside its values: that it was not found, or why it could
     /// not be read.
     #[must_use]
-    pub fn note(&self) -> Option<&str> {
+    pub fn note(&self) -> Option<Cow<'_, str>> {
         match self.presence {
             Presence::Found => self.problem().map(|(reason, _)| reason),
-            Presence::Missing => Some(MISSING),
-            Presence::Unreachable => Some(UNREACHABLE),
+            Presence::Missing => Some(translation::find(MISSING).into()),
+            Presence::Unreachable => Some(translation::find(UNREACHABLE).into()),
         }
     }
 

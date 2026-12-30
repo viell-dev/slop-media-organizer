@@ -37,7 +37,10 @@ const PROPERTIES: &[u8; 4] = b"PROP";
 const HEADER: u64 = HEADER_SIZE as u64;
 const HEADER_SIZE: usize = 12;
 
-const DAMAGED: Error = Error::DsdLayout(tr_mark!("it is damaged or incomplete"));
+const DAMAGED: Error = Error::DsdLayout(tr_mark!(
+    // Translators: In “The DSD file cannot take the tags: {reason}”. “It” is the file.
+    "it is damaged or incomplete"
+));
 
 /// The format of a file that starts like this, if it has DSD.
 pub(super) fn format(start: &[u8]) -> Option<Format> {
@@ -269,7 +272,10 @@ impl Dsdiff {
         let tags = |chunk: &&Chunk| matches!(&chunk.id, b"ID3 " | b"id3 ");
         let root = self.root.iter().filter(tags);
         if root.clone().count() > 1 {
-            return Err(Error::DsdLayout(tr_mark!("it has tags of several songs")));
+            return Err(Error::DsdLayout(tr_mark!(
+                // Translators: In “The DSD file cannot take the tags: {reason}”. “It” is the file.
+                "it has tags of several songs"
+            )));
         }
         let inside = self.properties.iter().flat_map(|(_, inside)| inside);
         Ok(root.chain(inside.filter(tags)).collect())
@@ -330,6 +336,7 @@ impl Dsdiff {
             && self.root.iter().any(|chunk| &chunk.id == b"DSTI")
         {
             return Err(Error::DsdLayout(tr_mark!(
+                // Translators: In “The DSD file cannot take the tags: {reason}”. “It” is the file.
                 "the tags are in front of its compressed sound, which cannot be moved"
             )));
         }

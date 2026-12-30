@@ -62,6 +62,7 @@ pub use date::DatePart;
 pub(crate) use date::{iso as iso_date, replace as replace_date, shown as shown_date};
 pub(crate) use dsd::is_dsd;
 pub use error::Error;
+pub(crate) use error::{display_reason, read_problem};
 pub use field::{Field, TagGroup};
 pub use format::{Format, Id3Version, Location, TagKind, Use};
 pub(crate) use id3::{frame_len, to_frame_len};

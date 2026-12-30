@@ -107,9 +107,10 @@ pub fn start_test_language(template: &str) {
 }
 
 /// Translate a text marked with [`tr_mark!`](crate::tr_mark) where it is displayed.
+/// This can also be the same English key read back from the library index.
 #[must_use]
-pub fn find(text: &'static str) -> &'static str {
-    find_in("", text)
+pub fn find(text: &str) -> &str {
+    lookup("", text, None, false)
 }
 
 /// Translate a constant in the same context as its [`tr_mark_in!`](crate::tr_mark_in) call.
@@ -132,12 +133,7 @@ pub const fn fixed(text: &'static str) -> &'static str {
 }
 
 #[doc(hidden)]
-pub fn lookup(
-    context: &str,
-    text: &'static str,
-    plural: Option<&'static str>,
-    many: bool,
-) -> &'static str {
+pub fn lookup<'a>(context: &str, text: &'a str, plural: Option<&'a str>, many: bool) -> &'a str {
     TEXTS
         .get()
         .and_then(|texts| texts.get(context, text, plural, many))

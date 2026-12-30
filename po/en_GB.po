@@ -8,6 +8,81 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#. Translators: A reason why a disc image cannot be opened.
+#: src/disc.rs
+msgid "its path is not valid text"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the DVD.
+#: src/disc.rs
+msgid "it seems to be copy-protected. Such DVDs need the library libdvdcss, which is not installed"
+msgstr ""
+
+#. Translators: A reason in “The file cannot be played: {reason}”.
+#: src/disc.rs
+msgid "the disc could not be opened, as its path is not valid text"
+msgstr ""
+
+#. Translators: A reason why a Blu-ray disc cannot be played. Keep BDMV and index.bdmv.
+#: src/disc.rs
+msgid "the disc could not be opened. It needs the names BDMV and index.bdmv, with the same capital letters"
+msgstr ""
+
+#. Translators: A reason why a DVD cannot be played. Keep VIDEO_TS.
+#: src/disc.rs
+msgid "the disc could not be opened. It needs the names VIDEO_TS, with the same capital letters"
+msgstr ""
+
+#. Translators: A reason why a Blu-ray disc cannot be played.
+#: src/disc.rs
+msgid "the disc could not be opened. If it is copy-protected, it needs the library libaacs and a key"
+msgstr ""
+
+#. Translators: A reason why a DVD cannot be played. Keep VIDEO_TS.
+#: src/disc.rs
+msgid "this DVD image has no UDF file system. Unpack it and open the VIDEO_TS folder"
+msgstr ""
+
+#. Translators: A reason in “The file cannot be played: {reason}”.
+#: src/disc.rs
+msgid "the disc could not be opened"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+#: src/disc/aacs.rs
+msgid "it is copy-protected, and neither the library libaacs nor that of MakeMKV was found"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+#: src/disc/aacs.rs
+msgid "it is copy-protected, and the library libaacs has found no file with keys, KEYDB.cfg"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+#: src/disc/aacs.rs
+msgid "it is copy-protected, and the file KEYDB.cfg has no key for it"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+#: src/disc/aacs.rs
+msgid "it is copy-protected, the file KEYDB.cfg has no key for it, and the drive does not give one out"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+#: src/disc/aacs.rs
+msgid "it is copy-protected, and could not be unlocked. With MakeMKV, its own key can be missing or out of date"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+#: src/disc/aacs.rs
+msgid "it has the second copy protection BD+, and the library libbdplus was not found"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+#: src/disc/aacs.rs
+msgid "it has the second copy protection BD+, and the library libbdplus could not undo that"
+msgstr ""
+
 #: src/folder/records.rs
 msgid "Failed to read"
 msgstr ""
@@ -89,6 +164,21 @@ msgstr ""
 #: src/issues.rs
 #, rust-format
 msgid "{heading}: {name}"
+msgstr ""
+
+#. Translators: A reason in “Cannot access the file: {reason}”.
+#: src/issues.rs
+msgid "permission denied"
+msgstr ""
+
+#. Translators: A reason in “Cannot access the file: {reason}”.
+#: src/issues.rs
+msgid "not found"
+msgstr ""
+
+#. Translators: A reason in “Cannot access the file: {reason}”. “It” is the file.
+#: src/issues.rs
+msgid "another program is using it"
 msgstr ""
 
 #: src/languages.rs
@@ -1013,6 +1103,14 @@ msgctxt "language with region"
 msgid "{name} ({code})"
 msgstr ""
 
+#: src/library.rs
+msgid "Missing: the last refresh did not find this file in its folder. It may have been deleted, or moved out of the library. Its last known values are kept."
+msgstr ""
+
+#: src/library.rs
+msgid "Not reachable: the last refresh could not read the folder of this file. Its drive or network share may not be connected. Its last known values are kept."
+msgstr ""
+
 #: src/library/saving.rs
 #, rust-format
 msgid "CUE sheet: {error}"
@@ -1079,6 +1177,43 @@ msgstr ""
 #: src/library/saving/new_list.rs
 #, rust-format
 msgid "The tags have no subtracks any more, but the CUE sheet beside the file, which comes first, is still there: {reason}"
+msgstr ""
+
+#. Translators: A reason why the video could not be played.
+#: src/player.rs
+msgid "it has no sound, and its picture cannot be shown"
+msgstr ""
+
+#. Translators: A reason why the video could not be played.
+#: src/player.rs
+msgid "no sound device could be opened"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the file.
+#: src/player.rs
+msgid "it is not a recognized audio or video file"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the file.
+#: src/player.rs
+msgid "it has no audio or video that can be played"
+msgstr ""
+
+#. Translators: A reason in “The file cannot be played: {reason}”. The error is from libmpv.
+#: src/player.rs
+#, rust-format
+msgid "the player reported an error ({error})"
+msgstr ""
+
+#. Translators: In “The file cannot be played: {reason}”. “It” is the file.
+#: src/player/probe.rs
+msgid "it ended while it was opened"
+msgstr ""
+
+#. Translators: “Its” refers to the file waiting to be renamed.
+#: src/rename/plan.rs
+#, rust-format
+msgid "Its tags could not be read: {reason}"
 msgstr ""
 
 #: src/subtracks/chapters.rs
@@ -1366,16 +1501,23 @@ msgstr ""
 msgid "The month does not have this day"
 msgstr ""
 
+#. Translators: In “The DSD file cannot take the tags: {reason}”. “It” is the file.
 #: src/tags/dsd.rs
 msgid "it is damaged or incomplete"
 msgstr ""
 
+#. Translators: In “The DSD file cannot take the tags: {reason}”. “It” is the file.
 #: src/tags/dsd.rs
 msgid "it has tags of several songs"
 msgstr ""
 
+#. Translators: In “The DSD file cannot take the tags: {reason}”. “It” is the file.
 #: src/tags/dsd.rs
 msgid "the tags are in front of its compressed sound, which cannot be moved"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Cannot access the file"
 msgstr ""
 
 #: src/tags/error.rs
@@ -1436,10 +1578,6 @@ msgid "Verification failed. The saved fields differ from the requested values"
 msgstr ""
 
 #: src/tags/error.rs
-msgid "Cannot access the file"
-msgstr ""
-
-#: src/tags/error.rs
 msgid "Cannot read audio metadata"
 msgstr ""
 
@@ -1449,11 +1587,6 @@ msgstr ""
 
 #: src/tags/error.rs
 msgid "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
-msgstr ""
-
-#: src/tags/error.rs
-#, rust-format
-msgid "The file cannot be played: {reason}"
 msgstr ""
 
 #: src/tags/error.rs
@@ -1474,6 +1607,30 @@ msgstr ""
 #: src/tags/error.rs
 #, rust-format
 msgid "The {tag} tag marks something as read-only that this would change"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Damaged tags or audio data"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Not a recognized audio file"
+msgstr ""
+
+#: src/tags/error.rs
+#, rust-format
+msgid "The file cannot be played: {reason}"
+msgstr ""
+
+#: src/tags/error.rs
+#, rust-format
+msgid "Cannot access the file: {reason}"
+msgstr ""
+
+#. Translators: “It” is the audio file beside the CUE sheet.
+#: src/tags/error.rs
+#, rust-format
+msgid "The CUE sheet beside it could not be read: {reason}"
 msgstr ""
 
 #: src/tags/field.rs
@@ -2493,6 +2650,7 @@ msgstr ""
 msgid "Only in the library: {reason}"
 msgstr ""
 
+#. Translators: In “The {tag} tag cannot be removed: {reason}”. “Its” refers to the Lyrics3 tag.
 #: src/tags/lyrics3.rs
 msgid "its start is missing"
 msgstr ""
@@ -2511,30 +2669,44 @@ msgstr ""
 msgid "The WebM guidelines do not support attachments. You can only remove pictures from WebM files"
 msgstr ""
 
+#. Translators: In “The Matroska file cannot take the tags: {reason}”.
+#. “Its” refers to the file.
 #: src/tags/matroska/attachments.rs
 msgid "its attached files would be too large"
 msgstr ""
 
+#. Translators: In “The Matroska file cannot take the tags: {reason}”.
+#. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "it is damaged, or not complete"
 msgstr ""
 
+#. Translators: In “The Matroska file cannot take the tags: {reason}”.
+#. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "something else follows at its end"
 msgstr ""
 
+#. Translators: In “The Matroska file cannot take the tags: {reason}”.
+#. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "its list of contents cannot be changed"
 msgstr ""
 
+#. Translators: In “The Matroska file cannot take the tags: {reason}”.
+#. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "its list of contents does not identify all the attachments and their links"
 msgstr ""
 
+#. Translators: In “The Matroska file cannot take the tags: {reason}”.
+#. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "there is no room for them"
 msgstr ""
 
+#. Translators: In “The Matroska file cannot take the tags: {reason}”.
+#. “It” is the file and “them” are the tags.
 #: src/tags/matroska/write.rs
 msgid "its size cannot be changed"
 msgstr ""

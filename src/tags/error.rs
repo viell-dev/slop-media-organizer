@@ -1,10 +1,14 @@
 use super::{Custom, Field, TagKind};
-use crate::{issues::access_reason, tr, tr_mark, translation};
+use crate::{
+    issues::{display_access_reason, english_access_reason},
+    player, tr, tr_mark, translation,
+};
 use lofty::error::{FileEncodingError, FileParseError, UnknownFormatError};
-use std::{error::Error as StdError, fmt, io};
+use std::{borrow::Cow, error::Error as StdError, fmt, io};
 
 type Cause = Box<dyn StdError + Send + Sync>;
 
+const ACCESS: &str = tr_mark!("Cannot access the file");
 const SHEET: &str = tr_mark!("The CUE sheet beside it could not be read");
 
 /// A failure inspecting or editing one audio file.
@@ -121,7 +125,7 @@ impl Error {
             Self::Verification => {
                 tr_mark!("Verification failed. The saved fields differ from the requested values")
             }
-            Self::Io(_) => tr_mark!("Cannot access the file"),
+            Self::Io(_) => ACCESS,
             Self::Sheet(_) => SHEET,
             Self::Unreadable(_) => tr_mark!("Cannot read audio metadata"),
             Self::Write(_) => tr_mark!("Cannot save audio metadata"),
@@ -144,7 +148,7 @@ impl Error {
             Self::NotPlayable(reason) => {
                 return match custom {
                     None => format!("The file cannot be played: {reason}"),
-                    Some(_) => tr!("The file cannot be played: {reason}", reason),
+                    Some(_) => not_playable(reason),
                 };
             }
             Self::MatroskaLayout(reason) => {
@@ -203,27 +207,76 @@ impl Error {
     /// audio data. A truncated file counts as damaged, although reading it fails like an access.
     #[must_use]
     pub fn reason(&self) -> String {
-        const DAMAGED: &str = "Damaged tags or audio data";
+        match self {
+            Self::Io(_) | Self::Unreadable(_) | Self::Sheet(_) => {
+                display_reason(&self.english_reason()).into_owned()
+            }
+            _ => self.describe(&Custom::default()),
+        }
+    }
+
+    /// The stable text that the library stores, including the original cause.
+    pub(crate) fn english_reason(&self) -> String {
+        const DAMAGED: &str = tr_mark!("Damaged tags or audio data");
         let mut causes = std::iter::successors(self.source(), |&error| error.source());
         match self {
             Self::Io(_) => {
                 let Some(error) = causes.find_map(|error| error.downcast_ref::<io::Error>()) else {
-                    return "Cannot access the file".to_owned();
+                    return ACCESS.to_owned();
                 };
                 match error.kind() {
                     io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData => DAMAGED.to_owned(),
-                    _ => format!("Cannot access the file: {}", access_reason(error)),
+                    _ => format!("{ACCESS}: {}", english_access_reason(error)),
                 }
             }
             Self::Unreadable(_) if causes.any(<dyn StdError>::is::<UnknownFormatError>) => {
-                "Not a recognized audio file".to_owned()
+                tr_mark!("Not a recognized audio file").to_owned()
             }
             Self::Unreadable(_) => DAMAGED.to_owned(),
-            Self::Sheet(error) => format!("{SHEET}: {}", access_reason(error)),
+            Self::Sheet(error) => format!("{SHEET}: {}", english_access_reason(error)),
             // The other messages are short already.
             _ => self.to_string(),
         }
     }
+}
+
+fn not_playable(reason: &str) -> String {
+    tr!(
+        "The file cannot be played: {reason}",
+        reason = player::display_reason(reason)
+    )
+}
+
+/// The index has always stored the short English message. For messages with a cause,
+/// the part before the first separator is the key. The cause can have separators of its own.
+pub(crate) fn display_reason(reason: &str) -> Cow<'_, str> {
+    match reason.split_once(": ") {
+        Some((ACCESS, cause)) => tr!(
+            "Cannot access the file: {reason}",
+            reason = display_access_reason(cause)
+        )
+        .into(),
+        Some((SHEET, cause)) => tr!(
+            // Translators: “It” is the audio file beside the CUE sheet.
+            "The CUE sheet beside it could not be read: {reason}",
+            reason = display_access_reason(cause)
+        )
+        .into(),
+        Some(("The file cannot be played", cause)) => not_playable(cause).into(),
+        _ => translation::find(reason).into(),
+    }
+}
+
+/// Keep technical details in English. When the two messages were the same, they still
+/// have to match so the issues window does not offer a second copy as a detail.
+pub(crate) fn read_problem<'a>(reason: &'a str, error: &'a str) -> (Cow<'a, str>, Cow<'a, str>) {
+    let shown = display_reason(reason);
+    let detail = if reason == error {
+        shown.clone()
+    } else {
+        Cow::Borrowed(error)
+    };
+    (shown, detail)
 }
 
 impl fmt::Display for Error {

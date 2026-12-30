@@ -5,13 +5,14 @@ use std::{path::Path, time::Duration};
 use libmpv2::{Error, Mpv, events::Event};
 
 use super::{
-    only_sound,
+    english_reason, only_sound,
     opened::{self, News},
-    reason, source, tracks, video_tracks,
+    source, tracks, video_tracks,
 };
 use crate::{
     disc::{self, Disc},
-    issues::access_reason,
+    issues::english_access_reason,
+    tr_mark,
 };
 
 /// The length, the picture and the sound of a video, as far as they are known.
@@ -27,7 +28,7 @@ pub(crate) struct Video {
 
 /// Look into the file at `path`, an absolute path. The error says why it cannot be played.
 pub(crate) fn probe(path: &Path) -> Result<Video, String> {
-    let disc = Disc::at(path).map_err(|error| access_reason(&error))?;
+    let disc = Disc::at(path).map_err(|error| english_access_reason(&error))?;
     let obstacle = || disc.as_ref()?.obstacle();
     look(path, disc.as_ref()).map_err(|reason| obstacle().map_or(reason, str::to_owned))
 }
@@ -45,8 +46,12 @@ fn look(path: &Path, disc: Option<&Disc>) -> Result<Video, String> {
         options.set_option("demuxer-lavf-probe-info", "yes")?;
         options.set_option("ao", "null")
     });
-    let failed =
-        |error: &Error, cause| disc.map_or_else(|| reason(error), |disc| disc.failure(cause));
+    let failed = |error: &Error, cause| {
+        disc.map_or_else(
+            || english_reason(error),
+            |disc| disc.failure(cause).to_owned(),
+        )
+    };
     let unknown = |error| failed(&error, None);
     let mpv = mpv.map_err(unknown)?;
     opened::wait(&mpv).map_err(unknown)?;
@@ -66,7 +71,11 @@ fn look(path: &Path, disc: Option<&Disc>) -> Result<Video, String> {
             }
             Some(News::Event(Err(error))) => failure = Some(error),
             Some(News::Event(Ok(Event::EndFile(_)))) => {
-                return Err("it ended while it was opened".to_owned());
+                return Err(tr_mark!(
+                    // Translators: In “The file cannot be played: {reason}”. “It” is the file.
+                    "it ended while it was opened"
+                )
+                .to_owned());
             }
             Some(News::Event(Ok(_))) => {}
             None => {

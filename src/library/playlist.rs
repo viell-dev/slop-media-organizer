@@ -742,10 +742,7 @@ impl Source for Playlist {
         if let Some(reason) = self.failures.get(&record) {
             return Some(format!("Could not be played: {reason}").into());
         }
-        self.song(record)
-            .entry
-            .note()
-            .map(|note| printable(note.into()))
+        self.song(record).entry.note().map(printable)
     }
 
     fn remark<'a>(
