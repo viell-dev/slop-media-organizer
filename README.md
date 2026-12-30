@@ -762,18 +762,22 @@ The AppImage and the Windows packages include **Disc Menu**. The [tarball](#the-
 mpv of your system and needs version 0.42 or later with support for the disc format. With the mpv
 of Ubuntu 24.04, for example, the tarball plays titles but has no disc menus.
 
-Blu-ray menus made with HDMV work without Java. For BD-J menus, libbluray needs a compatible Java
-runtime and its matching BD-J files. Neither comes with the app.
+Blu-ray menus made with HDMV work without Java. BD-J menus are Java programs, and need a Java
+runtime that you install yourself. Java 8, 11, 17 and 21 worked in tests. Java 25 did not.
 
-- On Linux, Java needs its graphics libraries. With only a headless runtime, the player can wait
-  for the menu indefinitely. On Debian 13, install both `libbluray-bdj` and `openjdk-21-jre`.
-  Installing `libbluray-bdj` alone can leave you with just the headless runtime.
-- On Windows, set `JAVA_HOME` to the folder of a 64-bit Java installation. Java 8, 11, 17 and 21
-  worked in tests. Java 25 did not. Put both files in the app's `bin` folder. For example, for
-  libbluray 1.5.0 they are `libbluray-j2se-1.5.0.jar` and `libbluray-awt-j2se-1.5.0.jar`.
+- On Linux, Java needs its graphics libraries, so install the whole runtime, such as
+  `openjdk-21-jre` on Debian 13. With only a headless runtime, whose name ends in `-jre-headless`,
+  the player can wait for the menu indefinitely.
+- On Windows, Java has to be a 64-bit one. libbluray only finds it by the variable `JAVA_HOME` or by
+  the registry keys that Oracle uses, and some installers set neither unless you ask for it. In the
+  one of [Eclipse Temurin](https://adoptium.net/), turn on **Set or override JAVA_HOME variable**.
+- libbluray also needs two files of its own version. The AppImage and the Windows packages have
+  them. For the tarball, install those of your distribution. In Debian and Ubuntu, their package is
+  `libbluray-bdj`. It can bring just the headless runtime with it, so install the whole one as well.
 
-If libbluray cannot find Java or the files, set `JAVA_HOME` to the Java installation and
-`LIBBLURAY_CP` to the path of `libbluray-j2se-<version>.jar` before starting the app.
+If libbluray still cannot find Java, set `JAVA_HOME` to the folder of its installation before you
+start the app. If the tarball does not find the files, also set `LIBBLURAY_CP` to the path of
+`libbluray-j2se-<version>.jar`.
 
 Most discs that you can buy are copy-protected. The app has nothing to undo that, and uses these
 libraries if they are on your system. A copy that was made without the protection needs none of
