@@ -1,7 +1,7 @@
 //! Pictures in frames of their own. One that an edit leaves alone keeps its frame with every byte.
 
 use super::{Error, Frame, Result, Tag, leading_text, utf16};
-use crate::tags::pictures::{Kind, List, Picture};
+use crate::tags::pictures::{Kind, List, Picture, damaged};
 use lofty::picture::MimeType;
 
 /// A frame with the picture in it, and how much is in front of the picture.
@@ -33,9 +33,13 @@ impl Frame {
         };
         let (description, bytes) = rest.split_at(end);
         let description = leading_text(encoding, description)?;
+        let damaged = damaged(encoding, &description, bytes);
+        let is_damaged = damaged.is_some();
+        let (description, bytes) = damaged.unwrap_or((description, bytes));
         let kind = Kind::of_code(kind);
         let mime = mime.as_ref().map(MimeType::as_str);
-        let picture = Picture::new(kind, &description, mime, bytes);
+        let mut picture = Picture::new(kind, &description, mime, bytes);
+        picture.is_damaged = is_damaged;
         let start = content.len() - bytes.len();
         Some((picture, content, start))
     }

@@ -307,8 +307,10 @@ impl Target {
         } = &mut self.list;
         let same = |a: &Picture, b: &Picture| a.digest() == b.digest() && a.kind == b.kind;
         let twin = after.iter().position(|own| same(own, picture));
-        // An edit of the other one counts more.
-        if twin.is_some_and(|twin| !is_described || !before.contains(&after[twin])) {
+        // An edit of the other one counts more. A damaged one must not be all that is left.
+        let is_enough =
+            |own: &Picture| !own.is_damaged() && (!is_described || !before.contains(own));
+        if twin.is_some_and(|twin| is_enough(&after[twin])) {
             return Ok(());
         }
         let key = picture.key(*location).ok_or(NO_TYPE)?;
@@ -317,7 +319,11 @@ impl Target {
         }
         let mut new = after.clone();
         if let Some(twin) = twin {
-            new[twin] = picture.moved();
+            new[twin] = if is_described {
+                picture.moved()
+            } else {
+                new[twin].repaired()
+            };
             *after = pictures::fit(file.format, *location, before, new)?;
             return Ok(());
         }

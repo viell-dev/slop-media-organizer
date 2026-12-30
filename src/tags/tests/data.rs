@@ -120,7 +120,7 @@ fn a_picture_name_is_for_display_only_and_survives_a_save() -> Result<()> {
         let before = read(&path)?;
         assert_eq!(before.tags.picture_text(), "Häfte.jpg", "{ext}");
         assert!(!before.fields.contains_key(&Field::Pictures));
-        assert_eq!(tags::first_picture(&path)?.unwrap(), bytes);
+        assert_eq!(tags::first_picture(&path)?.unwrap().1, bytes);
         let saved = change(&before, &edit(Title, "New"))?.save(&path)?;
         assert_eq!(saved.tags.picture_text(), "Häfte.jpg", "{ext}");
         assert_eq!(tags::summary(&path)?.tags.picture_text(), "Häfte.jpg");
@@ -148,7 +148,7 @@ fn the_front_cover_comes_before_other_pictures() -> Result<()> {
         }
         tag.save_to_path(&path, WriteOptions::new())?;
         assert_eq!(tags::picture(&path)?, Some(pictures[count - 1].1.clone()));
-        assert_eq!(tags::first_picture(&path)?, Some(pictures[0].1.clone()));
+        assert_eq!(tags::first_picture(&path)?.unwrap().1, pictures[0].1);
     }
     Ok(())
 }
@@ -205,7 +205,7 @@ fn pictures_have_a_type_format_and_size() -> Result<()> {
             assert_eq!(skipped, ["Cover (front)", "Cover (back)"], "{ext}");
             assert_eq!(light.picture_text(), "Cover (front) (+1)");
         }
-        assert_eq!(tags::first_picture(&path)?.unwrap().len(), 4, "{ext}");
+        assert_eq!(tags::first_picture(&path)?.unwrap().1.len(), 4, "{ext}");
         let full = open(&path, true)?.tags();
         let (_, items) = full.get(at).unwrap();
         let pictures = items.get(key);

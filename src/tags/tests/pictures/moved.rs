@@ -517,7 +517,7 @@ fn save_with(path: &Path, custom: &Custom, edit: &Edit) -> Result<Metadata> {
     assert_eq!(saved.tags.picture_text(), label);
     assert_eq!(saved.fields[&Title], ["New"]);
     let now = crate::tags::first_picture(path)?;
-    let now = now.map(|bytes| Picture::with(&bytes).unwrap().digest());
+    let now = now.map(|(_, bytes)| Picture::with(&bytes).unwrap().digest());
     assert_eq!(first.map(|picture| picture.digest()), now);
     Ok(saved)
 }
@@ -767,5 +767,22 @@ fn pictures_are_read_where_they_can_move() -> Result<()> {
     let plan = crate::tags::plan(&now, &Fields::new(), None)?;
     let error = Change::new(&now, plan).save(&path).unwrap_err();
     assert!(matches!(error, Error::PicturesChanged), "{error:?}");
+    Ok(())
+}
+
+/// The other copy goes, so the one that stays has to be one that all programs show.
+#[test]
+fn a_picture_repairs_the_same_one_that_windows_has_damaged() -> Result<()> {
+    let custom = take(Format::Mp3, Location::Ape, Location::Id3, Use::Write);
+    let (_dir, path) = fixture("mp3")?;
+    let picture = small(1);
+    let damaged = [b"Tray\0".as_slice(), &picture].concat();
+    give(&path, Location::Id3, &[(Kind::FRONT, "", &damaged)])?;
+    give(&path, Location::Ape, &[(Kind::FRONT, "", &picture)])?;
+    let before = stored(&path, Location::Id3)?;
+    assert!(before[0].is_damaged());
+    settle(&path, &custom)?;
+    assert_eq!(stored(&path, Location::Id3)?, [before[0].repaired()]);
+    assert_eq!(stored(&path, Location::Ape)?, []);
     Ok(())
 }

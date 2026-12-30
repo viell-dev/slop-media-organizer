@@ -1,8 +1,9 @@
 //! The line for the pictures of a file. All pictures are made up.
 
 use lofty::{
+    TextEncoding,
     config::WriteOptions,
-    id3::v2::Id3v2Tag,
+    id3::v2::{AttachedPictureFrame, Frame, Id3v2Tag},
     ogg::{OggPictureStorage, tag::VorbisComments},
     picture::{MimeType, Picture, PictureInformation, PictureType},
     tag::TagExt,
@@ -24,7 +25,8 @@ fn cover([width, height]: [i32; 2]) -> Picture {
         .build()
 }
 
-/// Two songs with covers of their own, one that cannot have any, and one that has none yet.
+/// Two songs with covers of their own, one that cannot have any, and one that has none yet. Windows
+/// has damaged the first cover, which had a description.
 fn songs(music: &Path) {
     let to = |name: &str| music.join(name);
     for (name, sound) in [
@@ -35,8 +37,13 @@ fn songs(music: &Path) {
     ] {
         fs::copy(Path::new("tests").join(sound), to(name)).unwrap();
     }
+    let whole = cover([30, 20]);
+    let damaged = Picture::unchecked([b"Tray\0", whole.data()].concat())
+        .pic_type(PictureType::CoverFront)
+        .mime_type(MimeType::Png);
+    let damaged = AttachedPictureFrame::new(TextEncoding::Latin1, damaged.build());
     let mut tag = Id3v2Tag::new();
-    tag.insert_picture(cover([30, 20]));
+    tag.insert(Frame::Picture(damaged));
     tag.save_to_path(to("a.mp3"), WriteOptions::new()).unwrap();
     let mut tag = VorbisComments::new();
     let about = PictureInformation::default();
@@ -56,6 +63,12 @@ impl Form {
         widgets(&self.pictures()).remove(0)
     }
 
+    /// Whether it says that Windows has damaged the picture.
+    fn is_damaged(&self) -> bool {
+        let damage = self.picture_text().next_sibling().unwrap();
+        damage.is_visible()
+    }
+
     /// Wait until the first picture shows, by its size.
     fn shows(&self, size: [i32; 2]) {
         let image: gtk::Image = widgets(&self.pictures()).remove(0);
@@ -64,12 +77,14 @@ impl Form {
             shown.is_some_and(|shown| [shown.width(), shown.height()] == size)
         });
         assert_eq!(self.picture_text().text(), "Cover (front)");
+        assert_eq!(self.is_damaged(), size == [30, 20]);
     }
 
     fn shows_none(&self) {
         let image: gtk::Image = widgets(&self.pictures()).remove(0);
         assert!(image.paintable().and_downcast::<gdk::Texture>().is_none());
         assert_eq!(self.picture_text().text(), "No pictures");
+        assert!(!self.is_damaged());
     }
 
     /// Editing the pictures says why it is not possible, as the button does.
@@ -97,6 +112,16 @@ fn remove_all(title: &str) {
     wait_for(|| !dialog.is_visible());
 }
 
+/// Repair the pictures of the files that the window is about.
+fn repair_all(title: &str) {
+    let dialog = opened(title);
+    let repair = button(dialog.upcast_ref(), "Repa_ir All").unwrap();
+    wait_for(|| repair.is_mapped() && repair.is_sensitive());
+    repair.emit_clicked();
+    press(&dialog, "_Apply");
+    wait_for(|| !dialog.is_visible());
+}
+
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -116,6 +141,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     subtrack(&library);
     select_all();
     without_the_tag(&library);
+    repaired(&library, &music.join("a.mp3"));
 
     let form = Form::open(&library);
     form.notebook.set_current_page(Some(1));
@@ -226,6 +252,27 @@ fn leave_out_album(form: &Form) {
     press(&window, "_Save");
     wait_for(|| !window.is_visible());
     assert!(!form.tabs().contains(&"Album".to_owned()));
+}
+
+/// The picture gets its description back.
+fn repaired(library: &Library, file: &Path) {
+    let form = Form::open(library);
+    form.notebook.set_current_page(Some(1));
+    form.shows([30, 20]);
+    let has_damage = || {
+        let (picture, _) = tags::first_picture(file).unwrap().unwrap();
+        assert_eq!(picture.description, "Tray");
+        picture.is_damaged()
+    };
+    assert!(has_damage());
+    press(&form.window, "Edit for All 4 Files");
+    repair_all("Edit Pictures of 3 Files");
+    form.catch_up();
+    assert!(form.says("Save changes 1 edited file"));
+    assert_eq!(form.picture_text().text(), "Tray");
+    wait_for(|| !form.is_damaged());
+    form.save();
+    assert!(!has_damage());
 }
 
 /// With a template that does not have them, they are with the other tags that it leaves out.

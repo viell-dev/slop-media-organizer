@@ -495,13 +495,22 @@ fn pictures_come_along() {
     let mut scene = tagged();
     let old = scene.at("Music/Song.flac");
     add_pictures(&old);
-    let expected = pictures(&old);
+    let mut expected = pictures(&old);
     assert_eq!(expected.len(), 2);
     scene
         .convert(Target::Mp3, &Place::Beside)
         .remove(0)
         .unwrap();
-    assert_eq!(pictures(&scene.at("Music/Song.mp3")), expected);
+    let song = scene.at("Music/Song.mp3");
+    assert_eq!(pictures(&song), expected);
+    // Windows moves a description to the start of the picture. This one gets shorter, so that the
+    // frame keeps its size.
+    let mut bytes = fs::read(&song).unwrap();
+    let whole = b"\0The tray\0\xff\xd8";
+    let place = bytes.windows(whole.len()).position(|part| part == whole);
+    bytes[place.unwrap()..][..whole.len()].copy_from_slice(b"\0\0The tra\0\xff\xd8");
+    fs::write(&song, bytes).unwrap();
+    expected[1].1 = "The tra".to_owned();
     scene.songs.clear();
     scene.select("Music/Song.mp3");
     fs::remove_file(&old).unwrap();

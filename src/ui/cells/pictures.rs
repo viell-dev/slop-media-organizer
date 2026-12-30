@@ -104,6 +104,7 @@ struct Dialog {
     previews: RefCell<HashMap<Digest, Preview>>,
     /// Everything that changes the pictures. While some are being read, the user can only cancel.
     editing: gtk::Box,
+    damage: Damage,
     list: gtk::ListBox,
     /// Takes picture files on the list, once there are files that can have them.
     drops: gtk::DropTarget,
@@ -119,6 +120,40 @@ struct Dialog {
     apply: gtk::Button,
     /// Whether the widgets change without the user.
     is_updating: Cell<bool>,
+}
+
+/// The line about pictures that Windows has damaged, which is only there for files with some.
+struct Damage {
+    line: gtk::Box,
+    text: gtk::Label,
+    repair: gtk::Button,
+}
+
+impl Damage {
+    fn new(content: &gtk::Box) -> Self {
+        let text = gtk::Label::builder()
+            .xalign(0.0)
+            .hexpand(true)
+            .wrap(true)
+            .build();
+        let repair = gtk::Button::builder()
+            .label("Repa_ir All")
+            .use_underline(true)
+            .tooltip_text("Store the pictures and their descriptions as they were before")
+            .valign(gtk::Align::Center)
+            .build();
+        let line = gtk::Box::builder().spacing(12).visible(false).build();
+        line.append(&text);
+        line.append(&repair);
+        content.append(&line);
+        Self { line, text, repair }
+    }
+
+    fn show(&self, text: Option<&str>, can_repair: bool) {
+        self.line.set_visible(text.is_some());
+        self.text.set_text(text.unwrap_or_default());
+        self.repair.set_sensitive(can_repair);
+    }
 }
 
 struct Buttons {
@@ -178,6 +213,7 @@ impl Dialog {
             .orientation(gtk::Orientation::Vertical)
             .spacing(content.spacing())
             .build();
+        let damage = Damage::new(&editing);
         let scrolled = dialog::scrolled(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .min_content_height(190)
@@ -226,6 +262,7 @@ impl Dialog {
             outcome: RefCell::default(),
             previews: RefCell::default(),
             editing,
+            damage,
             list,
             drops: gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY),
             rows: RefCell::default(),
@@ -313,6 +350,14 @@ impl Dialog {
             }
         ));
         self.list.add_controller(keys);
+        self.damage.repair.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                dialog.changed(Pictures::repair);
+                dialog.apply.grab_focus();
+            }
+        ));
         self.connect_new();
         let run = |button: &gtk::Button, command: Command| {
             button.connect_clicked(glib::clone!(
@@ -488,6 +533,8 @@ impl Dialog {
             row.show(shown, total, previews.get(&shown.picture.digest()));
         }
         self.show_selected(&shown);
+        let damage = pictures.damage(&outcome);
+        self.damage.show(damage.as_deref(), outcome.can_repair());
         self.replaces.set_sensitive(pictures.replaces().is_some());
         let refusal = outcome.refusal();
         let is_ready = self.editing.get_sensitive() && refusal.is_none() && outcome.changes();

@@ -28,6 +28,10 @@ const OGG_FLAC: usize = (1 << 24) - (1 << 16);
 /// What a link to a picture has in place of a format.
 const LINK: &str = "-->";
 
+/// How far to look for the start of a picture that Windows has damaged. `ID3v2` allows 64 characters
+/// for the description before it, but some programs write more.
+const DAMAGE: usize = 1024;
+
 const TWO_OF_A_TYPE: &str = "An APE tag can only have one picture of each type";
 const TWO_ICONS: &str = "A file can only have one picture of each of the two types for icons";
 const OGG_FLAC_FULL: &str = "The pictures are too large for an Ogg FLAC file together";
@@ -224,6 +228,8 @@ pub struct Picture {
     /// The format that the metadata states.
     mime: String,
     pub(super) attachment: Option<super::matroska::Attachment>,
+    /// Whether it is stored as Windows [leaves it](damaged). The rest is about the picture itself.
+    pub(super) is_damaged: bool,
     digest: Digest,
     encoding: Encoding,
     /// Only a new picture has its bytes.
@@ -237,6 +243,7 @@ impl PartialEq for Picture {
             && self.description == other.description
             && self.mime == other.mime
             && self.attachment == other.attachment
+            && self.is_damaged == other.is_damaged
     }
 }
 
@@ -257,6 +264,7 @@ impl Picture {
             description: description.to_owned(),
             mime: mime.unwrap_or_default().to_owned(),
             attachment: None,
+            is_damaged: false,
             digest: Digest::of(bytes),
             encoding: Encoding::of(bytes),
             bytes: None,
@@ -321,14 +329,28 @@ impl Picture {
             .map(|file| file.name.as_str())
     }
 
-    /// The same picture with another kind and description.
+    /// The same picture with another kind and description. A save writes all of it again, so it is not
+    /// damaged any more.
     #[must_use]
     pub fn described(&self, kind: Kind, description: &str) -> Self {
         Self {
             kind,
             description: description.to_owned(),
+            is_damaged: false,
             ..self.clone()
         }
+    }
+
+    /// Whether Windows has damaged it in the file. The app can still read it, but most programs cannot.
+    #[must_use]
+    pub fn is_damaged(&self) -> bool {
+        self.is_damaged
+    }
+
+    /// The same picture as it was before the damage.
+    #[must_use]
+    pub fn repaired(&self) -> Self {
+        self.described(self.kind, &self.description)
     }
 
     /// Whether it is a picture that no file has yet.
@@ -383,7 +405,22 @@ impl Picture {
     /// What **Info** says about it, such as `Cover (front), JPEG, 240 KB`.
     #[must_use]
     pub fn about(&self) -> String {
-        format!("{}, {}", self.name(), self.format())
+        let damage = if self.is_damaged {
+            ", damaged by Windows"
+        } else {
+            ""
+        };
+        format!("{}, {}{damage}", self.name(), self.format())
+    }
+
+    /// The text for it in the **Pictures** column. The description of a damaged one is not in its place.
+    fn label(&self) -> String {
+        let description = if self.is_damaged {
+            ""
+        } else {
+            &self.description
+        };
+        self.kind.caption(description)
     }
 
     /// The same for a picture in this kind of metadata, as MP4 files have only the picture itself.
@@ -518,6 +555,32 @@ fn key(location: Location, kind: Kind) -> Option<&'static str> {
     }
 }
 
+/// The picture in a frame of an `ID3v2` tag that Windows has damaged, with its description. `None` if
+/// it is not damaged like that.
+///
+/// When another tag of an MP3 file is changed in the **Properties** window, a description in UTF-8, or
+/// in Latin-1 with more than ASCII, goes from its place to the start of the picture. It keeps its bytes
+/// and the zero byte at its end, also if there is nothing else of it.
+pub(super) fn damaged<'a>(
+    encoding: u8,
+    description: &str,
+    bytes: &'a [u8],
+) -> Option<(String, &'a [u8])> {
+    // Two letters at the start of a description are enough to look like a BMP image.
+    let is_picture = !matches!(Encoding::of(bytes), Encoding::Unknown | Encoding::Bmp);
+    if encoding != 0 || !description.is_empty() || is_picture {
+        return None;
+    }
+    let end = bytes.iter().take(DAMAGE).position(|byte| *byte == 0)?;
+    let (description, picture) = (&bytes[..end], &bytes[end + 1..]);
+    if Encoding::of(picture) == Encoding::Unknown {
+        return None;
+    }
+    let latin = || description.iter().copied().map(char::from).collect();
+    let description = str::from_utf8(description).map_or_else(|_| latin(), ToOwned::to_owned);
+    Some((description, picture))
+}
+
 /// The picture in an item of an APE tag, which does not state its format.
 pub(super) fn of_ape(key: &str, bytes: &[u8]) -> Option<lofty_picture::Picture> {
     let kind = Kind::of_ape_key(key)?;
@@ -531,6 +594,7 @@ pub(super) fn of_ape(key: &str, bytes: &[u8]) -> Option<lofty_picture::Picture> 
         mime: encoding.mime().to_owned(),
         digest: Digest::NONE,
         attachment: None,
+        is_damaged: false,
         encoding,
         bytes: None,
     };
@@ -731,7 +795,7 @@ pub(super) fn replaced(list: &List, items: &Items) -> Items {
     let unread = unread(list, items).into_iter();
     let unread = unread.map(|name| (name, Cow::Borrowed("Image")));
     let after = list.after.iter().filter_map(|picture| {
-        let caption = picture.kind.caption(&picture.description);
+        let caption = picture.label();
         let key = picture.key(location)?;
         // One that stays keeps the capitals and small letters of its key.
         let same = |name: &&str| super::keys::same_key(location, key, name);
