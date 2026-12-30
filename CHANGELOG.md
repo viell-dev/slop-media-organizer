@@ -43,6 +43,10 @@ uses [Semantic Versioning](https://semver.org/).
   the tags for it are missing”, instead of “(empty).mp4”. While there are errors, the button at the
   bottom no longer says how many files it renames, and the line beside it says **Correct the errors
   first.**
+- Bitrates are in kbit/s everywhere, also in the **Bitrate** column and in the player, which had
+  kbps.
+- Under **Settings → Renaming Files**, two replacements are for a **Period** instead of a **Full
+  stop**, as the app is in American English.
 
 ### Fixed
 

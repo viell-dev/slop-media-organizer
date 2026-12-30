@@ -495,7 +495,7 @@ fn records_show_paths_at_once_and_tags_once_loaded() {
     assert_eq!(text(&records, 0, Column::Tag(Field::Album)), "");
     assert_eq!(text(&records, 0, Column::Format), "FLAC");
     assert_eq!(text(&records, 0, Column::Duration), "62:05");
-    assert_eq!(text(&records, 0, Column::Bitrate), "987 kbps");
+    assert_eq!(text(&records, 0, Column::Bitrate), "987 kbit/s");
     assert_eq!(text(&records, 0, Column::SampleRate), "44100 Hz");
     assert_eq!(text(&records, 0, Column::Channels), "2");
     assert_eq!(text(&records, 0, Column::Size), "12.3 MB");

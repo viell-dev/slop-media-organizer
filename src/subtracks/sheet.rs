@@ -47,7 +47,7 @@ pub struct Sheet {
 pub enum Unusable {
     /// It is for several audio files, as that of an album with a file for each song.
     SeveralFiles,
-    /// It has less than two songs.
+    /// It has fewer than two songs.
     TooFew,
     /// A song has no start, or none after that of the song before.
     Start,
@@ -62,7 +62,7 @@ impl Unusable {
             ),
             Self::TooFew => tr_mark!(
                 // Translators: “It” is the CUE sheet being imported.
-                "It has less than two songs."
+                "It has fewer than two songs."
             ),
             Self::Start => tr_mark!(
                 // Translators: “Its” refers to the CUE sheet being imported.

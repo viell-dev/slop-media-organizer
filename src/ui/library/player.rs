@@ -1439,7 +1439,7 @@ impl PlayerBar {
         let mut about = vec![Field::new(0, text(TagField::Genre))];
         if let Some(info) = entry.content.info() {
             let bitrate = info.bitrate_kbps;
-            about.extend(bitrate.map(|rate| Field::new(1, tr!("{rate} kbps", rate))));
+            about.extend(bitrate.map(|rate| Field::new(1, tr!("{rate} kbit/s", rate))));
             about.push(Field::new(2, info.format.label()));
         }
         about.retain(|field| !field.is_empty());

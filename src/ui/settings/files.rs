@@ -36,12 +36,12 @@ const OTHERS: [(Found, &str, &str); 4] = [
     (
         Found::FirstStop,
         "first-stop",
-        tr_mark!("Full stop at the start"),
+        tr_mark!("Period at the start"),
     ),
     (
         Found::LastStop,
         "last-stop",
-        tr_mark!("Full stop at the end of a folder"),
+        tr_mark!("Period at the end of a folder"),
     ),
     (
         Found::Device,
