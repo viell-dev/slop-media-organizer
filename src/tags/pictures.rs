@@ -14,7 +14,7 @@ use super::{
     Error, Fields, Format, InFile, ItemContent, Items, Kept, Location, Metadata, Others, Plan,
     TagKind, Use, binary, plan_with, text::PICTURE, values::within,
 };
-use crate::tr_mark;
+use crate::{tr, tr_count, tr_in, tr_mark, tr_mark_in, translation};
 
 /// The most bytes that a new picture can have. An Ogg file stores it as text, which is a third longer,
 /// and the app reads no item of more than 16 MiB.
@@ -60,10 +60,35 @@ impl Kind {
     /// What it is called.
     #[must_use]
     pub fn title(self) -> String {
-        if self == Self::OTHER {
-            return "Other".to_owned();
+        translation::find_in("picture type", self.english_title()).to_owned()
+    }
+
+    /// The stable name used for file names, column values and generated ID3 descriptions.
+    pub(super) fn english_title(self) -> &'static str {
+        match PictureType::from_u8(self.0) {
+            PictureType::Other => tr_mark_in!("picture type", "Other"),
+            PictureType::Icon => tr_mark_in!("picture type", "Png Icon"),
+            PictureType::OtherIcon => tr_mark_in!("picture type", "Icon"),
+            PictureType::CoverFront => tr_mark_in!("picture type", "Cover (front)"),
+            PictureType::CoverBack => tr_mark_in!("picture type", "Cover (back)"),
+            PictureType::Leaflet => tr_mark_in!("picture type", "Leaflet"),
+            PictureType::Media => tr_mark_in!("picture type", "Media"),
+            PictureType::LeadArtist => tr_mark_in!("picture type", "Lead Artist"),
+            PictureType::Artist => tr_mark_in!("picture type", "Artist"),
+            PictureType::Conductor => tr_mark_in!("picture type", "Conductor"),
+            PictureType::Band => tr_mark_in!("picture type", "Band"),
+            PictureType::Composer => tr_mark_in!("picture type", "Composer"),
+            PictureType::Lyricist => tr_mark_in!("picture type", "Lyricist"),
+            PictureType::RecordingLocation => tr_mark_in!("picture type", "Recording Location"),
+            PictureType::DuringRecording => tr_mark_in!("picture type", "During Recording"),
+            PictureType::DuringPerformance => tr_mark_in!("picture type", "During Performance"),
+            PictureType::ScreenCapture => tr_mark_in!("picture type", "Video Capture"),
+            PictureType::BrightFish => tr_mark_in!("picture type", "Fish"),
+            PictureType::Illustration => tr_mark_in!("picture type", "Illustration"),
+            PictureType::BandLogo => tr_mark_in!("picture type", "Band Logotype"),
+            PictureType::PublisherLogo => tr_mark_in!("picture type", "Publisher Logotype"),
+            _ => tr_mark_in!("picture type", "Image"),
         }
-        self.caption("")
     }
 
     /// The text for a picture of this kind with a description in the **Pictures** column.
@@ -89,7 +114,7 @@ impl Kind {
         if self == Self::FRONT {
             return "cover".to_owned();
         }
-        let title = self.title().to_lowercase();
+        let title = self.english_title().to_lowercase();
         let title = title.strip_prefix("cover (").unwrap_or(&title);
         title.trim_end_matches(')').replace(' ', "-")
     }
@@ -157,7 +182,14 @@ impl Encoding {
 
     /// What it is called.
     #[must_use]
-    pub const fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Unknown => tr!("Unknown format"),
+            _ => self.english_title(),
+        }
+    }
+
+    const fn english_title(self) -> &'static str {
         match self {
             Self::Jpeg => "JPEG",
             Self::Png => "PNG",
@@ -256,7 +288,23 @@ impl Eq for Picture {}
 
 impl std::fmt::Debug for Picture {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.about())?;
+        f.write_str(self.kind.english_title())?;
+        if let Some(name) = self.attachment_name() {
+            write!(f, " ({name})")?;
+        }
+        let description = self.own_description();
+        if !description.is_empty() {
+            write!(f, " “{description}”")?;
+        }
+        let encoding = if self.is_link() {
+            "Link"
+        } else {
+            self.encoding.english_title()
+        };
+        write!(f, ", {encoding}, {}", size(self.size()))?;
+        if self.is_damaged {
+            f.write_str(", damaged by Windows")?;
+        }
         write!(f, " {:02x?}", &self.digest.hash[..4])
     }
 }
@@ -294,7 +342,7 @@ impl Picture {
         let file = File::open(path);
         let limit = LIMIT as u64 + 1;
         file.and_then(|file| file.take(limit).read_to_end(&mut bytes))
-            .map_err(|error| format!("Cannot read the picture: {error}."))?;
+            .map_err(|error| tr!("Cannot read the picture: {error}.", error))?;
         Self::with(&bytes)
     }
 
@@ -304,11 +352,13 @@ impl Picture {
     /// Returns why the app cannot take it, as a sentence.
     pub fn with(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > LIMIT {
-            return Err("The picture has more than 12 MB. Make it smaller first.".to_owned());
+            return Err(tr!("The picture has more than 12 MB. Make it smaller first.").to_owned());
         }
         let encoding = Encoding::of(bytes);
         if !matches!(encoding, Encoding::Jpeg | Encoding::Png) {
-            return Err("Only JPEG and PNG files can be added, as every player shows them.".into());
+            return Err(
+                tr!("Only JPEG and PNG files can be added, as every player shows them.").into(),
+            );
         }
         let mime = Some(encoding.mime());
         Ok(Self {
@@ -397,25 +447,32 @@ impl Picture {
     /// What it is called in the list of pictures, such as `Cover (back) “Tray”`.
     #[must_use]
     pub fn name(&self) -> String {
-        let mut title = self.kind.title();
-        if let Some(name) = self.attachment_name() {
-            title = format!("{title} ({name})");
-        }
-        match self.own_description() {
-            "" => title,
-            description => format!("{title} “{description}”"),
+        let kind = self.kind.title();
+        match (self.attachment_name(), self.own_description()) {
+            (None, "") => kind,
+            (None, description) => tr!("{kind} “{description}”", kind, description),
+            (Some(file), "") => tr!("{kind} ({file})", kind, file),
+            (Some(file), description) => {
+                tr!("{kind} ({file}) “{description}”", kind, file, description)
+            }
         }
     }
 
     /// What **Info** says about it, such as `Cover (front), JPEG, 240 kB`.
     #[must_use]
     pub fn about(&self) -> String {
-        let damage = if self.is_damaged {
-            ", damaged by Windows"
+        let picture = self.name();
+        let format = self.format();
+        if self.is_damaged {
+            tr!(
+                // Translators: A picture in the file, e.g. “Cover (front), JPEG, 240 kB, damaged by Windows”.
+                "{picture}, {format}, damaged by Windows",
+                picture,
+                format
+            )
         } else {
-            ""
-        };
-        format!("{}, {}{damage}", self.name(), self.format())
+            tr!("{picture}, {format}", picture, format)
+        }
     }
 
     /// The description in the place for it. That of a damaged one is not there.
@@ -452,12 +509,18 @@ impl Picture {
     #[must_use]
     pub fn facts(&self, pixels: Option<(i32, i32)>) -> Vec<String> {
         let encoding = if self.is_link() {
-            "Link"
+            tr_in!("picture stored as a link", "Link")
         } else {
             self.encoding.title()
         };
         let pixels = pixels.map(|(width, height)| format!("{width} × {height}"));
-        let facts = [Some(encoding.to_owned()), pixels, Some(size(self.size()))];
+        let bytes = self.size();
+        let length = if bytes < 1000 {
+            tr_count!("{bytes} byte", "{bytes} bytes", bytes)
+        } else {
+            size(bytes)
+        };
+        let facts = [Some(encoding.to_owned()), pixels, Some(length)];
         facts.into_iter().flatten().collect()
     }
 
@@ -473,7 +536,7 @@ impl Picture {
                 rest.is_empty() || number.is_some_and(|number| number.parse::<u32>().is_ok())
             })
         };
-        if made_up(&self.kind.title()) {
+        if made_up(self.kind.english_title()) {
             ""
         } else {
             description
@@ -1012,7 +1075,7 @@ fn distinguish(before: &[Picture], after: &mut [Picture]) {
             continue;
         }
         let title = if picture.description.is_empty() {
-            picture.kind.title()
+            picture.kind.english_title().to_owned()
         } else {
             picture.description.clone()
         };

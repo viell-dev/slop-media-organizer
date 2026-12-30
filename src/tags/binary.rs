@@ -47,16 +47,10 @@ pub(super) fn caption(kind: PictureType, name: &str) -> String {
     if !name.is_empty() {
         return name.to_owned();
     }
-    match kind {
-        PictureType::CoverFront => "Cover (front)",
-        PictureType::CoverBack => "Cover (back)",
-        PictureType::Other => "Image",
-        _ => kind
-            .as_ape_key()
-            .and_then(|key| key.strip_prefix("Cover Art (")?.strip_suffix(')'))
-            .unwrap_or("Image"),
+    if kind == PictureType::Other {
+        return "Image".to_owned();
     }
-    .into()
+    super::pictures::Kind::from(kind).english_title().to_owned()
 }
 
 pub(super) fn name(pic: &Picture) -> String {
