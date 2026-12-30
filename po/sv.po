@@ -315,7 +315,7 @@ msgstr "Appen vet inte vad filtret gör med ljudet. Värden för ljudstyrkan, so
 #. “it” is the new version of Media Organizer.
 #: src/convert/program.rs src/update/unix.rs
 msgid "it does not answer"
-msgstr "den svarar inte"
+msgstr "programmet svarar inte"
 
 #. Translators: In “{path}: {reason}.” “it” is the program chosen for conversion.
 #: src/convert/program.rs
@@ -371,7 +371,7 @@ msgstr "{rate} kHz"
 #: src/convert/sound.rs
 #, rust-format
 msgid "{bits} bit"
-msgstr "{bits} bitar"
+msgstr "{bits} bit"
 
 #: src/convert/sound.rs src/ui/library/video/menu.rs
 msgid "mono"
@@ -697,7 +697,7 @@ msgstr "Filen har ingen plats för de här taggarna"
 #. Translators: “It” is the audio being measured for ReplayGain.
 #: src/folder/gain.rs
 msgid "It is silent or shorter than 0.4 seconds, so there is no loudness to calculate a gain from"
-msgstr "Den är tyst eller kortare än 0,4 sekunder, så det finns ingen ljudstyrka att beräkna en förstärkning från"
+msgstr "Ljudet är tyst eller kortare än 0,4 sekunder. Därför går det inte att mäta ljudstyrkan och beräkna förstärkningen"
 
 #: src/folder/names.rs
 msgid "Open a folder first"
@@ -2548,7 +2548,7 @@ msgstr "Windows"
 #: src/rename/system/windows.rs
 #, rust-format
 msgid "{original} is encrypted, and would not be there"
-msgstr "{original} är krypterad, och skulle inte vara det där"
+msgstr "{original} är krypterad men skulle förlora krypteringen i den här mappen"
 
 #: src/rename/value.rs
 msgid "Removed tag"
@@ -3231,7 +3231,7 @@ msgstr "CUE-filen bredvid kunde inte läsas"
 #: src/tags/error.rs
 #, rust-format
 msgid "Cannot access the file: {error}. The file is now {path}"
-msgstr "Kommer inte åt filen: {error}. Filen är nu {path}"
+msgstr "Kommer inte åt filen: {error}. Originalfilen finns nu här: {path}"
 
 #: src/tags/error.rs
 #, rust-format
@@ -4327,7 +4327,7 @@ msgstr "ID3v1 har bara tecknen i västeuropeiska språk"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has one value in this field"
-msgstr "ID3v1 har ett värde i det här fältet"
+msgstr "Det här fältet i ID3v1 kan bara innehålla ett värde"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has only a year with four digits"
@@ -6901,7 +6901,7 @@ msgstr "Beräkna"
 #: src/ui/cells/tempo.rs
 #, rust-format
 msgid "BPM · {consistent} consistent · {unsure} unsure"
-msgstr "BPM · {consistent} samstämmiga · {unsure} osäkra"
+msgstr "BPM · Samstämmigt: {consistent} · Osäkert: {unsure}"
 
 #. Translators: How many files were skipped.
 #: src/ui/cells/tempo.rs src/ui/editor/gain.rs
@@ -7303,7 +7303,7 @@ msgstr "Stäng"
 
 #: src/ui/convert/places.rs
 msgid "In anoth_er folder"
-msgstr "I en ann_an mapp"
+msgstr "I en a_nnan mapp"
 
 #: src/ui/convert/places.rs
 msgid "Ch_oose"
@@ -7494,22 +7494,22 @@ msgstr "N_amn"
 #, rust-format
 msgid "{finished} of {songs} song is done"
 msgid_plural "{finished} of {songs} songs are done"
-msgstr[0] "{finished} av {songs} låt är klar"
-msgstr[1] "{finished} av {songs} låtar är klara"
+msgstr[0] "Klara låtar: {finished} av {songs}"
+msgstr[1] "Klara låtar: {finished} av {songs}"
 
 #: src/ui/convert/running.rs
 #, rust-format
 msgid "{finished} of {subtracks} subtrack is done"
 msgid_plural "{finished} of {subtracks} subtracks are done"
-msgstr[0] "{finished} av {subtracks} delspår är klart"
-msgstr[1] "{finished} av {subtracks} delspår är klara"
+msgstr[0] "Klara delspår: {finished} av {subtracks}"
+msgstr[1] "Klara delspår: {finished} av {subtracks}"
 
 #: src/ui/convert/running.rs
 #, rust-format
 msgid "{finished} of {files} file is done"
 msgid_plural "{finished} of {files} files are done"
-msgstr[0] "{finished} av {files} fil är klar"
-msgstr[1] "{finished} av {files} filer är klara"
+msgstr[0] "Klara filer: {finished} av {files}"
+msgstr[1] "Klara filer: {finished} av {files}"
 
 #. Translators: {result} is a sentence such as “2 files were converted.”
 #: src/ui/convert/running.rs
@@ -8243,7 +8243,7 @@ msgstr "Inget klistrades in, eftersom filerna började sparas"
 
 #: src/ui/editor/saving.rs
 msgid "Wait for the save to finish, or stop it, before closing"
-msgstr "Vänta tills filerna är sparade, eller stoppa det, innan du stänger"
+msgstr "Vänta tills filerna har sparats eller avbryt sparandet innan du stänger"
 
 #: src/ui/editor/saving.rs
 msgid "Wait for the files to finish loading"
@@ -8986,7 +8986,7 @@ msgstr "_Aktiverad"
 
 #: src/ui/library/equalizer.rs
 msgid "_Reset to Flat"
-msgstr "Återställ till _rak"
+msgstr "Återställ till _Rak"
 
 #: src/ui/library/equalizer.rs
 msgid "dB"
@@ -9651,13 +9651,13 @@ msgstr "{rows} av {all} hittades"
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} selected of {rows}"
-msgstr "{selected} av {rows} markerade"
+msgstr "{rows} · Markerat: {selected}"
 
 #. Translators: {rows} counts the files and subtracks that matched the search.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} selected of {rows} found"
-msgstr "{selected} av {rows} som hittades är markerade"
+msgstr "Hittade: {rows} · Markerat: {selected}"
 
 #: src/ui/library/rows.rs
 #, rust-format
@@ -9670,15 +9670,15 @@ msgstr[1] "{files} av {all} filer hittades"
 #, rust-format
 msgid "{selected} of {files} file selected"
 msgid_plural "{selected} of {files} files selected"
-msgstr[0] "{selected} av {files} fil markerad"
-msgstr[1] "{selected} av {files} filer markerade"
+msgstr[0] "Markerat: {selected} av {files} fil"
+msgstr[1] "Markerat: {selected} av {files} filer"
 
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} of {files} found file selected"
 msgid_plural "{selected} of {files} found files selected"
-msgstr[0] "{selected} av {files} hittad fil markerad"
-msgstr[1] "{selected} av {files} hittade filer markerade"
+msgstr[0] "Markerat: {selected} av {files} hittad fil"
+msgstr[1] "Markerat: {selected} av {files} hittade filer"
 
 #. Translators: {name} is the list or folder. {what} gives its counts and selection.
 #: src/ui/library/rows.rs
@@ -9817,7 +9817,7 @@ msgstr "Slå ihop med föregående"
 
 #: src/ui/library/subtracks.rs
 msgid "Open CUE Sheet"
-msgstr "Öppna CUE-lista"
+msgstr "Öppna CUE-fil"
 
 #: src/ui/library/subtracks.rs
 msgid "Take the subtracks from a CUE sheet, which stays as it is"
@@ -9871,11 +9871,11 @@ msgstr "Delspår {number} börjar vid {start}"
 
 #: src/ui/library/subtracks.rs
 msgid "CUE sheets (.cue)"
-msgstr "CUE-listor (.cue)"
+msgstr "CUE-filer (.cue)"
 
 #: src/ui/library/subtracks.rs
 msgid "Could not use this CUE sheet"
-msgstr "Kunde inte använda den här CUE-listan"
+msgstr "Kunde inte använda den här CUE-filen"
 
 #: src/ui/library/subtracks.rs
 msgid "_Number of subtracks"
@@ -10103,7 +10103,7 @@ msgstr "Hämtar version {version}…"
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is ready. If you restart, the app closes, installs it and opens again."
-msgstr "Version {version} är redo. Om du startar om stängs appen, installerar den och öppnas igen."
+msgstr "Version {version} är klar. Om du startar om stängs appen och den nya versionen installeras. Sedan öppnas appen igen."
 
 #: src/ui/library/updates.rs
 #, rust-format
@@ -10392,7 +10392,7 @@ msgstr "Ta med mappens _andra filer"
 
 #: src/ui/rename/editor.rs
 msgid "A FLAC file named .mp3 becomes .flac, and an .mp4 file with only sound becomes .m4a."
-msgstr "En FLAC-fil med namnet .mp3 blir .flac, och en .mp4-fil med bara ljud blir .m4a."
+msgstr "En FLAC-fil med filändelsen .mp3 får ändelsen .flac och en .mp4-fil med enbart ljud får ändelsen .m4a."
 
 #: src/ui/rename/editor.rs
 msgid "Correct file _extensions"
@@ -10907,8 +10907,8 @@ msgstr "Det finns inget att ångra"
 #, rust-format
 msgid "Delete the {copies} copy that the last one has made"
 msgid_plural "Delete the {copies} copies that the last one has made"
-msgstr[0] "Radera den {copies} kopia som det senaste namnbytet gjorde"
-msgstr[1] "Radera de {copies} kopior som det senaste namnbytet gjorde"
+msgstr[0] "Radera {copies} kopia som skapades vid det senaste namnbytet"
+msgstr[1] "Radera {copies} kopior som skapades vid det senaste namnbytet"
 
 #: src/ui/rename/window.rs
 #, rust-format
@@ -11130,8 +11130,8 @@ msgstr "Ett album får inga nya värden om biblioteket vet att det har en sådan
 #, rust-format
 msgid "{tracks} track has no place for some of these values. Only the library will have them."
 msgid_plural "{tracks} tracks have no place for some of these values. Only the library will have them."
-msgstr[0] "{tracks} spår har ingen plats för några av värdena. De finns då bara i biblioteket."
-msgstr[1] "{tracks} spår har ingen plats för några av värdena. De finns då bara i biblioteket."
+msgstr[0] "För {tracks} spår ryms inte alla värden i filen. De värden som inte ryms sparas bara i biblioteket."
+msgstr[1] "För {tracks} spår ryms inte alla värden i filerna. De värden som inte ryms sparas bara i biblioteket."
 
 #. Translators: Metadata in Files is a group of the settings.
 #: src/ui/replaygain/dialog.rs
@@ -11177,8 +11177,8 @@ msgstr[1] "Läser {done} av {total} filer"
 #, rust-format
 msgid "Measured {done} of {total} track · {saved} saved"
 msgid_plural "Measured {done} of {total} tracks · {saved} saved"
-msgstr[0] "Mätte {done} av {total} spår · {saved} sparade"
-msgstr[1] "Mätte {done} av {total} spår · {saved} sparade"
+msgstr[0] "Mätte {done} av {total} spår · Sparat: {saved}"
+msgstr[1] "Mätte {done} av {total} spår · Sparat: {saved}"
 
 #: src/ui/search.rs
 msgid "Search"
@@ -12337,13 +12337,13 @@ msgstr "{title}, ändrad"
 #: src/ui/wizard/locks.rs
 #, rust-format
 msgid "What you enter goes to all {files}. Click to let each have its own value (Ctrl+L)"
-msgstr "Det du anger gäller alla {files}. Klicka för att låta var och en ha sitt eget värde (Ctrl+L)"
+msgstr "Det du anger gäller alla {files}. Klicka för att kunna ange olika värden (Ctrl+L)"
 
 #. Translators: {files} is a text such as “3 files” or “3 subtracks”.
 #: src/ui/wizard/locks.rs
 #, rust-format
 msgid "What you enter goes to {some} of {files}. Click to let each have its own value (Ctrl+L)"
-msgstr "Det du anger gäller {some} av {files}. Klicka för att låta var och en ha sitt eget värde (Ctrl+L)"
+msgstr "Det du anger gäller {some} av {files}. Klicka för att kunna ange olika värden (Ctrl+L)"
 
 #: src/ui/wizard/locks.rs
 msgid "All have it already"
