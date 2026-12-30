@@ -1,4 +1,8 @@
-# Media Organizer. Draft translations for testing.
+# Media Organizer in British English.
+#
+# Only the texts that differ from the American English ones are translated. Leave the others empty,
+# and the app shows the English text. Words and spelling follow the British texts of GNOME, as those
+# of GTK are in the same windows: -ise, dialogue, tick, wastebasket.
 msgid ""
 msgstr ""
 "Project-Id-Version: media-organizer\n"
@@ -2128,7 +2132,7 @@ msgstr ""
 
 #: src/musicbrainz/client.rs
 msgid "Enter an album, artist, barcode, catalog number or release link."
-msgstr ""
+msgstr "Enter an album, artist, barcode, catalogue number or release link."
 
 #: src/musicbrainz/client.rs
 msgid "Use a link to a MusicBrainz release or its ID."
@@ -2192,7 +2196,7 @@ msgstr ""
 #. Translators: In “The file cannot be played: {reason}”. “It” is the file.
 #: src/player.rs
 msgid "it is not a recognized audio or video file"
-msgstr ""
+msgstr "it is not a recognised audio or video file"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the file.
 #: src/player.rs
@@ -3334,7 +3338,7 @@ msgstr ""
 
 #: src/tags/error.rs
 msgid "Not a recognized audio file"
-msgstr ""
+msgstr "Not a recognised audio file"
 
 #: src/tags/error.rs
 #, rust-format
@@ -3575,7 +3579,7 @@ msgstr ""
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Catalog number"
-msgstr ""
+msgstr "Catalogue number"
 
 #: src/tags/field.rs
 msgctxt "tag"
@@ -3710,7 +3714,7 @@ msgstr ""
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "License"
-msgstr ""
+msgstr "Licence"
 
 #: src/tags/field.rs
 msgctxt "tag"
@@ -3930,7 +3934,7 @@ msgstr ""
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Favorite"
-msgstr ""
+msgstr "Favourite"
 
 #: src/tags/field.rs
 msgctxt "tag"
@@ -4386,7 +4390,7 @@ msgstr ""
 
 #: src/tags/matroska/attachments.rs
 msgid "The attached files need distinct, nonzero numbers"
-msgstr ""
+msgstr "The attached files need distinct, non-zero numbers"
 
 #: src/tags/matroska/attachments.rs
 msgid "A track refers to a picture that would be removed"
@@ -4864,7 +4868,7 @@ msgstr ""
 
 #: src/tags/text.rs
 msgid "Enter 1 for a favorite, or nothing"
-msgstr ""
+msgstr "Enter 1 for a favourite, or nothing"
 
 #: src/tags/text.rs
 msgid "Enter 1 for a compilation, or 0"
@@ -5070,7 +5074,7 @@ msgstr ""
 
 #: src/ui/appearance/page.rs
 msgid "Color _mode"
-msgstr ""
+msgstr "Colour _mode"
 
 #: src/ui/appearance/page.rs
 msgid "Show _window controls"
@@ -5082,11 +5086,11 @@ msgstr ""
 
 #: src/ui/appearance/page.rs
 msgid "Panel colors"
-msgstr ""
+msgstr "Panel colours"
 
 #: src/ui/appearance/page.rs
 msgid "Each color comes with shades for rows, selections and icons. The Media Organizer theme uses them."
-msgstr ""
+msgstr "Each colour comes with shades for rows, selections and icons. The Media Organizer theme uses them."
 
 #: src/ui/appearance/page.rs
 msgid "Example"
@@ -5244,7 +5248,7 @@ msgstr ""
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "row {row}, column {column} through row {last_row}, column {last_column}"
-msgstr ""
+msgstr "row {row}, column {column} to row {last_row}, column {last_column}"
 
 #. Translators: {cell} is what a screen reader says about a cell. {cells} is a list such
 #. as “row 1, column 2; row 3, column 2 through row 5, column 4”.
@@ -5307,7 +5311,7 @@ msgstr ""
 #: src/ui/canvas/imp/bulk.rs
 #, rust-format
 msgid "{title} · rows {first} through {last}"
-msgstr ""
+msgstr "{title} · rows {first} to {last}"
 
 #. Translators: {title} is the name of a column.
 #: src/ui/canvas/imp/bulk.rs
@@ -6218,7 +6222,7 @@ msgstr ""
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Catalog"
-msgstr ""
+msgstr "Catalogue"
 
 #. Translators: How many tracks a release has.
 #: src/ui/cells/lookup/search.rs
@@ -6235,7 +6239,7 @@ msgstr ""
 #. Translators: What to enter there. The link is that of a release at MusicBrainz.
 #: src/ui/cells/lookup/search.rs
 msgid "Barcode, catalog number or release link"
-msgstr ""
+msgstr "Barcode, catalogue number or release link"
 
 #: src/ui/cells/lookup/search.rs
 msgctxt "button"
@@ -6395,7 +6399,7 @@ msgstr ""
 
 #: src/ui/cells/number.rs
 msgid "Enter a nonnegative integer for the start value."
-msgstr ""
+msgstr "Enter a non-negative integer for the start value."
 
 #. Translators: {songs} is “Song title” in quotes, or a number such as “3 Files”.
 #: src/ui/cells/pictures.rs
@@ -6703,8 +6707,8 @@ msgstr[1] ""
 #, rust-format
 msgid "{split}. {cells} cell with separate values skipped, as these need the dialog"
 msgid_plural "{split}. {cells} cells with separate values skipped, as these need the dialog"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{split}. {cells} cell with separate values skipped, as these need the dialogue"
+msgstr[1] "{split}. {cells} cells with separate values skipped, as these need the dialogue"
 
 #. Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
 #. such as “3 Files”.
@@ -8711,11 +8715,11 @@ msgstr ""
 
 #: src/ui/library/deleting.rs
 msgid "Move to _Trash"
-msgstr ""
+msgstr "Move to _Wastebasket"
 
 #: src/ui/library/deleting.rs
 msgid "Cannot move it to the trash"
-msgstr ""
+msgstr "Cannot move it to the wastebasket"
 
 #. Translators: {name} is a file and {size} how large it is, such as 3.5 MB.
 #: src/ui/library/deleting.rs
@@ -8826,8 +8830,8 @@ msgstr[1] ""
 #, rust-format
 msgid "Only the library has some values of {files} file. They are lost, also if you take the file out of the trash again."
 msgid_plural "Only the library has some values of {files} files. They are lost, also if you take the files out of the trash again."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Only the library has some values of {files} file. They are lost, also if you take the file out of the wastebasket again."
+msgstr[1] "Only the library has some values of {files} files. They are lost, also if you take the files out of the wastebasket again."
 
 #: src/ui/library/deleting.rs
 msgid "There is no Recycle Bin for this, so it can only be deleted permanently."
@@ -8835,7 +8839,7 @@ msgstr ""
 
 #: src/ui/library/deleting.rs
 msgid "There is no trash for this, so it can only be deleted permanently."
-msgstr ""
+msgstr "There is no wastebasket for this, so it can only be deleted permanently."
 
 #: src/ui/library/deleting.rs src/ui/library/rows.rs
 #, rust-format
@@ -8977,7 +8981,7 @@ msgstr ""
 
 #: src/ui/library/equalizer.rs
 msgid "Equalizer"
-msgstr ""
+msgstr "Equaliser"
 
 #: src/ui/library/equalizer.rs
 msgid "_Enabled"
@@ -9152,7 +9156,7 @@ msgstr ""
 
 #: src/ui/library/marks.rs
 msgid "Favorite for the whole file"
-msgstr ""
+msgstr "Favourite for the whole file"
 
 #: src/ui/library/marks.rs
 msgid "Could not save the rating"
@@ -9160,7 +9164,7 @@ msgstr ""
 
 #: src/ui/library/marks.rs
 msgid "Could not save the favorite"
-msgstr ""
+msgstr "Could not save the favourite"
 
 #: src/ui/library/navigation.rs
 msgid "Libraries, folders and tags"
@@ -9205,7 +9209,7 @@ msgstr ""
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The favorites of every library"
-msgstr ""
+msgstr "The favourites of every library"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by rating"
@@ -9397,11 +9401,11 @@ msgstr ""
 #: src/ui/library/player.rs
 #, rust-format
 msgid "Equalizer: {preset}"
-msgstr ""
+msgstr "Equaliser: {preset}"
 
 #: src/ui/library/player.rs src/ui/library/player/controls.rs
 msgid "Equalizer: off"
-msgstr ""
+msgstr "Equaliser: off"
 
 #: src/ui/library/player.rs src/ui/library/player/controls.rs
 msgid "Repeat: off"
@@ -9469,7 +9473,7 @@ msgstr ""
 #: src/ui/library/player/controls.rs src/ui/library/video.rs
 #: src/ui/library/video/visualizer.rs
 msgid "Visualizer"
-msgstr ""
+msgstr "Visualiser"
 
 #: src/ui/library/player/controls.rs
 msgctxt "player"
@@ -9491,7 +9495,7 @@ msgstr ""
 
 #: src/ui/library/playlist.rs
 msgid "Randomize Order"
-msgstr ""
+msgstr "Randomise Order"
 
 #: src/ui/library/playlist.rs
 msgid "Remove from Playlist"
@@ -9901,7 +9905,7 @@ msgstr ""
 #: src/ui/library/subtracks.rs
 #, rust-format
 msgid "“{sheet}” is moved to the trash."
-msgstr ""
+msgstr "“{sheet}” is moved to the wastebasket."
 
 #: src/ui/library/subtracks.rs
 #, rust-format
@@ -9989,8 +9993,8 @@ msgstr[1] ""
 #, rust-format
 msgid "{files} CUE file is moved to the trash."
 msgid_plural "{files} CUE files are moved to the trash."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} CUE file is moved to the wastebasket."
+msgstr[1] "{files} CUE files are moved to the wastebasket."
 
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
@@ -10138,15 +10142,15 @@ msgstr ""
 
 #: src/ui/library/video.rs
 msgid "Close Visualizer"
-msgstr ""
+msgstr "Close Visualiser"
 
 #: src/ui/library/video.rs
 msgid "Theater mode"
-msgstr ""
+msgstr "Theatre mode"
 
 #: src/ui/library/video.rs
 msgid "Close theater mode"
-msgstr ""
+msgstr "Close theatre mode"
 
 #: src/ui/library/video.rs
 #, rust-format
@@ -10160,11 +10164,11 @@ msgstr ""
 
 #: src/ui/library/video.rs
 msgid "Video (or the visualizer for songs)"
-msgstr ""
+msgstr "Video (or the visualiser for songs)"
 
 #: src/ui/library/video.rs
 msgid "Visualizer (or the picture of a video)"
-msgstr ""
+msgstr "Visualiser (or the picture of a video)"
 
 #: src/ui/library/video/menu.rs
 msgid "Disc Menu"
@@ -10196,7 +10200,7 @@ msgstr ""
 
 #: src/ui/library/video/menu.rs
 msgid "Theater Mode"
-msgstr ""
+msgstr "Theatre Mode"
 
 #: src/ui/library/video/menu.rs
 msgid "Fullscreen"
@@ -11221,7 +11225,7 @@ msgstr ""
 
 #: src/ui/settings/artists.rs
 msgid "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialog that splits a single tag can choose differently."
-msgstr ""
+msgstr "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialogue that splits a single tag can choose differently."
 
 #: src/ui/settings/artists.rs
 msgid "Replace _joiners when splitting"
@@ -11494,11 +11498,11 @@ msgstr ""
 
 #: src/ui/settings/files.rs
 msgid "Period at the start"
-msgstr ""
+msgstr "Full stop at the start"
 
 #: src/ui/settings/files.rs
 msgid "Period at the end of a folder"
-msgstr ""
+msgstr "Full stop at the end of a folder"
 
 #: src/ui/settings/files.rs
 msgid "Names of devices, such as CON"
@@ -11510,7 +11514,7 @@ msgstr ""
 
 #: src/ui/settings/files.rs
 msgid "Tags can have characters that the names of files and folders cannot have on every system. Those with a check mark are replaced when you rename files. Turn off what your systems allow, change what takes its place, or add texts of your own."
-msgstr ""
+msgstr "Tags can have characters that the names of files and folders cannot have on every system. Those with a tick are replaced when you rename files. Turn off what your systems allow, change what takes its place, or add texts of your own."
 
 #: src/ui/settings/files.rs
 msgid "Add a text to replace to the end of the list"
@@ -11747,7 +11751,7 @@ msgstr ""
 #. Translators: Tags from File Name is a command.
 #: src/ui/settings/names.rs
 msgid "Tags from File Name in the tag editor changes a name by the rules with a check mark, in this order, before it looks for tags in it. The files keep their names."
-msgstr ""
+msgstr "Tags from File Name in the tag editor changes a name by the rules with a tick, in this order, before it looks for tags in it. The files keep their names."
 
 #: src/ui/settings/names.rs
 msgid "Defaults"
@@ -11797,7 +11801,7 @@ msgstr ""
 
 #: src/ui/settings/navigation.rs
 msgid "The groups with a check mark are in the Navigation panel, in this order."
-msgstr ""
+msgstr "The groups with a tick are in the Navigation panel, in this order."
 
 #: src/ui/settings/navigation.rs
 msgid "Move the selected group up (Alt+Up)"
@@ -11845,7 +11849,7 @@ msgstr ""
 
 #: src/ui/settings/search.rs
 msgid "A search finds the files that have each of its words in at least one of the places checked here. It makes no difference which columns are shown."
-msgstr ""
+msgstr "A search finds the files that have each of its words in at least one of the places ticked here. It makes no difference which columns are shown."
 
 #: src/ui/settings/search.rs
 msgid "Also search custom tags that are added _later"
@@ -11853,7 +11857,7 @@ msgstr ""
 
 #: src/ui/settings/search.rs
 msgid "Nothing is checked, so a search finds no files."
-msgstr ""
+msgstr "Nothing is ticked, so a search finds no files."
 
 #: src/ui/settings/search.rs
 msgctxt "settings"
