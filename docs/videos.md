@@ -105,4 +105,4 @@ open it, which can take some seconds.
 - **A disc with files** works like a folder.
 
 Nothing can be saved on a disc. To get the songs of a CD into your collection, the app can copy
-them to your drive as files with tags, which is called ripping.
+them to your drive as files with tags, which is called [ripping](./ripping.md).

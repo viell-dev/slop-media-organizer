@@ -57,7 +57,5 @@ Mapping** can make it read and write them.
 
 ## What comes next
 
-This is the last page about finding and playing. The pages about editing tags, renaming files and
-the settings for what a save keeps and removes are not written yet. Until then, the
-[full description of the app](https://github.com/viell-dev/slop-media-organizer/blob/main/README.md#using-the-app)
-has all of that.
+This is the last page about finding and playing. The next pages are about putting a collection in
+order, and start with [the tag editor](./edit-tags.md).
