@@ -42,7 +42,13 @@ pub(super) fn round_trip(app: &gtk::Application) {
     }
     entry.set_text(" Books ");
     respond("Create");
-    wait_for(|| library.summary.text() == "Books · 0 files");
+    // It says how to add a folder, as the first one did.
+    let invites = |name: &str| library.welcome.is_visible() && library.summary.text() == name;
+    wait_for(|| invites("Books"));
+    nav.choose(0, "My Library");
+    assert!(!library.welcome.is_visible());
+    nav.choose(0, "Books");
+    assert!(invites("Books"));
     let books = nav.library().unwrap();
     command(&library, 0, "Books", "Rename Library");
     let dialog = opened("Rename Library");
@@ -50,7 +56,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(entry.text(), "Books");
     entry.set_text("Spoken");
     respond("Rename");
-    wait_for(|| library.summary.text() == "Spoken · 0 files");
+    wait_for(|| invites("Spoken"));
     assert_eq!(nav.library(), Some(books));
 
     // The chosen library, then its chosen folder, decide where both folders go without asking.
@@ -58,6 +64,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     library.show_folder(first.clone());
     wait_for_library(&library, 2, 0);
     assert_eq!(nav.name(), "Books");
+    assert!(!library.welcome.is_visible());
     library.show_folder(folder("Talks"));
     wait_for_library(&library, 3, 0);
     assert_eq!(nav.below(&["Spoken"]), ["Books", "Talks"]);
@@ -89,6 +96,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(folders, ["Books", "More", "Music", "Talks"]);
     assert!(library.state.borrow().positions.contains_key(&original));
     fs::rename(hidden, &file).unwrap();
+    nav.choose(0, "My Library");
+    assert!(invites("My Library"), "its last folder is gone");
+    assert!(nav.select(&Target::All));
+    assert!(!library.welcome.is_visible());
+    assert!(nav.select(&Target::Library(books)));
     window.close();
     wait_for(|| !window.is_visible());
 

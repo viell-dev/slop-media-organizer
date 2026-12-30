@@ -1542,8 +1542,13 @@ impl Library {
             .canvas
             .read_grid(|grid| rows::summary(grid, &name, searched));
         let opening = !state.ready && state.jobs.is_some();
-        let in_locations = target.is_some_and(|target| target.in_locations());
-        let is_empty = !opening && !state.unavailable && state.roots.is_empty();
+        let in_locations = target.as_ref().is_some_and(Target::in_locations);
+        // Neither the whole collection nor a library has anything to list without a folder.
+        let has_folder = match &target {
+            Some(Target::Library(id)) => state.roots.iter().any(|root| root.library == *id),
+            _ => !state.roots.is_empty(),
+        };
+        let is_empty = !opening && !state.unavailable && !has_folder;
         self.welcome.set_visible(is_empty && !in_locations);
         let text = if in_locations {
             let text = match &state.live {
