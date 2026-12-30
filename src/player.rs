@@ -820,7 +820,7 @@ impl Engine {
                 &self.file.path,
                 self.disc.as_ref(),
                 title,
-                self.navigation.is_some(),
+                self.navigation.as_ref().map(|nav| nav.look),
             )
         } else {
             self.mpv
