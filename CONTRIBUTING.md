@@ -178,4 +178,7 @@ from the list of exceptions as you mark them.
 
 [Translating the app](./docs/translating.md) says how a language starts, how a draft is tried in the
 app, and when a release has it. The two forms for one and many work for English and Swedish. A
-language with other rules needs a change to the code in `src/translation` first.
+language with other rules needs a change to the code in `src/translation` first. A new language also
+needs a `Comment` in the desktop entry and the texts of the Windows setup, which are in
+`packaging/windows_setup.iss`. The `Comment` has a `#` in front of it until the sign-off, as desktops
+would show it at once. A test fails if the entry and [po/languages](./po/languages) do not match.

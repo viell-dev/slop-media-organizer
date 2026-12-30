@@ -3,6 +3,7 @@
 ; - Icon: the icon of the app
 ; - Version: the version of the app
 ; - Number: the version without the part after its hyphen
+; - the languages that the app offers besides American English, such as sv
 
 #define App "Media Organizer"
 #define Program "media-organizer"
@@ -40,6 +41,40 @@ Compression=lzma2/max
 SetupIconFile={#Icon}
 UninstallDisplayIcon={app}\bin\{#Program}.exe
 WizardStyle=modern dynamic
+; Setup is in the language of Windows, or in English if it does not have that one. It asks nobody, and
+; an update does not stay in a language that was only taken as there was no better one.
+ShowLanguageDialog=no
+UsePreviousLanguage=no
+
+; A language is only here if the app has it too. British English would not change a word on the pages
+; that are shown, so it has none.
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+#ifdef sv
+Name: "sv"; MessagesFile: "compiler:Languages\Swedish.isl"
+#endif
+
+#ifdef sv
+[Messages]
+; This one has a grammar mistake in Swedish.isl.
+sv.ReadyLabel2a=Klicka på Installera om du vill fortsätta, eller på Tillbaka om du vill granska eller ändra något.
+#endif
+
+[CustomMessages]
+StillOpen={#App} is still open.%n%nIt does not close while it has edits to save, or while it saves or renames files. Finish that, close it, and then click Retry.
+Elsewhere={#App} is installed in %1. To move it, remove it there first. Nothing was changed.
+NotClosed={#App} is still open. Nothing was changed.
+DeleteData=Your library, playlist and settings are still in this folder. {#App} finds them there if you install it again.%n%n%1%n%nDo you want to delete the folder as well? Tags that are only in the library are lost then. Files in other places, such as your music, stay as they are.
+Halfway=Renaming files was interrupted, and those that still have temporary names do not get their names back if you delete the folder.
+NotDeleted=Not everything in the folder could be deleted. Maybe a program still uses it.
+#ifdef sv
+sv.StillOpen={#App} är fortfarande öppet.%n%nDet stängs inte så länge det har ändringar som inte är sparade, eller medan det sparar eller byter namn på filer. Gör klart det, stäng programmet och klicka sedan på Försök igen.
+sv.Elsewhere={#App} är installerat i %1. Avinstallera det där först om du vill flytta det. Ingenting har ändrats.
+sv.NotClosed={#App} är fortfarande öppet. Ingenting har ändrats.
+sv.DeleteData=Ditt bibliotek, din spellista och dina inställningar finns kvar i den här mappen. {#App} hittar dem där om du installerar det igen.%n%n%1%n%nVill du ta bort mappen också? Taggar som bara finns i biblioteket går då förlorade. Filer på andra ställen, till exempel din musik, lämnas som de är.
+sv.Halfway=Ett namnbyte på filer avbröts. De filer som fortfarande har tillfälliga namn får inte tillbaka sina egna om du tar bort mappen.
+sv.NotDeleted=Allt i mappen kunde inte tas bort. Ett program kanske fortfarande använder något i den.
+#endif
 
 [Files]
 ; An older version replaces a newer one as well.
@@ -115,10 +150,8 @@ begin
       Sleep(100);
       Waited := Waited + 100;
     end;
-    if AppRuns and (SuppressibleMsgBox('{#App} is still open.' + #13#10#13#10
-      + 'It does not close while it has edits to save, or while it saves or renames files. '
-      + 'Finish that, close it, and then click Retry.',
-      mbError, MB_RETRYCANCEL, IDCANCEL) = IDCANCEL) then
+    if AppRuns and (SuppressibleMsgBox(CustomMessage('StillOpen'), mbError, MB_RETRYCANCEL,
+      IDCANCEL) = IDCANCEL) then
     begin
       Result := False;
       exit;
@@ -134,10 +167,9 @@ var
 begin
   Installed := WizardForm.PrevAppDir;
   if DirExists(Installed) and (CompareText(Installed, ExpandConstant('{app}')) <> 0) then
-    Result := '{#App} is installed in ' + Installed + '. To move it, remove it there first. '
-      + 'Nothing was changed.'
+    Result := FmtMessage(CustomMessage('Elsewhere'), [Installed])
   else if not CloseApp then
-    Result := '{#App} is still open. Nothing was changed.';
+    Result := CustomMessage('NotClosed');
 end;
 
 procedure AddToList;
@@ -215,20 +247,14 @@ end;
 { Offer to delete the library and the settings. }
 procedure AskAboutData(Folder: String);
 var
-  Lost: String;
+  Question: String;
 begin
-  Lost := 'Tags that are only in the library are lost then.';
+  Question := FmtMessage(CustomMessage('DeleteData'), [Folder]);
   if FileExists(Folder + '\rename-pending.txt') then
-    Lost := Lost + ' Renaming files was interrupted, and those that still have temporary names do '
-      + 'not get their names back.';
-  if (MsgBox('Your library, playlist and settings are still in this folder. {#App} finds them '
-      + 'there if you install it again.' + #13#10#13#10 + Folder + #13#10#13#10
-      + 'Do you want to delete the folder as well? ' + Lost
-      + ' Files in other places, such as your music, stay as they are.',
-      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)
+    Question := Question + #13#10#13#10 + CustomMessage('Halfway');
+  if (MsgBox(Question, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)
     and not DelTree(Folder, True, True, True) then
-    MsgBox('Not everything in the folder could be deleted. Maybe a program still uses it.',
-      mbError, MB_OK);
+    MsgBox(CustomMessage('NotDeleted'), mbError, MB_OK);
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);

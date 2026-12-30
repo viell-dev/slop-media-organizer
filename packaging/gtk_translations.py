@@ -1,4 +1,4 @@
-"""Install GTK and GLib's own catalogs for the languages that build.rs offers."""
+"""Install GTK and GLib's own catalogs for the languages that the app offers."""
 
 import os
 import shutil
@@ -8,14 +8,16 @@ from pathlib import Path
 LANGUAGES = Path(__file__).resolve().parents[1] / "po/languages"
 
 
-def install(package, gtk, glib, languages=LANGUAGES):
+def offered(languages=LANGUAGES):
+    """Return the languages that build.rs puts into the app besides American English."""
     drafts = os.environ.get("ALLOW_UNCHECKED_LANGUAGES") == "1"
-    for row in languages.read_text(encoding="utf-8").splitlines():
-        if row.startswith("#"):
-            continue
-        key, _, checked_by = row.split("|")
-        if not (drafts or checked_by.strip()):
-            continue
+    rows = languages.read_text(encoding="utf-8").splitlines()
+    fields = [row.split("|") for row in rows if not row.startswith("#")]
+    return [key for key, _, checked_by in fields if drafts or checked_by.strip()]
+
+
+def install(package, gtk, glib, languages=LANGUAGES):
+    for key in offered(languages):
         folder = Path("share/locale") / key / "LC_MESSAGES"
         (package / folder).mkdir(parents=True, exist_ok=True)
         for prefix, name in [(gtk, "gtk40.mo"), (glib, "glib20.mo")]:
