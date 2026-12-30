@@ -6911,7 +6911,7 @@ msgstr "Beräkna"
 #: src/ui/cells/tempo.rs
 #, rust-format
 msgid "BPM · {consistent} consistent · {unsure} unsure"
-msgstr "BPM · Samstämmigt: {consistent} · Osäkert: {unsure}"
+msgstr "BPM · Jämnt: {consistent} · Osäkert: {unsure}"
 
 #. Translators: How many files were skipped.
 #: src/ui/cells/tempo.rs src/ui/editor/gain.rs
@@ -6935,7 +6935,7 @@ msgstr[1] "Tempot i {songs} låtar beräknas utifrån ljudet."
 
 #: src/ui/cells/tempo.rs
 msgid "Calculated tempos can be wildly wrong. Consistent means the estimates agree. Even halving or doubling the number may miss the beat. Check by ear before saving."
-msgstr "Det beräknade tempot kan vara helt fel. Samstämmigt betyder att uppskattningarna stämmer överens. Även om du halverar eller fördubblar värdet kan det bli fel. Lyssna och kontrollera innan du sparar."
+msgstr "Det beräknade tempot kan vara helt fel. Jämnt betyder att uppskattningarna stämmer överens. Även om du halverar eller fördubblar värdet kan det bli fel. Lyssna och kontrollera innan du sparar."
 
 #: src/ui/cells/tempo.rs
 msgid "A question mark beside a row and its BPM means the result is unsure."
@@ -6943,7 +6943,7 @@ msgstr "Ett frågetecken bredvid en rad och dess BPM betyder att resultatet är 
 
 #: src/ui/cells/tempo.rs
 msgid "Consistent BPM · Both detectors and three parts of the song agree"
-msgstr "Samstämmigt BPM · Metoderna stämmer överens och tempot är ungefär detsamma i tre delar av låten"
+msgstr "Jämnt BPM · Metoderna stämmer överens och tempot är ungefär detsamma i tre delar av låten"
 
 #: src/ui/cells/tempo.rs
 msgid "Unsure BPM · Tap along to check the tempo"
@@ -8337,7 +8337,7 @@ msgstr "Sökväg:"
 
 #: src/ui/guide.rs
 msgid "Could not open the guide"
-msgstr "Kunde inte öppna handboken"
+msgstr "Kunde inte öppna manualen"
 
 #: src/ui/issues.rs
 msgid "Tag editor issues"
@@ -8353,7 +8353,7 @@ msgstr "Problem med ReplayGain"
 
 #: src/ui/issues.rs
 msgid "Save Information"
-msgstr "När du sparar"
+msgstr "Information om sparandet"
 
 #: src/ui/issues.rs
 msgid "Info"
@@ -9745,7 +9745,7 @@ msgstr "Lägg till delspår i spellistan"
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "Play {rows} Next"
-msgstr "Spela upp {rows} härnäst"
+msgstr "Spela upp {rows} som nästa"
 
 #: src/ui/library/rows.rs
 #, rust-format
@@ -11201,11 +11201,11 @@ msgstr "Sök"
 #. Translators: The guide is the documentation of the app on its website.
 #: src/ui/settings/about.rs
 msgid "Open _Guide"
-msgstr "Öppna _handboken"
+msgstr "Öppna _manualen"
 
 #: src/ui/settings/about.rs
 msgid "Open the guide in your browser (F1)"
-msgstr "Öppna handboken i webbläsaren (F1)"
+msgstr "Öppna manualen i webbläsaren (F1)"
 
 #: src/ui/settings/about.rs
 msgid "Report a _Problem"
@@ -11214,7 +11214,7 @@ msgstr "Rapportera ett _problem"
 #. Translators: The buttons are “Open Guide” and “Report a Problem”.
 #: src/ui/settings/about.rs
 msgid "Both buttons open a page of the guide, which is in English."
-msgstr "Båda knapparna öppnar en sida i handboken, som är på engelska."
+msgstr "Båda knapparna öppnar en sida i manualen, som är på engelska."
 
 #: src/ui/settings/about.rs
 msgid "Media Organizer is free software under the GNU General Public License, version 3 or later."
@@ -11975,7 +11975,7 @@ msgstr "Dold"
 
 #: src/ui/settings/tags.rs
 msgid "What a save does"
-msgstr "När du sparar"
+msgstr "Vad som händer när du sparar"
 
 #: src/ui/settings/tags.rs
 msgctxt "heading"

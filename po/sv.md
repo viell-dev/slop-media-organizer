@@ -60,7 +60,7 @@ The first table was agreed with the maintainer.
 | CUE sheet, CUE file     | CUE-lista, CUE-fil     | The list can also be in the tags of a file. Where only the file can be meant, it is “CUE-fil”.                                               |
 | check mark, select      | ikryssad, markerad     | What is checked is “ikryssat”. What is selected in a list is “markerat”.                                                                     |
 | issue                   | problem                |                                                                                                                                              |
-| guide (the website)     | handbok                | “Guide” is the wizard.                                                                                                                       |
+| guide (the website)     | manual                 | “Guide” is the wizard.                                                                                                                       |
 
 ### Tags and the tag editor
 
@@ -85,6 +85,8 @@ The first table was agreed with the maintainer.
 | Uppercase, Lowercase    | Versaler, Gemener                  | Title case is “Stor bokstav i varje ord”, sentence case “Stor bokstav först”.                                  |
 | preset, default         | förinställning, standard           |                                                                                                                |
 | Preview                 | Förhandsvisning                    |                                                                                                                |
+| Save Information        | Information om sparandet           |                                                                                                                |
+| consistent, unsure      | jämnt, osäkert                     | For a calculated BPM.                                                                                          |
 
 ### Sound and playback
 
@@ -98,6 +100,7 @@ The first table was agreed with the maintainer.
 | equalizer, preamp        | equalizer, förförstärkning      |                                                                       |
 | crossfade                | övertoning                      |                                                                       |
 | shuffle, repeat          | blanda, upprepa                 |                                                                       |
+| Play … Next              | Spela upp … som nästa           | “Härnäst” is too formal.                                              |
 | visualizer, theater mode | visualisering, bioläge          |                                                                       |
 | cover                    | omslag                          |                                                                       |
 | lyrics                   | låttext                         |                                                                       |
