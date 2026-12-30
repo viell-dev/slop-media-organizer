@@ -235,16 +235,20 @@ fn disc_menus(window: &gtk::ApplicationWindow, library: &Library) {
         let opened = Instant::now();
         wait_for(|| opened.elapsed() >= Duration::from_secs(1));
     };
-    let click = |aspect: f64| {
+    let controllers = area.observe_controllers();
+    let all = || controllers.iter::<gtk::glib::Object>().map(Result::unwrap);
+    let point = |aspect: f64, side: f64| {
         let width = f64::from(area.width());
         let height = f64::from(area.height());
-        let x = width / 2.0 + width.min(height * aspect) / 4.0;
+        let x = width / 2.0 + side * width.min(height * aspect) / 4.0;
         let y = height / 2.0;
-        let controllers = area.observe_controllers();
-        let all = || controllers.iter::<gtk::glib::Object>().map(Result::unwrap);
         for motion in all().filter_map(|c| c.downcast::<gtk::EventControllerMotion>().ok()) {
             motion.emit_by_name::<()>("motion", &[&x, &y]);
         }
+        (x, y)
+    };
+    let click = |aspect| {
+        let (x, y) = point(aspect, 1.0);
         let clicks = all().filter_map(|c| c.downcast::<gtk::GestureClick>().ok());
         let button = clicks.filter(|click| click.button() == gdk::BUTTON_PRIMARY);
         for click in button {
@@ -267,6 +271,8 @@ fn disc_menus(window: &gtk::ApplicationWindow, library: &Library) {
     activate(library, "play-pause");
     open();
     press(gdk::Key::Right);
+    // GTK can send a motion signal without a real pointer event after a key press.
+    point(4.0 / 3.0, -1.0);
     press(gdk::Key::Return);
     length(13.0);
     assert_eq!(player.number(), number);

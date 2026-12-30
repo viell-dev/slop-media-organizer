@@ -460,8 +460,11 @@ impl Video {
     fn connect_area(self: &Rc<Self>) {
         let motion = gtk::EventControllerMotion::new();
         let weak = Rc::downgrade(self);
-        motion.connect_motion(move |_, x, y| {
-            if let Some(video) = weak.upgrade()
+        motion.connect_motion(move |motion, x, y| {
+            // GTK also sends motion without a timestamp when keyboard focus changes.
+            // A resting pointer would undo what the arrow key just selected.
+            if motion.current_event_time() != gdk::CURRENT_TIME
+                && let Some(video) = weak.upgrade()
                 && video.in_menu.get()
             {
                 video.point(x, y, DiscAction::Point);
