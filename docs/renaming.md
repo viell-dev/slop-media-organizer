@@ -59,6 +59,23 @@ that they lack, or rename the others without them.
 also works after you have closed the app. Only the last rename can be undone, and only while no
 other file has taken one of the old names.
 
+## New files wait in the folder incoming
+
+New files often need work before they belong in the collection. A folder named `incoming`, at the
+top of a library folder, is the place where they can wait. The files in it are in the library
+like any others, so you can play and tag them.
+
+1. **Get the files into `incoming`.** [Ripping a CD](./ripping.md) puts the new songs there, and
+   [converting](./converting.md) can. Put an album that you have bought or downloaded there
+   yourself, in a folder of its own, and choose **Refresh**.
+2. **Check the tags.** Choose `incoming` below its library folder in **Navigation** to see only
+   what is new, and correct the tags with any of the ways from the pages before this one.
+3. **Move the files into the collection.** Select them, choose **Rename Files** and the template
+   **Albums**. The songs go to the folders of their artist and album, and their covers go along.
+
+`incoming` itself stays when it is empty, ready for the next album. Files whose tags you trust do
+not have to wait there. Rip or convert them into another folder.
+
 ## Characters that a name cannot have
 
 A title can have characters that a file name cannot have, such as `?` or `:`. At first, each of
@@ -155,20 +172,3 @@ offers **Leave the Files as They Are**. Some files can then have names that star
 
 On Windows, a file cannot be renamed while another program uses it, and the app says so. The
 file that the app plays itself can be renamed.
-
-## New files wait in the folder incoming
-
-New files often need work before they belong in the collection. A folder named `incoming`, at the
-top of a library folder, is the place where they can wait. The files in it are in the library
-like any others, so you can play and tag them.
-
-1. **Get the files into `incoming`.** [Ripping a CD](./ripping.md) puts the new songs there, and
-   [converting](./converting.md) can. Put an album that you have bought or downloaded there
-   yourself, in a folder of its own, and choose **Refresh**.
-2. **Check the tags.** Choose `incoming` below its library folder in **Navigation** to see only
-   what is new, and correct the tags with any of the ways from the pages before this one.
-3. **Move the files into the collection.** Select them, choose **Rename Files** and the template
-   **Albums**. The songs go to the folders of their artist and album, and their covers go along.
-
-`incoming` itself stays when it is empty, ready for the next album. Files whose tags you trust do
-not have to wait there. Rip or convert them into another folder.
