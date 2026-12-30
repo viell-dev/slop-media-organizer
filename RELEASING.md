@@ -40,7 +40,9 @@ CLI with permission to push tags. GitHub Actions publishes the assets for Linux 
    commit to be tagged. A PR's CI or another commit's CI cannot qualify the
    candidate.
 
-Before the first stable release, agree on the stable release goal and record a human
+The goal for the first stable release, `0.1.0`, is agreed on in
+[#589](https://github.com/viell-dev/slop-media-organizer/issues/589): what it contains, and
+when the test builds become betas and release candidates. Before that release, record a human
 report from installing and using a representative candidate for the main workflow.
 Repeat focused human testing after substantial UI or workflow changes. Record the
 report separately from the disposition, resolve release blockers, and record any
