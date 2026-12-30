@@ -37,7 +37,7 @@ use windows::{
 };
 
 use super::{Copying, Error, OLD, Pending, cannot_create};
-use crate::{paths, pending};
+use crate::{paths, pending, tags::error::Displaced};
 
 /// Open the file that is to be replaced. No other program can write to it until it is closed, and
 /// this fails if one could already. The player can go on reading it.
@@ -238,7 +238,10 @@ fn fill(target: &Path, copy: &Path, old: &Path) -> io::Result<()> {
     if let Err(error) = rename(copy, target) {
         return Err(match rename(old, target) {
             Ok(()) => error,
-            Err(_) => io::Error::other(format!("{error}. The file is now {}", old.display())),
+            Err(_) => io::Error::other(Displaced {
+                error,
+                path: old.to_owned(),
+            }),
         });
     }
     // Its name stays until the player closes it. The new file is there, so the save has worked even
@@ -612,8 +615,13 @@ mod tests {
         let old = make_room(&path)?;
         fs::write(&path, "Another file")?;
         fs::write(&copy, "The copy")?;
-        let taken = fill(&path, &copy, &old).unwrap_err().to_string();
-        assert!(taken.contains(old.to_str().unwrap()), "{taken}");
+        let taken = Error::from(fill(&path, &copy, &old).unwrap_err());
+        let shown = taken.describe(&crate::tags::Custom::default());
+        assert_eq!(shown, taken.to_string());
+        assert!(
+            shown.ends_with(&format!(". The file is now {}", old.display())),
+            "{shown}"
+        );
         assert_eq!(fs::read(&path)?, b"Another file");
         assert_eq!(fs::read(&old)?, original);
         Ok(())
