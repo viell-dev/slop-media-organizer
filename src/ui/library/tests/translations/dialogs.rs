@@ -3,7 +3,7 @@
 use media_organizer::{
     folder::Records,
     tags::{Location, NativeKey, Use},
-    tr,
+    tr, tr_in,
 };
 
 use super::{
@@ -168,6 +168,7 @@ fn of_the_app(library: &Rc<Library>, window: &gtk::Window, dir: &Path) {
     let equalizer = opened(tr!("Equalizer"));
     // The names of the presets are in a list, which only opens on a click.
     check("the equalizer", unmarked(&equalizer), 20);
+    equalizer_presets(library, &equalizer);
     equalizer.close();
 
     let updates = library.updates.as_ref().unwrap();
@@ -190,6 +191,28 @@ fn of_the_app(library: &Rc<Library>, window: &gtk::Window, dir: &Path) {
     missing.retain(|text| !text.contains(" → "));
     check("what a save changes", (marked, missing), 8);
     window.close();
+}
+
+/// The settings file has none of the shown names. A preset of the user's own cannot have the name of
+/// a built-in one, neither in English nor as the list shows it.
+fn equalizer_presets(library: &Library, equalizer: &gtk::Window) {
+    let file = gtk::glib::KeyFile::new();
+    library.player.equalizing.store(&file);
+    assert_eq!(file.string("Equalizer", "built-in").unwrap(), "flat");
+
+    widgets::<gtk::CheckButton>(equalizer)[0].activate();
+    press(equalizer, tr!("_Save"));
+    let dialog = look("the name of a preset", 4);
+    let name = widgets::<gtk::Entry>(&dialog).remove(0);
+    let save = button(dialog.upcast_ref(), tr!("Save")).unwrap();
+    let shown = tr_in!("equalizer preset", "Bass Boost");
+    assert_ne!(shown, "Bass Boost");
+    for (text, is_free) in [("bass boost", false), (shown, false), ("Mine", true)] {
+        name.set_text(text);
+        assert_eq!(save.is_sensitive(), is_free, "{text}");
+    }
+    dialog.close();
+    wait_for(|| !dialog.is_visible());
 }
 
 /// A file with a value that a save writes to another tag.
