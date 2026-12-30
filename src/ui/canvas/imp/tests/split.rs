@@ -318,6 +318,22 @@ fn change_a_split(window: &Window) {
     for _ in 0..2 {
         window.run("grid.undo");
     }
+
+    // Nothing is wrong with an empty cell until the user has added a row.
+    let empty = [(artist, String::new())];
+    window.canvas.imp().run_bulk(|grid| {
+        let cells = empty.map(|(position, text)| (grid.cell(position), text));
+        grid.resplit(cells)
+    });
+    window.run("grid.split");
+    let dialog = Dialog::opened("Artist", "One");
+    assert_eq!(dialog.rows(), "|");
+    assert_eq!(dialog.message(), None);
+    assert!(!dialog.button("_Split").is_sensitive());
+    dialog.button("_Add").emit_clicked();
+    assert!(dialog.message().is_some());
+    dialog.press("_Cancel");
+    window.run("grid.undo");
 }
 
 /// Nothing says what belongs between the values, so the user has to.

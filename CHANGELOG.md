@@ -20,6 +20,8 @@ uses [Semantic Versioning](https://semver.org/).
   ([#634](https://github.com/viell-dev/slop-media-organizer/issues/634)):
   - If no file fits a track of the album that you chose in **Look Up Tags**, the window says so, and
     how to go on.
+  - **Edit Credits** and **Split Artist** no longer ask for a name as soon as they open for a file
+    without one.
 
 ### Fixed
 

@@ -233,6 +233,11 @@ fn several_songs(canvas: &Widget) {
     // The last one has no tags, and the file after it cannot be read.
     let dialog = open(3, "Edit Credits of 4 Files");
     assert_eq!(rows(&dialog), ["Producer: "], "the role of the column");
+    assert!(dialog.says(
+        "This list is for all files. 2 of the 3 also have other people, who stay as they are. \
+         1 more file has not been read, and stays as it is."
+    ));
+    assert!(!dialog.button("_Apply").is_sensitive());
     dialog.entry(0).set_text("Ann Birch");
     assert!(dialog.says(
         "This list is for all files. 2 of the 3 also have other people, who stay as they are. \
