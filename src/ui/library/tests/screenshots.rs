@@ -17,14 +17,14 @@ use lofty::{
 };
 use media_organizer::{
     folder::Column,
-    grid::{CellId, Grid, RecordId},
+    grid::{CellId, Grid, RecordId, Select},
     player::DiscMenu,
     tags::{self, Custom, Field},
 };
 
 use super::{
     Library, Paths, Target, activate, build, editor_dialog, field, input, libraries, paths, row,
-    select, video, wait_for, wait_for_library,
+    select, settings::Dialog, video, wait_for, wait_for_library,
 };
 use crate::ui::{
     canvas::manage_columns_dialog,
@@ -128,6 +128,9 @@ const NEW: [&str; 3] = [
 
 /// An artist whose songs have tags as old programs wrote them.
 const OLD: &str = "Marigold";
+
+/// The artists of the song whose artist is split in a picture.
+const GUEST: &str = "Northern Quay feat. Tin Lanterns";
 
 /// How many files the pages about putting a collection in order add.
 const ADDED: usize = 1 + NEW.len() + 2;
@@ -485,6 +488,8 @@ pub(super) fn take_all(app: &gtk::Application) {
     ordering(app, &paths, &camera);
     prepare(&paths, [1100, 780], true, files_only);
     wizard(app, &paths, &camera);
+    prepare(&paths, [1100, 780], false, files_only);
+    control(app, &paths, &music, &camera);
     // The collection of kept pictures is not in a folder that goes by itself.
     if !camera.folder.starts_with(&dir) {
         let artists = ALBUMS.iter().map(|album| album.artist);
@@ -850,5 +855,60 @@ fn wizard(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     wait_for(|| lock().unwrap().is_active() && says(&form, "Genre is the same in all files"));
     camera.take(&form, None, "wizard");
     close(&form);
+    close(window.upcast_ref());
+}
+
+/// The pictures for the pages about control over the files: the choices for each kind of metadata,
+/// the fields of a tag, and the artists of a song.
+fn control(app: &gtk::Application, paths: &Paths, music: &Path, camera: &Camera) {
+    let album = &ALBUMS[2];
+    let songs = Path::new(album.artist).join(album.title);
+    // One song gets a second artist. No other picture has it, as this comes last.
+    let title = album.songs[1].0;
+    let guest = music.join(&songs).join(format!("02 {title}.mp3"));
+    write(&guest, vec![(Field::Artist, GUEST)]);
+    let (window, library) = build(app, paths, None);
+    window.present();
+    wait_for_library(&library, files() + ADDED, 0);
+    let summary = format!("{} · {} files", album.title, album.songs.len());
+    all_of(&library, songs.to_str().unwrap(), &summary);
+
+    let settings = Dialog::open(&library);
+    settings.choose_advanced("Metadata in Files");
+    let pages = widgets::<gtk::Stack>(&settings.window).remove(0);
+    let page = pages.visible_child().unwrap();
+    let whole = Some((&page, Some(340.0)));
+    camera.take(&settings.window, whole, "metadata-in-files");
+
+    // The first tag of the list is the title.
+    settings.choose_advanced("Tag Mapping");
+    let list = settings.page::<gtk::ListBox>().remove(0);
+    list.select_row(list.row_at_index(0).as_ref());
+    settings.button("_Edit Tag").emit_clicked();
+    let fields = opened("Edit Tag");
+    // Narrower than it opens, so that the text of the picture is large enough to read on a page.
+    fields.set_default_size(800, 600);
+    wait_for(|| says(&fields, album.songs[0].0));
+    camera.take(&fields, None, "edit-tag");
+    close(&fields);
+    close(&settings.window);
+
+    wait_for(|| super::enabled(&library, "edit-tags"));
+    activate(&library, "edit-tags");
+    let (dialog, view) = editor_dialog("Edit Tags of 4 Files");
+    wait_for(|| view.frame.status.text().is_empty());
+    view.canvas.with_grid(|grid| {
+        let artist = CellId {
+            record: RecordId(1),
+            field: field(Column::Tag(Field::Artist)),
+        };
+        let position = grid.position(artist).unwrap();
+        grid.select(position, Select::Replace);
+    });
+    view.canvas.activate_action("grid.split", None).unwrap();
+    let split = opened(&format!("Split Artist of “{title}”"));
+    camera.take(&split, None, "split-artist");
+    close(&split);
+    close(&dialog);
     close(window.upcast_ref());
 }

@@ -162,6 +162,17 @@ export default defineConfig({
         ],
       },
       {
+        text: "Control over your files",
+        items: [
+          { text: "What a save changes in a file", link: "/metadata" },
+          { text: "Where tags are stored", link: "/tag-mapping" },
+          { text: "Tags of your own", link: "/custom-tags" },
+          { text: "Several values and artists", link: "/several-values" },
+          { text: "Dates", link: "/dates" },
+          { text: "What only the library knows", link: "/library-only" },
+        ],
+      },
+      {
         text: "Reference",
         items: [{ text: "Versions of this site", link: "/versions" }],
       },
