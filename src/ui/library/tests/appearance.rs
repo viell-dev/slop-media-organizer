@@ -5,6 +5,8 @@
 #[cfg_attr(not(windows), path = "appearance/portal.rs")]
 mod portal;
 
+use media_organizer::translation::Language;
+
 use super::{settings::Dialog, *};
 use crate::ui::{appearance::Panel, dialog, testing::widgets};
 
@@ -16,6 +18,7 @@ fn open(library: &Library) -> (Dialog, Vec<gtk::DropDown>) {
     dialog.choose("Appearance");
     let lists = dialog.page::<gtk::DropDown>();
     assert_eq!(lists.len(), 3 + Panel::ALL.len());
+    assert_eq!(lists[2].is_visible(), Language::ALL.len() > 1);
     (dialog, lists)
 }
 
