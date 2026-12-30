@@ -4,7 +4,7 @@
 use std::{cell::RefCell, fs, path::PathBuf};
 
 use gtk::{cairo, gdk, gio, glib, prelude::*};
-use media_organizer::{folder::pictures::Source, issues::full, tags::pictures::Picture};
+use media_organizer::{folder::pictures::Source, issues::full, tags::pictures::Picture, tr};
 use tempfile::TempDir;
 
 use super::file_manager;
@@ -37,7 +37,7 @@ pub(super) async fn open(window: gtk::Window, source: Source) {
     if let Err(reason) = result {
         gtk::AlertDialog::builder()
             .modal(true)
-            .message("Could not open the picture")
+            .message(tr!("Could not open the picture"))
             .detail(path.map_or(reason.clone(), |path| format!("{path}: {reason}")))
             .build()
             .show(Some(&window));
@@ -52,7 +52,7 @@ fn copy(source: &Source) -> Result<(TempDir, PathBuf), String> {
 pub(super) fn added(picture: Result<Picture, String>) -> Result<(Picture, Preview), String> {
     let picture = picture?;
     let preview = picture.bytes().and_then(|bytes| Preview::of(bytes));
-    let preview = preview.ok_or("The picture is damaged, so it cannot be added.")?;
+    let preview = preview.ok_or(tr!("The picture is damaged, so it cannot be added."))?;
     Ok((picture, preview))
 }
 
@@ -130,7 +130,7 @@ fn smaller(texture: &gdk::Texture, most: i32) -> Result<gdk::Texture, cairo::Err
 /// pictures in a format that also has a viewer on Windows.
 fn write(data: glib::Bytes) -> Result<(TempDir, PathBuf), String> {
     let texture = gdk::Texture::from_bytes(&data)
-        .map_err(|_| "The picture is damaged or its format is not supported.")?;
+        .map_err(|_| tr!("The picture is damaged or its format is not supported."))?;
     let (name, bytes) = if data.starts_with(&[0xff, 0xd8, 0xff]) {
         ("picture.jpg", data)
     } else if data.starts_with(b"\x89PNG\r\n\x1a\n") {

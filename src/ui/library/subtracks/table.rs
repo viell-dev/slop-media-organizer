@@ -6,9 +6,8 @@ use media_organizer::{
     grid::{CellId, FieldId, RecordId, Source},
     subtracks::{Draft, place_text, read_place},
     tags::Field,
+    tr, tr_in,
 };
-
-pub(super) const NO_TIME: &str = "Type a time such as 5:12.480";
 
 /// The columns, in this order.
 pub(super) const START: FieldId = FieldId(0);
@@ -17,6 +16,11 @@ const LENGTH: FieldId = FieldId(2);
 pub(super) const TITLE: FieldId = FieldId(3);
 const ARTIST: FieldId = FieldId(4);
 const COLUMNS: usize = 5;
+
+/// Why a start could not be taken.
+pub(super) fn no_time() -> &'static str {
+    tr!("Type a time such as 5:12.480")
+}
 
 /// The songs of a [`Draft`] as rows.
 #[derive(Default)]
@@ -77,9 +81,9 @@ impl Source for Table {
 
     fn title(&self, field: FieldId) -> Cow<'_, str> {
         match field {
-            START => "Start",
-            END => "End",
-            LENGTH => "Length",
+            START => tr_in!("place in a file", "Start"),
+            END => tr_in!("place in a file", "End"),
+            LENGTH => tr!("Length"),
             TITLE => Field::Title.display_name(),
             ARTIST => Field::Artist.display_name(),
             _ => unreachable!("a column of the subtracks"),
@@ -111,7 +115,7 @@ impl Source for Table {
     }
 
     fn invalid_reason(&self, cell: CellId, text: &str) -> Option<&'static str> {
-        (cell.field == START && read_place(text).is_none()).then_some(NO_TIME)
+        (cell.field == START && read_place(text).is_none()).then(no_time)
     }
 
     fn width_sample(&self, field: FieldId) -> Option<&'static str> {

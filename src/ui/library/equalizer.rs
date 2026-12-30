@@ -13,7 +13,11 @@ use gtk::{
     glib,
     prelude::*,
 };
-use media_organizer::player::{BANDS, Equalizer, MOST};
+use media_organizer::{
+    player::{BANDS, Equalizer, MOST},
+    tr, tr_mark_in,
+    translation::find_in,
+};
 
 use self::curve::Curve;
 use crate::ui::{
@@ -30,36 +34,51 @@ const GROUP: &str = "Equalizer";
 /// The presets that come with the app: their key in the settings file, their name, the preamp and
 /// the bands. The preamp makes room for what is raised the most, to which several bands add.
 const BUILT_IN: [(&str, &str, i8, [i8; BANDS.len()]); 8] = [
-    ("flat", "Flat", 0, [0; BANDS.len()]),
-    ("acoustic", "Acoustic", -6, [3, 3, 2, 0, -2, -1, 2, 4, 3, 1]),
+    (
+        "flat",
+        tr_mark_in!("equalizer preset", "Flat"),
+        0,
+        [0; BANDS.len()],
+    ),
+    (
+        "acoustic",
+        tr_mark_in!("equalizer preset", "Acoustic"),
+        -6,
+        [3, 3, 2, 0, -2, -1, 2, 4, 3, 1],
+    ),
     (
         "bass-boost",
-        "Bass Boost",
+        tr_mark_in!("equalizer preset", "Bass Boost"),
         -8,
         [6, 6, 4, 2, 1, 0, 0, 0, 0, 0],
     ),
     (
         "classical",
-        "Classical",
+        tr_mark_in!("equalizer preset", "Classical"),
         -5,
         [4, 3, 2, 1, -1, -1, 0, 2, 3, 4],
     ),
     (
         "electronic",
-        "Electronic",
+        tr_mark_in!("equalizer preset", "Electronic"),
         -7,
         [5, 4, 1, -2, 0, 2, 0, 2, 4, 5],
     ),
-    ("rock", "Rock", -8, [5, 4, 2, -1, -3, -1, 2, 4, 5, 4]),
+    (
+        "rock",
+        tr_mark_in!("equalizer preset", "Rock"),
+        -8,
+        [5, 4, 2, -1, -3, -1, 2, 4, 5, 4],
+    ),
     (
         "spoken-word",
-        "Spoken Word",
+        tr_mark_in!("equalizer preset", "Spoken Word"),
         -6,
         [-6, -4, -2, 0, 2, 4, 4, 2, 0, -2],
     ),
     (
         "treble-boost",
-        "Treble Boost",
+        tr_mark_in!("equalizer preset", "Treble Boost"),
         -8,
         [0, 0, 0, 0, 0, 1, 2, 3, 5, 5],
     ),
@@ -96,10 +115,17 @@ fn decibels(gain: i8) -> String {
 fn frequency(middle: f64) -> [String; 2] {
     if middle < 1000.0 {
         let middle = middle.round();
-        [middle.to_string(), format!("{middle} Hz")]
+        [
+            middle.to_string(),
+            tr!("{frequency} Hz", frequency = middle),
+        ]
     } else {
         let thousands = middle / 1000.0;
-        [format!("{thousands}k"), format!("{thousands} kHz")]
+        [
+            // Translators: {thousands} is a number. The unit below the slider is Hz.
+            tr!("{thousands}k", thousands),
+            tr!("{frequency} kHz", frequency = thousands),
+        ]
     }
 }
 
@@ -128,7 +154,7 @@ impl Equalizing {
     pub(super) fn new(settings: &Path) -> Rc<Self> {
         let built_in = BUILT_IN.map(|(_, name, preamp, bands)| {
             let equalizer = Equalizer { preamp, bands };
-            (name.to_owned(), equalizer)
+            (find_in("equalizer preset", name).to_owned(), equalizer)
         });
         let mut presets = Presets::new(built_in.into(), 0);
         presets.load(&key_file::read(&presets_file(settings)), load);
@@ -208,7 +234,7 @@ impl Equalizing {
             window.present();
             return;
         }
-        let (window, content) = dialog::titled(parent, Icon::Equalizer, "Equalizer", -1);
+        let (window, content) = dialog::titled(parent, Icon::Equalizer, tr!("Equalizer"), -1);
         window.set_modal(false);
         window.set_resizable(false);
         dialog::set_panel(&window, Panel::Playlist);
@@ -217,7 +243,7 @@ impl Equalizing {
         let sliders = Rc::new(Sliders::new(Rc::clone(self)));
         let presets = Row::new(Rc::downgrade(&sliders));
 
-        let enabled = gtk::CheckButton::with_mnemonic("_Enabled");
+        let enabled = gtk::CheckButton::with_mnemonic(tr!("_Enabled"));
         enabled.set_active(self.is_enabled());
         enabled.set_halign(gtk::Align::End);
         enabled.set_hexpand(true);
@@ -227,10 +253,10 @@ impl Equalizing {
         content.append(&top);
         content.append(&sliders.widget);
 
-        let flat = gtk::Button::with_mnemonic("_Reset to Flat");
+        let flat = gtk::Button::with_mnemonic(tr!("_Reset to Flat"));
         flat.set_halign(gtk::Align::Start);
         flat.set_hexpand(true);
-        let close = gtk::Button::with_mnemonic("_Close");
+        let close = gtk::Button::with_mnemonic(tr!("_Close"));
         dialog::close_on_click(&close, &window);
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         bottom.append(&flat);
@@ -329,13 +355,13 @@ fn slider(
 impl Sliders {
     fn new(equalizing: Rc<Equalizing>) -> Self {
         let grid = gtk::Grid::builder().row_spacing(6).build();
-        let (unit, hertz) = (label("dB"), label("Hz"));
+        let (unit, hertz) = (label(tr!("dB")), label(tr!("Hz")));
         unit.set_width_request(NUMBERS);
         for (row, label) in [(0, &unit), (2, &hertz)] {
             label.add_css_class("dim-label");
             grid.attach(label, 0, row, 1, 1);
         }
-        let mut all = vec![slider(&grid, 1, PREAMP, ["Preamp"; 2])];
+        let mut all = vec![slider(&grid, 1, PREAMP, [tr!("Preamp"); 2])];
         let line = gtk::Separator::new(gtk::Orientation::Vertical);
         grid.attach(&line, 2, 0, 1, 3);
         for (column, middle) in (3..).zip(BANDS) {
@@ -400,7 +426,7 @@ impl Sliders {
         for (gain, (scale, value)) in [preamp].into_iter().chain(bands).zip(&self.all) {
             let gain = decibels(gain);
             value.set_text(&gain);
-            scale.update_property(&[Property::ValueText(&format!("{gain} dB"))]);
+            scale.update_property(&[Property::ValueText(&tr!("{gain} dB", gain))]);
         }
         self.curve.queue_draw();
     }

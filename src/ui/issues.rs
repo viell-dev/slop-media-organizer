@@ -8,18 +8,18 @@ use media_organizer::{
     grid::RecordId,
     issues::{self, Issue},
     tags::{Field, SaveChange, Split, TagKind},
-    tr, tr_count,
+    tr, tr_count, tr_mark,
+    translation::find,
 };
 
 use super::{
-    appearance::Panel, context_menu, dialog, editor::count, file_manager, icons::Icon, key_file,
-    show_hand,
+    appearance::Panel, context_menu, dialog, file_manager, icons::Icon, key_file, show_hand,
 };
 
-pub(super) const EDITOR_TITLE: &str = "Tag editor issues";
-pub(super) const LIBRARY_TITLE: &str = "Library issues";
-pub(super) const GAIN_TITLE: &str = "ReplayGain issues";
-const CHANGES: &str = "Save Information";
+pub(super) const EDITOR_TITLE: &str = tr_mark!("Tag editor issues");
+pub(super) const LIBRARY_TITLE: &str = tr_mark!("Library issues");
+pub(super) const GAIN_TITLE: &str = tr_mark!("ReplayGain issues");
+const CHANGES: &str = tr_mark!("Save Information");
 const GROUP: &str = "Tag Editor";
 const OTHER: &str = "show-other-changes";
 /// The commands in the context menu.
@@ -43,7 +43,7 @@ impl ListButton {
 
     pub(super) fn info() -> Self {
         let button = Self::with_icon(Icon::Info, "save-info");
-        button.label.set_text("Info");
+        button.label.set_text(tr!("Info"));
         button.set_files(0);
         button
     }
@@ -73,14 +73,14 @@ impl ListButton {
     }
 
     pub(super) fn set_files(&self, files: usize) {
-        let n = count(files, "file", "files");
-        self.update(
-            files,
-            &format!(
-                "Edits in hidden columns, pictures, values only in the library and other changes on \
-                 save · {n}"
-            ),
+        let text = tr_count!(
+            "Edits in hidden columns, pictures, values only in the library and other changes on \
+             save · {files} file",
+            "Edits in hidden columns, pictures, values only in the library and other changes on \
+             save · {files} files",
+            files
         );
+        self.update(files, &text);
     }
 
     fn update(&self, number: usize, text: &str) {
@@ -102,7 +102,8 @@ impl ListButton {
         if self.widget.is_sensitive() {
             let text = self.widget.tooltip_text().unwrap();
             let number = text.rsplit(" · ").next().unwrap();
-            number.split(' ').next().unwrap().parse().unwrap()
+            let number = number.split(' ').next().unwrap();
+            number.trim_start_matches('⟦').parse().unwrap()
         } else {
             0
         }
@@ -115,7 +116,7 @@ impl ListButton {
 /// once. Closing it any other way changes nothing.
 pub(super) fn open<T: Copy + PartialEq + 'static>(
     parent: &gtk::Window,
-    title: &str,
+    title: &'static str,
     issues: Vec<(Issue, Option<T>)>,
     total: usize,
     show: impl Fn(Vec<T>) + 'static,
@@ -123,9 +124,9 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
     let listed = issues.len();
     let (rows, files): (Vec<_>, _) = issues.into_iter().unzip();
     let note = if total > listed {
-        format!("The first {listed} of {total} issues")
+        tr!("The first {listed} of {total} issues", listed, total)
     } else {
-        count(total, "issue", "issues")
+        tr_count!("{issues} issue", "{issues} issues", issues = total)
     };
     let label = gtk::Label::builder()
         .label(note)
@@ -133,7 +134,15 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
         .wrap(true)
         .hexpand(true)
         .build();
-    let (window, selection) = list_window(parent, Icon::Warning, title, &label, None, files, show);
+    let (window, selection) = list_window(
+        parent,
+        Icon::Warning,
+        find(title),
+        &label,
+        None,
+        files,
+        show,
+    );
     fill(
         &selection,
         rows.into_iter().enumerate().map(|(index, issue)| Row {
@@ -164,7 +173,7 @@ pub(super) fn preview(
             .iter()
             .all(|it| Row::preview(0, it, false).is_none());
     let toggle = gtk::CheckButton::builder()
-        .label("Show _other changes")
+        .label(tr!("Show _other changes"))
         .use_underline(true)
         .active(active)
         .build();
@@ -172,9 +181,14 @@ pub(super) fn preview(
         .iter()
         .filter(|changed| !changed.preview.other.is_empty())
         .count();
-    let number = count(others, "file", "files");
-    let note = gtk::Label::new(Some(&format!("({number})")));
-    toggle.update_property(&[Property::Label(&format!("Show other changes in {number}"))]);
+    let note = tr_count!("({files} file)", "({files} files)", files = others);
+    let note = gtk::Label::new(Some(&note));
+    let name = tr_count!(
+        "Show other changes in {files} file",
+        "Show other changes in {files} files",
+        files = others
+    );
+    toggle.update_property(&[Property::Label(&name)]);
     note.add_css_class("dim-label");
     let options = gtk::Box::builder()
         .spacing(6)
@@ -188,15 +202,22 @@ pub(super) fn preview(
         .map(|changed| Some(changed.record))
         .collect();
     let empty = gtk::Label::builder()
-        .label(
-            "There are no edits in hidden columns or pictures and no values only in the library.",
-        )
+        .label(tr!(
+            "There are no edits in hidden columns or pictures and no values only in the library."
+        ))
         .vexpand(true)
         .css_classes(["dim-label"])
         .build();
     let empty = Some(&empty);
-    let (window, selection) =
-        list_window(parent, Icon::Info, CHANGES, &options, empty, files, show);
+    let (window, selection) = list_window(
+        parent,
+        Icon::Info,
+        find(CHANGES),
+        &options,
+        empty,
+        files,
+        show,
+    );
     let update = move |all| {
         let rows = previews
             .iter()
@@ -211,7 +232,7 @@ pub(super) fn preview(
         if let Err(error) =
             key_file::change(&settings, |file| file.set_boolean(GROUP, OTHER, active))
         {
-            note.set_text(&format!("Could not save setting: {error}"));
+            note.set_text(&tr!("Could not save setting: {error}", error));
             note.set_wrap(true);
         }
     });
@@ -232,7 +253,7 @@ impl Row {
     fn lines(&self) -> [Option<String>; 4] {
         [
             Some(self.title.clone()),
-            issues::place(&self.path).map(|place| format!("Path: {place}")),
+            issues::place(&self.path).map(|path| tr!("Path: {path}", path)),
             Some(self.text.clone()),
             self.detail.clone(),
         ]
@@ -241,7 +262,7 @@ impl Row {
     /// The text to copy. It has the full path, so that the file can be found by it.
     fn copied(&self) -> String {
         let mut lines = self.lines();
-        lines[1] = Some(format!("Path: {}", issues::full(&self.path)));
+        lines[1] = Some(tr!("Path: {path}", path = issues::full(&self.path)));
         lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
     }
 
@@ -260,23 +281,31 @@ impl Row {
         let library = preview.library.iter().map(|entry| {
             let split = entry.field.is_split();
             let [values, file] = [&entry.values, &entry.in_file].map(|v| display(v, split));
-            format!("{}: {values} · File: {file}\n{}.", entry.tag, entry.reason)
+            let values = tr!(
+                // Translators: {tag} is a tag, {values} are those that only the library has, and
+                // {file} are those in the file.
+                "{tag}: {values} · File: {file}",
+                tag = entry.tag,
+                values,
+                file
+            );
+            format!("{values}\n{}.", entry.reason)
         });
         let pictures = preview.pictures.iter().map(change);
         let joined = preview.joined.iter().map(|edit| {
-            format!(
-                "{} · This tag holds one value. Save writes {}.",
-                edit.tag,
-                display(&edit.after, false)
+            tr!(
+                "{tag} · This tag holds one value. Save writes {value}.",
+                tag = edit.tag,
+                value = display(&edit.after, false)
             )
         });
         let other = preview.other.iter().filter(|_| all).map(change);
         let sections = [
-            ("Edits in hidden columns", hidden.collect::<Vec<_>>()),
+            (tr!("Edits in hidden columns"), hidden.collect::<Vec<_>>()),
             (Field::Pictures.display_name(), pictures.collect()),
-            ("Only in the library", library.collect()),
-            ("Values saved together", joined.collect()),
-            ("Other changes", other.collect()),
+            (tr!("Only in the library"), library.collect()),
+            (tr!("Values saved together"), joined.collect()),
+            (tr!("Other changes"), other.collect()),
         ];
         let mut sections = sections.into_iter().filter(|(_, lines)| !lines.is_empty());
         let (title, mut lines) = sections.next()?;
@@ -296,7 +325,7 @@ impl Row {
 
 fn display(values: &[String], split: bool) -> String {
     if values.is_empty() {
-        return "(empty)".to_owned();
+        return tr!("(empty)").to_owned();
     }
     let quoted = values.iter().map(|value| {
         if split && let Some(split) = Split::new(value) {
@@ -320,14 +349,24 @@ fn display(values: &[String], split: bool) -> String {
 
 fn change(change: &SaveChange) -> String {
     match change {
-        SaveChange::Add(kind) => format!("Add {}", kind.name()),
-        SaveChange::Remove(TagKind::Mp4Gnre) => "Remove MP4".to_owned(),
-        SaveChange::Remove(kind) => format!("Remove {}", kind.name()),
-        SaveChange::Mp4Genre => "Genre (MP4 · gnre → ©gen)".to_owned(),
-        SaveChange::Convert(old, new) => format!("Convert {} to {}", old.name(), new.name()),
-        SaveChange::Subtracks(lists) => {
-            format!("Subtracks: also change in the {}", lists.join(" and the "))
+        // Translators: {format} is what a save adds to the file, such as ID3v2.
+        SaveChange::Add(kind) => tr!("Add {format}", format = kind.name()),
+        SaveChange::Remove(kind) => {
+            let format = match kind {
+                TagKind::Mp4Gnre => "MP4",
+                kind => kind.name(),
+            };
+            // Translators: {format} is what a save removes from the file, such as APEv1.
+            tr!("Remove {format}", format)
         }
+        SaveChange::Mp4Genre => format!("{} (MP4 · gnre → ©gen)", Field::Genre.display_name()),
+        SaveChange::Convert(old, new) => tr!(
+            // Translators: {old} and {new} are formats of tags, such as APEv1 and APEv2.
+            "Convert {old} to {new}",
+            old = old.name(),
+            new = new.name()
+        ),
+        SaveChange::Subtracks(lists) => subtracks(lists),
         SaveChange::Field {
             kind,
             tag,
@@ -353,6 +392,30 @@ fn change(change: &SaveChange) -> String {
                 display(after, split)
             )
         }
+    }
+}
+
+/// The lists of subtracks that a save changes besides the one that counts. A file can have three.
+fn subtracks(lists: &[&'static str]) -> String {
+    match lists {
+        [first, second, third] => tr!(
+            // Translators: These are lists in the file, such as “CUE sheet in its tags”.
+            "Subtracks: also change in the {first} and the {second} and the {third}",
+            first,
+            second,
+            third
+        ),
+        [first, second] => tr!(
+            // Translators: These are lists in the file, such as “CUE sheet in its tags”.
+            "Subtracks: also change in the {first} and the {second}",
+            first,
+            second
+        ),
+        _ => tr!(
+            // Translators: {list} is a list in the file, such as “CUE sheet in its tags”.
+            "Subtracks: also change in the {list}",
+            list = lists.join(", ")
+        ),
     }
 }
 
@@ -384,13 +447,15 @@ fn list_window<T: Copy + PartialEq + 'static>(
         .has_frame(true)
         .build();
     let close = gtk::Button::builder()
-        .label("_Close")
+        .label(tr!("_Close"))
         .use_underline(true)
         .build();
     let show_button = gtk::Button::builder()
-        .label("_Show in List")
+        .label(tr!("_Show in List"))
         .use_underline(true)
-        .tooltip_text("Close this window and select the chosen files in the list")
+        .tooltip_text(tr!(
+            "Close this window and select the chosen files in the list"
+        ))
         .css_classes(["suggested-action"])
         .build();
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -561,10 +626,10 @@ fn menu(list: &gtk::ListView) -> gtk::PopoverMenu {
 /// Have the menu offer the commands for the selected issues. The file manager shows the file of only
 /// one, which is `issue`.
 fn offer(menu: &gtk::PopoverMenu, issue: Option<&glib::BoxedAnyObject>) {
-    let show = gio::MenuItem::new(Some("Show in List"), Some(SHOW));
+    let show = gio::MenuItem::new(Some(tr!("Show in List")), Some(SHOW));
     let path = issue.map(|issue| issue.borrow::<Row>().path.clone());
     let select = file_manager::select_item(path.as_deref());
-    let copy = gio::MenuItem::new(Some("Copy"), Some(COPY));
+    let copy = gio::MenuItem::new(Some(tr!("Copy")), Some(COPY));
     copy.set_attribute_value("accel", Some(&COPY_KEY.to_variant()));
     context_menu::set(menu, &[show, select, copy]);
 }
@@ -728,8 +793,8 @@ impl Opened {
         Self::for_title(CHANGES)
     }
 
-    fn for_title(title: &str) -> Self {
-        let window = super::opened(title);
+    fn for_title(title: &'static str) -> Self {
+        let window = super::opened(find(title));
         let layout = window.child().unwrap();
         let body = super::widgets::<gtk::ScrolledWindow>(&layout).remove(0);
         let controls = layout.last_child().unwrap();

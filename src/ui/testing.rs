@@ -59,6 +59,23 @@ pub(super) fn opened(title: &str) -> gtk::Window {
     find().unwrap()
 }
 
+/// The dialog in front, once there is one.
+pub(super) fn front() -> gtk::Window {
+    let find = || {
+        let windows = gtk::Window::list_toplevels().into_iter();
+        let windows = windows.filter_map(|window| window.downcast::<gtk::Window>().ok());
+        let windows: Vec<_> = windows.filter(gtk::Window::is_visible).collect();
+        let is_behind = |window: &gtk::Window| {
+            let mut others = windows.iter().filter_map(gtk::Window::transient_for);
+            others.any(|parent| parent == *window)
+        };
+        let mut dialogs = windows.iter().filter(|window| window.is_modal());
+        dialogs.find(|window| !is_behind(window)).cloned()
+    };
+    wait_for(|| find().is_some());
+    find().unwrap()
+}
+
 /// Whether a window has the colors of `panel`, and of no other one.
 #[track_caller]
 pub(super) fn assert_colored(window: &gtk::Window, panel: Panel) {

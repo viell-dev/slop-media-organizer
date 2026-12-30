@@ -229,16 +229,16 @@ impl Library {
     }
 
     fn not_marked(&self, song: &Song, fields: &Fields, reason: &str) {
-        let what = if fields.contains_key(&Field::Rating) {
-            "rating"
+        let failure = if fields.contains_key(&Field::Rating) {
+            tr!("Could not save the rating")
         } else {
-            "favorite"
+            tr!("Could not save the favorite")
         };
         let path = song.path();
         let name = path.file_name().unwrap_or_default().display();
         gtk::AlertDialog::builder()
             .modal(true)
-            .message(format!("Could not save the {what}"))
+            .message(failure)
             .detail(format!("{name}: {reason}"))
             .build()
             .show(self.window.upgrade().as_ref());

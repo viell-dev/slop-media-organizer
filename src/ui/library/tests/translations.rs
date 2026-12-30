@@ -1,5 +1,7 @@
 //! Open the main window with long, conspicuous translations.
 
+mod dialogs;
+
 use super::*;
 use crate::ui::testing::{unmarked, unmarked_in_menu};
 
@@ -38,6 +40,7 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
     lists(&library);
     window.close();
     wait_for(|| !window.is_visible());
+    dialogs::open_all(app);
 }
 
 /// A translation changes the label, even in a template, without changing its meaning.
@@ -113,7 +116,7 @@ fn check(place: &str, (marked, mut missing): (usize, Vec<String>), least: usize)
         !text.contains(char::is_alphabetic)
             || (text.starts_with('⟦') && text.ends_with('⟧'))
             || Path::new(text).is_absolute()
-            || [UNTRANSLATED, VALUES, REPLAYGAIN]
+            || [UNTRANSLATED, GTK, VALUES, REPLAYGAIN, OTHERS]
                 .iter()
                 .any(|texts| texts.contains(&text))
     };
@@ -203,14 +206,20 @@ fn pictures(window: &gtk::ApplicationWindow, library: &Library) {
 // The app name, a shortcut, and the name of the first library, which is in the index.
 const UNTRANSLATED: &[&str] = &["F11", "Media Organizer", "My Library"];
 
+// GTK translates these itself, which has no test language: the button of a message without another
+// one, and what a list to choose from has while it is closed.
+const GTK: &[&str] = &["Close", "_Close", "(None)", "Search…"];
+
 // What the files of this test have in them.
 const VALUES: &[&str] = &[
     "AC3 5.1",
+    "Books",
     "FLAC ⟦stereo··⟧",
     "First__song",
     "First_song",
     "Hall",
     "La la",
+    "Music",
     "Music {name}",
     "Second song",
 ];
@@ -221,4 +230,15 @@ const REPLAYGAIN: &[&str] = &[
     "Calculate ReplayGain",
     "Tracks",
     "Tracks and Albums",
+];
+
+// Still to be marked: the commands of the cells, the row of presets, and why a file cannot be read.
+const OTHERS: &[&str] = &[
+    "Cannot read audio metadata: no format could be determined from the provided file",
+    "Delete",
+    "Not a recognized audio file",
+    "Preset",
+    "Redo",
+    "Save",
+    "Undo",
 ];

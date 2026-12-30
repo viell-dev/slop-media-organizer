@@ -18,16 +18,12 @@ use media_organizer::{
     library::{Edited, Entry, Files, Saver, save_new_list},
     subtracks::{Known, NewList, Places, SongEdits},
     tags::{Custom, Version},
+    tr, tr_count,
 };
 
-use super::{Library, read};
+use super::{Library, read, sheet_goes};
 use crate::ui::{
-    appearance::Panel,
-    dialog,
-    editor::{Versions, count},
-    icons::Icon,
-    library::{deleting::BIN, printable},
-    session::Hold,
+    appearance::Panel, dialog, editor::Versions, icons::Icon, library::printable, session::Hold,
     soon,
 };
 
@@ -97,7 +93,7 @@ impl Removal {
         files: Vec<File>,
         closed: impl FnOnce(Versions) + 'static,
     ) -> gtk::Window {
-        let (window, content) = dialog::titled(parent, Icon::Split, "Remove Subtracks", 480);
+        let (window, content) = dialog::titled(parent, Icon::Split, tr!("Remove Subtracks"), 480);
         dialog::set_panel(&window, Panel::Files);
         let label = |text, classes: &[&str]| {
             gtk::Label::builder()
@@ -108,7 +104,7 @@ impl Removal {
                 .selectable(false)
                 .build()
         };
-        let text = label("Reading the files…", &[]);
+        let text = label(tr!("Reading the files…"), &[]);
         let note = label("", &["dim-label"]);
         let bar = gtk::ProgressBar::new();
         bar.set_visible(false);
@@ -119,7 +115,7 @@ impl Removal {
         ] {
             content.append(part);
         }
-        let remove = gtk::Button::with_mnemonic("_Remove");
+        let remove = gtk::Button::with_mnemonic(tr!("_Remove"));
         remove.add_css_class("destructive-action");
         remove.set_sensitive(false);
         dialog::buttons(&window, &content, &remove);
@@ -207,17 +203,24 @@ impl Removal {
         }
         let divided = self.divided.borrow();
         let text = match (&self.files[..], divided.len()) {
-            (_, 0) => "There are no subtracks to remove.".to_owned(),
+            (_, 0) => tr!("There are no subtracks to remove.").to_owned(),
             ([(_, path)], _) => {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
-                format!("Remove the subtracks of “{}”?", printable(&name))
+                tr!("Remove the subtracks of “{name}”?", name = printable(&name))
             }
-            (_, files) => format!("Remove the subtracks of {}?", count(files, "file", "files")),
+            (_, files) => tr_count!(
+                "Remove the subtracks of {files} file?",
+                "Remove the subtracks of {files} files?",
+                files
+            ),
         };
         let mut notes = consequences(divided.iter().map(|(_, found)| found));
         if unread > 0 {
-            let files = count(unread, "file cannot", "files cannot");
-            notes.push(format!("{files} be read."));
+            notes.push(tr_count!(
+                "{files} file cannot be read.",
+                "{files} files cannot be read.",
+                files = unread
+            ));
         }
         self.say(&text, &notes);
         self.remove.set_sensitive(!divided.is_empty());
@@ -244,7 +247,7 @@ impl Removal {
         self.bar.set_visible(divided.len() > 1);
         let held = Hold::new(
             self.window.upgrade().as_ref(),
-            "Subtracks are being removed",
+            tr!("Subtracks are being removed"),
         );
         let mut failed = Vec::new();
         let steps = divided.len();
@@ -286,12 +289,22 @@ impl Removal {
         self.works.set(false);
         self.bar.set_visible(false);
         if !failed.is_empty() && !self.leaves() {
-            let files = count(failed.len(), "file", "files");
-            let text = format!("The subtracks of {files} could not be removed.");
+            let text = tr_count!(
+                "The subtracks of {files} file could not be removed.",
+                "The subtracks of {files} files could not be removed.",
+                files = failed.len()
+            );
             let more = failed.len().saturating_sub(LISTED);
             let reasons = failed.iter().take(LISTED);
             let reasons = reasons.map(|(name, reason)| format!("{}: {reason}", printable(name)));
-            let more = (more > 0).then(|| format!("… and {}", count(more, "other", "others")));
+            let more = (more > 0).then(|| {
+                tr_count!(
+                    // Translators: This ends a list of files.
+                    "… and {files} other",
+                    "… and {files} others",
+                    files = more
+                )
+            });
             let reasons: Vec<_> = reasons.chain(more).collect();
             self.say(&text, &reasons);
             return;
@@ -312,25 +325,35 @@ fn consequences<'a>(files: impl Iterator<Item = &'a Divided> + Clone) -> Vec<Str
         let sheets: Vec<_> = sheets.map(|file| printable(&file.sheet)).collect();
         notes.extend(match (&sheets[..], away) {
             ([], _) => None,
-            ([sheet], Away::Trash) => Some(format!("“{sheet}” is moved to the {BIN}.")),
-            ([sheet], Away::Rename) => Some(format!("“{sheet}” gets the name “{sheet}.bak”.")),
-            (_, Away::Trash) => Some(format!(
-                "{} CUE files are moved to the {BIN}.",
-                sheets.len()
+            ([sheet], away) => Some(sheet_goes(sheet, away)),
+            (sheets, Away::Trash) if cfg!(windows) => Some(tr_count!(
+                "{files} CUE file is moved to the Recycle Bin.",
+                "{files} CUE files are moved to the Recycle Bin.",
+                files = sheets.len()
             )),
-            (_, Away::Rename) => Some(format!("{} CUE files get “.bak” at the end.", sheets.len())),
+            (sheets, Away::Trash) => Some(tr_count!(
+                "{files} CUE file is moved to the trash.",
+                "{files} CUE files are moved to the trash.",
+                files = sheets.len()
+            )),
+            (sheets, Away::Rename) => Some(tr_count!(
+                "{files} CUE file gets “.bak” at the end.",
+                "{files} CUE files get “.bak” at the end.",
+                files = sheets.len()
+            )),
         });
     }
     let in_tags = |file: &&Divided| file.places.tags || file.places.helium;
     notes.extend(match files.filter(in_tags).count() {
         0 => None,
-        1 => Some("The list in the tags of 1 file is removed.".to_owned()),
-        files => Some(format!(
-            "The lists in the tags of {files} files are removed."
+        files => Some(tr_count!(
+            "The list in the tags of {files} file is removed.",
+            "The lists in the tags of {files} files are removed.",
+            files
         )),
     });
     if !notes.is_empty() {
-        notes.push("The sound stays as it is.".to_owned());
+        notes.push(tr!("The sound stays as it is.").to_owned());
     }
     notes
 }

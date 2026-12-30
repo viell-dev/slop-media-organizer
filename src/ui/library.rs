@@ -100,7 +100,7 @@ use super::{
     computed::ComputedColumns,
     custom_tags::CustomTags,
     dialog,
-    editor::{self, APP_NAME, count},
+    editor::{self, APP_NAME},
     file_manager,
     issues::{self, ListButton},
     settings::{self, Known, Pages, Settings},
@@ -674,7 +674,7 @@ impl Library {
                 let mut layout = self.settings.borrow().navigation.clone();
                 layout.show(Group::Locations);
                 self.navigation.set_layout(layout);
-                self.index_failed("Failed to open the library index", &error);
+                self.index_failed(tr!("Failed to open the library index"), &error);
                 self.restore_playlist(RenamedFiles::default());
                 self.update_summary();
             }
@@ -706,7 +706,7 @@ impl Library {
             Message::Deleting(done) => self.deleting(done),
             Message::Deleted(deleted) => self.deleted(&deleted),
             Message::Failed(error) => {
-                self.index_failed("Failed to update the library index", &error);
+                self.index_failed(tr!("Failed to update the library index"), &error);
             }
             Message::Done => {
                 let (finished, idle) = {
@@ -831,16 +831,14 @@ impl Library {
                 let changed = {
                     let mut state = self.state.borrow_mut();
                     if let Some(root) = state.root(root).cloned() {
-                        let what = if folder.as_os_str().is_empty() {
-                            "library folder"
-                        } else {
-                            "folder"
-                        };
                         let reason = access_reason(&error);
-                        let reason = format!("Cannot access the {what}: {reason}");
-                        let folder = root.folder(&folder);
-                        let issue =
-                            Issue::new("Failed to read", &folder, reason, error.to_string());
+                        let reason = if folder.as_os_str().is_empty() {
+                            tr!("Cannot access the library folder: {reason}", reason)
+                        } else {
+                            tr!("Cannot access the folder: {reason}", reason)
+                        };
+                        let (folder, error) = (root.folder(&folder), error.to_string());
+                        let issue = Issue::new(tr!("Failed to read"), &folder, reason, error);
                         state.set_failures(root.id, &folder, [issue]);
                     }
                     state.set_presence(&changed)
@@ -1406,29 +1404,31 @@ impl Library {
             };
             (root.path.display().to_string(), files.count())
         };
-        let mut detail = format!(
-            "The library forgets {} in {path}. The files stay on disk, and adding the folder \
-             again lists them anew.",
-            count(files, "file", "files"),
+        let mut detail = tr_count!(
+            "The library forgets {files} file in {path}. The file stays on disk, and adding the \
+             folder again lists it anew.",
+            "The library forgets {files} files in {path}. The files stay on disk, and adding the \
+             folder again lists them anew.",
+            files,
+            path
         );
         let lost = match self.custom_tags.kept_in(root) {
             Ok(lost) => lost,
             Err(error) => {
-                self.index_failed("Failed to read the library index", &error.to_string());
+                self.index_failed(tr!("Failed to read the library index"), &error.to_string());
                 self.update_issues();
                 return;
             }
         };
         if !lost.is_empty() {
-            let files = count(lost.len(), "file", "files");
-            let lost = format!("\n\nOnly the library has some values of {files}. They are lost.");
-            detail.push_str(&lost);
+            detail.push_str("\n\n");
+            detail.push_str(&lost_values(lost.len()));
         }
         let dialog = gtk::AlertDialog::builder()
             .modal(true)
-            .message("Remove this folder from the library?")
+            .message(tr!("Remove this folder from the library?"))
             .detail(detail)
-            .buttons(["Cancel", "Remove from Library"])
+            .buttons([tr!("Cancel"), tr!("Remove from Library")])
             .cancel_button(0)
             .default_button(0)
             .build();
@@ -1511,8 +1511,11 @@ impl Library {
     fn add_to_playlist(&self, songs: Vec<Song>, next: bool) -> bool {
         let is_added = self.player.playlist.add(songs, next);
         if !is_added {
-            let detail = format!("It can have {MAX_ROWS} files. Nothing was added.");
-            self.refuse("The playlist is full", &detail);
+            let detail = tr!(
+                "It can have {most} files. Nothing was added.",
+                most = MAX_ROWS
+            );
+            self.refuse(tr!("The playlist is full"), &detail);
         }
         is_added
     }
@@ -1924,24 +1927,35 @@ impl State {
     }
 }
 
+/// What a user is told before the library forgets files with values that only it has.
+fn lost_values(files: usize) -> String {
+    tr_count!(
+        "Only the library has some values of {files} file. They are lost.",
+        "Only the library has some values of {files} files. They are lost.",
+        files
+    )
+}
+
 /// What is wrong with a file that was found: that it could not be read, or what does not fit in the
 /// lists of subtracks that it has.
 fn file_issue(entry: &Entry, songs: &Songs, path: impl FnOnce() -> PathBuf) -> Option<Issue> {
     if let Some((reason, error)) = entry.problem() {
-        return Some(Issue::new("Failed to read", path(), reason, error));
+        return Some(Issue::new(tr!("Failed to read"), path(), reason, error));
     }
     let found = entry.presence == Presence::Found;
     let mismatch = songs.mismatch(entry.id).filter(|_| found)?;
     let reason = &*mismatch.reason;
     let detail = mismatch.detail.as_deref().unwrap_or(reason);
-    Some(Issue::new("Check subtracks", path(), reason, detail))
+    // Translators: The user is to do this, as something about the subtracks of a file is unclear.
+    let failure = tr!("Check subtracks");
+    Some(Issue::new(failure, path(), reason, detail))
 }
 
 /// The issue of a subfolder or entry of `folder` that could not be listed.
 fn unlisted_issue(folder: &Path, (path, error): &(PathBuf, io::Error)) -> Issue {
-    let reason = format!("Cannot access it: {}", access_reason(error));
+    let reason = tr!("Cannot access it: {reason}", reason = access_reason(error));
     Issue::new(
-        "Failed to list",
+        tr!("Failed to list"),
         folder.join(path),
         reason,
         error.to_string(),

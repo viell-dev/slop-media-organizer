@@ -13,7 +13,7 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 pub(in crate::ui) use media_organizer::update::App;
 use media_organizer::{
-    VERSION, tr,
+    VERSION, tr, tr_in,
     update::{Control, Failure, RELEASES_PAGE, Update},
 };
 
@@ -140,12 +140,13 @@ impl Updates {
         let said = match looked {
             Ok(found) => {
                 let said = match &found {
-                    Some(update) => format!(
-                        "Version {} is available. Choose Update in the title bar to see what is \
-                         new.",
-                        update.version
+                    Some(update) => tr!(
+                        "Version {version} is available. Choose Update in the title bar to see \
+                         what is new.",
+                        version = update.version
                     ),
-                    None => "It is the newest one.".to_owned(),
+                    // Translators: This is about the version that the user has.
+                    None => tr!("It is the newest one.").to_owned(),
                 };
                 // The notes of an installed version are still of use.
                 if found.is_some() || !self.is_updated() {
@@ -218,18 +219,17 @@ impl Updates {
     }
 
     fn about(&self) -> String {
-        let mut about = vec![format!("This is version {VERSION}.")];
+        let mut about = vec![tr!("This is version {version}.", version = VERSION)];
         if self.is_updated() {
-            let what = if INSTALLS_LATER {
-                "is ready to be installed"
-            } else {
-                "starts with the app"
-            };
             let version = self.installed.borrow().version().clone();
-            about.push(format!("Version {version} {what}."));
+            about.push(if INSTALLS_LATER {
+                tr!("Version {version} is ready to be installed.", version)
+            } else {
+                tr!("Version {version} starts with the app.", version)
+            });
         }
         about.push(if self.looking.get() {
-            "Looking for a newer one…".to_owned()
+            tr!("Looking for a newer one…").to_owned()
         } else {
             self.said.borrow().clone()
         });
@@ -280,7 +280,12 @@ impl Library {
 }
 
 fn open(parent: &gtk::ApplicationWindow, updates: Rc<Updates>, update: Update) -> gtk::Window {
-    let (window, content) = dialog::titled(parent.upcast_ref(), Icon::App, "Update", 620);
+    let (window, content) = dialog::titled(
+        parent.upcast_ref(),
+        Icon::App,
+        tr_in!("window title", "Update"),
+        620,
+    );
     dialog::set_panel(&window, Panel::Files);
     dialog::set_height(&window, 560);
     let label = || gtk::Label::builder().wrap(true).xalign(0.0).build();
@@ -364,23 +369,32 @@ impl Offer {
     fn show(&self, error: Option<&str>) {
         let (stage, version) = (self.stage.get(), &self.update.version);
         self.text.set_text(&match stage {
-            Stage::Offered => format!("Version {version} is available. You have {VERSION}."),
-            Stage::ByHand => format!(
-                "Version {version} is available. You have {VERSION}, which cannot install it by \
-                 itself. Download it from {RELEASES_PAGE}"
+            Stage::Offered => tr!(
+                "Version {version} is available. You have {current}.",
+                version,
+                current = VERSION
             ),
-            Stage::Running => format!("Downloading version {version}…"),
+            Stage::ByHand => tr!(
+                "Version {version} is available. You have {current}, which cannot install it by \
+                 itself. Download it from {website}",
+                version,
+                current = VERSION,
+                website = RELEASES_PAGE
+            ),
+            Stage::Running => tr!("Downloading version {version}…", version),
             Stage::Installed => {
                 let version = self.updates.installed.borrow().version().clone();
                 if INSTALLS_LATER {
-                    format!(
+                    tr!(
                         "Version {version} is ready. If you restart, the app closes, installs it \
-                         and opens again."
+                         and opens again.",
+                        version
                     )
                 } else {
-                    format!(
+                    tr!(
                         "Version {version} is installed. It starts the next time you open the \
-                         app, or now if you restart."
+                         app, or now if you restart.",
+                        version
                     )
                 }
             }
@@ -391,10 +405,10 @@ impl Offer {
         self.error.set_visible(error.is_some());
         self.bar.set_visible(stage == Stage::Running);
         let (cancel, commit) = match stage {
-            Stage::Offered if error.is_some() => ("Later", "Try Again"),
-            Stage::Offered | Stage::ByHand => ("Later", "Update"),
-            Stage::Running => ("Cancel", "Update"),
-            Stage::Installed => ("Later", "Restart Now"),
+            Stage::Offered if error.is_some() => (tr!("Later"), tr!("Try Again")),
+            Stage::Offered | Stage::ByHand => (tr!("Later"), tr!("Update")),
+            Stage::Running => (tr!("Cancel"), tr!("Update")),
+            Stage::Installed => (tr!("Later"), tr!("Restart Now")),
         };
         self.cancel.set_label(cancel);
         self.cancel.set_sensitive(true);
@@ -456,7 +470,8 @@ impl Offer {
         #[expect(clippy::cast_precision_loss, reason = "no bar shows the difference")]
         self.bar.set_fraction(bytes as f64 / size.max(1) as f64);
         let [done, all] = [bytes, size].map(|bytes| bytes.div_ceil(1_000_000));
-        self.bar.set_text(Some(&format!("{done} of {all} MB")));
+        self.bar
+            .set_text(Some(&tr!("{done} of {all} MB", done, all)));
     }
 
     /// Close the app, which then starts again as the new version.

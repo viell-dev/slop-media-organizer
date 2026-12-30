@@ -14,7 +14,7 @@ use gtk::{glib, prelude::*};
 use media_organizer::{
     issues::Issue,
     library::{Entry, RenamedFiles, Song},
-    rename,
+    rename, tr, tr_count,
 };
 
 use super::{Library, Pending, State, live, worker::Job};
@@ -135,12 +135,14 @@ impl State {
     /// The issue of a rename that is still halfway.
     pub(super) fn halfway_issue(&self) -> Option<Issue> {
         let reason = self.renames.halfway.as_ref()?;
-        let text = "The app was interrupted while it renamed files, and cannot finish it or put \
-                    them back now. It tries again when it starts, when the library is refreshed \
-                    (F5), and when you open Rename Files.";
+        let text = tr!(
+            "The app was interrupted while it renamed files, and cannot finish it or put them \
+             back now. It tries again when it starts, when the library is refreshed (F5), and \
+             when you open Rename Files."
+        );
         let folder = glib::user_data_dir();
         Some(Issue::new(
-            "Renaming is still halfway",
+            tr!("Renaming is still halfway"),
             folder,
             text,
             reason,
@@ -261,14 +263,14 @@ impl Library {
             && !notes.is_empty()
             && let Some(window) = self.window.upgrade()
         {
-            let done = if *undone {
-                "The last rename is undone"
+            let message = if *undone {
+                tr!("The last rename is undone, but there is something to know")
             } else {
-                "The files are renamed"
+                tr!("The files are renamed, but there is something to know")
             };
             gtk::AlertDialog::builder()
                 .modal(true)
-                .message(format!("{done}, but there is something to know"))
+                .message(message)
                 .detail(shortened(notes))
                 .build()
                 .show(Some(&window));
@@ -332,7 +334,13 @@ const NOTES: usize = 10;
 fn shortened(notes: &[String]) -> String {
     let mut text = notes[..notes.len().min(NOTES)].join("\n");
     if notes.len() > NOTES {
-        let _ = write!(text, "\nand {} more", notes.len() - NOTES);
+        let more = tr_count!(
+            // Translators: This ends a list of notes about a rename.
+            "and {more} more",
+            "and {more} more",
+            more = notes.len() - NOTES
+        );
+        let _ = write!(text, "\n{more}");
     }
     text
 }

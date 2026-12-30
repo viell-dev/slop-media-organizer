@@ -3,7 +3,6 @@
 
 use std::{
     cell::{Cell, RefCell},
-    fmt::Write as _,
     path::PathBuf,
     rc::{Rc, Weak},
     sync::{
@@ -18,6 +17,8 @@ use media_organizer::{
     delete::{Deleted, Deletion, Found, Guard, Places, Reason, Refusal, Way, What},
     issues::{Issue, access_reason},
     library::{Entry, FileId, Playlist, Presence, Root},
+    tr, tr_count, tr_mark,
+    translation::find,
 };
 
 use super::{Library, worker::Job};
@@ -25,7 +26,6 @@ use crate::ui::{
     appearance::Panel,
     canvas::MAX_ROWS,
     dialog,
-    editor::count,
     icons::Icon,
     issues::{self, ListButton},
     soon,
@@ -40,16 +40,15 @@ const INTERVAL: Duration = Duration::from_millis(50);
 
 /// What the button for the trash says, and what an issue says about a file that it does not take.
 const TRASH: (&str, &str) = if cfg!(windows) {
-    ("Move to _Recycle Bin", "Cannot move it to the Recycle Bin")
+    (
+        tr_mark!("Move to _Recycle Bin"),
+        tr_mark!("Cannot move it to the Recycle Bin"),
+    )
 } else {
-    ("Move to _Trash", "Cannot move it to the trash")
-};
-
-/// What the text calls it.
-pub(super) const BIN: &str = if cfg!(windows) {
-    "Recycle Bin"
-} else {
-    "trash"
+    (
+        tr_mark!("Move to _Trash"),
+        tr_mark!("Cannot move it to the trash"),
+    )
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -97,57 +96,90 @@ fn label() -> gtk::Label {
         .build()
 }
 
-/// A name or path in a sentence.
-fn quoted(name: &str) -> String {
-    format!("“{}”", super::printable(name))
-}
-
 /// What the user is asked about files, or about a folder with what is in it.
 fn question(files: Option<&[PathBuf]>, found: &Found) -> String {
     let size = glib::format_size(found.size);
     match files {
         Some([file]) => {
             let name = media_organizer::disc::name(file).to_string_lossy();
-            format!("Delete {} ({size})?", quoted(&name))
+            tr!(
+                // Translators: {name} is a file and {size} how large it is, such as 3.5 MB.
+                "Delete “{name}” ({size})?",
+                name = super::printable(&name),
+                size
+            )
         }
-        Some(_) => format!("Delete {} ({size})?", count(found.media, "file", "files")),
-        None if found.link => "Delete this link to a folder?".to_owned(),
-        None => "Delete this folder and everything in it?".to_owned(),
+        Some(_) => tr_count!(
+            // Translators: {size} is how large they are together, such as 3.5 MB.
+            "Delete {files} file ({size})?",
+            "Delete {files} files ({size})?",
+            files = found.media,
+            size
+        ),
+        None if found.link => tr!("Delete this link to a folder?").to_owned(),
+        None => tr!("Delete this folder and everything in it?").to_owned(),
     }
 }
 
 /// What a folder has in it.
 fn contents(found: &Found) -> String {
-    let media = count(found.media, "song or video", "songs and videos");
-    let mut text = match (found.media, found.others) {
-        (0, 0) => return "It has no files.".to_owned(),
-        (_, 0) => format!("It has {media}"),
-        (0, others) => format!("It has {}", count(others, "file", "files")),
-        (_, others) => format!(
-            "It has {media}, and {}",
-            count(others, "other file", "other files")
+    let name = found.other.as_ref().map(|name| name.to_string_lossy());
+    let name = super::printable(&name.unwrap_or_default());
+    let text = match (found.media, found.others) {
+        // Translators: “It” is a folder that the user can delete.
+        (0, 0) => return tr!("It has no files.").to_owned(),
+        (media, 0) => tr_count!(
+            // Translators: “It” is a folder that the user can delete.
+            "It has {media} song or video.",
+            "It has {media} songs and videos.",
+            media
+        ),
+        (0, files) => tr_count!(
+            // Translators: “It” is a folder that the user can delete, and {name} is a file in it.
+            "It has {files} file, “{name}”.",
+            "It has {files} files, such as “{name}”.",
+            files,
+            name
+        ),
+        (1, others) => tr_count!(
+            // Translators: “It” is a folder that the user can delete, and {name} is a file in it.
+            "It has 1 song or video, and {others} other file, “{name}”.",
+            "It has 1 song or video, and {others} other files, such as “{name}”.",
+            others,
+            name
+        ),
+        (media, others) => tr_count!(
+            // Translators: “It” is a folder that the user can delete, and {name} is a file in it.
+            "It has {media} songs and videos, and {others} other file, “{name}”.",
+            "It has {media} songs and videos, and {others} other files, such as “{name}”.",
+            others,
+            media,
+            name
         ),
     };
-    if let Some(other) = &found.other {
-        let such = if found.others == 1 { "" } else { "such as " };
-        let _ = write!(text, ", {such}{}", quoted(&other.to_string_lossy()));
-    }
-    let _ = write!(text, ". That is {}.", glib::format_size(found.size));
-    text
+    let size = glib::format_size(found.size);
+    // Translators: {size} is how large the files in a folder are together, such as 3.5 MB.
+    let size = tr!("That is {size}.", size);
+    format!("{text} {size}")
 }
 
 /// Which of the files that were asked for do not go.
 fn left_out(found: &Found) -> Vec<String> {
     let mut remarks = Vec::new();
     if found.unavailable > 0 {
-        let files = count(found.unavailable, "file is", "files are");
-        remarks.push(format!("{files} unavailable, and will be left out."));
+        remarks.push(tr_count!(
+            "{files} file is unavailable, and will be left out.",
+            "{files} files are unavailable, and will be left out.",
+            files = found.unavailable
+        ));
     }
     if found.replaced > 0 {
-        let files = count(found.replaced, "file was", "files were");
-        remarks.push(format!(
-            "{files} replaced by another program since the last refresh, and will be left out. \
-             Refresh to see what is there now."
+        remarks.push(tr_count!(
+            "{files} file was replaced by another program since the last refresh, and will be left \
+             out. Refresh to see what is there now.",
+            "{files} files were replaced by another program since the last refresh, and will be \
+             left out. Refresh to see what is there now.",
+            files = found.replaced
         ));
     }
     remarks
@@ -158,36 +190,53 @@ fn left_out(found: &Found) -> Vec<String> {
 fn remarks(folder: bool, found: &Found, roots: usize, lost: usize) -> String {
     let mut remarks = Vec::new();
     if found.link {
-        remarks.push("The folder that it leads to stays, with its files.".to_owned());
+        remarks.push(tr!("The folder that it leads to stays, with its files.").to_owned());
     } else if folder {
         remarks.push(contents(found));
     }
     remarks.extend(left_out(found));
     if !found.unread.is_empty() {
-        let folders = count(found.unread.len(), "folder", "folders");
-        remarks.push(format!(
-            "{folders} in it cannot be read. What is in there is not counted, and cannot be deleted \
-             permanently."
+        remarks.push(tr_count!(
+            "{folders} folder in it cannot be read. What is in there is not counted, and cannot be \
+             deleted permanently.",
+            "{folders} folders in it cannot be read. What is in there is not counted, and cannot \
+             be deleted permanently.",
+            folders = found.unread.len()
         ));
     }
     if roots > 0 {
-        let folders = match roots {
-            1 => "The folder also leaves",
-            _ => "The library folders in it also leave",
+        let leaves = match roots {
+            1 => tr!("The folder also leaves the library."),
+            _ => tr!("The library folders in it also leave the library."),
         };
-        remarks.push(format!("{folders} the library."));
+        remarks.push(leaves.to_owned());
     }
     if lost > 0 {
-        let files = count(lost, "file", "files");
-        remarks.push(format!(
-            "Only the library has some values of {files}. They are lost, also if you take the \
-             files out of the {BIN} again."
-        ));
+        remarks.push(if cfg!(windows) {
+            tr_count!(
+                "Only the library has some values of {files} file. They are lost, also if you take \
+                 the file out of the Recycle Bin again.",
+                "Only the library has some values of {files} files. They are lost, also if you \
+                 take the files out of the Recycle Bin again.",
+                files = lost
+            )
+        } else {
+            tr_count!(
+                "Only the library has some values of {files} file. They are lost, also if you take \
+                 the file out of the trash again.",
+                "Only the library has some values of {files} files. They are lost, also if you \
+                 take the files out of the trash again.",
+                files = lost
+            )
+        });
     }
     if !found.trash {
-        remarks.push(format!(
-            "There is no {BIN} for this, so it can only be deleted permanently."
-        ));
+        let only = if cfg!(windows) {
+            tr!("There is no Recycle Bin for this, so it can only be deleted permanently.")
+        } else {
+            tr!("There is no trash for this, so it can only be deleted permanently.")
+        };
+        remarks.push(only.to_owned());
     }
     remarks.join("\n\n")
 }
@@ -334,13 +383,17 @@ impl Deleting {
         panel: Panel,
     ) -> Rc<Self> {
         let title = match asked {
-            Asked::Files(files) => format!("Delete {}", count(files.len(), "File", "Files")),
-            Asked::Folder(_) => "Delete Folder".to_owned(),
+            Asked::Files(files) => tr_count!(
+                "Delete {files} File",
+                "Delete {files} Files",
+                files = files.len()
+            ),
+            Asked::Folder(_) => tr!("Delete Folder").to_owned(),
         };
         let (window, content) = dialog::titled(parent, Icon::Delete, &title, 480);
         dialog::set_panel(&window, panel);
         let (text, note) = (label(), label());
-        text.set_text("Counting the files…");
+        text.set_text(tr!("Counting the files…"));
         note.add_css_class("dim-label");
         note.set_visible(false);
         let bar = gtk::ProgressBar::builder().visible(false).build();
@@ -365,9 +418,9 @@ impl Deleting {
         body.append(&bar);
         body.append(&issues.widget);
         content.append(&body);
-        let forever = gtk::Button::with_mnemonic("Delete _Permanently");
+        let forever = gtk::Button::with_mnemonic(tr!("Delete _Permanently"));
         forever.add_css_class("destructive-action");
-        let trash = gtk::Button::with_mnemonic(TRASH.0);
+        let trash = gtk::Button::with_mnemonic(find(TRASH.0));
         let cancel = dialog::button_row(&window, &content, &forever);
         trash.insert_after(&forever.parent().expect("it is in a row"), Some(&forever));
         for button in [&forever, &trash] {
@@ -488,11 +541,11 @@ impl Deleting {
             // The window has closed.
             Err(Refusal::Stopped) => return,
             Err(Refusal::Because(reason)) => {
-                self.text.set_text("This folder cannot be deleted.");
+                self.text.set_text(tr!("This folder cannot be deleted."));
                 self.refuse(&reason);
             }
             Ok(deletion) if deletion.steps(Way::Trash) == 0 => {
-                self.text.set_text("There is nothing to delete.");
+                self.text.set_text(tr!("There is nothing to delete."));
                 self.refuse(&left_out(deletion.found()).join("\n\n"));
             }
             Ok(deletion) => {
@@ -522,7 +575,7 @@ impl Deleting {
     fn refuse(&self, reason: &str) {
         self.tell(reason);
         self.stage.set(Stage::Done);
-        self.cancel.set_label("Close");
+        self.cancel.set_label(tr!("Close"));
     }
 
     fn tell(&self, note: &str) {
@@ -537,7 +590,7 @@ impl Deleting {
         self.stage.set(Stage::Deleting);
         self.way.set(way);
         self.steps.set(deletion.steps(way));
-        self.cancel.set_label("Stop");
+        self.cancel.set_label(tr!("Stop"));
         self.forever.set_visible(false);
         self.trash.set_visible(false);
         self.note.set_visible(false);
@@ -548,11 +601,13 @@ impl Deleting {
 
     fn progress(&self, done: usize) {
         let steps = self.steps.get();
-        let doing = match self.way.get() {
-            Way::Trash => "Moved",
-            Way::Forever => "Deleted",
+        let text = match self.way.get() {
+            // Translators: This counts files and folders that are moved to the trash.
+            Way::Trash => tr!("Moved {done} of {steps}", done, steps),
+            // Translators: This counts files and folders.
+            Way::Forever => tr!("Deleted {done} of {steps}", done, steps),
         };
-        self.text.set_text(&format!("{doing} {done} of {steps}"));
+        self.text.set_text(&text);
         let [done, steps] = [done, steps.max(1)].map(|n| u32::try_from(n).unwrap_or(u32::MAX));
         self.bar.set_fraction(f64::from(done) / f64::from(steps));
     }
@@ -569,29 +624,36 @@ impl Deleting {
         }
         let left = deleted.left.iter().map(|(path, reason)| {
             let (reason, error) = match reason {
-                Reason::Changed => ("It was changed or replaced meanwhile".to_owned(), None),
-                Reason::NotEmpty => ("Something was added to it meanwhile".to_owned(), None),
-                Reason::NoTrash(error) => (TRASH.1.to_owned(), Some(error)),
+                Reason::Changed => {
+                    let reason = tr!("It was changed or replaced meanwhile");
+                    (reason.to_owned(), None)
+                }
+                Reason::NotEmpty => {
+                    let reason = tr!("Something was added to it meanwhile");
+                    (reason.to_owned(), None)
+                }
+                Reason::NoTrash(error) => (find(TRASH.1).to_owned(), Some(error)),
                 Reason::Refused(error) => {
-                    let reason = format!("Cannot delete it: {}", access_reason(error));
+                    let reason = access_reason(error);
+                    let reason = tr!("Cannot delete it: {reason}", reason);
                     (reason, Some(error))
                 }
             };
             let error = error.map_or_else(|| reason.clone(), ToString::to_string);
-            Issue::new("Failed to delete", path, reason, error)
+            Issue::new(tr!("Failed to delete"), path, reason, error)
         });
         self.left.replace(left.collect());
         let left = deleted.left.len();
         self.text.set_text(match (deleted.stopped, left) {
-            (true, _) => "Stopped. What was deleted until then is gone.",
-            (false, 1) if self.steps.get() == 1 => "It could not be deleted.",
-            (false, 1) => "One of them could not be deleted.",
-            (false, _) => "Some of them could not be deleted.",
+            (true, _) => tr!("Stopped. What was deleted until then is gone."),
+            (false, 1) if self.steps.get() == 1 => tr!("It could not be deleted."),
+            (false, 1) => tr!("One of them could not be deleted."),
+            (false, _) => tr!("Some of them could not be deleted."),
         });
         self.bar.set_visible(false);
         self.issues.set_count(left);
         self.issues.widget.set_visible(left > 0);
-        self.cancel.set_label("Close");
+        self.cancel.set_label(tr!("Close"));
         self.cancel.set_sensitive(true);
         self.cancel.grab_focus();
     }

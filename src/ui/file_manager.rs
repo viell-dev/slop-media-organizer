@@ -14,7 +14,7 @@ use media_organizer::{
     issues::{access_reason, full},
     library::{Presence, Song},
     tags::is_on_cd,
-    tr_mark, translation,
+    tr, tr_mark, translation,
 };
 
 const LABEL: &str = if cfg!(windows) {
@@ -90,9 +90,9 @@ async fn show(window: gtk::Window, path: PathBuf, open: bool) {
         gtk::AlertDialog::builder()
             .modal(true)
             .message(if open {
-                "Could not open the folder"
+                tr!("Could not open the folder")
             } else {
-                "Could not show the file"
+                tr!("Could not show the file")
             })
             .detail(format!("{}: {reason}", full(&path)))
             .build()

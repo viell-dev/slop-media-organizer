@@ -7,7 +7,10 @@ use std::{
 };
 
 use gtk::{accessible::Relation, glib, pango, prelude::*};
-use media_organizer::library::{Library, Refresh, Root, RootId, folders};
+use media_organizer::{
+    library::{Library, Refresh, Root, RootId, folders},
+    tr,
+};
 
 use crate::ui::{TRAILING, appearance::Panel, dialog, icons::Icon};
 
@@ -24,13 +27,13 @@ pub(super) enum Folders<'a> {
 pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(Refresh) + 'static) {
     let (title, what, choice) = match folders {
         Folders::All(libraries, roots) => (
-            "Refresh",
-            "Look for new, changed and missing files in these folders:",
+            tr!("Refresh"),
+            tr!("Look for new, changed and missing files in these folders:"),
             Choice::Checks(Branch::all(libraries, roots)),
         ),
         Folders::Within(root, folder) => (
-            "Refresh Folder",
-            "Look for new, changed and missing files in this folder and its subfolders:",
+            tr!("Refresh Folder"),
+            tr!("Look for new, changed and missing files in this folder and its subfolders:"),
             Choice::Folder(root.id, folder.to_path_buf()),
         ),
     };
@@ -44,18 +47,20 @@ pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(R
     }
     let remove = option(
         &content,
-        "Remove _missing files",
-        "The library forgets files that are no longer in their folder. It keeps files whose \
-         folder cannot be read now, such as on a network share that is not connected.",
+        tr!("Remove _missing files"),
+        tr!(
+            "The library forgets files that are no longer in their folder. It keeps files whose \
+             folder cannot be read now, such as on a network share that is not connected."
+        ),
     );
     remove.set_active(true);
     let force = option(
         &content,
-        "_Force refresh",
-        "Reads the tags of every file again, also of files that look unchanged.",
+        tr!("_Force refresh"),
+        tr!("Reads the tags of every file again, also of files that look unchanged."),
     );
 
-    let refresh = gtk::Button::with_mnemonic("_Refresh");
+    let refresh = gtk::Button::with_mnemonic(tr!("_Refresh"));
     dialog::buttons(&dialog, &content, &refresh);
     choice.allow(&refresh);
     refresh.connect_clicked(glib::clone!(
