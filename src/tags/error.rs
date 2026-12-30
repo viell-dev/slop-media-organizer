@@ -1,11 +1,11 @@
 use super::{Custom, Field, TagKind};
-use crate::{issues::access_reason, tr, translation};
+use crate::{issues::access_reason, tr, tr_mark, translation};
 use lofty::error::{FileEncodingError, FileParseError, UnknownFormatError};
 use std::{error::Error as StdError, fmt, io};
 
 type Cause = Box<dyn StdError + Send + Sync>;
 
-const SHEET: &str = "The CUE sheet beside it could not be read";
+const SHEET: &str = tr_mark!("The CUE sheet beside it could not be read");
 
 /// A failure inspecting or editing one audio file.
 #[derive(Debug)]
@@ -18,7 +18,7 @@ pub enum Error {
     Unreadable(Cause),
     /// The player cannot open the video, with the reason.
     NotPlayable(String),
-    /// A recognized format that cannot be read, by the name the message calls it.
+    /// A recognized format that cannot be read, with the full English message.
     UnsupportedFormat(&'static str),
     /// The field cannot accept the requested edit.
     InvalidValue {
@@ -86,16 +86,113 @@ impl Error {
     /// The plain message for logs uses English names and a placeholder for custom tags.
     #[must_use]
     pub fn describe(&self, custom: &Custom) -> String {
-        let Self::InvalidValue { field, reason } = self else {
-            return self.to_string();
+        let message = self.message(Some(custom));
+        let Some(first) = self.source() else {
+            return message;
         };
-        let name = custom.display_name(*field);
-        let tag = if name.is_empty() {
-            field.display_name()
+        tr!("{message}: {cause}", message, cause = Causes(first))
+    }
+
+    // Only the editor supplies names. The index and diagnostics use the English text.
+    fn message(&self, custom: Option<&Custom>) -> String {
+        let text = match self {
+            Self::Replaced => {
+                tr_mark!("Another file has taken its place. Open it again to edit it")
+            }
+            Self::FileKind => {
+                tr_mark!("Expected a regular file without hard links or special mode bits")
+            }
+            Self::NotWritable => tr_mark!("File is read-only or not writable"),
+            Self::FolderNotWritable => {
+                tr_mark!("Cannot save the file because its folder cannot be changed")
+            }
+            Self::Ownership => tr_mark!("Replacement would change file owner or group"),
+            Self::Access => tr_mark!("Replacement would change who can access the file"),
+            Self::SizeChanged => tr_mark!("File size changed during copy"),
+            Self::TagsChanged => {
+                tr_mark!("Tags changed on disk. Refused to overwrite newer values")
+            }
+            Self::PicturesChanged => tr_mark!(
+                "Another program has changed the pictures in this file. Save again, or edit them \
+                 again if you had done that"
+            ),
+            Self::ChangedDuringSave => tr_mark!("File changed during save"),
+            Self::Stopped => tr_mark!("The save was stopped"),
+            Self::Verification => {
+                tr_mark!("Verification failed. The saved fields differ from the requested values")
+            }
+            Self::Io(_) => tr_mark!("Cannot access the file"),
+            Self::Sheet(_) => SHEET,
+            Self::Unreadable(_) => tr_mark!("Cannot read audio metadata"),
+            Self::Write(_) => tr_mark!("Cannot save audio metadata"),
+            Self::Id3Layout => tr_mark!(
+                "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
+            ),
+            Self::UnsupportedFormat(message) => message,
+            Self::InvalidValue { field, reason } => {
+                let Some(custom) = custom else {
+                    return format!("{}: {reason}", field.english_name());
+                };
+                let name = custom.display_name(*field);
+                let tag = if name.is_empty() {
+                    field.display_name()
+                } else {
+                    name
+                };
+                return tr!("{tag}: {reason}", tag, reason = translation::find(reason));
+            }
+            Self::NotPlayable(reason) => {
+                return match custom {
+                    None => format!("The file cannot be played: {reason}"),
+                    Some(_) => tr!("The file cannot be played: {reason}", reason),
+                };
+            }
+            Self::MatroskaLayout(reason) => {
+                return match custom {
+                    None => format!("The Matroska file cannot take the tags: {reason}"),
+                    Some(_) => tr!(
+                        "The Matroska file cannot take the tags: {reason}",
+                        reason = translation::find(reason)
+                    ),
+                };
+            }
+            Self::DsdLayout(reason) => {
+                return match custom {
+                    None => format!("The DSD file cannot take the tags: {reason}"),
+                    Some(_) => tr!(
+                        "The DSD file cannot take the tags: {reason}",
+                        reason = translation::find(reason)
+                    ),
+                };
+            }
+            Self::NotRemoved(tag, reason) => {
+                return match custom {
+                    None => format!("The {} tag cannot be removed: {reason}", tag.english_name()),
+                    Some(_) => tr!(
+                        "The {tag} tag cannot be removed: {reason}",
+                        tag = tag.name(),
+                        reason = translation::find(reason)
+                    ),
+                };
+            }
+            Self::ReadOnly(tag) => {
+                return match custom {
+                    None => format!(
+                        "The {} tag marks something as read-only that this would change",
+                        tag.english_name()
+                    ),
+                    Some(_) => tr!(
+                        "The {tag} tag marks something as read-only that this would change",
+                        tag = tag.name()
+                    ),
+                };
+            }
+        };
+        if custom.is_some() {
+            translation::find(text).to_owned()
         } else {
-            name
-        };
-        tr!("{tag}: {reason}", tag, reason = translation::find(reason))
+            text.to_owned()
+        }
     }
 
     /// A short reason in plain language for a file that could not be read, for a list of
@@ -131,75 +228,24 @@ impl Error {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Replaced => write!(
-                f,
-                "Another file has taken its place. Open it again to edit it"
-            )?,
-            Self::FileKind => write!(
-                f,
-                "Expected a regular file without hard links or special mode bits"
-            )?,
-            Self::NotWritable => write!(f, "File is read-only or not writable")?,
-            Self::FolderNotWritable => {
-                write!(
-                    f,
-                    "Cannot save the file because its folder cannot be changed"
-                )?;
-            }
-            Self::Ownership => write!(f, "Replacement would change file owner or group")?,
-            Self::Access => write!(f, "Replacement would change who can access the file")?,
-            Self::SizeChanged => write!(f, "File size changed during copy")?,
-            Self::TagsChanged => {
-                write!(f, "Tags changed on disk. Refused to overwrite newer values")?;
-            }
-            Self::PicturesChanged => write!(
-                f,
-                "Another program has changed the pictures in this file. Save again, or edit them \
-                 again if you had done that"
-            )?,
-            Self::ChangedDuringSave => write!(f, "File changed during save")?,
-            Self::Stopped => write!(f, "The save was stopped")?,
-            Self::Verification => write!(
-                f,
-                "Verification failed. The saved fields differ from the requested values"
-            )?,
-            Self::Io(_) => write!(f, "Cannot access the file")?,
-            Self::Sheet(_) => write!(f, "{SHEET}")?,
-            Self::Unreadable(_) => write!(f, "Cannot read audio metadata")?,
-            Self::Write(_) => write!(f, "Cannot save audio metadata")?,
-            Self::NotPlayable(reason) => write!(f, "The file cannot be played: {reason}")?,
-            Self::UnsupportedFormat(format) => write!(f, "{format} is not supported")?,
-            Self::InvalidValue { field, reason } => {
-                write!(f, "{}: {reason}", field.english_name())?;
-            }
-            Self::Id3Layout => write!(
-                f,
-                "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
-            )?,
-            Self::MatroskaLayout(reason) => {
-                write!(f, "The Matroska file cannot take the tags: {reason}")?;
-            }
-            Self::DsdLayout(reason) => {
-                write!(f, "The DSD file cannot take the tags: {reason}")?;
-            }
-            Self::NotRemoved(tag, reason) => {
-                write!(
-                    f,
-                    "The {} tag cannot be removed: {reason}",
-                    tag.english_name()
-                )?;
-            }
-            Self::ReadOnly(tag) => write!(
-                f,
-                "The {} tag marks something as read-only that this would change",
-                tag.english_name()
-            )?,
+        f.write_str(&self.message(None))?;
+        if let Some(first) = self.source() {
+            write!(f, ": {}", Causes(first))?;
         }
-        let mut cause = self.source();
-        while let Some(error) = cause {
+        Ok(())
+    }
+}
+
+/// Keep the details from the system or decoder intact in both messages.
+struct Causes<'a>(&'a dyn StdError);
+
+impl fmt::Display for Causes<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)?;
+        let mut next = self.0.source();
+        while let Some(error) = next {
             write!(f, ": {error}")?;
-            cause = error.source();
+            next = error.source();
         }
         Ok(())
     }

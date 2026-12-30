@@ -1,6 +1,7 @@
 //! True Audio stores the sample count and rate in its 22-byte header.
 
 use super::{Error, Result, bitrate, crc32};
+use crate::tr_mark;
 use lofty::{file::FileType, properties::FileProperties};
 use std::{io::Read, time::Duration};
 
@@ -23,8 +24,16 @@ pub(super) fn properties(mut sound: impl Read, size: u64) -> Result<FileProperti
     }
     match short(4) {
         1 => {}
-        2 => return Err(Error::UnsupportedFormat("Password-protected True Audio")),
-        _ => return Err(Error::UnsupportedFormat("This kind of True Audio")),
+        2 => {
+            return Err(Error::UnsupportedFormat(tr_mark!(
+                "Password-protected True Audio is not supported"
+            )));
+        }
+        _ => {
+            return Err(Error::UnsupportedFormat(tr_mark!(
+                "This kind of True Audio is not supported"
+            )));
+        }
     }
     let (channels, bits) = (short(6), short(8));
     let (rate, samples) = (word(10), word(14));
@@ -33,7 +42,9 @@ pub(super) fn properties(mut sound: impl Read, size: u64) -> Result<FileProperti
     }
     // The channel counts and sample widths that FFmpeg decodes.
     if !(1..=16).contains(&channels) || !(1..=24).contains(&bits) {
-        return Err(Error::UnsupportedFormat("This True Audio sample format"));
+        return Err(Error::UnsupportedFormat(tr_mark!(
+            "This True Audio sample format is not supported"
+        )));
     }
     let duration = Duration::from_nanos(u64::from(samples) * 1_000_000_000 / u64::from(rate));
     Ok(FileProperties::new(

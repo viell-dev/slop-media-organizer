@@ -110,7 +110,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{disc, player, stat::Stat};
+use crate::{disc, player, stat::Stat, tr_mark};
 
 /// The value of [`Field::Favorite`] for a favorite. Other songs have none.
 pub const FAVORITE: &str = "1";
@@ -558,7 +558,9 @@ fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
         return Ok(Format::Musepack);
     }
     if !short && musepack::is_old(path, start) {
-        return Err(Error::UnsupportedFormat("Musepack from before version 7"));
+        return Err(Error::UnsupportedFormat(tr_mark!(
+            "Musepack from before version 7 is not supported"
+        )));
     }
     let format = Probe::new(&mut *reader).guess_file_type()?.file_type();
     reader.rewind()?;
@@ -569,7 +571,9 @@ fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
     ) && &start == b"OggS"
         && reader.fill_buf()?.len() >= 36
     {
-        return Err(Error::UnsupportedFormat("This kind of Ogg file"));
+        return Err(Error::UnsupportedFormat(tr_mark!(
+            "This kind of Ogg file is not supported"
+        )));
     }
     let format = match format {
         // Behind the part of a frame that a recording starts with, whose bytes can look like MPEG.
@@ -577,7 +581,9 @@ fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
         Some(FileType::Mpeg) if !id3::is_audio([start[0], start[1]]) && aac::is_aac(reader)? => {
             Format::Aac
         }
-        Some(format) => Format::of(format).ok_or(Error::UnsupportedFormat("This audio format"))?,
+        Some(format) => Format::of(format).ok_or(Error::UnsupportedFormat(tr_mark!(
+            "This audio format is not supported"
+        )))?,
         None if id3::precedes_audio(reader)? => Format::Mp3,
         None if aac::is_aac(reader)? => Format::Aac,
         None => return Err(Error::Unreadable(lofty::error::UnknownFormatError.into())),

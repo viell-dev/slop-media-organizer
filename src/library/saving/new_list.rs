@@ -7,7 +7,8 @@ use std::{
 };
 
 use super::{
-    Edited, Entry, Failure, Job, SHEET_CHANGED, Saver, SongJob, as_saved, current, text_of,
+    Edited, Entry, Failure, Job, SHEET_CHANGED, Saver, SongJob, as_saved, current, sheet_error,
+    text_of,
 };
 use crate::{
     folder::SongPlan,
@@ -17,11 +18,13 @@ use crate::{
         kept_in_new,
     },
     tags::{self, Custom, Error, Fields, Kept, KeptChanges, Metadata, Plan, save::Change},
-    tr_mark, translation,
+    tr, tr_mark, translation,
 };
 
-const OUTDATED: &str = "Another program has changed the subtracks of this file. Open this window \
-                        again to see them";
+const OUTDATED: &str = tr_mark!(
+    "Another program has changed the subtracks of this file. Open this window \
+     again to see them"
+);
 const NOT_TAKEN: &str = tr_mark!(
     "The settings do not let a save write or remove the subtracks in the tags of \
      this file"
@@ -78,7 +81,7 @@ pub fn save_new_list(
     let path = edited.path.clone();
     let sheet = Beside::read(&path).map_err(|error| error.reason())?;
     if Known::new(&data, sheet.as_ref()) != *known {
-        return Err(OUTDATED.to_owned());
+        return Err(translation::find(OUTDATED).to_owned());
     }
     let indexed = entry.is_indexed();
     let kept = indexed.then_some(&entry.kept);
@@ -251,22 +254,28 @@ fn lost(songs: &[KeptSong], list: &subtracks::Source, data: &Metadata) -> Option
 impl Step {
     /// Say what is left if this fails after the other one.
     fn left(self, new: &NewList, reason: &str) -> String {
-        let (done, left) = match self {
-            Self::Tags => (
-                "The CUE sheet beside the file has",
-                "its tags could not be changed",
+        match (self, new.songs.len() > 1) {
+            (Self::Tags, true) => tr!(
+                "The CUE sheet beside the file has the new subtracks, but its tags could not be \
+                 changed: {reason}",
+                reason
             ),
-            Self::Sheet => (
-                "The tags have",
-                "the CUE sheet beside the file, which comes first, is still there",
+            (Self::Tags, false) => tr!(
+                "The CUE sheet beside the file has no subtracks any more, but its tags could not \
+                 be changed: {reason}",
+                reason
             ),
-        };
-        let songs = if new.songs.len() > 1 {
-            "the new subtracks"
-        } else {
-            "no subtracks any more"
-        };
-        format!("{done} {songs}, but {left}: {reason}")
+            (Self::Sheet, true) => tr!(
+                "The tags have the new subtracks, but the CUE sheet beside the file, which comes \
+                 first, is still there: {reason}",
+                reason
+            ),
+            (Self::Sheet, false) => tr!(
+                "The tags have no subtracks any more, but the CUE sheet beside the file, which \
+                 comes first, is still there: {reason}",
+                reason
+            ),
+        }
     }
 }
 
@@ -358,8 +367,10 @@ impl Saving<'_> {
             }
         };
         result.map_err(|failure| match failure {
-            Failure::Tags(error) if error.is_outdated() => Failure::Other(SHEET_CHANGED.to_owned()),
-            Failure::Tags(error) => Failure::Other(format!("CUE sheet: {error}")),
+            Failure::Tags(error) if error.is_outdated() => {
+                Failure::Other(translation::find(SHEET_CHANGED).to_owned())
+            }
+            Failure::Tags(error) => Failure::Other(sheet_error(&error, &self.data.custom)),
             other @ Failure::Other(_) => other,
         })?;
         self.sheet = change.text().map(Beside::planned);

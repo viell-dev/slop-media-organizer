@@ -26,6 +26,7 @@ use crate::{
         self, Custom, Fields, KeptChanges, Metadata,
         save::{Change, Ready},
     },
+    tr, tr_mark, translation,
 };
 
 pub use new_list::{Left, SavedList, save_new_list};
@@ -250,7 +251,7 @@ impl Job {
             }
         };
         if !self.read.sounds_like(&(&now).into()) {
-            let mut outcome = self.refused(&tags::Error::Replaced.to_string());
+            let mut outcome = self.refused(&tags::Error::Replaced.describe(custom));
             outcome.unavailable = Some(Unavailable::Replaced);
             return Some(outcome);
         }
@@ -262,7 +263,7 @@ impl Job {
             Err(error) => return Some(self.refused(&error.reason())),
         };
         if text_of(sheet.as_ref()) != text_of(songs.sheet.as_ref()) {
-            let mut outcome = self.refused(SHEET_CHANGED);
+            let mut outcome = self.refused(translation::find(SHEET_CHANGED));
             // The songs are the ones in there now.
             if let Some(songs) = &mut outcome.songs {
                 songs.sheet = sheet;
@@ -272,7 +273,7 @@ impl Job {
         // The sheet is not to change without the other list.
         let is_late = self.writes().is_none() || self.has_both();
         if is_late && !now.tags.same(&self.read.tags) {
-            let mut outcome = self.refused(CHANGED);
+            let mut outcome = self.refused(translation::find(CHANGED));
             outcome.tags = Some(now);
             return Some(outcome);
         }
@@ -370,13 +371,21 @@ impl From<tags::Error> for Failure {
     }
 }
 
+fn sheet_error(error: &tags::Error, custom: &Custom) -> String {
+    tr!("CUE sheet: {error}", error = error.describe(custom))
+}
+
 /// Why a file was not saved whose new tags can be seen now.
-const CHANGED: &str = "Another program has changed this file. Try again to save your changes on \
-                       top of that";
+const CHANGED: &str = tr_mark!(
+    "Another program has changed this file. Try again to save your changes on \
+     top of that"
+);
 
 /// The same for the CUE sheet beside a file.
-const SHEET_CHANGED: &str = "Another program has changed the CUE sheet beside this file. Try again \
-                             to save your changes on top of that";
+const SHEET_CHANGED: &str = tr_mark!(
+    "Another program has changed the CUE sheet beside this file. Try again \
+     to save your changes on top of that"
+);
 
 /// How much of a file has been copied, in percent. A small one takes no time that is worth telling.
 const fn percent(copied: u64, size: u64) -> u64 {
@@ -457,7 +466,9 @@ impl Saver {
                 return false;
             }
             let outcome = if job.edited && edited > 1 {
-                job.refused("Multiple edited rows point to this file. Edit only one")
+                job.refused(tr!(
+                    "Multiple edited rows point to this file. Edit only one"
+                ))
             } else if !job.edited && (edited > 0 || written.is_some()) {
                 // The file is up to the row with the edit, or another one has written it.
                 Outcome {
@@ -501,7 +512,7 @@ impl Saver {
             return Some(refused);
         }
         let beside = job.songs.as_ref().filter(|_| job.songs_in_tags().is_none());
-        let songs = beside.map(|songs| self.write_sheet(job, songs));
+        let songs = beside.map(|songs| self.write_sheet(job, songs, custom));
         if job.has_both()
             && let Some(Err(reason)) = songs.as_ref().map(|songs| &songs.result)
         {
@@ -528,14 +539,14 @@ impl Saver {
                     Ok(now) => {
                         tags = Some(now);
                         match error {
-                            tags::Error::PicturesChanged => error.to_string(),
-                            _ => CHANGED.to_owned(),
+                            tags::Error::PicturesChanged => error.describe(custom),
+                            _ => translation::find(CHANGED).to_owned(),
                         }
                     }
                     Err(why) => {
                         unavailable = Some(why);
                         if why == Unavailable::Replaced {
-                            tags::Error::Replaced.to_string()
+                            tags::Error::Replaced.describe(custom)
                         } else {
                             error.describe(custom)
                         }
@@ -556,9 +567,10 @@ impl Saver {
         });
         let result = result.map_err(|reason| {
             if job.has_both() {
-                format!(
+                tr!(
                     "The CUE sheet beside the file has the new values, but its tags could not be \
-                     changed: {reason}"
+                     changed: {reason}",
+                    reason
                 )
             } else {
                 reason
@@ -581,7 +593,7 @@ impl Saver {
     }
 
     /// Save the edits of songs that a sheet beside their file lists, or say why they cannot be.
-    fn write_sheet(&self, job: &Job, songs: &SongJob) -> SavedSongs {
+    fn write_sheet(&self, job: &Job, songs: &SongJob, custom: &Custom) -> SavedSongs {
         let mut sheet = songs.sheet.clone();
         let result = songs.plan.as_ref().map_err(String::clone).and_then(|plan| {
             let result = self.save_sheet(job, plan, sheet.as_ref());
@@ -593,8 +605,10 @@ impl Saver {
             }
             match result {
                 Ok(()) => Ok(plan.kept.after.clone()),
-                Err(Failure::Tags(error)) if error.is_outdated() => Err(SHEET_CHANGED.to_owned()),
-                Err(Failure::Tags(error)) => Err(format!("CUE sheet: {error}")),
+                Err(Failure::Tags(error)) if error.is_outdated() => {
+                    Err(translation::find(SHEET_CHANGED).to_owned())
+                }
+                Err(Failure::Tags(error)) => Err(sheet_error(&error, custom)),
                 Err(Failure::Other(error)) => Err(error),
             }
         });
@@ -636,7 +650,7 @@ impl Saver {
                 !stop.load(Ordering::Relaxed)
             };
             std::panic::catch_unwind(|| change.prepare(&job.path, &copying))
-                .map_err(|_| Failure::Other("Metadata writer panicked".to_owned()))
+                .map_err(|_| Failure::Other(tr!("Metadata writer panicked").to_owned()))
                 .and_then(|ready| ready.map_err(Failure::Tags))
         };
         let change = job.change.as_ref();
@@ -727,11 +741,16 @@ fn save_together(
     };
     // Dropping the transaction canceled the removals. Undo just the incoming values.
     if takes {
-        store.stage_after(file, &undo, &incoming, back)
+        store
+            .stage_after(file, &undo, &incoming, back)
             .and_then(super::Staged::commit)
-            .map_err(|error| Failure::Other(format!(
-                "The file was not saved and the library could not restore its previous values: {error}"
-            )))?;
+            .map_err(|error| {
+                Failure::Other(tr!(
+                    "The file was not saved and the library could not restore its previous \
+                     values: {error}",
+                    error
+                ))
+            })?;
     }
     Err(failure)
 }
@@ -821,7 +840,7 @@ fn current(
     let read = tags::read(&edited.path, custom).map_err(|error| error.describe(custom))?;
     let mut entry = Entry::clone(&Rc::new(entry.clone()).file());
     if !is_still(&entry, &read) {
-        return Err("Another file is in its place now. Refresh, and try again".into());
+        return Err(tr!("Another file is in its place now. Refresh, and try again").into());
     }
     if entry.is_indexed() {
         // A song in the file can have got a value since.
@@ -858,7 +877,10 @@ fn is_still(entry: &Entry, read: &Metadata) -> bool {
 }
 
 fn not_kept(error: &super::Error) -> Failure {
-    let error = format!("The library cannot keep what does not fit into the file: {error}");
+    let error = tr!(
+        "The library cannot keep what does not fit into the file: {error}",
+        error
+    );
     Failure::Other(error)
 }
 

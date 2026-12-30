@@ -10,6 +10,7 @@ use std::{
 };
 
 use super::{Error, Items, Result, TagKind, id3v1, text::utf8_or_latin1};
+use crate::tr_mark;
 
 const BEGIN: &[u8] = b"LYRICSBEGIN";
 /// The end of the older version, which has up to 5100 bytes in between.
@@ -79,7 +80,7 @@ fn before(file: &mut (impl Read + Seek), end: u64) -> Result<Option<Found>> {
     let around = (BEGIN.len() + END.len()) as u64;
     let last = end.saturating_sub(MOST + around);
     let bytes = part(file, last, end)?;
-    let missing = || Error::NotRemoved(TagKind::Lyrics3, "its start is missing");
+    let missing = || Error::NotRemoved(TagKind::Lyrics3, tr_mark!("its start is missing"));
     if let Some(text) = bytes.strip_suffix(END) {
         let mut places = text.windows(BEGIN.len());
         let start = places.rposition(|text| text == BEGIN);

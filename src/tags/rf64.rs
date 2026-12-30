@@ -5,6 +5,7 @@ use super::{
     Error, Native, Result,
     position::{Positioned, replace},
 };
+use crate::tr_mark;
 use lofty::{
     config::ParseOptions,
     file::FileType,
@@ -67,9 +68,9 @@ impl Wave {
             long(20)
         };
         if word(44) != 0 {
-            return Err(Error::UnsupportedFormat(
-                "An RF64 or BW64 size table for extra chunks",
-            ));
+            return Err(Error::UnsupportedFormat(tr_mark!(
+                "An RF64 or BW64 size table for extra chunks is not supported"
+            )));
         }
         let mut pos = 20 + u64::from(word(16)).next_multiple_of(2);
         let (mut fmt, mut audio, mut id3, mut info) = (None, None, None, None);
@@ -99,9 +100,9 @@ impl Wave {
                 b"ds64" | b"fmt " | b"data" => return Err(damaged()),
                 b"id3 " | b"ID3 " => {
                     if id3.replace(chunk).is_some() {
-                        return Err(Error::UnsupportedFormat(
-                            "An RF64 or BW64 file with several ID3 chunks",
-                        ));
+                        return Err(Error::UnsupportedFormat(tr_mark!(
+                            "An RF64 or BW64 file with several ID3 chunks is not supported"
+                        )));
                     }
                 }
                 b"LIST" => {
@@ -111,9 +112,9 @@ impl Wave {
                     }
                     file.read_exact_at(&mut kind, start)?;
                     if &kind == b"INFO" && info.replace(chunk).is_some() {
-                        return Err(Error::UnsupportedFormat(
-                            "An RF64 or BW64 file with several INFO lists",
-                        ));
+                        return Err(Error::UnsupportedFormat(tr_mark!(
+                            "An RF64 or BW64 file with several INFO lists is not supported"
+                        )));
                     }
                 }
                 _ => {}
