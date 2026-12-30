@@ -708,19 +708,16 @@ fn closing_a_blu_ray_popup_reports_the_position_in_the_video() {
     if contents(&events, number).menu == DiscMenu::Unavailable {
         return;
     }
-    let open = || {
-        player.open_menu(number);
-        wait(
-            &events,
-            number,
-            |event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown),
-        );
-    };
-    open();
+    let shown = |event: &Event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown);
+    player.open_menu(number);
+    wait(&events, number, shown);
     buttons(&mpv, false);
     player.navigate(number, DiscAction::Select);
     wait(&events, number, |event| at(event, 4));
-    open();
+    // This first key comes before mpv has noticed the pop-up itself.
+    player.open_menu(number);
+    player.navigate(number, DiscAction::Back);
+    wait(&events, number, shown);
     player.navigate(number, DiscAction::Back);
     let seen = wait(&events, number, |event| at(event, 6) || at(event, 7));
     assert!(

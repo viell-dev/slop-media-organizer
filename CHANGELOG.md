@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- If the pop-up menu of a Blu-ray disc is closed right after it has opened, the position bar goes on
+  with the video. On a slow computer, it could stand still until the video ended
+  ([#539](https://github.com/viell-dev/slop-media-organizer/issues/539)).
+
 ## [0.1.0-alpha.48] - 2026-12-30
 
 DVDs and Blu-ray discs can show their menus, and **Rename Files** sorts discs that are folders like
