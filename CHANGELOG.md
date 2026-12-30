@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Each library without folders says how to add one, with a button for it, and not only the first one
+  ([#649](https://github.com/viell-dev/slop-media-organizer/issues/649)).
+
 ### Fixed
 
 - A file with an edit that cannot be saved, such as the date `2021-13`, is an issue in the tag editor

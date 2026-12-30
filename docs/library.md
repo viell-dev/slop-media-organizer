@@ -85,7 +85,8 @@ see in one list, such as music and audiobooks.
 1. Right-click **Entire collection** or **My Library** in **Navigation**, and choose **New
    Library**.
 2. Type a name, and confirm it.
-3. Right-click the new library, and choose **Add Folder**.
+3. Choose **Add Folder** in the middle of its empty list. To add more folders later, right-click the
+   library.
 
 Each library lists its own files, and **Entire collection** lists those of all libraries. The rows
 for artists, albums and other tags also cover all of them.

@@ -11,8 +11,8 @@ use media_organizer::{
 use super::{Job, Library, window::labelled};
 use crate::ui::icons::Icon;
 
-/// What the middle of the list shows as long as the library has no folders. It can be scrolled where
-/// there is too little space for it, and leaves the headings of the columns free.
+/// What the middle of the list shows for a library without folders, or as long as none has any. It can
+/// be scrolled where there is too little space for it, and leaves the headings of the columns free.
 pub(super) fn welcome() -> gtk::ScrolledWindow {
     let line = |text: &str, class| {
         gtk::Label::builder()
