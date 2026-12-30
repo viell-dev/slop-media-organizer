@@ -6,7 +6,7 @@ use media_organizer::grid::{Grid, Position, RecordId, Select};
 use super::{Canvas, PADDING, row_y, unit};
 
 const ARROW: i32 = 24;
-const INDENT: i32 = 18;
+pub(super) const INDENT: i32 = 18;
 
 pub(super) fn arrow_space(grid: &Grid) -> i32 {
     if grid.has_branches() { ARROW } else { 0 }
