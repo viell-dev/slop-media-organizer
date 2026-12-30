@@ -508,7 +508,7 @@ fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
         Column::Format => Cow::Borrowed(info.format.label()),
         Column::Bitrate => info
             .bitrate_kbps
-            .map_or(Cow::Borrowed(""), |rate| format!("{rate} kbps").into()),
+            .map_or(Cow::Borrowed(""), |rate| format!("{rate} kbit/s").into()),
         Column::SampleRate => info
             .sample_rate
             .map_or(Cow::Borrowed(""), |rate| format!("{rate} Hz").into()),

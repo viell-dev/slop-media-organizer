@@ -1131,7 +1131,7 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
         Column::Bitrate => properties
             .audio_bitrate()
             .or_else(|| properties.overall_bitrate())
-            .map_or(Cow::Borrowed(""), |rate| format!("{rate} kbps").into()),
+            .map_or(Cow::Borrowed(""), |rate| format!("{rate} kbit/s").into()),
         Column::SampleRate => properties
             .sample_rate()
             .map_or(Cow::Borrowed(""), |rate| format!("{rate} Hz").into()),

@@ -321,7 +321,7 @@ pub(super) fn bar(app: &gtk::Application) {
     assert_eq!(player.text.text(), "Björk · Long · Homogenic (1997)");
     let about = player.about.text();
     assert!(about.starts_with("Electronic · "), "{about}");
-    assert!(about.ends_with(" kbps · FLAC"), "{about}");
+    assert!(about.ends_with(" kbit/s · FLAC"), "{about}");
     let size = || {
         player
             .cover

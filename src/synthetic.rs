@@ -75,7 +75,7 @@ pub fn text(record: u32, field: usize) -> Cow<'static, str> {
         9 | 10 => "".into(),
         11 => "FLAC".into(),
         12 => format!("{}:{:02}", 2 + n % 5, n % 60).into(),
-        13 => format!("{} kbps", 850 + n % 151).into(),
+        13 => format!("{} kbit/s", 850 + n % 151).into(),
         _ => format!("Music / {:03}", n % 400).into(),
     }
 }

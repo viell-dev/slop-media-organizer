@@ -2082,7 +2082,7 @@ fn files_show_index_states_and_values() {
     let artist = field(Column::Tag(Field::Artist));
     assert_eq!(files.stand_in(RecordId(0), artist), None);
     assert_eq!(text(0, Column::Format), "FLAC");
-    assert_eq!(text(0, Column::Bitrate), "999 kbps");
+    assert_eq!(text(0, Column::Bitrate), "999 kbit/s");
     assert_eq!(
         text(3, Column::Format),
         "FLAC",

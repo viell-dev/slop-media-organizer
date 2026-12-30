@@ -297,8 +297,8 @@ fn sorting_uses_natural_order_and_keeps_ties_in_record_order() {
 
     let mut grid = synthetic(200);
     grid.sort_by_column(13, false);
-    assert_eq!(grid.text(at(0, 13)), "850 kbps");
-    assert_eq!(grid.text(at(199, 13)), "1000 kbps");
+    assert_eq!(grid.text(at(0, 13)), "850 kbit/s");
+    assert_eq!(grid.text(at(199, 13)), "1000 kbit/s");
 }
 
 #[test]

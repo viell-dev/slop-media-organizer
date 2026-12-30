@@ -389,7 +389,7 @@ msgstr ""
 msgid "It is on a CD, which Rip Songs is for"
 msgstr ""
 
-#: src/convert/sound.rs src/ui/convert/advanced.rs
+#: src/convert/sound.rs src/ui/convert/advanced.rs src/ui/library/player.rs
 #, rust-format
 msgid "{rate} kbit/s"
 msgstr ""
@@ -2847,7 +2847,7 @@ msgstr ""
 
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/sheet.rs
-msgid "It has less than two songs."
+msgid "It has fewer than two songs."
 msgstr ""
 
 #. Translators: “Its” refers to the CUE sheet being imported.
@@ -9436,11 +9436,6 @@ msgstr ""
 msgid "Opening…"
 msgstr ""
 
-#: src/ui/library/player.rs
-#, rust-format
-msgid "{rate} kbps"
-msgstr ""
-
 #. Translators: A tooltip with the shortcut of the button, as in “Play (Ctrl+P)”.
 #: src/ui/library/player.rs
 #, rust-format
@@ -11494,11 +11489,11 @@ msgid "Line breaks and the like"
 msgstr ""
 
 #: src/ui/settings/files.rs
-msgid "Full stop at the start"
+msgid "Period at the start"
 msgstr ""
 
 #: src/ui/settings/files.rs
-msgid "Full stop at the end of a folder"
+msgid "Period at the end of a folder"
 msgstr ""
 
 #: src/ui/settings/files.rs

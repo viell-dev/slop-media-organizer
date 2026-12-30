@@ -497,7 +497,7 @@ fn the_subtrack_editor_explains_why_it_cannot_use_an_edit_or_a_sheet() {
     translated(&Sheet::read(&path).unwrap_err().to_string());
     assert_eq!(
         Sheet::new("").unwrap_err().to_string(),
-        "It has less than two songs."
+        "It has fewer than two songs."
     );
 }
 

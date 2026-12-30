@@ -19,8 +19,8 @@ fn natural_order_compares_numbers_by_value_and_ignores_case() {
         "x2",
         "007",
         "7",
-        "1000 kbps",
-        "850 kbps",
+        "1000 kbit/s",
+        "850 kbit/s",
     ];
     values.sort_by(|a, b| compare(a, b));
     assert_eq!(
@@ -31,8 +31,8 @@ fn natural_order_compares_numbers_by_value_and_ignores_case() {
             "7",
             "9",
             "10",
-            "850 kbps",
-            "1000 kbps",
+            "850 kbit/s",
+            "1000 kbit/s",
             "a",
             "B",
             "b",
