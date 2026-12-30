@@ -52,3 +52,37 @@ status. Use an `Assisted-by: <model> via <harness>` commit trailer for agent wor
 
 Contributions are provided under `GPL-3.0-or-later`, unless explicitly stated
 otherwise. Keep third-party license notices when incorporating existing work.
+
+## The documentation site
+
+The site is in [`docs/`](./docs), with its Node files, and is built with
+[VitePress](https://vitepress.dev/). Use the version of Node that `docs/.nvmrc` names.
+
+```sh
+cd docs
+npm ci
+npm run dev    # shows the site while you write, and follows your changes
+npm run check  # builds the site and checks its links
+node check-links.mjs --external  # also asks the other sites that it links to
+```
+
+The **Docs** workflow does the same for a pull request that changes something in `docs/`. The
+**Pages** workflow publishes the site from the tag of the newest release, and reads the published
+pages back. So a page describes what that release does, in the version that `Cargo.toml` has there.
+Write a link to a file of a release as
+`https://github.com/viell-dev/slop-media-organizer/releases/latest/download/<file>`. The build
+makes it lead to the file of the version that the site describes.
+[`docs/tag-fields.md`](./docs/tag-fields.md) is not a page of the site yet.
+
+The pictures in `docs/screenshots/` show songs that nobody has made. The part `picturing` of the
+window test makes them and takes the pictures, in
+[`src/ui/library/tests/screenshots.rs`](./src/ui/library/tests/screenshots.rs). It runs with the
+other parts, so a change that breaks it shows in CI. To take the pictures again on Linux, after a
+change that shows in them, run this and look at each one:
+
+```sh
+docs/screenshots.sh
+```
+
+It needs what the window test needs, and `Xvfb`. Give each picture an alt text that says what it
+shows, and keep paths and names of people out of it.
