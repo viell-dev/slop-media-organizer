@@ -7,6 +7,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The README is about the project now: what the app is, the downloads, and where everything else
+  is. What it said about using the app is in the
+  [guide](https://viell-dev.github.io/slop-media-organizer/), which also has pages about
+  [other packages and older versions](https://viell-dev.github.io/slop-media-organizer/packages),
+  about [what discs need](https://viell-dev.github.io/slop-media-organizer/discs), and for
+  [developers](https://viell-dev.github.io/slop-media-organizer/architecture) and
+  [translators](https://viell-dev.github.io/slop-media-organizer/translating).
 - A few names are the same everywhere now. The window that **Refresh** opens is called **Refresh**
   too, instead of **Refresh All**. The menu button of the **Video** panel is called **Video menu**
   instead of **Chapters and tracks**, as it also has the menu and the titles of a disc.
@@ -67,7 +74,7 @@ tags, the settings, the playlist and the columns stay.
 
 Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
 build. From an older one, the first start upgrades the index, and the README explains [how to back
-it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+it up and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-beta.1/README.md#installing-a-test-build).
 
 ### Fixed
 
@@ -103,7 +110,7 @@ tags, the settings, the playlist and the columns stay.
 
 Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
 build. From an older one, the first start upgrades the index, and the README explains [how to back
-it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+it up and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.48/README.md#installing-a-test-build).
 
 ### Added
 
@@ -156,7 +163,7 @@ stay.
 
 Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
 build. From an older one, the first start upgrades the index, and the README explains [how to back
-it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+it up and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.47/README.md#installing-a-test-build).
 
 ### Added
 
@@ -236,7 +243,7 @@ stay.
 
 Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
 build. From an older one, the first start upgrades the index, and the README explains [how to back
-it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+it up and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.46/README.md#installing-a-test-build).
 
 ### Added
 
@@ -299,7 +306,7 @@ stay.
 
 Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
 build. From an older one, the first start upgrades the index, and the README explains [how to back
-it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+it up and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.45/README.md#installing-a-test-build).
 
 ### Added
 
@@ -368,7 +375,7 @@ same as before, and the library, the custom tags, the settings, the playlist and
 
 Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
 build. From an older one, the first start upgrades the index, and the README explains [how to back
-it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+it up and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.44/README.md#installing-a-test-build).
 
 ### Added
 
@@ -394,7 +401,7 @@ same as before, and the library, the custom tags, the settings, the playlist and
 
 Coming from `0.1.0-alpha.42`, the library index stays as it is, and you can go back to that build.
 From an older one, the first start upgrades the index, and the README explains [how to back it up
-and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.43/README.md#installing-a-test-build).
 
 ### Added
 
@@ -428,7 +435,7 @@ and remove** also moves pictures to the metadata that stays, where a save used t
 **The first start upgrades the library index, and older builds cannot open it afterwards.** Your
 files, playlists, column layouts, settings and the values that only the library has stay in place.
 If you may want to go back, close the app and [back up the
-index](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build) before you update.
+index](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.42/README.md#installing-a-test-build) before you update.
 The first refresh then reads Matroska and WebM files again.
 
 An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
@@ -470,7 +477,7 @@ to.
 **The first start upgrades the library index, and older builds cannot open it afterwards.** Your
 files, playlists, column layouts, settings and the values that only the library has stay in place.
 If you may want to go back, close the app and [back up the
-index](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build) before you update.
+index](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.41/README.md#installing-a-test-build) before you update.
 The first refresh then reads files with links to the artist or to a shop in ID3 tags again.
 
 An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
@@ -531,7 +538,7 @@ same as before, and the library, the custom tags, the settings, the playlist and
 
 Coming from `0.1.0-alpha.39`, the library index stays as it is, and you can go back to that build.
 From an older one, the first start upgrades the index, and the README explains [how to back it up
-and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.40/README.md#installing-a-test-build).
 
 ### Added
 
@@ -564,7 +571,7 @@ several genres or labels as a list.
 **The first start upgrades the library index, and older builds cannot open it afterwards.** Your
 files, playlists, column layouts, settings and the values that only the library has stay in place.
 If you may want to go back, close the app and [back up the
-index](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build) before you update.
+index](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.39/README.md#installing-a-test-build) before you update.
 The first refresh then reads files with a list of musicians again.
 
 An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
@@ -610,7 +617,7 @@ concert, a mix or a tape, mark where each song begins, and give it a title and a
 **The first start upgrades the library index, and older builds cannot open it afterwards.** Your
 files, playlists, column layouts, settings and the values that only the library has stay in place.
 If you may want to go back, close the app and [back up the
-index](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build) before you update.
+index](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.38/README.md#installing-a-test-build) before you update.
 The first refresh then reads M4A files again, and other files with chapters.
 
 An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
@@ -637,7 +644,7 @@ files. A window to divide a recording yourself is planned for the next version.
 **The first start upgrades the library index, and older builds cannot open it afterwards.** Your
 files, playlists, column layouts, settings and the values that only the library has stay in place.
 If you may want to go back, close the app and [back up the
-index](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build) before you update.
+index](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.37/README.md#installing-a-test-build) before you update.
 The first refresh then finds the CUE sheets beside your files.
 
 An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
@@ -652,7 +659,7 @@ same as before.
   play, can be found and go into the playlist like files, and the tag editor edits them and saves
   that to where they are listed. **Calculate ReplayGain** can measure each of them by itself, and
   the player shows the one that is heard while the whole recording plays. The README has a [section
-  about them](https://github.com/viell-dev/slop-media-organizer#recordings-with-subtracks)
+  about them](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.37/README.md#recordings-with-subtracks)
   ([#258](https://github.com/viell-dev/slop-media-organizer/issues/258)).
 
 ## [0.1.0-alpha.36] - 2026-12-28
@@ -668,7 +675,7 @@ same as before, and the library, the custom tags, the settings, the playlist and
 
 Coming from `0.1.0-alpha.34` or later, the library index stays as it is, and you can go back to that
 build. From an older one, the first start upgrades the index, and the README explains [how to back
-it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+it up and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.36/README.md#installing-a-test-build).
 
 ### Fixed
 
@@ -700,7 +707,7 @@ same as before, and the library, the custom tags, the settings, the playlist and
 
 Coming from `0.1.0-alpha.34`, the library index stays as it is, and you can go back to that build.
 From an older one, the first start upgrades the index, and the README explains [how to back it up
-and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.35/README.md#installing-a-test-build).
 
 ### Changed
 
@@ -783,7 +790,7 @@ same as before, and the library, the custom tags, the settings, the playlist and
 Coming from `0.1.0-alpha.31` or `0.1.0-alpha.32`, the library index stays as it is, and you can go
 back to those builds. From an older one, the first start converts the index, and the README explains
 [how to back it up and go
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.33/README.md#installing-a-test-build).
 
 ### Added
 
@@ -839,7 +846,7 @@ same as before, and the library, the custom tags, the settings, the playlist and
 
 Coming from `0.1.0-alpha.31`, the library index stays as it is, and you can go back to that build.
 From an older one, the first start converts the index, and the README explains [how to back it up
-and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+and go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.32/README.md#installing-a-test-build).
 
 ### Added
 
@@ -877,7 +884,7 @@ same as before, and the library, the custom tags, the settings, the playlist and
 
 **The first start converts the library index, and older builds cannot open it after that.** The
 README explains [how to back it up and go
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.31/README.md#installing-a-test-build).
 
 ### Added
 
@@ -919,7 +926,7 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 - Windows shows the comments that you save in MP3 files, and keeps them and the lyrics when you edit
   another tag in its **Properties** window. Editing there still damages ratings, ReplayGain values
   and custom tags of MP3 files, and the
-  [README](https://github.com/viell-dev/slop-media-organizer#editing-mp3-tags-in-windows-explorer)
+  [README](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.31/README.md#editing-mp3-tags-in-windows-explorer)
   has more about that ([#427](https://github.com/viell-dev/slop-media-organizer/issues/427)).
 
 ## [0.1.0-alpha.30] - 2026-12-28
@@ -934,7 +941,7 @@ and the library, the custom tags, the settings, the playlist and the columns sta
 
 **The first start converts the library index, and older builds cannot open it after that.** The
 README explains [how to back it up and go
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.30/README.md#installing-a-test-build).
 
 ### Added
 
@@ -991,7 +998,7 @@ same as before, and the library, the custom tags, the settings, the playlist and
 
 **The first start converts the library index, and older builds cannot open it after that.** The
 README explains [how to back it up and go
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.29/README.md#installing-a-test-build).
 
 ### Added
 
@@ -999,7 +1006,7 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
   of radio stations have, Musepack of versions 7 and 8 (`.mpc`, `.mp+`, `.mpp`) and Speex (`.spx`).
   They have rows under **Metadata in Files**. For AAC and Musepack files, the app shows the right
   length where many players do not. The documentation [says what differs from other
-  files](https://github.com/viell-dev/slop-media-organizer#aac-musepack-and-speex-files)
+  files](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.29/README.md#aac-musepack-and-speex-files)
   ([#316](https://github.com/viell-dev/slop-media-organizer/issues/316)).
 - A part of a file name can have several conditions in **Use this part**, joined by **and** or
   **or**, for example to write the disc only if there is an album and more than one disc. Earlier
@@ -1056,7 +1063,7 @@ and the columns stay.
 
 **The first start converts the library index, and older builds cannot open it after that.** The
 README explains [how to back it up and go
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.28/README.md#installing-a-test-build).
 
 ### Added
 
@@ -1071,7 +1078,7 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 - **DSD files**, which have the sound of Super Audio CDs: the library lists `.dsf` and `.dff` files,
   plays them, and saves tags into them. **Calculate ReplayGain** measures them without the noise
   that DSD has above what people can hear. The README has [the
-  details](https://github.com/viell-dev/slop-media-organizer#dsd-files)
+  details](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.28/README.md#dsd-files)
   ([#315](https://github.com/viell-dev/slop-media-organizer/issues/315)).
 - A value of a Matroska file in another language, such as a German title, is a field of its own with
   the code of the language, such as `TITLE@GER`. [Tag
@@ -1126,12 +1133,12 @@ custom tags, the settings, the playlist and the columns stay.
 
 **The first start converts the library index, and older builds cannot open it after that.** The
 README explains [how to back it up and go
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.27/README.md#installing-a-test-build).
 
 **The program is called `media-organizer` now, without the prefix `slop-`**, and so are its folders
 and downloads. The first start renames the folders with your library and settings. If you use the
 tarball, [delete the older
-program](https://github.com/viell-dev/slop-media-organizer#builds-with-the-former-name) after the
+program](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.27/README.md#builds-with-the-former-name) after the
 update.
 
 [A test request](https://github.com/viell-dev/slop-media-organizer/issues/360) shows what is new
@@ -1143,7 +1150,7 @@ and asks how it looks and feels.
   (22H2). There is an installer, which adds the app to the Start menu and updates and removes it,
   and a `.zip` to unpack. Both have all libraries in them. The app does not look for newer versions
   there, and screen readers cannot read it. The README explains [installing
-  it](https://github.com/viell-dev/slop-media-organizer#windows), and says where else Windows
+  it](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.27/README.md#windows), and says where else Windows
   differs ([#326](https://github.com/viell-dev/slop-media-organizer/issues/326),
   [#336](https://github.com/viell-dev/slop-media-organizer/issues/336)).
 - Videos show subtitles that are in files of their own beside them, such as `Concert.srt` or
@@ -1153,11 +1160,11 @@ and asks how it looks and feels.
   `BDMV`, each as one row. They play from the player and the playlist, and **Titles** in the menu
   **Chapters and tracks** goes to the other videos on the disc, such as an interview. The README
   explains [what they
-  need](https://github.com/viell-dev/slop-media-organizer#dvds-and-blu-ray-discs)
+  need](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.27/README.md#dvds-and-blu-ray-discs)
   ([#348](https://github.com/viell-dev/slop-media-organizer/issues/348)).
 - Discs in a drive are listed under **This device** and play: DVDs, Blu-ray discs, discs with files,
   and music CDs, with the names of the songs if the CD has them. The README explains [what they
-  need](https://github.com/viell-dev/slop-media-organizer#discs-in-a-drive)
+  need](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.27/README.md#discs-in-a-drive)
   ([#353](https://github.com/viell-dev/slop-media-organizer/issues/353)).
 - A save writes the tags of videos into `.mp4` and `.m4v` files, as do **Calculate ReplayGain**, the
   heart and the stars. Values that only the library has so far go into the file when its tags are
@@ -1228,7 +1235,7 @@ the settings, the playlist and the columns stay.
 
 **The first start converts the library index, and older builds cannot open it after that.** The
 README explains [how to back it up and go
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.26/README.md#installing-a-test-build).
 
 [A test request](https://github.com/viell-dev/slop-media-organizer/issues/344) shows what is new
 and asks how it looks and feels.
@@ -1241,7 +1248,7 @@ and asks how it looks and feels.
   rated, put in the playlist and renamed like songs.
 - Videos play in the new **Video** panel below **Now Playing**, in a theater mode that fills the
   window, and on the whole screen (F11, or a double-click on the picture). The README explains [how
-  to use them](https://github.com/viell-dev/slop-media-organizer#playing-videos).
+  to use them](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.26/README.md#playing-videos).
 - **Chapters and tracks** in the **Video** panel goes to a chapter, and chooses the sound track and
   the subtitles. Marks above the track in the player show where chapters start, also those of
   audiobooks.
@@ -1270,7 +1277,7 @@ and asks how it looks and feels.
 
 This build also comes as an AppImage: one file that has everything in it, and that updates itself
 from now on. It is the easiest way to use the app. Download `Media_Organizer-x86_64.AppImage` below,
-and see [the README](https://github.com/viell-dev/slop-media-organizer#the-appimage) for how to start
+and see [the README](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.25/README.md#the-appimage) for how to start
 it.
 
 The AppImage needs an x86-64 desktop with glibc 2.39 or newer, as Ubuntu 24.04, Debian 13, Fedora 43
@@ -1284,7 +1291,7 @@ open then.
 
 - An **AppImage**, which is one file with everything that the app needs. It runs on desktops with
   glibc 2.39 or newer, and needs no GTK or mpv from the system. The README explains [how to use
-  it](https://github.com/viell-dev/slop-media-organizer#the-appimage).
+  it](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.25/README.md#the-appimage).
 - The AppImage can update itself. It looks for a newer version when it starts, and once a day. An
   **Update** button in the title bar then shows what is new, and puts the new version in the place
   of the old one. **Updates** in **Settings** can turn this off.
@@ -1312,7 +1319,7 @@ It needs the same as `0.1.0-alpha.23`: x86-64 Linux with GTK 4.14 or newer, glib
 mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
 settings, the playlist and the columns stay. An update from `0.1.0-alpha.22` or earlier converts the
 library index, which older builds cannot open then. The README explains [installing, updating and
-going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+going back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.24/README.md#installing-a-test-build).
 
 [A test request](https://github.com/viell-dev/slop-media-organizer/issues/328) shows the new windows
 and asks how they look and feel.
@@ -1336,7 +1343,7 @@ sound.
 
 **The first start converts the library index, and older builds cannot open it after that.** Back it up
 first if you may want to go back. The README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build). Nothing else about
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.23/README.md#installing-a-test-build). Nothing else about
 updating has changed: extract the build over an earlier one, and the library, the custom tags, the
 settings, the playlist and the columns stay. It needs x86-64 Linux with GTK 4.14 or newer, glibc 2.39
 or newer and mpv's library.
@@ -1377,7 +1384,7 @@ inside a file.
 It needs the same as `0.1.0-alpha.21`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
 mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
 settings, the playlist and the columns stay. The README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.22/README.md#installing-a-test-build).
 
 There are two questions about the look of [tooltips](https://github.com/viell-dev/slop-media-organizer/issues/305)
 and of [**Edit Tag**](https://github.com/viell-dev/slop-media-organizer/issues/306), with examples to pick from.
@@ -1418,7 +1425,7 @@ It needs the same as `0.1.0-alpha.20`: x86-64 Linux with GTK 4.14 or newer, glib
 mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
 settings, the playlist and the columns stay. The first start converts the library index, which older
 builds cannot open then. The README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.21/README.md#installing-a-test-build).
 
 ### Added
 
@@ -1452,7 +1459,7 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 - A save stores the release date in the plain date too, which most programs read, and in each field
   for the release that the file has. This replaces a plain date that differs, also without an edit
   of the date, and **Info** lists it. The README explains [how to use the plain date for something
-  else](https://github.com/viell-dev/slop-media-organizer#release-date-and-recording-date), such as
+  else](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.21/README.md#release-date-and-recording-date), such as
   the date of a recording.
 - **Release date** also has the field `RELEASE DATE`, with a space, in Vorbis comments, APE and M4A.
   CUETools and CUERipper write it.
@@ -1503,7 +1510,7 @@ It needs the same as `0.1.0-alpha.19`: x86-64 Linux with GTK 4.14 or newer, glib
 mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
 settings, the playlist and the columns stay. An update from `0.1.0-alpha.15` or earlier converts the
 library index, which older builds cannot open then. The README explains [installing, updating and
-going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+going back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.20/README.md#installing-a-test-build).
 
 ### Added
 
@@ -1554,7 +1561,7 @@ It needs the same as `0.1.0-alpha.18`: x86-64 Linux with GTK 4.14 or newer, glib
 mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
 settings, the playlist and the columns stay. An update from `0.1.0-alpha.15` or earlier converts the
 library index, which older builds cannot open then. The README explains [installing, updating and
-going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+going back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.19/README.md#installing-a-test-build).
 
 [A test request](https://github.com/viell-dev/slop-media-organizer/issues/269) shows both and asks how
 they sound and feel.
@@ -1594,7 +1601,7 @@ mpv's library. Extract it over an earlier build to update. The library, the cust
 settings, the playlist and the columns stay, but **save your own column presets again**, as those of
 `0.1.0-alpha.17` are not taken over. An update from `0.1.0-alpha.15` or earlier converts the library
 index, which older builds cannot open then. The README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.18/README.md#installing-a-test-build).
 
 ### Added
 
@@ -1634,8 +1641,8 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 
 The app has a design of its own: panels with their own colors, light and dark, a player with the
 cover of the song, **Now Playing**, presets for columns, and new dialogs. The README explains [the
-settings for the look](https://github.com/viell-dev/slop-media-organizer#settings) and [columns and
-presets](https://github.com/viell-dev/slop-media-organizer#columns-and-presets). [A test
+settings for the look](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.17/README.md#settings) and [columns and
+presets](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.17/README.md#columns-and-presets). [A test
 request](https://github.com/viell-dev/slop-media-organizer/issues/242) shows the new parts and asks
 how they look and feel. Buttons that are dim whatever you select, such as **Rename files** and the
 stars, are for features that are still to come.
@@ -1645,7 +1652,7 @@ mpv's library. Extract it over an earlier build to update. The library, the cust
 settings and the playlist stay, and **your column layouts start over**. An update from
 `0.1.0-alpha.15` or earlier converts the library index, which older builds cannot open then. The
 README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.17/README.md#installing-a-test-build).
 
 ### Added
 
@@ -1707,8 +1714,8 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 
 You can now see everything that a save changes before you save, **Tag Mapping** is a table in which
 you can hide tags, and fields that said `(data)` show what is in them. The README explains [the
-tag editor](https://github.com/viell-dev/slop-media-organizer#the-tag-editor) and [the advanced
-settings](https://github.com/viell-dev/slop-media-organizer#advanced-settings). [A test
+tag editor](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.16/README.md#the-tag-editor) and [the advanced
+settings](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.16/README.md#advanced-settings). [A test
 request](https://github.com/viell-dev/slop-media-organizer/issues/219) shows the new parts and asks
 how they look and feel.
 
@@ -1718,7 +1725,7 @@ index, and the app then reads every file again in the background. The library, t
 settings, the playlist and the column layouts stay. **Older builds cannot open the converted
 index.** If you may want to go back, close the app and copy the index before you update. The README
 explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.16/README.md#installing-a-test-build).
 
 ### Added
 
@@ -1762,7 +1769,7 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 Pictures, ReplayGain, MusicBrainz identifiers, ratings, lyrics and other data that files often
 have now belong to tags of their own, so you can keep or remove each of them, and **Set All
 Fields** chooses for many tags at once. The README explains [where files store a
-tag](https://github.com/viell-dev/slop-media-organizer#where-files-store-a-tag). [A test
+tag](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.15/README.md#where-files-store-a-tag). [A test
 request](https://github.com/viell-dev/slop-media-organizer/issues/195) shows the new parts and asks
 how they look and feel.
 
@@ -1771,7 +1778,7 @@ mpv's library. Extract it over an earlier build to update. The library, the cust
 settings, the playlist and the column layouts stay, and the library index needs no conversion.
 `0.1.0-alpha.14` can still open it, but takes the fields of the new tags out of your files if you
 use **Remove all unmapped fields** there. The README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.15/README.md#installing-a-test-build).
 
 ### Added
 
@@ -1807,8 +1814,8 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 
 The app now reads everything that a file has about a song, and you decide what it writes and what
 it removes. The README explains [the metadata of a
-file](https://github.com/viell-dev/slop-media-organizer#the-metadata-of-a-file) and [where files
-store a tag](https://github.com/viell-dev/slop-media-organizer#where-files-store-a-tag). [A test
+file](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.14/README.md#the-metadata-of-a-file) and [where files
+store a tag](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.14/README.md#where-files-store-a-tag). [A test
 request](https://github.com/viell-dev/slop-media-organizer/issues/195) shows the new parts and asks
 how they look and feel.
 
@@ -1818,7 +1825,7 @@ settings, the playlist and the column layouts stay, except the fields chosen for
 the choices of the page **Writing**, which **Metadata in Files** replaces. Where a file has its own
 value for a tag in a field that the app reads only now, that value counts over one that only the
 library had. Earlier builds cannot open the library afterwards. The README explains [installing,
-updating and going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+updating and going back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.14/README.md#installing-a-test-build).
 
 ### Added
 
@@ -1938,7 +1945,7 @@ It needs the same as `0.1.0-alpha.12`: x86-64 Linux with GTK 4.14 or newer, glib
 newer and mpv's library. Extract it over an earlier build to update. The library, the
 settings, the playlist and the column layouts stay, but earlier builds cannot open the library
 afterwards. The README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.13/README.md#installing-a-test-build).
 
 ### Added
 
@@ -1994,7 +2001,7 @@ back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build)
 - The first start converts the library index, and earlier builds cannot open it afterwards. Then
   it reads MP3 and M4A files once more for the new tags.
   Copy it before you update if you may want to [go
-  back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+  back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.13/README.md#installing-a-test-build).
 
 ### Removed
 
@@ -2017,7 +2024,7 @@ newer and mpv's library. Extract it over an earlier build to update. The library
 settings, the playlist and the column layouts stay. Builds from `0.1.0-alpha.4` on can
 open the library again if you go back, but those before `0.1.0-alpha.11` can forget the
 values that only the library has. The README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.12/README.md#installing-a-test-build).
 
 ### Changed
 
@@ -2058,7 +2065,7 @@ newer and mpv's library. Extract it over an earlier build to update. The library
 settings, the playlist and the column layouts stay. Builds from `0.1.0-alpha.4` on can
 open the library again if you go back, but do not show the values that only the library has
 and can forget them. Back up the index first. The README explains [installing, updating and
-going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+going back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.11/README.md#installing-a-test-build).
 
 ### Added
 
@@ -2068,7 +2075,7 @@ going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-
   values these are. A custom tag no longer needs a field in files.
   ([#124](https://github.com/viell-dev/slop-media-organizer/issues/124))
 - The choice **Remove** for the [other tags of a
-  file](https://github.com/viell-dev/slop-media-organizer#the-metadata-of-a-file), such as
+  file](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.11/README.md#the-other-tags-of-a-file), such as
   ID3v1 and APE tags in MP3 files. An edit then takes them out of the file. **Save** first
   lists what only they have.
   ([#136](https://github.com/viell-dev/slop-media-organizer/issues/136))
@@ -2124,7 +2131,7 @@ It needs the same as `0.1.0-alpha.9`: x86-64 Linux with GTK 4.14 or newer, glibc
 newer and mpv's library. Extract it over an earlier build to update. The library, the
 settings, the playlist and the column layouts stay. Builds from `0.1.0-alpha.4` on can
 open the library again if you go back. The README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.10/README.md#installing-a-test-build).
 
 ### Added
 
@@ -2168,7 +2175,7 @@ newer and mpv's library. Extract it over an earlier build to update. The library
 settings, the playlist and the column layouts stay. Builds from `0.1.0-alpha.4` on can
 open the library again if you go back, and use the usual fields of the tags. The README
 explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.9/README.md#installing-a-test-build).
 
 ### Added
 
@@ -2199,7 +2206,7 @@ newer and mpv's library. Extract it over an earlier build to update. The library
 playlist and the column layouts stay, and builds from `0.1.0-alpha.4` on can open the
 library again if you go back. They ignore the settings. The README explains [installing,
 updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.8/README.md#installing-a-test-build).
 
 ### Added
 
@@ -2233,7 +2240,7 @@ newer and mpv's library. Extract it over an earlier build to update. The library
 playlist and the column layouts stay, and builds from `0.1.0-alpha.4` on can open the
 library again if you go back. They do not know the random order of a shuffled playlist. The
 README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.7/README.md#installing-a-test-build).
 
 ### Added
 
@@ -2279,7 +2286,7 @@ library. Install that first, as the app does not start without it. Then extract 
 build over an earlier one to update. The library and the column layouts stay.
 `0.1.0-alpha.4` and `0.1.0-alpha.5` can open the library again if you go back. The
 README explains [installing, updating and going
-back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.6/README.md#installing-a-test-build).
 
 ### Added
 
@@ -2309,7 +2316,7 @@ for you in the
 It runs on x86-64 Linux with GTK 4.14 or newer and glibc 2.39 or newer. Extract it over
 an earlier build to update. The library and the column layouts stay. `0.1.0-alpha.4`
 can open the library again if you go back. The README explains
-[updating and going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+[updating and going back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.5/README.md#installing-a-test-build).
 
 ### Added
 
@@ -2380,7 +2387,7 @@ It runs on x86-64 Linux with GTK 4.14 or newer and glibc 2.39 or newer. Extract 
 an earlier build to update. The library and the column layouts stay, and the first start
 reads every file again. `0.1.0-alpha.3` cannot open the updated library index. The
 README explains
-[how to go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+[how to go back](https://github.com/viell-dev/slop-media-organizer/blob/0.1.0-alpha.4/README.md#installing-a-test-build).
 
 ### Added
 

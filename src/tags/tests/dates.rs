@@ -360,8 +360,8 @@ fn a_release_year_alone_reaches_the_field_that_all_programs_read() -> Result<()>
     Ok(())
 }
 
-/// The README tells how to give the plain date to the recording date, or to a tag of one's own, and
-/// keep the release date in the fields that are named after it.
+/// The page of the guide about dates tells how to give the plain date to the recording date, or to
+/// a tag of one's own, and keep the release date in the fields that are named after it.
 #[test]
 fn the_plain_date_can_be_that_of_another_tag() -> Result<()> {
     const PLAIN: [&str; 5] = ["TDRC", "DATE", "Year", "©day", "ICRD"];

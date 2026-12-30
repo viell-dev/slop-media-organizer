@@ -1,7 +1,8 @@
 # Agent Notes
 
-Read [README.md](./README.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) before changes. Keep
-changes within the assigned issue.
+Read [CONTRIBUTING.md](./CONTRIBUTING.md) before changes, and [How the app is
+built](./docs/architecture.md) before your first change to the code. Keep changes within the
+assigned issue.
 
 Keep `main` protected with pull requests, passing CI, and no administrator bypass.
 Use task branches from `main`. CI runs Clippy and tests on Linux and Windows, and formatting
@@ -23,8 +24,19 @@ automation and agent review do not replace it. Before leaving alpha, obtain an
 agreed stable release goal. Publish prereleases by following
 [RELEASING.md](./RELEASING.md).
 
-The documentation site is in [`docs/`](./docs), and
-[CONTRIBUTING.md](./CONTRIBUTING.md#the-documentation-site) says how to build it and how its
-pictures are taken. It is published from the tag of the newest release, so its pages describe
-that release, while [README.md](./README.md) describes `main`. Where a change alters what a page
-says, change the page in the same pull request, and keep public claims accurate on both.
+Each document has its subject, and says it once:
+
+- [README.md](./README.md) is about the project and the repository: what the app is in a few
+  lines, the downloads, the state of the project, and where everything else is. It does not explain
+  how to use the app. The packages have a copy of it.
+- The guide in [`docs/`](./docs) explains the app to its users, and has the pages for developers and
+  translators. [CONTRIBUTING.md](./CONTRIBUTING.md#the-documentation-site) says how to build it and
+  how its pictures are taken. The website shows it as the tag of the newest release has it, and each
+  release publishes it again. So the page on the branch and **Unreleased** in
+  [CHANGELOG.md](./CHANGELOG.md) describe a change that is not released yet.
+- [CONTRIBUTING.md](./CONTRIBUTING.md) has the rules for a contribution, and
+  [RELEASING.md](./RELEASING.md) how a build is published.
+
+Where a change alters what a page says, change the page in the same pull request, and add what
+changes for a user to the changelog. Keep public claims the same in all of these, in the texts of
+the app, and in what the packages say about it.
