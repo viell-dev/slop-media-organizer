@@ -347,6 +347,8 @@ fn what_a_save_has_replaced_does_not_go_along() {
     let scene = Scene::new()
         .song("Music/New/1.flac", LANTERNS, ["1", "1", "Song"])
         .file("Music/New/1.flac~old-x7Kp2a", "")
+        .file("Music/New/~media-organizer-aB12F56789abcdef.tmp", "")
+        .file("Music/New/~media-organizer-aB12F56789abcdef.lock", "")
         .file("Music/New/1.flac~old-notes.txt", "");
     for template in [loose(), albums()] {
         let plan = scene.plan(&template);

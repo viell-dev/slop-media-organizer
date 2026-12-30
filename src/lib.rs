@@ -22,6 +22,7 @@ pub mod musicbrainz;
 pub mod natural;
 pub mod order;
 pub mod paths;
+mod pending;
 pub mod player;
 pub mod rename;
 pub mod reorder;

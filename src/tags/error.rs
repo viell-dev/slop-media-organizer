@@ -43,6 +43,8 @@ pub enum Error {
     FileKind,
     /// The original cannot be opened for writing.
     NotWritable,
+    /// The folder cannot take a copy of this file.
+    FolderNotWritable(String),
     /// The temporary file has different ownership.
     Ownership,
     /// The temporary file cannot get the access list or the encryption of the original.
@@ -143,6 +145,9 @@ impl Error {
                 "Expected a regular file without hard links or special mode bits"
             )?,
             Self::NotWritable => write!(f, "File is read-only or not writable")?,
+            Self::FolderNotWritable(name) => {
+                write!(f, "Cannot save {name} because its folder cannot be changed")?;
+            }
             Self::Ownership => write!(f, "Replacement would change file owner or group")?,
             Self::Access => write!(f, "Replacement would change who can access the file")?,
             Self::SizeChanged => write!(f, "File size changed during copy")?,

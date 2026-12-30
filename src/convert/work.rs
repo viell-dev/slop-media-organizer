@@ -16,8 +16,6 @@ use std::{
     thread,
 };
 
-use tempfile::{Builder, TempPath};
-
 use super::{
     Program, Recipe, Ripping, Settings, Sound,
     check::check,
@@ -29,6 +27,7 @@ use crate::{
     issues::access_reason,
     library::{Entry, Renamed, RenamedFiles, Stamp},
     paths,
+    pending::{self, Pending},
     player::Part,
     rename::is_there,
     subtracks::{self, Beside, Listed, NewSheet, SheetStamp, leave_out, name_file},
@@ -233,11 +232,14 @@ impl Work {
         let progress = |part: f64| progress((before + part * (1.0 - before)).into());
         let folder = to.parent().unwrap_or(to);
         made.create(folder).map_err(|error| at(&error))?;
-        let new = placeholder(folder).map_err(|error| at(&error))?;
+        // A conversion or rip gets the normal access rights of a new file.
+        let (_, pending) =
+            pending::create(folder, |path| File::create_new(path)).map_err(|error| at(&error))?;
+        let new = &*pending.path;
         let input = (sound, input.as_deref().unwrap_or(from));
-        let ended: Ended = encode(program, input, (&self.recipe, &new), stop, progress)?;
+        let ended: Ended = encode(program, input, (&self.recipe, new), stop, progress)?;
         let mut notes = Vec::new();
-        notes.extend(check(program, sound, &ended, (&self.recipe, &new), stop)?);
+        notes.extend(check(program, sound, &ended, (&self.recipe, new), stop)?);
 
         let in_library = self
             .settings
@@ -259,10 +261,10 @@ impl Work {
         // Another mix has another loudness, and nothing is known about that after a filter.
         let is_other = channels != sound.channels || self.recipe.options.has_filter();
         let without = |field| is_about_file(field) || is_other && is_about_loudness(field);
-        let carried = carry(original, (&new, name), parts, without, in_library).map_err(failed)?;
+        let carried = carry(original, (new, name), parts, without, in_library).map_err(failed)?;
         notes.extend(carried.notes);
 
-        let size = finish(new, to).map_err(|error| at(&error))?;
+        let size = finish(pending, to).map_err(|error| at(&error))?;
         if reading.is_none() && song.is_none() && (self.recipe.tags || shares_sheet(from, to)) {
             notes.extend(copy_sheet(from, to, is_other));
         }
@@ -323,21 +325,14 @@ fn at(error: &io::Error) -> Trouble {
     })
 }
 
-/// A new file with nothing in it, for what is going to have its name later.
-fn placeholder(folder: &Path) -> io::Result<TempPath> {
-    // Unlike other temporary files, this gets the access rights of any new file.
-    let file = Builder::new().make_in(folder, |path| File::create_new(path))?;
-    Ok(file.into_temp_path())
-}
-
 /// Give a file its name, unless something else has that, and return its size.
-fn finish(mut new: TempPath, to: &Path) -> io::Result<u64> {
-    let file = File::options().write(true).open(&new)?;
+fn finish(mut new: Pending, to: &Path) -> io::Result<u64> {
+    let file = File::options().write(true).open(&new.path)?;
     file.sync_all()?;
     let size = file.metadata()?.len();
     drop(file);
-    place(&new, to)?;
-    new.disable_cleanup(true);
+    place(&new.path, to)?;
+    new.path.disable_cleanup(true);
     Ok(size)
 }
 
