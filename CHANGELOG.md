@@ -7,6 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Common Patterns** in **Tags from File Name** has a few patterns to choose from. The window
+  starts with the one that you applied last, instead of with none
+  ([#600](https://github.com/viell-dev/slop-media-organizer/issues/600)).
 - The app shows covers that Windows has damaged. That happens to many MP3 files if you change a tag
   in the **Properties** window of Windows. **Repair All** in **Edit Pictures** repairs those of all
   selected files at once, so that other programs show them again
@@ -19,6 +22,12 @@ uses [Semantic Versioning](https://semver.org/).
   ([#598](https://github.com/viell-dev/slop-media-organizer/issues/598)).
 - The window opens as large as it was, and maximized if it was that, also after an update inside the
   app ([#587](https://github.com/viell-dev/slop-media-organizer/issues/587)).
+- **Look Up Tags** and **Tags from File Name** in the table take all files if a single cell is
+  selected. Before, they took only the file of that cell, which you can still choose by its row
+  number ([#600](https://github.com/viell-dev/slop-media-organizer/issues/600)).
+- **Look Up Tags** finds the tracks of files without titles and numbers by their order, if there are
+  as many files as tracks and all lengths fit
+  ([#600](https://github.com/viell-dev/slop-media-organizer/issues/600)).
 - The AppImage uses mpv 0.42 instead of 0.40 to play audio and video, in preparation for
   [disc menus](https://github.com/viell-dev/slop-media-organizer/issues/539).
 - **Rename Files** selects the first file with an error and says what is wrong with it. The tooltips

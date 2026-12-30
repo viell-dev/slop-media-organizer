@@ -92,10 +92,8 @@ fn a_split_stays_until_it_is_cleared_or_another_one_comes() {
     assert_eq!(artists(&grid), [SPLIT, "X", "X", "␟A␟ & ␟B␟"]);
     grid.undo();
     let one = refusal(&mut grid, |grid| {
-        grid.edit_selected_rows(|_, record, values| {
-            if record.0 < 2 {
-                values.insert(FieldId(1), "Y".into());
-            }
+        grid.edit_records(&[RecordId(0), RecordId(1)], |_, _, values| {
+            values.insert(FieldId(1), "Y".into());
         })
     });
     assert_eq!(one, (1, "A split cell was skipped".into()));

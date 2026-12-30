@@ -187,6 +187,74 @@ fn exact_ids_before_other_claims_and_no_shifts_or_ties() {
 }
 
 #[test]
+fn files_that_all_fit_in_order_need_no_names() {
+    let mut album = release(DATA);
+    album.tracks.truncate(4);
+    for (track, length) in album
+        .tracks
+        .iter_mut()
+        .zip([90_000, 200_000, 201_000, 250_000])
+    {
+        track.length = Some(length);
+    }
+    let songs = [91_000, 201_000, 200_000, 257_000].map(|length| Song {
+        length: Some(length),
+        ..Song::default()
+    });
+    let found = |change: &dyn Fn(&mut Vec<Song>)| {
+        let mut songs = songs.to_vec();
+        change(&mut songs);
+        match_tracks(&songs, &album.tracks)
+    };
+    let in_order = [Some(0), Some(1), Some(2), Some(3)];
+    assert_eq!(found(&|_| ()), in_order, "two of them have the same length");
+    let title = album.tracks[2].tags[&Title][0].clone();
+    assert_eq!(found(&|songs| songs[2].title.clone_from(&title)), in_order);
+
+    // Each of these says that the order is another one, or that it is not known.
+    let alone = [Some(0), None, None, None];
+    assert_eq!(found(&|songs| songs[3].length = None), alone);
+    assert_eq!(found(&|songs| songs[3].length = Some(261_000)), alone);
+    assert_eq!(
+        found(&|songs| songs[1].title.clone_from(&title)),
+        [Some(0), Some(2), None, None]
+    );
+    assert_eq!(found(&|songs| drop(songs.pop())), alone[..3]);
+
+    // The second and third are copies of the same track, so the other one is missing.
+    let id = &album.tracks[1].id;
+    let copies: [&dyn Fn(&mut Song); 4] = [
+        &|song| song.track.clone_from(id),
+        &|song| song.recording.clone_from(&album.tracks[1].recording),
+        &|song| song.title.clone_from(&album.tracks[1].tags[&Title][0]),
+        &|song| song.position = Some(album.tracks[1].position),
+    ];
+    for copy in copies {
+        assert_eq!(found(&|songs| songs[1..3].iter_mut().for_each(copy)), alone);
+    }
+}
+
+#[test]
+fn files_of_swapped_discs_are_not_matched_in_order() {
+    let mut album = release(DATA);
+    album.tracks.truncate(4);
+    for (place, track) in album.tracks.iter_mut().enumerate() {
+        track.disc = place / 2 + 1;
+        track.length = Some(200_000);
+    }
+    let found = |discs: [usize; 4]| {
+        let songs = discs.map(|disc| Song {
+            disc: Some(disc),
+            length: Some(200_000),
+            ..Song::default()
+        });
+        match_tracks(&songs, &album.tracks)
+    };
+    assert_eq!(found([1, 1, 2, 2]), [Some(0), Some(1), Some(2), Some(3)]);
+    assert_eq!(found([2, 2, 1, 1]), [None; 4]);
+}
+
+#[test]
 fn busy_then_success_cached_and_stoppable() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());

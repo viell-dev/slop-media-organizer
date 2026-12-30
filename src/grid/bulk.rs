@@ -197,6 +197,18 @@ impl Grid {
         rows.map(|row| self.order.record(row)).collect()
     }
 
+    /// The records of all rows if a single cell is selected, as then nobody has chosen rows, or
+    /// those that are [touched](Self::touched_records).
+    #[must_use]
+    pub fn chosen_records(&self) -> Vec<RecordId> {
+        let mut ranges = self.selection.ranges();
+        let is_cell = ranges.next().is_some_and(super::Range::is_cell) && ranges.next().is_none();
+        if self.selects_rows() || !is_cell {
+            return self.touched_records();
+        }
+        (0..self.rows()).map(|row| self.order.record(row)).collect()
+    }
+
     /// Drop pending edits in one undo step. Restore the source itself, even for an edit that
     /// has no text or has the same text as the value just read from the file.
     pub fn discard_edits(&mut self, cells: impl IntoIterator<Item = CellId>) -> usize {
@@ -265,15 +277,16 @@ impl Grid {
         self.record(command)
     }
 
-    /// Compute field replacements for each selected row in display order. Apply
-    /// valid edits as one undoable command and return the changed cell count.
-    pub fn edit_selected_rows(
+    /// Compute field replacements for each of these valid records. Apply valid edits as one
+    /// undoable command and return the changed cell count.
+    pub fn edit_records(
         &mut self,
+        records: &[RecordId],
         mut compute: impl FnMut(&Self, RecordId, &mut BTreeMap<FieldId, Rc<str>>),
     ) -> usize {
         let mut command = Command::new();
         let mut values = BTreeMap::new();
-        for record in self.touched_records() {
+        for &record in records {
             compute(self, record, &mut values);
             while let Some((field, value)) = values.pop_first() {
                 self.change(&mut command, CellId { record, field }, value);

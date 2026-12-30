@@ -8,7 +8,7 @@ use std::{
 use gtk::{gdk, prelude::*};
 use media_organizer::{
     folder::Column,
-    grid::{CellId, RecordId},
+    grid::{CellId, Position, RecordId, Select},
     tags::{self, Custom, Field, Fields},
 };
 
@@ -157,7 +157,6 @@ struct Run {
 
 impl Run {
     fn open(canvas: &Canvas) -> Self {
-        canvas.activate_action("grid.select-all", None).unwrap();
         canvas.activate_action("grid.from-name", None).unwrap();
         let window = opened(COMMAND);
         let pattern = widgets::<gtk::Entry>(&window).remove(0);
@@ -230,19 +229,7 @@ fn convert(library: &Library, other: &Path) {
     };
     let status = || canvas.cells().status().text();
 
-    // Without a pattern there are only the names.
-    let run = Run::open(canvas);
-    assert!(!run.button("Apply").is_sensitive());
-    wait_for(|| run.says("3 files selected"));
-    wait_for(|| {
-        run.preview()
-            == [
-                "File name | After cleanup | Result",
-                "01_-_First_[x] | 01 - First | ",
-                "02_-_Second_[x] | 02 - Second | ",
-                "Other | Other | ",
-            ]
-    });
+    let run = start(canvas);
     run.pattern.set_text("%track% - %titel%");
     assert!(run.says("Unknown placeholder %titel%."));
     run.pattern.set_text("%album%/%track% - %title%");
@@ -256,7 +243,7 @@ fn convert(library: &Library, other: &Path) {
         run.preview()[2..],
         [
             "Blue_Album/02_-_Second_[x] | Blue Album/02 - Second | 3 changes | Blue Album | 2 | Old → Second",
-            "Blue_Album/Other | Blue Album/Other | Skipped: File name did not match pattern |  |  | ",
+            "Blue_Album/Other | Blue Album/Other | Skipped: Name does not match pattern |  |  | ",
         ]
     );
     run.close("Cancel");
@@ -271,7 +258,9 @@ fn convert(library: &Library, other: &Path) {
     let run = Run::open(canvas);
     assert!(!run.check("Include parent folders").is_active());
     assert!(!run.check("Overwrite existing values").is_active());
+    assert_eq!(run.pattern.text(), "%track% - %title%");
     // Enter takes the tag that was found for what is in the field now.
+    run.pattern.set_text("");
     let search = widgets::<gtk::SearchEntry>(&run.window).remove(0);
     for (text, pattern) in [
         ("total tr", "%tracktotal%"),
@@ -317,8 +306,61 @@ fn convert(library: &Library, other: &Path) {
     canvas.activate_action("grid.undo", None).unwrap();
     assert_eq!([value(0, Field::Title), value(1, Field::Title)], ["", ""]);
     canvas.activate_action("grid.redo", None).unwrap();
+
+    choose_patterns(canvas);
+
     let before = fs::read(other).unwrap();
     window.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());
     assert!(fs::read(other).unwrap() == before);
+}
+
+/// A whole row is for its file, and one cell for all files. Without a pattern there are only the
+/// names.
+fn start(canvas: &Canvas) -> Run {
+    canvas.with_grid(|grid| grid.select_row_at(Position { row: 1, column: 0 }, Select::Replace));
+    let run = Run::open(canvas);
+    assert!(run.says("1 cell would change · 1 value kept"));
+    run.close("Cancel");
+    canvas.with_grid(|grid| grid.select(Position { row: 1, column: 1 }, Select::Replace));
+    let run = Run::open(canvas);
+    assert_eq!(run.pattern.text(), "%track% - %title%");
+    assert!(run.says("3 cells would change · 1 value kept · 1 file skipped"));
+    run.pattern.set_text("");
+    assert!(!run.button("Apply").is_sensitive());
+    assert!(run.says("3 files"));
+    wait_for(|| {
+        run.preview()
+            == [
+                "File name | After cleanup | Result",
+                "01_-_First_[x] | 01 - First | ",
+                "02_-_Second_[x] | 02 - Second | ",
+                "Other | Other | ",
+            ]
+    });
+    run
+}
+
+/// The pattern that was used last is there again, with the folders that it needs, and common ones
+/// are in a menu.
+fn choose_patterns(canvas: &Canvas) {
+    let folders = "%album%/%track% - %title%";
+    let run = Run::open(canvas);
+    run.check("Include parent folders").set_active(true);
+    run.pattern.set_text(folders);
+    assert!(run.says("2 cells would change · 1 file skipped"));
+    run.close("Apply");
+    canvas.activate_action("grid.undo", None).unwrap();
+    let run = Run::open(canvas);
+    assert_eq!(run.pattern.text(), folders);
+    assert!(run.check("Include parent folders").is_active());
+    let common = widgets::<gtk::MenuButton>(&run.window).remove(0);
+    assert_eq!(common.menu_model().unwrap().n_items(), 5);
+    let other = "%artist% - %title%";
+    common
+        .activate_action("pattern.use", Some(&other.to_variant()))
+        .unwrap();
+    assert_eq!(run.pattern.text(), other);
+    drop(common);
+    run.close("Cancel");
 }

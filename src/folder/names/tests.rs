@@ -5,7 +5,6 @@ use super::{
     *,
 };
 use crate::{
-    grid::{Position, Select},
     tags::{CustomId, CustomTag, Fields, Location, NativeKey, TagKind},
     testing::not_text,
 };
@@ -262,7 +261,7 @@ fn a_month_that_is_known_is_not_replaced_unasked() {
             expected.map(|(new, outcome)| (new.to_owned(), outcome))
         );
         assert_eq!(read(2), ("204".to_owned(), Outcome::Keep), "it is no date");
-        let result = reader.apply(&mut grid);
+        let result = apply(&reader, &mut grid);
         assert_eq!(result.changed, if overwrite { 2 } else { 0 });
     }
     let mut dates: Vec<_> = grid.changes().collect();
@@ -326,16 +325,15 @@ fn values_fill_empty_cells_unless_they_may_replace_others() {
         ]
     );
     assert_eq!(titles(&grid), before, "reading changes nothing");
-    let result = reader.apply(&mut grid);
+    let result = apply(&reader, &mut grid);
     assert_eq!((result.changed, result.kept, result.skipped), (4, 3, 1));
     assert_eq!(titles(&grid), ["A", "Old", "", "D", ""]);
     assert_eq!(grid.value(cell(0, Field::TrackNumber)), "9");
     assert_eq!(grid.undo(), 4);
     assert_eq!(titles(&grid), before);
 
-    let result = Reader::new(&grid, pattern, options(true))
-        .unwrap()
-        .apply(&mut grid);
+    let reader = Reader::new(&grid, pattern, options(true)).unwrap();
+    let result = apply(&reader, &mut grid);
     assert_eq!((result.changed, result.kept, result.skipped), (7, 0, 1));
     assert_eq!(titles(&grid), ["A", "B", "C", "D", ""]);
     assert_eq!(grid.value(cell(0, Field::TrackNumber)), "1");
@@ -370,7 +368,7 @@ fn files_that_cannot_take_values_say_why() {
     let folders = Reader::new(&grid, "%album%/%occasion%", plain(true)).unwrap();
     assert_eq!(found(&grid, &folders, 4), Err(Skip::NotText));
 
-    let result = reader.apply(&mut grid);
+    let result = apply(&reader, &mut grid);
     assert_eq!((result.changed, result.skipped), (1, 3));
     // That a file could not be read is listed already.
     let records = grid.source::<Records>().unwrap();
@@ -383,12 +381,16 @@ fn files_that_cannot_take_values_say_why() {
     assert_eq!(issues[0], (Skip::Loading.reason().to_owned(), 1));
     assert_eq!(issues[2], (Skip::NotText.reason().to_owned(), 3));
 
-    // A selection of cells is for their rows.
-    grid.select(Position { row: 4, column: 3 }, Select::Replace);
-    let result = Reader::new(&grid, "%title%", plain(false))
-        .unwrap()
-        .apply(&mut grid);
+    // The others are left alone.
+    let reader = Reader::new(&grid, "%title%", plain(false)).unwrap();
+    let result = reader.apply(&mut grid, &[RecordId(4)]);
     assert_eq!((result.changed, result.skipped), (1, 0));
+}
+
+/// Set the tags of the selected files.
+fn apply(reader: &Reader, grid: &mut Grid) -> Conversion {
+    let records = grid.touched_records();
+    reader.apply(grid, &records)
 }
 
 #[test]

@@ -222,8 +222,11 @@ pub(super) fn table(app: &gtk::Application) {
     activate(&library, "edit-tags");
     let (editor, view) = editor_dialog("Edit Tags of 3 Files");
     wait_for(|| view.frame.status.text().is_empty());
+    // One cell is for all files.
     let canvas = &view.canvas;
-    canvas.activate_action("grid.select-all", None).unwrap();
+    let selected = canvas.read_grid(|grid| grid.selected_ranges().collect::<Vec<_>>());
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0].0, selected[0].1);
     let open = || canvas.activate_action("grid.look-up", None).unwrap();
     let value = |tag| {
         canvas.read_grid(|grid| {

@@ -286,7 +286,7 @@ impl Skip {
     #[must_use]
     pub const fn reason(self) -> &'static str {
         match self {
-            Self::NoMatch => "File name did not match pattern",
+            Self::NoMatch => "Name does not match pattern",
             Self::TooFewFolders => "File is in fewer folders than the pattern has",
             Self::NotText => "File name is not valid UTF-8",
             Self::Loading => "File has not been read yet",
@@ -474,11 +474,11 @@ impl Reader {
         rules.fold(name.to_owned(), |name, rule| rule.apply(name))
     }
 
-    /// Set tags from the name of each selected file.
-    pub fn apply(&self, grid: &mut Grid) -> Conversion {
+    /// Set tags from the name of each of these files.
+    pub fn apply(&self, grid: &mut Grid, records: &[RecordId]) -> Conversion {
         let mut result = Conversion::default();
         let mut skipped = HashMap::new();
-        result.changed = grid.edit_selected_rows(|grid, record, values: &mut BTreeMap<_, _>| {
+        result.changed = grid.edit_records(records, |grid, record, values: &mut BTreeMap<_, _>| {
             let Some(reading) = self.read(grid, record) else {
                 return;
             };
