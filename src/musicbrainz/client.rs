@@ -22,6 +22,8 @@ use crate::{
 const SERVICE: &str = "https://musicbrainz.org/ws/2";
 const LIMIT: usize = 25;
 const PATIENCE: Duration = Duration::from_secs(30);
+/// A computer without a network fails faster than this.
+const SLOW: Duration = Duration::from_secs(1);
 static LAST: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// A validated request. No server address or path comes from the files or the search fields.
@@ -45,6 +47,21 @@ pub(super) fn valid_id(id: &str) -> bool {
 
 fn quote(term: &str) -> String {
     format!("\"{}\"", term.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// The title of an album, and what is left of it without each part in brackets at the end. In files, that
+/// is often the edition, the disc or the title in another language, which the service has elsewhere.
+fn titles(album: &str) -> Vec<&str> {
+    let mut titles = Vec::new();
+    let mut left = album;
+    while !left.is_empty() {
+        titles.push(left);
+        let start = left
+            .ends_with([')', ']', '）'])
+            .then(|| left.rfind(['(', '[', '（']));
+        left = start.flatten().map_or("", |start| left[..start].trim_end());
+    }
+    titles
 }
 
 impl Request {
@@ -71,10 +88,12 @@ impl Request {
             return Self::release(id);
         }
         let mut terms = Vec::new();
-        for (field, term) in [("release", album.trim()), ("artist", artist.trim())] {
-            if !term.is_empty() {
-                terms.push(format!("{field}:{}", quote(term)));
-            }
+        let titles: Vec<_> = titles(album.trim()).into_iter().map(quote).collect();
+        if !titles.is_empty() {
+            terms.push(format!("release:({})", titles.join(" OR ")));
+        }
+        if !artist.trim().is_empty() {
+            terms.push(format!("artist:{}", quote(artist.trim())));
         }
         if !code.is_empty() {
             let code = quote(code);
@@ -254,10 +273,14 @@ impl Client {
         let mut earliest = Instant::now();
         loop {
             let remaining = reserve(earliest, end, stop)?;
+            let start = Instant::now();
             let result = request.send(base, remaining.min(Duration::from_secs(12)));
             if stop.load(Ordering::Relaxed) {
                 return Err("Search stopped.".into());
             }
+            // Without a route for IPv6, a service that does not respond over IPv4 ends with the error for
+            // the missing route, but not as fast as without any network.
+            let is_slow = start.elapsed() >= SLOW;
             let answer = match result {
                 Ok(bytes) => read::answer(request, &bytes)?,
                 Err(Error::StatusCode(404)) if matches!(request.0, Kind::Disc(_)) => {
@@ -266,7 +289,7 @@ impl Client {
                 Err(Error::StatusCode(404)) => {
                     return Err("MusicBrainz could not find this release.".into());
                 }
-                Err(Error::StatusCode(429 | 502..=504) | Error::Timeout(_)) => {
+                Err(error) if is_busy(&error, is_slow) => {
                     retrying();
                     earliest = Instant::now() + wait;
                     wait = (wait * 2).min(Duration::from_secs(5));
@@ -281,6 +304,15 @@ impl Client {
                 .insert(request.clone(), answer.clone());
             return Ok(answer);
         }
+    }
+}
+
+/// Whether to try again after this error, as the service has too much to do.
+fn is_busy(error: &Error, is_slow: bool) -> bool {
+    match error {
+        Error::StatusCode(429 | 502..=504) | Error::Timeout(_) => true,
+        Error::Io(_) => is_slow,
+        _ => false,
     }
 }
 

@@ -32,13 +32,29 @@ fn search_links_terms_and_pages() {
             Request::release(ID).unwrap()
         );
     }
+    let query = |album| match Request::search(album, "", "").unwrap().0 {
+        client::Kind::Search(query, 0) => query,
+        _ => panic!(),
+    };
+    for (album, expected) in [
+        (
+            "Harbor (Live) [Disc 2]",
+            r#"release:("Harbor (Live) [Disc 2]" OR "Harbor (Live)" OR "Harbor")"#,
+        ),
+        ("港（Harbor）", r#"release:("港（Harbor）" OR "港")"#),
+        ("(Harbor)", r#"release:("(Harbor)")"#),
+        ("(The) Harbor", r#"release:("(The) Harbor")"#),
+        ("Harbor)", r#"release:("Harbor)")"#),
+    ] {
+        assert_eq!(query(album), expected);
+    }
     let request = Request::search("A \"name\"", "A + B", "CAT 7").unwrap();
     let client::Kind::Search(q, 0) = &request.0 else {
         panic!()
     };
     assert_eq!(
         q,
-        r#"release:"A \"name\"" AND artist:"A + B" AND (barcode:"CAT 7" OR catno:"CAT 7")"#
+        r#"release:("A \"name\"") AND artist:"A + B" AND (barcode:"CAT 7" OR catno:"CAT 7")"#
     );
     let response = format!(r#"{{"count":2,"releases":[{DATA}]}}"#);
     let Answer::Page(rows, Some(next)) = read::answer(&request, response.as_bytes()).unwrap()
@@ -232,6 +248,40 @@ fn busy_then_success_cached_and_stoppable() {
     let silent = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", silent.local_addr().unwrap());
     assert!(fetch(&base, "silent", 2).unwrap_err().contains("time"));
+}
+
+#[test]
+fn a_connection_that_ends_late_is_tried_again() {
+    let search = |base: &str| {
+        let retry = AtomicBool::new(false);
+        let answer = Client::default().fetch(
+            &Request::search("late", "", "").unwrap(),
+            &AtomicBool::new(false),
+            || retry.store(true, Ordering::Relaxed),
+            base,
+            Duration::from_secs(15),
+        );
+        (answer, retry.into_inner())
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        for wait in [0, 1100] {
+            let (socket, _) = listener.accept().unwrap();
+            thread::sleep(Duration::from_millis(wait));
+            drop(socket);
+        }
+        let (mut socket, _) = listener.accept().unwrap();
+        let lines = BufReader::new(&socket).lines().map(Result::unwrap);
+        assert!(lines.take_while(|line| !line.is_empty()).count() > 1);
+        let answer = "HTTP/1.1 200 OK\r\nContent-Length: 15\r\nConnection: close\r\n\r\n";
+        write!(socket, "{answer}{{\"releases\":[]}}").unwrap();
+    });
+    let (answer, retried) = search(&base);
+    assert!(answer.unwrap_err().contains("Could not reach") && !retried);
+    let (answer, retried) = search(&base);
+    assert!(answer.is_ok() && retried);
+    server.join().unwrap();
 }
 
 // What a request may ask for with `inc`. MusicBrainz answers any other word with an error. A release

@@ -12,6 +12,21 @@ uses [Semantic Versioning](https://semver.org/).
 - The AppImage uses mpv 0.42 instead of 0.40 to play audio and video, in preparation for
   [disc menus](https://github.com/viell-dev/slop-media-organizer/issues/539).
 
+### Fixed
+
+- **Rip Songs** no longer uses the texts of a CD that are only a space. Before, such an artist left
+  a gap in the names of the new files
+  ([#596](https://github.com/viell-dev/slop-media-organizer/issues/596)).
+- **Look Up Tags** also tries again when MusicBrainz is busy on a computer without IPv6. Before, it
+  said that the network is unreachable
+  ([#596](https://github.com/viell-dev/slop-media-organizer/issues/596)).
+- **Look Up Tags** also finds an album whose title in the files ends with a part in brackets that
+  MusicBrainz does not have there, such as "(Deluxe Edition)", "[Disc 2]" or the title in another
+  language ([#596](https://github.com/viell-dev/slop-media-organizer/issues/596)).
+- **Info** in the tag editors shows the other changes of a save at once if there is nothing else to
+  show. Before, its window was empty until you turned on **Show other changes**
+  ([#596](https://github.com/viell-dev/slop-media-organizer/issues/596)).
+
 ## [0.1.0-alpha.46] - 2026-12-29
 
 **Rip Songs** repairs scratched places of a CD with the marks that many drives give for them. Both

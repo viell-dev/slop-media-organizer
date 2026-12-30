@@ -2156,7 +2156,8 @@ same command takes all the files open there. If you select both a recording and 
 those songs take part, each with its own length.
 
 1. **Search** looks for a release in [MusicBrainz](https://musicbrainz.org/), a database maintained
-   by volunteers. Check the album and artist first. You can also search by barcode or catalog
+   by volunteers. Check the album and artist first. If the album ends with a part in brackets, such
+   as an edition, it is also searched for without that. You can also search by barcode or catalog
    number. A MusicBrainz release ID or a link to the release or one of its discs goes straight to
    that edition. For a complete CD in track order, try **Search by Track Lengths** instead.
 2. Compare the dates, countries, labels and track counts. **Open Website** takes you to the selected
