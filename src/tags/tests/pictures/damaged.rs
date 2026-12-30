@@ -143,6 +143,27 @@ fn a_repair_leaves_the_other_pictures_of_the_file_alone() -> Result<()> {
     Ok(())
 }
 
+/// Some programs only keep one of several pictures with the same description.
+#[test]
+fn a_new_picture_gets_another_description_than_a_damaged_one_has_in_the_file() -> Result<()> {
+    let front = apic(0, "image/jpeg", FRONT, &[b"\0Original\0", &jpeg(40)]);
+    for (description, expected) in [("", "Cover (back)"), ("Original", "Original")] {
+        let (_dir, path) = song(4, std::slice::from_ref(&front))?;
+        let mut after = stored(&path, Location::Id3)?;
+        after.push(
+            Picture::with(&png(40))
+                .unwrap()
+                .described(BACK, description),
+        );
+        set(&path, Location::Id3, after)?;
+        let found = stored(&path, Location::Id3)?;
+        assert!(found[0].is_damaged());
+        assert!(contains(&fs::read(&path)?, &front));
+        assert_eq!(found[1].description, expected);
+    }
+    Ok(())
+}
+
 /// Descriptions of any length move, and most programs do not mind the limit.
 #[test]
 fn a_long_description_comes_back() -> Result<()> {
