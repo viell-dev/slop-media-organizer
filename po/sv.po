@@ -62,6 +62,22 @@ msgstr ""
 msgid "{reason}. All of the {tag} tag stays"
 msgstr ""
 
+#: src/folder/records/songs.rs
+msgid "The settings do not let a save write the list of subtracks in this file"
+msgstr ""
+
+#: src/folder/records/songs.rs
+msgid "The list of subtracks can hold it by now, and gets it once it is edited"
+msgstr ""
+
+#: src/folder/records/songs.rs
+msgid "A list of subtracks cannot say that one has no value where its file has one"
+msgstr ""
+
+#: src/folder/records/songs.rs
+msgid "Another program has changed the list of subtracks. This one is not in it any more"
+msgstr ""
+
 #. Translators: {heading} is the issue or change, {song} the subtrack number and
 #. {name} the name of the file that contains it.
 #: src/issues.rs
@@ -997,6 +1013,46 @@ msgctxt "language with region"
 msgid "{name} ({code})"
 msgstr ""
 
+#: src/library/saving/new_list.rs
+msgid "The settings do not let a save write or remove the subtracks in the tags of this file"
+msgstr ""
+
+#: src/subtracks/chapters.rs
+msgid "The app cannot write this tag in an ID3 chapter"
+msgstr ""
+
+#: src/subtracks/chapters.rs
+msgid "These chapters have room only for titles"
+msgstr ""
+
+#: src/subtracks/chapters.rs
+msgid "A Nero chapter title holds at most 255 bytes of UTF-8"
+msgstr ""
+
+#: src/subtracks/chapters.rs
+msgid "A QuickTime chapter title holds at most 65,535 bytes of UTF-8"
+msgstr ""
+
+#: src/subtracks/helium.rs
+msgid "The list of Helium has no place for this tag of a subtrack"
+msgstr ""
+
+#: src/subtracks/helium.rs
+msgid "The list of Helium has only the year"
+msgstr ""
+
+#: src/subtracks/helium.rs
+msgid "The list of Helium has only whole numbers, and none for 0"
+msgstr ""
+
+#: src/subtracks/sheet/edit.rs
+msgid "The CUE sheet has no place for this tag of a subtrack"
+msgstr ""
+
+#: src/subtracks/sheet/edit.rs
+msgid "The CUE sheet has it in one line, without quotation marks in it"
+msgstr ""
+
 #: src/tags/custom.rs
 msgid "Use only ASCII letters, digits, spaces and punctuation, without = or ~."
 msgstr ""
@@ -1192,7 +1248,7 @@ msgid "{field} is listed twice."
 msgstr ""
 
 #. Translators: The name of a tag and why its field was rejected.
-#: src/tags/custom.rs
+#: src/tags/custom.rs src/tags/error.rs
 #, rust-format
 msgid "{tag}: {reason}"
 msgstr ""
@@ -1200,6 +1256,18 @@ msgstr ""
 #: src/tags/custom/defaults.rs
 #, rust-format
 msgid "{tag} is a custom tag, which has no defaults."
+msgstr ""
+
+#: src/tags/date.rs
+msgid "Use YYYY, YYYY-MM or YYYY-MM-DD"
+msgstr ""
+
+#: src/tags/date.rs
+msgid "The month has to be from 01 to 12"
+msgstr ""
+
+#: src/tags/date.rs
+msgid "The month does not have this day"
 msgstr ""
 
 #: src/tags/field.rs
@@ -2176,6 +2244,49 @@ msgstr ""
 msgid "The version that the file has"
 msgstr ""
 
+#: src/tags/id3v1.rs
+msgid "ID3v1 has only the characters of Western European languages"
+msgstr ""
+
+#: src/tags/id3v1.rs
+msgid "ID3v1 has one value in this field"
+msgstr ""
+
+#: src/tags/id3v1.rs
+msgid "ID3v1 has only a year with four digits"
+msgstr ""
+
+#: src/tags/id3v1.rs
+msgid "ID3v1 has only numbers from 1 to 255, without leading zeros"
+msgstr ""
+
+#: src/tags/id3v1.rs
+msgid "ID3v1 has only the genres with a number"
+msgstr ""
+
+#: src/tags/id3v1.rs
+msgid "ID3v1 has room for 28 characters of a comment beside a track number"
+msgstr ""
+
+#: src/tags/id3v1.rs
+msgid "ID3v1 has room for 30 characters"
+msgstr ""
+
+#: src/tags/kept.rs
+msgid "The file can hold it by now, and gets it when its tags are saved again"
+msgstr ""
+
+#. Translators: A split records where one value ends and another begins in a tag.
+#: src/tags/kept.rs
+#, rust-format
+msgid "The split is only in the library: {reason}"
+msgstr ""
+
+#: src/tags/kept.rs
+#, rust-format
+msgid "Only in the library: {reason}"
+msgstr ""
+
 #. Translators: 30:MOOD is an example of a Matroska field key.
 #: src/tags/matroska.rs
 msgid "Enter a level, a colon and a name, such as 30:MOOD, or only a name."
@@ -2184,6 +2295,10 @@ msgstr ""
 #. Translators: INFO: and INFO:TITLE are literal keys.
 #: src/tags/matroska.rs
 msgid "Enter one level before the name. INFO: only has INFO:TITLE."
+msgstr ""
+
+#: src/tags/musicians.rs
+msgid "ID3v2.3 has no list for the musicians alone"
 msgstr ""
 
 #: src/tags/pictures.rs
@@ -2196,6 +2311,50 @@ msgstr ""
 
 #: src/tags/pictures.rs
 msgid "The pictures are too large for an Ogg FLAC file together"
+msgstr ""
+
+#: src/tags/plan.rs
+msgid "The file still has a value in a field that a save leaves alone"
+msgstr ""
+
+#: src/tags/plan.rs
+msgid "The settings give this tag no field that a save writes in such files"
+msgstr ""
+
+#: src/tags/plan.rs
+msgid "A save only updates the fields of this tag, and the file has none of them"
+msgstr ""
+
+#: src/tags/plan.rs
+msgid "The comment is in its place, and the settings leave that alone"
+msgstr ""
+
+#: src/tags/plan.rs
+msgid "This field cannot store text"
+msgstr ""
+
+#: src/tags/plan.rs
+msgid "The app cannot write tags to this kind of video"
+msgstr ""
+
+#: src/tags/plan.rs
+msgid "Nothing can be saved on a CD"
+msgstr ""
+
+#: src/tags/plan.rs
+msgid "WCOP holds one web address"
+msgstr ""
+
+#: src/tags/plan.rs
+msgid "A MusicBrainz UFID holds one ID of up to 64 printable ASCII characters"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "The settings leave pictures alone in this kind of metadata now"
+msgstr ""
+
+#: src/tags/plan/images.rs
+msgid "A picture there has no other place, and the app cannot change only a part of it"
 msgstr ""
 
 #: src/tags/plan/images.rs
@@ -2241,6 +2400,10 @@ msgstr ""
 #: src/tags/plan/images.rs
 msgctxt "picture type"
 msgid "Image"
+msgstr ""
+
+#: src/tags/rating.rs
+msgid "Enter a number of stars from 0 to 5, such as 3.5"
 msgstr ""
 
 #: src/tags/release.rs
@@ -2333,6 +2496,115 @@ msgstr ""
 #, rust-format
 msgctxt "release type choice"
 msgid "{name} ({word})"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "Text contains an empty value"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "Text contains a NUL character"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "ID3 reads this as a genre number. Enter the name"
+msgstr ""
+
+#. Translators: A split records where to divide the text into separate tag values.
+#: src/tags/text.rs
+msgid "This is not a split of a text"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "Enter 1 for a favorite, or nothing"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "Enter 1 for a compilation, or 0"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "Enter the number and the total without a slash, each in its own column"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "ID3 stores each address only once"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "This field holds one name"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "This field holds one value"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "R128 needs a gain of at least -123 dB and less than 133 dB"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "R128 stores gain in steps of 1/256 dB and shows two decimals"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "ID3 stores a web address only in ASCII characters"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "M4A stores numbers from 1 to 65535 without leading zeros"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "M4A stores this as a whole number from 1 to 32767"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "M4A stores this only as 0 or 1"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "M4A stores numbers without leading zeros"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "M4A stores this only as a whole number"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "No file can store a date without its year or month"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "This field is for the year"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "ID3v2.3 stores only the year of the original date"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "ID3v2.3 stores a date as YYYY or YYYY-MM-DD"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "ID3 stores a date as YYYY, YYYY-MM or YYYY-MM-DD"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "The old Windows Media track index needs a track number from 1 on"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "The file can only have a total together with its number"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "Windows has one to five whole stars"
+msgstr ""
+
+#: src/tags/text.rs
+msgid "This field has ratings in steps of 1%"
 msgstr ""
 
 #: src/tags/video.rs

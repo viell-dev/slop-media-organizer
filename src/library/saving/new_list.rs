@@ -17,12 +17,15 @@ use crate::{
         kept_in_new,
     },
     tags::{self, Custom, Error, Fields, Kept, KeptChanges, Metadata, Plan, save::Change},
+    tr_mark, translation,
 };
 
 const OUTDATED: &str = "Another program has changed the subtracks of this file. Open this window \
                         again to see them";
-const NOT_TAKEN: &str = "The settings do not let a save write or remove the subtracks in the tags of \
-                         this file";
+const NOT_TAKEN: &str = tr_mark!(
+    "The settings do not let a save write or remove the subtracks in the tags of \
+     this file"
+);
 
 /// What a save of a [`NewList`] left.
 #[derive(Debug)]
@@ -220,7 +223,7 @@ fn plan(
         stored.text(written, None) == *text
     });
     if after.len() != wanted || !done {
-        return Err(NOT_TAKEN.to_owned());
+        return Err(translation::find(NOT_TAKEN).to_owned());
     }
     let songs = kept_in_new([before, &after], &new.songs, known, (&new.edits, &file));
     if kept.is_none() {

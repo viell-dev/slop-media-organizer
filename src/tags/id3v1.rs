@@ -16,6 +16,7 @@ use std::{
 use lofty::id3::v1::GENRES;
 
 use super::{Field, Items, position::Positioned, text::Fit};
+use crate::tr_mark;
 
 const LEN: usize = 128;
 const SIZE: u64 = LEN as u64;
@@ -30,7 +31,7 @@ const TRACK: Range<usize> = 125..127;
 const ROOM: usize = 30;
 /// The room for a comment beside a track number.
 const BESIDE_TRACK: usize = 28;
-const CHARACTERS: &str = "ID3v1 has only the characters of Western European languages";
+const CHARACTERS: &str = tr_mark!("ID3v1 has only the characters of Western European languages");
 
 pub(super) const TITLE: &str = "Title";
 pub(super) const ARTIST: &str = "Artist";
@@ -74,18 +75,20 @@ pub(super) fn fit(key: &str, values: &[String], track: bool) -> Fit {
     let Some(first) = values.first() else {
         return Fit::default();
     };
-    let one = || (values.len() > 1).then_some("ID3v1 has one value in this field");
+    let one = || (values.len() > 1).then_some(tr_mark!("ID3v1 has one value in this field"));
     let (fitted, reason) = match key {
         YEAR => {
             let year = year(first).unwrap_or_default();
-            let reason = (year != first).then_some("ID3v1 has only a year with four digits");
+            let reason =
+                (year != first).then_some(tr_mark!("ID3v1 has only a year with four digits"));
             (year.to_owned(), reason.or_else(one))
         }
         NUMBER => {
             let number = first.parse().ok().filter(|number: &u8| *number != 0);
             let number = number.map_or_else(String::new, |number| number.to_string());
-            let reason = (number != *first)
-                .then_some("ID3v1 has only numbers from 1 to 255, without leading zeros");
+            let reason = (number != *first).then_some(tr_mark!(
+                "ID3v1 has only numbers from 1 to 255, without leading zeros"
+            ));
             (number, reason.or_else(one))
         }
         GENRE => {
@@ -93,7 +96,8 @@ pub(super) fn fit(key: &str, values: &[String], track: bool) -> Fit {
             let genre = known
                 .next()
                 .map_or("", |number| GENRES[usize::from(number)]);
-            let reason = (genre != first).then_some("ID3v1 has only the genres with a number");
+            let reason =
+                (genre != first).then_some(tr_mark!("ID3v1 has only the genres with a number"));
             (genre.to_owned(), reason.or_else(one))
         }
         _ => text(&values.join(super::SEPARATOR), key == COMMENT && track),
@@ -115,9 +119,11 @@ fn text(text: &str, track: bool) -> (String, Option<&'static str>) {
     let room = if track { BESIDE_TRACK } else { ROOM };
     let cut: String = plain.chars().take(room).collect();
     let reason = if cut != plain && track {
-        Some("ID3v1 has room for 28 characters of a comment beside a track number")
+        Some(tr_mark!(
+            "ID3v1 has room for 28 characters of a comment beside a track number"
+        ))
     } else if cut != plain {
-        Some("ID3v1 has room for 30 characters")
+        Some(tr_mark!("ID3v1 has room for 30 characters"))
     } else {
         (plain != text).then_some(CHARACTERS)
     };

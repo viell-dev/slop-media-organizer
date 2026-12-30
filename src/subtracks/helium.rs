@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, fmt::Write as _, ops::Range};
 
 use super::{Position, Song, Songs, put};
 use crate::tags::{Field, Fields, SEPARATOR};
+use crate::tr_mark;
 
 /// The elements that have a tag of their own here, and whether they are numbers.
 const TAGS: [(&str, Field, bool); 8] = [
@@ -93,13 +94,17 @@ pub(crate) fn has_place(field: Field) -> bool {
 pub(crate) fn misfit(field: Field, value: &str) -> Option<&'static str> {
     let known = TAGS.iter().find(|(_, known, _)| *known == field);
     let Some((_, _, is_number)) = known else {
-        return Some("The list of Helium has no place for this tag of a subtrack");
+        return Some(tr_mark!(
+            "The list of Helium has no place for this tag of a subtrack"
+        ));
     };
     let is_whole = !value.is_empty() && value.bytes().all(|digit| digit.is_ascii_digit());
     if field == Field::RecordingDate && !(is_whole && value.len() <= 4) {
-        Some("The list of Helium has only the year")
+        Some(tr_mark!("The list of Helium has only the year"))
     } else if *is_number && (!is_whole || value == "0") {
-        Some("The list of Helium has only whole numbers, and none for 0")
+        Some(tr_mark!(
+            "The list of Helium has only whole numbers, and none for 0"
+        ))
     } else {
         None
     }

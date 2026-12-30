@@ -2,6 +2,7 @@
 //! after it. A part that is not known while a later one is has an `X` for each digit, as in
 //! ISO 8601-2: `XXXX-05` is May of an unknown year. Users only see such a date by its parts.
 
+use crate::tr_mark;
 use std::borrow::Cow;
 
 /// A part of a date.
@@ -298,7 +299,7 @@ pub(super) fn error(date: &str) -> Option<&'static str> {
             && (parts.rest.is_empty() || parts.written.len() == 3 && is_time(parts.rest))
     };
     let Some(parts) = Parts::of(date).filter(written) else {
-        return Some("Use YYYY, YYYY-MM or YYYY-MM-DD");
+        return Some(tr_mark!("Use YYYY, YYYY-MM or YYYY-MM-DD"));
     };
     let [year, month, day] = DatePart::ALL.map(|part| parts.known(part).parse::<u16>().ok());
     let days = match month {
@@ -306,10 +307,10 @@ pub(super) fn error(date: &str) -> Option<&'static str> {
         Some(2) if year.is_none_or(leap) => 29,
         Some(2) => 28,
         None | Some(1..=12) => 31,
-        Some(_) => return Some("The month has to be from 01 to 12"),
+        Some(_) => return Some(tr_mark!("The month has to be from 01 to 12")),
     };
     let day = day?;
-    (!(1..=days).contains(&day)).then_some("The month does not have this day")
+    (!(1..=days).contains(&day)).then_some(tr_mark!("The month does not have this day"))
 }
 
 const fn leap(year: u16) -> bool {

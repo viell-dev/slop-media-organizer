@@ -13,6 +13,7 @@ use super::{
     rating::{self, Scale},
     split::Split,
 };
+use crate::tr_mark;
 
 /// The field of a Vorbis comment with a picture. A FLAC file has its pictures elsewhere, which are
 /// read as if they were in this field.
@@ -318,10 +319,10 @@ pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
 /// Why a value is a mistake in any file, if it is one.
 pub(super) fn mistake(file: InFile<'_>, field: Field, value: &str) -> Option<&'static str> {
     if value.is_empty() {
-        return Some("Text contains an empty value");
+        return Some(tr_mark!("Text contains an empty value"));
     }
     if value.contains('\0') {
-        return Some("Text contains a NUL character");
+        return Some(tr_mark!("Text contains a NUL character"));
     }
     let mut slots = file.custom.slots(field).iter();
     let genre = slots.any(|slot| {
@@ -331,25 +332,30 @@ pub(super) fn mistake(file: InFile<'_>, field: Field, value: &str) -> Option<&'s
             && file.usage(key).writes()
     });
     if genre && genre::names(&[value]) != [value] {
-        return Some("ID3 reads this as a genre number. Enter the name");
+        return Some(tr_mark!("ID3 reads this as a genre number. Enter the name"));
     }
     if field.is_date() {
         return date::error(value);
     }
     if field.is_split() && Split::new(value).is_none() {
-        return Some("This is not a split of a text");
+        return Some(tr_mark!(
+            // Translators: A split records where to divide the text into separate tag values.
+            "This is not a split of a text"
+        ));
     }
     if field == Field::Rating {
         return rating::error(value);
     }
     if field == Field::Favorite && value != FAVORITE {
-        return Some("Enter 1 for a favorite, or nothing");
+        return Some(tr_mark!("Enter 1 for a favorite, or nothing"));
     }
     if field == Field::Compilation && !["0", "1"].contains(&value) {
-        return Some("Enter 1 for a compilation, or 0");
+        return Some(tr_mark!("Enter 1 for a compilation, or 0"));
     }
     if super::keys::pair(field).is_some() && value.contains('/') {
-        return Some("Enter the number and the total without a slash, each in its own column");
+        return Some(tr_mark!(
+            "Enter the number and the total without a slash, each in its own column"
+        ));
     }
     None
 }
@@ -381,7 +387,7 @@ pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], t
     let mut fit = Fit::default();
     for value in values {
         if kind.location() == Location::Id3 && repeated_link(key) && fit.values.contains(value) {
-            fit.reason = Some("ID3 stores each address only once");
+            fit.reason = Some(tr_mark!("ID3 stores each address only once"));
             continue;
         }
         let (fitting, reason) = fit_one(kind, field, slot, value);
@@ -394,7 +400,7 @@ pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], t
     if field.companion_of().is_some() {
         // Other programs would take several names for one.
         fit.values.clear();
-        fit.reason = Some("This field holds one name");
+        fit.reason = Some(tr_mark!("This field holds one name"));
     } else if field.is_date()
         || slot.form != Form::Text
         || id3_link(key)
@@ -402,7 +408,7 @@ pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], t
         || key == FLAG
     {
         fit.values.truncate(1);
-        fit.reason = Some("This field holds one value");
+        fit.reason = Some(tr_mark!("This field holds one value"));
     } else {
         fit.values = vec![fit.values.join(SEPARATOR)];
     }
@@ -418,28 +424,34 @@ fn fit_one<'a>(kind: TagKind, field: Field, slot: &Slot, value: &'a str) -> One<
         let Some(number) = r128_number(value) else {
             return (
                 None,
-                Some("R128 needs a gain of at least -123 dB and less than 133 dB"),
+                Some(tr_mark!(
+                    "R128 needs a gain of at least -123 dB and less than 133 dB"
+                )),
             );
         };
-        let reason = (r128_gain(&number).as_deref() != Some(value))
-            .then_some("R128 stores gain in steps of 1/256 dB and shows two decimals");
+        let reason = (r128_gain(&number).as_deref() != Some(value)).then_some(tr_mark!(
+            "R128 stores gain in steps of 1/256 dB and shows two decimals"
+        ));
         return (Some(number.into()), reason);
     }
     let checked = match kind {
         TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24
             if (id3_link(key) || key.starts_with("WXXX")) && !value.is_ascii() =>
         {
-            Err("ID3 stores a web address only in ASCII characters")
+            Err(tr_mark!(
+                "ID3 stores a web address only in ASCII characters"
+            ))
         }
         TagKind::Mp4 if MP4_PAIRS.contains(&key) => mp4_number::<u16>(
             value,
-            "M4A stores numbers from 1 to 65535 without leading zeros",
+            tr_mark!("M4A stores numbers from 1 to 65535 without leading zeros"),
         ),
-        TagKind::Mp4 if mp4_integer(key) => {
-            mp4_number::<i16>(value, "M4A stores this as a whole number from 1 to 32767")
-        }
+        TagKind::Mp4 if mp4_integer(key) => mp4_number::<i16>(
+            value,
+            tr_mark!("M4A stores this as a whole number from 1 to 32767"),
+        ),
         TagKind::Mp4 if key == FLAG && !["0", "1"].contains(&value) => {
-            Err("M4A stores this only as 0 or 1")
+            Err(tr_mark!("M4A stores this only as 0 or 1"))
         }
         _ => Ok(value.into()),
     };
@@ -453,9 +465,9 @@ fn fit_one<'a>(kind: TagKind, field: Field, slot: &Slot, value: &'a str) -> One<
 /// Why an MP4 atom has another number than the tag.
 fn number_reason(key: &str) -> &'static str {
     if MP4_PAIRS.contains(&key) {
-        "M4A stores numbers without leading zeros"
+        tr_mark!("M4A stores numbers without leading zeros")
     } else {
-        "M4A stores this only as a whole number"
+        tr_mark!("M4A stores this only as a whole number")
     }
 }
 
@@ -487,13 +499,15 @@ fn fit_date<'a>(kind: TagKind, key: &str, value: &'a str) -> One<'a> {
     let holds = |date: &str| {
         if date::has_unknown(date) {
             // Other programs would take the placeholder for the year.
-            return Err("No file can store a date without its year or month");
+            return Err(tr_mark!(
+                "No file can store a date without its year or month"
+            ));
         }
         if kind.location() == Location::Id3 {
             return id3_date(key, date, kind == TagKind::Id3v23);
         }
         if only_year(kind, key) && date.len() > 4 {
-            return Err("This field is for the year");
+            return Err(tr_mark!("This field is for the year"));
         }
         Ok(())
     };
@@ -522,11 +536,17 @@ fn id3_date(key: &str, value: &str, v3: bool) -> Result<(), &'static str> {
     // A time can follow a whole date, which ID3v2.3 has without the seconds. That has no release
     // date, so the frame keeps its ID3v2.4 form there.
     let (lengths, reason): (&[usize], _) = match (v3, key) {
-        (true, "TDOR") => (&[4], "ID3v2.3 stores only the year of the original date"),
-        (true, "TDRC") => (&[4, 10, 16], "ID3v2.3 stores a date as YYYY or YYYY-MM-DD"),
+        (true, "TDOR") => (
+            &[4],
+            tr_mark!("ID3v2.3 stores only the year of the original date"),
+        ),
+        (true, "TDRC") => (
+            &[4, 10, 16],
+            tr_mark!("ID3v2.3 stores a date as YYYY or YYYY-MM-DD"),
+        ),
         _ => (
             &[4, 7, 10, 13, 16, 19],
-            "ID3 stores a date as YYYY, YYYY-MM or YYYY-MM-DD",
+            tr_mark!("ID3 stores a date as YYYY, YYYY-MM or YYYY-MM-DD"),
         ),
     };
     let timestamp = value.parse::<Timestamp>().ok();
@@ -545,8 +565,9 @@ pub(super) fn encode(kind: TagKind, slot: &Slot, texts: &[&str], mut fit: Fit) -
             let number = fit.values.first().and_then(|v| v.parse::<u32>().ok());
             let index = number.and_then(|number| number.checked_sub(1));
             if index.is_none() && !fit.values.is_empty() {
-                fit.reason =
-                    Some("The old Windows Media track index needs a track number from 1 on");
+                fit.reason = Some(tr_mark!(
+                    "The old Windows Media track index needs a track number from 1 on"
+                ));
             }
             fit.values = index.map(|i| i.to_string()).into_iter().collect();
         }
@@ -563,8 +584,9 @@ pub(super) fn encode(kind: TagKind, slot: &Slot, texts: &[&str], mut fit: Fit) -
         let count = fit.values.len();
         fit.values.retain(|value| !value.starts_with('/'));
         if slot.form == Form::Total && fit.values.len() < count {
-            fit.reason
-                .get_or_insert("The file can only have a total together with its number");
+            fit.reason.get_or_insert(tr_mark!(
+                "The file can only have a total together with its number"
+            ));
         }
     }
     fit
@@ -576,9 +598,9 @@ fn encode_rating(scale: Scale, texts: &[&str], fit: Fit) -> Fit {
     let text = stars.as_ref().and_then(|stars| scale.write(stars, stored));
     let same = text.as_ref().and_then(|text| scale.read(text)) == stars;
     let reason = if scale == Scale::Windows {
-        "Windows has one to five whole stars"
+        tr_mark!("Windows has one to five whole stars")
     } else {
-        "This field has ratings in steps of 1%"
+        tr_mark!("This field has ratings in steps of 1%")
     };
     Fit {
         values: text.into_iter().collect(),

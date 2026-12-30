@@ -20,17 +20,23 @@ use super::{
     text::{self, Fit, converted, converted_key, encode, fit, mistake, names, read, texts},
     values::{first, get, owned, within},
 };
-use crate::subtracks::{self, Key, chapters};
+use crate::{
+    subtracks::{self, Key, chapters},
+    tr_mark,
+};
 pub use images::Stuck;
 
 /// Why clearing a tag leaves a value in a file.
-const READ_ONLY: &str = "The file still has a value in a field that a save leaves alone";
-const NO_FIELD: &str = "The settings give this tag no field that a save writes in such files";
-const NOT_ADDED: &str = "A save only updates the fields of this tag, and the file has none of them";
-const COMMENT_STAYS: &str = "The comment is in its place, and the settings leave that alone";
-const IS_DATA: &str = "This field cannot store text";
-const IS_VIDEO: &str = "The app cannot write tags to this kind of video";
-const IS_CD: &str = "Nothing can be saved on a CD";
+const READ_ONLY: &str = tr_mark!("The file still has a value in a field that a save leaves alone");
+const NO_FIELD: &str =
+    tr_mark!("The settings give this tag no field that a save writes in such files");
+const NOT_ADDED: &str =
+    tr_mark!("A save only updates the fields of this tag, and the file has none of them");
+const COMMENT_STAYS: &str =
+    tr_mark!("The comment is in its place, and the settings leave that alone");
+const IS_DATA: &str = tr_mark!("This field cannot store text");
+const IS_VIDEO: &str = tr_mark!("The app cannot write tags to this kind of video");
+const IS_CD: &str = tr_mark!("Nothing can be saved on a CD");
 
 /// New texts of items by their key. An item without any goes.
 pub(super) type Edits = Vec<(String, Vec<String>)>;
@@ -639,7 +645,7 @@ fn write_license(
             return None;
         }
         write(work, Field::License, slot, usage, &[]);
-        return Some("WCOP holds one web address");
+        return Some(tr_mark!("WCOP holds one web address"));
     }
     let redundant = link
         && slot.key.default
@@ -687,7 +693,9 @@ fn write(
         && !values.is_empty()
         && !matches!(values, [id] if (1..=64).contains(&id.len()) && id.bytes().all(|b| (32..=126).contains(&b)))
     {
-        return Some("A MusicBrainz UFID holds one ID of up to 64 printable ASCII characters");
+        return Some(tr_mark!(
+            "A MusicBrainz UFID holds one ID of up to 64 printable ASCII characters"
+        ));
     }
     let track = work.kind == TagKind::Id3v1 && !work.texts(id3v1::NUMBER).is_empty();
     let fit = fit(kind, field, slot, values, track);

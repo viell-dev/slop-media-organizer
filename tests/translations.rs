@@ -4,12 +4,12 @@
 use std::{fs, path::Path, sync::Once};
 
 use media_organizer::{
-    folder::Records,
-    grid::RecordId,
+    folder::{Column, Records},
+    grid::{CellId, Grid, RecordId},
     issues::Issue,
     tags::{
-        self, Container, Custom, CustomId, CustomTag, Error, Field, Format, Id3Version, Location,
-        NativeKey, Part, TagKind, Use,
+        self, Container, Custom, CustomId, CustomTag, Error, Field, Fields, Format, Id3Version,
+        Kept, Location, NativeKey, Part, TagKind, Use,
     },
     translation,
 };
@@ -168,4 +168,84 @@ fn issue_headings_keep_the_subtrack_number_and_technical_details() {
     translated(&title);
     assert!(title.contains("17") && title.contains("Album {song}.flac"));
     assert_eq!(issue.detail().as_deref(), Some("Details"));
+}
+
+#[test]
+fn the_same_edit_has_a_translated_refusal_or_a_library_note_and_an_english_diagnostic() {
+    start();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let file = "tone.m4a";
+    let custom = Custom::default();
+    let data = tags::read(&dir.join(file), &custom).unwrap();
+    let field = Field::TrackNumber;
+    let edits = Fields::from([(field, vec!["A1".to_owned()])]);
+    let reason = "M4A stores numbers from 1 to 65535 without leading zeros";
+    let shown = translation::find(reason);
+    translated(shown);
+
+    let error = tags::plan(&data, &edits, None).unwrap_err();
+    assert_eq!(error.to_string(), format!("Track: {reason}"));
+    let message = error.describe(&custom);
+    translated(&message);
+    assert!(message.contains(field.display_name()) && message.contains(shown));
+    let plan = tags::plan(&data, &edits, Some(&Kept::default())).unwrap();
+    let saved = plan.library[&field].as_ref().unwrap();
+    assert_eq!(saved.values, ["A1"]);
+    assert_eq!(saved.in_file, [""; 0]);
+
+    for in_library in [false, true] {
+        let mut records = Records::new(dir.clone(), vec![file.into()], custom.clone());
+        if in_library {
+            records = records.with_library(vec![Some(Kept::default())]);
+        }
+        let cell = CellId {
+            record: RecordId(0),
+            field: records.columns().field(Column::Tag(field)).unwrap(),
+        };
+        records.set(
+            cell.record,
+            Ok(tags::read(&dir.join(file), &custom).unwrap()),
+        );
+        let mut grid = Grid::new(Box::new(records));
+        assert!(grid.edit(cell, "A1"));
+        if in_library {
+            assert_eq!(grid.invalid_reason(cell), None);
+            let note = grid.remark(cell).unwrap();
+            translated(&note);
+            assert!(note.contains(shown));
+            let records = grid.source::<Records>().unwrap();
+            records.review(grid.changes());
+            let previews = records.previews(std::iter::empty());
+            let entry = &previews[0].preview.library[0];
+            assert_eq!(entry.field, field);
+            assert_eq!(entry.reason, shown);
+            assert_eq!(entry.values, saved.values);
+            assert_eq!(entry.in_file, saved.in_file);
+        } else {
+            assert_eq!(grid.invalid_reason(cell), Some(shown));
+            assert!(grid.remark(cell).is_none());
+        }
+    }
+}
+
+#[test]
+fn an_invalid_custom_value_names_the_users_tag_only_in_the_editor() {
+    start();
+    let mut custom = Custom::default();
+    let id = CustomId(72);
+    let name = "Shelf {reason}";
+    custom.insert(CustomTag::named(id, name));
+    let reason = "Text contains an empty value";
+    let error = Error::InvalidValue {
+        field: Field::Custom(id),
+        reason,
+    };
+    let message = error.describe(&custom);
+    translated(&message);
+    let shown = translation::find(reason);
+    translated(shown);
+    assert!(message.contains(name) && message.contains(shown));
+    let removed = error.describe(&Custom::default());
+    assert!(removed.contains(Field::Custom(id).display_name()));
+    assert_eq!(error.to_string(), format!("Custom tag: {reason}"));
 }

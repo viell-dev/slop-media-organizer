@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use super::{Position, Song, Songs, put};
 use crate::tags::{Field, Fields, Location, SEPARATOR};
+use crate::tr_mark;
 
 /// How an audio file lists its chapters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -44,16 +45,20 @@ impl Kind {
     pub(crate) fn misfit(self, field: Field, value: &str) -> Option<&'static str> {
         if !self.has_place(field) {
             return Some(if self == Self::Id3 {
-                "The app cannot write this tag in an ID3 chapter"
+                tr_mark!("The app cannot write this tag in an ID3 chapter")
             } else {
-                "These chapters have room only for titles"
+                tr_mark!("These chapters have room only for titles")
             });
         }
         if self == Self::Nero && value.len() > usize::from(u8::MAX) {
-            return Some("A Nero chapter title holds at most 255 bytes of UTF-8");
+            return Some(tr_mark!(
+                "A Nero chapter title holds at most 255 bytes of UTF-8"
+            ));
         }
         if self == Self::QuickTime && value.len() > usize::from(u16::MAX) {
-            return Some("A QuickTime chapter title holds at most 65,535 bytes of UTF-8");
+            return Some(tr_mark!(
+                "A QuickTime chapter title holds at most 65,535 bytes of UTF-8"
+            ));
         }
         None
     }

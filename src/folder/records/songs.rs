@@ -13,17 +13,21 @@ use crate::{
     tags::{
         self, Custom, Error, Field, Fields, Kept, LibraryValue, Metadata, Plan, Split, pictures,
     },
+    tr_mark, translation,
 };
 
-const NOT_WRITTEN: &str = "The settings do not let a save write the list of subtracks in this file";
-const NOT_YET: &str = "The list of subtracks can hold it by now, and gets it once it is edited";
+const NOT_WRITTEN: &str =
+    tr_mark!("The settings do not let a save write the list of subtracks in this file");
+const NOT_YET: &str =
+    tr_mark!("The list of subtracks can hold it by now, and gets it once it is edited");
 /// Why the library has to know that a song has no value.
-const EMPTY: &str = "A list of subtracks cannot say that one has no value where its file has one";
+const EMPTY: &str =
+    tr_mark!("A list of subtracks cannot say that one has no value where its file has one");
 /// The number under which edits are for a song that the file does not have any more.
 const GONE_SONG: u32 = 0;
 /// Why those cannot be saved.
 const GONE: &str =
-    "Another program has changed the list of subtracks. This one is not in it any more";
+    tr_mark!("Another program has changed the list of subtracks. This one is not in it any more");
 
 /// What to open of a file.
 #[derive(Clone, Debug, Default)]
@@ -663,7 +667,7 @@ impl Records {
                     tag: custom.display_name(field).to_owned(),
                     values: values.to_vec(),
                     in_file: value.in_file.clone(),
-                    reason: song.list.reason(field, values),
+                    reason: translation::find(song.list.reason(field, values)),
                 })
             });
             Some((record, values.collect()))
