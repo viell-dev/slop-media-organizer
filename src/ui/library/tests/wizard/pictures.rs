@@ -182,7 +182,7 @@ fn each_file(library: &Library) {
     form.catch_up();
     form.shows_none();
     assert!(form.picture_text().has_css_class("changed"));
-    assert!(form.says("Save changes 1 edited file"));
+    assert!(form.says("A save changes 1 edited file"));
     form.next();
     form.shows([20, 30]);
     assert!(!form.picture_text().has_css_class("changed"));
@@ -210,7 +210,7 @@ fn all_files(library: &Library) {
         edit();
         remove_all("Edit Pictures of 3 Files");
         form.catch_up();
-        assert!(form.says("Save changes 2 edited files"));
+        assert!(form.says("A save changes 2 edited files"));
         for _ in 0..2 {
             form.previous();
             form.shows_none();
@@ -268,7 +268,7 @@ fn repaired(library: &Library, file: &Path) {
     press(&form.window, "Edit for All 4 Files");
     repair_all("Edit Pictures of 3 Files");
     form.catch_up();
-    assert!(form.says("Save changes 1 edited file"));
+    assert!(form.says("A save changes 1 edited file"));
     assert_eq!(form.picture_text().text(), "Tray");
     wait_for(|| !form.is_damaged());
     form.save();

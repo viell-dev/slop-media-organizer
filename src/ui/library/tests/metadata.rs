@@ -254,11 +254,11 @@ fn removes(library: &Library, files: &[PathBuf; 3]) {
     let (window, view) = open_editor(library, 3);
     let changes = |text: &str| wait_for(|| view.frame.changes.text() == text);
     // The third file has no such tag.
-    changes("Save changes 2 files without an edit");
+    changes("A save changes 2 files without an edit");
     assert_eq!(view.frame.issues.count(), 2);
     for (record, text) in [
-        (0, "Save changes 1 edited file and 1 other"),
-        (2, "Save changes 2 edited files and 1 other"),
+        (0, "A save changes 1 edited file and 1 other"),
+        (2, "A save changes 2 edited files and 1 other"),
     ] {
         let cell = CellId {
             record: RecordId(record),
@@ -321,7 +321,7 @@ fn strips(library: &Library, files: &[PathBuf; 3]) {
     assert!(unmapped.is_active());
     dialog.finish();
     let (window, view) = open_editor(library, 3);
-    wait_for(|| view.frame.changes.text() == "Save changes 1 file without an edit");
+    wait_for(|| view.frame.changes.text() == "A save changes 1 file without an edit");
     assert_eq!(view.frame.issues.count(), 1);
     window.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());
@@ -349,7 +349,7 @@ fn moves(library: &Library, files: &[PathBuf; 3]) {
     choose(&ape, "Read and remove");
     dialog.finish();
     let (window, view) = open_editor(library, 3);
-    wait_for(|| view.frame.changes.text() == "Save changes 2 files without an edit");
+    wait_for(|| view.frame.changes.text() == "A save changes 2 files without an edit");
     assert_eq!(view.frame.issues.count(), 0);
     window.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());

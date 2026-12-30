@@ -46,6 +46,14 @@ impl State {
     }
 }
 
+/// What is wrong with a file, with the errors first.
+pub(super) fn problems(row: &Row) -> impl Iterator<Item = (State, String)> {
+    let errors = row.errors.iter();
+    let errors = errors.map(|text| (State::Error, format!("Error: {text}")));
+    let warnings = row.warnings.iter();
+    errors.chain(warnings.map(|text| (State::Warning, format!("Warning: {text}"))))
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Kind {
     /// The folder at the top, which is a library folder.
@@ -126,6 +134,10 @@ fn nodes(plan: &Plan, libraries: &[PathBuf]) -> Vec<Rc<Node>> {
         let mut tooltip = format!("Now: {}", printable(&row.from.to_string_lossy()));
         if row.follows() {
             tooltip.push_str("\nUpdates the file names inside.");
+        }
+        for (_, problem) in problems(row) {
+            tooltip.push('\n');
+            tooltip.push_str(&problem);
         }
         let file = Node {
             name: printable(&row.name),

@@ -21,6 +21,12 @@ uses [Semantic Versioning](https://semver.org/).
   app ([#587](https://github.com/viell-dev/slop-media-organizer/issues/587)).
 - The AppImage uses mpv 0.42 instead of 0.40 to play audio and video, in preparation for
   [disc menus](https://github.com/viell-dev/slop-media-organizer/issues/539).
+- **Rename Files** selects the first file with an error and says what is wrong with it. The tooltips
+  of files with an error or a warning say it too
+  ([#601](https://github.com/viell-dev/slop-media-organizer/issues/601)).
+- The context menu of songs on a music CD only has what works there, such as **Rip Songs**, and no
+  longer offers to edit or delete them
+  ([#601](https://github.com/viell-dev/slop-media-organizer/issues/601)).
 
 ### Fixed
 

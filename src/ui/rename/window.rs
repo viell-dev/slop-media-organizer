@@ -24,7 +24,7 @@ use media_organizer::{
 use super::{
     Opening, Renamed, Renaming, editor,
     templates::Templates,
-    tree::{State, Tree},
+    tree::{State, Tree, problems},
 };
 use crate::ui::{
     appearance::Panel, dialog, editor::count, icons::Icon, session::Hold, soon, template_file,
@@ -466,8 +466,14 @@ impl RenameFiles {
             lines: vec![trouble],
             halfway: false,
         });
-        self.tell(self.message.take().or(trouble).as_ref());
+        let message = self.message.take().or(trouble);
+        self.tell(message.as_ref());
+        let failed = plan.errors() > 0;
         self.plan.replace(Some(plan));
+        // This says at once why no file can be renamed.
+        if failed && message.is_none() {
+            self.tree.go_to_next(State::Error);
+        }
         self.update_buttons();
         self.present();
     }
@@ -479,14 +485,9 @@ impl RenameFiles {
             self.widgets.say("", &[]);
             return;
         };
-        let lines = |state, kind: &'static str, texts: &'_ [String]| {
-            let lines = texts.iter().map(|text| (state, format!("{kind}: {text}")));
-            lines.collect::<Vec<Line>>()
-        };
-        let errors = lines(State::Error, "Error", &row.errors);
-        let warnings = lines(State::Warning, "Warning", &row.warnings);
         let path = crate::ui::library::printable(&row.from.to_string_lossy());
-        self.widgets.say(&path, &[errors, warnings].concat());
+        self.widgets
+            .say(&path, &problems(row).collect::<Vec<Line>>());
     }
 
     /// What a template does, in a line.
