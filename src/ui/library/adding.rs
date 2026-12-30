@@ -1,0 +1,193 @@
+//! Add folders to the library: with a dialog, from the file manager, and while it is empty.
+
+use std::{path::PathBuf, rc::Rc};
+
+use gtk::{gdk, gio, glib, prelude::*};
+use media_organizer::library::{self as index, Files, LibraryId, Refresh, Root};
+
+use super::{Job, Library, count, window::labelled};
+use crate::ui::icons::Icon;
+
+/// What the middle of the list shows as long as the library has no folders.
+pub(super) fn welcome() -> gtk::Box {
+    let line = |text: &str, class| {
+        gtk::Label::builder()
+            .label(text)
+            .css_classes([class])
+            .justify(gtk::Justification::Center)
+            .wrap(true)
+            .build()
+    };
+    let button = labelled(
+        Icon::AddFolder,
+        "Add Folder",
+        "win.add-folder",
+        "Add a folder to the library (Ctrl+O)",
+    );
+    button.add_css_class("suggested-action");
+    button.set_halign(gtk::Align::Center);
+    let files = if cfg!(windows) {
+        "Explorer"
+    } else {
+        "your file manager"
+    };
+    let hint = format!("You can also drag folders from {files} to this window.");
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build();
+    content.append(&line("Add a folder to start your library", "title-3"));
+    content.append(&button);
+    content.append(&line(&hint, "dim-label"));
+    content
+}
+
+impl Library {
+    pub(super) async fn choose_folder(self: Rc<Self>) {
+        let dialog = gtk::FileDialog::builder()
+            .title("Add a Folder")
+            .modal(true)
+            .build();
+        // Later, the dialog of the desktop knows the last place.
+        if self.state.borrow().roots.is_empty()
+            && let Some(music) = glib::user_special_dir(glib::UserDirectory::Music)
+        {
+            dialog.set_initial_folder(Some(&gio::File::for_path(music)));
+        }
+        let window = self.window.upgrade();
+        if let Ok(folder) = dialog.select_folder_future(window.as_ref()).await
+            && let Some(path) = folder.path()
+        {
+            self.show_folder(path);
+        }
+    }
+
+    /// Add the folders that are dropped on the window, as **Add Folder** does.
+    pub(super) fn connect_drops(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
+        let drops = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+        drops.connect_drop(glib::clone!(
+            #[weak(rename_to = library)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, files, _, _| {
+                let files = files.get::<gdk::FileList>();
+                let files = files.map_or_else(|_| Vec::new(), |files| files.files());
+                library.take_folders(files.iter().filter_map(FileExt::path).collect())
+            }
+        ));
+        window.add_controller(drops);
+    }
+
+    /// Add the folders among these files to the library that is selected now. Return whether the
+    /// library can take folders.
+    fn take_folders(self: &Rc<Self>, mut files: Vec<PathBuf>) -> bool {
+        if files.is_empty() || !self.can_add() {
+            return false;
+        }
+        let selected = self.navigation.library();
+        // A share or a drive can take long to say what they are.
+        let look = gio::spawn_blocking(move || {
+            files.retain(|path| path.is_dir());
+            files
+        });
+        let library = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let folders = look.await.expect("looking for folders does not panic");
+            if let Some(library) = library.upgrade() {
+                library.add_dropped(selected, folders);
+            }
+        });
+        true
+    }
+
+    /// Add these folders, or show the first one if the library has them all.
+    fn add_dropped(self: &Rc<Self>, selected: Option<LibraryId>, folders: Vec<PathBuf>) {
+        if folders.is_empty() {
+            return;
+        }
+        if !self.can_add() {
+            let reason = "The tag editor was opened meanwhile. Close it, and drop them again.";
+            return self.refuse("Could not add the folders", reason);
+        }
+        let is_known = |folder: &PathBuf| self.state.borrow().locate(folder).is_some();
+        let (mut known, new): (Vec<_>, Vec<_>) = folders.into_iter().partition(is_known);
+        if new.is_empty() {
+            self.show_folder(known.swap_remove(0));
+        } else {
+            self.add_new(selected, new);
+        }
+    }
+
+    fn can_add(&self) -> bool {
+        self.action("add-folder")
+            .is_some_and(|add| add.is_enabled())
+    }
+
+    /// Add folders to the library that was selected, by itself or by a folder in it, or to the only
+    /// one. Otherwise ask for one.
+    pub(super) fn add_new(self: &Rc<Self>, selected: Option<LibraryId>, folders: Vec<PathBuf>) {
+        let library = selected.or_else(|| {
+            let state = self.state.borrow();
+            match state.libraries.as_slice() {
+                [one] => Some(one.id),
+                _ => None,
+            }
+        });
+        if let Some(library) = library {
+            self.add_folders(library, folders);
+        } else {
+            self.choose_library(folders, None);
+        }
+    }
+
+    /// Read the folders that the index has now, and say which it did not take.
+    pub(super) fn added_folders(self: &Rc<Self>, added: Vec<(PathBuf, index::Result<Root>)>) {
+        let is_one = added.len() == 1;
+        let (mut roots, mut failed) = (Vec::new(), Vec::new());
+        for (folder, result) in added {
+            match result {
+                Ok(root) => roots.push(root),
+                Err(error) if is_one => failed.push(error.to_string()),
+                Err(error) => failed.push(format!("{}: {error}", folder.display())),
+            }
+        }
+        if !failed.is_empty() {
+            let folders = if is_one {
+                "the folder".to_owned()
+            } else {
+                count(failed.len(), "folder", "folders")
+            };
+            self.refuse(&format!("Could not add {folders}"), &failed.join("\n\n"));
+        }
+        let folders = roots.iter().map(|root| (root.id, PathBuf::new()));
+        let what = Refresh {
+            folders: Some(folders.collect()),
+            ..Refresh::default()
+        };
+        let mut state = self.state.borrow_mut();
+        // The user can have gone elsewhere meanwhile.
+        if state.requested.is_some() {
+            state.requested = roots.first().map(|root| root.path.clone());
+        }
+        if roots.is_empty() {
+            return;
+        }
+        state.roots.extend(roots.iter().cloned());
+        drop(state);
+        // The list in view, such as its library's, may show the files of the folders once found.
+        self.canvas.update_source(|files: &mut Files| {
+            for root in &roots {
+                files.add_root(root);
+            }
+        });
+        self.show_names();
+        self.show_folders();
+        self.show_requested();
+        self.send(Job::Refresh(what));
+        self.update_summary();
+    }
+}

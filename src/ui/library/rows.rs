@@ -102,17 +102,15 @@ pub(super) fn summary(grid: &Grid, name: &str, searched: Option<usize>) -> Strin
     format!("{name} · {what}")
 }
 
-/// The selected rows without those songs whose file is selected with them. What is done with that
-/// covers them.
-fn uncovered(grid: &Grid, files: &Files) -> Vec<RecordId> {
-    let mut selected = grid.selected_records();
-    let whole: HashSet<_> = selected.iter().copied().collect();
-    selected.retain(|&record| {
+/// These rows without those songs whose file is among them. What is done with that covers them.
+fn uncovered(mut rows: Vec<RecordId>, files: &Files) -> Vec<RecordId> {
+    let whole: HashSet<_> = rows.iter().copied().collect();
+    rows.retain(|&record| {
         let entry = files.entry(record);
         let file = entry.number().and(files.record(entry.id.file()));
         file.is_none_or(|file| !whole.contains(&file))
     });
-    selected
+    rows
 }
 
 /// The selected rows without those files of which songs are selected too. Those become files of their
@@ -147,7 +145,7 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
             opens |= !entry.songs().is_empty();
             recordings.insert(entry.id.file());
         }
-        for record in uncovered(grid, files) {
+        for record in uncovered(grid.selected_records(), files) {
             playable.add(files.entry(record).within.is_none());
         }
         let mut paths = Vec::new();
@@ -228,7 +226,7 @@ impl Library {
             let Some(files) = grid.source::<Files>() else {
                 return Vec::new();
             };
-            let selected = uncovered(grid, files).into_iter();
+            let selected = uncovered(grid.selected_records(), files).into_iter();
             let selected = selected.map(|record| files.song(record));
             if !within {
                 return selected.collect();
@@ -243,5 +241,25 @@ impl Library {
             });
             selected.collect()
         })
+    }
+
+    /// All files of the list as songs for the playlist, in their order there.
+    pub(super) fn listed_songs(&self) -> Vec<Song> {
+        self.canvas.read_grid(|grid| {
+            let Some(files) = grid.source::<Files>() else {
+                return Vec::new();
+            };
+            let rows = (0..grid.rows()).filter_map(|row| grid.record_at(row));
+            let rows = uncovered(rows.collect(), files).into_iter();
+            rows.map(|record| files.song(record)).collect()
+        })
+    }
+
+    /// Play all files of the list, starting with the first. They come after the current one of the
+    /// playlist, which goes on with its other files after them.
+    pub(super) fn play_listed(&self) {
+        if self.add_to_playlist(self.listed_songs(), true) {
+            self.player.next();
+        }
     }
 }

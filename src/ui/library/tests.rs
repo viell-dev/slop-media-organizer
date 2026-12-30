@@ -18,6 +18,7 @@ use crate::ui::{
     wait_for, wait_or_tell, widgets,
 };
 
+mod adding;
 mod advanced;
 mod appearance;
 mod artists;
@@ -296,6 +297,7 @@ pub(in crate::ui) fn divide_recordings(app: &gtk::Application) {
 
 pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {
     playlist::round_trip(app);
+    adding::round_trip(app);
 }
 
 /// A slow computer can draw without a pause while a song plays. The commands follow the selection
@@ -1021,10 +1023,10 @@ fn refresh_dialogs(library: &Library, music: &Path) {
 
 /// The label, action and target of each command in a menu that is given a folder.
 fn menu_items(menu: &gio::MenuModel) -> Vec<(String, String, glib::Variant)> {
-    let items = (0..menu.n_items()).map(|index| {
+    let items = (0..menu.n_items()).filter_map(|index| {
         let attribute = |name| menu.item_attribute_value(index, name, None);
         let text = |name| attribute(name).unwrap().get().unwrap();
-        (text("label"), text("action"), attribute("target").unwrap())
+        Some((text("label"), text("action"), attribute("target")?))
     });
     items.collect()
 }

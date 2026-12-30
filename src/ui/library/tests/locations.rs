@@ -463,11 +463,11 @@ fn add_and_show(library: &Library) {
     assert_eq!(library.state.borrow().roots.len(), 2);
 }
 
-/// An attribute of the first item in a folder's context menu under This device.
+/// An attribute of the item in a folder's context menu under This device that is about the library.
 fn menu_value(menu: &gtk::PopoverMenu, name: &str) -> glib::Variant {
     let model = menu.menu_model().unwrap();
-    assert_eq!(model.n_items(), 3);
-    model.item_attribute_value(0, name, None).unwrap()
+    assert_eq!(model.n_items(), 5);
+    model.item_attribute_value(2, name, None).unwrap()
 }
 
 /// A drive that is not mounted has a row. Choosing it opens the drive, as does F5 after that has

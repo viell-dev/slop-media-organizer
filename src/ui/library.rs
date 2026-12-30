@@ -7,6 +7,7 @@
 //! folder under **This device** are kept apart from them and never reach the index.
 
 mod actions;
+mod adding;
 mod artwork;
 mod converting;
 mod deleting;
@@ -199,6 +200,7 @@ fn build(
     file_manager::install(&window);
     library.connect_search();
     library.connect_samples();
+    library.connect_drops(&window);
     library.fill_header();
     window.set_titlebar(Some(&library.header));
     window.set_child(Some(&library.layout(&window)));
@@ -273,6 +275,8 @@ struct Library {
     canvas: Canvas,
     navigation: Navigation,
     summary: gtk::Label,
+    /// What the list has in its middle while the library is empty.
+    welcome: gtk::Box,
     search: gtk::SearchEntry,
     status: gtk::Label,
     issues: ListButton,
@@ -459,6 +463,7 @@ impl Library {
             canvas,
             navigation: Navigation::new(paths.places.clone(), settings.navigation.clone()),
             summary,
+            welcome: adding::welcome(),
             search: search::field(),
             status: gtk::Label::builder()
                 .hexpand(true)
@@ -1200,18 +1205,7 @@ impl Library {
         }
         let found = self.state.borrow().locate(&folder);
         let Some((root, path)) = found else {
-            let destination = self.navigation.library().or_else(|| {
-                match self.state.borrow().libraries.as_slice() {
-                    [one] => Some(one.id),
-                    _ => None,
-                }
-            });
-            if let Some(id) = destination {
-                self.add_folder(id, folder);
-            } else {
-                self.choose_library(folder, None);
-            }
-            return;
+            return self.add_new(self.navigation.library(), vec![folder]);
         };
         // The folder is shown whole, whatever the search asks for.
         self.end_search();
@@ -1236,22 +1230,6 @@ impl Library {
         if let Some(folder) = deferred {
             self.show_folder(folder);
         }
-    }
-
-    fn added_folder(self: &Rc<Self>, root: Root) {
-        let what = Refresh {
-            folders: Some(vec![(root.id, PathBuf::new())]),
-            ..Refresh::default()
-        };
-        // The list in view, such as its library's, may show the folder's files once found.
-        self.canvas
-            .update_source(|files: &mut Files| files.add_root(&root));
-        self.state.borrow_mut().roots.push(root);
-        self.show_names();
-        self.show_folders();
-        self.show_requested();
-        self.send(Job::Refresh(what));
-        self.update_summary();
     }
 
     /// Call the library folders by their names in the lists too. One that is added or removed can
@@ -1282,19 +1260,6 @@ impl Library {
         let target = Target::Folder { root, path };
         if self.navigation.target().as_ref() == Some(&target) || self.navigation.select(&target) {
             self.state.borrow_mut().requested = None;
-        }
-    }
-
-    async fn choose_folder(self: Rc<Self>) {
-        let dialog = gtk::FileDialog::builder()
-            .title("Add a Folder")
-            .modal(true)
-            .build();
-        let window = self.window.upgrade();
-        if let Ok(folder) = dialog.select_folder_future(window.as_ref()).await
-            && let Some(path) = folder.path()
-        {
-            self.show_folder(path);
         }
     }
 
@@ -1538,16 +1503,24 @@ impl Library {
         live::read_songs(unknown, Rc::downgrade(&self.player));
     }
 
-    /// Add what is selected to the playlist in the order in which it is listed: at its end, or to be
-    /// played next.
-    fn add_to_playlist(&self, songs: Vec<Song>, next: bool) {
-        if !self.player.playlist.add(songs, next)
-            && let Some(window) = self.window.upgrade()
-        {
+    /// Add songs to the playlist: at its end, or to be played next. Return whether it has room for
+    /// them.
+    fn add_to_playlist(&self, songs: Vec<Song>, next: bool) -> bool {
+        let is_added = self.player.playlist.add(songs, next);
+        if !is_added {
+            let detail = format!("It can have {MAX_ROWS} files. Nothing was added.");
+            self.refuse("The playlist is full", &detail);
+        }
+        is_added
+    }
+
+    /// Say that something was not done, and why.
+    fn refuse(&self, message: &str, reason: &str) {
+        if let Some(window) = self.window.upgrade() {
             gtk::AlertDialog::builder()
                 .modal(true)
-                .message("The playlist is full")
-                .detail(format!("It can have {MAX_ROWS} files. Nothing was added."))
+                .message(message)
+                .detail(reason)
                 .build()
                 .show(Some(&window));
         }
@@ -1563,7 +1536,10 @@ impl Library {
             .canvas
             .read_grid(|grid| rows::summary(grid, &name, searched));
         let opening = !state.ready && state.jobs.is_some();
-        let text = if target.is_some_and(|target| target.in_locations()) {
+        let in_locations = target.is_some_and(|target| target.in_locations());
+        let is_empty = !opening && !state.unavailable && state.roots.is_empty();
+        self.welcome.set_visible(is_empty && !in_locations);
+        let text = if in_locations {
             let text = match &state.live {
                 Some(live) => live.summary(&name, listed, state.max_rows),
                 None => self.navigation.drive_status().unwrap_or_else(|| {
@@ -1578,8 +1554,8 @@ impl Library {
             "Opening the library…".to_owned()
         } else if state.unavailable {
             "The library could not be opened".to_owned()
-        } else if state.roots.is_empty() {
-            "Add a folder to start your library".to_owned()
+        } else if is_empty {
+            name
         } else if self.scope().is_none() {
             format!("Choose a row under {name} to list its files")
         } else if let Some(hidden) = state.list.hidden {
@@ -1788,6 +1764,10 @@ impl State {
             item
         };
         let menu = gio::Menu::new();
+        if target.can_play() {
+            menu.append(Some("Play"), Some("win.play-listed"));
+            menu.append(Some("Add to Playlist"), Some("win.add-listed-to-playlist"));
+        }
         match target {
             Target::All | Target::Library(_) => {
                 menu.append(Some("New Library"), Some("win.new-library"));
@@ -1824,7 +1804,7 @@ impl State {
             }
             // A music CD cannot be in the library. On Windows, only the drive knows that it is one. The
             // window must not wait for that, so the library says it there.
-            Target::Place(folder) if cfg!(unix) && is_cd(folder) => return None,
+            Target::Place(folder) if cfg!(unix) && is_cd(folder) => {}
             Target::Place(folder) => {
                 let label = if self.locate(folder).is_some() {
                     "Show in Library"
@@ -1837,9 +1817,9 @@ impl State {
                     menu.append_item(&item("Delete Folder", "win.delete-folder", folder));
                 }
             }
-            _ => return None,
+            _ => {}
         }
-        Some(menu)
+        (menu.n_items() > 0).then_some(menu)
     }
 
     fn root(&self, id: RootId) -> Option<&Root> {
