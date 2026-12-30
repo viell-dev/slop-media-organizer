@@ -52,6 +52,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On Windows, **Home** under **This device** no longer lists folders such as **Application Data** and
+  **My Documents**. These are hidden links that Windows keeps for old programs, and none of them
+  could be opened ([#645](https://github.com/viell-dev/slop-media-organizer/issues/645)).
 - Menus of Blu-ray discs that are written in Java show up on Linux if your system writes numbers
   with a decimal comma, as in Swedish or German. There was only a blue picture
   ([#539](https://github.com/viell-dev/slop-media-organizer/issues/539)).
