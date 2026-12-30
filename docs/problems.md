@@ -47,7 +47,7 @@ There are two more commands that delete:
   in it. The window says how many of its files the app does not list, such as covers, and names
   one of them.
 - **Delete Files from Disk**, in the menu of the playlist, deletes the selected files of the
-  playlist. **Remove** beside it only takes them out of the playlist.
+  playlist. **Remove from Playlist** beside it only takes them out of the playlist.
 
 A file that cannot be moved to the trash stays where it is. The app never deletes it permanently
 in its place.

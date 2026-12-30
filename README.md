@@ -3047,8 +3047,9 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   none, the file loses the old value that you have replaced. No file stores a [custom
   tag](#more-tags-and-custom-tags) without any field, or a tag without a [field that is
   written](#where-files-store-a-tag) in its format.
-- For videos other than `.mp4`, `.m4v`, `.mkv` and `.webm` files, all values stay in the library, as
-  the app does not write into these files yet.
+- For videos other than MP4, QuickTime, Matroska, WebM and Windows Media files, such as `.avi`,
+  `.mpg` and `.ts` files, all values stay in the library, as the app does not write into these files
+  yet.
 - A [subtrack](#recordings-with-subtracks) has its own values here if the place that lists it has no
   room for them.
 - A mistake is still refused, such as `2004-13` as a date.
