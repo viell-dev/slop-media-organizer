@@ -72,24 +72,33 @@ pub(super) fn address(path: &Path) -> String {
     }
 }
 
-/// Only Blu-ray has to open again for its menus. Looking too far into a short video can cross
-/// its end and show the menu again before a single picture has been shown.
+/// Open a file, or a Blu-ray disc at its menus, with how many bytes of a video to look at for its
+/// streams. Only Blu-ray has to open again for its menus.
 pub(super) fn play(
     mpv: &Mpv,
     path: &Path,
     disc: Option<&Disc>,
     title: Option<i64>,
-    menu: bool,
+    menu: Option<u64>,
 ) -> Result<(), Error> {
     let address = set(mpv, path, disc, title)?;
-    if menu {
-        mpv.command(
-            "loadfile",
-            &["bd://menu", "replace", "-1", "demuxer-lavf-probesize=65536"],
-        )
+    if let Some(look) = menu {
+        let look = format!("demuxer-lavf-probesize={look}");
+        mpv.command("loadfile", &["bd://menu", "replace", "-1", &look])
     } else {
         mpv.command("loadfile", &[&address])
     }
+}
+
+/// How many bytes of a video to look at for its streams, if the menus of a Blu-ray disc with this
+/// size play it, and one of its titles has this length. That is about a second.
+///
+/// The list of the streams comes every tenth of a second. If a menu goes on in the middle of a film,
+/// a shorter look can miss it, and with it the picture. Looking too far into a short video crosses its
+/// end and shows the menu again before a single picture has been shown.
+pub(super) fn look(size: u64, length: Duration) -> u64 {
+    // The upper limit is what FFmpeg looks at by default.
+    (size / length.as_secs().max(1)).clamp(64 << 10, 5_000_000)
 }
 
 /// Have libmpv take what it opens next for this disc, with this one of its titles or the main one,

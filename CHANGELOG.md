@@ -22,6 +22,8 @@ uses [Semantic Versioning](https://semver.org/).
 - Menus of Blu-ray discs that are written in Java show up on Linux if your system writes numbers
   with a decimal comma, as in Swedish or German. There was only a blue picture
   ([#539](https://github.com/viell-dev/slop-media-organizer/issues/539)).
+- If the menu of a Blu-ray disc goes on in the middle of a film, the film plays. At some places,
+  only its subtitles went on, over a picture that stood still.
 - **Open Website** in the search for an album opens the page of the release on Windows. Before, it
   only said "Failed to execute helper program".
 

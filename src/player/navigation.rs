@@ -3,13 +3,14 @@
 
 use std::{
     cell::Cell,
+    fs,
     time::{Duration, Instant},
 };
 
 use libmpv2::{Error, Format, Mpv};
 
-use super::{Container, Engine, Event, Stage, Title, contents};
-use crate::tr;
+use super::{Container, Engine, Event, Stage, Title, contents, source};
+use crate::{disc, tr};
 
 pub(super) fn no_menu() -> &'static str {
     tr!("Could not open the disc menu. You can still play titles directly.")
@@ -75,6 +76,8 @@ pub(super) struct Navigation {
     active: bool,
     edition: Option<i64>,
     pending: Option<(Instant, Request)>,
+    /// How many bytes of a video on a Blu-ray disc to [look at](source::look).
+    pub(super) look: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -161,9 +164,15 @@ impl Engine {
         // Blu-ray only accepts navigation if it was opened in that mode. Let the
         // disc start with its introductions, which can come before the first menu.
         let menu = contents::menu(&self.mpv, DiscMenu::Opening);
+        let path = &self.file.path;
+        let size = disc::size(path, fs::metadata(path).map_or(0, |stat| stat.len()));
+        let navigation = Navigation {
+            look: source::look(size, self.whole_length().unwrap_or_default()),
+            ..Navigation::default()
+        };
         self.close_file()?;
         self.file.from = Duration::ZERO;
-        self.navigation = Some(Navigation::default());
+        self.navigation = Some(navigation);
         send(self.number, Event::Opened(menu));
         send(self.number, Event::Sought(Duration::ZERO));
         self.start_file(None)
@@ -329,6 +338,18 @@ mod tests {
         assert_eq!(point(0.75), None);
         assert_eq!(relative(0.5, 0, 0, 0), None);
         assert_eq!(point(f64::NAN), None);
+    }
+
+    #[test]
+    fn the_look_at_a_video_depends_on_its_bit_rate() {
+        // In a film, 400 KB between two lists of the streams have been seen.
+        let film = source::look(45_000_000_000, Duration::from_hours(2));
+        assert_eq!(film, 5_000_000);
+        let concert = source::look(6_000_000_000, Duration::from_mins(90));
+        assert!(concert > 1_000_000);
+        // A look of 500 KB would go over the end of one that is as short as in the tests.
+        assert_eq!(source::look(1_500_000, Duration::from_secs(24)), 65_536);
+        assert_eq!(source::look(0, Duration::ZERO), 65_536);
     }
 
     #[test]
