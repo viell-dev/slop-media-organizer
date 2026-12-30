@@ -15,7 +15,10 @@ You need Windows 11, or Windows 10 in its last version (22H2).
    [Media_Organizer-x86_64-setup.exe](https://github.com/viell-dev/slop-media-organizer/releases/latest/download/Media_Organizer-x86_64-setup.exe).
 2. Open the file. The installer puts the app into a folder that you can change. It installs the app
    for you alone, so it does not need an administrator.
-3. Start **Media Organizer** from the Start menu.
+3. On its last page, choose **Finish**. The app opens, as **Launch Media Organizer** is turned on
+   there. From then on, start it from the Start menu.
+
+Then [add your music](./quick-guide.md#add-your-music).
 
 The installer adds the app and its entry in the Start menu, and changes nothing else in Windows.
 
@@ -49,6 +52,8 @@ The app comes as an AppImage, which is one file with everything in it. It runs o
    ```
 
 3. Open the file.
+
+Then [add your music](./quick-guide.md#add-your-music).
 
 To find the app in the application menu of your desktop, choose **Settings** in the app, then
 **Application Menu**, and turn on **Show in the application menu**. If you move the file later,
