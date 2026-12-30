@@ -9,9 +9,11 @@ use std::{
 use libmpv2::{Error, Format, Mpv};
 
 use super::{Container, Engine, Event, Stage, Title, contents};
+use crate::tr;
 
-pub(super) const NO_MENU: &str =
-    "Could not open the disc menu. You can still play titles directly.";
+pub(super) fn no_menu() -> &'static str {
+    tr!("Could not open the disc menu. You can still play titles directly.")
+}
 
 /// What the player can do with the menu of a disc.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -85,11 +87,12 @@ impl Navigation {
     // mpv 0.42 gives no property or event for these two fallbacks to the main title.
     pub(super) fn warning(&self, text: &str) {
         if text.contains("This disc uses BD-J menus") {
-            self.fallback.set(Some(
-                "This disc needs Java and BD-J support in libbluray for its menus. Playing the main title.",
-            ));
+            self.fallback.set(Some(tr!(
+                "This disc needs Java and BD-J support in libbluray for its menus. Playing the \
+                 main title."
+            )));
         } else if text.contains("playing without menus") {
-            self.fallback.set(Some(NO_MENU));
+            self.fallback.set(Some(no_menu()));
         }
     }
 
@@ -135,7 +138,7 @@ impl Engine {
         }
         if disc.kind == Container::Dvd {
             if !dvd_menu(&self.mpv)? {
-                send(self.number, Event::NoMenu(NO_MENU));
+                send(self.number, Event::NoMenu(no_menu()));
                 return Ok(());
             }
             self.mpv.set_property("end", "none")?;
@@ -191,7 +194,7 @@ impl Engine {
         match request {
             Request::Popup => Ok(Some(nav.request(&self.mpv, Request::Top))),
             Request::Top => {
-                send(self.number, Event::NoMenu(NO_MENU));
+                send(self.number, Event::NoMenu(no_menu()));
                 Ok(None)
             }
         }
@@ -334,7 +337,7 @@ mod tests {
         nav.warning("Some other warning.");
         assert_eq!(nav.fallback(), None);
         nav.warning("This disc's index is missing or unreadable, playing without menus.");
-        assert_eq!(nav.fallback(), Some(NO_MENU));
+        assert_eq!(nav.fallback(), Some(no_menu()));
         nav.warning("This disc uses BD-J menus, but no Java VM was found. Playing without menus.");
         assert!(nav.fallback().unwrap().contains("Java"));
     }

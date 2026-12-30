@@ -988,3 +988,38 @@ fn a_converted_file_reports_the_tag_it_could_not_keep() {
     translated(note);
     assert_eq!(note.matches('⟦').count(), 2, "{note}");
 }
+
+#[test]
+fn the_playlist_explains_its_marks_and_keeps_the_players_reason() {
+    use media_organizer::{
+        grid::{FieldId, MarkKind, Source as _},
+        library::{Playing, Playlist, Song},
+    };
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let file = song(dir.path(), 1, "One {reason}.flac");
+    let playing = Playing {
+        path: file.path,
+        number: None,
+        listed: true,
+    };
+    let mut list = Playlist::new(Custom::default());
+    list.add([Song {
+        folder: dir.path().into(),
+        entry: file.entry.into(),
+    }]);
+    let row = RecordId(0);
+    list.start(row);
+    let current = list.mark(row).unwrap();
+    assert_eq!(current.kind, MarkKind::Current);
+    translated(current.meaning);
+    assert_eq!(current.meaning, playing.mark().meaning);
+    list.fail("Error {reason}".to_owned());
+    let failed = list.mark(row).unwrap();
+    assert_eq!(failed.kind, MarkKind::Failed);
+    translated(failed.meaning);
+    let detail = list.detail(row, FieldId(0)).unwrap();
+    translated(&detail);
+    assert!(detail.contains("Error {reason}"));
+}

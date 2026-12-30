@@ -1175,7 +1175,7 @@ impl Engine {
                     self.close_file()?;
                     self.navigation = None;
                     self.start_file(None)?;
-                    send(self.number, Event::NoMenu(navigation::NO_MENU));
+                    send(self.number, Event::NoMenu(navigation::no_menu()));
                 }
                 // Nothing else that is asked of libmpv answers with an error event.
                 Err(error) if self.stage.current() => {
