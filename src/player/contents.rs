@@ -4,13 +4,15 @@ use std::{path::Path, time::Duration};
 
 use libmpv2::Mpv;
 
-use super::{Part, Playable, tracks, video_tracks};
+use super::{DiscMenu, Part, Playable, tracks, video_tracks};
 
 /// What a file has, as far as libmpv tells once it has opened it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Contents {
     /// Whether it is a video, with a picture to show.
     pub picture: bool,
+    /// Whether the disc can be navigated, and what the picture shows now.
+    pub menu: DiscMenu,
     /// The titles of a disc, which are videos of their own, such as a concert and an interview. Older
     /// versions of libmpv do not tell.
     pub titles: Vec<DiscTitle>,
@@ -112,6 +114,7 @@ pub(super) fn read(mpv: &Mpv, file: &Playable) -> Contents {
     };
     Contents {
         picture,
+        menu: DiscMenu::Unavailable,
         titles: titles(mpv),
         chapters: within(chapters(mpv), file.part),
         audio: of(Kind::Audio),

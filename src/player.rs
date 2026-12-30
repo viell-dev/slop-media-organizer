@@ -33,6 +33,7 @@ mod decks;
 mod decode;
 mod equalizer;
 mod level;
+mod navigation;
 mod opened;
 mod part;
 mod probe;
@@ -47,6 +48,8 @@ pub(crate) use decode::{Format, Purpose, decode};
 use equalizer::Bands;
 pub use equalizer::{BANDS, Equalizer, MOST};
 pub use level::{Level, Levels, ReplayGain};
+use navigation::Navigation;
+pub use navigation::{DiscAction, DiscMenu};
 use opened::News;
 pub use part::Part;
 pub(crate) use probe::{opens, probe};
@@ -187,6 +190,8 @@ pub enum Event {
     /// The file has been opened, and has this. It comes again once another track or title was
     /// [chosen](Player::choose).
     Opened(Contents),
+    /// The disc did not open a menu. Titles can still be played directly.
+    NoMenu(&'static str),
     /// The position in the file.
     Position(Duration),
     /// The new position after a jump requested with [`seek`](Player::seek), or in another
@@ -286,6 +291,7 @@ enum Message {
     Choose(u64, Kind, Option<i64>),
     /// Go to this title of the disc with this number.
     ChooseTitle(u64, i64),
+    Navigate(u64, DiscAction),
     Stop,
     /// Drop this once each file is closed that is not needed any more.
     Close(Sender<()>),
@@ -396,6 +402,11 @@ impl Player {
         self.send(Message::ChooseTitle(number, title));
     }
 
+    /// Request the menu of this disc, or send input to it while it is on screen.
+    pub fn navigate(&self, number: u64, action: DiscAction) {
+        self.send(Message::Navigate(number, action));
+    }
+
     /// Stop playing the file. Further news about it can only be earlier ones that were on their
     /// way.
     pub fn stop(&self) {
@@ -486,6 +497,7 @@ fn run(
             Some(Message::Seek(number, position)) => decks.seek(number, position, send),
             Some(Message::Choose(number, kind, track)) => decks.choose(number, kind, track, send),
             Some(Message::ChooseTitle(number, title)) => decks.choose_title(number, title, send),
+            Some(Message::Navigate(number, action)) => decks.navigate(number, action, send),
             Some(Message::Wake) => decks.take_events(send),
             Some(Message::Stop) => decks.stop(),
             Some(Message::Close(_open)) => {
@@ -512,6 +524,8 @@ struct Engine {
     /// The disc that the file to play is or the current one is, and its title once that is open.
     disc: Option<Disc>,
     title: Option<Title>,
+    /// Only present after an explicit request to use the disc's menus.
+    navigation: Option<Navigation>,
     /// The length of the file where that of libmpv is wrong, see [`tags::stated_length`].
     stated: Cell<Option<Duration>>,
     /// Why the disc cannot be opened, as far as libmpv has said.
@@ -595,7 +609,7 @@ impl Engine {
         mpv.observe_property("duration", Property::Double, 0)?;
         if video {
             mpv.observe_property("current-edition", Property::Int64, 0)?;
-            opened::listen(&mpv)?;
+            navigation::observe(&mpv)?;
         }
         mpv.set_wakeup_callback(move || {
             let _ = wake.send(Message::Wake);
@@ -608,6 +622,7 @@ impl Engine {
             number: 0,
             disc: None,
             title: None,
+            navigation: None,
             stated: Cell::new(None),
             cause: Cell::default(),
             stage: Stage::Over,
@@ -759,6 +774,7 @@ impl Engine {
     }
 
     fn load(&mut self, number: u64, file: Playable, paused: bool) -> Result<(), Error> {
+        self.navigation = None;
         self.number = number;
         self.file = file;
         self.set_paused(paused)?;
@@ -771,6 +787,15 @@ impl Engine {
         self.title = None;
         self.cause.set(None);
         let address = if self.video {
+            // mpv can fall back to ordinary playback with just a warning.
+            opened::listen(
+                &self.mpv,
+                if self.navigation.is_some() {
+                    c"warn"
+                } else {
+                    c"error"
+                },
+            )?;
             // libmpv would look for the tracks that were chosen of the file before.
             for kind in Kind::ALL {
                 self.mpv.set_property(kind.property(), "auto")?;
@@ -779,7 +804,16 @@ impl Engine {
         } else {
             source::address(&self.file.path)
         };
-        self.mpv.command("loadfile", &[&address])
+        if self.navigation.is_some() {
+            // Only Blu-ray has to open again. Looking too far into a short video can cross
+            // its end and show the menu again before a single picture has been shown.
+            self.mpv.command(
+                "loadfile",
+                &["bd://menu", "replace", "-1", "demuxer-lavf-probesize=65536"],
+            )
+        } else {
+            self.mpv.command("loadfile", &[&address])
+        }
     }
 
     /// Have libmpv close the file, whose further events are about nothing.
@@ -793,6 +827,8 @@ impl Engine {
     /// Play another title of the disc, or wait at its start if playing is paused.
     fn choose_title(&mut self, title: i64, send: &impl Fn(u64, Event)) -> Result<(), Error> {
         self.close_file()?;
+        self.navigation = None;
+        self.file.from = Duration::ZERO;
         send(self.number, Event::Sought(Duration::ZERO));
         self.start_file(Some(title))
     }
@@ -864,9 +900,12 @@ impl Engine {
         Ok(())
     }
 
-    /// Have the next part of the file be the current one as soon as the player has come to it.
-    /// Return how long that takes, if it plays on into one.
+    /// Follow a transition inside the file, to its next part or a disc menu. Return how
+    /// long it can wait for the next check if there is no news in the meantime.
     fn flow(&mut self, send: &impl Fn(u64, Event)) -> Result<Option<Duration>, Error> {
+        if self.navigation.is_some() {
+            return self.await_menu(send);
+        }
         // After a jump, it takes a moment until the position is the new one.
         let settled = self.stage == Stage::Playing && self.seeking.is_none();
         if self.queued != Queued::Part || !settled {
@@ -903,7 +942,23 @@ impl Engine {
     }
 
     fn contents(&self) -> Contents {
-        contents::read(&self.mpv, &self.file)
+        let mut contents = contents::read(&self.mpv, &self.file);
+        if self.navigation.is_some() {
+            // Keep the picture in place while the video tracks change.
+            contents.picture = true;
+        }
+        if self.disc.is_some() && contents.picture && navigation::supported(&self.mpv) {
+            contents.menu = self.menu();
+        }
+        if self.in_menu() {
+            for title in &mut contents.titles {
+                title.chosen = false;
+            }
+            contents.chapters.clear();
+            contents.audio.clear();
+            contents.subtitles.clear();
+        }
+        contents
     }
 
     /// Play this track, or none of its kind.
@@ -913,8 +968,12 @@ impl Engine {
         if kind != Kind::Audio {
             return Ok(());
         }
-        // Each track can have a gain of its own. libmpv also starts the filters again, and has only
-        // what they were given at first, not what has changed since.
+        self.changed_track()
+    }
+
+    /// Each track can have a gain of its own. libmpv also starts the filters again, and has only
+    /// what they were given at first, not what has changed since.
+    fn changed_track(&self) -> Result<(), Error> {
         self.gain.set(self.factor(CURRENT));
         self.bands.set(self.settings.equalizer.bands);
         self.set_filters(None)
@@ -1004,6 +1063,9 @@ impl Engine {
             match opened::next(&self.mpv, 0.0)? {
                 News::Event(event) => return Some(event),
                 News::Said(text) => {
+                    if let Some(nav) = &self.navigation {
+                        nav.warning(text);
+                    }
                     self.cause
                         .set(self.cause.get().or_else(|| disc::cause(text)));
                 }
@@ -1026,11 +1088,16 @@ impl Engine {
     }
 
     fn take_events(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        let mut refresh = false;
         while let Some(event) = self.event() {
             match event {
                 Ok(MpvEvent::StartFile) => self.started(send),
                 Ok(MpvEvent::FileLoaded) if self.stage == Stage::Opening => {
                     self.stage = Stage::Playing;
+                    if self.navigation.is_some() {
+                        refresh = true;
+                        continue;
+                    }
                     if let Some(disc) = &self.disc {
                         self.title = Some(Title::opened(&self.mpv, disc)?);
                     }
@@ -1057,13 +1124,19 @@ impl Engine {
                 Ok(MpvEvent::PropertyChange { name, change, .. })
                     if self.stage == Stage::Playing =>
                 {
+                    if self.navigation.is_some() && name != "time-pos" {
+                        refresh = true;
+                        continue;
+                    }
                     let name = name.to_owned();
                     let value = match change {
                         PropertyData::Int64(value) => Some(value),
                         _ => None,
                     };
                     let title = self.title.as_mut().zip(value);
-                    if title.is_some_and(|(title, value)| title.is_over(&name, value)) {
+                    if self.navigation.is_none()
+                        && title.is_some_and(|(title, value)| title.is_over(&name, value))
+                    {
                         self.close_file()?;
                         self.ended(send)?;
                     } else {
@@ -1071,8 +1144,18 @@ impl Engine {
                         self.tell(&name, send);
                     }
                 }
+                Ok(
+                    MpvEvent::VideoReconfig | MpvEvent::AudioReconfig | MpvEvent::PlaybackRestart,
+                ) if self.navigation.is_some() => refresh = true,
                 Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof)) if self.stage.current() => {
                     self.ended(send)?;
+                }
+                Err(_) if self.stage == Stage::Opening && self.navigation.is_some() => {
+                    // This disc played directly before opening it in Blu-ray menu mode failed.
+                    self.close_file()?;
+                    self.navigation = None;
+                    self.start_file(None)?;
+                    send(self.number, Event::NoMenu(navigation::NO_MENU));
                 }
                 // Nothing else that is asked of libmpv answers with an error event.
                 Err(error) if self.stage.current() => {
@@ -1082,6 +1165,19 @@ impl Engine {
                 }
                 Ok(_) | Err(_) => {}
             }
+        }
+        if self.stage == Stage::Playing
+            && let Some(reason) = self.navigation.as_ref().and_then(Navigation::fallback)
+        {
+            self.navigation = None;
+            self.title = self
+                .disc
+                .as_ref()
+                .map(|disc| Title::current(&self.mpv, disc));
+            self.introduce(send);
+            send(self.number, Event::NoMenu(reason));
+        } else if refresh && self.stage == Stage::Playing {
+            self.refresh_disc(send)?;
         }
         Ok(())
     }
@@ -1108,13 +1204,14 @@ impl Engine {
 
     /// Report the length of the file or the position in it, by the name of the property.
     fn tell(&self, name: &str, send: &impl Fn(u64, Event)) {
-        let news = if name == "current-edition" {
-            return;
-        } else if name == "duration" {
+        let news = if name == "duration" {
+            if self.in_menu() {
+                return send(self.number, Event::Length(Duration::ZERO, false));
+            }
             let length = self.length().unwrap_or_default();
             let seekable = self.mpv.get_property("seekable").unwrap_or(false);
             Event::Length(length, seekable)
-        } else {
+        } else if name == "time-pos" && !self.in_menu() {
             let position = self.known_position();
             let Some(position) =
                 position.and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
@@ -1122,6 +1219,8 @@ impl Engine {
                 return;
             };
             Event::Position(position)
+        } else {
+            return;
         };
         send(self.number, news);
     }

@@ -7,7 +7,7 @@ use std::{
 
 use super::{
     super::{
-        Contents, DiscTitle, Player, Track, core, probe,
+        Contents, DiscMenu, DiscTitle, Player, Track, core, probe,
         tests::{TIMEOUT, at, fixture, over, player, wait, write_samples},
     },
     *,
@@ -586,6 +586,74 @@ fn a_disc_has_titles_to_choose_from() {
     }
     player.pause(false);
     while events.recv_timeout(TIMEOUT).unwrap() != (next, Event::Follows) {}
+}
+
+/// A DVD made with dvdauthor and a Blu-ray made with bdmvkit. Each starts with
+/// a blue video, with an orange one on the second button of a two-button menu.
+#[test]
+fn disc_menus_play_the_chosen_video_in_the_same_playlist_entry() {
+    for name in ["menu.iso", "hdmv/BDMV/index.bdmv"] {
+        let (player, events) = cinema();
+        let number = player.play(disc(name));
+        let first = contents(&events, number);
+        if first.menu == DiscMenu::Unavailable {
+            let mpv = libmpv2::Mpv::new().unwrap();
+            let version = mpv.get_property::<String>("mpv-version").unwrap();
+            assert!(!version.contains("0.42."), "{name} {first:?}");
+            continue;
+        }
+        assert_eq!(first.menu, DiscMenu::Available);
+        assert_eq!(first.titles.len(), 2, "{name} {first:?}");
+        assert!(first.titles[0].chosen);
+        let next = player.set_next(
+            number,
+            Some(fixture("tone.flac")),
+            Some(Duration::from_secs(8)),
+        );
+        let go = |action| player.navigate(number, action);
+        let until = |found: &dyn Fn(&Event) -> bool| {
+            let start = Instant::now();
+            loop {
+                let (about, event) = events.recv_timeout(TIMEOUT).unwrap();
+                assert_eq!(about, number, "{name} {event:?}");
+                assert!(
+                    !matches!(
+                        event,
+                        Event::Ended | Event::Failed(_) | Event::Unplayable(_) | Event::NoMenu(_)
+                    ),
+                    "{name} {event:?}"
+                );
+                assert!(start.elapsed() < TIMEOUT, "{name} {event:?}");
+                if found(&event) {
+                    break;
+                }
+            }
+        };
+        go(DiscAction::Open);
+        until(
+            &|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown && c.picture && c.chapters.is_empty() && c.titles.len() == 2),
+        );
+        until(&|event| *event == Event::Length(Duration::ZERO, false));
+        player.seek(number, Duration::from_secs(8));
+        // Let the buttons appear and the menu reach its still picture or loop.
+        thread::sleep(Duration::from_millis(1500));
+        go(DiscAction::Right);
+        go(DiscAction::Select);
+        until(
+            &|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Playing && c.chapters.len() == 2 && c.titles.get(1).is_some_and(|t| t.chosen)),
+        );
+        until(&|event| matches!(event, Event::Length(d, true) if d.as_secs() == 13));
+        until(&|event| at(event, 1));
+        go(DiscAction::Open);
+        until(&|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown));
+        player.choose_title(number, 1);
+        until(
+            &|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Available && c.titles[1].chosen),
+        );
+        player.seek(number, Duration::from_secs(11));
+        wait(&events, number, |event| at(event, 11) || at(event, 12));
+        while events.recv_timeout(TIMEOUT).unwrap() != (next, Event::Follows) {}
+    }
 }
 
 /// What is missing depends on the libraries that are here. None has a key for this one.

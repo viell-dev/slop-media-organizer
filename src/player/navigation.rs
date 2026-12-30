@@ -1,0 +1,312 @@
+//! Interactive playback of discs. Menu and title changes take place inside a single file.
+//! Until the user asks for a menu, a title still has a definite end.
+
+use std::{
+    cell::Cell,
+    time::{Duration, Instant},
+};
+
+use libmpv2::{Error, Format, Mpv};
+
+use super::{Container, Engine, Event, Stage, Title};
+
+pub(super) const NO_MENU: &str =
+    "Could not open the disc menu. You can still play titles directly.";
+
+/// What the player can do with the menu of a disc.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DiscMenu {
+    /// An ordinary file, or a player without disc navigation.
+    #[default]
+    Unavailable,
+    /// The player can ask the disc for its menu.
+    Available,
+    /// The disc controls playback, but no menu is on screen.
+    Playing,
+    /// The disc accepts input, also for a pop-up over a playing video.
+    Shown,
+}
+
+/// Commands for the disc in the player.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DiscAction {
+    /// Enter interactive playback or return to the menu.
+    Open,
+    /// Move to the button above.
+    Up,
+    /// Move to the button below.
+    Down,
+    /// Move to the left.
+    Left,
+    /// Move to the right.
+    Right,
+    /// Activate the selected button.
+    Select,
+    /// Return to the previous menu.
+    Back,
+    /// Point within the whole drawing area, from zero to one on either axis.
+    Point(f64, f64),
+    /// Click at a position given as for [`Point`](Self::Point).
+    Click(f64, f64),
+}
+
+pub(super) fn supported(mpv: &Mpv) -> bool {
+    mpv.get_property::<bool>("options/disc-menu").is_ok()
+}
+
+pub(super) fn observe(mpv: &Mpv) -> Result<(), Error> {
+    if supported(mpv) {
+        mpv.observe_property("disc-menu-active", Format::Flag, 0)?;
+        for name in ["chapter-list/count", "track-list/count"] {
+            mpv.observe_property(name, Format::Int64, 0)?;
+        }
+        for name in ["aid", "sid"] {
+            mpv.observe_property(name, Format::String, 0)?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub(super) struct Navigation {
+    fallback: Cell<Option<&'static str>>,
+    active: bool,
+    edition: Option<i64>,
+    pending: Option<(Instant, Request)>,
+}
+
+#[derive(Clone, Copy)]
+enum Request {
+    Root,
+    Title,
+    Popup,
+    Top,
+}
+
+impl Navigation {
+    // mpv 0.42 gives no property or event for these two fallbacks to the main title.
+    pub(super) fn warning(&self, text: &str) {
+        if text.contains("This disc uses BD-J menus") {
+            self.fallback.set(Some(
+                "This disc needs Java and BD-J support in libbluray for its menus. Playing the main title.",
+            ));
+        } else if text.contains("playing without menus") {
+            self.fallback.set(Some(NO_MENU));
+        }
+    }
+
+    pub(super) fn fallback(&self) -> Option<&'static str> {
+        self.fallback.get()
+    }
+
+    // mpv can accept a command even if there is no such menu. Give the disc time to
+    // show it before trying the other one, without blocking the player thread.
+    fn request(&mut self, mpv: &Mpv, request: Request) {
+        let name = match request {
+            Request::Root | Request::Top => "menu",
+            Request::Title => "title-menu",
+            Request::Popup => "popup",
+        };
+        let _ = mpv.command("discnav", &[name]);
+        self.pending = Some((Instant::now(), request));
+    }
+}
+
+impl Engine {
+    pub(super) fn menu(&self) -> DiscMenu {
+        match &self.navigation {
+            None => DiscMenu::Available,
+            Some(nav) if nav.active => DiscMenu::Shown,
+            Some(_) => DiscMenu::Playing,
+        }
+    }
+
+    pub(super) fn in_menu(&self) -> bool {
+        self.menu() == DiscMenu::Shown
+    }
+
+    pub(super) fn navigate(
+        &mut self,
+        action: DiscAction,
+        send: &impl Fn(u64, Event),
+    ) -> Result<(), Error> {
+        let Some(disc) = &self.disc else {
+            return Ok(());
+        };
+        if action != DiscAction::Open {
+            if self.in_menu() && self.mpv.get_property("disc-menu-active").unwrap_or(false) {
+                action.send(&self.mpv);
+            }
+            return Ok(());
+        }
+        if !supported(&self.mpv) {
+            return Ok(());
+        }
+        let dvd = disc.kind == Container::Dvd;
+        if !dvd && self.navigation.is_none() {
+            // Blu-ray only accepts navigation if it was opened in that mode. Let the
+            // disc start with its introductions, which can come before the first menu.
+            self.close_file()?;
+            self.file.from = Duration::ZERO;
+            self.navigation = Some(Navigation::default());
+            send(self.number, Event::Sought(Duration::ZERO));
+            return self.start_file(None);
+        }
+        self.mpv.set_property("end", "none")?;
+        self.seeking = None;
+        let request = if dvd {
+            Request::Root
+        } else if self.in_menu() {
+            Request::Top
+        } else {
+            Request::Popup
+        };
+        let nav = self.navigation.get_or_insert_default();
+        nav.request(&self.mpv, request);
+        self.refresh_disc(send)
+    }
+
+    pub(super) fn await_menu(
+        &mut self,
+        send: &impl Fn(u64, Event),
+    ) -> Result<Option<Duration>, Error> {
+        const WAIT: Duration = Duration::from_secs(1);
+        let Some(nav) = self
+            .navigation
+            .as_mut()
+            .filter(|_| self.stage == Stage::Playing)
+        else {
+            return Ok(None);
+        };
+        let Some((asked, request)) = nav.pending else {
+            return Ok(None);
+        };
+        if let Some(left) = WAIT.checked_sub(asked.elapsed()) {
+            return Ok(Some(left));
+        }
+        nav.pending = None;
+        if self.mpv.get_property("disc-menu-active").unwrap_or(false) {
+            self.refresh_disc(send)?;
+            return Ok(None);
+        }
+        match request {
+            Request::Root => nav.request(&self.mpv, Request::Title),
+            Request::Popup => nav.request(&self.mpv, Request::Top),
+            Request::Title | Request::Top => {
+                if let Some(disc) = &self.disc
+                    && disc.kind == Container::Dvd
+                {
+                    self.navigation = None;
+                    self.title = Some(Title::opened(&self.mpv, disc)?);
+                    self.introduce(send);
+                }
+                send(self.number, Event::NoMenu(NO_MENU));
+                return Ok(None);
+            }
+        }
+        Ok(Some(WAIT))
+    }
+
+    // Edition, duration, chapters and tracks can arrive in separate events in any order.
+    // Read what is current once per batch, including after a change of sound format.
+    pub(super) fn refresh_disc(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        let (Some(nav), Some(disc)) = (&mut self.navigation, &self.disc) else {
+            return Ok(());
+        };
+        let active = self.mpv.get_property("disc-menu-active").unwrap_or(false);
+        let edition = self.mpv.get_property("current-edition").ok();
+        let changed = nav.active != active || nav.edition != edition;
+        nav.active = active;
+        nav.edition = edition;
+        if active {
+            nav.pending = None;
+        }
+        self.title = (!active).then(|| Title::current(&self.mpv, disc));
+        self.changed_track()?;
+        if changed {
+            self.seeking = None;
+            send(self.number, Event::Sought(Duration::ZERO));
+        }
+        self.introduce(send);
+        Ok(())
+    }
+}
+
+impl DiscAction {
+    fn send(self, mpv: &Mpv) {
+        let key = match self {
+            Self::Open => return,
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Select => "select",
+            Self::Back => "prev",
+            Self::Point(x, y) | Self::Click(x, y) => {
+                // Use the actual margins mpv drew, including the display aspect of anamorphic
+                // DVDs. Ratios work across GTK's logical units and framebuffer pixels.
+                let at = |value, size, before, after| {
+                    let get = |name| {
+                        mpv.get_property::<i64>(name)
+                            .ok()
+                            .and_then(|n| i32::try_from(n).ok())
+                    };
+                    relative(value, get(size)?, get(before)?, get(after)?)
+                };
+                if let Some(x) = at(
+                    x,
+                    "osd-dimensions/w",
+                    "osd-dimensions/ml",
+                    "osd-dimensions/mr",
+                ) && let Some(y) = at(
+                    y,
+                    "osd-dimensions/h",
+                    "osd-dimensions/mt",
+                    "osd-dimensions/mb",
+                ) {
+                    let action = if matches!(self, Self::Click(..)) {
+                        "mouse-click"
+                    } else {
+                        "mouse-move"
+                    };
+                    let _ = mpv.command("discnav", &[action, &x.to_string(), &y.to_string()]);
+                }
+                return;
+            }
+        };
+        let _ = mpv.command("discnav", &[key]);
+    }
+}
+
+fn relative(value: f64, size: i32, before: i32, after: i32) -> Option<f64> {
+    let width = f64::from(size) - f64::from(before) - f64::from(after);
+    let at = (value * f64::from(size) - f64::from(before)) / width;
+    (width > 0.0 && (0.0..1.0).contains(&at)).then_some(at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_drawn_picture_takes_input() {
+        let point = |at| relative(at, 1200, 100, 300);
+        assert_eq!(point(0.0), None);
+        assert_eq!(point(0.25), Some(0.25));
+        assert_eq!(point(0.5), Some(0.625));
+        assert_eq!(point(0.75), None);
+        assert_eq!(relative(0.5, 0, 0, 0), None);
+        assert_eq!(point(f64::NAN), None);
+    }
+
+    #[test]
+    fn the_main_title_can_open_even_when_the_menu_cannot() {
+        let nav = Navigation::default();
+        nav.warning("Some other warning.");
+        assert_eq!(nav.fallback(), None);
+        nav.warning("This disc's index is missing or unreadable, playing without menus.");
+        assert_eq!(nav.fallback(), Some(NO_MENU));
+        nav.warning("This disc uses BD-J menus, but no Java VM was found. Playing without menus.");
+        assert!(nav.fallback().unwrap().contains("Java"));
+    }
+}

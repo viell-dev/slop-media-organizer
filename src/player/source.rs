@@ -127,17 +127,22 @@ pub(super) struct Title {
 impl Title {
     /// Take the title that libmpv has just opened, and have it end where it does.
     pub fn opened(mpv: &Mpv, disc: &Disc) -> Result<Self, Error> {
-        let length = mpv.get_property("duration").unwrap_or(0.0);
-        let dvd = disc.kind == Container::Dvd;
-        if dvd && length > 0.0 {
-            mpv.set_property("end", length.to_string().as_str())?;
+        let title = Self::current(mpv, disc);
+        if title.dvd && !title.length.is_zero() {
+            mpv.set_property("end", title.length.as_secs_f64().to_string().as_str())?;
         }
-        Ok(Self {
-            dvd,
+        Ok(title)
+    }
+
+    /// In interactive playback the disc decides what comes after this title.
+    pub fn current(mpv: &Mpv, disc: &Disc) -> Self {
+        let length = mpv.get_property("duration").unwrap_or(0.0);
+        Self {
+            dvd: disc.kind == Container::Dvd,
             length: Duration::try_from_secs_f64(length).unwrap_or_default(),
             number: mpv.get_property("current-edition").ok(),
             last: None,
-        })
+        }
     }
 
     /// The position that this one of libmpv is, in seconds.

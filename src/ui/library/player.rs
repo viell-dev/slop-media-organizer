@@ -27,7 +27,8 @@ use media_organizer::{
     grid::{RecordId, Source},
     library::{Playing, Playlist, Song},
     player::{
-        Chapter, Closed, Contents, Event, Output, Playable, Player, ReplayGain, Sight, Spectrum,
+        Chapter, Closed, Contents, DiscAction, DiscMenu, Event, Output, Playable, Player,
+        ReplayGain, Sight, Spectrum,
     },
     tags::{Field as TagField, SEPARATOR},
     visualizer::Style,
@@ -166,8 +167,17 @@ pub(super) struct Played {
 }
 
 impl Played {
+    fn menu(&self) -> DiscMenu {
+        self.contents
+            .as_ref()
+            .map_or(DiscMenu::Unavailable, |c| c.menu)
+    }
+
     pub(super) fn can_seek(&self) -> bool {
-        self.seekable && !self.length.is_zero() && self.in_progress()
+        self.seekable
+            && !self.length.is_zero()
+            && self.in_progress()
+            && self.menu() != DiscMenu::Shown
     }
 
     fn in_progress(&self) -> bool {
@@ -181,6 +191,9 @@ impl Played {
 
     /// Where it is by now. The player only tells it once a second.
     pub(super) fn position(&self) -> Duration {
+        if self.menu() == DiscMenu::Shown {
+            return Duration::ZERO;
+        }
         let since = self.since.filter(|_| self.state == State::Playing);
         self.position + since.map_or(Duration::ZERO, |since| since.elapsed())
     }
@@ -372,6 +385,9 @@ impl PlayerBar {
         let Some(played) = current.as_ref().filter(|played| played.in_progress()) else {
             return false;
         };
+        if played.menu() == DiscMenu::Shown {
+            return false;
+        }
         match self.held.get() {
             Some(number) if number != played.number => return false,
             Some(_) => self.sought.set(Some(position)),
@@ -419,6 +435,24 @@ impl PlayerBar {
     /// Do what the user wants of the video that plays.
     fn grant(&self, wish: Wish) {
         match wish {
+            Wish::Navigate(action) => {
+                let current = self.played.borrow();
+                let Some(played) = current
+                    .as_ref()
+                    .filter(|p| p.in_progress() && p.menu() != DiscMenu::Unavailable)
+                else {
+                    return;
+                };
+                let number = played.number;
+                let resume = played.state == State::Paused && action == DiscAction::Open;
+                drop(current);
+                if resume {
+                    self.pause(false);
+                }
+                if let Some(player) = &*self.player.borrow() {
+                    player.navigate(number, action);
+                }
+            }
             Wish::GoBy(far, forward) => self.jump_by(far, forward),
             Wish::GoTo(position) => {
                 self.seek_to(position);
@@ -1066,11 +1100,17 @@ impl PlayerBar {
                 let slow = played.opens_slowly();
                 played.contents = Some(contents);
                 self.show_video(played);
+                self.show_clock(played);
                 if slow {
                     self.show_song(played);
                 }
                 drop(current);
                 self.changed();
+                return;
+            }
+            Event::NoMenu(reason) => {
+                self.about.say(reason);
+                self.video.reveal_player();
                 return;
             }
             Event::Length(length, seekable) => {
@@ -1087,7 +1127,12 @@ impl PlayerBar {
             Event::Position(position) => {
                 // Buffering after a seek can still give mpv a clock behind the destination.
                 if !played.paused_seek {
-                    played.set_position(played.position.max(position));
+                    let position = if played.menu() == DiscMenu::Playing {
+                        position
+                    } else {
+                        played.position.max(position)
+                    };
+                    played.set_position(position);
                     drop(current);
                     self.show_time();
                 }
@@ -1255,9 +1300,8 @@ impl PlayerBar {
         );
         let contents = played.contents.as_ref().filter(|_| !over);
         self.show_chapters(contents.map_or(&[], |contents| &contents.chapters));
-        if let Some(contents) = contents {
-            self.video.set_contents(contents);
-        }
+        self.video
+            .set_contents(contents.unwrap_or(&Contents::default()));
         if over || contents.is_some() {
             let picture = contents.is_some_and(|contents| contents.picture);
             let paused = played.state != State::Playing;
@@ -1354,7 +1398,8 @@ impl PlayerBar {
     }
 
     fn show_clock(&self, played: &Played) {
-        let active = played.in_progress() && played.length.as_secs() > 0;
+        let menu = played.in_progress() && played.menu() == DiscMenu::Shown;
+        let active = played.in_progress() && !menu && played.length.as_secs() > 0;
         if self.seek.is_sensitive() != active {
             self.seek.set_sensitive(active);
         }
@@ -1362,6 +1407,12 @@ impl PlayerBar {
             // This ends a drag, and the track is not told when the button is let go.
             self.held.set(None);
             self.sought.set(None);
+        }
+        if menu {
+            self.seek.set_value(0.0);
+            self.time.set_text("");
+            self.now_playing.lyrics.follow(None);
+            return;
         }
         let position = self.sought.get().unwrap_or(played.position);
         self.show_position(played.length, position);
