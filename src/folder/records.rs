@@ -740,12 +740,12 @@ impl Records {
             let entry = &self.entries[row.file];
             let path = || self.root.join(&entry.path);
             let failed = match &entry.state {
-                State::Failed(error) if entry.row == record => Some(Issue::new(
-                    tr!("Failed to read"),
-                    path(),
-                    error.reason(),
-                    error.to_string(),
-                )),
+                State::Failed(error) if entry.row == record => {
+                    let reason = error.english_reason();
+                    let detail = error.to_string();
+                    let (reason, detail) = tags::read_problem(&reason, &detail);
+                    Some(Issue::new(tr!("Failed to read"), path(), reason, detail))
+                }
                 _ => None,
             };
             let unsaved = self.unsaved.get(&record);

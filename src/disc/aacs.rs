@@ -1,20 +1,43 @@
 //! The copy protections of Blu-ray discs, AACS and BD+. Players only read them with libraries that
 //! the app cannot come with, and with keys. Only libmpv's log says which of that is missing.
 
-const NO_LIBRARY: &str = "it is copy-protected, and neither the library libaacs nor that of \
-                          MakeMKV was found";
-const NO_FILE: &str = "it is copy-protected, and the library libaacs has found no file with keys, \
-                       KEYDB.cfg";
-const NO_KEY: &str = "it is copy-protected, and the file KEYDB.cfg has no key for it";
-const REFUSED: &str = "it is copy-protected, the file KEYDB.cfg has no key for it, and the drive \
-                       does not give one out";
+use crate::tr_mark;
+
+const NO_LIBRARY: &str = tr_mark!(
+    // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+    "it is copy-protected, and neither the library libaacs nor that of \
+     MakeMKV was found"
+);
+const NO_FILE: &str = tr_mark!(
+    // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+    "it is copy-protected, and the library libaacs has found no file with keys, \
+     KEYDB.cfg"
+);
+const NO_KEY: &str = tr_mark!(
+    // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+    "it is copy-protected, and the file KEYDB.cfg has no key for it"
+);
+const REFUSED: &str = tr_mark!(
+    // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+    "it is copy-protected, the file KEYDB.cfg has no key for it, and the drive \
+     does not give one out"
+);
 /// The library of `MakeMKV` does not say why it could not open a disc.
-const LOCKED: &str = "it is copy-protected, and could not be unlocked. With MakeMKV, its own key \
-                      can be missing or out of date";
-const NO_BD_PLUS: &str = "it has the second copy protection BD+, and the library libbdplus was not \
-                          found";
-const BD_PLUS: &str = "it has the second copy protection BD+, and the library libbdplus could not \
-                       undo that";
+const LOCKED: &str = tr_mark!(
+    // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+    "it is copy-protected, and could not be unlocked. With MakeMKV, its own key \
+     can be missing or out of date"
+);
+const NO_BD_PLUS: &str = tr_mark!(
+    // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+    "it has the second copy protection BD+, and the library libbdplus was not \
+     found"
+);
+const BD_PLUS: &str = tr_mark!(
+    // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
+    "it has the second copy protection BD+, and the library libbdplus could not \
+     undo that"
+);
 
 /// What libmpv says about a disc, and what is missing then.
 const CAUSES: [(&str, &str); 10] = [

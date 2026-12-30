@@ -80,7 +80,15 @@ fn before(file: &mut (impl Read + Seek), end: u64) -> Result<Option<Found>> {
     let around = (BEGIN.len() + END.len()) as u64;
     let last = end.saturating_sub(MOST + around);
     let bytes = part(file, last, end)?;
-    let missing = || Error::NotRemoved(TagKind::Lyrics3, tr_mark!("its start is missing"));
+    let missing = || {
+        Error::NotRemoved(
+            TagKind::Lyrics3,
+            tr_mark!(
+                // Translators: In “The {tag} tag cannot be removed: {reason}”. “Its” refers to the Lyrics3 tag.
+                "its start is missing"
+            ),
+        )
+    };
     if let Some(text) = bytes.strip_suffix(END) {
         let mut places = text.windows(BEGIN.len());
         let start = places.rposition(|text| text == BEGIN);

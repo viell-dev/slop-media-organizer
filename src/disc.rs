@@ -17,7 +17,7 @@ use std::{
 
 #[cfg(windows)]
 use crate::tags;
-use crate::tags::Container;
+use crate::{tags::Container, tr_mark};
 pub(crate) use aacs::cause;
 
 /// The folders in which discs have their videos, and the index in each.
@@ -34,7 +34,10 @@ const BESIDE: [(&str, Container); 5] = [
 ];
 
 /// The libraries for discs do not take other paths.
-const NO_TEXT: &str = "its path is not valid text";
+const NO_TEXT: &str = tr_mark!(
+    // Translators: A reason why a disc image cannot be opened.
+    "its path is not valid text"
+);
 
 /// A disc that can be opened.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -74,38 +77,63 @@ impl Disc {
     /// Why the disc cannot be played here, as far as that is known beforehand.
     pub(crate) fn obstacle(&self) -> Option<&'static str> {
         let scrambled = self.kind == Container::Dvd && !css::is_there() && css::is_needed(self);
-        scrambled.then_some(
+        scrambled.then_some(tr_mark!(
+            // Translators: In “The file cannot be played: {reason}”. “It” is the DVD.
             "it seems to be copy-protected. Such DVDs need the library libdvdcss, which is not \
-             installed",
-        )
+             installed"
+        ))
     }
 
     /// Why the player could not open it, with the [`cause`] if that is known.
-    pub(crate) fn failure(&self, cause: Option<&str>) -> String {
+    pub(crate) fn failure(&self, cause: Option<&'static str>) -> &'static str {
         let inside = |path: &str| self.place.join(path);
         // The libraries for discs only look for these names. That for DVDs takes any for the files.
-        let (known, names) = if self.kind == Container::BluRay {
-            (inside("BDMV/index.bdmv").is_file(), "BDMV and index.bdmv")
+        let blu_ray = self.kind == Container::BluRay;
+        let known = if blu_ray {
+            inside("BDMV/index.bdmv").is_file()
         } else {
             let known = inside("VIDEO_TS").is_dir() || inside("video_ts").is_dir();
             let flat = matches!(file_in(&self.place, DVD.1), Ok(Some(_)));
-            (known || flat, "VIDEO_TS")
+            known || flat
         };
-        let more = if self.place.to_str().is_none() {
-            return format!("the disc could not be opened, as {NO_TEXT}");
+        if self.place.to_str().is_none() {
+            tr_mark!(
+                // Translators: A reason in “The file cannot be played: {reason}”.
+                "the disc could not be opened, as its path is not valid text"
+            )
         } else if self.place.is_dir() && !known {
-            &format!("It needs the names {names}, with the same capital letters")
+            if blu_ray {
+                tr_mark!(
+                    // Translators: A reason why a Blu-ray disc cannot be played. Keep BDMV and index.bdmv.
+                    "the disc could not be opened. It needs the names BDMV and index.bdmv, with \
+                     the same capital letters"
+                )
+            } else {
+                tr_mark!(
+                    // Translators: A reason why a DVD cannot be played. Keep VIDEO_TS.
+                    "the disc could not be opened. It needs the names VIDEO_TS, with the same \
+                     capital letters"
+                )
+            }
         } else if let Some(cause) = cause {
-            return cause.to_owned();
-        } else if self.kind == Container::BluRay {
-            "If it is copy-protected, it needs the library libaacs and a key"
+            cause
+        } else if blu_ray {
+            tr_mark!(
+                // Translators: A reason why a Blu-ray disc cannot be played.
+                "the disc could not be opened. If it is copy-protected, it needs the library \
+                 libaacs and a key"
+            )
         } else if is_image(&self.place) && image::iso_only(&self.place) {
-            return "this DVD image has no UDF file system. Unpack it and open the VIDEO_TS folder"
-                .to_owned();
+            tr_mark!(
+                // Translators: A reason why a DVD cannot be played. Keep VIDEO_TS.
+                "this DVD image has no UDF file system. Unpack it and open the VIDEO_TS folder"
+            )
         } else {
-            return "the disc could not be opened".to_owned();
-        };
-        format!("the disc could not be opened. {more}")
+            tr_mark!(
+                // Translators: A reason in “The file cannot be played: {reason}”.
+                "the disc could not be opened"
+            )
+        }
     }
 }
 

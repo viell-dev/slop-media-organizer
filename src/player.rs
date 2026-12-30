@@ -4,6 +4,7 @@
 //! the sound system.
 
 use std::{
+    borrow::Cow,
     cell::Cell,
     fmt::{self, Display, Formatter},
     path::PathBuf,
@@ -26,6 +27,7 @@ use crate::{
     disc::{self, Disc},
     issues::access_reason,
     tags::{self, Container},
+    tr, tr_mark, translation,
 };
 
 mod contents;
@@ -1268,15 +1270,27 @@ impl Engine {
             (Ok(()), Error::Raw(mpv_error::LoadingFailed | mpv_error::UnknownFormat))
                 if let Some(disc) = &self.disc =>
             {
-                Event::Unplayable(disc.failure(self.cause.get()))
+                Event::Unplayable(translation::find(disc.failure(self.cause.get())).to_owned())
             }
             (Ok(()), Error::Raw(mpv_error::NothingToPlay))
                 if self.video && self.running.is_none() =>
             {
-                Event::Unplayable("it has no sound, and its picture cannot be shown".to_owned())
+                Event::Unplayable(
+                    tr!(
+                        // Translators: A reason why the video could not be played.
+                        "it has no sound, and its picture cannot be shown"
+                    )
+                    .to_owned(),
+                )
             }
             (Ok(()), Error::Raw(mpv_error::AoInitFailed)) => {
-                Event::Failed("no sound device could be opened".to_owned())
+                Event::Failed(
+                    tr!(
+                        // Translators: A reason why the video could not be played.
+                        "no sound device could be opened"
+                    )
+                    .to_owned(),
+                )
             }
             (Ok(()), error) => Event::Unplayable(reason(error)),
         }
@@ -1367,15 +1381,51 @@ fn video_tracks(mpv: &Mpv) -> impl Iterator<Item = String> {
 
 /// What an error of libmpv means for playing a file.
 fn reason(error: &Error) -> String {
-    match *error {
-        Error::Raw(mpv_error::UnknownFormat | mpv_error::LoadingFailed) => {
-            "it is not a recognized audio or video file".to_owned()
-        }
-        Error::Raw(mpv_error::NothingToPlay) => {
-            "it has no audio or video that can be played".to_owned()
-        }
-        _ => format!("the player reported an error ({error})"),
+    match known_reason(error) {
+        Some(text) => translation::find(text).to_owned(),
+        None => reported(error),
     }
+}
+
+/// When probing files, the library stores the original message.
+fn english_reason(error: &Error) -> String {
+    known_reason(error).map_or_else(
+        || format!("the player reported an error ({error})"),
+        str::to_owned,
+    )
+}
+
+fn known_reason(error: &Error) -> Option<&'static str> {
+    match *error {
+        Error::Raw(mpv_error::UnknownFormat | mpv_error::LoadingFailed) => Some(tr_mark!(
+            // Translators: In “The file cannot be played: {reason}”. “It” is the file.
+            "it is not a recognized audio or video file"
+        )),
+        Error::Raw(mpv_error::NothingToPlay) => Some(tr_mark!(
+            // Translators: In “The file cannot be played: {reason}”. “It” is the file.
+            "it has no audio or video that can be played"
+        )),
+        _ => None,
+    }
+}
+
+/// Translate the player's own messages, leaving details supplied by libmpv alone.
+pub(crate) fn display_reason(reason: &str) -> Cow<'_, str> {
+    if let Some(error) = reason
+        .strip_prefix("the player reported an error (")
+        .and_then(|s| s.strip_suffix(')'))
+    {
+        return reported(error).into();
+    }
+    translation::find(reason).into()
+}
+
+fn reported(error: impl Display) -> String {
+    tr!(
+        // Translators: A reason in “The file cannot be played: {reason}”. The error is from libmpv.
+        "the player reported an error ({error})",
+        error
+    )
 }
 
 #[cfg(test)]

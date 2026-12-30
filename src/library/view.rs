@@ -405,7 +405,7 @@ impl Source for Files {
 
     fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
         let note = self.entry(record).note()?;
-        (self.columns.get(field) == Column::FileName).then(|| printable(note.into()))
+        (self.columns.get(field) == Column::FileName).then(|| printable(note))
     }
 
     fn remark<'a>(

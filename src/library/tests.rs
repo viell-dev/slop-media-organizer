@@ -952,8 +952,9 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
     assert_eq!(
         problem("unknown.mp3"),
         Some((
-            "Not a recognized audio file",
+            "Not a recognized audio file".into(),
             "Cannot read audio metadata: no format could be determined from the provided file"
+                .into()
         ))
     );
     let (reason, error) = problem("cut.flac").unwrap();
@@ -972,7 +973,7 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
         .find(|entry| entry.presence == Presence::Missing)
         .unwrap();
     assert_eq!(gone.path, Path::new("gone.flac"));
-    assert_eq!(gone.note(), Some(MISSING));
+    assert_eq!(gone.note().as_deref(), Some(MISSING));
 }
 
 fn fixture(name: &str, path: &Path) {
@@ -1358,9 +1359,10 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
             assert_eq!(
                 entry.problem(),
                 Some((
-                    "Not a recognized audio file",
+                    "Not a recognized audio file".into(),
                     "Cannot read audio metadata: no format could be determined from the \
                      provided file"
+                        .into()
                 ))
             );
         } else {
@@ -2172,7 +2174,10 @@ fn a_file_name_tells_what_is_wrong_with_the_file() {
     }
     let mut lost = entries[2].clone();
     lost.presence = Presence::Unreachable;
-    assert_eq!((lost.note(), lost.problem()), (Some(UNREACHABLE), None));
+    assert_eq!(
+        (lost.note().as_deref(), lost.problem()),
+        (Some(UNREACHABLE), None)
+    );
 }
 
 /// Lists, searches and the tree of folders call library folders by the same names.

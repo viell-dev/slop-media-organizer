@@ -299,6 +299,8 @@ impl Matroska {
         }
         if bytes.len() as u64 > MOST_ATTACHED {
             return Err(Error::MatroskaLayout(tr_mark!(
+                // Translators: In “The Matroska file cannot take the tags: {reason}”.
+                // “Its” refers to the file.
                 "its attached files would be too large"
             )));
         }

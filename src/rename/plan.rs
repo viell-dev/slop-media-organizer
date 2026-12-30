@@ -29,6 +29,7 @@ use crate::{
     mounts::{self, Mounts},
     stat::Stat,
     tags::{self, Custom, Format, Kept},
+    tr,
 };
 
 /// What to do with a file that can only be copied, if others in the selection can be moved.
@@ -521,7 +522,11 @@ impl Selection {
                     .to_owned(),
             );
         } else if let Known::Unreadable { reason, .. } = &song.entry.content {
-            errors.push(format!("Its tags could not be read: {reason}"));
+            errors.push(tr!(
+                // Translators: “Its” refers to the file waiting to be renamed.
+                "Its tags could not be read: {reason}",
+                reason = tags::display_reason(reason)
+            ));
         }
         errors
     }

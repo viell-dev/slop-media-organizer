@@ -5,7 +5,7 @@ use std::{iter, time::Duration};
 use super::{Beside, Found, Song, Source, found::all};
 use crate::{
     folder::duration,
-    tags::{Field, SEPARATOR, Tags},
+    tags::{self, Field, SEPARATOR, Tags},
 };
 
 /// What does not fit in the lists of songs of a recording.
@@ -23,7 +23,7 @@ pub struct Mismatch {
 pub fn check(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Option<Mismatch> {
     if let Some(problem) = beside.and_then(|beside| beside.problem.as_deref()) {
         return Some(Mismatch {
-            reason: problem.to_owned(),
+            reason: tags::display_reason(problem).into_owned(),
             detail: None,
         });
     }
