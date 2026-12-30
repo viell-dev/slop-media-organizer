@@ -10447,7 +10447,7 @@ msgid "(empty)"
 msgstr ""
 
 #: src/ui/rename/editor/steps.rs
-msgid "＋ Add Folder"
+msgid "+ Add Folder"
 msgstr ""
 
 #: src/ui/rename/editor/steps.rs

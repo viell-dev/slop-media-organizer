@@ -612,7 +612,7 @@ fn make_a_template(library: &Library) {
     name.set_text("");
     assert!(!is_offered(&editor, "Save"));
     name.set_text("My Albums");
-    assert_eq!(steps(&editor).1, ["＋ Add Folder", "{Artist} - {Title}"]);
+    assert_eq!(steps(&editor).1, ["+ Add Folder", "{Artist} - {Title}"]);
     assert_eq!(texts(&parts(&editor)), ["{Artist} -␣", "{Title}"]);
 
     // A new folder is right above the file, and the files are moved then.
@@ -631,7 +631,7 @@ fn make_a_template(library: &Library) {
     press(&album, "OK");
     wait_for(|| !album.is_visible());
     let rows = |folders: [&'static str; 3]| {
-        let rest = ["＋ Add Folder", "{Artist} - {Title}"];
+        let rest = ["+ Add Folder", "{Artist} - {Title}"];
         folders.into_iter().chain(rest).collect::<Vec<_>>()
     };
     let now = rows(["{Album artist}", "(empty)", "{Album}"]);
@@ -845,7 +845,7 @@ fn change_and_delete(library: &Library, paths: &Paths) {
     let now = [
         "{Album artist}",
         "{Album}",
-        "＋ Add Folder",
+        "+ Add Folder",
         "{Track} ~ {Title}",
     ];
     assert_eq!(steps(&editor).1, now);
