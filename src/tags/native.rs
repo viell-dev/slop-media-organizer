@@ -6,7 +6,7 @@ use lofty::{
     ape::{ApeItem, ApeTag},
     config::WriteOptions,
     file::FileType,
-    id3::v2::{Frame, Id3v2Tag, Id3v2Version},
+    id3::v2::{AttachedPictureFrame, Frame, Id3v2Tag, Id3v2Version},
     iff::{
         aiff::{AiffTextChunks, Comment},
         wav::RiffInfoList,
@@ -203,14 +203,21 @@ impl Native {
         }
     }
 
-    /// The pictures that were read.
+    /// The pictures that were read, without the damage by Windows.
     pub(super) fn pictures(&self) -> Vec<Cow<'_, Picture>> {
         match self {
-            Self::Id3(tag) => tag
-                .into_iter()
-                .filter_map(|frame| match frame {
-                    Frame::Picture(frame) => Some(Cow::Borrowed(&*frame.picture)),
-                    _ => None,
+            Self::Id3(tag) => id3_pictures(tag)
+                .map(|frame| match damaged(frame) {
+                    Some((description, bytes)) => {
+                        let mut picture = Picture::unchecked(bytes.to_vec())
+                            .pic_type(frame.picture.pic_type())
+                            .description(description);
+                        if let Some(mime) = frame.picture.mime_type() {
+                            picture = picture.mime_type(mime.clone());
+                        }
+                        Cow::Owned(picture.build())
+                    }
+                    None => Cow::Borrowed(&*frame.picture),
                 })
                 .collect(),
             Self::Vorbis(tag) => {
@@ -251,8 +258,15 @@ impl Native {
 
     pub(super) fn describe(&self, index: usize, picture: &Picture) -> pictures::Picture {
         let mut result = pictures::Picture::of(picture);
-        if let Self::Matroska(tag) = self {
-            result.attachment = tag.attached.pictures.get(index).cloned();
+        match self {
+            Self::Matroska(tag) => {
+                result.attachment = tag.attached.pictures.get(index).cloned();
+            }
+            Self::Id3(tag) => {
+                let mut frames = id3_pictures(tag);
+                result.is_damaged = frames.nth(index).and_then(damaged).is_some();
+            }
+            _ => {}
         }
         result
     }
@@ -511,6 +525,19 @@ impl Native {
         }
         Ok(())
     }
+}
+
+fn id3_pictures(tag: &Id3v2Tag) -> impl Iterator<Item = &AttachedPictureFrame<'static>> {
+    tag.into_iter().filter_map(|frame| match frame {
+        Frame::Picture(frame) => Some(frame),
+        _ => None,
+    })
+}
+
+fn damaged<'a>(frame: &'a AttachedPictureFrame<'_>) -> Option<(String, &'a [u8])> {
+    let picture = &frame.picture;
+    let description = picture.description().unwrap_or_default();
+    pictures::damaged(frame.encoding as u8, description, picture.data())
 }
 
 /// The frames of an ID3 tag. A comment, lyrics or link frame with a description has it in its key,

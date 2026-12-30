@@ -263,16 +263,17 @@ pub fn sample(path: &Path) -> Result<(Format, Tags)> {
     Ok((opened.format, opened.tags()))
 }
 
-/// The picture shown in the Pictures column, in the same tag and key order as the index.
+/// The picture shown in the Pictures column, in the same tag and key order as the index, with its
+/// bytes.
 ///
 /// # Errors
 /// Returns an error if the metadata cannot be read with its pictures.
-pub fn first_picture(path: &Path) -> Result<Option<Vec<u8>>> {
+pub fn first_picture(path: &Path) -> Result<Option<(Picture, Vec<u8>)>> {
     let mut opened = open(path, true)?;
     opened.natives.sort_by_key(|tag| tag.kind().location());
     for tag in &opened.natives {
         if let Some(pic) = tag.first_picture() {
-            return Ok(Some(pic.data().to_vec()));
+            return Ok(Some((tag.describe(0, &pic), pic.data().to_vec())));
         }
     }
     Ok(None)

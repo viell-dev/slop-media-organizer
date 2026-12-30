@@ -1695,6 +1695,13 @@ picture once, with its type, format and size, and says how many of the files hav
 save, and [**Info**](#the-tag-editor) lists them before that. Pictures that you have not edited keep
 every byte, and a file that has a new picture already does not get it twice.
 
+If you change a tag of an MP3 file in the **Properties** window of Windows, it can [damage the
+pictures](#editing-mp3-tags-in-windows-explorer) in that file, so that most programs do not show
+them. Nothing of the picture is lost, and this app shows it as before. **Edit Pictures** and the tag
+wizard say **Damaged by Windows** beside such a picture. In **Edit Pictures**, **Repair All**
+repairs those in all selected files, together with their descriptions. The next save writes them. To
+look for such pictures, select many files, such as all with Ctrl+A, and open **Edit Pictures**.
+
 To remove all pictures from many files, select the files, open **Edit Pictures**, press Ctrl+A and
 choose **Remove**. If you never want pictures in your files, choose **Remove** for **Pictures**
 under [**Tag Mapping**](#where-files-store-a-tag), and each save takes them out. **Clear Cells** and
@@ -3259,12 +3266,13 @@ of every program:
   either. From `0.1.0-alpha.31` on, the app stores new and changed ones so that Windows shows and
   keeps them. Those from older versions and other programs stay as they are until you change them.
 - **Pictures** get extra bytes at their start if their description is stored as UTF-8, even if it is
-  empty, and most programs do not show them then. The app stores new pictures so that Windows keeps
-  them. Only a description with letters such as `ä` or `é` is safe for just one change in Windows.
+  empty, and most programs do not show them then. This app does, and [**Edit Pictures**](#pictures)
+  can repair them. The app stores new pictures so that Windows keeps them. Only a description with
+  letters such as `ä` or `é` is safe for just one change in Windows.
 
-Looking at the properties changes nothing. FLAC, M4A and WMA files keep all their tags. The app
-cannot bring lost values back. [Calculate ReplayGain](#calculate-replaygain) again, and enter the
-rest again or copy the files from a backup.
+Looking at the properties changes nothing. FLAC, M4A and WMA files keep all their tags. Apart from
+pictures, the app cannot bring lost values back. [Calculate ReplayGain](#calculate-replaygain)
+again, and enter the rest again or copy the files from a backup.
 
 ## Development
 

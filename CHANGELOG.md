@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The app shows covers that Windows has damaged. That happens to many MP3 files if you change a tag
+  in the **Properties** window of Windows. **Repair All** in **Edit Pictures** repairs those of all
+  selected files at once, so that other programs show them again
+  ([#515](https://github.com/viell-dev/slop-media-organizer/issues/515)).
+
 ### Changed
 
 - The README starts with what the app can do and with links to the downloads, and so do the notes of

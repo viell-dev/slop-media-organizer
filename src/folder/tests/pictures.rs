@@ -967,3 +967,149 @@ fn lookup_adds_the_front_to_matched_files_in_the_same_undo_step() {
     assert!(songs.stored("b.mp3")[0].1.ends_with(" 3"));
     assert_eq!(songs.stored("d.flac"), []);
 }
+
+/// Give a file a front cover as Windows leaves it, with this description.
+fn damage(path: &Path, number: u8, description: &str) {
+    use lofty::{
+        TextEncoding,
+        config::WriteOptions,
+        id3::v2::{AttachedPictureFrame, Frame, Id3v2Tag},
+        picture::{MimeType, Picture as Stored, PictureType},
+        tag::TagExt,
+    };
+    let picture = picture(number);
+    let bytes = [description.as_bytes(), b"\0", picture.bytes().unwrap()].concat();
+    let picture = Stored::unchecked(bytes)
+        .pic_type(PictureType::CoverFront)
+        .mime_type(MimeType::Jpeg);
+    let frame = AttachedPictureFrame::new(TextEncoding::Latin1, picture.build());
+    let mut tag = Id3v2Tag::new();
+    tag.insert(Frame::Picture(frame));
+    tag.save_to_path(path, WriteOptions::new()).unwrap();
+}
+
+/// The first two files have the same cover, which Windows has damaged in one of them.
+fn damaged_songs() -> Songs {
+    let songs = Songs::new(&["a.mp3", "b.mp3", "c.mp3", "d.flac"]);
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    let row = pictures.add(&picture(1));
+    pictures.describe(row, FRONT, "Tray");
+    pictures.apply(&mut grid);
+    save_all(&grid);
+    damage(&songs.path("a.mp3"), 1, "Tray");
+    damage(&songs.path("c.mp3"), 2, "");
+    songs
+}
+
+#[test]
+fn damaged_pictures_are_repaired_in_all_files_at_once() {
+    let songs = damaged_songs();
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    let rows = |pictures: &Pictures, outcome: &Outcome| -> Vec<_> {
+        let rows = pictures.rows(outcome);
+        rows.map(|row| (row.picture.name(), row.files.len(), row.damaged))
+            .collect()
+    };
+    let [tray, plain] = ["Cover (front) “Tray”", "Cover (front)"].map(ToOwned::to_owned);
+    let outcome = pictures.outcome(&grid);
+    let before = [(tray.clone(), 3, 1), (plain.clone(), 1, 1)];
+    assert_eq!(rows(&pictures, &outcome), before);
+    assert!(!outcome.changes() && outcome.can_repair());
+    let says = |pictures: &Pictures, outcome: &Outcome| pictures.damage(outcome).unwrap();
+    let text = "Windows has damaged pictures in 2 files. Most programs do not show them.";
+    assert_eq!(says(&pictures, &outcome), text);
+
+    pictures.repair();
+    let outcome = pictures.outcome(&grid);
+    let repaired = [(tray, 3, 0), (plain, 1, 0)];
+    assert_eq!(rows(&pictures, &outcome), repaired);
+    assert!(outcome.changes() && !outcome.can_repair());
+    let text = "Windows has damaged pictures in 2 files. After you save, none of them is damaged.";
+    assert_eq!(says(&pictures, &outcome), text);
+    assert_eq!(pictures.apply(&mut grid), 2);
+    assert_eq!(
+        says(&open(&grid), &outcome),
+        text,
+        "also when it opens again"
+    );
+    let records = grid.source::<Records>().unwrap();
+    records.review(grid.changes());
+    let changed = records.previews(grid.unseen_changes());
+    let [SaveChange::Field { before, after, .. }] = &changed[0].preview.pictures[..] else {
+        panic!("{:?}", changed[0].preview.pictures);
+    };
+    let about = "Cover (front) “Tray”, JPEG, 51 bytes";
+    assert_eq!(before, &[format!("{about}, damaged by Windows")]);
+    assert_eq!(after, &[about]);
+    grid.undo();
+    assert_eq!(grid.pending_edits(), 0);
+    grid.redo();
+    save_all(&grid);
+    let grid = songs.grid();
+    let pictures = open(&grid);
+    let outcome = pictures.outcome(&grid);
+    assert_eq!(rows(&pictures, &outcome), repaired);
+    assert_eq!(pictures.damage(&outcome), None);
+    assert_eq!(labels(&grid), ["Tray", "Tray", "Cover (front)", "Tray"]);
+}
+
+/// What a form shows does not need another look at the file after the repair.
+#[test]
+fn a_form_says_that_a_picture_is_damaged() {
+    let songs = damaged_songs();
+    let mut grid = songs.grid();
+    let look = |grid: &Grid| {
+        let first = Summary::new(grid, RecordId(0)).first.unwrap();
+        first.source.look().unwrap()
+    };
+    let bytes = picture(1).bytes().unwrap().clone();
+    assert_eq!(look(&grid), (bytes.clone(), true));
+    let mut pictures = open(&grid);
+    pictures.repair();
+    pictures.apply(&mut grid);
+    assert_eq!(look(&grid), (bytes.clone(), false));
+    grid.undo();
+    // Another edit leaves it as it is.
+    let mut pictures = open(&grid);
+    let row = pictures.add(&picture(3));
+    pictures.describe(row, back(), "");
+    pictures.apply(&mut grid);
+    assert_eq!(look(&grid), (bytes, true));
+}
+
+#[test]
+fn the_same_cover_again_repairs_a_damaged_one() {
+    type Change = fn(&mut Pictures);
+    let changes: [(Change, &str, u8, usize); 2] = [
+        (|pictures| pictures.replace(0, &picture(1)), "a.mp3", 1, 1),
+        (|pictures| _ = pictures.add(&picture(2)), "c.mp3", 2, 4),
+    ];
+    for (change, name, number, files) in changes {
+        let songs = damaged_songs();
+        let mut grid = songs.grid();
+        let mut pictures = open(&grid);
+        change(&mut pictures);
+        assert_eq!(pictures.apply(&mut grid), files);
+        save_all(&grid);
+        let mut found = Vec::new();
+        tags::each_picture(&songs.path(name), |_, picture, _| found.push(picture)).unwrap();
+        assert_eq!(found.len(), 1);
+        assert!(!found[0].is_damaged());
+        assert_eq!(found[0].digest(), picture(number).digest());
+    }
+}
+
+#[test]
+fn the_settings_can_forbid_a_repair() {
+    let mut songs = damaged_songs();
+    songs.choose(Format::Mp3, Location::Id3, Use::Ignore);
+    let grid = songs.grid();
+    let mut pictures = open(&grid);
+    pictures.repair();
+    let outcome = pictures.outcome(&grid);
+    assert!(!outcome.changes() && !outcome.can_repair());
+    let text = "Windows has damaged pictures in 2 files. The settings let no save change them.";
+    assert_eq!(pictures.damage(&outcome).as_deref(), Some(text));
+}

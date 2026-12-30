@@ -227,7 +227,8 @@ fn a_picture_in_the_column_opens_and_stays_on_a_save() {
         bytes[start..end].copy_from_slice(&[rest, files].concat());
         fs::write(&path, bytes).unwrap();
         assert_eq!(tags::summary(&path).unwrap().tags.picture_text(), "Sleeve");
-        assert_eq!(tags::first_picture(&path).unwrap().unwrap(), b"artwork");
+        let (_, first) = tags::first_picture(&path).unwrap().unwrap();
+        assert_eq!(first, b"artwork");
 
         let mut custom = Custom::default();
         let mut rules = Rules::default();

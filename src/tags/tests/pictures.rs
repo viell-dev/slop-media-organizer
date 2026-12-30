@@ -1,5 +1,6 @@
 //! Edits of pictures, in each kind of metadata that holds them. The pictures are made up.
 
+mod damaged;
 mod moved;
 
 use super::*;

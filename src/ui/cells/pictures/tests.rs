@@ -2,6 +2,13 @@
 
 use std::path::Path;
 
+use lofty::{
+    config::WriteOptions,
+    id3::v2::{AttachedPictureFrame, Frame, Id3v2Tag},
+    ogg::{OggPictureStorage, tag::VorbisComments},
+    picture::{MimeType, PictureType},
+    tag::TagExt,
+};
 use media_organizer::{
     folder::{Column, Records},
     grid::{Grid, Position, Select},
@@ -166,6 +173,7 @@ pub(in crate::ui) fn edit_pictures() {
     };
     several_files(&canvas, folder.path(), &open);
     drops_and_pastes(&canvas, folder.path(), &open);
+    damaged_by_windows(&canvas, folder.path(), &open);
     one_file(&canvas, folder.path(), &open);
     window.close();
 }
@@ -404,6 +412,76 @@ fn pastes_from_another_program(dialog: &Dialog, folder: &Path) {
     wait_for(|| clipboard.formats() != formats);
     dialog.paste_copied();
     assert!(dialog.says("There is no picture on the clipboard."));
+}
+
+/// Give the first two songs a cover with a description, which Windows has damaged in the first one.
+fn damage(folder: &Path) {
+    let red = std::fs::read(folder.join("red.png")).unwrap();
+    let cover = |bytes| {
+        lofty::picture::Picture::unchecked(bytes)
+            .pic_type(PictureType::CoverFront)
+            .mime_type(MimeType::Png)
+    };
+    let picture = cover([b"Tray\0", &*red].concat()).build();
+    let frame = AttachedPictureFrame::new(lofty::TextEncoding::Latin1, picture);
+    let mut tag = Id3v2Tag::new();
+    tag.insert(Frame::Picture(frame));
+    let options = WriteOptions::new();
+    tag.save_to_path(folder.join(SONGS[0]), options).unwrap();
+    let picture = cover(red).description("Tray").build();
+    let mut tag = VorbisComments::new();
+    tag.insert_picture(picture, None).unwrap();
+    tag.save_to_path(folder.join(SONGS[1]), options).unwrap();
+}
+
+fn damaged_by_windows(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) {
+    let songs = SONGS.map(|name| folder.join(name));
+    let read = || {
+        canvas.with_grid(|grid| {
+            grid.update_source(|records: &mut Records| {
+                for (record, path) in (0..).map(RecordId).zip(&songs) {
+                    records.set(record, tags::read(path, &Custom::default()));
+                }
+            });
+        });
+    };
+    let whole = songs.each_ref().map(|path| std::fs::read(path).unwrap());
+    damage(folder);
+    read();
+    select(canvas, [2, 2]);
+    let dialog = open();
+    assert!(!dialog.damage.line.is_visible());
+    dialog.window.upgrade().unwrap().close();
+
+    select(canvas, [0, 1]);
+    let dialog = open();
+    let states = || -> Vec<_> {
+        let texts = dialog.texts().into_iter();
+        texts
+            .map(|[name, _, state, files]| [name, state, files])
+            .collect()
+    };
+    let row = |state: &str| ["Cover (front) “Tray”", state, "All 2 files"].map(ToOwned::to_owned);
+    assert_eq!(states(), [row("Damaged by Windows in 1")]);
+    let text = "Windows has damaged pictures in 1 file. Most programs do not show them.";
+    assert_eq!(dialog.damage.text.text(), text);
+    assert!(dialog.damage.repair.is_visible() && !dialog.apply.is_sensitive());
+    assert_eq!(
+        dialog.bytes(canvas, 0),
+        std::fs::read(folder.join("red.png")).unwrap()
+    );
+    dialog.damage.repair.emit_clicked();
+    assert_eq!(states(), [row("")]);
+    assert!(dialog.damage.line.is_visible() && !dialog.damage.repair.is_sensitive());
+    assert!(dialog.apply.is_focus() && dialog.apply.is_sensitive());
+    dialog.apply.emit_clicked();
+    assert_eq!(status(canvas), "1 cell changed");
+    canvas.cells().undo();
+
+    for (path, bytes) in songs.iter().zip(whole) {
+        std::fs::write(path, bytes).unwrap();
+    }
+    read();
 }
 
 fn one_file(canvas: &Canvas, folder: &Path, open: &dyn Fn() -> Rc<Dialog>) {

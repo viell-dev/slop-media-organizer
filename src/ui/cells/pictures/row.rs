@@ -112,11 +112,16 @@ impl Row {
             }
             label.set_visible(!text.is_empty());
         };
+        let damage = match shown.damaged {
+            files if files == shown.files.len() => "Damaged by Windows".to_owned(),
+            files => format!("Damaged by Windows in {files}"),
+        };
         let state = match shown.fate {
             Fate::Replaced => "Replaced by the new cover",
             Fate::Locked(reason) => reason,
             _ if shown.remove_only => "WebM · Remove only",
             _ if shown.picture.is_new() => "New",
+            _ if shown.damaged > 0 => &damage,
             _ => "",
         };
         let count = match shown.files.len() {

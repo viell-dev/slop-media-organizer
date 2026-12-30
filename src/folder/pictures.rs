@@ -54,7 +54,14 @@ pub enum Source {
     /// The first picture of a file, which the **Pictures** column names.
     First(PathBuf),
     /// One of the pictures of a file.
-    Stored(PathBuf, Digest),
+    Stored {
+        /// The file.
+        path: PathBuf,
+        /// What tells the picture from others.
+        digest: Digest,
+        /// Whether it stays as Windows has damaged it.
+        is_damaged: bool,
+    },
     /// A picture that is not saved yet.
     New(Arc<[u8]>),
 }
@@ -82,7 +89,11 @@ impl Source {
         }
         Some(match picture.bytes() {
             Some(bytes) => Self::New(Arc::clone(bytes)),
-            None => Self::Stored(path, picture.digest()),
+            None => Self::Stored {
+                path,
+                digest: picture.digest(),
+                is_damaged: picture.is_damaged(),
+            },
         })
     }
 
@@ -90,32 +101,47 @@ impl Source {
     #[must_use]
     pub fn path(&self) -> Option<&Path> {
         match self {
-            Self::First(path) | Self::Stored(path, _) => Some(path),
+            Self::First(path) | Self::Stored { path, .. } => Some(path),
             Self::New(_) => None,
         }
     }
 
-    /// The bytes as they are stored.
+    /// The bytes of the picture.
     ///
     /// # Errors
     /// Returns why they cannot be read, as a sentence.
     pub fn read(&self) -> Result<Arc<[u8]>, String> {
+        self.look().map(|(bytes, _)| bytes)
+    }
+
+    /// The same, and whether Windows has damaged the picture.
+    ///
+    /// # Errors
+    /// Returns why it cannot be read, as a sentence.
+    pub fn look(&self) -> Result<(Arc<[u8]>, bool), String> {
         let read = match self {
-            Self::New(bytes) => return Ok(Arc::clone(bytes)),
-            Self::First(path) => tags::first_picture(path),
-            Self::Stored(path, digest) => {
+            Self::New(bytes) => return Ok((Arc::clone(bytes), false)),
+            Self::First(path) => {
+                let first = tags::first_picture(path);
+                first.map(|first| first.map(|(picture, bytes)| (bytes, picture.is_damaged())))
+            }
+            Self::Stored {
+                path,
+                digest,
+                is_damaged,
+            } => {
                 let mut found = None;
                 let read = tags::each_picture(path, |_, picture, bytes| {
                     if picture.digest() == *digest {
-                        found.get_or_insert_with(|| bytes.to_vec());
+                        found.get_or_insert_with(|| (bytes.to_vec(), *is_damaged));
                     }
                 });
                 read.map(|()| found)
             }
         };
-        let bytes = read.map_err(|error| error.to_string())?;
-        let bytes = bytes.ok_or("The picture is missing or damaged.")?;
-        Ok(bytes.into())
+        let found = read.map_err(|error| error.to_string())?;
+        let (bytes, is_damaged) = found.ok_or("The picture is missing or damaged.")?;
+        Ok((bytes.into(), is_damaged))
     }
 }
 
@@ -341,6 +367,8 @@ pub struct Shown<'a> {
     pub fate: Fate,
     /// The files that this is about.
     pub files: &'a [RecordId],
+    /// How many files keep it as Windows has damaged it.
+    pub damaged: usize,
     /// Whether it can have a type and a description.
     pub has_type: bool,
     /// The `WebM` guidelines do not support attachments.
@@ -352,6 +380,7 @@ pub struct Shown<'a> {
 pub struct Outcome {
     /// The files of each row, by what becomes of it there.
     rows: Vec<BTreeMap<Fate, Vec<RecordId>>>,
+    damage: Damage,
     /// The edits that change, or `None` for a file that is as it was.
     edits: Vec<(RecordId, Option<Edit>)>,
     /// Why files cannot have what they are to get, with the number of those.
@@ -362,6 +391,41 @@ pub struct Outcome {
     kept: usize,
     /// How many MP4 files get a picture without the type or the description that it has here.
     plain: usize,
+}
+
+/// The pictures that stay as Windows has damaged them.
+#[derive(Clone, Debug, Default)]
+struct Damage {
+    /// In how many files, for each row.
+    rows: Vec<usize>,
+    /// How many files have any.
+    files: usize,
+    /// Whether an edit can repair any of them.
+    can_repair: bool,
+}
+
+impl Damage {
+    /// Add the pictures of a file.
+    fn add(&mut self, file: &File, rows: &[Row], fates: &BTreeMap<usize, Fate>) {
+        let mut damaged = BTreeSet::new();
+        for store in &file.stores {
+            for entry in store.now.iter().filter(|entry| entry.picture.is_damaged()) {
+                let is_locked = entry.locked.is_some();
+                let is_kept = || {
+                    let after = rows[entry.row].changed(&entry.picture, store.location);
+                    fates.get(&entry.row) == Some(&Fate::Stays) && after.is_damaged()
+                };
+                if is_locked || is_kept() {
+                    damaged.insert(entry.row);
+                    self.can_repair |= !is_locked;
+                }
+            }
+        }
+        self.files += usize::from(!damaged.is_empty());
+        for row in damaged {
+            self.rows[row] += 1;
+        }
+    }
 }
 
 impl Row {
@@ -401,7 +465,11 @@ impl Row {
         };
         let same_bytes = was.digest() == self.picture.digest();
         if same_bytes && (!self.is_described() || location == Location::Mp4) {
-            picture.clone()
+            if self.picture.is_new() {
+                picture.repaired()
+            } else {
+                picture.clone()
+            }
         } else if same_bytes {
             picture.described(self.picture.kind, &self.picture.description)
         } else {
@@ -525,7 +593,7 @@ impl Store {
                 let old = is_front(row).then(|| first.take()).flatten();
                 old.map_or_else(|| row.picture.clone(), |old| row.picture.replacing(old))
             } else {
-                known.map_or(&row.picture, |known| *known).clone()
+                known.map_or_else(|| row.picture.clone(), |known| known.repaired())
             };
             if is_front(row) {
                 after.insert(front, picture);
@@ -673,6 +741,7 @@ impl Pictures {
                 picture: &row.picture,
                 fate,
                 files,
+                damaged: outcome.damage.rows[number],
                 has_type: !row.is_plain,
                 remove_only: row.remove_only,
             })
@@ -723,6 +792,16 @@ impl Pictures {
         self.rows[row].is_removed = true;
     }
 
+    /// Repair the pictures that Windows has damaged in any of the files.
+    pub fn repair(&mut self) {
+        let stores = self.files.iter_mut().flat_map(|file| &mut file.stores);
+        for entry in stores.flat_map(|store| &mut store.now) {
+            if entry.locked.is_none() {
+                entry.picture = entry.picture.repaired();
+            }
+        }
+    }
+
     /// Give a picture a type and a description.
     pub fn describe(&mut self, row: usize, kind: Kind, description: &str) {
         let picture = &mut self.rows[row].picture;
@@ -759,6 +838,10 @@ impl Pictures {
     pub fn outcome(&self, grid: &Grid) -> Outcome {
         let mut outcome = Outcome {
             rows: vec![BTreeMap::new(); self.rows.len()],
+            damage: Damage {
+                rows: vec![0; self.rows.len()],
+                ..Damage::default()
+            },
             ..Outcome::default()
         };
         let Some(records) = grid.source::<Records>() else {
@@ -803,6 +886,7 @@ impl Pictures {
             outcome.kept += usize::from(keeps);
             let has_all = new.iter().all(|row| fates.contains_key(row));
             outcome.without_new += usize::from(!file.webm && !has_all && refused.is_none());
+            outcome.damage.add(file, &self.rows, &fates);
             for (row, fate) in fates {
                 outcome.rows[row].entry(fate).or_default().push(file.record);
             }
@@ -832,6 +916,28 @@ impl Pictures {
             }
         }
         outcome
+    }
+
+    /// What the user should know about the pictures that Windows has damaged, if the files have any.
+    #[must_use]
+    pub fn damage(&self, outcome: &Outcome) -> Option<String> {
+        let is_damaged = |store: &Store| store.before.iter().any(Picture::is_damaged);
+        let files = self.files.iter();
+        let files = files.filter(|file| file.stores.iter().any(is_damaged));
+        let place = match files.count() {
+            0 => return None,
+            1 if self.files.len() == 1 => "this file".to_owned(),
+            1 => "1 file".to_owned(),
+            files => format!("{files} files"),
+        };
+        let more = if outcome.damage.files == 0 {
+            "After you save, none of them is damaged."
+        } else if outcome.damage.can_repair {
+            "Most programs do not show them."
+        } else {
+            "The settings let no save change them."
+        };
+        Some(format!("Windows has damaged pictures in {place}. {more}"))
     }
 
     /// What the user should know about the files, one sentence each.
@@ -945,7 +1051,8 @@ impl Front {
                         old.entry(file.record)
                             .or_insert_with(|| entry.picture.format());
                         // Keep the description and any additional covers when it is already there.
-                        if entry.picture.digest() == picture.digest() {
+                        let is_same = entry.picture.digest() == picture.digest();
+                        if is_same && !entry.picture.is_damaged() {
                             add = false;
                         }
                     }
@@ -1026,5 +1133,11 @@ impl Outcome {
     #[must_use]
     pub fn changes(&self) -> bool {
         !self.edits.is_empty()
+    }
+
+    /// Whether [`Pictures::repair`] does anything.
+    #[must_use]
+    pub fn can_repair(&self) -> bool {
+        self.damage.can_repair
     }
 }

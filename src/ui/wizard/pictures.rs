@@ -25,6 +25,8 @@ pub(super) struct Line {
     /// Opens it for all files.
     pub(super) all: gtk::Button,
     pub(super) text: gtk::Label,
+    /// Says that Windows has damaged the picture.
+    damage: gtk::Label,
     image: gtk::Image,
     /// What the image is to show, or `None` if there is no picture.
     wanted: RefCell<Option<First>>,
@@ -55,12 +57,21 @@ impl Line {
         buttons.append(&all);
         let text = gtk::Label::builder().xalign(0.0).build();
         dialog::shorten(&text);
+        let damage = gtk::Label::builder()
+            .label("Damaged by Windows")
+            .tooltip_text("Most programs do not show this picture. Repair it with Edit.")
+            .css_classes(["dim-label"])
+            .visible(false)
+            .build();
+        let name = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        name.append(&text);
+        name.append(&damage);
         let about = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .valign(gtk::Align::Center)
             .spacing(6)
             .build();
-        about.append(&text);
+        about.append(&name);
         about.append(&buttons);
         let image = gtk::Image::builder()
             .pixel_size(Preview::SIDE)
@@ -74,6 +85,7 @@ impl Line {
             edit,
             all,
             text,
+            damage,
             image,
             wanted: RefCell::default(),
             shown: RefCell::default(),
@@ -87,6 +99,7 @@ impl Line {
     fn show_icon(&self) {
         Icon::Picture.show(&self.image);
         self.image.set_opacity(0.4);
+        self.damage.set_visible(false);
     }
 
     pub(super) fn show(self: &Rc<Self>, summary: &Summary) {
@@ -114,6 +127,7 @@ impl Line {
             let line = line.upgrade();
             if let Some(line) = line.filter(|line| *line.shown.borrow() != *line.wanted.borrow()) {
                 line.image.clear();
+                line.damage.set_visible(false);
                 // It has to be read again if the user goes back to its file.
                 line.shown.take();
             }
@@ -130,15 +144,19 @@ impl Line {
             let Some(first) = wanted.clone().filter(|_| *self.shown.borrow() != wanted) else {
                 break;
             };
-            let read = gio::spawn_blocking(move || Preview::of(&first.source.read().ok()?));
+            let read = gio::spawn_blocking(move || {
+                let (bytes, is_damaged) = first.source.look().ok()?;
+                Some((Preview::of(&bytes)?, is_damaged))
+            });
             let preview = read.await.expect("reading a picture does not panic");
             if *self.wanted.borrow() != wanted {
                 continue;
             }
             match preview {
-                Some(preview) => {
+                Some((preview, is_damaged)) => {
                     self.image.set_paintable(Some(preview.texture()));
                     self.image.set_opacity(1.0);
+                    self.damage.set_visible(is_damaged);
                 }
                 None => self.show_icon(),
             }
