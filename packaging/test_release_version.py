@@ -33,6 +33,15 @@ class ReleaseVersionTest(unittest.TestCase):
         self.assertEqual(
             release.release_notes(changelog, "0.1.0-alpha.1"), "### Added\n\n- Grid"
         )
+        wrapped = (
+            "## [0.1.0] - 2026-12-13\n\nA text\nin two lines.\n\n### Added\n- **Grid** has\n"
+            "  cells\n  ([#1](https://example.com/1)).\n- Rows\n"
+        )
+        self.assertEqual(
+            release.release_notes(wrapped, "0.1.0"),
+            "A text in two lines.\n\n### Added\n- **Grid** has cells "
+            "([#1](https://example.com/1)).\n- Rows",
+        )
         for date in ("YYYY-MM-DD", "2026-02-30"):
             with self.subTest(date=date), self.assertRaises(ValueError):
                 release.release_notes(

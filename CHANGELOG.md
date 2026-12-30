@@ -7,6 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The README starts with what the app can do and with links to the downloads, and so do the notes of
+  each release. It also says how to keep the installer when Edge holds it back
+  ([#598](https://github.com/viell-dev/slop-media-organizer/issues/598)).
 - The window opens as large as it was, and maximized if it was that, also after an update inside the
   app ([#587](https://github.com/viell-dev/slop-media-organizer/issues/587)).
 - The AppImage uses mpv 0.42 instead of 0.40 to play audio and video, in preparation for

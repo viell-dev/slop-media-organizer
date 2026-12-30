@@ -1,68 +1,43 @@
 # Media Organizer
 
-Media Organizer is planned as a library manager and tag editor for Linux and Windows that also plays
-what it manages. Organizing and tagging files is its main purpose; playback is secondary.
+Media Organizer organizes, tags and plays your music and the video around it, on Linux and Windows.
 
-Music comes first, but the goal is all audio and video that makes sense in a collection. That starts
-with the video around music: a tour on DVD or Blu-ray, a recorded live stream, or the music video
-from the data track of an album. For now, the app lists and plays [many kinds of audio and video
-files](#the-library). [Tags inside more kinds of video
-files](https://github.com/viell-dev/slop-media-organizer/issues/320) and more kinds of audio files
-are to follow over time.
+- **Songs and videos together.** The songs of a single and its music video are in one list and one
+  playlist, and all of them play. [DVDs and Blu-ray discs](#dvds-and-blu-ray-discs) play as well,
+  and the app can [rip a music CD](#ripping-a-music-cd).
+- **Two tag editors.** One is [a table](#the-tag-editor) for a whole album at once, the other [a
+  wizard](#the-tag-wizard) that goes through files one at a time and shows all that a file has.
+- **Files named after their tags.** [Templates of your own](#renaming-files) name files and sort
+  them into folders, and you see all new names before anything happens.
+- **Many formats.** The player is built on [mpv](https://mpv.io/) and FFmpeg, so [most kinds of
+  audio and video files](#the-library) play. You can also [convert files](#converting-files).
+- **Control over what is in your files.** You choose [where each tag is
+  stored](#where-files-store-a-tag) and what goes, and [see what a save changes](#saving-edits)
+  before you save.
 
-The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is in alpha, and
-so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88). The current [test
-build](#installing-a-test-build) is `0.1.0-alpha.46`, which reads [all the metadata of a
-file](#the-metadata-of-a-file), lets you choose what a save writes and what it removes, down to
-[single fields](#where-files-store-a-tag), and [shows what a save changes](#saving-edits) before you
-save. A [wizard](#the-tag-wizard) goes through files one at a time, and a whole album can get
-[another cover](#pictures) at once. The app can also divide [one long
-recording](#recordings-with-subtracks) into songs and play them by themselves, [name files after
-their tags](#renaming-files) and sort them into folders, [play videos and discs](#playing-videos),
-and [update itself](#updates) if you use the AppImage or the installer for Windows. No stable
-release exists yet. This README describes `main`, including [unreleased
-changes](./CHANGELOG.md#unreleased). Each build comes with its own README: in
-`~/.local/share/doc/media-organizer` on Linux, and in `share\doc\media-organizer` in the folder of
-the app on Windows.
+Music and the video around it come first, such as tours on DVD, recorded live streams and music
+videos. The goal is all audio and video that makes sense in a collection.
 
 Agents write and maintain this project. No person reviews the code.
 
-## Development
+## Download
 
-Install [Rust through rustup](https://rustup.rs/) and your platform's native linker
-and build tools. The repository pins Rust 1.100.1 with Clippy, rust-analyzer, and
-rustfmt in `rust-toolchain.toml`; rustup installs them when you run Cargo here. The
-crate uses edition 2024. Install `pkg-config`, GTK 4.14 or newer and the library of the
-[mpv](https://mpv.io/) player, version 0.37 or newer, including their development
-headers (`libgtk-4-dev` and `libmpv-dev` on Ubuntu). `Cargo.lock` is committed for
-reproducible application builds.
+- **Windows 10 (22H2) and 11:**
+  [Media_Organizer-x86_64-setup.exe](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-alpha.46/Media_Organizer-x86_64-setup.exe),
+  an installer. Edge and Windows may warn you about it. [What to do then](#windows).
+- **Linux:**
+  [Media_Organizer-x86_64.AppImage](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-alpha.46/Media_Organizer-x86_64.AppImage),
+  one file that runs on most desktops from 2024 or later. [How to start it](#the-appimage).
 
-```sh
-git clone https://github.com/viell-dev/slop-media-organizer.git
-cd slop-media-organizer
-cargo run --locked
-```
+Both are for x86-64 processors, and update themselves. This is the test build `0.1.0-alpha.46`, as
+no stable version exists yet. [Installing a test build](#installing-a-test-build) has more on it,
+and the [Releases page](https://github.com/viell-dev/slop-media-organizer/releases) has all builds.
 
-The root package is the GTK application. The Cargo workspace includes the tag library
-and its companion crates under [`crates/`](./crates/README.md).
+This README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased). Each build
+comes with its own README: in `~/.local/share/doc/media-organizer` on Linux, and in
+`share\doc\media-organizer` in the folder of the app on Windows.
 
-On Windows, GTK, mpv and the linker come from [MSYS2](https://www.msys2.org/). Install it, and then
-these packages in its shell:
-
-```sh
-pacman -S --needed mingw-w64-clang-x86_64-{clang,lld,llvm-tools,librsvg,pkgconf,gtk4,mpv}
-```
-
-Rust needs the toolchain that links programs in the same way as MSYS2's CLANG64 environment. Do the
-rest in PowerShell, not in the shell of MSYS2, which gives programs rights that an app does not have
-otherwise:
-
-```powershell
-$env:PATH = "C:\msys64\clang64\bin;$env:PATH"
-$env:RUSTUP_TOOLCHAIN = "1.100.1-x86_64-pc-windows-gnullvm"
-rustup toolchain install $env:RUSTUP_TOOLCHAIN --component clippy,rustfmt --force-non-host
-cargo run --locked
-```
+## Using the app
 
 ### The window
 
@@ -2933,57 +2908,6 @@ custom tag is removed. To back them up, close the app and copy `library.sqlite3`
 beside it whose names start with it, in `~/.local/share/media-organizer` or its `$XDG_DATA_HOME`
 equivalent.
 
-### Verification
-
-On Linux, install `acl` for `setfacl` and use storage with POSIX ACL and user attribute
-support. Tests play files without a sound. The tag library's tests check written files
-with `ffmpeg` and `ffprobe` (the `ffmpeg` package), and with `opusinfo` (`opus-tools`)
-when it is installed. MSYS2 has these for Windows as `mingw-w64-clang-x86_64-ffmpeg` and
-`mingw-w64-clang-x86_64-opus-tools`. Some tests make symbolic links, for which Windows needs its
-Developer Mode turned on. Run the same checks as CI:
-
-```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-cargo test --workspace --all-targets --all-features --locked
-cargo doc --workspace --no-deps --all-features --locked
-```
-
-Run the GTK smoke test with Xvfb (requires `xvfb` and `xauth` on Ubuntu) or
-on a GTK display using the same command without `xvfb-run -a`:
-
-```sh
-GTK_A11Y=test G_DEBUG=fatal-criticals dbus-run-session -- xvfb-run -a \
-  cargo test --locked --bin media-organizer gtk_smoke -- --ignored
-```
-
-`dbus-run-session` (the `dbus-daemon` package) gives the test a session bus of its own, so
-that your media keys and the desktop's player controls do not see it.
-
-On Windows, it needs a session with a screen that is not too small, such as one with 1920 × 1080
-pixels:
-
-```powershell
-$env:G_DEBUG = "fatal-criticals"
-cargo test --locked --bin media-organizer gtk_smoke -- --ignored
-```
-
-The test has several parts, such as `library` and `playing`, which
-[tests.rs](./src/ui/canvas/imp/tests.rs) lists. To run one alone, or all of them at the same time,
-each on a display of its own, name it in `GTK_SMOKE_PART`.
-
-CI checks the workspace on Linux and Windows, the target platforms for now, with Rust and
-Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest
-supported GTK, and on GitHub's latest Ubuntu and Windows images. On Windows, it also makes the
-package, and tests the window with only the libraries in there. Jobs of their own build the
-[AppImage](./RELEASING.md#what-is-in-the-appimage) and start it on several distributions, and run
-the tests with the libraries in it. The application enables Clippy's default and pedantic groups and
-leaves the nursery and restriction groups disabled. The imported crates use their upstream lint
-configuration.
-
-To update a source checkout, use `git pull --rebase` and rerun the checks.
-Remove the clone to remove a source checkout.
-
 ## Installing a test build
 
 Test builds use prerelease versions such as `0.1.0-alpha.46`. Stable versions omit the suffix. There
@@ -3243,7 +3167,13 @@ You need Windows 11, or the last version of Windows 10 (22H2), on an x86-64 proc
 are tested on Windows 11 and Windows Server 2025. They have all libraries that the app needs. There
 is an installer and a `.zip`, with the same files and the same library and settings.
 
-The builds are not signed. If Windows warns when you start one, **More info** has **Run anyway**.
+The builds are not signed, and few people have downloaded them, so there can be two warnings:
+
+- **Edge** holds the download back. Point at it in the list of downloads and choose **⋯** → **Keep**,
+  then the arrow beside **Delete** → **Keep anyway**.
+- **Windows** says that it protected your PC when you start the file. Choose **More info** and **Run
+  anyway**.
+
 Windows 11 with **Smart App Control** turned on does not start them.
 
 #### The installer
@@ -3335,6 +3265,94 @@ of every program:
 Looking at the properties changes nothing. FLAC, M4A and WMA files keep all their tags. The app
 cannot bring lost values back. [Calculate ReplayGain](#calculate-replaygain) again, and enter the
 rest again or copy the files from a backup.
+
+## Development
+
+Install [Rust through rustup](https://rustup.rs/) and your platform's native linker
+and build tools. The repository pins Rust 1.100.1 with Clippy, rust-analyzer, and
+rustfmt in `rust-toolchain.toml`; rustup installs them when you run Cargo here. The
+crate uses edition 2024. Install `pkg-config`, GTK 4.14 or newer and the library of the
+[mpv](https://mpv.io/) player, version 0.37 or newer, including their development
+headers (`libgtk-4-dev` and `libmpv-dev` on Ubuntu). `Cargo.lock` is committed for
+reproducible application builds.
+
+```sh
+git clone https://github.com/viell-dev/slop-media-organizer.git
+cd slop-media-organizer
+cargo run --locked
+```
+
+The root package is the GTK application. The Cargo workspace includes the tag library
+and its companion crates under [`crates/`](./crates/README.md).
+
+On Windows, GTK, mpv and the linker come from [MSYS2](https://www.msys2.org/). Install it, and then
+these packages in its shell:
+
+```sh
+pacman -S --needed mingw-w64-clang-x86_64-{clang,lld,llvm-tools,librsvg,pkgconf,gtk4,mpv}
+```
+
+Rust needs the toolchain that links programs in the same way as MSYS2's CLANG64 environment. Do the
+rest in PowerShell, not in the shell of MSYS2, which gives programs rights that an app does not have
+otherwise:
+
+```powershell
+$env:PATH = "C:\msys64\clang64\bin;$env:PATH"
+$env:RUSTUP_TOOLCHAIN = "1.100.1-x86_64-pc-windows-gnullvm"
+rustup toolchain install $env:RUSTUP_TOOLCHAIN --component clippy,rustfmt --force-non-host
+cargo run --locked
+```
+
+### Verification
+
+On Linux, install `acl` for `setfacl` and use storage with POSIX ACL and user attribute
+support. Tests play files without a sound. The tag library's tests check written files
+with `ffmpeg` and `ffprobe` (the `ffmpeg` package), and with `opusinfo` (`opus-tools`)
+when it is installed. MSYS2 has these for Windows as `mingw-w64-clang-x86_64-ffmpeg` and
+`mingw-w64-clang-x86_64-opus-tools`. Some tests make symbolic links, for which Windows needs its
+Developer Mode turned on. Run the same checks as CI:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --all-targets --all-features --locked
+cargo doc --workspace --no-deps --all-features --locked
+```
+
+Run the GTK smoke test with Xvfb (requires `xvfb` and `xauth` on Ubuntu) or
+on a GTK display using the same command without `xvfb-run -a`:
+
+```sh
+GTK_A11Y=test G_DEBUG=fatal-criticals dbus-run-session -- xvfb-run -a \
+  cargo test --locked --bin media-organizer gtk_smoke -- --ignored
+```
+
+`dbus-run-session` (the `dbus-daemon` package) gives the test a session bus of its own, so
+that your media keys and the desktop's player controls do not see it.
+
+On Windows, it needs a session with a screen that is not too small, such as one with 1920 × 1080
+pixels:
+
+```powershell
+$env:G_DEBUG = "fatal-criticals"
+cargo test --locked --bin media-organizer gtk_smoke -- --ignored
+```
+
+The test has several parts, such as `library` and `playing`, which
+[tests.rs](./src/ui/canvas/imp/tests.rs) lists. To run one alone, or all of them at the same time,
+each on a display of its own, name it in `GTK_SMOKE_PART`.
+
+CI checks the workspace on Linux and Windows, the target platforms for now, with Rust and
+Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest
+supported GTK, and on GitHub's latest Ubuntu and Windows images. On Windows, it also makes the
+package, and tests the window with only the libraries in there. Jobs of their own build the
+[AppImage](./RELEASING.md#what-is-in-the-appimage) and start it on several distributions, and run
+the tests with the libraries in it. The application enables Clippy's default and pedantic groups and
+leaves the nursery and restriction groups disabled. The imported crates use their upstream lint
+configuration.
+
+To update a source checkout, use `git pull --rebase` and rerun the checks.
+Remove the clone to remove a source checkout.
 
 ## Contributing and reporting problems
 
