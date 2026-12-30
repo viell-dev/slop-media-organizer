@@ -489,7 +489,7 @@ impl Wizard {
         let files = locks::files(&grid, changed);
         let message = match (changed, locks::exceptions(&grid, cell)) {
             // Translators: {title} is the name of a tag.
-            (0, None) => tr!("{title} is the same in all files", title),
+            (0, None) => tr!("{title} now goes to all files", title),
             // Translators: {title} is the name of a tag, {files} a text such as “3 files”.
             (_, None) => tr!("{title} changed: {files}", title, files),
             // Translators: {title} is the name of a tag, {others} are the names of files.

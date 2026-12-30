@@ -10988,7 +10988,7 @@ msgstr ""
 #. Translators: {title} is the name of a tag.
 #: src/ui/wizard/commands.rs
 #, rust-format
-msgid "{title} is the same in all files"
+msgid "{title} now goes to all files"
 msgstr ""
 
 #. Translators: {title} is the name of a tag, {files} a text such as “3 files”.

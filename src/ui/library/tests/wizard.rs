@@ -425,7 +425,7 @@ fn locks(library: &Library) {
 
     // An open lock changes nothing.
     form.lock("Artist").emit_clicked();
-    assert!(form.lock("Artist").is_active() && form.says("Artist is the same in all files"));
+    assert!(form.lock("Artist").is_active() && form.says("Artist now goes to all files"));
     form.lock("Artist").emit_clicked();
     form.write("Artist", "Kim").emit_activate();
     form.next();

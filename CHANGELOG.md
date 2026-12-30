@@ -24,6 +24,8 @@ uses [Semantic Versioning](https://semver.org/).
     without one.
   - **Replace the front covers that the files have** in **Edit Pictures** can be turned off before you
     add a picture.
+  - If all files have the same value already when you close a lock in the tag wizard, the line at the
+    bottom says that the tag now goes to all files.
 
 ### Fixed
 
