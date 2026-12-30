@@ -197,8 +197,8 @@ pub(super) fn check(
     }
     let missing = if missing < 0.1 {
         tr!(
-            // Translators: How much shorter the new file is.
-            "less than 0.1 seconds"
+            // Translators: How much shorter the new file is. “s” is the symbol for seconds.
+            "less than 0.1 s"
         )
         .to_owned()
     } else {
@@ -208,15 +208,15 @@ pub(super) fn check(
             format!("{missing:.0}")
         };
         tr!(
-            // Translators: How much shorter the new file is, as in “1.5 seconds”.
-            "{seconds} seconds",
+            // Translators: As in “1.5 s”. “s” is the symbol for seconds.
+            "{seconds} s",
             seconds
         )
     };
     if is_silent && recipe.options.has_filter() {
         // That can be what the user wants from it.
         return Ok(Some(tr!(
-            // Translators: {missing} is a duration such as “2.5 seconds”.
+            // Translators: {missing} is a duration such as “2.5 s”.
             "The new file is {missing} shorter than this one, maybe because of the filter.",
             missing
         )));
@@ -231,14 +231,14 @@ pub(super) fn check(
     if is_silent {
         // The file ends too early, or it does not say how long it is and the app's guess is wrong.
         return Ok(Some(tr!(
-            // Translators: {missing} is a duration such as “2.5 seconds”.
+            // Translators: {missing} is a duration such as “2.5 s”.
             "The new file is {missing} shorter than this one seems to be, which may be damaged.",
             missing
         )));
     }
     let reason = ended.reason();
     Ok(Some(tr!(
-        // Translators: {missing} is a duration such as “2.5 seconds”.
+        // Translators: {missing} is a duration such as “2.5 s”.
         "The file seems to be damaged ({reason}). The new one is {missing} shorter.",
         reason,
         missing

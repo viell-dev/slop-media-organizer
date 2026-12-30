@@ -686,11 +686,11 @@ fn damaged_files_are_told_from_whole_ones() {
     let failing = [
         (
             "Flipped.flac",
-            "the file is damaged, and less than 0.1 seconds",
+            "the file is damaged, and less than 0.1 s of it",
         ),
         // Where the middle of the file is depends on the version of FFmpeg.
         ("Short.flac", "the file is damaged, and 1."),
-        ("Ended.flac", "the file is damaged, and 0.3 seconds"),
+        ("Ended.flac", "the file is damaged, and 0.3 s of it"),
         ("Sent.flac", "the file is damaged: "),
     ];
     let names = failing.map(|(name, _)| name);

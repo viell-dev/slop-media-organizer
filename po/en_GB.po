@@ -61,18 +61,18 @@ msgstr ""
 msgid "The file seems to be damaged ({reason}). The new one may start and end in the wrong places."
 msgstr ""
 
-#. Translators: How much shorter the new file is.
+#. Translators: How much shorter the new file is. “s” is the symbol for seconds.
 #: src/convert/check.rs
-msgid "less than 0.1 seconds"
+msgid "less than 0.1 s"
 msgstr ""
 
-#. Translators: How much shorter the new file is, as in “1.5 seconds”.
+#. Translators: As in “1.5 s”. “s” is the symbol for seconds.
 #: src/convert/check.rs
 #, rust-format
-msgid "{seconds} seconds"
+msgid "{seconds} s"
 msgstr ""
 
-#. Translators: {missing} is a duration such as “2.5 seconds”.
+#. Translators: {missing} is a duration such as “2.5 s”.
 #: src/convert/check.rs
 #, rust-format
 msgid "The new file is {missing} shorter than this one, maybe because of the filter."
@@ -84,13 +84,13 @@ msgstr ""
 msgid "the file is damaged, and {missing} of it cannot be read"
 msgstr ""
 
-#. Translators: {missing} is a duration such as “2.5 seconds”.
+#. Translators: {missing} is a duration such as “2.5 s”.
 #: src/convert/check.rs
 #, rust-format
 msgid "The new file is {missing} shorter than this one seems to be, which may be damaged."
 msgstr ""
 
-#. Translators: {missing} is a duration such as “2.5 seconds”.
+#. Translators: {missing} is a duration such as “2.5 s”.
 #: src/convert/check.rs
 #, rust-format
 msgid "The file seems to be damaged ({reason}). The new one is {missing} shorter."
