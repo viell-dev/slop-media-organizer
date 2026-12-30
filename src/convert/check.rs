@@ -7,7 +7,7 @@ use super::{
     encode::checksum,
     program::{Ended, Trouble},
 };
-use crate::player::Part;
+use crate::{player::Part, tr};
 
 /// How much of a file has to be missing before it counts, in seconds, if it says how long it is to the
 /// sample. The app only keeps that in milliseconds.
@@ -97,6 +97,50 @@ fn seconds(samples: u64, rate: u32) -> f64 {
     samples as f64 / f64::from(rate.max(1))
 }
 
+/// Read the length from the new file and check the sound against the FLAC checksum when there is one.
+fn checked_length(
+    program: &Program,
+    target: Target,
+    new: &Path,
+    stop: &AtomicBool,
+) -> Result<f64, Trouble> {
+    let failed = |reason: &str| Err(Trouble::Failed(reason.to_owned()));
+    let length = match target {
+        Target::Flac => {
+            let Some(flac) = Flac::read(new) else {
+                return failed(tr!(
+                    // Translators: In “{file}: {reason}.”
+                    "FFmpeg has not written a FLAC file"
+                ));
+            };
+            if checksum(program, new, flac.bits, stop)? != flac.sum {
+                let reason = tr!(
+                    // Translators: In “{file}: {reason}.” “it” is the new file.
+                    "the new file does not have the sound that was put into it"
+                );
+                return failed(reason);
+            }
+            seconds(flac.samples, flac.rate)
+        }
+        Target::Mp3 => match mp3_length(new) {
+            Some(length) => length,
+            None => {
+                return failed(tr!(
+                    // Translators: In “{file}: {reason}.” “its” refers to the new MP3 file.
+                    "FFmpeg has not written an MP3 file with its length"
+                ));
+            }
+        },
+    };
+    if length <= 0.0 {
+        return failed(tr!(
+            // Translators: In “{file}: {reason}.” “it” means the new file.
+            "there is no sound in it"
+        ));
+    }
+    Ok(length)
+}
+
 /// Check what FFmpeg has written. Returns what is wrong with it if the file is good enough all the
 /// same, as a sentence.
 pub(super) fn check(
@@ -110,25 +154,7 @@ pub(super) fn check(
     if !ended.success {
         return failed(ended.reason());
     }
-    let length = match recipe.target() {
-        Target::Flac => {
-            let Some(flac) = Flac::read(new) else {
-                return failed("FFmpeg has not written a FLAC file".to_owned());
-            };
-            if checksum(program, new, flac.bits, stop)? != flac.sum {
-                let reason = "the new file does not have the sound that was put into it";
-                return failed(reason.to_owned());
-            }
-            seconds(flac.samples, flac.rate)
-        }
-        Target::Mp3 => match mp3_length(new) {
-            Some(length) => length,
-            None => return failed("FFmpeg has not written an MP3 file with its length".to_owned()),
-        },
-    };
-    if length <= 0.0 {
-        return failed("there is no sound in it".to_owned());
-    }
+    let length = checked_length(program, recipe.target(), new, stop)?;
     let is_silent = ended.errors.trim().is_empty();
     let is_exact = sound.has_exact_length();
     // FFmpeg only counts what it can read. After a part that it cannot, it takes a song from a place
@@ -138,13 +164,19 @@ pub(super) fn check(
     let is_moved = !is_silent && sound.part.is_some_and(|part| !is_certain(part));
     if sound.is_lossless && is_moved {
         let reason = ended.reason();
-        return failed(format!(
-            "the file is damaged in this subtrack, before it or shortly after it: {reason}"
+        return failed(tr!(
+            // Translators: In “{file}: {reason}.” “it” is the subtrack. {reason} is from FFmpeg.
+            "the file is damaged in this subtrack, before it or shortly after it: {reason}",
+            reason
         ));
     }
     if sound.is_lossless && !is_exact && !is_silent {
         // Without its length, nothing tells whether that matters.
-        return failed(format!("the file is damaged: {}", ended.reason()));
+        return failed(tr!(
+            // Translators: In “{file}: {reason}.” {reason} here is from FFmpeg.
+            "the file is damaged: {reason}",
+            reason = ended.reason()
+        ));
     }
     let missing = sound.length.as_secs_f64() - length;
     let allowed = match (is_exact, is_silent) {
@@ -155,36 +187,60 @@ pub(super) fn check(
     if missing <= allowed {
         return Ok(is_moved.then(|| {
             let reason = ended.reason();
-            format!(
+            tr!(
+                // Translators: {reason} is from FFmpeg.
                 "The file seems to be damaged ({reason}). The new one may start and end in the \
-                 wrong places."
+                 wrong places.",
+                reason
             )
         }));
     }
-    let missing = match missing {
-        ..0.1 => "less than 0.1 seconds".to_owned(),
-        0.1..10.0 => format!("{missing:.1} seconds"),
-        _ => format!("{missing:.0} seconds"),
+    let missing = if missing < 0.1 {
+        tr!(
+            // Translators: How much shorter the new file is.
+            "less than 0.1 seconds"
+        )
+        .to_owned()
+    } else {
+        let seconds = if missing < 10.0 {
+            format!("{missing:.1}")
+        } else {
+            format!("{missing:.0}")
+        };
+        tr!(
+            // Translators: How much shorter the new file is, as in “1.5 seconds”.
+            "{seconds} seconds",
+            seconds
+        )
     };
     if is_silent && recipe.options.has_filter() {
         // That can be what the user wants from it.
-        return Ok(Some(format!(
-            "The new file is {missing} shorter than this one, maybe because of the filter."
+        return Ok(Some(tr!(
+            // Translators: {missing} is a duration such as “2.5 seconds”.
+            "The new file is {missing} shorter than this one, maybe because of the filter.",
+            missing
         )));
     }
     if is_exact {
-        return failed(format!(
-            "the file is damaged, and {missing} of it cannot be read"
+        return failed(tr!(
+            // Translators: In “{file}: {reason}.” “it” means the file. {missing} is a duration.
+            "the file is damaged, and {missing} of it cannot be read",
+            missing
         ));
     }
     if is_silent {
         // The file ends too early, or it does not say how long it is and the app's guess is wrong.
-        return Ok(Some(format!(
-            "The new file is {missing} shorter than this one seems to be, which may be damaged."
+        return Ok(Some(tr!(
+            // Translators: {missing} is a duration such as “2.5 seconds”.
+            "The new file is {missing} shorter than this one seems to be, which may be damaged.",
+            missing
         )));
     }
     let reason = ended.reason();
-    Ok(Some(format!(
-        "The file seems to be damaged ({reason}). The new one is {missing} shorter."
+    Ok(Some(tr!(
+        // Translators: {missing} is a duration such as “2.5 seconds”.
+        "The file seems to be damaged ({reason}). The new one is {missing} shorter.",
+        reason,
+        missing
     )))
 }

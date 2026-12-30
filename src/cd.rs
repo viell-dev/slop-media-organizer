@@ -35,6 +35,8 @@ pub use system::Drive;
 #[cfg(windows)]
 pub(crate) use text::Texts;
 
+use crate::tr;
+
 /// The two samples of 16 bits for the same moment, one for each side. A WAV file has the same bytes.
 pub type Frame = [u8; 4];
 
@@ -301,7 +303,12 @@ impl Reading<'_> {
     ) -> Result<Outcome, End> {
         let mut songs = self.contents.tracks.iter().filter(|track| !track.data);
         let song = songs.find(|song| song.number == self.number);
-        let song = song.ok_or_else(|| End::from("the disc has no such song"))?;
+        let song = song.ok_or_else(|| {
+            End::from(tr!(
+                // Translators: In “{song}: {reason}.” A CD track could not be read.
+                "the disc has no such song"
+            ))
+        })?;
         file.write_all(&header(song.length))?;
         let parts = (song.length / PART).max(1);
         let mut reader = Reader {
@@ -467,8 +474,14 @@ impl<S: Source + ?Sized, T: FnMut(Progress)> Reader<'_, S, T> {
     fn check(&self) -> Result<(), End> {
         match self.source.contents() {
             Ok(contents) if contents == *self.contents => Ok(()),
-            Ok(_) => Err(End::from("another disc is in the drive now")),
-            Err(_) => Err(End::from("the disc is no longer in the drive")),
+            Ok(_) => Err(End::from(tr!(
+                // Translators: In “{song}: {reason}.” A CD track could not be read.
+                "another disc is in the drive now"
+            ))),
+            Err(_) => Err(End::from(tr!(
+                // Translators: In “{song}: {reason}.” A CD track could not be read.
+                "the disc is no longer in the drive"
+            ))),
         }
     }
 }

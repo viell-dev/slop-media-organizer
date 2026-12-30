@@ -29,6 +29,7 @@ use crate::{
         self, Custom, Field, Fields, Format, Kept, KeptValue, Others, SEPARATOR, pictures,
         plan_with, save::Change,
     },
+    tr,
 };
 
 /// What every music CD has.
@@ -248,7 +249,11 @@ impl Ripping {
         let drive = drive.map_err(|error| {
             Trouble::Failed(match error.kind() {
                 // It was there when the window opened.
-                io::ErrorKind::NotFound => "the drive is no longer connected".to_owned(),
+                io::ErrorKind::NotFound => tr!(
+                    // Translators: In “{file}: {reason}.” The drive is the CD drive.
+                    "the drive is no longer connected"
+                )
+                .to_owned(),
                 _ => access_reason(&error),
             })
         })?;
@@ -287,9 +292,12 @@ impl Selection {
                 };
                 named.apply([(Field::Title, Some(title))].into());
                 let named = disc.entry(track, &named, naming.recipe);
-                (format!("Track {number}"), Some(named))
+                (tr!("Track {number}", number), Some(named))
             } else {
-                (format!("{number}. {}", title.join(SEPARATOR)), None)
+                (
+                    tr!("{number}. {title}", number, title = title.join(SEPARATOR)),
+                    None,
+                )
             };
             let tools = (&settings.replacements, &settings.custom);
             let named = named.as_ref().unwrap_or(&entry);

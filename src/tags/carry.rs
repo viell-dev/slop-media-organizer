@@ -9,8 +9,9 @@ use super::{
     plan_with, read,
     save::Change,
 };
-use crate::subtracks::{
-    self, Beside, KeptSong, Listed, NewList, SongEdits, Source, arrange, kept_in_new,
+use crate::{
+    subtracks::{self, Beside, KeptSong, Listed, NewList, SongEdits, Source, arrange, kept_in_new},
+    tr, tr_mark, translation,
 };
 
 /// Names of texts that describe the data in a file, and not the song. Programs write them as they
@@ -103,7 +104,7 @@ pub(crate) fn carry(
     });
     while let Some((field, reason)) = mistakes(file, &values) {
         values.remove(&field);
-        notes.push(format!("{}: {reason}.", custom.display_name(field)));
+        notes.push(tag_note(custom, field, reason));
     }
     let mut items = Vec::new();
     if parts.tags {
@@ -112,7 +113,11 @@ pub(crate) fn carry(
     let mut edit = None;
     if parts.pictures {
         edit = images(path, file, notes).unwrap_or_else(|error| {
-            notes.push(format!("Its pictures could not be read: {error}."));
+            notes.push(tr!(
+                // Translators: “Its” refers to the original file.
+                "Its pictures could not be read: {error}.",
+                error = error.describe(custom)
+            ));
             None
         });
     }
@@ -130,8 +135,10 @@ pub(crate) fn carry(
         }
         let arranged = arrange(&new, (name, &heading), None, list, &[]);
         let failed = |reason| {
-            notes.push(format!(
-                "The subtracks in its tags were not copied: {reason}."
+            notes.push(tr!(
+                // Translators: “its” refers to the original file.
+                "The subtracks in its tags were not copied: {reason}.",
+                reason = translation::find(reason)
             ));
         };
         arranged.map_err(failed).ok()
@@ -163,8 +170,11 @@ pub(crate) fn carry(
     } else {
         for field in library.keys() {
             let reason = plan.reasons.get(field).copied();
-            let reason = reason.unwrap_or("The file has no place for all of it");
-            notes.push(format!("{}: {reason}.", custom.display_name(*field)));
+            let reason = reason.unwrap_or(tr_mark!(
+                // Translators: In “{tag}: {reason}.” “it” is the value of the tag.
+                "The file has no place for all of it"
+            ));
+            notes.push(tag_note(custom, *field, reason));
         }
         if let Some(reason) = missing_song_tags(&songs, custom) {
             notes.push(reason);
@@ -174,6 +184,14 @@ pub(crate) fn carry(
         Change::new(&new, plan).fill(to)?;
     }
     Ok(carried)
+}
+
+fn tag_note(custom: &Custom, field: Field, reason: &str) -> String {
+    tr!(
+        "{tag}: {reason}.",
+        tag = custom.display_name(field),
+        reason = translation::find(reason)
+    )
 }
 
 /// A conversion outside the library has nowhere to keep these subtrack values.
@@ -187,9 +205,10 @@ fn missing_song_tags(songs: &[KeptSong], custom: &Custom) -> Option<String> {
         .into_iter()
         .map(|field| custom.display_name(field))
         .collect();
-    Some(format!(
-        "There is no place for values of its subtracks: {}.",
-        names.join(", ")
+    Some(tr!(
+        // Translators: “its” refers to the file. {tags} lists the names of the tags.
+        "There is no place for values of its subtracks: {tags}.",
+        tags = names.join(", ")
     ))
 }
 
@@ -313,7 +332,11 @@ fn other_texts(
         }
     }
     if !lost.is_empty() {
-        notes.push(format!("There is no place for {}.", lost.join(", ")));
+        notes.push(tr!(
+            // Translators: {keys} lists the keys of tags that the new file cannot have.
+            "There is no place for {keys}.",
+            keys = lost.join(", ")
+        ));
     }
     items
 }
@@ -322,10 +345,6 @@ fn other_texts(
 fn images(path: &Path, file: InFile<'_>, notes: &mut Vec<String>) -> Result<Option<Edit>, Error> {
     let mut after: Vec<Picture> = Vec::new();
     let to = main_metadata(file);
-    let mut left_out = |picture: &Picture, reason: &str| {
-        let picture = picture.about();
-        notes.push(format!("{picture} was not copied, as {reason}."));
-    };
     super::each_picture(path, |from, picture, bytes| {
         if after.iter().any(|known| known.digest() == picture.digest()) {
             return;
@@ -336,11 +355,23 @@ fn images(path: &Path, file: InFile<'_>, notes: &mut Vec<String>) -> Result<Opti
             new.kind = Kind::FRONT;
         }
         if picture.is_link() {
-            left_out(&picture, "it is only a link");
+            notes.push(tr!(
+                // Translators: {picture} describes a picture in the original file.
+                "{picture} was not copied, as it is only a link.",
+                picture = picture.about()
+            ));
         } else if bytes.len() > LIMIT {
-            left_out(&picture, "it has more than 12 MB");
+            notes.push(tr!(
+                // Translators: {picture} describes a picture in the original file.
+                "{picture} was not copied, as it has more than 12 MB.",
+                picture = picture.about()
+            ));
         } else if new.mime().is_empty() {
-            left_out(&picture, "the app does not know its format");
+            notes.push(tr!(
+                // Translators: {picture} describes a picture in the original file.
+                "{picture} was not copied, as the app does not know its format.",
+                picture = picture.about()
+            ));
         } else if to.is_some_and(|to| pictures::writable(file, to, &new)) {
             new.fill(bytes);
             after.push(new);
@@ -358,7 +389,11 @@ fn images(path: &Path, file: InFile<'_>, notes: &mut Vec<String>) -> Result<Opti
             }],
         })),
         Err(reason) => {
-            notes.push(format!("Its pictures were not copied: {reason}."));
+            notes.push(tr!(
+                // Translators: “Its” refers to the original file.
+                "Its pictures were not copied: {reason}.",
+                reason = translation::find(reason)
+            ));
             Ok(None)
         }
     }

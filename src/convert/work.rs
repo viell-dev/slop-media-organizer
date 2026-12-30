@@ -32,6 +32,7 @@ use crate::{
     rename::is_there,
     subtracks::{self, Beside, Listed, NewSheet, SheetStamp, leave_out, name_file},
     tags::{self, Field, Kept, Metadata, Original, Parts, carry, save::place},
+    tr,
 };
 
 /// How much of the time for a song of a disc it takes to read that, about.
@@ -206,7 +207,11 @@ impl Work {
         if let Some(folder) = &self.folder
             && !is_there(folder)
         {
-            let reason = format!("the folder {} is not there", folder.display());
+            let reason = tr!(
+                // Translators: In “{file}: {reason}.” {folder} is the destination.
+                "the folder {folder} is not there",
+                folder = folder.display()
+            );
             return Err(Trouble::Failed(reason));
         }
         let ripping = self.ripping.as_ref().zip(file.track);
@@ -290,7 +295,10 @@ fn is_unchanged(path: &Path, sound: &Sound) -> Result<(), Trouble> {
     if now.is_still(sound) {
         return Ok(());
     }
-    let reason = "the file has changed since the app read it";
+    let reason = tr!(
+        // Translators: In “{file}: {reason}.” “it” is the file to convert.
+        "the file has changed since the app read it"
+    );
     Err(Trouble::Failed(reason.to_owned()))
 }
 
@@ -302,7 +310,10 @@ fn song_in(
     chosen: &Chosen,
 ) -> Result<(Listed, Kept), Trouble> {
     let changed = || {
-        let reason = "the file or its CUE sheet has changed since the app read it";
+        let reason = tr!(
+            // Translators: In “{file}: {reason}.” “its” refers to the file to convert.
+            "the file or its CUE sheet has changed since the app read it"
+        );
         Trouble::Failed(reason.to_owned())
     };
     if !chosen.is_current(path) {
@@ -319,8 +330,16 @@ fn song_in(
 
 fn at(error: &io::Error) -> Trouble {
     Trouble::Failed(match error.kind() {
-        io::ErrorKind::StorageFull => "the drive is full".to_owned(),
-        io::ErrorKind::AlreadyExists => "there is a file with its new name by now".to_owned(),
+        io::ErrorKind::StorageFull => tr!(
+            // Translators: In “{file}: {reason}.”
+            "the drive is full"
+        )
+        .to_owned(),
+        io::ErrorKind::AlreadyExists => tr!(
+            // Translators: In “{file}: {reason}.” “its” refers to the file to convert.
+            "there is a file with its new name by now"
+        )
+        .to_owned(),
         _ => access_reason(error),
     })
 }
@@ -376,12 +395,20 @@ fn copy_sheet(from: &Path, to: &Path, is_other: bool) -> Option<String> {
         let sheet = Beside::read(from).ok()??.text?;
         let is_wrong = is_other && leave_out(&sheet, is_about_loudness) != *sheet;
         return is_wrong.then(|| {
-            "Both files have the same CUE sheet, so its ReplayGain values also count for the new \
-             one, which sounds different."
-                .to_owned()
+            tr!(
+                "Both files have the same CUE sheet, so its ReplayGain values also count for the \
+                 new one, which sounds different."
+            )
+            .to_owned()
         });
     }
-    let failed = |reason: String| Some(format!("Its CUE sheet was not copied: {reason}."));
+    let failed = |reason: String| {
+        Some(tr!(
+            // Translators: “Its” refers to the file being converted.
+            "Its CUE sheet was not copied: {reason}.",
+            reason
+        ))
+    };
     let sheet = match Beside::read(from) {
         Ok(sheet) => sheet?.text?,
         Err(error) => return failed(error.reason()),
@@ -397,7 +424,13 @@ fn copy_sheet(from: &Path, to: &Path, is_other: bool) -> Option<String> {
         if known.is_some_and(|known| name_file(&known, &name) == sheet) {
             return None;
         }
-        return failed("there is one with its new name already".to_owned());
+        return failed(
+            tr!(
+                // Translators: In “Its CUE sheet was not copied: {reason}.” “one” is a CUE sheet.
+                "there is one with its new name already"
+            )
+            .to_owned(),
+        );
     }
     let new = Beside::create(to, &sheet);
     match new.and_then(NewSheet::place) {

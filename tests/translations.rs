@@ -909,3 +909,82 @@ fn the_conversion_preview_translates_the_warning_and_its_subject_but_keeps_the_p
         translated(preview.trouble.as_deref().unwrap());
     }
 }
+
+fn convert(
+    plan: &media_organizer::convert::Plan,
+    program: &media_organizer::convert::Program,
+) -> Result<media_organizer::convert::Done, String> {
+    use media_organizer::convert::Event;
+
+    let mut result = None;
+    plan.work().run(program, &AtomicBool::new(false), |event| {
+        if let Event::Done(0, done) = event {
+            result = Some(done);
+        }
+    });
+    result.unwrap()
+}
+
+#[test]
+fn the_conversion_explains_a_missing_destination_and_keeps_its_name() {
+    use media_organizer::convert::{Origin, Place, Program, Recipe, Selection, Settings, Target};
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let to = folder.join("New {folder}");
+    fs::create_dir(&to).unwrap();
+    let file = song(folder, 1, "One.mp3");
+    let stop = AtomicBool::new(false);
+    let selection = Selection::new(vec![file], Settings::default(), &stop).unwrap();
+    let plan = selection.plan(Recipe::usual(Target::Flac), &Place::Folder(to.clone()));
+    assert!(plan.is_ready());
+    fs::remove_dir(&to).unwrap();
+
+    // It must stop before starting FFmpeg, even if the app can create folders here.
+    let program = Program {
+        path: folder.join("absent"),
+        origin: Origin::Chosen,
+        version: String::new(),
+        targets: vec![Target::Flac],
+    };
+    let reason = convert(&plan, &program).unwrap_err();
+    translated(&reason);
+    assert!(reason.contains("New {folder}"));
+    assert!(!to.exists());
+}
+
+#[test]
+fn a_converted_file_reports_the_tag_it_could_not_keep() {
+    use media_organizer::convert::{Place, Recipe, Search, Selection, Settings, Target};
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let Some(program) = Search::new(None, folder)
+        .program
+        .filter(|program| program.targets.contains(&Target::Mp3))
+    else {
+        return;
+    };
+    let file = song(folder, 1, "One {tag}.flac");
+    let mut settings = Settings::default();
+    let id = CustomId(72);
+    let mut tag = CustomTag::named(id, "Shelf {reason}");
+    tag.keys = vec![NativeKey::new(Location::Vorbis, "SHELF")];
+    settings.custom.insert(tag);
+    let value = Fields::from([(Field::Custom(id), vec!["Blue".to_owned()])]);
+    tags::write(&file.path, &value, &settings.custom).unwrap();
+    let stop = AtomicBool::new(false);
+    let selection = Selection::new(vec![file], settings, &stop).unwrap();
+    let plan = selection.plan(Recipe::usual(Target::Mp3), &Place::Beside);
+    let done = convert(&plan, &program).unwrap();
+    assert_eq!(done.to, folder.join("One {tag}.mp3"));
+    let note = done
+        .notes
+        .iter()
+        .find(|note| note.contains("Shelf {reason}"))
+        .unwrap();
+    translated(note);
+    assert_eq!(note.matches('⟦').count(), 2, "{note}");
+}
