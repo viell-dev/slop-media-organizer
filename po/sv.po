@@ -8326,9 +8326,8 @@ msgid "Filepath:"
 msgstr "Sökväg:"
 
 #: src/ui/guide.rs
-#, fuzzy
 msgid "Could not open the guide"
-msgstr "Kunde inte öppna mappen"
+msgstr "Kunde inte öppna handboken"
 
 #: src/ui/issues.rs
 msgid "Tag editor issues"
@@ -11191,31 +11190,30 @@ msgstr "Sök"
 
 #. Translators: The guide is the documentation of the app on its website.
 #: src/ui/settings/about.rs
-#, fuzzy
 msgid "Open _Guide"
-msgstr "Öppna _fil"
+msgstr "Öppna _handboken"
 
 #: src/ui/settings/about.rs
 msgid "Open the guide in your browser (F1)"
-msgstr ""
+msgstr "Öppna handboken i webbläsaren (F1)"
 
 #: src/ui/settings/about.rs
 msgid "Report a _Problem"
-msgstr ""
+msgstr "Rapportera ett _problem"
 
 #. Translators: The buttons are “Open Guide” and “Report a Problem”.
 #: src/ui/settings/about.rs
 msgid "Both buttons open a page of the guide, which is in English."
-msgstr ""
+msgstr "Båda knapparna öppnar en sida i handboken, som är på engelska."
 
 #: src/ui/settings/about.rs
 msgid "Media Organizer is free software under the GNU General Public License, version 3 or later."
-msgstr ""
+msgstr "Media Organizer är fri programvara enligt GNU General Public License, version 3 eller senare."
 
 #. Translators: A page of the settings, about the app itself.
 #: src/ui/settings/about.rs
 msgid "About"
-msgstr ""
+msgstr "Om appen"
 
 #. Translators: Metadata in Files and Tag Mapping are pages of the settings.
 #: src/ui/settings/advanced.rs

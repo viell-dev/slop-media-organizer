@@ -60,6 +60,7 @@ The first table was agreed with the maintainer.
 | CUE sheet, CUE file     | CUE-lista, CUE-fil     | The list can also be in the tags of a file. Where only the file can be meant, it is “CUE-fil”.                                               |
 | check mark, select      | ikryssad, markerad     | What is checked is “ikryssat”. What is selected in a list is “markerat”.                                                                     |
 | issue                   | problem                |                                                                                                                                              |
+| guide (the website)     | handbok                | “Guide” is the wizard.                                                                                                                       |
 
 ### Tags and the tag editor
 
