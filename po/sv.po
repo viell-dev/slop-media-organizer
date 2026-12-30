@@ -16,7 +16,7 @@ msgstr "skivan har ingen sådan låt"
 #. Translators: In “{song}: {reason}.” A CD track could not be read.
 #: src/cd.rs
 msgid "another disc is in the drive now"
-msgstr "en annan skiva är i enheten nu"
+msgstr "det sitter nu en annan skiva i enheten"
 
 #. Translators: In “{song}: {reason}.” A CD track could not be read.
 #: src/cd.rs
@@ -31,7 +31,7 @@ msgstr "FFmpeg har inte skrivit någon FLAC-fil"
 #. Translators: In “{file}: {reason}.” “it” is the new file.
 #: src/convert/check.rs
 msgid "the new file does not have the sound that was put into it"
-msgstr "den nya filen har inte det ljud som lades in i den"
+msgstr "ljudet i den nya filen stämmer inte överens med ljudet som skulle sparas"
 
 #. Translators: In “{file}: {reason}.” “its” refers to the new MP3 file.
 #: src/convert/check.rs
@@ -88,7 +88,7 @@ msgstr "filen är skadad, och {missing} av den kan inte läsas"
 #: src/convert/check.rs
 #, rust-format
 msgid "The new file is {missing} shorter than this one seems to be, which may be damaged."
-msgstr "Den nya filen är {missing} kortare än vad den här verkar vara. Den här kan vara skadad."
+msgstr "Den nya filen är {missing} kortare än originalet verkar vara. Originalfilen kan vara skadad."
 
 #. Translators: {missing} is a duration such as “2.5 s”.
 #: src/convert/check.rs
@@ -233,13 +233,13 @@ msgstr[1] "{count} filer"
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} is lossy. FLAC does not make the sound any better, and takes much more space."
-msgstr "{which} har ett format med förlust. FLAC gör inte ljudet bättre, och tar mycket mer plats."
+msgstr "{which} har ett format med förlust. FLAC ger inte bättre ljud men tar mycket mer plats."
 
 #. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} are lossy. FLAC does not make the sound any better, and takes much more space."
-msgstr "{which} har ett format med förlust. FLAC gör inte ljudet bättre, och tar mycket mer plats."
+msgstr "{which} har ett format med förlust. FLAC ger inte bättre ljud men tar mycket mer plats."
 
 #. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
 #: src/convert/plan.rs
@@ -281,13 +281,13 @@ msgstr "{which} har redan ett format med förlust. Ljudet blir sämre varje gån
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} is in surround sound. MP3 has at most two channels, so all of them are mixed."
-msgstr "{which} har surroundljud. MP3 har högst två kanaler, så alla blandas ihop till dem."
+msgstr "{which} har surroundljud. Vid konvertering till MP3 mixas ljudet ned till högst två kanaler."
 
 #. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} are in surround sound. MP3 has at most two channels, so all of them are mixed."
-msgstr "{which} har surroundljud. MP3 har högst två kanaler, så alla blandas ihop till dem."
+msgstr "{which} har surroundljud. Vid konvertering till MP3 mixas ljudet ned till högst två kanaler."
 
 #. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
 #: src/convert/plan.rs
@@ -391,7 +391,7 @@ msgstr "Bara låtar kan konverteras, inte videor"
 #. Translators: “It” is the file being converted. Rip Songs is a command.
 #: src/convert/sound.rs
 msgid "It is on a CD, which Rip Songs is for"
-msgstr "Den är på en cd-skiva. Använd Rippa låtar för den"
+msgstr "Den finns på en cd-skiva. Använd Rippa låtar"
 
 #: src/convert/sound.rs src/ui/convert/advanced.rs src/ui/library/player.rs
 #, rust-format
@@ -431,7 +431,7 @@ msgstr "enheten är full"
 #. Translators: In “{file}: {reason}.” “its” refers to the file to convert.
 #: src/convert/work.rs
 msgid "there is a file with its new name by now"
-msgstr "det finns nu en fil med dess nya namn"
+msgstr "det finns nu en fil med det nya namnet"
 
 #: src/convert/work.rs
 msgid "Both files have the same CUE sheet, so its ReplayGain values also count for the new one, which sounds different."
@@ -446,7 +446,7 @@ msgstr "Dess CUE-fil kopierades inte: {reason}."
 #. Translators: In “Its CUE sheet was not copied: {reason}.” “one” is a CUE sheet.
 #: src/convert/work.rs
 msgid "there is one with its new name already"
-msgstr "det finns redan en med dess nya namn"
+msgstr "det finns redan en CUE-fil med det nya namnet"
 
 #: src/delete.rs
 msgid "This is your home folder."
@@ -561,7 +561,7 @@ msgstr "den är kopieringsskyddad, och varken biblioteket libaacs eller MakeMKV:
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
 msgid "it is copy-protected, and the library libaacs has found no file with keys, KEYDB.cfg"
-msgstr "den är kopieringsskyddad, och biblioteket libaacs har inte hittat någon fil med nycklar, KEYDB.cfg"
+msgstr "den är kopieringsskyddad och biblioteket libaacs hittade inte nyckelfilen KEYDB.cfg"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
@@ -581,7 +581,7 @@ msgstr "den är kopieringsskyddad och kunde inte låsas upp. Om du har MakeMKV k
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc. Keep “sg”.
 #: src/disc/aacs.rs
 msgid "it is copy-protected, and could not be unlocked. MakeMKV needs the kernel module sg to find a drive, and it is not loaded"
-msgstr "den är kopieringsskyddad och kunde inte låsas upp. MakeMKV behöver kärnmodulen sg för att hitta en enhet, och den är inte inläst"
+msgstr "den är kopieringsskyddad och kunde inte låsas upp. Kärnmodulen sg som MakeMKV behöver för att hitta enheten är inte inläst"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
@@ -662,7 +662,7 @@ msgstr "Taggarna är inte lästa ännu, eller kan inte läsas"
 
 #: src/folder/credits.rs
 msgid "There is no place for people in these files"
-msgstr "De här filerna har ingen plats för personer"
+msgstr "Det går inte att ange medverkande i de här filerna"
 
 #: src/folder/gain.rs
 #, rust-format
@@ -719,7 +719,7 @@ msgstr "Skriv ett namn på båda sidor om varje snedstreck"
 #. Translators: “Include parent folders” is the label of a checkbox.
 #: src/folder/names.rs
 msgid "A slash needs Include parent folders"
-msgstr "Ett snedstreck kräver Ta med överordnade mappar"
+msgstr "Välj ”Ta med överordnade mappar” om du vill använda snedstreck"
 
 #. Translators: {placeholder} includes the percent signs, for example %artist%.
 #: src/folder/names.rs
@@ -739,7 +739,7 @@ msgstr "Namnet stämmer inte med mönstret"
 
 #: src/folder/names.rs
 msgid "File is in fewer folders than the pattern has"
-msgstr "Filen ligger i färre mappar än mönstret har"
+msgstr "Sökvägen innehåller färre mappnivåer än mönstret kräver"
 
 #: src/folder/names.rs
 msgid "File name is not valid UTF-8"
@@ -905,8 +905,8 @@ msgstr[1] "{files} filer behåller bilden som den var, eftersom den inte ändras
 #, rust-format
 msgid "{files} MP4 file does not get the type and the description, as pictures have none there."
 msgid_plural "{files} MP4 files do not get the type and the description, as pictures have none there."
-msgstr[0] "{files} MP4-fil får inte typen och beskrivningen, eftersom bilder inte har några där."
-msgstr[1] "{files} MP4-filer får inte typen och beskrivningen, eftersom bilder inte har några där."
+msgstr[0] "Bildtyp och beskrivning sparas inte i {files} MP4-fil. MP4 saknar stöd för dessa uppgifter."
+msgstr[1] "Bildtyp och beskrivning sparas inte i {files} MP4-filer. MP4 saknar stöd för dessa uppgifter."
 
 #: src/folder/pictures.rs
 #, rust-format
@@ -979,15 +979,15 @@ msgstr "Enligt inställningarna skrivs inte listan över delspår i den här fil
 
 #: src/folder/records/songs.rs
 msgid "The list of subtracks can hold it by now, and gets it once it is edited"
-msgstr "Listan över delspår har plats för det nu, och får det när den redigeras"
+msgstr "Värdet ryms nu i listan över delspår och skrivs dit nästa gång du redigerar det"
 
 #: src/folder/records/songs.rs
 msgid "A list of subtracks cannot say that one has no value where its file has one"
-msgstr "En lista över delspår kan inte säga att ett delspår saknar ett värde när filen har ett"
+msgstr "När filen har ett värde går det inte att ange i listan att ett delspår saknar det värdet"
 
 #: src/folder/records/songs.rs
 msgid "Another program has changed the list of subtracks. This one is not in it any more"
-msgstr "Ett annat program har ändrat listan över delspår. Det här finns inte längre i den"
+msgstr "Ett annat program har ändrat listan över delspår. Det här delspåret finns inte längre med"
 
 #. Translators: A split cell has text divided into names and the text between them.
 #: src/grid.rs
@@ -1038,7 +1038,7 @@ msgstr "dess namn är inte giltig Unicode"
 #. Translators: In “Cannot access it: {reason}”. Windows would open a different file or folder.
 #: src/issues.rs
 msgid "Windows takes its name for another one"
-msgstr "Windows tar dess namn för ett annat"
+msgstr "Windows förväxlar namnet med ett annat"
 
 #: src/languages.rs
 msgctxt "language"
@@ -1997,11 +1997,11 @@ msgstr "CUE-lista: {error}"
 
 #: src/library/saving.rs
 msgid "Another program has changed this file. Try again to save your changes on top of that"
-msgstr "Ett annat program har ändrat den här filen. Försök igen för att spara dina ändringar ovanpå det"
+msgstr "Ett annat program har ändrat den här filen. Försök igen för att spara dina ändringar i den uppdaterade filen"
 
 #: src/library/saving.rs
 msgid "Another program has changed the CUE sheet beside this file. Try again to save your changes on top of that"
-msgstr "Ett annat program har ändrat CUE-filen bredvid den här filen. Försök igen för att spara dina ändringar ovanpå det"
+msgstr "Ett annat program har ändrat CUE-filen bredvid den här filen. Försök igen för att spara dina ändringar i den uppdaterade CUE-filen"
 
 #: src/library/saving.rs
 msgid "Multiple edited rows point to this file. Edit only one"
@@ -2071,7 +2071,7 @@ msgstr "Den här mappen överlappar biblioteksmappen {folder}."
 #. Translators: Rip Songs is a command that copies songs from a CD.
 #: src/library/store.rs
 msgid "A music CD cannot be in the library, which would take the songs of the next CD for the same ones. Rip Songs can make files of them in a folder of the library."
-msgstr "En musik-cd kan inte finnas i biblioteket, eftersom låtarna på nästa skiva skulle tas för samma låtar. Rippa låtar kan göra filer av dem i en mapp i biblioteket."
+msgstr "Du kan inte lägga till en musik-cd i biblioteket. Då skulle appen förväxla låtarna på nästa skiva med låtarna på den här. Använd Rippa låtar för att spara låtarna som filer i en biblioteksmapp."
 
 #: src/library/store.rs
 msgid "This library has been removed."
@@ -2097,7 +2097,7 @@ msgstr "Taggarna har under tiden ändrats någon annanstans. Öppna det här fö
 #. “It” is the library.
 #: src/library/store.rs
 msgid "It does not know the file as it is now. Refresh the library and open the editor again."
-msgstr "Det känner inte till filen som den är nu. Uppdatera biblioteket och öppna redigeraren igen."
+msgstr "Uppgifterna om filen i biblioteket är inaktuella. Uppdatera biblioteket och öppna redigeraren igen."
 
 #. Translators: In “Could not read the file: {error}”. “It” is the chosen file.
 #: src/lyrics.rs
@@ -2207,7 +2207,7 @@ msgstr "skivor kan inte mätas ännu"
 #. Translators: In “Not measured: {reason}”. “its” refers to the file.
 #: src/player/decode.rs
 msgid "its sound has a form that the app does not know"
-msgstr "dess ljud har en form som appen inte känner till"
+msgstr "appen känner inte igen ljudformatet"
 
 #. Translators: In “Not measured: {reason}”. “it” is the measurement that was stopped.
 #: src/player/decode.rs
@@ -2236,7 +2236,7 @@ msgstr "Den här skivan behöver Java och BD-J-stöd i libbluray för sina menye
 #. Translators: In “The file cannot be played: {reason}”. “It” is the file.
 #: src/player/probe.rs
 msgid "it ended while it was opened"
-msgstr "den avslutades medan den öppnades"
+msgstr "spelaren nådde filens slut redan när den öppnades"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a folder.
 #: src/rename/folders.rs
@@ -2269,17 +2269,17 @@ msgstr "en mapp i den inte kan läsas"
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #: src/rename/folders.rs
 msgid "its folder has another disc in it"
-msgstr "dess mapp har en annan skiva i sig"
+msgstr "det finns en annan skiva i samma mapp"
 
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #: src/rename/folders.rs
 msgid "it has a link in it"
-msgstr "den har en länk i sig"
+msgstr "den innehåller en länk"
 
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #: src/rename/folders.rs
 msgid "it has something in it that is neither a file nor a folder"
-msgstr "den har något i sig som varken är en fil eller en mapp"
+msgstr "den innehåller något som varken är en fil eller en mapp"
 
 #. Translators: In “The disc {name} stays as it is, as …”. “its” refers to the disc.
 #: src/rename/folders.rs
@@ -2347,7 +2347,7 @@ msgstr "Du får inte ändra i mappen {denied} i den."
 
 #: src/rename/plan.rs
 msgid "Windows has no files for the songs on a CD. Rip Songs can make them."
-msgstr "Windows har inga filer för låtarna på en cd-skiva. Rippa låtar kan skapa dem."
+msgstr "I Windows finns låtarna på en cd-skiva inte som filer. Använd Rippa låtar för att skapa filer av dem."
 
 #: src/rename/plan.rs
 #, rust-format
@@ -2368,7 +2368,7 @@ msgstr "Du får inte ändra i mappen {folder}."
 #. Translators: “It” is a file in the Rename Files preview.
 #: src/rename/plan.rs
 msgid "It is a link to another file, which it would not find from the new folder."
-msgstr "Den är en länk till en annan fil, som den inte skulle hitta från den nya mappen."
+msgstr "Den är en länk till en annan fil. Länken skulle sluta fungera i den nya mappen."
 
 #. Translators: This is about a file in the Rename Files preview.
 #: src/rename/plan.rs
@@ -2420,7 +2420,7 @@ msgstr "Det nya namnet är tomt, eftersom filen saknar {missing}."
 #: src/rename/plan.rs
 #, rust-format
 msgid "{file} gets no name, as the tags for it are missing"
-msgstr "{file} får inget namn, eftersom taggarna för det saknas"
+msgstr "{file} får inget namn eftersom de taggar som behövs saknas"
 
 #: src/rename/plan.rs
 #, rust-format
@@ -2489,7 +2489,7 @@ msgstr "det nya namnet skulle bli för långt"
 #: src/rename/plan/others.rs
 #, rust-format
 msgid "{name} keeps its old names because it is not UTF-8."
-msgstr "{name} behåller sina gamla namn eftersom den inte är UTF-8."
+msgstr "{name} behåller de gamla filnamnen eftersom spellistan inte är kodad i UTF-8."
 
 #. Translators: {name} is a playlist or CUE sheet.
 #: src/rename/plan/others.rs
@@ -2625,7 +2625,7 @@ msgstr "{to} kan inte läsas: {reason}."
 #: src/rename/work.rs
 #, rust-format
 msgid "{to} stays with {other} to keep the recording and its CUE sheet together."
-msgstr "{to} stannar hos {other}, så att inspelningen och dess CUE-fil hålls ihop."
+msgstr "{to} blir kvar tillsammans med {other} så att inspelningen och dess CUE-fil hålls ihop."
 
 #: src/rename/work.rs
 #, rust-format
@@ -2663,13 +2663,13 @@ msgstr "Det finns nu något annat på {from}."
 #. Translators: In “{path}: {reason}. Nothing was changed.” “it” is the original file.
 #: src/rename/work/fill.rs
 msgid "its copy on the other drive differs from it"
-msgstr "dess kopia på den andra enheten skiljer sig från den"
+msgstr "kopian på den andra enheten skiljer sig från originalet"
 
 #. Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
 #. “its notes” are the record of an earlier rename.
 #: src/rename/work/journal.rs
 msgid "its notes are by another version of the app"
-msgstr "dess anteckningar är gjorda av en annan version av appen"
+msgstr "en annan version av appen har sparat uppgifterna om namnbytet"
 
 #. Translators: A reason in “{path}: {reason}. Nothing was changed.”
 #: src/rename/work/sync.rs
@@ -2812,7 +2812,7 @@ msgstr "En CUE-lista har plats för 99 delspår"
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/draft.rs
 msgid "It has no two subtracks before the end of this file"
-msgstr "Den har inte två delspår före den här filens slut"
+msgstr "Färre än två delspår i CUE-listan börjar före filens slut"
 
 #: src/subtracks/helium.rs
 msgid "The list of Helium has no place for this tag of a subtrack"
@@ -2824,7 +2824,7 @@ msgstr "Heliums lista har bara årtalet"
 
 #: src/subtracks/helium.rs
 msgid "The list of Helium has only whole numbers, and none for 0"
-msgstr "Heliums lista har bara heltal, och inget för 0"
+msgstr "Heliums lista stöder bara heltal och tillåter inte värdet 0"
 
 #: src/subtracks/new_list.rs
 msgid "The CUE sheet beside this file is not for this file alone. Rename that CUE file to have one here"
@@ -2851,7 +2851,7 @@ msgstr "Den har färre än två låtar."
 #. Translators: “Its” refers to the CUE sheet being imported.
 #: src/subtracks/sheet.rs
 msgid "The starts of its songs are missing or not in order."
-msgstr "Dess låtar saknar starttider, eller så är de inte i ordning."
+msgstr "Låtarnas starttider saknas eller står i fel ordning."
 
 #: src/subtracks/sheet.rs
 msgid "It is too large to be a CUE sheet."
@@ -2863,7 +2863,7 @@ msgstr "CUE-listan har ett spår som inte är ett delspår, till exempel ett med
 
 #: src/subtracks/sheet/edit.rs
 msgid "The CUE sheet has no place for this tag of a subtrack"
-msgstr "CUE-listan har ingen plats för den här taggen för ett delspår"
+msgstr "I CUE-listan går det inte att ange den här taggen för ett delspår"
 
 #: src/subtracks/sheet/edit.rs
 msgid "The CUE sheet has it in one line, without quotation marks in it"
@@ -2871,7 +2871,7 @@ msgstr "I CUE-listan måste det stå på en rad, utan citattecken"
 
 #: src/tags.rs
 msgid "Musepack from before version 7 is not supported"
-msgstr "Musepack från före version 7 stöds inte"
+msgstr "Musepack stöds från och med version 7"
 
 #: src/tags.rs
 msgid "This kind of Ogg file is not supported"
@@ -2891,7 +2891,7 @@ msgstr "Så här mycket metadata i Windows Media stöds inte"
 
 #: src/tags/asf/write.rs
 msgid "Windows Media without a header extension is not supported"
-msgstr "Windows Media utan rubriktillägg (header extension) stöds inte"
+msgstr "Windows Media utan utökat filhuvud (header extension) stöds inte"
 
 #: src/tags/asf/write.rs
 msgid "Signed Windows Media is not supported"
@@ -2927,7 +2927,7 @@ msgstr "{tag}: {reason}."
 #: src/tags/carry.rs
 #, rust-format
 msgid "There is no place for values of its subtracks: {tags}."
-msgstr "Det finns ingen plats för värden för dess delspår: {tags}."
+msgstr "Det finns ingen plats för följande taggvärden för filens delspår: {tags}."
 
 #. Translators: {keys} lists the keys of tags that the new file cannot have.
 #: src/tags/carry.rs
@@ -2969,7 +2969,7 @@ msgstr "Det här fältet innehåller en bild. Det kan bara ignoreras eller tas b
 
 #: src/tags/custom.rs
 msgid "Use a name that fits in 65,534 bytes of UTF-16 including its end."
-msgstr "Använd ett namn som får plats i 65 534 byte UTF-16, slutet inräknat."
+msgstr "Använd ett namn som ryms i 65 534 byte i UTF-16 inklusive det avslutande nolltecknet."
 
 #: src/tags/custom.rs
 msgid "Use 2 to 255 characters."
@@ -3074,7 +3074,7 @@ msgstr "{tag} ({field}) tillåter bara {first}, {second} eller {third}. Använd 
 
 #: src/tags/custom.rs
 msgid "Choose fields to write in Edit Tag"
-msgstr "Välj fält att skriva i Redigera tagg"
+msgstr "Öppna Redigera tagg och välj vilka fält som ska skrivas"
 
 #: src/tags/custom.rs
 #, rust-format
@@ -3107,7 +3107,7 @@ msgstr "{name} lagrar redan den egna taggen {tag}."
 #: src/tags/custom.rs
 #, rust-format
 msgid "{field} already stores {tag}. Choose Ignore for it in that tag first."
-msgstr "{field} lagrar redan {tag}. Välj Ignorera för det i den taggen först."
+msgstr "{field} lagrar redan {tag}. Välj först Ignorera för fältet i den taggen."
 
 #: src/tags/custom.rs
 #, rust-format
@@ -3186,7 +3186,7 @@ msgstr "Det finns annan text efter det här datumet. Ändra hela datumet för at
 
 #: src/tags/date.rs
 msgid "Enter a month or a day without its year in its own column."
-msgstr "Ange en månad eller en dag utan årtal i dess egen kolumn."
+msgstr "Ange månad eller dag i respektive kolumn om årtal saknas."
 
 #: src/tags/date.rs
 msgid "Enter a date like 2004, 2004-06 or 2004-06-05."
@@ -3273,7 +3273,7 @@ msgstr "Taggarna i filen har ändrats. Nyare värden skrivs inte över"
 
 #: src/tags/error.rs
 msgid "Another program has changed the pictures in this file. Save again, or edit them again if you had done that"
-msgstr "Ett annat program har ändrat bilderna i filen. Spara igen, eller redigera dem igen om du hade gjort det"
+msgstr "Ett annat program har ändrat bilderna i filen. Om du hade redigerat bilderna behöver du göra om ändringarna. Spara sedan igen"
 
 #: src/tags/error.rs
 msgid "File changed during save"
@@ -3321,7 +3321,7 @@ msgstr "{tag}-taggen kan inte tas bort: {reason}"
 #: src/tags/error.rs
 #, rust-format
 msgid "The {tag} tag marks something as read-only that this would change"
-msgstr "{tag}-taggen har något som är markerat som skrivskyddat och som skulle ändras"
+msgstr "Ändringen skulle påverka skrivskyddade uppgifter i {tag}-taggen"
 
 #: src/tags/error.rs
 msgid "Damaged tags or audio data"
@@ -4343,7 +4343,7 @@ msgstr "ID3v1 har bara de genrer som har ett nummer"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has room for 28 characters of a comment beside a track number"
-msgstr "ID3v1 har plats för 28 tecken i en kommentar bredvid ett spårnummer"
+msgstr "I ID3v1 ryms 28 tecken i kommentaren när ett spårnummer finns"
 
 #: src/tags/id3v1.rs
 msgid "ID3v1 has room for 30 characters"
@@ -4351,7 +4351,7 @@ msgstr "ID3v1 har plats för 30 tecken"
 
 #: src/tags/kept.rs
 msgid "The file can hold it by now, and gets it when its tags are saved again"
-msgstr "Filen har plats för det nu, och får det när dess taggar sparas igen"
+msgstr "Värdet ryms nu i filen och skrivs dit nästa gång taggarna sparas"
 
 #. Translators: A split records where one value ends and another begins in a tag.
 #: src/tags/kept.rs
@@ -4638,7 +4638,7 @@ msgstr "Filen har fortfarande ett värde i ett fält som inte ändras när du sp
 
 #: src/tags/plan.rs
 msgid "The settings give this tag no field that a save writes in such files"
-msgstr "Inställningarna ger inte taggen något fält som skrivs i sådana filer när du sparar"
+msgstr "Enligt inställningarna skrivs inget fält för den här taggen i filer av den här typen"
 
 #: src/tags/plan.rs
 msgid "A save only updates the fields of this tag, and the file has none of them"
@@ -4646,7 +4646,7 @@ msgstr "När du sparar uppdateras bara fält som filen redan har, och den har in
 
 #: src/tags/plan.rs
 msgid "The comment is in its place, and the settings leave that alone"
-msgstr "Kommentaren är på dess plats, och den ändras inte enligt inställningarna"
+msgstr "Kommentaren tar upp platsen för spårnumret och får enligt inställningarna inte ändras"
 
 #: src/tags/plan.rs
 msgid "This field cannot store text"
@@ -4670,7 +4670,7 @@ msgstr "En MusicBrainz-UFID har plats för ett ID med högst 64 utskrivbara ASCI
 
 #: src/tags/plan/images.rs
 msgid "The settings leave pictures alone in this kind of metadata now"
-msgstr "Enligt inställningarna ändras inte bilder i det här slagets metadata nu"
+msgstr "Med de nuvarande inställningarna ändras inte bilder i metadata av det här slaget"
 
 #: src/tags/plan/images.rs
 msgid "The picture has no other place, and the app cannot change only a part of that tag"
@@ -4939,7 +4939,7 @@ msgstr "Det gamla spårindexet i Windows Media behöver ett spårnummer från 1 
 
 #: src/tags/text.rs
 msgid "The file can only have a total together with its number"
-msgstr "Filen kan bara ha ett antal tillsammans med dess nummer"
+msgstr "För att spara det totala antalet i filen måste du också ange motsvarande nummer"
 
 #: src/tags/text.rs
 msgid "Windows has one to five whole stars"
@@ -5127,7 +5127,7 @@ msgstr "Använd piltangenterna för att gå mellan rader, Skift för att utöka 
 
 #: src/ui/canvas/imp.rs
 msgid "Use arrow keys to move and Shift with arrows to extend the selection. Type or press F2 to edit, F4 to split names or choose a release type, status or medium, and Alt+Up and Alt+Down to move rows."
-msgstr "Använd piltangenterna för att flytta och Skift med pilarna för att utöka markeringen. Skriv eller tryck på F2 för att redigera, F4 för att dela upp namn eller välja utgåvetyp, status eller medium, och Alt+Upp och Alt+Ned för att flytta rader."
+msgstr "Använd piltangenterna för att gå mellan celler och Skift+piltangent för att utöka markeringen. Skriv eller tryck på F2 för att redigera. Tryck på F4 för att dela upp namn eller välja utgåvetyp, status eller medium. Flytta rader med Alt+Upp och Alt+Ned."
 
 #: src/ui/canvas/imp.rs
 #, rust-format
@@ -5445,7 +5445,7 @@ msgstr "Ta bort"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "Shift-click for a range or Ctrl-click to select individual columns."
-msgstr "Skift-klicka för ett område eller Ctrl-klicka för att markera enskilda kolumner."
+msgstr "Håll ned Skift och klicka för att markera ett område eller håll ned Ctrl och klicka för att markera enskilda kolumner."
 
 #. Translators: {table} is Files, Playlist or Edit Tags.
 #: src/ui/canvas/imp/column_dialog.rs
@@ -5575,7 +5575,7 @@ msgstr "Tryck på Retur för att redigera låttexten, eller Delete för att ta b
 
 #: src/ui/canvas/imp/input.rs
 msgid "This text is too long to edit in its cell. Find and Replace can change parts of it, and typing replaces it"
-msgstr "Texten är för lång för att redigeras i cellen. Sök och ersätt kan ändra delar av den, och den ersätts om du skriver"
+msgstr "Texten är för lång för att redigeras i cellen. Använd Sök och ersätt för att ändra delar av den. Om du börjar skriva ersätts hela texten"
 
 #: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
 msgid "Split into names (F4)"
@@ -5753,7 +5753,7 @@ msgstr "Med Verkställ tas alla som fanns i listan bort."
 
 #: src/ui/cells/credits.rs
 msgid "The order counts among people with the same role."
-msgstr "Ordningen gäller mellan personer med samma roll."
+msgstr "Ordningen har betydelse för personer med samma roll."
 
 #: src/ui/cells/credits.rs
 msgid "This list is for all files."
@@ -5762,15 +5762,15 @@ msgstr "Listan gäller alla filer."
 #. Translators: “They” are all of the files.
 #: src/ui/cells/credits.rs
 msgid "They also have other people, who stay as they are."
-msgstr "De har även andra personer, som är kvar som de är."
+msgstr "Filerna innehåller även andra medverkande. De uppgifterna ändras inte."
 
 #. Translators: {others} and {files} are numbers of files.
 #: src/ui/cells/credits.rs
 #, rust-format
 msgid "{others} of the {files} also has other people, who stay as they are."
 msgid_plural "{others} of the {files} also have other people, who stay as they are."
-msgstr[0] "{others} av de {files} har även andra personer, som är kvar som de är."
-msgstr[1] "{others} av de {files} har även andra personer, som är kvar som de är."
+msgstr[0] "I {others} av {files} filer finns även andra medverkande. De uppgifterna ändras inte."
+msgstr[1] "I {others} av {files} filer finns även andra medverkande. De uppgifterna ändras inte."
 
 #: src/ui/cells/credits.rs
 msgid "Locked tags get the same people in all files."
@@ -5795,7 +5795,7 @@ msgstr[1] "{files} filer har ingen plats för {role}."
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{done}. Could not remember the pattern. {reason}"
-msgstr "{done}. Kunde inte komma ihåg mönstret. {reason}"
+msgstr "{done}. Kunde inte spara mönstret till nästa gång. {reason}"
 
 #: src/ui/cells/from_name.rs
 msgid "Change the cells. The files stay as they are until you save"
@@ -5828,7 +5828,7 @@ msgstr "Använd _rensningsregler"
 
 #: src/ui/cells/from_name.rs
 msgid "Tidy names up before the pattern reads them"
-msgstr "Snygga till namnen innan mönstret läser dem"
+msgstr "Tillämpa rensningsreglerna innan mönstret används"
 
 #: src/ui/cells/from_name.rs src/ui/settings/names.rs
 msgid "Include parent _folders"
@@ -6074,7 +6074,7 @@ msgstr "Markera filerna i ett album först."
 #: src/ui/cells/lookup.rs
 #, rust-format
 msgid "Could not remember the tags. {reason}"
-msgstr "Kunde inte komma ihåg taggarna. {reason}"
+msgstr "Kunde inte spara valet av taggar till nästa gång. {reason}"
 
 #: src/ui/cells/lookup.rs
 msgid "Europe"
@@ -6086,7 +6086,7 @@ msgstr "Hela världen"
 
 #: src/ui/cells/lookup/compare.rs
 msgid "MusicBrainz returned fewer tracks than listed. Check each match."
-msgstr "MusicBrainz lämnade färre spår än det angav. Kontrollera varje par."
+msgstr "MusicBrainz skickade färre spår än angivet. Kontrollera varje par."
 
 #: src/ui/cells/lookup/compare.rs
 msgid "Overwrite existing values"
@@ -6260,7 +6260,7 @@ msgstr "Stoppa"
 
 #: src/ui/cells/lookup/search.rs
 msgid "Search sends the terms above to MusicBrainz. Search by Track Lengths sends only lengths."
-msgstr "Sök skickar orden ovan till MusicBrainz. Sök efter spårlängder skickar bara längder."
+msgstr "Med Sök skickas sökorden ovan till MusicBrainz. Med Sök efter spårlängder skickas bara spårlängderna."
 
 #: src/ui/cells/lookup/search.rs
 msgid "Tags from MusicBrainz · Covers from the Cover Art Archive"
@@ -6326,7 +6326,7 @@ msgstr[1] "Låttext till {files} filer"
 #: src/ui/cells/lyrics.rs
 #, rust-format
 msgid "These files have different lyrics now. With OK, all of them get this text, which is that of “{song}”."
-msgstr "Filerna har olika låttexter nu. Med OK får alla den här texten, som är den i ”{song}”."
+msgstr "Filerna har olika låttexter. Texten som visas kommer från ”{song}”. Om du väljer OK får alla filer texten i det här fönstret."
 
 #: src/ui/cells/lyrics.rs
 msgid "_OK"
@@ -6463,7 +6463,7 @@ msgstr "Skriv bilden till en egen fil"
 
 #: src/ui/cells/pictures.rs
 msgid "Replace the _front covers that the files have"
-msgstr "Ersätt _framsidorna som filerna har"
+msgstr "Ersätt befintliga _framsidor"
 
 #. Translators: What a picture shows, such as the front cover.
 #: src/ui/cells/pictures.rs
@@ -6648,7 +6648,7 @@ msgstr[1] "{files} filer att granska"
 
 #: src/ui/cells/recovery.rs
 msgid "You can undo your choices in the editor. Only Save writes to files."
-msgstr "Du kan ångra dina val i redigeraren. Bara Spara skriver till filer."
+msgstr "Du kan ångra dina val i redigeraren. Inget skrivs till filerna förrän du väljer Spara."
 
 #: src/ui/cells/recovery.rs src/ui/library/updates.rs
 msgid "Try Again"
@@ -6704,8 +6704,8 @@ msgstr[1] "{cells} celler delades upp"
 #, rust-format
 msgid "{split}. {cells} cell with separate values skipped, as these need the dialog"
 msgid_plural "{split}. {cells} cells with separate values skipped, as these need the dialog"
-msgstr[0] "{split}. {cells} cell med separata värden hoppades över, eftersom den behöver dialogrutan"
-msgstr[1] "{split}. {cells} celler med separata värden hoppades över, eftersom de behöver dialogrutan"
+msgstr[0] "{split}. {cells} cell med separata värden hoppades över. Använd dialogrutan för att dela upp den"
+msgstr[1] "{split}. {cells} celler med separata värden hoppades över. Använd dialogrutan för att dela upp dem"
 
 #. Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
 #. such as “3 Files”.
@@ -6760,7 +6760,7 @@ msgstr "Dela ald_rig upp"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Have a name stay whole from now on"
-msgstr "Låt ett namn vara helt från och med nu"
+msgstr "Undanta ett namn från uppdelning i fortsättningen"
 
 #. Translators: Joiners are the texts between names, such as “feat.” or “&”.
 #: src/ui/cells/split/dialog.rs
@@ -6863,15 +6863,15 @@ msgstr "Filer markerar delarna i en uppdelning med ␟. Ta bort det från rad {r
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "{tag} is not split. The library only uses a sort order with as many names."
-msgstr "{tag} är inte uppdelad. Biblioteket använder bara sorteringsnamn som är lika många som namnen."
+msgstr "{tag} räknas som ett enda namn eftersom taggen inte är uppdelad. Ange ett enda sorteringsnamn om biblioteket ska använda det."
 
 #. Translators: {tag} is a tag with a sort order, such as “Artist”.
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "{tag} has {names} name. The library only uses a sort order with as many names."
 msgid_plural "{tag} has {names} names. The library only uses a sort order with as many names."
-msgstr[0] "{tag} har {names} namn. Biblioteket använder bara sorteringsnamn som är lika många."
-msgstr[1] "{tag} har {names} namn. Biblioteket använder bara sorteringsnamn som är lika många."
+msgstr[0] "{tag} har {names} namn. Biblioteket använder bara sorteringsnamnen om antalet stämmer överens."
+msgstr[1] "{tag} har {names} namn. Biblioteket använder bara sorteringsnamnen om antalet stämmer överens."
 
 #: src/ui/cells/split/dialog.rs
 msgid "Never Split"
@@ -6879,7 +6879,7 @@ msgstr "Dela aldrig upp"
 
 #: src/ui/cells/split/dialog.rs
 msgid "This name stays whole from now on, also within a longer text. The Multiple Artists page of the settings lists such names."
-msgstr "Namnet är helt från och med nu, även i en längre text. Sådana namn finns på sidan Flera artister i inställningarna."
+msgstr "Namnet delas inte längre upp, inte heller när det ingår i en längre text. Du hittar sådana namn under Flera artister i inställningarna."
 
 #: src/ui/cells/split/dialog.rs
 msgid "Name that is never split"
@@ -6925,7 +6925,7 @@ msgstr[1] "Tempot i {songs} låtar beräknas utifrån ljudet."
 
 #: src/ui/cells/tempo.rs
 msgid "Calculated tempos can be wildly wrong. Consistent means the estimates agree. Even halving or doubling the number may miss the beat. Check by ear before saving."
-msgstr "Beräknade tempon kan vara helt fel. Samstämmigt betyder att uppskattningarna är överens. Inte ens halva eller dubbla talet behöver följa takten. Lyssna och kontrollera innan du sparar."
+msgstr "Det beräknade tempot kan vara helt fel. Samstämmigt betyder att uppskattningarna stämmer överens. Även om du halverar eller fördubblar värdet kan det bli fel. Lyssna och kontrollera innan du sparar."
 
 #: src/ui/cells/tempo.rs
 msgid "A question mark beside a row and its BPM means the result is unsure."
@@ -6933,7 +6933,7 @@ msgstr "Ett frågetecken bredvid en rad och dess BPM betyder att resultatet är 
 
 #: src/ui/cells/tempo.rs
 msgid "Consistent BPM · Both detectors and three parts of the song agree"
-msgstr "Samstämmigt BPM · Båda metoderna och tre delar av låten är överens"
+msgstr "Samstämmigt BPM · Metoderna stämmer överens och tempot är ungefär detsamma i tre delar av låten"
 
 #: src/ui/cells/tempo.rs
 msgid "Unsure BPM · Tap along to check the tempo"
@@ -6980,7 +6980,7 @@ msgstr "— BPM"
 
 #: src/ui/cells/values.rs
 msgid "To split this text, turn on NUL characters under Settings → Multiple Values"
-msgstr "Slå på NUL-tecken under Inställningar → Flera värden för att kunna dela upp den här texten"
+msgstr "Aktivera ”Dela upp vid NUL-tecken (visas som ␀)” under Inställningar → Flera värden för att dela upp den här texten"
 
 #: src/ui/cells/values.rs
 msgid "Choose a cell of artists, or of a tag with several values such as Genre or Label"
@@ -7013,7 +7013,7 @@ msgstr "Verkställ tömmer taggen."
 
 #: src/ui/cells/values.rs
 msgid "Where the tag holds only one value, Save joins these with a semicolon and a space."
-msgstr "Där taggen bara har plats för ett värde slår Spara ihop dem med semikolon och mellanslag."
+msgstr "Om taggen bara rymmer ett värde sammanfogas värdena med semikolon och mellanslag när du väljer Spara."
 
 #: src/ui/cells/values.rs
 msgid "Each row is one value. You can undo the edit before saving."
@@ -7136,7 +7136,7 @@ msgstr "Lägg till ett nummer"
 
 #: src/ui/convert/advanced.rs
 msgid "Also the list of subtracks. A CUE sheet beside the new file counts in any case."
-msgstr "Även listan över delspår. En CUE-fil bredvid den nya filen räknas alltid."
+msgstr "Även listan över delspår kopieras. En CUE-fil bredvid den nya filen gäller oavsett inställning."
 
 #: src/ui/convert/advanced.rs
 msgid "If a file with the new name is there"
@@ -7205,7 +7205,7 @@ msgstr "Samplingsfrekvens"
 #. Translators: The highest tone that a file keeps, such as 16 kHz, is chosen after this.
 #: src/ui/convert/advanced.rs
 msgid "Cut off above"
-msgstr "Skär bort över"
+msgstr "Ta bort frekvenser över"
 
 #: src/ui/convert/advanced.rs
 msgid "0 (fastest)"
@@ -7521,8 +7521,8 @@ msgstr "Stoppad. {result}"
 #, rust-format
 msgid "{files} file lacks something of the original"
 msgid_plural "{files} files lack something of the original"
-msgstr[0] "{files} fil saknar något av originalet"
-msgstr[1] "{files} filer saknar något av originalet"
+msgstr[0] "I {files} fil saknas en del av originalets innehåll"
+msgstr[1] "I {files} filer saknas en del av originalets innehåll"
 
 #: src/ui/convert/running.rs
 #, rust-format
@@ -7679,8 +7679,8 @@ msgstr "{name} har osparade ändringar, som gjordes för de fält som taggen har
 #, rust-format
 msgid "Only the library has its value for {files} file. This value is lost."
 msgid_plural "Only the library has its value for {files} files. These values are lost."
-msgstr[0] "Bara biblioteket har taggens värde för {files} fil. Värdet går förlorat."
-msgstr[1] "Bara biblioteket har taggens värde för {files} filer. Värdena går förlorade."
+msgstr[0] "För {files} fil finns taggens värde bara i biblioteket. Värdet går förlorat."
+msgstr[1] "För {files} filer finns taggens värden bara i biblioteket. Värdena går förlorade."
 
 #. Translators: The app decides what to do with a field.
 #: src/ui/custom_tags/dialog.rs
@@ -7690,7 +7690,7 @@ msgstr "Standard"
 #. Translators: Ignore and Remove are choices of what the app does with a field.
 #: src/ui/custom_tags/dialog.rs
 msgid "This field comes with the app, so it stays in the list. Choose Ignore to leave it alone in files, or Remove to take it out of them."
-msgstr "Det här fältet följer med appen, så det står kvar i listan. Välj Ignorera för att inte röra det i filer, eller Ta bort för att ta bort det från dem."
+msgstr "Det här fältet ingår i appen och finns därför alltid kvar i listan. Välj Ignorera för att lämna fältet oförändrat i filerna eller Ta bort för att ta bort det ur filerna."
 
 #. Translators: The name of a list: the artists of a credit, split from its text.
 #: src/ui/custom_tags/dialog.rs
@@ -7888,7 +7888,7 @@ msgstr "Det finns ingen sådan fil i biblioteket"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Put every field of this tag on Default and in its usual place, and take out the added ones"
-msgstr "Ställ alla taggens fält på Standard och på deras vanliga plats, och ta bort dem som har lagts till"
+msgstr "Återställ taggens inbyggda fält till Standard i deras ursprungliga ordning och ta bort alla tillagda fält"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Every field of this tag is on Default already"
@@ -8024,7 +8024,7 @@ msgstr "{usage}: appen gör ingenting med fältet."
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{usage}: a save stores the pictures there that you add, replace or describe, and removes those that you remove. It leaves all others as they are."
-msgstr "{usage}: när du sparar skrivs de bilder dit som du lägger till, ersätter eller beskriver, och de som du tar bort försvinner. Alla andra är kvar som de är."
+msgstr "{usage}: när du sparar skrivs bilder som du har lagt till, ersatt eller beskrivit till fältet. Bilder som du har tagit bort försvinner. Övriga bilder ändras inte."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "The tag has the pictures of all these fields."
@@ -8066,7 +8066,7 @@ msgstr "I Matroska- och WebM-filer bestämmer bara Bilder vad som händer med bi
 #. Translators: Metadata in Files is a group of the settings.
 #: src/ui/custom_tags/dialog.rs
 msgid "What Metadata in Files has for a kind of metadata comes first."
-msgstr "Det som Metadata i filer har för ett slags metadata går före."
+msgstr "För varje slags metadata gäller i första hand inställningen under Metadata i filer."
 
 #. Translators: Metadata in Files is a group of the settings. {choices} are the choices
 #. there, such as: Read only (ID3v1, Lyrics3), Ignore (APEv2)
@@ -8082,7 +8082,7 @@ msgstr "Vill du ta bort ”{name}”?"
 
 #: src/ui/editor.rs
 msgid "A save also writes the open files without an edit in which the settings under Metadata in Files and Tag Mapping change something"
-msgstr "När du sparar skrivs även öppna filer utan ändringar, om inställningarna under Metadata i filer och Taggkoppling ändrar något i dem"
+msgstr "När du sparar tillämpas inställningarna under Metadata i filer och Taggkoppling även på öppna filer som du inte har redigerat. Om inställningarna medför ändringar skrivs även de filerna"
 
 #: src/ui/editor.rs
 msgid "The tag editor has changes that are not saved"
@@ -8198,7 +8198,7 @@ msgstr "När du sparar ändras {first}, {second} och {last}"
 
 #: src/ui/editor/gain.rs
 msgid "Wait for the calculation to finish, or stop it, before closing"
-msgstr "Vänta tills beräkningen är klar, eller stoppa den, innan du stänger"
+msgstr "Vänta tills beräkningen är klar eller stoppa den innan du stänger"
 
 #: src/ui/editor/gain.rs
 #, rust-format
@@ -8271,7 +8271,7 @@ msgstr "Sparandet avbröts i förtid. Öppna filerna igen för att kontrollera d
 
 #: src/ui/editor/saving.rs
 msgid "Finishing a large file"
-msgstr "Avslutar en stor fil"
+msgstr "Slutför sparandet av en stor fil"
 
 #: src/ui/editor/saving.rs
 #, rust-format
@@ -8284,7 +8284,7 @@ msgstr "Knacka BPM"
 
 #: src/ui/editor/tempo.rs
 msgid "Select Unsure BPM"
-msgstr "Markera osäkra BPM"
+msgstr "Markera osäkra BPM-värden"
 
 #: src/ui/editor/tempo.rs src/ui/wizard/field.rs
 msgid "Halve BPM"
@@ -8302,8 +8302,8 @@ msgstr "Det finns inga osäkra BPM-värden i listan"
 #, rust-format
 msgid "Unsure BPM · {files} selected"
 msgid_plural "Unsure BPM · {files} selected"
-msgstr[0] "Osäkra BPM · {files} markerad"
-msgstr[1] "Osäkra BPM · {files} markerade"
+msgstr[0] "Osäkra BPM-värden · {files} markerat"
+msgstr[1] "Osäkra BPM-värden · {files} markerade"
 
 #: src/ui/file_manager.rs
 msgid "Show in Explorer"
@@ -8358,7 +8358,7 @@ msgstr "Inga problem"
 
 #: src/ui/issues.rs
 msgid "A save does nothing beyond the edits that are shown"
-msgstr "När du sparar ändras inget utöver de ändringar som visas"
+msgstr "När du sparar görs bara de ändringar som visas"
 
 #: src/ui/issues.rs
 #, rust-format
@@ -8392,7 +8392,7 @@ msgstr[1] "Visa andra ändringar i {files} filer"
 
 #: src/ui/issues.rs
 msgid "There are no edits in hidden columns or pictures and no values only in the library."
-msgstr "Det finns inga ändringar i dolda kolumner eller bilder och inga värden bara i biblioteket."
+msgstr "Det finns inga ändringar i dolda kolumner eller bilder och inga värden som bara finns i biblioteket."
 
 #: src/ui/issues.rs
 #, rust-format
@@ -8414,7 +8414,7 @@ msgstr "{tag}: {values} · Fil: {file}"
 #: src/ui/issues.rs
 #, rust-format
 msgid "{tag} · This tag holds one value. Save writes {value}."
-msgstr "{tag} · Den här taggen har plats för ett värde. Spara skriver {value}."
+msgstr "{tag} · Den här taggen rymmer bara ett värde. När du sparar skrivs {value}."
 
 #: src/ui/issues.rs
 msgid "Edits in hidden columns"
@@ -8502,8 +8502,8 @@ msgstr "Kommer inte åt mappen: {reason}"
 #, rust-format
 msgid "The library forgets {files} file in {path}. The file stays on disk, and adding the folder again lists it anew."
 msgid_plural "The library forgets {files} files in {path}. The files stay on disk, and adding the folder again lists them anew."
-msgstr[0] "Biblioteket glömmer {files} fil i {path}. Filen finns kvar på disken, och kommer tillbaka om du lägger till mappen igen."
-msgstr[1] "Biblioteket glömmer {files} filer i {path}. Filerna finns kvar på disken, och kommer tillbaka om du lägger till mappen igen."
+msgstr[0] "{files} fil i {path} tas bort från biblioteket. Filen finns kvar på disken och visas på nytt om du lägger till mappen igen."
+msgstr[1] "{files} filer i {path} tas bort från biblioteket. Filerna finns kvar på disken och visas på nytt om du lägger till mappen igen."
 
 #: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Failed to read the library index"
@@ -8638,8 +8638,8 @@ msgstr "Lägg till i bibliotek"
 #, rust-format
 msgid "Only the library has some values of {files} file. They are lost."
 msgid_plural "Only the library has some values of {files} files. They are lost."
-msgstr[0] "Bara biblioteket har vissa värden för {files} fil. De går förlorade."
-msgstr[1] "Bara biblioteket har vissa värden för {files} filer. De går förlorade."
+msgstr[0] "Vissa värden för {files} fil finns bara i biblioteket. De värdena går förlorade."
+msgstr[1] "Vissa värden för {files} filer finns bara i biblioteket. De värdena går förlorade."
 
 #. Translators: The user is to do this, as something about the subtracks of a file is unclear.
 #: src/ui/library.rs
@@ -8669,7 +8669,7 @@ msgstr "Du kan också dra mappar från filhanteraren till det här fönstret."
 
 #: src/ui/library/adding.rs
 msgid "Add a folder to start your library"
-msgstr "Lägg till en mapp för att börja ditt bibliotek"
+msgstr "Lägg till en mapp för att komma igång med biblioteket"
 
 #: src/ui/library/adding.rs
 msgid "Add a Folder"
@@ -8820,15 +8820,15 @@ msgstr "Biblioteksmapparna i den tas också bort från biblioteket."
 #, rust-format
 msgid "Only the library has some values of {files} file. They are lost, also if you take the file out of the Recycle Bin again."
 msgid_plural "Only the library has some values of {files} files. They are lost, also if you take the files out of the Recycle Bin again."
-msgstr[0] "Bara biblioteket har vissa värden för {files} fil. De går förlorade, även om du tar tillbaka filen från Papperskorgen."
-msgstr[1] "Bara biblioteket har vissa värden för {files} filer. De går förlorade, även om du tar tillbaka filerna från Papperskorgen."
+msgstr[0] "Vissa värden för {files} fil finns bara i biblioteket. De värdena går förlorade även om du återställer filen från Papperskorgen."
+msgstr[1] "Vissa värden för {files} filer finns bara i biblioteket. De värdena går förlorade även om du återställer filerna från Papperskorgen."
 
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "Only the library has some values of {files} file. They are lost, also if you take the file out of the trash again."
 msgid_plural "Only the library has some values of {files} files. They are lost, also if you take the files out of the trash again."
-msgstr[0] "Bara biblioteket har vissa värden för {files} fil. De går förlorade, även om du tar tillbaka filen från papperskorgen."
-msgstr[1] "Bara biblioteket har vissa värden för {files} filer. De går förlorade, även om du tar tillbaka filerna från papperskorgen."
+msgstr[0] "Vissa värden för {files} fil finns bara i biblioteket. De värdena går förlorade även om du återställer filen från papperskorgen."
+msgstr[1] "Vissa värden för {files} filer finns bara i biblioteket. De värdena går förlorade även om du återställer filerna från papperskorgen."
 
 #: src/ui/library/deleting.rs
 msgid "There is no Recycle Bin for this, so it can only be deleted permanently."
@@ -8892,7 +8892,7 @@ msgstr "Kunde inte raderas"
 
 #: src/ui/library/deleting.rs
 msgid "Stopped. What was deleted until then is gone."
-msgstr "Stoppad. Det som raderades fram till dess är borta."
+msgstr "Raderingen stoppades. Det som redan har raderats är borta."
 
 #: src/ui/library/deleting.rs
 msgid "It could not be deleted."
@@ -9007,11 +9007,11 @@ msgstr "{gain} dB"
 
 #: src/ui/library/forgetting.rs
 msgid "The library forgets this file. Nothing on your drives changes."
-msgstr "Biblioteket glömmer den här filen. Inget ändras på dina enheter."
+msgstr "Filen tas bort från biblioteket. Inget ändras på dina enheter."
 
 #: src/ui/library/forgetting.rs
 msgid "The library forgets these files. Nothing on your drives changes."
-msgstr "Biblioteket glömmer de här filerna. Inget ändras på dina enheter."
+msgstr "Filerna tas bort från biblioteket. Inget ändras på dina enheter."
 
 #: src/ui/library/forgetting.rs
 #, rust-format
@@ -9024,8 +9024,8 @@ msgstr[1] "{files} filer går inte att nå just nu, och kommer tillbaka när du 
 #, rust-format
 msgid "Only the library has some values of {files} file. They are lost, and do not come back with a refresh."
 msgid_plural "Only the library has some values of {files} files. They are lost, and do not come back with a refresh."
-msgstr[0] "Bara biblioteket har vissa värden för {files} fil. De går förlorade och kommer inte tillbaka när du uppdaterar."
-msgstr[1] "Bara biblioteket har vissa värden för {files} filer. De går förlorade och kommer inte tillbaka när du uppdaterar."
+msgstr[0] "Vissa värden för {files} fil finns bara i biblioteket. De värdena går förlorade och kommer inte tillbaka när du uppdaterar."
+msgstr[1] "Vissa värden för {files} filer finns bara i biblioteket. De värdena går förlorade och kommer inte tillbaka när du uppdaterar."
 
 #: src/ui/library/forgetting.rs
 #, rust-format
@@ -9043,11 +9043,11 @@ msgstr[1] "Ta bort {files} saknade filer från biblioteket?"
 
 #: src/ui/library/forgetting.rs
 msgid "The library has values that did not fit into the tags of this file. They are nowhere else, and are lost if you remove it."
-msgstr "Biblioteket har värden som inte fick plats i filens taggar. De finns ingen annanstans, och går förlorade om du tar bort filen."
+msgstr "Vissa värden fick inte plats i filens taggar. De finns bara i biblioteket och går förlorade om du tar bort filen därifrån."
 
 #: src/ui/library/forgetting.rs
 msgid "The library has values that did not fit into the tags of these files. They are nowhere else, and are lost if you remove them."
-msgstr "Biblioteket har värden som inte fick plats i filernas taggar. De finns ingen annanstans, och går förlorade om du tar bort filerna."
+msgstr "Vissa värden fick inte plats i filernas taggar. De finns bara i biblioteket och går förlorade om du tar bort filerna därifrån."
 
 #: src/ui/library/forgetting.rs
 msgid "Keep"
@@ -9169,48 +9169,48 @@ msgstr "Bibliotek, mappar och taggar"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by artist"
-msgstr "Alla biblioteks filer efter artist"
+msgstr "Filer från alla bibliotek efter artist"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by album artist"
-msgstr "Alla biblioteks filer efter albumartist"
+msgstr "Filer från alla bibliotek efter albumartist"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by album"
-msgstr "Alla biblioteks filer efter album"
+msgstr "Filer från alla bibliotek efter album"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by title"
-msgstr "Alla biblioteks filer efter titel"
+msgstr "Filer från alla bibliotek efter titel"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by genre"
-msgstr "Alla biblioteks filer efter genre"
+msgstr "Filer från alla bibliotek efter genre"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by release year"
-msgstr "Alla biblioteks filer efter utgivningsår"
+msgstr "Filer från alla bibliotek efter utgivningsår"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by recording year"
-msgstr "Alla biblioteks filer efter inspelningsår"
+msgstr "Filer från alla bibliotek efter inspelningsår"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by release type"
-msgstr "Alla biblioteks filer efter utgåvetyp"
+msgstr "Filer från alla bibliotek efter utgåvetyp"
 
 #. Translators: This label is the company that has released the music.
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by label"
-msgstr "Alla biblioteks filer efter skivbolag"
+msgstr "Filer från alla bibliotek efter skivbolag"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The favorites of every library"
-msgstr "Alla biblioteks favoriter"
+msgstr "Favoriter från alla bibliotek"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by rating"
-msgstr "Alla biblioteks filer efter betyg"
+msgstr "Filer från alla bibliotek efter betyg"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Artist"
@@ -9590,7 +9590,7 @@ msgstr "_Ta bort saknade filer"
 
 #: src/ui/library/refresh.rs
 msgid "The library forgets files that are no longer in their folder. It keeps files whose folder cannot be read now, such as on a network share that is not connected."
-msgstr "Biblioteket glömmer filer som inte längre finns i sin mapp. Det behåller filer vars mapp inte kan läsas nu, till exempel i en nätverksmapp som inte är ansluten."
+msgstr "Filer som inte längre finns i sin mapp tas bort från biblioteket. Filerna finns kvar i biblioteket om mappen inte kan läsas, till exempel om en nätverksmapp inte är ansluten."
 
 #: src/ui/library/refresh.rs
 msgid "_Force refresh"
@@ -9606,11 +9606,11 @@ msgstr "_Uppdatera"
 
 #: src/ui/library/renaming.rs
 msgid "The app was interrupted while it renamed files, and cannot finish it or put them back now. It tries again when it starts, when the library is refreshed (F5), and when you open Rename Files."
-msgstr "Appen avbröts medan den bytte namn på filer, och kan nu varken slutföra det eller återställa dem. Den försöker igen när den startar, när biblioteket uppdateras (F5) och när du öppnar Byt namn på filer."
+msgstr "Appen avbröts under ett namnbyte och kan just nu varken slutföra namnbytet eller återställa filerna. Den försöker igen när den startar, när biblioteket uppdateras (F5) och när du öppnar Byt namn på filer."
 
 #: src/ui/library/renaming.rs
 msgid "Renaming is still halfway"
-msgstr "Namnbytet är fortfarande halvfärdigt"
+msgstr "Namnbytet är inte slutfört"
 
 #: src/ui/library/renaming.rs
 msgid "The last rename is undone, but there is something to know"
@@ -9801,15 +9801,15 @@ msgstr "Spela upp härifrån"
 
 #: src/ui/library/subtracks.rs
 msgid "Split at Playback Position"
-msgstr "Dela där det spelas"
+msgstr "Dela vid uppspelningspositionen"
 
 #: src/ui/library/subtracks.rs
 msgid "Have a subtrack start at the place that is heard now (Ctrl+T)"
-msgstr "Låt ett delspår börja på det ställe som hörs nu (Ctrl+T)"
+msgstr "Lägg till ett delspår som börjar vid den aktuella uppspelningspositionen (Ctrl+T)"
 
 #: src/ui/library/subtracks.rs
 msgid "Have the subtrack before the selected one go on through it"
-msgstr "Låt delspåret före det markerade fortsätta genom det"
+msgstr "Förläng föregående delspår så att det även omfattar det markerade delspåret"
 
 #: src/ui/library/subtracks.rs
 msgid "Join with Previous"
@@ -9934,7 +9934,7 @@ msgstr "Välj var delspåren ska sparas."
 
 #: src/ui/library/subtracks.rs
 msgid "The lists of subtracks differ. Save makes them the same."
-msgstr "Listorna över delspår skiljer sig åt. Spara gör dem lika."
+msgstr "Listorna över delspår skiljer sig åt. När du sparar får de samma innehåll."
 
 #: src/ui/library/subtracks.rs
 msgid "The subtracks in the tags are removed."
@@ -10031,7 +10031,7 @@ msgstr "Slut"
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available. Choose Update in the title bar to see what is new."
-msgstr "Version {version} finns. Välj Ny version i namnlisten för att se vad som är nytt."
+msgstr "Version {version} är tillgänglig. Välj Ny version i namnlisten för att se vad som är nytt."
 
 #. Translators: This is about the version that the user has.
 #: src/ui/library/updates.rs
@@ -10059,7 +10059,7 @@ msgstr "Version {version} är installerad och används nästa gång appen starta
 
 #: src/ui/library/updates.rs
 msgid "Restart to Update"
-msgstr "Starta om för ny version"
+msgstr "Starta om för att uppdatera"
 
 #: src/ui/library/updates.rs
 #, rust-format
@@ -10093,7 +10093,7 @@ msgstr "Version {version} finns. Du har {current}."
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available. You have {current}, which cannot install it by itself. Download it from {website}"
-msgstr "Version {version} finns. Du har {current}, som inte kan installera den själv. Hämta den från {website}"
+msgstr "Version {version} är tillgänglig. Din version ({current}) kan inte installera uppdateringen automatiskt. Hämta den nya versionen från {website}"
 
 #: src/ui/library/updates.rs
 #, rust-format
@@ -10268,12 +10268,12 @@ msgstr "Några av de gamla filerna kunde inte raderas: {reason}. Appen försöke
 #: src/ui/library/worker.rs
 #, rust-format
 msgid "The folder {folder} keeps its capitals, as a program uses something in it."
-msgstr "Mappen {folder} behåller sina versaler, eftersom ett program använder något i den."
+msgstr "Mappen {folder} behåller sitt nuvarande skiftläge eftersom ett program använder något i mappen."
 
 #: src/ui/library/worker.rs
 #, rust-format
 msgid "The library could not take the new names: {error}. It tries again when the app starts."
-msgstr "Biblioteket kunde inte ta emot de nya namnen: {error}. Det försöker igen när appen startar."
+msgstr "Det gick inte att uppdatera biblioteket med de nya namnen: {error}. Appen försöker igen när den startar."
 
 #: src/ui/measuring.rs
 msgid "The file has changed since it was read"
@@ -10364,11 +10364,11 @@ msgstr "Byt bara namn"
 
 #: src/ui/rename/editor.rs
 msgid "Move and rename"
-msgstr "Flytta och byt namn"
+msgstr "Flytta med nytt namn"
 
 #: src/ui/rename/editor.rs
 msgid "Copy and rename"
-msgstr "Kopiera och byt namn"
+msgstr "Kopiera med nytt namn"
 
 #: src/ui/rename/editor.rs src/ui/wizard/template/editor.rs
 msgid "Edit Template"
@@ -10553,7 +10553,7 @@ msgstr "OK"
 
 #: src/ui/rename/part.rs
 msgid "A slash is replaced here too. It does not start a new folder."
-msgstr "Ett snedstreck ersätts även här. Det börjar inte en ny mapp."
+msgstr "Snedstreck ersätts även här och skapar inga nya mappar."
 
 #: src/ui/rename/part.rs
 msgid "Use this part"
@@ -10563,7 +10563,7 @@ msgstr "Använd den här delen"
 #: src/ui/rename/part.rs
 #, rust-format
 msgid "A file without it uses {name}."
-msgstr "En fil utan den använder {name}."
+msgstr "Om taggen saknas används {name} i stället."
 
 #. Translators: Both are the text before the tag and the one after it.
 #: src/ui/rename/part.rs
@@ -10602,7 +10602,7 @@ msgstr "Okända siffror"
 
 #: src/ui/rename/part.rs
 msgid "Characters of the tag. The rest is cut off."
-msgstr "Tecken från taggen. Resten skärs bort."
+msgstr "Antal tecken från taggen. Resten utelämnas."
 
 #: src/ui/rename/part.rs
 msgid "Max length"
@@ -10618,7 +10618,7 @@ msgstr "Ingen gräns"
 
 #: src/ui/rename/part.rs
 msgid "Leave it out, with the text before and after it"
-msgstr "Utelämna den, med texten före och efter den"
+msgstr "Utelämna taggen och texten före och efter den"
 
 #. Translators: A choice for a file without the tag. The field for the text comes after it.
 #: src/ui/rename/part.rs
@@ -10627,7 +10627,7 @@ msgstr "Skriv"
 
 #: src/ui/rename/part.rs
 msgid "Text for a file without it"
-msgstr "Text för en fil utan den"
+msgstr "Text om taggen saknas"
 
 #: src/ui/rename/part.rs
 msgid "Use another tag"
@@ -10789,7 +10789,7 @@ msgstr "Uppdaterar filnamnen i den."
 
 #: src/ui/rename/tree.rs
 msgid "A disc. Its folder gets this name, with all that is in it."
-msgstr "En skiva. Dess mapp får det här namnet, med allt som finns i den."
+msgstr "En skiva. Skivans mapp får det här namnet och allt innehåll följer med."
 
 #: src/ui/rename/tree.rs
 msgid "New names"
@@ -10857,11 +10857,11 @@ msgstr "Den här mallen kan inte användas nu"
 
 #: src/ui/rename/window.rs
 msgid "Moves and renames inside the library folder that each file is in."
-msgstr "Flyttar och byter namn i den biblioteksmapp som varje fil finns i."
+msgstr "Flyttar varje fil inom den biblioteksmapp där den ligger och byter namn på filen."
 
 #: src/ui/rename/window.rs
 msgid "Copies and renames inside the library folder that each file is in."
-msgstr "Kopierar och byter namn i den biblioteksmapp som varje fil finns i."
+msgstr "Kopierar varje fil inom den biblioteksmapp där den ligger och ger kopian ett nytt namn."
 
 #: src/ui/rename/window.rs
 #, rust-format
@@ -10914,8 +10914,8 @@ msgstr[1] "Radera {copies} kopior som skapades vid det senaste namnbytet"
 #, rust-format
 msgid "Give the {files} file its old name and folder back"
 msgid_plural "Give the {files} files their old names and folders back"
-msgstr[0] "Ge {files} fil tillbaka sitt gamla namn och sin gamla mapp"
-msgstr[1] "Ge {files} filer tillbaka sina gamla namn och mappar"
+msgstr[0] "Återställ det tidigare namnet och den tidigare mappen för {files} fil"
+msgstr[1] "Återställ de tidigare namnen och mapparna för {files} filer"
 
 #: src/ui/rename/window.rs
 msgid "Could not delete the template"
@@ -10929,7 +10929,7 @@ msgstr "Lämna filerna som de är"
 #: src/ui/rename/window.rs
 #, rust-format
 msgid "Forget the earlier rename. Its files stay where they are now, and some can have names that start with {start}"
-msgstr "Glöm det tidigare namnbytet. Dess filer blir kvar där de är nu, och några kan ha namn som börjar med {start}"
+msgstr "Glöm det tidigare namnbytet. Filerna blir kvar där de är nu. Vissa filnamn kan börja med {start}"
 
 #: src/ui/rename/window.rs
 msgid "Files are being renamed"
@@ -10956,7 +10956,7 @@ msgstr "Inget ändrades."
 #: src/ui/rename/window.rs
 #, rust-format
 msgid "The files need {needed}, and {place} has {left} left. Nothing was changed."
-msgstr "Filerna behöver {needed}, och {place} har {left} kvar. Inget ändrades."
+msgstr "Filerna kräver {needed} men det finns bara {left} ledigt i {place}. Inget ändrades."
 
 #: src/ui/rename/window.rs
 msgid "Not enough space"
@@ -10981,12 +10981,12 @@ msgstr "{path}: {reason}. Inget ändrades."
 
 #: src/ui/rename/window.rs
 msgid "An earlier rename is still halfway"
-msgstr "Ett tidigare namnbyte är fortfarande halvfärdigt"
+msgstr "Ett tidigare namnbyte är inte slutfört"
 
 #: src/ui/rename/window.rs
 #, rust-format
 msgid "The app was interrupted, and cannot finish it or put its files back now: {reason}. It tries again when you open this window, when the library is refreshed (F5), and when it starts."
-msgstr "Appen avbröts, och kan nu varken slutföra det eller återställa filerna: {reason}. Den försöker igen när du öppnar det här fönstret, när biblioteket uppdateras (F5) och när den startar."
+msgstr "Appen avbröts och kan just nu varken slutföra namnbytet eller återställa filerna: {reason}. Den försöker igen när du öppnar det här fönstret, när biblioteket uppdateras (F5) och när appen startar."
 
 #: src/ui/rename/window.rs
 msgid "Only renames. The files stay in their folders."
@@ -11073,22 +11073,22 @@ msgstr "{files} och {subtracks}"
 #, rust-format
 msgid "This measures {rows}, and saves the gain and the peak of each track and of {albums} album in the files. Values that they already have for these are replaced."
 msgid_plural "This measures {rows}, and saves the gain and the peak of each track and of {albums} albums in the files. Values that they already have for these are replaced."
-msgstr[0] "Det här mäter {rows} och sparar förstärkningen och toppvärdet för varje spår och för {albums} album i filerna. Värden som de redan har för dessa ersätts."
-msgstr[1] "Det här mäter {rows} och sparar förstärkningen och toppvärdet för varje spår och för {albums} album i filerna. Värden som de redan har för dessa ersätts."
+msgstr[0] "Appen mäter {rows} och sparar förstärkning och toppvärde för varje spår och för {albums} album i filerna. Befintliga värden för dessa uppgifter ersätts."
+msgstr[1] "Appen mäter {rows} och sparar förstärkning och toppvärde för varje spår och för {albums} album i filerna. Befintliga värden för dessa uppgifter ersätts."
 
 #. Translators: {rows} is a text such as “2 files”, “3 subtracks” or both.
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "This measures {rows}, and saves the gain and the peak of {albums} album in the files. Values that they already have for these are replaced."
 msgid_plural "This measures {rows}, and saves the gain and the peak of {albums} albums in the files. Values that they already have for these are replaced."
-msgstr[0] "Det här mäter {rows} och sparar förstärkningen och toppvärdet för {albums} album i filerna. Värden som de redan har för detta ersätts."
-msgstr[1] "Det här mäter {rows} och sparar förstärkningen och toppvärdet för {albums} album i filerna. Värden som de redan har för dessa ersätts."
+msgstr[0] "Appen mäter {rows} och sparar förstärkning och toppvärde för {albums} album i filerna. Befintliga värden för dessa uppgifter ersätts."
+msgstr[1] "Appen mäter {rows} och sparar förstärkning och toppvärde för {albums} album i filerna. Befintliga värden för dessa uppgifter ersätts."
 
 #. Translators: {rows} is a text such as “2 files”, “3 subtracks” or both.
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "This measures {rows}, and saves the gain and the peak of each track in the files. Values that they already have for these are replaced."
-msgstr "Det här mäter {rows} och sparar förstärkningen och toppvärdet för varje spår i filerna. Värden som de redan har för dessa ersätts."
+msgstr "Appen mäter {rows} och sparar förstärkning och toppvärde för varje spår i filerna. Befintliga värden för dessa uppgifter ersätts."
 
 #: src/ui/replaygain/dialog.rs
 msgid "Tracks with the same album and album artist are one album. Without an album artist, they also have to be in the same folder. Only the selection counts. If you select a file and its subtracks for the same album, the whole file counts once."
@@ -11187,11 +11187,11 @@ msgstr "Sök"
 #. Translators: Metadata in Files and Tag Mapping are pages of the settings.
 #: src/ui/settings/advanced.rs
 msgid "Metadata in Files chooses which kinds of metadata a save writes or removes, such as ID3v1. Tag Mapping chooses the fields that files store each tag in, such as TPE1 for Artist."
-msgstr "I Metadata i filer väljer du vilka slags metadata som skrivs eller tas bort när du sparar, till exempel ID3v1. I Taggkoppling väljer du de fält som filer har varje tagg i, till exempel TPE1 för Artist."
+msgstr "Under Metadata i filer väljer du vilka slags metadata som ska skrivas eller tas bort när du sparar, till exempel ID3v1. Under Taggkoppling väljer du vilka fält som ska lagra varje tagg, till exempel TPE1 för Artist."
 
 #: src/ui/settings/advanced.rs
 msgid "A wrong choice can delete tags from many files with one save, and the app cannot bring them back. It can also put tags where other programs do not look for them."
-msgstr "Ett felaktigt val kan ta bort taggar från många filer när du sparar en enda gång, och appen kan inte ta tillbaka dem. Det kan också lägga taggar där andra program inte letar efter dem."
+msgstr "Med fel inställningar kan taggar försvinna från många filer på en gång när du sparar. Appen kan inte återställa dem. Taggar kan också hamna på ställen där andra program inte letar efter dem."
 
 #: src/ui/settings/advanced.rs
 msgid "Nothing is written before you save in the tag editor. Once unlocked, both pages stay unlocked."
@@ -11211,7 +11211,7 @@ msgstr "Lås upp de avancerade inställningarna?"
 
 #: src/ui/settings/advanced.rs
 msgid "With a wrong choice, one save can delete tags from many files. You are only asked this once."
-msgstr "Med ett felaktigt val kan du ta bort taggar från många filer när du sparar en enda gång. Du får bara den här frågan en gång."
+msgstr "Med fel inställningar kan taggar tas bort från många filer på en gång när du sparar. Du får bara den här frågan en gång."
 
 #: src/ui/settings/advanced.rs
 msgid "Unlock"
@@ -11223,7 +11223,7 @@ msgstr "Kunde inte låsa upp de avancerade inställningarna"
 
 #: src/ui/settings/artists.rs
 msgid "The tag editor can split the artists of a song, such as A feat. B, where it finds one of these texts between two names. Their letter case does not matter, but their spaces do, which are shown as ␣. Of two that fit, the longer one counts. Sort orders are only split where the artists are."
-msgstr "Taggredigeraren kan dela upp artisterna för en låt, till exempel A feat. B, där den hittar en av de här texterna mellan två namn. Stora och små bokstäver spelar ingen roll, men det gör mellanslagen, som visas som ␣. Om två passar räknas den längre. Sorteringsnamn delas bara upp där artisterna är det."
+msgstr "Taggredigeraren kan dela upp artistnamnen i en låt, till exempel A feat. B, vid de här bindeorden. Stora och små bokstäver spelar ingen roll, men mellanslagen måste stämma. De visas som ␣. Om två bindeord passar används det längre. Sorteringsnamnen delas bara upp där även artistnamnen delas upp."
 
 #: src/ui/settings/artists.rs
 msgid "Add a joiner to the end of the list"
@@ -11235,7 +11235,7 @@ msgstr "Ta bort det markerade bindeordet"
 
 #: src/ui/settings/artists.rs
 msgid "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialog that splits a single tag can choose differently."
-msgstr "En uppdelning skriver då ersättningarna i taggen. Annars behåller taggen sin text. Dialogrutan som delar upp en enskild tagg kan välja annorlunda."
+msgstr "Bindeorden ersätts då i taggen vid uppdelning. Annars behålls den ursprungliga texten. Du kan välja annorlunda i dialogrutan för en enskild tagg."
 
 #: src/ui/settings/artists.rs
 msgid "Replace _joiners when splitting"
@@ -11247,7 +11247,7 @@ msgstr "Dela aldrig upp"
 
 #: src/ui/settings/artists.rs
 msgid "These names stay whole, also where they are in a longer text. Many come with the app. One that you remove does not come back with an update."
-msgstr "De här namnen förblir hela, även där de står i en längre text. Många följer med appen. Ett som du tar bort kommer inte tillbaka med en ny version."
+msgstr "De här namnen delas aldrig upp, inte heller när de ingår i längre texter. Många namn följer med appen. Namn som du tar bort läggs inte till igen när appen uppdateras."
 
 #: src/ui/settings/artists.rs
 msgid "Multiple Artists"
@@ -11329,15 +11329,15 @@ msgstr "Per spå_r: alla filer låter ungefär lika starkt"
 
 #: src/ui/settings/audio.rs
 msgid "By a_lbum: the songs of an album keep their differences"
-msgstr "Per al_bum: låtarna på ett album behåller sina skillnader"
+msgstr "Per al_bum: skillnaderna i ljudstyrka mellan låtarna på ett album behålls"
 
 #: src/ui/settings/audio.rs
 msgid "Evens out how loud files are, by values in their tags. Files without them play at their own level. To add them, right-click files in the library and choose Calculate ReplayGain."
-msgstr "Jämnar ut hur starkt filer låter, med värden i deras taggar. Filer utan sådana spelas på sin egen nivå. För att lägga till värdena, högerklicka på filer i biblioteket och välj Beräkna ReplayGain."
+msgstr "Jämnar ut ljudstyrkan med hjälp av värden i filernas taggar. Filer utan sådana värden spelas upp på sin ursprungliga nivå. Högerklicka på filer i biblioteket och välj Beräkna ReplayGain för att lägga till värdena."
 
 #: src/ui/settings/audio.rs
 msgid "Starts the next song before the end of the current one, which goes down in volume meanwhile. The crossfade button in the player bar turns it on and off."
-msgstr "Startar nästa låt före slutet av den som spelas, vars volym sänks under tiden. Knappen för övertoning i spelaren slår på och av den."
+msgstr "Startar nästa låt medan volymen på den nuvarande låten gradvis sänks. Du kan slå på och av övertoning med knappen i spelarfältet."
 
 #: src/ui/settings/audio.rs
 msgid "_Length in seconds"
@@ -11350,7 +11350,7 @@ msgstr "Även mellan låtar som följer på varandra på ett alb_um"
 #. Translators: The program is FFmpeg.
 #: src/ui/settings/converting.rs
 msgid "This program converts files. The app takes the first one that it finds: in the folder for programs below, then the one that came with the app, and then the one of your system."
-msgstr "Det här programmet konverterar filer. Appen använder det första som den hittar: i mappen för program nedan, sedan det som följde med appen, och sedan det som finns i systemet."
+msgstr "Appen konverterar filer med den första version av FFmpeg som den hittar. Den letar först i mappen för program nedan, sedan efter den medföljande versionen och sist i systemet."
 
 #: src/ui/settings/converting.rs
 msgid "C_hoose"
@@ -11366,7 +11366,7 @@ msgstr "Mapp för program"
 
 #: src/ui/settings/converting.rs
 msgid "Put another FFmpeg into this folder, and the app uses that one. It can be in a folder of its own there, as in the archives that you can download."
-msgstr "Lägg en annan FFmpeg i den här mappen, så använder appen den. Den kan ligga i en egen mapp där, som i de arkiv som du kan hämta."
+msgstr "Lägg en annan version av FFmpeg i den här mappen om du vill att appen ska använda den. Den kan ligga i en egen undermapp, som i arkiven du kan hämta."
 
 #: src/ui/settings/converting.rs
 msgid "Open _Folder"
@@ -11417,7 +11417,7 @@ msgstr "Skapas av FFmpeg"
 #. Translators: LAME is a program that makes MP3 files.
 #: src/ui/settings/converting.rs
 msgid "Made by LAME, which is in this FFmpeg"
-msgstr "Skapas av LAME, som ingår i den här FFmpeg"
+msgstr "Skapas av LAME, som ingår i den här versionen av FFmpeg"
 
 #. Translators: {path} is the path of a program.
 #: src/ui/settings/converting.rs
@@ -11451,7 +11451,7 @@ msgstr "Används: {path}, version {version}, från systemet."
 
 #: src/ui/settings/converting.rs
 msgid "There is no FFmpeg that works, so the app cannot convert files. Install it, or put it into the folder below."
-msgstr "Det finns ingen FFmpeg som fungerar, så appen kan inte konvertera filer. Installera den, eller lägg den i mappen nedan."
+msgstr "Appen hittar ingen fungerande version av FFmpeg och kan därför inte konvertera filer. Installera FFmpeg eller lägg det i mappen nedan."
 
 #. Translators: A group of pages in the settings, about what the main window shows.
 #: src/ui/settings/dialog.rs
@@ -11524,7 +11524,7 @@ msgstr "Ersättningar"
 
 #: src/ui/settings/files.rs
 msgid "Tags can have characters that the names of files and folders cannot have on every system. Those with a check mark are replaced when you rename files. Turn off what your systems allow, change what takes its place, or add texts of your own."
-msgstr "Taggar kan ha tecken som namn på filer och mappar inte kan ha i alla system. De som är ikryssade ersätts när du byter namn på filer. Stäng av det som dina system tillåter, ändra vad som skrivs i stället, eller lägg till egna texter."
+msgstr "Taggar kan innehålla tecken som vissa system inte tillåter i fil- och mappnamn. De markerade tecknen ersätts när du byter namn på filer. Du kan avmarkera tecken som dina system tillåter, ändra ersättningarna eller lägga till egna texter."
 
 #: src/ui/settings/files.rs
 msgid "Add a text to replace to the end of the list"
@@ -11536,7 +11536,7 @@ msgstr "Ta bort den markerade texten från listan"
 
 #: src/ui/settings/files.rs
 msgid "Spaces at the start and the end of a name are always removed, and a name that is too long for its drive is cut off before the extension."
-msgstr "Mellanslag i början och slutet av ett namn tas alltid bort, och ett namn som är för långt för sin enhet skärs av före filändelsen."
+msgstr "Mellanslag i början och slutet av ett namn tas alltid bort. Om namnet är för långt för enheten kortas det av före filändelsen."
 
 #: src/ui/settings/files.rs
 msgid "Renaming Files"
@@ -11590,7 +11590,7 @@ msgstr "Blanksteg döljer eller visar en tagg utan att ändra hur den sparas. Ma
 #. Translators: Reset Page is a button. Default is what the column Fields says then.
 #: src/ui/settings/mapping.rs
 msgid "Reset Page puts the fields of every tag on Default, except those used by custom tags. It keeps visibility, order and custom tags."
-msgstr "Återställ sidan ställer alla taggars fält på Standard, utom dem som egna taggar använder. Synlighet, ordning och egna taggar behålls."
+msgstr "Med Återställ sidan återgår fälten för alla taggar till Standard, utom de fält som används av egna taggar. Synlighet, ordning och egna taggar behålls."
 
 #: src/ui/settings/mapping.rs
 msgid "Tag Mapping"
@@ -11602,7 +11602,7 @@ msgstr "_Redigera tagg"
 
 #: src/ui/settings/mapping.rs
 msgid "Choose the fields that files store the selected tag in, or rename a custom tag (Enter)"
-msgstr "Välj de fält som filer har den markerade taggen i, eller byt namn på en egen tagg (Retur)"
+msgstr "Välj vilka fält som ska lagra den markerade taggen eller byt namn på en egen tagg (Retur)"
 
 #: src/ui/settings/mapping.rs
 msgid "Add C_ustom Tag"
@@ -11651,7 +11651,7 @@ msgstr "Programmenyn"
 #: src/ui/settings/menu_entry.rs
 #, rust-format
 msgid "Your desktop then lists Media Organizer with its other apps, for you only. The entry opens {app}. If you move this file, turn this on again from its new place."
-msgstr "Skrivbordsmiljön visar då Media Organizer bland dina andra program, bara för dig. Posten öppnar {app}. Om du flyttar filen, slå på det här igen från dess nya plats."
+msgstr "Media Organizer visas då bland dina andra program, men bara för dig. Menyposten öppnar {app}. Om du flyttar filen behöver du starta appen från den nya platsen och aktivera inställningen igen."
 
 #. Translators: “This copy” is this copy of the app. {program} is a path.
 #: src/ui/settings/menu_entry.rs
@@ -11727,7 +11727,7 @@ msgstr "{start}Varje gång du sparar tas okopplade fält bort från de metadata 
 #. the choice Remove. Ignore is a choice for a field.
 #: src/ui/settings/metadata.rs
 msgid "A field is unmapped if no tag lists it in Tag Mapping. The common fields for pictures, ReplayGain, ratings and lyrics are mapped. To remove them too, select their tags under Tag Mapping and choose Set All Fields → Remove. To keep another field, add it to a custom tag and choose Ignore. Metadata that is only read or ignored stays as it is."
-msgstr "Ett fält är okopplat om ingen tagg har det i Taggkoppling. De vanliga fälten för bilder, ReplayGain, betyg och låttexter är kopplade. För att ta bort även dem, markera deras taggar under Taggkoppling och välj Ställ in alla fält → Ta bort. För att behålla ett annat fält, lägg till det i en egen tagg och välj Ignorera. Metadata som bara läses eller ignoreras ändras inte."
+msgstr "Ett fält är okopplat om det inte finns med under någon tagg i Taggkoppling. De vanliga fälten för bilder, ReplayGain, betyg och låttexter är kopplade. Om du vill ta bort även dem markerar du taggarna i Taggkoppling och väljer Ställ in alla fält → Ta bort. Om du vill behålla ett annat fält lägger du till det i en egen tagg och väljer Ignorera. Metadata som bara läses eller ignoreras ändras inte."
 
 #: src/ui/settings/names.rs
 msgid "Replace text"
@@ -11749,7 +11749,7 @@ msgstr "Ta bort i slutet"
 
 #: src/ui/settings/names.rs
 msgid "The rules above tidy names up before the pattern reads them."
-msgstr "Reglerna ovan snyggar till namnen innan mönstret läser dem."
+msgstr "Reglerna ovan rensar filnamnen innan mönstret tillämpas."
 
 #. Translators: Leave the words between % signs as they are.
 #: src/ui/settings/names.rs
@@ -11767,7 +11767,7 @@ msgstr "Rensningsregler"
 #. Translators: Tags from File Name is a command.
 #: src/ui/settings/names.rs
 msgid "Tags from File Name in the tag editor changes a name by the rules with a check mark, in this order, before it looks for tags in it. The files keep their names."
-msgstr "Taggar från filnamn i taggredigeraren ändrar ett namn enligt de ikryssade reglerna, i den här ordningen, innan den letar efter taggar i det. Filerna behåller sina namn."
+msgstr "När du använder Taggar från filnamn i taggredigeraren tillämpas de markerade reglerna i den här ordningen innan taggarna läses ut ur filnamnet. Själva filnamnet ändras inte."
 
 #: src/ui/settings/names.rs
 msgid "Defaults"
@@ -11776,7 +11776,7 @@ msgstr "Standardval"
 #. Translators: Tags from File Name is a command. "These" are the choices below.
 #: src/ui/settings/names.rs
 msgid "Tags from File Name starts with these. You can change them there for one run."
-msgstr "Taggar från filnamn börjar med de här valen. Du kan ändra dem där för en enda gång."
+msgstr "Det här är standardvalen för Taggar från filnamn. Du kan ändra dem tillfälligt när du använder kommandot."
 
 #: src/ui/settings/names.rs
 msgid "File Names"
@@ -11911,12 +11911,12 @@ msgstr "Ljudfilen ändras inte. CUE-filen har samma namn, till exempel Konsert.c
 #. Translators: Edit Subtracks is the name of a command and of its window.
 #: src/ui/settings/subtracks.rs
 msgid "This is what Edit Subtracks starts with for a file that has no subtracks yet. Choose something else there for a single file. A file that has subtracks keeps them where they are until you change that there."
-msgstr "Det här är vad Redigera delspår börjar med för en fil som inte har några delspår ännu. Välj något annat där för en enskild fil. En fil som har delspår behåller dem där de är, tills du ändrar det där."
+msgstr "Det här är standardvalet i Redigera delspår för filer som ännu inte har delspår. Du kan göra ett annat val där för en enskild fil. Befintliga delspår ligger kvar på sin nuvarande plats tills du själv väljer en annan."
 
 #. Translators: Tag Mapping is a page of the settings, in the group Advanced.
 #: src/ui/settings/tags.rs
 msgid "This order applies to lists of tags. Columns have their own order. To show hidden tags or add custom tags, go to Tag Mapping under Advanced."
-msgstr "Den här ordningen gäller listor med taggar. Kolumner har en egen ordning. För att visa dolda taggar eller lägga till egna, gå till Taggkoppling under Avancerat."
+msgstr "Den här ordningen gäller listor med taggar. Kolumner har en egen ordning. Gå till Taggkoppling under Avancerat om du vill visa dolda taggar eller lägga till egna."
 
 #: src/ui/settings/tags.rs
 msgid "Move the selected tag or group up (Alt+Up)"
@@ -11996,7 +11996,7 @@ msgstr "Sök au_tomatiskt"
 
 #: src/ui/settings/updates.rs
 msgid "When the app starts, and once a day while it is open. A button in the title bar then offers a new version. It is only installed if you choose that. The app asks GitHub for the list of versions, and sends nothing about your library."
-msgstr "När appen startar, och en gång om dagen medan den är öppen. En knapp i namnlisten erbjuder då en ny version. Den installeras bara om du väljer det. Appen frågar GitHub efter listan över versioner och skickar inget om ditt bibliotek."
+msgstr "Appen söker efter uppdateringar när den startar och en gång om dagen medan den är öppen. Om en ny version finns visas en knapp i namnlisten. Den nya versionen installeras bara om du väljer det. Appen hämtar versionslistan från GitHub utan att skicka uppgifter om ditt bibliotek."
 
 #: src/ui/settings/updates.rs
 msgid "Updates"
@@ -12108,7 +12108,7 @@ msgstr "{message} Egna taggar som saknas: {names}."
 #: src/ui/template_file.rs
 #, rust-format
 msgid "Parts that use these missing custom tags were left out: {names}."
-msgstr "Delar som använder de här egna taggarna, som saknas, utelämnades: {names}."
+msgstr "Delar av mallen utelämnades eftersom de använder följande egna taggar som saknas: {names}."
 
 #: src/ui/template_file/chooser.rs
 msgid "Export Template"
@@ -12167,7 +12167,7 @@ msgstr "Texten är för lång för att anges här, och slutet kan saknas. Klistr
 
 #: src/ui/wizard.rs
 msgid "Which tabs there are, and which tags are in them"
-msgstr "Vilka flikar som finns, och vilka taggar som är i dem"
+msgstr "Vilka flikar som visas och vilka taggar de innehåller"
 
 #: src/ui/wizard.rs
 msgid "E_dit"
@@ -12517,7 +12517,7 @@ msgstr "Ta _bort"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Remove the selected tab. Its tags are in no tab then"
-msgstr "Ta bort den markerade fliken. Dess taggar är då inte i någon flik"
+msgstr "Ta bort den markerade fliken. Taggarna i den hamnar då under Taggar utan flik"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Tags in the tab"
@@ -12646,7 +12646,7 @@ msgstr "GitHub svarade inte, vilket händer efter många förfrågningar från e
 
 #: src/update.rs
 msgid "The new version has nothing that this one can install"
-msgstr "Den nya versionen har inget som den här kan installera"
+msgstr "Den nya versionen saknar ett installationspaket som den här versionen kan använda"
 
 #: src/update.rs
 msgid "Could not download the new version"
@@ -12673,7 +12673,7 @@ msgstr "Den nya versionen startar inte i det här systemet"
 
 #: src/update/unix.rs
 msgid "The file that was downloaded is not the version that it should be"
-msgstr "Den hämtade filen är inte den version som den borde vara"
+msgstr "Den hämtade filen har inte den förväntade versionen"
 
 #: src/update/unix.rs
 #, rust-format
@@ -12682,7 +12682,7 @@ msgstr "Kunde inte ersätta {file}"
 
 #: src/update/unix.rs
 msgid "There is another file by now. Close the app, and open that one"
-msgstr "Det finns en annan fil där nu. Stäng appen och öppna den i stället"
+msgstr "Filen har ersatts. Stäng appen och öppna den nya filen i stället"
 
 #. Translators: In “Could not start the new version: {error}”.
 #: src/update/windows.rs
