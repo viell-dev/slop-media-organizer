@@ -7,6 +7,7 @@ use crate::{
     grid::{FieldId, Part, Symbols},
     rename::outline,
     tags::{self, Custom, DatePart, Field},
+    tr_in,
 };
 
 /// How the keys of computed columns start.
@@ -215,12 +216,10 @@ impl Columns {
                 .custom
                 .get(id)
                 .map_or(Cow::Borrowed(""), |tag| Cow::Borrowed(tag.name.as_str())),
-            Column::Computed(_) => {
-                let computed = self.computed(field);
-                computed
-                    .map_or("", |computed| computed.name.as_str())
-                    .into()
-            }
+            Column::Computed(_) => self
+                .computed(field)
+                .map_or("", Computed::display_name)
+                .into(),
             column => column_title(column).into(),
         }
     }
@@ -343,18 +342,18 @@ impl Columns {
 /// [`Columns::title`] knows.
 fn column_title(column: Column) -> &'static str {
     match column {
-        Column::FileName => "File name",
+        Column::FileName => tr_in!("file column", "File name"),
         Column::Tag(field) => field.display_name(),
         Column::DatePart(date, part) => date.display_part_name(part),
-        Column::Format => "File format",
-        Column::Duration => "Duration",
-        Column::Bitrate => "Bitrate",
-        Column::SampleRate => "Sample rate",
-        Column::Channels => "Channels",
-        Column::Resolution => "Resolution",
-        Column::Size => "Size",
-        Column::Folder => "Folder",
-        Column::Kept => "Only in the library",
+        Column::Format => tr_in!("file column", "File format"),
+        Column::Duration => tr_in!("file column", "Duration"),
+        Column::Bitrate => tr_in!("file column", "Bitrate"),
+        Column::SampleRate => tr_in!("file column", "Sample rate"),
+        Column::Channels => tr_in!("file column", "Channels"),
+        Column::Resolution => tr_in!("file column", "Resolution"),
+        Column::Size => tr_in!("file column", "Size"),
+        Column::Folder => tr_in!("file column", "Folder"),
+        Column::Kept => tr_in!("file column", "Only in the library"),
         Column::Computed(_) => "",
     }
 }

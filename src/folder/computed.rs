@@ -4,6 +4,7 @@ use crate::{
     library::Entry,
     rename::{self, Level, Part, Value, Written},
     tags::{Custom, Field},
+    tr_mark_in, translation,
 };
 
 /// Identifies a computed column for as long as the user keeps it. A column made after it was deleted
@@ -22,7 +23,21 @@ pub struct Computed {
     pub parts: Level,
 }
 
+const TITLE: ComputedId = ComputedId(1);
+const FULL_TITLE: &str = tr_mark_in!("file column", "Full title");
+
 impl Computed {
+    /// Translate the original heading as long as it still belongs to the built-in column.
+    /// The settings keep its English name even after another column has been added.
+    #[must_use]
+    pub fn display_name(&self) -> &str {
+        if self.id == TITLE && self.name == FULL_TITLE {
+            translation::find_in("file column", FULL_TITLE)
+        } else {
+            &self.name
+        }
+    }
+
     /// The columns that come with the app, which the user can change and delete.
     #[must_use]
     pub fn built_in() -> Vec<Self> {
@@ -35,8 +50,8 @@ impl Computed {
             .into()
         };
         vec![Self {
-            id: ComputedId(1),
-            name: "Full title".to_owned(),
+            id: TITLE,
+            name: FULL_TITLE.to_owned(),
             parts: vec![
                 Part::value(Value::Tag(Field::Title)),
                 around(" - ", Field::Subtitle, ""),

@@ -1,5 +1,7 @@
 //! Replacements for what a system does not allow in the names of files and folders.
 
+use crate::tr_in;
+
 /// What a [`Replacement`] looks for.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Found {
@@ -71,21 +73,24 @@ impl Replacement {
     #[must_use]
     pub fn systems(&self) -> &'static str {
         match &self.found {
-            Found::Text(text) => match text.as_str() {
-                SLASH => "Windows, macOS, Linux",
-                ":" => "Windows, macOS",
-                text if RESERVED.contains(&text) => "Windows",
-                _ => "",
-            },
-            Found::FirstStop => "macOS, hides files on Linux",
-            Found::Control | Found::LastStop | Found::Device => "Windows",
+            Found::Text(text) if text == SLASH => {
+                tr_in!("file name restriction", "Windows, macOS, Linux")
+            }
+            Found::Text(text) if text == ":" => tr_in!("file name restriction", "Windows, macOS"),
+            Found::FirstStop => tr_in!(
+                "file name restriction",
+                // Translators: A full stop at the start of a name hides a file on Linux.
+                "macOS, hides files on Linux"
+            ),
+            _ if self.is_own() => "",
+            _ => tr_in!("file name restriction", "Windows"),
         }
     }
 
     /// Whether the user has added it.
     #[must_use]
     pub fn is_own(&self) -> bool {
-        self.systems().is_empty()
+        matches!(&self.found, Found::Text(text) if !RESERVED.contains(&text.as_str()))
     }
 }
 

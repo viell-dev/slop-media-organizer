@@ -4,6 +4,7 @@ use super::{Column, Records, values};
 use crate::{
     grid::{CellId, Grid, RecordId},
     tags::{self, Custom, Field, NativeKey},
+    tr,
 };
 
 /// The tags for people that every user has, in the order in which the credits show them. **Artist** and
@@ -127,18 +128,18 @@ impl Credits {
     ///
     /// Returns the reason if the tags of no song are known, or none has a tag for people.
     pub fn new(grid: &Grid, songs: &[RecordId]) -> Result<Self, &'static str> {
-        const UNKNOWN: &str = "The tags are not read yet, or cannot be read";
-        let records = grid.source::<Records>().ok_or(UNKNOWN)?;
+        let unknown = tr!("The tags are not read yet, or cannot be read");
+        let records = grid.source::<Records>().ok_or(unknown)?;
         let songs = songs.iter().copied();
         let songs: Vec<_> = songs.filter(|song| records.known(*song).is_ok()).collect();
         if songs.is_empty() {
-            return Err(UNKNOWN);
+            return Err(unknown);
         }
         let roles = roles(records.columns().custom()).into_iter();
         let parts = roles.filter_map(|role| Part::new(grid, &songs, role));
         let parts: Vec<_> = parts.collect();
         if parts.is_empty() {
-            return Err("There is no place for people in these files");
+            return Err(tr!("There is no place for people in these files"));
         }
         let people = parts.iter().flat_map(|part| {
             let shared = part.shared.iter();

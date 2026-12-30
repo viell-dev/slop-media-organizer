@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::{tr, tr_count, tr_in};
+
 /// What a rule does with its text. Upper and lower case differ.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
@@ -54,12 +56,18 @@ impl fmt::Display for Rule {
         } else {
             visible(&self.text)
         };
-        match self.action {
-            Action::Replace => write!(f, "Replace {text} with {}", visible(&self.replacement)),
-            Action::Remove => write!(f, "Remove {text}"),
-            Action::StripStart => write!(f, "Strip {text} from the start"),
-            Action::StripEnd => write!(f, "Strip {text} from the end"),
-        }
+        let message = match self.action {
+            Action::Replace => tr!(
+                // Translators: Each value is quoted text, a number of spaces, or “nothing”.
+                "Replace {text} with {replacement}",
+                text,
+                replacement = visible(&self.replacement)
+            ),
+            Action::Remove => tr!("Remove {text}", text),
+            Action::StripStart => tr!("Strip {text} from the start", text),
+            Action::StripEnd => tr!("Strip {text} from the end", text),
+        };
+        f.write_str(&message)
     }
 }
 
@@ -68,15 +76,17 @@ impl fmt::Display for Rule {
 #[must_use]
 pub fn visible(text: &str) -> String {
     if text.is_empty() {
-        return "nothing".to_owned();
+        return tr_in!("empty replacement", "nothing").to_owned();
     }
     if text.bytes().all(|byte| byte == b' ') {
-        return match text.len() {
-            1 => "1 space".to_owned(),
-            count => format!("{count} spaces"),
-        };
+        return tr_count!(
+            // Translators: The number of space characters in a text.
+            "{count} space",
+            "{count} spaces",
+            count = text.len()
+        );
     }
-    let mut shown = String::from("“");
+    let mut shown = String::new();
     let mut characters = text.chars().peekable();
     let mut before = None;
     while let Some(character) = characters.next() {
@@ -89,8 +99,11 @@ pub fn visible(text: &str) -> String {
         }
         before = Some(character);
     }
-    shown.push('”');
-    shown
+    tr!(
+        // Translators: Quote a literal text in a file name or tag cleanup rule.
+        "“{text}”",
+        text = shown
+    )
 }
 
 #[cfg(test)]
