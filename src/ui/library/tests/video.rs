@@ -8,6 +8,7 @@ use std::{
 };
 
 use gtk::{gdk, prelude::*};
+use media_organizer::player::Event;
 
 use super::{
     super::{live::unread_song, player::State, video::View},
@@ -278,7 +279,12 @@ fn disc_menus(window: &gtk::ApplicationWindow, library: &Library) {
     assert_eq!(player.number(), number);
     video.change_theater();
     wait_for(|| video.theater.is_mapped());
+    // A disc can still show its menu after the player has given up waiting.
+    let about = player.about.text();
+    player.receive(number, Event::NoMenu("No menu"));
+    assert_eq!(player.about.text(), "No menu");
     open();
+    assert_eq!(player.about.text(), about);
     click(4.0 / 3.0);
     length(13.0);
     assert_eq!(player.number(), number);

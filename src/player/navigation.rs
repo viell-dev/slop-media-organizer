@@ -42,7 +42,7 @@ pub enum DiscAction {
     Right,
     /// Activate the selected button.
     Select,
-    /// Return to the previous menu.
+    /// Return to the video or the previous menu.
     Back,
     /// Point within the whole drawing area, from zero to one on either axis.
     Point(f64, f64),
@@ -101,14 +101,19 @@ impl Navigation {
 
     // mpv can accept a command even if there is no such menu. Give the disc time to
     // show it before trying the other one, without blocking the player thread.
-    fn request(&mut self, mpv: &Mpv, request: Request) {
-        let name = match request {
-            Request::Root | Request::Top => "menu",
-            Request::Title => "title-menu",
-            Request::Popup => "popup",
+    fn request(&mut self, mpv: &Mpv, request: Request) -> Duration {
+        let (name, seconds) = match request {
+            Request::Root => ("menu", 1),
+            Request::Title => ("title-menu", 1),
+            Request::Popup => ("popup", 1),
+            // Unlike a pop-up, the Blu-ray top menu can start a different video.
+            // Even from a local folder that can take more than a second.
+            Request::Top => ("menu", 5),
         };
         let _ = mpv.command("discnav", &[name]);
-        self.pending = Some((Instant::now(), request));
+        let wait = Duration::from_secs(seconds);
+        self.pending = Some((Instant::now() + wait, request));
+        wait
     }
 }
 
@@ -170,7 +175,6 @@ impl Engine {
         &mut self,
         send: &impl Fn(u64, Event),
     ) -> Result<Option<Duration>, Error> {
-        const WAIT: Duration = Duration::from_secs(1);
         let Some(nav) = self
             .navigation
             .as_mut()
@@ -178,10 +182,10 @@ impl Engine {
         else {
             return Ok(None);
         };
-        let Some((asked, request)) = nav.pending else {
+        let Some((deadline, request)) = nav.pending else {
             return Ok(None);
         };
-        if let Some(left) = WAIT.checked_sub(asked.elapsed()) {
+        if let Some(left) = deadline.checked_duration_since(Instant::now()) {
             return Ok(Some(left));
         }
         nav.pending = None;
@@ -189,7 +193,7 @@ impl Engine {
             self.refresh_disc(send)?;
             return Ok(None);
         }
-        match request {
+        let wait = match request {
             Request::Root => nav.request(&self.mpv, Request::Title),
             Request::Popup => nav.request(&self.mpv, Request::Top),
             Request::Title | Request::Top => {
@@ -203,8 +207,8 @@ impl Engine {
                 send(self.number, Event::NoMenu(NO_MENU));
                 return Ok(None);
             }
-        }
-        Ok(Some(WAIT))
+        };
+        Ok(Some(wait))
     }
 
     // Edition, duration, chapters and tracks can arrive in separate events in any order.
