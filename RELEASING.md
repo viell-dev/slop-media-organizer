@@ -150,10 +150,10 @@ chmod +x "$file" && "./$file" --version
   libraries there with security fixes, and they are recent enough for the app and old enough for
   other distributions. The date in the image's digest does not matter for these fixes, as the
   build installs the current packages.
-- `build-media.sh` builds FFmpeg and mpv's library from Debian's sources with only what the app
-  uses. Debian's own packages need more than 200 libraries, one of which has a license that does
-  not fit the app's. FFmpeg's program, with which the app converts songs, goes beside the app. It
-  reads what the app plays, but writes only the formats that are named there, so add those that
+- `build-media.sh` builds FFmpeg, libplacebo and mpv's library from Debian's sources with only what
+  the app uses. Debian's own packages need more than 200 libraries, one of which has a license that
+  does not fit the app's. FFmpeg's program, with which the app converts songs, goes beside the app.
+  It reads what the app plays, but writes only the formats that are named there, so add those that
   the app gets.
 - `build-gtk.sh` does the same for GTK, with the changes in `patches`. Each of them says why it is
   there. Remove one when Debian's GTK has it.
@@ -173,8 +173,12 @@ chmod +x "$file" && "./$file" --version
   and converts songs with the one inside.
 
 A security fix in one of the libraries only reaches users with a new release. Check Debian's
-[security announcements](https://www.debian.org/security/) for FFmpeg, mpv and GTK during
-maintenance, and publish a build when one of them affects playing or reading a file.
+[security announcements](https://www.debian.org/security/) for FFmpeg and GTK during maintenance.
+Disc menus need a newer [mpv](https://tracker.debian.org/pkg/mpv) and
+[libplacebo](https://tracker.debian.org/pkg/libplacebo) than Debian 13 has. Check both of these
+separately. Their sources come from a snapshot of Debian testing, so a rebuild alone misses fixes.
+Update the snapshot date and the package versions together in `build-media.sh`. Publish a build when
+a fix affects playing or reading a file.
 
 The commands for the Windows package are in the [README](./README.md#windows). `gh attestation
 verify` takes the names of the package and the installer in the same way. Install the app on a
