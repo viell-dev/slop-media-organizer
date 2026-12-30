@@ -201,12 +201,19 @@ impl Grid {
     /// those that are [touched](Self::touched_records).
     #[must_use]
     pub fn chosen_records(&self) -> Vec<RecordId> {
-        let mut ranges = self.selection.ranges();
-        let is_cell = ranges.next().is_some_and(super::Range::is_cell) && ranges.next().is_none();
-        if self.selects_rows() || !is_cell {
+        if !self.selects_one_cell() {
             return self.touched_records();
         }
         (0..self.rows()).map(|row| self.order.record(row)).collect()
+    }
+
+    /// Whether a single cell is selected, and nothing else.
+    #[must_use]
+    pub fn selects_one_cell(&self) -> bool {
+        let mut ranges = self.selection.ranges();
+        !self.selects_rows()
+            && ranges.next().is_some_and(super::Range::is_cell)
+            && ranges.next().is_none()
     }
 
     /// Drop pending edits in one undo step. Restore the source itself, even for an edit that

@@ -23,6 +23,7 @@ Hold the pointer over a button without text to read what it does, with its key.
 | Ctrl+O           | **Add Folder**                                          |
 | F5, Ctrl+R       | **Refresh** the library                                 |
 | Ctrl+F           | Go to the search field                                  |
+| Escape           | End the search, unless several files are selected       |
 | Ctrl+Comma       | **Settings**                                            |
 | Ctrl+E           | **Edit Tags** of the selected files                     |
 | Ctrl+Shift+E     | Edit them [one file at a time](./wizard.md)             |
@@ -85,6 +86,7 @@ These work wherever the focus is in the main window.
 | F2, Enter                          | Edit the cell. Typing on a cell replaces its text.            |
 | Enter, Tab, Up, Down while editing | Take the text, and Tab, Up and Down also go to the next cell  |
 | Escape while editing               | Leave the cell as it was                                      |
+| Escape                             | Select only the current cell. The window stays open.          |
 | F4                                 | **Split Cell**, or the list of choices of a cell that has one |
 | Delete                             | **Clear Cells**                                               |
 | Ctrl+X, Ctrl+C, Ctrl+V             | **Cut**, **Copy** and **Paste**                               |
@@ -111,12 +113,13 @@ in the editor, as **Show in List** does, and Ctrl+C copies their text.
 
 ## The window for subtracks
 
-| Key                  | What it does                   |
-| -------------------- | ------------------------------ |
-| Ctrl+P               | Pause, and play again          |
-| Ctrl+T               | **Split at Playback Position** |
-| Ctrl+Z               | **Undo**                       |
-| Ctrl+Shift+Z, Ctrl+Y | **Redo**                       |
+| Key                  | What it does                                        |
+| -------------------- | --------------------------------------------------- |
+| Ctrl+P               | Pause, and play again                               |
+| Ctrl+T               | **Split at Playback Position**                      |
+| Ctrl+Z               | **Undo**                                            |
+| Ctrl+Shift+Z, Ctrl+Y | **Redo**                                            |
+| Escape               | Select only the current cell, then close the window |
 
 ## Lists in Settings and in other windows
 

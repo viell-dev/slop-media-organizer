@@ -37,6 +37,8 @@ uses [Semantic Versioning](https://semver.org/).
     edits that are shown.
 - **Add Custom Tag** asks for a name first, instead of saying that the tag has no field, and the page
   **Subtracks** of the settings calls the window for subtracks by its name, **Edit Subtracks**.
+- Escape ends a search from the list of files too, unless several files are selected. Until now,
+  the search field had to have the focus.
 - If no format makes sense for the files in **Convert Files**, **Format** says **No useful format**
   instead of **(None)**, and a shorter text names **Show all formats** as the way on.
 - **Rename Files** lists a file without the tags for a name as, for example, “01.mp4 gets no name, as
@@ -52,6 +54,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Escape closes **Edit Subtracks** if only one cell is selected in its table. The table kept the key
+  to itself.
 - On Windows, **Home** under **This device** no longer lists folders such as **Application Data** and
   **My Documents**. These are hidden links that Windows keeps for old programs, and none of them
   could be opened ([#645](https://github.com/viell-dev/slop-media-organizer/issues/645)).

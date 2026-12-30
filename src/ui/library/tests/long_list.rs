@@ -8,7 +8,7 @@ use media_organizer::{
     library::Scope,
 };
 
-use super::{Library, build, paths, row, selected, wait_for, wait_for_library};
+use super::{Library, build, paths, row, search, selected, wait_for, wait_for_library};
 use crate::ui::{canvas::input, issues};
 
 /// The number of unreadable files, several times what fits in either list.
@@ -34,6 +34,7 @@ pub(super) fn show_far_file(app: &gtk::Application) {
 
     look_like_titles(&library);
     drag_over_rows(&library);
+    go_on_from_a_found_file(&library, &target);
 
     library.issues.widget.emit_clicked();
     let opened = issues::Opened::library();
@@ -57,6 +58,22 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     wait_for(|| !opened.window.is_visible());
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// After a search has led to a file, Escape shows it among all the others.
+fn go_on_from_a_found_file(library: &Library, target: &str) {
+    let canvas = &library.canvas;
+    library.search.set_text(&FILES.to_string());
+    wait_for(|| canvas.read_grid(Grid::rows) == 1);
+    input::click_row(canvas, 0);
+    assert!(search::escape(library));
+    assert_eq!(canvas.read_grid(Grid::rows), FILES);
+    assert_eq!(selected(library), [target]);
+    let place = row(library, target);
+    assert_eq!(canvas.read_grid(|grid| grid.cursor().unwrap().row), place);
+    wait_for(|| input::row_in_view(canvas, place));
+    canvas.vadjustment().unwrap().set_value(0.0);
+    input::click_row(canvas, 0);
 }
 
 /// The names of files in place of their titles have the color of any other text. In a lighter one, they

@@ -1189,6 +1189,15 @@ fn keyboard_navigation(canvas: &Widget) {
     assert!(canvas.imp().grid().is_selected(cell(2, 14)));
     assert!(!canvas.imp().grid().is_selected(cell(3, 14)));
     key(canvas, Key::Right, Mod::empty());
+
+    // Escape ends a selection first. The window has the key after that.
+    key(canvas, Key::Down, Mod::SHIFT_MASK);
+    let cursor = canvas.imp().grid().cursor().unwrap();
+    key(canvas, Key::Escape, Mod::empty());
+    assert!(canvas.imp().grid().selects_one_cell());
+    assert_eq!(canvas.imp().grid().cursor(), Some(cursor));
+    let handled = grid_key(canvas, Key::Escape, Mod::empty());
+    assert_eq!(handled, glib::Propagation::Proceed);
 }
 
 fn edit(canvas: &Widget) -> gtk::Entry {

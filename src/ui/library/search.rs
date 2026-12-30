@@ -19,6 +19,9 @@ use crate::ui::{icons::Icon, show_hand};
 /// The name of the key controller that leads from the field to the files found.
 pub(super) const KEYS: &str = "search-keys";
 
+/// The name of the key controller that ends the search from the list.
+pub(super) const LEAVE: &str = "search-leave";
+
 /// How many of the things that are searched the tooltip of the field names.
 const MOST_NAMES: usize = 10;
 
@@ -123,6 +126,29 @@ impl Library {
             }
             true
         });
+    }
+
+    /// Have Escape end the search from the `list` of files too, once the list has no other use for
+    /// the key. The files that are selected stay so, and with more than one of them, nobody knows
+    /// whether the key was meant for the selection.
+    pub(super) fn leave_search_from(&self, list: &impl IsA<gtk::Widget>) {
+        let keys = gtk::EventControllerKey::new();
+        keys.set_name(Some(LEAVE));
+        let library = self.this.clone();
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            let plain = (modifiers & gtk::accelerator_get_default_mod_mask()).is_empty();
+            if key == gdk::Key::Escape
+                && plain
+                && let Some(library) = library.upgrade()
+                && !library.search.text().is_empty()
+                && library.canvas.read_grid(Grid::selected_count) <= 1
+            {
+                library.end_search();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        list.add_controller(keys);
     }
 
     /// Search again for what is in the field, if anything, as searches look elsewhere now.
