@@ -1006,7 +1006,14 @@ fn an_edit_keeps_the_other_attached_files_and_the_right_targets() {
         .replacing(&list.before[0]);
     list.after.pop();
     tags.attached.prepare(&mut list).unwrap();
-    assert_eq!(tags.attached.losses(&list).len(), 3);
+    assert_eq!(
+        tags.attached.losses(&list),
+        [
+            "Tag about a removed picture",
+            "Link from a tag to a removed picture",
+            "Tag about a removed picture",
+        ]
+    );
     tags.save_with(&path, Some(&list)).unwrap();
     check(&path, &before);
     let bytes = fs::read(&path).unwrap();

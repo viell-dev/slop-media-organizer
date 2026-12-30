@@ -3301,6 +3301,10 @@ msgid "The ID3 tag is damaged or uses an unsupported feature. Saving could lose 
 msgstr ""
 
 #: src/tags/error.rs
+msgid "Cannot save audio metadata: The app cannot safely move the chapters in this MP4 file"
+msgstr ""
+
+#: src/tags/error.rs
 #, rust-format
 msgid "The Matroska file cannot take the tags: {reason}"
 msgstr ""
@@ -4388,6 +4392,14 @@ msgstr ""
 msgid "The attached pictures have changed"
 msgstr ""
 
+#: src/tags/matroska/attachments.rs
+msgid "Tag about a removed picture"
+msgstr ""
+
+#: src/tags/matroska/attachments.rs
+msgid "Link from a tag to a removed picture"
+msgstr ""
+
 #. Translators: In “The Matroska file cannot take the tags: {reason}”.
 #. “Its” refers to the file.
 #: src/tags/matroska/attachments.rs
@@ -4949,6 +4961,14 @@ msgstr ""
 #: src/tags/tta.rs
 msgid "This True Audio sample format is not supported"
 msgstr ""
+
+#. Translators: The sample file has this many other fields of the same kind.
+#: src/tags/values.rs
+#, fuzzy, rust-format
+msgid "{count} other"
+msgid_plural "{count} others"
+msgstr[0] "{files} fil"
+msgstr[1] "{files} fil"
 
 #: src/tags/video.rs
 msgctxt "file format"

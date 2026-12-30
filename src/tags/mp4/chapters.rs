@@ -184,7 +184,7 @@ pub(in crate::tags) fn write(path: &Path, write: &Write) -> Result<()> {
         })
         .map_err(|error| {
             if error.kind() == io::ErrorKind::InvalidData {
-                Error::Write("The app cannot safely move the chapters in this MP4 file".into())
+                Error::Mp4Layout
             } else {
                 error.into()
             }

@@ -16,7 +16,7 @@ use super::{
 };
 use crate::tags::pictures::{self, Kind, List};
 use crate::tags::{Error, Result as TagResult};
-use crate::tr_mark;
+use crate::{tr, tr_mark};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::tags) struct Attachment {
@@ -245,9 +245,9 @@ impl Attached {
                 continue;
             }
             let loss = if targets.iter().all(|uid| *uid == 0 || gone.contains(uid)) {
-                "Tag about a removed picture"
+                tr!("Tag about a removed picture")
             } else {
-                "Link from a tag to a removed picture"
+                tr!("Link from a tag to a removed picture")
             };
             losses.push(loss.to_owned());
         }
