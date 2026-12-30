@@ -36,7 +36,7 @@ The list gets shorter while you type. It keeps the files that have every word, a
 above it says how many those are. Capital letters and accents make no difference, so `bjork` finds
 _Björk_.
 
-![The Files panel with "harbor" in the search field. Its heading says "Music · 2 of 13 files found", and the list has the two songs Harbor Bells and Cold Harbor.](./screenshots/find.png)
+![The Files panel with "harbor" in the search field. Its heading says "Music · 2 of 15 files found", and the list has the two songs Harbor Bells and Cold Harbor.](./screenshots/find.png)
 
 The search looks through the files that were listed before you typed. To search your whole
 collection, choose **Entire collection** in **Navigation** first.
@@ -95,7 +95,6 @@ changes when **Show other changes** is turned on there.
 
 ## What comes next
 
-This guide is new, and more pages follow. Until then, the
-[full description of the app](https://github.com/viell-dev/slop-media-organizer/blob/main/README.md#using-the-app)
-has every feature, among them the tag wizard, renaming files after their tags, and the settings
-for what a save keeps and removes.
+The pages under **Finding and playing** go on from here. They start with
+[The library and its folders](./library.md), and go through browsing, the playlist, the sound,
+videos and discs.

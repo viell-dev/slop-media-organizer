@@ -44,7 +44,7 @@ pub(super) fn play(library: &Library, name: &str) {
 
 /// How many colors the middle of the picture has at a few places, once it is drawn. Without OpenGL,
 /// the panel says so, and there is none.
-fn colors(library: &Library, area: &gtk::GLArea) -> Option<usize> {
+pub(super) fn colors(library: &Library, area: &gtk::GLArea) -> Option<usize> {
     if !area.is_mapped() {
         return None;
     }

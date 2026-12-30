@@ -1,0 +1,84 @@
+# The library and its folders
+
+The library is what the app knows about your files. The
+[quick guide](./quick-guide.md#add-your-music) added one folder to it. This page is about what
+comes after that: more folders, files that change on your drive, drives that are not connected, and
+folders that you only want to look into.
+
+## Add more folders
+
+**Add Folder** above **Navigation** (Ctrl+O) adds another folder, also one on another drive. Each
+folder that you add has a row of its own under **My Library**.
+
+The library lists the audio and video files of a folder and of all its subfolders. Covers, booklets
+and other files stay where they are, and are not listed.
+
+A folder cannot be in the library twice. If you add one that is inside a folder of the library, the
+app shows it there instead.
+
+## When files change on your drive
+
+Each time the app starts, it shows the library as it was and then looks through all its folders in
+the background. It lists new files, reads the tags of files that have changed, and forgets files
+that are gone.
+
+While the app is open, it does not notice what other programs do in your folders. After you have
+copied a new album into one, choose **Refresh** above **Navigation**, or press F5, and confirm with
+**Refresh** or Enter. The window that opens has two options:
+
+- **Remove missing files** is turned on. The library forgets a file that is no longer in its
+  folder. Turn it off to keep such files in the list, marked as missing.
+- **Force refresh** is turned off. A refresh only reads the files whose size or time has changed.
+  Turn it on to read every file again.
+
+To refresh only one folder, right-click it in **Navigation** and choose **Refresh**. The window
+then offers the same two options for that folder and its subfolders.
+
+A file that you moved or renamed with another program is still the same file for the library after
+a refresh, as long as it is in one of its folders. It keeps its place in the playlist.
+
+## A drive that is not connected
+
+Files on a USB drive or a network share stay in the library while the drive is away. No refresh
+removes them, and the list still shows the tags that they had. Once the drive is back, the next
+refresh finds them again.
+
+While there are such files, **Navigation** has the row **Unavailable files**, which lists them
+together with the missing ones. If a drive is gone for good, select its files there, right-click
+them and choose **Remove _n_ Files from Library**. The app asks before it does that.
+
+## Take a folder out of the library
+
+Right-click the folder in **Navigation** and choose **Remove Folder from Library**. The library
+forgets the folder and its files. The files themselves stay on your drive.
+
+## Look into a folder without adding it
+
+**This device** in **Navigation** leads to every folder of your computer. Click its arrow for
+**Home**, **File System** and your drives, or on Windows for **Home** and each drive with a letter.
+Then go on to the folder that you want, and click it.
+
+The **Files** panel lists the audio and video files of that folder, and you can play them and edit
+their tags as in the library. Nothing is added to the library by that. This is useful for a USB
+drive, or for new music that you want to check first.
+
+- A folder under **This device** lists only its own files. To list those of its subfolders too,
+  turn on **Include subfolders under This device** on the page **Navigation** of **Settings**.
+- To add such a folder to the library after all, right-click it and choose **Add to Library**.
+
+## Several libraries
+
+One library is enough for most collections. A second one keeps things apart that you never want to
+see in one list, such as music and audiobooks.
+
+1. Right-click **Entire collection** or **My Library** in **Navigation**, and choose **New
+   Library**.
+2. Type a name, and confirm it.
+3. Right-click the new library, and choose **Add Folder**.
+
+Each library lists its own files, and **Entire collection** lists those of all libraries. The rows
+for artists, albums and other tags also cover all of them.
+
+The same menu has **Rename Library** and **Remove Library**. Removing a library does not touch the
+files on your drive. To put a folder into another library, right-click the folder and choose **Move
+to Library**.

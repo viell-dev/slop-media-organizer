@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use gtk::{glib, graphene, prelude::*};
+use gtk::{gdk, glib, graphene, prelude::*};
 use lofty::{
     config::WriteOptions,
     id3::v2::Id3v2Tag,
@@ -18,14 +18,19 @@ use lofty::{
 use media_organizer::{
     folder::Column,
     grid::{CellId, Grid, RecordId},
+    player::DiscMenu,
     tags::{self, Custom, Field},
 };
 
 use super::{
-    Library, Paths, Target, activate, build, editor_dialog, field, input, paths, row, select,
-    wait_for, wait_for_library,
+    Library, Paths, Target, activate, build, editor_dialog, field, input, libraries, paths, row,
+    select, video, wait_for, wait_for_library,
 };
-use crate::ui::testing::respond;
+use crate::ui::{
+    canvas::manage_columns_dialog,
+    opened,
+    testing::{respond, widgets},
+};
 
 /// An album that nobody has made.
 struct Album {
@@ -86,9 +91,39 @@ const ALBUMS: [Album; 3] = [
 /// The song that the pictures play.
 const PLAYED: &str = "02 Salt Road.mp3";
 
+/// Its lyrics, with the time at which each line is sung.
+const LYRICS: &str = "\
+[00:00.50]White dust on the salt road
+[00:07.00]and the tide a mile away
+[00:13.50]We carried what the boat left
+[00:20.00]to the far end of the bay
+[00:26.50]Nobody counts the lanterns
+[00:33.00]nobody keeps the time
+[00:39.50]The salt road takes us over
+[00:46.00]and the long way back is mine
+";
+
+/// The music video in the folder of the second album, which belongs to its first song.
+const VIDEO: &str = "Signal Fires (music video).mp4";
+
+/// The copy of a DVD with a concert, in the folder of the third artist.
+const DISC: &str = "Live at the Lighthouse.iso";
+
 /// How many songs the collection has.
 fn songs() -> usize {
     ALBUMS.iter().map(|album| album.songs.len()).sum()
+}
+
+/// How many files it has with the video and the disc.
+fn files() -> usize {
+    songs() + 2
+}
+
+/// A file that the tests have for all to use.
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(name)
 }
 
 /// A square front cover that goes from one color to the other, with a disc in its middle.
@@ -120,14 +155,14 @@ fn cover([from, to]: [[u8; 3]; 2]) -> Picture {
 }
 
 /// Make the collection: a folder for each artist with one for the album in it, and a tone of the
-/// right length for each song.
+/// right length for each song. One album has a music video beside its songs, and one artist the
+/// copy of a DVD.
 fn collection(music: &Path) {
     // The sample has a tag of 20 bytes and a frame that tells how long it is, and then four frames
     // of sound. Without the first two, a player takes the length from the size of the file.
     const SOUND: usize = 202;
     const SAMPLES: usize = 4 * 1152;
-    let tone = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.mp3");
-    let tone = fs::read(tone).unwrap();
+    let tone = fs::read(fixture("fixtures/tone.mp3")).unwrap();
     for album in &ALBUMS {
         let folder = music.join(album.artist).join(album.title);
         fs::create_dir_all(&folder).unwrap();
@@ -150,14 +185,33 @@ fn collection(music: &Path) {
                 (Field::Genre, album.genre),
             ];
             if path.ends_with(PLAYED) {
-                values.push((Field::Rating, "4.5"));
+                values.extend([(Field::Rating, "4.5"), (Field::Lyrics, LYRICS)]);
             }
-            let fields = values
-                .into_iter()
-                .map(|(field, value)| (field, vec![value.to_owned()]));
-            tags::write(&path, &fields.collect(), &Custom::default()).unwrap();
+            write(&path, values);
         }
     }
+    let album = &ALBUMS[1];
+    let video = music.join(album.artist).join(album.title).join(VIDEO);
+    fs::copy(fixture("playback/music-video.mp4"), &video).unwrap();
+    let values = vec![
+        (Field::Title, album.songs[0].0),
+        (Field::Artist, album.artist),
+        (Field::AlbumArtist, album.artist),
+        (Field::Album, album.title),
+        (Field::ReleaseDate, album.year),
+        (Field::Genre, album.genre),
+    ];
+    write(&video, values);
+    let disc = music.join(ALBUMS[2].artist).join(DISC);
+    fs::copy(fixture("discs/menu.iso"), disc).unwrap();
+}
+
+/// Save these tags in a file.
+fn write(path: &Path, values: Vec<(Field, &str)>) {
+    let fields = values
+        .into_iter()
+        .map(|(field, value)| (field, vec![value.to_owned()]));
+    tags::write(path, &fields.collect(), &Custom::default()).unwrap();
 }
 
 /// Let the windows draw what has changed, and what follows a moment later, such as a cover.
@@ -184,18 +238,39 @@ impl Camera {
     /// only that part of the window, and of that only as much from its top as the height that
     /// comes with it.
     fn take(&self, window: &impl IsA<gtk::Window>, part: Option<Part>, name: &str) {
+        self.take_with(window, part, None, name);
+    }
+
+    /// The same with a menu that is open in the window, which is drawn apart from it.
+    fn take_with(
+        &self,
+        window: &impl IsA<gtk::Window>,
+        part: Option<Part>,
+        menu: Option<&gtk::Popover>,
+        name: &str,
+    ) {
         settle();
         let window = window.upcast_ref::<gtk::Window>();
         #[expect(clippy::cast_precision_loss, reason = "a scale is 1, 2 or 3")]
         let scale = window.scale_factor() as f32;
         let snapshot = gtk::Snapshot::new();
         snapshot.scale(scale, scale);
-        let (width, height) = (window.width(), window.height());
-        gtk::WidgetPaintable::new(Some(window)).snapshot(
-            &snapshot,
-            f64::from(width),
-            f64::from(height),
-        );
+        let draw = |widget: &gtk::Widget| {
+            let (width, height) = (widget.width(), widget.height());
+            // While a widget waits to be laid out anew, as after a text in it has changed, its
+            // picture is empty.
+            let paintable = || gtk::WidgetPaintable::new(Some(widget));
+            wait_for(|| paintable().intrinsic_width() > 0);
+            paintable().snapshot(&snapshot, f64::from(width), f64::from(height));
+        };
+        draw(window.upcast_ref());
+        if let Some(menu) = menu {
+            let (x, y) = place(window, menu);
+            snapshot.save();
+            snapshot.translate(&graphene::Point::new(x, y));
+            draw(menu.upcast_ref());
+            snapshot.restore();
+        }
         let node = snapshot.to_node().expect("the window draws something");
         let area = part.map(|(part, height)| {
             let bounds = part.compute_bounds(window).expect("a part of the window");
@@ -212,6 +287,19 @@ impl Camera {
     }
 }
 
+/// Where an open menu is in its window. The display has it at a place in the surface of the
+/// window, and both draw from a corner that can have a shadow before it.
+fn place(window: &gtk::Window, menu: &gtk::Popover) -> (f32, f32) {
+    let surface = menu.surface().and_downcast::<gdk::Popup>();
+    let surface = surface.expect("a menu that is open");
+    let (own, around) = (menu.surface_transform(), window.surface_transform());
+    let x = f64::from(surface.position_x()) + own.0 - around.0;
+    let y = f64::from(surface.position_y()) + own.1 - around.1;
+    #[expect(clippy::cast_possible_truncation, reason = "a place in a window")]
+    let [x, y] = [x, y].map(|at| at as f32);
+    (x, y)
+}
+
 /// The widget that has both of these in it, and as little else as possible.
 fn around(first: &impl IsA<gtk::Widget>, second: &impl IsA<gtk::Widget>) -> gtk::Widget {
     let mut widget = first.parent().unwrap();
@@ -221,9 +309,10 @@ fn around(first: &impl IsA<gtk::Widget>, second: &impl IsA<gtk::Widget>) -> gtk:
     widget
 }
 
-/// Have the next start open a window of this size, with the look for light or dark.
-fn prepare(paths: &Paths, [width, height]: [i32; 2], dark: bool) {
-    let window = format!("[Window]\nwidth={width}\nheight={height}\n");
+/// Have the next start open a window of this size, with the look for light or dark. `panels` has
+/// lines for the panels that are not as they come, such as `playlist=false`.
+fn prepare(paths: &Paths, [width, height]: [i32; 2], dark: bool, panels: &str) {
+    let window = format!("[Window]\nwidth={width}\nheight={height}\n[Panels]\n{panels}");
     fs::write(&paths.panels, window).unwrap();
     let mode = if dark { "dark" } else { "light" };
     let look = format!("[Appearance]\ncolor-mode={mode}\n");
@@ -233,7 +322,8 @@ fn prepare(paths: &Paths, [width, height]: [i32; 2], dark: bool) {
 /// Take the pictures of the documentation site.
 pub(super) fn take_all(app: &gtk::Application) {
     // Where the pictures are kept, the collection has a path without a random part, as the tag
-    // editor shows it.
+    // editor shows it. `SCREENSHOTS_MUSIC` names an empty folder for it, which can have a path
+    // such as a reader has.
     let kept = std::env::var_os("SCREENSHOTS").map(PathBuf::from);
     let temporary = tempfile::tempdir().unwrap();
     let dir = match &kept {
@@ -248,21 +338,49 @@ pub(super) fn take_all(app: &gtk::Application) {
         fs::create_dir_all(dir.join(folder)).unwrap();
     }
     fs::create_dir_all(&camera.folder).unwrap();
-    let music = dir.join("Music");
+    let music = match std::env::var_os("SCREENSHOTS_MUSIC") {
+        Some(folder) => {
+            let folder = PathBuf::from(folder);
+            let mut files = fs::read_dir(&folder).expect("a folder for the collection");
+            assert!(
+                files.next().is_none(),
+                "the folder for the collection has files"
+            );
+            folder
+        }
+        None => dir.join("Music"),
+    };
     let paths = paths(&dir);
 
-    prepare(&paths, [1440, 900], false);
+    prepare(&paths, [1440, 900], false, "");
     first_start(app, &paths, &camera);
     collection(&music);
-    main_window(app, &paths, Some(music), &camera, "window-light");
-    prepare(&paths, [1440, 900], true);
+    main_window(app, &paths, Some(music.clone()), &camera, "window-light");
+    prepare(&paths, [1440, 900], true, "");
     main_window(app, &paths, None, &camera, "window-dark");
-    // The pictures of the player and the tag editor are of a smaller window, so that their text
-    // stays large in the column of a page.
-    prepare(&paths, [960, 500], false);
+    // The other pictures are of smaller windows, so that their text stays large in the column of a
+    // page.
+    prepare(&paths, [960, 500], false, "");
     small_window(app, &paths, &camera);
+    prepare(
+        &paths,
+        [1000, 560],
+        false,
+        "now-playing=false\nplaylist=false\n",
+    );
+    browsing(app, &paths, &camera);
+    // The album starts with an empty playlist.
+    fs::remove_file(&paths.playlist).unwrap();
+    let sides = "navigation-size=250\nnow-playing-size=310\n";
+    prepare(&paths, [1240, 760], false, sides);
+    watching(app, &paths, &camera, false);
+    prepare(&paths, [1100, 640], true, sides);
+    watching(app, &paths, &camera, true);
     // The collection of kept pictures is not in a folder that goes by itself.
     if !camera.folder.starts_with(&dir) {
+        for album in &ALBUMS {
+            let _ = fs::remove_dir_all(music.join(album.artist));
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }
@@ -305,8 +423,8 @@ fn main_window(
     let first = music.is_some();
     let (window, library) = build(app, paths, music);
     window.present();
-    wait_for_library(&library, songs(), 0);
-    let all = format!("Music · {} files", songs());
+    wait_for_library(&library, files(), 0);
+    let all = format!("Music · {} files", files());
     assert!(library.navigation.select(&folder(&library, Path::new(""))));
     wait_for(|| library.summary.text() == all);
     library
@@ -331,16 +449,74 @@ fn main_window(
     input::click_row(&library.canvas, row(&library, PLAYED));
     camera.take(&window, None, name);
     if first {
+        let labels = widgets::<gtk::Label>(&library.player.now_playing.widget);
+        let heading = labels.into_iter().find(|label| label.text() == "Lyrics");
+        let words = heading.unwrap().parent().unwrap();
+        camera.take(&window, Some((&words, None)), "lyrics");
         found(&library, &window, camera);
+        equalizer(&library, camera);
+        disc(&library, &window, camera);
     }
     window.close();
     wait_for(|| !window.is_visible());
 }
 
+/// The window of the equalizer, turned on and with one of its presets.
+fn equalizer(library: &Library, camera: &Camera) {
+    library.player.equalizer.emit_clicked();
+    let window = opened("Equalizer");
+    widgets::<gtk::CheckButton>(&window).remove(0).activate();
+    let presets = widgets::<gtk::MenuButton>(&window).remove(0);
+    let rock = 5_i32.to_variant();
+    presets
+        .activate_action("preset.choose", Some(&rock))
+        .unwrap();
+    assert_eq!(
+        widgets::<gtk::Label>(&presets).remove(0).text().as_str(),
+        "Rock"
+    );
+    camera.take(&window, None, "equalizer");
+    // The pictures that follow are of songs as they are.
+    widgets::<gtk::CheckButton>(&window).remove(0).activate();
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// The **Video** panel with the menu of a disc in its picture, and the menu of the panel open.
+/// An older mpv plays the disc and does not open its menu, and the picture needs OpenGL.
+fn disc(library: &Library, window: &gtk::ApplicationWindow, camera: &Camera) {
+    let player = &library.player;
+    let panel = &player.video.panel;
+    input::double_click_row(&library.canvas, row(library, DISC));
+    wait_for(|| panel.is_mapped() && player.seek.is_sensitive());
+    let button = widgets::<gtk::MenuButton>(panel).remove(0);
+    let menu = button.popover().unwrap();
+    let on_disc = widgets::<gtk::Widget>(&menu).into_iter().any(|item| {
+        item.type_().name() == "GtkModelButton" && item.property::<String>("text") == "Disc Menu"
+    });
+    if on_disc && player.video.area.is_visible() {
+        player
+            .video
+            .area
+            .activate_action("video.disc", None)
+            .unwrap();
+        wait_for(|| player.played.borrow().as_ref().unwrap().menu() == DiscMenu::Shown);
+        // The menu has two buttons on a third color.
+        wait_for(|| video::colors(library, &player.video.area).is_some_and(|count| count >= 3));
+        button.popup();
+        wait_for(|| menu.is_mapped());
+        let part = Some((panel.upcast_ref(), None));
+        camera.take_with(window, part, Some(&menu), "video-menu");
+        menu.popdown();
+    }
+    activate(library, "stop");
+    wait_for(|| !panel.is_visible());
+}
+
 /// The **Files** panel with the songs that a search finds.
 fn found(library: &Library, window: &gtk::ApplicationWindow, camera: &Camera) {
     library.search.set_text("harbor");
-    let summary = format!("Music · 2 of {} files found", songs());
+    let summary = format!("Music · 2 of {} files found", files());
     wait_for(|| library.summary.text() == summary);
     // The list is empty below the two songs.
     let panel = around(&library.summary, &library.canvas);
@@ -354,7 +530,7 @@ fn found(library: &Library, window: &gtk::ApplicationWindow, camera: &Camera) {
 fn small_window(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     let (window, library) = build(app, paths, None);
     window.present();
-    wait_for_library(&library, songs(), 0);
+    wait_for_library(&library, files(), 0);
     play(&library);
     let bar = library.player.widget.clone().upcast::<gtk::Widget>();
     camera.take(&window, Some((&bar, None)), "player");
@@ -381,6 +557,72 @@ fn small_window(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     dialog.close();
     respond("Discard Edits");
     wait_for(|| !dialog.is_visible());
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// An album that is found by its genre and its artist, and the window that chooses the columns of
+/// the files.
+fn browsing(app: &gtk::Application, paths: &Paths, camera: &Camera) {
+    let (window, library) = build(app, paths, None);
+    window.present();
+    wait_for_library(&library, files(), 0);
+    let album = &ALBUMS[1];
+    let rows = ["Genre", album.genre, album.artist, album.title];
+    let navigation = &library.navigation;
+    for depth in 1..rows.len() {
+        navigation.expand_below(&rows[..depth], true);
+        wait_for(|| {
+            navigation
+                .below(&rows[..depth])
+                .contains(&rows[depth].to_owned())
+        });
+    }
+    navigation.choose_below(&rows);
+    let summary = format!("{} · {} files", album.title, album.songs.len() + 1);
+    wait_for(|| library.summary.text() == summary);
+    camera.take(&window, None, "browse");
+
+    let columns = manage_columns_dialog(&library.canvas);
+    camera.take(&columns, None, "columns");
+    columns.close();
+    wait_for(|| !columns.is_visible());
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// The album that has a music video, played from its folder: its songs and the video are in the
+/// playlist, and the video plays. In the dark look, the picture of the video has the window above
+/// the player.
+fn watching(app: &gtk::Application, paths: &Paths, camera: &Camera, theater: bool) {
+    let (window, library) = build(app, paths, None);
+    window.present();
+    wait_for_library(&library, files(), 0);
+    let album = &ALBUMS[1];
+    let player = &library.player;
+    let count = album.songs.len() + 1;
+    if !theater {
+        let rows = ["My Library", "Music", album.artist, album.title];
+        for depth in 1..rows.len() {
+            library.navigation.expand_below(&rows[..depth], true);
+        }
+        library.navigation.choose_below(&rows);
+        let summary = format!("{} · {count} files", album.title);
+        wait_for(|| library.summary.text() == summary);
+        libraries::command(&library, 3, album.title, "Play");
+        let summary = format!("Playlist · {count} files · ");
+        wait_for(|| player.playlist.summary.text().starts_with(&summary));
+    }
+    input::double_click_row(&player.playlist.canvas, u32::try_from(count).unwrap() - 1);
+    wait_for(|| player.video.panel.is_mapped() && player.time.text().starts_with("0:03 / "));
+    let area = &player.video.area;
+    let drawn = || !area.get_visible() || video::colors(&library, area).is_some_and(|all| all >= 4);
+    if theater {
+        player.video.change_theater();
+        wait_for(|| player.video.theater.is_mapped());
+    }
+    wait_for(drawn);
+    camera.take(&window, None, if theater { "theater" } else { "album" });
     window.close();
     wait_for(|| !window.is_visible());
 }

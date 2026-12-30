@@ -36,8 +36,28 @@ if [ -z "$display" ]; then
   done
 fi
 
+# The tag editor shows the whole path of a file. So that it is one that a reader could have, the
+# collection is in /home/ada/Music, which only this script sees: it runs the test where /home is an
+# empty folder with nothing but your own home folder and that one in it. Where Linux does not let a
+# user do that, or your home folder is elsewhere, the collection is in the folder for temporary
+# files.
+inside() {
+  # shellcheck disable=SC2016  # The inner shell has these.
+  unshare --user --map-root-user --mount bash -euc '
+    exec 9<"$HOME"
+    mount -t tmpfs tmpfs /home
+    mkdir -p "$HOME" /home/ada/Music
+    mount --no-canonicalize --rbind /proc/self/fd/9 "$HOME"
+    exec unshare --user --map-user="$1" --map-group="$2" -- "${@:3}"
+  ' bash "$(id -u)" "$(id -g)" "$@"
+}
+place=()
+if [ "$(dirname "$HOME")" = /home ] && inside test -x "$(command -v cargo)" 2>/dev/null; then
+  place=(inside env SCREENSHOTS_MUSIC=/home/ada/Music)
+fi
+
 # mpv finds no sound device with these, and the desktop's player controls do not see the test.
-env -u WAYLAND_DISPLAY DISPLAY="$display" GDK_BACKEND=x11 GDK_SCALE=2 GTK_A11Y=none \
+"${place[@]}" env -u WAYLAND_DISPLAY DISPLAY="$display" GDK_BACKEND=x11 GDK_SCALE=2 GTK_A11Y=none \
   ALSA_CONFIG_PATH=/dev/null PULSE_SERVER=unix:/nonexistent PIPEWIRE_REMOTE=/nonexistent \
   LIBGL_ALWAYS_SOFTWARE=1 GTK_SMOKE_PART=picturing SCREENSHOTS="$out" \
   dbus-run-session -- cargo test --locked --bin media-organizer gtk_smoke -- --ignored
