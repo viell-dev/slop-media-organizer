@@ -1503,6 +1503,59 @@ msgstr ""
 msgid "The tags have no subtracks any more, but the CUE sheet beside the file, which comes first, is still there: {reason}"
 msgstr ""
 
+#: src/musicbrainz/client.rs
+msgid "Enter an album, artist, barcode, catalog number or release link."
+msgstr ""
+
+#: src/musicbrainz/client.rs
+msgid "Use a link to a MusicBrainz release or its ID."
+msgstr ""
+
+#: src/musicbrainz/client.rs
+msgid "Missing release ID."
+msgstr ""
+
+#: src/musicbrainz/client.rs
+msgid "No front cover for this release."
+msgstr ""
+
+#: src/musicbrainz/client.rs
+msgid "The cover has more than 12 MB."
+msgstr ""
+
+#: src/musicbrainz/client.rs
+msgid "The Cover Art Archive did not respond in time."
+msgstr ""
+
+#: src/musicbrainz/client.rs
+msgid "Could not load the cover from the Cover Art Archive."
+msgstr ""
+
+#: src/musicbrainz/client.rs src/ui/cells/lookup/search.rs
+msgid "Search stopped."
+msgstr ""
+
+#: src/musicbrainz/client.rs
+msgid "MusicBrainz could not find this release."
+msgstr ""
+
+#: src/musicbrainz/client.rs
+#, rust-format
+msgid "Could not reach MusicBrainz. {error}"
+msgstr ""
+
+#: src/musicbrainz/client.rs
+msgid "MusicBrainz did not respond in time. Try again later."
+msgstr ""
+
+#: src/musicbrainz/read.rs
+msgid "Could not read the answer from MusicBrainz."
+msgstr ""
+
+#: src/musicbrainz/read.rs
+msgid "This release has no tracks to match."
+msgstr ""
+
 #. Translators: A reason why the video could not be played.
 #: src/player.rs
 msgid "it has no sound, and its picture cannot be shown"
@@ -5449,10 +5502,6 @@ msgstr[1] ""
 
 #: src/ui/cells/lookup/search.rs
 msgid "Select one complete CD with known track lengths in file order."
-msgstr ""
-
-#: src/ui/cells/lookup/search.rs
-msgid "Search stopped."
 msgstr ""
 
 #: src/ui/cells/lookup/search.rs
