@@ -10041,7 +10041,7 @@ msgstr "Det är den nyaste."
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available"
-msgstr "Version {version} finns"
+msgstr "Version {version} är tillgänglig"
 
 #: src/ui/library/updates.rs
 msgid "Update"
@@ -10088,7 +10088,7 @@ msgstr "Ny version"
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available. You have {current}."
-msgstr "Version {version} finns. Du har {current}."
+msgstr "Version {version} är tillgänglig. Du har {current}."
 
 #: src/ui/library/updates.rs
 #, rust-format
@@ -11524,7 +11524,7 @@ msgstr "Ersättningar"
 
 #: src/ui/settings/files.rs
 msgid "Tags can have characters that the names of files and folders cannot have on every system. Those with a check mark are replaced when you rename files. Turn off what your systems allow, change what takes its place, or add texts of your own."
-msgstr "Taggar kan innehålla tecken som vissa system inte tillåter i fil- och mappnamn. De markerade tecknen ersätts när du byter namn på filer. Du kan avmarkera tecken som dina system tillåter, ändra ersättningarna eller lägga till egna texter."
+msgstr "Taggar kan innehålla tecken som vissa system inte tillåter i fil- och mappnamn. De ikryssade tecknen ersätts när du byter namn på filer. Du kan stänga av det som dina system tillåter, ändra ersättningarna eller lägga till egna texter."
 
 #: src/ui/settings/files.rs
 msgid "Add a text to replace to the end of the list"
@@ -11767,7 +11767,7 @@ msgstr "Rensningsregler"
 #. Translators: Tags from File Name is a command.
 #: src/ui/settings/names.rs
 msgid "Tags from File Name in the tag editor changes a name by the rules with a check mark, in this order, before it looks for tags in it. The files keep their names."
-msgstr "När du använder Taggar från filnamn i taggredigeraren tillämpas de markerade reglerna i den här ordningen innan taggarna läses ut ur filnamnet. Själva filnamnet ändras inte."
+msgstr "När du använder Taggar från filnamn i taggredigeraren tillämpas de ikryssade reglerna i den här ordningen innan taggarna läses ut ur filnamnet. Själva filnamnet ändras inte."
 
 #: src/ui/settings/names.rs
 msgid "Defaults"
@@ -12517,7 +12517,7 @@ msgstr "Ta _bort"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Remove the selected tab. Its tags are in no tab then"
-msgstr "Ta bort den markerade fliken. Taggarna i den hamnar då under Taggar utan flik"
+msgstr "Ta bort den markerade fliken. Taggarna i den hamnar då under Utan flik"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Tags in the tab"
