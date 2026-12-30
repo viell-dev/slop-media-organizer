@@ -5,74 +5,85 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12-30
+
+The second beta. The [guide](https://viell-dev.github.io/slop-media-organizer/) on the website is
+complete now, from installing the app to a reference of every setting, and F1 opens it. The Java
+menus of Blu-ray discs, which many films from a shop have, work on more computers. Many texts in the
+app are clearer, as they were read again while the app was translated. The British English and
+Swedish translations are not in this version yet, as a person has to read them first.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. The library, the custom
+tags, the settings, the playlist and the columns stay.
+
+Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
+build. From an older one, the first start upgrades the index, and the guide explains [how to back it
+up and go back](https://viell-dev.github.io/slop-media-organizer/packages#go-back-to-an-older-version).
+
 ### Added
 
-- F1 opens the [guide](https://viell-dev.github.io/slop-media-organizer/) in your browser, from
-  every window of the app. The new page **About** in **Settings** has the name and the version of
-  the app as text that you can select and copy, and the buttons **Open Guide** and **Report a
-  Problem**. Every copy of the app has it, also one without the page **Updates**.
+- F1 opens the guide in your browser, from every window of the app. The new page **About** in
+  **Settings** has the name and the version of the app as text that you can select and copy, and the
+  buttons **Open Guide** and **Report a Problem**.
+- The guide has what the README said about using the app, and more: walkthroughs of all tasks, a
+  reference, [other packages and older
+  versions](https://viell-dev.github.io/slop-media-organizer/packages), and pages for
+  [developers](https://viell-dev.github.io/slop-media-organizer/architecture) and
+  [translators](https://viell-dev.github.io/slop-media-organizer/translating). The README is about
+  the project now.
 
 ### Changed
 
-- The README is about the project now: what the app is, the downloads, and where everything else
-  is. What it said about using the app is in the
-  [guide](https://viell-dev.github.io/slop-media-organizer/), which also has pages about
-  [other packages and older versions](https://viell-dev.github.io/slop-media-organizer/packages),
-  about [what discs need](https://viell-dev.github.io/slop-media-organizer/discs), and for
-  [developers](https://viell-dev.github.io/slop-media-organizer/architecture) and
-  [translators](https://viell-dev.github.io/slop-media-organizer/translating).
-- A few names are the same everywhere now. The window that **Refresh** opens is called **Refresh**
-  too, instead of **Refresh All**. The menu button of the **Video** panel is called **Video menu**
-  instead of **Chapters and tracks**, as it also has the menu and the titles of a disc.
-- The tooltip for a rating of half a star in **Navigation** says “0.5 stars”, as the one in the player
-  does.
-- The window that **Edit Subtracks** opens is called **Edit Subtracks of** the file, instead of
-  **Subtracks of** it.
-- If a Blu-ray disc in a drive cannot be unlocked because MakeMKV finds no drive on Linux, the player
-  says that the kernel module `sg` is missing.
-- Some texts say more, or come at a better time
-  ([#634](https://github.com/viell-dev/slop-media-organizer/issues/634)):
-  - If no file fits a track of the album that you chose in **Look Up Tags**, the window says so, and
-    how to go on.
-  - **Edit Credits** and **Split Artist** no longer ask for a name as soon as they open for a file
-    without one.
-  - **Replace the front covers that the files have** in **Edit Pictures** can be turned off before you
-    add a picture.
-  - If all files have the same value already when you close a lock in the tag wizard, the line at the
-    bottom says that the tag now goes to all files.
-  - While **Info** in the tag editor is gray, its tooltip says that a save does nothing beyond the
-    edits that are shown.
-- **Add Custom Tag** asks for a name first, instead of saying that the tag has no field, and the page
-  **Subtracks** of the settings calls the window for subtracks by its name, **Edit Subtracks**.
 - Escape ends a search from the list of files too, unless several files are selected. Until now,
   the search field had to have the focus.
-- If no format makes sense for the files in **Convert Files**, **Format** says **No useful format**
-  instead of **(None)**, and a shorter text names **Show all formats** as the way on.
+- **Replace the front covers that the files have** in **Edit Pictures** can be turned off before you
+  add a picture.
 - **Rename Files** lists a file without the tags for a name as, for example, “01.mp4 gets no name, as
   the tags for it are missing”, instead of “(empty).mp4”. While there are errors, the button at the
   bottom no longer says how many files it renames, and the line beside it says **Correct the errors
   first.**
-- Bitrates are in kbit/s everywhere, also in the **Bitrate** column and in the player, which had
-  kbps.
-- Under **Settings → Renaming Files**, two replacements are for a **Period** instead of a **Full
-  stop**, as the app is in American English.
-- A save that refuses a file because of a hard link or special permissions says so in plain words, and
-  what to do.
+- Some messages say more, or come at a better time
+  ([#634](https://github.com/viell-dev/slop-media-organizer/issues/634)):
+  - If no file fits a track of the album that you chose in **Look Up Tags**, the window says so, and
+    how to go on.
+  - **Edit Credits**, **Split Artist** and **Add Custom Tag** no longer say that something is wrong
+    before you have entered a name.
+  - If all files have the same value already when you close a lock in the tag wizard, the line at the
+    bottom says that the tag now goes to all files.
+  - While **Info** in the tag editor is gray, its tooltip says that a save does nothing beyond the
+    edits that are shown.
+  - If no format makes sense for the files in **Convert Files**, **Format** says **No useful
+    format** instead of **(None)**.
+  - A save that refuses a file because of a hard link or special permissions says so in plain words,
+    and what to do.
+  - If a Blu-ray disc in a drive cannot be unlocked because MakeMKV finds no drive on Linux, the
+    player says that the kernel module `sg` is missing.
+- Some things have one name everywhere:
+  - The window that **Refresh** opens is called **Refresh** too, instead of **Refresh All**, and the
+    one that **Edit Subtracks** opens is called **Edit Subtracks of** the file.
+  - The menu button of the **Video** panel is called **Video menu** instead of **Chapters and
+    tracks**, as it also has the menu and the titles of a disc.
+  - Bitrates are in kbit/s, also in the **Bitrate** column and in the player, which had kbps.
+  - Half a star is “0.5 stars” in **Navigation** as in the player.
+  - Under **Settings → Renaming Files**, two replacements are for a **Period** instead of a **Full
+    stop**, as the app is in American English.
 
 ### Fixed
 
-- Escape closes **Edit Subtracks** if only one cell is selected in its table. The table kept the key
-  to itself.
-- On Windows, **Home** under **This device** no longer lists folders such as **Application Data** and
-  **My Documents**. These are hidden links that Windows keeps for old programs, and none of them
-  could be opened ([#645](https://github.com/viell-dev/slop-media-organizer/issues/645)).
 - Menus of Blu-ray discs that are written in Java show up on Linux if your system writes numbers
   with a decimal comma, as in Swedish or German. There was only a blue picture
   ([#539](https://github.com/viell-dev/slop-media-organizer/issues/539)).
 - If the menu of a Blu-ray disc goes on in the middle of a film, the film plays. At some places,
   only its subtitles went on, over a picture that stood still.
 - **Open Website** in the search for an album opens the page of the release on Windows. Before, it
-  only said "Failed to execute helper program".
+  only said “Failed to execute helper program”.
+- On Windows, **Home** under **This device** no longer lists folders such as **Application Data** and
+  **My Documents**. These are hidden links that Windows keeps for old programs, and none of them
+  could be opened ([#645](https://github.com/viell-dev/slop-media-organizer/issues/645)).
+- Escape closes **Edit Subtracks** if only one cell is selected in its table. The table kept the key
+  to itself.
 - **Add Folder** in the window for a rename template had an empty box in front of it, instead of a
   plus sign, on systems without a font for East Asian characters.
 

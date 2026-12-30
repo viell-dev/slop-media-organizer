@@ -20,15 +20,15 @@ begin.
 ## Download
 
 - **Windows 10 (22H2) and 11:**
-  [Media_Organizer-x86_64-setup.exe](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.1/Media_Organizer-x86_64-setup.exe),
+  [Media_Organizer-x86_64-setup.exe](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.2/Media_Organizer-x86_64-setup.exe),
   an installer. Edge and Windows may warn you about it.
   [What to do then](https://viell-dev.github.io/slop-media-organizer/install#if-windows-warns-you).
 - **Linux:**
-  [Media_Organizer-x86_64.AppImage](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.1/Media_Organizer-x86_64.AppImage),
+  [Media_Organizer-x86_64.AppImage](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.2/Media_Organizer-x86_64.AppImage),
   one file that runs on most desktops from 2024 or later.
   [How to start it](https://viell-dev.github.io/slop-media-organizer/install#linux).
 
-Both are for x86-64 processors, and update themselves. This is the test build `0.1.0-beta.1`, as
+Both are for x86-64 processors, and update themselves. This is the test build `0.1.0-beta.2`, as
 no stable version exists yet.
 
 - [Install it on Windows or Linux](https://viell-dev.github.io/slop-media-organizer/install) has
