@@ -6,6 +6,7 @@ use media_organizer::{
     folder::pictures::Source,
     grid::{Position, Symbols},
     library::{Files, Playlist},
+    tr,
 };
 
 use super::{Canvas, PADDING, label, rect, unit};
@@ -18,7 +19,9 @@ use crate::ui::{
 pub(super) const SPACE: i32 = SIZE + 5;
 
 /// What to do instead of entering a text or clearing it.
-pub(super) const PICTURES: &str = "Press Enter to edit the pictures";
+pub(super) fn hint() -> &'static str {
+    tr!("Press Enter to edit the pictures")
+}
 
 pub(super) fn draw(
     snapshot: &gtk::Snapshot,

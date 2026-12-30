@@ -1,7 +1,10 @@
 //! Branch controls live in the fixed gutter. Only the text of the first column moves.
 
 use gtk::{gdk, gsk, prelude::*, subclass::prelude::*};
-use media_organizer::grid::{Grid, Position, RecordId, Select};
+use media_organizer::{
+    grid::{Grid, Position, RecordId, Select},
+    tr, tr_in,
+};
 
 use super::{Canvas, PADDING, row_y, unit};
 
@@ -80,14 +83,20 @@ impl Canvas {
         let height = self.row_height();
         let top = row_y(height, row, self.offsets().1);
         let area = gdk::Rectangle::new(self.gutter() - ARROW, top, ARROW, height);
-        let command = if open { "Collapse" } else { "Expand" };
-        let modifier = if self.selects_rows() { "" } else { "Alt+" };
-        let key = if open == self.mirrored() {
-            "Right"
-        } else {
-            "Left"
+        let keys = match (open == self.mirrored(), self.selects_rows()) {
+            // Translators: The arrow key.
+            (true, true) => tr_in!("key", "Right"),
+            // Translators: The arrow key.
+            (false, true) => tr_in!("key", "Left"),
+            (true, false) => tr!("Alt+Right"),
+            (false, false) => tr!("Alt+Left"),
         };
-        Some((format!("{command} ({modifier}{key})"), area))
+        let tip = if open {
+            tr!("Collapse ({keys})", keys)
+        } else {
+            tr!("Expand ({keys})", keys)
+        };
+        Some((tip, area))
     }
 
     /// A parent takes the arrow that changes its state. On a child the closing arrow
@@ -132,9 +141,12 @@ impl Canvas {
             None => grid.set_all_expanded(open),
         });
         if changed {
-            self.discard_pastes(Some("Paste cancelled because the visible rows changed"));
+            self.discard_pastes(Some(tr!(
+                "Paste discarded because the visible rows changed"
+            )));
         } else if open && self.grid().has_closed_branches() {
-            let message = "Cannot expand beyond one million visible rows. Filter the list first.";
+            let message =
+                tr!("Cannot expand beyond one million visible rows. Filter the list first.");
             self.report(message);
             crate::ui::announce(&*self.obj(), message);
         }

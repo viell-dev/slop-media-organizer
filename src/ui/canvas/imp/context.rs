@@ -4,7 +4,10 @@
 //! on what is highlighted. Inside the selection, the selection stays as it is.
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
-use media_organizer::grid::{Position, Select};
+use media_organizer::{
+    grid::{Position, Select},
+    tr,
+};
 
 use crate::ui::{append_commands, dialog::after_layout};
 
@@ -101,19 +104,19 @@ impl Canvas {
         }
         if branches {
             let section = gio::Menu::new();
-            section.append(Some("Expand All"), Some("grid.expand-all"));
-            section.append(Some("Collapse All"), Some("grid.collapse-all"));
+            section.append(Some(tr!("Expand All")), Some("grid.expand-all"));
+            section.append(Some(tr!("Collapse All")), Some("grid.collapse-all"));
             menu.append_section(None, &section);
         }
         let picture = at.and_then(|at| self.picture_of(at));
         if picture.is_some() {
-            let item = gio::MenuItem::new(Some("Open Picture"), Some("grid.picture"));
+            let item = gio::MenuItem::new(Some(tr!("Open Picture")), Some("grid.picture"));
             item.set_attribute_value("accel", Some(&"<Control>i".to_variant()));
             menu.append_item(&item);
         }
         self.menu_picture.replace(picture);
         if !self.selects_rows() && at.is_some_and(|at| self.has_pictures(at)) {
-            let item = gio::MenuItem::new(Some("Edit Pictures"), Some("grid.pictures"));
+            let item = gio::MenuItem::new(Some(tr!("Edit Pictures")), Some("grid.pictures"));
             item.set_attribute_value("accel", Some(&"Return".to_variant()));
             menu.append_item(&item);
         }
@@ -170,8 +173,8 @@ fn measure_again(menu: &gtk::PopoverMenu) {
 /// What concerns all columns.
 fn heading_menu() -> gio::Menu {
     let menu = gio::Menu::new();
-    menu.append(Some("Manage Columns"), Some("grid.manage-columns"));
-    menu.append(Some("Reset Columns"), Some("grid.reset-columns"));
+    menu.append(Some(tr!("Manage Columns")), Some("grid.manage-columns"));
+    menu.append(Some(tr!("Reset Columns")), Some("grid.reset-columns"));
     menu
 }
 

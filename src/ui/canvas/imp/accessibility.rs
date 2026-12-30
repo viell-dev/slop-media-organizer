@@ -1,6 +1,6 @@
 //! Keep visible data rows in a ring of non-interactive GTK children. The canvas
 //! owns painting, picking and keyboard focus. Only the editor takes focus.
-use std::fmt::Write;
+use std::borrow::Cow;
 
 use gtk::{
     AccessibleRole as Role,
@@ -11,11 +11,11 @@ use gtk::{
 use media_organizer::{
     grid::{Grid, Position},
     tags::Split,
+    tr, tr_count,
 };
 
 use super::{
-    Canvas, SPOKEN, Viewport, heading_with, row_number, row_y, title_with, translation,
-    visible_rows,
+    Canvas, Viewport, heading_with, row_number, row_y, spoken_title, translation, visible_rows,
 };
 use crate::ui::announce;
 
@@ -46,7 +46,7 @@ impl Row {
         // even without its usual layout manager.
         widget.set_layout_manager(None::<gtk::LayoutManager>);
         if header {
-            widget.update_property(&[Property::Label("Column headers")]);
+            widget.update_property(&[Property::Label(tr!("Column headers"))]);
         }
         widget.set_parent(canvas);
         let cells = (0..columns)
@@ -81,60 +81,74 @@ pub(super) struct CellData {
 }
 
 pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
-    let title = title_with(grid, grid.field(pos.column), SPOKEN);
     let row = row_number(pos.row) + 1;
     let cell = grid.cell(pos);
-    let unsaved = if grid.is_pending(cell) {
-        ", unsaved"
+    let place = if grid.has_branches() {
+        grid.row_label(pos.row)
     } else {
-        ""
+        row.to_string()
     };
-    let mut label = if grid.has_branches() {
-        format!(
-            "{title}, row {}, {}{unsaved}",
-            grid.row_label(pos.row),
-            grid.preview(cell)
+    let place = tr!(
+        // Translators: A screen reader says this about a cell, followed by its value.
+        "{title}, row {row}",
+        title = spoken_title(grid, grid.field(pos.column)),
+        row = place
+    );
+    let value = match grid.stand_in(cell) {
+        Some(name) => tr!(
+            // Translators: {name} is what an empty cell shows instead, such as the name of a file.
+            "empty, {name}",
+            name
         )
-    } else {
-        format!("{title}, row {row}, {}{unsaved}", grid.preview(cell))
+        .into(),
+        None => grid.preview(cell),
     };
-    if let Some(stand_in) = grid.stand_in(cell) {
-        let _ = write!(label, "empty, {stand_in}");
+    let mut parts: Vec<Cow<str>> = vec![place.into(), value];
+    if grid.is_pending(cell) {
+        parts.push(tr!("unsaved").into());
     }
     if let Some(split) = grid.split(cell).as_deref().and_then(Split::new) {
         let names: Vec<_> = split.names().collect();
-        let _ = write!(label, ", split into {}", names.join("; "));
+        parts.push(tr!("split into {names}", names = names.join("; ")).into());
     }
     if grid.has_branches() {
         if grid.parent(cell.record).is_some() {
-            label.push_str(", level 2");
+            parts.push(tr!("level 2").into());
         } else {
-            label.push_str(", level 1");
+            parts.push(tr!("level 1").into());
             if let Some(open) = grid.is_expanded(cell.record) {
-                label.push_str(if open { ", expanded" } else { ", collapsed" });
+                parts.push(if open {
+                    // Translators: Said about a row by a screen reader.
+                    tr!("expanded").into()
+                } else {
+                    // Translators: Said about a row by a screen reader.
+                    tr!("collapsed").into()
+                });
             }
         }
     } else {
         let place = grid.place(pos.row);
         if place != pos.row {
             // The row is shown with this number instead.
-            let _ = write!(label, ", number {}", place + 1);
+            parts.push(tr!("number {number}", number = place + 1).into());
         }
     }
     if grid.subdued(cell) {
-        label.push_str(", inherited from parent");
+        parts.push(tr!("inherited from parent").into());
     }
     if let Some(mark) = grid.mark(pos.row) {
-        let _ = write!(label, ", {}", mark.meaning);
+        parts.push(mark.meaning.into());
     }
     if let Some(reason) = grid.invalid_reason(cell) {
-        let _ = write!(label, ", invalid. {reason}");
+        // Translators: {reason} is a sentence that says why the value cannot be saved.
+        parts.push(tr!("invalid. {reason}", reason).into());
     }
+    let mut label = parts.join(", ");
     if let Some(hint) = crate::ui::cells::tempo::hint(grid, cell) {
-        let _ = write!(label, ". {hint}");
+        label.extend([". ", hint]);
     }
     if let Some(remark) = grid.remark(cell) {
-        let _ = write!(label, ". {remark}");
+        label.extend([". ", &*remark]);
     }
     CellData {
         label,
@@ -179,37 +193,40 @@ impl Navigation {
             return None;
         }
         *self = Self::new(grid);
-        let mut text = cell_data(grid, self.cursor?).label;
+        let text = cell_data(grid, self.cursor?).label;
         if !changed {
             return Some(text);
         }
         if grid.selects_rows() {
-            let selected = grid.selected_count();
-            let rows = if selected == 1 { "row" } else { "rows" };
-            write!(text, ". {selected} {rows} selected.").expect("write to String");
-            return Some(text);
+            return Some(tr_count!(
+                // Translators: {cell} is what a screen reader says about a cell.
+                "{cell}. {rows} row selected.",
+                "{cell}. {rows} rows selected.",
+                rows = grid.selected_count(),
+                cell = text
+            ));
         }
-        text.push_str(". Selected");
-        for &(first, last) in &self.ranges {
-            write!(
-                text,
-                " row {}, column {}",
-                grid.row_label(first.row),
-                first.column + 1
-            )
-            .expect("write to String");
-            if first != last {
-                write!(
-                    text,
-                    " through row {}, column {}",
-                    grid.row_label(last.row),
-                    last.column + 1
-                )
-                .expect("write to String");
+        let cells = self.ranges.iter().map(|&(first, last)| {
+            let (row, column) = (grid.row_label(first.row), first.column + 1);
+            if first == last {
+                return tr!("row {row}, column {column}", row, column);
             }
-            text.push('.');
-        }
-        Some(text)
+            tr!(
+                "row {row}, column {column} through row {last_row}, column {last_column}",
+                row,
+                column,
+                last_row = grid.row_label(last.row),
+                last_column = last.column + 1
+            )
+        });
+        let cells = cells.collect::<Vec<_>>().join("; ");
+        Some(tr!(
+            // Translators: {cell} is what a screen reader says about a cell. {cells} is a list such
+            // as “row 1, column 2; row 3, column 2 through row 5, column 4”.
+            "{cell}. Selected {cells}.",
+            cell = text,
+            cells
+        ))
     }
 }
 
@@ -271,7 +288,7 @@ impl Canvas {
                 }
                 let Some(r) = index else {
                     cell.update_property(&[
-                        Property::Label(&heading_with(&grid, column, SPOKEN)),
+                        Property::Label(&heading_with(&grid, column, spoken_title)),
                         Property::ReadOnly(
                             grid.selects_rows() || grid.read_only_field(grid.field(column)),
                         ),
@@ -286,13 +303,13 @@ impl Canvas {
                     if grid.has_branches() {
                         let level = if grid.parent(record).is_some() { 2 } else { 1 };
                         row.widget.update_property(&[
-                            Property::Label(&format!("Row {}", grid.row_label(r))),
+                            Property::Label(&tr!("Row {row}", row = grid.row_label(r))),
                             Property::Level(level),
                         ]);
                     } else {
                         row.widget.reset_property(gtk::AccessibleProperty::Level);
                         row.widget
-                            .update_property(&[Property::Label(&format!("Row {}", data.row))]);
+                            .update_property(&[Property::Label(&tr!("Row {row}", row = data.row))]);
                     }
                     if let Some(open) = grid.is_expanded(record) {
                         row.widget.update_state(&[State::Expanded(Some(open))]);

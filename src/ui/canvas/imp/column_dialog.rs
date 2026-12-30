@@ -14,7 +14,7 @@ use media_organizer::{
     grid::FieldId,
 };
 
-use super::{COMPUTED, Canvas, SPOKEN, Widget, column_menu::Offered, title_with};
+use super::{Canvas, Widget, column_menu::Offered, marked_title, spoken_title};
 use crate::ui::{
     check_list,
     column_settings::Arrangement,
@@ -203,9 +203,8 @@ impl Manager {
             } else {
                 ""
             };
-            let title = |computed| title_with(&grid, field, computed) + read_only;
-            let label = gtk::Label::new(Some(&title(COMPUTED)));
-            label.update_property(&[Property::Label(&title(SPOKEN))]);
+            let label = gtk::Label::new(Some(&(marked_title(&grid, field) + read_only)));
+            label.update_property(&[Property::Label(&(spoken_title(&grid, field) + read_only))]);
             label
         };
         let (content, check) = check_list::content(&label, is_shown(&self.canvas, field));

@@ -42,6 +42,7 @@ use media_organizer::{
     reorder::To,
     tags::Split,
     tempo::Level,
+    tr, tr_count,
 };
 
 use super::{Canvas as Widget, DEFAULT_WIDTH};
@@ -260,7 +261,10 @@ impl ObjectImpl for Canvas {
         canvas.set_hexpand(true);
         canvas.set_vexpand(true);
         canvas.set_overflow(gtk::Overflow::Hidden);
-        canvas.update_property(&[Property::Label("Tag grid"), Property::MultiSelectable(true)]);
+        canvas.update_property(&[
+            Property::Label(tr!("Tag grid")),
+            Property::MultiSelectable(true),
+        ]);
         self.horizontal.ensure(&canvas);
         self.vertical.ensure(&canvas);
         self.install_controllers();
@@ -462,31 +466,48 @@ impl Canvas {
             let name = command.name;
             obj.action_set_enabled(&format!("grid.{name}"), bulk::available(name, rows));
         }
-        obj.update_property(&[Property::Label(if rows { "File list" } else { "Tag grid" })]);
+        obj.update_property(&[Property::Label(if rows {
+            tr!("File list")
+        } else {
+            tr!("Tag grid")
+        })]);
     }
 
     fn update_grid_accessibility(&self) {
         let grid = self.grid();
         let help = if grid.selects_rows() {
-            "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move \
-             without selecting and Ctrl+Space to add or remove a row."
+            tr!(
+                "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move \
+                 without selecting and Ctrl+Space to add or remove a row."
+            )
         } else {
-            "Use arrow keys to move and Shift with arrows to extend the selection. Type or press \
-             F2 to edit, F4 to split names or choose a release type, status or medium, and Alt+Up \
-             and Alt+Down to move rows."
+            tr!(
+                "Use arrow keys to move and Shift with arrows to extend the selection. Type or \
+                 press F2 to edit, F4 to split names or choose a release type, status or medium, \
+                 and Alt+Up and Alt+Down to move rows."
+            )
         };
-        let branches = if !grid.has_branches() {
-            ""
-        } else if grid.selects_rows() {
-            " Use Left and Right to expand or collapse a row."
-        } else {
-            " Use Alt+Left and Alt+Right to expand or collapse a row."
-        };
-        self.obj().update_property(&[Property::Description(&format!(
-            "{} rows, {} columns. {help}{branches}",
-            grid.rows(),
-            grid.columns()
-        ))]);
+        let mut description = tr!(
+            // Translators: Both values include the noun: “12 rows, 5 columns.”
+            "{rows}, {columns}.",
+            rows = tr_count!("{rows} row", "{rows} rows", rows = grid.rows()),
+            columns = tr_count!(
+                "{columns} column",
+                "{columns} columns",
+                columns = grid.columns()
+            )
+        );
+        description.extend([" ", help]);
+        if grid.has_branches() {
+            let branches = if grid.selects_rows() {
+                tr!("Use Left and Right to expand or collapse a row.")
+            } else {
+                tr!("Use Alt+Left and Alt+Right to expand or collapse a row.")
+            };
+            description.extend([" ", branches]);
+        }
+        self.obj()
+            .update_property(&[Property::Description(&description)]);
         self.obj().update_relation(&[
             Relation::RowCount(row_number(grid.rows())),
             Relation::ColCount(
@@ -550,7 +571,9 @@ impl Canvas {
         popup.set_pointing_to(Some(&gdk::Rectangle::new(x, y, width, self.row_height())));
         if !Choices::show(&self.cells, popup, at, self.obj().height()) {
             self.obj().error_bell();
-            self.report("Choose an editable cell in Release type, Release status or Medium");
+            self.report(tr!(
+                "Choose an editable cell in Release type, Release status or Medium"
+            ));
         }
     }
 
@@ -587,7 +610,7 @@ impl Canvas {
         let asked = Asked::at(&self.grid(), at);
         let (Some(asked), Some(window)) = (asked, self.window()) else {
             self.obj().error_bell();
-            return self.report("This cell is read-only");
+            return self.report(tr!("This cell is read-only"));
         };
         self.reveal_cursor();
         edit_lyrics(&self.cells, &window, asked);
@@ -1158,28 +1181,43 @@ impl Canvas {
     }
 }
 
-/// What the title of a computed column ends with, and how a screen reader says it.
-const COMPUTED: &str = " ƒ";
-const SPOKEN: &str = ", computed";
-
 /// Return a column's title with a mark if it is computed, and an arrow for the sort direction, hollow
 /// when an edit has left the sort stale. With several sort columns, a number gives their priority.
 fn column_heading(grid: &Grid, column: usize) -> Cow<'_, str> {
-    heading_with(grid, column, COMPUTED)
+    heading_with(grid, column, marked_title)
 }
 
-/// The title of a field, with `computed` after it if it is that.
-fn title_with<'a>(grid: &'a Grid, field: FieldId, computed: &str) -> Cow<'a, str> {
+/// The title of a field, with a mark if it is computed.
+fn marked_title(grid: &Grid, field: FieldId) -> Cow<'_, str> {
     let mut title = grid.title(field);
     if grid.formula(field).is_some() {
-        title.to_mut().push_str(computed);
+        title.to_mut().push_str(" ƒ");
     }
     title
 }
 
-/// The heading of a column, with `computed` after its title if it is that.
-fn heading_with<'a>(grid: &'a Grid, column: usize, computed: &str) -> Cow<'a, str> {
-    let title = title_with(grid, grid.field(column), computed);
+/// The title of a field for a screen reader, which says it if it is computed.
+fn spoken_title(grid: &Grid, field: FieldId) -> Cow<'_, str> {
+    let title = grid.title(field);
+    if grid.formula(field).is_some() {
+        tr!(
+            // Translators: {title} is a column whose values follow from a template.
+            "{title}, computed",
+            title
+        )
+        .into()
+    } else {
+        title
+    }
+}
+
+/// The heading of a column with what `title` says about its field.
+fn heading_with(
+    grid: &Grid,
+    column: usize,
+    title: impl Fn(&Grid, FieldId) -> Cow<'_, str>,
+) -> Cow<'_, str> {
+    let title = title(grid, grid.field(column));
     match grid.sort(column) {
         Some(sort) => {
             let arrow = match (sort.descending, sort.stale) {

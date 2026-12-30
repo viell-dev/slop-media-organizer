@@ -1,12 +1,13 @@
 //! **Calculate `ReplayGain`** in the tag editor. What it finds are edits like any other, until they
 //! are saved.
 
-use std::{fmt::Write, rc::Rc, sync::atomic::Ordering};
+use std::{rc::Rc, sync::atomic::Ordering};
 
 use gtk::glib;
 use media_organizer::{
     folder::{Calculated, Calculation, Column, Measured, Records},
     grid::Grid,
+    tr, tr_count,
 };
 
 use super::Editor;
@@ -22,7 +23,9 @@ impl Editor {
         if records.is_empty() || !self.ready() {
             return;
         }
-        let stop = self.begin("calculation");
+        let stop = self.begin(tr!(
+            "Wait for the calculation to finish, or stop it, before closing"
+        ));
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
             let (mut measured, measuring) = {
@@ -71,26 +74,46 @@ fn summary(result: Calculated, total: usize, hidden: bool, stopped: bool) -> Str
         skipped,
         without_album,
     } = result;
-    let mut summary = format!("Calculated {files} of {total}");
+    let mut parts = vec![tr!("Calculated {files} of {total}", files, total)];
     if partly > 0 {
-        let _ = write!(summary, " · {partly} partly");
+        parts.push(tr_count!(
+            // Translators: How many files got only a part of their ReplayGain tags.
+            "{partly} partly",
+            "{partly} partly",
+            partly
+        ));
     }
     if skipped > 0 {
-        let _ = write!(summary, " · {skipped} skipped");
+        parts.push(tr_count!(
+            // Translators: How many files were skipped.
+            "{skipped} skipped",
+            "{skipped} skipped",
+            skipped
+        ));
     }
     if without_album > 0 {
-        let _ = write!(summary, " · {without_album} without an album");
+        parts.push(tr_count!(
+            // Translators: How many files have no album.
+            "{without_album} without an album",
+            "{without_album} without an album",
+            without_album
+        ));
     }
     if library > 0 {
-        let _ = write!(summary, " · {library} only in the library");
+        parts.push(tr_count!(
+            // Translators: How many files have the new tags only in the library.
+            "{library} only in the library",
+            "{library} only in the library",
+            library
+        ));
     }
     if hidden {
-        summary.push_str(" · Info lists the edits in hidden columns");
+        parts.push(tr!("Info lists the edits in hidden columns").to_owned());
     }
     if stopped {
-        summary.push_str(" · Stopped");
+        parts.push(tr!("Stopped").to_owned());
     }
-    summary
+    parts.join(" · ")
 }
 
 #[cfg(test)]

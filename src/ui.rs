@@ -309,7 +309,7 @@ fn command_buttons(canvas: &Canvas) -> (gtk::Box, gio::Menu) {
     for command in &canvas::BUTTONS {
         commands.append(
             &gtk::Button::builder()
-                .label(command.label)
+                .label(command.label())
                 .action_name(forward(command.name))
                 // Clicking a button keeps keyboard focus in the grid.
                 .focus_on_click(false)

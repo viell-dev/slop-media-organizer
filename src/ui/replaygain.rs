@@ -6,19 +6,23 @@ pub(super) mod dialog;
 use super::measuring::Measuring;
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::folder::Calculation;
+use media_organizer::{folder::Calculation, tr};
 
 /// The name of the commands in the menus.
-const TITLE: &str = "Calculate ReplayGain";
+fn title() -> &'static str {
+    tr!("Calculate ReplayGain")
+}
 
 /// How a calculation is called in a menu, and as the target of an action.
-const fn names(calculation: Calculation) -> (&'static str, &'static str) {
+fn names(calculation: Calculation) -> (&'static str, &'static str) {
     match calculation {
-        Calculation::TracksAndAlbums => ("Tracks and Albums", "tracks-and-albums"),
-        Calculation::Tracks => ("Tracks", "tracks"),
-        Calculation::Albums => ("Albums", "albums"),
-        Calculation::OneTrack => ("Selection as One Track", "one-track"),
-        Calculation::OneAlbum => ("Selection as One Album", "one-album"),
+        Calculation::TracksAndAlbums => (tr!("Tracks and Albums"), "tracks-and-albums"),
+        Calculation::Tracks => (tr!("Tracks"), "tracks"),
+        Calculation::Albums => (tr!("Albums"), "albums"),
+        // Translators: Calculate one value, as if the selected files were a single track.
+        Calculation::OneTrack => (tr!("Selection as One Track"), "one-track"),
+        // Translators: Calculate one value, as if the selected files were a single album.
+        Calculation::OneAlbum => (tr!("Selection as One Album"), "one-album"),
     }
 }
 
@@ -33,7 +37,7 @@ pub(super) fn append_menu(menu: &gio::Menu, action: &str, groups: &[&[Calculatio
         }
         calculations.append_section(None, &section);
     }
-    menu.append_submenu(Some(TITLE), &calculations);
+    menu.append_submenu(Some(title()), &calculations);
 }
 
 /// An action that runs one of these calculations.

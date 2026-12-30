@@ -2,9 +2,10 @@ use gtk::{gio, glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     grid::{Grid, LetterCase},
     reorder::To,
+    tr, tr_mark, translation,
 };
 
-use super::{Canvas, column_menu::COLUMN_MENU, picture::PICTURES};
+use super::{Canvas, column_menu::COLUMN_MENU, picture::hint};
 use crate::ui::{
     cells::{
         Apply, auto_number, changed, credits, entry, entry_limit, lookup, split_selected,
@@ -15,7 +16,7 @@ use crate::ui::{
 
 /// A command of a button or a menu, installed on the canvas as the action `grid.<name>`.
 pub(in crate::ui) struct MenuCommand {
-    pub(in crate::ui) label: &'static str,
+    label: &'static str,
     pub(in crate::ui) name: &'static str,
     /// Key bindings in GTK accelerator syntax. The key of the cell button is not one of them, as
     /// `Canvas::handle_grid_key` finds out which command it stands for.
@@ -24,8 +25,12 @@ pub(in crate::ui) struct MenuCommand {
 }
 
 impl MenuCommand {
+    pub(in crate::ui) fn label(&self) -> &'static str {
+        translation::find(self.label)
+    }
+
     pub(in crate::ui) fn item(&self, action: &str) -> gio::MenuItem {
-        let item = gio::MenuItem::new(Some(self.label), Some(action));
+        let item = gio::MenuItem::new(Some(self.label()), Some(action));
         let key = match self.name {
             "choose" | "split" => Some("F4"),
             _ => self.keys.first().copied(),
@@ -37,6 +42,7 @@ impl MenuCommand {
     }
 }
 
+/// A command whose `label` is marked with [`tr_mark!`].
 pub(super) const fn command(
     label: &'static str,
     name: &'static str,
@@ -53,9 +59,9 @@ pub(super) const fn command(
 
 /// The commands with buttons of their own below the grid.
 pub(in crate::ui) static BUTTONS: [MenuCommand; 2] = [
-    command("Undo", "undo", &["<Control>z"], Canvas::undo),
+    command(tr_mark!("Undo"), "undo", &["<Control>z"], Canvas::undo),
     command(
-        "Redo",
+        tr_mark!("Redo"),
         "redo",
         &["<Control><Shift>z", "<Control>y"],
         Canvas::redo,
@@ -64,41 +70,56 @@ pub(in crate::ui) static BUTTONS: [MenuCommand; 2] = [
 
 /// What the context menu of a cell starts with.
 pub(super) static CELL_MENU: [&[MenuCommand]; 1] = [&[
-    command("Cut", "cut", &["<Control>x"], Canvas::cut),
-    command("Copy", "copy", &["<Control>c"], Canvas::copy),
-    command("Paste", "paste", &["<Control>v"], Canvas::paste),
-    command("Select All", "select-all", &["<Control>a"], |imp| {
-        imp.grid_mut().select_all();
-    }),
+    command(tr_mark!("Cut"), "cut", &["<Control>x"], Canvas::cut),
+    command(tr_mark!("Copy"), "copy", &["<Control>c"], Canvas::copy),
+    command(tr_mark!("Paste"), "paste", &["<Control>v"], Canvas::paste),
+    command(
+        tr_mark!("Select All"),
+        "select-all",
+        &["<Control>a"],
+        |imp| {
+            imp.grid_mut().select_all();
+        },
+    ),
 ]];
 
 /// What the context menu of a cell also has if the cell shows the value of the recording of a song, or
 /// would do so without a value of its own.
 pub(super) static KEEP_EMPTY_MENU: [&[MenuCommand]; 1] =
-    [&[command("Keep Empty", "keep-empty", &[], |imp| {
+    [&[command(tr_mark!("Keep Empty"), "keep-empty", &[], |imp| {
         imp.run_bulk(Grid::keep_empty_selected);
     })]];
 
 /// The menu **More** below the grid, with a separator between the groups.
 pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
     &[
-        command("Fill Down", "fill-down", &["<Control>d"], |imp| {
+        command(tr_mark!("Fill Down"), "fill-down", &["<Control>d"], |imp| {
             imp.run_bulk(Grid::fill_down);
             imp.reveal_cursor();
         }),
-        command("Fill with Value", "fill", &[], |imp| {
-            imp.bulk_dialog(Icon::Fill, "Fill with Value", fill_fields);
+        command(tr_mark!("Fill with Value"), "fill", &[], |imp| {
+            imp.bulk_dialog(Icon::Fill, tr!("Fill with Value"), fill_fields);
         }),
-        command("Auto-number", "number", &[], |imp| {
+        command(tr_mark!("Auto-number"), "number", &[], |imp| {
             let grid = imp.grid();
             let Some(cursor) = grid.cursor() else {
-                imp.report("Select a column to number");
+                imp.report(tr!("Select a column to number"));
                 return;
             };
             let title = grid.title(grid.field(cursor.column));
             let scope = match grid.number_from_row() {
-                Some(row) => format!("{title} · rows {} through {}", row + 1, grid.rows()),
-                None => format!("{title} · selected cells only"),
+                Some(row) => tr!(
+                    // Translators: {title} is the name of a column.
+                    "{title} · rows {first} through {last}",
+                    title,
+                    first = row + 1,
+                    last = grid.rows()
+                ),
+                None => tr!(
+                    // Translators: {title} is the name of a column.
+                    "{title} · selected cells only",
+                    title
+                ),
             };
             drop(grid);
             if let Some(window) = imp.window() {
@@ -107,78 +128,98 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
         }),
     ],
     &[
-        command("Find and Replace", "replace", &["<Control>h"], |imp| {
-            imp.bulk_dialog(Icon::Search, "Find and Replace", replace_fields);
-        }),
-        command("Tags from File Name", "from-name", &[], |imp| {
+        command(
+            tr_mark!("Find and Replace"),
+            "replace",
+            &["<Control>h"],
+            |imp| {
+                imp.bulk_dialog(Icon::Search, tr!("Find and Replace"), replace_fields);
+            },
+        ),
+        command(tr_mark!("Tags from File Name"), "from-name", &[], |imp| {
             if let Some(window) = imp.window() {
                 tags_from_name(&imp.cells, &window);
             }
         }),
-        command("Look Up Tags", "look-up", &[], |imp| {
+        command(tr_mark!("Look Up Tags"), "look-up", &[], |imp| {
             if let Some(window) = imp.window() {
                 lookup::open(&imp.cells, &window, lookup::Rows::Files);
             }
         }),
     ],
     &[
-        command("Split Cell", "split", &[], Canvas::split_cell),
-        command("Split Multiple Artists", "split-selected", &[], |imp| {
-            split_selected(&imp.cells);
-        }),
+        command(tr_mark!("Split Cell"), "split", &[], Canvas::split_cell),
         command(
-            "Split Multiple Values",
+            tr_mark!("Split Multiple Artists"),
+            "split-selected",
+            &[],
+            |imp| {
+                split_selected(&imp.cells);
+            },
+        ),
+        command(
+            tr_mark!("Split Multiple Values"),
             "split-selected-values",
             &[],
             |imp| {
                 values::split_selected(&imp.cells);
             },
         ),
-        command("Edit Credits", "credits", &[], |imp| {
+        command(tr_mark!("Edit Credits"), "credits", &[], |imp| {
             if let Some(window) = imp.window() {
                 credits::open(&imp.cells, &window);
             }
         }),
-        command("Edit Pictures", "pictures", &[], Canvas::edit_pictures),
+        command(
+            tr_mark!("Edit Pictures"),
+            "pictures",
+            &[],
+            Canvas::edit_pictures,
+        ),
     ],
     &[
-        command("Uppercase", "upper", &[], |imp| {
+        command(tr_mark!("Uppercase"), "upper", &[], |imp| {
             imp.run_bulk(|grid| grid.convert_case(LetterCase::Upper));
         }),
-        command("Lowercase", "lower", &[], |imp| {
+        command(tr_mark!("Lowercase"), "lower", &[], |imp| {
             imp.run_bulk(|grid| grid.convert_case(LetterCase::Lower));
         }),
-        command("Title Case", "title", &[], |imp| {
+        command(tr_mark!("Title Case"), "title", &[], |imp| {
             imp.run_bulk(|grid| grid.convert_case(LetterCase::Title));
         }),
-        command("Sentence Case", "sentence", &[], |imp| {
+        command(tr_mark!("Sentence Case"), "sentence", &[], |imp| {
             imp.run_bulk(|grid| grid.convert_case(LetterCase::Sentence));
         }),
     ],
     &[
         command(
-            "Move Rows Up",
+            tr_mark!("Move Rows Up"),
             "move-rows-up",
             &["<Alt>Up", "<Alt>KP_Up"],
             |imp| imp.step_rows(To::Earlier),
         ),
         command(
-            "Move Rows Down",
+            tr_mark!("Move Rows Down"),
             "move-rows-down",
             &["<Alt>Down", "<Alt>KP_Down"],
             |imp| imp.step_rows(To::Later),
         ),
     ],
     &[
-        command("Clear Cells", "clear", &["Delete", "KP_Delete"], |imp| {
-            let has_pictures = imp.cursor_has_pictures();
-            imp.report_bulk(|grid| match grid.clear_selected() {
-                0 if has_pictures => Err(PICTURES.to_owned()),
-                cells => Ok(changed(cells)),
-            });
-        }),
         command(
-            "Clear Visible Tags of Selected Files",
+            tr_mark!("Clear Cells"),
+            "clear",
+            &["Delete", "KP_Delete"],
+            |imp| {
+                let has_pictures = imp.cursor_has_pictures();
+                imp.report_bulk(|grid| match grid.clear_selected() {
+                    0 if has_pictures => Err(hint().to_owned()),
+                    cells => Ok(changed(cells)),
+                });
+            },
+        ),
+        command(
+            tr_mark!("Clear Visible Tags of Selected Files"),
             "clear-visible-tags",
             &[],
             |imp| imp.run_bulk(Grid::clear_visible_tags),
@@ -277,7 +318,7 @@ impl Canvas {
 fn fill_fields(content: &gtk::Box) -> Apply {
     let value = whole_text(
         content,
-        "Value for selected cells only (leave blank to clear)",
+        tr!("Value for selected cells only (leave blank to clear)"),
     );
     Box::new(move |grid| {
         let value = value()?;
@@ -290,11 +331,11 @@ fn fill_fields(content: &gtk::Box) -> Apply {
 }
 
 fn replace_fields(content: &gtk::Box) -> Apply {
-    let pattern = whole_text(content, "Find");
-    let replacement = whole_text(content, "Replace with");
-    let regex = check(content, "Regular expression");
-    let sensitive = check(content, "Match case");
-    let all = check(content, "Entire grid");
+    let pattern = whole_text(content, tr!("Find"));
+    let replacement = whole_text(content, tr!("Replace with"));
+    let regex = check(content, tr!("Regular expression"));
+    let sensitive = check(content, tr!("Match case"));
+    let all = check(content, tr!("Entire grid"));
     Box::new(move |grid| {
         grid.replace(
             &pattern()?,
@@ -317,7 +358,7 @@ fn whole_text(
     let cut = entry_limit::watch(&entry);
     move || {
         if cut.get() {
-            return Err("This text is too long, so its end may be missing.".into());
+            return Err(tr!("This text is too long, so its end may be missing.").into());
         }
         Ok(entry.text())
     }
