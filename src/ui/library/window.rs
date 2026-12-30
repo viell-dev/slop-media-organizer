@@ -219,6 +219,7 @@ impl Library {
         let list = gtk::Overlay::builder()
             .child(&self.canvas.scrolled())
             .build();
+        self.welcome.set_margin_top(self.canvas.row_height());
         list.add_overlay(&self.welcome);
         panel.append(&list);
         panel.append(&self.canvas.column_status());
