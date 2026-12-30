@@ -620,17 +620,6 @@ impl Things {
     }
 }
 
-/// What rows are called, one and several of them: files, unless all of them are songs of a disc or
-/// within a file.
-#[must_use]
-pub fn noun(rows: &[Row]) -> [&'static str; 2] {
-    match Things::of(rows) {
-        Things::Songs => ["song", "songs"],
-        Things::Subtracks => ["subtrack", "subtracks"],
-        Things::Files => ["file", "files"],
-    }
-}
-
 enum Warning {
     LossyToFlac,
     BeyondFlac,

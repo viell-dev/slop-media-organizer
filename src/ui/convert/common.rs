@@ -11,7 +11,10 @@ use gtk::{
     accessible::{Property, Relation},
     prelude::*,
 };
-use media_organizer::convert::{Recipe, Target};
+use media_organizer::{
+    convert::{Recipe, Target},
+    tr,
+};
 
 use super::{advanced::Advanced, table::Table};
 use crate::ui::{dialog, icons::Icon, show_hand};
@@ -101,9 +104,9 @@ impl Common {
     /// `choices` is the file with those of the advanced view.
     pub(super) fn new(choices: PathBuf) -> Self {
         let settings = gtk::Button::builder()
-            .tooltip_text("Choose the program that converts files")
+            .tooltip_text(tr!("Choose the program that converts files"))
             .build();
-        settings.update_property(&[Property::Label("Settings for converting files")]);
+        settings.update_property(&[Property::Label(tr!("Settings for converting files"))]);
         settings.set_child(Some(&Icon::Settings.image()));
         show_hand(&settings);
         let this = Self {
@@ -139,7 +142,7 @@ impl Common {
                 .hexpand(true)
                 .visible(false)
                 .build(),
-            cancel: gtk::Button::with_label("Cancel"),
+            cancel: gtk::Button::with_label(tr!("Cancel")),
             commit: gtk::Button::new(),
         };
         this.set_advanced(false);
@@ -148,7 +151,7 @@ impl Common {
 
     /// Put the list of formats in a row of the grid at the top. More can go into the box with it.
     pub(super) fn attach_formats(&self, grid: &gtk::Grid, row: i32) -> gtk::Box {
-        let label = gtk::Label::with_mnemonic("_Format");
+        let label = gtk::Label::with_mnemonic(tr!("_Format"));
         label.set_xalign(0.0);
         label.set_mnemonic_widget(Some(&self.formats.list));
         self.formats
@@ -210,9 +213,9 @@ impl Common {
     pub(super) fn set_advanced(&self, is_advanced: bool) {
         self.advanced.view.set_visible(is_advanced);
         self.mode.set_label(if is_advanced {
-            "Use Simple Settings"
+            tr!("Use Simple Settings")
         } else {
-            "Show Advanced Settings"
+            tr!("Show Advanced Settings")
         });
     }
 
@@ -233,7 +236,7 @@ impl Common {
         self.top.set_sensitive(false);
         self.mode.set_visible(false);
         self.commit.set_visible(false);
-        self.cancel.set_label("Stop");
+        self.cancel.set_label(tr!("Stop"));
         self.bar.set_visible(true);
         if let Some(window) = window {
             // This can take long, and the app can go on playing meanwhile.
@@ -246,7 +249,7 @@ impl Common {
     /// Offer to close the window, as all files are made.
     pub(super) fn end(&self) {
         self.bar.set_visible(false);
-        self.cancel.set_label("Close");
+        self.cancel.set_label(tr!("Close"));
         self.cancel.set_sensitive(true);
         self.cancel.grab_focus();
     }

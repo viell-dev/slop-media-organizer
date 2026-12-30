@@ -1,5 +1,6 @@
 //! Open the main window with long, conspicuous translations.
 
+mod converting;
 mod dialogs;
 mod editing;
 
@@ -48,6 +49,7 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
     window.close();
     wait_for(|| !window.is_visible());
     dialogs::open_all(app);
+    converting::open_all(app);
 }
 
 /// A translation changes the label, even in a template, without changing its meaning.
@@ -222,8 +224,8 @@ fn pictures(window: &gtk::ApplicationWindow, library: &Library) {
     }
 }
 
-// The app name, a shortcut, and the name of the first library, which is in the index.
-const UNTRANSLATED: &[&str] = &["F11", "Media Organizer", "My Library"];
+// The app name, a shortcut, formats, and the name of the first library, which is in the index.
+const UNTRANSLATED: &[&str] = &["F11", "FLAC", "MP3", "Media Organizer", "My Library"];
 
 // GTK translates these itself, which has no test language: the button of a message without another
 // one, and what a list to choose from has while it is closed.

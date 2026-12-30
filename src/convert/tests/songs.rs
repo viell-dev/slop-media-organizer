@@ -368,7 +368,7 @@ fn they_are_called_after_their_number_and_title() {
         shown,
         ["1. Rain/Slate: One? (One.wav)", "Subtrack 2 (One.wav)"]
     );
-    assert_eq!(noun(&plan.rows), ["subtrack", "subtracks"]);
+    assert_eq!(Things::of(&plan.rows), Things::Subtracks);
     let same = "(“12. Last (One.wav)” gets the same name)";
     let fates = scene.fates(Target::Mp3, &Place::Beside);
     assert_eq!(fates[0], "Music/01 Rain_Slate_ One_.mp3");

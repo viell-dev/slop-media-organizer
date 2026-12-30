@@ -12,8 +12,11 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::convert::{
-    Done, Encoding, Event, Fate, Place, Plan, Row, Search, Selection, Sound, Target, noun,
+use media_organizer::{
+    convert::{
+        Done, Encoding, Event, Fate, Place, Plan, Row, Search, Selection, Sound, Target, Things,
+    },
+    tr, tr_count, tr_in,
 };
 
 use super::{
@@ -21,25 +24,13 @@ use super::{
     common::Common,
     no_program, places,
     running::{News, Running, run},
-    table::{Cell, Columns, Table},
+    table::{Cell, Table},
     widgets::Widgets,
 };
-use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon, library::printable, soon};
-
-const COLUMNS: &Columns = &[
-    ("File", Some(12), true),
-    ("Sound", None, false),
-    ("New file", Some(12), true),
-    ("Size", Some(26), false),
-];
+use crate::ui::{appearance::Panel, dialog, icons::Icon, library::printable, soon};
 
 /// How long the files can take to be read before the window says that they take a while.
 const PATIENCE: Duration = Duration::from_millis(200);
-
-const READING: &str = "Reading the files…";
-
-const NO_FORMAT: &str = "No format makes these files better or smaller without a loss. Turn on \
-                         “Show all formats” to convert them anyway.";
 
 pub(in crate::ui) struct ConvertFiles {
     window: glib::WeakRef<gtk::Window>,
@@ -73,7 +64,8 @@ pub(in crate::ui) fn open(
     opening: Opening,
     closed: impl FnOnce() + 'static,
 ) -> Rc<ConvertFiles> {
-    let (window, content) = dialog::titled(parent, Icon::Convert, "Convert Files", 880);
+    let title = tr!("Convert Files");
+    let (window, content) = dialog::titled(parent, Icon::Convert, title, 880);
     // Enough for the advanced view with a warning, as some systems do not let a window grow later.
     dialog::set_height(&window, 720);
     dialog::set_panel(&window, Panel::Files);
@@ -81,14 +73,22 @@ pub(in crate::ui) fn open(
         window: window.downgrade(),
         shown: Shared::new(false),
         state: RefCell::default(),
-        table: Table::new("Files to convert", COLUMNS),
+        table: Table::new(
+            tr!("Files to convert"),
+            &[
+                (tr_in!("column", "File"), Some(12), true),
+                (tr_in!("column", "Sound"), None, false),
+                (tr_in!("column", "New file"), Some(12), true),
+                (tr_in!("column", "Size"), Some(26), false),
+            ],
+        ),
         common: Common::new(opening.choices.clone()),
         widgets: Widgets::new(),
         opening,
     });
     let grid = this.widgets.grid(&this.common);
     this.common.arrange(&content, &grid, &this.table);
-    this.common.commit.set_label("Convert");
+    this.common.commit.set_label(tr!("Convert"));
     window.set_default_widget(Some(&this.common.commit));
     this.connect();
     this.connect_advanced();
@@ -220,7 +220,7 @@ impl ConvertFiles {
                 move || {
                     if this.state.borrow().known.is_none() {
                         this.table.fill(Vec::new());
-                        this.common.say_instead(Some(READING));
+                        this.common.say_instead(Some(tr!("Reading the files…")));
                         this.present();
                     }
                 }
@@ -251,7 +251,7 @@ impl ConvertFiles {
         let widgets = &self.widgets;
         self.common.top.set_sensitive(true);
         let in_libraries = selection.is_in_libraries();
-        let trouble = "Not all of these files are in a library folder";
+        let trouble = tr!("Not all of these files are in a library folder");
         let trouble = (!in_libraries).then_some(trouble);
         widgets.places.offer_incoming(trouble);
         if !in_libraries && widgets.places.incoming.is_active() {
@@ -305,7 +305,14 @@ impl ConvertFiles {
         let instead = match (selection.trouble(), &search.program, target) {
             (Some(reason), ..) => Some(format!("{reason}.")),
             (_, None, _) => Some(no_program(search)),
-            (.., None) => Some(NO_FORMAT.to_owned()),
+            (.., None) => Some(
+                tr!(
+                    // Translators: “Show all formats” is the check box with that name.
+                    "No format makes these files better or smaller without a loss. Turn on “Show \
+                     all formats” to convert them anyway."
+                )
+                .to_owned(),
+            ),
             _ => None,
         };
         let selection = Arc::clone(selection);
@@ -342,19 +349,28 @@ impl ConvertFiles {
         self.table.fill(rows.collect());
         let texts = plan.trouble.iter().chain(&plan.warnings);
         common.warn(&texts.cloned().collect::<Vec<_>>());
-        let what = what_comes_along(plan.recipe.tags, plan.recipe.pictures);
-        let note = format!("{what} The files that are there stay as they are.");
-        common.note.set_text(&note);
+        common
+            .note
+            .set_text(what_comes_along(plan.recipe.tags, plan.recipe.pictures));
         self.show_count(&plan.rows);
         common.commit.set_sensitive(plan.is_ready());
         self.state.borrow_mut().plan = Some(plan);
     }
 
     fn show_count(&self, rows: &[Row]) {
-        let [one, several] = noun(rows).map(capitalized);
-        let label = match rows.iter().filter(|row| row.to().is_some()).count() {
-            0 => "Convert".to_owned(),
-            converted => format!("Convert {}", count(converted, &one, &several)),
+        let count = rows.iter().filter(|row| row.to().is_some()).count();
+        let label = match Things::of(rows) {
+            _ if count == 0 => tr!("Convert").to_owned(),
+            Things::Subtracks => {
+                tr_count!(
+                    "Convert {count} Subtrack",
+                    "Convert {count} Subtracks",
+                    count
+                )
+            }
+            Things::Songs | Things::Files => {
+                tr_count!("Convert {count} File", "Convert {count} Files", count)
+            }
         };
         self.common.commit.set_label(&label);
     }
@@ -397,7 +413,7 @@ impl ConvertFiles {
         let window = self.window();
         self.common.start(window.as_ref(), plan.recipe.target());
         let work = plan.work();
-        let running = Running::new(plan, window.as_ref(), "Files are being converted");
+        let running = Running::new(plan, window.as_ref(), tr!("Files are being converted"));
         let stop = running.signal();
         self.state.borrow_mut().running = Some(running);
         let this = Rc::clone(self);
@@ -431,7 +447,7 @@ impl ConvertFiles {
             }
             News::Failed(reason) => {
                 let what = Cell::new(capitalized(reason)).class("error");
-                let failed = Cell::new("Failed").class("error");
+                let failed = Cell::new(tr!("Failed")).class("error");
                 self.table.set_last(index, [what, failed]);
             }
         });
@@ -451,9 +467,9 @@ impl ConvertFiles {
     /// Show what came of it. The window stays, as this can have taken long.
     fn end(&self, running: &Running) {
         for row in running.left() {
-            self.table.set_last(row, [Cell::new("Stopped")]);
+            self.table.set_last(row, [Cell::new(tr!("Stopped"))]);
         }
-        running.sum_up("converted", &self.common);
+        running.sum_up(&self.common);
         self.common.end();
         if !running.done.is_empty() {
             (self.opening.made)(Done::copies(&running.done));
@@ -461,13 +477,21 @@ impl ConvertFiles {
     }
 }
 
-/// What the new files get besides the sound.
+/// What the new files get besides the sound, and what happens to the others.
 fn what_comes_along(tags: bool, pictures: bool) -> &'static str {
     match (tags, pictures) {
-        (true, true) => "Tags and pictures are copied.",
-        (true, false) => "Tags are copied, but no pictures.",
-        (false, true) => "Pictures are copied, but no tags.",
-        (false, false) => "Neither tags nor pictures are copied.",
+        (true, true) => {
+            tr!("Tags and pictures are copied. The files that are there stay as they are.")
+        }
+        (true, false) => {
+            tr!("Tags are copied, but no pictures. The files that are there stay as they are.")
+        }
+        (false, true) => {
+            tr!("Pictures are copied, but no tags. The files that are there stay as they are.")
+        }
+        (false, false) => {
+            tr!("Neither tags nor pictures are copied. The files that are there stay as they are.")
+        }
     }
 }
 
@@ -495,7 +519,13 @@ fn cells(row: &Row, encoding: Encoding) -> Vec<Cell> {
                 about = format!("{about} → {change}");
             }
             let new = glib::format_size(row.size);
-            (at(Cell::new(name(to)), to), format!("{old} → about {new}"))
+            let size = tr!(
+                // Translators: The size of a file now, and about how large the new one gets.
+                "{old} → about {new}",
+                old,
+                new
+            );
+            (at(Cell::new(name(to)), to), size)
         }
         Fate::LeftOut(reason) => (Cell::new(reason.clone()).class("dim-label"), old.into()),
     };

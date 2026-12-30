@@ -9,15 +9,12 @@ use std::sync::{
 use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::{
     cd::Progress,
-    convert::{Done, Event, Plan, Program, Row, Work, noun},
+    convert::{Done, Event, Plan, Program, Row, Things, Work},
+    tr, tr_count,
 };
 
 use super::common::Common;
-use crate::ui::{
-    editor::{DELIVERY_INTERVAL, count},
-    library::printable,
-    session::Hold,
-};
+use crate::ui::{editor::DELIVERY_INTERVAL, library::printable, session::Hold};
 
 /// What is going on, and how far it is.
 pub(super) struct Running {
@@ -109,8 +106,26 @@ impl Running {
         }
         bar.set_fraction(if all > 0.0 { done / all } else { 0.0 });
         let finished = self.done.len() + self.failed.len();
-        let [one, several] = noun(&self.rows);
-        let about = format!("{finished} of {} are done", count(files, one, several));
+        let about = match Things::of(&self.rows) {
+            Things::Songs => tr_count!(
+                "{finished} of {songs} song is done",
+                "{finished} of {songs} songs are done",
+                songs = files,
+                finished
+            ),
+            Things::Subtracks => tr_count!(
+                "{finished} of {subtracks} subtrack is done",
+                "{finished} of {subtracks} subtracks are done",
+                subtracks = files,
+                finished
+            ),
+            Things::Files => tr_count!(
+                "{finished} of {files} file is done",
+                "{finished} of {files} files are done",
+                files,
+                finished
+            ),
+        };
         if bar.tooltip_text().as_deref() != Some(&*about) {
             bar.set_tooltip_text(Some(&about));
             bar.update_property(&[Property::Label(&about)]);
@@ -124,30 +139,77 @@ impl Running {
         left.map(|(index, _)| index).collect()
     }
 
-    /// Say what came of it all, given what was done with the files: they were converted, for example.
-    pub(super) fn sum_up(&self, what: &str, common: &Common) {
-        let [one, several] = noun(&self.rows);
-        let files = count(self.done.len(), one, several);
-        let verb = if self.done.len() == 1 { "was" } else { "were" };
-        let mut text = format!("{files} {verb} {what}.");
+    /// Say what came of it all. Songs of a disc are ripped, and anything else is converted.
+    pub(super) fn sum_up(&self, common: &Common) {
+        let things = Things::of(&self.rows);
+        let mut text = made(things, self.done.len());
         if !self.left().is_empty() {
-            text = format!("Stopped. {text}");
+            text = tr!(
+                // Translators: {result} is a sentence such as “2 files were converted.”
+                "Stopped. {result}",
+                result = text
+            );
         }
         common.note.set_text(&text);
         let failures = self.failed.iter();
         let failures = failures.map(|(row, reason)| format!("{}: {reason}.", self.name(*row)));
-        let title = count(self.failed.len(), one, several) + " could not be " + what;
+        let title = not_made(things, self.failed.len());
         common.say(&title, "error", &failures.collect::<Vec<_>>());
         let notes = self.notes.iter();
         let notes = notes.map(|(row, notes)| format!("{}: {notes}", self.name(*row)));
-        let title =
-            count(self.notes.len(), "file lacks", "files lack") + " something of the original";
+        let title = tr_count!(
+            "{files} file lacks something of the original",
+            "{files} files lack something of the original",
+            files = self.notes.len()
+        );
         common.say(&title, "warning", &notes.collect::<Vec<_>>());
     }
 
     /// What a row is called, as it is shown.
     pub(super) fn name(&self, row: usize) -> String {
         printable(&self.rows[row].name)
+    }
+}
+
+/// How many files were made.
+fn made(things: Things, count: usize) -> String {
+    match things {
+        Things::Songs => tr_count!(
+            "{songs} song was ripped.",
+            "{songs} songs were ripped.",
+            songs = count
+        ),
+        Things::Subtracks => tr_count!(
+            "{subtracks} subtrack was converted.",
+            "{subtracks} subtracks were converted.",
+            subtracks = count
+        ),
+        Things::Files => tr_count!(
+            "{files} file was converted.",
+            "{files} files were converted.",
+            files = count
+        ),
+    }
+}
+
+/// The title of the list of those that were not made.
+fn not_made(things: Things, count: usize) -> String {
+    match things {
+        Things::Songs => tr_count!(
+            "{songs} song could not be ripped",
+            "{songs} songs could not be ripped",
+            songs = count
+        ),
+        Things::Subtracks => tr_count!(
+            "{subtracks} subtrack could not be converted",
+            "{subtracks} subtracks could not be converted",
+            subtracks = count
+        ),
+        Things::Files => tr_count!(
+            "{files} file could not be converted",
+            "{files} files could not be converted",
+            files = count
+        ),
     }
 }
 

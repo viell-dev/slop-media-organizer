@@ -1,6 +1,7 @@
 //! The choices of the **Convert Files** window.
 
 use gtk::{accessible::Relation, prelude::*};
+use media_organizer::{incoming, tr};
 
 use super::{
     common::{Common, line},
@@ -20,10 +21,14 @@ impl Widgets {
     pub(super) fn new() -> Self {
         let option = |label: &str| gtk::CheckButton::with_mnemonic(label);
         Self {
-            all: option("Show _all formats"),
+            all: option(tr!("Show _all formats")),
             about: line(),
-            beside: option("_Next to the existing files"),
-            places: Places::new("of their library folder"),
+            beside: option(tr!("_Next to the existing files")),
+            places: Places::new(&tr!(
+                // Translators: {folder} is the name of a folder, which is never translated.
+                "_In the folder “{folder}” of their library folder",
+                folder = incoming::NAME
+            )),
         }
     }
 
