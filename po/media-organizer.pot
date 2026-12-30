@@ -134,7 +134,7 @@ msgctxt "file column"
 msgid "Full title"
 msgstr ""
 
-#: src/folder/credits.rs
+#: src/folder/credits.rs src/folder/pictures.rs
 msgid "The tags are not read yet, or cannot be read"
 msgstr ""
 
@@ -238,6 +238,128 @@ msgstr[1] ""
 #: src/folder/names/cleanup.rs
 #, rust-format
 msgid "“{text}”"
+msgstr ""
+
+#. Translators: In “1 file is left out: the pictures cannot be read.”
+#: src/folder/pictures.rs
+msgid "the pictures cannot be read"
+msgstr ""
+
+#: src/folder/pictures.rs
+msgid "The settings let no save write pictures of this type to such files"
+msgstr ""
+
+#: src/folder/pictures.rs
+msgid "The picture is missing or damaged."
+msgstr ""
+
+#: src/folder/pictures.rs src/tags/matroska/attachments.rs
+msgid "The WebM guidelines do not support attachments. You can only remove pictures from WebM files"
+msgstr ""
+
+#: src/folder/pictures.rs
+#, rust-format
+msgid "The app cannot write pictures to {format} files"
+msgstr ""
+
+#: src/folder/pictures.rs
+msgid "The app edits the pictures of the whole recording"
+msgstr ""
+
+#: src/folder/pictures.rs
+msgid "The pictures cannot be read"
+msgstr ""
+
+#. Translators: After “1 file is left out:” in Edit Pictures.
+#: src/folder/pictures.rs
+msgid "the WebM guidelines do not support attachments. You can only remove pictures from WebM files"
+msgstr ""
+
+#. Translators: After “1 file is left out:” in Edit Pictures.
+#: src/folder/pictures.rs
+#, rust-format
+msgid "the app cannot write pictures to {format} files"
+msgstr ""
+
+#: src/folder/pictures.rs
+#, rust-format
+msgid "{count} subtrack is left out: the app edits the pictures of the whole recording."
+msgid_plural "{count} subtracks are left out: the app edits the pictures of the whole recording."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: After “1 file is left out:” in Edit Pictures.
+#: src/folder/pictures.rs
+msgid "the tags are not read yet, or cannot be read"
+msgstr ""
+
+#: src/folder/pictures.rs
+#, rust-format
+msgid "{count} file is left out: {reason}."
+msgid_plural "{count} files are left out: {reason}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folder/pictures.rs
+msgid "The tag Pictures is hidden in the settings"
+msgstr ""
+
+#: src/folder/pictures.rs
+msgid "After you save, no damaged picture is left."
+msgstr ""
+
+#. Translators: “them” means the pictures that Windows has damaged.
+#: src/folder/pictures.rs
+msgid "Most programs do not show them."
+msgstr ""
+
+#. Translators: “them” means the pictures that Windows has damaged.
+#: src/folder/pictures.rs
+msgid "The settings let no save change them."
+msgstr ""
+
+#: src/folder/pictures.rs
+msgid "Windows has damaged pictures in this file."
+msgstr ""
+
+#: src/folder/pictures.rs
+#, rust-format
+msgid "Windows has damaged pictures in {files} file."
+msgid_plural "Windows has damaged pictures in {files} files."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folder/pictures.rs
+#, rust-format
+msgid "Another program has changed the pictures of {files} file, so your earlier edit is gone there."
+msgid_plural "Another program has changed the pictures of {files} files, so your earlier edit is gone there."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folder/pictures.rs
+#, rust-format
+msgid "{files} file does not get the new picture, as the settings let no save write it there."
+msgid_plural "{files} files do not get the new picture, as the settings let no save write it there."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folder/pictures.rs
+#, rust-format
+msgid "{files} file keeps the picture as it was, as the settings let no save change it there."
+msgid_plural "{files} files keep the picture as it was, as the settings let no save change it there."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folder/pictures.rs
+#, rust-format
+msgid "{files} MP4 file does not get the type and the description, as pictures have none there."
+msgid_plural "{files} MP4 files do not get the type and the description, as pictures have none there."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folder/pictures.rs
+#, rust-format
+msgid "{reason}. This is about {number} of the files."
 msgstr ""
 
 #: src/folder/records.rs
@@ -3006,7 +3128,15 @@ msgid "Enter one level before the name. INFO: only has INFO:TITLE."
 msgstr ""
 
 #: src/tags/matroska/attachments.rs
-msgid "The WebM guidelines do not support attachments. You can only remove pictures from WebM files"
+msgid "The attached files need distinct, nonzero numbers"
+msgstr ""
+
+#: src/tags/matroska/attachments.rs
+msgid "A track refers to a picture that would be removed"
+msgstr ""
+
+#: src/tags/matroska/attachments.rs
+msgid "The attached pictures have changed"
 msgstr ""
 
 #. Translators: In “The Matroska file cannot take the tags: {reason}”.
@@ -3053,6 +3183,11 @@ msgstr ""
 
 #: src/tags/musicians.rs
 msgid "ID3v2.3 has no list for the musicians alone"
+msgstr ""
+
+#. Translators: “it” is a picture that the user cannot edit.
+#: src/tags/pictures.rs
+msgid "A save removes it, as the settings say"
 msgstr ""
 
 #: src/tags/pictures.rs
@@ -3231,6 +3366,11 @@ msgid "{bytes} byte"
 msgid_plural "{bytes} bytes"
 msgstr[0] ""
 msgstr[1] ""
+
+#. Translators: “it” is a picture that the user cannot edit.
+#: src/tags/pictures.rs
+msgid "The settings leave it alone"
+msgstr ""
 
 #: src/tags/plan.rs
 msgid "The file still has a value in a field that a save leaves alone"

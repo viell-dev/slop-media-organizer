@@ -176,13 +176,17 @@ impl Attached {
         let mut ids = HashSet::new();
         let mut files = self.pictures.iter().chain(&self.others);
         if self.ambiguous || files.any(|file| file.uid == 0 || !ids.insert(file.uid)) {
-            return Err("The attached files need distinct, nonzero numbers");
+            return Err(tr_mark!(
+                "The attached files need distinct, nonzero numbers"
+            ));
         }
         // A new picture must not acquire an old link whose destination no longer exists.
         ids.extend(self.links.iter().chain(self.targets.iter().flatten()));
         let gone = removed(list);
         if self.links.iter().any(|uid| gone.contains(uid)) {
-            return Err("A track refers to a picture that would be removed");
+            return Err(tr_mark!(
+                "A track refers to a picture that would be removed"
+            ));
         }
         let mut names: HashSet<_> = self
             .others
@@ -203,7 +207,7 @@ impl Attached {
                 .before
                 .iter()
                 .find(|old| old.attachment == picture.attachment);
-            let old = old.ok_or("The attached pictures have changed")?;
+            let old = old.ok_or(tr_mark!("The attached pictures have changed"))?;
             if old.kind == picture.kind && old.encoding() == picture.encoding() {
                 names.insert(file.name.to_lowercase());
                 continue;
