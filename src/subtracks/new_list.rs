@@ -13,13 +13,18 @@ use super::{
 use crate::{
     delete::Away,
     tags::{Field, Fields, Kept, Location, Metadata},
+    tr_mark, translation,
 };
 
-const FOR_OTHERS: &str = "The CUE sheet beside this file is not for this file alone. Give it another \
-                          name to have one here";
-const NOT_USABLE: &str = "The tags have a CUE sheet that does not divide this file, such as one for \
-                          several files. It stays as it is";
-const NOWHERE: &str = "Choose where to save the subtracks";
+const FOR_OTHERS: &str = tr_mark!(
+    "The CUE sheet beside this file is not for this file alone. Give it another \
+     name to have one here"
+);
+const NOT_USABLE: &str = tr_mark!(
+    "The tags have a CUE sheet that does not divide this file, such as one for \
+     several files. It stays as it is"
+);
+const NOWHERE: &str = tr_mark!("Choose where to save the subtracks");
 
 /// Where the songs of a recording are listed.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -166,7 +171,7 @@ impl Places {
         });
         let helium = lists.all(|location| is_writable(data, location));
         let helium = helium.then_some(()).ok_or(chapters::DISABLED);
-        [InTags::of(data).map(drop), beside, helium]
+        [InTags::of(data).map(drop), beside, helium].map(|place| place.map_err(translation::find))
     }
 }
 

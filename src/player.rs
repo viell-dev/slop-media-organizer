@@ -1286,7 +1286,7 @@ impl Engine {
             (Ok(()), Error::Raw(mpv_error::AoInitFailed)) => {
                 Event::Failed(
                     tr!(
-                        // Translators: A reason why the video could not be played.
+                        // Translators: A reason why a song or video could not be played.
                         "no sound device could be opened"
                     )
                     .to_owned(),

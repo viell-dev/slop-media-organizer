@@ -1180,7 +1180,7 @@ msgstr ""
 msgid "it has no sound, and its picture cannot be shown"
 msgstr ""
 
-#. Translators: A reason why the video could not be played.
+#. Translators: A reason why a song or video could not be played.
 #: src/player.rs
 msgid "no sound device could be opened"
 msgstr ""
@@ -1228,6 +1228,133 @@ msgstr ""
 msgid "A QuickTime chapter title holds at most 65,535 bytes of UTF-8"
 msgstr ""
 
+#: src/subtracks/chapters/new.rs
+msgid "The tags of this kind of file have no place for subtracks"
+msgstr ""
+
+#: src/subtracks/chapters/new.rs
+msgid "The settings do not let a save write these tags"
+msgstr ""
+
+#: src/subtracks/chapters/new.rs
+msgid "The app cannot replace these chapters without losing other data"
+msgstr ""
+
+#: src/subtracks/chapters/new.rs
+msgid "The app cannot replace a QuickTime chapter track"
+msgstr ""
+
+#: src/subtracks/chapters/new.rs
+msgid "The app cannot write a new chapter list in this MP4 layout"
+msgstr ""
+
+#: src/subtracks/chapters/new.rs
+msgid "The chapter borders do not fit in this file"
+msgstr ""
+
+#. Translators: {source} is a CUE sheet or a list of chapters or songs.
+#: src/subtracks/check.rs
+#, rust-format
+msgid "The {source} has {count} subtrack that starts after the end of the file. It is left out"
+msgid_plural "The {source} has {count} subtracks that start after the end of the file. They are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/subtracks/check.rs
+msgctxt "missing subtrack"
+msgid "none"
+msgstr ""
+
+#. Translators: The list that describes the subtrack, then its start time, artist and title.
+#: src/subtracks/check.rs
+#, rust-format
+msgid "{source}: {song}"
+msgstr ""
+
+#: src/subtracks/check.rs
+#, rust-format
+msgid "Subtrack {number}"
+msgstr ""
+
+#. Translators: More subtracks that differ between the two lists.
+#: src/subtracks/check.rs
+#, rust-format
+msgid "{more} more is different"
+msgid_plural "{more} more are different"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Two lists of subtracks for the same recording, for example two CUE sheets.
+#: src/subtracks/check.rs
+#, rust-format
+msgid "The app goes by the {first}. The {second} lists other subtracks"
+msgstr ""
+
+#. Translators: In “The {source} has {count} subtracks”. “It” is the audio file.
+#: src/subtracks/check.rs
+msgid "CUE sheet beside it"
+msgstr ""
+
+#. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
+#: src/subtracks/check.rs
+msgid "CUE sheet in its tags"
+msgstr ""
+
+#. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
+#: src/subtracks/check.rs
+msgid "list of chapters in its tags"
+msgstr ""
+
+#. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
+#: src/subtracks/check.rs
+msgid "list of Helium Music Manager in its tags"
+msgstr ""
+
+#. Translators: A subtrack list heading. The pronoun refers to the audio file.
+#: src/subtracks/check.rs
+msgctxt "subtrack list heading"
+msgid "CUE sheet beside it"
+msgstr ""
+
+#. Translators: A subtrack list heading. The pronoun refers to the audio file.
+#: src/subtracks/check.rs
+msgctxt "subtrack list heading"
+msgid "CUE sheet in its tags"
+msgstr ""
+
+#. Translators: A subtrack list heading. The pronoun refers to the audio file.
+#: src/subtracks/check.rs
+msgctxt "subtrack list heading"
+msgid "List of chapters in its tags"
+msgstr ""
+
+#. Translators: A subtrack list heading. The pronoun refers to the audio file.
+#: src/subtracks/check.rs
+msgctxt "subtrack list heading"
+msgid "List of Helium Music Manager in its tags"
+msgstr ""
+
+#: src/subtracks/draft.rs
+msgid "A subtrack has to last a tenth of a second"
+msgstr ""
+
+#: src/subtracks/draft.rs
+msgid "Each subtrack has to start after the one before it, and before the end"
+msgstr ""
+
+#: src/subtracks/draft.rs
+msgid "There is no subtrack before the first one"
+msgstr ""
+
+#: src/subtracks/draft.rs
+msgid "A CUE sheet has room for 99 subtracks"
+msgstr ""
+
+#. Translators: “It” is the CUE sheet being imported.
+#: src/subtracks/draft.rs
+msgid "It has no two subtracks before the end of this file"
+msgstr ""
+
 #: src/subtracks/helium.rs
 msgid "The list of Helium has no place for this tag of a subtrack"
 msgstr ""
@@ -1238,6 +1365,41 @@ msgstr ""
 
 #: src/subtracks/helium.rs
 msgid "The list of Helium has only whole numbers, and none for 0"
+msgstr ""
+
+#: src/subtracks/new_list.rs
+msgid "The CUE sheet beside this file is not for this file alone. Give it another name to have one here"
+msgstr ""
+
+#: src/subtracks/new_list.rs
+msgid "The tags have a CUE sheet that does not divide this file, such as one for several files. It stays as it is"
+msgstr ""
+
+#: src/subtracks/new_list.rs
+msgid "Choose where to save the subtracks"
+msgstr ""
+
+#. Translators: “It” is the CUE sheet being imported.
+#: src/subtracks/sheet.rs
+msgid "It is for several audio files."
+msgstr ""
+
+#. Translators: “It” is the CUE sheet being imported.
+#: src/subtracks/sheet.rs
+msgid "It has less than two songs."
+msgstr ""
+
+#. Translators: “Its” refers to the CUE sheet being imported.
+#: src/subtracks/sheet.rs
+msgid "The starts of its songs are missing or not in order."
+msgstr ""
+
+#: src/subtracks/sheet.rs
+msgid "It is too large to be a CUE sheet."
+msgstr ""
+
+#: src/subtracks/sheet/arrange.rs
+msgid "The CUE sheet has a track that is no subtrack, such as one with data, and a subtrack cannot start within that or move past it"
 msgstr ""
 
 #: src/subtracks/sheet/edit.rs

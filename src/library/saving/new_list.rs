@@ -197,7 +197,8 @@ fn plan(
             *own = values.to_vec();
         }
     }
-    let arranged = subtracks::arrange(data, (name, &file), beside, new, known)?;
+    let arranged =
+        subtracks::arrange(data, (name, &file), beside, new, known).map_err(translation::find)?;
     let lists = arranged.tags.iter();
     let lists: Vec<_> = lists.map(|(key, text)| (key, text.as_deref())).collect();
     let others = tags::Others {
