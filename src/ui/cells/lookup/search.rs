@@ -315,9 +315,9 @@ impl Window {
                     let url = edition.website();
                     let status = this.search.status.clone();
                     glib::spawn_future_local(async move {
-                        let result = crate::ui::file_manager::launch(&status, &url).await;
-                        if let Err(error) = result {
-                            status.set_text(&error.to_string());
+                        let opened = crate::ui::file_manager::browse(&status, &url).await;
+                        if let Err(reason) = opened {
+                            status.set_text(&reason);
                         }
                     });
                 }

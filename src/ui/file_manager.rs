@@ -5,7 +5,6 @@
 mod system;
 
 use std::{
-    ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
 };
@@ -100,21 +99,9 @@ async fn show(window: gtk::Window, path: PathBuf, open: bool) {
     }
 }
 
-/// Ask the desktop to open a folder, a picture or a web page in its usual language.
-pub(super) async fn launch(widget: &impl IsA<gtk::Widget>, uri: &str) -> Result<(), glib::Error> {
-    let context = widget.display().app_launch_context();
-    #[cfg(unix)]
-    system::clear(&context);
-    restore_language(&context, media_organizer::translation::inherited_language());
-    gio::AppInfo::launch_default_for_uri_future(uri, Some(&context)).await
-}
-
-fn restore_language(context: &impl IsA<gio::AppLaunchContext>, language: Option<&OsStr>) {
-    if let Some(language) = language {
-        context.setenv("LANGUAGE", language);
-    } else {
-        context.unsetenv("LANGUAGE");
-    }
+/// Open a web page in the browser.
+pub(super) async fn browse(widget: &impl IsA<gtk::Widget>, address: &str) -> Result<(), String> {
+    system::browse(widget, address).await
 }
 
 /// Open a temporary image with the desktop's default viewer.
@@ -168,19 +155,5 @@ async fn select(window: &gtk::Window, path: &Path) -> Result<(), String> {
         // Not every file manager can select something.
         Some(folder) if shown.is_err() => system::open(window, folder).await,
         _ => shown.map_err(|error| error.to_string()),
-    }
-}
-
-#[test]
-fn another_program_keeps_the_desktops_language() {
-    let context = gio::AppLaunchContext::new();
-    for language in [Some("de:fr"), Some(""), None] {
-        context.setenv("LANGUAGE", "sv");
-        restore_language(&context, language.map(OsStr::new));
-        let variables = context.environment();
-        let found = variables
-            .iter()
-            .find_map(|s| s.to_str()?.strip_prefix("LANGUAGE="));
-        assert_eq!(found, language);
     }
 }

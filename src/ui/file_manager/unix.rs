@@ -1,9 +1,9 @@
 //! Opening folders with the program that the desktop has for them.
 
-use std::path::Path;
+use std::{ffi::OsStr, path::Path};
 
-use gtk::{gio, prelude::*};
-use media_organizer::update;
+use gtk::{gio, glib, prelude::*};
+use media_organizer::{translation::inherited_language, update};
 
 /// What `AppRun` sets for the app in an AppImage. A file manager would take the modules and settings
 /// of the app with these, which are made for another version of GTK.
@@ -16,7 +16,7 @@ const OURS: [&str; 6] = [
     "__EGL_EXTERNAL_PLATFORM_CONFIG_FILENAMES",
 ];
 
-pub(super) fn clear(context: &impl IsA<gio::AppLaunchContext>) {
+fn clear(context: &impl IsA<gio::AppLaunchContext>) {
     if update::appimage().is_some() {
         for variable in OURS {
             context.unsetenv(variable);
@@ -27,9 +27,32 @@ pub(super) fn clear(context: &impl IsA<gio::AppLaunchContext>) {
 /// Open a folder or picture.
 pub(super) async fn open(window: &gtk::Window, path: &Path) -> Result<(), String> {
     let uri = gio::File::for_path(path).uri();
-    super::launch(window, &uri)
+    launch(window, &uri)
         .await
         .map_err(|error| error.to_string())
+}
+
+/// Open a web page.
+pub(super) async fn browse(widget: &impl IsA<gtk::Widget>, address: &str) -> Result<(), String> {
+    launch(widget, address)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Ask the desktop to open a folder, a picture or a web page in its usual language.
+async fn launch(widget: &impl IsA<gtk::Widget>, uri: &str) -> Result<(), glib::Error> {
+    let context = widget.display().app_launch_context();
+    clear(&context);
+    restore_language(&context, inherited_language());
+    gio::AppInfo::launch_default_for_uri_future(uri, Some(&context)).await
+}
+
+fn restore_language(context: &impl IsA<gio::AppLaunchContext>, language: Option<&OsStr>) {
+    if let Some(language) = language {
+        context.setenv("LANGUAGE", language);
+    } else {
+        context.unsetenv("LANGUAGE");
+    }
 }
 
 #[cfg(test)]
@@ -46,5 +69,19 @@ mod tests {
             .collect();
         names.sort_unstable();
         assert_eq!(names, OURS);
+    }
+
+    #[test]
+    fn another_program_keeps_the_desktops_language() {
+        let context = gio::AppLaunchContext::new();
+        for language in [Some("de:fr"), Some(""), None] {
+            context.setenv("LANGUAGE", "sv");
+            restore_language(&context, language.map(OsStr::new));
+            let variables = context.environment();
+            let found = variables
+                .iter()
+                .find_map(|s| s.to_str()?.strip_prefix("LANGUAGE="));
+            assert_eq!(found, language);
+        }
     }
 }
