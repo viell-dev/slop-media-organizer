@@ -1187,6 +1187,7 @@ fn a_number_is_a_genre_only_in_the_genre_frame() -> Result<()> {
     let reason = |field, custom: &Custom| {
         tags::refusal(
             &tags::read(&path, custom).unwrap(),
+            field,
             &super::edit(field, "17"),
             false,
         )

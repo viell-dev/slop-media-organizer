@@ -923,7 +923,7 @@ pub(crate) fn plan_with(
         stays = planner.stays;
     };
     if kept.is_none()
-        && let Some((field, reason)) = planner.unfit(&values)
+        && let Some((field, reason)) = planner.unfit(&values).next()
     {
         return Err(Error::invalid(field, reason));
     }
@@ -940,15 +940,31 @@ pub(crate) fn plan_with(
     Ok(plan)
 }
 
-/// Why edits cannot be saved, if so: a mistake or, for a file outside the library, a value that the
-/// file cannot hold.
+/// Why the edit of a tag cannot be saved, if so: a mistake or, for a file outside the library, a value
+/// that the file cannot hold. The number of a total decides about that too, so `edits` has to have
+/// one for it if there is any.
 #[must_use]
-pub fn refusal(data: &Metadata, edits: &Fields, in_library: bool) -> Option<&'static str> {
+pub fn refusal(
+    data: &Metadata,
+    field: Field,
+    edits: &Fields,
+    in_library: bool,
+) -> Option<&'static str> {
     let file = data.in_file();
-    let mistake = mistakes(file, edits);
+    let is_own = |of: Field| of == field || of.companion_of() == Some(field);
+    let (own, others): (Fields, Fields) = edits
+        .iter()
+        .map(|(field, values)| (*field, values.clone()))
+        .partition(|(of, _)| is_own(*of));
+    let mistake = mistakes(file, &own);
     if in_library || mistake.is_some() {
         return mistake.map(|(_, reason)| reason);
     }
+    let edits = if mistakes(file, &others).is_some() {
+        &own
+    } else {
+        edits
+    };
     let wanted = wanted(file, &data.fields, edits);
     let values = Values {
         before: &data.fields,
@@ -958,7 +974,8 @@ pub fn refusal(data: &Metadata, edits: &Fields, in_library: bool) -> Option<&'st
     };
     let mut planner = Planner::new(file, Stays::default());
     planner.run(&values, &beside(edits.keys().copied()));
-    planner.unfit(&values).map(|(_, reason)| reason)
+    let mut unfit = planner.unfit(&values).filter(|(of, _)| is_own(*of));
+    unfit.next().map(|(_, reason)| reason)
 }
 
 /// Why a save cannot make an edit of the pictures of a file, if so, such as after a change of the
@@ -1091,13 +1108,13 @@ impl Planner<'_> {
         plan.lost.sort_by_key(|found| found.tag.location());
     }
 
-    /// The first edit that the file would not have all of, and why.
-    fn unfit(&self, values: &Values<'_>) -> Option<(Field, &'static str)> {
-        let mut changed = values.wanted.iter().filter(|(field, wanted)| {
+    /// The edits that the file would not have all of, and why.
+    fn unfit(&self, values: &Values<'_>) -> impl Iterator<Item = (Field, &'static str)> {
+        let changed = values.wanted.iter().filter(|(field, wanted)| {
             let before = get(values.before, **field);
             !field.is_names() && before != *wanted
         });
-        changed.find_map(|(&field, wanted)| {
+        changed.filter_map(|(&field, wanted)| {
             let after = self.values(field);
             let fits = match field.companion_of() {
                 // One that a save leaves alone can stay, as it is not one of the new text.

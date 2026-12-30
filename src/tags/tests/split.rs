@@ -684,7 +684,7 @@ fn barred_split_follows_an_artist_edit_with_or_without_a_saved_split() -> Result
         }
         let data = read(&path)?;
         let edit = Fields::from([(Artist, texts(&[TEXT]))]);
-        assert_eq!(crate::tags::refusal(&data, &edit, false), None);
+        assert_eq!(crate::tags::refusal(&data, Artist, &edit, false), None);
         assert!(plan(&data, &edit, None)?.writes());
         let (data, kept) = save(&path, &edit, &kept)?;
         assert!(kept.is_empty());
@@ -693,7 +693,7 @@ fn barred_split_follows_an_artist_edit_with_or_without_a_saved_split() -> Result
         assert!(plan(&data, &Fields::new(), Some(&kept))?.is_empty());
 
         let edit = Fields::from([(Artist, texts(&["Someone else"]))]);
-        assert_eq!(crate::tags::refusal(&data, &edit, false), None);
+        assert_eq!(crate::tags::refusal(&data, Artist, &edit, false), None);
         assert!(plan(&data, &edit, None)?.writes());
         let (data, kept) = save(&path, &edit, &kept)?;
         assert!(kept.is_empty());

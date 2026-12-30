@@ -1022,7 +1022,12 @@ impl Source for Records {
         !self.tag_field(field) && self.columns.get(field) != Column::Tag(Field::Pictures)
     }
 
-    fn invalid_reason(&self, cell: CellId, text: &str) -> Option<&'static str> {
+    fn invalid_reason<'a>(
+        &'a self,
+        cell: CellId,
+        text: &'a str,
+        edits: &dyn Fn(FieldId) -> Option<&'a str>,
+    ) -> Option<&'static str> {
         let Column::Tag(field) = self.columns.get(cell.field) else {
             return None;
         };
@@ -1035,9 +1040,14 @@ impl Source for Records {
             tags::pictures_refusal(data, edit)
         } else {
             let (values, split) = entry.divided(data, field, text);
-            let mut edits = Fields::from([(field, values)]);
-            edits.extend(field.split().map(|field| (field, split)));
-            tags::refusal(data, &edits, entry.kept.is_some())
+            let mut own = Fields::from([(field, values)]);
+            own.extend(field.split().map(|field| (field, split)));
+            let number = field.number().and_then(|field| {
+                let text = edits(self.columns.field(Column::Tag(field))?)?;
+                Some((field, entry.divided(data, field, text).0))
+            });
+            own.extend(number);
+            tags::refusal(data, field, &own, entry.kept.is_some())
         };
         reason.map(translation::find)
     }

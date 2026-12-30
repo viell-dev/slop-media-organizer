@@ -1094,6 +1094,32 @@ fn refused_edits_are_issues_before_a_save() {
     assert_eq!(reasons(&grid), [""; 0]);
 }
 
+/// An `ID3v2` tag has no total without a number. Outside the library, that refuses the edit, unless
+/// the number comes with another one.
+#[test]
+fn the_number_beside_a_total_decides_about_it() {
+    let mut records = Records::new("/music".into(), paths(&["a.mp3"]), as_they_are());
+    records.set(RecordId(0), Ok(tagged(TagKind::Id3v24, Fields::new())));
+    let mut grid = Grid::new(Box::new(records));
+    let [total, number] =
+        [Field::TrackTotal, Field::TrackNumber].map(|field| first(Column::Tag(field)));
+    let invalid = |grid: &Grid| {
+        let records = grid.source::<Records>().unwrap();
+        records.review(grid.changes());
+        let invalid = [total, number].map(|cell| grid.invalid_reason(cell).is_some());
+        assert_eq!(records.issue_count(), usize::from(invalid.contains(&true)));
+        invalid
+    };
+    assert!(grid.edit(total, "12"));
+    assert_eq!(invalid(&grid), [true, false]);
+    assert!(grid.edit(number, "3"));
+    assert_eq!(invalid(&grid), [false, false]);
+    assert!(grid.edit(number, "3/12"));
+    assert!(invalid(&grid)[1]);
+    assert!(grid.edit(number, ""));
+    assert_eq!(invalid(&grid), [true, false]);
+}
+
 /// Such a file has something that the choices for metadata change. One that could not be saved has
 /// to be edited before the next save includes it.
 #[test]

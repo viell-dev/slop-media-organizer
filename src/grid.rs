@@ -171,8 +171,14 @@ pub trait Source: Any {
         false
     }
 
-    /// Explain an incompatible edit detectable without accessing the file.
-    fn invalid_reason(&self, _cell: CellId, _text: &str) -> Option<&'static str> {
+    /// Explain an incompatible edit detectable without accessing the file. `edits` gives the pending
+    /// value of any field of the record that has one, which `text` is for the cell.
+    fn invalid_reason<'a>(
+        &'a self,
+        _cell: CellId,
+        _text: &'a str,
+        _edits: &dyn Fn(FieldId) -> Option<&'a str>,
+    ) -> Option<&'static str> {
         None
     }
 
@@ -766,7 +772,13 @@ impl Grid {
             Some(_) => return None,
             None => cell,
         };
-        self.source.invalid_reason(cell, self.edits.get(cell)?)
+        let edits = |field| self.edit_of(CellId { field, ..cell });
+        self.source.invalid_reason(cell, edits(cell.field)?, &edits)
+    }
+
+    /// The pending text of a cell, if it has one.
+    fn edit_of(&self, cell: CellId) -> Option<&str> {
+        self.edits.get(cell).map(AsRef::as_ref)
     }
 
     /// Read the source without marking the sort stale.
@@ -1039,10 +1051,7 @@ impl Grid {
     /// What the source has to say about the value of a valid cell.
     #[must_use]
     pub fn remark(&self, cell: CellId) -> Option<Cow<'_, str>> {
-        let edits = |field| {
-            let edit = self.edits.get(CellId { field, ..cell });
-            edit.map(AsRef::as_ref)
-        };
+        let edits = |field| self.edit_of(CellId { field, ..cell });
         self.source.remark(cell, &edits)
     }
 
