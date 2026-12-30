@@ -505,7 +505,9 @@ fn clash(library: &Library, music: &Path) {
             (2, "Ada Fern - Three.flac", ""),
         ],
     );
-    assert!(!is_offered(&window, "Rename 3 Files"));
+    let commit = button(window.upcast_ref(), "Rename").unwrap();
+    assert!(!commit.is_sensitive());
+    assert!(says(&window, "Correct the errors first."));
     assert!(!is_offered(&window, "_Undo Last Rename"), "it was undone");
     // The first one is selected, and the number leads from one to the next.
     for (index, (now, other)) in [

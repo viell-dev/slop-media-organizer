@@ -566,7 +566,8 @@ fn errors_say_what_is_in_the_way() {
             empty,
         ]
     );
-    assert_eq!(plan.songs[5].name, "(empty).mp3");
+    let nameless = "unknown.mp3 gets no name, as the tags for it are missing";
+    assert_eq!(plan.songs[5].name, nameless);
     assert!(
         plan.songs[4].name.ends_with("Ada Fern -.flac"),
         "{}",

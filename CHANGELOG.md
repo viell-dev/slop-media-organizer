@@ -30,6 +30,10 @@ uses [Semantic Versioning](https://semver.org/).
     edits that are shown.
 - If no format makes sense for the files in **Convert Files**, **Format** says **No useful format**
   instead of **(None)**, and a shorter text names **Show all formats** as the way on.
+- **Rename Files** lists a file without the tags for a name as, for example, “01.mp4 gets no name, as
+  the tags for it are missing”, instead of “(empty).mp4”. While there are errors, the button at the
+  bottom no longer says how many files it renames, and the line beside it says **Correct the errors
+  first.**
 
 ### Fixed
 
