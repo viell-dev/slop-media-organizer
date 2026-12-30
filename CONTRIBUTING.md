@@ -70,9 +70,10 @@ npm run check  # builds the site and checks its links
 node check-links.mjs --external  # also asks the other sites that it links to
 ```
 
-The **Docs** workflow does the same for a pull request that changes something in `docs/`. The
-**Pages** workflow publishes the site from the tag of the newest release, and reads the published
-pages back. So a page describes what that release does, in the version that `Cargo.toml` has there.
+The **Docs** workflow does the same for a pull request that changes something in `docs/`. Each
+release starts the **Pages** workflow, which publishes the site from the tag of the newest release
+and reads the published pages back. So a page on the site describes what that release does, in the
+version that `Cargo.toml` has there, and a page on `main` what the next one is going to do.
 Write a link to a file of a release as
 `https://github.com/viell-dev/slop-media-organizer/releases/latest/download/<file>`. The build
 makes it lead to the file of the version that the site describes.

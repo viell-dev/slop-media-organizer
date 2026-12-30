@@ -81,6 +81,10 @@ starts the package, and installs, updates and removes the app with the installer
 attests the files and uploads them to a draft before publishing. Versions with a prerelease
 component publish as GitHub prereleases.
 
+The last job starts the **Pages** workflow, which publishes the guide in `docs/` as the tag has it,
+and then reads the published site back. That is a run of its own. The release is complete before it
+starts, and stays as it is if the guide cannot be published.
+
 Apps that are in use rely on what every release so far has had, so keep these as they are:
 
 - The tag is the bare version. The files are called `Media_Organizer-x86_64.AppImage` and
@@ -135,6 +139,15 @@ close it. Check the release's version, notes and prerelease flag. Record the res
 the release PR. If the build has a test request, add direct links to the verified assets and to
 the page that says [how to install
 it](https://viell-dev.github.io/slop-media-organizer/install) before handoff.
+
+Check that the guide was published. The newest run of the **Pages** workflow has to have ended
+with `success`, and the line at the bottom of the
+[site](https://viell-dev.github.io/slop-media-organizer/) has to name the version and the commit of
+the release.
+
+```sh
+gh run list --workflow pages.yml --limit 1 --json status,conclusion,url
+```
 
 Check the AppImage in the same way as the tarball, and update an AppImage of the previous release
 with its **Update** button. The new version has to start after **Restart Now**, and show its
@@ -262,3 +275,17 @@ through a new PR and a new tag. Keep the existing tag at its original commit and
 bytes intact. An incomplete draft can remain unpublished for diagnosis. Reruns refuse an existing
 release or draft for that version. If a run reports failure after publishing, verify the release and
 record the outcome before directing testers to any build.
+
+If only the guide failed, in the last job of the release or in the **Pages** run that it started,
+the release is complete and the site still shows the guide of the release before. Read the log of
+the **Pages** run. It fails if a page cannot be built, if a link leads nowhere, or if the published
+site is not the one that was built. Another site that is down for a while can be the reason too.
+Then start it again:
+
+```sh
+gh workflow run pages.yml --ref main
+```
+
+If a page of the release itself is the reason, correct it on `main` through a pull request, and
+publish that commit of `main` in place of the tag with `-f commit=<SHA>`. `Cargo.toml` still has to
+have the version of the release there.

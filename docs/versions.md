@@ -10,7 +10,10 @@ be older.
 
 Changes that are finished but not released are not described here. The
 [list of changes](https://github.com/viell-dev/slop-media-organizer/blob/main/CHANGELOG.md) has
-them under **Unreleased**, and every earlier version below that.
+them under **Unreleased**, and every earlier version below that. The
+[pages in the repository](https://github.com/viell-dev/slop-media-organizer/tree/main/docs) are
+ahead of this site in the same way: they describe the app as the next release is going to have
+it. Each release publishes this site again.
 
 Once there is a stable version, this address describes the newest stable one. The guides to test
 builds and to earlier versions then get addresses of their own, and this page lists them.
