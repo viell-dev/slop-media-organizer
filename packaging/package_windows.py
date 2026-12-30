@@ -34,6 +34,7 @@ STARTED = ["bin/gdbus.exe", f"{LOADERS}/loaders/{WEBP}", "bin/ffmpeg.exe"]
 # also works without it, and looks for one that the user has.
 UNWANTED = "libdvdcss-2.dll"
 DVDREAD = "libdvdread-8.dll"
+BLURAY = "libbluray-4.dll"
 # Libraries under these licenses can be passed on without their source. Any other name, such as
 # "custom", can stand for one that asks for it.
 PERMISSIVE = {
@@ -59,6 +60,8 @@ LEFT_OUT = {
     "gstreamer": ["LGPL-2.1.txt"],
     "lame": ["LGPL-2.1.txt"],
     "libass": ["libass.txt"],
+    # This is for ASM, which is in its Java files.
+    "libbluray": ["asm.txt"],
     "libcaca": ["WTFPL.txt", "LGPL-2.1.txt"],
     "libcdio": [GPL3],
     "libcdio-paranoia": [GPL3, "LGPL-2.1.txt"],
@@ -100,7 +103,8 @@ https://github.com/viell-dev/slop-media-organizer/releases. For a time, MSYS2 al
 has the sources of every library: {url}
 
 libdvdread is built from MSYS2's sources with the option "-Dlibdvdcss=disabled", so
-that this package does not contain libdvdcss."""
+that this package does not contain libdvdcss. The files in "share/java" are built
+from those of libbluray with the option "-Dbdj_jar=enabled"."""
 
 
 def run(*command, **options):
@@ -190,9 +194,11 @@ def download(folder, names):
     run(SYSTEM / "curl.exe", *options, "--output-dir", folder, "--remote-name-all", *urls)
 
 
-def dvdread(root, library, stage):
-    """Build libdvdread without libdvdcss, from the sources of the version that MSYS2 has."""
-    folder = stage / "dvdread"
+def build(root, library, stage, option, *targets):
+    """Build a library with an option of ours, from the sources of the version that MSYS2 has.
+
+    Return the folder with the results."""
+    folder = stage / library.name
     download(folder, [library.source, f"{library.source}.sig"])
     # pacman checks the signatures of what it installs with the same keys. This path is within the
     # installation of MSYS2.
@@ -200,14 +206,14 @@ def dvdread(root, library, stage):
     signed = [f"{library.source}.sig", library.source]
     run(root / "usr/bin/gpgv.exe", *keys, *signed, cwd=folder)
     run(SYSTEM / "tar.exe", "-xf", library.source, cwd=folder)
-    [archive] = folder.glob("*/libdvdread-*.tar.*")
+    [archive] = folder.glob(f"*/{library.name}-*.tar.*")
     run(SYSTEM / "tar.exe", "-xf", archive, cwd=folder)
     [source] = [path.parent for path in folder.glob("*/meson.build")]
-    options = ["--buildtype=release", "--default-library=shared", "-Dlibdvdcss=disabled"]
+    options = ["--buildtype=release", "--default-library=shared", "--wrap-mode=nodownload", option]
     environment = os.environ | {"CC": "clang"}
     run("meson", "setup", *options, folder / "build", source, env=environment)
-    run("meson", "compile", "-C", folder / "build")
-    return folder / "build/src" / DVDREAD
+    run("meson", "compile", "-C", folder / "build", *targets)
+    return folder / "build/src"
 
 
 def loaders(cache):
@@ -256,7 +262,8 @@ def assemble(package, executable, stage, archive):
     owners = libraries(root)
     available = {file.name.lower(): file for file in (prefix / "bin").glob("*.dll")}
     del available[UNWANTED]
-    own = dvdread(root, owners[f"{prefix.name}/bin/{DVDREAD}"], stage)
+    library = owners[f"{prefix.name}/bin/{DVDREAD}"]
+    own = build(root, library, stage, "-Dlibdvdcss=disabled") / DVDREAD
     available[DVDREAD] = own
 
     needed = closure([executable, *(prefix / file for file in STARTED)], available)
@@ -267,6 +274,13 @@ def assemble(package, executable, stage, archive):
         copy(file, package / place)
         used.add(owners[f"{prefix.name}/{place}"])
     used = sorted(used, key=lambda library: library.name)
+    # libbluray runs the menus of many Blu-ray discs with these, if the user has Java. It looks for
+    # files of its own version there.
+    library = owners[f"{prefix.name}/bin/{BLURAY}"]
+    built = build(root, library, stage, "-Dbdj_jar=enabled", "bdj-jar") / "libbluray/bdj"
+    for name in ["libbluray", "libbluray-awt"]:
+        [file] = built.glob(f"{name}-j2se-*.jar")
+        copy(file, package / "share/java" / file.name)
 
     cache = (prefix / LOADERS / "loaders.cache").read_text(encoding="utf-8")
     write(package / LOADERS / "loaders.cache", loaders(cache))

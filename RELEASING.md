@@ -158,7 +158,9 @@ chmod +x "$file" && "./$file" --version
   the app uses. Debian's own packages need more than 200 libraries, one of which has a license that
   does not fit the app's. FFmpeg's program, with which the app converts songs, goes beside the app.
   It reads what the app plays, but writes only the formats that are named there, so add those that
-  the app gets.
+  the app gets. The script also gets the two files with which libbluray runs menus that are Java
+  programs, from Debian's package `libbluray-bdj`. They go beside libbluray, and only work with the
+  version that they are from.
 - `build-gtk.sh` does the same for GTK, with the changes in `patches`. Each of them says why it is
   there. Remove one when Debian's GTK has it.
 - `libraries.toml` names the libraries that go into the AppImage, and those that have to come
@@ -215,6 +217,10 @@ and leaves the sources out.
   that needs no source belongs in `PERMISSIVE`.
 - **libdvdcss** is left out, as it breaks the copy protection of DVDs, which some countries forbid
   to distribute. The script builds libdvdread without it.
+- **Menus of Blu-ray discs** can be Java programs. libbluray runs them with two files, which MSYS2
+  does not have, so the script builds them from the same sources. Besides the packages above, that
+  needs a Java Development Kit and [Apache Ant](https://ant.apache.org/) on the `PATH`, which
+  GitHub's Windows images have. The package has no Java itself.
 
 ### The installer
 

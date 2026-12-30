@@ -14,7 +14,9 @@ uses [Semantic Versioning](https://semver.org/).
   or video files in it still does
   ([#462](https://github.com/viell-dev/slop-media-organizer/issues/462)).
 - **Disc Menu** opens the menus on DVDs and Blu-ray discs with mpv 0.42 or later. Use the mouse or
-  the arrow keys and Enter. A disc still starts with its main video
+  the arrow keys and Enter. A disc still starts with its main video. Menus of Blu-ray discs that are
+  Java programs need Java, which you install yourself. The AppImage and the Windows packages have
+  everything else for them
   ([#539](https://github.com/viell-dev/slop-media-organizer/issues/539)).
 
 ### Changed
