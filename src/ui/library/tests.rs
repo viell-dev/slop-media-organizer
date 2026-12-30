@@ -272,6 +272,7 @@ pub(in crate::ui) fn rate_songs(app: &gtk::Application) {
 pub(in crate::ui) fn rename_files(app: &gtk::Application) {
     renaming::round_trip(app);
     renaming::outside(app);
+    renaming::disc(app);
 }
 
 /// Make copies of files in another format.

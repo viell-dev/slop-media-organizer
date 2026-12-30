@@ -24,6 +24,9 @@ use crate::{
 /// than that belong to something else.
 const MANY: usize = 5000;
 
+/// The most files and folders that a disc can have to be renamed. A Blu-ray disc has some thousand.
+const MOST_OF_DISC: usize = 20_000;
+
 /// What a folder has.
 #[derive(Debug)]
 pub(super) enum Listing {
@@ -210,4 +213,81 @@ fn list(folder: &Path) -> io::Result<Vec<Item>> {
     }
     items.sort_unstable_by(|a, b| a.name.cmp(&b.name));
     Ok(items)
+}
+
+/// What the folder of a disc has, by paths within it. All of it is the disc for a rename.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub(super) struct Inside {
+    /// The index, which the library lists the disc by.
+    pub index: PathBuf,
+    /// The other files.
+    pub files: Vec<PathBuf>,
+    /// The folders, each before those in it.
+    pub folders: Vec<PathBuf>,
+}
+
+impl Inside {
+    /// How much the longest path in the disc adds to that of its folder, in bytes.
+    pub(super) fn longest(&self) -> usize {
+        let paths = self.files.iter().chain(&self.folders).chain([&self.index]);
+        let longest = paths.map(|path| path.as_os_str().len()).max();
+        // A separator comes before it.
+        longest.unwrap_or_default() + 1
+    }
+}
+
+/// Look through the folder of a disc, given its index.
+///
+/// # Errors
+/// Returns why the folder cannot be renamed as the disc: it has more than the disc, or something
+/// that cannot go along.
+pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, &'static str> {
+    const UNREAD: &str = "a folder in it cannot be read";
+    let own = index.strip_prefix(folder).map_err(|_| UNREAD)?;
+    let (_, parts, _) = disc::parts(index).map_err(|_| UNREAD)?;
+    let device = Stat::at(folder).map_err(|_| UNREAD)?.id.0;
+    let mut inside = Inside {
+        index: own.to_owned(),
+        ..Inside::default()
+    };
+    // Each folder with whether it is a part of the disc itself, which has no files of the library.
+    let mut pending = vec![(PathBuf::new(), false)];
+    while let Some((within, part)) = pending.pop() {
+        for entry in fs::read_dir(folder.join(&within)).map_err(|_| UNREAD)? {
+            let entry = entry.map_err(|_| UNREAD)?;
+            let kind = entry.file_type().map_err(|_| UNREAD)?;
+            let (name, full) = (entry.file_name(), entry.path());
+            let path = within.join(&name);
+            let part = part || parts.contains(&full);
+            if kind.is_dir() {
+                let here = Stat::at(&full).is_ok_and(|inner| inner.id.0 == device);
+                if !here || is_trash(&name) {
+                    return Err("a part of it is another drive");
+                }
+                if !part && disc::index_in(&full).is_some() {
+                    return Err("its folder has another disc in it");
+                }
+                inside.folders.push(path.clone());
+                pending.push((path, part));
+            } else if kind.is_symlink() {
+                return Err("it has a link in it");
+            } else if !kind.is_file() {
+                return Err("it has something in it that is neither a file nor a folder");
+            } else if path == own {
+                // That is the disc.
+            } else if !part && disc::index(&full).is_some() {
+                return Err("its folder has another disc in it");
+            } else if !part && is_media(&full) {
+                return Err("its folder also has other audio or video files");
+            } else {
+                inside.files.push(path);
+            }
+        }
+        if inside.files.len() + inside.folders.len() > MOST_OF_DISC {
+            return Err("it has very many files");
+        }
+    }
+    inside.files.sort_unstable();
+    inside.folders.sort_unstable();
+    Ok(inside)
 }

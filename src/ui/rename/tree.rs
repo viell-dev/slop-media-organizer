@@ -63,6 +63,8 @@ enum Kind {
     Folder,
     /// The song at this place in the plan.
     Song(usize),
+    /// The disc at this place in the plan, which is a folder.
+    Disc(usize),
     /// A file that comes along.
     Other(usize),
 }
@@ -122,10 +124,10 @@ fn nodes(plan: &Plan, libraries: &[PathBuf]) -> Vec<Rc<Node>> {
     let mut tops: Vec<(&Path, Folder)> = Vec::new();
     let mut places = HashMap::new();
     for (index, row) in plan.rows().enumerate() {
-        let kind = if index < plan.songs.len() {
-            Kind::Song(index)
-        } else {
-            Kind::Other(index)
+        let kind = match () {
+            () if row.is_disc() => Kind::Disc(index),
+            () if index < plan.songs.len() => Kind::Song(index),
+            () => Kind::Other(index),
         };
         let place = *places.entry(row.base.as_path()).or_insert_with(|| {
             tops.push((&row.base, Folder::default()));
@@ -134,6 +136,9 @@ fn nodes(plan: &Plan, libraries: &[PathBuf]) -> Vec<Rc<Node>> {
         let mut tooltip = format!("Now: {}", printable(&row.from.to_string_lossy()));
         if row.follows() {
             tooltip.push_str("\nUpdates the file names inside.");
+        }
+        if row.is_disc() {
+            tooltip.push_str("\nA disc. Its folder gets this name, with all that is in it.");
         }
         for (_, problem) in problems(row) {
             tooltip.push('\n');
@@ -268,7 +273,7 @@ impl Tree {
 fn file(selection: &gtk::SingleSelection) -> Option<usize> {
     let row = selection.selected_item().and_downcast()?;
     match node_of(&row)?.kind {
-        Kind::Song(index) | Kind::Other(index) => Some(index),
+        Kind::Song(index) | Kind::Disc(index) | Kind::Other(index) => Some(index),
         _ => None,
     }
 }
@@ -292,7 +297,8 @@ impl Search {
                 return;
             }
             self.at.push(index);
-            if matches!(node.kind, Kind::Song(_) | Kind::Other(_)) && node.state == self.state {
+            let file = matches!(node.kind, Kind::Song(_) | Kind::Disc(_) | Kind::Other(_));
+            if file && node.state == self.state {
                 let found = if self.passed {
                     &mut self.next
                 } else {
@@ -340,6 +346,7 @@ fn factory() -> gtk::SignalListItemFactory {
             Kind::Place => Icon::Device,
             Kind::Folder => Icon::Folder,
             Kind::Song(_) => Icon::Genre,
+            Kind::Disc(_) => Icon::Disc,
             Kind::Other(_) => Icon::File,
         };
         icon.show(&content.first_child().and_downcast().expect("icon"));

@@ -14,7 +14,7 @@ use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::{
     grid::RecordId,
     library::{Playlist, Renamed, RenamedFiles},
-    rename::{Template, text},
+    rename::{Part, Template, Value, text},
     tags::{self, Custom, Field, Fields, Kept},
 };
 
@@ -136,6 +136,66 @@ pub(super) fn outside(app: &gtk::Application) {
     window.present();
     wait_for_library(&library, 2, 1);
     halfway(&library, &pending);
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// Rename a disc that is a folder, with what else is in it, and undo that. The library and the
+/// playlist follow it as they follow a file.
+pub(super) fn disc(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/discs/bluray");
+    let mut folders = vec![PathBuf::new()];
+    while let Some(folder) = folders.pop() {
+        fs::create_dir_all(music.join("live").join(&folder)).unwrap();
+        for entry in fs::read_dir(fixture.join(&folder)).unwrap() {
+            let path = folder.join(entry.unwrap().file_name());
+            if fixture.join(&path).is_dir() {
+                folders.push(path);
+            } else {
+                fs::copy(fixture.join(&path), music.join("live").join(&path)).unwrap();
+            }
+        }
+    }
+    fs::write(music.join("live/cover.jpg"), "picture").unwrap();
+    let before = files(&music);
+    let paths = paths(dir.path());
+    for folder in ["config", "data"] {
+        fs::create_dir(dir.path().join(folder)).unwrap();
+    }
+    // The disc has no tags, so its new name is made of the old one.
+    let name = text::write(&[Part::text("The "), Part::value(Value::FileName)]);
+    let settings = format!(
+        "[Rename Files]\nlast=Named\n[Template 1]\nname=Named\naction=rename\nfile={name}\n"
+    );
+    fs::write(&paths.templates, settings).unwrap();
+
+    let (window, library) = build(app, &paths, Some(music.clone()));
+    window.present();
+    wait_for_library(&library, 1, 0);
+    let index = |folder: &str| music.join(folder).join("BDMV/index.bdmv");
+    playlist::add(&library, &["index.bdmv"]);
+    wait_for(|| songs_of_the_playlist(&library) == [index("live")]);
+    let listed = names(&library).remove(0);
+    let renaming = open(&library, &[&listed]);
+    assert_tree(&renaming, &[(0, "Music", ""), (1, "The live", "")]);
+    finish(&library, &renaming, "Rename 1 File");
+    let renamed = before.iter().map(|path| format!("The {path}"));
+    assert_eq!(files(&music), renamed.collect::<Vec<_>>());
+    assert!(!music.join("live").exists());
+    assert_eq!(songs_of_the_playlist(&library), [index("The live")]);
+    assert!(
+        settled(&library, 1, 0),
+        "it is the same file for the library"
+    );
+
+    let listed = names(&library).remove(0);
+    let renaming = open(&library, &[&listed]);
+    finish(&library, &renaming, "_Undo Last Rename");
+    assert_eq!(files(&music), before);
+    assert_eq!(songs_of_the_playlist(&library), [index("live")]);
+    assert!(settled(&library, 1, 0));
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -813,7 +873,7 @@ fn copy_from_a_read_only_place(library: &Library, dir: &Path) {
         return;
     }
     let window = open(library, &["b.flac"]);
-    wait_for(|| says(&window, "as these files are in a read-only place."));
+    wait_for(|| says(&window, "as these files cannot be moved."));
     assert!(says(&window, "Copies and renames"));
     finish(library, &window, "Copy 1 File");
     let copy = dir.join("Away/Ada Fern - Two.flac");

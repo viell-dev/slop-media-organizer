@@ -21,6 +21,7 @@ use super::{
 use crate::{
     folder::Album,
     paths,
+    stat::Stat,
     tags::{Kept, SEPARATOR},
 };
 
@@ -68,7 +69,8 @@ impl Selection {
         let mut groups = Vec::<Group>::new();
         let mut places = HashMap::new();
         let songs = self.songs.iter().zip(&self.discs).enumerate();
-        // The other files of a disc stay with it.
+        // What is in the folder of a disc stays with it, and what is beside that folder is not its
+        // own.
         for (index, (song, _)) in songs.filter(|(_, (_, disc))| disc.is_none()) {
             let folder = parent(&song.path);
             let group = *places.entry(folder).or_insert_with(|| {
@@ -93,12 +95,18 @@ impl Selection {
             found.emptied.push(group.folder.clone());
         }
         self.follow_discs(plan, template, &groups, &mut found);
+        let left = left_by_discs(plan, &mut found);
         self.settle(plan, &mut found);
         self.follow_lists(plan, &found);
         warn(plan, found.left);
-        if template.action == Action::Move {
-            plan.emptied = self.emptied(found.emptied, &template.place);
-        }
+        plan.emptied = match template.action {
+            Action::Move => {
+                found.emptied.extend(left);
+                self.emptied(found.emptied, &template.place)
+            }
+            Action::Rename => self.emptied(left, &template.place),
+            Action::Copy => Vec::new(),
+        };
     }
 
     /// The folders to remove if they are empty in the end, each before the one it is in. In a
@@ -328,7 +336,9 @@ impl Selection {
         loop {
             let mut leaving = HashSet::new();
             if plan.action != Action::Copy {
-                leaving.extend(plan.songs.iter().map(|row| key(&row.from)));
+                // The folder of a disc that leaves is still there when the files get their names.
+                let files = plan.songs.iter().filter(|row| row.disc.is_none());
+                leaving.extend(files.map(|row| key(&row.from)));
                 leaving.extend(found.going.iter().map(|other| key(&other.from)));
             }
             let mut claimed = songs.clone();
@@ -355,6 +365,10 @@ impl Selection {
         for row in &plan.songs {
             if let Some(to) = &row.to {
                 moved.add(&row.from, to, true);
+                if let Some(inside) = &row.disc {
+                    let index = &inside.index;
+                    moved.add(&row.from.join(index), &to.join(index), true);
+                }
             }
         }
         for other in &found.going {
@@ -440,6 +454,29 @@ impl Selection {
     }
 }
 
+/// The folders that discs leave, also if they only get other names. Playlists beside them can name
+/// them.
+fn left_by_discs(plan: &Plan, found: &mut Found) -> Vec<PathBuf> {
+    let discs = plan.songs.iter().filter_map(|row| {
+        let inside = row.disc.as_ref().filter(|_| row.changes())?;
+        Some((&row.from, row.to.as_ref()?, inside))
+    });
+    let mut left = Vec::new();
+    // A folder of a disc can have nothing in it, and is to be there nevertheless. It can be the one
+    // that another disc leaves, or the same one in other capitals.
+    let mut wanted = Vec::new();
+    for (from, to, inside) in discs {
+        found.folders.push((parent(from).to_owned(), true));
+        left.push(from.clone());
+        for inner in &inside.folders {
+            left.push(from.join(inner));
+            wanted.extend(Stat::at(&to.join(inner)).map(|found| found.id));
+        }
+    }
+    left.retain(|folder| !Stat::at(folder).is_ok_and(|found| wanted.contains(&found.id)));
+    left
+}
+
 fn is_other(item: &Item) -> bool {
     matches!(item.kind, Kind::Other | Kind::List(_))
 }
@@ -487,6 +524,7 @@ fn along(from: PathBuf, to: &Path, base: &Path) -> Row {
         warnings: Vec::new(),
         rewrite: None,
         kept: Kept::default(),
+        disc: None,
     }
 }
 

@@ -5,6 +5,8 @@ use std::{fs, sync::atomic::AtomicBool};
 use tempfile::TempDir;
 
 use super::*;
+
+mod discs;
 use crate::{
     library::{FileId, RootId},
     rename::{Control, Part, Renames},
@@ -435,6 +437,7 @@ fn the_folders_of_discs_are_one_album() {
     assert!(warnings.contains(&warning.to_owned()), "{warnings:?}");
 }
 
+/// The folder of an album is more than the disc in it, and discs without a name do not go either.
 #[test]
 fn the_files_of_a_dvd_stay_together() {
     let dvd = |scene: Scene, folder: &str| {
@@ -454,12 +457,16 @@ fn the_files_of_a_dvd_stay_together() {
         let mut plan = scene.plan(&template);
         let [songs, _] = scene.paths(&plan);
         assert_eq!(songs[1..], ["none", "none", "none"]);
-        assert_eq!((plan.changed(), plan.errors()), (1, 0));
-        let warning = "It is the disc Concert. The files and folders of a disc stay as they are.";
-        assert_eq!(plan.songs[2].warnings, [warning]);
+        let warning = "The disc Lanterns stays as it is, as its folder also has other audio or \
+                       video files.";
+        assert_eq!(plan.songs[1].warnings, [warning]);
+        let empty = &plan.songs[2].errors[0];
+        assert!(empty.starts_with("The new name is empty"), "{empty}");
+        assert_eq!((plan.changed(), plan.errors()), (1, 2));
         plan.action = Action::Copy;
         assert_eq!(plan.changed(), 1);
     }
+    scene.songs.truncate(2);
     run(scene.plan(&albums()));
     let files = |all: Vec<String>| -> Vec<String> {
         let dvds = all.into_iter().filter(|path| path.contains('V'));
@@ -494,8 +501,7 @@ fn the_parts_of_a_disc_stay_although_songs_beside_it_go() {
     assert_eq!(songs[2], "none");
     // The recordings of a camera have no index.
     assert_ne!(songs[3], "none");
-    let warning = "It is a part of the disc Lanterns. The files and folders of a disc stay as they \
-                   are.";
+    let warning = "It is a part of the disc Lanterns, which only moves as a whole.";
     assert_eq!(plan.songs[2].warnings, [warning]);
     others.sort_unstable();
     let expected = [

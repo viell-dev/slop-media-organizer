@@ -5,6 +5,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Rename Files** names and moves a DVD or Blu-ray disc that is a folder, like one file without an
+  extension. The folder that has `VIDEO_TS` or `BDMV` in it gets the name of the template and goes
+  into its folders, with everything in it. **Undo Last Rename** brings it back, and a disc in a drive
+  can be copied to a folder this way. Before, such a disc stayed as it was. A folder with other audio
+  or video files in it still does
+  ([#462](https://github.com/viell-dev/slop-media-organizer/issues/462)).
+
+### Changed
+
+- A disc in a folder whose tags make no name for it is red in **Rename Files**, like any other file,
+  so that nothing is renamed before it has one or is left out. Before, it was yellow, as it stayed
+  anyway ([#462](https://github.com/viell-dev/slop-media-organizer/issues/462)).
+
 ### Fixed
 
 - DVDs in a drive play on Windows, and so do those whose files are at the top of any other drive.
