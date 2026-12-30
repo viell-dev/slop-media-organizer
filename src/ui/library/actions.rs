@@ -10,7 +10,7 @@ use media_organizer::{
 };
 
 use super::{Library, Target};
-use crate::ui::replaygain;
+use crate::ui::{guide, replaygain};
 
 /// The calculations for the list. For those that take all files as one, the tag editor shows which
 /// files these are.
@@ -22,8 +22,9 @@ impl Library {
         app: &gtk::Application,
         window: &gtk::ApplicationWindow,
     ) {
-        // The action is that of the tag editor's window, which is built without the application.
+        // The action is that of the tag editor's window.
         app.set_accels_for_action("batch.save", &["<Control>s"]);
+        guide::install(app);
         let add = |name: &str, keys: &[&str], run: fn(&Rc<Self>)| {
             if !keys.is_empty() {
                 app.set_accels_for_action(&format!("win.{name}"), keys);

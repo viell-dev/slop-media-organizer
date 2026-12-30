@@ -102,6 +102,10 @@ async fn show(window: gtk::Window, path: PathBuf, open: bool) {
 
 /// Open a web page in the browser.
 pub(super) async fn browse(widget: &impl IsA<gtk::Widget>, address: &str) -> Result<(), String> {
+    #[cfg(test)]
+    if let Some(outcome) = browser::asked(address) {
+        return outcome;
+    }
     system::browse(widget, address).await
 }
 
@@ -158,5 +162,49 @@ async fn select(window: &gtk::Window, path: &Path) -> Result<(), String> {
         // Not every file manager can select something.
         Some(folder) if shown.is_err() => system::open(window, folder).await,
         _ => shown.map_err(|error| error.to_string()),
+    }
+}
+
+/// What a test puts in the place of the browser, to see which addresses the app asks for.
+#[cfg(test)]
+pub(super) mod browser {
+    use std::cell::RefCell;
+
+    struct StandIn {
+        /// The addresses so far, in order.
+        asked: Vec<String>,
+        /// What the browser says to each address.
+        outcome: Result<(), String>,
+    }
+
+    thread_local! {
+        static STAND_IN: RefCell<Option<StandIn>> = const { RefCell::new(None) };
+    }
+
+    /// Take the place of the browser from now on, with this answer to each address.
+    pub(in crate::ui) fn answer(outcome: Result<(), String>) {
+        STAND_IN.with_borrow_mut(|stand_in| {
+            let asked = stand_in.take().map_or_else(Vec::new, |before| before.asked);
+            *stand_in = Some(StandIn { asked, outcome });
+        });
+    }
+
+    /// The addresses that were asked for so far, in order.
+    pub(in crate::ui) fn addresses() -> Vec<String> {
+        let asked = |stand_in: &Option<StandIn>| stand_in.as_ref().map(|it| it.asked.clone());
+        STAND_IN.with_borrow(asked).expect("a test that stands in")
+    }
+
+    /// Give the place back to the browser of the system.
+    pub(in crate::ui) fn leave() {
+        STAND_IN.set(None);
+    }
+
+    pub(super) fn asked(address: &str) -> Option<Result<(), String>> {
+        STAND_IN.with_borrow_mut(|stand_in| {
+            let stand_in = stand_in.as_mut()?;
+            stand_in.asked.push(address.to_owned());
+            Some(stand_in.outcome.clone())
+        })
     }
 }

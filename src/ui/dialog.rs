@@ -92,6 +92,8 @@ pub(super) fn modal(parent: &gtk::Window, title: &str, width: i32) -> gtk::Windo
         .destroy_with_parent(true)
         .default_width(for_text(width, gtk::Orientation::Horizontal))
         .build();
+    // The shortcuts of the application, such as F1 and Ctrl+S, reach only windows that it knows.
+    window.set_application(parent.application().as_ref());
     #[cfg(windows)]
     window.connect_realize(return_to_parent);
     fill_when_maximized(&window);

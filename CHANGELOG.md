@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- F1 opens the [guide](https://viell-dev.github.io/slop-media-organizer/) in your browser, from
+  every window of the app. The new page **About** in **Settings** has the name and the version of
+  the app as text that you can select and copy, and the buttons **Open Guide** and **Report a
+  Problem**. Every copy of the app has it, also one without the page **Updates**.
+
 ### Changed
 
 - The README is about the project now: what the app is, the downloads, and where everything else

@@ -27,8 +27,8 @@ account to write one. Look through the open issues first, as yours may be there 
 
 A report that can be acted on says:
 
-- **The version of the app.** It is on the page **Updates** of **Settings**. Where a copy has no
-  such page, the command `media-organizer --version` prints it.
+- **The version of the app.** It is on the page **About** of **Settings**, where you can select
+  and copy it. The command `media-organizer --version` prints it too.
 - **Your system**: Windows 10 or 11, or the Linux distribution with its version and desktop.
 - **Which package** you use: the installer, the `.zip`, the AppImage or the archive.
 - **What you did**, step by step, what you expected, and what happened instead.

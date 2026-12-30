@@ -9,7 +9,7 @@ use gtk::{accessible::Property, glib, prelude::*};
 use media_organizer::tr;
 
 use super::{
-    Known, Settings, advanced::Lock, artists, audio, converting, files, mapping, menu_entry,
+    Known, Settings, about, advanced::Lock, artists, audio, converting, files, mapping, menu_entry,
     metadata, names, navigation, search, subtracks, tags, updates, values,
 };
 use crate::ui::{
@@ -245,7 +245,11 @@ fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[
     .into_iter()
     .chain(updates)
     .chain(entry)
-    .chain([metadata::page(draft), mapping::page(draft, custom_tags)])
+    .chain([
+        about::page(),
+        metadata::page(draft),
+        mapping::page(draft, custom_tags),
+    ])
     .collect()
 }
 
@@ -264,7 +268,8 @@ fn stack(pages: &[Page], lock: &Rc<Lock>) -> gtk::Stack {
     stack
 }
 
-/// Keep a page from being reset while it is locked, as nobody would see what changes.
+/// Keep a page from being reset while it is locked, as nobody would see what changes, and the
+/// page that has no settings.
 fn guard_reset(reset: &gtk::Button, list: &gtk::ListBox, pages: &Rc<[Page]>, lock: &Rc<Lock>) {
     list.connect_row_selected(glib::clone!(
         #[weak]
@@ -275,7 +280,8 @@ fn guard_reset(reset: &gtk::Button, list: &gtk::ListBox, pages: &Rc<[Page]>, loc
         lock,
         move |_, row| {
             let page = row.and_then(|row| page_of(&pages, row));
-            reset.set_sensitive(page.is_some_and(|page| !lock.covers(page)));
+            let resets = |page: &Page| page.key != about::KEY && !lock.covers(page);
+            reset.set_sensitive(page.is_some_and(resets));
         }
     ));
     // The page in view is the one with the button that unlocks it.

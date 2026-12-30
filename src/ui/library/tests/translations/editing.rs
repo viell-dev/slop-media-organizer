@@ -4,6 +4,7 @@ use std::{fs, path::Path};
 
 use gtk::prelude::*;
 use media_organizer::{
+    VERSION,
     folder::{Column, splitting, values},
     grid::{Grid, Position, Select},
     tags::{Field, Fields, Format, pictures::Kind},
@@ -15,6 +16,7 @@ use super::{
 };
 use crate::ui::{
     canvas::Canvas,
+    editor::APP_NAME,
     library::Library,
     testing::{unmarked, widgets},
 };
@@ -158,9 +160,11 @@ fn settings(library: &Library) {
     let joiners = artists.joiners.iter().map(|joiner| &*joiner.text);
     let names = artists.whole.with("").into_iter();
     let names: Vec<_> = names.chain(values.whole.with("")).chain(joiners).collect();
+    // The page About names the app and its version.
+    let version = format!("{APP_NAME} {VERSION}");
     check_except("the settings", unmarked(&settings), 1000, |text| {
         let is_quoted = text.starts_with('“') && text.ends_with('”');
-        is_quoted || names.contains(&text) || is_known(text)
+        is_quoted || names.contains(&text) || text == version || is_known(text)
     });
     assert_dialog(&settings, 50, || press(&settings, "⟦Add C_ustom Tag"));
     settings.close();
