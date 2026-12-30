@@ -4,7 +4,10 @@
 //! smaller. The sizes that the user chose and the open panels are kept for the next start, as is
 //! the window that has them.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use gtk::{accessible::Property, glib, prelude::*};
 
@@ -14,6 +17,7 @@ mod pair;
 pub(super) use self::frame::Frame;
 use self::pair::Pair;
 use super::super::{icons::Icon, key_file, show_hand};
+use super::save_later::SaveLater;
 
 /// The group of the file that keeps the panels.
 const GROUP: &str = "Panels";
@@ -144,9 +148,28 @@ pub(super) struct Panels {
     pub(super) file: PathBuf,
     pub(super) frame: Frame,
     pub(super) sides: Vec<Side>,
+    pub(super) save: Rc<SaveLater>,
 }
 
 impl Panels {
+    /// Keep changes to the window and its panels together.
+    pub(super) fn connect(&self, window: &gtk::ApplicationWindow) {
+        let save = Rc::clone(&self.save);
+        let resized = move |_: &gtk::ApplicationWindow| save.later();
+        window.connect_default_width_notify(resized.clone());
+        window.connect_default_height_notify(resized.clone());
+        window.connect_maximized_notify(resized);
+        for side in &self.sides {
+            if let Some(toggle) = &side.toggle {
+                let save = Rc::clone(&self.save);
+                toggle.connect_toggled(move |_| save.later());
+            }
+            let save = Rc::clone(&self.save);
+            side.pair.connect_moved(move || save.later());
+        }
+        self.save.later();
+    }
+
     /// Show the panel that the file has as `key`.
     pub(super) fn open(&self, key: &str) {
         let side = self.sides.iter().find(|side| side.key == key);

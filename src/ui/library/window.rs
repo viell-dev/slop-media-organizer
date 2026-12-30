@@ -8,6 +8,7 @@ use gtk::{accessible::Property, glib, prelude::*};
 use super::{
     Library,
     panels::{Frame, Panels, Side, WIDTH, close_button, heading, split, toggle},
+    save_later::SaveLater,
     search,
 };
 use crate::ui::{appearance::Panel, editor::APP_NAME, icons::Icon, show_hand, toolbar::Toolbar};
@@ -111,12 +112,20 @@ impl Library {
             file: file.clone(),
             frame: Frame::new(window, file),
             sides: vec![columns, lists, right, video],
+            save: SaveLater::new(&self.this, Self::store_panels),
         };
+        panels.connect(window);
         assert!(self.panels.set(panels).is_ok(), "the window is built once");
         self.canvas.connect_map(|canvas| {
             canvas.grab_focus();
         });
         content
+    }
+
+    fn store_panels(&self) {
+        if let Some(panels) = self.panels.get() {
+            panels.store(self.player.video.was_maximized());
+        }
     }
 
     /// The panel with the video below the one about the song. Together they are the part at the right,

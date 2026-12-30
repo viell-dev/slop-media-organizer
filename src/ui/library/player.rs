@@ -47,6 +47,7 @@ use super::{
     marks::Marks,
     now_playing::{NowPlaying, Place},
     playlist::PlaylistPanel,
+    save_later::SaveLater,
     video::{Shown, Video, Wish},
 };
 
@@ -121,6 +122,7 @@ pub(super) struct PlayerBar {
     held: Cell<Option<u64>>,
     /// The file that keeps what is [`Kept`].
     settings: PathBuf,
+    save: Rc<SaveLater>,
     /// Plays the files until the window closes.
     player: RefCell<Option<Player>>,
     pub(super) played: RefCell<Option<Played>>,
@@ -276,6 +278,7 @@ impl PlayerBar {
             crossfades: Cell::new(kept.crossfade),
             overlap: Cell::default(),
             settings,
+            save: SaveLater::new(this, Self::store),
             player: RefCell::new(Some(player)),
             played: RefCell::default(),
             marks: Marks::default(),
@@ -301,6 +304,7 @@ impl PlayerBar {
         });
         bar.video.set_open(kept.video, kept.visualizer);
         bar.video.set_style(kept.style);
+        bar.video.keep_changes(&bar.save);
         let weak = Rc::downgrade(&bar);
         glib::spawn_future_local(async move {
             while let Ok((number, event)) = received.recv().await
@@ -317,6 +321,7 @@ impl PlayerBar {
         self.equalizing.connect(move || {
             if let Some(bar) = weak.upgrade() {
                 bar.equalize();
+                bar.save.later();
             }
         });
         // The playlist has followed them by then.
@@ -343,6 +348,7 @@ impl PlayerBar {
             if let Some(bar) = weak.upgrade() {
                 bar.muted.set(false);
                 bar.volume_changed();
+                bar.save.later();
             }
         });
         let weak = Rc::downgrade(self);
@@ -810,6 +816,7 @@ impl PlayerBar {
     /// Change what is repeated to the next of the choices.
     pub(super) fn change_repeat(&self) {
         self.repeats.set(self.repeats.get().after());
+        self.save.later();
         self.prepare_next();
         self.show_order();
     }
@@ -832,6 +839,7 @@ impl PlayerBar {
     /// Have songs go over into each other, or not any more.
     pub(super) fn change_crossfade(&self) {
         self.crossfades.set(!self.crossfades.get());
+        self.save.later();
         self.prepare_next();
         self.show_order();
     }
@@ -1013,6 +1021,10 @@ impl PlayerBar {
         self.player.take();
         self.playlist.close();
         self.equalizing.close();
+        self.save.flush();
+    }
+
+    fn store(&self) {
         let kept = Kept {
             volume: self.volume.value(),
             repeat: self.repeats.get(),
@@ -1021,10 +1033,11 @@ impl PlayerBar {
             visualizer: self.video.visualizes(),
             style: self.video.visualizer.style(),
         };
-        let path = &self.settings;
-        if kept != Kept::read(path)
-            && let Err(error) = kept.store(path)
-        {
+        let result = key_file::change(&self.settings, |file| {
+            kept.store(file);
+            self.equalizing.store(file);
+        });
+        if let Err(error) = result {
             eprintln!("Could not save the settings of the player: {error}");
         }
     }
@@ -1544,15 +1557,13 @@ impl Kept {
         }
     }
 
-    fn store(&self, path: &Path) -> Result<(), String> {
-        key_file::change(path, |file| {
-            file.set_double(GROUP, "volume", self.volume);
-            file.set_string(GROUP, "repeat", self.repeat.key());
-            file.set_boolean(GROUP, "crossfade", self.crossfade);
-            file.set_boolean(GROUP, "video", self.video);
-            file.set_boolean(GROUP, "visualizer", self.visualizer);
-            file.set_string(GROUP, "style", self.style.key());
-        })
+    fn store(&self, file: &glib::KeyFile) {
+        file.set_double(GROUP, "volume", self.volume);
+        file.set_string(GROUP, "repeat", self.repeat.key());
+        file.set_boolean(GROUP, "crossfade", self.crossfade);
+        file.set_boolean(GROUP, "video", self.video);
+        file.set_boolean(GROUP, "visualizer", self.visualizer);
+        file.set_string(GROUP, "style", self.style.key());
     }
 }
 
@@ -1583,7 +1594,7 @@ mod tests {
             visualizer: true,
             style: Style::Whirl,
         };
-        kept.store(&path).unwrap();
+        key_file::change(&path, |file| kept.store(file)).unwrap();
         assert_eq!(Kept::read(&path), kept);
         for (text, volume) in [
             ("[Player]\nvolume=250\n", 100.0),

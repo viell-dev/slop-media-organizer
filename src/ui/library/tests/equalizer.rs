@@ -61,6 +61,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     set(0, -3.4);
     set(10, 5.0);
     assert_eq!(heard(), (-3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 5]));
+    wait_for(|| crate::ui::key_file::read(&paths.player).integer("Equalizer", "preamp") == Ok(-3));
     let shown = ["−3", "0", "0", "0", "0", "0", "0", "0", "0", "0", "+5"];
     assert_eq!(values(&equalizer), shown);
     assert_eq!(

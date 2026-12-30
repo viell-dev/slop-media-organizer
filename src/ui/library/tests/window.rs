@@ -89,6 +89,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
     second.set_active(false);
     window.child().unwrap().set_margin_end(window.width() - 780);
     wait_for(|| now_playing.width() < panels::WIDTH - 30);
+    wait_for(|| {
+        let file = crate::ui::key_file::read(&paths.panels);
+        file.boolean("Panels", "playlist") == Ok(false)
+            && file.integer("Panels", "navigation-size") == Ok(270)
+    });
     window.close();
     wait_for(|| !window.is_visible());
 

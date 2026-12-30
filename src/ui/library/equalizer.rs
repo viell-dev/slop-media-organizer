@@ -188,28 +188,18 @@ impl Equalizing {
         }
     }
 
-    /// Keep what is set, if the settings file does not have it already.
-    pub(super) fn keep(&self) {
-        let kept = Self::new(&self.settings);
-        let set = |it: &Self| (it.enabled.get(), it.current.get(), it.name());
-        if set(self) == set(&kept) {
-            return;
-        }
+    /// Keep the equalizer with the rest of the player.
+    pub(super) fn store(&self, file: &glib::KeyFile) {
         let presets = self.presets.borrow();
-        let result = key_file::change(&self.settings, |file| {
-            file.set_boolean(GROUP, "enabled", self.enabled.get());
-            let (key, other, value) = match presets.own_name() {
-                Some(name) => ("own", "built-in", name),
-                None => ("built-in", "own", BUILT_IN[presets.index()].0),
-            };
-            file.set_string(GROUP, key, value);
-            // Usually, it is not there.
-            let _ = file.remove_key(GROUP, other);
-            store(&self.current.get(), file, GROUP);
-        });
-        if let Err(error) = result {
-            eprintln!("Could not save the settings of the equalizer: {error}");
-        }
+        file.set_boolean(GROUP, "enabled", self.enabled.get());
+        let (key, other, value) = match presets.own_name() {
+            Some(name) => ("own", "built-in", name),
+            None => ("built-in", "own", BUILT_IN[presets.index()].0),
+        };
+        file.set_string(GROUP, key, value);
+        // Usually, it is not there.
+        let _ = file.remove_key(GROUP, other);
+        store(&self.current.get(), file, GROUP);
     }
 
     /// Open the window, or show the one that is open.
@@ -281,20 +271,17 @@ impl Equalizing {
         presets.update();
         // The widgets only have weak references to these.
         let open = RefCell::new(Some((sliders, presets)));
-        let this = Rc::clone(self);
         window.connect_destroy(move |_| {
             drop(open.take());
-            this.keep();
         });
         window.present();
     }
 
-    /// Close the window and keep what is set, as the library closes.
+    /// Close the window as the library closes.
     pub(super) fn close(&self) {
         if let Some(window) = self.window.upgrade() {
             window.destroy();
         }
-        self.keep();
     }
 }
 
@@ -467,14 +454,13 @@ mod tests {
         let first = Equalizing::new(&settings);
         assert!(!first.is_enabled());
         assert_eq!(first.name(), "Flat");
-        first.keep();
         assert!(!settings.exists(), "nothing was set");
 
         first.enabled.set(true);
         first.presets.borrow_mut().choose(5);
         let rock = *first.presets.borrow().chosen();
         first.set(rock);
-        first.keep();
+        key_file::change(&settings, |file| first.store(file)).unwrap();
         let again = Equalizing::new(&settings);
         assert_eq!((again.name().as_str(), again.heard()), ("Rock", rock));
 
@@ -491,7 +477,7 @@ mod tests {
         own.preamp = 1;
         again.set(own);
         again.enabled.set(false);
-        again.keep();
+        key_file::change(&settings, |file| again.store(file)).unwrap();
         let last = Equalizing::new(&settings);
         assert_eq!(last.name(), "Mine (changed)");
         assert_eq!(last.current.get(), own);
