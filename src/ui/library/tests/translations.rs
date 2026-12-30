@@ -28,6 +28,7 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let file = music.join("a.flac");
     fs::copy(tests.join("playback/silence.flac"), &file).unwrap();
+    tag_settings::add_cover(&file);
     tags::write(&file, &editing::tags(), &Custom::default()).unwrap();
     fs::write(music.join("a.lrc"), "La la").unwrap();
     library.show_folder(music.clone());
@@ -60,7 +61,7 @@ fn names_and_keys() {
         folder::{Columns, names},
         languages,
         rename::Value,
-        tags::{CustomId, CustomTag, DatePart, release},
+        tags::{CustomId, CustomTag, DatePart, pictures, release},
     };
 
     let mut custom = Custom::default();
@@ -111,6 +112,12 @@ fn names_and_keys() {
     let choice = release::display_value("album");
     assert!(choice.contains(release::display_name("Album")) && choice.contains("(album)"));
     assert_eq!(release::display_name("My type"), "My type");
+    let picture = pictures::display_text("Cover (front) (+2)");
+    assert!(picture.starts_with("⟦Cover (front)") && picture.ends_with("⟧ (+2)"));
+    assert!(pictures::display_text("Image").starts_with('⟦'));
+    for own in ["", "My picture", "My picture (+2)"] {
+        assert_eq!(pictures::display_text(own), own);
+    }
     assert_eq!(languages::english_name("en-US"), Some("English"));
     assert_eq!(languages::long("en-US"), Some("eng"));
     let language = languages::display_name("en-US");

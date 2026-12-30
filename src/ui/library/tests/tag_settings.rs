@@ -38,7 +38,7 @@ fn write(path: &Path, fields: &[(&str, &str)]) {
 }
 
 /// Give a FLAC file a cover, with Lofty's own writer.
-fn add_cover(path: &Path) {
+pub(super) fn add_cover(path: &Path) {
     use lofty::{
         config::{ParseOptions, WriteOptions},
         file::AudioFile,
