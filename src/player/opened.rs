@@ -47,11 +47,10 @@ pub(super) fn wait(mpv: &Mpv) -> Result<(), Error> {
 }
 
 /// Have libmpv say what goes wrong.
-pub(super) fn listen(mpv: &Mpv) -> Result<(), Error> {
-    let level = c"error".as_ptr();
+pub(super) fn listen(mpv: &Mpv, level: &std::ffi::CStr) -> Result<(), Error> {
     #[expect(unsafe_code, reason = "the bindings have no call for this")]
     // SAFETY: The handle is valid as long as `mpv` is, and the level ends in NUL.
-    let result = unsafe { mpv_request_log_messages(mpv.ctx.as_ptr(), level) };
+    let result = unsafe { mpv_request_log_messages(mpv.ctx.as_ptr(), level.as_ptr()) };
     if result < 0 {
         return Err(Error::Raw(result));
     }

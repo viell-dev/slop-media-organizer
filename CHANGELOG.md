@@ -57,6 +57,9 @@ it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-
   ([#599](https://github.com/viell-dev/slop-media-organizer/issues/599)).
 - Folders can be dragged from the file manager to the window to add them to the library
   ([#599](https://github.com/viell-dev/slop-media-organizer/issues/599)).
+- **Disc Menu** opens the menus on DVDs and Blu-ray discs with mpv 0.42 or later. Use the mouse or
+  the arrow keys and Enter. A disc still starts with its main video
+  ([#539](https://github.com/viell-dev/slop-media-organizer/issues/539)).
 
 ### Changed
 

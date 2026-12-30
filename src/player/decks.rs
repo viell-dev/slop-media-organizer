@@ -19,8 +19,8 @@ use libmpv2::Error;
 use crate::disc::Disc;
 
 use super::{
-    BUFFER, CLOSE_TIME, Core, Engine, Event, FADE, Kind, MARGIN, Message, Output, Playable,
-    Settings, Stage, reason,
+    BUFFER, CLOSE_TIME, Core, DiscAction, Engine, Event, FADE, Kind, MARGIN, Message, Output,
+    Playable, Settings, Stage, reason,
 };
 
 /// How long before a crossfade the next song is opened.
@@ -339,6 +339,9 @@ impl Decks {
         }
         // As in `pause`. Also handle any earlier seek before asking for another one.
         current.take_events(send)?;
+        if current.in_menu() {
+            return Ok(());
+        }
         current.unqueue(send)?;
         if number == current.number && current.stage == Stage::Playing {
             self.fade_out();
@@ -351,6 +354,7 @@ impl Decks {
                 let position = title.map_or(position, |title| title.target(position));
                 if number == current.number
                     && current.stage == Stage::Playing
+                    && !current.in_menu()
                     && current.go_to(position, None).is_ok()
                 {
                     current.seeking = Some(position);
@@ -375,6 +379,22 @@ impl Decks {
         if let Some(current) = current.filter(|current| current.stage == Stage::Playing) {
             current.choose(kind, track)?;
             send(number, Event::Opened(current.contents()));
+        }
+        Ok(())
+    }
+
+    /// Ask for the disc's menu, or use it while it is on screen.
+    pub fn navigate(
+        &mut self,
+        number: u64,
+        action: DiscAction,
+        send: &impl Fn(u64, Event),
+    ) -> Result<(), Error> {
+        if let Some(current) = &mut self.current
+            && current.number == number
+            && current.stage == Stage::Playing
+        {
+            current.navigate(action, send)?;
         }
         Ok(())
     }
@@ -467,12 +487,12 @@ impl Decks {
             }
             let flow = self.current.as_mut();
             let flow = flow.map_or(Ok(None), |current| current.flow(send));
-            let part = flow.as_ref().ok().copied().flatten();
-            let part = part.filter(|_| !self.paused);
+            let due = flow.as_ref().ok().copied().flatten();
+            let due = due.filter(|_| !self.paused);
             let result = match self.step() {
                 _ if let Err(error) = flow => Err(error),
                 Step::Wait(time) => {
-                    let time = time.into_iter().chain(part).min();
+                    let time = time.into_iter().chain(due).min();
                     return time.map(|time| time.max(TICK));
                 }
                 Step::Open => self.open().or_else(|_| self.leave_it(send)),

@@ -22,7 +22,7 @@ use std::{
 use futures_channel::mpsc;
 use gtk::{accessible::Property, gdk, gio, glib, prelude::*};
 use media_organizer::{
-    player::{Contents, Kind, Output, Player, Screen},
+    player::{Contents, DiscAction, DiscMenu, Kind, Output, Player, Screen},
     visualizer::Style,
 };
 
@@ -52,8 +52,9 @@ pub(super) enum View {
 }
 
 /// What the user wants of the player.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Wish {
+    Navigate(DiscAction),
     /// Go this far from the current position, forward or back.
     GoBy(Duration, bool),
     GoTo(Duration),
@@ -97,6 +98,7 @@ pub(super) struct Video {
     /// Whether a video is played, and whether what is played is paused.
     shows: Cell<bool>,
     paused: Cell<bool>,
+    in_menu: Cell<bool>,
     /// Whether the user wants the picture of videos, and the visualizer while none is played.
     watches: Cell<bool>,
     visualizes: Cell<bool>,
@@ -374,6 +376,7 @@ impl Video {
             output,
             shows: Cell::default(),
             paused: Cell::new(true),
+            in_menu: Cell::new(false),
             watches: Cell::new(true),
             visualizes: Cell::default(),
             view: Cell::default(),
@@ -412,7 +415,23 @@ impl Video {
 
     /// Offer what a video has to choose from.
     pub(super) fn set_contents(&self, contents: &Contents) {
+        if contents.menu == DiscMenu::Available && self.screen.borrow().is_none() {
+            let mut sound_only = contents.clone();
+            sound_only.menu = DiscMenu::Unavailable;
+            self.choices.show(&sound_only);
+            return;
+        }
         self.choices.show(contents);
+        let active = contents.menu == DiscMenu::Shown;
+        if self.in_menu.replace(active) != active && active {
+            if let Some(waiting) = self.click.take() {
+                waiting.remove();
+            }
+            if let Some(around) = self.around.get() {
+                around.whole.set_cursor(None);
+            }
+            self.area.grab_focus();
+        }
     }
 
     /// Follow the position in the video.
@@ -439,6 +458,16 @@ impl Video {
     }
 
     fn connect_area(self: &Rc<Self>) {
+        let motion = gtk::EventControllerMotion::new();
+        let weak = Rc::downgrade(self);
+        motion.connect_motion(move |_, x, y| {
+            if let Some(video) = weak.upgrade()
+                && video.in_menu.get()
+            {
+                video.point(x, y, DiscAction::Point);
+            }
+        });
+        self.area.add_controller(motion);
         let weak = Rc::downgrade(self);
         self.area.connect_resize(move |_, width, height| {
             if let Some(video) = weak.upgrade() {
@@ -464,16 +493,31 @@ impl Video {
         });
     }
 
+    fn point(&self, x: f64, y: f64, action: fn(f64, f64) -> DiscAction) {
+        let x = x / f64::from(self.area.width());
+        let y = y / f64::from(self.area.height());
+        self.ask(Wish::Navigate(action(x, y)));
+    }
+
     /// A click pauses, and two make the picture fill the screen or go back.
     fn connect_clicks(self: &Rc<Self>, picture: &impl IsA<gtk::Widget>) {
         let click = gtk::GestureClick::builder()
             .button(gdk::BUTTON_PRIMARY)
             .build();
         let weak = Rc::downgrade(self);
+        // A button can start a video before the second press of a double click.
+        let menu = Rc::new(Cell::new(false));
+        let first = Rc::clone(&menu);
         click.connect_pressed(move |_, presses, _, _| {
-            let Some(video) = weak.upgrade().filter(|_| presses == 2) else {
+            let Some(video) = weak.upgrade() else {
                 return;
             };
+            if presses == 1 {
+                first.set(video.in_menu.get());
+            }
+            if presses != 2 || first.get() || video.in_menu.get() {
+                return;
+            }
             if let Some(waiting) = video.click.take() {
                 waiting.remove();
             } else {
@@ -483,10 +527,17 @@ impl Video {
             video.activate("win.fullscreen");
         });
         let weak = Rc::downgrade(self);
-        click.connect_released(move |_, presses, _, _| {
+        click.connect_released(move |_, presses, x, y| {
             let Some(video) = weak.upgrade().filter(|_| presses == 1) else {
                 return;
             };
+            if menu.get() || video.in_menu.get() {
+                if menu.get() && video.in_menu.get() {
+                    video.area.grab_focus();
+                    video.point(x, y, DiscAction::Click);
+                }
+                return;
+            }
             let weak = Rc::downgrade(&video);
             let waiting = glib::timeout_add_local_once(CLICK, move || {
                 if let Some(video) = weak.upgrade() {
@@ -568,14 +619,30 @@ impl Video {
         whole
     }
 
-    /// The keys that work while the list of files is not there.
+    /// Disc navigation while the picture has focus and playback keys in the larger views.
     fn connect_keys(self: &Rc<Self>, whole: &gtk::Overlay) {
         let keys = gtk::EventControllerKey::new();
         let weak = Rc::downgrade(self);
         keys.connect_key_pressed(move |_, key, _, modifiers| {
+            let modifiers = modifiers & gtk::accelerator_get_default_mod_mask();
             let Some(video) = weak.upgrade().filter(|_| modifiers.is_empty()) else {
                 return glib::Propagation::Proceed;
             };
+            if video.in_menu.get() && video.area.is_focus() {
+                let action = match key {
+                    gdk::Key::Left => Some(DiscAction::Left),
+                    gdk::Key::Right => Some(DiscAction::Right),
+                    gdk::Key::Up => Some(DiscAction::Up),
+                    gdk::Key::Down => Some(DiscAction::Down),
+                    gdk::Key::Return | gdk::Key::KP_Enter => Some(DiscAction::Select),
+                    gdk::Key::BackSpace => Some(DiscAction::Back),
+                    _ => None,
+                };
+                if let Some(action) = action {
+                    video.ask(Wish::Navigate(action));
+                    return glib::Propagation::Stop;
+                }
+            }
             if video.view.get() == View::Panel
                 && !(key == gdk::Key::space && video.picture().has_focus())
             {
@@ -610,11 +677,20 @@ impl Video {
                 // It also comes when something else moves below the pointer.
                 && video.pointer.replace((x, y)) != (x, y)
                 && video.view.get() == View::Fullscreen
+                // Leave buttons near the bottom of the picture within reach.
+                && (!video.in_menu.get() || y >= f64::from(video.area.height() - 8))
             {
                 video.show_player();
             }
         });
         whole.add_controller(motion);
+    }
+
+    /// Show a message on the player even on the whole screen.
+    pub(super) fn reveal_player(self: &Rc<Self>) {
+        if self.view.get() == View::Fullscreen {
+            self.show_player();
+        }
     }
 
     fn show_player(self: &Rc<Self>) {
@@ -637,7 +713,9 @@ impl Video {
                 return glib::ControlFlow::Continue;
             }
             around.player.set_visible(false);
-            around.whole.set_cursor_from_name(Some("none"));
+            if !video.in_menu.get() {
+                around.whole.set_cursor_from_name(Some("none"));
+            }
             video.rest.take();
             glib::ControlFlow::Break
         });
@@ -801,7 +879,8 @@ impl Video {
     /// Have the desktop not turn the screen off while there is something to see.
     fn keep_awake(&self) {
         let large = self.view.get() == View::Fullscreen && self.visualizer.get_visible();
-        let wanted = (self.area.get_visible() || large) && !self.paused.get();
+        let wanted =
+            (self.area.get_visible() || large) && !self.paused.get() && !self.in_menu.get();
         let window = self.area.root().and_downcast::<gtk::Window>();
         let Some((window, app)) = window.and_then(|window| {
             let app = window.application()?;
@@ -884,7 +963,7 @@ impl Video {
             self.fill_screen(window, view == View::Fullscreen);
         }
         self.arrange();
-        if view == View::Panel {
+        if view == View::Panel && !self.in_menu.get() {
             if let Some(focus) = self.focus.upgrade() {
                 focus.grab_focus();
             }

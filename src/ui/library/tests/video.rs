@@ -1,6 +1,11 @@
 //! Showing videos, in the panel, in the theater and on the whole screen.
 
-use std::{fs, path::Path, rc::Rc};
+use std::{
+    fs,
+    path::Path,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use gtk::{gdk, prelude::*};
 
@@ -107,6 +112,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     if has_picture {
         views(&window, &library);
+        disc_menus(&window, &library);
     }
     choices(&library);
 
@@ -205,6 +211,84 @@ fn without_picture(app: &gtk::Application) {
     wait_for(|| reason.is_mapped());
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// A selection made on the disc stays in this playlist entry. Test the actual rendering
+/// area, whose aspect ratio need not be that of the video.
+fn disc_menus(window: &gtk::ApplicationWindow, library: &Library) {
+    let player = &library.player;
+    let video = &player.video;
+    let area = &video.area;
+    let whole = window.child().unwrap();
+    let press = |key| assert!(press_key(&whole, key, gdk::ModifierType::empty()));
+    let length = |seconds| {
+        wait_for(|| {
+            player.seek.is_sensitive()
+                && (seconds..seconds + 1.0).contains(&player.seek.adjustment().upper())
+        });
+    };
+    let open = || {
+        area.activate_action("video.disc", None).unwrap();
+        wait_for(|| player.time.text().is_empty() && !player.seek.is_sensitive());
+        assert!(!player.played.borrow().as_ref().unwrap().can_seek());
+        // The disc signals its menu before the buttons are drawn.
+        let opened = Instant::now();
+        wait_for(|| opened.elapsed() >= Duration::from_secs(1));
+    };
+    let click = |aspect: f64| {
+        let width = f64::from(area.width());
+        let height = f64::from(area.height());
+        let x = width / 2.0 + width.min(height * aspect) / 4.0;
+        let y = height / 2.0;
+        let controllers = area.observe_controllers();
+        let all = || controllers.iter::<gtk::glib::Object>().map(Result::unwrap);
+        for motion in all().filter_map(|c| c.downcast::<gtk::EventControllerMotion>().ok()) {
+            motion.emit_by_name::<()>("motion", &[&x, &y]);
+        }
+        let clicks = all().filter_map(|c| c.downcast::<gtk::GestureClick>().ok());
+        let button = clicks.filter(|click| click.button() == gdk::BUTTON_PRIMARY);
+        for click in button {
+            for signal in ["pressed", "released"] {
+                click.emit_by_name::<()>(signal, &[&1, &x, &y]);
+            }
+        }
+    };
+
+    play(library, "discs/menu.iso");
+    length(24.0);
+    let button = widgets::<gtk::MenuButton>(&video.panel).remove(0);
+    let items = widgets::<gtk::Widget>(&button.popover().unwrap());
+    if !items.iter().any(|item| {
+        item.type_().name() == "GtkModelButton" && item.property::<String>("text") == "Disc Menu"
+    }) {
+        return; // Older mpv.
+    }
+    let number = player.number();
+    activate(library, "play-pause");
+    open();
+    press(gdk::Key::Right);
+    press(gdk::Key::Return);
+    length(13.0);
+    assert_eq!(player.number(), number);
+    video.change_theater();
+    wait_for(|| video.theater.is_mapped());
+    open();
+    click(4.0 / 3.0);
+    length(13.0);
+    assert_eq!(player.number(), number);
+    assert!(player.is(&State::Playing));
+
+    play(library, "discs/hdmv/BDMV/index.bdmv");
+    length(24.0);
+    activate(library, "fullscreen");
+    wait_for(|| area.height() == whole.height());
+    open();
+    click(16.0 / 9.0);
+    length(13.0);
+    assert_eq!(video.view(), View::Fullscreen);
+    press(gdk::Key::Escape);
+    press(gdk::Key::Escape);
+    wait_for(|| video.panel.is_mapped());
 }
 
 /// The menu goes to a chapter and changes the sound and the subtitles.

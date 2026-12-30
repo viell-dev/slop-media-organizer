@@ -50,7 +50,7 @@ fn look(path: &Path, disc: Option<&Disc>) -> Result<Video, String> {
     let unknown = |error| failed(&error, None);
     let mpv = mpv.map_err(unknown)?;
     opened::wait(&mpv).map_err(unknown)?;
-    opened::listen(&mpv).map_err(unknown)?;
+    opened::listen(&mpv, c"error").map_err(unknown)?;
     let address = source::set(&mpv, path, disc, None).map_err(unknown)?;
     mpv.command("loadfile", &[&address]).map_err(unknown)?;
     let (mut failure, mut cause) = (None, None);

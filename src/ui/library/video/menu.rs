@@ -7,7 +7,7 @@ use gtk::{gio, prelude::*};
 use media_organizer::{
     folder::{clock, printable_string},
     languages,
-    player::{Chapter, Contents, DiscTitle, Kind, Track},
+    player::{Chapter, Contents, DiscAction, DiscMenu, DiscTitle, Kind, Track},
     visualizer::Style,
 };
 
@@ -55,6 +55,9 @@ impl Choices {
             });
             choices.actions.add_action(&action);
         }
+        let disc = gio::SimpleAction::new("disc", None);
+        disc.connect_activate(move |_, _| ask(Wish::Navigate(DiscAction::Open)));
+        choices.actions.add_action(&disc);
         choices.model.append_section(None, &choices.lists);
         choices.model.append_section(None, &views());
         choices
@@ -82,7 +85,7 @@ impl Choices {
     /// Offer what this video has.
     pub(super) fn show(&self, contents: &Contents) {
         let title = contents.titles.iter().find(|title| title.chosen);
-        self.set("title", title.map_or(NONE, |title| title.number));
+        self.set("title", title.map_or(-1, |title| title.number));
         self.set("audio", chosen(&contents.audio));
         self.set("subtitles", chosen(&contents.subtitles));
         let before = self.contents.replace(contents.clone());
@@ -94,7 +97,8 @@ impl Choices {
             let titles = contents.titles.iter();
             titles.map(|title| (title.number, title.length)).collect()
         };
-        if titles(&before) == titles(contents)
+        if before.menu == contents.menu
+            && titles(&before) == titles(contents)
             && before.chapters == contents.chapters
             && same(&before.audio, &contents.audio)
             && same(&before.subtitles, &contents.subtitles)
@@ -103,6 +107,9 @@ impl Choices {
         }
         // GTK would go on to show the lists of the video before if the whole section was replaced.
         self.lists.remove_all();
+        if contents.menu != DiscMenu::Unavailable {
+            self.lists.append(Some("Disc Menu"), Some("video.disc"));
+        }
         let add = |title: &str, name: &str, items: Vec<(i64, String)>| {
             let menu = gio::Menu::new();
             for (number, label) in items {
@@ -124,7 +131,12 @@ impl Choices {
         };
         let titles = contents.titles.iter();
         let titles = titles.map(|title| (title.number, describe_title(title)));
-        add_several("Titles", "title", titles.collect());
+        if matches!(contents.menu, DiscMenu::Playing | DiscMenu::Shown) {
+            // Even a single title is a way out of the disc's menus.
+            add("Titles", "title", titles.collect());
+        } else {
+            add_several("Titles", "title", titles.collect());
+        }
         let chapters = (0..).zip(&contents.chapters);
         let chapters = chapters.map(|(index, chapter)| (index, describe_chapter(index, chapter)));
         add_several("Chapters", "chapter", chapters.collect());
@@ -337,6 +349,29 @@ mod tests {
         assert_eq!(chosen.and_then(|chosen| chosen.get()), Some(2_i64));
         assert_eq!(choices.wish("title", 0), Some(Wish::Title(0)));
         assert_eq!(submenus(Vec::new()), []);
+        assert_eq!(choices.lists.n_items(), 0);
+
+        // A disc menu always has a way back to playing a title directly.
+        let mut contents = Contents {
+            menu: DiscMenu::Available,
+            titles: vec![title(0, 60, true)],
+            ..Contents::default()
+        };
+        choices.show(&contents);
+        assert_eq!(choices.lists.n_items(), 1);
+        let action = choices
+            .lists
+            .item_attribute_value(0, gio::MENU_ATTRIBUTE_ACTION, None);
+        assert_eq!(
+            action.as_ref().and_then(gtk::glib::Variant::str),
+            Some("video.disc")
+        );
+        contents.menu = DiscMenu::Shown;
+        contents.titles[0].chosen = false;
+        choices.show(&contents);
+        assert_eq!(choices.lists.n_items(), 2);
+        let chosen = choices.actions.action_state("title");
+        assert_eq!(chosen.and_then(|chosen| chosen.get()), Some(-1_i64));
     }
 
     #[test]

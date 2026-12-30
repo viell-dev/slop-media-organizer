@@ -736,9 +736,28 @@ and use **Add Folder** to open the `VIDEO_TS` folder.
 A disc can have several videos, which are called titles, such as a concert and an interview. It
 plays the main one, which is the longest, and that is also the one whose duration and resolution the
 columns show. **Titles** in the menu [**Chapters and tracks**](#playing-videos) has the others, but
-for those of less than 10 seconds, which are empty, or a logo or a warning. The menu
-needs a newer mpv than 0.37, which Ubuntu 24.04 has. The menus of discs are not shown. The column
-**Size** has the size of the whole disc.
+for those of less than 10 seconds, which are empty, or a logo or a warning. The menu needs a newer
+mpv than 0.37, which Ubuntu 24.04 has. The column **Size** has the size of the whole disc.
+
+To open the menu on the disc itself, right-click the picture and choose **Disc Menu**. It is also in
+**Chapters and tracks**. A Blu-ray disc can start with an introduction. To bring up a menu over the
+video after that, choose **Disc Menu** again. If the disc has no pop-up menu, the player tries the
+top menu.
+
+- Click a button in the picture, or use the arrow keys and Enter. Backspace asks the disc to go
+  back. Right-click, F11 and Escape still work as in other videos. On the whole screen, move the
+  pointer to the bottom edge to show the player.
+- While the menu is open there is no time to jump to. When a video starts, the position bar,
+  chapters, audio tracks and subtitles follow it.
+- The disc decides what plays next and can return to its menu. To play a video straight through and
+  then go on with the playlist, choose it under **Titles**. **Previous**, **Next** and **Stop**
+  still work on the playlist. Starting the disc again plays the main video.
+
+**Disc Menu** needs mpv 0.42 or later with support for the disc format. Some discs have no menu.
+Blu-ray menus made with HDMV work without Java. For BD-J menus, libbluray needs a compatible Java
+runtime and its matching BD-J files. Neither comes with the app. On Debian the package for those
+files is `libbluray-bdj`. If libbluray cannot find them, set `JAVA_HOME` to the Java installation
+and `LIBBLURAY_CP` to the path of `libbluray-j2se-<version>.jar` before starting the app.
 
 Most discs that you can buy are copy-protected. The app has nothing to undo that, and uses these
 libraries if they are on your system. A copy that was made without the protection needs none of
