@@ -16,6 +16,7 @@ use super::{
 };
 use crate::tags::pictures::{self, Kind, List};
 use crate::tags::{Error, Result as TagResult};
+use crate::tr_mark;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::tags) struct Attachment {
@@ -158,8 +159,9 @@ fn removed(list: &List) -> HashSet<u64> {
     gone
 }
 
-pub(in crate::tags) const WEBM: &str =
-    "The WebM guidelines do not support attachments. You can only remove pictures from WebM files";
+pub(in crate::tags) const WEBM: &str = tr_mark!(
+    "The WebM guidelines do not support attachments. You can only remove pictures from WebM files"
+);
 
 impl Attached {
     pub(super) fn is_empty(&self) -> bool {
@@ -296,9 +298,9 @@ impl Matroska {
             return Ok(Vec::new());
         }
         if bytes.len() as u64 > MOST_ATTACHED {
-            return Err(Error::MatroskaLayout(
-                "its attached files would be too large",
-            ));
+            return Err(Error::MatroskaLayout(tr_mark!(
+                "its attached files would be too large"
+            )));
         }
         Ok(element_with(id::ATTACHMENTS, &bytes, sum))
     }

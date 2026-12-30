@@ -1009,8 +1009,72 @@ msgctxt "language with region"
 msgid "{name} ({code})"
 msgstr ""
 
+#: src/library/saving.rs
+#, rust-format
+msgid "CUE sheet: {error}"
+msgstr ""
+
+#: src/library/saving.rs
+msgid "Another program has changed this file. Try again to save your changes on top of that"
+msgstr ""
+
+#: src/library/saving.rs
+msgid "Another program has changed the CUE sheet beside this file. Try again to save your changes on top of that"
+msgstr ""
+
+#: src/library/saving.rs
+msgid "Multiple edited rows point to this file. Edit only one"
+msgstr ""
+
+#: src/library/saving.rs
+#, rust-format
+msgid "The CUE sheet beside the file has the new values, but its tags could not be changed: {reason}"
+msgstr ""
+
+#: src/library/saving.rs
+msgid "Metadata writer panicked"
+msgstr ""
+
+#: src/library/saving.rs
+#, rust-format
+msgid "The file was not saved and the library could not restore its previous values: {error}"
+msgstr ""
+
+#: src/library/saving.rs
+msgid "Another file is in its place now. Refresh, and try again"
+msgstr ""
+
+#: src/library/saving.rs
+#, rust-format
+msgid "The library cannot keep what does not fit into the file: {error}"
+msgstr ""
+
+#: src/library/saving/new_list.rs
+msgid "Another program has changed the subtracks of this file. Open this window again to see them"
+msgstr ""
+
 #: src/library/saving/new_list.rs
 msgid "The settings do not let a save write or remove the subtracks in the tags of this file"
+msgstr ""
+
+#: src/library/saving/new_list.rs
+#, rust-format
+msgid "The CUE sheet beside the file has the new subtracks, but its tags could not be changed: {reason}"
+msgstr ""
+
+#: src/library/saving/new_list.rs
+#, rust-format
+msgid "The CUE sheet beside the file has no subtracks any more, but its tags could not be changed: {reason}"
+msgstr ""
+
+#: src/library/saving/new_list.rs
+#, rust-format
+msgid "The tags have the new subtracks, but the CUE sheet beside the file, which comes first, is still there: {reason}"
+msgstr ""
+
+#: src/library/saving/new_list.rs
+#, rust-format
+msgid "The tags have no subtracks any more, but the CUE sheet beside the file, which comes first, is still there: {reason}"
 msgstr ""
 
 #: src/subtracks/chapters.rs
@@ -1047,6 +1111,38 @@ msgstr ""
 
 #: src/subtracks/sheet/edit.rs
 msgid "The CUE sheet has it in one line, without quotation marks in it"
+msgstr ""
+
+#: src/tags.rs
+msgid "Musepack from before version 7 is not supported"
+msgstr ""
+
+#: src/tags.rs
+msgid "This kind of Ogg file is not supported"
+msgstr ""
+
+#: src/tags.rs
+msgid "This audio format is not supported"
+msgstr ""
+
+#: src/tags/asf.rs
+msgid "Copy-protected Windows Media is not supported"
+msgstr ""
+
+#: src/tags/asf/write.rs
+msgid "This much Windows Media metadata is not supported"
+msgstr ""
+
+#: src/tags/asf/write.rs
+msgid "Windows Media without a header extension is not supported"
+msgstr ""
+
+#: src/tags/asf/write.rs
+msgid "Signed Windows Media is not supported"
+msgstr ""
+
+#: src/tags/asf/write.rs
+msgid "Incomplete or broadcast Windows Media is not supported"
 msgstr ""
 
 #: src/tags/custom.rs
@@ -1264,6 +1360,116 @@ msgstr ""
 
 #: src/tags/date.rs
 msgid "The month does not have this day"
+msgstr ""
+
+#: src/tags/dsd.rs
+msgid "it is damaged or incomplete"
+msgstr ""
+
+#: src/tags/dsd.rs
+msgid "it has tags of several songs"
+msgstr ""
+
+#: src/tags/dsd.rs
+msgid "the tags are in front of its compressed sound, which cannot be moved"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "The CUE sheet beside it could not be read"
+msgstr ""
+
+#: src/tags/error.rs
+#, rust-format
+msgid "{message}: {cause}"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Another file has taken its place. Open it again to edit it"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Expected a regular file without hard links or special mode bits"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "File is read-only or not writable"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Cannot save the file because its folder cannot be changed"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Replacement would change file owner or group"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Replacement would change who can access the file"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "File size changed during copy"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Tags changed on disk. Refused to overwrite newer values"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Another program has changed the pictures in this file. Save again, or edit them again if you had done that"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "File changed during save"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "The save was stopped"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Verification failed. The saved fields differ from the requested values"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Cannot access the file"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Cannot read audio metadata"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "Cannot save audio metadata"
+msgstr ""
+
+#: src/tags/error.rs
+msgid "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
+msgstr ""
+
+#: src/tags/error.rs
+#, rust-format
+msgid "The file cannot be played: {reason}"
+msgstr ""
+
+#: src/tags/error.rs
+#, rust-format
+msgid "The Matroska file cannot take the tags: {reason}"
+msgstr ""
+
+#: src/tags/error.rs
+#, rust-format
+msgid "The DSD file cannot take the tags: {reason}"
+msgstr ""
+
+#: src/tags/error.rs
+#, rust-format
+msgid "The {tag} tag cannot be removed: {reason}"
+msgstr ""
+
+#: src/tags/error.rs
+#, rust-format
+msgid "The {tag} tag marks something as read-only that this would change"
 msgstr ""
 
 #: src/tags/field.rs
@@ -2283,6 +2489,10 @@ msgstr ""
 msgid "Only in the library: {reason}"
 msgstr ""
 
+#: src/tags/lyrics3.rs
+msgid "its start is missing"
+msgstr ""
+
 #. Translators: 30:MOOD is an example of a Matroska field key.
 #: src/tags/matroska.rs
 msgid "Enter a level, a colon and a name, such as 30:MOOD, or only a name."
@@ -2291,6 +2501,38 @@ msgstr ""
 #. Translators: INFO: and INFO:TITLE are literal keys.
 #: src/tags/matroska.rs
 msgid "Enter one level before the name. INFO: only has INFO:TITLE."
+msgstr ""
+
+#: src/tags/matroska/attachments.rs
+msgid "The WebM guidelines do not support attachments. You can only remove pictures from WebM files"
+msgstr ""
+
+#: src/tags/matroska/attachments.rs
+msgid "its attached files would be too large"
+msgstr ""
+
+#: src/tags/matroska/write.rs
+msgid "it is damaged, or not complete"
+msgstr ""
+
+#: src/tags/matroska/write.rs
+msgid "something else follows at its end"
+msgstr ""
+
+#: src/tags/matroska/write.rs
+msgid "its list of contents cannot be changed"
+msgstr ""
+
+#: src/tags/matroska/write.rs
+msgid "its list of contents does not identify all the attachments and their links"
+msgstr ""
+
+#: src/tags/matroska/write.rs
+msgid "there is no room for them"
+msgstr ""
+
+#: src/tags/matroska/write.rs
+msgid "its size cannot be changed"
 msgstr ""
 
 #: src/tags/musicians.rs
@@ -2494,6 +2736,26 @@ msgctxt "release type choice"
 msgid "{name} ({word})"
 msgstr ""
 
+#: src/tags/rf64.rs
+msgid "An RF64 or BW64 size table for extra chunks is not supported"
+msgstr ""
+
+#: src/tags/rf64.rs
+msgid "An RF64 or BW64 file with several ID3 chunks is not supported"
+msgstr ""
+
+#: src/tags/rf64.rs
+msgid "An RF64 or BW64 file with several INFO lists is not supported"
+msgstr ""
+
+#: src/tags/tak.rs
+msgid "This version of TAK is not supported"
+msgstr ""
+
+#: src/tags/tak.rs
+msgid "This TAK sample format is not supported"
+msgstr ""
+
 #: src/tags/text.rs
 msgid "Text contains an empty value"
 msgstr ""
@@ -2601,6 +2863,18 @@ msgstr ""
 
 #: src/tags/text.rs
 msgid "This field has ratings in steps of 1%"
+msgstr ""
+
+#: src/tags/tta.rs
+msgid "Password-protected True Audio is not supported"
+msgstr ""
+
+#: src/tags/tta.rs
+msgid "This kind of True Audio is not supported"
+msgstr ""
+
+#: src/tags/tta.rs
+msgid "This True Audio sample format is not supported"
 msgstr ""
 
 #: src/tags/video.rs

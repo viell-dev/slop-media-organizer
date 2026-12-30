@@ -2,6 +2,7 @@
 //! at the end of the file is independent of these blocks and of the compressed sound.
 
 use super::{Error, Result, bitrate};
+use crate::tr_mark;
 use lofty::properties::FileProperties;
 use std::{
     io::{self, Read},
@@ -72,10 +73,16 @@ fn stream(data: &[u8], size: u64) -> Result<FileProperties> {
     let max_channels = match codec {
         2 => 2,
         4 => 6,
-        _ => return Err(Error::UnsupportedFormat("This version of TAK")),
+        _ => {
+            return Err(Error::UnsupportedFormat(tr_mark!(
+                "This version of TAK is not supported"
+            )));
+        }
     };
     if kind != 0 || !matches!(bits, 8 | 16 | 24) || channels > max_channels {
-        return Err(Error::UnsupportedFormat("This TAK sample format"));
+        return Err(Error::UnsupportedFormat(tr_mark!(
+            "This TAK sample format is not supported"
+        )));
     }
     let nanos = samples * 1_000_000_000 / u128::from(rate);
     let length = Duration::from_nanos(u64::try_from(nanos).map_err(|_| damaged())?);

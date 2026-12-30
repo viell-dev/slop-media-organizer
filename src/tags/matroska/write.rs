@@ -14,6 +14,7 @@ use super::{
     ebml::{self, Element, build, content, element, id, parts},
     entry, index,
 };
+use crate::tr_mark;
 
 /// Every part of a file on the first level.
 struct Layout {
@@ -87,7 +88,7 @@ fn refused(reason: &'static str) -> Error {
 
 /// Walk through the whole file. Unlike for reading, all of it has to be there and make sense.
 fn layout(reader: &mut (impl Read + Seek)) -> Result<Layout> {
-    let damaged = || refused("it is damaged, or not complete");
+    let damaged = || refused(tr_mark!("it is damaged, or not complete"));
     let index = index(reader)?;
     let size = reader.seek(SeekFrom::End(0))?;
     let end = index.segment.end.unwrap_or(size);
@@ -95,7 +96,7 @@ fn layout(reader: &mut (impl Read + Seek)) -> Result<Layout> {
         return Err(damaged());
     }
     if end < size {
-        return Err(refused("something else follows at its end"));
+        return Err(refused(tr_mark!("something else follows at its end")));
     }
     let mut elements = Vec::new();
     let mut next = index.segment.content;
@@ -227,7 +228,7 @@ fn shortened(
         filled: Vec::new(),
     };
     room.take(&element_with(id::SEEK_HEAD, &entries, sum))
-        .ok_or_else(|| refused("its list of contents cannot be changed"))?;
+        .ok_or_else(|| refused(tr_mark!("its list of contents cannot be changed")))?;
     Ok(Some(room))
 }
 
@@ -300,9 +301,9 @@ impl Matroska {
             let mut files = layout.known.iter().filter(|e| e.id == id::ATTACHMENTS);
             let first = files.next();
             if hidden || files.next().is_some() {
-                return Err(refused(
-                    "its list of contents does not identify all the attachments and their links",
-                ));
+                return Err(refused(tr_mark!(
+                    "its list of contents does not identify all the attachments and their links"
+                )));
             }
             let before = first
                 .map(|e| content(&mut reader, e, super::MOST_ATTACHED))
@@ -318,13 +319,13 @@ impl Matroska {
             // place.
             rooms = self.arrange(&mut reader, &layout, attached, true)?;
         }
-        let rooms = rooms.ok_or_else(|| refused("there is no room for them"))?;
+        let rooms = rooms.ok_or_else(|| refused(tr_mark!("there is no room for them")))?;
         let resized = rooms.iter().find(|room| room.end.is_none());
         let end = resized.map_or(layout.end, |room| room.start + room.filled.len() as u64);
         let width = layout.segment.size_width();
         let size = ebml::size(end - layout.segment.content, width);
         let size = match layout.segment.end {
-            Some(_) => size.ok_or_else(|| refused("its size cannot be changed"))?,
+            Some(_) => size.ok_or_else(|| refused(tr_mark!("its size cannot be changed")))?,
             None => Vec::new(),
         };
         for room in rooms {
@@ -414,7 +415,7 @@ impl Matroska {
         moves: bool,
     ) -> Result<(NewParts, Vec<Element>)> {
         let info = known.iter().find(|element| element.id == id::INFO);
-        let info = info.ok_or_else(|| refused("it is damaged, or not complete"))?;
+        let info = info.ok_or_else(|| refused(tr_mark!("it is damaged, or not complete")))?;
         let mut new = Vec::new();
         let mut replaced = Vec::new();
         if let Some(bytes) = self.info(reader, info, moves)? {

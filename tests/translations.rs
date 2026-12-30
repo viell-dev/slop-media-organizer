@@ -1,12 +1,17 @@
 //! Run library checks with conspicuous translations in their own process. Other tests rely on
 //! the original English messages.
 
-use std::{fs, path::Path, sync::Once};
+use std::{
+    fs, io,
+    path::Path,
+    sync::{Once, atomic::AtomicBool},
+};
 
 use media_organizer::{
     folder::{Column, Records},
     grid::{CellId, Grid, RecordId},
     issues::Issue,
+    library::{Job, Saver},
     tags::{
         self, Container, Custom, CustomId, CustomTag, Error, Field, Fields, Format, Id3Version,
         Kept, Location, NativeKey, Part, TagKind, Use,
@@ -248,4 +253,76 @@ fn an_invalid_custom_value_names_the_users_tag_only_in_the_editor() {
     let removed = error.describe(&Custom::default());
     assert!(removed.contains(Field::Custom(id).display_name()));
     assert_eq!(error.to_string(), format!("Custom tag: {reason}"));
+}
+
+#[test]
+fn a_save_failure_translates_the_explanation_but_keeps_the_cause_and_diagnostic() {
+    start();
+    let custom = Custom::default();
+    let cause = "encoder {message} failed";
+    let error = Error::Write(io::Error::other(cause).into());
+    let shown = error.describe(&custom);
+    translated(&shown);
+    assert!(shown.contains(translation::find("Cannot save audio metadata")));
+    assert!(shown.contains(cause));
+    assert_eq!(
+        error.to_string(),
+        format!("Cannot save audio metadata: {cause}")
+    );
+
+    let tag = TagKind::VorbisLegacy;
+    let error = Error::ReadOnly(tag);
+    let shown = error.describe(&custom);
+    translated(&shown);
+    assert!(shown.contains(tag.name()));
+    assert!(!error.to_string().contains('⟦'));
+
+    let reason = "it has tags of several songs";
+    let error = Error::DsdLayout(reason);
+    let shown = error.describe(&custom);
+    translated(&shown);
+    translated(translation::find(reason));
+    assert!(shown.contains(translation::find(reason)));
+    assert_eq!(
+        error.to_string(),
+        format!("The DSD file cannot take the tags: {reason}")
+    );
+}
+
+#[test]
+fn the_save_of_an_old_edit_reports_the_conflict_in_the_chosen_language() {
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.wav");
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.wav"),
+        &path,
+    )
+    .unwrap();
+    let custom = Custom::default();
+    let mut records = Records::new(
+        dir.path().to_owned(),
+        vec!["song.wav".into()],
+        custom.clone(),
+    );
+    let record = RecordId(0);
+    records.set(record, tags::read(&path, &custom));
+    let edits = |value: &str| Fields::from([(Field::Title, vec![value.to_owned()])]);
+    let job = Job::new(&records, record, &edits("Mine"), None);
+    tags::write(&path, &edits("Newer"), &custom).unwrap();
+    let saver = Saver::new(dir.path().join("library.db"));
+    let mut outcomes = Vec::new();
+    saver.write(&[job], &custom, &AtomicBool::new(false), |outcome| {
+        outcomes.push(outcome);
+        true
+    });
+    let outcome = outcomes.pop().unwrap();
+    let reason = outcome.result.unwrap_err();
+    translated(&reason);
+    assert!(reason.contains("Another program has changed this file"));
+    assert_eq!(outcome.tags.unwrap().fields[&Field::Title], ["Newer"]);
+    assert_eq!(
+        tags::read(&path, &custom).unwrap().fields[&Field::Title],
+        ["Newer"]
+    );
 }

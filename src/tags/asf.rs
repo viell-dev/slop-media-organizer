@@ -9,6 +9,7 @@ use std::{fs::File, io::Read, path::Path};
 use lofty::picture::Picture;
 
 use super::{Container, Error, Format, Items, Result};
+use crate::tr_mark;
 
 mod attributes;
 #[cfg(test)]
@@ -86,7 +87,9 @@ fn objects(mut bytes: &[u8]) -> Result<Vec<Object>> {
         if matches!(kind, ENCRYPTION | EXTENDED_ENCRYPTION | ADVANCED_ENCRYPTION)
             || (kind == STREAM && body.get(49).ok_or_else(damaged)? & 0x80 != 0)
         {
-            return Err(Error::UnsupportedFormat("Copy-protected Windows Media"));
+            return Err(Error::UnsupportedFormat(tr_mark!(
+                "Copy-protected Windows Media is not supported"
+            )));
         }
         list.push(Object {
             kind,

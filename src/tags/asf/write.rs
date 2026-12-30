@@ -10,6 +10,7 @@ use super::{
     attributes::{FIXED, PICTURE, attributes, picture_value, slots},
     damaged, guid,
 };
+use crate::tr_mark;
 
 const DATA: Guid = guid(0x75b22636_668e_11cf_a6d9_00aa0062ce6c);
 const SIGNATURE: Guid = guid(0x2211b3fc_bd23_11d2_b4b7_00a0c955fc6e);
@@ -20,7 +21,9 @@ const PADDING: Guid = guid(0x1806d474_cadf_4509_a4ba_9aabcb96aae8);
 const MOST_PADDING: u64 = 1 << 16;
 
 pub(super) fn large() -> Error {
-    Error::UnsupportedFormat("This much Windows Media metadata")
+    Error::UnsupportedFormat(tr_mark!(
+        "This much Windows Media metadata is not supported"
+    ))
 }
 
 pub(super) fn string(value: &str) -> Vec<u8> {
@@ -220,9 +223,9 @@ impl Tags {
             append(&mut extension.body, &header.extra);
             header.extra.clear();
         } else if !header.extra.is_empty() {
-            return Err(Error::UnsupportedFormat(
-                "Windows Media without a header extension",
-            ));
+            return Err(Error::UnsupportedFormat(tr_mark!(
+                "Windows Media without a header extension is not supported"
+            )));
         }
         Ok(())
     }
@@ -243,7 +246,9 @@ fn append(bytes: &mut Vec<u8>, objects: &[Object]) {
 impl Header {
     fn check(&self, mut file: &File, size: u64) -> Result<()> {
         if self.all().any(|o| o.kind == SIGNATURE) {
-            return Err(Error::UnsupportedFormat("Signed Windows Media"));
+            return Err(Error::UnsupportedFormat(tr_mark!(
+                "Signed Windows Media is not supported"
+            )));
         }
         for kind in [FILE, CONTENT, EXTENDED, METADATA, LIBRARY] {
             if self.all().filter(|o| o.kind == kind).count() > 1 {
@@ -257,9 +262,9 @@ impl Header {
             .ok_or_else(damaged)?
             .body;
         if self.size > size || properties.len() < 80 || properties[64] & 1 != 0 {
-            return Err(Error::UnsupportedFormat(
-                "Incomplete or broadcast Windows Media",
-            ));
+            return Err(Error::UnsupportedFormat(tr_mark!(
+                "Incomplete or broadcast Windows Media is not supported"
+            )));
         }
         // Some taggers resize the header without updating File Size. Check the Data Object
         // at the current position instead. Its length includes the packet count and file ID.

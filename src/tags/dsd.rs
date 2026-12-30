@@ -20,6 +20,7 @@ use super::{
     position::{Positioned, replace},
     text::{latin1_or_utf8, utf8_or_latin1},
 };
+use crate::tr_mark;
 
 pub(super) const DSF: FileType = FileType::Custom("DSF");
 pub(super) const DSDIFF: FileType = FileType::Custom("DSDIFF");
@@ -36,7 +37,7 @@ const PROPERTIES: &[u8; 4] = b"PROP";
 const HEADER: u64 = HEADER_SIZE as u64;
 const HEADER_SIZE: usize = 12;
 
-const DAMAGED: Error = Error::DsdLayout("it is damaged or incomplete");
+const DAMAGED: Error = Error::DsdLayout(tr_mark!("it is damaged or incomplete"));
 
 /// The format of a file that starts like this, if it has DSD.
 pub(super) fn format(start: &[u8]) -> Option<Format> {
@@ -268,7 +269,7 @@ impl Dsdiff {
         let tags = |chunk: &&Chunk| matches!(&chunk.id, b"ID3 " | b"id3 ");
         let root = self.root.iter().filter(tags);
         if root.clone().count() > 1 {
-            return Err(Error::DsdLayout("it has tags of several songs"));
+            return Err(Error::DsdLayout(tr_mark!("it has tags of several songs")));
         }
         let inside = self.properties.iter().flat_map(|(_, inside)| inside);
         Ok(root.chain(inside.filter(tags)).collect())
@@ -328,9 +329,9 @@ impl Dsdiff {
             && later.any(|chunk| &chunk.id == b"DST ")
             && self.root.iter().any(|chunk| &chunk.id == b"DSTI")
         {
-            return Err(Error::DsdLayout(
-                "the tags are in front of its compressed sound, which cannot be moved",
-            ));
+            return Err(Error::DsdLayout(tr_mark!(
+                "the tags are in front of its compressed sound, which cannot be moved"
+            )));
         }
         replace(file, place.clone(), &bytes)?;
         let size = |start: u64, end: u64| {
