@@ -745,14 +745,14 @@ fn changes(edited: Edited) -> String {
         [] => String::new(),
         [_] if files + songs == 0 => {
             format!(
-                "Save changes {} without an edit",
+                "A save changes {} without an edit",
                 count(others, "file", "files")
             )
         }
         [first @ .., last] if !first.is_empty() => {
-            format!("Save changes {} and {last}", first.join(", "))
+            format!("A save changes {} and {last}", first.join(", "))
         }
-        _ => format!("Save changes {}", parts.concat()),
+        _ => format!("A save changes {}", parts.concat()),
     }
 }
 

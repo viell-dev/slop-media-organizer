@@ -349,7 +349,7 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     for label in ["Undo", "Cancel", "Save"] {
         assert!(button(window.upcast_ref(), label).is_some_and(|button| button.is_sensitive()));
     }
-    assert_eq!(view.frame.changes.text(), "Save changes 1 edited file");
+    assert_eq!(view.frame.changes.text(), "A save changes 1 edited file");
     assert!(canvas.is_sensitive());
     paste_after_failure(Ok(Some("Another late clipboard result".into())), true);
     assert_eq!(artist_text(), "First; Second");
@@ -468,7 +468,7 @@ fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
         titles.filter(|title| !title.starts_with("Failed to read"))
     };
     let action = |name| view.canvas.activate_action(name, None).unwrap();
-    changes("Save changes 4 files without an edit");
+    changes("A save changes 4 files without an edit");
     assert!(titles().eq(["Save converts the tag: tone.wav"]));
     let comment = CellId {
         record: RecordId(7),
@@ -476,9 +476,9 @@ fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     };
     view.canvas
         .with_grid(|grid| assert!(grid.edit(comment, "x; y")));
-    changes("Save changes 1 edited file and 3 others");
+    changes("A save changes 1 edited file and 3 others");
     action("grid.undo");
-    changes("Save changes 4 files without an edit");
+    changes("A save changes 4 files without an edit");
 
     action("batch.save");
     wait_for(|| view.frame.status.text() == "Saved 3 of 4 · 1 failed");

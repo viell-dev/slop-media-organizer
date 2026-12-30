@@ -2209,8 +2209,9 @@ a missing album artist. The window starts with the template that you used last.
 - A **yellow** file can be renamed, but something stays behind, such as a cover, or a CUE sheet or
   playlist keeps an old name in it.
 
-Folders have the color of what is in them. Select a file with a color to see what is wrong with it
-below the tree. The numbers at the bottom lead from one such file to the next.
+Folders have the color of what is in them. Select a file with a color, or point at it, to see what
+is wrong with it. The first red file is selected at the start. The numbers at the bottom lead from
+one such file to the next.
 
 #### Your own templates
 
@@ -2615,8 +2616,8 @@ dates](#the-parts-of-a-date) in every format. For a file of the library, **Save*
 **Save** also writes the open files without an edit in which [your
 choices](#the-metadata-of-a-file) change something, such as an ID3v2.3 tag that becomes an
 ID3v2.4 tag. A file in which nothing would change is not written. The bottom bar of the editor
-says how many files a save changes, such as "Save changes 1 edited file and 212 others". To
-change only some files, open only those.
+says how many files that are, such as "A save changes 1 edited file and 212 others". To change only
+some files, open only those.
 
 To see what changes beyond the edits in the grid, open **Save Information** and turn on **Show other
 changes**. The toggle starts off and remembers your choice. The number beside it counts files with

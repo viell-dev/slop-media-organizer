@@ -405,7 +405,7 @@ impl Picture {
         }
     }
 
-    /// What **Info** says about it, such as `Cover (front), JPEG, 240 KB`.
+    /// What **Info** says about it, such as `Cover (front), JPEG, 240 kB`.
     #[must_use]
     pub fn about(&self) -> String {
         let damage = if self.is_damaged {
@@ -440,7 +440,7 @@ impl Picture {
         }
     }
 
-    /// The format and the size, such as `JPEG, 240 KB`.
+    /// The format and the size, such as `JPEG, 240 kB`.
     #[must_use]
     pub fn format(&self) -> String {
         self.facts(None).join(", ")
@@ -532,7 +532,7 @@ fn size(bytes: usize) -> String {
     match bytes {
         1 => "1 byte".to_owned(),
         0..1000 => format!("{bytes} bytes"),
-        1000..999_500 => format!("{} KB", (bytes + 500) / 1000),
+        1000..999_500 => format!("{} kB", (bytes + 500) / 1000),
         _ => {
             let tenths = (bytes + 50_000) / 100_000;
             format!("{}.{} MB", tenths / 10, tenths % 10)

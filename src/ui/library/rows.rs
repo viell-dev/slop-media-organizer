@@ -158,26 +158,31 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
         on_cd = songs_of_cd(paths.iter().map(|path| &**path)).is_some();
     }
     let menu = gio::Menu::new();
-    let rows = selected.title();
-    menu.append(Some(&format!("Edit Tags of {rows}")), Some("win.edit-tags"));
-    menu.append(Some("Edit Tags (wizard)"), Some("win.edit-in-wizard"));
-    if recordings.len() == 1 {
-        menu.append(Some("Edit Subtracks"), Some("win.edit-subtracks"));
-    }
-    if opens {
-        menu.append(Some("Remove Subtracks"), Some("win.remove-subtracks"));
-    }
     // Names and places on the drive are those of files.
     let files = count(recordings.len(), "File", "Files");
-    menu.append(Some(&format!("Rename {files}")), Some("win.rename-files"));
+    let rename = format!("Rename {files}");
+    // Nothing can be changed on a CD, but on Linux its songs can be copied under new names.
     if on_cd {
         let songs = count(converts.files, "Song", "Songs");
         menu.append(Some(&format!("Rip {songs}")), Some("win.rip-songs"));
+        if cfg!(not(windows)) {
+            menu.append(Some(&rename), Some("win.rename-files"));
+        }
     } else {
+        let rows = selected.title();
+        menu.append(Some(&format!("Edit Tags of {rows}")), Some("win.edit-tags"));
+        menu.append(Some("Edit Tags (wizard)"), Some("win.edit-in-wizard"));
+        if recordings.len() == 1 {
+            menu.append(Some("Edit Subtracks"), Some("win.edit-subtracks"));
+        }
+        if opens {
+            menu.append(Some("Remove Subtracks"), Some("win.remove-subtracks"));
+        }
+        menu.append(Some(&rename), Some("win.rename-files"));
         let rows = converts.title();
         menu.append(Some(&format!("Convert {rows}")), Some("win.convert-files"));
+        replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
     }
-    replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
     let rows = playable.title();
     menu.append(
         Some(&format!("Add {rows} to Playlist")),
@@ -190,7 +195,9 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
         );
     }
     menu.append(Some(&format!("Play {rows} Next")), Some("win.play-next"));
-    menu.append_item(&file_manager::song_item(song.as_ref()));
+    if !on_cd {
+        menu.append_item(&file_manager::song_item(song.as_ref()));
+    }
     menu.append(Some("Select All"), Some("grid.select-all"));
     if unavailable > 0 {
         let files = count(unavailable, "File", "Files");
@@ -199,7 +206,7 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
             Some("win.forget-files"),
         );
     }
-    if selected.files > 0 || selected.songs == 0 {
+    if !on_cd && (selected.files > 0 || selected.songs == 0) {
         let files = count(selected.files, "File", "Files");
         menu.append(Some(&format!("Delete {files}")), Some("win.delete-files"));
     }

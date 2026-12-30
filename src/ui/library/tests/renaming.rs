@@ -360,14 +360,26 @@ fn clash(library: &Library, music: &Path) {
     );
     assert!(!is_offered(&window, "Rename 3 Files"));
     assert!(!is_offered(&window, "_Undo Last Rename"), "it was undone");
-    // The number leads from one to the next.
-    for (now, other) in [("a.flac", "b.flac"), ("b.flac", "a.flac")] {
-        press(&window, "2 files with errors");
+    // The first one is selected, and the number leads from one to the next.
+    for (index, (now, other)) in [
+        ("a.flac", "b.flac"),
+        ("b.flac", "a.flac"),
+        ("a.flac", "b.flac"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if index > 0 {
+            press(&window, "2 files with errors");
+        }
         let path = music.join("Clash").join(now);
         wait_for(|| says(&window, path.to_str().unwrap()));
         let other = native(&Path::new("Clash").join(other));
         let error = format!("Error: {} would get the same name.", other.display());
         assert!(says(&window, &error));
+        let tooltip = format!("Now: {}\n{error}", path.display());
+        let mut rows = widgets::<gtk::Box>(&window).into_iter();
+        assert!(rows.any(|row| row.tooltip_text().is_some_and(|text| text == tooltip)));
     }
     input::escape(&window);
     wait_for(|| !window.is_visible());

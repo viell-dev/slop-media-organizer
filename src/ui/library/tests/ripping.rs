@@ -159,7 +159,8 @@ fn read(path: &Path) -> Metadata {
     tags::read(path, &Custom::default()).unwrap()
 }
 
-/// Songs of a CD under **This device** offer to be ripped, and not to be converted.
+/// Songs of a CD under **This device** offer to be ripped, copied and played, and nothing that would
+/// change them.
 fn from_the_menu(library: &Rc<Library>, dir: &Path) {
     let folder = dir.join("home/gvfs/cdda:host=sr0");
     if cfg!(windows) {
@@ -183,8 +184,16 @@ fn from_the_menu(library: &Rc<Library>, dir: &Path) {
         label.get::<String>()
     });
     let labels: Vec<_> = labels.collect();
-    assert!(labels.contains(&"Rip 2 Songs".to_owned()), "{labels:?}");
-    assert!(!labels.iter().any(|label| label.starts_with("Convert")));
+    assert_eq!(
+        labels,
+        [
+            "Rip 2 Songs",
+            "Rename 2 Files",
+            "Add 2 Files to Playlist",
+            "Play 2 Files Next",
+            "Select All"
+        ]
+    );
     menu.popdown();
     activate(library, "rip-songs");
     let window = opened("Rip Songs");

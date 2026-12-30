@@ -289,7 +289,7 @@ fn entering(library: &Library) {
     title.set_text("First");
     title.emit_activate();
     assert!(form.has_focus("Subtitle"), "Enter goes on");
-    wait_for(|| form.says("Save changes 1 edited file"));
+    wait_for(|| form.says("A save changes 1 edited file"));
     assert!(title.has_css_class("changed"));
     form.write("Subtitle", "The start");
     form.next();
