@@ -2364,11 +2364,11 @@ power cut. The folders of the disc are made anew, so they do not keep their own 
 permissions. The files keep theirs.
 
 The app lists the files of a disc for the preview. Right before it renames, it looks again. If a
-file has come or gone since, or something has taken the new place, nothing is renamed, and the
-preview is made again. **Undo Last Rename** takes a disc back as a whole too. It does not put a
-disc back where something else is by now. The copy of a disc is deleted only if all of it is as it
-was copied, the original as well. If you have changed its title or its rating in the library since,
-or a file of the copy, all of the copy stays.
+file has come or gone since, another folder has the path of the disc, or something has taken the
+new place, nothing is renamed, and the preview is made again. **Undo Last Rename** takes a disc back
+as a whole too. It does not put a disc back into a folder that has other files by now. The copy of
+a disc is deleted only if all of it is as it was copied, the original as well. If you have changed
+its title or its rating in the library since, or a file of the copy, all of the copy stays.
 
 #### Files that cannot be moved
 

@@ -218,6 +218,11 @@ fn list(folder: &Path) -> io::Result<Vec<Item>> {
 /// What the folder of a disc has, by paths within it. All of it is the disc for a rename.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct Inside {
+    /// The numbers of the folder on its drive. Another folder that gets its path has other ones.
+    pub id: (u64, u64),
+    /// The path of the folder without links. The folder is not the same place any more if a link
+    /// leads to it where it was.
+    pub real: PathBuf,
     /// The index, which the library lists the disc by.
     pub index: PathBuf,
     /// The other files.
@@ -250,8 +255,11 @@ pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, &'static str
     let own = index.strip_prefix(folder).map_err(|_| UNREAD)?;
     // The folder with the videos, if the disc has one.
     let videos = own.parent().filter(|inner| !inner.as_os_str().is_empty());
-    let device = Stat::at(folder).map_err(|_| UNREAD)?.id.0;
+    let id = Stat::at(folder).map_err(|_| UNREAD)?.id;
+    let device = id.0;
     let mut inside = Inside {
+        id,
+        real: fs::canonicalize(folder).map_err(|_| UNREAD)?,
         index: own.to_owned(),
         ..Inside::default()
     };

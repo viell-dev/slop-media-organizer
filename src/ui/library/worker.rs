@@ -274,8 +274,13 @@ impl Follower<'_> {
             Err(failure) => return Renamed::Failed(failure),
         }
         let kept = |file: &Path| self.store.kept_at(file).map_err(|error| error.to_string());
+        let undone = !matches!(what, Renaming::Do(_));
         let (work, mut notes) = match what {
-            Renaming::Do(work) => (work, Vec::new()),
+            // This reads the folders of discs, which can take long on a slow drive.
+            Renaming::Do(plan) => match plan.work() {
+                Ok(work) => (work, Vec::new()),
+                Err(refused) => return Renamed::Refused(refused),
+            },
             _ => match self.renames.undo(kept) {
                 Ok(undo) => undo,
                 Err(reasons) => return Renamed::NotUndone(reasons),
@@ -309,7 +314,7 @@ impl Follower<'_> {
                  starts."
             ));
         }
-        Renamed::Done(notes)
+        Renamed::Done { notes, undone }
     }
 
     /// Have the index follow files that have other names now.

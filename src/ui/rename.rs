@@ -13,7 +13,7 @@ mod window;
 use std::{collections::HashSet, path::PathBuf};
 
 use media_organizer::{
-    rename::{Failure, Last, Replacements, Song, Work},
+    rename::{Failure, Last, Plan, Refused, Replacements, Song},
     tags::Custom,
 };
 
@@ -41,7 +41,9 @@ pub(super) struct Opening {
 /// What the window has the library do with the names of files.
 #[derive(Debug)]
 pub(super) enum Renaming {
-    Do(Work),
+    /// Carry out a plan. What there is to do for it is found where the work is done, as that reads
+    /// the folders of discs.
+    Do(Box<Plan>),
     /// Undo the last rename.
     Undo,
     /// Leave the files of an interrupted rename as they are.
@@ -51,9 +53,15 @@ pub(super) enum Renaming {
 /// What came of that.
 #[derive(Debug)]
 pub(super) enum Renamed {
-    /// The files have their new names, and the library has followed. The notes say what there is to
-    /// know about files that were left out, or that are left.
-    Done(Vec<String>),
+    /// The files have their new names, or their old ones again, and the library has followed.
+    Done {
+        /// What there is to know about files that were left out, or that are left.
+        notes: Vec<String>,
+        /// Whether this has undone the last rename.
+        undone: bool,
+    },
+    /// Nothing was renamed, as the plan is not to be carried out.
+    Refused(Refused),
     /// Nothing was renamed.
     Failed(Failure),
     /// The last rename cannot be undone, for these reasons.

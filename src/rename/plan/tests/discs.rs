@@ -695,6 +695,40 @@ fn a_disc_that_changed_since_the_preview_is_not_renamed() {
     assert_eq!(scene.plan(&loose()).work().unwrap_err(), Refused::NotReady);
 }
 
+/// The preview is of one folder. Another one that has its path by now is another disc, also with
+/// the same names in it.
+#[test]
+fn another_disc_in_the_place_of_the_previewed_one_is_not_renamed() {
+    for linked in [false, true] {
+        let scene = dvd(Scene::new(), "Music/New/live", LIVE);
+        let plan = scene.plan(&loose());
+        assert_eq!((plan.changed(), plan.errors()), (1, 0), "{:?}", plan.songs);
+        let (live, away) = (scene.at("Music/New/live"), scene.at("Elsewhere"));
+        fs::rename(&live, &away).unwrap();
+        if linked {
+            // The same folder, but it is not at this place any more. Windows does not let everyone
+            // make a link.
+            if symlink(&away, &live).is_err() {
+                continue;
+            }
+        } else {
+            for (path, text) in only(&tree(scene.dir.path()), "Elsewhere") {
+                let path = live.join(path);
+                match text {
+                    Some(_) => fs::write(path, "of another disc").unwrap(),
+                    None => fs::create_dir_all(path).unwrap(),
+                }
+            }
+        }
+        let before = tree(scene.dir.path());
+        let changed = "The disc live or its new place is not as it was when this preview was \
+                       made. Nothing was renamed.";
+        let refused = Refused::Outdated(changed.to_owned());
+        assert_eq!(plan.work().unwrap_err(), refused, "{linked}");
+        assert_eq!(tree(scene.dir.path()), before);
+    }
+}
+
 /// A disc never goes into a folder that is there, or it would be one with what that has.
 #[test]
 fn a_disc_does_not_become_one_with_a_folder_that_is_there() {
@@ -725,6 +759,154 @@ fn a_disc_does_not_become_one_with_a_folder_that_is_there() {
         "{reason}"
     );
     assert_eq!(tree(scene.dir.path()), before);
+}
+
+/// What counts for the way back is what the old folder has once the files of the rename have left
+/// it.
+#[test]
+fn a_disc_goes_back_unless_something_else_is_in_its_old_folder() {
+    let levels = Template {
+        folders: [Field::AlbumArtist, Field::Album]
+            .map(|field| vec![Part::value(Value::Tag(field))])
+            .into(),
+        file: vec![Part::value(Value::Tag(Field::Title))],
+        ..albums()
+    };
+    let artist = (Field::AlbumArtist, "Ada Fern");
+    let tags = |album, title| [artist, (Field::Album, album), (Field::Title, title)];
+    let carried = |scene: &Scene, template: &Template| {
+        let plan = scene.plan(template);
+        assert_eq!(plan.errors(), 0, "{:?}", plan.songs);
+        let notes = tempfile::tempdir().unwrap();
+        let renames = Renames::new(notes.path());
+        carry_out(&renames, &plan.work().unwrap());
+        (renames, notes)
+    };
+
+    // A song of the same rename is in the old folder of the disc now.
+    let old = "Music/Ada Fern/Songs";
+    let scene = dvd(Scene::new(), old, &tags("Live", "Lisbon"))
+        .tagged("Music/New/song.flac", &tags("Songs", "Song"));
+    let before = tree(scene.dir.path());
+    let (renames, _notes) = carried(&scene, &levels);
+    assert!(scene.at("Music/Ada Fern/Songs/Song.flac").exists());
+    assert!(scene.at("Music/Ada Fern/Live/Lisbon/cover.jpg").exists());
+    undo(&renames);
+    assert_eq!(tree(scene.dir.path()), before);
+
+    // The old folder is there, as it could not be removed, and has only folders without files.
+    let scene = dvd(Scene::new(), old, &tags("Live", "Lisbon"));
+    let before = tree(scene.dir.path());
+    let (renames, _notes) = carried(&scene, &levels);
+    fs::create_dir_all(scene.at(old).join("AUDIO_TS/empty")).unwrap();
+    undo(&renames);
+    let mut after = before;
+    after.insert(format!("{old}/AUDIO_TS/empty"), None);
+    assert_eq!(tree(scene.dir.path()), after);
+
+    // The disc went into a folder in its old one, which has another disc as well by now.
+    let old = "Music/Ada Fern/Paper Lanterns (2019)";
+    let scene = dvd(Scene::new(), old, LIVE);
+    let (renames, _notes) = carried(&scene, &albums());
+    let scene = scene.file(&format!("{old}/BDMV/index.bdmv"), "another disc");
+    let before = tree(scene.dir.path());
+    let reasons = renames.undo(|_| Ok(None)).unwrap_err();
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    let reason = &reasons[0];
+    assert!(
+        reason.starts_with("There is something else at ") && reason.ends_with("(2019) by now."),
+        "{reason}"
+    );
+    assert_eq!(tree(scene.dir.path()), before);
+}
+
+/// The notes of a rename say which folders are discs. The paths cannot: a DVD without a folder for
+/// its files can be in a folder with the name of that folder.
+#[test]
+fn the_copy_of_a_dvd_in_a_folder_called_video_ts_stays_whole() {
+    let scene = Scene::new()
+        .tagged("Downloads/flat/VIDEO_TS.IFO", LIVE)
+        .file("Downloads/flat/VTS_01_1.VOB", "video")
+        .file("Downloads/flat/cover.jpg", "cover");
+    let template = Template {
+        action: Action::Copy,
+        place: Place::Folder(scene.at("Music")),
+        folders: Vec::new(),
+        file: vec![Part::text("VIDEO_TS")],
+        ..albums()
+    };
+    let plan = scene.plan(&template);
+    assert_eq!(scene.paths(&plan)[0], ["Music/VIDEO_TS"]);
+    assert_eq!((plan.changed(), plan.errors()), (1, 0), "{:?}", plan.songs);
+    let notes = tempfile::tempdir().unwrap();
+    let renames = Renames::new(notes.path());
+    carry_out(&renames, &plan.work().unwrap());
+    let now = tree(scene.dir.path());
+    assert_eq!(only(&now, "Music/VIDEO_TS"), only(&now, "Downloads/flat"));
+
+    // The library has another title for the copy by now.
+    let title = KeptValue {
+        values: vec!["Lisbon".to_owned()],
+        in_file: Vec::new(),
+    };
+    let retitled = Kept::from_iter([(Field::Title, title)]);
+    let index = scene.at("Music/VIDEO_TS/VIDEO_TS.IFO");
+    let kept = |path: &Path| {
+        Ok(Some(if path == index {
+            retitled.clone()
+        } else {
+            Kept::default()
+        }))
+    };
+    let (work, notes) = renames.undo(kept).unwrap();
+    carry_out(&renames, &work);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].ends_with("has changed since it was made, so all of it stays."));
+    assert_eq!(tree(scene.dir.path()), now);
+}
+
+/// An original can be gone when the app goes on with the undo of a copy after a crash. The copy of
+/// the disc stays whole then, unless a file of it was deleted before the crash.
+#[test]
+fn the_copy_of_a_disc_stays_whole_if_an_original_is_gone_after_a_crash() {
+    // How many files the copy has, also under the names that they have before they are deleted.
+    let files = |scene: &Scene| {
+        let all = tree(scene.dir.path());
+        only(&all, "Music").values().flatten().count()
+    };
+    let mut kept_whole = 0;
+    for first in 0.. {
+        let scene = dvd(Scene::new(), "Downloads/live", LIVE);
+        let template = Template {
+            action: Action::Copy,
+            place: Place::Folder(scene.at("Music")),
+            ..albums()
+        };
+        let notes = tempfile::tempdir().unwrap();
+        let renames = Renames::new(notes.path());
+        carry_out(&renames, &scene.plan(&template).work().unwrap());
+        let copy = tree(&scene.at("Music"));
+        let (work, said) = renames.undo(|_| Ok(Some(Kept::default()))).unwrap();
+        assert_eq!(said, [""; 0]);
+        if crash_after(first, || carry_out(&renames, &work)).is_some() {
+            assert!(kept_whole > 0, "No crash was after the point of no return");
+            assert_eq!(tree(&scene.at("Music")), Tree::new());
+            break;
+        }
+        let deleted = files(&scene) < 4;
+        fs::remove_file(scene.at("Downloads/live/Extras/notes.txt")).unwrap();
+        match Renames::new(notes.path()).recover().unwrap() {
+            Recovered::Nothing => {}
+            Recovered::PutBack(lost) => assert_eq!(lost, [""; 0].map(PathBuf::from)),
+            Recovered::Finished(done) => {
+                renames.close(*done).unwrap();
+                kept_whole += usize::from(!deleted);
+            }
+        }
+        if !deleted {
+            assert_eq!(tree(&scene.at("Music")), copy, "{first}");
+        }
+    }
 }
 
 /// A library folder can be given through a link to the folder of a disc, which then has to stay.
