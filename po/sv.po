@@ -5115,988 +5115,988 @@ msgstr ""
 
 #: src/ui/canvas/imp.rs
 msgid "Tag grid"
-msgstr ""
+msgstr "Taggtabell"
 
 #: src/ui/canvas/imp.rs
 msgid "File list"
-msgstr ""
+msgstr "Fillista"
 
 #: src/ui/canvas/imp.rs
 msgid "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move without selecting and Ctrl+Space to select or deselect a row."
-msgstr ""
+msgstr "Använd piltangenterna för att gå mellan rader, Skift för att utöka markeringen, Ctrl för att gå utan att markera och Ctrl+Blanksteg för att markera eller avmarkera en rad."
 
 #: src/ui/canvas/imp.rs
 msgid "Use arrow keys to move and Shift with arrows to extend the selection. Type or press F2 to edit, F4 to split names or choose a release type, status or medium, and Alt+Up and Alt+Down to move rows."
-msgstr ""
+msgstr "Använd piltangenterna för att flytta och Skift med pilarna för att utöka markeringen. Skriv eller tryck på F2 för att redigera, F4 för att dela upp namn eller välja utgåvetyp, status eller medium, och Alt+Upp och Alt+Ned för att flytta rader."
 
 #: src/ui/canvas/imp.rs
 #, rust-format
 msgid "{rows} row"
 msgid_plural "{rows} rows"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{rows} rad"
+msgstr[1] "{rows} rader"
 
 #: src/ui/canvas/imp.rs
 #, rust-format
 msgid "{columns} column"
 msgid_plural "{columns} columns"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{columns} kolumn"
+msgstr[1] "{columns} kolumner"
 
 #. Translators: Both values include the noun: “12 rows, 5 columns.”
 #: src/ui/canvas/imp.rs
 #, rust-format
 msgid "{rows}, {columns}."
-msgstr ""
+msgstr "{rows}, {columns}."
 
 #: src/ui/canvas/imp.rs
 msgid "Use Left and Right to expand or collapse a row."
-msgstr ""
+msgstr "Använd Vänster och Höger för att fälla ihop eller fälla ut en rad."
 
 #: src/ui/canvas/imp.rs
 msgid "Use Alt+Left and Alt+Right to expand or collapse a row."
-msgstr ""
+msgstr "Använd Alt+Vänster och Alt+Höger för att fälla ihop eller fälla ut en rad."
 
 #: src/ui/canvas/imp.rs
 msgid "Choose an editable cell in Release type, Release status or Medium"
-msgstr ""
+msgstr "Välj en redigerbar cell i Utgåvetyp, Utgåvestatus eller Medium"
 
 #: src/ui/canvas/imp.rs src/ui/canvas/imp/input.rs src/ui/cells/split.rs
 msgid "This cell is read-only"
-msgstr ""
+msgstr "Den här cellen kan inte redigeras"
 
 #. Translators: {title} is a column whose values follow from a template.
 #: src/ui/canvas/imp.rs
 #, rust-format
 msgid "{title}, computed"
-msgstr ""
+msgstr "{title}, beräknad"
 
 #: src/ui/canvas/imp/accessibility.rs
 msgid "Column headers"
-msgstr ""
+msgstr "Kolumnrubriker"
 
 #. Translators: A screen reader says this about a cell, followed by its value.
 #: src/ui/canvas/imp/accessibility.rs src/ui/canvas/imp/input.rs
 #, rust-format
 msgid "{title}, row {row}"
-msgstr ""
+msgstr "{title}, rad {row}"
 
 #. Translators: {name} is what an empty cell shows instead, such as the name of a file.
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "empty, {name}"
-msgstr ""
+msgstr "tom, {name}"
 
 #: src/ui/canvas/imp/accessibility.rs
 msgid "unsaved"
-msgstr ""
+msgstr "osparad"
 
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "split into {names}"
-msgstr ""
+msgstr "uppdelad i {names}"
 
 #: src/ui/canvas/imp/accessibility.rs
 msgid "level 2"
-msgstr ""
+msgstr "nivå 2"
 
 #: src/ui/canvas/imp/accessibility.rs
 msgid "level 1"
-msgstr ""
+msgstr "nivå 1"
 
 #. Translators: Said about a row by a screen reader.
 #: src/ui/canvas/imp/accessibility.rs
 msgid "expanded"
-msgstr ""
+msgstr "utfälld"
 
 #. Translators: Said about a row by a screen reader.
 #: src/ui/canvas/imp/accessibility.rs
 msgid "collapsed"
-msgstr ""
+msgstr "ihopfälld"
 
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "number {number}"
-msgstr ""
+msgstr "nummer {number}"
 
 #: src/ui/canvas/imp/accessibility.rs
 msgid "inherited from parent"
-msgstr ""
+msgstr "kommer från den överordnade raden"
 
 #. Translators: {reason} is a sentence that says why the value cannot be saved.
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "invalid. {reason}"
-msgstr ""
+msgstr "ogiltig. {reason}"
 
 #. Translators: {cell} is what a screen reader says about a cell.
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "{cell}. {rows} row selected."
 msgid_plural "{cell}. {rows} rows selected."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{cell}. {rows} rad markerad."
+msgstr[1] "{cell}. {rows} rader markerade."
 
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "row {row}, column {column}"
-msgstr ""
+msgstr "rad {row}, kolumn {column}"
 
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "row {row}, column {column} through row {last_row}, column {last_column}"
-msgstr ""
+msgstr "rad {row}, kolumn {column} till rad {last_row}, kolumn {last_column}"
 
 #. Translators: {cell} is what a screen reader says about a cell. {cells} is a list such
 #. as “row 1, column 2; row 3, column 2 through row 5, column 4”.
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "{cell}. Selected {cells}."
-msgstr ""
+msgstr "{cell}. Markerat: {cells}."
 
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "Row {row}"
-msgstr ""
+msgstr "Rad {row}"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Undo"
-msgstr ""
+msgstr "Ångra"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Redo"
-msgstr ""
+msgstr "Gör om"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Cut"
-msgstr ""
+msgstr "Klipp ut"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/issues.rs src/ui/rename/window.rs
 msgid "Copy"
-msgstr ""
+msgstr "Kopiera"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Paste"
-msgstr ""
+msgstr "Klistra in"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/library/playlist.rs src/ui/library/rows.rs
 msgid "Select All"
-msgstr ""
+msgstr "Markera alla"
 
 #. Translators: Leave the value empty, and do not take that of the parent file.
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/field.rs
 msgid "Keep Empty"
-msgstr ""
+msgstr "Lämna tom"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Fill Down"
-msgstr ""
+msgstr "Fyll nedåt"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Fill with Value"
-msgstr ""
+msgstr "Fyll med värde"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/cells/number.rs src/ui/wizard/commands.rs
 msgid "Auto-number"
-msgstr ""
+msgstr "Numrera"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Select a column to number"
-msgstr ""
+msgstr "Markera en kolumn att numrera"
 
 #. Translators: {title} is the name of a column.
 #: src/ui/canvas/imp/bulk.rs
 #, rust-format
 msgid "{title} · rows {first} through {last}"
-msgstr ""
+msgstr "{title} · rad {first} till {last}"
 
 #. Translators: {title} is the name of a column.
 #: src/ui/canvas/imp/bulk.rs
 #, rust-format
 msgid "{title} · selected cells only"
-msgstr ""
+msgstr "{title} · bara markerade celler"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Find and Replace"
-msgstr ""
+msgstr "Sök och ersätt"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/cells/from_name.rs
 #: src/ui/wizard/commands.rs
 msgid "Tags from File Name"
-msgstr ""
+msgstr "Taggar från filnamn"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Look Up Tags"
-msgstr ""
+msgstr "Slå upp taggar"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Split Cell"
-msgstr ""
+msgstr "Dela upp cell"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Split Multiple Artists"
-msgstr ""
+msgstr "Dela upp flera artister"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Split Multiple Values"
-msgstr ""
+msgstr "Dela upp flera värden"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs src/ui/wizard/form.rs
 msgid "Edit Credits"
-msgstr ""
+msgstr "Redigera medverkande"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/canvas/imp/context.rs
 #: src/ui/wizard/commands.rs
 msgid "Edit Pictures"
-msgstr ""
+msgstr "Redigera bilder"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Uppercase"
-msgstr ""
+msgstr "Versaler"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Lowercase"
-msgstr ""
+msgstr "Gemener"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/rename/part.rs src/ui/wizard/commands.rs
 msgid "Title Case"
-msgstr ""
+msgstr "Stor bokstav i varje ord"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Sentence Case"
-msgstr ""
+msgstr "Stor bokstav först"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Move Rows Up"
-msgstr ""
+msgstr "Flytta upp rader"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Move Rows Down"
-msgstr ""
+msgstr "Flytta ned rader"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Clear Cells"
-msgstr ""
+msgstr "Töm celler"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Clear Visible Tags of Selected Files"
-msgstr ""
+msgstr "Töm synliga taggar i markerade filer"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Value for selected cells only (leave blank to clear)"
-msgstr ""
+msgstr "Värde för bara de markerade cellerna (lämna tomt för att tömma dem)"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Find"
-msgstr ""
+msgstr "Sök"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Replace with"
-msgstr ""
+msgstr "Ersätt med"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Regular expression"
-msgstr ""
+msgstr "Reguljärt uttryck"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Match case"
-msgstr ""
+msgstr "Matcha skiftläge"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Entire grid"
-msgstr ""
+msgstr "Hela tabellen"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "This text is too long, so its end may be missing."
-msgstr ""
+msgstr "Texten är för lång, så slutet kan saknas."
 
 #: src/ui/canvas/imp/clipboard.rs
 msgid "Copied active range"
-msgstr ""
+msgstr "Kopierade det aktiva området"
 
 #. Translators: {changed} is a text such as “3 cells changed”.
 #: src/ui/canvas/imp/clipboard.rs
 #, rust-format
 msgid "Cut active range · {changed}"
-msgstr ""
+msgstr "Klippte ut det aktiva området · {changed}"
 
 #: src/ui/canvas/imp/clipboard.rs
 msgid "Clipboard has no text"
-msgstr ""
+msgstr "Det finns ingen text på urklipp"
 
 #. Translators: {table} is Files, Playlist or Edit Tags.
 #: src/ui/canvas/imp/column_dialog.rs
 #, rust-format
 msgid "Manage Columns · {table}"
-msgstr ""
+msgstr "Hantera kolumner · {table}"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "Columns"
-msgstr ""
+msgstr "Kolumner"
 
 #: src/ui/canvas/imp/column_dialog.rs src/ui/rename/parts.rs
 #: src/ui/wizard/pictures.rs
 msgid "Edit"
-msgstr ""
+msgstr "Redigera"
 
 #: src/ui/canvas/imp/column_dialog.rs src/ui/dialog.rs
 msgid "Delete"
-msgstr ""
+msgstr "Ta bort"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "Shift-click for a range or Ctrl-click to select individual columns."
-msgstr ""
+msgstr "Skift-klicka för ett område eller Ctrl-klicka för att markera enskilda kolumner."
 
 #. Translators: {table} is Files, Playlist or Edit Tags.
 #: src/ui/canvas/imp/column_dialog.rs
 #, rust-format
 msgid "Reset Columns · {table}"
-msgstr ""
+msgstr "Återställ kolumner · {table}"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "Column _preset only"
-msgstr ""
+msgstr "Bara _förinställningen"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "Column _sizes only"
-msgstr ""
+msgstr "Bara kolumnernas _bredd"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "_Both preset and sizes"
-msgstr ""
+msgstr "Både förinställning _och bredd"
 
 #: src/ui/canvas/imp/column_dialog.rs
 #, rust-format
 msgid "Default preset: {name}"
-msgstr ""
+msgstr "Standardförinställning: {name}"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "_Reset"
-msgstr ""
+msgstr "Å_terställ"
 
 #. Translators: {title} is a column whose values cannot be edited.
 #: src/ui/canvas/imp/column_dialog.rs src/ui/canvas/imp/input.rs
 #, rust-format
 msgid "{title} (read-only)"
-msgstr ""
+msgstr "{title} (kan inte redigeras)"
 
 #: src/ui/canvas/imp/column_dialog.rs src/ui/computed/dialog.rs
 msgid "New Column"
-msgstr ""
+msgstr "Ny kolumn"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "Make a column that shows several tags in one text"
-msgstr ""
+msgstr "Gör en kolumn som visar flera taggar i en text"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "Delete Column"
-msgstr ""
+msgstr "Ta bort kolumn"
 
 #: src/ui/canvas/imp/column_dialog.rs
 #, rust-format
 msgid "Could not delete the column ({error})"
-msgstr ""
+msgstr "Kunde inte ta bort kolumnen ({error})"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "Move the selected columns left (Alt+Up)"
-msgstr ""
+msgstr "Flytta de markerade kolumnerna åt vänster (Alt+Upp)"
 
 #: src/ui/canvas/imp/column_dialog.rs
 msgid "Move the selected columns right (Alt+Down)"
-msgstr ""
+msgstr "Flytta de markerade kolumnerna åt höger (Alt+Ned)"
 
 #. Translators: Columns.
 #: src/ui/canvas/imp/column_dialog.rs
 #, rust-format
 msgid "{count} selected"
 msgid_plural "{count} selected"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} markerad"
+msgstr[1] "{count} markerade"
 
 #: src/ui/canvas/imp/column_dialog.rs src/ui/issues.rs
 #: src/ui/library/equalizer.rs src/ui/settings/dialog.rs
 msgid "_Close"
-msgstr ""
+msgstr "Stä_ng"
 
 #: src/ui/canvas/imp/column_menu.rs src/ui/canvas/imp/context.rs
 msgid "Manage Columns"
-msgstr ""
+msgstr "Hantera kolumner"
 
 #: src/ui/canvas/imp/column_menu.rs
 msgid "Sort by Current Column"
-msgstr ""
+msgstr "Sortera efter aktuell kolumn"
 
 #: src/ui/canvas/imp/column_menu.rs src/ui/canvas/imp/context.rs
 msgid "Reset Columns"
-msgstr ""
+msgstr "Återställ kolumner"
 
 #: src/ui/canvas/imp/column_menu.rs
 #, rust-format
 msgid "Using default columns. Could not load column settings ({error})"
-msgstr ""
+msgstr "Använder standardkolumnerna. Kunde inte läsa in kolumninställningarna ({error})"
 
 #: src/ui/canvas/imp/column_menu.rs
 msgid "At least one column must stay visible."
-msgstr ""
+msgstr "Minst en kolumn måste vara synlig."
 
 #: src/ui/canvas/imp/column_menu.rs
 #, rust-format
 msgid "Could not save column presets ({error})"
-msgstr ""
+msgstr "Kunde inte spara kolumnernas förinställningar ({error})"
 
 #: src/ui/canvas/imp/column_menu.rs
 #, rust-format
 msgid "Could not save column settings ({error})"
-msgstr ""
+msgstr "Kunde inte spara kolumninställningarna ({error})"
 
 #: src/ui/canvas/imp/context.rs
 msgid "Expand All"
-msgstr ""
+msgstr "Fäll ut alla"
 
 #: src/ui/canvas/imp/context.rs
 msgid "Collapse All"
-msgstr ""
+msgstr "Fäll ihop alla"
 
 #: src/ui/canvas/imp/context.rs
 msgid "Open Picture"
-msgstr ""
+msgstr "Öppna bild"
 
 #: src/ui/canvas/imp/input.rs
 msgid "The cell was not changed, as the text is too long to edit there and its end may be missing. Paste the text without opening the cell"
-msgstr ""
+msgstr "Cellen ändrades inte, eftersom texten är för lång för att redigeras där och slutet kan saknas. Klistra in texten utan att öppna cellen"
 
 #: src/ui/canvas/imp/input.rs
 msgid "This cell is split. Press Enter to change its names, or Delete to clear it"
-msgstr ""
+msgstr "Den här cellen är uppdelad. Tryck på Retur för att ändra namnen, eller Delete för att tömma den"
 
 #: src/ui/canvas/imp/input.rs
 msgid "Press Enter to edit the lyrics, or Delete to clear them"
-msgstr ""
+msgstr "Tryck på Retur för att redigera låttexten, eller Delete för att ta bort den"
 
 #: src/ui/canvas/imp/input.rs
 msgid "This text is too long to edit in its cell. Find and Replace can change parts of it, and typing replaces it"
-msgstr ""
+msgstr "Texten är för lång för att redigeras i cellen. Sök och ersätt kan ändra delar av den, och den ersätts om du skriver"
 
 #: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
 msgid "Split into names (F4)"
-msgstr ""
+msgstr "Dela upp i namn (F4)"
 
 #: src/ui/canvas/imp/input.rs
 msgid "Edit the lyrics (F4)"
-msgstr ""
+msgstr "Redigera låttexten (F4)"
 
 #: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
 msgid "Choose a value (F4)"
-msgstr ""
+msgstr "Välj ett värde (F4)"
 
 #: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
 msgid "Split into values (F4)"
-msgstr ""
+msgstr "Dela upp i värden (F4)"
 
 #. Translators: {reason} is a sentence.
 #: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
 #, rust-format
 msgid "Cannot save this value. {reason}"
-msgstr ""
+msgstr "Kan inte spara det här värdet. {reason}"
 
 #: src/ui/canvas/imp/picture.rs
 msgid "Press Enter to edit the pictures"
-msgstr ""
+msgstr "Tryck på Retur för att redigera bilderna"
 
 #. Translators: The arrow key.
 #: src/ui/canvas/imp/tree.rs
 msgctxt "key"
 msgid "Right"
-msgstr ""
+msgstr "Höger"
 
 #. Translators: The arrow key.
 #: src/ui/canvas/imp/tree.rs
 msgctxt "key"
 msgid "Left"
-msgstr ""
+msgstr "Vänster"
 
 #: src/ui/canvas/imp/tree.rs
 msgid "Alt+Right"
-msgstr ""
+msgstr "Alt+Höger"
 
 #: src/ui/canvas/imp/tree.rs
 msgid "Alt+Left"
-msgstr ""
+msgstr "Alt+Vänster"
 
 #: src/ui/canvas/imp/tree.rs
 #, rust-format
 msgid "Collapse ({keys})"
-msgstr ""
+msgstr "Fäll ihop ({keys})"
 
 #: src/ui/canvas/imp/tree.rs
 #, rust-format
 msgid "Expand ({keys})"
-msgstr ""
+msgstr "Fäll ut ({keys})"
 
 #: src/ui/canvas/imp/tree.rs
 msgid "Paste discarded because the visible rows changed"
-msgstr ""
+msgstr "Inget klistrades in, eftersom de synliga raderna har ändrats"
 
 #: src/ui/canvas/imp/tree.rs
 msgid "Cannot expand beyond one million visible rows. Filter the list first."
-msgstr ""
+msgstr "Det går inte att fälla ut till mer än en miljon synliga rader. Filtrera listan först."
 
 #: src/ui/cells.rs
 msgid "No unsaved change to undo."
-msgstr ""
+msgstr "Det finns ingen osparad ändring att ångra."
 
 #: src/ui/cells.rs src/ui/cells/lookup/compare.rs src/ui/cells/recovery.rs
 msgid "Apply"
-msgstr ""
+msgstr "Verkställ"
 
 #: src/ui/cells.rs
 msgid "No cells changed"
-msgstr ""
+msgstr "Inga celler ändrades"
 
 #: src/ui/cells.rs
 #, rust-format
 msgid "{cells} cell changed"
 msgid_plural "{cells} cells changed"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{cells} cell ändrades"
+msgstr[1] "{cells} celler ändrades"
 
 #. Translators: {tag} is the name of a tag.
 #: src/ui/cells/choose.rs
 #, rust-format
 msgid "{tag} · {cells} cell"
 msgid_plural "{tag} · {cells} cells"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{tag} · {cells} cell"
+msgstr[1] "{tag} · {cells} celler"
 
 #. Translators: The choice that leaves a tag such as Release type empty.
 #: src/ui/cells/choose.rs
 msgctxt "value"
 msgid "None"
-msgstr ""
+msgstr "Ingen"
 
 #: src/ui/cells/choose.rs
 msgid "Main type"
-msgstr ""
+msgstr "Huvudtyp"
 
 #: src/ui/cells/choose.rs
 msgid "Suggested values"
-msgstr ""
+msgstr "Föreslagna värden"
 
 #: src/ui/cells/choose.rs
 msgid "Further Types"
-msgstr ""
+msgstr "Fler typer"
 
 #: src/ui/cells/choose.rs
 msgid "Other Values"
-msgstr ""
+msgstr "Andra värden"
 
 #: src/ui/cells/credits.rs
 msgid "A name is too long to edit here"
-msgstr ""
+msgstr "Ett namn är för långt för att redigeras här"
 
 #. Translators: {songs} is “Song title” in quotes, or a number such as “3 Files”.
 #: src/ui/cells/credits.rs
 #, rust-format
 msgid "Edit Credits of {songs}"
-msgstr ""
+msgstr "Redigera medverkande i {songs}"
 
 #: src/ui/cells/credits.rs
 msgid "Role"
-msgstr ""
+msgstr "Roll"
 
 #. Translators: The heading above the names of people.
 #: src/ui/cells/credits.rs
 msgctxt "heading"
 msgid "Name"
-msgstr ""
+msgstr "Namn"
 
 #: src/ui/cells/credits.rs
 msgid "Instrument"
-msgstr ""
+msgstr "Instrument"
 
 #: src/ui/cells/credits.rs
 msgid "People"
-msgstr ""
+msgstr "Personer"
 
 #: src/ui/cells/credits.rs src/ui/cells/pictures.rs src/ui/cells/values.rs
 #: src/ui/settings/dialog.rs
 msgid "_Apply"
-msgstr ""
+msgstr "_Verkställ"
 
 #: src/ui/cells/credits.rs
 #, rust-format
 msgid "Role {number}"
-msgstr ""
+msgstr "Roll {number}"
 
 #. Translators: The field for the name of a person in a numbered row.
 #: src/ui/cells/credits.rs
 #, rust-format
 msgid "Name {number}"
-msgstr ""
+msgstr "Namn {number}"
 
 #: src/ui/cells/credits.rs
 #, rust-format
 msgid "Instrument {number}"
-msgstr ""
+msgstr "Instrument {number}"
 
 #: src/ui/cells/credits.rs
 msgid "This text is too long. Clear it and enter a shorter one."
-msgstr ""
+msgstr "Texten är för lång. Ta bort den och ange en kortare."
 
 #: src/ui/cells/credits.rs
 msgid "Enter a name in each row, or remove the row."
-msgstr ""
+msgstr "Ange ett namn på varje rad, eller ta bort raden."
 
 #: src/ui/cells/credits.rs
 msgid "Apply removes everyone who was in this list."
-msgstr ""
+msgstr "Med Verkställ tas alla som fanns i listan bort."
 
 #: src/ui/cells/credits.rs
 msgid "The order counts among people with the same role."
-msgstr ""
+msgstr "Ordningen gäller mellan personer med samma roll."
 
 #: src/ui/cells/credits.rs
 msgid "This list is for all files."
-msgstr ""
+msgstr "Listan gäller alla filer."
 
 #. Translators: “They” are all of the files.
 #: src/ui/cells/credits.rs
 msgid "They also have other people, who stay as they are."
-msgstr ""
+msgstr "De har även andra personer, som är kvar som de är."
 
 #. Translators: {others} and {files} are numbers of files.
 #: src/ui/cells/credits.rs
 #, rust-format
 msgid "{others} of the {files} also has other people, who stay as they are."
 msgid_plural "{others} of the {files} also have other people, who stay as they are."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{others} av de {files} har även andra personer, som är kvar som de är."
+msgstr[1] "{others} av de {files} har även andra personer, som är kvar som de är."
 
 #: src/ui/cells/credits.rs
 msgid "Locked tags get the same people in all files."
-msgstr ""
+msgstr "Låsta taggar får samma personer i alla filer."
 
 #: src/ui/cells/credits.rs
 #, rust-format
 msgid "{unread} more file has not been read, and stays as it is."
 msgid_plural "{unread} more files have not been read, and stay as they are."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{unread} fil till har inte lästs och ändras inte."
+msgstr[1] "{unread} filer till har inte lästs och ändras inte."
 
 #. Translators: {role} is one such as “Composer” or “Performer”.
 #: src/ui/cells/credits.rs
 #, rust-format
 msgid "{files} file has no place for {role}."
 msgid_plural "{files} files have no place for {role}."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil har ingen plats för {role}."
+msgstr[1] "{files} filer har ingen plats för {role}."
 
 #. Translators: {done} says what has changed, such as “3 cells changed”.
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{done}. Could not remember the pattern. {reason}"
-msgstr ""
+msgstr "{done}. Kunde inte komma ihåg mönstret. {reason}"
 
 #: src/ui/cells/from_name.rs
 msgid "Change the cells. The files stay as they are until you save"
-msgstr ""
+msgstr "Ändra cellerna. Filerna ändras inte förrän du sparar"
 
 #: src/ui/cells/from_name.rs
 msgid "_Pattern, without the extension"
-msgstr ""
+msgstr "_Mönster, utan filändelse"
 
 #: src/ui/cells/from_name.rs
 msgid "Co_mmon Patterns"
-msgstr ""
+msgstr "_Vanliga mönster"
 
 #: src/ui/cells/from_name.rs
 msgid "Find a tag"
-msgstr ""
+msgstr "Hitta en tagg"
 
 #: src/ui/cells/from_name.rs src/ui/rename/picker.rs src/ui/settings/search.rs
 #: src/ui/settings/tags.rs src/ui/wizard/template/editor.rs
 msgid "Tags"
-msgstr ""
+msgstr "Taggar"
 
 #: src/ui/cells/from_name.rs
 msgid "_Insert Tag"
-msgstr ""
+msgstr "Infoga _tagg"
 
 #: src/ui/cells/from_name.rs src/ui/settings/names.rs
 msgid "Apply _cleanup rules"
-msgstr ""
+msgstr "Använd _rensningsregler"
 
 #: src/ui/cells/from_name.rs
 msgid "Tidy names up before the pattern reads them"
-msgstr ""
+msgstr "Snygga till namnen innan mönstret läser dem"
 
 #: src/ui/cells/from_name.rs src/ui/settings/names.rs
 msgid "Include parent _folders"
-msgstr ""
+msgstr "Ta med över_ordnade mappar"
 
 #. Translators: Leave the words between % signs as they are.
 #: src/ui/cells/from_name.rs
 msgid "Let the pattern start with folders, as in %album%/%track% - %title%"
-msgstr ""
+msgstr "Låt mönstret börja med mappar, som i %album%/%track% - %title%"
 
 #: src/ui/cells/from_name.rs src/ui/settings/names.rs
 msgid "_Overwrite existing values"
-msgstr ""
+msgstr "Skriv över _befintliga värden"
 
 #: src/ui/cells/from_name.rs
 msgid "Otherwise only empty cells get a value, and not the ones you have cleared"
-msgstr ""
+msgstr "Annars får bara tomma celler ett värde, och inte de som du har tömt"
 
 #: src/ui/cells/from_name.rs
 msgid "No cleanup rule is on. Settings has them under File Names."
-msgstr ""
+msgstr "Ingen rensningsregel är på. De finns under Filnamn i inställningarna."
 
 #. Translators: {rules} lists the names of the rules that are on.
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "Cleanup, from Settings: {rules}"
-msgstr ""
+msgstr "Rensning, från inställningarna: {rules}"
 
 #: src/ui/cells/from_name.rs
 msgctxt "heading"
 msgid "Preview"
-msgstr ""
+msgstr "Förhandsvisning"
 
 #: src/ui/cells/from_name.rs src/ui/computed/dialog.rs
 #: src/ui/rename/editor/steps.rs src/ui/settings/search.rs
 msgid "File name"
-msgstr ""
+msgstr "Filnamn"
 
 #: src/ui/cells/from_name.rs
 msgid "After cleanup"
-msgstr ""
+msgstr "Efter rensning"
 
 #: src/ui/cells/from_name.rs
 msgctxt "heading"
 msgid "Result"
-msgstr ""
+msgstr "Resultat"
 
 #: src/ui/cells/from_name.rs
 msgid "Write the name with a tag in place of each value. %% stands for %."
-msgstr ""
+msgstr "Skriv namnet med en tagg i stället för varje värde. %% står för %."
 
 #: src/ui/cells/from_name.rs src/ui/cells/lookup.rs src/ui/library/rows.rs
 #: src/ui/replaygain/dialog.rs src/ui/wizard/locks.rs
 #, rust-format
 msgid "{files} file"
 msgid_plural "{files} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil"
+msgstr[1] "{files} filer"
 
 #: src/ui/cells/from_name.rs
 msgid "Counting the changes…"
-msgstr ""
+msgstr "Räknar ändringarna…"
 
 #: src/ui/cells/from_name.rs
 msgid "No cells would change"
-msgstr ""
+msgstr "Inga celler skulle ändras"
 
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{cells} cell would change"
 msgid_plural "{cells} cells would change"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{cells} cell skulle ändras"
+msgstr[1] "{cells} celler skulle ändras"
 
 #. Translators: These existing values are not overwritten.
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{values} value kept"
 msgid_plural "{values} values kept"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{values} värde behålls"
+msgstr[1] "{values} värden behålls"
 
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{files} file skipped"
 msgid_plural "{files} files skipped"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil hoppas över"
+msgstr[1] "{files} filer hoppas över"
 
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{changes} change"
 msgid_plural "{changes} changes"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{changes} ändring"
+msgstr[1] "{changes} ändringar"
 
 #. Translators: How many existing values are not overwritten.
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{values} kept"
 msgid_plural "{values} kept"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{values} behålls"
+msgstr[1] "{values} behålls"
 
 #. Translators: How many values have no place in the file.
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{values} without a place"
 msgid_plural "{values} without a place"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{values} utan plats"
+msgstr[1] "{values} utan plats"
 
 #: src/ui/cells/from_name.rs
 msgid "No change"
-msgstr ""
+msgstr "Ingen ändring"
 
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "Skipped: {reason}"
-msgstr ""
+msgstr "Hoppas över: {reason}"
 
 #. Translators: {new} is the value that the cell does not get.
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{new} · stays empty"
-msgstr ""
+msgstr "{new} · förblir tom"
 
 #. Translators: {new} is the value that the cell does not get. It has {old}.
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{new} · keeps {old}"
-msgstr ""
+msgstr "{new} · behåller {old}"
 
 #. Translators: {new} is the value that the file cannot take.
 #: src/ui/cells/from_name.rs
 #, rust-format
 msgid "{new} · no place in this file"
-msgstr ""
+msgstr "{new} · ingen plats i den här filen"
 
 #: src/ui/cells/lookup.rs
 #, rust-format
 msgid "Look Up Tags for {files} File"
 msgid_plural "Look Up Tags for {files} Files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Slå upp taggar för {files} fil"
+msgstr[1] "Slå upp taggar för {files} filer"
 
 #: src/ui/cells/lookup.rs
 #, rust-format
 msgid "Look Up Tags for {songs} Song"
 msgid_plural "Look Up Tags for {songs} Songs"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Slå upp taggar för {songs} låt"
+msgstr[1] "Slå upp taggar för {songs} låtar"
 
 #: src/ui/cells/lookup.rs
 msgctxt "heading"
 msgid "File"
-msgstr ""
+msgstr "Fil"
 
 #: src/ui/cells/lookup.rs
 msgctxt "heading"
 msgid "Song"
-msgstr ""
+msgstr "Låt"
 
 #: src/ui/cells/lookup.rs
 msgid "Match in File Order"
-msgstr ""
+msgstr "Para ihop i filordning"
 
 #: src/ui/cells/lookup.rs
 msgid "Match in Track Order"
-msgstr ""
+msgstr "Para ihop i spårordning"
 
 #. Translators: {command} is “Match in File Order”.
 #: src/ui/cells/lookup.rs
 #, rust-format
 msgid "No file was matched. Choose the tracks above, or “{command}”."
-msgstr ""
+msgstr "Ingen fil har parats ihop. Välj spåren ovan, eller ”{command}”."
 
 #. Translators: {command} is “Match in Track Order”.
 #: src/ui/cells/lookup.rs
 #, rust-format
 msgid "No song was matched. Choose the tracks above, or “{command}”."
-msgstr ""
+msgstr "Ingen låt har parats ihop. Välj spåren ovan, eller ”{command}”."
 
 #. Translators: Below it is a list of tags to choose from.
 #: src/ui/cells/lookup.rs
 msgid "Take for all matched files"
-msgstr ""
+msgstr "Använd för alla ihopparade filer"
 
 #. Translators: Below it is a list of tags to choose from.
 #: src/ui/cells/lookup.rs
 msgid "Take for all matched songs"
-msgstr ""
+msgstr "Använd för alla ihopparade låtar"
 
 #: src/ui/cells/lookup.rs
 msgid "In the file"
-msgstr ""
+msgstr "I filen"
 
 #. Translators: The heading above the tags as they are now.
 #: src/ui/cells/lookup.rs
 msgctxt "heading"
 msgid "Now"
-msgstr ""
+msgstr "Nu"
 
 #. Translators: Files and subtracks together.
 #: src/ui/cells/lookup.rs src/ui/wizard/locks.rs
 #, rust-format
 msgid "{songs} song"
 msgid_plural "{songs} songs"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{songs} låt"
+msgstr[1] "{songs} låtar"
 
 #. Translators: {files} is a text such as “3 files”.
 #: src/ui/cells/lookup.rs
 #, rust-format
 msgid "{cells} cell in {files} would change."
 msgid_plural "{cells} cells in {files} would change."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{cells} cell i {files} skulle ändras."
+msgstr[1] "{cells} celler i {files} skulle ändras."
 
 #. Translators: {songs} is a text such as “3 songs”.
 #: src/ui/cells/lookup.rs
 #, rust-format
 msgid "{tags} tag in {songs} would change."
 msgid_plural "{tags} tags in {songs} would change."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{tags} tagg i {songs} skulle ändras."
+msgstr[1] "{tags} taggar i {songs} skulle ändras."
 
 #: src/ui/cells/lookup.rs
 msgid "No tags changed"
-msgstr ""
+msgstr "Inga taggar ändrades"
 
 #: src/ui/cells/lookup.rs
 #, rust-format
 msgid "{tags} tag changed"
 msgid_plural "{tags} tags changed"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{tags} tagg ändrades"
+msgstr[1] "{tags} taggar ändrades"
 
 #: src/ui/cells/lookup.rs
 msgid "Select the files of an album first."
-msgstr ""
+msgstr "Markera filerna i ett album först."
 
 #: src/ui/cells/lookup.rs
 #, rust-format
 msgid "Could not remember the tags. {reason}"
-msgstr ""
+msgstr "Kunde inte komma ihåg taggarna. {reason}"
 
 #: src/ui/cells/lookup.rs
 msgid "Europe"
-msgstr ""
+msgstr "Europa"
 
 #: src/ui/cells/lookup.rs
 msgid "Worldwide"
-msgstr ""
+msgstr "Hela världen"
 
 #: src/ui/cells/lookup/compare.rs
 msgid "MusicBrainz returned fewer tracks than listed. Check each match."
-msgstr ""
+msgstr "MusicBrainz lämnade färre spår än det angav. Kontrollera varje par."
 
 #: src/ui/cells/lookup/compare.rs
 msgid "Overwrite existing values"
-msgstr ""
+msgstr "Skriv över befintliga värden"
 
 #. Translators: Go back to the page before this one.
 #: src/ui/cells/lookup/compare.rs
 msgctxt "page"
 msgid "Back"
-msgstr ""
+msgstr "Tillbaka"
 
 #: src/ui/cells/lookup/compare.rs src/ui/cells/lookup/search.rs
 #: src/ui/cells/lyrics.rs src/ui/convert/common.rs src/ui/dialog.rs
@@ -6106,58 +6106,58 @@ msgstr ""
 #: src/ui/rename/window.rs src/ui/settings/advanced.rs
 #: src/ui/settings/mapping.rs src/ui/wizard/template/editor.rs
 msgid "Cancel"
-msgstr ""
+msgstr "Avbryt"
 
 #: src/ui/cells/lookup/compare.rs
 msgid "All discs"
-msgstr ""
+msgstr "Alla skivor"
 
 #: src/ui/cells/lookup/compare.rs
 #, rust-format
 msgid "Disc {disc}"
-msgstr ""
+msgstr "Skiva {disc}"
 
 #: src/ui/cells/lookup/compare.rs
 msgid "Lengths differ by more than ten seconds"
-msgstr ""
+msgstr "Längderna skiljer sig med mer än tio sekunder"
 
 #: src/ui/cells/lookup/compare.rs
 msgid "All tracks matched"
-msgstr ""
+msgstr "Alla spår har parats ihop"
 
 #. Translators: {tracks} lists the tracks of a release that match no file.
 #: src/ui/cells/lookup/compare.rs
 #, rust-format
 msgid "Not used: {tracks}"
-msgstr ""
+msgstr "Används inte: {tracks}"
 
 #: src/ui/cells/lookup/compare.rs
 msgid "Loading cover"
-msgstr ""
+msgstr "Hämtar omslag"
 
 #: src/ui/cells/lookup/compare.rs src/ui/settings/tags.rs
 msgctxt "heading"
 msgid "Tag"
-msgstr ""
+msgstr "Tagg"
 
 #. Translators: The heading above how many files a tag changes in.
 #: src/ui/cells/lookup/compare.rs
 msgctxt "heading"
 msgid "Changes"
-msgstr ""
+msgstr "Ändringar"
 
 #: src/ui/cells/lookup/compare.rs
 msgid "From the release"
-msgstr ""
+msgstr "Från utgåvan"
 
 #: src/ui/cells/lookup/compare.rs
 msgid "Front cover"
-msgstr ""
+msgstr "Framsida"
 
 #. Translators: The value of the tag stays as it is.
 #: src/ui/cells/lookup/compare.rs
 msgid "(kept)"
-msgstr ""
+msgstr "(behålls)"
 
 #. Translators: {changes} is a text such as “3 files”. {library} is how many of them
 #. get the value only in the library. There is little space.
@@ -6165,8 +6165,8 @@ msgstr ""
 #, rust-format
 msgid "{changes} · {library} library only"
 msgid_plural "{changes} · {library} library only"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{changes} · {library} bara i biblioteket"
+msgstr[1] "{changes} · {library} bara i biblioteket"
 
 #. Translators: There is no value.
 #. Translators: Stands where the value of a tag would be.
@@ -6174,551 +6174,551 @@ msgstr[1] ""
 #: src/ui/library/now_playing.rs src/ui/settings/files.rs
 #: src/ui/wizard/field.rs
 msgid "(empty)"
-msgstr ""
+msgstr "(tomt)"
 
 #. Translators: No track of the release belongs to this file.
 #: src/ui/cells/lookup/compare.rs
 msgid "(none)"
-msgstr ""
+msgstr "(inget)"
 
 #: src/ui/cells/lookup/compare.rs
 msgctxt "heading"
 msgid "Length"
-msgstr ""
+msgstr "Längd"
 
 #: src/ui/cells/lookup/compare.rs
 msgid "Track and length"
-msgstr ""
+msgstr "Spår och längd"
 
 #. Translators: The user stopped the calculation. A sentence with the results follows.
 #: src/ui/cells/lookup/cover.rs src/ui/replaygain/dialog.rs
 msgid "Stopped."
-msgstr ""
+msgstr "Stoppad."
 
 #: src/ui/cells/lookup/cover.rs
 msgid "Could not read the cover."
-msgstr ""
+msgstr "Kunde inte läsa omslaget."
 
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Date"
-msgstr ""
+msgstr "Datum"
 
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Country"
-msgstr ""
+msgstr "Land"
 
 #. Translators: The kind of a release, such as an album or a single.
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Type"
-msgstr ""
+msgstr "Typ"
 
 #. Translators: The catalog number of a release. There is little space.
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Catalog"
-msgstr ""
+msgstr "Katalognr"
 
 #. Translators: How many tracks a release has.
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Tracks"
-msgstr ""
+msgstr "Spår"
 
 #. Translators: A short text of MusicBrainz about a release, such as “deluxe edition”.
 #: src/ui/cells/lookup/search.rs
 msgctxt "heading"
 msgid "Note"
-msgstr ""
+msgstr "Anmärkning"
 
 #. Translators: What to enter there. The link is that of a release at MusicBrainz.
 #: src/ui/cells/lookup/search.rs
 msgid "Barcode, catalog number or release link"
-msgstr ""
+msgstr "Streckkod, katalognummer eller länk till utgåva"
 
 #: src/ui/cells/lookup/search.rs
 msgctxt "button"
 msgid "Search"
-msgstr ""
+msgstr "Sök"
 
 #: src/ui/cells/lookup/search.rs
 msgid "Search by Track Lengths"
-msgstr ""
+msgstr "Sök efter spårlängder"
 
 #: src/ui/cells/lookup/search.rs
 msgid "Use one complete disc, in track order"
-msgstr ""
+msgstr "Använd en hel skiva, i spårordning"
 
 #: src/ui/cells/lookup/search.rs src/ui/cells/tempo.rs src/ui/convert/common.rs
 #: src/ui/editor/saving.rs src/ui/library/deleting.rs
 #: src/ui/library/editor_playback.rs src/ui/library/subtracks.rs
 #: src/ui/rename/window.rs src/ui/replaygain/dialog.rs
 msgid "Stop"
-msgstr ""
+msgstr "Stoppa"
 
 #: src/ui/cells/lookup/search.rs
 msgid "Search sends the terms above to MusicBrainz. Search by Track Lengths sends only lengths."
-msgstr ""
+msgstr "Sök skickar orden ovan till MusicBrainz. Sök efter spårlängder skickar bara längder."
 
 #: src/ui/cells/lookup/search.rs
 msgid "Tags from MusicBrainz · Covers from the Cover Art Archive"
-msgstr ""
+msgstr "Taggar från MusicBrainz · Omslag från Cover Art Archive"
 
 #: src/ui/cells/lookup/search.rs
 msgid "Open Website"
-msgstr ""
+msgstr "Öppna webbplatsen"
 
 #. Translators: Go on to the next page of the window.
 #: src/ui/cells/lookup/search.rs
 msgctxt "page"
 msgid "Next"
-msgstr ""
+msgstr "Nästa"
 
 #: src/ui/cells/lookup/search.rs
 msgid "More results"
-msgstr ""
+msgstr "Fler resultat"
 
 #: src/ui/cells/lookup/search.rs
 msgid "No releases found. Try another search."
-msgstr ""
+msgstr "Inga utgåvor hittades. Prova en annan sökning."
 
 #: src/ui/cells/lookup/search.rs
 #, rust-format
 msgid "{releases} release"
 msgid_plural "{releases} releases"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{releases} utgåva"
+msgstr[1] "{releases} utgåvor"
 
 #: src/ui/cells/lookup/search.rs
 msgid "Select one complete CD with known track lengths in file order."
-msgstr ""
+msgstr "Markera en hel cd-skiva med kända spårlängder i filordning."
 
 #: src/ui/cells/lookup/search.rs
 msgid "Waiting for MusicBrainz"
-msgstr ""
+msgstr "Väntar på MusicBrainz"
 
 #: src/ui/cells/lookup/search.rs
 msgid "MusicBrainz is busy. Trying again for up to 30 seconds."
-msgstr ""
+msgstr "MusicBrainz är upptaget. Försöker igen i upp till 30 sekunder."
 
 #: src/ui/cells/lookup/search.rs
 msgid "The search stopped unexpectedly."
-msgstr ""
+msgstr "Sökningen avbröts oväntat."
 
 #: src/ui/cells/lookup/search.rs
 msgid "Choose a release or search again."
-msgstr ""
+msgstr "Välj en utgåva eller sök igen."
 
 #: src/ui/cells/lyrics.rs
 #, rust-format
 msgid "Lyrics of “{song}”"
-msgstr ""
+msgstr "Låttext till ”{song}”"
 
 #: src/ui/cells/lyrics.rs
 #, rust-format
 msgid "Lyrics of {files} File"
 msgid_plural "Lyrics of {files} Files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Låttext till {files} fil"
+msgstr[1] "Låttext till {files} filer"
 
 #: src/ui/cells/lyrics.rs
 #, rust-format
 msgid "These files have different lyrics now. With OK, all of them get this text, which is that of “{song}”."
-msgstr ""
+msgstr "Filerna har olika låttexter nu. Med OK får alla den här texten, som är den i ”{song}”."
 
 #: src/ui/cells/lyrics.rs
 msgid "_OK"
-msgstr ""
+msgstr "_OK"
 
 #: src/ui/cells/lyrics.rs
 msgid "Ctrl+Enter"
-msgstr ""
+msgstr "Ctrl+Retur"
 
 #: src/ui/cells/lyrics.rs src/ui/cells/split/dialog.rs
 #: src/ui/custom_tags/dialog.rs src/ui/library/subtracks.rs
 #: src/ui/settings/dialog.rs
 msgid "_Cancel"
-msgstr ""
+msgstr "_Avbryt"
 
 #: src/ui/cells/lyrics.rs
 msgid "Discard the changes to the lyrics?"
-msgstr ""
+msgstr "Förkasta ändringarna i låttexten?"
 
 #: src/ui/cells/lyrics.rs src/ui/library/subtracks.rs
 msgid "Discard Changes"
-msgstr ""
+msgstr "Förkasta ändringar"
 
 #: src/ui/cells/lyrics/text.rs
 msgid "Open _File"
-msgstr ""
+msgstr "Öppna _fil"
 
 #: src/ui/cells/lyrics/text.rs
 msgid "Take the text of an .lrc or .txt file"
-msgstr ""
+msgstr "Använd texten i en .lrc- eller .txt-fil"
 
 #: src/ui/cells/lyrics/text.rs
 msgid "_Remove Times"
-msgstr ""
+msgstr "_Ta bort tider"
 
 #: src/ui/cells/lyrics/text.rs
 msgid "Take the times such as [01:23.45] out, for players that show them"
-msgstr ""
+msgstr "Ta bort tiderna, till exempel [01:23.45], för spelare som visar dem"
 
 #: src/ui/cells/lyrics/text.rs
 msgid "Lyrics (.lrc, .txt)"
-msgstr ""
+msgstr "Låttexter (.lrc, .txt)"
 
 #: src/ui/cells/lyrics/text.rs src/ui/cells/pictures.rs
 #: src/ui/library/subtracks.rs src/ui/template_file/chooser.rs
 msgid "All files"
-msgstr ""
+msgstr "Alla filer"
 
 #: src/ui/cells/lyrics/text.rs
 msgid "Open Lyrics"
-msgstr ""
+msgstr "Öppna låttext"
 
 #: src/ui/cells/lyrics/text.rs src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Could not read the file: {error}"
-msgstr ""
+msgstr "Kunde inte läsa filen: {error}"
 
 #. Translators: {scope} is a text such as “Track number · rows 1 through 12”.
 #: src/ui/cells/number.rs
 #, rust-format
 msgid "Start value for {scope}"
-msgstr ""
+msgstr "Startvärde för {scope}"
 
 #: src/ui/cells/number.rs
 msgid "Minimum digits"
-msgstr ""
+msgstr "Minsta antal siffror"
 
 #: src/ui/cells/number.rs
 msgid "Enter a nonnegative integer for the start value."
-msgstr ""
+msgstr "Ange ett heltal som är 0 eller större som startvärde."
 
 #. Translators: {songs} is “Song title” in quotes, or a number such as “3 Files”.
 #: src/ui/cells/pictures.rs
 #, rust-format
 msgid "Edit Pictures of {songs}"
-msgstr ""
+msgstr "Redigera bilder i {songs}"
 
 #: src/ui/cells/pictures.rs
 msgid "Repa_ir All"
-msgstr ""
+msgstr "_Reparera alla"
 
 #: src/ui/cells/pictures.rs
 msgid "Store the pictures and their descriptions as they were before"
-msgstr ""
+msgstr "Spara bilderna och deras beskrivningar som de var förut"
 
 #: src/ui/cells/pictures.rs src/ui/cells/rows.rs src/ui/cells/split/dialog.rs
 msgid "_Add"
-msgstr ""
+msgstr "_Lägg till"
 
 #: src/ui/cells/pictures.rs
 msgid "Give all of these files another picture"
-msgstr ""
+msgstr "Ge alla de här filerna en bild till"
 
 #: src/ui/cells/pictures.rs
 msgid "Past_e"
-msgstr ""
+msgstr "_Klistra in"
 
 #: src/ui/cells/pictures.rs
 msgid "Add the picture or the picture files on the clipboard (Ctrl+V)"
-msgstr ""
+msgstr "Lägg till bilden eller bildfilerna på urklipp (Ctrl+V)"
 
 #: src/ui/cells/pictures.rs src/ui/settings/files.rs
 msgid "Re_place"
-msgstr ""
+msgstr "Er_sätt"
 
 #: src/ui/cells/pictures.rs
 msgid "Take another picture in place of this one"
-msgstr ""
+msgstr "Använd en annan bild i stället för den här"
 
 #: src/ui/cells/pictures.rs src/ui/cells/rows.rs src/ui/cells/split/dialog.rs
 #: src/ui/custom_tags/dialog.rs src/ui/library/subtracks/removal.rs
 msgid "_Remove"
-msgstr ""
+msgstr "_Ta bort"
 
 #: src/ui/cells/pictures.rs
 msgid "Take the selected pictures out of the files"
-msgstr ""
+msgstr "Ta bort de markerade bilderna från filerna"
 
 #: src/ui/cells/pictures.rs
 msgid "_Open"
-msgstr ""
+msgstr "Öpp_na"
 
 #: src/ui/cells/pictures.rs
 msgid "Show the picture in the image viewer"
-msgstr ""
+msgstr "Visa bilden i bildvisaren"
 
 #: src/ui/cells/pictures.rs
 msgid "_Save As"
-msgstr ""
+msgstr "Spara so_m"
 
 #: src/ui/cells/pictures.rs
 msgid "Write the picture to a file of its own"
-msgstr ""
+msgstr "Skriv bilden till en egen fil"
 
 #: src/ui/cells/pictures.rs
 msgid "Replace the _front covers that the files have"
-msgstr ""
+msgstr "Ersätt _framsidorna som filerna har"
 
 #. Translators: What a picture shows, such as the front cover.
 #: src/ui/cells/pictures.rs
 msgctxt "picture"
 msgid "_Type"
-msgstr ""
+msgstr "T_yp"
 
 #: src/ui/cells/pictures.rs
 msgid "_Description"
-msgstr ""
+msgstr "_Beskrivning"
 
 #: src/ui/cells/pictures.rs
 msgid "There are no pictures. Drop picture files here, or press Ctrl+V."
-msgstr ""
+msgstr "Det finns inga bilder. Släpp bildfiler här, eller tryck på Ctrl+V."
 
 #: src/ui/cells/pictures.rs
 msgid "There are no pictures"
-msgstr ""
+msgstr "Det finns inga bilder"
 
 #: src/ui/cells/pictures.rs
 msgid "You can undo the edit before saving."
-msgstr ""
+msgstr "Du kan ångra ändringen innan du sparar."
 
 #: src/ui/cells/pictures.rs
 msgid "Add Picture"
-msgstr ""
+msgstr "Lägg till bild"
 
 #: src/ui/cells/pictures.rs
 msgid "Replace Picture"
-msgstr ""
+msgstr "Ersätt bild"
 
 #: src/ui/cells/pictures.rs
 #, rust-format
 msgid "Saved the picture as {name}."
-msgstr ""
+msgstr "Sparade bilden som {name}."
 
 #: src/ui/cells/pictures.rs
 #, rust-format
 msgid "Could not save the picture: {reason}"
-msgstr ""
+msgstr "Kunde inte spara bilden: {reason}"
 
 #: src/ui/cells/pictures.rs
 msgid "Save Picture As"
-msgstr ""
+msgstr "Spara bilden som"
 
 #: src/ui/cells/pictures.rs
 msgid "Pictures (.jpg, .png)"
-msgstr ""
+msgstr "Bilder (.jpg, .png)"
 
 #: src/ui/cells/pictures/adding.rs
 msgid "This is only a link to a picture. Copy the picture itself, or save it as a file first."
-msgstr ""
+msgstr "Det här är bara en länk till en bild. Kopiera själva bilden, eller spara den som en fil först."
 
 #: src/ui/cells/pictures/adding.rs
 msgid "There is no picture on the clipboard."
-msgstr ""
+msgstr "Det finns ingen bild på urklipp."
 
 #: src/ui/cells/pictures/adding.rs
 msgid "You can only add picture files, not a folder."
-msgstr ""
+msgstr "Du kan bara lägga till bildfiler, inte en mapp."
 
 #: src/ui/cells/pictures/adding.rs
 #, rust-format
 msgid "Cannot read the clipboard: {error}."
-msgstr ""
+msgstr "Kan inte läsa urklipp: {error}."
 
 #: src/ui/cells/pictures/adding.rs
 msgid "Reading the picture…"
-msgstr ""
+msgstr "Läser bilden…"
 
 #. Translators: {reason} is a sentence about the first of these files.
 #: src/ui/cells/pictures/adding.rs
 #, rust-format
 msgid "Left out {left_out} of {total} file. {reason}"
 msgid_plural "Left out {left_out} of {total} files. {reason}"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Utelämnade {left_out} av {total} fil. {reason}"
+msgstr[1] "Utelämnade {left_out} av {total} filer. {reason}"
 
 #: src/ui/cells/pictures/reading.rs
 #, rust-format
 msgid "Reading {done} of {total}"
-msgstr ""
+msgstr "Läser {done} av {total}"
 
 #: src/ui/cells/pictures/row.rs src/ui/wizard/pictures.rs
 msgid "Damaged by Windows"
-msgstr ""
+msgstr "Skadad av Windows"
 
 #: src/ui/cells/pictures/row.rs
 #, rust-format
 msgid "Damaged by Windows in {files} file"
 msgid_plural "Damaged by Windows in {files} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Skadad av Windows i {files} fil"
+msgstr[1] "Skadad av Windows i {files} filer"
 
 #: src/ui/cells/pictures/row.rs
 msgid "Replaced by the new cover"
-msgstr ""
+msgstr "Ersätts av det nya omslaget"
 
 #. Translators: Such a picture in a WebM file can be removed, but not changed.
 #: src/ui/cells/pictures/row.rs
 msgid "WebM · Remove only"
-msgstr ""
+msgstr "WebM · Kan bara tas bort"
 
 #: src/ui/cells/pictures/row.rs
 msgctxt "picture"
 msgid "New"
-msgstr ""
+msgstr "Ny"
 
 #: src/ui/cells/pictures/row.rs
 #, rust-format
 msgid "All {total} file"
 msgid_plural "All {total} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{total} fil"
+msgstr[1] "Alla {total} filer"
 
 #: src/ui/cells/pictures/row.rs
 #, rust-format
 msgid "{files} of {total} file"
 msgid_plural "{files} of {total} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} av {total} fil"
+msgstr[1] "{files} av {total} filer"
 
 #. Translators: The last line below the names of some songs.
 #: src/ui/cells/pictures/row.rs
 #, rust-format
 msgid "and {songs} more"
 msgid_plural "and {songs} more"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "och {songs} till"
+msgstr[1] "och {songs} till"
 
 #: src/ui/cells/recovery.rs
 msgctxt "file"
 msgid "Changed"
-msgstr ""
+msgstr "Ändrad"
 
 #: src/ui/cells/recovery.rs
 msgid "The file was read again. Your edits are still pending."
-msgstr ""
+msgstr "Filen har lästs igen. Dina ändringar är fortfarande osparade."
 
 #: src/ui/cells/recovery.rs
 msgctxt "file"
 msgid "Missing"
-msgstr ""
+msgstr "Saknas"
 
 #: src/ui/cells/recovery.rs
 msgid "Reconnect the drive or restore the file, then try again."
-msgstr ""
+msgstr "Anslut enheten igen eller återställ filen, och försök sedan igen."
 
 #: src/ui/cells/recovery.rs
 msgid "Cannot read"
-msgstr ""
+msgstr "Kan inte läsas"
 
 #: src/ui/cells/recovery.rs
 msgid "The file could not be read. Check the file and your access to it."
-msgstr ""
+msgstr "Filen kunde inte läsas. Kontrollera filen och att du har åtkomst till den."
 
 #: src/ui/cells/recovery.rs
 msgid "Different recording"
-msgstr ""
+msgstr "Annan inspelning"
 
 #: src/ui/cells/recovery.rs
 msgid "Another recording has taken this file’s place. Restore the original to use your edits."
-msgstr ""
+msgstr "En annan inspelning har tagit den här filens plats. Återställ originalet för att använda dina ändringar."
 
 #: src/ui/cells/recovery.rs src/ui/editor.rs
 msgid "Review Edits"
-msgstr ""
+msgstr "Granska ändringar"
 
 #: src/ui/cells/recovery.rs
 #, rust-format
 msgid "{files} file saved"
 msgid_plural "{files} files saved"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil sparad"
+msgstr[1] "{files} filer sparade"
 
 #: src/ui/cells/recovery.rs
 #, rust-format
 msgid "{files} file to review"
 msgid_plural "{files} files to review"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil att granska"
+msgstr[1] "{files} filer att granska"
 
 #: src/ui/cells/recovery.rs
 msgid "You can undo your choices in the editor. Only Save writes to files."
-msgstr ""
+msgstr "Du kan ångra dina val i redigeraren. Bara Spara skriver till filer."
 
 #: src/ui/cells/recovery.rs src/ui/library/updates.rs
 msgid "Try Again"
-msgstr ""
+msgstr "Försök igen"
 
 #. Translators: The edit removes the value.
 #: src/ui/cells/recovery.rs
 msgid "(clear)"
-msgstr ""
+msgstr "(töm)"
 
 #: src/ui/cells/recovery.rs
 msgid "Use the editor for splits, pictures, subtracks and values kept only in the library."
-msgstr ""
+msgstr "Använd redigeraren för uppdelningar, bilder, delspår och värden som bara finns i biblioteket."
 
 #: src/ui/cells/recovery.rs
 msgid "Your edit"
-msgstr ""
+msgstr "Din ändring"
 
 #. Translators: The value that is in the file now.
 #: src/ui/cells/recovery.rs
 msgid "In file"
-msgstr ""
+msgstr "I filen"
 
 #: src/ui/cells/recovery.rs
 msgid "Discard edits for this file"
-msgstr ""
+msgstr "Förkasta ändringarna för den här filen"
 
 #: src/ui/cells/recovery.rs
 msgid "Reading…"
-msgstr ""
+msgstr "Läser…"
 
 #: src/ui/cells/rows.rs src/ui/cells/split/dialog.rs
 msgid "Move _Up"
-msgstr ""
+msgstr "Flytta _upp"
 
 #: src/ui/cells/rows.rs src/ui/cells/split/dialog.rs
 msgid "Move _Down"
-msgstr ""
+msgstr "Flytta _ned"
 
 #: src/ui/cells/split.rs
 msgid "No cells split"
-msgstr ""
+msgstr "Inga celler delades upp"
 
 #: src/ui/cells/split.rs
 #, rust-format
 msgid "{cells} cell split"
 msgid_plural "{cells} cells split"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{cells} cell delades upp"
+msgstr[1] "{cells} celler delades upp"
 
 #. Translators: {split} is a text such as “2 cells split”.
 #: src/ui/cells/split.rs
 #, rust-format
 msgid "{split}. {cells} cell with separate values skipped, as these need the dialog"
 msgid_plural "{split}. {cells} cells with separate values skipped, as these need the dialog"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{split}. {cells} cell med separata värden hoppades över, eftersom den behöver dialogrutan"
+msgstr[1] "{split}. {cells} celler med separata värden hoppades över, eftersom de behöver dialogrutan"
 
 #. Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
 #. such as “3 Files”.
 #: src/ui/cells/split/dialog.rs src/ui/cells/values.rs
 #, rust-format
 msgid "Split {tag} of {songs}"
-msgstr ""
+msgstr "Dela upp {tag} i {songs}"
 
 #. Translators: The title of a song in quotes.
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "“{song}”"
-msgstr ""
+msgstr "”{song}”"
 
 #. Translators: Part of titles such as “Edit Pictures of 3 Files”.
 #. Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
@@ -6727,372 +6727,372 @@ msgstr ""
 #, rust-format
 msgid "{files} File"
 msgid_plural "{files} Files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil"
+msgstr[1] "{files} filer"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Add a name below the selected one"
-msgstr ""
+msgstr "Lägg till ett namn under det markerade"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Take the selected name and the text before it out of the tag"
-msgstr ""
+msgstr "Ta bort det markerade namnet och texten före det från taggen"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Let the name change places with the one above"
-msgstr ""
+msgstr "Låt namnet byta plats med det ovanför"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Let the name change places with the one below"
-msgstr ""
+msgstr "Låt namnet byta plats med det nedanför"
 
 #: src/ui/cells/split/dialog.rs
 msgid "_Join with Previous"
-msgstr ""
+msgstr "_Slå ihop med föregående"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Make the selected name and the one above a single one"
-msgstr ""
+msgstr "Gör det markerade namnet och det ovanför till ett enda"
 
 #: src/ui/cells/split/dialog.rs
 msgid "_Never Split"
-msgstr ""
+msgstr "Dela ald_rig upp"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Have a name stay whole from now on"
-msgstr ""
+msgstr "Låt ett namn vara helt från och med nu"
 
 #. Translators: Joiners are the texts between names, such as “feat.” or “&”.
 #: src/ui/cells/split/dialog.rs
 msgid "Re_place joiners"
-msgstr ""
+msgstr "Ersätt _bindeord"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Remove Spl_it"
-msgstr ""
+msgstr "Ta bort upp_delning"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Keep the text, but as a single name"
-msgstr ""
+msgstr "Behåll texten, men som ett enda namn"
 
 #: src/ui/cells/split/dialog.rs src/ui/library/subtracks.rs
 msgid "_Split"
-msgstr ""
+msgstr "D_ela upp"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Names"
-msgstr ""
+msgstr "Namn"
 
 #: src/ui/cells/split/dialog.rs src/ui/rename/part.rs
 msgid "Text before"
-msgstr ""
+msgstr "Text före"
 
 #: src/ui/cells/split/dialog.rs
 msgid "_Guessed from"
-msgstr ""
+msgstr "G_issat från"
 
 #: src/ui/cells/split/dialog.rs
 msgid "The tag now"
-msgstr ""
+msgstr "Taggen nu"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Afterwards"
-msgstr ""
+msgstr "Efteråt"
 
 #. Translators: These say where a guess about the names in a text comes from.
 #: src/ui/cells/split/dialog.rs
 msgid "The split of the tag"
-msgstr ""
+msgstr "Taggens uppdelning"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Separate values"
-msgstr ""
+msgstr "Separata värden"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Names in the file"
-msgstr ""
+msgstr "Namn i filen"
 
 #. Translators: The texts between names, such as “feat.” or “&”.
 #. Translators: The texts between two artists, such as feat. and &.
 #: src/ui/cells/split/dialog.rs src/ui/settings/artists.rs
 msgid "Joiners"
-msgstr ""
+msgstr "Bindeord"
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "Text before name {number}"
-msgstr ""
+msgstr "Text före namn {number}"
 
 #: src/ui/cells/split/dialog.rs
 msgid "Nothing comes before the first name. To put another one first, add it and move it up"
-msgstr ""
+msgstr "Inget kommer före det första namnet. För att sätta ett annat först, lägg till det och flytta upp det"
 
 #. Translators: The name of an entry, for screen readers, such as “Artist 2”.
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "{tag} {number}"
-msgstr ""
+msgstr "{tag} {number}"
 
 #. Translators: A joiner is a text between names, such as “feat.” or “&”.
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "Enter the text before name {number}, such as a joiner."
-msgstr ""
+msgstr "Ange texten före namn {number}, till exempel ett bindeord."
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "Enter the text between “{one}” and “{other}”, such as “ & ” with its spaces."
-msgstr ""
+msgstr "Ange texten mellan ”{one}” och ”{other}”, till exempel ” & ” med mellanslagen."
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "Enter a name in row {row}."
-msgstr ""
+msgstr "Ange ett namn på rad {row}."
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "Enter a name in row {row}, or remove the row."
-msgstr ""
+msgstr "Ange ett namn på rad {row}, eller ta bort raden."
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "Files mark the parts of a split with ␟. Remove it from row {row}."
-msgstr ""
+msgstr "Filer markerar delarna i en uppdelning med ␟. Ta bort det från rad {row}."
 
 #. Translators: {tag} is a tag with a sort order, such as “Artist”.
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "{tag} is not split. The library only uses a sort order with as many names."
-msgstr ""
+msgstr "{tag} är inte uppdelad. Biblioteket använder bara sorteringsnamn som är lika många som namnen."
 
 #. Translators: {tag} is a tag with a sort order, such as “Artist”.
 #: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "{tag} has {names} name. The library only uses a sort order with as many names."
 msgid_plural "{tag} has {names} names. The library only uses a sort order with as many names."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{tag} har {names} namn. Biblioteket använder bara sorteringsnamn som är lika många."
+msgstr[1] "{tag} har {names} namn. Biblioteket använder bara sorteringsnamn som är lika många."
 
 #: src/ui/cells/split/dialog.rs
 msgid "Never Split"
-msgstr ""
+msgstr "Dela aldrig upp"
 
 #: src/ui/cells/split/dialog.rs
 msgid "This name stays whole from now on, also within a longer text. The Multiple Artists page of the settings lists such names."
-msgstr ""
+msgstr "Namnet är helt från och med nu, även i en längre text. Sådana namn finns på sidan Flera artister i inställningarna."
 
 #: src/ui/cells/split/dialog.rs
 msgid "Name that is never split"
-msgstr ""
+msgstr "Namn som aldrig delas upp"
 
 #: src/ui/cells/tempo.rs src/ui/editor/tempo.rs src/ui/wizard/field.rs
 msgid "Calculate BPM"
-msgstr ""
+msgstr "Beräkna BPM"
 
 #: src/ui/cells/tempo.rs
 msgid "Replace existing BPM values"
-msgstr ""
+msgstr "Ersätt befintliga BPM-värden"
 
 #: src/ui/cells/tempo.rs
 msgid "Calculate"
-msgstr ""
+msgstr "Beräkna"
 
 #. Translators: How many songs have a consistent and an unsure BPM.
 #: src/ui/cells/tempo.rs
 #, rust-format
 msgid "BPM · {consistent} consistent · {unsure} unsure"
-msgstr ""
+msgstr "BPM · {consistent} samstämmiga · {unsure} osäkra"
 
 #. Translators: How many files were skipped.
 #: src/ui/cells/tempo.rs src/ui/editor/gain.rs
 #, rust-format
 msgid "{skipped} skipped"
 msgid_plural "{skipped} skipped"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{skipped} överhoppad"
+msgstr[1] "{skipped} överhoppade"
 
 #: src/ui/cells/tempo.rs src/ui/convert/rip.rs src/ui/convert/window.rs
 #: src/ui/editor/gain.rs src/ui/editor/saving.rs src/ui/rename/window.rs
 msgid "Stopped"
-msgstr ""
+msgstr "Stoppad"
 
 #: src/ui/cells/tempo.rs
 #, rust-format
 msgid "This calculates the tempo of {songs} song from the sound."
 msgid_plural "This calculates the tempo of {songs} songs from the sound."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Tempot i {songs} låt beräknas utifrån ljudet."
+msgstr[1] "Tempot i {songs} låtar beräknas utifrån ljudet."
 
 #: src/ui/cells/tempo.rs
 msgid "Calculated tempos can be wildly wrong. Consistent means the estimates agree. Even halving or doubling the number may miss the beat. Check by ear before saving."
-msgstr ""
+msgstr "Beräknade tempon kan vara helt fel. Samstämmigt betyder att uppskattningarna är överens. Inte ens halva eller dubbla talet behöver följa takten. Lyssna och kontrollera innan du sparar."
 
 #: src/ui/cells/tempo.rs
 msgid "A question mark beside a row and its BPM means the result is unsure."
-msgstr ""
+msgstr "Ett frågetecken bredvid en rad och dess BPM betyder att resultatet är osäkert."
 
 #: src/ui/cells/tempo.rs
 msgid "Consistent BPM · Both detectors and three parts of the song agree"
-msgstr ""
+msgstr "Samstämmigt BPM · Båda metoderna och tre delar av låten är överens"
 
 #: src/ui/cells/tempo.rs
 msgid "Unsure BPM · Tap along to check the tempo"
-msgstr ""
+msgstr "Osäkert BPM · Knacka med i takten för att kontrollera tempot"
 
 #: src/ui/cells/tempo/tap.rs
 #, rust-format
 msgid "Tap BPM for “{song}”"
-msgstr ""
+msgstr "Knacka BPM för ”{song}”"
 
 #. Translators: The user presses this button on each beat of the song.
 #: src/ui/cells/tempo/tap.rs src/ui/wizard/field.rs
 msgctxt "button"
 msgid "Tap"
-msgstr ""
+msgstr "Knacka"
 
 #: src/ui/cells/tempo/tap.rs
 msgctxt "button"
 msgid "Reset"
-msgstr ""
+msgstr "Börja om"
 
 #: src/ui/cells/tempo/tap.rs
 msgid "Press Space or click Tap on each beat."
-msgstr ""
+msgstr "Tryck på Blanksteg eller klicka på Knacka vid varje taktslag."
 
 #: src/ui/cells/tempo/tap.rs
 msgid "Tap at least twice"
-msgstr ""
+msgstr "Knacka minst två gånger"
 
 #: src/ui/cells/tempo/tap.rs
 #, rust-format
 msgid "{bpm} BPM · {taps} tap"
 msgid_plural "{bpm} BPM · {taps} taps"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{bpm} BPM · {taps} knackning"
+msgstr[1] "{bpm} BPM · {taps} knackningar"
 
 #: src/ui/cells/tempo/tap.rs
 msgid "Tap again"
-msgstr ""
+msgstr "Knacka igen"
 
 #: src/ui/cells/tempo/tap.rs
 msgid "— BPM"
-msgstr ""
+msgstr "— BPM"
 
 #: src/ui/cells/values.rs
 msgid "To split this text, turn on NUL characters under Settings → Multiple Values"
-msgstr ""
+msgstr "Slå på NUL-tecken under Inställningar → Flera värden för att kunna dela upp den här texten"
 
 #: src/ui/cells/values.rs
 msgid "Choose a cell of artists, or of a tag with several values such as Genre or Label"
-msgstr ""
+msgstr "Välj en cell med artister, eller med en tagg som kan ha flera värden, till exempel Genre eller Skivbolag"
 
 #: src/ui/cells/values.rs
 msgid "A value is too long to edit here. The cell was left unchanged"
-msgstr ""
+msgstr "Ett värde är för långt för att redigeras här. Cellen ändrades inte"
 
 #: src/ui/cells/values.rs
 msgid "Values"
-msgstr ""
+msgstr "Värden"
 
 #: src/ui/cells/values.rs
 #, rust-format
 msgid "Value {number}"
-msgstr ""
+msgstr "Värde {number}"
 
 #: src/ui/cells/values.rs
 msgid "A value is too long. Clear it and enter a shorter text."
-msgstr ""
+msgstr "Ett värde är för långt. Ta bort det och ange en kortare text."
 
 #: src/ui/cells/values.rs
 msgid "Fill in the empty value or remove it."
-msgstr ""
+msgstr "Fyll i det tomma värdet eller ta bort det."
 
 #: src/ui/cells/values.rs
 msgid "Apply clears the tag."
-msgstr ""
+msgstr "Verkställ tömmer taggen."
 
 #: src/ui/cells/values.rs
 msgid "Where the tag holds only one value, Save joins these with a semicolon and a space."
-msgstr ""
+msgstr "Där taggen bara har plats för ett värde slår Spara ihop dem med semikolon och mellanslag."
 
 #: src/ui/cells/values.rs
 msgid "Each row is one value. You can undo the edit before saving."
-msgstr ""
+msgstr "Varje rad är ett värde. Du kan ångra ändringen innan du sparar."
 
 #: src/ui/column_settings/tables.rs
 msgid "Files Simple"
-msgstr ""
+msgstr "Filer, enkel"
 
 #: src/ui/column_settings/tables.rs
 msgid "Files Advanced"
-msgstr ""
+msgstr "Filer, avancerad"
 
 #: src/ui/column_settings/tables.rs
 msgid "Playlist Simple"
-msgstr ""
+msgstr "Spellista, enkel"
 
 #: src/ui/column_settings/tables.rs
 msgid "Tag Editor Simple"
-msgstr ""
+msgstr "Taggredigerare, enkel"
 
 #: src/ui/column_settings/tables.rs
 msgid "Tag Editor Advanced"
-msgstr ""
+msgstr "Taggredigerare, avancerad"
 
 #: src/ui/column_settings/tables.rs src/ui/library/window.rs
 msgid "Edit Tags"
-msgstr ""
+msgstr "Redigera taggar"
 
 #: src/ui/computed/dialog.rs
 msgid "Edit Column"
-msgstr ""
+msgstr "Redigera kolumn"
 
 #. Translators: The heading above the parts of a column that the user makes.
 #: src/ui/computed/dialog.rs
 msgid "What it shows"
-msgstr ""
+msgstr "Vad den visar"
 
 #: src/ui/computed/dialog.rs src/ui/editor/saving.rs src/ui/presets/row.rs
 #: src/ui/rename/editor.rs
 msgid "Save"
-msgstr ""
+msgstr "Spara"
 
 #: src/ui/computed/dialog.rs
 msgid "Preview"
-msgstr ""
+msgstr "Förhandsvisning"
 
 #: src/ui/computed/dialog.rs
 msgid "What the column shows for files in the list. The files do not change."
-msgstr ""
+msgstr "Vad kolumnen visar för filer i listan. Filerna ändras inte."
 
 #: src/ui/computed/dialog.rs
 msgid "(empty) Add a tag or a text."
-msgstr ""
+msgstr "(tom) Lägg till en tagg eller en text."
 
 #: src/ui/computed/dialog.rs
 #, rust-format
 msgid "Could not save the column ({error})"
-msgstr ""
+msgstr "Kunde inte spara kolumnen ({error})"
 
 #: src/ui/computed/dialog.rs src/ui/custom_tags/dialog.rs
 #: src/ui/rename/editor.rs src/ui/wizard/template/editor.rs
 msgid "_Name"
-msgstr ""
+msgstr "Na_mn"
 
 #. Translators: {name} is the name of a file with several songs in it.
 #: src/ui/computed/dialog.rs
 #, rust-format
 msgid "{name}, subtrack {number}"
-msgstr ""
+msgstr "{name}, delspår {number}"
 
 #. Translators: The heading of a column that has no name yet.
 #: src/ui/computed/dialog.rs
 msgid "New column"
-msgstr ""
+msgstr "Ny kolumn"
 
 #: src/ui/computed/dialog.rs
 msgid "There is another computed column with this name."
-msgstr ""
+msgstr "Det finns en annan beräknad kolumn med det här namnet."
 
 #: src/ui/convert.rs
 msgid "The app converts files with the program FFmpeg, which was not found. Install it, or click the gear above to say where it is."
@@ -7672,408 +7672,408 @@ msgstr ""
 #: src/ui/custom_tags.rs
 #, rust-format
 msgid "{name} has unsaved edits, which were made for its current fields. Save or discard them in the tag editor before changing the fields."
-msgstr ""
+msgstr "{name} har osparade ändringar, som gjordes för de fält som taggen har nu. Spara eller förkasta dem i taggredigeraren innan du ändrar fälten."
 
 #. Translators: The value of a custom tag that is about to be removed.
 #: src/ui/custom_tags.rs
 #, rust-format
 msgid "Only the library has its value for {files} file. This value is lost."
 msgid_plural "Only the library has its value for {files} files. These values are lost."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Bara biblioteket har taggens värde för {files} fil. Värdet går förlorat."
+msgstr[1] "Bara biblioteket har taggens värde för {files} filer. Värdena går förlorade."
 
 #. Translators: The app decides what to do with a field.
 #: src/ui/custom_tags/dialog.rs
 msgid "Default"
-msgstr ""
+msgstr "Standard"
 
 #. Translators: Ignore and Remove are choices of what the app does with a field.
 #: src/ui/custom_tags/dialog.rs
 msgid "This field comes with the app, so it stays in the list. Choose Ignore to leave it alone in files, or Remove to take it out of them."
-msgstr ""
+msgstr "Det här fältet följer med appen, så det står kvar i listan. Välj Ignorera för att inte röra det i filer, eller Ta bort för att ta bort det från dem."
 
 #. Translators: The name of a list: the artists of a credit, split from its text.
 #: src/ui/custom_tags/dialog.rs
 msgctxt "list"
 msgid "Split"
-msgstr ""
+msgstr "Uppdelning"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "The artists and the text between them"
-msgstr ""
+msgstr "Artisterna och texten mellan dem"
 
 #. Translators: The name of a list: the names of artists.
 #: src/ui/custom_tags/dialog.rs
 msgctxt "list"
 msgid "Names"
-msgstr ""
+msgstr "Namn"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "The artists alone, for other programs"
-msgstr ""
+msgstr "Bara artisterna, för andra program"
 
 #. Translators: The name of a list: the credit of an artist as one text.
 #: src/ui/custom_tags/dialog.rs
 msgctxt "list"
 msgid "Text"
-msgstr ""
+msgstr "Text"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "The whole credit"
-msgstr ""
+msgstr "Alla artister i en text"
 
 #. Translators: Two technical names of fields in files, such as TRSO.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "For example {field} or {other}"
-msgstr ""
+msgstr "Till exempel {field} eller {other}"
 
 #. Translators: {field} is the technical name of a field in files: IKEY.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Four letters or digits, for example {field}"
-msgstr ""
+msgstr "Fyra bokstäver eller siffror, till exempel {field}"
 
 #. Translators: The technical names of the only two fields that are possible.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{field} or {other}"
-msgstr ""
+msgstr "{field} eller {other}"
 
 #. Translators: {field} is the technical name of a field in files, such as ANNO.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "For example {field}"
-msgstr ""
+msgstr "Till exempel {field}"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Add Custom Tag"
-msgstr ""
+msgstr "Lägg till egen tagg"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Edit Custom Tag"
-msgstr ""
+msgstr "Redigera egen tagg"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Edit Tag"
-msgstr ""
+msgstr "Redigera tagg"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "A_dd"
-msgstr ""
+msgstr "_Lägg till"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Add this field after the others of its kind of metadata (Enter)"
-msgstr ""
+msgstr "Lägg till fältet efter de andra i samma slags metadata (Retur)"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "All file formats"
-msgstr ""
+msgstr "Alla filformat"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Choose _File"
-msgstr ""
+msgstr "Välj _fil"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Show the fields of another file"
-msgstr ""
+msgstr "Visa fälten i en annan fil"
 
 #. Translators: Shown in the empty entry for the name of a new tag.
 #: src/ui/custom_tags/dialog.rs
 msgid "The column title"
-msgstr ""
+msgstr "Kolumnens rubrik"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Reset _All"
-msgstr ""
+msgstr "Åte_rställ alla"
 
 #: src/ui/custom_tags/dialog.rs src/ui/library/subtracks.rs
 #: src/ui/presets/row.rs src/ui/wizard/template/editor.rs
 msgid "_Save"
-msgstr ""
+msgstr "_Spara"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Ne_w field"
-msgstr ""
+msgstr "_Nytt fält"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Metadata of the new field"
-msgstr ""
+msgstr "Metadata för det nya fältet"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "List of the new field"
-msgstr ""
+msgstr "Lista för det nya fältet"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Other fields of the sample file"
-msgstr ""
+msgstr "Andra fält i exempelfilen"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Fields, in the order they are tried"
-msgstr ""
+msgstr "Fält, i den ordning de provas"
 
 #. Translators: The heading of the kinds of metadata, such as ID3v2.
 #: src/ui/custom_tags/dialog.rs
 msgid "Metadata"
-msgstr ""
+msgstr "Metadata"
 
 #. Translators: The heading of the technical names of fields in files, such as TIT2.
 #: src/ui/custom_tags/dialog.rs
 msgid "Field"
-msgstr ""
+msgstr "Fält"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "In the sample file"
-msgstr ""
+msgstr "I exempelfilen"
 
 #. Translators: The heading of the names of tags that have the fields, such as Title.
 #: src/ui/custom_tags/dialog.rs src/ui/rename/part.rs
 msgid "Tag"
-msgstr ""
+msgstr "Tagg"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "What the app does"
-msgstr ""
+msgstr "Vad appen gör"
 
 #: src/ui/custom_tags/dialog.rs src/ui/presets/row.rs
 msgid "Name"
-msgstr ""
+msgstr "Namn"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "File f_ormat"
-msgstr ""
+msgstr "Filf_ormat"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Sample file"
-msgstr ""
+msgstr "Exempelfil"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Try the selected field earlier (Alt+Up)"
-msgstr ""
+msgstr "Prova det markerade fältet tidigare (Alt+Upp)"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Try the selected field later (Alt+Down)"
-msgstr ""
+msgstr "Prova det markerade fältet senare (Alt+Ned)"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Find Sample with This Field"
-msgstr ""
+msgstr "Hitta en exempelfil med fältet"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Take the selected field out of the list (Delete)"
-msgstr ""
+msgstr "Ta bort det markerade fältet från listan (Delete)"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "No fields in this list."
-msgstr ""
+msgstr "Inga fält i den här listan."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Type a name, and the tag gets its usual fields."
-msgstr ""
+msgstr "Skriv ett namn, så får taggen sina vanliga fält."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "No field. Only the library keeps the values of this tag."
-msgstr ""
+msgstr "Inget fält. Bara biblioteket har värdena för den här taggen."
 
 #. Translators: What the app does with a field, for screen readers. {field} is its
 #. technical name, {kind} is a kind of metadata, such as ID3v2.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Use of {field} in {kind}"
-msgstr ""
+msgstr "Användning av {field} i {kind}"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "No such file in the library"
-msgstr ""
+msgstr "Det finns ingen sådan fil i biblioteket"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Put every field of this tag on Default and in its usual place, and take out the added ones"
-msgstr ""
+msgstr "Ställ alla taggens fält på Standard och på deras vanliga plats, och ta bort dem som har lagts till"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Every field of this tag is on Default already"
-msgstr ""
+msgstr "Alla taggens fält står redan på Standard"
 
 #. Translators: {field} is a technical name. Ignore and Remove are
 #. choices of what the app does with it.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Add {field} to the fields above. Choose Ignore or Remove for this data"
-msgstr ""
+msgstr "Lägg till {field} bland fälten ovan. Välj Ignorera eller Ta bort för sådana data"
 
 #. Translators: {field} is a technical name. Read only is a choice of
 #. what the app does with it.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Add {field} to the fields above. It starts as Read only"
-msgstr ""
+msgstr "Lägg till {field} bland fälten ovan. Det står på Endast läsning från början"
 
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Add {field} to the fields above"
-msgstr ""
+msgstr "Lägg till {field} bland fälten ovan"
 
 #: src/ui/custom_tags/dialog.rs src/ui/library/libraries.rs
 #: src/ui/settings/artists.rs src/ui/settings/lists.rs
 msgid "Add"
-msgstr ""
+msgstr "Lägg till"
 
 #. Translators: The place of the shown file among those with a field in them.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{place} of {count} with {field}"
-msgstr ""
+msgstr "{place} av {count} med {field}"
 
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "No file of this format in the library has {field} ({kind})"
-msgstr ""
+msgstr "Ingen fil av det här formatet i biblioteket har {field} ({kind})"
 
 #. Translators: {kind} is a kind of metadata, such as ID3v2.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "No file in the library has {field} ({kind})"
-msgstr ""
+msgstr "Ingen fil i biblioteket har {field} ({kind})"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Choose a Sample File"
-msgstr ""
+msgstr "Välj en exempelfil"
 
 #. Translators: {usage} is a choice of what the app does with a field, such as Ignore.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Not used: this field is on {usage}."
-msgstr ""
+msgstr "Används inte: fältet står på {usage}."
 
 #. Translators: Metadata in Files is a group of the settings. {usage} is a choice there,
 #. such as Ignore, and {kind} a kind of metadata, such as ID3v2.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Not used: Metadata in Files has {usage} for {kind}."
-msgstr ""
+msgstr "Används inte: Metadata i filer har {usage} för {kind}."
 
 #. Translators: {field} is a technical name, {kind} a kind of metadata, such as ID3v2.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Not used: the tag has the value of {field} ({kind})."
-msgstr ""
+msgstr "Används inte: taggen har värdet i {field} ({kind})."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Not used: the tag cannot have this value."
-msgstr ""
+msgstr "Används inte: taggen kan inte ha det här värdet."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "No default, as you added this field"
-msgstr ""
+msgstr "Ingen standard, eftersom du har lagt till fältet"
 
 #. Translators: {usage} is what the app does with a field, such as Ignore.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Default: {usage}"
-msgstr ""
+msgstr "Standard: {usage}"
 
 #. Translators: A field in files that can say which program it belongs to, but does not.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{field} (no owner)"
-msgstr ""
+msgstr "{field} (ingen ägare)"
 
 #. Translators: The fields of all programs (owners) that are not listed by themselves.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{field} (any other)"
-msgstr ""
+msgstr "{field} (alla andra)"
 
 #. Translators: {usage} is Read and write. "There" and "it" mean a field in files.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{usage}: a save stores the value there, and adds it if it is missing."
-msgstr ""
+msgstr "{usage}: när du sparar skrivs värdet dit, och fältet läggs till om det saknas."
 
 #. Translators: {usage} is Read and update.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{usage}: a save stores the value there if the file has it."
-msgstr ""
+msgstr "{usage}: när du sparar skrivs värdet dit om filen har fältet."
 
 #. Translators: {usage} is Read only.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{usage}: a save leaves it as it is."
-msgstr ""
+msgstr "{usage}: fältet ändras inte när du sparar."
 
 #. Translators: {usage} is Read and remove.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{usage}: a save takes it out of the file, but its value stays in the tag."
-msgstr ""
+msgstr "{usage}: när du sparar tas fältet bort från filen, men taggen behåller värdet."
 
 #. Translators: {usage} is Remove.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{usage}: a save deletes it, and its value does not count."
-msgstr ""
+msgstr "{usage}: när du sparar tas fältet bort, och dess värde räknas inte."
 
 #. Translators: {usage} is Ignore.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{usage}: the app does nothing with it."
-msgstr ""
+msgstr "{usage}: appen gör ingenting med fältet."
 
 #. Translators: {usage} is Read and write. "There" means a field in files.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{usage}: a save stores the pictures there that you add, replace or describe, and removes those that you remove. It leaves all others as they are."
-msgstr ""
+msgstr "{usage}: när du sparar skrivs de bilder dit som du lägger till, ersätter eller beskriver, och de som du tar bort försvinner. Alla andra är kvar som de är."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "The tag has the pictures of all these fields."
-msgstr ""
+msgstr "Taggen har bilderna från alla de här fälten."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Each list uses the first field with a value."
-msgstr ""
+msgstr "Varje lista använder det första fältet med ett värde."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "The tag shows the first field with a value."
-msgstr ""
+msgstr "Taggen visar det första fältet med ett värde."
 
 #. Translators: {usage} is Default.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "{usage}: the app does what the last column says, also after an update that changes it."
-msgstr ""
+msgstr "{usage}: appen gör det som står i den sista kolumnen, även om en ny version ändrar det."
 
 #. Translators: “Any other” is in the name of a field, such as PRIV (any other). An
 #. owner is the program that a field belongs to.
 #: src/ui/custom_tags/dialog.rs
 msgid "“Any other” applies only to owners that no tag lists separately."
-msgstr ""
+msgstr "”Alla andra” gäller bara ägare som ingen tagg har ett eget fält för."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Choose Ignore to keep binary data or Remove to delete it."
-msgstr ""
+msgstr "Välj Ignorera för att behålla binära data eller Ta bort för att ta bort dem."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "A save changes a field of the sample file to the value that is shown."
-msgstr ""
+msgstr "När du sparar får ett fält i exempelfilen det värde som visas."
 
 #. Translators: Pictures is the name of a tag.
 #: src/ui/custom_tags/dialog.rs
 msgid "In Matroska and WebM files, only Pictures decides what happens to attached pictures."
-msgstr ""
+msgstr "I Matroska- och WebM-filer bestämmer bara Bilder vad som händer med bifogade bilder."
 
 #. Translators: Metadata in Files is a group of the settings.
 #: src/ui/custom_tags/dialog.rs
 msgid "What Metadata in Files has for a kind of metadata comes first."
-msgstr ""
+msgstr "Det som Metadata i filer har för ett slags metadata går före."
 
 #. Translators: Metadata in Files is a group of the settings. {choices} are the choices
 #. there, such as: Read only (ID3v1, Lyrics3), Ignore (APEv2)
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Metadata in Files comes first: {choices}."
-msgstr ""
+msgstr "Metadata i filer går före: {choices}."
 
 #: src/ui/dialog.rs
 #, rust-format
@@ -8082,47 +8082,47 @@ msgstr "Vill du ta bort ”{name}”?"
 
 #: src/ui/editor.rs
 msgid "A save also writes the open files without an edit in which the settings under Metadata in Files and Tag Mapping change something"
-msgstr ""
+msgstr "När du sparar skrivs även öppna filer utan ändringar, om inställningarna under Metadata i filer och Taggkoppling ändrar något i dem"
 
 #: src/ui/editor.rs
 msgid "The tag editor has changes that are not saved"
-msgstr ""
+msgstr "Taggredigeraren har ändringar som inte är sparade"
 
 #: src/ui/editor.rs
 msgid "Discard unsaved edits?"
-msgstr ""
+msgstr "Förkasta osparade ändringar?"
 
 #: src/ui/editor.rs
 #, rust-format
 msgid "{edits} edited cell has not been saved."
 msgid_plural "{edits} edited cells have not been saved."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{edits} redigerad cell har inte sparats."
+msgstr[1] "{edits} redigerade celler har inte sparats."
 
 #: src/ui/editor.rs
 msgid "Discard Edits"
-msgstr ""
+msgstr "Förkasta ändringar"
 
 #: src/ui/editor.rs src/ui/library/progress.rs
 #, rust-format
 msgid "Reading tags: {read} of {all} file"
 msgid_plural "Reading tags: {read} of {all} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Läser taggar: {read} av {all} fil"
+msgstr[1] "Läser taggar: {read} av {all} filer"
 
 #: src/ui/editor.rs
 #, rust-format
 msgid "Edit Tags of {files} File"
 msgid_plural "Edit Tags of {files} Files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Redigera taggar i {files} fil"
+msgstr[1] "Redigera taggar i {files} filer"
 
 #: src/ui/editor.rs
 #, rust-format
 msgid "Edit Tags of {songs} Subtrack"
 msgid_plural "Edit Tags of {songs} Subtracks"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Redigera taggar i {songs} delspår"
+msgstr[1] "Redigera taggar i {songs} delspår"
 
 #. Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
 #. Translators: A part of menu items such as “Convert 2 Subtracks”.
@@ -8130,180 +8130,180 @@ msgstr[1] ""
 #, rust-format
 msgid "{songs} Subtrack"
 msgid_plural "{songs} Subtracks"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{songs} delspår"
+msgstr[1] "{songs} delspår"
 
 #. Translators: The values include the nouns: “Edit Tags of 2 Files and 3 Subtracks”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "Edit Tags of {files} and {subtracks}"
-msgstr ""
+msgstr "Redigera taggar i {files} och {subtracks}"
 
 #. Translators: Part of “A save changes 2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{files} edited file"
 msgid_plural "{files} edited files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} redigerad fil"
+msgstr[1] "{files} redigerade filer"
 
 #. Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{songs} edited subtrack"
 msgid_plural "{songs} edited subtracks"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{songs} redigerat delspår"
+msgstr[1] "{songs} redigerade delspår"
 
 #. Translators: Part of “A save changes 2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{others} other"
 msgid_plural "{others} others"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{others} annan"
+msgstr[1] "{others} andra"
 
 #. Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{others} other file"
 msgid_plural "{others} other files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{others} annan fil"
+msgstr[1] "{others} andra filer"
 
 #: src/ui/editor.rs
 #, rust-format
 msgid "A save changes {others} file without an edit"
 msgid_plural "A save changes {others} files without an edit"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "När du sparar ändras {others} fil som du inte har redigerat"
+msgstr[1] "När du sparar ändras {others} filer som du inte har redigerat"
 
 #. Translators: {edited} is “2 edited files” or “3 edited subtracks”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "A save changes {edited}"
-msgstr ""
+msgstr "När du sparar ändras {edited}"
 
 #. Translators: The values include the nouns: “2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "A save changes {first} and {last}"
-msgstr ""
+msgstr "När du sparar ändras {first} och {last}"
 
 #. Translators: “1 edited file, 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "A save changes {first}, {second} and {last}"
-msgstr ""
+msgstr "När du sparar ändras {first}, {second} och {last}"
 
 #: src/ui/editor/gain.rs
 msgid "Wait for the calculation to finish, or stop it, before closing"
-msgstr ""
+msgstr "Vänta tills beräkningen är klar, eller stoppa den, innan du stänger"
 
 #: src/ui/editor/gain.rs
 #, rust-format
 msgid "Calculated {files} of {total}"
-msgstr ""
+msgstr "Beräknade {files} av {total}"
 
 #. Translators: How many files got only a part of their ReplayGain tags.
 #: src/ui/editor/gain.rs
 #, rust-format
 msgid "{partly} partly"
 msgid_plural "{partly} partly"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{partly} delvis"
+msgstr[1] "{partly} delvis"
 
 #. Translators: How many files have no album.
 #: src/ui/editor/gain.rs
 #, rust-format
 msgid "{without_album} without an album"
 msgid_plural "{without_album} without an album"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{without_album} utan album"
+msgstr[1] "{without_album} utan album"
 
 #. Translators: How many files have the new tags only in the library.
 #: src/ui/editor/gain.rs
 #, rust-format
 msgid "{library} only in the library"
 msgid_plural "{library} only in the library"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{library} bara i biblioteket"
+msgstr[1] "{library} bara i biblioteket"
 
 #: src/ui/editor/gain.rs
 msgid "Info lists the edits in hidden columns"
-msgstr ""
+msgstr "Info visar ändringarna i dolda kolumner"
 
 #: src/ui/editor/saving.rs
 msgid "Paste discarded because a review started"
-msgstr ""
+msgstr "Inget klistrades in, eftersom en granskning började"
 
 #: src/ui/editor/saving.rs src/ui/library/subtracks.rs
 msgid "Paste discarded because a save started"
-msgstr ""
+msgstr "Inget klistrades in, eftersom filerna började sparas"
 
 #: src/ui/editor/saving.rs
 msgid "Wait for the save to finish, or stop it, before closing"
-msgstr ""
+msgstr "Vänta tills filerna är sparade, eller stoppa det, innan du stänger"
 
 #: src/ui/editor/saving.rs
 msgid "Wait for the files to finish loading"
-msgstr ""
+msgstr "Vänta tills filerna är inlästa"
 
 #: src/ui/editor/saving.rs
 #, rust-format
 msgid "Saving {done} of {total} · {failed} failed"
-msgstr ""
+msgstr "Sparar {done} av {total} · {failed} misslyckades"
 
 #. Translators: {copying} is a text such as “Copying a large file: 40%”.
 #: src/ui/editor/saving.rs
 #, rust-format
 msgid "Saving {done} of {total} · {copying} · {failed} failed"
-msgstr ""
+msgstr "Sparar {done} av {total} · {copying} · {failed} misslyckades"
 
 #: src/ui/editor/saving.rs
 #, rust-format
 msgid "Saved {succeeded} of {total} · {failed} failed"
-msgstr ""
+msgstr "Sparade {succeeded} av {total} · {failed} misslyckades"
 
 #: src/ui/editor/saving.rs
 msgid "The save ended early. Reopen the files to check them"
-msgstr ""
+msgstr "Sparandet avbröts i förtid. Öppna filerna igen för att kontrollera dem"
 
 #: src/ui/editor/saving.rs
 msgid "Finishing a large file"
-msgstr ""
+msgstr "Avslutar en stor fil"
 
 #: src/ui/editor/saving.rs
 #, rust-format
 msgid "Copying a large file: {percent}%"
-msgstr ""
+msgstr "Kopierar en stor fil: {percent} %"
 
 #: src/ui/editor/tempo.rs
 msgid "Tap BPM"
-msgstr ""
+msgstr "Knacka BPM"
 
 #: src/ui/editor/tempo.rs
 msgid "Select Unsure BPM"
-msgstr ""
+msgstr "Markera osäkra BPM"
 
 #: src/ui/editor/tempo.rs src/ui/wizard/field.rs
 msgid "Halve BPM"
-msgstr ""
+msgstr "Halvera BPM"
 
 #: src/ui/editor/tempo.rs src/ui/wizard/field.rs
 msgid "Double BPM"
-msgstr ""
+msgstr "Dubbla BPM"
 
 #: src/ui/editor/tempo.rs
 msgid "No unsure BPM values in the list"
-msgstr ""
+msgstr "Det finns inga osäkra BPM-värden i listan"
 
 #: src/ui/editor/tempo.rs
 #, rust-format
 msgid "Unsure BPM · {files} selected"
 msgid_plural "Unsure BPM · {files} selected"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Osäkra BPM · {files} markerad"
+msgstr[1] "Osäkra BPM · {files} markerade"
 
 #: src/ui/file_manager.rs
 msgid "Show in Explorer"
@@ -8327,158 +8327,158 @@ msgstr "Sökväg:"
 
 #: src/ui/issues.rs
 msgid "Tag editor issues"
-msgstr ""
+msgstr "Problem i taggredigeraren"
 
 #: src/ui/issues.rs
 msgid "Library issues"
-msgstr ""
+msgstr "Problem i biblioteket"
 
 #: src/ui/issues.rs
 msgid "ReplayGain issues"
-msgstr ""
+msgstr "Problem med ReplayGain"
 
 #: src/ui/issues.rs
 msgid "Save Information"
-msgstr ""
+msgstr "När du sparar"
 
 #: src/ui/issues.rs
 msgid "Info"
-msgstr ""
+msgstr "Info"
 
 #: src/ui/issues.rs
 #, rust-format
 msgid "{issues} issue"
 msgid_plural "{issues} issues"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{issues} problem"
+msgstr[1] "{issues} problem"
 
 #: src/ui/issues.rs
 msgid "No issues"
-msgstr ""
+msgstr "Inga problem"
 
 #: src/ui/issues.rs
 msgid "A save does nothing beyond the edits that are shown"
-msgstr ""
+msgstr "När du sparar ändras inget utöver de ändringar som visas"
 
 #: src/ui/issues.rs
 #, rust-format
 msgid "Edits in hidden columns, pictures, values only in the library and other changes on save · {files} file"
 msgid_plural "Edits in hidden columns, pictures, values only in the library and other changes on save · {files} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ändringar i dolda kolumner, bilder, värden bara i biblioteket och annat som ändras när du sparar · {files} fil"
+msgstr[1] "Ändringar i dolda kolumner, bilder, värden bara i biblioteket och annat som ändras när du sparar · {files} filer"
 
 #: src/ui/issues.rs
 #, rust-format
 msgid "The first {listed} of {total} issues"
-msgstr ""
+msgstr "De första {listed} av {total} problem"
 
 #: src/ui/issues.rs
 msgid "Show _other changes"
-msgstr ""
+msgstr "Visa _andra ändringar"
 
 #: src/ui/issues.rs
 #, rust-format
 msgid "({files} file)"
 msgid_plural "({files} files)"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "({files} fil)"
+msgstr[1] "({files} filer)"
 
 #: src/ui/issues.rs
 #, rust-format
 msgid "Show other changes in {files} file"
 msgid_plural "Show other changes in {files} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Visa andra ändringar i {files} fil"
+msgstr[1] "Visa andra ändringar i {files} filer"
 
 #: src/ui/issues.rs
 msgid "There are no edits in hidden columns or pictures and no values only in the library."
-msgstr ""
+msgstr "Det finns inga ändringar i dolda kolumner eller bilder och inga värden bara i biblioteket."
 
 #: src/ui/issues.rs
 #, rust-format
 msgid "Could not save setting: {error}"
-msgstr ""
+msgstr "Kunde inte spara inställningen: {error}"
 
 #: src/ui/issues.rs
 #, rust-format
 msgid "Path: {path}"
-msgstr ""
+msgstr "Sökväg: {path}"
 
 #. Translators: {tag} is a tag, {values} are those that only the library has, and
 #. {file} are those in the file.
 #: src/ui/issues.rs
 #, rust-format
 msgid "{tag}: {values} · File: {file}"
-msgstr ""
+msgstr "{tag}: {values} · Fil: {file}"
 
 #: src/ui/issues.rs
 #, rust-format
 msgid "{tag} · This tag holds one value. Save writes {value}."
-msgstr ""
+msgstr "{tag} · Den här taggen har plats för ett värde. Spara skriver {value}."
 
 #: src/ui/issues.rs
 msgid "Edits in hidden columns"
-msgstr ""
+msgstr "Ändringar i dolda kolumner"
 
 #: src/ui/issues.rs
 msgid "Only in the library"
-msgstr ""
+msgstr "Bara i biblioteket"
 
 #: src/ui/issues.rs
 msgid "Values saved together"
-msgstr ""
+msgstr "Värden som slås ihop"
 
 #: src/ui/issues.rs
 msgid "Other changes"
-msgstr ""
+msgstr "Andra ändringar"
 
 #. Translators: {format} is what a save adds to the file, such as ID3v2.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Add {format}"
-msgstr ""
+msgstr "Lägg till {format}"
 
 #. Translators: {format} is what a save removes from the file, such as APEv1.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Remove {format}"
-msgstr ""
+msgstr "Ta bort {format}"
 
 #. Translators: {old} and {new} are formats of tags, such as APEv1 and APEv2.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Convert {old} to {new}"
-msgstr ""
+msgstr "Konvertera {old} till {new}"
 
 #. Translators: These are lists in the file, such as “CUE sheet in its tags”.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Subtracks: also change in the {first} and the {second} and the {third}"
-msgstr ""
+msgstr "Delspår: ändras även i {first}, {second} och {third}"
 
 #. Translators: These are lists in the file, such as “CUE sheet in its tags”.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Subtracks: also change in the {first} and the {second}"
-msgstr ""
+msgstr "Delspår: ändras även i {first} och {second}"
 
 #. Translators: {list} is a list in the file, such as “CUE sheet in its tags”.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Subtracks: also change in the {list}"
-msgstr ""
+msgstr "Delspår: ändras även i {list}"
 
 #: src/ui/issues.rs
 msgid "_Show in List"
-msgstr ""
+msgstr "_Visa i listan"
 
 #: src/ui/issues.rs
 msgid "Close this window and select the chosen files in the list"
-msgstr ""
+msgstr "Stäng det här fönstret och markera de valda filerna i listan"
 
 #: src/ui/issues.rs
 msgid "Show in List"
-msgstr ""
+msgstr "Visa i listan"
 
 #: src/ui/library.rs
 msgid "Failed to open the library index"
@@ -10277,21 +10277,21 @@ msgstr "Biblioteket kunde inte ta emot de nya namnen: {error}. Det försöker ig
 
 #: src/ui/measuring.rs
 msgid "The file has changed since it was read"
-msgstr ""
+msgstr "Filen har ändrats sedan den lästes"
 
 #: src/ui/measuring.rs
 #, rust-format
 msgid "Measuring {done} of {total} track"
 msgid_plural "Measuring {done} of {total} tracks"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Mäter {done} av {total} spår"
+msgstr[1] "Mäter {done} av {total} spår"
 
 #: src/ui/measuring.rs
 #, rust-format
 msgid "Measuring {done} of {total} file"
 msgid_plural "Measuring {done} of {total} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Mäter {done} av {total} fil"
+msgstr[1] "Mäter {done} av {total} filer"
 
 #: src/ui/picture.rs
 msgid "Could not open the picture"
@@ -11015,131 +11015,131 @@ msgstr ""
 
 #: src/ui/replaygain.rs
 msgid "Calculate ReplayGain"
-msgstr ""
+msgstr "Beräkna ReplayGain"
 
 #: src/ui/replaygain.rs
 msgid "Tracks and Albums"
-msgstr ""
+msgstr "Spår och album"
 
 #: src/ui/replaygain.rs
 msgid "Tracks"
-msgstr ""
+msgstr "Spår"
 
 #: src/ui/replaygain.rs
 msgid "Albums"
-msgstr ""
+msgstr "Album"
 
 #. Translators: Calculate one value, as if the selected files were a single track.
 #: src/ui/replaygain.rs
 msgid "Selection as One Track"
-msgstr ""
+msgstr "Markeringen som ett spår"
 
 #. Translators: Calculate one value, as if the selected files were a single album.
 #: src/ui/replaygain.rs
 msgid "Selection as One Album"
-msgstr ""
+msgstr "Markeringen som ett album"
 
 #: src/ui/replaygain/dialog.rs
 msgid "Calculate and Save"
-msgstr ""
+msgstr "Beräkna och spara"
 
 #: src/ui/replaygain/dialog.rs
 msgid "None of the selected files has an album."
-msgstr ""
+msgstr "Ingen av de markerade filerna har ett album."
 
 #: src/ui/replaygain/dialog.rs
 msgid "None of the selected files can be measured."
-msgstr ""
+msgstr "Ingen av de markerade filerna kan mätas."
 
 #: src/ui/replaygain/dialog.rs src/ui/wizard/locks.rs
 #, rust-format
 msgid "{subtracks} subtrack"
 msgid_plural "{subtracks} subtracks"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{subtracks} delspår"
+msgstr[1] "{subtracks} delspår"
 
 #. Translators: {files} is a text such as “2 files”, {subtracks} one such as “3 subtracks”.
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "{files} and {subtracks}"
-msgstr ""
+msgstr "{files} och {subtracks}"
 
 #. Translators: {rows} is a text such as “2 files”, “3 subtracks” or both.
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "This measures {rows}, and saves the gain and the peak of each track and of {albums} album in the files. Values that they already have for these are replaced."
 msgid_plural "This measures {rows}, and saves the gain and the peak of each track and of {albums} albums in the files. Values that they already have for these are replaced."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Det här mäter {rows} och sparar förstärkningen och toppvärdet för varje spår och för {albums} album i filerna. Värden som de redan har för dessa ersätts."
+msgstr[1] "Det här mäter {rows} och sparar förstärkningen och toppvärdet för varje spår och för {albums} album i filerna. Värden som de redan har för dessa ersätts."
 
 #. Translators: {rows} is a text such as “2 files”, “3 subtracks” or both.
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "This measures {rows}, and saves the gain and the peak of {albums} album in the files. Values that they already have for these are replaced."
 msgid_plural "This measures {rows}, and saves the gain and the peak of {albums} albums in the files. Values that they already have for these are replaced."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Det här mäter {rows} och sparar förstärkningen och toppvärdet för {albums} album i filerna. Värden som de redan har för detta ersätts."
+msgstr[1] "Det här mäter {rows} och sparar förstärkningen och toppvärdet för {albums} album i filerna. Värden som de redan har för dessa ersätts."
 
 #. Translators: {rows} is a text such as “2 files”, “3 subtracks” or both.
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "This measures {rows}, and saves the gain and the peak of each track in the files. Values that they already have for these are replaced."
-msgstr ""
+msgstr "Det här mäter {rows} och sparar förstärkningen och toppvärdet för varje spår i filerna. Värden som de redan har för dessa ersätts."
 
 #: src/ui/replaygain/dialog.rs
 msgid "Tracks with the same album and album artist are one album. Without an album artist, they also have to be in the same folder. Only the selection counts. If you select a file and its subtracks for the same album, the whole file counts once."
-msgstr ""
+msgstr "Spår med samma album och albumartist är ett album. Utan albumartist måste de också ligga i samma mapp. Bara det som är markerat räknas. Om du markerar en fil och dess delspår för samma album räknas hela filen en gång."
 
 #: src/ui/replaygain/dialog.rs
 msgid "Files with the same album and album artist are one album. Without an album artist, they also have to be in the same folder. Only the selected files of an album count."
-msgstr ""
+msgstr "Filer med samma album och albumartist är ett album. Utan albumartist måste de också ligga i samma mapp. Bara de markerade filerna i ett album räknas."
 
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "{tracks} track has no album, and will be left out."
 msgid_plural "{tracks} tracks have no album, and will be left out."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{tracks} spår har inget album och utelämnas."
+msgstr[1] "{tracks} spår har inget album och utelämnas."
 
 #. Translators: Track values are the gain and the peak of a track by itself.
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "{tracks} track has no album, and will only get track values."
 msgid_plural "{tracks} tracks have no album, and will only get track values."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{tracks} spår har inget album och får bara spårvärden."
+msgstr[1] "{tracks} spår har inget album och får bara spårvärden."
 
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "{files} file could not be read, and will be left out."
 msgid_plural "{files} files could not be read, and will be left out."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil kunde inte läsas och utelämnas."
+msgstr[1] "{files} filer kunde inte läsas och utelämnas."
 
 #. Translators: Such a file is one that could not be read.
 #: src/ui/replaygain/dialog.rs
 msgid "An album gets no new values if the library knows that it has such a file. Otherwise only its other files count."
-msgstr ""
+msgstr "Ett album får inga nya värden om biblioteket vet att det har en sådan fil. Annars räknas bara dess andra filer."
 
 #. Translators: The file of a track cannot store the values.
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "{tracks} track has no place for some of these values. Only the library will have them."
 msgid_plural "{tracks} tracks have no place for some of these values. Only the library will have them."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{tracks} spår har ingen plats för några av värdena. De finns då bara i biblioteket."
+msgstr[1] "{tracks} spår har ingen plats för några av värdena. De finns då bara i biblioteket."
 
 #. Translators: Metadata in Files is a group of the settings.
 #: src/ui/replaygain/dialog.rs
 msgid "Like any save, this also applies your choices under Metadata in Files."
-msgstr ""
+msgstr "Som alltid när du sparar används även dina val under Metadata i filer."
 
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "{done} of {total} track has all its new values."
 msgid_plural "{done} of {total} tracks have all their new values."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{done} av {total} spår har alla sina nya värden."
+msgstr[1] "{done} av {total} spår har alla sina nya värden."
 
 #. Translators: Only some of the new values. This follows a sentence about those that
 #. have all of them.
@@ -11147,34 +11147,34 @@ msgstr[1] ""
 #, rust-format
 msgid "{tracks} track has only some of them."
 msgid_plural "{tracks} tracks have only some of them."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{tracks} spår har bara några av dem."
+msgstr[1] "{tracks} spår har bara några av dem."
 
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "{tracks} track has no album."
 msgid_plural "{tracks} tracks have no album."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{tracks} spår har inget album."
+msgstr[1] "{tracks} spår har inget album."
 
 #. Translators: The reason why the computer does not go to sleep.
 #: src/ui/replaygain/dialog.rs
 msgid "ReplayGain is being calculated"
-msgstr ""
+msgstr "ReplayGain beräknas"
 
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "Reading {done} of {total} file"
 msgid_plural "Reading {done} of {total} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Läser {done} av {total} fil"
+msgstr[1] "Läser {done} av {total} filer"
 
 #: src/ui/replaygain/dialog.rs
 #, rust-format
 msgid "Measured {done} of {total} track · {saved} saved"
 msgid_plural "Measured {done} of {total} tracks · {saved} saved"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Mätte {done} av {total} spår · {saved} sparade"
+msgstr[1] "Mätte {done} av {total} spår · {saved} sparade"
 
 #: src/ui/search.rs
 msgid "Search"
@@ -12159,466 +12159,466 @@ msgstr ""
 #. Translators: Edit Tags is the name of a window.
 #: src/ui/wizard.rs
 msgid "The text is too long to enter here, and its end may be missing. Paste it into the table of Edit Tags instead"
-msgstr ""
+msgstr "Texten är för lång för att anges här, och slutet kan saknas. Klistra in den i tabellen i Redigera taggar i stället"
 
 #: src/ui/wizard.rs
 msgid "Which tabs there are, and which tags are in them"
-msgstr ""
+msgstr "Vilka flikar som finns, och vilka taggar som är i dem"
 
 #: src/ui/wizard.rs
 msgid "E_dit"
-msgstr ""
+msgstr "R_edigera"
 
 #: src/ui/wizard.rs
 msgid "Change the tabs, or have a template of your own"
-msgstr ""
+msgstr "Ändra flikarna, eller gör en egen mall"
 
 #: src/ui/wizard.rs
 msgid "This value can no longer be changed"
-msgstr ""
+msgstr "Det här värdet kan inte längre ändras"
 
 #: src/ui/wizard.rs
 #, rust-format
 msgid "The choice of the template could not be saved: {error}"
-msgstr ""
+msgstr "Valet av mall kunde inte sparas: {error}"
 
 #: src/ui/wizard.rs
 msgid "_Previous"
-msgstr ""
+msgstr "_Föregående"
 
 #. Translators: Alt+P is the underlined letter of _Previous.
 #: src/ui/wizard.rs
 msgid "Go to the file before (Alt+P or Page Up)"
-msgstr ""
+msgstr "Gå till föregående fil (Alt+F eller Page Up)"
 
 #: src/ui/wizard.rs
 msgid "_Next"
-msgstr ""
+msgstr "_Nästa"
 
 #. Translators: Alt+N is the underlined letter of _Next.
 #: src/ui/wizard.rs
 msgid "Go to the next file (Alt+N or Page Down)"
-msgstr ""
+msgstr "Gå till nästa fil (Alt+N eller Page Down)"
 
 #. Translators: The place of the current file among all files.
 #: src/ui/wizard.rs
 #, rust-format
 msgid "{place} of {count}"
-msgstr ""
+msgstr "{place} av {count}"
 
 #: src/ui/wizard.rs
 msgid "This file could not be read"
-msgstr ""
+msgstr "Den här filen kunde inte läsas"
 
 #. Translators: Open the locks of all tags, so that each file has its own values.
 #: src/ui/wizard/commands.rs
 msgid "Unlock All"
-msgstr ""
+msgstr "Lås upp alla"
 
 #. Translators: {title} is the name of a tag. Tag Mapping is a page of the settings.
 #: src/ui/wizard/commands.rs
 #, rust-format
 msgid "{title} is hidden under Tag Mapping"
-msgstr ""
+msgstr "{title} är dold under Taggkoppling"
 
 #. Translators: {title} is the name of a tag, such as Track number. {files} is a
 #. text such as “3 files” or “3 subtracks”.
 #: src/ui/wizard/commands.rs
 #, rust-format
 msgid "{title} · all {files}"
-msgstr ""
+msgstr "{title} · alla {files}"
 
 #: src/ui/wizard/commands.rs
 msgid "Go to a tag first"
-msgstr ""
+msgstr "Gå till en tagg först"
 
 #. Translators: {title} is the name of a tag.
 #: src/ui/wizard/commands.rs
 #, rust-format
 msgid "{title} now goes to all files"
-msgstr ""
+msgstr "{title} gäller nu alla filer"
 
 #. Translators: {title} is the name of a tag, {files} a text such as “3 files”.
 #: src/ui/wizard/commands.rs
 #, rust-format
 msgid "{title} changed: {files}"
-msgstr ""
+msgstr "{title} ändrades: {files}"
 
 #. Translators: {title} is the name of a tag, {others} are the names of files.
 #: src/ui/wizard/commands.rs
 #, rust-format
 msgid "{title} not changed: {others}"
-msgstr ""
+msgstr "{title} ändrades inte: {others}"
 
 #. Translators: {title} is the name of a tag, {files} a text such as “3 files”, and
 #. {others} are the names of other files.
 #: src/ui/wizard/commands.rs
 #, rust-format
 msgid "{title} changed: {files} · Not changed: {others}"
-msgstr ""
+msgstr "{title} ändrades: {files} · Ändrades inte: {others}"
 
 #: src/ui/wizard/field.rs
 msgid "Read-only"
-msgstr ""
+msgstr "Kan inte redigeras"
 
 #. Translators: {reason} is a sentence.
 #: src/ui/wizard/field.rs
 #, rust-format
 msgid "Cannot save this edit. {reason}"
-msgstr ""
+msgstr "Kan inte spara den här ändringen. {reason}"
 
 #. Translators: The lock of a tag, for screen readers. {title} is the name of the tag.
 #: src/ui/wizard/field.rs
 #, rust-format
 msgid "{title}: the same in all files"
-msgstr ""
+msgstr "{title}: samma i alla filer"
 
 #: src/ui/wizard/field.rs
 msgctxt "button"
 msgid "Choose"
-msgstr ""
+msgstr "Välj"
 
 #: src/ui/wizard/field.rs
 msgid "Tap along to the song (F4)"
-msgstr ""
+msgstr "Knacka med i låtens takt (F4)"
 
 #: src/ui/wizard/field.rs
 msgctxt "button"
 msgid "Split"
-msgstr ""
+msgstr "Dela upp"
 
 #: src/ui/wizard/field.rs
 msgid "This text is too long to edit here"
-msgstr ""
+msgstr "Texten är för lång för att redigeras här"
 
 #: src/ui/wizard/field.rs
 msgid "Calculate the tempo from the sound. Check it by ear"
-msgstr ""
+msgstr "Beräkna tempot utifrån ljudet. Lyssna och kontrollera det"
 
 #. Translators: The calculated tempo beside this may be wrong.
 #: src/ui/wizard/field.rs
 msgid "? Unsure"
-msgstr ""
+msgstr "? Osäkert"
 
 #: src/ui/wizard/field.rs
 msgctxt "button"
 msgid "Calculate"
-msgstr ""
+msgstr "Beräkna"
 
 #. Translators: A file in a list, for screen readers.
 #: src/ui/wizard/files.rs
 msgid "changed"
-msgstr ""
+msgstr "ändrad"
 
 #. Translators: A file in a list, for screen readers.
 #: src/ui/wizard/files.rs
 msgid "unsure BPM"
-msgstr ""
+msgstr "osäkert BPM"
 
 #: src/ui/wizard/files.rs
 msgid "Unsure BPM"
-msgstr ""
+msgstr "Osäkert BPM"
 
 #: src/ui/wizard/form.rs
 msgid "Show the people of all roles in one list"
-msgstr ""
+msgstr "Visa personerna i alla roller i en lista"
 
 #. Translators: The name of a tab with an edit in it, for screen readers.
 #: src/ui/wizard/form.rs
 #, rust-format
 msgid "{title}, changed"
-msgstr ""
+msgstr "{title}, ändrad"
 
 #. Translators: {files} is a text such as “3 files” or “3 subtracks”.
 #: src/ui/wizard/locks.rs
 #, rust-format
 msgid "What you enter goes to all {files}. Click to let each have its own value (Ctrl+L)"
-msgstr ""
+msgstr "Det du anger gäller alla {files}. Klicka för att låta var och en ha sitt eget värde (Ctrl+L)"
 
 #. Translators: {files} is a text such as “3 files” or “3 subtracks”.
 #: src/ui/wizard/locks.rs
 #, rust-format
 msgid "What you enter goes to {some} of {files}. Click to let each have its own value (Ctrl+L)"
-msgstr ""
+msgstr "Det du anger gäller {some} av {files}. Klicka för att låta var och en ha sitt eget värde (Ctrl+L)"
 
 #: src/ui/wizard/locks.rs
 msgid "All have it already"
-msgstr ""
+msgstr "Alla har det redan"
 
 #. Translators: What a click on a lock does. {files} is a text such as “3 files”.
 #: src/ui/wizard/locks.rs
 #, rust-format
 msgid "Fills in the value: {files}"
-msgstr ""
+msgstr "Fyller i värdet: {files}"
 
 #. Translators: What a click on a lock does. {files} is a text such as “3 files”.
 #: src/ui/wizard/locks.rs
 #, rust-format
 msgid "Clears the value: {files}"
-msgstr ""
+msgstr "Tar bort värdet: {files}"
 
 #. Translators: What a click on a lock does. {files} is a text such as “3 files”.
 #: src/ui/wizard/locks.rs
 #, rust-format
 msgid "Replaces the value: {files}"
-msgstr ""
+msgstr "Ersätter värdet: {files}"
 
 #. Translators: {files} is a text such as “3 files” or “3 subtracks”.
 #: src/ui/wizard/locks.rs
 #, rust-format
 msgid "Same value for all {files}, also as you change it (Ctrl+L)"
-msgstr ""
+msgstr "Samma värde för alla {files}, även när du ändrar det (Ctrl+L)"
 
 #: src/ui/wizard/pictures.rs
 #, rust-format
 msgid "Edit for All {files} File"
 msgid_plural "Edit for All {files} Files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Redigera för {files} fil"
+msgstr[1] "Redigera för alla {files} filer"
 
 #: src/ui/wizard/pictures.rs
 msgid "Give all files the same cover, or change what they have"
-msgstr ""
+msgstr "Ge alla filer samma omslag, eller ändra det de har"
 
 #. Translators: Edit is the button beside the picture.
 #: src/ui/wizard/pictures.rs
 msgid "Most programs do not show this picture. Repair it with Edit."
-msgstr ""
+msgstr "De flesta program visar inte den här bilden. Reparera den med Redigera."
 
 #: src/ui/wizard/pictures.rs
 msgid "No pictures"
-msgstr ""
+msgstr "Inga bilder"
 
 #: src/ui/wizard/pictures.rs
 msgid "Add, replace or remove pictures of this file (F4)"
-msgstr ""
+msgstr "Lägg till, ersätt eller ta bort bilder i den här filen (F4)"
 
 #. Translators: The name of the tab with tags that the files have and the template does
 #. not.
 #: src/ui/wizard/template.rs
 msgid "Not in This Template"
-msgstr ""
+msgstr "Inte i den här mallen"
 
 #. Translators: The name of the tab with the user's own tags.
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Custom"
-msgstr ""
+msgstr "Egna"
 
 #: src/ui/wizard/template.rs
 msgctxt "template"
 msgid "Default"
-msgstr ""
+msgstr "Standard"
 
 #: src/ui/wizard/template.rs
 msgctxt "template"
 msgid "Advanced"
-msgstr ""
+msgstr "Avancerad"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Song"
-msgstr ""
+msgstr "Låt"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Album"
-msgstr ""
+msgstr "Album"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "People"
-msgstr ""
+msgstr "Personer"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Lyrics"
-msgstr ""
+msgstr "Låttext"
 
 #. Translators: The names to sort by, and the original artist, album and date.
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Sort & Original"
-msgstr ""
+msgstr "Sortering och original"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Other"
-msgstr ""
+msgstr "Övrigt"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Recording"
-msgstr ""
+msgstr "Inspelning"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Release"
-msgstr ""
+msgstr "Utgåva"
 
 #. Translators: A piece of music that can have several movements.
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Work"
-msgstr ""
+msgstr "Verk"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Links & File"
-msgstr ""
+msgstr "Länkar och fil"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Loudness"
-msgstr ""
+msgstr "Ljudstyrka"
 
 #: src/ui/wizard/template.rs
 msgctxt "tab"
 msgid "Identifiers"
-msgstr ""
+msgstr "Identifierare"
 
 #. Translators: An entry in a list of tags: all of the user's own tags that no tab has.
 #: src/ui/wizard/template/editor.rs
 msgid "Other custom tags"
-msgstr ""
+msgstr "Övriga egna taggar"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Delete this template"
-msgstr ""
+msgstr "Ta bort den här mallen"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Save as _New"
-msgstr ""
+msgstr "Spara som _ny"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Keep the former template too. This one needs another name"
-msgstr ""
+msgstr "Behåll även den tidigare mallen. Den här behöver ett annat namn"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Tabs"
-msgstr ""
+msgstr "Flikar"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Add _Tab"
-msgstr ""
+msgstr "Lägg till _flik"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Add a tab after the selected one"
-msgstr ""
+msgstr "Lägg till en flik efter den markerade"
 
 #. Translators: Remove a tab. The window also has the button “_Remove ›”.
 #: src/ui/wizard/template/editor.rs
 msgid "Remo_ve"
-msgstr ""
+msgstr "Ta _bort"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Remove the selected tab. Its tags are in no tab then"
-msgstr ""
+msgstr "Ta bort den markerade fliken. Dess taggar är då inte i någon flik"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Tags in the tab"
-msgstr ""
+msgstr "Taggar i fliken"
 
 #. Translators: Move a tag from the tab to the list beside it.
 #: src/ui/wizard/template/editor.rs
 msgid "_Remove ›"
-msgstr ""
+msgstr "Ta bo_rt ›"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Take the selected tag out of the tab"
-msgstr ""
+msgstr "Ta bort den markerade taggen från fliken"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Tags in no tab"
-msgstr ""
+msgstr "Taggar utan flik"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Put the selected tag into the tab"
-msgstr ""
+msgstr "Lägg den markerade taggen i fliken"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Keep the template and use it"
-msgstr ""
+msgstr "Behåll mallen och använd den"
 
 #. Translators: Tag Mapping is a page of the settings.
 #: src/ui/wizard/template/editor.rs
 msgid "Hidden under Tag Mapping, so that the wizard leaves it out"
-msgstr ""
+msgstr "Dold under Taggkoppling, så guiden utelämnar den"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Search tags"
-msgstr ""
+msgstr "Sök taggar"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Ta_b name"
-msgstr ""
+msgstr "F_liknamn"
 
 #: src/ui/wizard/template/editor.rs
 msgid "In no tab"
-msgstr ""
+msgstr "Utan flik"
 
 #: src/ui/wizard/template/editor.rs
 msgid "A tag can be in one tab only. Drag tabs and tags, or press Alt+Up and Alt+Down, to move them. If a file has a tag that is in no tab, an extra tab shows it."
-msgstr ""
+msgstr "En tagg kan bara vara i en flik. Dra flikar och taggar, eller tryck på Alt+Upp och Alt+Ned, för att flytta dem. Om en fil har en tagg som inte är i någon flik visas den i en extra flik."
 
 #: src/ui/wizard/template/editor.rs
 msgid "Delete Template"
-msgstr ""
+msgstr "Ta bort mall"
 
 #: src/ui/wizard/template/editor.rs
 msgid "(deleted custom tag)"
-msgstr ""
+msgstr "(borttagen egen tagg)"
 
 #: src/ui/wizard/template/editor.rs
 #, rust-format
 msgid "Tags in {tab}"
-msgstr ""
+msgstr "Taggar i {tab}"
 
 #: src/ui/wizard/template/editor.rs
 #, rust-format
 msgid "‹ Add to {tab}"
-msgstr ""
+msgstr "‹ Lägg till i {tab}"
 
 #: src/ui/wizard/template/editor.rs
 msgid "‹ Add to the tab"
-msgstr ""
+msgstr "‹ Lägg till i fliken"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Enter a name for the template"
-msgstr ""
+msgstr "Ange ett namn på mallen"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Another template has this name"
-msgstr ""
+msgstr "En annan mall har det här namnet"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Give each tab a name"
-msgstr ""
+msgstr "Ge varje flik ett namn"
 
 #: src/ui/wizard/template/editor.rs
 msgid "Put a tag into a tab"
-msgstr ""
+msgstr "Lägg en tagg i en flik"
 
 #. Translators: The name of a new tab until the user gives it another one.
 #: src/ui/wizard/template/editor.rs
 msgid "New Tab"
-msgstr ""
+msgstr "Ny flik"
 
 #: src/ui/wizard/template/file/share.rs
 msgid "Each tab needs a valid name."
-msgstr ""
+msgstr "Varje flik behöver ett giltigt namn."
 
 #: src/ui/wizard/template/file/share.rs
 msgid "The template has an unknown tag."
-msgstr ""
+msgstr "Mallen har en okänd tagg."
 
 #: src/ui/wizard/template/file/share.rs
 msgid "A tag occurs more than once in the template."
-msgstr ""
+msgstr "En tagg finns mer än en gång i mallen."
 
 #: src/ui/wizard/template/file/share.rs
 msgid "The template has no usable tags."
-msgstr ""
+msgstr "Mallen har inga användbara taggar."
 
 #. Translators: A failed update. {what} says what failed, {why} gives the reason.
 #: src/update.rs
