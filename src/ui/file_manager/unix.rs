@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gtk::{gio, glib, prelude::*};
+use gtk::{gio, prelude::*};
 use media_organizer::update;
 
 /// What `AppRun` sets for the app in an AppImage. A file manager would take the modules and settings
@@ -16,17 +16,20 @@ const OURS: [&str; 6] = [
     "__EGL_EXTERNAL_PLATFORM_CONFIG_FILENAMES",
 ];
 
-/// Open a folder or picture.
-pub(super) async fn open(window: &gtk::Window, path: &Path) -> Result<(), String> {
-    let context = RootExt::display(window).app_launch_context();
+pub(super) fn clear(context: &impl IsA<gio::AppLaunchContext>) {
     if update::appimage().is_some() {
         for variable in OURS {
             context.unsetenv(variable);
         }
     }
+}
+
+/// Open a folder or picture.
+pub(super) async fn open(window: &gtk::Window, path: &Path) -> Result<(), String> {
     let uri = gio::File::for_path(path).uri();
-    let opened = gio::AppInfo::launch_default_for_uri_future(&uri, Some(&context)).await;
-    opened.map_err(|error: glib::Error| error.to_string())
+    super::launch(window, &uri)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

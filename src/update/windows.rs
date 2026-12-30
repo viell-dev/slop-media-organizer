@@ -10,7 +10,6 @@ use std::{
     io,
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    process::Command,
     sync::Arc,
     thread,
     time::Duration,
@@ -158,7 +157,7 @@ impl Place {
             option
         };
         let program = self.folder.join("bin").join(PROGRAM);
-        Command::new(&setup.path)
+        crate::translation::command(&setup.path)
             .args(["/SILENT", "/NORESTART"])
             .arg(option("/DIR=", self.folder.clone()))
             .arg(option("/OPEN=", program.with_extension("exe")))
