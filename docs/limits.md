@@ -13,7 +13,7 @@ has more. [Supported formats](./formats.md) has the limits of single file format
   folders of deleted files such as `.Trash` and `$RECYCLE.BIN`, the folder
   `System Volume Information` of Windows, and links to folders. Links to files are followed.
 - **The library belongs to one computer.** There is no command that takes it to another one.
-  [What only the library knows](./library-only.md#back-up-the-library) says what a copy of it
+  [Folders and files of the app](./app-files.md#back-up-move-start-anew) says what a copy of it
   is good for.
 - **A folder that several computers use is not locked.**
   [One music folder on several computers](./library-only.md#one-music-folder-on-several-computers)

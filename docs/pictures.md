@@ -24,10 +24,8 @@ covers that the files have**.
 **Edit Pictures** is for the files that have a selected cell. Its list has each different picture
 once, with its type, its format and its size, and says how many of the files have it.
 
-- **Add** gives all these files a JPEG or PNG picture of up to 12 MB. It starts as the front
-  cover, in the place of the front covers that the files have. To keep those beside it, turn off
-  **Replace the front covers that the files have**. You can also drop picture files from your
-  file manager on the list, or paste a picture with Ctrl+V.
+- **Add** gives all these files another picture, as for the cover above. A picture can have up to
+  12 MB.
 - **Replace** puts another picture in the place of the selected one, with the same type.
 - **Remove** takes the selected pictures out of all these files.
 - **Type** says what a picture is, such as **Cover (front)**, **Cover (back)** or **Artist**, and

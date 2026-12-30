@@ -47,17 +47,9 @@ only count if that one is empty or missing.
   of the library that has something in that field, and counts them, as in "3 of 128". That is
   how you see what your files have in a field before you decide about it.
 
-The choices are the same six as for a [whole kind of metadata](./metadata.md#the-six-choices),
-here for one field:
-
-| Choice              | Does its value count? | What a save does with the field                          |
-| ------------------- | --------------------- | -------------------------------------------------------- |
-| **Read and write**  | Yes                   | Stores the value of the tag there, and adds the field    |
-| **Read and update** | Yes                   | Stores the value of the tag there if the file has it     |
-| **Read only**       | Yes                   | Leaves it as it is                                       |
-| **Read and remove** | Yes                   | Takes it out, and the value goes to the fields that stay |
-| **Remove**          | No                    | Takes it out                                             |
-| **Ignore**          | No                    | Leaves it as it is                                       |
+The choices are [the same six](./metadata.md#the-six-choices) as for a whole kind of metadata, and
+do the same with one field: **Read and write** adds the field to files that do not have it, **Read
+and update** does not, and with **Read and remove**, the value goes to the fields that stay.
 
 A save stores the value that you see in every field of the tag that is written or updated. So
 the fields of one tag never contradict each other after a save.

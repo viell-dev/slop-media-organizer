@@ -62,20 +62,10 @@ Whatever is in the files is the same in every program and on every computer.
 
 ## Back up the library
 
-The library is one folder on your computer:
-
-| System  | The folder of the library                                     |
-| ------- | ------------------------------------------------------------- |
-| Linux   | `~/.local/share/media-organizer`                              |
-| Windows | `%LOCALAPPDATA%\media-organizer`, which also has the settings |
-
-To back it up, close the app and copy the file `library.sqlite3` from there, with any files
-beside it whose names start with `library.sqlite3`. To bring a backup back, close the app and put
-these files in their place again.
-
-The library lists your files by where they are. So a backup fits the computer that it is from,
-and another one only if the music is in the same folders there. The app has no command that
-takes a library to another computer.
+A backup of your music folders does not have these values. Back up the library too, which is the
+file `library.sqlite3` in the folder of the app.
+[Back up, move, start anew](./app-files.md#back-up-move-start-anew) says how, and what a copy of
+it is good for.
 
 ## One music folder on several computers
 

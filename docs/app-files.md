@@ -47,12 +47,13 @@ were at first. The next time the app writes the file, it keeps a copy of the old
 
 Close the app before any of these.
 
-- **A backup** is a copy of the folders. [Back up the
-  library](./library-only.md#back-up-the-library) says what the library needs.
-- **On another computer**, the settings files work as they are. The library only fits if the music
-  is in the same folders there. Otherwise, add your music again, and the app reads the tags from the
-  files. Your custom tags and your choices under **Advanced** are in the library, so make them again
-  there too, before you save tags.
+- **A backup** is a copy of the folders. For the library alone, copy `library.sqlite3` with all
+  files beside it whose names start with `library.sqlite3`. To bring a backup back, put the files
+  in their place again.
+- **On another computer**, the settings files work as they are. The library lists your files by
+  where they are, so it only fits if the music is in the same folders there. Otherwise, add your
+  music again, and the app reads the tags from the files. Your custom tags and your choices under
+  **Advanced** are in the library, so make them again there too, before you save tags.
 - **To start anew**, delete the folders. The app then opens as on the first day. Your music files
   stay as they are.
 
