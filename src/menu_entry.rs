@@ -121,7 +121,7 @@ impl MenuEntry {
             };
             // The icon is there before a desktop looks for it.
             write(&self.icon, ICON)?;
-            write(&self.entry, entry(app, self.unpacks).as_bytes())
+            write(&self.entry, entry(ENTRY, app, self.unpacks).as_bytes())
         } else if self.opens() == Opens::This {
             delete(&self.entry)?;
             delete(&self.icon)
@@ -131,10 +131,11 @@ impl MenuEntry {
     }
 }
 
-/// The text of an entry that opens this program.
-fn entry(program: &str, unpacks: bool) -> glib::GString {
+/// The text of the tarball's entry, changed to open this program.
+fn entry(tarball: &str, program: &str, unpacks: bool) -> glib::GString {
     let file = KeyFile::new();
-    file.load_from_data(ENTRY, KeyFileFlags::NONE)
+    // The app can be in another language than the desktop, or get another one later.
+    file.load_from_data(tarball, KeyFileFlags::KEEP_TRANSLATIONS)
         .expect("the entry of the tarball is valid");
     // Desktops do not show the entry while the file is not there.
     file.set_string(GROUP, "TryExec", program);
@@ -197,17 +198,24 @@ mod tests {
 
     #[test]
     fn an_entry_opens_programs_with_any_name() {
+        // As if all languages were signed off.
+        let tarball = ENTRY.replace("\n#Comment[", "\nComment[");
         for path in [
             "/home/ada/Applications/Media_Organizer-x86_64.AppImage",
             "/mnt/a \"b\" 'c' $HOME `d` \\e\\\\f.AppImage",
             "/mnt/Mīdia – 音楽;x#1&2|3/\ttab and\nline",
         ] {
             let file = KeyFile::new();
-            file.load_from_data(&entry(path, true), KeyFileFlags::NONE)
-                .unwrap();
+            file.load_from_data(
+                &entry(&tarball, path, true),
+                KeyFileFlags::KEEP_TRANSLATIONS,
+            )
+            .unwrap();
             assert_eq!(program(&file).as_deref(), Some(path));
             assert_eq!(file.string(GROUP, "TryExec").unwrap(), path);
             assert_eq!(file.string(GROUP, "Icon").unwrap(), APP_ID);
+            let comment = file.locale_string(GROUP, "Comment", Some("sv")).unwrap();
+            assert!(comment.starts_with("Spela upp "), "{comment}");
         }
     }
 

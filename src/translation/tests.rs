@@ -101,6 +101,24 @@ fn preferences_and_the_build_switch() {
     }
 }
 
+/// Desktops read the entry as it is, so it only has the languages that every release has.
+#[test]
+fn the_desktop_entry_has_the_languages_that_are_signed_off() {
+    let entry = include_str!("../../packaging/io.github.viell_dev.MediaOrganizer.desktop");
+    for line in include_str!("../../po/languages")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+    {
+        let fields: Vec<_> = line.split('|').collect();
+        let comment = format!("Comment[{}]=", fields[0]);
+        assert_eq!(
+            entry.lines().any(|line| line.starts_with(&comment)),
+            !fields[2].trim().is_empty(),
+            "{comment}"
+        );
+    }
+}
+
 /// Context, English text and plural. Match the first arguments of the same macros as
 /// xgettext. Token trees skip comments and quoted examples, and keep nested macro calls.
 type Key = (String, String, String);
