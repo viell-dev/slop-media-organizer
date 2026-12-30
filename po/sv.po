@@ -7620,9 +7620,13 @@ msgstr ""
 msgid "Not all of these files are in a library folder"
 msgstr ""
 
+#: src/ui/convert/window.rs
+msgid "No useful format"
+msgstr ""
+
 #. Translators: “Show all formats” is the check box with that name.
 #: src/ui/convert/window.rs
-msgid "No format makes these files better or smaller without a loss. Turn on “Show all formats” to convert them anyway."
+msgid "Turn on “Show all formats” to convert these files anyway."
 msgstr ""
 
 #: src/ui/convert/window.rs

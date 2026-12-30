@@ -62,12 +62,16 @@ impl Formats {
     }
 
     /// List these formats. The chosen one stays if it is among them, and is the first one otherwise.
-    pub(super) fn offer(&self, targets: Vec<Target>) {
+    /// `none` stands there instead if there are no formats.
+    pub(super) fn offer(&self, targets: Vec<Target>, none: Option<&str>) {
         let chosen = self.chosen();
-        let names: Vec<_> = targets.iter().map(|target| target.title()).collect();
+        let mut names: Vec<_> = targets.iter().map(|target| target.title()).collect();
+        if names.is_empty() {
+            names.extend(none);
+        }
         self.filling.set(true);
         self.list.set_model(Some(&gtk::StringList::new(&names)));
-        self.list.set_sensitive(!names.is_empty());
+        self.list.set_sensitive(!targets.is_empty());
         self.offered.replace(targets);
         self.list.set_selected(0);
         if let Some(chosen) = chosen {

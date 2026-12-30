@@ -197,8 +197,9 @@ fn lossy(library: &Library) {
     wait_for(|| !window.is_visible());
 
     let window = open(library, &["Two.mp3"]);
-    wait_for(|| says(&window, "No format makes these files better"));
-    assert_eq!(formats(&window), [""; 0]);
+    wait_for(|| says(&window, "Turn on “Show all formats”"));
+    assert_eq!(formats(&window), ["No useful format"]);
+    assert!(!list_of(&window).is_sensitive());
     assert!(!is_offered(&window, "Convert"));
     // The format that all of them have is there too, for another folder.
     check(&window, FORMATS).set_active(true);
