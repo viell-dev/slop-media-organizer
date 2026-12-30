@@ -54,8 +54,6 @@ in its place.
 
 ## What comes next
 
-This is the last page about putting a collection in order. The pages about what exactly a save
-changes in each file format, about tags of your own, and the reference with all tags and settings
-are not written yet. Until then, the
-[full description of the app](https://github.com/viell-dev/slop-media-organizer/blob/main/README.md#using-the-app)
-has all of that.
+This is the last page about putting a collection in order. The next pages are for those who want
+to decide what exactly is in their files. They start with
+[what a save changes in a file](./metadata.md).

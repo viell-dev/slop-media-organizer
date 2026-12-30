@@ -49,6 +49,26 @@ Every preset can be chosen for every table. To keep columns that you have put to
 
 A preset does not change how wide the columns are.
 
+## A column that puts tags together
+
+A computed column shows several tags of a file as one text. **Full title** comes with the app. It
+shows the title with the subtitle and the version, as in `Slow Tide - Reprise (Live)`, and leaves
+out what a file does not have. Check it at the end of the list in **Manage Columns**. An **ƒ**
+marks such columns in the list and in their headings.
+
+To make one of your own:
+
+1. Choose **New Column** in **Manage Columns**.
+2. Type a **Name**.
+3. Put the column together under **What it shows**, from tags and texts, in the same way as
+   [a template for file names](./renaming.md#your-own-templates). A tag can have text before and
+   after it that is only shown if the file has the tag.
+4. Look at the **Preview**, which shows what the files in the list would get, and choose **Save**.
+
+**Edit** changes the selected computed column, and **Delete** removes it. You can sort by such a
+column, and a preset can have it. It has nothing to edit, so the tag editor does not show it, and
+a search does not look at it.
+
 ## Show, hide and resize the panels
 
 - **Show and hide:** the three buttons at the end of the toolbar above the files are for
