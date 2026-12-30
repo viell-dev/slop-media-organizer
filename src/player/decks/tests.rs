@@ -728,6 +728,56 @@ fn closing_a_blu_ray_popup_reports_the_position_in_the_video() {
     seek_in_menu_mode(&player, &events, number);
 }
 
+fn copy_all(from: &Path, to: &Path) {
+    fs::create_dir(to).unwrap();
+    for entry in fs::read_dir(from).unwrap().map(Result::unwrap) {
+        let to = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_all(&entry.path(), &to);
+        } else {
+            fs::copy(entry.path(), to).unwrap();
+        }
+    }
+}
+
+/// Many discs from a shop go on to their video after an introduction, instead of their menu.
+#[test]
+fn the_menu_of_a_blu_ray_opens_even_if_the_disc_starts_with_its_video() {
+    let folder = tempfile::tempdir().unwrap();
+    let index = disc("hdmv/BDMV/index.bdmv");
+    copy_all(index.parent().unwrap(), &folder.path().join("BDMV"));
+    let objects = folder.path().join("BDMV/MovieObject.bdmv");
+    let mut data = fs::read(&objects).unwrap();
+    // The disc begins with the fourth object, which jumps to title 3, the one with the menu.
+    assert_eq!(data[138..146], [0x21, 0x81, 0, 0, 0, 0, 0, 3]);
+    data[145] = 1;
+    fs::write(&objects, data).unwrap();
+    let (player, events, mpv) = with_menu();
+    let number = player.play(folder.path().join("BDMV/index.bdmv"));
+    if contents(&events, number).menu == DiscMenu::Unavailable {
+        return;
+    }
+    player.open_menu(number);
+    let seen = wait(&events, number, |event| {
+        matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown)
+            || matches!(event, Event::NoMenu(_) | Event::Ended)
+    });
+    assert!(matches!(seen.last(), Some(Event::Opened(_))), "{seen:?}");
+    buttons(&mpv, false);
+    player.navigate(number, DiscAction::Select);
+    let menu = |event: &Event| match event {
+        Event::Opened(contents) => Some(contents.menu),
+        _ => None,
+    };
+    wait(&events, number, |event| {
+        menu(event) == Some(DiscMenu::Playing)
+    });
+    // The menu does not come back while the video that was chosen there plays.
+    let seen = wait(&events, number, |event| at(event, 7));
+    let mut menus = seen.iter().filter_map(menu);
+    assert!(menus.all(|menu| menu == DiscMenu::Playing), "{seen:?}");
+}
+
 /// A DVD made with dvdauthor and a Blu-ray made with bdmvkit. Each starts with
 /// a blue video, with an orange one on the second button of a two-button menu.
 #[test]
