@@ -40,7 +40,8 @@ fn texts(packs: &[[u8; PACK]], kind: u8) -> HashMap<u8, String> {
     for (number, text) in (first..=99).zip(bytes.split(|byte| *byte == 0)) {
         // This stands for the text of the song before.
         if text != b"\t" {
-            last = encoding::decode(text).1;
+            // Some discs have a space where a name is missing.
+            encoding::decode(text).1.trim().clone_into(&mut last);
         }
         if !last.is_empty() {
             texts.insert(number, last.clone());
@@ -78,7 +79,7 @@ mod tests {
             b"",
             b"Caf\xe9 at the Harbor",
         ];
-        let artists: [&[u8]; 4] = [b"Ada Fern", b"\t", b"Ada Fern & Nora Vale", b"\t"];
+        let artists: [&[u8]; 4] = [b"Ada Fern ", b"\t", b"Ada Fern & Nora Vale", b"\t"];
         let other: [&[u8]; 2] = [b"Papierlaternen", b"Langsame Flut"];
         let all = [
             packs(0x80, 0, &titles),
@@ -102,6 +103,10 @@ mod tests {
         let both = "Ada Fern & Nora Vale";
         let artists = [(0, "Ada Fern"), (1, "Ada Fern"), (2, both), (3, both)];
         assert_eq!(texts.artists, expected(&artists));
+        assert_eq!(
+            Texts::read(&packs(0x81, 0, &[b" ", b" ", b"\t"])),
+            Texts::default()
+        );
         assert_eq!(Texts::read(&[]), Texts::default());
         assert_eq!(Texts::read(&all[0][..PACK - 1]), Texts::default());
     }

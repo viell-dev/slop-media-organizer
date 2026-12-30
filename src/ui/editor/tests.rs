@@ -142,8 +142,11 @@ fn save_information(root: &Path) {
         let toggle = widgets::<gtk::CheckButton>(&list.window).remove(0);
         (list, toggle)
     };
+    // These changes show at once, as there is nothing else.
     let (list, toggle) = open();
-    assert!(!toggle.is_active());
+    assert!(toggle.is_active());
+    assert_eq!(list.issues().len(), 1);
+    toggle.set_active(false);
     assert_eq!(list.list.model().unwrap().n_items(), 0);
     assert!(!list.show.is_sensitive());
     assert_eq!(list.note.text(), "(1 file)");

@@ -154,9 +154,14 @@ pub(super) fn preview(
     settings: PathBuf,
     show: impl Fn(Vec<RecordId>) + 'static,
 ) {
-    let active = key_file::read(&settings)
+    let is_on = key_file::read(&settings)
         .boolean(GROUP, OTHER)
         .unwrap_or(false);
+    // An empty list would not say what the button to open it has lit up for.
+    let active = is_on
+        || previews
+            .iter()
+            .all(|it| Row::preview(0, it, false).is_none());
     let toggle = gtk::CheckButton::builder()
         .label("Show _other changes")
         .use_underline(true)
