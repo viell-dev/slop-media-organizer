@@ -11,7 +11,7 @@ use super::{
     split_of, text,
     values::{get, owned},
 };
-use crate::{subtracks, translation};
+use crate::{subtracks, tr, translation};
 
 /// What a save does to one file that the grid does not show, and the values only the library has.
 #[derive(Clone, Debug, Default)]
@@ -255,19 +255,26 @@ fn pictures(file: InFile<'_>, plan: &Plan) -> Vec<SaveChange> {
                 changes.push(SaveChange::Field {
                     kind: step.kind,
                     tag: None,
-                    key: "Tags about pictures".to_owned(),
+                    key: tr!("Tags about pictures").to_owned(),
                     before: losses,
                     after: Vec::new(),
                 });
             }
         }
         let fields = fields.into_iter();
-        changes.extend(fields.map(|(key, [before, after])| SaveChange::Field {
-            kind: step.kind,
-            tag: Some((Field::Pictures, name.to_owned())),
-            key: if at.is_matroska() { "Attachments" } else { key }.to_owned(),
-            before,
-            after,
+        changes.extend(fields.map(|(key, [before, after])| {
+            SaveChange::Field {
+                kind: step.kind,
+                tag: Some((Field::Pictures, name.to_owned())),
+                key: if at.is_matroska() {
+                    tr!("Attachments")
+                } else {
+                    key
+                }
+                .to_owned(),
+                before,
+                after,
+            }
         }));
     }
     changes

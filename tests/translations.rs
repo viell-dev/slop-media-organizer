@@ -561,3 +561,38 @@ fn credits_explain_when_the_file_has_not_been_read() {
     };
     translated(reason);
 }
+
+#[test]
+fn picture_types_are_translated_only_for_display() {
+    use media_organizer::tags::pictures::{Encoding, Kind, Picture, fit};
+
+    start();
+    for kind in Kind::all() {
+        translated(&kind.title());
+        assert!(kind.file_name().is_ascii());
+    }
+    assert_eq!(Kind::FRONT.file_name(), "cover");
+    assert_eq!(Kind::all().nth(1).unwrap().file_name(), "back");
+    assert_eq!(Kind::all().nth(4).unwrap().file_name(), "lead-artist");
+    assert_eq!(Kind::OTHER.file_name(), "other");
+    assert_eq!(Encoding::Jpeg.title(), "JPEG");
+    translated(Encoding::Unknown.title());
+    translated(&Picture::with(b"not an image").unwrap_err());
+
+    let picture = Picture::with(b"\xff\xd8\xff\xe0picture").unwrap();
+    translated(&picture.name());
+    translated(&picture.about());
+    translated(&picture.facts(None)[1]);
+    let stored = fit(Format::Mp3, Location::Id3, &[], vec![picture.clone(); 3]).unwrap();
+    assert_eq!(stored[1].description, "Cover (front)");
+    assert_eq!(stored[2].description, "Cover (front) (2)");
+    for generated in stored {
+        assert_eq!(generated.own_description(), "");
+        assert_eq!(generated.name(), Kind::FRONT.title());
+    }
+    let own = picture.described(Kind::OTHER, "My {description}");
+    assert_eq!(own.own_description(), "My {description}");
+    translated(&own.name());
+    assert!(own.name().contains("My {description}"));
+    assert!(format!("{own:?}").starts_with("Other “My {description}”, JPEG, 11 bytes "));
+}

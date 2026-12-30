@@ -3067,6 +3067,171 @@ msgstr ""
 msgid "The pictures are too large for an Ogg FLAC file together"
 msgstr ""
 
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Other"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Png Icon"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Icon"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Cover (front)"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Cover (back)"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Leaflet"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Media"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Lead Artist"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Artist"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Conductor"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Band"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Composer"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Lyricist"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Recording Location"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "During Recording"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "During Performance"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Video Capture"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Fish"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Illustration"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Band Logotype"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture type"
+msgid "Publisher Logotype"
+msgstr ""
+
+#: src/tags/pictures.rs src/tags/plan/images.rs
+msgctxt "picture type"
+msgid "Image"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgid "Unknown format"
+msgstr ""
+
+#: src/tags/pictures.rs
+#, rust-format
+msgid "Cannot read the picture: {error}."
+msgstr ""
+
+#: src/tags/pictures.rs
+msgid "The picture has more than 12 MB. Make it smaller first."
+msgstr ""
+
+#: src/tags/pictures.rs
+msgid "Only JPEG and PNG files can be added, as every player shows them."
+msgstr ""
+
+#: src/tags/pictures.rs
+#, rust-format
+msgid "{kind} “{description}”"
+msgstr ""
+
+#: src/tags/pictures.rs
+#, rust-format
+msgid "{kind} ({file})"
+msgstr ""
+
+#: src/tags/pictures.rs
+#, rust-format
+msgid "{kind} ({file}) “{description}”"
+msgstr ""
+
+#. Translators: A picture in the file, e.g. “Cover (front), JPEG, 240 kB, damaged by Windows”.
+#: src/tags/pictures.rs
+#, rust-format
+msgid "{picture}, {format}, damaged by Windows"
+msgstr ""
+
+#: src/tags/pictures.rs
+#, rust-format
+msgid "{picture}, {format}"
+msgstr ""
+
+#: src/tags/pictures.rs
+msgctxt "picture stored as a link"
+msgid "Link"
+msgstr ""
+
+#: src/tags/pictures.rs
+#, rust-format
+msgid "{bytes} byte"
+msgid_plural "{bytes} bytes"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/tags/plan.rs
 msgid "The file still has a value in a field that a save leaves alone"
 msgstr ""
@@ -3151,9 +3316,12 @@ msgstr ""
 msgid "The app has not read the picture yet. Open the file again"
 msgstr ""
 
-#: src/tags/plan/images.rs
-msgctxt "picture type"
-msgid "Image"
+#: src/tags/preview.rs
+msgid "Tags about pictures"
+msgstr ""
+
+#: src/tags/preview.rs
+msgid "Attachments"
 msgstr ""
 
 #: src/tags/rating.rs
