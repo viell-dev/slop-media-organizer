@@ -1,20 +1,23 @@
 # Publishing a prerelease
 
-Use an x86-64 Linux checkout with the development dependencies in the
-[README](./README.md#development), Python 3.11 or newer, and an authenticated GitHub
-CLI with permission to push tags. GitHub Actions publishes the assets for Linux and Windows.
+Use an x86-64 Linux checkout with what [Building and checking](./docs/building.md) names, Python
+3.11 or newer, and an authenticated GitHub CLI with permission to push tags. GitHub Actions
+publishes the assets for Linux and Windows.
 
 ## Prepare the release
 
 1. Choose a bare SemVer version such as `0.1.0-alpha.2`. Set it in `Cargo.toml` and
    run `cargo check --offline` to update the lockfile. Check that the lockfile diff
-   only changes the package version. Update the version in the README, which also has
-   links to the files of the release, but not where it says what earlier builds did.
+   only changes the package version. Update the version in the README: its section
+   **Download** names it, and has it in the links to the installer and the AppImage.
 2. Move the **Unreleased** changes in [CHANGELOG.md](./CHANGELOG.md) to a section for
    the version, dated in UTC, and leave an empty **Unreleased** section. The workflow
    copies the dated section's body into the release notes, after a line with links to the
    installer and the AppImage. It joins the lines of each paragraph, as GitHub would show
-   every line break.
+   every line break. Where the notes send a reader to instructions, link to the page of the
+   [guide](https://viell-dev.github.io/slop-media-organizer/) that has them. The site shows that
+   page as this release has it once the release is published. Check that the pages in `docs/`
+   describe what the release changes.
 3. Decide whether the build has something that only a person can judge: how it looks
    and feels, or which of several ways to go. Without that, it needs no test request.
    Otherwise open and assign one before publication. Link it from the changelog section,
@@ -27,9 +30,9 @@ CLI with permission to push tags. GitHub Actions publishes the assets for Linux 
    description as its alternative text. Report the checks already run, including real
    input for gestures and shortcuts. Group the questions at the end and say which
    picture each is about. Let the tester use their own files and setup.
-4. Open a release preparation PR. Run formatting, Clippy, tests, Rustdoc and the GTK
-   smoke test from the README and wait for PR CI, which also makes the Windows
-   package and the installer and tries both. On Ubuntu 24.04, run
+4. Open a release preparation PR. Run [the checks](./docs/building.md#the-checks) and [the test
+   of the window](./docs/building.md#the-test-of-the-window), and wait for PR CI, which also
+   makes the Windows package and the installer and tries both. On Ubuntu 24.04, run
    `packaging/package-linux.sh` with an output directory, check the checksum,
    extract into a temporary directory, and start the packaged binary. Run
    `packaging/package-appimage.sh` with an output directory where Docker is available,
@@ -129,12 +132,13 @@ tar -xzf "$archive" -C "$prefix"
 Set `commit` to the verified release commit SHA if using a new shell. Run the last
 command on a GTK desktop or suitable virtual display, confirm the window opens, and
 close it. Check the release's version, notes and prerelease flag. Record the results in
-the release PR. If the build has a test request, add direct links to the verified assets
-and the README installation instructions to it before handoff.
+the release PR. If the build has a test request, add direct links to the verified assets and to
+the page that says [how to install
+it](https://viell-dev.github.io/slop-media-organizer/install) before handoff.
 
-Check the AppImage in the same way, and update an AppImage of the previous release with its
-**Update** button. The new version has to start after **Restart Now**, and show its version
-under **Updates** in **Settings**.
+Check the AppImage in the same way as the tarball, and update an AppImage of the previous release
+with its **Update** button. The new version has to start after **Restart Now**, and show its
+version under **Updates** in **Settings**.
 
 ```sh
 file=Media_Organizer-x86_64.AppImage
@@ -186,16 +190,18 @@ separately. Their sources come from a snapshot of Debian testing, so a rebuild a
 Update the snapshot date and the package versions together in `build-media.sh`. Publish a build when
 a fix affects playing or reading a file.
 
-The commands for the Windows package are in the [README](./README.md#windows). `gh attestation
-verify` takes the names of the package and the installer in the same way. Install the app on a
-computer without development tools, as it is to find all libraries in its own folder. If the previous
-release can update itself, install that one first, and use its **Update** button. The app has to open
-again after **Restart Now**, and show the new version under **Updates** in **Settings**.
+`gh attestation verify` takes the names of the package and the installer for Windows in the same
+way, and [Check a download](./docs/packages.md#check-a-download) has the command that checks them
+on Windows. Install the app on a computer without development tools, as it is to find all libraries
+in its own folder. If the previous release can update itself, install that one first, and use its
+**Update** button. The app has to open again after **Restart Now**, and show the new version under
+**Updates** in **Settings**.
 
 ## The Windows package
 
-`packaging/package_windows.py` makes it on Windows. Besides what the README names, it needs the
-MSYS2 packages in `.github/actions/windows/action.yml`:
+`packaging/package_windows.py` makes it on Windows. Besides what [the build on
+Windows](./docs/building.md#on-windows) needs, it needs the MSYS2 packages in
+`.github/actions/windows/action.yml`:
 
 ```powershell
 python packaging/package_windows.py OUTPUT_DIRECTORY

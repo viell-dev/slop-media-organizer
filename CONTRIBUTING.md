@@ -1,11 +1,15 @@
 # Contributing
 
-The app is in beta. [README.md](./README.md) says what it does, and the
-[open issues](https://github.com/viell-dev/slop-media-organizer/issues) what is planned.
-Discuss other features and major dependencies in an issue before implementing them.
+The app is in beta. The [guide](https://viell-dev.github.io/slop-media-organizer/) says what it
+does, and the [open issues](https://github.com/viell-dev/slop-media-organizer/issues) what is
+planned. Discuss other features and major dependencies in an issue before implementing them.
 
-Use a task branch from `main` and submit a pull request. Run every check listed in
-[README.md](./README.md#development); CI must pass before merge. Review the whole
+[How the app is built](./docs/architecture.md) says what is where in the code, and what must never
+happen to a user's file. [Building and checking](./docs/building.md) has what you need to build the
+app on Linux and on Windows. Translators start with [Translating the app](./docs/translating.md).
+
+Use a task branch from `main` and submit a pull request. Run
+[the checks](./docs/building.md#the-checks) first; CI must pass before merge. Review the whole
 diff for correctness, idiomatic Rust, privacy, and agreement with documentation.
 The author reviews every change after verification. Request an independent
 review when complexity or sensitivity warrants it.
@@ -171,8 +175,6 @@ macro examples, including the ones that must fail to compile. The last part of t
 dialog in that test to find labels, tips and placeholders without brackets. Remove a panel’s texts
 from the list of exceptions as you mark them.
 
-Each row in [po/languages](./po/languages) has the locale, the name in that language and the
-maintainer who signed off on it. Leave the last field empty until then. To try drafts, set
-`ALLOW_UNCHECKED_LANGUAGES=1` when building, then choose a language in **Settings → Appearance** and
-restart. The two forms for one and many work for English and Swedish. Check the rules before adding
-another language.
+[Translating the app](./docs/translating.md) says how a language starts, how a draft is tried in the
+app, and when a release has it. The two forms for one and many work for English and Swedish. A
+language with other rules needs a change to the code in `src/translation` first.
