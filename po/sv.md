@@ -19,7 +19,8 @@ and the words that come up again and again, so that one thing has the same name 
 - A sentence that names a label, a button or a menu item has exactly the text of that label.
 - Many English texts say “it” for a file that is named elsewhere. A file, a folder, a disc, a list
   and a tag are “den”. A subtrack, a name, a value, a field and a format are “det”.
-- “could not” is “kunde inte” and “cannot” is “kan inte”. An error does not blame the user.
+- “could not” is “kunde inte” and “cannot” is “kan inte”, but “cannot access” is “kommer inte åt”.
+  An error does not blame the user.
 - “a save” is something that the user does: “när du sparar”.
 - Names of formats, fields, programs and the folder `incoming` stay as they are.
 
@@ -61,27 +62,27 @@ The first table was agreed with the maintainer.
 
 ### Tags and the tag editor
 
-| English                 | Swedish                          | Remark                                                                                                         |
-| ----------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| field                   | fält                             | Where a file stores a tag, such as `TPE1`.                                                                     |
-| kind of metadata        | slags metadata                   | Such as ID3v2 or APEv2.                                                                                        |
-| Tag Mapping             | Taggkoppling                     | Not “mappning”, which looks like it is about folders. A mapped field is “kopplat”, an unmapped one “okopplat”. |
-| custom tag              | egen tagg                        |                                                                                                                |
-| column, row, cell       | kolumn, rad, cell                |                                                                                                                |
-| edit (what was changed) | ändring                          |                                                                                                                |
-| pending, unsaved        | osparad                          |                                                                                                                |
-| Apply, Discard          | Verkställ, Förkasta              |                                                                                                                |
-| split (verb, noun)      | dela upp, uppdelning             |                                                                                                                |
-| joiner                  | bindeord                         | “feat.” or “&” between two artists.                                                                            |
-| sort order, Artist sort | sorteringsnamn, Sorteringsartist | The tags that a list is sorted by.                                                                             |
-| credits, people         | medverkande, personer            |                                                                                                                |
-| performer, musicians    | musiker                          | With an instrument or a voice.                                                                                 |
-| computed column         | beräknad kolumn                  |                                                                                                                |
-| pattern, placeholder    | mönster, platshållare            |                                                                                                                |
-| cleanup rule            | rensningsregel                   |                                                                                                                |
-| Uppercase, Lowercase    | Versaler, Gemener                | Title case is “Stor bokstav i varje ord”, sentence case “Stor bokstav först”.                                  |
-| preset, default         | förinställning, standard         |                                                                                                                |
-| Preview                 | Förhandsvisning                  |                                                                                                                |
+| English                 | Swedish                            | Remark                                                                                                         |
+| ----------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| field                   | fält                               | Where a file stores a tag, such as `TPE1`.                                                                     |
+| kind of metadata        | slags metadata                     | Such as ID3v2 or APEv2.                                                                                        |
+| Tag Mapping             | Taggkoppling                       | Not “mappning”, which looks like it is about folders. A mapped field is “kopplat”, an unmapped one “okopplat”. |
+| custom tag              | egen tagg                          |                                                                                                                |
+| column, row, cell       | kolumn, rad, cell                  |                                                                                                                |
+| edit (what was changed) | ändring                            |                                                                                                                |
+| pending, unsaved        | osparad                            |                                                                                                                |
+| Apply, Discard          | Verkställ, Förkasta                |                                                                                                                |
+| split (verb, noun)      | dela upp, uppdelning               |                                                                                                                |
+| joiner                  | bindeord                           | “feat.” or “&” between two artists.                                                                            |
+| sort order, Artist sort | sorteringsnamn, Artist (sortering) | The tags that a list is sorted by.                                                                             |
+| credits, people         | medverkande, personer              |                                                                                                                |
+| performer, musicians    | musiker                            | With an instrument or a voice.                                                                                 |
+| computed column         | beräknad kolumn                    |                                                                                                                |
+| pattern, placeholder    | mönster, platshållare              |                                                                                                                |
+| cleanup rule            | rensningsregel                     |                                                                                                                |
+| Uppercase, Lowercase    | Versaler, Gemener                  | Title case is “Stor bokstav i varje ord”, sentence case “Stor bokstav först”.                                  |
+| preset, default         | förinställning, standard           |                                                                                                                |
+| Preview                 | Förhandsvisning                    |                                                                                                                |
 
 ### Sound and playback
 
