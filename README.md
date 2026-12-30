@@ -747,7 +747,8 @@ them.
 - **DVDs** need `libdvdcss`. If a DVD seems to need it and it is not there, the player says so. A
   drive gives out the keys of a DVD only if it is set to the region of the DVD, and a new drive is
   set to none. `libdvdcss` then works the keys out by itself. That can take half a minute for a
-  title, and can fail for parts of a disc, whose picture is broken then.
+  title, and can fail for parts of a disc, whose picture is broken then. On Windows,
+  `libdvdcss-2.dll` has to be in the folder `bin` of the app.
 - **Blu-ray discs** need `libaacs` and a file with keys, `KEYDB.cfg`, in the folder
   `~/.config/aacs`. Both cost nothing, and most Linux distributions have the library. This plays the
   discs whose keys are in the file. Some discs have a second protection, BD+, and need `libbdplus`
@@ -759,8 +760,8 @@ them.
 
 So far, only MakeMKV on Linux has been tried with the app, and no UHD discs (4K), which also need a
 drive that can read them. On Windows, the folder for the keys is `%APPDATA%\aacs`, and
-`libaacs.dll`, `libgcrypt-20.dll` and `libgpg-error-0.dll` have to be in the folder of the app.
-[What Blu-ray discs need](https://github.com/viell-dev/slop-media-organizer/issues/366) has the
+`libaacs.dll`, `libgcrypt-20.dll` and `libgpg-error-0.dll` have to be in the folder `bin` of the
+app. [What Blu-ray discs need](https://github.com/viell-dev/slop-media-organizer/issues/366) has the
 details.
 
 Discs can be rated, tagged and put in the playlist like other videos, and all that you enter for

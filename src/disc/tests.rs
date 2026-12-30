@@ -103,6 +103,22 @@ fn a_disc_goes_by_its_folder() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn a_dvd_at_the_top_of_a_drive_gets_a_path_that_its_library_finds() {
+    // This is never a drive for discs, for which it depends on libdvdcss.
+    for (kind, place, device) in [
+        (Container::Dvd, r"C:\", r"C:\."),
+        (Container::Dvd, r"C:\Concert", r"C:\Concert"),
+        (Container::Dvd, r"C:\Concert.iso", r"C:\Concert.iso"),
+        (Container::BluRay, r"C:\", r"C:\"),
+    ] {
+        let place = place.into();
+        let disc = Disc { kind, place };
+        assert_eq!(disc.device().to_str(), Some(device));
+    }
+}
+
 #[test]
 fn discs_are_read_as_what_they_are() {
     let dir = tempfile::tempdir().unwrap();
