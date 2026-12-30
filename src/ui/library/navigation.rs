@@ -19,11 +19,14 @@ use gtk::{gdk, gio, glib, graphene, prelude::*};
 use media_organizer::{
     library::{Choice, Condition, LibraryId, Request, RootId, Scope},
     tags::Custom,
+    tr,
 };
 
 pub(super) use self::indexed::{Browse, Shown};
 #[cfg(test)]
 use self::locations::Drive;
+#[cfg(test)]
+pub(super) use self::locations::Failure;
 use self::{busy::Busy, tree::Tree};
 pub(in crate::ui) use self::{
     layout::{Group, Layout},
@@ -186,9 +189,9 @@ impl Navigation {
         let busy = Rc::default();
         let factory = row_factory(&tree.menus, &list, &busy);
         list.set_factory(Some(&factory));
-        list.update_property(&[gtk::accessible::Property::Label(
-            "Libraries, folders and tags",
-        )]);
+        list.update_property(&[gtk::accessible::Property::Label(tr!(
+            "Libraries, folders and tags"
+        ))]);
         install_menu_keys(&tree.menus, &list);
         tree.locations.set_list(&list);
         let widget = gtk::ScrolledWindow::builder()
@@ -501,7 +504,7 @@ impl Navigation {
     }
 
     /// Open drives with `opener`.
-    pub(super) fn set_opener(&self, opener: impl AsyncFn(u32) -> Result<(), String> + 'static) {
+    pub(super) fn set_opener(&self, opener: impl AsyncFn(u32) -> Result<(), Failure> + 'static) {
         self.tree.locations.set_opener(opener);
     }
 

@@ -135,7 +135,7 @@ fn details(entry: &Entry, custom: &Custom, length: Option<u64>) -> [Vec<Detail>;
     let duration = length.map(|seconds| {
         let known = seconds > 0 || entry.content.info().is_some();
         Detail {
-            label: "Duration",
+            label: tr!("Duration"),
             by: None,
             values: whole(known.then(|| clock(seconds))),
             tip: String::new(),
@@ -179,10 +179,10 @@ impl NowPlaying {
             .css_classes(Panel::NowPlaying.classes())
             .build();
         let name = tr!("Now Playing");
-        let close = close_button(name, &widget);
+        let close = close_button(tr!("Close Now Playing"), &widget);
         widget.append(&heading(&gtk::Label::new(Some(name)), &[&close]));
         let nothing = gtk::Label::builder()
-            .label("Nothing was played yet.")
+            .label(tr!("Nothing was played yet."))
             .css_classes(["dim-label"])
             .wrap(true)
             .build();
@@ -252,9 +252,9 @@ impl NowPlaying {
             entry.values(Field::Album, custom).join(", ")
         };
         self.cover.name(&if album.trim().is_empty() {
-            "Cover".to_owned()
+            tr!("Cover").to_owned()
         } else {
-            format!("Cover of {}", printable_string(&album))
+            tr!("Cover of {album}", album = printable_string(&album))
         });
         let words = (!custom.hidden(Field::Lyrics)).then(|| entry.values(Field::Lyrics, custom));
         // A file beside a recording has lyrics for the recording as a whole.
@@ -277,7 +277,8 @@ impl NowPlaying {
         }
         if detail.values.is_empty() {
             let empty = value_label();
-            empty.set_text("(empty)");
+            // Translators: Stands where the value of a tag would be.
+            empty.set_text(tr!("(empty)"));
             empty.add_css_class("dim-label");
             field.append(&empty);
         }

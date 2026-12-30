@@ -10,7 +10,6 @@ use std::{
 };
 
 use gtk::{accessible::Property, glib, prelude::*};
-use media_organizer::tr;
 
 mod frame;
 mod pair;
@@ -42,17 +41,16 @@ pub(super) fn heading(title: &gtk::Label, controls: &[&gtk::Button]) -> gtk::Box
     heading
 }
 
-/// The button in the heading of a panel that closes it.
-pub(super) fn close_button(name: &str, panel: &gtk::Box) -> gtk::Button {
-    let label = tr!("Close {name}", name);
+/// The button in the heading of a panel that closes it. The label names the panel.
+pub(super) fn close_button(label: &str, panel: &gtk::Box) -> gtk::Button {
     let button = gtk::Button::builder()
         .child(&Icon::Close.image())
-        .tooltip_text(&label)
+        .tooltip_text(label)
         .focus_on_click(false)
         .valign(gtk::Align::Center)
         .build();
     show_hand(&button);
-    button.update_property(&[Property::Label(&label)]);
+    button.update_property(&[Property::Label(label)]);
     let panel = panel.downgrade();
     button.connect_clicked(move |_| {
         if let Some(panel) = panel.upgrade() {

@@ -21,17 +21,16 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::natural;
+use media_organizer::{natural, tr, tr_in};
 
+#[cfg(test)]
+pub(in crate::ui::library) use self::open::Failure;
 use self::{
     drives::{Monitor, can_follow},
     open::{Opener, Progress},
 };
 use super::{Icon, Node, Target, printable, selection_target};
 use crate::ui::soon;
-
-/// The name of the row.
-pub(super) const NAME: &str = "This device";
 
 /// How long the fixed places have to appear before the desktop is asked for its drives.
 const DRIVES_DELAY: Duration = Duration::from_millis(50);
@@ -71,7 +70,7 @@ impl Drive {
                 target: Target::Drive(number),
                 icon: Some(self.icon),
                 name: printable(&self.name),
-                tooltip: "Not mounted. Choose it to open it.".to_owned(),
+                tooltip: tr!("Not mounted. Choose it to open it.").to_owned(),
                 leaf: false,
             },
             (None, None) => return None,
@@ -92,9 +91,9 @@ impl Places {
     /// The places that are always there, by their names.
     fn fixed(&self) -> impl Iterator<Item = (&'static str, &PathBuf, Icon)> {
         let file_system = self.file_system.iter();
-        [("Home", &self.home, Icon::Home)]
+        [(tr_in!("folder", "Home"), &self.home, Icon::Home)]
             .into_iter()
-            .chain(file_system.map(|top| ("File System", top, Icon::FileSystem)))
+            .chain(file_system.map(|top| (tr!("File System"), top, Icon::FileSystem)))
     }
 }
 

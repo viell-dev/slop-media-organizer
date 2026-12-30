@@ -22,7 +22,7 @@ use super::{
 };
 use crate::{
     testing::{Locked, name, symlink},
-    ui::{canvas::input, custom_tags::Samples, icons::Icon, issues},
+    ui::{canvas::input, custom_tags::Samples, icons::Icon, issues, library::navigation::Failure},
 };
 
 const CHOOSE: &str = "Choose a folder under This device to list its files";
@@ -508,7 +508,7 @@ fn unmounted_drive(library: &Library, dir: &Path) {
 
     navigation.choose(1, "Share");
     wait_for(|| attempts.get() == 1);
-    answer.replace(Some(Err("could not be opened: it is far away".to_owned())));
+    answer.replace(Some(Err(Failure::Desktop("it is far away".to_owned()))));
     let failed = "Share could not be opened: it is far away · Press F5 to try again";
     wait_for(|| library.summary.text() == failed);
     activate(library, "refresh");
@@ -533,12 +533,12 @@ fn unmounted_drive(library: &Library, dir: &Path) {
     navigation.expand(1, "Share", true);
     wait_for(|| attempts.get() == 3);
     assert_eq!(library.summary.text(), "Share · Opening…");
-    answer.replace(Some(Err("was not opened".to_owned())));
+    answer.replace(Some(Err(Failure::Dismissed)));
     wait_for(|| library.summary.text().starts_with("Share was not opened"));
     assert!(!navigation.is_expanded(1, "Share"), "to be expanded again");
     // One that is expanded just after it was chosen is opened once, also if that fails at once.
     navigation.choose(1, "Home");
-    answer.replace(Some(Err("was not opened".to_owned())));
+    answer.replace(Some(Err(Failure::Dismissed)));
     navigation.choose(1, "Share");
     navigation.expand(1, "Share", true);
     wait_for(|| library.summary.text().starts_with("Share was not opened"));

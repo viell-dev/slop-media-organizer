@@ -24,6 +24,7 @@ use media_organizer::{
     player::Part,
     reorder::To,
     tags::Custom,
+    tr, tr_mark, translation,
 };
 
 use super::{
@@ -62,11 +63,15 @@ const FIRST_ROWS: i32 = 11;
 
 /// The commands of the panel, as `playlist.<name>`: label, name and keys.
 const COMMANDS: [(&str, &str, &str); 5] = [
-    ("Move Up", "move-up", "<Alt>Up|<Alt>KP_Up"),
-    ("Move Down", "move-down", "<Alt>Down|<Alt>KP_Down"),
-    ("Randomize Order", "randomize", ""),
-    ("Remove from Playlist", "remove", "Delete|KP_Delete"),
-    ("Clear Playlist", "clear", ""),
+    (tr_mark!("Move Up"), "move-up", "<Alt>Up|<Alt>KP_Up"),
+    (tr_mark!("Move Down"), "move-down", "<Alt>Down|<Alt>KP_Down"),
+    (tr_mark!("Randomize Order"), "randomize", ""),
+    (
+        tr_mark!("Remove from Playlist"),
+        "remove",
+        "Delete|KP_Delete",
+    ),
+    (tr_mark!("Clear Playlist"), "clear", ""),
 ];
 
 pub(super) struct PlaylistPanel {
@@ -131,7 +136,7 @@ impl PlaylistPanel {
             .orientation(gtk::Orientation::Vertical)
             .css_classes(Panel::Playlist.classes())
             .build();
-        let close = close_button("Playlist", &widget);
+        let close = close_button(tr!("Close Playlist"), &widget);
         widget.append(&heading(&summary, &[&close]));
         widget.append(&list);
         widget.append(&problem);
@@ -187,7 +192,7 @@ impl PlaylistPanel {
             });
             self.actions.add_action(&action);
             let name = format!("playlist.{name}");
-            let item = gio::MenuItem::new(Some(label), Some(&name));
+            let item = gio::MenuItem::new(Some(translation::find(label)), Some(&name));
             if let Some(first) = trigger.split('|').next().filter(|key| !key.is_empty()) {
                 item.set_attribute_value("accel", Some(&first.to_variant()));
                 keys.add_shortcut(gtk::Shortcut::new(
@@ -199,9 +204,9 @@ impl PlaylistPanel {
         }
         let place = menu.n_items();
         menu.append_item(&file_manager::song_item(None));
-        menu.append(Some("Select All"), Some("grid.select-all"));
+        menu.append(Some(tr!("Select All")), Some("grid.select-all"));
         menu.append(
-            Some("Delete Files from Disk"),
+            Some(tr!("Delete Files from Disk")),
             Some("win.delete-from-playlist"),
         );
         self.widget
@@ -280,16 +285,23 @@ impl PlaylistPanel {
     /// Show what the playlist has, and enable the commands that apply.
     fn changed(&self) {
         // A new grid names itself after the file list.
-        self.canvas.update_property(&[Property::Label("Playlist")]);
+        let name = tr!("Playlist");
+        self.canvas.update_property(&[Property::Label(name)]);
         let (songs, selected) = self
             .canvas
             .read_grid(|grid| (grid.rows(), grid.selected_count() > 0));
         let seconds = self.read(Playlist::duration_ms) / 1000;
         self.summary.set_text(&if songs == 0 {
-            "The playlist is empty. Select files and press Ctrl+Enter to add them.".to_owned()
+            tr!("The playlist is empty. Select files and press Ctrl+Enter to add them.").to_owned()
         } else {
             let songs = self.read(Rows::of_playlist).text();
-            format!("Playlist · {songs} · {}", length(seconds))
+            tr!(
+                // Translators: {songs} is “12 files” or “2 files, 3 subtracks”, and {length} is
+                // the time that all of them take, as in “1:02:45”.
+                "Playlist · {songs} · {length}",
+                songs,
+                length = length(seconds)
+            )
         });
         for (_, name, _) in COMMANDS {
             let action = self.actions.lookup_action(name);
@@ -343,9 +355,12 @@ impl PlaylistPanel {
                 // It stays as it is for the user to look at.
                 self.widget.set_visible(true);
                 let file = self.file.display();
-                return self.report(&format!(
-                    "Changes to this playlist are not saved. Could not read {file}: {error}"
-                ));
+                let problem = tr!(
+                    "Changes to this playlist are not saved. Could not read {file}: {error}",
+                    file,
+                    error = error.text(translation::find)
+                );
+                return self.report(&problem, &error.text(|reason| reason));
             }
         };
         let when = fs::metadata(&self.file).and_then(|file| file.modified());
@@ -413,7 +428,8 @@ impl PlaylistPanel {
         if now.revision != stored.revision {
             if let Err(error) = self.read(|playlist| write(&self.file, playlist)) {
                 // The place would be one in songs that are not stored.
-                return self.report(&format!("Could not save the playlist: {error}"));
+                let problem = tr!("Could not save the playlist: {error}", error);
+                return self.report(&problem, &error);
             }
             stored.revision = now.revision;
         }
@@ -427,9 +443,8 @@ impl PlaylistPanel {
                 settings.set_uint64(group, asked, progress.asked as u64);
             });
             if let Err(error) = written {
-                return self.report(&format!(
-                    "Could not save the place in the playlist: {error}"
-                ));
+                let problem = tr!("Could not save the place in the playlist: {error}", error);
+                return self.report(&problem, &error);
             }
             stored.progress = progress;
         }
@@ -437,9 +452,9 @@ impl PlaylistPanel {
     }
 
     /// Say why the playlist is not stored.
-    fn report(&self, problem: &str) {
-        // The window may be closing.
-        eprintln!("{problem}");
+    fn report(&self, problem: &str, error: &str) {
+        // The window may be closing. The log is in English.
+        eprintln!("The playlist {} is not saved: {error}", self.file.display());
         self.problem.set_text(problem);
         self.problem.set_visible(true);
     }
@@ -543,17 +558,35 @@ fn part_of(file: &Song, within: Within) -> Song {
 /// A file in the stored playlist, or a song within it.
 type Line = (PathBuf, Option<Within>);
 
+/// Why the stored playlist cannot be read.
+#[derive(Debug)]
+enum Unreadable {
+    System(io::Error),
+    /// What is wrong with it, in English. It is marked for translation.
+    Content(&'static str),
+}
+
+impl Unreadable {
+    /// The reason in the language that `find` looks up.
+    fn text(&self, find: impl Fn(&'static str) -> &'static str) -> String {
+        match self {
+            Self::System(error) => error.to_string(),
+            Self::Content(reason) => find(reason).to_owned(),
+        }
+    }
+}
+
 /// The files that the playlist at `path` names, and the order in which it plays them if it is
 /// shuffled. Other addresses are left out.
-fn read(path: &Path) -> io::Result<(Vec<Line>, Option<Vec<RecordId>>)> {
+fn read(path: &Path) -> Result<(Vec<Line>, Option<Vec<RecordId>>), Unreadable> {
     let text = match fs::read_to_string(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        text => text?,
+        text => text.map_err(Unreadable::System)?,
     };
-    let invalid = |reason| Err(io::Error::new(io::ErrorKind::InvalidData, reason));
     if text.contains('\0') {
         // GLib cannot take it, and it is no text.
-        return invalid("it is damaged");
+        // Translators: The {error} in “Could not read {file}: {error}”, about a playlist.
+        return Err(Unreadable::Content(tr_mark!("it is damaged")));
     }
     let order = text.lines().find_map(|line| {
         line.strip_prefix(SHUFFLED)
@@ -577,7 +610,8 @@ fn read(path: &Path) -> io::Result<(Vec<Line>, Option<Vec<RecordId>>)> {
         }
     }
     if files.len() > MAX_ROWS as usize {
-        return invalid("it has too many files");
+        // Translators: The {error} in “Could not read {file}: {error}”, about a playlist.
+        return Err(Unreadable::Content(tr_mark!("it has too many files")));
     }
     Ok((files, order))
 }
@@ -703,7 +737,7 @@ mod tests {
             (many + "file:///b\n", "it has too many files"),
         ] {
             fs::write(&file, text).unwrap();
-            assert_eq!(read(&file).unwrap_err().to_string(), reason);
+            assert_eq!(read(&file).unwrap_err().text(|text| text), reason);
         }
     }
 }

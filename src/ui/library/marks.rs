@@ -12,6 +12,7 @@ use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::{
     library::{Edited, FileId, Song, Stamp, save_in_file},
     tags::{self, FAVORITE, Field, Fields, SEPARATOR, Version},
+    tr,
 };
 
 use super::{
@@ -140,7 +141,7 @@ impl PlayerBar {
             .as_ref()
             .is_some_and(|played| played.song.is_file() && !played.heard().is_file());
         let label = if whole {
-            "Favorite for the whole file"
+            tr!("Favorite for the whole file")
         } else {
             Field::Favorite.display_name()
         };

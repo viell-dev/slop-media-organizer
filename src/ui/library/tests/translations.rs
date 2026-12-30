@@ -1,7 +1,7 @@
 //! Open the main window with long, conspicuous translations.
 
 use super::*;
-use crate::ui::testing::unmarked;
+use crate::ui::testing::{unmarked, unmarked_in_menu};
 
 pub(in crate::ui) fn translate(app: &gtk::Application) {
     media_organizer::translation::start_test_language(include_str!(
@@ -13,20 +13,14 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
     let (window, library) = build(app, &paths, None);
     window.present();
     wait_for(|| library.welcome.is_visible() && library.state.borrow().is_idle());
-
-    let (marked, mut missing) = unmarked(&window);
-    assert!(marked >= 18, "only saw {marked} texts in the test language");
-    missing.retain(|text| !UNTRANSLATED.contains(&text.as_str()));
-    assert!(missing.is_empty(), "unmarked texts: {missing:?}");
+    check("the empty window", unmarked(&window), 60);
 
     let music = dir.path().join("Music {name}");
     fs::create_dir(&music).unwrap();
-    fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac"),
-        music.join("a.flac"),
-    )
-    .unwrap();
-    library.show_folder(music);
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    fs::copy(tests.join("playback/silence.flac"), music.join("a.flac")).unwrap();
+    fs::write(music.join("a.lrc"), "La la").unwrap();
+    library.show_folder(music.clone());
     wait_for_library(&library, 1, 0);
     wait_or_tell(
         || {
@@ -37,6 +31,11 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
         },
         || library.summary.text().to_string(),
     );
+    song(&window, &library);
+    navigation(&library, &music);
+    pictures(&window, &library);
+    // Once a menu was open, the window has its texts.
+    lists(&library);
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -108,42 +107,121 @@ fn names_and_keys() {
     assert_eq!(languages::display_name("xyz"), "xyz");
 }
 
-// The app name, shortcuts and values, and the texts of panels still to be translated.
-// Remove the latter as each panel gets its marks.
-const UNTRANSLATED: &[&str] = &[
-    "100%",
-    "Bars",
-    "Close Video",
-    "Crossfade: 5 seconds",
-    "Dots",
-    "Equalizer: off",
-    "Every file in My Library",
-    "Every file of every library",
-    "F11",
-    "Fire",
-    "Folders on this computer and its drives, outside the library",
-    "Fullscreen",
-    "Media Organizer",
-    "Mist",
-    "Mute (Ctrl+M)",
-    "My Library",
-    "Next (Ctrl+N)",
-    "Not rated",
-    "Nothing was played yet.",
-    "Play (Ctrl+P)",
-    "Previous (Ctrl+B)",
-    "Repeat: off (Ctrl+L)",
-    "Shuffle (Ctrl+U)",
-    "Star",
-    "Stop (Ctrl+Shift+P)",
-    "Style",
-    "The playlist is empty. Select files and press Ctrl+Enter to add them.",
-    "Theater Mode",
-    "Theater mode",
-    "This device",
-    "Video",
-    "Video menu",
-    "Visualizer (or the picture of a video)",
-    "Wave",
-    "Whirl",
+/// Everything that a window or a menu says is in the test language, and there are at least this
+/// many such texts, so that a test which looks at the wrong place fails.
+#[track_caller]
+fn check(place: &str, (marked, mut missing): (usize, Vec<String>), least: usize) {
+    // Numbers, times and paths are the same in every language. Values can stand side by side.
+    let is_value = |text: &str| {
+        !text.contains(char::is_alphabetic)
+            || (text.starts_with('⟦') && text.ends_with('⟧'))
+            || Path::new(text).is_absolute()
+            || [UNTRANSLATED, VALUES, REPLAYGAIN]
+                .iter()
+                .any(|texts| texts.contains(&text))
+    };
+    missing.retain(|text| !text.split(" · ").all(is_value));
+    assert!(missing.is_empty(), "unmarked texts of {place}: {missing:?}");
+    assert!(marked >= least, "only {marked} texts of {place}");
+}
+
+/// A song that plays, in the list, the playlist and Now Playing.
+fn song(window: &gtk::ApplicationWindow, library: &Library) {
+    let player = &library.player;
+    input::double_click_row(&library.canvas, 0);
+    wait_for(|| player.now_playing.lyrics.source().is_some());
+    wait_for(|| player.time.text().starts_with("0:01 / "));
+    wait_for(|| enabled(library, "add-to-playlist"));
+    activate(library, "add-to-playlist");
+    wait_for(|| player.playlist.canvas.read_grid(Grid::rows) == 1);
+    check("the window with a song", unmarked(window), 60);
+    // The other states of the buttons.
+    for command in ["play-pause", "repeat", "shuffle", "crossfade", "stop"] {
+        activate(library, command);
+        check(command, unmarked(window), 60);
+    }
+}
+
+/// The menus of the lists. The commands for the columns come after those looked at here.
+fn lists(library: &Library) {
+    for (place, canvas, least) in [
+        ("the menu of a file", &library.canvas, 10),
+        ("the menu of a song", &library.player.playlist.canvas, 7),
+    ] {
+        let menu = input::right_click_row(canvas, 0);
+        let commands = menu.menu_model().unwrap().item_link(0, "section").unwrap();
+        check(place, unmarked_in_menu(&commands), least);
+        menu.popdown();
+    }
+}
+
+/// The menus of the libraries, of a folder in one and of a folder outside them.
+fn navigation(library: &Library, music: &Path) {
+    let state = library.state.borrow();
+    let folder = |path: &str| Target::Folder {
+        root: state.roots[0].id,
+        path: path.into(),
+    };
+    for (target, least) in [
+        (Target::Library(state.libraries[0].id), 5),
+        (folder(""), 5),
+        (folder("Album"), 5),
+        (Target::Place(music.to_owned()), 5),
+        (Target::Place(music.join("..")), 5),
+    ] {
+        let menu = state.menu(&target, true).unwrap();
+        check(&format!("{target:?}"), unmarked_in_menu(&menu), least);
+    }
+}
+
+fn has_chapters(menu: &gio::MenuModel) -> bool {
+    let (_, missing) = unmarked_in_menu(menu);
+    missing.iter().any(|text| text.starts_with("Second song"))
+}
+
+/// The visualizer and a video, with their menus.
+fn pictures(window: &gtk::ApplicationWindow, library: &Library) {
+    let video = &library.player.video;
+    let menus = || {
+        let buttons = widgets::<gtk::MenuButton>(&video.panel).into_iter();
+        let buttons = buttons.filter(gtk::MenuButton::is_visible);
+        buttons.filter_map(|button| button.menu_model())
+    };
+    library.player.picture.emit_clicked();
+    wait_for(|| video.visualizer.is_mapped());
+    check("the visualizer", unmarked(window), 60);
+    for menu in menus() {
+        check("the menu of the visualizer", unmarked_in_menu(&menu), 9);
+    }
+    super::video::play(library, "playback/concert.mkv");
+    wait_for(|| video.shows());
+    activate(library, "play-pause");
+    wait_for(|| menus().any(|menu| has_chapters(&menu)));
+    check("the window with a video", unmarked(window), 60);
+    for menu in menus() {
+        check("the menu of the video", unmarked_in_menu(&menu), 7);
+    }
+}
+
+// The app name, a shortcut, and the name of the first library, which is in the index.
+const UNTRANSLATED: &[&str] = &["F11", "Media Organizer", "My Library"];
+
+// What the files of this test have in them.
+const VALUES: &[&str] = &[
+    "AC3 5.1",
+    "FLAC ⟦stereo··⟧",
+    "First__song",
+    "First_song",
+    "Hall",
+    "La la",
+    "Music {name}",
+    "Second song",
+];
+
+// Still to be marked, with the windows of ReplayGain.
+const REPLAYGAIN: &[&str] = &[
+    "Albums",
+    "Calculate ReplayGain",
+    "Tracks",
+    "Tracks and Albums",
 ];

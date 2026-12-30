@@ -69,7 +69,7 @@ use media_organizer::{
     menu_entry::MenuEntry,
     player::Output,
     tags::is_cd,
-    tr, tr_count,
+    tr, tr_count, tr_in,
 };
 
 #[cfg(not(windows))]
@@ -1785,41 +1785,45 @@ impl State {
         };
         let menu = gio::Menu::new();
         if target.can_play() {
-            menu.append(Some("Play"), Some("win.play-listed"));
-            menu.append(Some("Add to Playlist"), Some("win.add-listed-to-playlist"));
+            let play = tr_in!("command", "Play");
+            menu.append(Some(play), Some("win.play-listed"));
+            let add = tr!("Add to Playlist");
+            menu.append(Some(add), Some("win.add-listed-to-playlist"));
         }
         match target {
             Target::All | Target::Library(_) => {
-                menu.append(Some("New Library"), Some("win.new-library"));
+                menu.append(Some(tr!("New Library")), Some("win.new-library"));
                 if let Target::Library(id) = target {
-                    menu.append(Some("Add Folder"), Some("win.add-folder"));
+                    menu.append(Some(tr!("Add Folder")), Some("win.add-folder"));
                     let command = |label, action| {
                         let item = gio::MenuItem::new(Some(label), None);
                         item.set_action_and_target_value(Some(action), Some(&id.0.to_variant()));
                         menu.append_item(&item);
                     };
-                    command("Rename Library", "win.rename-library");
+                    command(tr!("Rename Library"), "win.rename-library");
                     if self.libraries.len() > 1 {
-                        command("Remove Library", "win.remove-library");
+                        command(tr!("Remove Library"), "win.remove-library");
                     }
                 }
             }
             Target::Folder { root, path } | Target::UnavailableIn { root, path } => {
                 let folder = self.root(*root)?.folder(path);
-                menu.append_item(&item("Refresh", "win.refresh-folder", &folder));
+                menu.append_item(&item(tr!("Refresh"), "win.refresh-folder", &folder));
                 menu.append_item(&file_manager::open_item(&folder));
                 if path.as_os_str().is_empty() {
                     // Not in a section of its own. GTK adds the line between sections once the
                     // menu has its size, which then is too small.
                     if self.libraries.len() > 1 {
-                        menu.append_item(&item("Move to Library", "win.move-to-library", &folder));
+                        let label = tr!("Move to Library");
+                        menu.append_item(&item(label, "win.move-to-library", &folder));
                     }
-                    let label = "Remove Folder from Library";
+                    let label = tr!("Remove Folder from Library");
                     menu.append_item(&item(label, "win.remove-from-library", &folder));
                 }
                 // Under Unavailable files, the row does not show the files that would go.
                 if matches!(target, Target::Folder { .. }) {
-                    menu.append_item(&item("Delete Folder", "win.delete-folder", &folder));
+                    let label = tr!("Delete Folder");
+                    menu.append_item(&item(label, "win.delete-folder", &folder));
                 }
             }
             // A music CD cannot be in the library. On Windows, only the drive knows that it is one. The
@@ -1827,14 +1831,15 @@ impl State {
             Target::Place(folder) if cfg!(unix) && is_cd(folder) => {}
             Target::Place(folder) => {
                 let label = if self.locate(folder).is_some() {
-                    "Show in Library"
+                    tr!("Show in Library")
                 } else {
-                    "Add to Library"
+                    tr!("Add to Library")
                 };
                 menu.append_item(&item(label, "win.add-to-library", folder));
                 menu.append_item(&file_manager::open_item(folder));
                 if deletable {
-                    menu.append_item(&item("Delete Folder", "win.delete-folder", folder));
+                    let label = tr!("Delete Folder");
+                    menu.append_item(&item(label, "win.delete-folder", folder));
                 }
             }
             _ => {}

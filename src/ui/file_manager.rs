@@ -14,12 +14,13 @@ use media_organizer::{
     issues::{access_reason, full},
     library::{Presence, Song},
     tags::is_on_cd,
+    tr_mark, translation,
 };
 
 const LABEL: &str = if cfg!(windows) {
-    "Show in Explorer"
+    tr_mark!("Show in Explorer")
 } else {
-    "Show in File Manager"
+    tr_mark!("Show in File Manager")
 };
 const GROUP: &str = "file-manager";
 /// The names of the actions. Each takes the path of what the command is about.
@@ -47,7 +48,7 @@ pub(super) fn open_item(folder: &Path) -> gio::MenuItem {
 }
 
 fn item(action: &str, path: Option<&Path>) -> gio::MenuItem {
-    let item = gio::MenuItem::new(Some(LABEL), None);
+    let item = gio::MenuItem::new(Some(translation::find(LABEL)), None);
     let target = path.map(ToVariant::to_variant);
     // GTK turns a command off that does not have the path its action takes.
     item.set_action_and_target_value(Some(&format!("{GROUP}.{action}")), target.as_ref());
@@ -142,7 +143,9 @@ pub(super) fn target(menu: &gtk::PopoverMenu) -> Option<PathBuf> {
         value.get::<String>()
     };
     let index = (0..model.n_items())
-        .find(|&index| text(index, gio::MENU_ATTRIBUTE_LABEL).as_deref() == Some(LABEL))
+        .find(|&index| {
+            text(index, gio::MENU_ATTRIBUTE_LABEL).as_deref() == Some(translation::find(LABEL))
+        })
         .expect("the menu has the command");
     let path = model.item_attribute_value(index, gio::MENU_ATTRIBUTE_TARGET, None)?;
     path.get()

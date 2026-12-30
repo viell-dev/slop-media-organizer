@@ -23,6 +23,7 @@ use futures_channel::mpsc;
 use gtk::{accessible::Property, gdk, gio, glib, prelude::*};
 use media_organizer::{
     player::{Contents, DiscAction, DiscMenu, Kind, Output, Player, Screen},
+    tr, tr_in,
     visualizer::Style,
 };
 
@@ -153,8 +154,8 @@ impl Place {
         widget.add_overlay(&reason);
         Self {
             title: gtk::Label::new(None),
-            choices: menu_button("Video menu", &choices.model),
-            styles: menu_button("Style", &styles.model),
+            choices: menu_button(tr!("Video menu"), &choices.model),
+            styles: menu_button(tr_in!("visualizer", "Style"), &styles.model),
             widget,
             area,
             reason,
@@ -185,8 +186,21 @@ impl Place {
     }
 }
 
-const fn name(video: bool) -> &'static str {
-    if video { "Video" } else { "Visualizer" }
+fn name(video: bool) -> &'static str {
+    if video {
+        tr!("Video")
+    } else {
+        tr!("Visualizer")
+    }
+}
+
+/// The button that closes the panel with one of the two.
+fn close_label(video: bool) -> &'static str {
+    if video {
+        tr!("Close Video")
+    } else {
+        tr!("Close Visualizer")
+    }
 }
 
 /// The address of an OpenGL function. GTK calls them through libepoxy, which has a variable with
@@ -337,13 +351,13 @@ impl Video {
         let (panel, theater) = (column(), column());
         let to_theater = gtk::Button::builder()
             .child(&Icon::Theater.image())
-            .tooltip_text("Theater mode")
+            .tooltip_text(tr!("Theater mode"))
             .action_name("win.theater")
             .focus_on_click(false)
             .valign(gtk::Align::Center)
             .build();
         show_hand(&to_theater);
-        to_theater.update_property(&[Property::Label("Theater mode")]);
+        to_theater.update_property(&[Property::Label(tr!("Theater mode"))]);
         let ask: Rc<OnceCell<Ask>> = Rc::default();
         let asked = Rc::clone(&ask);
         let choices = Choices::new(move |wish| {
@@ -354,16 +368,16 @@ impl Video {
         let visualizer = Visualizer::new();
         let styles = Styles::new(&visualizer);
         let places = [(); 2].map(|()| Place::new(&choices, &styles));
-        let close = close_button("Video", &panel);
+        let close = close_button(close_label(true), &panel);
         places[0].build(&panel, &[&to_theater, &close]);
-        let leave = close_button("theater mode", &theater);
+        let leave = close_button(tr!("Close theater mode"), &theater);
         places[1].build(&theater, &[&leave]);
         let area = gtk::GLArea::builder()
             .auto_render(false)
             .focusable(true)
             .visible(false)
             .build();
-        area.update_property(&[Property::Label("Video")]);
+        area.update_property(&[Property::Label(name(true))]);
         let video = Rc::new(Self {
             panel,
             toggle,
@@ -745,7 +759,10 @@ impl Video {
     /// Say in place of the picture that there is none for this reason. The sound is still heard.
     pub(super) fn go_without_picture(&self, reason: &str) {
         self.prepared.set(true);
-        let text = format!("There is no picture, as OpenGL cannot be used: {reason}");
+        let text = tr!(
+            "There is no picture, as OpenGL cannot be used: {reason}",
+            reason
+        );
         for place in &self.places {
             place.reason.set_text(&text);
         }
@@ -905,7 +922,8 @@ impl Video {
         match self.inhibits.take() {
             Some(cookie) if !wanted => app.uninhibit(cookie),
             None if wanted => {
-                let why = Some("There is something to watch");
+                // Translators: Desktops show this as the reason why the screen stays on.
+                let why = Some(tr!("There is something to watch"));
                 let flags = gtk::ApplicationInhibitFlags::IDLE;
                 let cookie = app.inhibit(Some(&window), flags, why);
                 self.inhibits
@@ -1014,9 +1032,12 @@ impl Video {
     fn show_toggle(&self) {
         let shows = self.shows();
         let (icon, tip) = if shows {
-            (Icon::Video, "Video (or the visualizer for songs)")
+            (Icon::Video, tr!("Video (or the visualizer for songs)"))
         } else {
-            (Icon::Visualizer, "Visualizer (or the picture of a video)")
+            (
+                Icon::Visualizer,
+                tr!("Visualizer (or the picture of a video)"),
+            )
         };
         icon.show_in(&self.toggle);
         self.toggle.set_active(self.is_open());
@@ -1035,9 +1056,9 @@ impl Video {
         for place in &self.places {
             place.set_video(!visualizes);
         }
-        let label = format!("Close {}", name(!visualizes));
-        self.close.set_tooltip_text(Some(&label));
-        self.close.update_property(&[Property::Label(&label)]);
+        let label = close_label(!visualizes);
+        self.close.set_tooltip_text(Some(label));
+        self.close.update_property(&[Property::Label(label)]);
         self.panel
             .set_visible(visualizes || shows && self.watches());
         around.columns.set_visible(view == View::Panel);

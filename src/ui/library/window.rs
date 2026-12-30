@@ -164,7 +164,7 @@ impl Library {
 
     fn navigation_panel(&self) -> gtk::Box {
         let panel = column(Panel::Navigation);
-        let close = close_button(tr!("Navigation"), &panel);
+        let close = close_button(tr!("Close Navigation"), &panel);
         let title = gtk::Label::new(Some(tr!("Navigation")));
         panel.append(&heading(&title, &[&close]));
         let toolbar = Toolbar::new(tr!("Navigation"));
