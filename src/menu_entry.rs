@@ -7,7 +7,7 @@ use std::{
 
 use gtk::glib::{self, FileError, KeyFile, KeyFileFlags};
 
-use crate::{APP_ID, issues::access_reason, update};
+use crate::{APP_ID, issues::access_reason, tr, update};
 
 const GROUP: &str = "Desktop Entry";
 
@@ -112,9 +112,12 @@ impl MenuEntry {
         if wanted {
             let app = self.app.to_str().filter(|app| !app.contains(['%', '=']));
             let Some(app) = app else {
-                let reason = "Desktops cannot open a program with “%”, “=” or text that is not \
-                              Unicode in its path. Rename it, or move it to another folder";
-                return Err(format!("{}: {reason}", self.app.display()));
+                return Err(tr!(
+                    // Translators: {path} is the path to the AppImage. Keep the signs % and =.
+                    "{path}: Desktops cannot open a program with “%”, “=” or text that is not \
+                     Unicode in its path. Rename it, or move it to another folder",
+                    path = self.app.display()
+                ));
             };
             // The icon is there before a desktop looks for it.
             write(&self.icon, ICON)?;
@@ -168,15 +171,21 @@ fn write(path: &Path, content: &[u8]) -> Result<(), String> {
     let made = path.parent().map_or(Ok(()), fs::create_dir_all);
     made.map_err(|error| access_reason(&error))
         .and_then(|()| glib::file_set_contents(path, content).map_err(|error| error.to_string()))
-        .map_err(|reason| format!("Could not write {}: {reason}", path.display()))
+        .map_err(|reason| {
+            tr!(
+                "Could not write {file}: {reason}",
+                file = path.display(),
+                reason
+            )
+        })
 }
 
 fn delete(path: &Path) -> Result<(), String> {
     match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(format!(
-            "Could not delete {}: {}",
-            path.display(),
-            access_reason(&error)
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(tr!(
+            "Could not delete {file}: {reason}",
+            file = path.display(),
+            reason = access_reason(&error)
         )),
         _ => Ok(()),
     }

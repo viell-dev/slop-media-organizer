@@ -1178,3 +1178,18 @@ fn the_library_explains_a_conflict_and_keeps_the_path_and_version() {
     translated(&Initial::Other.to_string());
     assert_eq!(Initial::Letter('A').to_string(), "A");
 }
+
+#[test]
+fn the_application_menu_explains_a_refused_path_without_writing_an_entry() {
+    use media_organizer::menu_entry::{MenuEntry, Opens};
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("100% {path}.AppImage");
+    let entry = MenuEntry::new(path.clone(), false, dir.path());
+    let reason = entry.set_with(true, || unreachable!()).unwrap_err();
+    translated(&reason);
+    assert!(reason.contains("100% {path}.AppImage"));
+    assert_eq!(entry.app(), path);
+    assert_eq!(entry.opens(), Opens::Nothing);
+}

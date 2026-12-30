@@ -2070,6 +2070,22 @@ msgstr ""
 msgid "It has no lyrics"
 msgstr ""
 
+#. Translators: {path} is the path to the AppImage. Keep the signs % and =.
+#: src/menu_entry.rs
+#, rust-format
+msgid "{path}: Desktops cannot open a program with “%”, “=” or text that is not Unicode in its path. Rename it, or move it to another folder"
+msgstr ""
+
+#: src/menu_entry.rs
+#, rust-format
+msgid "Could not write {file}: {reason}"
+msgstr ""
+
+#: src/menu_entry.rs
+#, rust-format
+msgid "Could not delete {file}: {reason}"
+msgstr ""
+
 #: src/musicbrainz/client.rs
 msgid "Enter an album, artist, barcode, catalog number or release link."
 msgstr ""
