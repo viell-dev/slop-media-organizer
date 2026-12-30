@@ -212,10 +212,7 @@ impl Columns {
     #[must_use]
     pub fn title(&self, field: FieldId) -> Cow<'_, str> {
         match self.get(field) {
-            Column::Tag(Field::Custom(id)) => self
-                .custom
-                .get(id)
-                .map_or(Cow::Borrowed(""), |tag| Cow::Borrowed(tag.name.as_str())),
+            Column::Tag(tag) => self.custom.display_name(tag).into(),
             Column::Computed(_) => self
                 .computed(field)
                 .map_or("", Computed::display_name)

@@ -480,7 +480,8 @@ impl Form {
         let name = &self.widgets.name;
         let custom = self.custom.borrow();
         if self.is_custom() {
-            name.set_text(custom.display_name(self.field));
+            // The window already says Edit Custom Tag. Only the name itself is editable.
+            name.set_text(custom.english_name(self.field));
             let label = row(0, tr!("_Name"), name.upcast_ref());
             name.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
         } else {

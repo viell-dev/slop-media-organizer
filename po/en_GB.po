@@ -3080,6 +3080,12 @@ msgstr ""
 msgid "{tag} ({field}) only allows {first}, {second} or {third}. Use Edit Tag to set individual fields."
 msgstr ""
 
+#. Translators: A custom tag that has the same name as a translated tag.
+#: src/tags/custom.rs
+#, rust-format
+msgid "{name} (custom tag)"
+msgstr ""
+
 #: src/tags/custom.rs
 msgid "Choose fields to write in Edit Tag"
 msgstr ""
