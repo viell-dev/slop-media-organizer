@@ -4,7 +4,6 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
-    fmt::Write,
     rc::Rc,
     sync::{
         Arc,
@@ -19,14 +18,15 @@ use media_organizer::{
     folder::{Calculated, Calculation, Measured, Records},
     grid::{Grid, RecordId, Source},
     library::{FileId, Job, Saver},
+    tr, tr_count,
 };
 
-use super::{Measuring, count_rows, title};
+use super::{Measuring, title};
 use crate::ui::{
     appearance::Panel,
     custom_tags::CustomTags,
     dialog,
-    editor::{self, File, Versions, count},
+    editor::{self, File, Versions},
     icons::Icon,
     issues::{self, ListButton},
     session::Hold,
@@ -85,7 +85,6 @@ struct Run {
     indexed: Vec<Option<FileId>>,
     /// Each selected file and each selected song has one row.
     rows: usize,
-    with_songs: bool,
     custom_tags: Rc<CustomTags>,
 }
 
@@ -122,7 +121,7 @@ pub(in crate::ui) fn open(
     body.append(&bar);
     body.append(&issues.widget);
     content.append(&body);
-    let commit = gtk::Button::with_label("Calculate and Save");
+    let commit = gtk::Button::with_label(tr!("Calculate and Save"));
     commit.set_sensitive(false);
     let cancel = dialog::button_row(&window, &content, &commit);
     let (records, indexed) = editor::records(files, custom_tags.current());
@@ -139,7 +138,7 @@ pub(in crate::ui) fn open(
         stage: Cell::new(Stage::Reading),
         leaving: Cell::new(false),
         rows: records.records() as usize,
-        with_songs: records.has_songs(),
+
         grid: RefCell::new(Grid::new(Box::new(records))),
         measured: RefCell::default(),
         indexed,
@@ -198,123 +197,164 @@ fn question(calculation: Calculation, found: Found) -> String {
         let without =
             calculation == Calculation::Albums && found.unread == 0 && found.without_album > 0;
         return if without {
-            "None of the selected files has an album.".to_owned()
+            tr!("None of the selected files has an album.").to_owned()
         } else {
-            "None of the selected files can be measured.".to_owned()
+            tr!("None of the selected files can be measured.").to_owned()
         };
     }
-    let albums = || count(found.albums, "album", "albums");
-    let of = match calculation {
-        Calculation::TracksAndAlbums if found.albums > 0 => {
-            format!("each track and of {}", albums())
-        }
-        Calculation::Albums => albums(),
-        _ => "each track".to_owned(),
+    let files = found.files - found.songs;
+    let files = tr_count!("{files} file", "{files} files", files);
+    let subtracks = found.songs;
+    let subtracks = tr_count!("{subtracks} subtrack", "{subtracks} subtracks", subtracks);
+    let rows = match found.songs {
+        0 => files,
+        n if n == found.files => subtracks,
+        // Translators: {files} is a text such as “2 files”, {subtracks} one such as “3 subtracks”.
+        _ => tr!("{files} and {subtracks}", files, subtracks),
     };
-    let files = count(found.files - found.songs, "file", "files");
-    let songs = count(found.songs, "subtrack", "subtracks");
-    let (rows, place) = match found.songs {
-        0 => (files, " in the files"),
-        n if n == found.files => (songs, ""),
-        _ => (format!("{files} and {songs}"), ""),
-    };
-    format!(
-        "This measures {rows}, and saves the gain and the peak of {of}{place}. Values that \
-         they already have for these are replaced."
-    )
+    let albums = found.albums;
+    match calculation {
+        Calculation::TracksAndAlbums if albums > 0 => tr_count!(
+            // Translators: {rows} is a text such as “2 files”, “3 subtracks” or both.
+            "This measures {rows}, and saves the gain and the peak of each track and of {albums} \
+             album in the files. Values that they already have for these are replaced.",
+            "This measures {rows}, and saves the gain and the peak of each track and of {albums} \
+             albums in the files. Values that they already have for these are replaced.",
+            albums,
+            rows
+        ),
+        Calculation::Albums => tr_count!(
+            // Translators: {rows} is a text such as “2 files”, “3 subtracks” or both.
+            "This measures {rows}, and saves the gain and the peak of {albums} album in the files. \
+             Values that they already have for these are replaced.",
+            "This measures {rows}, and saves the gain and the peak of {albums} albums in the \
+             files. Values that they already have for these are replaced.",
+            albums,
+            rows
+        ),
+        _ => tr!(
+            // Translators: {rows} is a text such as “2 files”, “3 subtracks” or both.
+            "This measures {rows}, and saves the gain and the peak of each track in the files. \
+             Values that they already have for these are replaced.",
+            rows
+        ),
+    }
 }
 
 /// What the user may have to know about it.
 fn remarks(calculation: Calculation, found: Found) -> String {
     let mut remarks = Vec::new();
     if calculation.by_album() {
-        let mut albums = if found.songs > 0 {
-            "Tracks with the same album and album artist are one album. Without an album artist, \
-             they also have to be in the same folder. Only the selection counts. If you select a \
-             file and its subtracks for the same album, the whole file counts once."
+        let albums = if found.songs > 0 {
+            tr!(
+                "Tracks with the same album and album artist are one album. Without an album \
+                 artist, they also have to be in the same folder. Only the selection counts. If \
+                 you select a file and its subtracks for the same album, the whole file counts \
+                 once."
+            )
         } else {
-            "Files with the same album and album artist are one album. Without an \
-             album artist, they also have to be in the same folder. Only the selected \
-             files of an album count."
-        }
-        .to_owned();
+            tr!(
+                "Files with the same album and album artist are one album. Without an album \
+                 artist, they also have to be in the same folder. Only the selected files of an \
+                 album count."
+            )
+        };
+        let mut albums = vec![albums.to_owned()];
         if found.without_album > 0 && found.files > 0 {
-            let files = subjects(found.without_album, found.songs > 0);
-            let left = match calculation {
-                Calculation::Albums => "and will be left out",
-                _ => "and will only get track values",
-            };
-            let _ = write!(albums, " {files} no album, {left}.");
+            let tracks = found.without_album;
+            albums.push(match calculation {
+                Calculation::Albums => tr_count!(
+                    "{tracks} track has no album, and will be left out.",
+                    "{tracks} tracks have no album, and will be left out.",
+                    tracks
+                ),
+                _ => tr_count!(
+                    // Translators: Track values are the gain and the peak of a track by itself.
+                    "{tracks} track has no album, and will only get track values.",
+                    "{tracks} tracks have no album, and will only get track values.",
+                    tracks
+                ),
+            });
         }
-        remarks.push(albums);
+        remarks.push(albums.join(" "));
     }
     if found.unread > 0 {
-        let files = count(found.unread, "file", "files");
-        let mut unread = format!("{files} could not be read, and will be left out.");
+        let mut unread = vec![tr_count!(
+            "{files} file could not be read, and will be left out.",
+            "{files} files could not be read, and will be left out.",
+            files = found.unread
+        )];
         if calculation.by_album() {
-            unread.push_str(
-                " An album gets no new values if the library knows that it has such a file. \
-                 Otherwise only its other files count.",
+            unread.push(
+                tr!(
+                    // Translators: Such a file is one that could not be read.
+                    "An album gets no new values if the library knows that it has such a file. \
+                     Otherwise only its other files count."
+                )
+                .to_owned(),
             );
         }
-        remarks.push(unread);
+        remarks.push(unread.join(" "));
     }
     if found.library > 0 {
-        let files = subjects(found.library, found.songs > 0);
-        remarks.push(format!(
-            "{files} no place for some of these values. Only the library will have them."
+        remarks.push(tr_count!(
+            // Translators: The file of a track cannot store the values.
+            "{tracks} track has no place for some of these values. Only the library will have \
+             them.",
+            "{tracks} tracks have no place for some of these values. Only the library will have \
+             them.",
+            tracks = found.library
         ));
     }
     if found.files > 0 {
-        let metadata = "Like any save, this also applies your choices under Metadata in Files.";
-        remarks.push(metadata.to_owned());
+        remarks.push(
+            tr!(
+                // Translators: Metadata in Files is a group of the settings.
+                "Like any save, this also applies your choices under Metadata in Files."
+            )
+            .to_owned(),
+        );
     }
     remarks.join("\n\n")
 }
 
-fn subjects(total: usize, with_songs: bool) -> String {
-    if with_songs {
-        count(total, "track has", "tracks have")
-    } else {
-        count(total, "file has", "files have")
-    }
-}
-
 /// How a calculation of so many files and songs went.
-fn outcome(
-    calculation: Calculation,
-    files: usize,
-    result: Calculated,
-    stopped: bool,
-    with_songs: bool,
-) -> String {
+fn outcome(calculation: Calculation, files: usize, result: Calculated, stopped: bool) -> String {
     let left_out = match calculation {
         Calculation::Albums => result.without_album,
         _ => 0,
     };
     let total = files - left_out;
-    let mut text = String::new();
+    let mut text = Vec::new();
     if stopped {
-        text.push_str("Stopped. ");
+        // Translators: The user stopped the calculation. A sentence with the results follows.
+        text.push(tr!("Stopped.").to_owned());
     }
     if total > 0 {
-        let have = if total == 1 {
-            "has all its"
-        } else {
-            "have all their"
-        };
-        let files = count_rows(total, with_songs);
-        let _ = write!(text, "{} of {files} {have} new values.", result.files);
+        text.push(tr_count!(
+            "{done} of {total} track has all its new values.",
+            "{done} of {total} tracks have all their new values.",
+            total,
+            done = result.files
+        ));
     }
     if result.partly > 0 {
-        let files = subjects(result.partly, with_songs);
-        let _ = write!(text, " {files} only some of them.");
+        text.push(tr_count!(
+            // Translators: Only some of the new values. This follows a sentence about those that
+            // have all of them.
+            "{tracks} track has only some of them.",
+            "{tracks} tracks have only some of them.",
+            tracks = result.partly
+        ));
     }
     if left_out > 0 {
-        let files = subjects(left_out, with_songs);
-        let _ = write!(text, " {files} no album.");
+        text.push(tr_count!(
+            "{tracks} track has no album.",
+            "{tracks} tracks have no album.",
+            tracks = left_out
+        ));
     }
-    text.trim_start().to_owned()
+    text.join(" ")
 }
 
 impl Run {
@@ -394,7 +434,7 @@ impl Run {
         self.note.set_visible(false);
         self.issues.widget.set_visible(false);
         self.bar.set_visible(true);
-        self.cancel.set_label("Stop");
+        self.cancel.set_label(tr!("Stop"));
         // It stays where it is, and nothing gets the focus. A second click or Enter would stop the
         // calculation otherwise.
         self.commit.set_sensitive(false);
@@ -403,7 +443,8 @@ impl Run {
         }
         let hold = Hold::new(
             self.window.upgrade().as_ref(),
-            "ReplayGain is being calculated",
+            // Translators: The reason why the computer does not go to sleep.
+            tr!("ReplayGain is being calculated"),
         );
         let result = self.calculate(measured).await;
         drop(hold);
@@ -413,12 +454,11 @@ impl Run {
             self.rows,
             result,
             self.stopped(),
-            self.with_songs,
         ));
         self.bar.set_visible(false);
         let issues = self.show_issues();
         self.commit.set_visible(false);
-        self.cancel.set_label("Close");
+        self.cancel.set_label(tr!("Close"));
         self.cancel.set_sensitive(true);
         self.cancel.grab_focus();
         let fine = issues == 0 && result.files > 0 && !self.stopped();
@@ -438,7 +478,6 @@ impl Run {
             editor::load(records, self.custom_tags.current())
         };
         let total = self.indexed.len();
-        let files = count(total, "file", "files");
         let mut done = 0;
         // Without the library window, this one is gone too.
         while let Some(window) = self.window.upgrade().filter(|_| !self.stopped()) {
@@ -457,7 +496,13 @@ impl Run {
             if ended {
                 return;
             }
-            self.progress(done, total, &format!("Reading {done} of {files}"));
+            let text = tr_count!(
+                "Reading {done} of {total} file",
+                "Reading {done} of {total} files",
+                total,
+                done
+            );
+            self.progress(done, total, &text);
             if start.elapsed() >= PATIENCE && !window.is_visible() {
                 window.present();
             }
@@ -472,7 +517,6 @@ impl Run {
     async fn calculate(&self, mut measured: Measured) -> Calculated {
         let mut measuring = Measuring::start(&self.grid.borrow(), &measured, &self.stop);
         let total = measured.files().len();
-        let files = count_rows(total, self.with_songs);
         let mut saver = Saver::new(self.custom_tags.database().to_owned());
         loop {
             let ended = measuring.receive(&mut measured);
@@ -488,7 +532,13 @@ impl Run {
                 return result;
             }
             let done = measuring.done;
-            let text = format!("Measured {done} of {files} · {} saved", result.files);
+            let text = tr_count!(
+                "Measured {done} of {total} track · {saved} saved",
+                "Measured {done} of {total} tracks · {saved} saved",
+                total,
+                done,
+                saved = result.files
+            );
             // Both take their time.
             self.progress(done + measured.applied(), 2 * total, &text);
             // The window has to respond meanwhile, also if there is nothing to save.

@@ -259,10 +259,10 @@ fn ends_early(library: &Library) {
     // Pressing Enter once more does not stop it.
     assert!(gtk::prelude::GtkWindowExt::focus(&dialog).is_none());
     dialog.emit_activate_default();
-    assert!(says(&dialog, "Measured 0 of 1 file"));
+    assert!(says(&dialog, "Measured 0 of 1 track"));
     assert_eq!(session::held(), ["ReplayGain is being calculated"]);
     press(&dialog, "Stop");
-    wait_for(|| says(&dialog, "Stopped. 0 of 1 file has all its new values."));
+    wait_for(|| says(&dialog, "Stopped. 0 of 1 track has all its new values."));
     assert_eq!(session::held(), [""; 0]);
     press(&dialog, "Close");
     wait_for(|| !dialog.is_visible() && enabled(library, "edit-tags"));
@@ -280,14 +280,14 @@ fn ends_early(library: &Library) {
 fn fails(library: &Library, music: &Path) {
     let dialog = choose(library, &["c.wav", "d.wav"], "Tracks");
     press(&dialog, "Calculate and Save");
-    wait_for(|| says(&dialog, "1 of 2 files have all their new values."));
+    wait_for(|| says(&dialog, "1 of 2 tracks have all their new values."));
     press(&dialog, "Close");
     wait_for(|| !dialog.is_visible() && enabled(library, "edit-tags"));
 
     // Both rows are the same file.
     let dialog = choose(library, &["e.wav", "f.wav"], "Albums");
     press(&dialog, "Calculate and Save");
-    wait_for(|| says(&dialog, "0 of 2 files have all their new values."));
+    wait_for(|| says(&dialog, "0 of 2 tracks have all their new values."));
     let buttons = widgets::<gtk::Button>(&dialog).into_iter();
     let mut buttons = buttons.filter(|button| button.has_css_class("issues"));
     buttons.next().unwrap().emit_clicked();
@@ -319,7 +319,7 @@ fn keeps_in_the_library(library: &Library, music: &Path) {
     let dialog = choose(library, &["e.wav"], "Tracks");
     assert!(says(
         &dialog,
-        "1 file has no place for some of these values. Only the library will have them."
+        "1 track has no place for some of these values. Only the library will have them."
     ));
     press(&dialog, "Calculate and Save");
     wait_for(|| !dialog.is_visible());
@@ -354,7 +354,7 @@ fn asks_about_what_it_read(library: &Library, music: &Path) {
     let labels = widgets::<gtk::Label>(&dialog).into_iter();
     assert!(labels.into_iter().any(|label| label.text().contains(lost)));
     press(&dialog, "Calculate and Save");
-    let partly = "0 of 3 files have all their new values. 2 files have only some of them.";
+    let partly = "0 of 3 tracks have all their new values. 2 tracks have only some of them.";
     wait_for(|| says(&dialog, partly));
     press(&dialog, "Close");
     wait_for(|| !dialog.is_visible());
@@ -426,7 +426,7 @@ fn does_not_take_another_file(library: &Library, dir: &Path) {
     assert!(says(&dialog, one_album));
     write_tone(&files[1], 0.875);
     press(&dialog, "Calculate and Save");
-    wait_for(|| says(&dialog, "0 of 2 files have all their new values."));
+    wait_for(|| says(&dialog, "0 of 2 tracks have all their new values."));
     let buttons = widgets::<gtk::Button>(&dialog).into_iter();
     let mut buttons = buttons.filter(|button| button.has_css_class("issues"));
     buttons.next().unwrap().emit_clicked();
@@ -457,7 +457,7 @@ fn saves_one_after_another(library: &Library, dir: &Path) {
     let labels = || widgets::<gtk::Label>(&dialog).into_iter();
     wait_for(|| labels().any(|label| label.text().ends_with(" · 2 saved")));
     press(&dialog, "Stop");
-    wait_for(|| says(&dialog, "Stopped. 2 of 8 files have all their new values."));
+    wait_for(|| says(&dialog, "Stopped. 2 of 8 tracks have all their new values."));
     press(&dialog, "Close");
     wait_for(|| !dialog.is_visible());
     let saved = files.iter().filter(|file| {
