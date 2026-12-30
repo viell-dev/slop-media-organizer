@@ -10,7 +10,7 @@ mod page;
 use std::{cell::RefCell, fmt::Write, rc::Rc};
 
 use gtk::{gdk, glib, prelude::*};
-use media_organizer::translation::Language;
+use media_organizer::{tr, tr_mark, translation::Language};
 
 use self::desktop::{Desktop, Preference};
 pub(super) use self::page::page;
@@ -60,8 +60,8 @@ pub(super) enum Theme {
 impl Choice for Theme {
     const ALL: &'static [(Self, &'static str, &'static str)] = &[
         (Self::Own, "media-organizer", "Media Organizer"),
-        (Self::Gtk, "gtk", "GTK (built-in)"),
-        (Self::Desktop, "system", "System (desktop theme)"),
+        (Self::Gtk, "gtk", tr_mark!("GTK (built-in)")),
+        (Self::Desktop, "system", tr_mark!("System (desktop theme)")),
     ];
 }
 
@@ -76,9 +76,13 @@ pub(super) enum ColorMode {
 
 impl Choice for ColorMode {
     const ALL: &'static [(Self, &'static str, &'static str)] = &[
-        (Self::Light, "light", "Light"),
-        (Self::Dark, "dark", "Dark"),
-        (Self::Desktop, "system", "System (desktop preference)"),
+        (Self::Light, "light", tr_mark!("Light")),
+        (Self::Dark, "dark", tr_mark!("Dark")),
+        (
+            Self::Desktop,
+            "system",
+            tr_mark!("System (desktop preference)"),
+        ),
     ];
 }
 
@@ -94,11 +98,13 @@ pub(super) enum Swatch {
 
 impl Choice for Swatch {
     const ALL: &'static [(Self, &'static str, &'static str)] = &[
-        (Self::Purple, "purple", "Purple"),
-        (Self::Blue, "blue", "Blue"),
-        (Self::Teal, "teal", "Teal"),
-        (Self::Amber, "amber", "Amber"),
-        (Self::Berry, "berry", "Berry"),
+        (Self::Purple, "purple", tr_mark!("Purple")),
+        (Self::Blue, "blue", tr_mark!("Blue")),
+        (Self::Teal, "teal", tr_mark!("Teal")),
+        // Translators: A yellowish color.
+        (Self::Amber, "amber", tr_mark!("Amber")),
+        // Translators: A dark pink color.
+        (Self::Berry, "berry", tr_mark!("Berry")),
     ];
 }
 
@@ -179,12 +185,12 @@ impl Panel {
         Self::NowPlaying,
     ];
 
-    pub(super) const fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
-            Self::Navigation => "Navigation",
-            Self::Files => "Files",
-            Self::Playlist => "Playlist",
-            Self::NowPlaying => "Now Playing",
+            Self::Navigation => tr!("Navigation"),
+            Self::Files => tr!("Files"),
+            Self::Playlist => tr!("Playlist"),
+            Self::NowPlaying => tr!("Now Playing"),
         }
     }
 

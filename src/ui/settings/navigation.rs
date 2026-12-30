@@ -7,11 +7,11 @@ use gtk::{
     glib,
     prelude::*,
 };
-use media_organizer::library::Library;
+use media_organizer::{library::Library, tr};
 
 use super::{
     Settings,
-    dialog::{Draft, Page, heading, note},
+    dialog::{Category, Draft, Page, heading, note},
     lists,
 };
 use crate::ui::{check_list, dialog::option, library::Group, reorder::Reorder};
@@ -21,11 +21,12 @@ const LIST_HEIGHT: i32 = 260;
 
 pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let title = heading("Groups");
+    // Translators: The groups of the Navigation panel, such as Artist or Album.
+    let title = heading(tr!("Groups"));
     content.append(&title);
-    content.append(&note(
-        "The groups with a check mark are in the Navigation panel, in this order.",
-    ));
+    content.append(&note(tr!(
+        "The groups with a check mark are in the Navigation panel, in this order."
+    )));
     let list = check_list::new();
     list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
     let reorder = Reorder::new(
@@ -45,23 +46,36 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     reorder.add_buttons(
         &buttons,
-        "Move the selected group up (Alt+Up)",
-        "Move the selected group down (Alt+Down)",
+        tr!("Move the selected group up (Alt+Up)"),
+        tr!("Move the selected group down (Alt+Down)"),
     );
     content.append(&buttons);
 
-    let title = heading("Subfolders");
+    let title = heading(tr!("Subfolders"));
     title.set_margin_top(6);
     content.append(&title);
-    let about = note("Show files in the chosen folder and all folders below it.");
-    let library = option(&content, "Include _subfolders of library folders", &about);
+    let about = note(tr!(
+        "Show files in the chosen folder and all folders below it."
+    ));
+    let library = option(
+        &content,
+        tr!("Include _subfolders of library folders"),
+        &about,
+    );
     library.connect_toggled(glib::clone!(
         #[strong]
         draft,
         move |check| draft.change(|settings| settings.subfolders.library = check.is_active())
     ));
-    let about = note("Choosing a drive then searches the whole drive, which can take a while.");
-    let device = option(&content, "Include subfolders under This _device", &about);
+    let about = note(tr!(
+        "Choosing a drive then searches the whole drive, which can take a while."
+    ));
+    let device = option(
+        &content,
+        // Translators: This device is a group in the Navigation panel, with the drives.
+        tr!("Include subfolders under This _device"),
+        &about,
+    );
     device.connect_toggled(glib::clone!(
         #[strong]
         draft,
@@ -96,8 +110,9 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
         }
     });
     Page {
-        category: "Views",
-        name: "Navigation",
+        category: Category::Views,
+        key: "navigation",
+        name: tr!("Navigation"),
         content,
         show: Box::new(show),
         reset: Box::new(move |settings| {
@@ -154,7 +169,9 @@ fn row(
     let label = gtk::Label::new(Some(name));
     let (content, check) = check_list::content(&label, shown);
     if group == Group::Unavailable {
-        content.append(&note("while there are any"));
+        // Translators: This follows the name of the group for unavailable files, which is only
+        // there while there are any.
+        content.append(&note(tr!("while there are any")));
     }
     let row = gtk::ListBoxRow::builder().child(&content).build();
     row.update_property(&[Property::Label(name)]);
@@ -188,8 +205,10 @@ fn keep_needed(list: &gtk::ListBox, draft: &Draft) {
             if let Some(check) = check_list::check_of(&row) {
                 check.set_sensitive(!needed);
             }
-            let reason =
-                "Entire collection or a library is always shown, so that the files can be found";
+            let reason = tr!(
+                // Translators: Entire collection is the name of a group.
+                "Entire collection or a library is always shown, so that the files can be found"
+            );
             row.set_tooltip_text(needed.then_some(reason));
         }
     });

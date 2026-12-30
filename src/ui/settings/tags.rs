@@ -9,7 +9,7 @@ use gtk::{
 };
 use media_organizer::tags::{Custom, Field, TagGroup, Use};
 
-use super::dialog::{Draft, Page, note};
+use super::dialog::{Category, Draft, Page, note};
 use crate::ui::{
     TRAILING,
     custom_tags::dialog::use_title,
@@ -153,7 +153,8 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
          or add custom tags, go to Tag Mapping under Advanced.",
     ));
     Page {
-        category: "Tagging",
+        category: Category::Tagging,
+        key: "tags",
         name: "Tags",
         content,
         show: Box::new(move || table.fill(None)),

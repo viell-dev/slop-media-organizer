@@ -11,28 +11,36 @@ use std::{
 };
 
 use gtk::{accessible::Relation, gio, glib, prelude::*};
+use media_organizer::tr;
 
 use super::{
-    dialog::{Page, heading},
+    dialog::{Category, Page, heading},
     flag,
 };
 use crate::ui::key_file;
-
-/// The category of the pages that are locked at first.
-pub(super) const CATEGORY: &str = "Advanced";
 
 /// Where the settings file has whether they are unlocked.
 const UNLOCKED: (&str, &str) = ("Advanced", "unlocked");
 
 /// What a locked page says in place of its settings.
-const ABOUT: [&str; 3] = [
-    "Metadata in Files chooses which kinds of metadata a save writes or removes, such as ID3v1. \
-     Tag Mapping chooses the fields that files store each tag in, such as TPE1 for Artist.",
-    "A wrong choice can delete tags from many files with one save, and the app cannot bring them \
-     back. It can also put tags where other programs do not look for them.",
-    "Nothing is written before you save in the tag editor. Once unlocked, both pages stay \
-     unlocked.",
-];
+fn about() -> [&'static str; 3] {
+    [
+        tr!(
+            // Translators: Metadata in Files and Tag Mapping are pages of the settings.
+            "Metadata in Files chooses which kinds of metadata a save writes or removes, such as \
+             ID3v1. Tag Mapping chooses the fields that files store each tag in, such as TPE1 for \
+             Artist."
+        ),
+        tr!(
+            "A wrong choice can delete tags from many files with one save, and the app cannot \
+             bring them back. It can also put tags where other programs do not look for them."
+        ),
+        tr!(
+            "Nothing is written before you save in the tag editor. Once unlocked, both pages stay \
+             unlocked."
+        ),
+    ]
+}
 
 /// Whether the advanced settings can be seen and changed.
 pub(super) struct Lock {
@@ -76,7 +84,7 @@ impl Lock {
 
     /// Whether `page` is one that shows the lock in place of its settings.
     pub(super) fn covers(&self, page: &Page) -> bool {
-        page.category == CATEGORY && !self.is_unlocked()
+        page.category == Category::Advanced && !self.is_unlocked()
     }
 
     /// Show the lock on `page` in place of its settings until it is unlocked.
@@ -109,9 +117,9 @@ impl Lock {
 /// What a locked page shows: what its settings do, and the button that unlocks them.
 fn cover(lock: &Rc<Lock>) -> gtk::Box {
     let cover = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let title = heading("These settings are locked");
+    let title = heading(tr!("These settings are locked"));
     cover.append(&title);
-    let about = ABOUT.map(|text| {
+    let about = about().map(|text| {
         gtk::Label::builder()
             .label(text)
             .wrap(true)
@@ -122,7 +130,7 @@ fn cover(lock: &Rc<Lock>) -> gtk::Box {
         cover.append(paragraph);
     }
     let unlock = gtk::Button::builder()
-        .label("_Unlock Advanced Settings")
+        .label(tr!("_Unlock Advanced Settings"))
         .use_underline(true)
         .halign(gtk::Align::Start)
         .margin_top(6)
@@ -147,12 +155,12 @@ fn cover(lock: &Rc<Lock>) -> gtk::Box {
 fn ask(lock: &Rc<Lock>, window: Option<gtk::Window>) {
     let question = gtk::AlertDialog::builder()
         .modal(true)
-        .message("Unlock the advanced settings?")
-        .detail(
+        .message(tr!("Unlock the advanced settings?"))
+        .detail(tr!(
             "With a wrong choice, one save can delete tags from many files. You are only asked \
-             this once.",
-        )
-        .buttons(["Cancel", "Unlock"])
+             this once."
+        ))
+        .buttons([tr!("Cancel"), tr!("Unlock")])
         .cancel_button(0)
         .default_button(0)
         .build();
@@ -164,7 +172,7 @@ fn ask(lock: &Rc<Lock>, window: Option<gtk::Window>) {
         {
             gtk::AlertDialog::builder()
                 .modal(true)
-                .message("Could not unlock the advanced settings")
+                .message(tr!("Could not unlock the advanced settings"))
                 .detail(error)
                 .build()
                 .show(window.as_ref());

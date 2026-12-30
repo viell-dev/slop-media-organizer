@@ -7,14 +7,17 @@ use gtk::{
     glib, pango,
     prelude::*,
 };
-use media_organizer::folder::{
-    names::visible,
-    splitting::{Joiner, Rules, WholeNames},
+use media_organizer::{
+    folder::{
+        names::visible,
+        splitting::{Joiner, Rules, WholeNames},
+    },
+    tr, tr_in,
 };
 
 use super::{
     Settings,
-    dialog::{Draft, Page, heading, note},
+    dialog::{Category, Draft, Page, heading, note},
     flag, lists,
 };
 use crate::ui::{TRAILING, key_file, remove_rows, spaces};
@@ -96,41 +99,46 @@ pub(super) fn tidy(rules: &Rules) -> Rules {
 
 pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let title = heading("Joiners");
+    // Translators: The texts between two artists, such as feat. and &.
+    let title = heading(tr!("Joiners"));
     content.append(&title);
-    content.append(&note(
+    content.append(&note(tr!(
         "The tag editor can split the artists of a song, such as A feat. B, where it finds one of \
          these texts between two names. Their letter case does not matter, but their spaces do, \
          which are shown as ␣. Of two that fit, the longer one counts. Sort orders are only split \
-         where the artists are.",
-    ));
+         where the artists are."
+    )));
     let joiners = Joiners::new(draft, &title);
     content.append(&joiners.table());
     content.append(&lists::buttons(
         &joiners,
-        "joiner",
+        [
+            tr!("Add a joiner to the end of the list"),
+            tr!("Remove the selected joiner"),
+        ],
         Joiners::add,
         Joiners::remove,
     ));
     content.append(&joiners.fields);
-    let about = note(
+    let about = note(tr!(
         "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The \
-         dialog that splits a single tag can choose differently.",
-    );
-    let replace = crate::ui::dialog::option(&content, "Replace _joiners when splitting", &about);
+         dialog that splits a single tag can choose differently."
+    ));
+    let label = tr!("Replace _joiners when splitting");
+    let replace = crate::ui::dialog::option(&content, label, &about);
     replace.connect_toggled(glib::clone!(
         #[strong]
         draft,
         move |replace| draft.change(|settings| settings.splitting.replace = replace.is_active())
     ));
 
-    let title = heading("Never split");
+    let title = heading(tr!("Never split"));
     title.set_margin_top(6);
     content.append(&title);
-    content.append(&note(
-        "These names stay whole, also where they are in a longer text. Many come with the \
-         program. One that you remove does not come back with an update.",
-    ));
+    content.append(&note(tr!(
+        "These names stay whole, also where they are in a longer text. Many come with the app. One \
+         that you remove does not come back with an update."
+    )));
     let names = Names::new(draft, &title, &content, For::Artists);
 
     let show = glib::clone!(
@@ -143,8 +151,9 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         }
     );
     Page {
-        category: "Tagging",
-        name: "Multiple Artists",
+        category: Category::Tagging,
+        key: "artists",
+        name: tr!("Multiple Artists"),
         content,
         show: Box::new(show),
         reset: Box::new(|settings| settings.splitting = Settings::default().splitting),
@@ -172,7 +181,7 @@ impl Joiners {
             .activate_on_single_click(false)
             .build();
         list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
-        list.set_placeholder(Some(&note("No joiners")));
+        list.set_placeholder(Some(&note(tr!("No joiners"))));
         list.connect_row_activated(|_, row| {
             if let Some(Columns { check, .. }) = Columns::of(row) {
                 check.set_active(!check.is_active());
@@ -187,9 +196,10 @@ impl Joiners {
             lists::field(&fields, row, name, &entry);
             entry
         };
-        let text = entry(0, "J_oiner");
-        let replacement = entry(1, "Replace _with");
-        replacement.set_placeholder_text(Some("It stays as it is"));
+        let text = entry(0, tr!("J_oiner"));
+        let replacement = entry(1, tr!("Replace _with"));
+        // Translators: In the field Replace with, while it is empty. "It" is the joiner.
+        replacement.set_placeholder_text(Some(tr!("It stays as it is")));
         let joiners = Rc::new(Self {
             draft: Rc::clone(draft),
             list,
@@ -218,14 +228,16 @@ impl Joiners {
     fn table(&self) -> gtk::Box {
         let titles = Columns::new();
         for (label, title) in [
-            (&titles.text, "Joiner"),
-            (&titles.replacement, "Replace with"),
+            (&titles.text, tr!("Joiner")),
+            (&titles.replacement, tr_in!("heading", "Replace with")),
         ] {
             label.set_attributes(None);
             label.set_text(title);
         }
         titles.row.remove(&titles.check);
-        let last = gtk::Label::new(Some("In sort orders"));
+        // Translators: A column that says whether a joiner also splits the tags that artists are
+        // sorted by.
+        let last = gtk::Label::new(Some(tr!("In sort orders")));
         self.last_column.add_widget(&last);
         titles.row.append(&last);
         titles.row.add_css_class("heading");
@@ -384,15 +396,22 @@ impl Columns {
     fn describe(&self, row: &gtk::ListBoxRow, joiner: &Joiner) {
         spaces::show(&self.text, &joiner.text);
         spaces::show(&self.replacement, &joiner.replacement);
-        let mut about = visible(&joiner.text);
-        if !joiner.replacement.is_empty() {
-            about += ", replaced with ";
-            about += &visible(&joiner.replacement);
-        }
-        about += if joiner.in_sort_orders {
-            ", also in sort orders"
-        } else {
-            ", not in sort orders"
+        let (text, replacement) = (visible(&joiner.text), visible(&joiner.replacement));
+        let about = match (joiner.replacement.is_empty(), joiner.in_sort_orders) {
+            // Translators: What a screen reader says of a joiner such as “feat.”. Sort orders are
+            // the tags that artists are sorted by.
+            (true, true) => tr!("{joiner}, also splits sort orders", joiner = text),
+            (true, false) => tr!("{joiner}, does not split sort orders", joiner = text),
+            (false, true) => tr!(
+                "{joiner}, replaced with {replacement}, also splits sort orders",
+                joiner = text,
+                replacement
+            ),
+            (false, false) => tr!(
+                "{joiner}, replaced with {replacement}, does not split sort orders",
+                joiner = text,
+                replacement
+            ),
         };
         row.update_property(&[Property::Label(&about)]);
     }
@@ -428,18 +447,18 @@ impl Names {
             .build();
         view.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
         let name = gtk::Entry::builder()
-            .placeholder_text("Find or add a name")
+            .placeholder_text(tr!("Find or add a name"))
             .hexpand(true)
             .build();
-        name.update_property(&[Property::Label("Find or add a name")]);
+        name.update_property(&[Property::Label(tr!("Find or add a name"))]);
         let add = gtk::Button::builder()
-            .label("Add")
-            .tooltip_text("Never split the name in the field (Enter)")
+            .label(tr!("Add"))
+            .tooltip_text(tr!("Never split the name in the field (Enter)"))
             .sensitive(false)
             .build();
         let remove = gtk::Button::builder()
-            .label("Remove")
-            .tooltip_text("Have the selected names be split like any other text")
+            .label(tr!("Remove"))
+            .tooltip_text(tr!("Split the selected names like any other text"))
             .sensitive(false)
             .build();
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);

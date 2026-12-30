@@ -3,10 +3,11 @@
 use std::rc::Rc;
 
 use gtk::{glib, prelude::*};
+use media_organizer::tr;
 
 use super::{
     Settings,
-    dialog::{Draft, Page, note},
+    dialog::{Category, Draft, Page, note},
     flag,
 };
 use crate::ui::{dialog, library::Updates};
@@ -27,7 +28,7 @@ pub(super) fn page(draft: &Rc<Draft>, updates: &Rc<Updates>) -> Page {
     let about = note("");
     updates.describe_in(&about);
     let check = gtk::Button::builder()
-        .label("Check for _Updates")
+        .label(tr!("Check for _Updates"))
         .use_underline(true)
         .halign(gtk::Align::Start)
         .build();
@@ -40,12 +41,12 @@ pub(super) fn page(draft: &Rc<Draft>, updates: &Rc<Updates>) -> Page {
     content.append(&check);
     let look = dialog::option(
         &content,
-        "Check _automatically",
-        &note(
+        tr!("Check _automatically"),
+        &note(tr!(
             "When the app starts, and once a day while it is open. A button in the title bar then \
              offers a new version. It is only installed if you choose that. The app asks GitHub \
-             for the list of versions, and sends nothing about your library.",
-        ),
+             for the list of versions, and sends nothing about your library."
+        )),
     );
     look.connect_toggled(glib::clone!(
         #[strong]
@@ -56,8 +57,10 @@ pub(super) fn page(draft: &Rc<Draft>, updates: &Rc<Updates>) -> Page {
         }
     ));
     Page {
-        category: "App",
-        name: "Updates",
+        // Translators: A group of pages in the settings, for this app itself.
+        category: Category::App,
+        key: "updates",
+        name: tr!("Updates"),
         content,
         show: Box::new(glib::clone!(
             #[weak]

@@ -6,6 +6,7 @@
 use std::{cell::RefCell, path::Path, rc::Rc};
 
 use gtk::{accessible::Property, glib, prelude::*};
+use media_organizer::tr;
 
 use super::{
     Known, Settings, advanced::Lock, artists, audio, converting, files, mapping, menu_entry,
@@ -45,9 +46,39 @@ impl Draft {
     }
 }
 
+/// The groups of the pages.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(in crate::ui) enum Category {
+    Views,
+    Tagging,
+    Playback,
+    App,
+    Advanced,
+}
+
+impl Category {
+    fn name(self) -> &'static str {
+        match self {
+            // Translators: A group of pages in the settings, about what the main window shows.
+            Self::Views => tr!("Views"),
+            // Translators: A group of pages in the settings.
+            Self::Tagging => tr!("Tagging"),
+            // Translators: A group of pages in the settings.
+            Self::Playback => tr!("Playback"),
+            // Translators: A group of pages in the settings, for this app itself.
+            Self::App => tr!("App"),
+            // Translators: A group of pages in the settings.
+            Self::Advanced => tr!("Advanced"),
+        }
+    }
+}
+
 /// A page with some of the settings.
 pub(in crate::ui) struct Page {
-    pub(in crate::ui) category: &'static str,
+    pub(in crate::ui) category: Category,
+    /// What the app calls it, in every language.
+    pub(in crate::ui) key: &'static str,
+    /// What the user reads.
     pub(in crate::ui) name: &'static str,
     pub(in crate::ui) content: gtk::Box,
     /// Show the settings that the draft has.
@@ -81,20 +112,13 @@ pub(in crate::ui) fn open(
     let lock = Lock::load(file);
     let stack = stack(&pages, &lock);
     let list = chooser(&pages, &stack);
-    let dialog = dialog::modal(parent, "Settings", 860);
+    let dialog = dialog::modal(parent, tr!("Settings"), 860);
     dialog::set_panel(&dialog, Panel::Files);
     dialog::set_height(&dialog, 720);
-    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    page.append(&page_heading(&dialog, &stack));
-    page.append(&stack);
-    let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    body.append(&list);
-    body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    body.append(&page);
     let buttons = Buttons::new();
     guard_reset(&buttons.reset, &list, &pages, &lock);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    content.append(&body);
+    content.append(&body(&dialog, &list, &stack));
     content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     content.append(&buttons.row);
     dialog.set_child(Some(&content));
@@ -114,7 +138,11 @@ pub(in crate::ui) fn open(
             let changed = *draft != *applied.borrow();
             apply.set_sensitive(changed);
             // After Apply there is nothing left to cancel.
-            cancel.set_label(if changed { "_Cancel" } else { "_Close" });
+            cancel.set_label(if changed {
+                tr!("_Cancel")
+            } else {
+                tr!("_Close")
+            });
         }
     );
     draft.read(&update);
@@ -156,7 +184,7 @@ pub(in crate::ui) fn open(
                 }
                 Err(error) => gtk::AlertDialog::builder()
                     .modal(true)
-                    .message("Could not save the settings")
+                    .message(tr!("Could not save the settings"))
                     .detail(error)
                     .build()
                     .show(Some(&dialog)),
@@ -183,9 +211,9 @@ pub(in crate::ui) struct Pages {
 }
 
 impl Pages {
-    /// Have the page with this name in view.
-    pub(in crate::ui) fn go_to(&self, name: &str) {
-        let index = self.pages.iter().position(|page| page.name == name);
+    /// Have the page with this key in view.
+    pub(in crate::ui) fn go_to(&self, key: &str) {
+        let index = self.pages.iter().position(|page| page.key == key);
         let index = index.and_then(|index| i32::try_from(index).ok());
         let row = index.and_then(|index| self.list.row_at_index(index));
         if let Some(row) = row {
@@ -231,7 +259,7 @@ fn stack(pages: &[Page], lock: &Rc<Lock>) -> gtk::Stack {
         } else {
             page.content.clone()
         };
-        stack.add_named(&framed(&content), Some(page.name));
+        stack.add_titled(&framed(&content), Some(page.key), page.name);
     }
     stack
 }
@@ -276,11 +304,14 @@ impl Buttons {
                 .build()
         };
         let reset = button(
-            "_Reset Page",
-            "Put the settings of this page back to their defaults",
+            tr!("_Reset Page"),
+            tr!("Put the settings of this page back to their defaults"),
         );
-        let cancel = button("_Cancel", "Close without changes that were not applied");
-        let apply = button("_Apply", "Keep these settings and use them now");
+        let cancel = button(
+            tr!("_Cancel"),
+            tr!("Close without changes that were not applied"),
+        );
+        let apply = button(tr!("_Apply"), tr!("Keep these settings and use them now"));
         let row = gtk::Box::builder()
             .spacing(6)
             .margin_top(12)
@@ -314,7 +345,7 @@ fn chooser(pages: &Rc<[Page]>, stack: &gtk::Stack) -> gtk::ListBox {
         .css_classes(["navigation-sidebar"])
         .width_request(180)
         .build();
-    list.update_property(&[Property::Label("Pages")]);
+    list.update_property(&[Property::Label(tr!("Pages"))]);
     for page in &**pages {
         let label = gtk::Label::builder().label(page.name).xalign(0.0).build();
         list.append(&label);
@@ -324,9 +355,9 @@ fn chooser(pages: &Rc<[Page]>, stack: &gtk::Stack) -> gtk::ListBox {
         let category = |row| page_of(&categories, row).map(|page| page.category);
         let own = category(row);
         let header = own.filter(|_| before.and_then(category) != own);
-        let header = header.map(|name| {
+        let header = header.map(|category| {
             gtk::Label::builder()
-                .label(name)
+                .label(category.name())
                 .css_classes(["heading", "dim-label"])
                 .xalign(0.0)
                 .margin_top(6)
@@ -343,12 +374,24 @@ fn chooser(pages: &Rc<[Page]>, stack: &gtk::Stack) -> gtk::ListBox {
         pages,
         move |_, row| {
             if let Some(page) = row.and_then(|row| page_of(&pages, row)) {
-                stack.set_visible_child_name(page.name);
+                stack.set_visible_child_name(page.key);
             }
         }
     ));
     list.select_row(list.row_at_index(0).as_ref());
     list
+}
+
+/// The list of pages and beside it the one in view with its name.
+fn body(dialog: &gtk::Window, list: &gtk::ListBox, stack: &gtk::Stack) -> gtk::Box {
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.append(&page_heading(dialog, stack));
+    page.append(stack);
+    let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    body.append(list);
+    body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+    body.append(&page);
+    body
 }
 
 /// The name of the page in view with the button that closes the window. The list of the pages goes
@@ -360,10 +403,15 @@ fn page_heading(window: &gtk::Window, stack: &gtk::Stack) -> gtk::WindowHandle {
     let update = glib::clone!(
         #[weak]
         title,
-        move |stack: &gtk::Stack| title.set_label(&stack.visible_child_name().unwrap_or_default())
+        move |stack: &gtk::Stack| {
+            let name = stack
+                .visible_child()
+                .and_then(|page| stack.page(&page).title());
+            title.set_label(&name.unwrap_or_default());
+        }
     );
     update(stack);
-    stack.connect_visible_child_name_notify(update);
+    stack.connect_visible_child_notify(update);
     heading
 }
 

@@ -10,8 +10,8 @@ use gtk::{
 use media_organizer::tags::{Format, Id3Version, Rules, Use};
 
 use super::{
-    Settings, advanced,
-    dialog::{Draft, Page, heading, note},
+    Settings,
+    dialog::{Category, Draft, Page, heading, note},
 };
 use crate::ui::custom_tags::dialog::about_use;
 
@@ -124,7 +124,8 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         }
     );
     Page {
-        category: advanced::CATEGORY,
+        category: Category::Advanced,
+        key: "metadata",
         name: "Metadata in Files",
         content,
         show: Box::new(show),

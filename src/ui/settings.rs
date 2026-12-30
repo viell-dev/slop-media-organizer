@@ -36,7 +36,7 @@ use media_organizer::{
 use self::search::Search;
 pub(super) use self::{
     audio::Crossfade,
-    converting::NAME as CONVERTING,
+    converting::KEY as CONVERTING,
     dialog::{Pages, heading, note, open},
 };
 use super::{
