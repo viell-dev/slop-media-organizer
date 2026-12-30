@@ -97,6 +97,7 @@ fn collect(
         root,
         subfolders,
         skip,
+        |_| {},
         |_| false,
         stopped,
         |file| files.push(file.path),
@@ -144,6 +145,7 @@ pub(crate) fn walk(
     root: &Path,
     subfolders: bool,
     skip: &[&Path],
+    on_copy: impl Fn(&Path),
     known: impl Fn(&Path) -> bool,
     mut stopped: impl FnMut() -> bool,
     mut take: impl FnMut(Media),
@@ -181,6 +183,10 @@ pub(crate) fn walk(
                     continue;
                 }
             };
+            if matches!(kind, Ok(listing::Kind::File)) && crate::pending::is_ours(&name) {
+                on_copy(&root.join(&folder).join(&name));
+                continue;
+            }
             sheets |= is_sheet(&name);
             let path = folder.join(&name);
             let kind = kind.and_then(|kind| Kind::of(kind, &root.join(&path)));

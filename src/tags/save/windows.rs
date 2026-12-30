@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use tempfile::{Builder, TempPath};
+use tempfile::Builder;
 use windows::{
     Win32::{
         Foundation::{ERROR_INSUFFICIENT_BUFFER, HANDLE},
@@ -36,8 +36,8 @@ use windows::{
     core::HSTRING,
 };
 
-use super::{Copying, Error, OLD};
-use crate::paths;
+use super::{Copying, Error, OLD, Pending, cannot_create};
+use crate::{paths, pending};
 
 /// Open the file that is to be replaced. No other program can write to it until it is closed, and
 /// this fails if one could already. The player can go on reading it.
@@ -82,19 +82,16 @@ pub(crate) fn is_encrypted(file: &Metadata) -> bool {
     file.file_attributes() & FILE_ATTRIBUTE_ENCRYPTED.0 != 0
 }
 
-/// How the names of copies start. If they had a dot, a Samba server would hide the files, and they
-/// would stay hidden under the name of the original.
-const PREFIX: &str = "~save-";
-
 /// Copy a file with its attributes and all its streams to a new one in the same folder.
-pub(super) fn copy(source: &File, target: &Path, copying: &Copying<'_>) -> Result<TempPath, Error> {
+pub(super) fn copy(source: &File, target: &Path, copying: &Copying<'_>) -> Result<Pending, Error> {
     let folder = target.parent().ok_or(Error::FileKind)?;
     let stat = source.metadata()?;
     let access = AccessList::of(source)?;
-    let make = || -> Result<TempPath, Error> {
-        let empty = Builder::new().prefix(PREFIX).make_in(folder, create_new)?;
-        keep_access(source, empty.as_file())?;
-        Ok(empty.into_temp_path())
+    let make = || -> Result<Pending, Error> {
+        let (empty, copy) =
+            pending::create(folder, create_new).map_err(|error| cannot_create(target, error))?;
+        keep_access(source, &empty)?;
+        Ok(copy)
     };
     let has_access = |copy: &Path| -> io::Result<bool> {
         let copy = File::options().access_mode(READ_CONTROL.0).open(copy)?;
@@ -108,17 +105,17 @@ pub(super) fn copy(source: &File, target: &Path, copying: &Copying<'_>) -> Resul
         let trial = make()?;
         let mut options = File::options();
         options.write(true).truncate(true).attributes(hidden);
-        drop(options.open(&trial)?);
-        if !has_access(&trial)? {
+        drop(options.open(&trial.path)?);
+        if !has_access(&trial.path)? {
             return Err(Error::Access);
         }
     }
 
     let copy = make()?;
-    if copy_all(target, &copy, copying)? != stat.len() {
+    if copy_all(target, &copy.path, copying)? != stat.len() {
         return Err(Error::SizeChanged);
     }
-    if is_encrypted(&copy.metadata()?) != is_encrypted(&stat) || !has_access(&copy)? {
+    if is_encrypted(&copy.path.metadata()?) != is_encrypted(&stat) || !has_access(&copy.path)? {
         return Err(Error::Access);
     }
     Ok(copy)
@@ -487,7 +484,7 @@ mod tests {
             assert_ne!(before, folder, "{arguments:?}");
             let change = title(&read(&path)?);
             let ready = change.prepare(&path, &|_| true)?;
-            assert_eq!(access(&ready.file.copy)?, before, "{arguments:?}");
+            assert_eq!(access(&ready.file.copy.path)?, before, "{arguments:?}");
             ready.save()?;
             assert_eq!(access(&path)?, before, "{arguments:?}");
             assert_eq!(read(&path)?.fields[&Title], ["Changed"]);

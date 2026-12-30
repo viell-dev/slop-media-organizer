@@ -14,7 +14,7 @@ use crate::{
     disc,
     folder::{is_media, is_trash},
     issues::access_reason,
-    paths,
+    paths, pending,
     stat::Stat,
     subtracks::{LARGEST, is_sheet},
     tags::save::is_replaced,
@@ -179,7 +179,7 @@ fn list(folder: &Path) -> io::Result<Vec<Item>> {
         let entry = entry?;
         let (name, path) = (entry.file_name(), entry.path());
         // It goes by itself, and Windows does not rename it until then.
-        if is_replaced(&name) {
+        if is_replaced(&name) || pending::is_ours(&name) {
             continue;
         }
         let kind = entry.file_type()?;
@@ -272,6 +272,9 @@ pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, &'static str
             let entry = entry.map_err(|_| UNREAD)?;
             let kind = entry.file_type().map_err(|_| UNREAD)?;
             let (name, full) = (entry.file_name(), entry.path());
+            if pending::is_ours(&name) {
+                return Err("a file in it is being saved");
+            }
             let path = within.join(&name);
             if kind.is_dir() {
                 let part = part || videos == Some(&path);

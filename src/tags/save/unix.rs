@@ -3,10 +3,12 @@
 use std::{
     fs::{self, File},
     io::{self, Read},
-    os::unix::fs::MetadataExt,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::Path,
 };
 
+use super::{Copying, Error, Pending, cannot_create};
+use crate::pending;
 use rustix::{
     fs::{
         CWD, RenameFlags, XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query,
@@ -14,9 +16,6 @@ use rustix::{
     },
     io::Errno,
 };
-use tempfile::{NamedTempFile, TempPath};
-
-use super::{Copying, Error};
 
 // Mode bits alone can grant the wrong access when the source has named ACL entries
 // or the new file inherited a default ACL from its parent.
@@ -103,15 +102,23 @@ pub(super) fn check_kind(stat: &fs::Metadata) -> Result<(), Error> {
 }
 
 /// Copy the content of a file to a new one in the same folder, which only the user can access.
-pub(super) fn copy(source: &File, target: &Path, copying: &Copying<'_>) -> Result<TempPath, Error> {
-    let mut copy = NamedTempFile::new_in(target.parent().ok_or(Error::FileKind)?)?;
-    let [stat, temp] = [source, copy.as_file()].map(File::metadata);
+pub(super) fn copy(source: &File, target: &Path, copying: &Copying<'_>) -> Result<Pending, Error> {
+    let folder = target.parent().ok_or(Error::FileKind)?;
+    let (mut copy, pending) = pending::create(folder, |path| {
+        File::options()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+    })
+    .map_err(|error| cannot_create(target, error))?;
+    let [stat, temp] = [source, &copy].map(File::metadata);
     let (stat, temp) = (stat?, temp?);
     if stat.uid() != temp.uid() || stat.gid() != temp.gid() {
         return Err(Error::Ownership);
     }
-    copy_contents(source, copy.as_file_mut(), stat.len(), copying)?;
-    Ok(copy.into_temp_path())
+    copy_contents(source, &mut copy, stat.len(), copying)?;
+    Ok(pending)
 }
 
 /// How much is copied before `copying` is told of it. An old drive takes less than a second for this.

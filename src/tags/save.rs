@@ -11,14 +11,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use tempfile::TempPath;
-
 use super::{
     Custom, Error, Format, Location, Metadata, Opened, Plan, Tags, Version, open,
     pictures::{Edit, List, Picture},
     plan::Step,
 };
-use crate::stat::Stat;
+use crate::{pending::Pending, stat::Stat};
 #[cfg(not(windows))]
 pub(crate) use system::user_attributes;
 #[cfg(windows)]
@@ -38,6 +36,21 @@ pub(crate) fn is_replaced(name: &OsStr) -> bool {
 /// Is told how much of a file has been copied so far, in bytes, and once more when the copy is on the
 /// drive. Returns whether to go on.
 pub type Copying<'a> = dyn Fn(u64) -> bool + 'a;
+
+fn cannot_create(target: &Path, error: io::Error) -> Error {
+    match error.kind() {
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+            Error::FolderNotWritable(
+                target
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+            )
+        }
+        _ => error.into(),
+    }
+}
 
 /// What a save changes in one file, and what it expects there.
 #[derive(Debug)]
@@ -64,7 +77,7 @@ pub(crate) struct Substitute {
     /// The file, which on Windows no other program can write to while this is open.
     source: File,
     stat: Stat,
-    copy: TempPath,
+    copy: Pending,
 }
 
 impl Substitute {
@@ -108,14 +121,14 @@ impl Substitute {
         content: impl FnOnce(&[u8]) -> Result<Vec<u8>, Error>,
     ) -> Result<Self, Error> {
         let new = Self::new(path, &|_| true, |_| Ok(()))?;
-        fs::write(&new.copy, content(&fs::read(&new.copy)?)?)?;
+        fs::write(&new.copy.path, content(&fs::read(&new.copy.path)?)?)?;
         new.finish()?;
         Ok(new)
     }
 
     /// Give the copy everything that the file has besides its content.
     fn finish(&self) -> io::Result<()> {
-        system::finish(&self.source, &self.copy)
+        system::finish(&self.source, &self.copy.path)
     }
 
     /// Replace the file and return where it is. This is quick even if the file is large.
@@ -135,8 +148,8 @@ impl Substitute {
         }
         // SMB servers may refuse replacement while a handle to the target is open.
         drop(source);
-        system::replace(&copy, &target)?;
-        copy.disable_cleanup(true);
+        system::replace(&copy.path, &target)?;
+        copy.path.disable_cleanup(true);
         Ok(target)
     }
 }
@@ -221,7 +234,7 @@ impl Change {
             let is_same = Version::of(stat).is_same_file(&self.version);
             is_same.then_some(()).ok_or(Error::Replaced)
         })?;
-        let after = self.write_with(&file.copy, writer)?;
+        let after = self.write_with(&file.copy.path, writer)?;
         file.finish()?;
         // The drive can take longer to write a large copy than it took to make it.
         if !copying(file.stat.size) {
@@ -676,6 +689,95 @@ mod tests {
         assert!(matches!(stopped, Err(Error::Stopped)));
         assert_eq!(fs::read(&path)?, original);
         assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn refresh_removes_only_the_interrupted_save() -> Result<(), Failure> {
+        use std::{
+            env,
+            io::{BufRead, BufReader},
+            process::{Command, Stdio},
+            sync::atomic::AtomicBool,
+        };
+
+        use crate::library::{LibraryId, Refresh, Store, refresh};
+
+        const CHILD: &str = "MEDIA_ORGANIZER_TEST_SAVE";
+        if let Some(path) = env::var_os(CHILD) {
+            let path = Path::new(&path);
+            let change = title(&read(path)?);
+            change.prepare(path, &|bytes| {
+                if bytes == 0 {
+                    return true;
+                }
+                println!("copy made");
+                let _ = io::stdin().read_line(&mut String::new());
+                false
+            })?;
+            unreachable!();
+        }
+
+        let (dir, path) = fixture("flac")?;
+        let original = fs::read(&path)?;
+        let old = dir.path().join(".tmp2eRluR");
+        fs::write(&old, b"keep")?;
+        let index = tempfile::tempdir()?;
+        let mut store = Store::open(&index.path().join("library.db"))?;
+        store.add_root(LibraryId(1), dir.path())?;
+        let mut scan = || {
+            refresh(
+                &mut store,
+                &Refresh::default(),
+                1.try_into().unwrap(),
+                &AtomicBool::new(false),
+                |_| true,
+            )
+        };
+
+        let mut child = Command::new(env::current_exe()?)
+            .args([
+                "--exact",
+                "tags::save::tests::refresh_removes_only_the_interrupted_save",
+                "--nocapture",
+            ])
+            .env(CHILD, &path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let output = BufReader::new(child.stdout.take().unwrap());
+        assert!(
+            output
+                .lines()
+                .any(|line| line.unwrap().ends_with("copy made"))
+        );
+        let count = || fs::read_dir(dir.path()).unwrap().count();
+        let live = count();
+        assert!(live > 2);
+        scan()?;
+        assert_eq!(count(), live);
+        child.kill()?;
+        assert!(!child.wait()?.success());
+        scan()?;
+        assert_eq!(fs::read(&path)?, original);
+        assert_eq!(fs::read(&old)?, b"keep");
+        assert_eq!(count(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_names_the_song_when_its_folder_is_not_writable() -> Result<(), Failure> {
+        let (dir, path) = fixture("flac")?;
+        let _locked = crate::testing::Locked::unchanged(dir.path());
+        if File::create_new(dir.path().join("probe")).is_err() {
+            let error = title(&read(&path)?).save(&path).unwrap_err();
+            let message = error.describe(&Custom::default());
+            assert!(
+                message.contains("tone.flac") && message.contains("folder"),
+                "{message}"
+            );
+            assert!(!message.contains(".tmp") && !message.contains("~media-organizer"));
+        }
         Ok(())
     }
 

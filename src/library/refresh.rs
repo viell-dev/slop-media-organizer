@@ -570,6 +570,9 @@ fn scan(
         &root.folder(folder),
         true,
         &[],
+        |path| {
+            let _ = crate::pending::clean(path);
+        },
         |path| unchanged(&folder.join(path)),
         stopped,
         |file| {
