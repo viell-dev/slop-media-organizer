@@ -28,8 +28,8 @@ use media_organizer::{
         Presence, Root, RootId, Song, Songs, Texts,
     },
     tags::Kept,
+    tr, tr_count,
 };
-use media_organizer::{tr, tr_count};
 
 use super::{
     super::editor::LOADER_THREADS, Library, file_issue, player::PlayerBar, unlisted_issue,
@@ -253,6 +253,7 @@ impl Live {
         };
         if self.reading() {
             tr!(
+                // Translators: {text} already gives the folder name and how many files it has.
                 "{text} · Reading tags: {read} of {total}",
                 text,
                 read = self.read,

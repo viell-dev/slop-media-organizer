@@ -5,14 +5,16 @@ use proc_macro2::{TokenStream, TokenTree};
 use super::{
     Language,
     catalog::{self, Catalog},
-    choose, fill, find, parts,
+    choose, fill, find, find_in, parts,
 };
-use crate::{tr, tr_count, tr_in, tr_mark};
+use crate::{tr, tr_count, tr_in, tr_mark, tr_mark_in};
 
 #[test]
 fn arguments_are_evaluated_once_and_never_used_as_formats() {
     const NAME: &str = tr_mark!("Files");
+    const LABEL: &str = tr_mark_in!("tag", "Label");
     assert_eq!(find(NAME), "Files");
+    assert_eq!(find_in("tag", LABEL), "Label");
     assert_eq!(tr_in!("a button", "Open"), "Open");
     let file = String::from("{n}.flac");
     let mut calls = 0;
@@ -94,12 +96,12 @@ fn preferences_and_the_build_switch() {
             .join(format!("{}.po", fields[0]));
         assert!(file.is_file(), "missing {}", file.display());
         let included =
-            !fields[2].is_empty() || option_env!("ALLOW_UNCHECKED_LANGUAGES") == Some("1");
+            !fields[2].trim().is_empty() || option_env!("ALLOW_UNCHECKED_LANGUAGES") == Some("1");
         assert_eq!(Language::named(fields[0]).is_some(), included);
     }
 }
 
-/// Context, English text and plural. Match the first arguments of the same four macros as
+/// Context, English text and plural. Match the first arguments of the same macros as
 /// xgettext. Token trees skip comments and quoted examples, and keep nested macro calls.
 type Key = (String, String, String);
 
@@ -111,7 +113,10 @@ fn collect(tokens: TokenStream, keys: &mut BTreeSet<Key>) {
             TokenTree::Ident(name) if matches!(tokens.peek(), Some(TokenTree::Punct(p)) if p.as_char() == '!') =>
             {
                 let name = name.to_string();
-                if !matches!(name.as_str(), "tr" | "tr_mark" | "tr_in" | "tr_count") {
+                if !matches!(
+                    name.as_str(),
+                    "tr" | "tr_mark" | "tr_in" | "tr_mark_in" | "tr_count"
+                ) {
                     continue;
                 }
                 tokens.next();
@@ -128,7 +133,7 @@ fn collect(tokens: TokenStream, keys: &mut BTreeSet<Key>) {
                 };
                 let first = literal();
                 let key = match name.as_str() {
-                    "tr_in" => (first, literal(), String::new()),
+                    "tr_in" | "tr_mark_in" => (first, literal(), String::new()),
                     "tr_count" => (String::new(), first, literal()),
                     _ => (String::new(), first, String::new()),
                 };
@@ -138,6 +143,24 @@ fn collect(tokens: TokenStream, keys: &mut BTreeSet<Key>) {
             _ => {}
         }
     }
+}
+
+#[test]
+fn nested_marks_keep_their_context() {
+    let code = r#"
+        glib::clone!(move || crate::tr!("Details"));
+        fields!(tr_mark_in!("tag", "Label"), tr_mark_in!("widget", "Label"));
+    "#;
+    let mut keys = BTreeSet::new();
+    collect(code.parse().unwrap(), &mut keys);
+    assert_eq!(
+        keys,
+        BTreeSet::from([
+            (String::new(), "Details".into(), String::new()),
+            ("tag".into(), "Label".into(), String::new()),
+            ("widget".into(), "Label".into(), String::new()),
+        ])
+    );
 }
 
 fn sources(dir: &Path, keys: &mut BTreeSet<Key>) {
@@ -164,7 +187,7 @@ fn names(text: &str) -> BTreeSet<String> {
             names.insert(name.to_owned());
         }
     })
-    .unwrap_or_else(|| panic!("Invalid placeholders in {text:?}"));
+    .unwrap_or_else(|| panic!("Invalid placeholder in {text:?}. Use plain `{{name}}`."));
     names
 }
 
@@ -177,6 +200,12 @@ fn check(file: &Path) -> BTreeSet<Key> {
         }
         if !entry.fuzzy {
             for translation in entry.translated.iter().filter(|text| !text.is_empty()) {
+                if expected.is_empty() {
+                    assert!(
+                        !translation.contains(['{', '}']),
+                        "Braces in a fixed text: {entry:?}"
+                    );
+                }
                 assert_eq!(
                     names(translation),
                     expected,

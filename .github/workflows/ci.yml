@@ -58,6 +58,8 @@ jobs:
       - name: Tests
         timeout-minutes: 25
         run: cargo test --workspace --all-targets --all-features --locked
+      - name: Documentation tests
+        run: cargo test --doc -p media-organizer --locked
       - name: Documentation
         run: cargo doc --workspace --no-deps --all-features --locked
       - name: Grid smoke test

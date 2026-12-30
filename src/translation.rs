@@ -109,7 +109,26 @@ pub fn start_test_language(template: &str) {
 /// Translate a text marked with [`tr_mark!`](crate::tr_mark) where it is displayed.
 #[must_use]
 pub fn find(text: &'static str) -> &'static str {
-    lookup("", text, None, false)
+    find_in("", text)
+}
+
+/// Translate a constant in the same context as its [`tr_mark_in!`](crate::tr_mark_in) call.
+#[must_use]
+pub fn find_in(context: &str, text: &'static str) -> &'static str {
+    lookup(context, text, None, false)
+}
+
+// A fixed text is used as it stands. Only a format with arguments expands doubled braces.
+#[doc(hidden)]
+#[must_use]
+pub const fn fixed(text: &'static str) -> &'static str {
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        assert!(!matches!(bytes[i], b'{' | b'}'), "pass braces as a value");
+        i += 1;
+    }
+    text
 }
 
 #[doc(hidden)]

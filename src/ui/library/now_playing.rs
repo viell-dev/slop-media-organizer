@@ -14,6 +14,7 @@ use media_organizer::{
     folder::{clock, printable_string},
     library::{Entry, Song},
     tags::{Custom, Field, SEPARATOR, Split, release},
+    tr,
 };
 
 pub(super) use self::lyrics::Place;
@@ -166,8 +167,9 @@ impl NowPlaying {
             .orientation(gtk::Orientation::Vertical)
             .css_classes(Panel::NowPlaying.classes())
             .build();
-        let close = close_button("Now Playing", &widget);
-        widget.append(&heading(&gtk::Label::new(Some("Now Playing")), &[&close]));
+        let name = tr!("Now Playing");
+        let close = close_button(name, &widget);
+        widget.append(&heading(&gtk::Label::new(Some(name)), &[&close]));
         let nothing = gtk::Label::builder()
             .label("Nothing was played yet.")
             .css_classes(["dim-label"])

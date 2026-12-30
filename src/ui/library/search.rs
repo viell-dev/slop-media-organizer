@@ -10,8 +10,8 @@ use media_organizer::{
     grid::{Grid, Position, Select},
     library::{Entry, FileId, Files, Query, Targets},
     tags::{Custom, Field},
+    tr, tr_count, tr_in, tr_mark, translation,
 };
-use media_organizer::{tr, tr_count, tr_in, tr_mark, translation};
 
 use super::{Library, Navigation};
 use crate::ui::{icons::Icon, show_hand};
@@ -143,6 +143,7 @@ impl Library {
             (true, _) => tr_in!("tags searched", "nothing").to_owned(),
             (_, 0) => names.join(", "),
             _ => tr_count!(
+                // Translators: {names} lists the first tags searched. {more} counts the others.
                 "{names} and {more} more",
                 "{names} and {more} more",
                 more,

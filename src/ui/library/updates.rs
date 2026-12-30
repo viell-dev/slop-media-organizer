@@ -11,10 +11,9 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::tr;
 pub(in crate::ui) use media_organizer::update::App;
 use media_organizer::{
-    VERSION,
+    VERSION, tr,
     update::{Control, Failure, RELEASES_PAGE, Update},
 };
 

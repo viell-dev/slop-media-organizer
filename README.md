@@ -3480,6 +3480,7 @@ Developer Mode turned on. Run the same checks as CI:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-targets --all-features --locked
+cargo test --doc -p media-organizer --locked
 cargo doc --workspace --no-deps --all-features --locked
 ```
 

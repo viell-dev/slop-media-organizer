@@ -35,6 +35,7 @@ msgstr ""
 msgid "Choose a folder under This device to list its files"
 msgstr ""
 
+#. Translators: {gone} is the previous folder. {text} describes the current one.
 #: src/ui/library.rs
 #, rust-format
 msgid "{gone} is no longer available · {text}"
@@ -124,9 +125,14 @@ msgid_plural "{name} has {files} files, more than the {max_rows} a list can show
 msgstr[0] ""
 msgstr[1] ""
 
+#. Translators: {text} already gives the folder name and how many files it has.
 #: src/ui/library/live.rs
 #, rust-format
 msgid "{text} · Reading tags: {read} of {total}"
+msgstr ""
+
+#: src/ui/library/now_playing.rs src/ui/library/window.rs
+msgid "Now Playing"
 msgstr ""
 
 #: src/ui/library/panels.rs
@@ -181,21 +187,25 @@ msgid_plural "{songs} subtracks"
 msgstr[0] ""
 msgstr[1] ""
 
+#. Translators: Both values include the count and noun, as in “2 files, 3 subtracks”.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{files}, {subtracks}"
 msgstr ""
 
+#. Translators: {rows} includes the words for files or subtracks. {all} is a number.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{rows} of {all} found"
 msgstr ""
 
+#. Translators: {selected} is a number. {rows} can be “2 files, 3 subtracks”.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} selected of {rows}"
 msgstr ""
 
+#. Translators: {rows} counts the files and subtracks that matched the search.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} selected of {rows} found"
@@ -222,6 +232,7 @@ msgid_plural "{selected} of {files} found files selected"
 msgstr[0] ""
 msgstr[1] ""
 
+#. Translators: {name} is the list or folder. {what} gives its counts and selection.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{name} · {what}"
@@ -236,6 +247,7 @@ msgctxt "tags searched"
 msgid "nothing"
 msgstr ""
 
+#. Translators: {names} lists the first tags searched. {more} counts the others.
 #: src/ui/library/search.rs
 #, rust-format
 msgid "{names} and {more} more"
@@ -281,10 +293,6 @@ msgstr ""
 
 #: src/ui/library/window.rs
 msgid "Playlist"
-msgstr ""
-
-#: src/ui/library/window.rs
-msgid "Now Playing"
 msgstr ""
 
 #: src/ui/library/window.rs

@@ -14,7 +14,7 @@ def install(package, gtk, glib, languages=LANGUAGES):
         if row.startswith("#"):
             continue
         key, _, checked_by = row.split("|")
-        if not (drafts or checked_by):
+        if not (drafts or checked_by.strip()):
             continue
         folder = Path("share/locale") / key / "LC_MESSAGES"
         (package / folder).mkdir(parents=True, exist_ok=True)

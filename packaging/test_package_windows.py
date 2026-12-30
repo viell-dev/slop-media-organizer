@@ -11,13 +11,13 @@ class TranslationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             languages = root / "languages"
-            languages.write_text("# Test\none|One|Signer\ntwo|Two|\n", encoding="utf-8")
-            for key in ["one", "two"]:
+            languages.write_text("# Test\none|One|Signer\ntwo|Two|\nthree|Three| \t\n", encoding="utf-8")
+            for key in ["one", "two", "three"]:
                 for prefix, name in [("gtk", "gtk40.mo"), ("glib", "glib20.mo")]:
                     file = root / prefix / "share/locale" / key / "LC_MESSAGES" / name
                     file.parent.mkdir(parents=True)
                     file.write_bytes(name.encode())
-            for drafts, keys in [("0", ["one"]), ("1", ["one", "two"])]:
+            for drafts, keys in [("0", ["one"]), ("1", ["one", "three", "two"])]:
                 package = root / drafts
                 with patch.dict("os.environ", ALLOW_UNCHECKED_LANGUAGES=drafts):
                     packaging.gtk_translations.install(package, root / "gtk", root / "glib", languages)

@@ -81,6 +81,45 @@ pub(super) fn widgets<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>) -> Vec<
     found
 }
 
+/// Count the texts in the test language and list those without its brackets.
+pub(super) fn unmarked(root: &impl IsA<gtk::Widget>) -> (usize, Vec<String>) {
+    let mut missing = Vec::new();
+    let mut marked = 0;
+    let mut check = |text: &str| {
+        if text.starts_with('⟦') && text.ends_with('⟧') {
+            marked += 1;
+        } else if !text.is_empty() {
+            missing.push(text.to_owned());
+        }
+    };
+    for widget in widgets::<gtk::Widget>(root) {
+        // GTK supplies the window controls and the icons inside its entry fields.
+        if widget
+            .ancestor(gtk::WindowControls::static_type())
+            .is_some()
+            || (widget.is::<gtk::Image>()
+                && widget.ancestor(gtk::SearchEntry::static_type()).is_some())
+        {
+            continue;
+        }
+        if let Some(tip) = widget.tooltip_text() {
+            check(&tip);
+        }
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            check(&label.text());
+        } else if let Some(search) = widget.downcast_ref::<gtk::SearchEntry>() {
+            check(&search.placeholder_text().unwrap_or_default());
+        } else if let Some(entry) = widget.downcast_ref::<gtk::Entry>() {
+            check(&entry.placeholder_text().unwrap_or_default());
+        } else if let Some(window) = widget.downcast_ref::<gtk::Window>() {
+            check(&window.title().unwrap_or_default());
+        }
+    }
+    missing.sort_unstable();
+    missing.dedup();
+    (marked, missing)
+}
+
 /// Scroll to the end of a list. The scrollbars, which lie over the edges, do not cover its last row
 /// then.
 #[track_caller]
