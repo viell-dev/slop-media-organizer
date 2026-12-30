@@ -798,6 +798,9 @@ them.
   program that you have to buy, or that needs a free key which expires. If it is there, the app uses
   it for the discs that `libaacs` cannot open. It takes about a quarter of a minute to open a disc,
   or longer while the app still reads how long its videos are.
+  On Linux, it only finds a drive when the kernel module `sg` is loaded, which not all distributions
+  do. `sudo modprobe sg` loads it until the next restart, and a file `/etc/modules-load.d/sg.conf`
+  with the line `sg` at every start.
 
 So far, only MakeMKV on Linux has been tried with the app, and no UHD discs (4K), which also need a
 drive that can read them. On Windows, the folder for the keys is `%APPDATA%\aacs`, and
