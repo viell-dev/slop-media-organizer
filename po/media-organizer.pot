@@ -79,6 +79,167 @@ msgstr ""
 msgid "it has the second copy protection BD+, and the library libbdplus could not undo that"
 msgstr ""
 
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "File name"
+msgstr ""
+
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "File format"
+msgstr ""
+
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "Duration"
+msgstr ""
+
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "Bitrate"
+msgstr ""
+
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "Sample rate"
+msgstr ""
+
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "Channels"
+msgstr ""
+
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "Resolution"
+msgstr ""
+
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "Size"
+msgstr ""
+
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "Folder"
+msgstr ""
+
+#: src/folder/columns.rs
+msgctxt "file column"
+msgid "Only in the library"
+msgstr ""
+
+#: src/folder/computed.rs
+msgctxt "file column"
+msgid "Full title"
+msgstr ""
+
+#: src/folder/credits.rs
+msgid "The tags are not read yet, or cannot be read"
+msgstr ""
+
+#: src/folder/credits.rs
+msgid "There is no place for people in these files"
+msgstr ""
+
+#: src/folder/names.rs
+msgid "Open a folder first"
+msgstr ""
+
+#. Translators: Keep % and %% as written. They are part of the pattern syntax.
+#: src/folder/names.rs
+msgid "Close each placeholder with % or use %% for a literal percent"
+msgstr ""
+
+#: src/folder/names.rs
+msgid "Include at least one tag placeholder"
+msgstr ""
+
+#: src/folder/names.rs
+msgid "Put a name on both sides of each slash"
+msgstr ""
+
+#. Translators: “Include parent folders” is the label of a checkbox.
+#: src/folder/names.rs
+msgid "A slash needs Include parent folders"
+msgstr ""
+
+#. Translators: {placeholder} includes the percent signs, for example %artist%.
+#: src/folder/names.rs
+#, rust-format
+msgid "Unknown placeholder {placeholder}"
+msgstr ""
+
+#. Translators: {placeholder} includes the percent signs, for example %artist%.
+#: src/folder/names.rs
+#, rust-format
+msgid "Use {placeholder} only once"
+msgstr ""
+
+#: src/folder/names.rs
+msgid "Name does not match pattern"
+msgstr ""
+
+#: src/folder/names.rs
+msgid "File is in fewer folders than the pattern has"
+msgstr ""
+
+#: src/folder/names.rs
+msgid "File name is not valid UTF-8"
+msgstr ""
+
+#: src/folder/names.rs
+msgid "File has not been read yet"
+msgstr ""
+
+#: src/folder/names.rs
+msgid "File could not be read"
+msgstr ""
+
+#: src/folder/names.rs
+msgid "A subtrack has no file name of its own"
+msgstr ""
+
+#. Translators: Each value is quoted text, a number of spaces, or “nothing”.
+#: src/folder/names/cleanup.rs
+#, rust-format
+msgid "Replace {text} with {replacement}"
+msgstr ""
+
+#: src/folder/names/cleanup.rs
+#, rust-format
+msgid "Remove {text}"
+msgstr ""
+
+#: src/folder/names/cleanup.rs
+#, rust-format
+msgid "Strip {text} from the start"
+msgstr ""
+
+#: src/folder/names/cleanup.rs
+#, rust-format
+msgid "Strip {text} from the end"
+msgstr ""
+
+#: src/folder/names/cleanup.rs
+msgctxt "empty replacement"
+msgid "nothing"
+msgstr ""
+
+#. Translators: The number of space characters in a text.
+#: src/folder/names/cleanup.rs
+#, rust-format
+msgid "{count} space"
+msgid_plural "{count} spaces"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Quote a literal text in a file name or tag cleanup rule.
+#: src/folder/names/cleanup.rs
+#, rust-format
+msgid "“{text}”"
+msgstr ""
+
 #: src/folder/records.rs
 msgid "Failed to read"
 msgstr ""
@@ -1210,6 +1371,27 @@ msgstr ""
 #: src/rename/plan.rs
 #, rust-format
 msgid "Its tags could not be read: {reason}"
+msgstr ""
+
+#: src/rename/replace.rs
+msgctxt "file name restriction"
+msgid "Windows, macOS, Linux"
+msgstr ""
+
+#: src/rename/replace.rs
+msgctxt "file name restriction"
+msgid "Windows, macOS"
+msgstr ""
+
+#. Translators: A full stop at the start of a name hides a file on Linux.
+#: src/rename/replace.rs
+msgctxt "file name restriction"
+msgid "macOS, hides files on Linux"
+msgstr ""
+
+#: src/rename/replace.rs
+msgctxt "file name restriction"
+msgid "Windows"
 msgstr ""
 
 #: src/subtracks/chapters.rs

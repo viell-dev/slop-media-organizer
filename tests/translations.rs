@@ -9,10 +9,11 @@ use std::{
 };
 
 use media_organizer::{
-    folder::{Column, Records},
+    folder::{Column, Columns, Computed, ComputedId, Records, credits::Credits, names},
     grid::{CellId, Grid, RecordId},
     issues::Issue,
     library::{Content, Job, LibraryId, Presence, Refresh, Saver, Store, refresh},
+    rename::{Found, Replacement, Replacements},
     subtracks::{self, Beside, Draft, Sheet},
     tags::{
         self, Container, Custom, CustomId, CustomTag, Error, Field, Fields, Format, Id3Version,
@@ -470,4 +471,93 @@ fn the_subtrack_editor_explains_why_it_cannot_use_an_edit_or_a_sheet() {
         Sheet::new("").unwrap_err().to_string(),
         "It has less than two songs."
     );
+}
+
+#[test]
+fn the_headings_of_file_columns_leave_the_column_keys_english() {
+    start();
+    let columns = Columns::new(Custom::default());
+    for (column, key) in [
+        (Column::FileName, "file-name"),
+        (Column::Format, "format"),
+        (Column::Duration, "duration"),
+        (Column::Bitrate, "bitrate"),
+        (Column::SampleRate, "sample-rate"),
+        (Column::Channels, "channels"),
+        (Column::Resolution, "resolution"),
+        (Column::Size, "size"),
+        (Column::Folder, "folder"),
+        (Column::Kept, "only-in-library"),
+    ] {
+        let field = columns.field(column).unwrap();
+        translated(&columns.title(field));
+        assert_eq!(column.key(), key);
+    }
+}
+
+#[test]
+fn a_file_name_rule_has_a_translated_description_and_still_works_literally() {
+    start();
+    let rule = names::Rule {
+        enabled: true,
+        action: names::Action::Replace,
+        text: "_{replacement}_".to_owned(),
+        replacement: "  ".to_owned(),
+    };
+    let shown = rule.to_string();
+    translated(&shown);
+    assert!(shown.contains(&names::visible(&rule.text)));
+    assert!(shown.contains(&names::visible("  ")));
+    assert_eq!(rule.apply("Song_{replacement}_1".to_owned()), "Song  1");
+    for text in ["", " ", "  ", "{text}"] {
+        translated(&names::visible(text));
+    }
+    let unknown = names::PatternError::Unknown("a{placeholder}".to_owned()).to_string();
+    translated(&unknown);
+    assert!(unknown.contains("%a{placeholder}%"));
+    translated(names::Skip::NoMatch.reason());
+}
+
+#[test]
+fn only_the_builtin_column_with_its_original_name_has_a_translated_title() {
+    start();
+    let mut builtin = Computed::built_in().pop().unwrap();
+    let mut own = builtin.clone();
+    own.id = ComputedId(2);
+    let columns = Columns::new(Custom::default()).with_computed(vec![builtin.clone(), own].into());
+    let title = |id| columns.title(columns.field(Column::Computed(id)).unwrap());
+    translated(&title(builtin.id));
+    assert_eq!(builtin.name, "Full title");
+    assert_eq!(title(ComputedId(2)), "Full title");
+    builtin.name = "My {title}".into();
+    assert_eq!(builtin.display_name(), "My {title}");
+}
+
+#[test]
+fn the_label_of_a_file_name_replacement_does_not_decide_when_to_use_it() {
+    start();
+    let rules = Replacements::default();
+    for rule in &rules.0 {
+        assert!(!rule.is_own());
+        translated(rule.systems());
+    }
+    assert_eq!(rules.clean("a/b:c", false), "a_b_c");
+    let own = Replacement {
+        on: true,
+        found: Found::Text("Windows".to_owned()),
+        with: "x".to_owned(),
+    };
+    assert!(own.is_own());
+    assert_eq!(own.systems(), "");
+}
+
+#[test]
+fn credits_explain_when_the_file_has_not_been_read() {
+    start();
+    let records = Records::new("Music".into(), vec!["song.wav".into()], Custom::default());
+    let grid = Grid::new(Box::new(records));
+    let Err(reason) = Credits::new(&grid, &[RecordId(0)]) else {
+        panic!("no tags have been read");
+    };
+    translated(reason);
 }

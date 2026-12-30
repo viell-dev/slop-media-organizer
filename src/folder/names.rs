@@ -19,6 +19,7 @@ use super::{Column, Records};
 use crate::{
     grid::{CellId, Grid, RecordId},
     tags::{Custom, Field},
+    tr,
 };
 
 /// How names are read.
@@ -76,18 +77,34 @@ impl std::error::Error for PatternError {}
 
 impl fmt::Display for PatternError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoFolder => f.write_str("Open a folder first"),
-            Self::Unclosed => {
-                f.write_str("Close each placeholder with % or use %% for a literal percent")
+        f.write_str(match self {
+            Self::NoFolder => tr!("Open a folder first"),
+            Self::Unclosed => tr!(
+                // Translators: Keep % and %% as written. They are part of the pattern syntax.
+                "Close each placeholder with % or use %% for a literal percent"
+            ),
+            Self::Empty => tr!("Include at least one tag placeholder"),
+            Self::EmptyName => tr!("Put a name on both sides of each slash"),
+            Self::Folders => tr!(
+                // Translators: “Include parent folders” is the label of a checkbox.
+                "A slash needs Include parent folders"
+            ),
+            Self::Unknown(key) => {
+                return f.write_str(&tr!(
+                    // Translators: {placeholder} includes the percent signs, for example %artist%.
+                    "Unknown placeholder {placeholder}",
+                    placeholder = format!("%{key}%")
+                ));
             }
-            Self::Empty => f.write_str("Include at least one tag placeholder"),
-            Self::EmptyName => f.write_str("Put a name on both sides of each slash"),
-            Self::Folders => f.write_str("A slash needs Include parent folders"),
-            Self::Unknown(key) => write!(f, "Unknown placeholder %{key}%"),
-            Self::Duplicate(key) => write!(f, "Use %{key}% only once"),
-            Self::Matcher(error) => error.fmt(f),
-        }
+            Self::Duplicate(key) => {
+                return f.write_str(&tr!(
+                    // Translators: {placeholder} includes the percent signs, for example %artist%.
+                    "Use {placeholder} only once",
+                    placeholder = format!("%{key}%")
+                ));
+            }
+            Self::Matcher(error) => return error.fmt(f),
+        })
     }
 }
 
@@ -284,14 +301,14 @@ pub enum Skip {
 impl Skip {
     /// The reason, as a sentence without its full stop.
     #[must_use]
-    pub const fn reason(self) -> &'static str {
+    pub fn reason(self) -> &'static str {
         match self {
-            Self::NoMatch => "Name does not match pattern",
-            Self::TooFewFolders => "File is in fewer folders than the pattern has",
-            Self::NotText => "File name is not valid UTF-8",
-            Self::Loading => "File has not been read yet",
-            Self::Unreadable => "File could not be read",
-            Self::Song => "A subtrack has no file name of its own",
+            Self::NoMatch => tr!("Name does not match pattern"),
+            Self::TooFewFolders => tr!("File is in fewer folders than the pattern has"),
+            Self::NotText => tr!("File name is not valid UTF-8"),
+            Self::Loading => tr!("File has not been read yet"),
+            Self::Unreadable => tr!("File could not be read"),
+            Self::Song => tr!("A subtrack has no file name of its own"),
         }
     }
 }
