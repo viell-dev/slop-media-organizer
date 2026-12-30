@@ -8175,26 +8175,26 @@ msgstr[1] "{others} andra filer"
 #, rust-format
 msgid "A save changes {others} file without an edit"
 msgid_plural "A save changes {others} files without an edit"
-msgstr[0] "När du sparar ändras {others} fil som du inte har redigerat"
-msgstr[1] "När du sparar ändras {others} filer som du inte har redigerat"
+msgstr[0] "Att spara: {others} fil som du inte har redigerat"
+msgstr[1] "Att spara: {others} filer som du inte har redigerat"
 
 #. Translators: {edited} is “2 edited files” or “3 edited subtracks”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "A save changes {edited}"
-msgstr "När du sparar ändras {edited}"
+msgstr "Att spara: {edited}"
 
 #. Translators: The values include the nouns: “2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "A save changes {first} and {last}"
-msgstr "När du sparar ändras {first} och {last}"
+msgstr "Att spara: {first} och {last}"
 
 #. Translators: “1 edited file, 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "A save changes {first}, {second} and {last}"
-msgstr "När du sparar ändras {first}, {second} och {last}"
+msgstr "Att spara: {first}, {second} och {last}"
 
 #: src/ui/editor/gain.rs
 msgid "Wait for the calculation to finish, or stop it, before closing"
