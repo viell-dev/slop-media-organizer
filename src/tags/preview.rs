@@ -69,6 +69,8 @@ pub enum SaveChange {
     Convert(TagKind, TagKind),
     /// Replace the numbered MP4 genre with its name.
     Mp4Genre,
+    /// Change the same subtracks in these other lists, too.
+    Subtracks(Vec<&'static str>),
     /// Replace the values of one field.
     Field {
         /// Kind of metadata containing the field.

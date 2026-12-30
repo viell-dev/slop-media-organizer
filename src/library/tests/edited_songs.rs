@@ -13,11 +13,11 @@ use crate::{
     },
     grid::{CellId, Grid, RecordId, Select},
     library::{Job, Outcome, Saver, Songs, save_in_file},
-    subtracks::{self, Beside},
+    subtracks::{self, Beside, Rewritten, SongEdits},
     tags::{
         CustomId, CustomTag,
         Field::{Album, Artist, Composer, Genre, Mood, Producer, Rating, Title},
-        SaveChange,
+        Format, Location, SaveChange, Use,
         pictures::Picture,
         read,
     },
@@ -579,6 +579,173 @@ fn a_sheet_in_the_tags_is_saved_with_the_file() {
     assert_eq!(open.save(), [true]);
     let titles = [1, 2].map(|row| open.value(row, Title));
     assert_eq!(titles, ["Tide", "Slow"]);
+}
+
+/// Put these items into the tags of a file.
+fn put_items(path: &Path, items: &[(&str, &str)]) {
+    let mut custom = Custom::default();
+    let mut values = Fields::new();
+    for (id, (key, value)) in (1..).map(CustomId).zip(items) {
+        custom.insert(CustomTag::named(id, key));
+        values.insert(Field::Custom(id), vec![(*value).to_owned()]);
+    }
+    crate::tags::write(path, &values, &custom).unwrap();
+}
+
+/// What the tags of a file have under a key.
+fn item(path: &Path, wanted: &str) -> String {
+    let saved = read(path, &Custom::default()).unwrap();
+    let mut items = saved.tags.iter().flat_map(|(_, items)| items.iter());
+    let item = items.find(|(key, _)| key.eq_ignore_ascii_case(wanted));
+    item.unwrap().1.concat()
+}
+
+/// The other lists that **Info** says to change.
+fn other_lists(open: &Open) -> Vec<&'static str> {
+    let previews = open.records().previews(std::iter::empty());
+    let changes = previews.into_iter().flat_map(|file| file.preview.other);
+    let lists = changes.filter_map(|change| match change {
+        SaveChange::Subtracks(lists) => Some(lists),
+        _ => None,
+    });
+    lists.flatten().collect()
+}
+
+/// Every program is to find the same songs, wherever it looks for them.
+#[test]
+fn all_lists_of_the_same_songs_get_an_edit() {
+    // The files are 0.07 seconds long.
+    let short = |sheet: &str| {
+        sheet
+            .replace("00:58:00", "00:00:02")
+            .replace("01:00:00", "00:00:03")
+    };
+    let edited = |sheet: &str| {
+        let sheet = sheet
+            .replace("Tidewater", "Tide")
+            .replace("Slow Signal", "Signal");
+        sheet.replace("GENRE Ambient", "GENRE Drone")
+    };
+    let beside = short(SHEET);
+    let own = beside.replace("    INDEX 00", "    ISRC SEAAA2600001\r\n    INDEX 00");
+    let chapters = [
+        ("CHAPTER001", "00:00:00.000"),
+        ("CHAPTER001NAME", "Tidewater"),
+        ("CHAPTER002", "00:00:00.040"),
+        ("CHAPTER002NAME", "Slow Signal"),
+    ];
+    for (name, key, has_chapters) in [("a.flac", "CUESHEET", true), ("a.wv", "Cuesheet", false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone");
+        fs::copy(fixture.with_extension(path.extension().unwrap()), &path).unwrap();
+        fs::write(path.with_extension("cue"), &beside).unwrap();
+        let mut items = vec![(key, &*own)];
+        items.extend(chapters.into_iter().filter(|_| has_chapters));
+        put_items(&path, &items);
+
+        let mut open = Open::from_library(dir, &[name]);
+        open.edit(1, Title, "Tide");
+        open.edit(2, Title, "Signal");
+        open.edit(2, Genre, "Drone");
+        open.edit(2, Artist, "Nobody");
+        assert_eq!(open.grid.undo(), 1);
+        open.records().review(open.grid.changes());
+        let lists = ["CUE sheet in its tags", "list of chapters in its tags"];
+        assert_eq!(other_lists(&open), lists[..=usize::from(has_chapters)]);
+        assert_eq!(open.save(), [true], "{name}");
+        assert_eq!(open.sheet(), edited(&beside));
+        // What only this one has stays.
+        assert_eq!(item(&path, key), edited(&own));
+        if has_chapters {
+            let names = ["CHAPTER001NAME", "CHAPTER002NAME"].map(|key| item(&path, key));
+            assert_eq!(names, ["Tide", "Signal"]);
+        }
+        assert_eq!(open.grid.changes().count(), 0);
+        assert_eq!(open.issues(), [""; 0]);
+        assert_eq!(other_lists(&open), [""; 0]);
+
+        let mut store = Store::open(&open.dir.path().join("index")).unwrap();
+        run_refresh(&mut store);
+        let entry = store.entries().unwrap().remove(0);
+        let mut listed = Songs::default();
+        listed.learn(&entry);
+        assert_eq!(listed.mismatch(entry.id), None, "{name}");
+    }
+}
+
+/// The user has to say which one is right, or keeps a save from it.
+#[test]
+fn a_list_that_is_not_to_change_stays_behind_the_sheet() {
+    let other = SHEET.replace("Slow Signal", "Encore");
+    let mut open = Open::new(with_sheet(&[]), &["a.flac"], |rows| rows);
+    put_sheets(&open.files[0], &[&other]);
+    open.fill(vec![None], |rows| rows);
+    let audio = fs::read(&open.files[0]).unwrap();
+    open.edit(1, Title, "Tide");
+    open.records().review(open.grid.changes());
+    assert_eq!(other_lists(&open), [""; 0]);
+    assert_eq!(open.save(), [true]);
+    assert_eq!(open.sheet(), SHEET.replace("Tidewater", "Tide"));
+    assert_eq!(fs::read(&open.files[0]).unwrap(), audio);
+
+    put_sheets(&open.files[0], &[&open.sheet()]);
+    let edits = SongEdits::from([(1, Fields::from([(Title, vec!["Pier".to_owned()])]))]);
+    let mut custom = Custom::default();
+    for (usage, changes) in [(Use::Write, 1), (Use::Read, 0)] {
+        let mut rules = custom.rules().clone();
+        rules.choose(Format::Flac, Location::Vorbis, usage);
+        custom.set_rules(rules);
+        let data = read(&open.files[0], &custom).unwrap();
+        let sheet = Beside::read(&open.files[0]).unwrap();
+        let others = Rewritten::others(&data, sheet.as_ref(), &edits);
+        assert_eq!(others.len(), changes, "{usage:?}");
+    }
+}
+
+/// The lists are the same after a save that fails, or the user learns which one is not up to date.
+#[test]
+fn both_lists_change_or_the_reason_names_the_other_one() {
+    let dir = with_sheet(&[]);
+    put_sheets(&dir.path().join("a.flac"), &[SHEET]);
+    let mut open = Open::from_library(dir, &["a.flac"]);
+    let edited = SHEET.replace("Tidewater", "Tide");
+
+    // Another program has changed the file, which shows before the sheet is written.
+    open.edit(1, Title, "Tide");
+    let album = Fields::from([(Album, vec!["Pier".to_owned()])]);
+    crate::tags::write(&open.files[0], &album, &Custom::default()).unwrap();
+    assert_eq!(open.save(), [false]);
+    assert_eq!((open.sheet(), open.issues().len()), (SHEET.to_owned(), 1));
+    assert_eq!(open.save(), [true]);
+    assert_eq!(open.sheet(), edited);
+    assert_eq!(sheets_in_tags(&open.files[0]), [&*edited]);
+
+    // The library cannot be opened, and has to keep one of the values.
+    let index = open.dir.path().join("index");
+    let library = open.dir.path().join("library");
+    fs::rename(&index, &library).unwrap();
+    fs::create_dir(&index).unwrap();
+    open.edit(1, Title, "Low Tide");
+    open.edit(1, Mood, "Calm");
+    assert_eq!(open.save(), [false]);
+    assert_eq!(open.issues().len(), 1, "one reason for both");
+    assert_eq!(open.sheet(), edited);
+    assert_eq!(sheets_in_tags(&open.files[0]), [&*edited]);
+    fs::remove_dir(&index).unwrap();
+    fs::rename(&library, &index).unwrap();
+
+    let saved = open.save_with(|writer, jobs| {
+        let stop = AtomicBool::new(true);
+        let outcome = writer.write_job(&jobs[0], &Custom::default(), &stop);
+        outcome.into_iter().collect()
+    });
+    assert_eq!(saved, [false]);
+    let reason = "0: The CUE sheet beside the file has the new values, but its tags could not be \
+                  changed: The save was stopped";
+    assert_eq!(open.issues(), [reason]);
+    assert_eq!(open.sheet(), edited.replace("Tide", "Low Tide"));
+    assert_eq!(sheets_in_tags(&open.files[0]), [edited]);
 }
 
 /// Outside the library there is nowhere else to keep them.

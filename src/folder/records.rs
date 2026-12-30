@@ -23,7 +23,7 @@ use crate::{
     subtracks::{Beside, KeptSong, is_none},
     tags::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
-        Preview, Split, Stuck, TagKind, Tags, ValueChange, Version, pictures,
+        Preview, SaveChange, Split, Stuck, TagKind, Tags, ValueChange, Version, pictures,
     },
 };
 
@@ -615,7 +615,7 @@ impl Records {
         // A save skips files with invalid edits.
         let Planned { file: plan, songs } = self.plan_all(record, edits);
         let (plan, songs) = (plan.and_then(Result::ok), songs.and_then(Result::ok));
-        let edited = edits.of_file() || songs.as_ref().is_some_and(|songs| songs.in_tags);
+        let edited = edits.of_file() || songs.as_ref().is_some_and(SongPlan::needs_tags);
         for (record, library) in self.library_values(file, songs.as_ref()) {
             let preview = Preview {
                 library,
@@ -632,6 +632,10 @@ impl Records {
                 known.pictures = preview.pictures;
                 known.other = preview.other;
             }
+        }
+        if let Some(songs) = songs.filter(|songs| !songs.also.is_empty()) {
+            let known = outlook.previews.entry(record).or_default();
+            known.other.push(SaveChange::Subtracks(songs.also));
         }
         let Some(plan) = plan else {
             return;

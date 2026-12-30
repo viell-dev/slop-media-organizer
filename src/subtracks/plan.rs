@@ -4,10 +4,10 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use super::{
-    Beside, KeptSong, Key, Listed, Placed, Source, chapters, find, helium, of_songs, same_songs,
-    sheet,
+    Beside, KeptSong, Key, Listed, Placed, Source, chapters, find, helium, is_writable, of_songs,
+    same_songs, sheet,
 };
-use crate::tags::{Field, Fields, Kept, KeptChanges, KeptValue, SEPARATOR, Tags};
+use crate::tags::{Field, Fields, Kept, KeptChanges, KeptValue, Metadata, SEPARATOR, Tags};
 
 /// The values that songs are to have, by their number. A song without values for a field follows its
 /// file there again, unless it is to [have none](is_none).
@@ -44,6 +44,26 @@ impl Rewritten {
         edits: &SongEdits,
     ) -> Option<Self> {
         let source = find(tags, beside, length).next()?.source;
+        Self::of(source, tags, beside, edits)
+    }
+
+    /// Give the songs these values in the other lists that a recording has in its tags as well, so
+    /// that every program finds the same. Lists of other songs stay as they are, and so do those in
+    /// tags that the settings keep a save from.
+    pub(crate) fn others(data: &Metadata, beside: Option<&Beside>, edits: &SongEdits) -> Vec<Self> {
+        let mut lists = find(&data.tags, beside, data.properties.duration());
+        let Some(first) = lists.next() else {
+            return Vec::new();
+        };
+        let others = lists.filter(|other| {
+            let location = other.source.location();
+            location.is_some_and(|location| is_writable(data, location)) && first.agrees(other)
+        });
+        let others = others.filter_map(|other| Self::of(other.source, &data.tags, beside, edits));
+        others.filter(Self::changes).collect()
+    }
+
+    fn of(source: Source, tags: &Tags, beside: Option<&Beside>, edits: &SongEdits) -> Option<Self> {
         if let Source::Chapters(kind) = source {
             return Some(Self {
                 source,

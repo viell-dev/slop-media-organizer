@@ -474,6 +474,10 @@ and Alt+Left show and hide them there. Selected subtracks open by themselves.
   values. Delete ends that too. This needs a file in your library, which has to remember it.
 - A save writes to the place that the subtracks come from: into the `.cue` file, or into the tags of
   the audio file. The rest of the sheet stays as it is, also what this app does not know.
+- If a recording has the same subtracks in several places, a save changes all of them, and **Info**
+  names the others. A list with other titles, artists or starts stays as it is until you choose
+  **Save** in [the Subtrack Editor](#the-subtrack-editor). One in tags that [**Metadata in
+  Files**](#advanced-settings) keeps a save from also stays.
 - A CUE sheet has room for the title, artist, writer, composer, genre, release date, ISRC, comment
   and ReplayGain of a track. The list of Helium has room for the title, artist, genre, recording
   year, BPM, ISRC and disc numbers. Chapters in MP3, WAV and AIFF files have room for the title,
