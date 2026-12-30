@@ -24,6 +24,10 @@ covers that the files have**.
 **Edit Pictures** is for the files that have a selected cell. Its list has each different picture
 once, with its type, its format and its size, and says how many of the files have it.
 
+- **Add** gives all these files a JPEG or PNG picture of up to 12 MB. It starts as the front
+  cover, in the place of the front covers that the files have. To keep those beside it, turn off
+  **Replace the front covers that the files have**. You can also drop picture files from your
+  file manager on the list, or paste a picture with Ctrl+V.
 - **Replace** puts another picture in the place of the selected one, with the same type.
 - **Remove** takes the selected pictures out of all these files.
 - **Type** says what a picture is, such as **Cover (front)**, **Cover (back)** or **Artist**, and
@@ -41,6 +45,24 @@ All Fields** → **Remove**.
 
 The player also shows a picture that is a file in the folder of a song, such as `cover.jpg`. Such
 a file is not in the song, so the column and this window do not list it.
+
+Formats differ in what they can keep about a picture:
+
+- **M4A and MP4 files** store no type and no description. Programs show the first picture as the
+  cover, so that is the one that a new front cover replaces.
+- **Matroska files** have pictures as attached files, and the name gives the type. A new front
+  cover is called `cover.jpg` or `cover.png`. Small and wide covers, such as `small_cover.jpg`,
+  stay, and are listed under **Other** with their names.
+- **WebM files** are not meant to have pictures. You can open, save and remove the ones that are
+  there, in rows marked **WebM · Remove only**. Adding or changing a picture skips these files.
+- **An APE tag** has one picture of each type.
+- **Subtracks** have the pictures of their recording. Select the row of the recording to edit
+  them.
+
+If **Damaged by Windows** stands beside a picture, the **Properties** window of Windows has
+changed that MP3 file, and [most programs no longer show the picture](./limits.md#windows).
+Nothing of it is lost. **Repair All** repairs such pictures in all selected files, and the next
+save writes them. To look for them, select all files with Ctrl+A and open **Edit Pictures**.
 
 ## Lyrics
 

@@ -105,8 +105,6 @@ Your music stays where it is in both cases.
 ## Other packages
 
 There are two more packages for those who prefer them: a `.zip` for Windows that needs no
-installer, and an archive for Linux that uses the GTK and the mpv of your system. Each file also
-has a `.sha256` file beside it, to check that a download is complete. All of them are on the
-[page of the release](https://github.com/viell-dev/slop-media-organizer/releases/latest), and the
-[notes on installing](https://github.com/viell-dev/slop-media-organizer/blob/main/README.md#installing-a-test-build)
-say how to use them.
+installer, and an archive for Linux that uses the GTK and the mpv of your system.
+[Other packages and older versions](./packages.md) says how to use them, how to check that a
+download is complete, and how to go back to an earlier version.

@@ -80,7 +80,8 @@ with the song. Click a line to go to that place in the song.
 ![The lyrics of the song Salt Road in the Now Playing panel, eight lines under the heading "Lyrics". The first line, which is sung at the moment, is darker than the others.](./screenshots/lyrics.png){width=326}
 
 Lyrics can also be in a file beside the song that has its name and ends in `.lrc`, such as
-`02 Salt Road.lrc` for `02 Salt Road.mp3`.
+`02 Salt Road.lrc` for `02 Salt Road.mp3`. The panel shows them if the song has no lyrics in its
+tags, or if only those of the file have times, and names the file then.
 
 ## The visualizer
 
@@ -92,7 +93,8 @@ and **Whirl**. A right-click on the picture has them too.
 
 The keys for play, pause, stop, previous and next on a keyboard or a headset control the app. So do
 the player controls that Windows and many Linux desktops show in their panel and on the lock
-screen, which also show the title, the artist and the cover.
+screen, which also show the title, the artist and the cover. For a file without a cover of its
+own, they show a picture named `cover` or `folder` in its folder, such as `cover.jpg`.
 
 The music plays for as long as the main window is open. Closing it ends the music.
 

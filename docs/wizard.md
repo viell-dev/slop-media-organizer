@@ -72,4 +72,10 @@ While it is closed, each change of that tag goes to all of them.
 To make a form of your own, choose **Edit** beside it. It starts from the template that you see.
 Give it a name, add or remove tabs, and move tags between the open tab and the list of those that
 are on no tab. The two templates of the app stay as they are, so **Edit** makes a copy of them.
-None of this changes a file.
+With a template of your own, **Save** replaces it, **Save as New** keeps the former one too, and
+**Delete** removes it. None of this changes a file.
+
+**Other custom tags** in the list stands for all [tags of your own](./custom-tags.md) that are on
+no tab by themselves, also for those that you add later. The arrow beside **Edit** has **Export
+Template** and **Import Template**, which take a template
+[to another computer](./renaming.md#your-own-templates).

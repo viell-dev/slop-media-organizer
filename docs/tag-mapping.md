@@ -43,6 +43,9 @@ only count if that one is empty or missing.
   column **Default** says what that is.
 - **Other fields of the sample file**, below the list, shows what else the file has, and which
   tag uses it. A field that no tag uses has **Add**, which puts it into the list.
+- **Find Sample with This Field**, in the menu of a right-click on a field, shows the next file
+  of the library that has something in that field, and counts them, as in "3 of 128". That is
+  how you see what your files have in a field before you decide about it.
 
 The choices are the same six as for a [whole kind of metadata](./metadata.md#the-six-choices),
 here for one field:

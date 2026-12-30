@@ -1,0 +1,181 @@
+# Other packages and older versions
+
+[Install it on Windows or Linux](./install.md) has the usual way: the installer and the AppImage.
+This page is for the two other packages, for checking a download, and for going back to an
+earlier version. All files are on the
+[page of the release](https://github.com/viell-dev/slop-media-organizer/releases/latest).
+
+Every package uses the same [library and settings](./app-files.md), so you can change from one to
+another at any time.
+
+## Check a download
+
+Each file of a release has a file beside it that ends in `.sha256`. Download both into one folder
+to check that the download is complete.
+
+On Linux, this says `OK` after the name of the file:
+
+```sh
+sha256sum --check Media_Organizer-x86_64.AppImage.sha256
+```
+
+On Windows, in PowerShell, this says `True`:
+
+```powershell
+$file = "Media_Organizer-x86_64-setup.exe"
+(Get-FileHash $file).Hash -eq (Get-Content "$file.sha256").Split()[0]
+```
+
+## The .zip for Windows
+
+It has the same files as the installer, and changes nothing in Windows.
+
+1. Download the file that ends in `-x86_64-windows.zip`.
+2. Unpack all of it into a folder where it can stay.
+3. Start `bin\media-organizer.exe` in the folder that comes out of it.
+
+The app needs the other files beside it. So make a shortcut to it, or pin it to the Start menu,
+and do not move the program by itself.
+
+- **To update**, close the app, unpack the newer version, and delete the folder of the old one.
+  The app tells you about a newer version, but only says where to download it. Do not unpack one
+  version over another. The folder has the version in its name, so a shortcut has to be made anew.
+- **To change to the installer**, close the app, install it, and delete the folder.
+- **To remove the app**, delete the folder.
+
+Windows shows the name of the app in its media controls only if you use the installer.
+
+## The archive for Linux
+
+The archive has only the app, which then uses the GTK and the mpv of your system. It needs:
+
+- **GTK 4.14 or later and glibc 2.39 or later**, as Ubuntu 24.04 and Fedora 43 have them.
+- **The library of mpv**, `libmpv.so.2`. The app does not start without it. It is in the package
+  `libmpv2` on Ubuntu, `mpv-libs` on Fedora and `mpv` on Arch Linux.
+- **The program `ffmpeg`**, only for [converting files](./converting.md) and
+  [ripping CDs](./ripping.md).
+- **mpv 0.42 or later**, only for [the menus of discs](./discs.md).
+
+Download the file that ends in `-x86_64-linux.tar.gz` and its `.sha256` file. In the folder with
+both, this checks the archive and unpacks it into `~/.local`:
+
+```sh
+sha256sum --check Media_Organizer-*-x86_64-linux.tar.gz.sha256 &&
+  mkdir -p ~/.local &&
+  tar -xzf Media_Organizer-*-x86_64-linux.tar.gz -C ~/.local
+```
+
+Open **Media Organizer** from the application menu of your desktop, or run
+`~/.local/bin/media-organizer`. The entry in the menu needs `~/.local/bin` in the `PATH` of your
+desktop session.
+
+- **To update**, unpack the newer archive in the same way, over the files that are there. This
+  copy of the app does not look for newer versions.
+- **To remove the app**, delete its files:
+
+  ```sh
+  rm -f ~/.local/bin/media-organizer \
+    ~/.local/share/applications/io.github.viell_dev.MediaOrganizer.desktop \
+    ~/.local/share/icons/hicolor/scalable/apps/io.github.viell_dev.MediaOrganizer.svg
+  rm -r ~/.local/share/doc/media-organizer
+  ```
+
+  If an AppImage has put its own entry into the application menu, leave out the second and the
+  third line, which are its files.
+
+## More about the AppImage
+
+- **It needs glibc 2.39 or later**, as Ubuntu 24.04, Debian 13, Fedora 43 and Arch Linux have it.
+- **There is one entry in the application menu**, whichever copy of the app it opens. If the
+  archive has added it, the page **Application Menu** of **Settings** says what it opens, and
+  turning the option on replaces it. Tools such as Gear Lever add entries of their own, so use
+  one or the other. If such a tool offers to update the AppImage, leave that to the app.
+- **If it cannot mount itself** and you cannot install `fuse3`, start it with
+  `--appimage-extract-and-run`. That takes longer.
+- **If tooltips look stretched on Wayland**, or a window does not fill its frame, your system has
+  only the older of two libraries for NVIDIA graphics cards. Install the newer one,
+  `egl-wayland2`, or start the app with the environment variable `GSK_RENDERER=vulkan`.
+
+## More about the installer for Windows
+
+- **To update by hand**, open the installer of the newer version. If the app is open, the
+  installer closes it as its own close button does. While a tag editor is open, or files are
+  being saved or renamed, the app stays open. The installer says so, and changes nothing until
+  you have finished and choose **Retry**.
+- **If an update fails halfway**, for example because the drive is full, open the installer again
+  before you start the app.
+- **To install without questions**, add `/VERYSILENT /SUPPRESSMSGBOXES` in a terminal. If the app
+  cannot be closed then, the exit code is 7 and nothing has changed.
+  `/DIR="D:\Media Organizer"` chooses the folder for the first installation. To move the app
+  later, remove it first. The installer is made with Inno Setup, which has
+  [more of these options](https://jrsoftware.org/ishelp/topic_setupcmdline.htm).
+
+## Which version an update gets
+
+A test build updates to the newest build of any kind. A stable version only updates to stable
+ones. If a new version ever has to be installed in another way, the window of the update says
+where to download it.
+
+GitHub answers 60 requests an hour for the list of versions from one address. On a large network,
+others can have used those up, and a look for a newer version fails until the hour is over.
+
+## Go back to an older version
+
+A newer version can change the form of the [library](./app-files.md#the-library-and-the-playlist)
+the first time it starts. An older version cannot open the library after that, and says so. The
+[list of changes](https://github.com/viell-dev/slop-media-organizer/blob/main/CHANGELOG.md) names
+the versions that do this.
+
+So if you may want to go back, make a copy before you update:
+
+1. Close the app.
+2. Copy `library.sqlite3`, and every file beside it whose name starts with `library.sqlite3`,
+   out of [the folder of the app](./app-files.md#the-folders).
+
+To go back:
+
+1. Close the app.
+2. Move the files whose names start with `library.sqlite3` out of that folder, and put your
+   copies there.
+3. Install the older version. With the AppImage, download it from its release and put it in the
+   place of the file. On Windows, open the installer of the older version. With the archive,
+   unpack the older one over the files that are there.
+
+Without a copy, the older version can only start with an empty library:
+[start anew](./app-files.md#back-up-move-start-anew), and add your folders again. The tags in
+your files are read again. What [only the library knew](./library-only.md) is lost then.
+
+## Builds up to 0.1.0-alpha.26 on Linux
+
+These builds had another name for the program and its folders, `slop-media-organizer`. The first
+start of a newer build gives the folders in `~/.local/share` and `~/.config` the name
+`media-organizer`, and the library, the playlist and the settings in them stay as they are.
+
+If you used the archive, the program and the menu entry of the old build are still there, and
+would open that one. Delete them:
+
+```sh
+rm -f ~/.local/bin/slop-media-organizer \
+  ~/.local/share/applications/io.github.viell_dev.SlopMediaOrganizer.desktop \
+  ~/.local/share/icons/hicolor/scalable/apps/io.github.viell_dev.SlopMediaOrganizer.svg
+rm -rf ~/.local/share/doc/slop-media-organizer
+```
+
+Your desktop knows the app as `io.github.viell_dev.MediaOrganizer` now. If you had pinned it, or
+have a shortcut or a rule for its window under the former name, set that up again.
+
+## The license texts
+
+The app is under the
+[GNU General Public License](https://github.com/viell-dev/slop-media-organizer/blob/main/LICENSE),
+version 3 or later. Each package comes with the license texts of everything that is in it:
+
+- **The installer and the `.zip`** have them in the folder `share\doc\media-organizer` of the
+  app: `THIRD-PARTY-LICENSES.txt` for the code that the program is built from, `LIBRARIES.txt`
+  with the libraries in the package, and their licenses in the folder `licenses`.
+- **The AppImage** has them inside, in `usr/share/doc/media-organizer`. Start it with
+  `--appimage-extract` to unpack it into a folder.
+- **The archive** installs them in `~/.local/share/doc/media-organizer`.
+
+The release also has the source code of the libraries whose licenses ask for it, in the files
+whose names end in `-appimage-sources.tar` and `-windows-sources.zip`.

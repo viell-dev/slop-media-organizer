@@ -109,8 +109,15 @@ A picture stays where it is, with the rest of its metadata, if:
 
 ## Limits of single formats
 
-- **`.dff` files** can hold a whole album with a tag for each song. The app does not show those
-  tags, and writes no ID3v2 tag into such a file.
+- **`.dff` files** can have the title and the artist in fields of the format itself, which are
+  all that some players read. A save updates them in files that have them. On **Metadata in
+  Files**, **Read and write** for **DSDIFF text** adds them to all files, and **Remove** takes
+  them out.
+- **A `.dff` file with a whole album** can have a tag for each song. The app does not show those
+  tags, and writes no ID3v2 tag into such a file. With **Read and write** for **DSDIFF text** and
+  **Ignore** for **ID3v2**, a save stores its title and its artist.
+- **`.aac` files** are often recordings of radio stations. What a station has sent between the
+  sound, such as the time, stays as it is, and the app does not show it.
 - **DSD files from the program `sacd_extract`** can have the day and the month of a date in each
   other's place. Check the release dates of such files in the tag editor.
 - **Musepack**: for playing equally loud, the app only reads tags, and not the values that
@@ -118,9 +125,16 @@ A picture stays where it is, with the rest of its metadata, if:
   [Calculate them](./sound.md#play-all-songs-equally-loud) to get the tags.
 - **TAK and Musepack**: some players miss the APEv2 tag if an ID3v1 tag follows it. Set ID3v1 to
   **Remove** for that format on **Metadata in Files**, and save the files.
-- **Windows Media**: a save refuses files that are signed, incomplete or a broadcast.
-- **QuickTime**: what phones and cameras note about the place, the time and the device is not
-  shown, and a save leaves it as it is. Very old files with a compressed index cannot be saved.
+- **Windows Media**: a file with sound alone is listed as a song, also if its name ends in
+  `.wmv`. A save refuses files that are signed, incomplete or a broadcast.
+- **Long WAV recordings** (RF64 and BW64): what a broadcaster has noted in the file, such as the
+  time of the recording, stays. The app cannot open a recording that has several parts with
+  sound, several ID3v2 tags or several RIFF INFO lists.
+- **QuickTime**: besides the usual fields, a `.mov` file can have a few texts of QuickTime's own,
+  such as the title and the artist. The app shows them where the fields are empty, and the next
+  save moves them into the fields. What phones and cameras note about the place, the time and
+  the device is not shown, and a save leaves it as it is. Very old files with a compressed index
+  cannot be saved.
 - **AVI**: programs do not agree on how letters outside of English are stored there, so such
   letters often show wrong. To have tags in such a video, repack it as `.mkv` with another
   program.

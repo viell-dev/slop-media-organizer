@@ -8,13 +8,21 @@ folders that you only want to look into.
 ## Add more folders
 
 **Add Folder** above **Navigation** (Ctrl+O) adds another folder, also one on another drive. Each
-folder that you add has a row of its own under **My Library**.
+folder that you add has a row of its own under **My Library**. You can also drag folders from the
+file manager of your system into the window.
 
 The library lists the audio and video files of a folder and of all its subfolders. Covers, booklets
 and other files stay where they are, and are not listed.
 
 A folder cannot be in the library twice. If you add one that is inside a folder of the library, the
 app shows it there instead.
+
+From a terminal, the program takes a folder, as in `media-organizer ~/Music`. The app then shows
+that folder, and adds it to the library first if it is in none of its folders. If the app is open
+already, its window shows the folder.
+
+A library folder is listed by the last part of its path. If two have the same name, the folder
+above each follows in parentheses, as in `Music (old)` and `Music (new)`.
 
 ## When files change on your drive
 
@@ -27,7 +35,8 @@ copied a new album into one, choose **Refresh** above **Navigation**, or press F
 **Refresh** or Enter. The window that opens has two options:
 
 - **Remove missing files** is turned on. The library forgets a file that is no longer in its
-  folder. Turn it off to keep such files in the list, marked as missing.
+  folder. Turn it off to keep such files in the list, marked as missing. If another file has the
+  name of a missing one by now, the missing one is listed with **(replaced)**.
 - **Force refresh** is turned off. A refresh only reads the files whose size or time has changed.
   Turn it on to read every file again.
 

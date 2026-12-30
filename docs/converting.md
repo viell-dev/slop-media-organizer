@@ -52,8 +52,18 @@ done. A file that fails does not stop the others, and the window lists it with t
 **Show Advanced Settings** has what the simple view decides for you: for MP3, the kind of bitrate
 and how high it is, the channels and the sample rate, and for FLAC, how much effort goes into
 making the file small, and the bits of each sample. **Copy tags** and **Copy pictures** can be
-turned off there, and you can choose what happens when a file with the new name is there.
+turned off there, and you can choose what happens when a file with the new name is there:
+**Add a number** makes `Song (2).mp3` if there is a `Song.mp3`.
 **Use Simple Settings** goes back and uses none of that.
+
+- **16, with dither**, among the bits for FLAC, adds a very low noise that hides that the other
+  bits are missing.
+- **More options** takes other options of the encoder, each with its value, as
+  [FFmpeg](https://ffmpeg.org/ffmpeg-codecs.html) names them. With `-af`, the sound goes through
+  [filters of FFmpeg](https://ffmpeg.org/ffmpeg-filters.html), as in
+  `-af "highpass=f=30, volume=-3dB"`. The app does not know what such an option does to the
+  sound. If a new file is shorter afterward, the window says so, and values for the loudness are
+  not copied.
 
 The window offers the format that you used last when you open it again.
 

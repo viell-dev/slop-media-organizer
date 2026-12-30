@@ -13,6 +13,8 @@ The app shows subtracks when something says where the songs start:
   with their starts, titles and artists.
 - **A CUE sheet in the tags** of the file.
 - **Chapters** in the file, as audiobooks and podcasts have them.
+- **The list that the program Helium Music Manager stores** in the tags of a file. It has whole
+  seconds only, so a song can start a little early or late.
 
 For a recording with none of these, you can
 [mark the songs yourself](#mark-the-songs-of-a-recording).
@@ -42,10 +44,23 @@ its subtracks. Subtracks that you select by themselves open without their file.
 
 - Type into a cell to give a subtrack a value of its own.
 - Empty the cell with Delete, and the subtrack has the value of its file again.
+- **Keep Empty** in the menu of a right-click leaves a subtrack without a value although its
+  file has one. Delete ends that too.
 
 A save writes to the place that the subtracks come from: into the `.cue` file, or into the tags
-of the audio file. A CUE sheet has room for the title, the artist and a few other tags of each
-song. What it has no room for, such as a rating, stays in the library.
+of the audio file. What a list has no room for, such as a rating,
+[stays in the library](./library-only.md):
+
+| The list                            | Has room for                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------- |
+| A CUE sheet                         | Title, artist, writer, composer, genre, release date, ISRC, comment and ReplayGain |
+| Chapters in MP3, WAV and AIFF files | Title, artist, album, genre, track numbers, ISRC and composer                      |
+| Chapters in other files             | The title only                                                                     |
+| The list of Helium                  | Title, artist, genre, recording year, BPM, ISRC and disc numbers                   |
+
+If a `.cue` file cannot be read, for example while another program has it open, the library keeps
+the subtracks that it knows, and **Library issues** says why. Their edits can be saved once the
+file can be read again.
 
 ## Mark the songs of a recording
 
@@ -73,12 +88,17 @@ To correct what is there:
 
 **Save in** has two places, and you can check both so that every program finds one:
 
-- **Tags of the audio file** keeps the list in the file itself, as chapters or as a CUE sheet,
-  whichever the format has room for.
+- **Tags of the audio file** keeps the list in the file itself. FLAC, WavPack, Monkey's Audio,
+  TAK, True Audio and Musepack files get a CUE sheet in their tags. MP3, WAV, AIFF, Ogg, Opus,
+  Speex and M4A files get chapters, which other players show. Other formats have no place for a
+  list, and get a CUE file.
 - **CUE file beside it** writes a `.cue` file with the name of the audio file.
+- **List of Helium, as it is** is only there for a file that has one. Uncheck it to remove that
+  list. The app does not write such lists, so it keeps the old starts after a change.
 
-The line below says what else the save does, such as removing a list from a place that you have
-unchecked.
+The line below says what else the save does. A list goes where you take its check mark away: one
+in the tags is removed, and a `.cue` file is moved to the trash. A CUE sheet stores starts in
+steps of 1/75 of a second, and chapters in steps of 1/1000.
 
 **Remove Subtracks** in the menu of a file takes its lists away. A window says what happens to
 them before you agree.
