@@ -8,6 +8,94 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#. Translators: In “{song}: {reason}.” A CD track could not be read.
+#: src/cd.rs
+msgid "the disc has no such song"
+msgstr ""
+
+#. Translators: In “{song}: {reason}.” A CD track could not be read.
+#: src/cd.rs
+msgid "another disc is in the drive now"
+msgstr ""
+
+#. Translators: In “{song}: {reason}.” A CD track could not be read.
+#: src/cd.rs
+msgid "the disc is no longer in the drive"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.”
+#: src/convert/check.rs
+msgid "FFmpeg has not written a FLAC file"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” “it” is the new file.
+#: src/convert/check.rs
+msgid "the new file does not have the sound that was put into it"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” “its” refers to the new MP3 file.
+#: src/convert/check.rs
+msgid "FFmpeg has not written an MP3 file with its length"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” “it” means the new file.
+#: src/convert/check.rs
+msgid "there is no sound in it"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” “it” is the subtrack. {reason} is from FFmpeg.
+#: src/convert/check.rs
+#, rust-format
+msgid "the file is damaged in this subtrack, before it or shortly after it: {reason}"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” {reason} here is from FFmpeg.
+#: src/convert/check.rs
+#, rust-format
+msgid "the file is damaged: {reason}"
+msgstr ""
+
+#. Translators: {reason} is from FFmpeg.
+#: src/convert/check.rs
+#, rust-format
+msgid "The file seems to be damaged ({reason}). The new one may start and end in the wrong places."
+msgstr ""
+
+#. Translators: How much shorter the new file is.
+#: src/convert/check.rs
+msgid "less than 0.1 seconds"
+msgstr ""
+
+#. Translators: How much shorter the new file is, as in “1.5 seconds”.
+#: src/convert/check.rs
+#, rust-format
+msgid "{seconds} seconds"
+msgstr ""
+
+#. Translators: {missing} is a duration such as “2.5 seconds”.
+#: src/convert/check.rs
+#, rust-format
+msgid "The new file is {missing} shorter than this one, maybe because of the filter."
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” “it” means the file. {missing} is a duration.
+#: src/convert/check.rs
+#, rust-format
+msgid "the file is damaged, and {missing} of it cannot be read"
+msgstr ""
+
+#. Translators: {missing} is a duration such as “2.5 seconds”.
+#: src/convert/check.rs
+#, rust-format
+msgid "The new file is {missing} shorter than this one seems to be, which may be damaged."
+msgstr ""
+
+#. Translators: {missing} is a duration such as “2.5 seconds”.
+#: src/convert/check.rs
+#, rust-format
+msgid "The file seems to be damaged ({reason}). The new one is {missing} shorter."
+msgstr ""
+
 #. Translators: “It” is the file to be converted. {format} is FLAC or MP3.
 #: src/convert/plan.rs
 #, rust-format
@@ -257,6 +345,21 @@ msgstr ""
 msgid "A quotation mark is missing in the options."
 msgstr ""
 
+#. Translators: In “{file}: {reason}.” The drive is the CD drive.
+#: src/convert/rip.rs
+msgid "the drive is no longer connected"
+msgstr ""
+
+#: src/convert/rip.rs src/ui/library/video/menu.rs
+#, rust-format
+msgid "Track {number}"
+msgstr ""
+
+#: src/convert/rip.rs
+#, rust-format
+msgid "{number}. {title}"
+msgstr ""
+
 #. Translators: Audio bit depth, as in “24 bit”.
 #: src/convert/sound.rs
 #, rust-format
@@ -289,6 +392,48 @@ msgstr ""
 
 #: src/convert/target.rs
 msgid "Lossy: small files that play everywhere. Best variable quality (V0), often about 245 kbit/s."
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” {folder} is the destination.
+#: src/convert/work.rs
+#, rust-format
+msgid "the folder {folder} is not there"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” “it” is the file to convert.
+#: src/convert/work.rs
+msgid "the file has changed since the app read it"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” “its” refers to the file to convert.
+#: src/convert/work.rs
+msgid "the file or its CUE sheet has changed since the app read it"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.”
+#. Translators: In “{path}: {reason}. Nothing was changed.”
+#: src/convert/work.rs src/rename/work.rs
+msgid "the drive is full"
+msgstr ""
+
+#. Translators: In “{file}: {reason}.” “its” refers to the file to convert.
+#: src/convert/work.rs
+msgid "there is a file with its new name by now"
+msgstr ""
+
+#: src/convert/work.rs
+msgid "Both files have the same CUE sheet, so its ReplayGain values also count for the new one, which sounds different."
+msgstr ""
+
+#. Translators: “Its” refers to the file being converted.
+#: src/convert/work.rs
+#, rust-format
+msgid "Its CUE sheet was not copied: {reason}."
+msgstr ""
+
+#. Translators: In “Its CUE sheet was not copied: {reason}.” “one” is a CUE sheet.
+#: src/convert/work.rs
+msgid "there is one with its new name already"
 msgstr ""
 
 #: src/delete.rs
@@ -2194,11 +2339,6 @@ msgstr ""
 
 #. Translators: In “{path}: {reason}. Nothing was changed.”
 #: src/rename/work.rs
-msgid "the drive is full"
-msgstr ""
-
-#. Translators: In “{path}: {reason}. Nothing was changed.”
-#: src/rename/work.rs
 msgid "there is something with this name by now"
 msgstr ""
 
@@ -2542,6 +2682,64 @@ msgstr ""
 
 #: src/tags/asf/write.rs
 msgid "Incomplete or broadcast Windows Media is not supported"
+msgstr ""
+
+#. Translators: “Its” refers to the original file.
+#: src/tags/carry.rs
+#, rust-format
+msgid "Its pictures could not be read: {error}."
+msgstr ""
+
+#. Translators: “its” refers to the original file.
+#: src/tags/carry.rs
+#, rust-format
+msgid "The subtracks in its tags were not copied: {reason}."
+msgstr ""
+
+#. Translators: In “{tag}: {reason}.” “it” is the value of the tag.
+#: src/tags/carry.rs
+msgid "The file has no place for all of it"
+msgstr ""
+
+#: src/tags/carry.rs
+#, rust-format
+msgid "{tag}: {reason}."
+msgstr ""
+
+#. Translators: “its” refers to the file. {tags} lists the names of the tags.
+#: src/tags/carry.rs
+#, rust-format
+msgid "There is no place for values of its subtracks: {tags}."
+msgstr ""
+
+#. Translators: {keys} lists the keys of tags that the new file cannot have.
+#: src/tags/carry.rs
+#, rust-format
+msgid "There is no place for {keys}."
+msgstr ""
+
+#. Translators: {picture} describes a picture in the original file.
+#: src/tags/carry.rs
+#, rust-format
+msgid "{picture} was not copied, as it is only a link."
+msgstr ""
+
+#. Translators: {picture} describes a picture in the original file.
+#: src/tags/carry.rs
+#, rust-format
+msgid "{picture} was not copied, as it has more than 12 MB."
+msgstr ""
+
+#. Translators: {picture} describes a picture in the original file.
+#: src/tags/carry.rs
+#, rust-format
+msgid "{picture} was not copied, as the app does not know its format."
+msgstr ""
+
+#. Translators: “Its” refers to the original file.
+#: src/tags/carry.rs
+#, rust-format
+msgid "Its pictures were not copied: {reason}."
 msgstr ""
 
 #: src/tags/custom.rs
@@ -9159,11 +9357,6 @@ msgstr ""
 
 #: src/ui/library/video/menu.rs
 msgid "stereo"
-msgstr ""
-
-#: src/ui/library/video/menu.rs
-#, rust-format
-msgid "Track {number}"
 msgstr ""
 
 #: src/ui/library/window.rs
