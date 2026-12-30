@@ -262,7 +262,7 @@ fn roles(custom: &Custom) -> Vec<Role> {
     let shown = ROLES.into_iter().filter(|tag| !custom.hidden(*tag));
     let roles = shown.chain(own).map(|tag| Role {
         tag,
-        name: custom.name(tag).to_owned(),
+        name: custom.display_name(tag).to_owned(),
         has_instrument: tag == Field::Performer || in_id3(custom, tag, NativeKey::is_musicians),
     });
     roles.collect()

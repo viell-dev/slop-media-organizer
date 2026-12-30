@@ -7,7 +7,7 @@ use media_organizer::{
     folder::Changed,
     grid::RecordId,
     issues::{self, Issue},
-    tags::{SaveChange, Split, TagKind},
+    tags::{Field, SaveChange, Split, TagKind},
     tr, tr_count,
 };
 
@@ -273,7 +273,7 @@ impl Row {
         let other = preview.other.iter().filter(|_| all).map(change);
         let sections = [
             ("Edits in hidden columns", hidden.collect::<Vec<_>>()),
-            ("Pictures", pictures.collect()),
+            (Field::Pictures.display_name(), pictures.collect()),
             ("Only in the library", library.collect()),
             ("Values saved together", joined.collect()),
             ("Other changes", other.collect()),

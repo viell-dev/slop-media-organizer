@@ -336,7 +336,7 @@ pub(super) fn joined(records: &Records, cell: CellId, text: &str) -> Option<Valu
     let before: Vec<_> = values.map(str::to_owned).collect();
     (before.len() > 1).then(|| ValueChange {
         field,
-        tag: records.columns().custom().name(field).to_owned(),
+        tag: records.columns().custom().display_name(field).to_owned(),
         after: vec![before.join(SEPARATOR)],
         before,
     })

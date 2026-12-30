@@ -184,6 +184,9 @@ fn save_edits(path: &Path, custom: &Custom, edits: &Fields) -> Result<Plan> {
 fn data(tag: TagKind, name: &str, values: &[&str]) -> Found {
     Found {
         tag,
+        field: Field::ALL
+            .into_iter()
+            .find(|field| field.english_name() == name),
         name: name.into(),
         values: values.iter().map(|s| (*s).into()).collect(),
     }
@@ -330,6 +333,7 @@ fn a_save_removes_every_unmapped_field_of_the_metadata_that_it_writes() -> Resul
         let custom = custom.checked(&Custom::default()).unwrap();
         let plan = save(&path, &custom)?;
         assert!(plan.lost.contains(&Found {
+            field: None,
             tag: TagKind::Ape,
             name: "Extra".into(),
             values: vec!["Other".into()],
@@ -619,8 +623,9 @@ fn years_of_older_frames_that_go_are_listed() -> Result<()> {
             let custom = custom.checked(&Custom::default()).unwrap();
             let plan = save(&path, &custom)?;
             let year = Found {
+                field: Some(field),
                 tag: kind,
-                name: custom.name(field).to_owned(),
+                name: custom.display_name(field).to_owned(),
                 values: vec!["2004".into()],
             };
             assert_eq!(plan.lost, [year], "{kind:?} {key}");
@@ -702,6 +707,7 @@ fn dates_that_a_conversion_shortens_are_listed() -> Result<()> {
         custom.choose(Field::OriginalDate, Some(keys));
         let plan = save(&path, &custom)?;
         let date = Found {
+            field: (name == "Original date").then_some(Field::OriginalDate),
             tag: TagKind::Id3v24,
             name: name.into(),
             values: vec!["2004-06-05".into()],

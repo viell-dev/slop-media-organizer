@@ -212,7 +212,9 @@ impl CustomTags {
                 .borrow_mut()
                 .retain(|edits| edits(field).map(|edits| pending |= edits).is_some());
             if pending {
-                return Err(Refused::PendingEdits(current.name(field).to_owned()));
+                return Err(Refused::PendingEdits(
+                    current.display_name(field).to_owned(),
+                ));
             }
         }
         let (result, custom) = self.with_store(|store| {

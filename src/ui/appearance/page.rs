@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gtk::{accessible::Relation, glib, pango, prelude::*};
-use media_organizer::{tr, translation::Language};
+use media_organizer::{tags::Field, tr, translation::Language};
 
 use super::{
     super::settings::dialog::{Draft, Page, heading, note},
@@ -40,32 +40,7 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
     first.append(&controls);
     content.append(&first);
 
-    let languages: Vec<_> = std::iter::once(tr!("System language"))
-        .chain(Language::ALL.iter().map(|language| language.name))
-        .collect();
-    let language = gtk::DropDown::from_strings(&languages);
-    language.connect_selected_notify(glib::clone!(
-        #[strong]
-        draft,
-        move |list| {
-            let choice = list
-                .selected()
-                .checked_sub(1)
-                .and_then(|index| Language::ALL.get(index as usize))
-                .copied();
-            draft.change(|settings| settings.appearance.language = choice);
-        }
-    ));
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    row.set_visible(Language::ALL.len() > 1);
-    row.append(&labelled(tr!("_Language"), &language));
-    let restart = note(tr!("Takes effect the next time the app starts."));
-    restart.set_hexpand(true);
-    restart.set_valign(gtk::Align::End);
-    restart.set_margin_bottom(7);
-    language.update_relation(&[Relation::DescribedBy(&[restart.upcast_ref()])]);
-    row.append(&restart);
-    content.append(&row);
+    let (language, available) = language_row(draft, &content);
 
     let title = heading("Panel colors");
     title.set_margin_top(6);
@@ -98,7 +73,7 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
         row,
         move || {
             let appearance = draft.read(|settings| settings.appearance);
-            let selected = Language::ALL
+            let selected = available
                 .iter()
                 .position(|&item| Some(item) == appearance.language);
             language.set_selected(selected.map_or(0, |i| u32::try_from(i + 1).unwrap()));
@@ -123,6 +98,41 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
         show: Box::new(show),
         reset: Box::new(|settings| settings.appearance = Appearance::default()),
     }
+}
+
+/// Keep the system choice first. Select and restore the other rows in the same display order.
+fn language_row(draft: &Rc<Draft>, content: &gtk::Box) -> (gtk::DropDown, Vec<Language>) {
+    let mut available = Language::ALL.to_vec();
+    available.sort_by_cached_key(|language| language.name.to_lowercase());
+    let languages: Vec<_> = std::iter::once(tr!("System language"))
+        .chain(available.iter().map(|language| language.name))
+        .collect();
+    let language = gtk::DropDown::from_strings(&languages);
+    language.connect_selected_notify(glib::clone!(
+        #[strong]
+        draft,
+        #[strong]
+        available,
+        move |list| {
+            let choice = list
+                .selected()
+                .checked_sub(1)
+                .and_then(|index| available.get(index as usize))
+                .copied();
+            draft.change(|settings| settings.appearance.language = choice);
+        }
+    ));
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    row.set_visible(Language::ALL.len() > 1);
+    row.append(&labelled(tr!("_Language"), &language));
+    let restart = note(tr!("Takes effect the next time the app starts."));
+    restart.set_hexpand(true);
+    restart.set_valign(gtk::Align::End);
+    restart.set_margin_bottom(7);
+    language.update_relation(&[Relation::DescribedBy(&[restart.upcast_ref()])]);
+    row.append(&restart);
+    content.append(&row);
+    (language, available)
 }
 
 /// A list with every choice of a kind. `choose` puts the chosen one into the settings.
@@ -198,9 +208,9 @@ fn example() -> gtk::Box {
     for (icon, name) in [
         (Icon::Collection, tr!("Entire collection")),
         (Icon::Library, "My Library"),
-        (Icon::Artist, "Artist"),
-        (Icon::Album, "Album"),
-        (Icon::Genre, "Genre"),
+        (Icon::Artist, Field::Artist.display_name()),
+        (Icon::Album, Field::Album.display_name()),
+        (Icon::Genre, Field::Genre.display_name()),
     ] {
         let line = line(if matches!(icon, Icon::Collection) {
             "navigation-selected"
@@ -226,7 +236,12 @@ fn example() -> gtk::Box {
         ),
         (&playlist, &["plain", "playlist-selected"]),
     ] {
-        list.append(&cells("columns", "", "", ["Title", "Artist"]));
+        list.append(&cells(
+            "columns",
+            "",
+            "",
+            [Field::Title, Field::Artist].map(Field::display_name),
+        ));
         for ((class, song), number) in rows.iter().zip(SONGS).zip(1..) {
             let mark = if number == 2 { "▶" } else { "" };
             list.append(&cells(class, &number.to_string(), mark, song));

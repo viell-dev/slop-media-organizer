@@ -311,8 +311,12 @@ impl<'a> Planner<'a> {
                     let data = work.items.descriptions(location, &slot.key.name);
                     if !data.is_empty() {
                         if usage == Use::Take {
-                            self.data
-                                .push(found(work.kind, self.file.custom.name(field), &data));
+                            self.data.push(found(
+                                work.kind,
+                                Some(field),
+                                self.file.custom.display_name(field),
+                                &data,
+                            ));
                         } else {
                             work.set(&slot.key.name, Vec::new());
                         }
@@ -768,7 +772,9 @@ impl Values<'_> {
 pub struct Found {
     /// The metadata that has it.
     pub tag: TagKind,
-    /// The name of the tag, or the key of an item that belongs to none.
+    /// The tag, if mapped. Different tags can share a translated name.
+    pub field: Option<Field>,
+    /// The label of the tag, or the original key of an unmapped item.
     pub name: String,
     /// The values or descriptions of binary items.
     pub values: Vec<String>,
@@ -1057,19 +1063,19 @@ impl Planner<'_> {
             else {
                 continue;
             };
-            let name = self.file.custom.name(field);
-            plan.stays.retain(|found| found.name != name);
+            plan.stays.retain(|found| found.field != Some(field));
             let values = &values.wanted[&field];
             if plan
                 .lost
                 .iter()
-                .any(|entry| entry.tag == kind && entry.name == name)
+                .any(|entry| entry.tag == kind && entry.field == Some(field))
             {
                 continue;
             }
             plan.lost.push(Found {
                 tag: kind,
-                name: name.to_owned(),
+                field: Some(field),
+                name: self.file.custom.display_name(field).to_owned(),
                 values: values.clone(),
             });
         }
@@ -1129,7 +1135,12 @@ impl Planner<'_> {
         let stays = self.stays.fields.iter().filter_map(|&field| {
             let (slot, values) = self.file.source(field)?;
             let (kind, _) = self.file.tags.get(slot.key.location)?;
-            Some(found(kind, self.file.custom.name(field), &values))
+            Some(found(
+                kind,
+                Some(field),
+                self.file.custom.display_name(field),
+                &values,
+            ))
         });
         let mut plan = Plan {
             stays: stays.chain(self.data.iter().cloned()).collect(),
@@ -1178,13 +1189,14 @@ impl Planner<'_> {
         };
         let removed = work.usage.removes();
         let mut lost = Vec::new();
-        let mut add = |name: &str, texts: &[&str]| {
-            if !texts.is_empty() {
-                lost.push(found(kind, name, texts));
-            }
-        };
         let saved = after.get(work.kind.location());
         for key in items.keys() {
+            let mut add = |field: Option<Field>, texts: &[&str]| {
+                if !texts.is_empty() {
+                    let name = field.map_or(key, |field| self.file.custom.display_name(field));
+                    lost.push(found(kind, field, name, texts));
+                }
+            };
             if work.attached(key)
                 && pictures::attached_use(self.file, kind.location()) != Use::Remove
             {
@@ -1208,9 +1220,9 @@ impl Planner<'_> {
                 if kind != work.kind && text::id3_timestamp(&now) && texts != stays {
                     let wanted = |field| values.wanted.get(field).is_some_and(|v| !v.is_empty());
                     match owners.peek() {
-                        None => add(key, &texts),
+                        None => add(None, &texts),
                         Some((field, _)) if !wanted(field) => {
-                            add(self.file.custom.name(*field), &texts);
+                            add(Some(*field), &texts);
                         }
                         Some(_) => {}
                     }
@@ -1229,21 +1241,19 @@ impl Planner<'_> {
                 && pictures::pictured(kind.location(), key)
                 && pictures::chosen(self.file, kind, key).reads();
             if !data.is_empty() && !moved {
-                let owner = owners
-                    .peek()
-                    .map(|(field, _)| self.file.custom.name(*field));
+                let owner = owners.peek().map(|(field, _)| *field);
                 let named =
                     kind.location() == Location::Id3 && super::binary::family(key).is_some();
-                add(if named { key } else { owner.unwrap_or(key) }, &data);
+                add(if named { None } else { owner }, &data);
             }
             // The catch-all supplies no tag value. A different owner's rating, for
             // example, cannot take the place of this one.
             if self.file.custom.mapped_key(kind.location(), key) != key {
-                add(key, &texts);
+                add(None, &texts);
                 continue;
             }
             if owners.peek().is_none() && !has(after, key, |value| !value.is_empty()) {
-                add(key, &texts);
+                add(None, &texts);
             }
             for (field, slot) in owners {
                 // The split of a text and the names in it follow the text.
@@ -1265,12 +1275,11 @@ impl Planner<'_> {
                         if matches!(slot.form, Form::R128 | Form::Rating(_)) {
                             let first = items.values(key).first().copied();
                             texts.retain(|text| Some(*text) != first);
-                            add(self.file.custom.name(field), &texts);
+                            add(Some(field), &texts);
                         }
                         continue;
                     }
                 }
-                let name = self.file.custom.name(field);
                 if let Form::Release(_) = slot.form {
                     // The value belongs to just one tag. List an unknown number once.
                     let mapped = texts.iter().filter_map(|text| {
@@ -1278,11 +1287,11 @@ impl Planner<'_> {
                             text::release(text).unwrap_or((Field::ReleaseType, text));
                         (tag == field).then_some(value)
                     });
-                    add(name, &mapped.collect::<Vec<_>>());
+                    add(Some(field), &mapped.collect::<Vec<_>>());
                 } else if field.number().is_some() {
-                    add(name, &self::total(&texts));
+                    add(Some(field), &self::total(&texts));
                 } else {
-                    add(name, &texts);
+                    add(Some(field), &texts);
                 }
             }
         }
@@ -1290,9 +1299,10 @@ impl Planner<'_> {
     }
 }
 
-fn found(tag: TagKind, name: &str, values: &[impl AsRef<str>]) -> Found {
+fn found(tag: TagKind, field: Option<Field>, name: &str, values: &[impl AsRef<str>]) -> Found {
     Found {
         tag,
+        field,
         name: name.to_owned(),
         values: owned(values),
     }

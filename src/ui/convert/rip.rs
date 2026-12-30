@@ -28,20 +28,12 @@ use super::{
     common::Common,
     no_program, places,
     running::{News, Running, run},
-    table::{Cell, Columns, Table},
+    table::{Cell, Table},
 };
 use crate::ui::{
     appearance::Panel, dialog, editor::count, icons::Icon, key_file, library::printable,
     rename::Templates, soon,
 };
-
-const COLUMNS: Columns = &[
-    ("Track", None, false),
-    ("Title", Some(14), true),
-    ("Length", None, false),
-    ("New file", Some(28), true),
-    ("State", Some(28), false),
-];
 
 const READING: &str = "Reading the CD…";
 
@@ -119,7 +111,16 @@ pub(in crate::ui) fn open(
         filling: Shared::new(false),
         typed: Shared::new(false),
         known: RefCell::default(),
-        table: Table::new("Songs to rip", COLUMNS),
+        table: Table::new(
+            "Songs to rip",
+            &[
+                (Field::TrackNumber.display_name(), None, false),
+                (Field::Title.display_name(), Some(14), true),
+                ("Length", None, false),
+                ("New file", Some(28), true),
+                ("State", Some(28), false),
+            ],
+        ),
         common: Common::new(opening.choices.clone()),
         widgets,
         opening,

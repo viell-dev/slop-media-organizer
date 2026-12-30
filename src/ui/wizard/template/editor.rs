@@ -247,11 +247,17 @@ fn select(list: &gtk::ListBox, index: usize) {
 }
 
 impl Editor {
-    fn arrange(&self, window: &gtk::Window, content: &gtk::Box) {
+    fn arrange(self: &Rc<Self>, window: &gtk::Window, content: &gtk::Box) {
         let widgets = &self.widgets;
         content.append(&labeled("_Name", &widgets.name));
 
-        let filter = search::field(&widgets.unused, label_of);
+        let filter = search::field(&widgets.unused, label_of, {
+            let editor = Rc::downgrade(self);
+            move |index| match *editor.upgrade()?.unused.borrow().get(index)? {
+                Entry::Tag(Field::Custom(_)) | Entry::OtherCustom => None,
+                Entry::Tag(tag) => Some(tag.english_name()),
+            }
+        });
         filter.set_placeholder_text(Some("Search tags"));
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 14);
         let place = |title: &gtk::Label, field: Option<&gtk::Widget>, list, buttons: &[&_]| {

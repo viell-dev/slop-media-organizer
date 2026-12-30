@@ -7,6 +7,7 @@ use super::{
     count, horizontal, label, row, scroll, value, vertical,
 };
 use gtk::{glib, prelude::*};
+use media_organizer::tr_in;
 
 pub(super) struct Search {
     pub page: gtk::Box,
@@ -70,13 +71,13 @@ fn release_row(columns: &Columns, edition: Option<&Edition>) -> gtk::Box {
     for (index, (field, width, expand)) in COLUMNS.into_iter().enumerate() {
         let text = match edition {
             None => match field {
-                Field::AlbumArtist => "Artist",
-                Field::ReleaseDate => "Date",
-                Field::ReleaseCountry => "Country",
-                Field::ReleaseType => "Type",
-                Field::CatalogNumber => "Catalog",
-                Field::TrackTotal => "Tracks",
-                _ => field.title(),
+                Field::AlbumArtist => Field::Artist.display_name(),
+                Field::ReleaseDate => tr_in!("release column", "Date"),
+                Field::ReleaseCountry => tr_in!("release column", "Country"),
+                Field::ReleaseType => tr_in!("release column", "Type"),
+                Field::CatalogNumber => tr_in!("release column", "Catalog"),
+                Field::TrackTotal => tr_in!("release column", "Tracks"),
+                _ => field.display_name(),
             }
             .to_owned(),
             Some(e) if field == Field::TrackTotal => {
@@ -119,8 +120,8 @@ impl Search {
     pub fn new(selection: &Selection) -> Self {
         let page = vertical();
         let top = horizontal();
-        let album = input(&top, "Album", &selection.album);
-        let artist = input(&top, "Artist", &selection.artist);
+        let album = input(&top, Field::Album.display_name(), &selection.album);
+        let artist = input(&top, Field::Artist.display_name(), &selection.artist);
         let line = horizontal();
         let code = input(
             &line,

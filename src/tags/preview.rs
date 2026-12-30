@@ -248,7 +248,7 @@ fn pictures(file: InFile<'_>, plan: &Plan) -> Vec<SaveChange> {
                 fields.entry(key).or_default()[side].push(picture.about_in(at));
             }
         }
-        let name = file.custom.name(Field::Pictures);
+        let name = file.custom.display_name(Field::Pictures);
         if let Some(attached) = &file.tags.attached {
             let losses = attached.losses(list);
             if !losses.is_empty() {
@@ -327,7 +327,7 @@ fn fields(
                 key: key.to_owned(),
                 tag: owners
                     .next()
-                    .map(|(field, _)| (field, file.custom.name(field).to_owned())),
+                    .map(|(field, _)| (field, file.custom.display_name(field).to_owned())),
                 before: owned(&raw(before)),
                 after: Vec::new(),
             });
@@ -346,7 +346,7 @@ fn fields(
         changes.push(SaveChange::Field {
             kind,
             key: key.to_owned(),
-            tag: field.map(|field| (field, file.custom.name(field).to_owned())),
+            tag: field.map(|field| (field, file.custom.display_name(field).to_owned())),
             before: owned(before),
             after: owned(after),
         });

@@ -105,9 +105,14 @@ fn keep(library: &Library, portal: &Portal, paths: &Paths) {
     }
     let (dialog, lists) = open(library);
     lists[1].set_selected(1);
-    // The same color for two panels is fine.
     assert_eq!(lists[2].selected(), 0);
+    let languages = lists[2].model().and_downcast::<gtk::StringList>().unwrap();
+    let names = (1..languages.n_items()).map(|i| languages.string(i).unwrap().to_lowercase());
+    assert!(names.is_sorted());
     lists[2].set_selected(1);
+    let name = languages.string(1).unwrap();
+    let chosen = Language::ALL.iter().find(|item| item.name == name).unwrap();
+    // The same color for two panels is fine.
     lists[3].set_selected(lists[4].selected());
     dialog.finish();
     portal.prefer_dark(true);
@@ -115,7 +120,10 @@ fn keep(library: &Library, portal: &Portal, paths: &Paths) {
     wait_for(|| looks_dark(library));
     let stored = fs::read_to_string(&paths.settings).unwrap();
     assert!(stored.contains("color-mode=dark"), "{stored}");
-    assert!(stored.contains("language=en_US"), "{stored}");
+    assert!(
+        stored.contains(&format!("language={}", chosen.key)),
+        "{stored}"
+    );
     assert!(stored.contains("navigation=blue"), "{stored}");
 }
 

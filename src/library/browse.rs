@@ -99,7 +99,7 @@ impl Level {
 /// What files have in common. Files that have not been read or could not be read meet none.
 ///
 /// Only dates that start with a year of four digits count. A release type is given by its
-/// [name](release::name).
+/// [name](release::english_name).
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Condition<Text = String> {
     /// A name of this field is in this group.
@@ -152,7 +152,12 @@ impl Condition {
         match self {
             Self::Value(field, Some(value)) => {
                 let mut folded = String::new();
-                fold(order.text(*field, value).trim_start(), &mut folded);
+                let shown = if *field == Field::ReleaseType {
+                    release::display_name(value)
+                } else {
+                    order.text(*field, value)
+                };
+                fold(shown.trim_start(), &mut folded);
                 (false, 0, Natural(folded), text(value))
             }
             Self::Decade(_, year) | Self::Year(_, Some(year)) => (false, *year, text(""), text("")),
@@ -299,7 +304,7 @@ impl<'a> Facts<'a> {
         let index = known.unwrap_or_else(|| {
             let mut names = self.entry.names(field, &self.order.custom);
             if field == Field::ReleaseType {
-                let types = release::names(&names).into_iter();
+                let types = release::english_names(&names).into_iter();
                 names = types.map(Cow::Owned).collect();
             }
             let names = names.into_iter().map(|name| {
