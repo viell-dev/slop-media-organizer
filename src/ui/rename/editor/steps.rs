@@ -174,7 +174,7 @@ fn step(depth: usize, icon: Icon, text: &str, file: bool) -> gtk::ListBoxRow {
 /// The row that adds a folder.
 fn add_row(depth: usize) -> gtk::ListBoxRow {
     let content = indented(depth, false);
-    content.append(&gtk::Label::new(Some(tr!("＋ Add Folder"))));
+    content.append(&gtk::Label::new(Some(tr!("+ Add Folder"))));
     content.add_css_class("add-step");
     let row = gtk::ListBoxRow::builder()
         .child(&content)

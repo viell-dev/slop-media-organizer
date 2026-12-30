@@ -44,6 +44,8 @@ uses [Semantic Versioning](https://semver.org/).
   only its subtitles went on, over a picture that stood still.
 - **Open Website** in the search for an album opens the page of the release on Windows. Before, it
   only said "Failed to execute helper program".
+- **Add Folder** in the window for a rename template had an empty box in front of it, instead of a
+  plus sign, on systems without a font for East Asian characters.
 
 ## [0.1.0-beta.1] - 2026-12-30
 
