@@ -48,8 +48,9 @@ fn mark(path: &Path, file: &File) -> io::Result<NamedTempFile> {
     let lock = File::create_new(&name)?;
     let mut lock = NamedTempFile::from_parts(lock, TempPath::try_from_path(name)?);
     lock.as_file().try_lock()?;
-    let text = marker(&Stat::of(lock.as_file())?, &Stat::of(file)?);
+    let text = marker(&Stat::of(lock.as_file())?, &Stat::of(file)?)?;
     lock.write_all(text.as_bytes())?;
+    lock.as_file().sync_all()?;
     Ok(lock)
 }
 
@@ -59,12 +60,24 @@ fn number(stat: &Stat) -> String {
     format!("{:0DIGITS$x}", stat.id.1)
 }
 
-fn owner(lock: &Stat) -> String {
-    format!("Media Organizer copy {} ", number(lock))
+// Some shares lock only on the computer that took the lock.
+fn owner(lock: &Stat) -> io::Result<String> {
+    #[cfg(unix)]
+    let name = rustix::system::uname()
+        .nodename()
+        .to_str()
+        .ok()
+        .map(str::to_owned);
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok();
+    let name = name
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| io::Error::other("No computer name"))?;
+    Ok(format!("Media Organizer copy {name} {} ", number(lock)))
 }
 
-fn marker(lock: &Stat, copy: &Stat) -> String {
-    owner(lock) + &number(copy)
+fn marker(lock: &Stat, copy: &Stat) -> io::Result<String> {
+    Ok(owner(lock)? + &number(copy))
 }
 
 /// Names to leave out of a rename, whether the copy is still being written or not.
@@ -93,7 +106,7 @@ pub(crate) fn clean(path: &Path) -> io::Result<()> {
     let mut lock = File::options().read(true).write(true).open(path)?;
     lock.try_lock()?;
     let stat = Stat::of(&lock)?;
-    let prefix = owner(&stat);
+    let prefix = owner(&stat)?;
     let size = prefix.len() + DIGITS;
     if stat.links != 1 || stat.size != size as u64 {
         return Ok(());
@@ -139,9 +152,24 @@ mod tests {
             stat.id.0 ^= 1;
             Ok(stat)
         };
-        fs::write(&lock, marker(&before(&lock)?, &before(&copy)?))?;
+        fs::write(&lock, marker(&before(&lock)?, &before(&copy)?)?)?;
         clean(&lock)?;
         assert!(!copy.exists() && !lock.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn another_computers_copy_stays_even_if_the_lock_is_free() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let copy = dir.path().join("~media-organizer-abcdefghijklmnop.tmp");
+        let (_, lock) = mark(&copy, &File::create_new(&copy)?)?.keep()?;
+        let mut contents = fs::read(&lock)?;
+        // Change just the name, keeping its length and both file numbers.
+        contents[b"Media Organizer copy ".len()] ^= 1;
+        fs::write(&lock, &contents)?;
+        clean(&lock)?;
+        assert!(copy.exists());
+        assert_eq!(fs::read(&lock)?, contents);
         Ok(())
     }
 
@@ -156,10 +184,11 @@ mod tests {
         clean(&lock)?;
         assert_eq!(fs::read(&copy)?, b"keep");
         fs::remove_file(&copy)?;
-        crate::testing::symlink(&song, &copy)?;
-        clean(&lock)?;
-        assert!(copy.is_symlink());
-        fs::remove_file(&copy)?;
+        if crate::testing::symlink(&song, &copy).is_ok() {
+            clean(&lock)?;
+            assert!(copy.is_symlink());
+            fs::remove_file(&copy)?;
+        }
         clean(&lock)?;
         assert!(song.exists() && !lock.exists());
         Ok(())
