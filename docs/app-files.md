@@ -1,0 +1,68 @@
+# Folders and files of the app
+
+The app keeps what it knows and what you have set apart from your music, in folders of its own.
+This page says what is where, for a backup, for a move to another computer, or to start anew.
+
+## The folders
+
+| System  | Your library and your playlist                              | Your settings                                            |
+| ------- | ----------------------------------------------------------- | -------------------------------------------------------- |
+| Windows | `%LOCALAPPDATA%\media-organizer`                            | The same folder                                          |
+| Linux   | `~/.local/share/media-organizer`, or under `$XDG_DATA_HOME` | `~/.config/media-organizer`, or under `$XDG_CONFIG_HOME` |
+
+On Windows, type the path into the address bar of the Explorer to open the folder.
+
+## The library and the playlist
+
+| File or folder    | What it has                                                                                                                                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `library.sqlite3` | The library: your library folders, the files in them with their tags, [what only the library knows](./library-only.md), your custom tags, and your choices on **Tag Mapping**. Files beside it whose names start with `library.sqlite3` belong to it. |
+| `playlist.m3u8`   | The playlist, in a format that other players open too                                                                                                                                                                                                 |
+| `programs`        | A folder where you can put an FFmpeg of your own, for [converting](./converting.md#the-program-that-converts)                                                                                                                                         |
+
+## The settings
+
+All of these are text files. The app writes them, and reads them when it starts.
+
+| File                    | What it has                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| `settings.ini`          | Everything in [**Settings**](./settings.md)                                         |
+| `library-columns.ini`   | The columns of the **Files** panel                                                  |
+| `playlist-columns.ini`  | The columns of the **Playlist** panel                                               |
+| `columns.ini`           | The columns of the tag editor                                                       |
+| `column-presets.ini`    | Your [presets](./columns.md) for columns                                            |
+| `computed-columns.ini`  | The [columns that put tags together](./columns.md#a-column-that-puts-tags-together) |
+| `panels.ini`            | Which panels are shown, and how large they are                                      |
+| `player.ini`            | The volume, and what the buttons of the player and the equalizer are set to         |
+| `equalizer-presets.ini` | Your presets for the equalizer                                                      |
+| `rename.ini`            | Your templates for [**Rename Files**](./renaming.md#your-own-templates)             |
+| `converting.ini`        | Your choices in **Convert Files**                                                   |
+| `wizard.ini`            | Your templates for [editing one file at a time](./wizard.md)                        |
+
+If `settings.ini` has a line that the app cannot read, the settings below that line are as they
+were at first. The next time the app writes the file, it keeps a copy of the old one beside it as
+`settings.ini.damaged`.
+
+## Back up, move, start anew
+
+Close the app before any of these.
+
+- **A backup** is a copy of the folders. [Back up the
+  library](./library-only.md#back-up-the-library) says what the library needs.
+- **On another computer**, the settings files work as they are. The library only fits if the music
+  is in the same folders there. Otherwise, add your music again, and the app reads the tags from the
+  files.
+- **To start anew**, delete the folders. The app then opens as on the first day. Your music files
+  stay as they are.
+
+## Files that the app puts beside your music
+
+- **A CUE file** beside a recording, if you save its
+  [subtracks](./subtracks.md#mark-the-songs-of-a-recording) there.
+- **The folder `incoming`** in a library folder, for
+  [new files](./renaming.md#new-files-wait-in-the-folder-incoming).
+- **An unfinished copy** named `~media-organizer-….tmp`, with a `.lock` file, if a save was
+  interrupted. [Known limits](./limits.md#editing-and-saving) says how they go.
+
+Everything else that the app changes in your music folders is what you ask for: a save, a rename,
+a conversion, a rip or a delete.

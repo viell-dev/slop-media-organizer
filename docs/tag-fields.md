@@ -1,32 +1,212 @@
-# Where files store each tag
+# Fields of each tag
 
-Each kind of metadata has fields of its own for each tag. The tables list the default fields,
-including those for [several artists](#several-artists) and tags hidden on **Tag Mapping**. Hiding a
-tag leaves its fields in use. [**Edit Tag**](../README.md#where-files-store-a-tag) shows what the
-app does with each by default and changes it for any tag, and the **Metadata in Files** page of the
-settings [chooses which kinds of metadata](../README.md#the-metadata-of-a-file) the app reads,
-writes and removes.
+This page lists every tag of the app: what it is for, and the field that each kind of metadata
+has for it. Look a tag up to see where a save puts it, or a field to see which tag shows it.
 
-MP2 files have the same metadata as MP3 files, and `.m4b`, `.mp4`, `.m4v` and `.mov` files the same
-as M4A files. [RF64 and BW64](../README.md#long-wav-recordings) use the ID3 and RIFF INFO fields of
-WAV files. The two formats share their own choices in **Metadata in Files**.
+The tables have what the app does before you change anything.
+[Where tags are stored](./tag-mapping.md) explains tags and fields, and how to choose other
+fields for your files. [What a save changes in a file](./metadata.md) is about whole kinds of
+metadata.
+
+## What each tag is for
+
+A tag that is not in your columns is in [**Manage Columns**](./columns.md#choose-the-columns), if
+it is not hidden on **Tag Mapping**.
+
+### The song and its album
+
+| Tag            | What it is for                                                           |
+| -------------- | ------------------------------------------------------------------------ |
+| Title          | The name of the song, or of the video                                    |
+| Artist         | Who performs the song, as the cover credits it                           |
+| Album          | The album that the song is on                                            |
+| Album artist   | The artist of the whole album, which keeps an album with guests together |
+| Track          | The number of the song on its disc                                       |
+| Total tracks   | How many songs the disc has                                              |
+| Disc           | The number of the disc in a set                                          |
+| Total discs    | How many discs the set has                                               |
+| Release date   | When this release came out, as a year or a more exact date               |
+| Genre          | The kind of music                                                        |
+| Composer       | Who wrote the music                                                      |
+| Comment        | A free note                                                              |
+| Subtitle       | A second line of the title, such as `Reprise`                            |
+| Version        | Which version of the song it is, such as `Live` or `Radio Edit`          |
+| Album subtitle | A second line of the album title                                         |
+| Album version  | Which edition of the album it is, such as `Deluxe Edition`               |
+| Disc subtitle  | The name of one disc of a set                                            |
+| Description    | A longer text about the song or the video                                |
+| Keywords       | Words to find the file by                                                |
+| Grouping       | A group of your own choice that songs belong to                          |
+| Mood           | The mood of the music, such as `Calm`                                    |
+| Language       | The language that is sung or spoken                                      |
+| BPM            | The tempo, in beats per minute                                           |
+| Key            | The musical key, such as `Am`                                            |
+| ISRC           | The international code of the recording                                  |
+| Lyrics         | The words of the song                                                    |
+| Pictures       | The cover and other pictures in the file                                 |
+| Favorite       | The heart                                                                |
+| Rating         | The stars, from none to five                                             |
+
+### Sort orders
+
+| Tag               | What it is for                                            |
+| ----------------- | --------------------------------------------------------- |
+| Title sort        | The title as it is to be sorted, such as `Long Road, The` |
+| Artist sort       | The artist as it is to be sorted, such as `Fern, Ada`     |
+| Album sort        | The album as it is to be sorted                           |
+| Album artist sort | The album artist as it is to be sorted                    |
+| Composer sort     | The composer as it is to be sorted                        |
+
+### People
+
+| Tag               | What it is for                                                             |
+| ----------------- | -------------------------------------------------------------------------- |
+| Performer         | A musician, with the instrument in parentheses, as in `Nora Vale (guitar)` |
+| Conductor         | Who conducts                                                               |
+| Ensemble          | The orchestra, the choir or the band that plays                            |
+| Lyricist          | Who wrote the words                                                        |
+| Writer            | Who wrote the song, where music and words are not credited apart           |
+| Arranger          | Who arranged the music                                                     |
+| Remixer           | Who made the remix                                                         |
+| DJ mixer          | Who mixed the songs of a DJ mix together                                   |
+| Mixer             | Who mixed the recording                                                    |
+| Engineer          | Who recorded it                                                            |
+| Producer          | Who produced it                                                            |
+| Original artist   | Who first performed a song that this is a cover of                         |
+| Original lyricist | Who wrote the words of the original                                        |
+
+### The release
+
+| Tag                | What it is for                                                                  |
+| ------------------ | ------------------------------------------------------------------------------- |
+| Original album     | The album that the song first came out on                                       |
+| Original date      | When the music first came out, for an album that was released again             |
+| Recording date     | When the music was recorded                                                     |
+| Recording location | Where it was recorded                                                           |
+| Label              | The company that released the album                                             |
+| Label code         | The code of the label, as printed on many European releases                     |
+| Catalog number     | The number that the label gave the release                                      |
+| Barcode            | The barcode on the package                                                      |
+| Medium             | What the release came out on, such as `CD` or `Digital Media`                   |
+| Release type       | What kind of release it is, such as `album`, `ep` or `live`                     |
+| Release status     | How official it is, such as `official` or `bootleg`                             |
+| Release country    | The country that it was released in, as a code                                  |
+| Compilation        | `1` for an album with songs by different artists, so that players keep it whole |
+| Release series     | A series of releases that this one belongs to                                   |
+
+### Classical music
+
+| Tag             | What it is for                              |
+| --------------- | ------------------------------------------- |
+| Work            | The whole piece that the track is a part of |
+| Movement        | The name of the movement                    |
+| Movement number | The number of the movement in the work      |
+| Total movements | How many movements the work has             |
+
+### Rights, links and the file
+
+| Tag                   | What it is for                                       |
+| --------------------- | ---------------------------------------------------- |
+| Copyright             | Who has the rights to the music                      |
+| Recording copyright   | Who has the rights to the recording, the line with ℗ |
+| License               | The license of the recording, as a name or a link    |
+| Artist website        | The website of the artist                            |
+| Contact               | How to reach the artist or the label                 |
+| Recording website     | A page about this recording                          |
+| Source website        | Where the file comes from                            |
+| Label website         | The website of the label                             |
+| Radio station website | The website of a radio station                       |
+| Purchase information  | Where the recording is offered                       |
+| Payment website       | Where to pay for it                                  |
+| Encoded by            | The person or company that made the file             |
+| Encoder               | The software that made the file, with its settings   |
+| Original file name    | The name that the file had at first                  |
+| File owner            | Who owns or has licensed this copy                   |
+| Radio station         | The radio station that a recording is from           |
+
+### Loudness
+
+The app [plays songs equally loud](./sound.md#play-all-songs-equally-loud) with the first four of
+these, and can calculate them.
+
+| Tag                  | What it is for                                                        |
+| -------------------- | --------------------------------------------------------------------- |
+| Track gain           | How much louder or quieter the song is to play, in dB                 |
+| Track peak           | The loudest point of the song                                         |
+| Album gain           | The same for the album as a whole, so that its quiet songs stay quiet |
+| Album peak           | The loudest point of the album                                        |
+| Track range          | How far the loud and the quiet parts of the song are apart            |
+| Album range          | The same for the album                                                |
+| Reference loudness   | The loudness that the gains aim at                                    |
+| Relative volume      | A change of the volume that an older program has stored               |
+| MP3Gain undo         | What the program MP3Gain needs to take its change back                |
+| MP3Gain track range  | The quietest and the loudest point that MP3Gain found in the song     |
+| MP3Gain album range  | The same for the album                                                |
+| iTunes Sound Check   | The loudness values of iTunes                                         |
+| iTunes gapless data  | What iTunes needs to play songs without a gap                         |
+| iTunes gapless album | Whether iTunes plays the album without gaps, `1` or `0`               |
+
+### What programs keep for themselves
+
+| Tag                             | What it is for                                                    |
+| ------------------------------- | ----------------------------------------------------------------- |
+| Play count                      | How often another player has played the song                      |
+| Private frames                  | Data that another program has put into an MP3 file for itself     |
+| Unique file identifiers         | A code by which a database knows the file                         |
+| CD identifier                   | The layout of the CD that the song was ripped from                |
+| CD table of contents            | The same, as text                                                 |
+| Disc ID                         | The code of the CD in an online database of discs                 |
+| AccurateRip disc ID             | The code by which AccurateRip checks a rip                        |
+| iTunes CDDB IDs                 | The codes with which iTunes looked the CD up                      |
+| iTunes CDDB data                | What iTunes got from that lookup                                  |
+| iTunes content ID               | The number of the song in the iTunes Store                        |
+| iTunes artist ID                | The number of the artist there                                    |
+| iTunes album ID                 | The number of the album there                                     |
+| iTunes composer ID              | The number of the composer there                                  |
+| iTunes genre ID                 | The number of the genre there                                     |
+| iTunes storefront ID            | The country of the store that the song was bought in              |
+| iTunes account ID               | The account that bought it                                        |
+| MusicBrainz recording ID        | The recording in the MusicBrainz database                         |
+| MusicBrainz release track ID    | The track on one release there                                    |
+| MusicBrainz release ID          | The release, which is one edition of an album                     |
+| MusicBrainz release group ID    | The album with all its editions                                   |
+| MusicBrainz artist ID           | The artist of the song                                            |
+| MusicBrainz release artist ID   | The artist of the album                                           |
+| MusicBrainz work ID             | The composition that is performed                                 |
+| MusicBrainz disc ID             | The CD by the layout of its tracks                                |
+| MusicBrainz composer ID         | The composer                                                      |
+| MusicBrainz original artist ID  | The artist of the original                                        |
+| MusicBrainz original release ID | The release of the original                                       |
+| AcoustID                        | The song in the AcoustID database, which knows music by its sound |
+| AcoustID fingerprint            | The fingerprint of the sound that the AcoustID was found with     |
+
+[Look Up Tags](./lookup.md) fills in the MusicBrainz IDs, and finds the same release again by
+them.
+
+## How to read the tables
+
+Each column of a table is a kind of metadata. MP2 files have the same metadata as MP3 files, and
+`.m4b`, `.mp4`, `.m4v` and `.mov` files the same as M4A files. RF64 and BW64 files, which are long
+WAV recordings, use the ID3 and RIFF INFO fields of WAV files. The tables are wider than the page:
+scroll one sideways to see the other kinds.
 
 - **ID3** is the ID3v2 tag of MP3, AAC, TTA, WAV, AIFF, DSF and DSDIFF files. `TXXX:` stands for a
-  user text frame with that description, and `TIPL:` for the people with that role in the frame that
-  lists them.
+  text field with that description, which is where programs put what ID3 has no field for.
+  `TIPL:` stands for the people with that role in the field that lists them.
 - **Vorbis comment** is for FLAC, Ogg FLAC, Ogg Vorbis, Opus and Speex files. In Ogg FLAC,
   **Pictures** includes separate FLAC picture blocks as well as pictures in the comments. If an Ogg
   file has several streams in a row, these fields belong to the first stream. Even **Remove** leaves
   the later streams intact.
 - **APE** is for WavPack, Monkey's Audio, Musepack and TAK files, and for APE tags in MP3, AAC and
   TTA files.
-- **MP4** is for M4A files and for videos in MP4 and QuickTime files. Unless it is marked as an
-  atom, the field is the name of a freeform atom in the `com.apple.iTunes` namespace. These fields
-  use the iTunes layout. In QuickTime keyed metadata, numbers in the item list refer to a separate
-  table of keys. The app cannot read those fields or rewrite that list. In `.mov` files, it also
-  reads the texts that [QuickTime and FFmpeg](../README.md#quicktime-and-avi-files) store in the
-  `udta` atom itself: `©nam`, `©ART`, `©alb`, `©day`, `©cmt`, `©gen` and `©wrt` like the atoms of
-  the same name, `©cpy` for **Copyright** and `©des` for **Description**.
+- **MP4** is for M4A files and for videos in MP4 and QuickTime files. A field that is marked as an
+  atom is one of the fixed fields of the format. The others are fields with a name of their own,
+  of the kind that iTunes has for other programs, in the `com.apple.iTunes` namespace. QuickTime
+  files can also keep their fields in a list with a separate table of keys. The app cannot read
+  those fields or rewrite that list. In `.mov` files, it also reads the texts that QuickTime and
+  FFmpeg store in the `udta` atom itself: `©nam`, `©ART`, `©alb`, `©day`, `©cmt`, `©gen` and
+  `©wrt` like the atoms of the same name, `©cpy` for **Copyright** and `©des` for
+  **Description**.
 - **RIFF INFO** is for WAV files. The app also reads it in AVI files, but does not write it there.
 - **Windows Media** is for [songs and videos](#windows-media-files) in WMA, WMV and ASF files.
 
@@ -46,16 +226,16 @@ Four more kinds of metadata have a field for only a few tags:
 A tag shows the value of the first of its fields that has one. ID3v2 comes first, then Vorbis
 comments, MP4, Windows Media, Matroska, APE, RIFF INFO, AIFF text, DSDIFF text and ID3v1, and within
 each kind the field of the app before those of other programs. Fields that are only read come last.
-[Dates](#release-date) differ in this. What a file cannot store, [only the library
-keeps](../README.md#values-that-only-the-library-has).
+[Dates](#release-date) differ in this. What a file cannot store,
+[only the library keeps](./library-only.md).
 
-In the tag editor, [**Save Information**](../README.md#saving-edits) names the tag, kind of metadata
-and field for changes beyond the edits you see. For example, **Artist (ID3v2.4 · TPE1)** and
-**Artist (RIFF INFO · IART)** are two fields of the same tag in a WAV file.
+In the tag editor, [**Save Information**](./saving.md#look-before-you-save) names the tag, the kind
+of metadata and the field for changes beyond the edits you see. For example, **Artist (ID3v2.4 ·
+TPE1)** and **Artist (RIFF INFO · IART)** are two fields of the same tag in a WAV file.
 
-If the file changed during an edit, [**Review Edits**](../README.md#saving-edits) compares your
-edit with the value of the tag read from the file. **In file** takes that value for the whole tag,
-including all its values when there are several.
+If the file changed during an edit, **Review Edits** compares your edit with the value of the tag
+read from the file. **In file** takes that value for the whole tag, including all its values when
+there are several.
 
 ## Fields of the app
 
@@ -171,41 +351,40 @@ Most of them are those that [MusicBrainz
 Picard](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html) uses, so
 other programs read and write the same values. Some need a remark:
 
-- When a save writes APE or MP4 metadata, it upgrades APEv1 to APEv2 and stores **Genre** in
-  `©gen` instead of the old `gnre` atom. If both are present, `©gen` takes precedence.
-- **Movement number** and **Total movements** share a frame in ID3, as `2/4`, like tracks and
-  discs.
-- **Arranger**, **DJ mixer**, **Mixer**, **Engineer** and **Producer** are entries of one
-  frame in ID3, which is `IPLS` in ID3v2.3. A save leaves the entries with other roles as they
-  are. A custom tag can have any other role, such as `TIPL:executive producer`.
+- When a save writes APE or MP4 metadata, it upgrades APEv1 to APEv2 and stores **Genre** in `©gen`
+  instead of the old `gnre` atom. If both are present, `©gen` takes precedence.
+- **Movement number** and **Total movements** share a frame in ID3, as `2/4`, like tracks and discs.
+- **Arranger**, **DJ mixer**, **Mixer**, **Engineer** and **Producer** are entries of one frame in
+  ID3, which is `IPLS` in ID3v2.3. A save leaves the entries with other roles as they are. A custom
+  tag can have any other role, such as `TIPL:executive producer`.
 - **Performer** has the instrument in parentheses behind the name, as in `Nora Vale (guitar)`.
   ID3v2.4 also has a [list of musicians](#musicians-in-id3).
 - **Compilation** is `1` to group tracks by different artists together, or else `0`.
 - ID3 web addresses use ASCII. **Artist website** and **Purchase information** can have several
   addresses, each in its own frame in both ID3v2.3 and ID3v2.4. The other links hold one each.
   **Purchase information** is about offers for the recording. **Payment website** is where you pay.
-- **Release series** names a series of albums or other releases. It has its own field, separate
-  from **Label** and the name of a TV show.
-- **Comment** uses the first ID3 comment without a description. To edit one with a description
-  such as `Review`, add `COMM:Review` to a [custom tag](../README.md#more-tags-and-custom-tags).
-  An edit changes the first language of that description and keeps its language code. A new
-  comment uses `XXX` for an unspecified language. The playback and disc data stored in `COMM`
-  fields in the [table below](#fields-for-pictures-identifiers-ratings-and-lyrics) have one value.
-- **Encoder** is the software, and **Encoded by** the person. Picard writes the person to the
-  `©too` atom of M4A files, where most programs have the software.
-- **Original date** is only the year in ID3v2.3, in `TORY`. Unlike Picard, the app writes
-  **Mood** and **Disc subtitle** to ID3v2.3 too, like the sort tags.
+- **Release series** names a series of albums or other releases. It has its own field, separate from
+  **Label** and the name of a TV show.
+- **Comment** uses the first ID3 comment without a description. To edit one with a description such
+  as `Review`, add `COMM:Review` to a [custom tag](./custom-tags.md). An edit changes the first
+  language of that description and keeps its language code. A new comment uses `XXX` for an
+  unspecified language. The playback and disc data stored in `COMM` fields in the [table
+  below](#fields-for-pictures-identifiers-ratings-and-lyrics) have one value.
+- **Encoder** is the software, and **Encoded by** the person. Picard writes the person to the `©too`
+  atom of M4A files, where most programs have the software.
+- **Original date** is only the year in ID3v2.3, in `TORY`. Unlike Picard, the app writes **Mood**
+  and **Disc subtitle** to ID3v2.3 too, like the sort tags.
 - **Album version** is for text such as `Deluxe Edition`. No standard names a field for it, but
   several players read `ALBUMVERSION`. **Album subtitle** has a field named in the same way, which
   no other program is known to use.
-- **Work** is in `TIT1` in files from Apple Music that use movements. The app shows that frame
-  as **Grouping**.
+- **Work** is in `TIT1` in files from Apple Music that use movements. The app shows that frame as
+  **Grouping**.
 - **BPM** holds the number of beats per minute. When you [tap or calculate the
-  tempo](../README.md#tap-or-calculate-bpm), only the number goes into the tag. The question mark
-  for an unsure result stays in the editor. The `tmpo` atom holds only whole numbers.
+  tempo](./edit-tags.md#find-the-tempo), only the number goes into the tag. The question mark for an
+  unsure result stays in the editor. The `tmpo` atom holds only whole numbers.
 - **Track gain**, **Track peak**, **Album gain** and **Album peak** are the values of ReplayGain,
-  which [the app can calculate](../README.md#calculate-replaygain). When the app skips a file that
-  ends too early, that file keeps its track values and the whole album keeps its album values.
+  which [the app can calculate](./sound.md#play-all-songs-equally-loud). When the app skips a file
+  that ends too early, that file keeps its track values and the whole album keeps its album values.
 
 ### Musicians in ID3
 
@@ -218,8 +397,8 @@ instrument. MusicBrainz Picard writes the performers only to this list. In Mp3ta
   field counts, and a save makes the list the same. **Info** shows that before you save.
 - One text can name all of them, as in `Nora Vale (guitar); Tom Reed (bass)`. If the list has the
   same people, it stays as it is. Otherwise a save divides the text at each semicolon followed by a
-  space, except in parentheses. In [Split Cell](../README.md#tags-with-several-values) and [Edit
-  Credits](../README.md#credits) each row is one musician, also if the name has a semicolon. Only a
+  space, except in parentheses. In [Split Cell](./several-values.md) and [Edit
+  Credits](./pictures.md#credits) each row is one musician, also if the name has a semicolon. Only a
   save that changes the tag to ID3v2.3 can divide such a name in the list of all people.
 - To write the list to every file, set `TMCL` to **Read and write** under **Tag Mapping** →
   **Performer**. To have it apart from the text field, choose **Ignore** there and add `TMCL` to a
@@ -231,7 +410,7 @@ instrument. MusicBrainz Picard writes the performers only to this list. In Mp3ta
   instrument. The app does not show the musicians in it as **Performer**. If a save changes a tag to
   ID3v2.3, the text field gets them, even where a save otherwise only updates the fields that are
   there. They also go into that list with their instruments as roles, unless a save [removes all
-  unmapped fields](../README.md#the-metadata-of-a-file), as no tag has them there.
+  unmapped fields](./metadata.md), as no tag has them there.
 - If you set the text field to **Ignore** or remove it from **Performer**, a tag of ID3v2.3 has no
   place for the performers. They then only go into that list, and a later save that removes all
   unmapped fields takes them out. **Info** shows that beforehand.
@@ -307,8 +486,8 @@ link only if you edited **License**. This keeps a license name and its link toge
 | Album range              | `TXXX:REPLAYGAIN_ALBUM_RANGE`, `TXXX:replaygain_album_range`, `TXXX:ReplayGain_Album_Range`                      | `REPLAYGAIN_ALBUM_RANGE`                             | `REPLAYGAIN_ALBUM_RANGE`                     | `replaygain_album_range`, `REPLAYGAIN_ALBUM_RANGE`               |           | `REPLAYGAIN_ALBUM_RANGE`        |
 | Reference loudness       | `TXXX:REPLAYGAIN_REFERENCE_LOUDNESS`, `TXXX:replaygain_reference_loudness`, `TXXX:ReplayGain_Reference_Loudness` | `REPLAYGAIN_REFERENCE_LOUDNESS`                      | `REPLAYGAIN_REFERENCE_LOUDNESS`              | `replaygain_reference_loudness`, `REPLAYGAIN_REFERENCE_LOUDNESS` |           | `REPLAYGAIN_REFERENCE_LOUDNESS` |
 
-**Track range**, **Album range** and **Reference loudness** have no field above, so a save never adds
-them to a file.
+**Track range**, **Album range** and **Reference loudness** have no field above, so a save never
+adds them to a file.
 
 Opus files often have R128 gains, in `R128_TRACK_GAIN` and `R128_ALBUM_GAIN`. To show one as
 **Track gain** or **Album gain** in dB, the app divides the number by 256 and adds 5. It shows two
@@ -316,11 +495,10 @@ decimals and keeps the original number when the value stays the same. A save con
 back to the nearest whole number.
 
 Some of the fields in the table are set to **Read only**, so a save leaves them as they are.
-`PUBLISHER`,
-`ORGANIZATION` and `Publisher` can name another company than the **Label**, as many files have
-both. `MusicBrainz Album Comment` tells a release from others of the same name. That is mostly its
-version, but can also be a country, for example. The [split fields with bars](#several-artists) are also read only, and `GRP1` is for the
-grouping in iTunes alone.
+`PUBLISHER`, `ORGANIZATION` and `Publisher` can name another company than the **Label**, as many
+files have both. `MusicBrainz Album Comment` tells a release from others of the same name. That is
+mostly its version, but can also be a country, for example. The [split fields with
+bars](#several-artists) are also read only, and `GRP1` is for the grouping in iTunes alone.
 
 ### Release date
 
@@ -338,18 +516,18 @@ the app uses it for **Release date**, together with the fields that are named af
 
 A save stores the date that you see in the plain date and in each of the other fields that the file
 has, also without an edit of the date. If they had different dates, only that one is left. [**Info**
-lists the change](../README.md#saving-edits) before you save.
+lists the change](./saving.md) before you save.
 
 `RELEASE DATE`, with a space, is what CUETools and CUERipper write, and Symfonium reads it. In ID3
 they use `TDRL`, so there is no `TXXX:RELEASE DATE` in the table. You can add it in **Edit Tag** if
 your files have it.
 
 If you use the plain date for something else, such as the date of a recording, [move it to another
-tag](../README.md#release-date-and-recording-date).
+tag](./dates.md#which-date-a-file-means).
 
 ### Release numbers
 
-[Look Up Tags](../README.md#looking-up-tags) takes the track position on the disc, even when the
+[Look Up Tags](./lookup.md) takes the track position on the disc, even when the
 sleeve says `A1`. A hidden track before the first and separate data tracks are available for
 matching and stay out of **Total tracks**. **Release date** is the date of the edition you choose.
 **Original date** is the first release date of the album. A year alone stays a year. **Release
@@ -382,7 +560,7 @@ The editor offers MusicBrainz [release types](https://musicbrainz.org/doc/Releas
 and media keep their capitalization. Choosing a type puts the main type first, then the further
 types in list order, then any other words in their original order. Words you keep retain their
 spelling. A choice that leaves the types the same leaves their order alone. The usual [rules for
-multiple values](../README.md#saving-edits) apply.
+multiple values](./saving.md) apply.
 
 `RELEASE_TYPE` (including `TXXX:RELEASE_TYPE`) and `TXXX:ReleaseType` start as **Read only**.
 A choice for one of them counts in all three lists. A save writes the words to the normal fields.
@@ -452,51 +630,49 @@ individual fields, use **Edit Tag**. Choose **Read and write** to put a value in
   goes into `METADATA_BLOCK_PICTURE` with a save that changes the comments. In APE each picture type
   has a field of its own, such as `Cover Art (Front)` or `Cover Art (Back)`. The legacy
   `COVERARTMIME` only describes a picture, so you can choose **Ignore** or **Remove** for it. Where
-  a kind of metadata is on **Read and remove**, a save [moves the
-  pictures](../README.md#pictures-in-two-tags) in fields on **Read and write** to another kind, and
-  the others go with their metadata.
-- [**Look Up Tags**](../README.md#looking-up-tags) adds the **Front cover** through the same fields
-  as **Edit Pictures**. A back cover alone leaves room for a front cover. In MP4 and M4A, pictures
-  have no type, so the first counts as the front. **Overwrite existing values** lets a different
-  front cover replace it, and repairs the same one if [Windows has damaged
-  it](../README.md#editing-mp3-tags-in-windows-explorer). A match with the same picture leaves its
-  description alone.
-- **Edit Tag** lists each ID3 owner separately. A frame ID alone, such as `PRIV`, covers the
-  owners no tag lists. It stays last and offers **Ignore** and **Remove**. A trailing colon,
-  as in `POPM:`, selects frames with no owner. In tags that can have a column, an owner field
-  with a value also offers **Read only** and **Read and remove**. The latter leaves raw bytes
-  in place when there is no value to take. Only the MusicBrainz owner of `UFID` can store edits.
+  a kind of metadata is on **Read and remove**, a save
+  [moves the pictures](./formats.md#pictures-in-two-kinds-of-metadata) in fields on **Read and
+  write** to another kind, and the others go with their metadata.
+- [**Look Up Tags**](./lookup.md) adds the **Front cover** through the same fields as **Edit
+  Pictures**. A back cover alone leaves room for a front cover. In MP4 and M4A, pictures have no
+  type, so the first counts as the front. **Overwrite existing values** lets a different front cover
+  replace it, and repairs the same one if [Windows has damaged it](./limits.md#windows). A match
+  with the same picture leaves its description alone.
+- **Edit Tag** lists each ID3 owner separately. A frame ID alone, such as `PRIV`, covers the owners
+  no tag lists. It stays last and offers **Ignore** and **Remove**. A trailing colon, as in `POPM:`,
+  selects frames with no owner. In tags that can have a column, an owner field with a value also
+  offers **Read only** and **Read and remove**. The latter leaves raw bytes in place when there is
+  no value to take. Only the MusicBrainz owner of `UFID` can store edits.
 - `PRIV:PeakValue` and `PRIV:AverageLevel` hold 32-bit little-endian numbers. Under `PRIV:WM/`,
   `MediaClassPrimaryID`, `MediaClassSecondaryID`, `WMContentID`, `WMCollectionID` and
-  `WMCollectionGroupID` are UUIDs in Windows byte order. `Provider` and `UniqueFileIdentifier`
-  hold UTF-16 text. Other private frames and `UFID` supply text only if every byte is printable
-  ASCII. Picard's `UFID:http://musicbrainz.org` holds one **MusicBrainz recording ID** of up to
-  64 printable ASCII characters. A save also updates `TXXX:MusicBrainz Track Id` where a file has
-  it. If the two disagree, the identifier in `UFID` comes first.
-- `PCNT` holds a play count. Some programs reversed the bytes, so for exactly four bytes the
-  app uses the smaller of the two numbers. **Rating** ignores `POPM` by default and can [read
+  `WMCollectionGroupID` are UUIDs in Windows byte order. `Provider` and `UniqueFileIdentifier` hold
+  UTF-16 text. Other private frames and `UFID` supply text only if every byte is printable ASCII.
+  Picard's `UFID:http://musicbrainz.org` holds one **MusicBrainz recording ID** of up to 64
+  printable ASCII characters. A save also updates `TXXX:MusicBrainz Track Id` where a file has it.
+  If the two disagree, the identifier in `UFID` comes first.
+- `PCNT` holds a play count. Some programs reversed the bytes, so for exactly four bytes the app
+  uses the smaller of the two numbers. **Rating** ignores `POPM` by default and can [read
   it](#favorites-and-ratings) as stars. In a custom tag, `POPM:email` shows the number that is
   stored. **Edit Tag** shows the play count too. `RVA2` shows volume adjustments in dB.
-- In MP4, `plID` holds the album ID and `pgap` the gapless album flag, 1 or 0. Neither these
-  nor other numeric iTunes Store IDs can store edits.
-- A scan keeps a label for each embedded picture. The [**Pictures** column](../README.md#pictures)
-  shows the first in tag and field order. MP4 has no picture names. **Edit Tag** reads the sample
-  file's pictures to show their type, format and size. Other binary data shows its size. A
-  description never supplies a value for a tag or a search.
+- In MP4, `plID` holds the album ID and `pgap` the gapless album flag, 1 or 0. Neither these nor
+  other numeric iTunes Store IDs can store edits.
+- A scan keeps a label for each embedded picture. The [**Pictures** column](./pictures.md) shows the
+  first in tag and field order. MP4 has no picture names. **Edit Tag** reads the sample file's
+  pictures to show their type, format and size. Other binary data shows its size. A description
+  never supplies a value for a tag or a search.
 - The [main field for lyrics](#fields-of-the-app) holds the text, including line breaks and any
   times at the start of lines. The other fields here may hold different versions. To keep them in
   step, choose **Read and update** for the ones you want to change together.
 - In an MP3 file with both ID3 and APE, an edit also updates an existing APE `Lyrics` field.
   **Info** lists both changes. To edit only `USLT`, set APE `Lyrics` to **Read only**.
-- ID3 stores a language and a description with the text. An edit changes the first language of
-  the chosen field and keeps both its language and description. A new `USLT` has no description
-  and uses `XXX` for an unspecified language. Each description is a separate field. Add one such
-  as `USLT:Translation` to **Lyrics** or a custom tag to include it.
+- ID3 stores a language and a description with the text. An edit changes the first language of the
+  chosen field and keeps both its language and description. A new `USLT` has no description and uses
+  `XXX` for an unspecified language. Each description is a separate field. Add one such as
+  `USLT:Translation` to **Lyrics** or a custom tag to include it.
 - Clearing a comment or **Lyrics** clears the language shown. If another language would take its
-  place, only a file in the library can keep the cell empty. **Remove** takes out all languages
-  of that description.
-  `SYLT` stores timing separately and starts as **Ignore**. To remove a Lyrics3 tag, choose
-  **Remove** for the whole tag in **Metadata in Files**.
+  place, only a file in the library can keep the cell empty. **Remove** takes out all languages of
+  that description. `SYLT` stores timing separately and starts as **Ignore**. To remove a Lyrics3
+  tag, choose **Remove** for the whole tag in **Metadata in Files**.
 - The MP4 atom `rtng` marks explicit content. It is no rating.
 
 ## Favorites and ratings
@@ -516,13 +692,13 @@ put `WM/SharedUserRating` above `FMPS_RATING` in **Edit Tag**. Then the app show
 fixed field `Rating` can mean different things in different files and has no part in the stars.
 
 The other fields for ratings are ignored at first, as the same number can stand for different
-ratings. To use one, select **Rating** under **Tag Mapping**, choose **Edit Tag** and change what the
-app does with the field:
+ratings. To use one, select **Rating** under **Tag Mapping**, choose **Edit Tag** and change what
+the app does with the field:
 
 - **Read only** shows its rating if the file has no `FMPS_RATING`. The next save stores that in
   `FMPS_RATING` too, and the field stays as it is.
-- **Read and update** also stores new ratings in it. A text field keeps the scale that it has. Only a
-  `RATING` in percent changes to stars with a rating of a quarter star or less, as 5 or less would
+- **Read and update** also stores new ratings in it. A text field keeps the scale that it has. Only
+  a `RATING` in percent changes to stars with a rating of a quarter star or less, as 5 or less would
   be read as stars.
 - **Read and remove** moves the rating to `FMPS_RATING` with the next save.
 
@@ -532,21 +708,21 @@ app does with the field:
 | `rate` atom and `IRTD`        | As percent                                                                     |
 | `POPM:` with the owner's name | By the numbers of Windows, MediaMonkey and MusicBee, as in the next table      |
 
-A percentage of 5 or less in a `RATING` field would be read as stars. `POPM` is binary, so nothing is
-stored in it. Each program puts its own name into it, such as `POPM:Windows Media Player 9 Series`.
-Add that field in **Edit Tag** to read it.
+A percentage of 5 or less in a `RATING` field would be read as stars. `POPM` is binary, so nothing
+is stored in it. Each program puts its own name into it, such as
+`POPM:Windows Media Player 9 Series`. Add that field in **Edit Tag** to read it.
 
 | Stars  | 0.5 | 1   | 1.5 | 2   | 2.5 | 3   | 3.5 | 4   | 4.5 | 5   |
 | ------ | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `POPM` | 13  | 1   | 54  | 64  | 118 | 128 | 186 | 196 | 242 | 255 |
 
 Programs that spread the numbers evenly write 51, 102, 153 and 204 for one to four stars, which the
-app reads as such. Any other number counts for whole stars: up to 31 for one, up to 95 for two, up to
-159 for three, up to 223 for four and more than that for five. 0 is not rated.
+app reads as such. Any other number counts for whole stars: up to 31 for one, up to 95 for two, up
+to 159 for three, up to 223 for four and more than that for five. 0 is not rated.
 
 ## Several values
 
-[Split Cell](../README.md#tags-with-several-values) lets you give a tag several values. For
+[Split Cell](./several-values.md) lets you give a tag several values. For
 example, **Label** can have `Pine Records` and `Birch Music` on separate rows. A FLAC file gets
 two Vorbis comments for the label. With ID3v2.4 the two values go in the same `TPUB` frame.
 With ID3v2.3 that frame holds one text, `Pine Records; Birch Music`. **Info** lists such edits
@@ -733,7 +909,7 @@ metadata leaves these tags in the file. When FFmpeg makes a Matroska file from a
 it adds the tags to the audio track, so the app does not show them. Fields inside other fields do
 not show either. An edit keeps them, and they go when the field that holds them is removed.
 
-The [**Pictures** column](../README.md#pictures) counts attached files with a media type starting
+The [**Pictures** column](./pictures.md) counts attached files with a media type starting
 with `image/`. A font or document named `cover.jpg` does not count. The first picture in the file
 gives the column its label, even when the player prefers a later cover. The description comes from
 `FileDescription`. Without one, the app goes by the name, such as `cover.jpg` for **Cover (front)**
@@ -754,13 +930,13 @@ shows these changes before you save.
 A field can be there in several languages. A value in another language than the main one has its
 code after the name, such as `TITLE@GER` or `TITLE@DE-AT`. These are fields of their own, which no
 tag has at first. So an edit of the title does not change the title in another language. Under
-[**Tag Mapping**](../README.md#where-files-store-a-tag), you decide what happens to them:
+[**Tag Mapping**](./tag-mapping.md), you decide what happens to them:
 
-- To see and change one, add its field to a [custom tag](../README.md#more-tags-and-custom-tags) as
+- To see and change one, add its field to a [custom tag](./custom-tags.md) as
   **Read and update**, or as **Read and write** to add it to more files. **Other fields of the
   sample file** lists those that a file has.
 - To take one out of your files, choose **Remove** for it there. **Remove all unmapped fields**
-  under [**Metadata in Files**](../README.md#the-metadata-of-a-file) takes out all that no tag has.
+  under [**Metadata in Files**](./metadata.md) takes out all that no tag has.
 
 The value in the main language has the name alone, such as `TITLE`. That is the one without a
 language, or marked as the default. If a field has neither, its first value without a mark counts as
@@ -771,7 +947,7 @@ the main one. This does not go for titles, as `INFO:TITLE` is the main title.
 A file with only audio is about a song, and a video about a film or a concert. On level 50, that is
 the album of a song, but the film itself. So a few tags have different other fields. They are the
 two kinds **Matroska audio** and **Matroska video** on [**Tag
-Mapping**](../README.md#where-files-store-a-tag).
+Mapping**](./tag-mapping.md).
 
 | Tag                  | Only in audio files | Only in videos     |
 | -------------------- | ------------------- | ------------------ |
