@@ -12,8 +12,9 @@ A save does three things in each open file.
   two sets of tags, a newer one (ID3v2) and an old one for old players (ID3v1). The new value goes
   to every place that the file has for the tag, so that no player shows the old one.
 - **It makes the other tags agree.** If the old set of an MP3 file names another artist than the
-  newer one, you see the artist of the newer one, and a save writes that one to both. This
-  includes tags that you have not edited.
+  newer one, you see the artist of the newer one, and a save writes that one to both. If a value
+  is only in a field that another program uses, the usual field gets it too. This includes tags
+  that you have not edited.
 - **It brings the tags to the form that the settings name.** At first, that is one thing: an
   ID3v2 tag of an older version becomes version 2.4.
 

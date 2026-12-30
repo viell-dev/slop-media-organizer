@@ -19,7 +19,8 @@ app shows it there instead.
 
 From a terminal, the program takes a folder, as in `media-organizer ~/Music`. The app then shows
 that folder, and adds it to the library first if it is in none of its folders. If the app is open
-already, its window shows the folder.
+already, its window shows the folder. On Windows, the program is `media-organizer.exe` in the
+folder `%LOCALAPPDATA%\Programs\Media Organizer\bin`.
 
 A library folder is listed by the last part of its path. If two have the same name, the folder
 above each follows in parentheses, as in `Music (old)` and `Music (new)`.
@@ -32,7 +33,8 @@ that are gone.
 
 While the app is open, it does not notice what other programs do in your folders. After you have
 copied a new album into one, choose **Refresh** above **Navigation**, or press F5, and confirm with
-**Refresh** or Enter. The window that opens has two options:
+**Refresh** or Enter. The window that opens lists your library folders, all of them checked, and
+has two options:
 
 - **Remove missing files** is turned on. The library forgets a file that is no longer in its
   folder. Turn it off to keep such files in the list, marked as missing. If another file has the

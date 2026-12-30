@@ -24,8 +24,8 @@ picture. With the next song, the panel goes away again.
 
 **Play** is in the menu of every row of **Navigation** that lists files, so an artist, an album or
 a genre plays in the same way. If the playlist already has files, **Play** puts the new ones after
-the file that plays now, and the rest follows after them. **Add to Playlist** in the same menu adds
-the files at the end and does not start them.
+the file that plays now, or in front of all others if nothing plays, and the rest follows after
+them. **Add to Playlist** in the same menu adds the files at the end and does not start them.
 
 ## Add files from the list
 
