@@ -21,8 +21,8 @@ A choice shows at once, in all windows, and **Cancel** takes it back.
 | Setting                  | At first                                  | What it is                                                                                                                                              |
 | ------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Theme**                | **Media Organizer**                       | The colors of the app, the look that comes with GTK, or the theme that your desktop has for GTK apps. On Windows, the last one is the look of GTK.      |
-| **Color mode**           | **System default**                        | **Light**, **Dark**, or what your desktop has, also when that changes in the evening                                                                    |
-| **Language**             | **System language**                       | The language of the app, among those that it has. It takes effect the next time the app starts.                                                         |
+| **Color mode**           | **System (desktop preference)**           | **Light**, **Dark**, or what your desktop has, also when that changes in the evening                                                                    |
+| **Language**             | **System language**                       | The language of the app. It takes effect the next time the app starts. A copy that only has English does not show this setting.                         |
 | **Show window controls** | On, except on Hyprland                    | The buttons at the end of the title bar, such as the one that closes the window                                                                         |
 | **Panel colors**         | A color of its own for each of the panels | One of five colors for each panel in the theme **Media Organizer**. The windows of a panel have its color too, as the tag editor has that of **Files**. |
 

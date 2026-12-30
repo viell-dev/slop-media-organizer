@@ -57,6 +57,8 @@ struct Panel {
     /// Around the list.
     frame: gtk::Frame,
     list: gtk::ListBox,
+    /// What the list says while it has no field.
+    empty: gtk::Label,
     rows: RefCell<Vec<Row>>,
 }
 
@@ -82,12 +84,19 @@ impl Panel {
             )
         };
         let list = gtk::ListBox::new();
+        let empty = gtk::Label::builder()
+            .wrap(true)
+            .margin_top(6)
+            .margin_bottom(6)
+            .build();
+        list.set_placeholder(Some(&empty));
         Self {
             title,
             description,
             field,
             frame: gtk::Frame::builder().child(&list).build(),
             list,
+            empty,
             rows: RefCell::default(),
         }
     }
@@ -416,17 +425,6 @@ impl Form {
         panel
             .list
             .update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
-        let empty = gtk::Label::builder()
-            .wrap(true)
-            .label(if self.panels.len() == 1 {
-                tr!("No field. Only the library keeps the values of this tag.")
-            } else {
-                tr!("No fields in this list.")
-            })
-            .margin_top(6)
-            .margin_bottom(6)
-            .build();
-        panel.list.set_placeholder(Some(&empty));
         content.append(&self.header(false));
         content.append(&panel.frame);
     }
@@ -971,6 +969,7 @@ impl Form {
     fn fill_selected(&self, panel: &Panel, select: Option<usize>) {
         for (index, part) in self.panels.iter().enumerate() {
             let list = &part.list;
+            part.empty.set_text(self.without_fields());
             remove_rows(list);
             let rows = self
                 .listed(&self.custom.borrow(), part)
@@ -994,6 +993,21 @@ impl Form {
         let select = select.and_then(|index| list.row_at_index(index));
         list.select_row(select.as_ref());
         self.update();
+    }
+
+    /// What a list without a field says. A new custom tag gets its fields with its name.
+    fn without_fields(&self) -> &'static str {
+        let is_new = match self.field {
+            Field::Custom(id) => self.before.get(id).is_none(),
+            _ => false,
+        };
+        if self.panels.len() > 1 {
+            tr!("No fields in this list.")
+        } else if is_new && self.widgets.name.text().trim().is_empty() {
+            tr!("Type a name, and the tag gets its usual fields.")
+        } else {
+            tr!("No field. Only the library keeps the values of this tag.")
+        }
     }
 
     /// The choice of what the app does with a key.

@@ -258,6 +258,7 @@ fn define(library: &Library) {
     wait_for(|| dialog.has_focus(name));
     assert_eq!(dialog.format(), None, "it shows all of the fields");
     assert_eq!(dialog.rows(), [""; 0], "they need a name");
+    assert!(dialog.says("Type a name, and the tag gets its usual fields."));
     name.set_text("Occasion");
     // The sample is the selected file, and has no other kind of metadata.
     let usual = [

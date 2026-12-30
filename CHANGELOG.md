@@ -28,6 +28,8 @@ uses [Semantic Versioning](https://semver.org/).
     bottom says that the tag now goes to all files.
   - While **Info** in the tag editor is gray, its tooltip says that a save does nothing beyond the
     edits that are shown.
+- **Add Custom Tag** asks for a name first, instead of saying that the tag has no field, and the page
+  **Subtracks** of the settings calls the window for subtracks by its name, **Edit Subtracks**.
 - If no format makes sense for the files in **Convert Files**, **Format** says **No useful format**
   instead of **(None)**, and a shorter text names **Show all formats** as the way on.
 - **Rename Files** lists a file without the tags for a name as, for example, “01.mp4 gets no name, as
