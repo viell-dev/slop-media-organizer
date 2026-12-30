@@ -72,10 +72,11 @@ pages back. So a page describes what that release does, in the version that `Car
 Write a link to a file of a release as
 `https://github.com/viell-dev/slop-media-organizer/releases/latest/download/<file>`. The build
 makes it lead to the file of the version that the site describes.
-[`docs/tag-fields.md`](./docs/tag-fields.md) is not a page of the site yet.
+[`docs/tag-fields.md`](./docs/tag-fields.md) is not a page of the site yet. A new page also needs
+its line in the sidebar, in [`docs/.vitepress/config.mts`](./docs/.vitepress/config.mts).
 
-The pictures in `docs/screenshots/` show songs that nobody has made. The part `picturing` of the
-window test makes them and takes the pictures, in
+The pictures in `docs/screenshots/` show songs, a music video and a disc that nobody has made. The
+part `picturing` of the window test makes them and takes the pictures, in
 [`src/ui/library/tests/screenshots.rs`](./src/ui/library/tests/screenshots.rs). It runs with the
 other parts, so a change that breaks it shows in CI. To take the pictures again on Linux, after a
 change that shows in them, run this and look at each one:
@@ -85,4 +86,6 @@ docs/screenshots.sh
 ```
 
 It needs what the window test needs, and `Xvfb`. Give each picture an alt text that says what it
-shows, and keep paths and names of people out of it.
+shows, and keep paths and names of people out of it. The pictures have two pixels for each one of
+the window. One that is narrower than the text of a page gets its own width, which is half its
+pixels, as in `![…](./screenshots/lyrics.png){width=326}`.

@@ -52,6 +52,13 @@ video() {
 }
 video -f lavfi -i anullsrc=r=44100:cl=mono -shortest "$directory/../playback/video.mp4"
 video "$directory/../playback/silent.mp4"
+# A music video for the pictures of the documentation site, as long as a song. Its colors change
+# slowly, so that it stays small.
+ffmpeg -nostdin -loglevel error -y -f lavfi -i \
+    "gradients=size=640x360:rate=1:duration=236:c0=0x101840:c1=0xd06030:c2=0x402060:c3=0x20a0a0:n=4:speed=0.02" \
+    -f lavfi -i anullsrc=r=22050:cl=mono -shortest -map_metadata -1 -c:v libx264 -preset slow -crf 34 \
+    -pix_fmt yuv420p -g 20 -c:a aac -b:a 8k -fflags +bitexact -flags:v +bitexact -flags:a +bitexact \
+    "$directory/../playback/music-video.mp4"
 # One with chapters, and with a choice of sound and subtitles.
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT

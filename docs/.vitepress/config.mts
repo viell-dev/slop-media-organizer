@@ -134,6 +134,18 @@ export default defineConfig({
         ],
       },
       {
+        text: "Finding and playing",
+        items: [
+          { text: "The library and its folders", link: "/library" },
+          { text: "Browsing and searching", link: "/browsing" },
+          { text: "Columns, presets and panels", link: "/columns" },
+          { text: "Playing music and the playlist", link: "/playing" },
+          { text: "Sound", link: "/sound" },
+          { text: "Videos and discs", link: "/videos" },
+          { text: "Favorites and ratings", link: "/favorites" },
+        ],
+      },
+      {
         text: "Reference",
         items: [{ text: "Versions of this site", link: "/versions" }],
       },
