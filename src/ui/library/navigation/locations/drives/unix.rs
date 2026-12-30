@@ -1,6 +1,11 @@
 //! The drives that the desktop knows.
 
-use std::{collections::HashSet, future, path::PathBuf, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    future,
+    path::PathBuf,
+    rc::Rc,
+};
 
 use gtk::{gio, glib, prelude::*};
 
@@ -141,6 +146,12 @@ pub(super) async fn can_follow(folder: &gio::File) -> bool {
 /// The links in a folder that only the system itself uses, which only Windows has.
 pub(super) fn own_links(_folder: &gio::File) -> impl Future<Output = HashSet<PathBuf>> {
     future::ready(HashSet::new())
+}
+
+/// The names that the system shows for folders in a folder in place of their own, which only
+/// Windows has.
+pub(super) fn other_names(_folder: &gio::File) -> impl Future<Output = HashMap<PathBuf, String>> {
+    future::ready(HashMap::new())
 }
 
 /// Whether a drive is local, given its [`REMOTE`] attribute.

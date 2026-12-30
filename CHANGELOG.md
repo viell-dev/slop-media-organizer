@@ -9,6 +9,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Each library without folders says how to add one, with a button for it, and not only the first one
   ([#649](https://github.com/viell-dev/slop-media-organizer/issues/649)).
+- On Windows, the folders in **Home** under **This device** have the names that Explorer shows in the
+  language of Windows, such as “Musik” for `Music`, and are sorted by them
+  ([#655](https://github.com/viell-dev/slop-media-organizer/issues/655)).
 
 ### Fixed
 

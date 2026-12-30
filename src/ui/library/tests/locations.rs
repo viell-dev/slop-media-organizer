@@ -57,6 +57,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
         let mut hide = Command::new("attrib");
         let status = hide.args(["+h", "+s"]).arg(link).arg("/l").status();
         assert!(status.unwrap().success());
+        for folder in ["Attic", "Attic/Below"] {
+            show_as(&home.join(folder), "Zoë");
+        }
     }
     for (name, title) in [
         ("home/Music/top.flac", "Tango"),
@@ -111,6 +114,17 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // A folder is no index.
     let database = dir.path().join("drive");
     without_index(app, &Paths { database, ..paths });
+}
+
+/// Make a folder that the Explorer shows by another name.
+fn show_as(folder: &Path, name: &str) {
+    fs::create_dir(folder).unwrap();
+    let text = format!("\u{feff}[.ShellClassInfo]\r\nLocalizedResourceName={name}\r\n");
+    let text: Vec<_> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    fs::write(folder.join("desktop.ini"), text).unwrap();
+    // It only looks for the name in a folder that is marked like this.
+    let status = Command::new("attrib").arg("+r").arg(folder).status();
+    assert!(status.unwrap().success());
 }
 
 /// Folders under This device can be listed when the library index cannot be opened, even if the
@@ -217,6 +231,17 @@ fn tree(library: &Library, dir: &Path) {
         rows(&[(2, "Big"), (2, "Lib"), (2, "Music"), (2, "Other")]),
         "the home folder leaves out names starting with a dot, and links that are for Windows"
     );
+    if cfg!(windows) {
+        let shown = rows(&[(2, "Zoë")]);
+        assert_eq!(pc_rows(library)[6..7], shown, "it is `Attic` on the disk");
+        navigation.expand(2, "Zoë", true);
+        wait_for(|| has_row(library, 3, "Below"));
+        navigation.choose(2, "Zoë");
+        let folder = Target::Place(dir.join("home/Attic"));
+        assert_eq!(navigation.target(), Some(folder));
+        wait_for(|| library.summary.text() == "Zoë · 0 files");
+        navigation.expand(2, "Zoë", false);
+    }
     navigation.expand(2, "Music", true);
     wait_for(|| has_row(library, 3, "link"));
     wait_for(|| navigation.icon(3, "Album") == Some(Icon::Folder));

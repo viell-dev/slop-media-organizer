@@ -13,6 +13,7 @@ mod drives;
 mod open;
 
 use std::{
+    borrow::Cow,
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -26,7 +27,7 @@ use media_organizer::{natural, tr, tr_in};
 #[cfg(test)]
 pub(in crate::ui::library) use self::open::Failure;
 use self::{
-    drives::{Monitor, can_follow, own_links},
+    drives::{Monitor, can_follow, other_names, own_links},
     open::{Opener, Progress},
 };
 use super::{Icon, Node, Target, printable, selection_target};
@@ -234,18 +235,20 @@ impl Locations {
     }
 
     /// The subfolders of `folder` as rows, in natural order. Links to folders count as folders.
-    /// Hidden ones are left out when `hide` is set.
+    /// The `home` folder leaves hidden ones out, and shows the names that Windows gives them.
     ///
     /// The folder is read off the main thread, and only if the rows are still wanted a moment
     /// later: the tree also asks for them to learn whether a row can be expanded, and drops them at
     /// once. The rows follow changes on disk where [`can_follow`] allows it.
-    fn subfolders(&self, folder: &Path, hide: bool) -> gio::ListModel {
+    fn subfolders(&self, folder: &Path, home: bool) -> gio::ListModel {
         let attributes = format!("standard::name,standard::type,{HIDDEN},{SYSTEM}");
         let list = gtk::DirectoryList::new(Some(&attributes), gio::File::NONE);
         let weak = list.downgrade();
         let file = gio::File::for_path(folder);
         let kept = Rc::<RefCell<HashSet<_>>>::default();
         let found = Rc::clone(&kept);
+        let names = Rc::<RefCell<HashMap<_, _>>>::default();
+        let asked = Rc::clone(&names);
         soon(move || {
             if weak.upgrade().is_none() {
                 return;
@@ -256,6 +259,9 @@ impl Locations {
                 let follow = can_follow(&file).await;
                 if follow {
                     found.replace(own_links(&file).await);
+                    if home {
+                        asked.replace(other_names(&file).await);
+                    }
                 }
                 if let Some(list) = weak.upgrade() {
                     list.set_monitored(follow);
@@ -272,7 +278,7 @@ impl Locations {
         let filter = gtk::CustomFilter::new(move |item| {
             let info = info(item);
             info.file_type() == gio::FileType::Directory
-                && !is_hidden(&info, hide)
+                && !is_hidden(&info, home)
                 && !kept.borrow().contains(&info.name())
                 && !passed.borrow().contains(&info.name())
         });
@@ -284,9 +290,11 @@ impl Locations {
             filter: filter.downgrade(),
             gone,
         });
+        let shown = Rc::clone(&names);
         let sorter = gtk::CustomSorter::new(move |a, b| {
             let [a, b] = [a, b].map(|item| info(item).name());
-            natural::compare(&a.to_string_lossy(), &b.to_string_lossy()).into()
+            let names = shown.borrow();
+            natural::compare(&shown_name(&names, &a), &shown_name(&names, &b)).into()
         });
         let folders = gtk::FilterListModel::new(Some(list), Some(filter));
         let ordered = gtk::SortListModel::new(Some(folders), Some(sorter));
@@ -297,12 +305,13 @@ impl Locations {
             #[weak]
             rows,
             move |ordered, position, removed, added| {
+                let names = names.borrow();
                 let added: Vec<_> = (position..position + added)
                     .filter_map(|position| ordered.item(position))
                     .map(|item| {
                         let name = info(&item).name();
-                        let row = place(&name.to_string_lossy(), &folder.join(&name), Icon::Folder);
-                        glib::BoxedAnyObject::new(row)
+                        let shown = shown_name(&names, &name);
+                        glib::BoxedAnyObject::new(place(&shown, &folder.join(&name), Icon::Folder))
                     })
                     .collect();
                 rows.splice(position, removed, &added);
@@ -415,6 +424,14 @@ impl Locations {
             Some(Target::Drive(number)) => Some(number),
             _ => None,
         }
+    }
+}
+
+/// The name to show for a folder, which is among `names` if it is not the one on the disk.
+fn shown_name<'a>(names: &'a HashMap<PathBuf, String>, name: &'a Path) -> Cow<'a, str> {
+    match names.get(name) {
+        Some(other) => other.into(),
+        None => name.to_string_lossy(),
     }
 }
 
