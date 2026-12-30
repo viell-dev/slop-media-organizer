@@ -104,6 +104,8 @@ def main():
     # The packages have the license texts, and lead to the sources.
     files = [*copied.values(), *MODULES.values()]
     packages = {package(file) for file in files if not file.is_relative_to(BUILT)}
+    # libplacebo includes the OpenGL loader generated from this package.
+    packages.add("python3-glad")
     for name in packages:
         notices.joinpath(name).mkdir(parents=True)
         shutil.copy(f"/usr/share/doc/{name}/copyright", notices / name)

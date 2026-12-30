@@ -9,6 +9,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 - The window opens as large as it was, and maximized if it was that, also after an update inside the
   app ([#587](https://github.com/viell-dev/slop-media-organizer/issues/587)).
+- The AppImage uses mpv 0.42 instead of 0.40 to play audio and video, in preparation for
+  [disc menus](https://github.com/viell-dev/slop-media-organizer/issues/539).
 
 ## [0.1.0-alpha.46] - 2026-12-29
 
