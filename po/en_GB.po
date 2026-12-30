@@ -362,6 +362,11 @@ msgstr ""
 msgid "{number}. {title}"
 msgstr ""
 
+#: src/convert/sound.rs
+#, rust-format
+msgid "{rate} kHz"
+msgstr ""
+
 #. Translators: Audio bit depth, as in “24 bit”.
 #: src/convert/sound.rs
 #, rust-format
@@ -386,6 +391,11 @@ msgstr ""
 #. Translators: “It” is the file being converted. Rip Songs is a command.
 #: src/convert/sound.rs
 msgid "It is on a CD, which Rip Songs is for"
+msgstr ""
+
+#: src/convert/sound.rs src/ui/convert/advanced.rs
+#, rust-format
+msgid "{rate} kbit/s"
 msgstr ""
 
 #: src/convert/target.rs
@@ -7147,11 +7157,6 @@ msgid "Average"
 msgstr ""
 
 #: src/ui/convert/advanced.rs
-#, rust-format
-msgid "{rate} kbit/s"
-msgstr ""
-
-#: src/ui/convert/advanced.rs
 msgid "Joint stereo"
 msgstr ""
 
@@ -7258,11 +7263,6 @@ msgstr ""
 #: src/ui/convert/advanced.rs
 #, rust-format
 msgid "V{quality} (about {rate} kbit/s)"
-msgstr ""
-
-#: src/ui/convert/advanced.rs
-#, rust-format
-msgid "{rate} kHz"
 msgstr ""
 
 #. Translators: FFmpeg is a program. {example} is an option of it.

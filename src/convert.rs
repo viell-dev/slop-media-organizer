@@ -26,7 +26,7 @@ pub use recipe::{
     Bitrate, Channels, Depth, Encoding, Flac, MP3_BITRATES, MP3_RATES, Mp3, Options, Recipe, Taken,
 };
 pub use rip::{Disc, Naming, Ripping};
-pub use sound::Sound;
+pub use sound::{Sound, kilohertz};
 pub use target::Target;
 pub use work::{Done, Event, Work};
 

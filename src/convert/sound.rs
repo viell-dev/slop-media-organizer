@@ -55,6 +55,12 @@ pub(super) struct Shape {
     pub channels: Option<u8>,
 }
 
+/// A sample rate or a tone, such as `44.1 kHz`.
+#[must_use]
+pub fn kilohertz(rate: u32) -> String {
+    tr!("{rate} kHz", rate = f64::from(rate) / 1000.0)
+}
+
 fn bit_depth(bits: u8) -> String {
     tr!(
         // Translators: Audio bit depth, as in “24 bit”.
@@ -139,12 +145,12 @@ impl Sound {
     pub fn about(&self) -> String {
         let mut about = vec![self.format.label().to_owned()];
         if let Some(rate) = self.rate {
-            about.push(format!("{} kHz", f64::from(rate) / 1000.0));
+            about.push(kilohertz(rate));
         }
         if self.is_lossless {
             about.extend(self.bits.map(bit_depth));
         } else if let Some(rate) = u128::from(self.size * 8).checked_div(self.length.as_millis()) {
-            about.push(format!("{rate} kbit/s"));
+            about.push(tr!("{rate} kbit/s", rate));
         }
         let channels = self.channels.filter(|count| *count > 2);
         about.extend(channels.map(channel_count));
@@ -162,7 +168,7 @@ impl Sound {
             .filter(|bits| self.bits.is_some_and(|old| old != *bits));
         let channels = shape.channels.filter(|_| shape.channels != self.channels);
         let new = [
-            rate.map(|rate| format!("{} kHz", f64::from(rate) / 1000.0)),
+            rate.map(kilohertz),
             bits.map(bit_depth),
             channels.map(channel_count),
         ];
