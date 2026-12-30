@@ -1,6 +1,12 @@
 //! Reading videos of every kind, and saving the tags of those that can have some.
 
-use std::{fs, path::Path, process::Command, time::Duration};
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
 
 use super::super::{save::Change, *};
 
@@ -144,15 +150,36 @@ fn an_mp4_file_is_a_song_if_it_has_no_video() {
 }
 
 /// The packets of all streams, as `FFmpeg` reads them, or `None` without it.
+///
+/// It has a minute for that. It once did not end on Windows, and the whole check waited for it.
 fn packets(path: &Path) -> Option<Vec<u8>> {
-    let output = Command::new("ffmpeg")
+    let mut child = Command::new("ffmpeg")
         .args(["-v", "error", "-xerror", "-i"])
         .arg(path)
         .args(["-map", "0", "-c", "copy", "-f", "framemd5", "-"])
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
         .ok()?;
-    assert!(output.status.success() && !output.stdout.is_empty());
-    Some(output.stdout)
+    let mut output = child.stdout.take().unwrap();
+    let reader = thread::spawn(move || {
+        let mut packets = Vec::new();
+        output.read_to_end(&mut packets).map(|_| packets)
+    });
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if start.elapsed() > Duration::from_mins(1) {
+            let _ = child.kill();
+            panic!("{}: FFmpeg did not end within a minute", path.display());
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    let packets = reader.join().unwrap().unwrap();
+    assert!(status.success() && !packets.is_empty());
+    Some(packets)
 }
 
 /// Videos have tags of their own in these files, whatever their name is, and their picture and
