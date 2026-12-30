@@ -381,7 +381,7 @@ fn a_folder_that_has_to_stay_is_known_by_any_path() {
     let link = dir.path().join("Link");
     symlink(dir.path().join("Homes"), &link).unwrap();
     let guard = Guard {
-        vital: vec![(link.join("me"), "your home folder")],
+        vital: vec![(link.join("me"), Vital::Home)],
         ..Guard::default()
     };
     let refused = |folder: &Path| find(What::Folder(folder.to_owned()), &guard).unwrap_err();
@@ -400,7 +400,7 @@ fn folders_that_have_to_stay_are_refused() {
     write(&home.join("Music/1.flac"), 1);
     symlink(dir.path().join("Homes"), dir.path().join("Link")).unwrap();
     let guard = Guard {
-        vital: vec![(home.clone(), "your home folder")],
+        vital: vec![(home.clone(), Vital::Home)],
         ..Guard::default()
     };
     let refused = |folder: &Path| match find(What::Folder(folder.to_owned()), &guard) {

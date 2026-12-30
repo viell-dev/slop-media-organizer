@@ -14,7 +14,7 @@ use std::{
 
 use gtk::{gio, glib, pango, prelude::*};
 use media_organizer::{
-    delete::{Deleted, Deletion, Found, Guard, Places, Reason, Refusal, Way, What},
+    delete::{Deleted, Deletion, Found, Guard, Places, Reason, Refusal, Vital, Way, What},
     issues::{Issue, access_reason},
     library::{Entry, FileId, Playlist, Presence, Root},
     tr, tr_count, tr_mark,
@@ -306,13 +306,16 @@ impl Library {
         };
         let guard = {
             let state = self.state.borrow();
-            let app = "the settings and the library of the app";
-            let own = [&self.paths.database, &self.paths.settings];
-            let own = own.into_iter().filter_map(|file| file.parent());
-            let own = own.map(|folder| (folder.to_owned(), app));
+            let own = [
+                (&self.paths.database, Vital::Index),
+                (&self.paths.settings, Vital::Settings),
+            ];
+            let own = own
+                .into_iter()
+                .filter_map(|(file, what)| Some((file.parent()?.to_owned(), what)));
             let home = self.paths.places.home.clone();
             Guard {
-                vital: own.chain([(home, "your home folder")]).collect(),
+                vital: own.chain([(home, Vital::Home)]).collect(),
                 shared: state.shared_folders(),
             }
         };

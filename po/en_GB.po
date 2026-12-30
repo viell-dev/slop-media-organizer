@@ -8,6 +8,51 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/delete.rs
+msgid "This is your home folder."
+msgstr ""
+
+#: src/delete.rs
+msgid "The app keeps its library index in this folder."
+msgstr ""
+
+#: src/delete.rs
+msgid "The app keeps its settings in this folder."
+msgstr ""
+
+#: src/delete.rs
+msgid "This folder has your home folder in it."
+msgstr ""
+
+#: src/delete.rs
+msgid "The app keeps its library index in a folder inside this one."
+msgstr ""
+
+#: src/delete.rs
+msgid "The app keeps its settings in a folder inside this one."
+msgstr ""
+
+#: src/delete.rs
+msgid "This is the folder of a drive."
+msgstr ""
+
+#. Translators: “it” is the folder selected for deletion. {path} is the mount point.
+#: src/delete.rs
+#, rust-format
+msgid "Another drive is mounted in it, at {path}. What is on that drive would be deleted as well."
+msgstr ""
+
+#. Translators: “it” is the folder selected for deletion.
+#: src/delete.rs
+#, rust-format
+msgid "The app could not find out whether another drive is mounted in it: {error}"
+msgstr ""
+
+#: src/delete.rs
+#, rust-format
+msgid "Cannot access the file or folder: {reason}."
+msgstr ""
+
 #. Translators: A reason why a disc image cannot be opened.
 #: src/disc.rs
 msgid "its path is not valid text"
