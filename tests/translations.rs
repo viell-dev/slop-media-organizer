@@ -1221,3 +1221,42 @@ fn the_application_menu_explains_a_refused_path_without_writing_an_entry() {
     assert_eq!(entry.app(), path);
     assert_eq!(entry.opens(), Opens::Nothing);
 }
+
+#[test]
+fn a_sample_counts_other_fields_without_changing_their_values() {
+    use media_organizer::tags::{InFile, Items, Tags};
+
+    start();
+    let custom = Custom::default();
+    let keys = [("PRIV:One", "1 other"), ("PRIV:Two", "2 others")];
+    for (last, (_, expected)) in keys.iter().enumerate() {
+        let fields = &keys[..=last];
+        let items = Items::from_iter(fields.iter().copied());
+        let tags = Tags::from_iter([(TagKind::Id3v24, items)]);
+        let sample = InFile {
+            format: Format::Mp3,
+            tags: &tags,
+            custom: &custom,
+        };
+        let stored = sample.by_key(Field::PrivateFrames);
+        let other = stored.iter().find(|field| field.key.catch_all()).unwrap();
+        let [shown] = other.values.as_slice() else {
+            panic!("{other:?}")
+        };
+        translated(shown);
+        assert!(shown.starts_with(&format!("⟦{expected}·")), "{shown}");
+        for (key, value) in fields {
+            assert_eq!(tags.get(Location::Id3).unwrap().1.get(key), [*value]);
+        }
+    }
+}
+
+#[test]
+fn a_refusal_to_move_mp4_chapters_keeps_its_diagnostic() {
+    start();
+    translated(&Error::Mp4Layout.describe(&Custom::default()));
+    assert_eq!(
+        Error::Mp4Layout.to_string(),
+        "Cannot save audio metadata: The app cannot safely move the chapters in this MP4 file"
+    );
+}

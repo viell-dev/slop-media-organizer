@@ -52,6 +52,8 @@ pub enum Error {
     },
     /// The ID3 tag holds data that an edit cannot preserve.
     Id3Layout,
+    /// The chapters in an MP4 file cannot safely be moved.
+    Mp4Layout,
     /// The Matroska file is built in a way that the app cannot store tags in, with the reason.
     MatroskaLayout(&'static str),
     /// The DSD file is built in a way that the app cannot store tags in, with the reason.
@@ -162,19 +164,11 @@ impl Error {
             Self::Id3Layout => tr_mark!(
                 "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
             ),
+            Self::Mp4Layout => tr_mark!(
+                "Cannot save audio metadata: The app cannot safely move the chapters in this MP4 file"
+            ),
             Self::UnsupportedFormat(message) => message,
-            Self::InvalidValue { field, reason } => {
-                let Some(custom) = custom else {
-                    return format!("{}: {reason}", field.english_name());
-                };
-                let name = custom.display_name(*field);
-                let tag = if name.is_empty() {
-                    field.display_name()
-                } else {
-                    name
-                };
-                return tr!("{tag}: {reason}", tag, reason = translation::find(reason));
-            }
+            Self::InvalidValue { field, reason } => return invalid_value(*field, reason, custom),
             Self::NotPlayable(reason) => {
                 return match custom {
                     None => format!("The file cannot be played: {reason}"),
@@ -268,6 +262,19 @@ impl Error {
             _ => self.to_string(),
         }
     }
+}
+
+fn invalid_value(field: Field, reason: &str, custom: Option<&Custom>) -> String {
+    let Some(custom) = custom else {
+        return format!("{}: {reason}", field.english_name());
+    };
+    let name = custom.display_name(field);
+    let tag = if name.is_empty() {
+        field.display_name()
+    } else {
+        name
+    };
+    tr!("{tag}: {reason}", tag, reason = translation::find(reason))
 }
 
 fn not_playable(reason: &str) -> String {

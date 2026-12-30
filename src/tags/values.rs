@@ -8,6 +8,7 @@ use super::{
     date, musicians,
     text::{self, read, texts},
 };
+use crate::tr_count;
 
 /// The metadata of a file, with the definitions that say what it means.
 #[derive(Clone, Copy, Debug)]
@@ -133,9 +134,11 @@ impl<'a> InFile<'a> {
                 if key.catch_all() {
                     let count = self.custom.covered(items, key).count();
                     if count > 0 {
-                        values.push(format!(
-                            "{count} {}",
-                            if count == 1 { "other" } else { "others" }
+                        values.push(tr_count!(
+                            // Translators: The sample file has this many other fields of the same kind.
+                            "{count} other",
+                            "{count} others",
+                            count
                         ));
                     }
                 } else if matches!(slot.form, Form::Rating(_)) {
