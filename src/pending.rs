@@ -16,6 +16,7 @@ const PREFIX: &str = "~media-organizer-";
 const RANDOM: usize = 16;
 const LOCK: &str = "lock";
 const COPY: &str = "tmp";
+const DIGITS: usize = 16;
 
 #[derive(Debug)]
 pub(crate) struct Pending {
@@ -47,18 +48,23 @@ fn mark(path: &Path, file: &File) -> io::Result<NamedTempFile> {
     let lock = File::create_new(&name)?;
     let mut lock = NamedTempFile::from_parts(lock, TempPath::try_from_path(name)?);
     lock.as_file().try_lock()?;
-    let owner = owner(&Stat::of(lock.as_file())?);
-    lock.write_all(format!("{owner}{}", identity(&Stat::of(file)?)).as_bytes())?;
+    let text = marker(&Stat::of(lock.as_file())?, &Stat::of(file)?);
+    lock.write_all(text.as_bytes())?;
     Ok(lock)
 }
 
-fn identity(stat: &Stat) -> String {
-    let (drive, file) = stat.id;
-    format!("{drive:016x}{file:016x}")
+// A share can get another device number each time it is mounted. Record only the
+// file numbers and compare the devices of the two files at the time of cleanup.
+fn number(stat: &Stat) -> String {
+    format!("{:0DIGITS$x}", stat.id.1)
 }
 
 fn owner(lock: &Stat) -> String {
-    format!("Media Organizer copy {} ", identity(lock))
+    format!("Media Organizer copy {} ", number(lock))
+}
+
+fn marker(lock: &Stat, copy: &Stat) -> String {
+    owner(lock) + &number(copy)
 }
 
 /// Names to leave out of a rename, whether the copy is still being written or not.
@@ -88,19 +94,23 @@ pub(crate) fn clean(path: &Path) -> io::Result<()> {
     lock.try_lock()?;
     let stat = Stat::of(&lock)?;
     let prefix = owner(&stat);
-    if stat.links != 1 || stat.size != prefix.len() as u64 + 32 {
+    let size = prefix.len() + DIGITS;
+    if stat.links != 1 || stat.size != size as u64 {
         return Ok(());
     }
-    let mut found = vec![0; prefix.len() + 32];
+    let mut found = vec![0; size];
     lock.read_exact(&mut found)?;
     let Some(id) = found.strip_prefix(prefix.as_bytes()) else {
         return Ok(());
     };
+    if !id.iter().all(u8::is_ascii_hexdigit) {
+        return Ok(());
+    }
     let copy = path.with_extension(COPY);
     match copy.symlink_metadata() {
         Ok(kind) if kind.is_file() => {
             let other = Stat::itself(&copy)?;
-            if other.links != 1 || id != identity(&other).as_bytes() {
+            if other.links != 1 || other.id.0 != stat.id.0 || id != number(&other).as_bytes() {
                 return Ok(());
             }
             fs::remove_file(copy)?;
@@ -115,6 +125,25 @@ pub(crate) fn clean(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_can_be_removed_after_its_drive_is_mounted_again() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let lock = dir.path().join("~media-organizer-abcdefghijklmnop.lock");
+        let copy = lock.with_extension(COPY);
+        fs::write(&copy, b"unfinished")?;
+        fs::write(&lock, [])?;
+        // The very same files, as they were known before the restart.
+        let before = |path: &Path| -> io::Result<Stat> {
+            let mut stat = Stat::itself(path)?;
+            stat.id.0 ^= 1;
+            Ok(stat)
+        };
+        fs::write(&lock, marker(&before(&lock)?, &before(&copy)?))?;
+        clean(&lock)?;
+        assert!(!copy.exists() && !lock.exists());
+        Ok(())
+    }
 
     #[test]
     fn another_file_under_the_same_name_stays() -> io::Result<()> {
@@ -142,10 +171,13 @@ mod tests {
         let lock = dir.path().join("~media-organizer-abcdefghijklmnop.lock");
         let copy = lock.with_extension(COPY);
         fs::write(&copy, b"keep")?;
-        fs::write(&lock, b"unrelated")?;
-        clean(&lock)?;
-        assert_eq!(fs::read(copy)?, b"keep");
-        assert_eq!(fs::read(lock)?, b"unrelated");
+        // After a power cut the marker can be there without its contents.
+        for contents in ["", "unrelated"] {
+            fs::write(&lock, contents)?;
+            clean(&lock)?;
+            assert_eq!(fs::read(&copy)?, b"keep");
+            assert_eq!(fs::read_to_string(&lock)?, contents);
+        }
         Ok(())
     }
 }
