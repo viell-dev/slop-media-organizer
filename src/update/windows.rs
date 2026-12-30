@@ -20,7 +20,7 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
 
 use super::{App, Control, Download, Failure, Update, failed, lost};
-use crate::{PROGRAM, issues::access_reason};
+use crate::{PROGRAM, issues::access_reason, tr};
 
 /// The name that the installer has in every release.
 pub(super) const ASSET: &str = "Media_Organizer-x86_64-setup.exe";
@@ -114,7 +114,10 @@ impl Place {
         control: &Control<'_>,
     ) -> Result<Self, Failure> {
         let unwritten = |error: io::Error| {
-            let what = format!("Could not write to {}", env::temp_dir().display());
+            let what = tr!(
+                "Could not write to {folder}",
+                folder = env::temp_dir().display()
+            );
             failed(what, access_reason(&error))
         };
         let folder = tempfile::Builder::new().prefix(DOWNLOADS).tempdir();
@@ -149,7 +152,10 @@ impl Place {
     /// Start the installer, which waits until the app has ended, and opens it at the end.
     pub(super) fn start(&self) -> io::Result<()> {
         let Some(setup) = &self.setup else {
-            return Err(io::Error::other("there is no installer"));
+            return Err(io::Error::other(tr!(
+                // Translators: In “Could not start the new version: {error}”.
+                "there is no installer"
+            )));
         };
         let option = |name: &str, path: PathBuf| {
             let mut option = OsString::from(name);

@@ -21,7 +21,7 @@ use std::{
 use ureq::tls::TlsConfig;
 
 use super::{App, Control, Download, Failure, Update, failed, lost};
-use crate::issues::access_reason;
+use crate::{issues::access_reason, tr};
 
 /// The name that the AppImage has in every release.
 pub(super) const ASSET: &str = "Media_Organizer-x86_64.AppImage";
@@ -59,7 +59,10 @@ fn mark(path: &Path) -> io::Result<(u64, u64)> {
     if found.is_file() {
         Ok((found.dev(), found.ino()))
     } else {
-        Err(io::Error::other("not a file"))
+        Err(io::Error::other(tr!(
+            // Translators: The path of the AppImage no longer points to a file.
+            "not a file"
+        )))
     }
 }
 
@@ -87,7 +90,7 @@ impl Place {
     ) -> Result<Self, Failure> {
         let folder = self.path.parent().unwrap_or(Path::new("/"));
         let unwritten = |error: io::Error| {
-            let what = format!("Could not write to {}", folder.display());
+            let what = tr!("Could not write to {folder}", folder = folder.display());
             failed(what, access_reason(&error))
         };
         // This is deleted again if anything goes wrong.
@@ -106,13 +109,13 @@ impl Place {
         drop(file);
 
         let says = says(&new, START).map_err(|error| {
-            let what = "The new version does not start on this system";
+            let what = tr!("The new version does not start on this system");
             failed(what, access_reason(&error))
         })?;
         // The name before the version can be another one some day.
         let version = says.rsplit(' ').next();
         if version != Some(&update.version.to_string()) {
-            let reason = "The file that was downloaded is not the version that it should be";
+            let reason = tr!("The file that was downloaded is not the version that it should be");
             return Err(Failure::Failed(reason.to_owned()));
         }
         if control.stop.load(Ordering::Relaxed) {
@@ -122,7 +125,10 @@ impl Place {
         let file = mark(&new).map_err(unwritten)?;
         new.persist(&self.path).map_err(|error| {
             let reason = access_reason(&error.error);
-            failed(format!("Could not replace {}", self.path.display()), reason)
+            failed(
+                tr!("Could not replace {file}", file = self.path.display()),
+                reason,
+            )
         })?;
         // The new version is there. After a power cut it can still be the old one.
         let _ = File::open(folder).and_then(|folder| folder.sync_all());
@@ -137,7 +143,7 @@ impl Place {
         match mark(&self.path) {
             Ok(found) if found == self.file => Ok(()),
             Ok(_) => {
-                let reason = "There is another file by now. Close the app, and open that one";
+                let reason = tr!("There is another file by now. Close the app, and open that one");
                 Err(failed(self.path.display(), reason))
             }
             Err(error) => Err(lost(&self.path, &error)),
@@ -192,7 +198,11 @@ pub(super) fn says(program: &Path, limit: Duration) -> io::Result<String> {
             None if start.elapsed() > limit => {
                 child.kill()?;
                 child.wait()?;
-                return Err(io::Error::other("it does not answer"));
+                return Err(io::Error::other(tr!(
+                    // Translators: In “The new version does not start on this system: {why}”.
+                    // “it” is the new version of Media Organizer.
+                    "it does not answer"
+                )));
             }
             None => thread::sleep(Duration::from_millis(20)),
         }

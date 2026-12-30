@@ -19,7 +19,7 @@ use serde_json::Value;
 use ureq::{Agent, Body, http::Response};
 
 use self::system::Place;
-use crate::{PROGRAM, VERSION, issues::access_reason};
+use crate::{PROGRAM, VERSION, issues::access_reason, tr};
 
 pub(crate) fn tls() -> ureq::tls::TlsConfig {
     system::tls()
@@ -94,12 +94,17 @@ impl std::fmt::Debug for Control<'_> {
 
 /// A failure with what was done and why that did not work.
 fn failed(what: impl Display, why: impl Display) -> Failure {
-    Failure::Failed(format!("{what}: {why}"))
+    Failure::Failed(tr!(
+        // Translators: A failed update. {what} says what failed, {why} gives the reason.
+        "{what}: {why}",
+        what,
+        why
+    ))
 }
 
 /// The failure to find a file that was there before.
 fn lost(path: &Path, error: &io::Error) -> Failure {
-    let what = format!("{} was moved or deleted", path.display());
+    let what = tr!("{file} was moved or deleted", file = path.display());
     failed(what, access_reason(error))
 }
 
@@ -149,12 +154,13 @@ impl App {
         } else {
             format!("{}?per_page=30", self.releases)
         };
-        let unread = |error: &dyn Display| format!("Could not read the list of versions: {error}");
+        let unread =
+            |error: &dyn Display| tr!("Could not read the list of versions: {error}", error);
         let answer = self.get(&list).map_err(|error| match error {
-            ureq::Error::StatusCode(403 | 429) => unread(
-                &"GitHub refused to answer, as it does after many requests from one network. Try \
-                  again later.",
-            ),
+            ureq::Error::StatusCode(403 | 429) => unread(&tr!(
+                "GitHub refused to answer, as it does after many requests from one network. Try \
+                 again later."
+            )),
             error => unread(&error),
         })?;
         let answer = answer.into_body().into_with_config().limit(MOST_NOTES);
@@ -213,7 +219,7 @@ impl App {
     /// Fails if that does not work, or if it was stopped.
     pub fn install(&self, update: &Update, control: &Control<'_>) -> Result<Self, Failure> {
         let Some(download) = &update.download else {
-            let reason = "The new version has nothing that this one can install";
+            let reason = tr!("The new version has nothing that this one can install");
             return Err(Failure::Failed(reason.to_owned()));
         };
         Ok(Self {
@@ -239,7 +245,7 @@ impl App {
         control: &Control<'_>,
         unwritten: &impl Fn(io::Error) -> Failure,
     ) -> Result<(), Failure> {
-        let unread = |error: &dyn Display| failed("Could not download the new version", error);
+        let unread = |error: &dyn Display| failed(tr!("Could not download the new version"), error);
         let answer = self
             .get(&download.address)
             .map_err(|error| unread(&error))?;
@@ -264,7 +270,10 @@ impl App {
             (control.progress)(there);
         }
         if there != download.size || digest.string().as_deref() != Some(&*download.digest) {
-            return Err(unread(&"it is not complete, or damaged"));
+            return Err(unread(&tr!(
+                // Translators: In “Could not download the new version: {why}”. “it” is the download.
+                "it is not complete, or damaged"
+            )));
         }
         Ok(())
     }
