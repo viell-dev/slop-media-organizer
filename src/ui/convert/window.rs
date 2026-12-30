@@ -26,7 +26,7 @@ use super::{
 };
 use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon, library::printable, soon};
 
-const COLUMNS: Columns = &[
+const COLUMNS: &Columns = &[
     ("File", Some(12), true),
     ("Sound", None, false),
     ("New file", Some(12), true),

@@ -837,12 +837,23 @@ impl Custom {
         self.0.tags.iter().position(|tag| tag.id == id)
     }
 
-    /// The name of a field, empty for a custom tag that is not defined.
+    /// The stable English name for placeholders and comparisons. A custom tag keeps its
+    /// own name, or an empty string if removed. For labels use [`Self::display_name`].
     #[must_use]
-    pub fn name(&self, field: Field) -> &str {
+    pub fn english_name(&self, field: Field) -> &str {
         match field {
             Field::Custom(id) => self.get(id).map_or("", |tag| tag.name.as_str()),
-            _ => field.title(),
+            _ => field.english_name(),
+        }
+    }
+
+    /// The label to show, leaving user-defined names alone. For placeholders and
+    /// comparisons use [`Self::english_name`].
+    #[must_use]
+    pub fn display_name(&self, field: Field) -> &str {
+        match field {
+            Field::Custom(_) => self.english_name(field),
+            _ => field.display_name(),
         }
     }
 
@@ -1037,7 +1048,7 @@ impl Custom {
             for key in self.keys(field) {
                 any = true;
                 if !key.uses(field).contains(&usage) {
-                    let name = self.name(field.companion_of().unwrap_or(field));
+                    let name = self.display_name(field.companion_of().unwrap_or(field));
                     let choices = key
                         .uses(field)
                         .iter()
@@ -1055,7 +1066,7 @@ impl Custom {
         if !any {
             let name = fields
                 .first()
-                .map_or("The selection", |&field| self.name(field));
+                .map_or("The selection", |&field| self.display_name(field));
             return Err(format!("{name} has no fields. Use Edit Tag to add one."));
         }
         Ok(())
@@ -1176,7 +1187,7 @@ impl Custom {
             return Err("The name cannot contain control characters.".into());
         }
         let same = |other: &str| other.to_lowercase() == name.to_lowercase();
-        if Field::ALL.iter().any(|field| same(field.title()))
+        if Field::ALL.iter().any(|field| same(field.english_name()))
             || self.iter().any(|tag| tag.id != id && same(&tag.name))
         {
             return Err(format!("Another tag is already named {name}."));
@@ -1195,15 +1206,15 @@ impl Custom {
         match self.owned_elsewhere(field, checked.location, name) {
             Some((other @ Field::Custom(_), _)) => Err(format!(
                 "{name} already stores the custom tag {}.",
-                self.name(other)
+                self.display_name(other)
             )),
             // It can be one that only differs in case.
             Some((other, taken)) if taken.usual_of(other).is_some() => Err(format!(
                 "{} already stores {}. Choose Ignore for it in that tag first.",
                 taken.name,
-                other.title()
+                other.display_name()
             )),
-            Some((other, _)) => Err(format!("{name} already stores {}.", other.title())),
+            Some((other, _)) => Err(format!("{name} already stores {}.", other.display_name())),
             None => Ok(checked),
         }
     }
@@ -1344,7 +1355,8 @@ impl Custom {
         }
         for field in self.fields() {
             let invalid = |(part, reason)| Invalid {
-                tag: self.name(field).to_owned(),
+                field,
+                tag: self.display_name(field).to_owned(),
                 part,
                 reason,
             };
@@ -1441,6 +1453,8 @@ pub enum Part {
 /// Why a definition was rejected.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Invalid {
+    /// The tag to select, even if two display names are the same.
+    pub field: Field,
     /// The name of the tag.
     pub tag: String,
     /// The part to correct.

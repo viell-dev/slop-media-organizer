@@ -16,12 +16,12 @@ const END: FieldId = FieldId(1);
 const LENGTH: FieldId = FieldId(2);
 pub(super) const TITLE: FieldId = FieldId(3);
 const ARTIST: FieldId = FieldId(4);
-const TITLES: [&str; 5] = ["Start", "End", "Length", "Title", "Artist"];
+const COLUMNS: usize = 5;
 
 /// The songs of a [`Draft`] as rows.
 #[derive(Default)]
 pub(super) struct Table {
-    rows: Vec<[String; TITLES.len()]>,
+    rows: Vec<[String; COLUMNS]>,
     /// The artist of the recording, which songs without one have.
     artist: String,
     /// The songs that have none all the same.
@@ -72,11 +72,19 @@ impl Source for Table {
     }
 
     fn fields(&self) -> usize {
-        TITLES.len()
+        COLUMNS
     }
 
     fn title(&self, field: FieldId) -> Cow<'_, str> {
-        TITLES[field.0].into()
+        match field {
+            START => "Start",
+            END => "End",
+            LENGTH => "Length",
+            TITLE => Field::Title.display_name(),
+            ARTIST => Field::Artist.display_name(),
+            _ => unreachable!("a column of the subtracks"),
+        }
+        .into()
     }
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {

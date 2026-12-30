@@ -3,7 +3,10 @@
 use std::rc::Rc;
 
 use gtk::{accessible::Property, glib, prelude::*};
-use media_organizer::{rename::Value, tags::Custom};
+use media_organizer::{
+    rename::Value,
+    tags::{Custom, Field},
+};
 
 use crate::ui::{dialog, search};
 
@@ -50,7 +53,15 @@ impl Picker {
         button.add_css_class("preset-choice");
         button.update_property(&[Property::Label(name)]);
         let list = list(&values, about);
-        let search = search::field(&list, |row| row.child().and_downcast());
+        let search = search::field(&list, |row| row.child().and_downcast(), {
+            let values = Rc::clone(&values);
+            move |index| match values.get(index)?.0 {
+                Value::Tag(Field::Custom(_)) => None,
+                Value::Tag(field) => Some(field.english_name()),
+                Value::DatePart(field, part) => Some(field.english_part_name(part)),
+                _ => None,
+            }
+        });
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
         content.append(&search);
         let rows = dialog::scrolled(&list)

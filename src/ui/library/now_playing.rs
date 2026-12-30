@@ -14,7 +14,7 @@ use media_organizer::{
     folder::{clock, printable_string},
     library::{Entry, Song},
     tags::{Custom, Field, SEPARATOR, Split, release},
-    tr,
+    tr, tr_in,
 };
 
 pub(super) use self::lyrics::Place;
@@ -56,6 +56,8 @@ struct Detail {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Part {
     Name(String),
+    /// The English key follows the same link even when its label is translated.
+    ReleaseType(String),
     /// What is around the names, such as `feat.`.
     Between(String),
 }
@@ -124,7 +126,12 @@ fn details(entry: &Entry, custom: &Custom, length: Option<u64>) -> [Vec<Detail>;
     // The main one, such as Album. The others say more about it.
     let types = entry.values(Field::ReleaseType, custom);
     let types: Vec<_> = types.into_iter().map(Cow::into_owned).collect();
-    let release_type = whole(release::names(&types).into_iter().take(1));
+    let release_type = release::english_names(&types)
+        .into_iter()
+        .take(1)
+        .filter(|text| !text.trim().is_empty())
+        .map(|name| vec![Part::ReleaseType(name)])
+        .collect();
     let duration = length.map(|seconds| {
         let known = seconds > 0 || entry.content.info().is_some();
         Detail {
@@ -136,22 +143,26 @@ fn details(entry: &Entry, custom: &Custom, length: Option<u64>) -> [Vec<Detail>;
     });
     let columns = [
         [
-            tag("Artist", Browse::Artist, Field::Artist),
-            named("Title", Browse::Title, title),
-            named("Album", Browse::Album, album),
-            tag("Album Artist", Browse::AlbumArtist, Field::AlbumArtist),
+            tag(Field::Artist.display_name(), Browse::Artist, Field::Artist),
+            named(Field::Title.display_name(), Browse::Title, title),
+            named(Field::Album.display_name(), Browse::Album, album),
+            tag(
+                tr_in!("tag heading", "Album Artist"),
+                Browse::AlbumArtist,
+                Field::AlbumArtist,
+            ),
         ],
         [
             made(
-                "Release Year",
+                tr_in!("tag heading", "Release Year"),
                 Browse::ReleaseYear,
                 Field::ReleaseDate,
                 year,
             ),
             duration,
-            tag("Genre", Browse::Genre, Field::Genre),
+            tag(Field::Genre.display_name(), Browse::Genre, Field::Genre),
             made(
-                "Release Type",
+                tr_in!("tag heading", "Release Type"),
                 Browse::ReleaseType,
                 Field::ReleaseType,
                 release_type,
@@ -277,8 +288,11 @@ impl NowPlaying {
         let label = value_label();
         let mut names = Vec::new();
         let markup = parts.iter().map(|part| {
-            let (Part::Name(text) | Part::Between(text)) = part;
-            let shown = glib::markup_escape_text(&printable_string(text));
+            let (text, label) = match part {
+                Part::Name(text) | Part::Between(text) => (text, text.as_str()),
+                Part::ReleaseType(name) => (name, release::display_name(name)),
+            };
+            let shown = glib::markup_escape_text(&printable_string(label));
             if by.is_none() || matches!(part, Part::Between(_)) {
                 return shown.into();
             }
@@ -321,7 +335,11 @@ impl NowPlaying {
         let text = |parts: &Vec<Part>| {
             let parts = parts.iter();
             parts
-                .map(|(Part::Name(text) | Part::Between(text))| text.as_str())
+                .map(
+                    |(Part::Name(text) | Part::Between(text) | Part::ReleaseType(text))| {
+                        text.as_str()
+                    },
+                )
                 .collect()
         };
         let shown = self.shown.borrow();

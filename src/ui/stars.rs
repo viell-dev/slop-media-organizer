@@ -130,7 +130,7 @@ impl Stars {
         let label = if whole {
             "Rating of the whole file"
         } else {
-            "Rating"
+            tags::Field::Rating.display_name()
         };
         let tip = if whole {
             format!("{label} · {text}")

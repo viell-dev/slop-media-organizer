@@ -288,7 +288,7 @@ fn describe(track: &Track) -> String {
         format!("{} {channels}", codec.to_uppercase())
     });
     let title = printable_string(track.title.trim());
-    let language = printable_string(&languages::name(track.language.trim()));
+    let language = printable_string(&languages::display_name(track.language.trim()));
     let parts = [title, language, format.unwrap_or_default()];
     let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
     if parts.is_empty() {

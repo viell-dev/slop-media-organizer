@@ -11,7 +11,10 @@ use gtk::{
 use media_organizer::{
     folder::release::{Choice, Words},
     grid::{CellId, Position},
-    tags::{Field, release::FURTHER},
+    tags::{
+        Field,
+        release::{self, FURTHER},
+    },
 };
 
 use super::Cells;
@@ -46,7 +49,7 @@ impl Choices {
 
     fn fill(&self, words: Words, cells: Vec<CellId>, room: i32) {
         let popup = &self.popup;
-        let tag = words.field.title();
+        let tag = words.field.display_name();
         let title = match cells.len() {
             1 => tag.to_owned(),
             n => format!("{tag} · {n} cells"),
@@ -106,7 +109,15 @@ impl Choices {
                         Role::Radio
                     })
                     .build();
-                let label = if word.is_empty() { "None" } else { word };
+                let text;
+                let label = if word.is_empty() {
+                    "None"
+                } else if types {
+                    text = release::display_value(word);
+                    &text
+                } else {
+                    word
+                };
                 if label.chars().count() > 28 {
                     button.set_tooltip_text(Some(label));
                 }

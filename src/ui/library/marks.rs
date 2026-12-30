@@ -142,7 +142,7 @@ impl PlayerBar {
         let label = if whole {
             "Favorite for the whole file"
         } else {
-            "Favorite"
+            Field::Favorite.display_name()
         };
         self.favorite.set_tooltip_text(Some(label));
         self.favorite.update_property(&[Property::Label(label)]);

@@ -66,6 +66,9 @@ fn mp3(path: &Path, choices_for_mp3: &[(Location, Use)]) -> Result<Metadata> {
 fn found(tag: TagKind, name: &str, value: &str) -> Found {
     Found {
         tag,
+        field: Field::ALL
+            .into_iter()
+            .find(|field| field.english_name() == name),
         name: name.into(),
         values: texts(&[value]),
     }
@@ -975,7 +978,7 @@ fn field_change(
 ) -> SaveChange {
     SaveChange::Field {
         kind,
-        tag: tag.map(|field| (field, field.title().to_owned())),
+        tag: tag.map(|field| (field, field.display_name().to_owned())),
         key: key.to_owned(),
         before: texts(before),
         after: texts(after),
@@ -1873,10 +1876,10 @@ fn removed_foreign_frames_are_listed_in_the_library() -> Result<()> {
     custom.choose(Title, Some(vec![NativeKey::new(Location::Id3, "TIT2")]));
     let data = tags::read(&path, &custom)?;
     let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
-    assert!(inside.lost.iter().any(|entry| entry.name == Title.title()));
+    assert!(inside.lost.iter().any(|entry| entry.field == Some(Title)));
     // Read and remove moves lyrics and the release ID to the main fields of the file.
     for field in [Field::MbReleaseId, Field::Lyrics] {
-        assert!(!inside.lost.iter().any(|entry| entry.name == field.title()));
+        assert!(!inside.lost.iter().any(|entry| entry.field == Some(field)));
     }
     let saved = verify(&path, &data, inside)?;
     assert!(saved.tags.get(Location::Id3).is_none());

@@ -82,8 +82,8 @@ impl Error {
         Self::InvalidValue { field, reason }
     }
 
-    /// The message, calling a custom tag by its name, which only its definition knows. The
-    /// plain message calls a field by its column title, which a custom tag lacks.
+    /// The message to show with the tag's display name, including the user's own tags.
+    /// The plain message for logs uses English names and a placeholder for custom tags.
     #[must_use]
     pub fn describe(&self, custom: &Custom) -> String {
         struct Named<'a>(&'a Error, Option<&'a str>);
@@ -97,6 +97,7 @@ impl Error {
                 field: Field::Custom(id),
                 ..
             } => custom.get(*id).map(|tag| tag.name.as_str()),
+            Self::InvalidValue { field, .. } => Some(field.display_name()),
             _ => None,
         };
         Named(self, name).to_string()
@@ -134,7 +135,7 @@ impl Error {
 
     /// Write the message, calling the field it is about `name`, or else by its title.
     fn write(&self, f: &mut fmt::Formatter<'_>, name: Option<&str>) -> fmt::Result {
-        let name = |field: &Field| name.unwrap_or(field.title());
+        let name = |field: &Field| name.unwrap_or(field.english_name());
         match self {
             Self::Replaced => write!(
                 f,

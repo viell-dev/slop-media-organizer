@@ -6,7 +6,10 @@ use std::{
 };
 
 use gtk::{accessible::Property, gio, glib, prelude::*};
-use media_organizer::lyrics::{self, Lyrics, in_lines};
+use media_organizer::{
+    lyrics::{self, Lyrics, in_lines},
+    tags::Field,
+};
 
 /// How long to look for the file beside a song before the user can choose one.
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -32,7 +35,7 @@ impl Default for Text {
             .left_margin(10)
             .right_margin(10)
             .build();
-        view.update_property(&[Property::Label("Lyrics")]);
+        view.update_property(&[Property::Label(Field::Lyrics.display_name())]);
         let button = |text, tip| {
             gtk::Button::builder()
                 .label(text)

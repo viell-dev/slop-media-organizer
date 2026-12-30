@@ -660,7 +660,7 @@ impl Records {
                 let values = kept.values(field, &value.in_file)?;
                 Some(LibraryValue {
                     field,
-                    tag: custom.name(field).to_owned(),
+                    tag: custom.display_name(field).to_owned(),
                     values: values.to_vec(),
                     in_file: value.in_file.clone(),
                     reason: song.list.reason(field, values),

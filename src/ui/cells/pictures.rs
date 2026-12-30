@@ -18,7 +18,10 @@ use gtk::{accessible::Property, gdk, gio, glib, prelude::*};
 use media_organizer::{
     folder::pictures::{Chosen, Fate, Found, Outcome, Pictures, Shown, Source},
     grid::{CellId, FieldId, RecordId},
-    tags::pictures::{DESCRIPTION, Digest, Encoding, Kind, Picture},
+    tags::{
+        Field,
+        pictures::{DESCRIPTION, Digest, Encoding, Kind, Picture},
+    },
 };
 
 use super::{Cells, split::songs};
@@ -208,7 +211,7 @@ impl Dialog {
             .activate_on_single_click(false)
             .show_separators(true)
             .build();
-        list.update_property(&[Property::Label("Pictures")]);
+        list.update_property(&[Property::Label(Field::Pictures.display_name())]);
         let editing = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(content.spacing())
