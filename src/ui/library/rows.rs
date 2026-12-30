@@ -75,7 +75,12 @@ impl Rows {
         if self.files == 0 {
             subtracks
         } else {
-            tr!("{files}, {subtracks}", files, subtracks)
+            tr!(
+                // Translators: Both values include the count and noun, as in “2 files, 3 subtracks”.
+                "{files}, {subtracks}",
+                files,
+                subtracks
+            )
         }
     }
 
@@ -92,13 +97,20 @@ pub(super) fn summary(grid: &Grid, name: &str, searched: Option<usize>) -> Strin
     let what = if rows.songs > 0 {
         match (selected, searched) {
             (0, None) => rows.text(),
-            (0, Some(all)) => tr!("{rows} of {all} found", rows = rows.text(), all),
+            (0, Some(all)) => tr!(
+                // Translators: {rows} includes the words for files or subtracks. {all} is a number.
+                "{rows} of {all} found",
+                rows = rows.text(),
+                all
+            ),
             (_, None) => tr!(
+                // Translators: {selected} is a number. {rows} can be “2 files, 3 subtracks”.
                 "{selected} selected of {rows}",
                 selected,
                 rows = rows.text()
             ),
             (_, Some(_)) => tr!(
+                // Translators: {rows} counts the files and subtracks that matched the search.
                 "{selected} selected of {rows} found",
                 selected,
                 rows = rows.text()
@@ -127,7 +139,12 @@ pub(super) fn summary(grid: &Grid, name: &str, searched: Option<usize>) -> Strin
             ),
         }
     };
-    tr!("{name} · {what}", name, what)
+    tr!(
+        // Translators: {name} is the list or folder. {what} gives its counts and selection.
+        "{name} · {what}",
+        name,
+        what
+    )
 }
 
 /// These rows without those songs whose file is among them. What is done with that covers them.

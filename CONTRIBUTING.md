@@ -92,38 +92,82 @@ pixels, as in `![…](./screenshots/lyrics.png){width=326}`.
 
 ## Marking texts for translation
 
-Import the macros you use from `media_organizer` in the app or `crate` in the library. Write their
-names without a path at the call site so that gettext finds them.
+Import the macros you use from `media_organizer` in the app or `crate` in the library. Write the
+whole text, including its punctuation. Look it up where you display it.
 
 ```rust
-use media_organizer::{tr, tr_count, tr_in, tr_mark, translation};
+use media_organizer::{tr, tr_count, tr_in, tr_mark, tr_mark_in, translation};
 
 const SEARCH: &str = tr_mark!("Search these files");
+const LABEL: &str = tr_mark_in!("tag", "Label");
 let label = translation::find(SEARCH);
+let tag = translation::find_in("tag", LABEL);
 let title = tr!("Edit Tags");
 let action = tr_in!("button", "Open");
 let failure = tr!("Could not read {name}", name = path.display());
-let summary = tr_count!("{n} file in {folder}", "{n} files in {folder}", n, folder);
 ```
 
-- A literal gives a `&'static str`. Look it up where it is displayed. Use `tr_in!` for a word with
-  more than one meaning. A comment beginning with `// Translators:` just above a call goes into
-  the catalog.
-- Give a whole sentence, including its punctuation. Name each placeholder and pass each value
-  once. With values the result is a `String`. Use plain `{name}` and do any formatting of the
-  value, such as rounding, before passing it. In `tr_count!` the first argument after the two
-  texts is the number that decides which form to use. Name it in both texts.
-- Keep keys separate from labels. Do not compare translated names to decide what to do. Keep
-  tags, file names, settings keys, templates, exports, the command line and technical details
-  of errors independent of the language.
+- A fixed text gives a `&'static str`. Use `tr_in!` when a word has more than one meaning. For
+  instance, “Label” can mean a record label or the caption of a control.
+- In a `const`, `static` or `const fn`, mark the English text with `tr_mark!` and call
+  `translation::find` at display time. With `tr_mark_in!`, give `find_in` the same context. In a
+  table built by a macro such as `standard_fields!`, mark each literal at the call site. Let the
+  macro accept an expression for that field. Gettext reads the source before Rust expands macros, so
+  a mark around a variable in the macro body would leave out every entry.
+- With values the result is a `String`. Use plain `{name}` and pass each value once. Format a value
+  such as a rounded number before passing it. Pass literal braces as a value too, for example
+  `tr!("Show {example}", example = "{Title}")`. A fixed text cannot contain braces.
+- Keep keys separate from labels. Do not compare translated names to decide what to do. Keep tags,
+  file names, settings keys, templates, exports, the command line and technical details of errors
+  independent of the language.
+
+### Counts and notes for translators
+
+In `tr_count!` the first argument after the two texts decides which form to use. Name it in both
+texts. When a sentence has two counts, translate one counted phrase first and pass it to the other.
+Put a note starting with `// Translators:` on the line directly above the English text. In a call
+that spans several lines the note goes **inside** the call, or gettext can miss it.
+
+```rust
+let problems = tr_count!("{errors} error", "{errors} errors", errors);
+let summary = tr_count!(
+    // Translators: {problems} includes the count and noun, for example “3 errors”.
+    "{files} file with {problems}",
+    "{files} files with {problems}",
+    files,
+    problems,
+);
+```
+
+### Markup and keyboard shortcuts
+
+Pass markup as values so the translator can move a pair of tags with the words it surrounds. Escape
+user text with `glib::markup_escape_text` before inserting it into markup. For example,
+`tr!("Open {start}{name}{end}", start = "<b>", name, end = "</b>")` expects an escaped `name`.
+Explain the pair in a translator note. Keep the placeholder names and put the opening tag before the
+closing tag in every translation.
+
+For a GTK mnemonic such as `_Language`, keep one underscore before the chosen shortcut letter. The
+letter can change with the language. Check for conflicts with the other controls in the same window.
+A literal underscore in a label with mnemonics is written as `__`.
+
+### Updating and checking the catalogs
 
 After changing texts, run `packaging/update-translations.sh` with GNU gettext 0.24 or newer and
-commit the changes under `po/`. Building and testing do not need gettext. The tests compare the
-source and the catalogs and check the names in each translation. The last part of the GTK test,
-`translating`, opens the main window with longer texts in brackets to find missing marks.
+commit the changes under `po/`. When pull requests conflict there, keep the translations from both
+sides, resolve the source changes and run the script again. Check the notes in the template. A close
+match to changed English text can keep the old translation marked `fuzzy`. The app uses English
+until a translator checks the new wording and removes that flag.
+
+Building and testing do not need gettext. The tests compare the source and the catalogs and check
+the placeholders in each translation. Run `cargo test --doc -p media-organizer --locked` for the
+macro examples, including the ones that must fail to compile. The last part of the GTK test,
+`translating`, opens the main window with longer texts in brackets. Use `ui::testing::unmarked` on a
+dialog in that test to find labels, tips and placeholders without brackets. Remove a panel’s texts
+from the list of exceptions as you mark them.
 
 Each row in [po/languages](./po/languages) has the locale, the name in that language and the
 maintainer who signed off on it. Leave the last field empty until then. To try drafts, set
-`ALLOW_UNCHECKED_LANGUAGES=1` when building, then choose a language in **Settings → Appearance**
-and restart. The two forms for one and many work for English and Swedish. Check the rules before
-adding another language.
+`ALLOW_UNCHECKED_LANGUAGES=1` when building, then choose a language in **Settings → Appearance** and
+restart. The two forms for one and many work for English and Swedish. Check the rules before adding
+another language.

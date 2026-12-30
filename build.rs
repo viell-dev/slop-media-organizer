@@ -37,7 +37,7 @@ fn languages(out: &std::path::Path) -> io::Result<()> {
         let [key, name, checked_by] = fields[..] else {
             panic!("invalid language: {row}")
         };
-        if drafts || !checked_by.is_empty() {
+        if drafts || !checked_by.trim().is_empty() {
             writeln!(
                 list,
                 "Language {{ key: {key:?}, name: {name:?}, \

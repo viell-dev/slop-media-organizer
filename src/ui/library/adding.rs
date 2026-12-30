@@ -3,8 +3,10 @@
 use std::{path::PathBuf, rc::Rc};
 
 use gtk::{gdk, gio, glib, prelude::*};
-use media_organizer::library::{self as index, Files, LibraryId, Refresh, Root};
-use media_organizer::tr;
+use media_organizer::{
+    library::{self as index, Files, LibraryId, Refresh, Root},
+    tr,
+};
 
 use super::{Job, Library, count, window::labelled};
 use crate::ui::icons::Icon;

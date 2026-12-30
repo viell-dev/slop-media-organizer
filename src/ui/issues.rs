@@ -8,8 +8,8 @@ use media_organizer::{
     grid::RecordId,
     issues::{self, Issue},
     tags::{SaveChange, Split, TagKind},
+    tr, tr_count,
 };
-use media_organizer::{tr, tr_count};
 
 use super::{
     appearance::Panel, context_menu, dialog, editor::count, file_manager, icons::Icon, key_file,

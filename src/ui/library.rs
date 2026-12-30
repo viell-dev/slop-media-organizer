@@ -69,8 +69,8 @@ use media_organizer::{
     menu_entry::MenuEntry,
     player::Output,
     tags::is_cd,
+    tr, tr_count,
 };
-use media_organizer::{tr, tr_count};
 
 #[cfg(not(windows))]
 use self::mpris::Mpris as DesktopControls;
@@ -1550,7 +1550,12 @@ impl Library {
                 }),
             };
             match &state.gone {
-                Some(gone) => tr!("{gone} is no longer available · {text}", gone, text),
+                Some(gone) => tr!(
+                    // Translators: {gone} is the previous folder. {text} describes the current one.
+                    "{gone} is no longer available · {text}",
+                    gone,
+                    text
+                ),
                 None => text,
             }
         } else if opening {

@@ -23,10 +23,9 @@ macro_rules! tr {
 /// Translate a word or phrase that has more than one meaning.
 #[macro_export]
 macro_rules! tr_in {
-    ($context:literal, $text:literal $(,)?) => {{
-        if false { let _ = format_args!(concat!($text)); }
-        $crate::translation::lookup($context, $text, None, false)
-    }};
+    ($context:literal, $text:literal $(,)?) => {
+        $crate::translation::find_in($context, $crate::tr_mark!($text))
+    };
     ($context:literal, $text:literal, $($name:ident $(= $value:expr)?),+ $(,)?) => {
         match ($(&$crate::tr_in!(@value $name $(= $value)?),)+) {
             ($($name,)+) => {
@@ -68,12 +67,31 @@ macro_rules! tr_count {
 }
 
 /// Mark a constant for translation at the point of use with [`translation::find`](crate::translation::find).
+///
+/// A fixed text has no formatting step. Pass literal braces as a value instead.
+///
+/// ```compile_fail
+/// use media_organizer::tr_mark;
+/// const LABEL: &str = tr_mark!("Show {{Title}}");
+/// ```
 #[macro_export]
 macro_rules! tr_mark {
-    ($text:literal $(,)?) => {{
-        if false {
-            let _ = format_args!(concat!($text));
-        }
-        $text
+    ($text:literal $(,)?) => {
+        const { $crate::translation::fixed($text) }
+    };
+}
+
+/// Mark a constant whose meaning depends on its context.
+///
+/// ```
+/// use media_organizer::{tr_mark_in, translation::find_in};
+/// const LABEL: &str = tr_mark_in!("tag", "Label");
+/// assert_eq!(find_in("tag", LABEL), "Label");
+/// ```
+#[macro_export]
+macro_rules! tr_mark_in {
+    ($context:literal, $text:literal $(,)?) => {{
+        let _: &str = $context;
+        $crate::tr_mark!($text)
     }};
 }
