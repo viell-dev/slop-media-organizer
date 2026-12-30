@@ -20,7 +20,7 @@ use super::{
     Items, Result, TagKind, binary,
     mp4::Tracks,
 };
-use crate::languages;
+use crate::{languages, tr};
 use ebml::{Element, Part, content, element, id, parts};
 
 mod attachments;
@@ -344,7 +344,7 @@ fn is_language(code: &str) -> bool {
 /// Check a key as typed and return it as the app has it, or say which rule it breaks.
 pub(super) fn normalize(typed: &str) -> std::result::Result<String, &'static str> {
     if typed.chars().any(char::is_control) {
-        return Err("The name cannot contain control characters.");
+        return Err(tr!("The name cannot contain control characters."));
     }
     if typed.eq_ignore_ascii_case(TITLE) {
         return Ok(TITLE.to_owned());
@@ -355,10 +355,16 @@ pub(super) fn normalize(typed: &str) -> std::result::Result<String, &'static str
     key.name = key.name.trim();
     let level = key.level;
     if key.name.is_empty() || level.is_some_and(|level| !(1..=255).contains(&level)) {
-        return Err("Enter a level, a colon and a name, such as 30:MOOD, or only a name.");
+        return Err(tr!(
+            // Translators: 30:MOOD is an example of a Matroska field key.
+            "Enter a level, a colon and a name, such as 30:MOOD, or only a name."
+        ));
     }
     if !Key::new(key.name).is_plain() || key.name.to_uppercase().starts_with("INFO:") {
-        return Err("Enter one level before the name. INFO: only has INFO:TITLE.");
+        return Err(tr!(
+            // Translators: INFO: and INFO:TITLE are literal keys.
+            "Enter one level before the name. INFO: only has INFO:TITLE."
+        ));
     }
     Ok(key.to_string())
 }

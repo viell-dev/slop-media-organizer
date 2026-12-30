@@ -926,6 +926,211 @@ msgctxt "language with region"
 msgid "{name} ({code})"
 msgstr ""
 
+#: src/tags/custom.rs
+msgid "Use only ASCII letters, digits, spaces and punctuation, without = or ~."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "This field holds a picture. It can only be ignored or removed."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Use a name that fits in 65,534 bytes of UTF-16 including its end."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Use 2 to 255 characters."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Use only ASCII letters, digits, spaces and punctuation."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "APE tags reserve this key."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Use exactly four ASCII letters or digits, such as ISBJ."
+msgstr ""
+
+#. Translators: Keep the five chunk IDs as written, including (c).
+#: src/tags/custom.rs
+msgid "AIFF files only have the text chunks NAME, AUTH, (c), ANNO and COMT."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "DSDIFF files only have the fields DITI and DIAR, for the title and the artist."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Lyrics3 tags only have the fields ETT, EAR, EAL, AUT, INF, LYR and IMG."
+msgstr ""
+
+#. Translators: The seven field names are literal keys. Keep them in English.
+#: src/tags/custom.rs
+msgid "ID3v1 tags only have the fields Title, Artist, Album, Year, Comment, Track and Genre."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "The atom cannot contain control characters."
+msgstr ""
+
+#. Translators: Keep the ----: prefix, colons and the example key as written.
+#: src/tags/custom.rs
+msgid "Use ----:namespace:name, such as ----:com.apple.iTunes:MOOD."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Enter both a namespace and a name after ----:"
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "The owner cannot contain control characters."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Enter the description of the frame after its ID and the colon."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "The description cannot contain control characters."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Enter the role of the people after TIPL:"
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "The role cannot contain control characters."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "A tag has all musicians or none. Enter TMCL without an instrument."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Enter a colon and the description of the frame after its ID."
+msgstr ""
+
+#. Translators: TIPL: is a literal frame identifier followed by a colon.
+#: src/tags/custom.rs
+msgid "Enter TIPL: and the role of the people."
+msgstr ""
+
+#. Translators: TXXX: and TRSO are literal frame identifiers.
+#: src/tags/custom.rs
+msgid "Use TXXX: and a description, or the ID of a frame, such as TRSO."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "This frame does not hold plain text, so it can only be ignored or removed. Use TXXX: and a description for text."
+msgstr ""
+
+#. Translators: {field} is a key like COVERARTMIME. The choices are menu labels.
+#: src/tags/custom.rs
+#, rust-format
+msgid "{tag} ({field}) only allows {first} or {second}. Use Edit Tag to set individual fields."
+msgstr ""
+
+#. Translators: {field} is a key like APIC. The choices are menu labels.
+#: src/tags/custom.rs
+#, rust-format
+msgid "{tag} ({field}) only allows {first}, {second} or {third}. Use Edit Tag to set individual fields."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Choose fields to write in Edit Tag"
+msgstr ""
+
+#: src/tags/custom.rs
+#, rust-format
+msgid "{tag} has no fields. Use Edit Tag to add one."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "The selection has no fields. Use Edit Tag to add one."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Enter a name."
+msgstr ""
+
+#: src/tags/custom.rs src/tags/matroska.rs
+msgid "The name cannot contain control characters."
+msgstr ""
+
+#: src/tags/custom.rs
+#, rust-format
+msgid "Another tag is already named {name}."
+msgstr ""
+
+#: src/tags/custom.rs
+#, rust-format
+msgid "{name} already stores the custom tag {tag}."
+msgstr ""
+
+#. Translators: {field} is a key in the file. Ignore is a choice in Tag Mapping.
+#: src/tags/custom.rs
+#, rust-format
+msgid "{field} already stores {tag}. Choose Ignore for it in that tag first."
+msgstr ""
+
+#: src/tags/custom.rs
+#, rust-format
+msgid "{name} already stores {tag}."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "Enter a field."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "The app cannot write Lyrics3 tags."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "This field can only be read and written, ignored or removed."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "The app cannot write a shared release number."
+msgstr ""
+
+#. Translators: Bars are vertical bars separating the names of artists.
+#: src/tags/custom.rs
+msgid "The app cannot write a split with bars."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "This field can only be ignored or removed."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "This field cannot store text."
+msgstr ""
+
+#: src/tags/custom.rs
+#, rust-format
+msgid "{field} is in the list already."
+msgstr ""
+
+#: src/tags/custom.rs
+#, rust-format
+msgid "{field} is listed twice."
+msgstr ""
+
+#. Translators: The name of a tag and why its field was rejected.
+#: src/tags/custom.rs
+#, rust-format
+msgid "{tag}: {reason}"
+msgstr ""
+
+#: src/tags/custom/defaults.rs
+#, rust-format
+msgid "{tag} is a custom tag, which has no defaults."
+msgstr ""
+
 #: src/tags/field.rs
 msgctxt "tag group"
 msgid "Links & series"
@@ -1811,6 +2016,105 @@ msgctxt "tag"
 msgid "Day"
 msgstr ""
 
+#: src/tags/format.rs
+msgctxt "file format"
+msgid "MPEG audio"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "file format"
+msgid "Raw AAC"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "file format"
+msgid "MP4 audio"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "file format"
+msgid "Windows Media audio"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "file format"
+msgid "RF64 and BW64"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "file format"
+msgid "Matroska audio"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "metadata"
+msgid "Vorbis comment"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "file format"
+msgid "Matroska video"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "metadata"
+msgid "AIFF text"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "metadata"
+msgid "DSDIFF text"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "metadata"
+msgid "Vorbis comment (not UTF-8)"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "use of a metadata field"
+msgid "Read and write"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "use of a metadata field"
+msgid "Read and update"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "use of a metadata field"
+msgid "Read only"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "use of a metadata field"
+msgid "Read and remove"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "use of a metadata field"
+msgid "Remove"
+msgstr ""
+
+#: src/tags/format.rs
+msgctxt "use of a metadata field"
+msgid "Ignore"
+msgstr ""
+
+#: src/tags/format.rs
+msgid "The version that the file has"
+msgstr ""
+
+#. Translators: 30:MOOD is an example of a Matroska field key.
+#: src/tags/matroska.rs
+msgid "Enter a level, a colon and a name, such as 30:MOOD, or only a name."
+msgstr ""
+
+#. Translators: INFO: and INFO:TITLE are literal keys.
+#: src/tags/matroska.rs
+msgid "Enter one level before the name. INFO: only has INFO:TITLE."
+msgstr ""
+
 #: src/tags/release.rs
 msgctxt "release type"
 msgid "Album"
@@ -1901,6 +2205,31 @@ msgstr ""
 #, rust-format
 msgctxt "release type choice"
 msgid "{name} ({word})"
+msgstr ""
+
+#: src/tags/video.rs
+msgctxt "file format"
+msgid "MP4 video"
+msgstr ""
+
+#: src/tags/video.rs
+msgctxt "file format"
+msgid "MPEG transport stream"
+msgstr ""
+
+#: src/tags/video.rs
+msgctxt "file format"
+msgid "MPEG program stream"
+msgstr ""
+
+#: src/tags/video.rs
+msgctxt "file format"
+msgid "Windows Media video"
+msgstr ""
+
+#: src/tags/video.rs
+msgctxt "file format"
+msgid "Ogg video"
 msgstr ""
 
 #: src/ui/appearance/page.rs

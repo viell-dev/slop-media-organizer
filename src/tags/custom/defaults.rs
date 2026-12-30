@@ -1,7 +1,7 @@
 //! How the lists of the user keep up with the keys that the app has for a tag by default.
 
 use super::{Custom, Field, Location, NativeKey, RELEASE, Use, built_in, together};
-use crate::tags::keys::release_key;
+use crate::{tags::keys::release_key, tr};
 
 /// Put a default key of a field where the app has it: behind the one before it. If the user leaves it
 /// to the app, that is the last one before it which they left to the app too, as the others can be
@@ -51,9 +51,9 @@ impl Custom {
     pub fn check_defaults(&self, tags: &[Field]) -> Result<(), String> {
         let mut tags = tags.iter();
         match tags.find(|tag| matches!(tag, Field::Custom(_))) {
-            Some(&tag) => Err(format!(
-                "{} is a custom tag, which has no defaults.",
-                self.display_name(tag)
+            Some(&tag) => Err(tr!(
+                "{tag} is a custom tag, which has no defaults.",
+                tag = self.display_name(tag)
             )),
             None => Ok(()),
         }

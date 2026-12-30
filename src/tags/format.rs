@@ -3,6 +3,7 @@
 use lofty::file::FileType;
 
 use super::{Container, aac, avi, dsd, musepack, rf64, tta};
+use crate::{tr, tr_in, tr_mark_in, translation};
 
 /// A format of files that the app can read, and write unless they are on a CD or have no
 /// [metadata](Self::metadata).
@@ -90,42 +91,43 @@ impl Format {
         Self::Video(Container::Avi),
     ];
 
-    /// What the format is called.
+    /// The format name for display. Use [`Self::label`] in a file name or column.
     #[must_use]
-    pub const fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
-            Self::Mp3 | Self::Mp2 => "MPEG audio",
-            Self::Aac => "Raw AAC",
+            Self::Mp3 | Self::Mp2 => tr_in!("file format", "MPEG audio"),
+            Self::Aac => tr_in!("file format", "Raw AAC"),
             Self::Flac => "FLAC",
-            Self::OggFlac => "Ogg FLAC",
+            Self::OggFlac | Self::Cd => self.label(),
             Self::OggVorbis => "Ogg Vorbis",
             Self::Opus => "Opus",
             Self::Speex => "Speex",
-            Self::M4a => "MP4 audio",
-            Self::Wma => "Windows Media audio",
+            Self::M4a => tr_in!("file format", "MP4 audio"),
+            Self::Wma => tr_in!("file format", "Windows Media audio"),
             Self::WavPack => "WavPack",
             Self::MonkeysAudio => "Monkey's Audio",
             Self::Musepack => "Musepack",
             Self::Tak => "TAK",
             Self::Tta => "True Audio",
             Self::Wav => "WAV",
-            Self::Rf64 | Self::Bw64 => "RF64 and BW64",
+            Self::Rf64 | Self::Bw64 => tr_in!("file format", "RF64 and BW64"),
             Self::Aiff => "AIFF",
             Self::Dsf => "DSF",
             Self::Dsdiff => "DSDIFF",
-            Self::MatroskaAudio => "Matroska audio",
-            Self::Cd => "CD",
+            Self::MatroskaAudio => tr_in!("file format", "Matroska audio"),
             Self::Video(container) => container.title(),
         }
     }
 
     /// What tells files of this format from others at a glance: their [extension](Self::extension), or
-    /// what kind of disc they are on.
+    /// what kind of disc they are on. These values also go into file names, in any language.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Video(container) if container.is_disc() => container.title(),
-            Self::Cd | Self::OggFlac => self.title(),
+            Self::Video(Container::Dvd) => "DVD",
+            Self::Video(Container::BluRay) => "Blu-ray",
+            Self::Cd => "CD",
+            Self::OggFlac => "Ogg FLAC",
             Self::Rf64 => "RF64",
             Self::Bw64 => "BW64",
             _ => self.extension(),
@@ -394,20 +396,33 @@ impl Location {
         Self::Id3v1,
     ];
 
-    /// What the kind is called.
+    /// The label in the settings.
     #[must_use]
-    pub const fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
+        translation::find_in(self.title_context(), self.english_title())
+    }
+
+    /// Matroska has the same titles here as in the list of file formats.
+    const fn title_context(self) -> &'static str {
+        if self.is_matroska() {
+            "file format"
+        } else {
+            "metadata"
+        }
+    }
+
+    const fn english_title(self) -> &'static str {
         match self {
             Self::Id3 => "ID3v2",
-            Self::Vorbis => "Vorbis comment",
+            Self::Vorbis => tr_mark_in!("metadata", "Vorbis comment"),
             Self::Mp4 => "MP4",
             Self::Asf => "Windows Media",
-            Self::MatroskaAudio => "Matroska audio",
-            Self::MatroskaVideo => "Matroska video",
+            Self::MatroskaAudio => tr_mark_in!("file format", "Matroska audio"),
+            Self::MatroskaVideo => tr_mark_in!("file format", "Matroska video"),
             Self::Ape => "APEv2",
             Self::Riff => "RIFF INFO",
-            Self::Aiff => "AIFF text",
-            Self::Dsdiff => "DSDIFF text",
+            Self::Aiff => tr_mark_in!("metadata", "AIFF text"),
+            Self::Dsdiff => tr_mark_in!("metadata", "DSDIFF text"),
             Self::Lyrics3 => "Lyrics3",
             Self::Id3v1 => "ID3v1",
         }
@@ -520,17 +535,21 @@ impl TagKind {
         }
     }
 
-    /// What the kind is called.
+    /// The name for display. Keep the English name in diagnostics.
     #[must_use]
-    pub const fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
+        translation::find_in(self.location().title_context(), self.english_name())
+    }
+
+    pub(super) const fn english_name(self) -> &'static str {
         match self {
             Self::Id3v22 => "ID3v2.2",
             Self::Id3v23 => "ID3v2.3",
             Self::Id3v24 => "ID3v2.4",
-            Self::VorbisLegacy => "Vorbis comment (not UTF-8)",
+            Self::VorbisLegacy => tr_mark_in!("metadata", "Vorbis comment (not UTF-8)"),
             Self::Mp4Gnre => "MP4 (gnre)",
             Self::ApeV1 => "APEv1",
-            _ => self.location().title(),
+            _ => self.location().english_title(),
         }
     }
 
@@ -588,16 +607,16 @@ impl Use {
     /// Writing is chosen one field at a time.
     pub const BULK: [Self; 4] = [Self::Read, Self::Take, Self::Remove, Self::Ignore];
 
-    /// What the use is called.
+    /// The label in Tag Mapping. Store [`Self::code`] in the library.
     #[must_use]
-    pub const fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
-            Self::Write => "Read and write",
-            Self::Update => "Read and update",
-            Self::Read => "Read only",
-            Self::Take => "Read and remove",
-            Self::Remove => "Remove",
-            Self::Ignore => "Ignore",
+            Self::Write => tr_in!("use of a metadata field", "Read and write"),
+            Self::Update => tr_in!("use of a metadata field", "Read and update"),
+            Self::Read => tr_in!("use of a metadata field", "Read only"),
+            Self::Take => tr_in!("use of a metadata field", "Read and remove"),
+            Self::Remove => tr_in!("use of a metadata field", "Remove"),
+            Self::Ignore => tr_in!("use of a metadata field", "Ignore"),
         }
     }
 
@@ -656,13 +675,13 @@ impl Id3Version {
     /// Every choice, in the order that the app offers them.
     pub const ALL: [Self; 3] = [Self::V4, Self::V3, Self::Same];
 
-    /// What the choice is called.
+    /// The label in the metadata settings. Store [`Self::code`] in the library.
     #[must_use]
-    pub const fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
             Self::V4 => "ID3v2.4",
             Self::V3 => "ID3v2.3",
-            Self::Same => "The version that the file has",
+            Self::Same => tr!("The version that the file has"),
         }
     }
 

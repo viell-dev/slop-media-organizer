@@ -17,7 +17,7 @@ use super::{
     rating::Scale,
     text,
 };
-use crate::order;
+use crate::{order, tr};
 
 mod defaults;
 
@@ -61,42 +61,50 @@ impl Location {
             Self::Id3 => normalize_id3(typed, text),
             Self::Vorbis => {
                 if !typed.chars().all(|c| matches!(c, ' '..='}') && c != '=') {
-                    return Err(
-                        "Use only ASCII letters, digits, spaces and punctuation, without = or ~.",
-                    );
+                    return Err(tr!(
+                        "Use only ASCII letters, digits, spaces and punctuation, without = or ~."
+                    ));
                 }
                 let key = typed.to_ascii_uppercase();
                 if text && binary(self, &key) {
-                    return Err("This field holds a picture. It can only be ignored or removed.");
+                    return Err(tr!(
+                        "This field holds a picture. It can only be ignored or removed."
+                    ));
                 }
                 Ok(key)
             }
             Self::Asf => {
                 if typed.contains('\0') || !(1..32767).contains(&typed.encode_utf16().count()) {
-                    return Err(
-                        "Use a name that fits in 65,534 bytes of UTF-16 including its end.",
-                    );
+                    return Err(tr!(
+                        "Use a name that fits in 65,534 bytes of UTF-16 including its end."
+                    ));
                 }
                 if text && binary(self, typed) {
-                    return Err("This field holds a picture. It can only be ignored or removed.");
+                    return Err(tr!(
+                        "This field holds a picture. It can only be ignored or removed."
+                    ));
                 }
                 Ok(fixed(typed, &super::asf::FIXED).unwrap_or_else(|| typed.to_owned()))
             }
             Self::Ape => {
                 if !(2..=255).contains(&typed.len()) {
-                    return Err("Use 2 to 255 characters.");
+                    return Err(tr!("Use 2 to 255 characters."));
                 }
                 if !typed.chars().all(|c| matches!(c, ' '..='~')) {
-                    return Err("Use only ASCII letters, digits, spaces and punctuation.");
+                    return Err(tr!(
+                        "Use only ASCII letters, digits, spaces and punctuation."
+                    ));
                 }
                 if ["ID3", "TAG", "OGGS", "MP+"]
                     .iter()
                     .any(|reserved| reserved.eq_ignore_ascii_case(typed))
                 {
-                    return Err("APE tags reserve this key.");
+                    return Err(tr!("APE tags reserve this key."));
                 }
                 if text && binary(self, typed) {
-                    return Err("This field holds a picture. It can only be ignored or removed.");
+                    return Err(tr!(
+                        "This field holds a picture. It can only be ignored or removed."
+                    ));
                 }
                 Ok(typed.to_owned())
             }
@@ -104,21 +112,33 @@ impl Location {
             Self::MatroskaAudio | Self::MatroskaVideo => matroska::normalize(typed),
             Self::Riff => {
                 if typed.len() != 4 || !typed.chars().all(|c| c.is_ascii_alphanumeric()) {
-                    return Err("Use exactly four ASCII letters or digits, such as ISBJ.");
+                    return Err(tr!(
+                        "Use exactly four ASCII letters or digits, such as ISBJ."
+                    ));
                 }
                 Ok(typed.to_ascii_uppercase())
             }
-            Self::Aiff => fixed(typed, &text::AIFF)
-                .ok_or("AIFF files only have the text chunks NAME, AUTH, (c), ANNO and COMT."),
-            Self::Dsdiff => fixed(typed, &dsd::Text::FIELDS).ok_or(
-                "DSDIFF files only have the fields DITI and DIAR, for the title and the artist.",
-            ),
-            Self::Lyrics3 => fixed(typed, &text::LYRICS3)
-                .ok_or("Lyrics3 tags only have the fields ETT, EAR, EAL, AUT, INF, LYR and IMG."),
-            Self::Id3v1 => fixed(typed, &text::ID3V1).ok_or(
-                "ID3v1 tags only have the fields Title, Artist, Album, Year, Comment, Track and \
-                 Genre.",
-            ),
+            Self::Aiff => fixed(typed, &text::AIFF).ok_or_else(|| {
+                tr!(
+                    // Translators: Keep the five chunk IDs as written, including (c).
+                    "AIFF files only have the text chunks NAME, AUTH, (c), ANNO and COMT."
+                )
+            }),
+            Self::Dsdiff => fixed(typed, &dsd::Text::FIELDS).ok_or_else(|| {
+                tr!(
+                    "DSDIFF files only have the fields DITI and DIAR, for the title and the artist."
+                )
+            }),
+            Self::Lyrics3 => fixed(typed, &text::LYRICS3).ok_or_else(|| {
+                tr!("Lyrics3 tags only have the fields ETT, EAR, EAL, AUT, INF, LYR and IMG.")
+            }),
+            Self::Id3v1 => fixed(typed, &text::ID3V1).ok_or_else(|| {
+                tr!(
+                    // Translators: The seven field names are literal keys. Keep them in English.
+                    "ID3v1 tags only have the fields Title, Artist, Album, Year, Comment, Track \
+                     and Genre."
+                )
+            }),
         }
     }
 }
@@ -132,7 +152,7 @@ fn fixed(typed: &str, known: &[&str]) -> Option<String> {
 
 fn normalize_mp4(typed: &str, text: bool) -> Result<String, &'static str> {
     if typed.chars().any(char::is_control) {
-        return Err("The atom cannot contain control characters.");
+        return Err(tr!("The atom cannot contain control characters."));
     }
     if (!text || super::binary::readable(Location::Mp4, typed)) && text::mp4_bytes(typed).is_some()
     {
@@ -144,9 +164,14 @@ fn normalize_mp4(typed: &str, text: bool) -> Result<String, &'static str> {
     let (mean, name) = typed
         .strip_prefix("----:")
         .and_then(|rest| rest.split_once(':'))
-        .ok_or("Use ----:namespace:name, such as ----:com.apple.iTunes:MOOD.")?;
+        .ok_or_else(|| {
+            tr!(
+                // Translators: Keep the ----: prefix, colons and the example key as written.
+                "Use ----:namespace:name, such as ----:com.apple.iTunes:MOOD."
+            )
+        })?;
     if mean.is_empty() || name.is_empty() {
-        return Err("Enter both a namespace and a name after ----:");
+        return Err(tr!("Enter both a namespace and a name after ----:"));
     }
     Ok(typed.to_owned())
 }
@@ -162,7 +187,7 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
     for id in super::binary::FAMILIES {
         if let Some(owner) = after(id).and_then(|tail| tail.strip_prefix(':')) {
             if control(owner) {
-                return Err("The owner cannot contain control characters.");
+                return Err(tr!("The owner cannot contain control characters."));
             }
             return Ok(format!("{id}:{owner}"));
         }
@@ -172,37 +197,51 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
             continue;
         };
         if description.is_empty() {
-            return Err("Enter the description of the frame after its ID and the colon.");
+            return Err(tr!(
+                "Enter the description of the frame after its ID and the colon."
+            ));
         }
         if control(description) {
-            return Err("The description cannot contain control characters.");
+            return Err(tr!("The description cannot contain control characters."));
         }
         return Ok(format!("{prefix}{description}"));
     }
     if let Some(credited) = after(text::CREDIT) {
         if credited.is_empty() {
-            return Err("Enter the role of the people after TIPL:");
+            return Err(tr!("Enter the role of the people after TIPL:"));
         }
         if control(credited) {
-            return Err("The role cannot contain control characters.");
+            return Err(tr!("The role cannot contain control characters."));
         }
         return Ok(format!("{}{}", text::CREDIT, text::role(credited)));
     }
     if after("TMCL:").is_some() {
-        return Err("A tag has all musicians or none. Enter TMCL without an instrument.");
+        return Err(tr!(
+            "A tag has all musicians or none. Enter TMCL without an instrument."
+        ));
     }
     let frame = typed.to_ascii_uppercase();
     // The app has each user text or web address with its description, and each credit with its
     // role.
     match frame.as_str() {
         "TXXX" | "WXXX" => {
-            return Err("Enter a colon and the description of the frame after its ID.");
+            return Err(tr!(
+                "Enter a colon and the description of the frame after its ID."
+            ));
         }
-        "TIPL" | "IPLS" => return Err("Enter TIPL: and the role of the people."),
+        "TIPL" | "IPLS" => {
+            return Err(tr!(
+                // Translators: TIPL: is a literal frame identifier followed by a colon.
+                "Enter TIPL: and the role of the people."
+            ));
+        }
         _ => {}
     }
     if frame.len() != 4 || !frame.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err("Use TXXX: and a description, or the ID of a frame, such as TRSO.");
+        return Err(tr!(
+            // Translators: TXXX: and TRSO are literal frame identifiers.
+            "Use TXXX: and a description, or the ID of a frame, such as TRSO."
+        ));
     }
     // Only ordinary T and W frames can be assigned as text to an arbitrary tag.
     // Other text formats such as MVIN need their own built-in mapping.
@@ -210,10 +249,10 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
         && frame != "PCNT"
         && (!frame.starts_with(['T', 'W']) || SPECIAL_FRAMES.contains(&frame.as_str()))
     {
-        return Err(
+        return Err(tr!(
             "This frame does not hold plain text, so it can only be ignored or removed. Use TXXX: \
-             and a description for text.",
-        );
+             and a description for text."
+        ));
     }
     Ok(frame)
 }
@@ -378,6 +417,32 @@ impl NativeKey {
     /// Whether this is the key of an item.
     pub(super) fn is(&self, location: Location, name: &str) -> bool {
         self.location == location && same_key(location, &self.name, name)
+    }
+}
+
+/// A field that rules out a bulk choice can only have two or three uses.
+fn restricted(tag: &str, field: &str, choices: &[Use]) -> String {
+    match choices {
+        [first, second] => tr!(
+            // Translators: {field} is a key like COVERARTMIME. The choices are menu labels.
+            "{tag} ({field}) only allows {first} or {second}. Use Edit Tag to set individual \
+             fields.",
+            tag,
+            field,
+            first = first.title(),
+            second = second.title()
+        ),
+        [first, second, third] => tr!(
+            // Translators: {field} is a key like APIC. The choices are menu labels.
+            "{tag} ({field}) only allows {first}, {second} or {third}. Use Edit Tag to set \
+             individual fields.",
+            tag,
+            field,
+            first = first.title(),
+            second = second.title(),
+            third = third.title()
+        ),
+        _ => unreachable!("the longer lists include every bulk choice"),
     }
 }
 
@@ -1041,33 +1106,27 @@ impl Custom {
     /// Returns why the choice is unavailable, naming the first tag that rules it out.
     pub fn check_bulk_use(&self, fields: &[Field], usage: Use) -> Result<(), String> {
         if !Use::BULK.contains(&usage) {
-            return Err("Choose fields to write in Edit Tag".to_owned());
+            return Err(tr!("Choose fields to write in Edit Tag").to_owned());
         }
         let mut any = false;
         for field in fields.iter().copied().flat_map(Field::panels) {
             for key in self.keys(field) {
                 any = true;
-                if !key.uses(field).contains(&usage) {
-                    let name = self.display_name(field.companion_of().unwrap_or(field));
-                    let choices = key
-                        .uses(field)
-                        .iter()
-                        .map(|u| u.title())
-                        .collect::<Vec<_>>()
-                        .join(" or ");
-                    return Err(format!(
-                        "{name} ({}) only allows {choices}. \
-                         Use Edit Tag to set individual fields.",
-                        key.name
-                    ));
+                let choices = key.uses(field);
+                if !choices.contains(&usage) {
+                    let tag = self.display_name(field.companion_of().unwrap_or(field));
+                    return Err(restricted(tag, &key.name, choices));
                 }
             }
         }
         if !any {
-            let name = fields
-                .first()
-                .map_or("The selection", |&field| self.display_name(field));
-            return Err(format!("{name} has no fields. Use Edit Tag to add one."));
+            return Err(match fields.first() {
+                Some(&field) => tr!(
+                    "{tag} has no fields. Use Edit Tag to add one.",
+                    tag = self.display_name(field)
+                ),
+                None => tr!("The selection has no fields. Use Edit Tag to add one.").to_owned(),
+            });
         }
         Ok(())
     }
@@ -1181,16 +1240,16 @@ impl Custom {
     fn check_name(&self, id: CustomId, text: &str) -> Result<String, String> {
         let name = text.trim();
         if name.is_empty() {
-            return Err("Enter a name.".into());
+            return Err(tr!("Enter a name.").into());
         }
         if name.chars().any(char::is_control) {
-            return Err("The name cannot contain control characters.".into());
+            return Err(tr!("The name cannot contain control characters.").into());
         }
         let same = |other: &str| other.to_lowercase() == name.to_lowercase();
         if Field::ALL.iter().any(|field| same(field.english_name()))
             || self.iter().any(|tag| tag.id != id && same(&tag.name))
         {
-            return Err(format!("Another tag is already named {name}."));
+            return Err(tr!("Another tag is already named {name}.", name));
         }
         Ok(name.to_owned())
     }
@@ -1204,17 +1263,23 @@ impl Custom {
         let checked = Self::normalized(field, key)?;
         let name = &checked.name;
         match self.owned_elsewhere(field, checked.location, name) {
-            Some((other @ Field::Custom(_), _)) => Err(format!(
-                "{name} already stores the custom tag {}.",
-                self.display_name(other)
+            Some((other @ Field::Custom(_), _)) => Err(tr!(
+                "{name} already stores the custom tag {tag}.",
+                name,
+                tag = self.display_name(other)
             )),
             // It can be one that only differs in case.
-            Some((other, taken)) if taken.usual_of(other).is_some() => Err(format!(
-                "{} already stores {}. Choose Ignore for it in that tag first.",
-                taken.name,
-                other.display_name()
+            Some((other, taken)) if taken.usual_of(other).is_some() => Err(tr!(
+                // Translators: {field} is a key in the file. Ignore is a choice in Tag Mapping.
+                "{field} already stores {tag}. Choose Ignore for it in that tag first.",
+                field = taken.name,
+                tag = other.display_name()
             )),
-            Some((other, _)) => Err(format!("{name} already stores {}.", other.display_name())),
+            Some((other, _)) => Err(tr!(
+                "{name} already stores {tag}.",
+                name,
+                tag = other.display_name()
+            )),
             None => Ok(checked),
         }
     }
@@ -1224,10 +1289,10 @@ impl Custom {
         let typed = key.name.trim();
         let location = key.location;
         if typed.is_empty() {
-            return Err("Enter a field.".into());
+            return Err(tr!("Enter a field.").into());
         }
         if key.usage.writes() && location == Location::Lyrics3 {
-            return Err("The app cannot write Lyrics3 tags.".into());
+            return Err(tr!("The app cannot write Lyrics3 tags.").into());
         }
         // The field's own frame or atom need not be one that another tag could use.
         // Those with a description or a name are case-sensitive, and others can use them.
@@ -1255,25 +1320,29 @@ impl Custom {
             return if checked.uses(field).contains(&checked.usage) {
                 Ok(checked)
             } else {
-                Err("This field can only be read and written, ignored or removed.".to_owned())
+                Err(tr!("This field can only be read and written, ignored or removed.").to_owned())
             };
         }
         if checked.usage.writes()
             && RELEASE.contains(&field)
             && release_key(location, &checked.name)
         {
-            return Err("The app cannot write a shared release number.".into());
+            return Err(tr!("The app cannot write a shared release number.").into());
         }
         if checked.usage.writes() && field == Field::ArtistSplit && super::barred(&checked) {
-            return Err("The app cannot write a split with bars.".into());
+            return Err(tr!(
+                // Translators: Bars are vertical bars separating the names of artists.
+                "The app cannot write a split with bars."
+            )
+            .into());
         }
         if checked.usage.reads()
             && (checked.is_binary() || checked.family().is_some() && !field.has_text_column())
         {
-            return Err("This field can only be ignored or removed.".to_owned());
+            return Err(tr!("This field can only be ignored or removed.").to_owned());
         }
         if checked.usage.writes() && !checked.accepts_text() {
-            return Err("This field cannot store text.".to_owned());
+            return Err(tr!("This field cannot store text.").to_owned());
         }
         Ok(checked)
     }
@@ -1312,7 +1381,7 @@ impl Custom {
         let key = self.check_new_key(field, key)?;
         let mut keys: Vec<_> = self.keys(field).cloned().collect();
         if keys.iter().any(|listed| listed.same(&key)) {
-            return Err(format!("{} is in the list already.", key.name));
+            return Err(tr!("{field} is in the list already.", field = key.name));
         }
         let alike =
             |listed: &NativeKey| (listed.order(), listed.location) <= (key.order(), key.location);
@@ -1408,7 +1477,7 @@ impl Custom {
                 None => self.check_key(field, key).map_err(invalid)?,
             };
             if checked.iter().any(|earlier| earlier.same(&key)) {
-                return Err(invalid(format!("{} is listed twice.", key.name)));
+                return Err(invalid(tr!("{field} is listed twice.", field = key.name)));
             }
             checked.push(key);
         }
@@ -1467,7 +1536,12 @@ impl fmt::Display for Invalid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.part {
             Part::Name => f.write_str(&self.reason),
-            Part::Key(_) => write!(f, "{}: {}", self.tag, self.reason),
+            Part::Key(_) => f.write_str(&tr!(
+                // Translators: The name of a tag and why its field was rejected.
+                "{tag}: {reason}",
+                tag = self.tag,
+                reason = self.reason
+            )),
         }
     }
 }
