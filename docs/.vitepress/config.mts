@@ -58,8 +58,6 @@ export default defineConfig({
   base: siteRoot,
   cleanUrls: true,
   lastUpdated: false,
-  // The reference to the fields is written anew, and joins the site then.
-  srcExclude: ["tag-fields.md"],
   sitemap: { hostname: siteUrl },
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: `${siteRoot}icon.svg` }],
@@ -174,7 +172,16 @@ export default defineConfig({
       },
       {
         text: "Reference",
-        items: [{ text: "Versions of this site", link: "/versions" }],
+        items: [
+          { text: "Settings", link: "/settings" },
+          { text: "Keyboard and accessibility", link: "/keyboard" },
+          { text: "Supported formats", link: "/formats" },
+          { text: "Fields of each tag", link: "/tag-fields" },
+          { text: "Folders and files of the app", link: "/app-files" },
+          { text: "Known limits", link: "/limits" },
+          { text: "Problems and reports", link: "/reporting" },
+          { text: "Versions of this site", link: "/versions" },
+        ],
       },
     ],
     search: { provider: "local" },

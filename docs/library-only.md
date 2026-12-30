@@ -96,7 +96,7 @@ Each computer has its own library, its own settings and its own playlist.
 
 ## What comes next
 
-This is the last page of the guide. The reference, with every setting, every key and the fields
-of each tag, is not written yet. Until then, the
-[full description of the app](https://github.com/viell-dev/slop-media-organizer/blob/main/README.md#using-the-app)
-has all of that.
+This is the last page of the guide. The pages under **Reference** are for looking things up:
+[all settings](./settings.md), [the keys](./keyboard.md), [the formats](./formats.md),
+[the fields of each tag](./tag-fields.md), [the files of the app](./app-files.md),
+[its limits](./limits.md), and [where to report a problem](./reporting.md).
