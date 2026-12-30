@@ -114,7 +114,12 @@ impl Source for Table {
         !self.read_only_field(cell.field)
     }
 
-    fn invalid_reason(&self, cell: CellId, text: &str) -> Option<&'static str> {
+    fn invalid_reason<'a>(
+        &'a self,
+        cell: CellId,
+        text: &'a str,
+        _edits: &dyn Fn(FieldId) -> Option<&'a str>,
+    ) -> Option<&'static str> {
         (cell.field == START && read_place(text).is_none()).then(no_time)
     }
 

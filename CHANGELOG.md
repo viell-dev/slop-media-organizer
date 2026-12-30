@@ -11,6 +11,8 @@ uses [Semantic Versioning](https://semver.org/).
   as soon as you enter it, and no longer counts among the files that a save changes. Until now, the
   editor said **No issues** until a save had failed
   ([#646](https://github.com/viell-dev/slop-media-organizer/issues/646)).
+- For a file outside the library, the number of tracks or discs no longer stays marked in red after
+  you have entered the number of the track or the disc beside it.
 
 ## [0.1.0-beta.2] - 2026-12-30
 

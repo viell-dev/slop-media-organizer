@@ -60,7 +60,12 @@ impl Source for Dates {
         field != DAY
     }
 
-    fn invalid_reason(&self, cell: CellId, text: &str) -> Option<&'static str> {
+    fn invalid_reason<'a>(
+        &'a self,
+        cell: CellId,
+        text: &'a str,
+        _edits: &dyn Fn(FieldId) -> Option<&'a str>,
+    ) -> Option<&'static str> {
         assert_eq!(cell.field, DATE, "the whole value decides");
         text.contains("-02-31").then_some("No such day")
     }

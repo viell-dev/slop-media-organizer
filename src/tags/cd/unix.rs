@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(properties.channels(), Some(2));
         let edits = Fields::from([(Field::Title, vec!["Slow Tide".to_owned()])]);
         let reason = "Nothing can be saved on a CD";
-        assert_eq!(refusal(&data, &edits, false), Some(reason));
+        assert_eq!(refusal(&data, Field::Title, &edits, false), Some(reason));
         assert!(matches!(
             write(&song, &edits, &custom),
             Err(Error::InvalidValue { .. })
