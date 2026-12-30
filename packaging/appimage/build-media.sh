@@ -18,6 +18,12 @@ cd -- "$sources"
 eval "$(DEB_CFLAGS_STRIP=-g dpkg-buildflags --export=sh)"
 # The files stay for the archive with the sources of the AppImage.
 apt-get source --only-source ffmpeg
+# The files with which libbluray runs the menus that are Java programs. Installing their package
+# would install Java as well.
+apt-get download libbluray-bdj
+dpkg-deb --extract libbluray-bdj_*.deb "$prefix/bdj"
+install -Dm644 -t "$prefix/share/java" "$prefix"/bdj/usr/share/java/libbluray-*.jar
+rm -r -- libbluray-bdj_*.deb "$prefix/bdj"
 
 # Disc menus need mpv 0.42, which in turn needs libplacebo 7.387. Take just their sources
 # from a signed snapshot. All binary packages and the rest of the sources stay on Debian 13.

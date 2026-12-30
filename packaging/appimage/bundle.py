@@ -100,6 +100,11 @@ def main():
         place(file, libraries / name, libraries)
     for name, file in MODULES.items():
         place(file, libraries / name, libraries)
+    # With these, libbluray runs the menus of many Blu-ray discs, if the system has Java. It looks
+    # for them beside itself. They are from the same source package.
+    for name in ["libbluray", "libbluray-awt"]:
+        [file] = BUILT.glob(f"share/java/{name}-j2se-*.jar")
+        shutil.copy(file, libraries)
 
     # The packages have the license texts, and lead to the sources.
     files = [*copied.values(), *MODULES.values()]
