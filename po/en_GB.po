@@ -2,7 +2,8 @@
 #
 # Only the texts that differ from the American English ones are translated. Leave the others empty,
 # and the app shows the English text. Words and spelling follow the British texts of GNOME, as those
-# of GTK are in the same windows: -ise, dialogue, tick, wastebasket.
+# of GTK are in the same windows: -ise, tick, wastebasket. A window that the app opens is a “dialog”,
+# also here, as a “dialogue” is a conversation.
 msgid ""
 msgstr ""
 "Project-Id-Version: media-organizer\n"
@@ -6718,8 +6719,8 @@ msgstr[1] ""
 #, rust-format
 msgid "{split}. {cells} cell with separate values skipped, as these need the dialog"
 msgid_plural "{split}. {cells} cells with separate values skipped, as these need the dialog"
-msgstr[0] "{split}. {cells} cell with separate values skipped, as these need the dialogue"
-msgstr[1] "{split}. {cells} cells with separate values skipped, as these need the dialogue"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
 #. such as “3 Files”.
@@ -11274,7 +11275,7 @@ msgstr ""
 
 #: src/ui/settings/artists.rs
 msgid "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialog that splits a single tag can choose differently."
-msgstr "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialogue that splits a single tag can choose differently."
+msgstr ""
 
 #: src/ui/settings/artists.rs
 msgid "Replace _joiners when splitting"
