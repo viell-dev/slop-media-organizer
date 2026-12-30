@@ -52,7 +52,7 @@ song. What it has no room for, such as a rating, stays in the library.
 Right-click a file and choose **Edit Subtracks**. The window shows the file as a strip from its
 start to its end, and below it a table with a row for each subtrack.
 
-![The window "Subtracks of Harbor Sessions.mp3". A strip shows three parts with the numbers and titles of the songs. The table below has the start, the end, the length, the title and the artist of each. At the bottom, "CUE file beside it" is checked under "Save in".](./screenshots/edit-subtracks.png)
+![The window "Edit Subtracks of Harbor Sessions.mp3". A strip shows three parts with the numbers and titles of the songs. The table below has the start, the end, the length, the title and the artist of each. At the bottom, "CUE file beside it" is checked under "Save in".](./screenshots/edit-subtracks.png)
 
 To mark the songs of a recording that has none:
 
