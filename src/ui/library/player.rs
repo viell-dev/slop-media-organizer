@@ -1300,7 +1300,8 @@ impl PlayerBar {
         }
         self.show_video(played);
         self.show_clock(played);
-        if slow {
+        // A late menu replaces the warning that it could not be opened.
+        if slow || (changed && menu) {
             self.show_song(played);
         }
     }

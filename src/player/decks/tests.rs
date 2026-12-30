@@ -655,7 +655,9 @@ fn disc_menus_play_the_chosen_video_in_the_same_playlist_entry() {
             &|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Playing && c.chapters.len() == 2 && c.titles.contains(&interview)),
         );
         until(&|event| matches!(event, Event::Length(d, true) if d.as_secs() == 13));
-        until(&|event| at(event, 1));
+        // Two seconds into the Blu-ray interview there is no pop-up, and the top
+        // menu can take more than a second to appear after mpv is asked for it.
+        until(&|event| at(event, 2));
         go(DiscAction::Open);
         until(&|event| matches!(event, Event::Opened(c) if c.menu == DiscMenu::Shown));
         player.choose_title(number, interview.number);

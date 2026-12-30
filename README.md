@@ -744,9 +744,9 @@ To open the menu on the disc itself, right-click the picture and choose **Disc M
 video after that, choose **Disc Menu** again. If the disc has no pop-up menu, the player tries the
 top menu.
 
-- Click a button in the picture, or use the arrow keys and Enter. Backspace asks the disc to go
-  back. Right-click, F11 and Escape still work as in other videos. On the whole screen, move the
-  pointer to the bottom edge to show the player.
+- Click a button in the picture, or use the arrow keys and Enter. Backspace returns to the video
+  or, on some discs, to the previous menu. Right-click, F11 and Escape still work as in other
+  videos. On the whole screen, move the pointer to the bottom edge to show the player.
 - While the menu is open there is no time to jump to. When a video starts, the position bar,
   chapters, audio tracks and subtitles follow it.
 - The disc decides what plays next and can return to its menu. To play a video straight through and
@@ -755,9 +755,15 @@ top menu.
 
 **Disc Menu** needs mpv 0.42 or later with support for the disc format. Some discs have no menu.
 Blu-ray menus made with HDMV work without Java. For BD-J menus, libbluray needs a compatible Java
-runtime and its matching BD-J files. Neither comes with the app. On Debian the package for those
-files is `libbluray-bdj`. If libbluray cannot find them, set `JAVA_HOME` to the Java installation
-and `LIBBLURAY_CP` to the path of `libbluray-j2se-<version>.jar` before starting the app.
+runtime and its matching BD-J files. Neither comes with the app.
+
+- On Debian, the package for the files is `libbluray-bdj`.
+- On Windows, set `JAVA_HOME` to the folder of a 64-bit Java installation. Java 8, 11, 17 and 21
+  worked in tests. Java 25 did not. Put both files in the app's `bin` folder. For example, for
+  libbluray 1.5.0 they are `libbluray-j2se-1.5.0.jar` and `libbluray-awt-j2se-1.5.0.jar`.
+
+If libbluray cannot find Java or the files, set `JAVA_HOME` to the Java installation and
+`LIBBLURAY_CP` to the path of `libbluray-j2se-<version>.jar` before starting the app.
 
 Most discs that you can buy are copy-protected. The app has nothing to undo that, and uses these
 libraries if they are on your system. A copy that was made without the protection needs none of
