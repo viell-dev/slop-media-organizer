@@ -140,26 +140,30 @@ impl Engine {
             }
             self.mpv.set_property("end", "none")?;
             self.navigation.get_or_insert_default();
-        } else if let Some(nav) = &mut self.navigation {
+            self.seeking = None;
+            return self.refresh_disc(false, send);
+        }
+        if let Some(nav) = &mut self.navigation {
             let request = if nav.active {
                 Request::Top
             } else {
                 Request::Popup
             };
+            // Wait until mpv reports the menu. The property already has it now, but if it is
+            // closed again before mpv looks, no change is ever reported.
             nav.request(&self.mpv, request);
-        } else {
-            // Blu-ray only accepts navigation if it was opened in that mode. Let the
-            // disc start with its introductions, which can come before the first menu.
-            let menu = contents::menu(&self.mpv, DiscMenu::Opening);
-            self.close_file()?;
-            self.file.from = Duration::ZERO;
-            self.navigation = Some(Navigation::default());
-            send(self.number, Event::Opened(menu));
-            send(self.number, Event::Sought(Duration::ZERO));
-            return self.start_file(None);
+            self.seeking = None;
+            return Ok(());
         }
-        self.seeking = None;
-        self.refresh_disc(false, send)
+        // Blu-ray only accepts navigation if it was opened in that mode. Let the
+        // disc start with its introductions, which can come before the first menu.
+        let menu = contents::menu(&self.mpv, DiscMenu::Opening);
+        self.close_file()?;
+        self.file.from = Duration::ZERO;
+        self.navigation = Some(Navigation::default());
+        send(self.number, Event::Opened(menu));
+        send(self.number, Event::Sought(Duration::ZERO));
+        self.start_file(None)
     }
 
     pub(super) fn await_menu(
