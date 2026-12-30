@@ -204,6 +204,7 @@ impl Run {
             widgets::<gtk::ColumnView>(&self.window)[0].upcast_ref(),
         ]
         .map(ObjectExt::downgrade);
+        wait_for(|| self.button(button).is_sensitive());
         self.button(button).emit_clicked();
         wait_for(|| !self.window.is_visible());
         drop(self);
@@ -237,8 +238,8 @@ fn convert(library: &Library, other: &Path) {
     assert!(!run.button("Apply").is_sensitive());
     run.check("Include parent folders").set_active(true);
     run.check("Overwrite existing values").set_active(true);
-    assert!(run.button("Apply").is_sensitive());
     wait_for(|| run.says("6 cells would change · 1 file skipped"));
+    assert!(run.button("Apply").is_sensitive());
     assert_eq!(
         run.preview()[2..],
         [
