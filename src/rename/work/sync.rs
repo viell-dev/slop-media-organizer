@@ -12,7 +12,7 @@ use super::{
     journal::Record,
     point,
 };
-use crate::{mounts::Mounts, stat::Stat};
+use crate::{mounts::Mounts, stat::Stat, tr};
 
 /// Have the names of all files of a rename survive a power cut, so that the notes never say more
 /// than has happened.
@@ -40,7 +40,10 @@ pub(super) fn sync(record: &Record) -> Result<(), (PathBuf, io::Error)> {
         }
     }
     if let Some(gone) = record.missing(true).next() {
-        let reason = io::Error::other("the drive is not connected");
+        let reason = io::Error::other(tr!(
+            // Translators: A reason in “{path}: {reason}. Nothing was changed.”
+            "the drive is not connected"
+        ));
         return Err((gone, reason));
     }
     Ok(())

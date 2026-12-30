@@ -17,6 +17,7 @@ use super::{
 use crate::{
     rename::{existing, parent, system},
     stat::Stat,
+    tr,
 };
 
 /// How much is read at once.
@@ -180,7 +181,11 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<Vec<Written>
             None => Trouble::Stopped,
         })?;
         if read != written {
-            let reason = "its copy on the other drive differs from it".to_owned();
+            let reason = tr!(
+                // Translators: In “{path}: {reason}. Nothing was changed.” “it” is the original file.
+                "its copy on the other drive differs from it"
+            )
+            .to_owned();
             return Err(Trouble::file(original, reason));
         }
         let found = Stat::of(&source).map_err(at_original)?;

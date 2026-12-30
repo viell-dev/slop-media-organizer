@@ -32,6 +32,7 @@ use crate::{
     stat::Stat,
     subtracks::is_sheet,
     tags::Kept,
+    tr,
 };
 
 mod fill;
@@ -172,9 +173,23 @@ impl Trouble {
     fn at(path: &Path, error: &io::Error) -> Self {
         match error.kind() {
             io::ErrorKind::CrossesDevices => Self::Apart(path.to_owned()),
-            io::ErrorKind::StorageFull => Self::file(path, "the drive is full".to_owned()),
+            io::ErrorKind::StorageFull => Self::file(
+                path,
+                tr!(
+                    // Translators: In “{path}: {reason}. Nothing was changed.”
+                    "the drive is full"
+                )
+                .to_owned(),
+            ),
             io::ErrorKind::AlreadyExists => {
-                Self::file(path, "there is something with this name by now".to_owned())
+                Self::file(
+                    path,
+                    tr!(
+                        // Translators: In “{path}: {reason}. Nothing was changed.”
+                        "there is something with this name by now"
+                    )
+                    .to_owned(),
+                )
             }
             _ => Self::file(path, access_reason(error)),
         }
@@ -189,7 +204,14 @@ impl Trouble {
 
     /// Another program has changed a file since it was looked at.
     fn changed(path: &Path) -> Self {
-        Self::file(path, "it has changed in the meantime".to_owned())
+        Self::file(
+            path,
+            tr!(
+                // Translators: In “{path}: {reason}. Nothing was changed.” “it” means the file being renamed.
+                "it has changed in the meantime"
+            )
+            .to_owned(),
+        )
     }
 }
 
@@ -280,7 +302,12 @@ impl Renames {
     /// Fails if a file cannot get its new name, or if an earlier rename is still halfway.
     pub fn run(&self, work: &Work, control: &Control<'_>) -> Result<Done, Failure> {
         if self.pending.exists() {
-            let reason = "an earlier one has to be finished first".to_owned();
+            let reason = tr!(
+                // Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
+                // “one” refers to a rename.
+                "an earlier one has to be finished first"
+            )
+            .to_owned();
             return Err(Failure::Stuck(reason));
         }
         let mut result = self.attempt(work, false, control);
@@ -302,7 +329,11 @@ impl Renames {
             Trouble::Stuck(reason) => Failure::Stuck(reason),
             Trouble::Apart(path) => Failure::Failed {
                 path,
-                reason: "its drive does not allow it".to_owned(),
+                reason: tr!(
+                    // Translators: In “{path}: {reason}. Nothing was changed.” “its” refers to the file, “it” to the rename.
+                    "its drive does not allow it"
+                )
+                .to_owned(),
             },
         })
     }
@@ -318,7 +349,13 @@ impl Renames {
             return Ok(finish(journal));
         };
         let lost = self.put_back(&mut journal).map_err(Trouble::Stuck)?;
-        let reason = || "another program has taken it away".to_owned();
+        let reason = || {
+            tr!(
+                // Translators: In “{path}: {reason}. Nothing was changed.” “it” means the file being renamed.
+                "another program has taken it away"
+            )
+            .to_owned()
+        };
         Err(lost
             .first()
             .map_or(trouble, |path| Trouble::file(path, reason())))
@@ -329,7 +366,11 @@ impl Renames {
     fn put_back(&self, journal: &mut Journal) -> Result<Vec<PathBuf>, String> {
         let mut lost = Vec::new();
         let failed = |path: &Path, error: &io::Error| {
-            format!("{}: {}", path.display(), access_reason(error))
+            tr!(
+                "{path}: {reason}",
+                path = path.display(),
+                reason = access_reason(error)
+            )
         };
         let mut undo = |renames: &[Rename]| {
             for rename in renames.iter().rev() {
@@ -385,7 +426,11 @@ impl Renames {
         let record = Record::load(&self.pending).map_err(at_notes)?;
         if let Some(missing) = record.missing(false).next() {
             let missing = missing.display();
-            let reason = format!("the drive at {missing} is not connected");
+            let reason = tr!(
+                // Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
+                "the drive at {missing} is not connected",
+                missing
+            );
             return Err(Failure::Stuck(reason));
         }
         let mut journal = Journal::open(&self.pending).map_err(at_notes)?;
@@ -450,7 +495,8 @@ impl Renames {
         let record = Record::load(&self.last).map_err(|error| vec![access_reason(&error)])?;
         let record = in_real_folders(record);
         let missing = record.missing(false);
-        let missing = missing.map(|at| format!("The drive at {} is not connected.", at.display()));
+        let missing =
+            missing.map(|at| tr!("The drive at {path} is not connected.", path = at.display()));
         let missing: Vec<_> = missing.collect();
         if !missing.is_empty() {
             return Err(missing);
@@ -481,14 +527,15 @@ impl Renames {
                 Ok(None) => {
                     match &mut disc {
                         Some(disc) => disc.keep(Stays::Changed),
-                        None => notes.push(format!("{to} is not there any more.")),
+                        None => notes.push(tr!("{to} is not there any more.", to)),
                     }
                     continue;
                 }
                 Err(error) => {
-                    errors.push(format!(
-                        "{to} cannot be reached: {}.",
-                        access_reason(&error)
+                    errors.push(tr!(
+                        "{to} cannot be reached: {reason}.",
+                        to,
+                        reason = access_reason(&error)
                     ));
                     continue;
                 }
@@ -512,14 +559,18 @@ impl Renames {
             }
             let taken = file.from != file.to && !leaving.contains(&key(&file.from));
             if taken && !matches!(look(&file.from), Ok(None)) {
-                errors.push(format!("There is another file at {from} by now."));
+                errors.push(tr!("There is another file at {from} by now.", from));
             }
             // A file that another program has put in the place of this one goes back like it. Most
             // programs that change tags do that.
             match reversed(file, &record, Mark::from(&found)) {
                 Ok(file) => work.files.push(file),
                 Err(error) => {
-                    errors.push(format!("{to} cannot be read: {}.", access_reason(&error)));
+                    errors.push(tr!(
+                        "{to} cannot be read: {reason}.",
+                        to,
+                        reason = access_reason(&error)
+                    ));
                 }
             }
         }
@@ -559,8 +610,11 @@ fn unwanted<'a>(
             && let Some(other) = stays.get(&(stem, !file.song))
         {
             let (to, other) = (file.to.display(), other.display());
-            notes.push(format!(
-                "{to} stays with {other} to keep the recording and its CUE sheet together."
+            notes.push(tr!(
+                // Translators: {to} and {other} are the paths of the recording and its CUE sheet, in either order.
+                "{to} stays with {other} to keep the recording and its CUE sheet together.",
+                to,
+                other
             ));
             continue;
         }
@@ -578,13 +632,23 @@ fn unwanted<'a>(
 fn why_copy_stays(file: &Moved, same: bool) -> Option<(Stays, String)> {
     let (from, to) = (file.from.display(), file.to.display());
     if !same {
-        let note = format!("{to} has changed since it was copied, so it stays.");
+        let note = tr!("{to} has changed since it was copied, so it stays.", to);
         return Some((Stays::Changed, note));
     }
     let note = match Stat::at(&file.from) {
         Ok(original) if file.was.fits(Mark::from(&original)) => return None,
-        Ok(_) => format!("{to} stays, as {from} is not the same as it was when it was copied."),
-        Err(_) => format!("{to} stays, as {from} is not there any more."),
+        Ok(_) => tr!(
+            // Translators: {to} is the copy and {from} is the original.
+            "{to} stays, as {from} is not the same as it was when it was copied.",
+            to,
+            from
+        ),
+        Err(_) => tr!(
+            // Translators: {to} is the copy and {from} is the original.
+            "{to} stays, as {from} is not there any more.",
+            to,
+            from
+        ),
     };
     Some((Stays::Original, note))
 }
@@ -629,12 +693,16 @@ impl Disc {
     fn note(&self) -> Option<String> {
         let (from, to) = (self.from.display(), self.to.display());
         Some(match self.kept? {
-            Stays::Changed => format!(
-                "The copy of the disc at {to} has changed since it was made, so all of it stays."
+            Stays::Changed => tr!(
+                "The copy of the disc at {to} has changed since it was made, so all of it stays.",
+                to
             ),
-            Stays::Original => format!(
+            Stays::Original => tr!(
+                // Translators: {to} is the copy and {from} is the original.
                 "The copy of the disc at {to} stays, as the disc at {from} is not the same as it \
-                 was when it was copied."
+                 was when it was copied.",
+                to,
+                from
             ),
         })
     }
@@ -651,7 +719,7 @@ impl Disc {
         let taken = discs.iter().filter(|disc| has_more(&disc.from, &leaving));
         let taken = taken.map(|disc| {
             let from = disc.from.display();
-            format!("There is something else at {from} by now.")
+            tr!("There is something else at {from} by now.", from)
         });
         taken.collect()
     }
@@ -1151,7 +1219,11 @@ fn finish(mut journal: Journal) -> Done {
         };
         if let Err(error) = deleted {
             let folder = parent(&unwanted.path).display();
-            left = Some(format!("{folder}: {}", access_reason(&error)));
+            left = Some(tr!(
+                "{path}: {reason}",
+                path = folder,
+                reason = access_reason(&error)
+            ));
         }
     }
     let removed = |folder: &&PathBuf| {
