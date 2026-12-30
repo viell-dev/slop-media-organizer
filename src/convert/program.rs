@@ -17,7 +17,7 @@ use std::{
 };
 
 use super::Target;
-use crate::issues::access_reason;
+use crate::{issues::access_reason, tr};
 
 const NAME: &str = if cfg!(windows) {
     "ffmpeg.exe"
@@ -158,12 +158,23 @@ impl Program {
                 Ok(ended) if ended.success => Ok(lines),
                 Ok(ended) => Err(ended.reason()),
                 Err(Trouble::Failed(reason)) => Err(reason),
-                Err(Trouble::Stopped) => Err("it does not answer".to_owned()),
+                Err(Trouble::Stopped) => Err(tr!(
+                    // Translators: In “{path}: {reason}.” “it” is the program chosen for conversion.
+                    "it does not answer"
+                )
+                .to_owned()),
             }
         };
         let version = says("-version")?;
         let version = version.first().and_then(|line| version_in(line));
-        let version = version.ok_or("it is not FFmpeg")?.to_owned();
+        let version = version
+            .ok_or_else(|| {
+                tr!(
+                    // Translators: In “{path}: {reason}.” “it” is the program chosen for conversion.
+                    "it is not FFmpeg"
+                )
+            })?
+            .to_owned();
         let encoders = says("-encoders")?;
         let encoders: Vec<_> = encoders
             .iter()
@@ -174,7 +185,11 @@ impl Program {
             .filter(|target| encoders.contains(&target.encoder()))
             .collect();
         if targets.is_empty() {
-            return Err("this build cannot make FLAC or MP3 files".to_owned());
+            return Err(tr!(
+                // Translators: In “{path}: {reason}.” The path is to a build of FFmpeg.
+                "this build cannot make FLAC or MP3 files"
+            )
+            .to_owned());
         }
         Ok(Self {
             path: path.to_owned(),
@@ -227,9 +242,14 @@ impl Ended {
     /// What went wrong, in a line. The first one says that, and others only what came of it.
     pub(super) fn reason(&self) -> String {
         let mut lines = self.errors.lines().map(str::trim);
-        let first = lines.find(|line| !line.is_empty());
+        let Some(mut text) = lines.find(|line| !line.is_empty()) else {
+            return tr!(
+                // Translators: In “{path}: {reason}.” “it” means FFmpeg.
+                "it ended without a reason"
+            )
+            .to_owned();
+        };
         // The part of the program that found it is in brackets, with a number that says nothing.
-        let mut text = first.unwrap_or("it ended without a reason");
         while let Some((_, rest)) = text
             .strip_prefix('[')
             .and_then(|rest| rest.split_once("] "))

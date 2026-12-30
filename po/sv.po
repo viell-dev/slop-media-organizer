@@ -8,6 +8,75 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#. Translators: In “{path}: {reason}.” “it” is the program chosen for conversion.
+#: src/convert/program.rs
+msgid "it does not answer"
+msgstr ""
+
+#. Translators: In “{path}: {reason}.” “it” is the program chosen for conversion.
+#: src/convert/program.rs
+msgid "it is not FFmpeg"
+msgstr ""
+
+#. Translators: In “{path}: {reason}.” The path is to a build of FFmpeg.
+#: src/convert/program.rs
+msgid "this build cannot make FLAC or MP3 files"
+msgstr ""
+
+#. Translators: In “{path}: {reason}.” “it” means FFmpeg.
+#: src/convert/program.rs
+msgid "it ended without a reason"
+msgstr ""
+
+#. Translators: {word} is what the user typed. {options} lists FFmpeg options.
+#: src/convert/recipe.rs
+#, rust-format
+msgid "“{word}” is no option that can be used here. There are {options}."
+msgstr ""
+
+#: src/convert/recipe.rs
+#, rust-format
+msgid "A value is missing after “{word}”."
+msgstr ""
+
+#: src/convert/recipe.rs
+msgid "A quotation mark is missing in the options."
+msgstr ""
+
+#. Translators: Audio bit depth, as in “24 bit”.
+#: src/convert/sound.rs
+#, rust-format
+msgid "{bits} bit"
+msgstr ""
+
+#: src/convert/sound.rs src/ui/library/video/menu.rs
+msgid "mono"
+msgstr ""
+
+#: src/convert/sound.rs src/ui/library/video/menu.rs
+#, rust-format
+msgid "{channels} channel"
+msgid_plural "{channels} channels"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/convert/sound.rs
+msgid "Only songs can be converted, and no videos"
+msgstr ""
+
+#. Translators: “It” is the file being converted. Rip Songs is a command.
+#: src/convert/sound.rs
+msgid "It is on a CD, which Rip Songs is for"
+msgstr ""
+
+#: src/convert/target.rs
+msgid "Lossless: the sound stays exactly as it is. Files are about half as large as WAV."
+msgstr ""
+
+#: src/convert/target.rs
+msgid "Lossy: small files that play everywhere. Best variable quality (V0), often about 245 kbit/s."
+msgstr ""
+
 #: src/delete.rs
 msgid "This is your home folder."
 msgstr ""
@@ -8883,19 +8952,8 @@ msgid "Chapter {number} · {start}"
 msgstr ""
 
 #: src/ui/library/video/menu.rs
-msgid "mono"
-msgstr ""
-
-#: src/ui/library/video/menu.rs
 msgid "stereo"
 msgstr ""
-
-#: src/ui/library/video/menu.rs
-#, rust-format
-msgid "{channels} channel"
-msgid_plural "{channels} channels"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/ui/library/video/menu.rs
 #, rust-format

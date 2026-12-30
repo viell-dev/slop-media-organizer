@@ -1,6 +1,7 @@
 //! What there is to choose about new files besides their format.
 
 use super::Target;
+use crate::tr;
 
 /// The bitrates that MP3 has for its higher sample rates, in kbit/s, the best first.
 pub const MP3_BITRATES: [u16; 14] = [
@@ -223,13 +224,15 @@ impl Options {
             // FFmpeg takes what belongs to no option for the name of one more file to write, and it
             // would replace a file with that name. So the app has to know that a value follows.
             if !is_filter && !known.contains(&name) {
-                return Err(format!(
-                    "“{word}” is no option that can be used here. There are {FILTER}, {}.",
-                    known.join(", ")
+                return Err(tr!(
+                    // Translators: {word} is what the user typed. {options} lists FFmpeg options.
+                    "“{word}” is no option that can be used here. There are {options}.",
+                    word,
+                    options = format!("{FILTER}, {}", known.join(", "))
                 ));
             }
             let Some(value) = words.next() else {
-                return Err(format!("A value is missing after “{word}”."));
+                return Err(tr!("A value is missing after “{word}”.", word));
             };
             if is_filter {
                 read.filter = Some(value);
@@ -264,7 +267,7 @@ fn words(text: &str) -> Result<Vec<String>, String> {
         }
     }
     if quote.is_some() {
-        return Err("A quotation mark is missing in the options.".to_owned());
+        return Err(tr!("A quotation mark is missing in the options.").to_owned());
     }
     words.extend(word);
     Ok(words)

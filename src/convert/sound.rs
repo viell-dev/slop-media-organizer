@@ -10,6 +10,7 @@ use crate::{
     player::Part,
     rename::is_lossless,
     tags::{self, Format},
+    tr, tr_count,
 };
 
 /// The highest sample rate that DSD is turned into. Above it, there is little but noise.
@@ -54,6 +55,22 @@ pub(super) struct Shape {
     pub channels: Option<u8>,
 }
 
+fn bit_depth(bits: u8) -> String {
+    tr!(
+        // Translators: Audio bit depth, as in “24 bit”.
+        "{bits} bit",
+        bits
+    )
+}
+
+fn channel_count(channels: u8) -> String {
+    if channels == 1 {
+        tr!("mono").to_owned()
+    } else {
+        tr_count!("{channels} channel", "{channels} channels", channels)
+    }
+}
+
 impl Sound {
     /// Read a file.
     ///
@@ -63,9 +80,15 @@ impl Sound {
         let file = tags::summary(path).map_err(|error| error.reason())?;
         match file.format {
             Format::Video(_) => {
-                return Err("Only songs can be converted, and no videos".to_owned());
+                return Err(tr!("Only songs can be converted, and no videos").to_owned());
             }
-            Format::Cd => return Err("It is on a CD, which Rip Songs is for".to_owned()),
+            Format::Cd => {
+                return Err(tr!(
+                    // Translators: “It” is the file being converted. Rip Songs is a command.
+                    "It is on a CD, which Rip Songs is for"
+                )
+                .to_owned());
+            }
             _ => {}
         }
         let known = is_lossless(file.format);
@@ -119,12 +142,12 @@ impl Sound {
             about.push(format!("{} kHz", f64::from(rate) / 1000.0));
         }
         if self.is_lossless {
-            about.extend(self.bits.map(|bits| format!("{bits} bit")));
+            about.extend(self.bits.map(bit_depth));
         } else if let Some(rate) = u128::from(self.size * 8).checked_div(self.length.as_millis()) {
             about.push(format!("{rate} kbit/s"));
         }
         let channels = self.channels.filter(|count| *count > 2);
-        about.extend(channels.map(|count| format!("{count} channels")));
+        about.extend(channels.map(channel_count));
         about.join(", ")
     }
 
@@ -140,11 +163,8 @@ impl Sound {
         let channels = shape.channels.filter(|_| shape.channels != self.channels);
         let new = [
             rate.map(|rate| format!("{} kHz", f64::from(rate) / 1000.0)),
-            bits.map(|bits| format!("{bits} bit")),
-            channels.map(|count| match count {
-                1 => "mono".to_owned(),
-                _ => format!("{count} channels"),
-            }),
+            bits.map(bit_depth),
+            channels.map(channel_count),
         ];
         let new: Vec<_> = new.into_iter().flatten().collect();
         (!new.is_empty()).then(|| new.join(", "))
