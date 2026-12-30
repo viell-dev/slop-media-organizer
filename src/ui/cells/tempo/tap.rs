@@ -8,7 +8,7 @@ use std::{
 };
 
 use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
-use media_organizer::{folder::bpm, grid::RecordId};
+use media_organizer::{folder::bpm, grid::RecordId, tr, tr_count, tr_in};
 
 use super::Cells;
 use crate::ui::{
@@ -60,31 +60,34 @@ pub(in crate::ui) fn open(
         return;
     };
     if !cells.grid().editable(cell) {
-        cells.report("BPM is read-only");
+        cells.report(tr!("BPM is read-only"));
         return;
     }
     let all = iter::once(&record).chain(others);
     let all: Vec<_> = all
         .filter_map(|&record| bpm::cell(&cells.grid(), record))
         .collect();
-    let title = split::song(&cells.grid(), cell);
-    let title = format!("Tap BPM for “{title}”");
+    let title = tr!(
+        "Tap BPM for “{song}”",
+        song = split::song(&cells.grid(), cell)
+    );
     let taps = Rc::new(RefCell::new(Taps::default()));
     let display = gtk::Label::builder().css_classes(["dialog-title"]).build();
     let tap = gtk::Button::builder()
-        .label("Tap")
+        // Translators: The user presses this button on each beat of the song.
+        .label(tr_in!("button", "Tap"))
         .height_request(56)
         .build();
-    let reset = gtk::Button::with_label("Reset");
+    let reset = gtk::Button::with_label(tr_in!("button", "Reset"));
     let (dialog, apply) = cells.build_dialog(parent, Icon::Play, &title, |content| {
         if let Some(controls) = cells.imp().listen.get().and_then(|listen| listen(record)) {
             controls.set_halign(gtk::Align::Center);
             content.append(&controls);
         }
         content.append(&display);
-        content.append(&gtk::Label::new(Some(
-            "Press Space or click Tap on each beat.",
-        )));
+        content.append(&gtk::Label::new(Some(tr!(
+            "Press Space or click Tap on each beat."
+        ))));
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         tap.set_hexpand(true);
         row.append(&tap);
@@ -92,7 +95,7 @@ pub(in crate::ui) fn open(
         content.append(&row);
         let taps = Rc::clone(&taps);
         Box::new(move |grid| {
-            let bpm = taps.borrow().bpm().ok_or("Tap at least twice")?;
+            let bpm = taps.borrow().bpm().ok_or(tr!("Tap at least twice"))?;
             Ok(changed(
                 grid.resplit(all.iter().map(|&cell| (cell, bpm.clone()))),
             ))
@@ -107,9 +110,14 @@ pub(in crate::ui) fn open(
             reset.set_sensitive(taps.count > 0);
             apply.set_sensitive(taps.count >= 2);
             let text = match taps.bpm() {
-                Some(bpm) => format!("{bpm} BPM · {} taps", taps.count),
-                None if taps.count == 1 => "Tap again".to_owned(),
-                None => "— BPM".to_owned(),
+                Some(bpm) => tr_count!(
+                    "{bpm} BPM · {taps} tap",
+                    "{bpm} BPM · {taps} taps",
+                    taps = taps.count,
+                    bpm
+                ),
+                None if taps.count == 1 => tr!("Tap again").to_owned(),
+                None => tr!("— BPM").to_owned(),
             };
             display.set_text(&text);
         }

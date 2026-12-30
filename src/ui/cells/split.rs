@@ -9,10 +9,10 @@ use media_organizer::{
     folder::splitting::{self, Splitter},
     grid::CellId,
     tags::Split,
+    tr, tr_count,
 };
 
 use super::Cells;
-use crate::ui::editor::count;
 
 /// How opaque the text between names is.
 const JOINER_ALPHA: u16 = u16::MAX / 10 * 7;
@@ -28,7 +28,7 @@ pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, at: CellId, other
     }
     drop(grid);
     parent.error_bell();
-    cells.report("This cell is read-only");
+    cells.report(tr!("This cell is read-only"));
 }
 
 /// Split the selected cells by the best guess for each.
@@ -39,12 +39,17 @@ pub(in crate::ui) fn split_selected(cells: &Cells) {
         splitting::split_selected(&mut cells.grid_mut(), &splitter)
     };
     let split = match outcome.split {
-        0 => "No cells split".to_owned(),
-        split => format!("{} split", count(split, "cell", "cells")),
+        0 => tr!("No cells split").to_owned(),
+        cells => tr_count!("{cells} cell split", "{cells} cells split", cells),
     };
     let message = if outcome.several > 0 {
-        let several = count(outcome.several, "cell", "cells");
-        format!("{split}. {several} with separate values skipped, as these need the dialog")
+        tr_count!(
+            // Translators: {split} is a text such as “2 cells split”.
+            "{split}. {cells} cell with separate values skipped, as these need the dialog",
+            "{split}. {cells} cells with separate values skipped, as these need the dialog",
+            cells = outcome.several,
+            split
+        )
     } else {
         split
     };

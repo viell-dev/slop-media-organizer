@@ -1658,8 +1658,10 @@ msgid "Its new path would be too long."
 msgstr ""
 
 #. Translators: A missing file name in the preview, before the extension.
+#. Translators: There is no value.
 #. Translators: Stands where the value of a tag would be.
-#: src/rename/plan.rs src/ui/issues.rs src/ui/library/now_playing.rs
+#: src/rename/plan.rs src/ui/cells/recovery.rs src/ui/issues.rs
+#: src/ui/library/now_playing.rs
 msgid "(empty)"
 msgstr ""
 
@@ -4081,7 +4083,7 @@ msgstr ""
 msgid "Choose an editable cell in Release type, Release status or Medium"
 msgstr ""
 
-#: src/ui/canvas/imp.rs src/ui/canvas/imp/input.rs
+#: src/ui/canvas/imp.rs src/ui/canvas/imp/input.rs src/ui/cells/split.rs
 msgid "This cell is read-only"
 msgstr ""
 
@@ -4215,7 +4217,7 @@ msgstr ""
 msgid "Fill with Value"
 msgstr ""
 
-#: src/ui/canvas/imp/bulk.rs
+#: src/ui/canvas/imp/bulk.rs src/ui/cells/number.rs
 msgid "Auto-number"
 msgstr ""
 
@@ -4469,6 +4471,155 @@ msgstr ""
 msgid "Cannot expand beyond one million visible rows. Filter the list first."
 msgstr ""
 
+#: src/ui/cells.rs
+msgid "No unsaved change to undo."
+msgstr ""
+
+#: src/ui/cells.rs src/ui/cells/recovery.rs
+msgid "Apply"
+msgstr ""
+
+#: src/ui/cells.rs
+msgid "No cells changed"
+msgstr ""
+
+#: src/ui/cells.rs
+#, rust-format
+msgid "{cells} cell changed"
+msgid_plural "{cells} cells changed"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {tag} is the name of a tag.
+#: src/ui/cells/choose.rs
+#, rust-format
+msgid "{tag} · {cells} cell"
+msgid_plural "{tag} · {cells} cells"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: The choice that leaves a tag such as Release type empty.
+#: src/ui/cells/choose.rs
+msgctxt "value"
+msgid "None"
+msgstr ""
+
+#: src/ui/cells/choose.rs
+msgid "Main type"
+msgstr ""
+
+#: src/ui/cells/choose.rs
+msgid "Suggested values"
+msgstr ""
+
+#: src/ui/cells/choose.rs
+msgid "Further Types"
+msgstr ""
+
+#: src/ui/cells/choose.rs
+msgid "Other Values"
+msgstr ""
+
+#: src/ui/cells/credits.rs
+msgid "A name is too long to edit here"
+msgstr ""
+
+#. Translators: {songs} is “Song title” in quotes, or a number such as “3 Files”.
+#: src/ui/cells/credits.rs
+#, rust-format
+msgid "Edit Credits of {songs}"
+msgstr ""
+
+#: src/ui/cells/credits.rs
+msgid "Role"
+msgstr ""
+
+#. Translators: The heading above the names of people.
+#: src/ui/cells/credits.rs
+msgctxt "heading"
+msgid "Name"
+msgstr ""
+
+#: src/ui/cells/credits.rs
+msgid "Instrument"
+msgstr ""
+
+#: src/ui/cells/credits.rs
+msgid "People"
+msgstr ""
+
+#: src/ui/cells/credits.rs src/ui/cells/pictures.rs src/ui/cells/values.rs
+msgid "_Apply"
+msgstr ""
+
+#: src/ui/cells/credits.rs
+#, rust-format
+msgid "Role {number}"
+msgstr ""
+
+#. Translators: The field for the name of a person in a numbered row.
+#: src/ui/cells/credits.rs
+#, rust-format
+msgid "Name {number}"
+msgstr ""
+
+#: src/ui/cells/credits.rs
+#, rust-format
+msgid "Instrument {number}"
+msgstr ""
+
+#: src/ui/cells/credits.rs
+msgid "This text is too long. Clear it and enter a shorter one."
+msgstr ""
+
+#: src/ui/cells/credits.rs
+msgid "Enter a name in each row, or remove the row."
+msgstr ""
+
+#: src/ui/cells/credits.rs
+msgid "Apply removes everyone who was in this list."
+msgstr ""
+
+#: src/ui/cells/credits.rs
+msgid "The order counts among people with the same role."
+msgstr ""
+
+#: src/ui/cells/credits.rs
+msgid "This list is for all files."
+msgstr ""
+
+#. Translators: “They” are all of the files.
+#: src/ui/cells/credits.rs
+msgid "They also have other people, who stay as they are."
+msgstr ""
+
+#. Translators: {others} and {files} are numbers of files.
+#: src/ui/cells/credits.rs
+#, rust-format
+msgid "{others} of the {files} also has other people, who stay as they are."
+msgid_plural "{others} of the {files} also have other people, who stay as they are."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/credits.rs
+msgid "Locked tags get the same people in all files."
+msgstr ""
+
+#: src/ui/cells/credits.rs
+#, rust-format
+msgid "{unread} more file has not been read, and stays as it is."
+msgid_plural "{unread} more files have not been read, and stay as they are."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {role} is one such as “Composer” or “Performer”.
+#: src/ui/cells/credits.rs
+#, rust-format
+msgid "{files} file has no place for {role}."
+msgid_plural "{files} files have no place for {role}."
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/cells/lookup/search.rs
 msgctxt "release column"
 msgid "Date"
@@ -4494,14 +4645,729 @@ msgctxt "release column"
 msgid "Tracks"
 msgstr ""
 
-#: src/ui/dialog.rs src/ui/library/deleting.rs src/ui/library/subtracks.rs
-msgid "Close"
+#: src/ui/cells/lyrics.rs
+#, rust-format
+msgid "Lyrics of “{song}”"
 msgstr ""
 
-#: src/ui/dialog.rs src/ui/editor.rs src/ui/editor/saving.rs src/ui/library.rs
-#: src/ui/library/forgetting.rs src/ui/library/libraries.rs
-#: src/ui/library/subtracks.rs src/ui/library/updates.rs
+#: src/ui/cells/lyrics.rs
+#, rust-format
+msgid "Lyrics of {files} File"
+msgid_plural "Lyrics of {files} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/lyrics.rs
+#, rust-format
+msgid "These files have different lyrics now. With OK, all of them get this text, which is that of “{song}”."
+msgstr ""
+
+#: src/ui/cells/lyrics.rs
+msgid "_OK"
+msgstr ""
+
+#: src/ui/cells/lyrics.rs
+msgid "Ctrl+Enter"
+msgstr ""
+
+#: src/ui/cells/lyrics.rs src/ui/cells/split/dialog.rs
+#: src/ui/library/subtracks.rs
+msgid "_Cancel"
+msgstr ""
+
+#: src/ui/cells/lyrics.rs
+msgid "Discard the changes to the lyrics?"
+msgstr ""
+
+#: src/ui/cells/lyrics.rs src/ui/dialog.rs src/ui/editor.rs
+#: src/ui/editor/saving.rs src/ui/library.rs src/ui/library/forgetting.rs
+#: src/ui/library/libraries.rs src/ui/library/subtracks.rs
+#: src/ui/library/updates.rs
 msgid "Cancel"
+msgstr ""
+
+#: src/ui/cells/lyrics.rs src/ui/library/subtracks.rs
+msgid "Discard Changes"
+msgstr ""
+
+#: src/ui/cells/lyrics/text.rs
+msgid "Open _File"
+msgstr ""
+
+#: src/ui/cells/lyrics/text.rs
+msgid "Take the text of an .lrc or .txt file"
+msgstr ""
+
+#: src/ui/cells/lyrics/text.rs
+msgid "_Remove Times"
+msgstr ""
+
+#: src/ui/cells/lyrics/text.rs
+msgid "Take the times such as [01:23.45] out, for players that show them"
+msgstr ""
+
+#: src/ui/cells/lyrics/text.rs
+msgid "Lyrics (.lrc, .txt)"
+msgstr ""
+
+#: src/ui/cells/lyrics/text.rs src/ui/cells/pictures.rs
+#: src/ui/library/subtracks.rs
+msgid "All files"
+msgstr ""
+
+#: src/ui/cells/lyrics/text.rs
+msgid "Open Lyrics"
+msgstr ""
+
+#: src/ui/cells/lyrics/text.rs
+#, rust-format
+msgid "Could not read the file: {error}"
+msgstr ""
+
+#. Translators: {scope} is a text such as “Track number · rows 1 through 12”.
+#: src/ui/cells/number.rs
+#, rust-format
+msgid "Start value for {scope}"
+msgstr ""
+
+#: src/ui/cells/number.rs
+msgid "Minimum digits"
+msgstr ""
+
+#: src/ui/cells/number.rs
+msgid "Enter a nonnegative integer for the start value."
+msgstr ""
+
+#. Translators: {songs} is “Song title” in quotes, or a number such as “3 Files”.
+#: src/ui/cells/pictures.rs
+#, rust-format
+msgid "Edit Pictures of {songs}"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Repa_ir All"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Store the pictures and their descriptions as they were before"
+msgstr ""
+
+#: src/ui/cells/pictures.rs src/ui/cells/rows.rs src/ui/cells/split/dialog.rs
+msgid "_Add"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Give all of these files another picture"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Past_e"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Add the picture or the picture files on the clipboard (Ctrl+V)"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Re_place"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Take another picture in place of this one"
+msgstr ""
+
+#: src/ui/cells/pictures.rs src/ui/cells/rows.rs src/ui/cells/split/dialog.rs
+#: src/ui/library/subtracks/removal.rs
+msgid "_Remove"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Take the selected pictures out of the files"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "_Open"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Show the picture in the image viewer"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "_Save As"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Write the picture to a file of its own"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Replace the _front covers that the files have"
+msgstr ""
+
+#. Translators: What a picture shows, such as the front cover.
+#: src/ui/cells/pictures.rs
+msgctxt "picture"
+msgid "_Type"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "_Description"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "There are no pictures. Drop picture files here, or press Ctrl+V."
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "There are no pictures"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "You can undo the edit before saving."
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Add Picture"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Replace Picture"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+#, rust-format
+msgid "Saved the picture as {name}."
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+#, rust-format
+msgid "Could not save the picture: {reason}"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Save Picture As"
+msgstr ""
+
+#: src/ui/cells/pictures.rs
+msgid "Pictures (.jpg, .png)"
+msgstr ""
+
+#: src/ui/cells/pictures/adding.rs
+msgid "This is only a link to a picture. Copy the picture itself, or save it as a file first."
+msgstr ""
+
+#: src/ui/cells/pictures/adding.rs
+msgid "There is no picture on the clipboard."
+msgstr ""
+
+#: src/ui/cells/pictures/adding.rs
+msgid "You can only add picture files, not a folder."
+msgstr ""
+
+#: src/ui/cells/pictures/adding.rs
+#, rust-format
+msgid "Cannot read the clipboard: {error}."
+msgstr ""
+
+#: src/ui/cells/pictures/adding.rs
+msgid "Reading the picture…"
+msgstr ""
+
+#. Translators: {reason} is a sentence about the first of these files.
+#: src/ui/cells/pictures/adding.rs
+#, rust-format
+msgid "Left out {left_out} of {total} file. {reason}"
+msgid_plural "Left out {left_out} of {total} files. {reason}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/pictures/reading.rs
+#, rust-format
+msgid "Reading {done} of {total}"
+msgstr ""
+
+#: src/ui/cells/pictures/row.rs
+msgid "Damaged by Windows"
+msgstr ""
+
+#: src/ui/cells/pictures/row.rs
+#, rust-format
+msgid "Damaged by Windows in {files} file"
+msgid_plural "Damaged by Windows in {files} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/pictures/row.rs
+msgid "Replaced by the new cover"
+msgstr ""
+
+#. Translators: Such a picture in a WebM file can be removed, but not changed.
+#: src/ui/cells/pictures/row.rs
+msgid "WebM · Remove only"
+msgstr ""
+
+#: src/ui/cells/pictures/row.rs
+msgctxt "picture"
+msgid "New"
+msgstr ""
+
+#: src/ui/cells/pictures/row.rs
+#, rust-format
+msgid "All {total} file"
+msgid_plural "All {total} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/pictures/row.rs
+#, rust-format
+msgid "{files} of {total} file"
+msgid_plural "{files} of {total} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: The last line below the names of some songs.
+#: src/ui/cells/pictures/row.rs
+#, rust-format
+msgid "and {songs} more"
+msgid_plural "and {songs} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/recovery.rs
+msgctxt "file"
+msgid "Changed"
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "The file was read again. Your edits are still pending."
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgctxt "file"
+msgid "Missing"
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "Reconnect the drive or restore the file, then try again."
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "Cannot read"
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "The file could not be read. Check the file and your access to it."
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "Different recording"
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "Another recording has taken this file’s place. Restore the original to use your edits."
+msgstr ""
+
+#: src/ui/cells/recovery.rs src/ui/editor.rs
+msgid "Review Edits"
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+#, rust-format
+msgid "{files} file saved"
+msgid_plural "{files} files saved"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/recovery.rs
+#, rust-format
+msgid "{files} file to review"
+msgid_plural "{files} files to review"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/recovery.rs
+msgid "You can undo your choices in the editor. Only Save writes to files."
+msgstr ""
+
+#: src/ui/cells/recovery.rs src/ui/library/updates.rs
+msgid "Try Again"
+msgstr ""
+
+#. Translators: The edit removes the value.
+#: src/ui/cells/recovery.rs
+msgid "(clear)"
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "Use the editor for splits, pictures, subtracks and values kept only in the library."
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "Your edit"
+msgstr ""
+
+#. Translators: The value that is in the file now.
+#: src/ui/cells/recovery.rs
+msgid "In file"
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "Discard edits for this file"
+msgstr ""
+
+#: src/ui/cells/recovery.rs
+msgid "Reading…"
+msgstr ""
+
+#: src/ui/cells/rows.rs src/ui/cells/split/dialog.rs
+msgid "Move _Up"
+msgstr ""
+
+#: src/ui/cells/rows.rs src/ui/cells/split/dialog.rs
+msgid "Move _Down"
+msgstr ""
+
+#: src/ui/cells/split.rs
+msgid "No cells split"
+msgstr ""
+
+#: src/ui/cells/split.rs
+#, rust-format
+msgid "{cells} cell split"
+msgid_plural "{cells} cells split"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {split} is a text such as “2 cells split”.
+#: src/ui/cells/split.rs
+#, rust-format
+msgid "{split}. {cells} cell with separate values skipped, as these need the dialog"
+msgid_plural "{split}. {cells} cells with separate values skipped, as these need the dialog"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
+#. such as “3 Files”.
+#: src/ui/cells/split/dialog.rs src/ui/cells/values.rs
+#, rust-format
+msgid "Split {tag} of {songs}"
+msgstr ""
+
+#. Translators: The title of a song in quotes.
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "“{song}”"
+msgstr ""
+
+#. Translators: Part of titles such as “Edit Pictures of 3 Files”.
+#. Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
+#. Translators: A part of menu items such as “Convert 2 Files”.
+#: src/ui/cells/split/dialog.rs src/ui/editor.rs src/ui/library/rows.rs
+#, rust-format
+msgid "{files} File"
+msgid_plural "{files} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Add a name below the selected one"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Take the selected name and the text before it out of the tag"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Let the name change places with the one above"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Let the name change places with the one below"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "_Join with Previous"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Make the selected name and the one above a single one"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "_Never Split"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Have a name stay whole from now on"
+msgstr ""
+
+#. Translators: Joiners are the texts between names, such as “feat.” or “&”.
+#: src/ui/cells/split/dialog.rs
+msgid "Re_place joiners"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Remove Spl_it"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Keep the text, but as a single name"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs src/ui/library/subtracks.rs
+msgid "_Split"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Names"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Text before"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "_Guessed from"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "The tag now"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Afterwards"
+msgstr ""
+
+#. Translators: These say where a guess about the names in a text comes from.
+#: src/ui/cells/split/dialog.rs
+msgid "The split of the tag"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Separate values"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Names in the file"
+msgstr ""
+
+#. Translators: The texts between names, such as “feat.” or “&”.
+#: src/ui/cells/split/dialog.rs
+msgid "Joiners"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "Text before name {number}"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Nothing comes before the first name. To put another one first, add it and move it up"
+msgstr ""
+
+#. Translators: The name of an entry, for screen readers, such as “Artist 2”.
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "{tag} {number}"
+msgstr ""
+
+#. Translators: A joiner is a text between names, such as “feat.” or “&”.
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "Enter the text before name {number}, such as a joiner."
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "Enter the text between “{one}” and “{other}”, such as “ & ” with its spaces."
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "Enter a name in row {row}."
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "Enter a name in row {row}, or remove the row."
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "Files mark the parts of a split with ␟. Remove it from row {row}."
+msgstr ""
+
+#. Translators: {tag} is a tag with a sort order, such as “Artist”.
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "{tag} is not split. The library only uses a sort order with as many names."
+msgstr ""
+
+#. Translators: {tag} is a tag with a sort order, such as “Artist”.
+#: src/ui/cells/split/dialog.rs
+#, rust-format
+msgid "{tag} has {names} name. The library only uses a sort order with as many names."
+msgid_plural "{tag} has {names} names. The library only uses a sort order with as many names."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Never Split"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "This name stays whole from now on, also within a longer text. The Multiple Artists page of the settings lists such names."
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "Name that is never split"
+msgstr ""
+
+#: src/ui/cells/tempo.rs src/ui/editor/tempo.rs
+msgid "Calculate BPM"
+msgstr ""
+
+#: src/ui/cells/tempo.rs
+msgid "Replace existing BPM values"
+msgstr ""
+
+#: src/ui/cells/tempo.rs
+msgid "Calculate"
+msgstr ""
+
+#: src/ui/cells/tempo.rs src/ui/editor/saving.rs src/ui/library/deleting.rs
+#: src/ui/library/editor_playback.rs src/ui/library/subtracks.rs
+msgid "Stop"
+msgstr ""
+
+#. Translators: How many songs have a consistent and an unsure BPM.
+#: src/ui/cells/tempo.rs
+#, rust-format
+msgid "BPM · {consistent} consistent · {unsure} unsure"
+msgstr ""
+
+#. Translators: How many files were skipped.
+#: src/ui/cells/tempo.rs src/ui/editor/gain.rs
+#, rust-format
+msgid "{skipped} skipped"
+msgid_plural "{skipped} skipped"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/tempo.rs src/ui/editor/gain.rs src/ui/editor/saving.rs
+msgid "Stopped"
+msgstr ""
+
+#: src/ui/cells/tempo.rs
+#, rust-format
+msgid "This calculates the tempo of {songs} song from the sound."
+msgid_plural "This calculates the tempo of {songs} songs from the sound."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/tempo.rs
+msgid "Calculated tempos can be wildly wrong. Consistent means the estimates agree. Even halving or doubling the number may miss the beat. Check by ear before saving."
+msgstr ""
+
+#: src/ui/cells/tempo.rs
+msgid "A question mark beside a row and its BPM means the result is unsure."
+msgstr ""
+
+#: src/ui/cells/tempo.rs
+msgid "Consistent BPM · Both detectors and three parts of the song agree"
+msgstr ""
+
+#: src/ui/cells/tempo.rs
+msgid "Unsure BPM · Tap along to check the tempo"
+msgstr ""
+
+#: src/ui/cells/tempo/tap.rs
+msgid "BPM is read-only"
+msgstr ""
+
+#: src/ui/cells/tempo/tap.rs
+#, rust-format
+msgid "Tap BPM for “{song}”"
+msgstr ""
+
+#. Translators: The user presses this button on each beat of the song.
+#: src/ui/cells/tempo/tap.rs
+msgctxt "button"
+msgid "Tap"
+msgstr ""
+
+#: src/ui/cells/tempo/tap.rs
+msgctxt "button"
+msgid "Reset"
+msgstr ""
+
+#: src/ui/cells/tempo/tap.rs
+msgid "Press Space or click Tap on each beat."
+msgstr ""
+
+#: src/ui/cells/tempo/tap.rs
+msgid "Tap at least twice"
+msgstr ""
+
+#: src/ui/cells/tempo/tap.rs
+#, rust-format
+msgid "{bpm} BPM · {taps} tap"
+msgid_plural "{bpm} BPM · {taps} taps"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/cells/tempo/tap.rs
+msgid "Tap again"
+msgstr ""
+
+#: src/ui/cells/tempo/tap.rs
+msgid "— BPM"
+msgstr ""
+
+#: src/ui/cells/values.rs
+msgid "To split this text, turn on NUL characters under Settings → Multiple Values"
+msgstr ""
+
+#: src/ui/cells/values.rs
+msgid "Choose a cell of artists, or of a tag with several values such as Genre or Label"
+msgstr ""
+
+#: src/ui/cells/values.rs
+msgid "A value is too long to edit here. The cell was left unchanged"
+msgstr ""
+
+#: src/ui/cells/values.rs
+msgid "Values"
+msgstr ""
+
+#: src/ui/cells/values.rs
+#, rust-format
+msgid "Value {number}"
+msgstr ""
+
+#: src/ui/cells/values.rs
+msgid "A value is too long. Clear it and enter a shorter text."
+msgstr ""
+
+#: src/ui/cells/values.rs
+msgid "Fill in the empty value or remove it."
+msgstr ""
+
+#: src/ui/cells/values.rs
+msgid "Apply clears the tag."
+msgstr ""
+
+#: src/ui/cells/values.rs
+msgid "Where the tag holds only one value, Save joins these with a semicolon and a space."
+msgstr ""
+
+#: src/ui/cells/values.rs
+msgid "Each row is one value. You can undo the edit before saving."
+msgstr ""
+
+#: src/ui/dialog.rs src/ui/library/deleting.rs src/ui/library/subtracks.rs
+msgid "Close"
 msgstr ""
 
 #: src/ui/dialog.rs
@@ -4511,10 +5377,6 @@ msgstr ""
 
 #: src/ui/dialog.rs
 msgid "Delete"
-msgstr ""
-
-#: src/ui/editor.rs
-msgid "Review Edits"
 msgstr ""
 
 #: src/ui/editor.rs
@@ -4554,15 +5416,6 @@ msgstr[1] ""
 #, rust-format
 msgid "Edit Tags of {songs} Subtrack"
 msgid_plural "Edit Tags of {songs} Subtracks"
-msgstr[0] ""
-msgstr[1] ""
-
-#. Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
-#. Translators: A part of menu items such as “Convert 2 Files”.
-#: src/ui/editor.rs src/ui/library/rows.rs
-#, rust-format
-msgid "{files} File"
-msgid_plural "{files} Files"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -4655,14 +5508,6 @@ msgid_plural "{partly} partly"
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: How many files were skipped.
-#: src/ui/editor/gain.rs
-#, rust-format
-msgid "{skipped} skipped"
-msgid_plural "{skipped} skipped"
-msgstr[0] ""
-msgstr[1] ""
-
 #. Translators: How many files have no album.
 #: src/ui/editor/gain.rs
 #, rust-format
@@ -4683,10 +5528,6 @@ msgstr[1] ""
 msgid "Info lists the edits in hidden columns"
 msgstr ""
 
-#: src/ui/editor/gain.rs src/ui/editor/saving.rs
-msgid "Stopped"
-msgstr ""
-
 #: src/ui/editor/saving.rs
 msgid "Save"
 msgstr ""
@@ -4705,11 +5546,6 @@ msgstr ""
 
 #: src/ui/editor/saving.rs
 msgid "Wait for the files to finish loading"
-msgstr ""
-
-#: src/ui/editor/saving.rs src/ui/library/deleting.rs
-#: src/ui/library/editor_playback.rs src/ui/library/subtracks.rs
-msgid "Stop"
 msgstr ""
 
 #: src/ui/editor/saving.rs
@@ -4743,10 +5579,6 @@ msgstr ""
 
 #: src/ui/editor/tempo.rs
 msgid "Tap BPM"
-msgstr ""
-
-#: src/ui/editor/tempo.rs
-msgid "Calculate BPM"
 msgstr ""
 
 #: src/ui/editor/tempo.rs
@@ -6270,10 +7102,6 @@ msgid "Edit Subtracks of {name}"
 msgstr ""
 
 #: src/ui/library/subtracks.rs
-msgid "_Cancel"
-msgstr ""
-
-#: src/ui/library/subtracks.rs
 msgid "_Tags of the audio file"
 msgstr ""
 
@@ -6343,10 +7171,6 @@ msgid "Discard the changes to the subtracks?"
 msgstr ""
 
 #: src/ui/library/subtracks.rs
-msgid "Discard Changes"
-msgstr ""
-
-#: src/ui/library/subtracks.rs
 msgid "It is not known how long this file is, so it cannot be divided."
 msgstr ""
 
@@ -6380,10 +7204,6 @@ msgid "CUE sheets (.cue)"
 msgstr ""
 
 #: src/ui/library/subtracks.rs
-msgid "All files"
-msgstr ""
-
-#: src/ui/library/subtracks.rs
 msgid "Could not use this CUE sheet"
 msgstr ""
 
@@ -6393,10 +7213,6 @@ msgstr ""
 
 #: src/ui/library/subtracks.rs
 msgid "The subtracks that there are keep their titles and artists, from the first one on."
-msgstr ""
-
-#: src/ui/library/subtracks.rs
-msgid "_Split"
 msgstr ""
 
 #: src/ui/library/subtracks.rs
@@ -6456,10 +7272,6 @@ msgstr ""
 
 #: src/ui/library/subtracks/removal.rs
 msgid "Reading the files…"
-msgstr ""
-
-#: src/ui/library/subtracks/removal.rs
-msgid "_Remove"
 msgstr ""
 
 #: src/ui/library/subtracks/removal.rs
@@ -6638,10 +7450,6 @@ msgstr ""
 
 #: src/ui/library/updates.rs
 msgid "Later"
-msgstr ""
-
-#: src/ui/library/updates.rs
-msgid "Try Again"
 msgstr ""
 
 #: src/ui/library/updates.rs

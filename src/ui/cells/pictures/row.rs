@@ -6,6 +6,7 @@ use gtk::{accessible::Property, glib, prelude::*};
 use media_organizer::{
     folder::pictures::{Fate, Shown},
     grid::{Grid, RecordId},
+    tr, tr_count, tr_in,
 };
 
 use super::{super::split::song, named};
@@ -113,21 +114,33 @@ impl Row {
             label.set_visible(!text.is_empty());
         };
         let damage = match shown.damaged {
-            files if files == shown.files.len() => "Damaged by Windows".to_owned(),
-            files => format!("Damaged by Windows in {files}"),
+            files if files == shown.files.len() => tr!("Damaged by Windows").to_owned(),
+            files => tr_count!(
+                "Damaged by Windows in {files} file",
+                "Damaged by Windows in {files} files",
+                files
+            ),
         };
         let state = match shown.fate {
-            Fate::Replaced => "Replaced by the new cover",
+            Fate::Replaced => tr!("Replaced by the new cover"),
             Fate::Locked(reason) => reason,
-            _ if shown.remove_only => "WebM · Remove only",
-            _ if shown.picture.is_new() => "New",
+            // Translators: Such a picture in a WebM file can be removed, but not changed.
+            _ if shown.remove_only => tr!("WebM · Remove only"),
+            _ if shown.picture.is_new() => tr_in!("picture", "New"),
             _ if shown.damaged > 0 => &damage,
             _ => "",
         };
         let count = match shown.files.len() {
             _ if total == 1 => String::new(),
-            files if files == total => format!("All {total} files"),
-            files => format!("{files} of {total} files"),
+            files if files == total => {
+                tr_count!("All {total} file", "All {total} files", total)
+            }
+            files => tr_count!(
+                "{files} of {total} file",
+                "{files} of {total} files",
+                total,
+                files
+            ),
         };
         let name = shown.picture.name();
         let facts = shown.picture.facts(preview.map(Preview::size)).join(" · ");
@@ -162,7 +175,12 @@ fn names(grid: &Grid, files: &[RecordId]) -> String {
     let shown = files.iter().take(MOST_NAMES);
     let mut names: Vec<_> = shown.map(|file| song(grid, named(*file))).collect();
     if files.len() > MOST_NAMES {
-        names.push(format!("and {} more", files.len() - MOST_NAMES));
+        names.push(tr_count!(
+            // Translators: The last line below the names of some songs.
+            "and {songs} more",
+            "and {songs} more",
+            songs = files.len() - MOST_NAMES
+        ));
     }
     names.join("\n")
 }

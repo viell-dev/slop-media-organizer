@@ -3,7 +3,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gtk::{accessible::Property, glib, pango, prelude::*, subclass::prelude::*};
-use media_organizer::{folder::values, grid::CellId};
+use media_organizer::{folder::values, grid::CellId, tr};
 
 use super::{Cells, entry_limit, rows::Rows, split::songs};
 use crate::ui::{dialog, icons::Icon};
@@ -30,23 +30,25 @@ pub(in crate::ui) fn open_for(
     let rules = cells.imp().value_rules.borrow();
     let Some(mut proposed) = values::proposed(&grid, cell, &rules) else {
         let reason = if values::available(&grid, cell) {
-            "To split this text, turn on NUL characters under Settings → Multiple Values"
+            tr!("To split this text, turn on NUL characters under Settings → Multiple Values")
         } else {
-            "Choose a cell of artists, or of a tag with several values such as Genre or Label"
+            tr!("Choose a cell of artists, or of a tag with several values such as Genre or Label")
         };
         parent.error_bell();
         cells.report(reason);
         return;
     };
     if proposed.iter().any(|text| !entry_limit::fits(text)) {
-        cells.report("A value is too long to edit here. The cell was left unchanged");
+        cells.report(tr!(
+            "A value is too long to edit here. The cell was left unchanged"
+        ));
         return;
     }
     cells.report("");
-    let title = format!(
-        "Split {} of {}",
-        grid.title(cell.field),
-        songs(&grid, cell, targets.len())
+    let title = tr!(
+        "Split {tag} of {songs}",
+        tag = grid.title(cell.field),
+        songs = songs(&grid, cell, targets.len())
     );
     let (window, content) = dialog::titled(parent, Icon::Split, &title, 520);
     let text = grid.value(cell);
@@ -106,12 +108,12 @@ struct List {
 
 impl List {
     fn new(content: &gtk::Box, together: bool) -> Rc<Self> {
-        let rows = Rows::new(content, "Values", None);
+        let rows = Rows::new(content, tr!("Values"), None);
         let list = Rc::new(Self {
             rows,
             message: gtk::Label::builder().xalign(0.0).wrap(true).build(),
             together,
-            apply: gtk::Button::with_mnemonic("_Apply"),
+            apply: gtk::Button::with_mnemonic(tr!("_Apply")),
         });
         content.append(&list.message);
         list.rows.connect(
@@ -146,21 +148,24 @@ impl List {
     fn update(&self) {
         let entries: Vec<_> = self.entries().collect();
         for (index, entry) in entries.iter().enumerate() {
-            entry.update_property(&[Property::Label(&format!("Value {}", index + 1))]);
+            entry.update_property(&[Property::Label(&tr!("Value {number}", number = index + 1))]);
         }
         let cut = entries.iter().any(|entry| entry.has_css_class("error"));
         let empty = entries.iter().any(|entry| entry.text().trim().is_empty());
         self.apply.set_sensitive(!cut && !empty);
         self.message.set_text(if cut {
-            "A value is too long. Clear it and enter a shorter text."
+            tr!("A value is too long. Clear it and enter a shorter text.")
         } else if empty {
-            "Fill in the empty value or remove it."
+            tr!("Fill in the empty value or remove it.")
         } else if entries.is_empty() {
-            "Apply clears the tag."
+            tr!("Apply clears the tag.")
         } else if self.together && entries.len() > 1 {
-            "Where the tag holds only one value, Save joins these with a semicolon and a space."
+            tr!(
+                "Where the tag holds only one value, Save joins these with a semicolon and a \
+                 space."
+            )
         } else {
-            "Each row is one value. You can undo the edit before saving."
+            tr!("Each row is one value. You can undo the edit before saving.")
         });
     }
 }

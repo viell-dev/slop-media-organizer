@@ -7,7 +7,10 @@ mod windows;
 use std::{fmt::Display, path::PathBuf, rc::Rc};
 
 use gtk::{gdk, gio, glib, prelude::*};
-use media_organizer::tags::pictures::{LIMIT, Picture};
+use media_organizer::{
+    tags::pictures::{LIMIT, Picture},
+    tr, tr_count,
+};
 
 use super::Dialog;
 use crate::ui::picture::{Preview, added};
@@ -15,10 +18,6 @@ use crate::ui::picture::{Preview, added};
 /// The formats that files can have. Programs often offer a copied picture in both, and PNG keeps all
 /// of it then.
 const FORMATS: [&str; 2] = ["image/png", "image/jpeg"];
-
-const NOTHING: &str = "There is no picture on the clipboard.";
-const LINK: &str =
-    "This is only a link to a picture. Copy the picture itself, or save it as a file first.";
 
 /// New pictures that are still to be read.
 pub(super) enum New {
@@ -39,7 +38,11 @@ impl New {
         let files = files.files();
         let paths: Vec<_> = files.iter().filter_map(FileExt::path).collect();
         if paths.is_empty() {
-            return (!files.is_empty()).then(|| Err(LINK.to_owned()));
+            let link = tr!(
+                "This is only a link to a picture. Copy the picture itself, or save it as a file \
+                 first."
+            );
+            return (!files.is_empty()).then(|| Err(link.to_owned()));
         }
         Some(Ok(Self::Files(paths)))
     }
@@ -50,7 +53,7 @@ impl New {
             Some(Ok(files)) => return Ok(files),
             // There can be a picture too.
             Some(Err(reason)) => reason,
-            None => NOTHING.to_owned(),
+            None => tr!("There is no picture on the clipboard.").to_owned(),
         };
         let formats = clipboard.formats().union_deserialize_types();
         let mut known = FORMATS.into_iter();
@@ -94,7 +97,7 @@ impl New {
                 let is_one = paths.len() == 1;
                 let read = |path: PathBuf| {
                     let read = if path.is_dir() {
-                        Err("You can only add picture files, not a folder.".to_owned())
+                        Err(tr!("You can only add picture files, not a folder.").to_owned())
                     } else {
                         added(Picture::open(&path))
                     };
@@ -114,9 +117,9 @@ impl New {
 
 fn failed(error: impl Display) -> String {
     let error = error.to_string();
-    format!(
-        "Cannot read the clipboard: {}.",
-        error.trim_end_matches('.')
+    tr!(
+        "Cannot read the clipboard: {error}.",
+        error = error.trim_end_matches('.')
     )
 }
 
@@ -185,7 +188,7 @@ impl Dialog {
     }
 
     fn wait(&self) {
-        self.message.set_text("Reading the picture…");
+        self.message.set_text(tr!("Reading the picture…"));
         self.set_busy(true);
     }
 
@@ -215,11 +218,17 @@ impl Dialog {
             });
         }
         if let Some(reason) = left_out.first() {
-            let count = left_out.len();
             self.update(Some(&if total == 1 {
                 reason.clone()
             } else {
-                format!("Left out {count} of {total} files. {reason}")
+                tr_count!(
+                    // Translators: {reason} is a sentence about the first of these files.
+                    "Left out {left_out} of {total} file. {reason}",
+                    "Left out {left_out} of {total} files. {reason}",
+                    total,
+                    left_out = left_out.len(),
+                    reason
+                )
             }));
         }
         match number {

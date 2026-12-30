@@ -9,6 +9,7 @@ use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::{
     lyrics::{self, Lyrics, in_lines},
     tags::Field,
+    tr,
 };
 
 /// How long to look for the file beside a song before the user can choose one.
@@ -43,15 +44,18 @@ impl Default for Text {
                 .tooltip_text(tip)
                 .build()
         };
-        let from_file = button("Open _File", "Take the text of an .lrc or .txt file");
+        let from_file = button(
+            tr!("Open _File"),
+            tr!("Take the text of an .lrc or .txt file"),
+        );
         view.bind_property("sensitive", &from_file, "sensitive")
             .build();
         Self {
             view,
             from_file,
             remove: button(
-                "_Remove Times",
-                "Take the times such as [01:23.45] out, for players that show them",
+                tr!("_Remove Times"),
+                tr!("Take the times such as [01:23.45] out, for players that show them"),
             ),
             message: gtk::Label::builder()
                 .wrap(true)
@@ -121,8 +125,8 @@ impl Text {
     ) -> Option<String> {
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         for (name, extensions) in [
-            ("Lyrics (.lrc, .txt)", &["lrc", "txt"][..]),
-            ("All files", &[]),
+            (tr!("Lyrics (.lrc, .txt)"), &["lrc", "txt"][..]),
+            (tr!("All files"), &[]),
         ] {
             let filter = gtk::FileFilter::new();
             filter.set_name(Some(name));
@@ -135,7 +139,7 @@ impl Text {
             filters.append(&filter);
         }
         let chooser = gtk::FileDialog::builder()
-            .title("Open Lyrics")
+            .title(tr!("Open Lyrics"))
             .modal(true)
             .filters(&filters)
             .build();
@@ -165,7 +169,7 @@ impl Text {
             Ok(text) => Some(text),
             Err(error) => {
                 self.message
-                    .set_text(&format!("Could not read the file: {error}"));
+                    .set_text(&tr!("Could not read the file: {error}", error));
                 self.message.set_visible(true);
                 None
             }

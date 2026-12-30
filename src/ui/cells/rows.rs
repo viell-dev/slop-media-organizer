@@ -6,6 +6,7 @@ use std::{
 };
 
 use gtk::{accessible::Property, glib, prelude::*};
+use media_organizer::tr;
 
 use super::entry_limit;
 use crate::ui::{TRAILING, dialog};
@@ -55,12 +56,12 @@ impl Rows {
             buttons.append(&button);
             button
         };
-        let add = button("_Add");
+        let add = button(tr!("_Add"));
         let rows = Rc::new(Self {
             list,
-            remove: button("_Remove"),
-            up: button("Move _Up"),
-            down: button("Move _Down"),
+            remove: button(tr!("_Remove")),
+            up: button(tr!("Move _Up")),
+            down: button(tr!("Move _Down")),
             events: OnceCell::new(),
             height: Cell::default(),
         });
