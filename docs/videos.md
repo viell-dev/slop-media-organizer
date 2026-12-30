@@ -76,10 +76,11 @@ While you use the menu of the disc, the disc decides what plays next, and it can
 menu after a video. The buttons for the previous and the next file and for stop still belong to the
 playlist. While a menu is shown, the position bar has nothing to show.
 
-On a Blu-ray disc, **Disc Menu** starts the disc from its beginning, as a player for discs does, so
-there can be an introduction before the menu. To open a menu over a video that plays, choose **Disc
-Menu** again. On the way back to the main menu, some discs show a black picture for up to a minute.
-You can choose a video under **Titles** meanwhile.
+On a Blu-ray disc, **Disc Menu** starts the disc from its beginning, as a player for discs does. So
+warnings and introductions can come before the menu, and many discs do not let you skip them. To
+open a menu over a video that plays, choose **Disc Menu** again. On the way back to the main menu,
+some discs show a black picture for up to a minute. You can choose a video under **Titles**
+meanwhile.
 
 ### What discs need
 

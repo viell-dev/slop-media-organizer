@@ -24,6 +24,10 @@ uses [Semantic Versioning](https://semver.org/).
 - When two tags have the same name after an update or a change of language, “(custom tag)” tells
   yours apart. When you add or rename a tag, the app checks the name in both English and the
   language of the app ([#652](https://github.com/viell-dev/slop-media-organizer/issues/652)).
+- **Disc Menu** opens the menu of a Blu-ray disc that goes on to its video after the introduction, as
+  many from a shop do. Until now, that video played from its start, and the menu only came when you
+  chose **Disc Menu** once more
+  ([#657](https://github.com/viell-dev/slop-media-organizer/issues/657)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 

@@ -154,6 +154,18 @@ fn titles(mpv: &Mpv) -> Vec<DiscTitle> {
     without_short(titles.collect())
 }
 
+/// Whether a disc plays one of its long videos, and not an introduction or a trailer.
+pub(super) fn is_main_title(mpv: &Mpv) -> bool {
+    is_long(&titles(mpv))
+}
+
+fn is_long(titles: &[DiscTitle]) -> bool {
+    let longest = titles.iter().map(|title| title.length).max();
+    titles
+        .iter()
+        .any(|title| title.chosen && Some(title.length * 2) >= longest)
+}
+
 /// Leave out short titles, unless there are no others. Discs have many that are empty, or a logo or a
 /// warning.
 fn without_short(mut titles: Vec<DiscTitle>) -> Vec<DiscTitle> {
@@ -260,5 +272,22 @@ mod tests {
         assert_eq!(left(&lengths, 2), [2, 4, 5]);
         assert_eq!(left(&lengths, 1), [1, 2, 4, 5]);
         assert_eq!(left(&[40, 5000], 1), [0, 1]);
+    }
+
+    #[test]
+    fn an_introduction_is_much_shorter_than_the_longest_title() {
+        let long = |minutes: &[u64], chosen| {
+            let titles = (0..).zip(minutes).map(|(number, minutes)| DiscTitle {
+                number,
+                length: Duration::from_mins(*minutes),
+                chosen: Some(number) == chosen,
+            });
+            is_long(&titles.collect::<Vec<_>>())
+        };
+        // Such as a warning, a trailer, two copies of a concert, and an episode of an hour.
+        let titles = [1, 4, 120, 120, 60];
+        assert!([2, 3, 4].iter().all(|number| long(&titles, Some(*number))));
+        assert!([0, 1].iter().all(|number| !long(&titles, Some(*number))));
+        assert!(!long(&titles, None) && !long(&[], None));
     }
 }

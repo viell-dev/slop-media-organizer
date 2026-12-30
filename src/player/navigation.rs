@@ -75,7 +75,9 @@ pub(super) struct Navigation {
     fallback: Cell<Option<&'static str>>,
     active: bool,
     edition: Option<i64>,
-    pending: Option<(Instant, Request)>,
+    pending: Option<Pending>,
+    /// Whether the menu that the user asked for has yet to come after the introductions of the disc.
+    awaited: bool,
     /// How many bytes of a video on a Blu-ray disc to [look at](source::look).
     pub(super) look: u64,
 }
@@ -84,6 +86,14 @@ pub(super) struct Navigation {
 enum Request {
     Popup,
     Top,
+}
+
+/// A request that has no answer yet.
+#[derive(Clone, Copy)]
+struct Pending {
+    until: Instant,
+    /// What to ask for if this one brings nothing.
+    then: Option<Request>,
 }
 
 impl Navigation {
@@ -105,7 +115,7 @@ impl Navigation {
 
     // mpv can accept a command even if there is no such menu. Give Blu-ray time to
     // show it before trying the other one, without blocking the player thread.
-    fn request(&mut self, mpv: &Mpv, request: Request) -> Duration {
+    fn request(&mut self, mpv: &Mpv, request: Request, then: Option<Request>) -> Duration {
         let (name, seconds) = match request {
             Request::Popup => ("popup", 1),
             // Unlike a pop-up, the Blu-ray top menu can start a different video.
@@ -114,7 +124,8 @@ impl Navigation {
         };
         let _ = mpv.command("discnav", &[name]);
         let wait = Duration::from_secs(seconds);
-        self.pending = Some((Instant::now() + wait, request));
+        let until = Instant::now() + wait;
+        self.pending = Some(Pending { until, then });
         wait
     }
 }
@@ -150,14 +161,13 @@ impl Engine {
             return self.refresh_disc(false, send);
         }
         if let Some(nav) = &mut self.navigation {
-            let request = if nav.active {
-                Request::Top
-            } else {
-                Request::Popup
-            };
             // Wait until mpv reports the menu. The property already has it now, but if it is
             // closed again before mpv looks, no change is ever reported.
-            nav.request(&self.mpv, request);
+            if nav.active {
+                nav.request(&self.mpv, Request::Top, None);
+            } else {
+                nav.request(&self.mpv, Request::Popup, Some(Request::Top));
+            }
             self.seeking = None;
             return Ok(());
         }
@@ -167,6 +177,7 @@ impl Engine {
         let path = &self.file.path;
         let size = disc::size(path, fs::metadata(path).map_or(0, |stat| stat.len()));
         let navigation = Navigation {
+            awaited: true,
             look: source::look(size, self.whole_length().unwrap_or_default()),
             ..Navigation::default()
         };
@@ -189,10 +200,10 @@ impl Engine {
         else {
             return Ok(None);
         };
-        let Some((deadline, request)) = nav.pending else {
+        let Some(pending) = nav.pending else {
             return Ok(None);
         };
-        if let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        if let Some(left) = pending.until.checked_duration_since(Instant::now()) {
             return Ok(Some(left));
         }
         nav.pending = None;
@@ -200,13 +211,14 @@ impl Engine {
             self.refresh_disc(false, send)?;
             return Ok(None);
         }
-        match request {
-            Request::Popup => Ok(Some(nav.request(&self.mpv, Request::Top))),
-            Request::Top => {
-                send(self.number, Event::NoMenu(no_menu()));
-                Ok(None)
-            }
+        if let Some(request) = pending.then {
+            return Ok(Some(nav.request(&self.mpv, request, None)));
         }
+        // Many discs do not let anybody skip an introduction. The menu comes after it.
+        if !nav.awaited {
+            send(self.number, Event::NoMenu(no_menu()));
+        }
+        Ok(None)
     }
 
     // Edition, duration, chapters and tracks can arrive in separate events in any order.
@@ -240,6 +252,13 @@ impl Engine {
         };
         nav.active = active;
         nav.edition = edition;
+        // After the introductions, a disc can go on to its video instead of its menu.
+        if nav.awaited && (active || contents::is_main_title(&self.mpv)) {
+            nav.awaited = false;
+            if !active {
+                nav.request(&self.mpv, Request::Top, Some(Request::Popup));
+            }
+        }
         self.title = (!active).then(|| Title::current(&self.mpv, disc));
         self.changed_track()?;
         // Desktop controls limit the position to the length they were told last.
