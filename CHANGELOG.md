@@ -60,6 +60,8 @@ it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-
 - The player, equalizer and panels keep their settings soon after a change, even if the desktop
   ends the session without closing the window
   ([#618](https://github.com/viell-dev/slop-media-organizer/issues/618)).
+- In **Edit Tags**, the first column leaves room for the indent of subtrack numbers
+  ([#619](https://github.com/viell-dev/slop-media-organizer/issues/619)).
 - If a recording has the same subtracks in a CUE sheet beside it and in its tags, the tag editor
   changes both. Before, it only changed the first one, and **Library issues** then said that they are
   different ([#615](https://github.com/viell-dev/slop-media-organizer/issues/615)).

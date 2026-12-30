@@ -39,14 +39,21 @@ impl Source for Recordings {
     }
 
     fn fields(&self) -> usize {
-        4
+        5
+    }
+
+    fn width_sample(&self, field: FieldId) -> Option<&'static str> {
+        (field == FieldId(4)).then_some("999")
     }
 
     fn title(&self, field: FieldId) -> Cow<'_, str> {
-        ["Artist", "Title", "Album", "Length"][field.0].into()
+        ["Artist", "Title", "Album", "Length", "Track"][field.0].into()
     }
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
+        if field == FieldId(4) {
+            return "999".into();
+        }
         let rows = [
             ["Ada Fern", "Low Sun", "Offshore", "3:13"],
             ["Milo Reyes", "Crossing", "Lines", "4:09"],
@@ -205,4 +212,15 @@ fn cells(canvas: &Widget) {
     assert_eq!(canvas.read_grid(Grid::rows), 38);
     canvas.read_grid(|grid| assert_eq!(imp.content_bounds(grid, cell(3, 0), 0, 200), (0, 182)));
     canvas.set_direction(gtk::TextDirection::Ltr);
+
+    // The sample has already been measured at the end of the row. At the start
+    // it must still fit beside the indent, until the user chooses a width.
+    let width = |column| imp.columns(&imp.grid()).bounds(column, 0).1;
+    let digits = width(4);
+    imp.grid_mut().move_column(4, 0);
+    let first = width(0);
+    let (_, room) = imp.content_bounds(&imp.grid(), cell(3, 0), 0, first);
+    assert_eq!(room, digits);
+    imp.widths.borrow_mut().insert(FieldId(4), 35);
+    assert_eq!(width(0), 35);
 }

@@ -618,8 +618,15 @@ impl Canvas {
     /// How wide a column is until the user chooses otherwise: enough for its longest usual text if
     /// all are short.
     fn first_width(&self, grid: &Grid, field: FieldId) -> i32 {
+        // The same sample can move into or out of the first column. Only its
+        // text width belongs in the cache, never the space for the indent.
+        let indent = if grid.has_branches() && grid.field(0) == field {
+            tree::INDENT
+        } else {
+            0
+        };
         if let Some(symbols) = grid.symbols(field) {
-            return symbols::width(symbols).max(MIN_WIDTH);
+            return symbols::width(symbols).max(MIN_WIDTH) + indent;
         }
         let Some(sample) = grid.width_sample(field) else {
             return DEFAULT_WIDTH;
@@ -629,11 +636,12 @@ impl Canvas {
         if samples.0 != serial {
             *samples = (serial, HashMap::new());
         }
-        *samples.1.entry(sample).or_insert_with(|| {
+        let width = *samples.1.entry(sample).or_insert_with(|| {
             let text = self.text_layout();
             text.set_text(sample);
             (text.pixel_size().0 + 2 * PADDING).clamp(MIN_WIDTH, MAX_WIDTH)
-        })
+        });
+        (width + indent).min(MAX_WIDTH)
     }
 
     fn sort_column(&self) {
