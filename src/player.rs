@@ -25,6 +25,7 @@ use libmpv2::{
 
 use crate::{
     disc::{self, Disc},
+    environment,
     issues::access_reason,
     tags::{self, Container},
     tr, tr_mark, translation,
@@ -223,6 +224,7 @@ pub struct Player {
 /// the C format. To be called first thing in a program, while it has a single thread.
 #[expect(unsafe_code, reason = "the standard library has no call for this")]
 pub fn set_locale() {
+    environment::keep_numbers();
     // SAFETY: The strings are valid and end in NUL. No other thread reads the locale meanwhile.
     unsafe {
         libc::setlocale(libc::LC_ALL, c"".as_ptr());

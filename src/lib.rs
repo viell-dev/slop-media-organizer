@@ -7,6 +7,7 @@ pub mod convert;
 pub mod delete;
 pub mod disc;
 mod encoding;
+pub mod environment;
 pub mod folder;
 pub mod grid;
 pub mod incoming;

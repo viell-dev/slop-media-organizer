@@ -30,6 +30,8 @@ fn gtk_smoke() {
     #[cfg(windows)]
     crate::ui::library::tests::smtc::identify();
     crate::ui::set_locale();
+    let numbers = std::env::var("LC_NUMERIC");
+    assert_eq!(numbers.as_deref(), Ok("C"), "Java looks there");
     gtk::init().expect("display for GTK smoke test");
     crate::ui::keep_inspector_closed();
     // The tests try read-only cells on purpose. Keep the error bell off the host's speakers.

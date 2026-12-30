@@ -1,9 +1,9 @@
 //! Opening folders with the program that the desktop has for them.
 
-use std::{ffi::OsStr, path::Path};
+use std::{ffi::OsString, path::Path};
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::{translation::inherited_language, update};
+use media_organizer::{environment, update};
 
 /// What `AppRun` sets for the app in an AppImage. A file manager would take the modules and settings
 /// of the app with these, which are made for another version of GTK.
@@ -43,15 +43,19 @@ pub(super) async fn browse(widget: &impl IsA<gtk::Widget>, address: &str) -> Res
 async fn launch(widget: &impl IsA<gtk::Widget>, uri: &str) -> Result<(), glib::Error> {
     let context = widget.display().app_launch_context();
     clear(&context);
-    restore_language(&context, inherited_language());
+    restore(&context, environment::inherited());
     gio::AppInfo::launch_default_for_uri_future(uri, Some(&context)).await
 }
 
-fn restore_language(context: &impl IsA<gio::AppLaunchContext>, language: Option<&OsStr>) {
-    if let Some(language) = language {
-        context.setenv("LANGUAGE", language);
-    } else {
-        context.unsetenv("LANGUAGE");
+fn restore(
+    context: &impl IsA<gio::AppLaunchContext>,
+    variables: impl IntoIterator<Item = (&'static str, Option<OsString>)>,
+) {
+    for (name, value) in variables {
+        match value {
+            Some(value) => context.setenv(name, value),
+            None => context.unsetenv(name),
+        }
     }
 }
 
@@ -76,7 +80,7 @@ mod tests {
         let context = gio::AppLaunchContext::new();
         for language in [Some("de:fr"), Some(""), None] {
             context.setenv("LANGUAGE", "sv");
-            restore_language(&context, language.map(OsStr::new));
+            restore(&context, [("LANGUAGE", language.map(Into::into))]);
             let variables = context.environment();
             let found = variables
                 .iter()

@@ -167,7 +167,7 @@ impl Place {
         if marked != 0 {
             return Err(io::Error::last_os_error());
         }
-        Err(crate::translation::command(&self.path).exec())
+        Err(crate::environment::command(&self.path).exec())
     }
 }
 
@@ -175,7 +175,7 @@ impl Place {
 pub(super) fn says(program: &Path, limit: Duration) -> io::Result<String> {
     let start = Instant::now();
     let mut child = loop {
-        let child = crate::translation::command(program)
+        let child = crate::environment::command(program)
             .arg("--version")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
