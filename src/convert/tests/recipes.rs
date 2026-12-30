@@ -242,7 +242,7 @@ fn a_filter_can_do_anything_to_the_sound() {
     assert!(is_told(with("-af volume=0.5")) && !is_told(with("-frame_size 1024")));
 
     let (done, new) = make(&scene, &with("-af \"atrim=end=1, volume=0\""));
-    let shorter = "The new file is 2.0 seconds shorter than this one, maybe because of the filter.";
+    let shorter = "The new file is 2.0 s shorter than this one, maybe because of the filter.";
     assert_eq!(done.notes, [shorter]);
     assert!(new.fields.contains_key(&Field::Title));
     assert!(!new.fields.contains_key(&Field::ReplayGainTrackGain));
