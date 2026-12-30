@@ -1,8 +1,31 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import package_windows as packaging
+
+
+class TranslationTest(unittest.TestCase):
+    def test_only_the_languages_in_the_binary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            languages = root / "languages"
+            languages.write_text("# Test\none|One|Signer\ntwo|Two|\n", encoding="utf-8")
+            for key in ["one", "two"]:
+                for prefix, name in [("gtk", "gtk40.mo"), ("glib", "glib20.mo")]:
+                    file = root / prefix / "share/locale" / key / "LC_MESSAGES" / name
+                    file.parent.mkdir(parents=True)
+                    file.write_bytes(name.encode())
+            for drafts, keys in [("0", ["one"]), ("1", ["one", "two"])]:
+                package = root / drafts
+                with patch.dict("os.environ", ALLOW_UNCHECKED_LANGUAGES=drafts):
+                    packaging.gtk_translations.install(package, root / "gtk", root / "glib", languages)
+                locale = package / "share/locale"
+                self.assertEqual(sorted(folder.name for folder in locale.iterdir()), keys)
+                for key in keys:
+                    for name in ["gtk40.mo", "glib20.mo"]:
+                        self.assertEqual((locale / key / "LC_MESSAGES" / name).read_bytes(), name.encode())
 
 
 def package(root, name, licenses, files):

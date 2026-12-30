@@ -15,7 +15,7 @@ fn open(library: &Library) -> (Dialog, Vec<gtk::DropDown>) {
     let dialog = Dialog::open(library);
     dialog.choose("Appearance");
     let lists = dialog.page::<gtk::DropDown>();
-    assert_eq!(lists.len(), 2 + Panel::ALL.len());
+    assert_eq!(lists.len(), 3 + Panel::ALL.len());
     (dialog, lists)
 }
 
@@ -75,9 +75,11 @@ fn try_and_drop(library: &Library, paths: &Paths) {
     lists[1].set_selected(1);
     wait_for(|| looks_dark(library));
     // Themes that others made have their own colors.
-    assert!(lists[2].is_sensitive());
+    assert!(lists[3].is_sensitive());
     lists[0].set_selected(1);
-    assert!(!lists[2].is_sensitive());
+    assert!(!lists[3].is_sensitive());
+    assert!(lists[2].is_sensitive());
+    lists[2].set_selected(1);
     assert!(looks_dark(library));
     dialog.button("_Cancel").emit_clicked();
     wait_for(|| !dialog.window.is_visible());
@@ -101,24 +103,29 @@ fn keep(library: &Library, portal: &Portal, paths: &Paths) {
     let (dialog, lists) = open(library);
     lists[1].set_selected(1);
     // The same color for two panels is fine.
-    lists[2].set_selected(lists[3].selected());
+    assert_eq!(lists[2].selected(), 0);
+    lists[2].set_selected(1);
+    lists[3].set_selected(lists[4].selected());
     dialog.finish();
     portal.prefer_dark(true);
     portal.prefer_dark(false);
     wait_for(|| looks_dark(library));
     let stored = fs::read_to_string(&paths.settings).unwrap();
     assert!(stored.contains("color-mode=dark"), "{stored}");
+    assert!(stored.contains("language=en_US"), "{stored}");
     assert!(stored.contains("navigation=blue"), "{stored}");
 }
 
 fn window_controls(library: &Library) {
     let before = library.header.shows_title_buttons();
-    let (dialog, _) = open(library);
+    let (dialog, lists) = open(library);
+    assert_eq!(lists[2].selected(), 1);
     let check = dialog.check("Show window controls");
     assert_eq!(check.is_active(), before);
     check.set_active(!before);
     assert_eq!(library.header.shows_title_buttons(), !before);
     dialog.button("_Reset Page").emit_clicked();
+    assert_eq!(lists[2].selected(), 0);
     assert_eq!(library.header.shows_title_buttons(), before);
     dialog.button("_Cancel").emit_clicked();
     wait_for(|| !dialog.window.is_visible());

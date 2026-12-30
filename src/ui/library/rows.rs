@@ -7,6 +7,7 @@ use gtk::{gio, prelude::*};
 use media_organizer::{
     grid::{Grid, RecordId, Source as _},
     library::{Files, Playlist, Presence, Song},
+    tr, tr_count,
 };
 
 use super::{super::editor::count, Library, actions, converting::songs_of_cd};
@@ -66,7 +67,16 @@ impl Rows {
     }
 
     pub(super) fn text(self) -> String {
-        self.count(["file", "files"], ["subtrack", "subtracks"])
+        let files = tr_count!("{files} file", "{files} files", files = self.files);
+        if self.songs == 0 {
+            return files;
+        }
+        let subtracks = tr_count!("{songs} subtrack", "{songs} subtracks", songs = self.songs);
+        if self.files == 0 {
+            subtracks
+        } else {
+            tr!("{files}, {subtracks}", files, subtracks)
+        }
     }
 
     fn title(self) -> String {
@@ -80,26 +90,44 @@ pub(super) fn summary(grid: &Grid, name: &str, searched: Option<usize>) -> Strin
     let rows = Rows::of(grid);
     let selected = grid.selected_count();
     let what = if rows.songs > 0 {
-        let found = searched.map_or("", |_| " found");
         match (selected, searched) {
             (0, None) => rows.text(),
-            (0, Some(all)) => format!("{} of {all} found", rows.text()),
-            _ => format!("{selected} selected of {}{found}", rows.text()),
+            (0, Some(all)) => tr!("{rows} of {all} found", rows = rows.text(), all),
+            (_, None) => tr!(
+                "{selected} selected of {rows}",
+                selected,
+                rows = rows.text()
+            ),
+            (_, Some(_)) => tr!(
+                "{selected} selected of {rows} found",
+                selected,
+                rows = rows.text()
+            ),
         }
     } else {
         match (selected, searched) {
             (0, None) => rows.text(),
-            (0, Some(all)) => {
-                format!("{} of {} found", rows.files, count(all, "file", "files"))
-            }
-            (_, None) => format!("{selected} of {} selected", rows.text()),
-            (_, Some(_)) => {
-                let files = count(rows.files, "found file", "found files");
-                format!("{selected} of {files} selected")
-            }
+            (0, Some(all)) => tr_count!(
+                "{files} of {all} file found",
+                "{files} of {all} files found",
+                all,
+                files = rows.files
+            ),
+            (_, None) => tr_count!(
+                "{selected} of {files} file selected",
+                "{selected} of {files} files selected",
+                files = rows.files,
+                selected
+            ),
+            (_, Some(_)) => tr_count!(
+                "{selected} of {files} found file selected",
+                "{selected} of {files} found files selected",
+                files = rows.files,
+                selected
+            ),
         }
     };
-    format!("{name} · {what}")
+    tr!("{name} · {what}", name, what)
 }
 
 /// These rows without those songs whose file is among them. What is done with that covers them.

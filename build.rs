@@ -1,6 +1,6 @@
-//! Give the program on Windows what the system shows of it: its icon, its name and its version.
+//! Choose which languages to build in. On Windows also give the program its icon, name and version.
 
-use std::{env, fs, io, path::PathBuf, process::Command};
+use std::{env, fmt::Write, fs, io, path::PathBuf, process::Command};
 
 const ICON: &str = "packaging/io.github.viell_dev.MediaOrganizer.svg";
 
@@ -10,16 +10,43 @@ const SIZES: [u16; 8] = [16, 20, 24, 32, 40, 48, 64, 256];
 fn main() -> io::Result<()> {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed={ICON}");
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo sets it"));
+    languages(&out)?;
     if env::var_os("CARGO_CFG_WINDOWS").is_none() {
         return Ok(());
     }
-    let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo sets it"));
     fs::write(out.join("app.ico"), icon()?)?;
     fs::write(out.join("app.rc"), description())?;
     let mut compiler = Command::new("windres");
     run(compiler.args(["app.rc", "app.o"]).current_dir(&out))?;
     println!("cargo::rustc-link-arg-bins={}", out.join("app.o").display());
     Ok(())
+}
+
+/// Keep unchecked texts out of the binary, even if somebody asks for one in settings.ini.
+fn languages(out: &std::path::Path) -> io::Result<()> {
+    println!("cargo::rerun-if-changed=po/languages");
+    println!("cargo::rerun-if-env-changed=ALLOW_UNCHECKED_LANGUAGES");
+    let drafts = env::var("ALLOW_UNCHECKED_LANGUAGES").as_deref() == Ok("1");
+    let mut list = String::from("&[Language::ENGLISH,\n");
+    for row in include_str!("po/languages")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let fields: Vec<_> = row.split('|').collect();
+        let [key, name, checked_by] = fields[..] else {
+            panic!("invalid language: {row}")
+        };
+        if drafts || !checked_by.is_empty() {
+            writeln!(
+                list,
+                "Language {{ key: {key:?}, name: {name:?}, \
+                 messages: include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/po/{key}.po\")) }},"
+            ).expect("writing to a string");
+        }
+    }
+    list.push(']');
+    fs::write(out.join("languages.rs"), list)
 }
 
 /// The icon in all sizes, as a file for Windows: a list of the pictures, and then the pictures.

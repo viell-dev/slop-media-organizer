@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use gtk::glib;
 use media_organizer::{
     library::{Library, LibraryId},
-    order,
+    order, tr,
 };
 
 use super::{Icon, Target, indexed::Browse, locations};
@@ -57,7 +57,7 @@ impl Group {
     /// The name that its row has.
     pub(in crate::ui) fn name(self, libraries: &[Library]) -> &str {
         match self {
-            Self::AllFiles => "Entire collection",
+            Self::AllFiles => tr!("Entire collection"),
             Self::Library(id) => libraries
                 .iter()
                 .find(|library| library.id == id)

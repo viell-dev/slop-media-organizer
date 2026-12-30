@@ -65,6 +65,8 @@ fn gtk_smoke() {
         ("dividing", crate::ui::library::tests::divide_recordings),
         ("updating", crate::ui::library::tests::update),
         ("picturing", crate::ui::library::tests::take_pictures),
+        // Last when run in one process. It changes the language for the rest of the process.
+        ("translating", crate::ui::library::tests::translate),
     ];
     let mut ran = false;
     for &(name, part) in parts {

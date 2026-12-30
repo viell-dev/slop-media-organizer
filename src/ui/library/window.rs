@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use gtk::{accessible::Property, glib, prelude::*};
+use media_organizer::tr;
 
 use super::{
     Library,
@@ -76,9 +77,19 @@ impl Library {
         let playlist = &self.player.playlist.widget;
         let now_playing = &self.player.now_playing.widget;
         let toggles = [
-            toggle("Navigation", "navigation", Icon::LeftPanel, &navigation),
-            toggle("Playlist", "playlist", Icon::BottomPanel, playlist),
-            toggle("Now Playing", "now_playing", Icon::RightPanel, now_playing),
+            toggle(
+                tr!("Navigation"),
+                "navigation",
+                Icon::LeftPanel,
+                &navigation,
+            ),
+            toggle(tr!("Playlist"), "playlist", Icon::BottomPanel, playlist),
+            toggle(
+                tr!("Now Playing"),
+                "now_playing",
+                Icon::RightPanel,
+                now_playing,
+            ),
         ];
         let files = self.files_panel(&toggles);
         let file = &self.paths.panels;
@@ -153,21 +164,21 @@ impl Library {
 
     fn navigation_panel(&self) -> gtk::Box {
         let panel = column(Panel::Navigation);
-        let close = close_button("Navigation", &panel);
-        let title = gtk::Label::new(Some("Navigation"));
+        let close = close_button(tr!("Navigation"), &panel);
+        let title = gtk::Label::new(Some(tr!("Navigation")));
         panel.append(&heading(&title, &[&close]));
-        let toolbar = Toolbar::new("Navigation");
+        let toolbar = Toolbar::new(tr!("Navigation"));
         toolbar.append(&labelled(
             Icon::AddFolder,
-            "Add Folder",
+            tr!("Add Folder"),
             "win.add-folder",
-            "Add a folder to the library (Ctrl+O)",
+            tr!("Add a folder to the library (Ctrl+O)"),
         ));
         toolbar.append(&labelled(
             Icon::Refresh,
-            "Refresh",
+            tr!("Refresh"),
             "win.refresh",
-            "Look for new, changed and missing files (F5)",
+            tr!("Look for new, changed and missing files (F5)"),
         ));
         panel.append(&toolbar);
         panel.append(&self.navigation.widget);
@@ -178,32 +189,34 @@ impl Library {
         self.canvas.cells().set_status(&self.report);
         let panel = column(Panel::Files);
         panel.append(&heading(&self.summary, &[]));
-        let toolbar = Toolbar::new("Files");
+        let toolbar = Toolbar::new(tr!("Files"));
         for (icon, label, action, tooltip) in [
             (
                 Icon::Settings,
-                "Settings",
+                tr!("Settings"),
                 "win.settings",
-                "Choose how the app looks and works (Ctrl+,)",
+                tr!("Choose how the app looks and works (Ctrl+,)"),
             ),
             (
                 Icon::EditTags,
-                "Edit Tags",
+                tr!("Edit Tags"),
                 "win.edit-tags",
-                "Edit the tags of the selected files (Ctrl+E)",
+                tr!("Edit the tags of the selected files (Ctrl+E)"),
             ),
             (
                 Icon::Wizard,
-                "Edit Tags (wizard)",
+                tr!("Edit Tags (wizard)"),
                 "win.edit-in-wizard",
-                "Edit the selected files one after the other, with all of their tags \
-                 (Ctrl+Shift+E)",
+                tr!(
+                    "Edit the selected files one after the other, with all of their tags \
+                 (Ctrl+Shift+E)"
+                ),
             ),
             (
                 Icon::Rename,
-                "Rename Files",
+                tr!("Rename Files"),
                 "win.rename-files",
-                "Name the selected files after their tags (F2)",
+                tr!("Name the selected files after their tags (F2)"),
             ),
         ] {
             toolbar.append(&labelled(icon, label, action, tooltip));

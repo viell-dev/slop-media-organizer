@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use gtk::{accessible::Relation, glib, pango, prelude::*};
+use media_organizer::{tr, translation::Language};
 
 use super::{
     super::settings::dialog::{Draft, Page, heading, note},
@@ -39,6 +40,32 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
     first.append(&controls);
     content.append(&first);
 
+    let languages: Vec<_> = std::iter::once(tr!("System language"))
+        .chain(Language::ALL.iter().map(|language| language.name))
+        .collect();
+    let language = gtk::DropDown::from_strings(&languages);
+    language.connect_selected_notify(glib::clone!(
+        #[strong]
+        draft,
+        move |list| {
+            let choice = list
+                .selected()
+                .checked_sub(1)
+                .and_then(|index| Language::ALL.get(index as usize))
+                .copied();
+            draft.change(|settings| settings.appearance.language = choice);
+        }
+    ));
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    row.append(&labelled(tr!("_Language"), &language));
+    let restart = note(tr!("Takes effect the next time the app starts."));
+    restart.set_hexpand(true);
+    restart.set_valign(gtk::Align::End);
+    restart.set_margin_bottom(7);
+    language.update_relation(&[Relation::DescribedBy(&[restart.upcast_ref()])]);
+    row.append(&restart);
+    content.append(&row);
+
     let title = heading("Panel colors");
     title.set_margin_top(6);
     content.append(&title);
@@ -70,6 +97,10 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
         row,
         move || {
             let appearance = draft.read(|settings| settings.appearance);
+            let selected = Language::ALL
+                .iter()
+                .position(|&item| Some(item) == appearance.language);
+            language.set_selected(selected.map_or(0, |i| u32::try_from(i + 1).unwrap()));
             select(&theme, appearance.theme);
             select(&mode, appearance.mode);
             controls.set_active(appearance.shows_controls());
@@ -164,13 +195,13 @@ fn example() -> gtk::Box {
         .build();
     let navigation = panel(Panel::Navigation, "Navigation");
     for (icon, name) in [
-        (Icon::Collection, "Entire collection"),
+        (Icon::Collection, tr!("Entire collection")),
         (Icon::Library, "My Library"),
         (Icon::Artist, "Artist"),
         (Icon::Album, "Album"),
         (Icon::Genre, "Genre"),
     ] {
-        let line = line(if name == "Entire collection" {
+        let line = line(if matches!(icon, Icon::Collection) {
             "navigation-selected"
         } else {
             "plain"

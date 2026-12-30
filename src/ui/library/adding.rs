@@ -4,6 +4,7 @@ use std::{path::PathBuf, rc::Rc};
 
 use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::library::{self as index, Files, LibraryId, Refresh, Root};
+use media_organizer::tr;
 
 use super::{Job, Library, count, window::labelled};
 use crate::ui::icons::Icon;
@@ -21,25 +22,24 @@ pub(super) fn welcome() -> gtk::ScrolledWindow {
     };
     let button = labelled(
         Icon::AddFolder,
-        "Add Folder",
+        tr!("Add Folder"),
         "win.add-folder",
-        "Add a folder to the library (Ctrl+O)",
+        tr!("Add a folder to the library (Ctrl+O)"),
     );
     button.add_css_class("suggested-action");
     button.set_halign(gtk::Align::Center);
-    let files = if cfg!(windows) {
-        "Explorer"
+    let hint = if cfg!(windows) {
+        tr!("You can also drag folders from Explorer to this window.")
     } else {
-        "your file manager"
+        tr!("You can also drag folders from your file manager to this window.")
     };
-    let hint = format!("You can also drag folders from {files} to this window.");
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .build();
-    content.append(&line("Add a folder to start your library", "title-3"));
+    content.append(&line(tr!("Add a folder to start your library"), "title-3"));
     content.append(&button);
-    content.append(&line(&hint, "dim-label"));
+    content.append(&line(hint, "dim-label"));
     gtk::ScrolledWindow::builder()
         .child(&content)
         .hscrollbar_policy(gtk::PolicyType::Never)

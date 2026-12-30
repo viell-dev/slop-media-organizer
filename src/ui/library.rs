@@ -70,6 +70,7 @@ use media_organizer::{
     player::Output,
     tags::is_cd,
 };
+use media_organizer::{tr, tr_count};
 
 #[cfg(not(windows))]
 use self::mpris::Mpris as DesktopControls;
@@ -1545,32 +1546,44 @@ impl Library {
             let text = match &state.live {
                 Some(live) => live.summary(&name, listed, state.max_rows),
                 None => self.navigation.drive_status().unwrap_or_else(|| {
-                    "Choose a folder under This device to list its files".to_owned()
+                    tr!("Choose a folder under This device to list its files").to_owned()
                 }),
             };
             match &state.gone {
-                Some(gone) => format!("{gone} is no longer available · {text}"),
+                Some(gone) => tr!("{gone} is no longer available · {text}", gone, text),
                 None => text,
             }
         } else if opening {
-            "Opening the library…".to_owned()
+            tr!("Opening the library…").to_owned()
         } else if state.unavailable {
-            "The library could not be opened".to_owned()
+            tr!("The library could not be opened").to_owned()
         } else if is_empty {
             name
         } else if self.scope().is_none() {
-            format!("Choose a row under {name} to list its files")
+            tr!("Choose a row under {name} to list its files", name)
         } else if let Some(hidden) = state.list.hidden {
-            let (files, advice) = if searched.is_some() {
-                let files = count(hidden, "found file", "found files");
-                (files, "Search for more words")
+            let limit = state.max_rows;
+            if searched.is_some() {
+                tr_count!(
+                    "{name} has {hidden} found file, more than the {limit} a list can show. \
+                     Search for more words.",
+                    "{name} has {hidden} found files, more than the {limit} a list can show. \
+                     Search for more words.",
+                    hidden,
+                    name,
+                    limit,
+                )
             } else {
-                (count(hidden, "file", "files"), "Choose a row with fewer")
-            };
-            format!(
-                "{name} has {files}, more than the {} a list can show. {advice}.",
-                state.max_rows
-            )
+                tr_count!(
+                    "{name} has {hidden} file, more than the {limit} a list can show. \
+                     Choose a row with fewer.",
+                    "{name} has {hidden} files, more than the {limit} a list can show. \
+                     Choose a row with fewer.",
+                    hidden,
+                    name,
+                    limit,
+                )
+            }
         } else {
             listed
         };
@@ -1646,17 +1659,17 @@ impl Library {
                 |wanted: fn(&Pending) -> bool| state.pending.iter().any(|(kind, _)| wanted(kind));
             let refreshing = has(Pending::is_refresh);
             if !state.ready && !state.pending.is_empty() {
-                "Opening the library index".to_owned()
+                tr!("Opening the library index").to_owned()
             } else if refreshing {
                 state.progress.text()
             } else if has(|kind| *kind == Pending::Reread) {
-                "Reading the edited files".to_owned()
+                tr!("Reading the edited files").to_owned()
             } else if has(|kind| *kind == Pending::Rename) {
-                "Renaming files".to_owned()
+                tr!("Renaming files").to_owned()
             } else if has(|kind| *kind == Pending::Add) {
-                "Reading the new files".to_owned()
+                tr!("Reading the new files").to_owned()
             } else if has(|kind| *kind == Pending::Delete) {
-                "Deleting files".to_owned()
+                tr!("Deleting files").to_owned()
             } else {
                 String::new()
             }

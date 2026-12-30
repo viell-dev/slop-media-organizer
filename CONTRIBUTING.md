@@ -29,7 +29,7 @@ the window.
 GTK's inspector shows and changes the widgets of a window. Its keys are turned off, because one of
 them is close to **Fill Down**. Start the app with `GTK_DEBUG=interactive` to open it.
 
-Texts in the app and its documentation are in American English and use these words:
+The original texts in the app and its documentation are in American English and use these words.
 
 - **Media Organizer** is the app, and `media-organizer` its program. `slop-media-organizer` is only
   the repository.
@@ -89,3 +89,41 @@ It needs what the window test needs, and `Xvfb`. Give each picture an alt text t
 shows, and keep paths and names of people out of it. The pictures have two pixels for each one of
 the window. One that is narrower than the text of a page gets its own width, which is half its
 pixels, as in `![…](./screenshots/lyrics.png){width=326}`.
+
+## Marking texts for translation
+
+Import the macros you use from `media_organizer` in the app or `crate` in the library. Write their
+names without a path at the call site so that gettext finds them.
+
+```rust
+use media_organizer::{tr, tr_count, tr_in, tr_mark, translation};
+
+const SEARCH: &str = tr_mark!("Search these files");
+let label = translation::find(SEARCH);
+let title = tr!("Edit Tags");
+let action = tr_in!("button", "Open");
+let failure = tr!("Could not read {name}", name = path.display());
+let summary = tr_count!("{n} file in {folder}", "{n} files in {folder}", n, folder);
+```
+
+- A literal gives a `&'static str`. Look it up where it is displayed. Use `tr_in!` for a word with
+  more than one meaning. A comment beginning with `// Translators:` just above a call goes into
+  the catalog.
+- Give a whole sentence, including its punctuation. Name each placeholder and pass each value
+  once. With values the result is a `String`. Use plain `{name}` and do any formatting of the
+  value, such as rounding, before passing it. In `tr_count!` the first argument after the two
+  texts is the number that decides which form to use. Name it in both texts.
+- Keep keys separate from labels. Do not compare translated names to decide what to do. Keep
+  tags, file names, settings keys, templates, exports, the command line and technical details
+  of errors independent of the language.
+
+After changing texts, run `packaging/update-translations.sh` with GNU gettext 0.24 or newer and
+commit the changes under `po/`. Building and testing do not need gettext. The tests compare the
+source and the catalogs and check the names in each translation. The last part of the GTK test,
+`translating`, opens the main window with longer texts in brackets to find missing marks.
+
+Each row in [po/languages](./po/languages) has the locale, the name in that language and the
+maintainer who signed off on it. Leave the last field empty until then. To try drafts, set
+`ALLOW_UNCHECKED_LANGUAGES=1` when building, then choose a language in **Settings → Appearance**
+and restart. The two forms for one and many work for English and Swedish. Check the rules before
+adding another language.

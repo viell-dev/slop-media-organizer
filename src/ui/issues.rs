@@ -9,6 +9,7 @@ use media_organizer::{
     issues::{self, Issue},
     tags::{SaveChange, Split, TagKind},
 };
+use media_organizer::{tr, tr_count};
 
 use super::{
     appearance::Panel, context_menu, dialog, editor::count, file_manager, icons::Icon, key_file,
@@ -63,9 +64,9 @@ impl ListButton {
 
     pub(super) fn set_count(&self, issues: usize) {
         let text = if issues > 0 {
-            count(issues, "issue", "issues")
+            tr_count!("{issues} issue", "{issues} issues", issues)
         } else {
-            "No issues".to_owned()
+            tr!("No issues").to_owned()
         };
         self.label.set_text(&text);
         self.update(issues, &text);
