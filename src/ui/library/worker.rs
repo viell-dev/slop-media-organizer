@@ -97,6 +97,9 @@ pub(super) enum Message {
     Following(RenamedFiles),
     /// A rename has ended. The last one that can be undone comes with it.
     Renamed(Renamed, Option<Last>),
+    /// A refresh has tried again to put back or finish a rename that was interrupted. This is why it
+    /// is still halfway, if it is, and the last one that can be undone.
+    Retried(Option<String>, Option<Last>),
     /// How many steps a deletion has done.
     Deleting(usize),
     /// A deletion has ended, and the index has forgotten the files.
@@ -147,12 +150,13 @@ fn run(
         let (store, index) = open(&path, in_use, &renames)?;
         Ok((store, index, renames))
     });
-    let (mut store, renames) = match opened {
+    let (mut store, renames, mut halfway) = match opened {
         Ok((store, index, renames)) => {
+            let halfway = index.halfway.is_some();
             if out.send(Message::Opened(index)).is_err() {
                 return;
             }
-            (store, renames)
+            (store, renames, halfway)
         }
         Err(error) => {
             let _ = out.send(Message::Unavailable(error));
@@ -166,7 +170,17 @@ fn run(
     let send = |event| out.send(Message::Event(event)).is_ok();
     while let Some((job, stop)) = next(jobs, &store) {
         let result = match job {
-            Job::Refresh(what) => library::refresh(&mut store, &what, LOADER_THREADS, &stop, send),
+            Job::Refresh(what) => {
+                // The drive that it needs may be back. The files are to be where the index looks for
+                // them.
+                if halfway {
+                    let recovered = Follower::new(&mut store, &renames, out).recover();
+                    let still = recovered.err().map(reason);
+                    halfway = still.is_some();
+                    let _ = out.send(Message::Retried(still, renames.last()));
+                }
+                library::refresh(&mut store, &what, LOADER_THREADS, &stop, send)
+            }
             Job::Remove(root, lost) => store.remove_root(root, &lost).map(|removed| {
                 let message = if removed {
                     Message::Removed
@@ -189,13 +203,8 @@ fn run(
             }),
             Job::Reread(files) => library::reread(&mut store, &files, LOADER_THREADS, &stop, send),
             Job::Rename(what) => {
-                let (store, renames) = (&mut store, &renames);
-                let result = Follower {
-                    store,
-                    renames,
-                    out,
-                }
-                .rename(what, &stop);
+                let result = Follower::new(&mut store, &renames, out).rename(what, &stop);
+                halfway = matches!(result, Renamed::Failed(Failure::Stuck(_)));
                 let _ = out.send(Message::Renamed(result, renames.last()));
                 Ok(())
             }
@@ -256,7 +265,26 @@ struct Follower<'a> {
     out: &'a Sender<Message>,
 }
 
-impl Follower<'_> {
+impl<'a> Follower<'a> {
+    fn new(store: &'a mut Store, renames: &'a Renames, out: &'a Sender<Message>) -> Self {
+        Self {
+            store,
+            renames,
+            out,
+        }
+    }
+
+    /// Put back or finish a rename that was interrupted, if there is one.
+    fn recover(&mut self) -> Result<(), Failure> {
+        match self.renames.recover()? {
+            Recovered::Nothing | Recovered::PutBack(_) => Ok(()),
+            Recovered::Finished(done) => {
+                let followed = self.follow(*done);
+                followed.map_err(|error| Failure::Stuck(error.to_string()))
+            }
+        }
+    }
+
     fn rename(&mut self, what: Renaming, stop: &AtomicBool) -> Renamed {
         if matches!(what, Renaming::Abandon) {
             let failed = |error: std::io::Error| Renamed::Failed(Failure::Stuck(error.to_string()));
@@ -264,14 +292,11 @@ impl Follower<'_> {
             return abandoned.map_or_else(failed, |()| Renamed::Abandoned);
         }
         // One that was interrupted comes first.
-        match self.renames.recover() {
-            Ok(Recovered::Nothing | Recovered::PutBack(_)) => {}
-            Ok(Recovered::Finished(done)) => {
-                if let Err(error) = self.follow(*done) {
-                    return Renamed::Failed(Failure::Stuck(error.to_string()));
-                }
-            }
-            Err(failure) => return Renamed::Failed(failure),
+        if let Err(failure) = self.recover() {
+            return Renamed::Failed(failure);
+        }
+        if matches!(what, Renaming::Recover) {
+            return Renamed::Recovered;
         }
         let kept = |file: &Path| self.store.kept_at(file).map_err(|error| error.to_string());
         let undone = !matches!(what, Renaming::Do(_));
@@ -325,6 +350,14 @@ impl Follower<'_> {
     }
 }
 
+/// Why a rename is still halfway.
+fn reason(failure: Failure) -> String {
+    match failure {
+        Failure::Stuck(reason) => reason,
+        failure => format!("{failure:?}"),
+    }
+}
+
 /// Have the index follow files that have other names now, and keep these as the last rename.
 fn follow(
     store: &mut Store,
@@ -359,8 +392,7 @@ fn open(
             followed.map_err(|error| error.to_string())?;
             None
         }
-        Err(Failure::Stuck(reason)) => Some(reason),
-        Err(failure) => Some(format!("{failure:?}")),
+        Err(failure) => Some(reason(failure)),
     };
     let index = Index {
         libraries: store.libraries().map_err(|error| error.to_string())?,

@@ -148,7 +148,7 @@ impl Widgets {
                 .build(),
             undo: gtk::Button::with_mnemonic("_Undo Last Rename"),
             cancel: gtk::Button::with_label("Cancel"),
-            commit: gtk::Button::new(),
+            commit: gtk::Button::with_label(verb(Action::Rename)),
         }
     }
 
@@ -289,7 +289,13 @@ pub(in crate::ui) fn open(
     this.connect(&edit, &new);
     this.list_templates();
     this.show_last();
-    this.update();
+    if opening.halfway {
+        // What stands in the way is said now, and not after the user has looked at all the names.
+        this.present();
+        this.start(Renaming::Recover);
+    } else {
+        this.update();
+    }
     let closed = Cell::new(Some(closed));
     let held = Rc::clone(&this);
     window.connect_close_request(move |_| {
@@ -729,7 +735,7 @@ impl RenameFiles {
                 }
                 return;
             }
-            Renamed::Abandoned | Renamed::Refused(Refused::NotReady) => None,
+            Renamed::Recovered | Renamed::Abandoned | Renamed::Refused(Refused::NotReady) => None,
             // The preview is made again below, of the files as they are now.
             Renamed::Refused(Refused::Outdated(changed)) => Some(Message {
                 title: "The files have changed".to_owned(),
@@ -775,7 +781,8 @@ impl RenameFiles {
                 "An earlier rename is still halfway".to_owned(),
                 format!(
                     "The app was interrupted, and cannot finish it or put its files back now: \
-                     {reason}. It tries again when you rename files, and when it starts."
+                     {reason}. It tries again when you open this window, when the library is \
+                     refreshed (F5), and when it starts."
                 ),
             ),
         };

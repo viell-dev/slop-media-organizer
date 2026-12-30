@@ -700,6 +700,7 @@ impl Library {
             }
             Message::Following(files) => self.follow_renamed(&files),
             Message::Renamed(renamed, last) => self.renamed(&renamed, last),
+            Message::Retried(halfway, last) => self.retried(halfway, last),
             Message::Deleting(done) => self.deleting(done),
             Message::Deleted(deleted) => self.deleted(&deleted),
             Message::Failed(error) => {

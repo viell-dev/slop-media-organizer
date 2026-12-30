@@ -97,6 +97,15 @@ impl Rename {
         }
     }
 
+    /// The path to name if it fails with this. What a program uses is still in its old place.
+    pub(super) fn blamed(&self, error: &io::Error) -> &Path {
+        if is_in_use(error) && !is_own_name(&self.from) {
+            &self.from
+        } else {
+            self.known()
+        }
+    }
+
     /// Whether this is the second step of giving a folder other capitals, from a name that nothing
     /// else has.
     pub(super) fn recases(&self) -> bool {

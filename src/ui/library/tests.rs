@@ -273,6 +273,7 @@ pub(in crate::ui) fn rename_files(app: &gtk::Application) {
     renaming::round_trip(app);
     renaming::outside(app);
     renaming::disc(app);
+    renaming::interrupted(app);
 }
 
 /// Make copies of files in another format.

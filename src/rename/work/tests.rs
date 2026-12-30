@@ -1370,6 +1370,33 @@ fn links_stay_links_but_copies_do_not() {
     });
 }
 
+/// Windows does not rename a file while a program has it open without allowing that. The message
+/// names it where it is.
+#[cfg(windows)]
+#[test]
+fn a_file_that_is_in_use_is_named_by_its_old_path() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let place = Place::new();
+    control(|control| {
+        let used = place.here("Old/3.flac");
+        // Others can only read it.
+        let mut program = fs::OpenOptions::new();
+        let program = program.read(true).share_mode(1).open(&used).unwrap();
+        let work = Work {
+            files: vec![Place::file(used.clone(), place.here("New/3.flac"))],
+            ..place.work(&place.here("New"))
+        };
+        let failure = place.renames().run(&work, control).unwrap_err();
+        assert!(
+            matches!(&failure, Failure::Failed { path, .. } if *path == used),
+            "{failure:?}"
+        );
+        assert_eq!(tree(place.here.path()), files(&FILES));
+        drop(program);
+    });
+}
+
 /// Windows does not rename a folder while a program has a file in it open.
 #[cfg(windows)]
 #[test]

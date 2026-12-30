@@ -36,6 +36,8 @@ pub(super) struct Opening {
     pub(super) templates: PathBuf,
     /// The last rename, if it can be undone.
     pub(super) last: Option<Last>,
+    /// Whether one that was interrupted is still halfway.
+    pub(super) halfway: bool,
 }
 
 /// What the window has the library do with the names of files.
@@ -46,6 +48,8 @@ pub(super) enum Renaming {
     Do(Box<Plan>),
     /// Undo the last rename.
     Undo,
+    /// Put back or finish one that was interrupted.
+    Recover,
     /// Leave the files of an interrupted rename as they are.
     Abandon,
 }
@@ -66,6 +70,9 @@ pub(super) enum Renamed {
     Failed(Failure),
     /// The last rename cannot be undone, for these reasons.
     NotUndone(Vec<String>),
+    /// No rename is halfway anymore. Files of an interrupted one have their old names again, or all
+    /// have the new ones.
+    Recovered,
     /// An interrupted rename is forgotten.
     Abandoned,
 }
