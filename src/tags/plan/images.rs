@@ -310,7 +310,7 @@ impl Target {
         // An edit of the other one counts more. A damaged one must not be all that is left.
         let is_enough =
             |own: &Picture| !own.is_damaged() && (!is_described || !before.contains(own));
-        if twin.is_some_and(|twin| is_enough(&after[twin])) {
+        if after.iter().any(|own| same(own, picture) && is_enough(own)) {
             return Ok(());
         }
         let key = picture.key(*location).ok_or(NO_TYPE)?;

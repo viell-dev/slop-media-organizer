@@ -32,6 +32,9 @@ const LINK: &str = "-->";
 /// for the description before it, but some programs write more.
 const DAMAGE: usize = 1024;
 
+/// Why an edit cannot change a picture that goes with the next save of the file anyway.
+pub(crate) const REMOVED: &str = "A save removes it, as the settings say";
+
 const TWO_OF_A_TYPE: &str = "An APE tag can only have one picture of each type";
 const TWO_ICONS: &str = "A file can only have one picture of each of the two types for icons";
 const OGG_FLAC_FULL: &str = "The pictures are too large for an Ogg FLAC file together";
@@ -413,14 +416,18 @@ impl Picture {
         format!("{}, {}{damage}", self.name(), self.format())
     }
 
-    /// The text for it in the **Pictures** column. The description of a damaged one is not in its place.
-    fn label(&self) -> String {
-        let description = if self.is_damaged {
+    /// The description in the place for it. That of a damaged one is not there.
+    fn stored_description(&self) -> &str {
+        if self.is_damaged {
             ""
         } else {
             &self.description
-        };
-        self.kind.caption(description)
+        }
+    }
+
+    /// The text for it in the **Pictures** column.
+    fn label(&self) -> String {
+        self.kind.caption(self.stored_description())
     }
 
     /// The same for a picture in this kind of metadata, as MP4 files have only the picture itself.
@@ -896,7 +903,7 @@ pub fn lock(file: InFile<'_>, location: Location, picture: &Picture) -> Option<&
     let goes =
         rules.of(file.format, location).removes() || usage(file, location, picture).removes();
     Some(if goes {
-        "A save removes it, as the settings say"
+        REMOVED
     } else {
         "The settings leave it alone"
     })
@@ -996,7 +1003,7 @@ fn distinguish(before: &[Picture], after: &mut [Picture]) {
                 .filter(|(other, _)| *other != place);
             // An earlier one has its description by now, and a later one still gets another.
             others.any(|(other, picture)| {
-                picture.description == name && (other < place || stays[other])
+                picture.stored_description() == name && (other < place || stays[other])
             })
         };
         if !taken(&picture.description) {

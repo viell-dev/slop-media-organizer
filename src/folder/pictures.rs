@@ -15,8 +15,8 @@ use crate::{
     tags::{
         self, Field, Format, InFile, Location, Use, Version,
         pictures::{
-            Digest, Edit, Kind, List, Picture, edit_use, fit, holds, lock, moves, takes_new, webm,
-            writable,
+            Digest, Edit, Kind, List, Picture, REMOVED, edit_use, fit, holds, lock, moves,
+            takes_new, webm, writable,
         },
     },
 };
@@ -410,14 +410,15 @@ impl Damage {
         let mut damaged = BTreeSet::new();
         for store in &file.stores {
             for entry in store.now.iter().filter(|entry| entry.picture.is_damaged()) {
-                let is_locked = entry.locked.is_some();
-                let is_kept = || {
+                let stays = if let Some(reason) = entry.locked {
+                    reason != REMOVED
+                } else {
                     let after = rows[entry.row].changed(&entry.picture, store.location);
                     fates.get(&entry.row) == Some(&Fate::Stays) && after.is_damaged()
                 };
-                if is_locked || is_kept() {
+                if stays {
                     damaged.insert(entry.row);
-                    self.can_repair |= !is_locked;
+                    self.can_repair |= entry.locked.is_none();
                 }
             }
         }
@@ -921,21 +922,25 @@ impl Pictures {
     /// What the user should know about the pictures that Windows has damaged, if the files have any.
     #[must_use]
     pub fn damage(&self, outcome: &Outcome) -> Option<String> {
-        let is_damaged = |store: &Store| store.before.iter().any(Picture::is_damaged);
-        let files = self.files.iter();
-        let files = files.filter(|file| file.stores.iter().any(is_damaged));
-        let place = match files.count() {
+        let (files, more) = match &outcome.damage {
+            Damage { files: 0, .. } => {
+                let is_damaged = |store: &Store| store.before.iter().any(Picture::is_damaged);
+                let files = self.files.iter();
+                let files = files.filter(|file| file.stores.iter().any(is_damaged));
+                (files.count(), "After you save, no damaged picture is left.")
+            }
+            Damage {
+                files,
+                can_repair: true,
+                ..
+            } => (*files, "Most programs do not show them."),
+            damage => (damage.files, "The settings let no save change them."),
+        };
+        let place = match files {
             0 => return None,
             1 if self.files.len() == 1 => "this file".to_owned(),
             1 => "1 file".to_owned(),
             files => format!("{files} files"),
-        };
-        let more = if outcome.damage.files == 0 {
-            "After you save, none of them is damaged."
-        } else if outcome.damage.can_repair {
-            "Most programs do not show them."
-        } else {
-            "The settings let no save change them."
         };
         Some(format!("Windows has damaged pictures in {place}. {more}"))
     }
@@ -1039,29 +1044,40 @@ impl Front {
     ) -> Self {
         let mut pictures = Pictures::new(grid, chosen, found);
         let mut old = BTreeMap::new();
+        let mut repaired = Vec::new();
         let rows = &pictures.rows;
-        pictures.files.retain(|file| {
+        pictures.files.retain_mut(|file| {
             if file.is_outdated || file.webm {
                 return false;
             }
             let mut add = true;
-            for store in &file.stores {
-                for (i, entry) in store.now.iter().enumerate() {
+            for store in &mut file.stores {
+                for (i, entry) in store.now.iter_mut().enumerate() {
                     if rows[entry.row].is_front(store.location, i) {
                         old.entry(file.record)
                             .or_insert_with(|| entry.picture.format());
                         // Keep the description and any additional covers when it is already there.
-                        let is_same = entry.picture.digest() == picture.digest();
-                        if is_same && !entry.picture.is_damaged() {
+                        if entry.picture.digest() == picture.digest() {
                             add = false;
+                            if entry.locked.is_none() {
+                                entry.picture = entry.picture.repaired();
+                            }
                         }
                     }
                 }
             }
+            if !add {
+                repaired.push(file.clone());
+            }
             add
         });
+        let repaired = Pictures {
+            files: repaired,
+            ..pictures.clone()
+        };
         pictures.add(picture);
-        let edits = pictures.outcome(grid).edits.into_iter().collect();
+        let edits = [repaired, pictures].map(|pictures| pictures.outcome(grid).edits);
+        let edits = edits.into_iter().flatten().collect();
         Self { old, edits }
     }
 }

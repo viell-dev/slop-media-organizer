@@ -784,5 +784,21 @@ fn a_picture_repairs_the_same_one_that_windows_has_damaged() -> Result<()> {
     settle(&path, &custom)?;
     assert_eq!(stored(&path, Location::Id3)?, [before[0].repaired()]);
     assert_eq!(stored(&path, Location::Ape)?, []);
+
+    // One that all programs show is there already.
+    let mut both = [
+        (Kind::FRONT, "", &*damaged),
+        (Kind::FRONT, "Label", &*picture),
+    ];
+    for _ in 0..2 {
+        let (_dir, path) = fixture("mp3")?;
+        give(&path, Location::Id3, &both)?;
+        give(&path, Location::Ape, &[(Kind::FRONT, "", &picture)])?;
+        let before = stored(&path, Location::Id3)?;
+        settle(&path, &custom)?;
+        assert_eq!(stored(&path, Location::Id3)?, before);
+        assert_eq!(stored(&path, Location::Ape)?, []);
+        both.reverse();
+    }
     Ok(())
 }

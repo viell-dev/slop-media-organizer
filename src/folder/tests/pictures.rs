@@ -1,7 +1,7 @@
 //! The pictures of several files at once. All pictures are made up.
 
 use super::{
-    super::pictures::{Chosen, Fate, Found, Outcome, Pictures, Source, Summary, read},
+    super::pictures::{Chosen, Fate, Found, Front, Outcome, Pictures, Source, Summary, read},
     *,
 };
 use crate::tags::{
@@ -903,10 +903,7 @@ fn the_header_decides_which_pictures_can_only_be_removed() {
 #[test]
 fn lookup_adds_the_front_to_matched_files_in_the_same_undo_step() {
     use crate::{
-        folder::{
-            lookup::{Choices, Preview, Selection},
-            pictures::Front,
-        },
+        folder::lookup::{Choices, Preview, Selection},
         musicbrainz::{Edition, Release, Track},
     };
     let songs = Songs::new(&["a.flac", "b.mp3", "c.m4a", "d.flac"]);
@@ -1026,7 +1023,8 @@ fn damaged_pictures_are_repaired_in_all_files_at_once() {
     let repaired = [(tray, 3, 0), (plain, 1, 0)];
     assert_eq!(rows(&pictures, &outcome), repaired);
     assert!(outcome.changes() && !outcome.can_repair());
-    let text = "Windows has damaged pictures in 2 files. After you save, none of them is damaged.";
+    let text =
+        "Windows has damaged pictures in 2 files. After you save, no damaged picture is left.";
     assert_eq!(says(&pictures, &outcome), text);
     assert_eq!(pictures.apply(&mut grid), 2);
     assert_eq!(
@@ -1101,15 +1099,77 @@ fn the_same_cover_again_repairs_a_damaged_one() {
     }
 }
 
+/// A cover from Look Up Tags only takes the place of different ones.
 #[test]
-fn the_settings_can_forbid_a_repair() {
+fn a_lookup_repairs_the_same_cover_and_keeps_the_others() {
+    let songs = Songs::new(&["a.mp3"]);
+    damage(&songs.path("a.mp3"), 1, "Original");
+    let mut grid = songs.grid();
+    let mut pictures = open(&grid);
+    let alternate = pictures.add(&picture(2));
+    pictures.describe(alternate, FRONT, "Alternate");
+    pictures.set_replaces(false);
+    pictures.apply(&mut grid);
+    save_all(&grid);
+    let stored = || {
+        let mut found = Vec::new();
+        tags::each_picture(&songs.path("a.mp3"), |_, picture, _| {
+            found.push((picture.name(), picture.is_damaged()));
+        })
+        .unwrap();
+        found
+    };
+    let [original, alternate] = ["Original", "Alternate"].map(|of| format!("Cover (front) “{of}”"));
+    let before = [(original.clone(), true), (alternate.clone(), false)];
+    assert_eq!(stored(), before);
+
+    for (number, after) in [
+        // It is there already, so there is nothing to do.
+        (2, before.to_vec()),
+        (1, vec![(original, false), (alternate, false)]),
+        (3, vec![("Cover (front)".to_owned(), false)]),
+    ] {
+        let mut grid = songs.grid();
+        let chosen = Chosen::new(&grid, &all(&grid)).unwrap();
+        let found = found(&grid, &chosen);
+        let front = Front::new(&grid, chosen, found, &picture(number));
+        assert_eq!(front.old.len(), 1, "it has a cover already");
+        let edits = front.edits.into_iter().collect();
+        assert_eq!(
+            Pictures::apply_edits(&mut grid, edits),
+            usize::from(number != 2)
+        );
+        save_all(&grid);
+        assert_eq!(stored(), after);
+    }
+}
+
+#[test]
+fn a_form_counts_the_files_that_stay_damaged() {
     let mut songs = damaged_songs();
-    songs.choose(Format::Mp3, Location::Id3, Use::Ignore);
     let grid = songs.grid();
     let mut pictures = open(&grid);
-    pictures.repair();
+    pictures.describe(0, back(), "Tray");
     let outcome = pictures.outcome(&grid);
-    assert!(!outcome.changes() && !outcome.can_repair());
-    let text = "Windows has damaged pictures in 2 files. The settings let no save change them.";
+    let text = "Windows has damaged pictures in 1 file. Most programs do not show them.";
     assert_eq!(pictures.damage(&outcome).as_deref(), Some(text));
+
+    for (usage, text) in [
+        (
+            Use::Ignore,
+            "Windows has damaged pictures in 2 files. The settings let no save change them.",
+        ),
+        (
+            Use::Remove,
+            "Windows has damaged pictures in 2 files. After you save, no damaged picture is left.",
+        ),
+    ] {
+        songs.choose(Format::Mp3, Location::Id3, usage);
+        let grid = songs.grid();
+        let mut pictures = open(&grid);
+        pictures.repair();
+        let outcome = pictures.outcome(&grid);
+        assert!(!outcome.changes() && !outcome.can_repair());
+        assert_eq!(pictures.damage(&outcome).as_deref(), Some(text));
+    }
 }
