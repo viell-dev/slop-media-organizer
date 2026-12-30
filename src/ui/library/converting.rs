@@ -11,11 +11,11 @@ use std::{
 use gtk::prelude::*;
 use media_organizer::{
     convert::{self, Disc},
-    library::RenamedFiles,
+    library::{Names, RenamedFiles},
     tags::{is_on_cd, number_on_cd},
 };
 
-use super::{Library, worker::Job};
+use super::{Library, printable, worker::Job};
 use crate::ui::{
     convert::{Change, GetSettings, Opening, RipOpening, Settings, TagSettings, open, open_rip},
     settings::CONVERTING,
@@ -58,8 +58,16 @@ impl Library {
     /// Open **Rip Songs** on these songs of the CD that a folder stands for.
     pub(super) fn rip(self: &Rc<Self>, window: &gtk::Window, folder: PathBuf, songs: Vec<u8>) {
         let tags = self.this.clone();
+        let libraries = {
+            let state = self.state.borrow();
+            let names = Names::new(&state.roots);
+            let folders = state.roots.iter().map(|root| &root.path);
+            let folders = folders.map(|folder| (folder.clone(), printable(&names.of(folder))));
+            folders.collect()
+        };
         let opening = RipOpening {
             songs,
+            libraries,
             disc: disc_at(folder),
             settings: self.settings_for_converting(),
             tags: Box::new(move || {

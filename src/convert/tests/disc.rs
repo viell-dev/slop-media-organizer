@@ -11,7 +11,7 @@ use fastrand::Rng;
 use super::*;
 use crate::{
     cd::{Contents, FRAMES, Frame, Progress, Source, Track},
-    rename::{Part, Template, Value},
+    rename::{self, Part, Template, Value},
 };
 
 /// A drive with a disc that has two songs, a part with files and another song.
@@ -121,6 +121,7 @@ fn rip(
         template: &albums,
         recipe: &Recipe::usual(target),
         folder: &music,
+        incoming: false,
     };
     let settings = Settings {
         libraries: vec![music.clone()],
@@ -280,6 +281,7 @@ fn names_have_the_numbers_of_the_new_file() {
             template: &template,
             recipe,
             folder: &music,
+            incoming: false,
         };
         let songs = [(1, Kept::default())];
         let selection = Selection::of_disc(&disc, &songs, naming, Settings::default());
@@ -298,6 +300,148 @@ fn names_have_the_numbers_of_the_new_file() {
     mp3.channels = Channels::Mono;
     mp3.bitrate = Bitrate::Constant(128);
     assert_eq!(name(&recipe), "32000 1 128");
+}
+
+/// The folders of the template are in the one for new files. A template without any leaves the
+/// songs of an album together all the same, and its own place does not count.
+#[test]
+fn new_songs_wait_in_folders_for_their_albums() {
+    let scene = Scene::new();
+    let music = scene.at("Music");
+    let disc = Fake::new().insert();
+    let [loose, albums] = Template::built_in();
+    let elsewhere = Template {
+        place: rename::Place::Folder(scene.at("Sorted")),
+        ..albums.clone()
+    };
+    let by_artist = Template {
+        folders: vec![vec![Part::value(Value::Tag(Field::Artist))]],
+        ..albums.clone()
+    };
+    let song = kept(&[
+        (Field::Title, "Slow Tide"),
+        (Field::Artist, "Ada Fern"),
+        (Field::AlbumArtist, "Ada Fern & Friends"),
+        (Field::Album, "Paper Lanterns"),
+        (Field::ReleaseDate, "2019"),
+    ]);
+    let recipe = Recipe::usual(Target::Flac);
+    let path = |template: &Template, song: &Kept| {
+        let naming = Naming {
+            template,
+            recipe: &recipe,
+            folder: &music,
+            incoming: true,
+        };
+        let songs = [(1, song.clone())];
+        let selection = Selection::of_disc(&disc, &songs, naming, Settings::default());
+        let plan = selection.plan(recipe.clone(), &Place::Folder(music.clone()));
+        assert_eq!(plan.trouble, None, "the folder does not have to be there");
+        slashes(plan.rows[0].to().unwrap().strip_prefix(&music).unwrap())
+    };
+    let name = "Ada Fern - Slow Tide.flac";
+    let album = "Ada Fern & Friends/Paper Lanterns (2019)";
+    for (template, folder) in [
+        (&albums, album),
+        (&elsewhere, album),
+        (&loose, album),
+        (&by_artist, "Ada Fern"),
+    ] {
+        assert_eq!(path(template, &song), format!("incoming/{folder}/{name}"));
+    }
+    assert_eq!(
+        path(&loose, &Kept::default()),
+        "incoming/Unknown Artist/Track 01.flac"
+    );
+    fs::create_dir(music.join("Incoming")).unwrap();
+    assert_eq!(path(&albums, &song), format!("Incoming/{album}/{name}"));
+}
+
+/// The songs would be somewhere else, and not in the library.
+#[test]
+fn new_songs_do_not_leave_the_library_through_a_link() {
+    let scene = Scene::new();
+    let music = scene.at("Music");
+    let disc = Fake::new().insert();
+    let [_, albums] = Template::built_in();
+    let recipe = Recipe::usual(Target::Flac);
+    let settings = Settings {
+        libraries: vec![music.clone()],
+        ..Settings::default()
+    };
+    let songs = [(
+        1,
+        kept(&[(Field::AlbumArtist, "Ada Fern"), (Field::Album, "Tide")]),
+    )];
+    let fate = |incoming| {
+        let naming = Naming {
+            template: &albums,
+            recipe: &recipe,
+            folder: &music,
+            incoming,
+        };
+        let selection = Selection::of_disc(&disc, &songs, naming, settings.clone());
+        let place = Place::Folder(music.clone());
+        selection.plan(recipe.clone(), &place).rows.remove(0).fate
+    };
+    let elsewhere = scene.at("Elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    for (link, incoming) in [
+        ("Music/incoming", true),
+        ("Music/incoming/Ada Fern", true),
+        ("Music/Ada Fern", false),
+    ] {
+        assert!(matches!(fate(incoming), Fate::Convert(_)), "{link}");
+        let link = scene.at(link);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        symlink(&elsewhere, &link).unwrap();
+        let Fate::LeftOut(reason) = fate(incoming) else {
+            panic!("{} is a link", link.display());
+        };
+        assert_eq!(reason, is_a_link(&link));
+        unlink(&link);
+    }
+}
+
+/// The folder would be made again on another drive.
+#[test]
+fn a_library_folder_that_goes_after_the_plan_is_not_made_again() {
+    let Some(program) = program() else {
+        return;
+    };
+    let mut scene = Scene::new();
+    let music = scene.at("Music");
+    let disc = Fake::new().insert();
+    let [_, albums] = Template::built_in();
+    let recipe = Recipe::usual(Target::Flac);
+    let naming = Naming {
+        template: &albums,
+        recipe: &recipe,
+        folder: &music,
+        incoming: true,
+    };
+    let songs = [1, 2].map(|number| (number, kept(&[])));
+    let selection = Selection::of_disc(&disc, &songs, naming, Settings::default());
+    let place = Place::Folder(music.clone());
+    let ripping = selection.plan(recipe.clone(), &place).rip(Ripping {
+        disc: Arc::clone(&disc),
+        again: true,
+        pictures: BTreeMap::new(),
+    });
+    scene = scene.tone("Elsewhere/One.wav", "wav");
+    let converting = scene.selection().plan(recipe, &place).work();
+    fs::remove_dir(&music).unwrap();
+    for (work, count) in [(ripping, 2), (converting, 1)] {
+        let mut failed = Vec::new();
+        work.run(&program, &AtomicBool::new(false), |event| {
+            if let Event::Done(_, result) = event {
+                failed.push(result.unwrap_err());
+            }
+        });
+        let reason = format!("the folder {} is not there", music.display());
+        assert_eq!(failed, vec![reason; count]);
+        assert!(!music.exists());
+    }
 }
 
 #[test]

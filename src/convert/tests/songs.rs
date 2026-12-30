@@ -59,7 +59,7 @@ impl Scene {
         self.select(path);
         self.songs = divided(&self.songs);
         // What was made before would keep its names.
-        let _ = fs::remove_dir_all(self.at("Music/converted"));
+        let _ = fs::remove_dir_all(self.at("Music/incoming"));
     }
 }
 
@@ -93,7 +93,7 @@ fn together_they_are_the_whole_recording() {
         let scene = Scene::recording(&format!("Music/{name}"), &arguments, SHEET).divide();
         let whole = samples(&scene.at(&format!("Music/{name}")));
         assert!(scene.selection().suits(Target::Flac), "{name}");
-        let done = scene.convert(Target::Flac, &Place::Converted);
+        let done = scene.convert(Target::Flac, &Place::Incoming);
         let done: Vec<_> = done.into_iter().map(Result::unwrap).collect();
         assert_eq!(done.len(), 3);
         let parts: Vec<_> = done.iter().map(|done| samples(&done.to)).collect();
@@ -116,7 +116,7 @@ fn a_song_of_a_lossy_file_has_its_length() {
     }
     let arguments = ["-f", "lavfi", "-i", SWEEP, "-b:a", "128k"];
     let scene = Scene::recording("Music/Set.mp3", &arguments, SHEET).divide();
-    let done = scene.convert(Target::Mp3, &Place::Converted);
+    let done = scene.convert(Target::Mp3, &Place::Incoming);
     assert_eq!(done.len(), 3);
     for (done, millis) in done.iter().zip([1146, 1546, 1306]) {
         let done = done.as_ref().unwrap();
@@ -126,13 +126,13 @@ fn a_song_of_a_lossy_file_has_its_length() {
     }
     // Together they are what the whole recording becomes, sample by sample.
     let precise = recipes::flac(|flac| flac.depth = Depth::Bits24);
-    let parts = scene.make(precise.clone(), &Place::Converted);
+    let parts = scene.make(precise.clone(), &Place::Incoming);
     let parts = parts.into_iter().map(|done| samples(&done.unwrap().to));
     let parts: Vec<_> = parts.collect();
     let mut scene = scene;
     scene.songs.clear();
     scene.select("Music/Set.mp3");
-    let whole = scene.make(precise, &Place::Converted).remove(0).unwrap();
+    let whole = scene.make(precise, &Place::Incoming).remove(0).unwrap();
     assert!(parts.concat() == samples(&whole.to));
 }
 
@@ -242,7 +242,7 @@ fn damage_can_move_all_songs_after_it() {
     // In the second song. The first one is as it was, unless FFmpeg has read on after it until the
     // damage, which depends on how fast everything else is.
     scene.damage("Music/Set.flac", 500..501);
-    let done = scene.convert(Target::Flac, &Place::Converted);
+    let done = scene.convert(Target::Flac, &Place::Incoming);
     match &done[0] {
         Ok(done) => assert!(whole.starts_with(&samples(&done.to))),
         Err(reason) => assert!(reason.contains("shortly after it"), "{reason}"),
@@ -250,14 +250,14 @@ fn damage_can_move_all_songs_after_it() {
     damaged(&done[1..]);
     // In the first one, where FFmpeg loses several blocks and has as much sound for the second.
     scene.damage("Music/Set.flac", 100..200);
-    let done = scene.convert(Target::Flac, &Place::Converted);
+    let done = scene.convert(Target::Flac, &Place::Incoming);
     damaged(&done);
 
     // Other files are damaged more often, and may still be all that there is.
     let arguments = [&arguments[..], &["-b:a", "128k"]].concat();
     let mut scene = Scene::recording("Music/Set.mp3", &arguments, SHEET).divide();
     scene.damage("Music/Set.mp3", 400..450);
-    let done = scene.convert(Target::Flac, &Place::Converted);
+    let done = scene.convert(Target::Flac, &Place::Incoming);
     let notes = done.iter().map(|done| &done.as_ref().unwrap().notes[..]);
     let notes: Vec<_> = notes.collect();
     let [note] = notes[1] else {
@@ -283,7 +283,7 @@ fn a_tag_that_ffmpeg_cannot_read_is_no_damage() {
     scene.songs.clear();
     scene.select("Music/Set.wv");
     let scene = scene.divide();
-    let last = scene.convert(Target::Flac, &Place::Converted).pop();
+    let last = scene.convert(Target::Flac, &Place::Incoming).pop();
     let last = last.unwrap().unwrap();
     assert_eq!(last.notes, [""; 0]);
     assert!(whole.ends_with(&samples(&last.to)));

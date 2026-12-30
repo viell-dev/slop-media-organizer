@@ -40,6 +40,3 @@ pub struct Settings {
     /// What cannot be in a name.
     pub replacements: Replacements,
 }
-
-/// The name of the folder at the top of a library folder for new files.
-pub const FOLDER: &str = "converted";

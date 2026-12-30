@@ -14,14 +14,18 @@ use std::{
 };
 
 use super::{
-    Bitrate, Depth, Encoding, FOLDER, Recipe, Ripping, Settings, Sound, Taken, Target,
+    Bitrate, Depth, Encoding, Recipe, Ripping, Settings, Sound, Taken, Target,
     sound::MP3_CHANNELS,
     work::{Chosen, ToDo, Work},
 };
 use crate::{
+    incoming,
     issues::access_reason,
     paths,
-    rename::{LONGEST_PATH, Song, can_change, existing, key, left, longest_name, shorten},
+    rename::{
+        LONGEST_PATH, Song, can_change, existing, is_there, key, left, linked, longest_name,
+        shorten,
+    },
     stat::Stat,
     tags::{Field, SEPARATOR},
 };
@@ -35,8 +39,9 @@ pub enum Place {
     /// Each beside the one that it is made from.
     #[default]
     Beside,
-    /// Into the folder [`FOLDER`] at the top of the library folder, in the same folders as there.
-    Converted,
+    /// Into the folder for [new files](incoming) at the top of the library folder, in the same
+    /// folders as there.
+    Incoming,
     /// Into this folder, in the folders that they are in now as far as these differ. Without a path,
     /// the user still has to choose it, and a plan can only show the names.
     Folder(PathBuf),
@@ -108,6 +113,8 @@ pub struct Plan {
     pub warnings: Vec<String>,
     /// Why none of it can be done, although there are files for it.
     pub trouble: Option<String>,
+    /// The folder that was chosen for all of them.
+    folder: Option<PathBuf>,
     settings: Settings,
 }
 
@@ -191,7 +198,7 @@ impl Selection {
         reasons.all(|reason| reason.is_some()).then_some(first)
     }
 
-    /// Whether all files are in library folders, as [`Place::Converted`] needs.
+    /// Whether all files are in library folders, as [`Place::Incoming`] needs.
     #[must_use]
     pub fn is_in_libraries(&self) -> bool {
         self.files.iter().all(|file| file.song.in_library)
@@ -204,7 +211,10 @@ impl Selection {
         // Otherwise none of them would be converted.
         let again = recipe.again || self.have(target);
         let folders = Folders::new(&self.files, place);
-        let mut names = Names::default();
+        let mut names = Names {
+            libraries: &self.settings.libraries,
+            folders: HashMap::new(),
+        };
         let mut rows: Vec<_> = self
             .files
             .iter()
@@ -235,11 +245,16 @@ impl Selection {
         leave_out_twins(&mut rows);
         let trouble = trouble(&rows, place);
         let warnings = warnings(&rows, &recipe);
+        let folder = match place {
+            Place::Folder(folder) => Some(folder.clone()),
+            Place::Beside | Place::Incoming => None,
+        };
         Plan {
             recipe,
             rows,
             warnings,
             trouble,
+            folder,
             settings: self.settings.clone(),
         }
     }
@@ -310,10 +325,12 @@ struct Folders<'a> {
     place: &'a Place,
     /// The folder that all files are in, if they go to a chosen one.
     common: PathBuf,
+    /// Those for new files, by their library folders.
+    incoming: HashMap<&'a Path, PathBuf>,
 }
 
 impl<'a> Folders<'a> {
-    fn new(files: &[Heard], place: &'a Place) -> Self {
+    fn new(files: &'a [Heard], place: &'a Place) -> Self {
         let mut parents = files.iter().filter_map(|file| file.song.path.parent());
         let first = parents.next().unwrap_or(Path::new(""));
         let common = parents.fold(first, |common, parent| {
@@ -322,9 +339,17 @@ impl<'a> Folders<'a> {
                 .find(|around| parent.starts_with(around))
                 .unwrap_or(Path::new(""))
         });
+        let mut incoming = HashMap::new();
+        if *place == Place::Incoming {
+            for base in files.iter().map(|file| &*file.song.base) {
+                let known = incoming.entry(base);
+                known.or_insert_with(|| base.join(incoming::name_in(base)));
+            }
+        }
         Self {
             place,
             common: common.to_owned(),
+            incoming,
         }
     }
 
@@ -333,16 +358,10 @@ impl<'a> Folders<'a> {
         let own = song.path.parent().unwrap_or(&song.path);
         match self.place {
             Place::Beside => Ok(own.to_owned()),
-            Place::Converted if !song.in_library => Err("It is in no library folder".to_owned()),
-            Place::Converted => {
-                let folder = song.base.join(FOLDER);
-                // Those in there stay where they are.
-                let base = if paths::is_in(own, &folder) {
-                    &folder
-                } else {
-                    &song.base
-                };
-                Ok(folder.join(own.strip_prefix(base).unwrap_or(Path::new(""))))
+            Place::Incoming if !song.in_library => Err("It is in no library folder".to_owned()),
+            Place::Incoming => {
+                let own = paths::within(own, &song.base).unwrap_or(Path::new(""));
+                Ok(self.incoming[&*song.base].join(incoming::without(own)))
             }
             Place::Folder(folder) => {
                 // On Windows, there is no folder around those on several drives.
@@ -355,8 +374,10 @@ impl<'a> Folders<'a> {
 }
 
 /// What the folders for the new files have, each only read once.
-#[derive(Default)]
-struct Names(HashMap<PathBuf, Folder>);
+struct Names<'a> {
+    libraries: &'a [PathBuf],
+    folders: HashMap<PathBuf, Folder>,
+}
 
 struct Folder {
     /// The names in it, without regard to capitals.
@@ -364,10 +385,12 @@ struct Folder {
     longest: usize,
     /// Why nothing can be added.
     closed: Option<String>,
+    /// Why the library would not find what is added.
+    linked: Option<String>,
 }
 
 impl Folder {
-    fn new(folder: &Path) -> Self {
+    fn new(folder: &Path, libraries: &[PathBuf]) -> Self {
         let near = existing(folder);
         let mut closed = None;
         let mut names = HashSet::new();
@@ -394,11 +417,12 @@ impl Folder {
             names,
             longest: longest_name(near),
             closed,
+            linked: linked(folder, libraries),
         }
     }
 }
 
-impl Names {
+impl Names<'_> {
     /// What becomes of a file whose copy goes to this folder.
     fn fate(
         &mut self,
@@ -408,9 +432,12 @@ impl Names {
         taken: Taken,
     ) -> Fate {
         let path = folder.and_then(|folder| {
-            let known = self.0.entry(folder.clone());
-            let known = known.or_insert_with(|| Folder::new(&folder));
-            if let Some(reason) = &known.closed {
+            let known = self.folders.entry(folder.clone());
+            let known = known.or_insert_with(|| Folder::new(&folder, self.libraries));
+            // The user has chosen a file of its own folder there, so that one is right in any case.
+            let linked = known.linked.as_ref();
+            let linked = linked.filter(|_| file.song.path.parent() != Some(&*folder));
+            if let Some(reason) = known.closed.as_ref().or(linked) {
                 return Err(reason.clone());
             }
             let is_song = file.song.entry.within.is_some() || file.track.is_some();
@@ -488,7 +515,7 @@ fn trouble(rows: &[Row], place: &Place) -> Option<String> {
         if folder.as_os_str().is_empty() {
             return Some("Choose the folder for the new files.".to_owned());
         }
-        if !folder.is_dir() {
+        if !is_there(folder) {
             return Some(format!("The folder {} is not there.", folder.display()));
         }
     }
@@ -663,6 +690,7 @@ impl Plan {
             recipe: self.recipe.clone(),
             files: files.collect(),
             settings: self.settings.clone(),
+            folder: self.folder.clone(),
             ripping: None,
         }
     }

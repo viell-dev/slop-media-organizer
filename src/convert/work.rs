@@ -30,6 +30,7 @@ use crate::{
     library::{Entry, Renamed, RenamedFiles, Stamp},
     paths,
     player::Part,
+    rename::is_there,
     subtracks::{self, Beside, Listed, NewSheet, SheetStamp, leave_out, name_file},
     tags::{self, Field, Kept, Metadata, Original, Parts, carry, save::place},
 };
@@ -43,6 +44,8 @@ pub struct Work {
     pub(super) recipe: Recipe,
     pub(super) files: Vec<ToDo>,
     pub(super) settings: Settings,
+    /// The folder around all new files, if one was chosen for them.
+    pub(super) folder: Option<PathBuf>,
     /// Where the sound is, if the files only stand for songs of a disc.
     pub(super) ripping: Option<Ripping>,
 }
@@ -200,6 +203,13 @@ impl Work {
             ..
         } = file;
         let failed = |error: tags::Error| Trouble::Failed(error.reason());
+        // It would be made again on another drive if its own was unplugged after the plan.
+        if let Some(folder) = &self.folder
+            && !is_there(folder)
+        {
+            let reason = format!("the folder {} is not there", folder.display());
+            return Err(Trouble::Failed(reason));
+        }
         let ripping = self.ripping.as_ref().zip(file.track);
         if let Some((ripping, number)) = ripping {
             ripping.prepare(number).map_err(failed)?;

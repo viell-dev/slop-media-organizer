@@ -169,7 +169,7 @@ fn write_song(path: &Path, title: &str, track: &str) {
 }
 
 /// Select these files, and open the window on them with the shortcut's action.
-fn open(library: &Library, files: &[&str]) -> gtk::Window {
+pub(super) fn open(library: &Library, files: &[&str]) -> gtk::Window {
     wait_for(|| library.state.borrow().is_idle());
     select(library, files);
     wait_for(|| enabled(library, "rename-files"));
@@ -222,7 +222,7 @@ fn is_offered(window: &gtk::Window, label: &str) -> bool {
 
 /// Press a button that closes the window once the files have their new names.
 #[track_caller]
-fn finish(library: &Library, window: &gtk::Window, label: &str) {
+pub(super) fn finish(library: &Library, window: &gtk::Window, label: &str) {
     press(window, label);
     assert_eq!(session::held(), ["Files are being renamed"]);
     wait_for(|| !window.is_visible());
@@ -243,7 +243,7 @@ fn songs_of_the_playlist(library: &Library) -> Vec<PathBuf> {
     })
 }
 
-fn files(folder: &Path) -> Vec<String> {
+pub(super) fn files(folder: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let mut folders = vec![folder.to_owned()];
     while let Some(at) = folders.pop() {

@@ -1,27 +1,41 @@
 //! The choices of the **Rip Songs** window.
 
-use gtk::{accessible::Relation, prelude::*};
+use gtk::{
+    accessible::{Property, Relation},
+    prelude::*,
+};
 
-use super::super::common::Common;
+use super::super::{
+    common::Common,
+    places::{self, Places},
+};
 
 /// Everything above the table that only this window has.
 pub(super) struct Widgets {
     pub(super) album: gtk::Entry,
     pub(super) artist: gtk::Entry,
     pub(super) look_up: gtk::Button,
-    pub(super) folder: gtk::Entry,
-    pub(super) choose: gtk::Button,
+    pub(super) places: Places,
+    /// The library folders, if there are several.
+    pub(super) libraries: gtk::DropDown,
     /// The templates for the names of the files.
     pub(super) names: gtk::DropDown,
     pub(super) again: gtk::CheckButton,
 }
 
 impl Widgets {
-    pub(super) fn new() -> Self {
+    /// Given the names of the library folders.
+    pub(super) fn new(libraries: &[&str]) -> Self {
         let entry = || gtk::Entry::builder().hexpand(true).build();
-        let folder = entry();
-        folder.set_editable(false);
-        folder.set_can_focus(false);
+        let has_several = libraries.len() > 1;
+        let places = Places::new(if has_several {
+            "of the library folder"
+        } else {
+            "of your library folder"
+        });
+        let libraries = gtk::DropDown::from_strings(libraries);
+        libraries.set_visible(has_several);
+        libraries.update_property(&[Property::Label("Library folder")]);
         let again = "_Read each song until two readings are the same";
         let again = gtk::CheckButton::with_mnemonic(again);
         again.set_active(true);
@@ -33,8 +47,8 @@ impl Widgets {
             album: entry(),
             artist: entry(),
             look_up: gtk::Button::with_mnemonic("Look _Up Tags"),
-            folder,
-            choose: gtk::Button::with_mnemonic("Ch_oose"),
+            places,
+            libraries,
             names: gtk::DropDown::builder().hexpand(true).build(),
             again,
         }
@@ -53,10 +67,9 @@ impl Widgets {
             }
             line
         };
-        let [album, artist, folder, names] = [
+        let [album, artist, names] = [
             ("A_lbum", self.album.upcast_ref::<gtk::Widget>()),
             ("A_rtist", self.artist.upcast_ref()),
-            ("Folder", self.folder.upcast_ref()),
             ("_Names", self.names.upcast_ref()),
         ]
         .map(|(text, widget)| {
@@ -76,12 +89,16 @@ impl Widgets {
         grid.attach(&texts, 1, 0, 1, 1);
         common.attach_formats(&grid, 1);
         grid.attach(&common.advanced.view, 0, 2, 2, 1);
-        let place = line(&[self.folder.upcast_ref(), self.choose.upcast_ref()]);
-        grid.attach(&folder, 0, 3, 1, 1);
-        grid.attach(&place, 1, 3, 1, 1);
-        grid.attach(&names, 0, 4, 1, 1);
-        grid.attach(&self.names, 1, 4, 1, 1);
-        grid.attach(&self.again, 1, 5, 1, 1);
+        let incoming = line(&[
+            self.places.incoming.upcast_ref(),
+            self.libraries.upcast_ref(),
+        ]);
+        grid.attach(&places::label(), 0, 3, 1, 1);
+        grid.attach(&incoming, 1, 3, 1, 1);
+        grid.attach(&self.places.other(), 1, 4, 1, 1);
+        grid.attach(&names, 0, 5, 1, 1);
+        grid.attach(&self.names, 1, 5, 1, 1);
+        grid.attach(&self.again, 1, 6, 1, 1);
         grid
     }
 }

@@ -21,6 +21,7 @@ use super::{
 };
 use crate::{
     cd::{Contents, Drive, FRAMES, Outcome, Progress, Reading, Source, Track},
+    incoming,
     issues::access_reason,
     library::{Content, Entry, FileId, Info, Presence, RootId},
     rename::{Song, Template, existing, longest_name, names_for},
@@ -69,6 +70,9 @@ pub struct Naming<'a> {
     pub recipe: &'a Recipe,
     /// The folder around those of the template.
     pub folder: &'a Path,
+    /// Whether they are in the folder for [new files](incoming) of that one, which is a library
+    /// folder.
+    pub incoming: bool,
 }
 
 impl Debug for Disc {
@@ -265,6 +269,10 @@ impl Selection {
         settings: Settings,
     ) -> Self {
         let limit = longest_name(existing(naming.folder));
+        let incoming = naming.incoming.then(|| {
+            let [_, albums] = Template::built_in();
+            (incoming::name_in(naming.folder), albums)
+        });
         let files = songs.iter().filter_map(|(number, kept)| {
             let track = disc.songs().find(|song| song.number == *number)?;
             let entry = disc.entry(track, kept, naming.recipe);
@@ -285,7 +293,14 @@ impl Selection {
             };
             let tools = (&settings.replacements, &settings.custom);
             let named = named.as_ref().unwrap_or(&entry);
-            let (folder, new) = names_for(named, naming.template, tools, limit);
+            let (mut folder, new) = names_for(named, naming.template, tools, limit);
+            if let Some((incoming, albums)) = &incoming {
+                // Without folders, the songs of all new albums would be together.
+                if folder.as_os_str().is_empty() {
+                    (folder, _) = names_for(named, albums, tools, limit);
+                }
+                folder = Path::new(incoming).join(folder);
+            }
             let new = if new.is_empty() { untitled } else { new };
             Some(Heard {
                 song: Song {

@@ -24,7 +24,7 @@ use super::{
     work::{self, Work},
 };
 use crate::{
-    disc,
+    disc, incoming,
     library::{Content as Known, Entry, Info, Presence, Stamp},
     mounts,
     tags::{self, Custom, Format, Kept},
@@ -61,8 +61,9 @@ pub struct Selection {
     /// The folder of the disc that each file is a part of, if it is one.
     discs: Vec<Option<PathBuf>>,
     custom: Custom,
-    /// Folders that have more than one album or other things: library folders, the home folder and
-    /// those in it for downloads and the like. They stay, and so do the other files in them.
+    /// Folders that have more than one album or other things: library folders and those for new
+    /// files in them, the home folder and those in it for downloads and the like. They stay, and so
+    /// do the other files in them.
     shared: HashSet<PathBuf>,
     /// The library folders.
     libraries: Vec<PathBuf>,
@@ -132,14 +133,19 @@ fn listed(names: &[String]) -> String {
 
 impl Selection {
     /// Take files to be renamed. The `shared` folders are never removed, and other files in them do
-    /// not belong to the songs. The library folders are `libraries`.
+    /// not belong to the songs. The same goes for the folder for [new files](incoming) of a library
+    /// folder. The library folders are `libraries`.
     #[must_use]
     pub fn new(
         songs: Vec<Song>,
         custom: Custom,
-        shared: HashSet<PathBuf>,
+        mut shared: HashSet<PathBuf>,
         libraries: Vec<PathBuf>,
     ) -> Self {
+        // The folder for new files is one that the user goes on using.
+        let incoming = songs.iter().filter(|song| song.in_library);
+        let incoming = incoming.filter_map(|song| incoming::around(&song.path, &song.base));
+        shared.extend(incoming);
         Self {
             lossless: vec![None; songs.len()],
             elsewhere: vec![false; songs.len()],
@@ -350,11 +356,8 @@ impl Selection {
                 let folder = parent(to);
                 let link = links.entry(folder.to_owned());
                 let link = link.or_insert_with(|| linked(folder, &self.libraries));
-                if let Some(link) = link.as_ref().filter(|_| folder != own) {
-                    errors.push(format!(
-                        "The folder {} is a link, and the library does not follow links.",
-                        link.display()
-                    ));
+                if let Some(reason) = link.as_ref().filter(|_| folder != own) {
+                    errors.push(format!("{reason}."));
                 }
                 if row.from != *to
                     && let folder = existing(parent(to))
@@ -503,14 +506,23 @@ fn extension(song: &Song, template: &Template) -> String {
     }
 }
 
-/// The link that leads out of a library folder on the way to a folder in it, if there is one.
-fn linked(folder: &Path, libraries: &[PathBuf]) -> Option<PathBuf> {
+/// Why the library would not find new files in a folder of it, if a link leads out of the library
+/// on the way there. A sentence without a full stop.
+pub(crate) fn linked(folder: &Path, libraries: &[PathBuf]) -> Option<String> {
     let library = libraries
         .iter()
         .find(|library| folder.starts_with(library))?;
     let mut within = folder.ancestors().take_while(|folder| folder != library);
     let link = within.find(|folder| folder.is_symlink())?;
-    Some(link.to_owned())
+    Some(format!(
+        "The folder {} is a link, and the library does not follow links",
+        link.display()
+    ))
+}
+
+/// Whether a folder is there, and not only the empty one where its drive would be mounted.
+pub(crate) fn is_there(folder: &Path) -> bool {
+    folder.is_dir() && !mounts::unmounted().iter().any(|at| folder.starts_with(at))
 }
 
 /// Why nothing can go to the place of a template now.
@@ -522,8 +534,8 @@ fn trouble(template: &Template) -> Option<String> {
         return None;
     }
     let shown = folder.display();
-    let there = folder.is_dir() && !mounts::unmounted().iter().any(|at| folder.starts_with(at));
-    (!there).then(|| format!("The folder {shown} is not there. Its drive may not be connected."))
+    (!is_there(folder))
+        .then(|| format!("The folder {shown} is not there. Its drive may not be connected."))
 }
 
 /// The names in folders, to tell which of them are taken.

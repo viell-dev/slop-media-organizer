@@ -27,7 +27,7 @@ use crate::{
         pictures::{Digest, Edit, Kind, List, Picture},
         save::Change,
     },
-    testing::slashes,
+    testing::{slashes, symlink},
 };
 
 /// Files in a library folder, and others outside of it.
@@ -553,12 +553,12 @@ fn subtracks_come_along() {
     let old = scene.at("Music/Set.flac");
     fs::write(old.with_extension("cue"), SHEET).unwrap();
     let done = scene
-        .convert(Target::Mp3, &Place::Converted)
+        .convert(Target::Mp3, &Place::Incoming)
         .remove(0)
         .unwrap();
     assert_eq!(done.notes, [""; 0]);
-    assert_eq!(scene.names("Music/converted"), ["Set.cue", "Set.mp3"]);
-    let new = scene.at("Music/converted/Set.mp3");
+    assert_eq!(scene.names("Music/incoming"), ["Set.cue", "Set.mp3"]);
+    let new = scene.at("Music/incoming/Set.mp3");
     assert_eq!(songs(&new), expected);
     let sheet = fs::read_to_string(new.with_extension("cue")).unwrap();
     assert!(sheet.contains("FILE \"Set.mp3\""), "{sheet}");
@@ -810,7 +810,7 @@ fn a_conversion_can_be_stopped() {
     }
     let plan = scene
         .selection()
-        .plan(Recipe::usual(Target::Mp3), &Place::Converted);
+        .plan(Recipe::usual(Target::Mp3), &Place::Incoming);
     let stop = AtomicBool::new(false);
     let mut done = 0;
     plan.work().run(&program, &stop, |event| match event {
@@ -825,10 +825,53 @@ fn a_conversion_can_be_stopped() {
     assert!(stop.into_inner());
     // Whole files stay, and nothing else does.
     if done == 0 {
-        assert!(!scene.at("Music/converted").exists());
+        assert!(!scene.at("Music/incoming").exists());
     } else {
-        assert_eq!(scene.names("Music/converted").len(), done);
+        assert_eq!(scene.names("Music/incoming").len(), done);
     }
+}
+
+/// Why no new file goes through this link.
+fn is_a_link(link: &Path) -> String {
+    let link = link.display();
+    format!("The folder {link} is a link, and the library does not follow links")
+}
+
+/// Remove a link to a folder, which is a folder itself on Windows.
+fn unlink(link: &Path) {
+    let removed = if cfg!(windows) {
+        fs::remove_dir(link)
+    } else {
+        fs::remove_file(link)
+    };
+    removed.unwrap();
+}
+
+#[test]
+fn new_files_do_not_leave_the_library_through_a_link() {
+    let scene = Scene::new().tone("Music/Harbor/One.flac", "flac");
+    fs::create_dir(scene.at("Elsewhere")).unwrap();
+    for link in ["Music/incoming", "Music/incoming/Harbor"].map(|link| scene.at(link)) {
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        symlink(scene.at("Elsewhere"), &link).unwrap();
+        let reason = format!("({})", is_a_link(&link));
+        assert_eq!(scene.fates(Target::Mp3, &Place::Incoming), [reason]);
+        unlink(&link);
+    }
+    // Elsewhere, a link leads to where the user wants the files.
+    let link = scene.at("Link");
+    symlink(scene.at("Elsewhere"), &link).unwrap();
+    assert_eq!(
+        scene.fates(Target::Mp3, &Place::Folder(link)),
+        ["Link/One.mp3"]
+    );
+    // A new file beside one that was chosen in such a folder is where the user looks.
+    let mut scene = scene;
+    scene.songs.clear();
+    symlink(scene.at("Elsewhere"), scene.at("Music/Away")).unwrap();
+    let scene = scene.tone("Music/Away/Two.flac", "flac");
+    let beside = scene.fates(Target::Mp3, &Place::Beside);
+    assert_eq!(beside, ["Music/Away/Two.mp3"]);
 }
 
 #[test]
@@ -836,29 +879,37 @@ fn new_files_go_where_they_are_wanted() {
     let mut scene = Scene::new()
         .tone("Music/Harbor/One.flac", "flac")
         .tone("Music/Harbor/Disc 2/Two.wav", "wav")
-        .tone("Music/converted/Low Tide/Three.wv", "wv")
-        .tone("Elsewhere/Four.flac", "flac");
+        .tone("Music/incoming/Low Tide/Three.wv", "wv")
+        .tone("Elsewhere/Four.flac", "flac")
+        .tone("Music/converted/Old/Five.wv", "wv");
     let own = scene.fates(Target::Mp3, &Place::Beside);
     assert_eq!(
         own,
         [
             "Music/Harbor/One.mp3",
             "Music/Harbor/Disc 2/Two.mp3",
-            "Music/converted/Low Tide/Three.mp3",
+            "Music/incoming/Low Tide/Three.mp3",
             "Elsewhere/Four.mp3",
+            "Music/converted/Old/Five.mp3",
         ]
     );
     assert!(!scene.selection().is_in_libraries());
-    let converted = scene.fates(Target::Mp3, &Place::Converted);
+    // Neither the folder itself nor the one of earlier versions is in it again.
+    let incoming = scene.fates(Target::Mp3, &Place::Incoming);
     assert_eq!(
-        converted,
+        incoming,
         [
-            "Music/converted/Harbor/One.mp3",
-            "Music/converted/Harbor/Disc 2/Two.mp3",
-            "Music/converted/Low Tide/Three.mp3",
+            "Music/incoming/Harbor/One.mp3",
+            "Music/incoming/Harbor/Disc 2/Two.mp3",
+            "Music/incoming/Low Tide/Three.mp3",
             "(It is in no library folder)",
+            "Music/incoming/Old/Five.mp3",
         ]
     );
+    // One that is there can have other capitals.
+    fs::rename(scene.at("Music/incoming"), scene.at("Music/Incoming")).unwrap();
+    let harbor = "Music/Incoming/Harbor/One.mp3";
+    assert_eq!(scene.fates(Target::Mp3, &Place::Incoming)[0], harbor);
     scene.songs.truncate(2);
     let place = Place::Folder(scene.at("Music"));
     assert_eq!(

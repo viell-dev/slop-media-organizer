@@ -19,7 +19,7 @@ use media_organizer::convert::{
 use super::{
     Opening, capitalized, choose_folder,
     common::Common,
-    no_program,
+    no_program, places,
     running::{News, Running, run},
     table::{Cell, Columns, Table},
     widgets::Widgets,
@@ -130,7 +130,7 @@ impl ConvertFiles {
             ));
         };
         click(&common.settings, Self::open_settings);
-        click(&widgets.choose, |this| {
+        click(&widgets.places.choose, |this| {
             glib::spawn_future_local(Rc::clone(this).ask_for_folder());
         });
         click(&common.cancel, |this| {
@@ -153,17 +153,15 @@ impl ConvertFiles {
             self,
             move |_| this.offer()
         ));
-        for option in [&widgets.beside, &widgets.converted, &widgets.elsewhere] {
-            option.connect_toggled(glib::clone!(
+        let options = &widgets.places;
+        places::connect_chosen(
+            &[&widgets.beside, &options.incoming, &options.elsewhere],
+            glib::clone!(
                 #[weak(rename_to = this)]
                 self,
-                move |option| {
-                    if option.is_active() {
-                        this.update();
-                    }
-                }
-            ));
-        }
+                move || this.update()
+            ),
+        );
     }
 
     /// Follow what is chosen in the advanced view.
@@ -253,11 +251,10 @@ impl ConvertFiles {
         let widgets = &self.widgets;
         self.common.top.set_sensitive(true);
         let in_libraries = selection.is_in_libraries();
-        widgets.converted.set_sensitive(in_libraries);
-        widgets.converted.set_tooltip_text(
-            (!in_libraries).then_some("Not all of these files are in a library folder"),
-        );
-        if !in_libraries && widgets.converted.is_active() {
+        let trouble = "Not all of these files are in a library folder";
+        let trouble = (!in_libraries).then_some(trouble);
+        widgets.places.offer_incoming(trouble);
+        if !in_libraries && widgets.places.incoming.is_active() {
             widgets.beside.set_active(true);
         }
         self.state.borrow_mut().known = Some((selection, search));
@@ -286,8 +283,8 @@ impl ConvertFiles {
         let widgets = &self.widgets;
         if widgets.beside.is_active() {
             Place::Beside
-        } else if widgets.converted.is_active() {
-            Place::Converted
+        } else if widgets.places.incoming.is_active() {
+            Place::Incoming
         } else {
             Place::Folder(self.state.borrow().folder.clone().unwrap_or_default())
         }
@@ -381,16 +378,10 @@ impl ConvertFiles {
     }
 
     fn set_folder(self: &Rc<Self>, folder: PathBuf) {
-        let widgets = &self.widgets;
-        widgets
-            .folder
-            .set_text(&printable(&folder.to_string_lossy()));
+        let places = &self.widgets.places;
+        places.show_folder(&folder);
         self.state.borrow_mut().folder = Some(folder);
-        if widgets.elsewhere.is_active() {
-            self.update();
-        } else {
-            widgets.elsewhere.set_active(true);
-        }
+        places::take(&places.elsewhere, || self.update());
     }
 
     fn commit(self: &Rc<Self>) {

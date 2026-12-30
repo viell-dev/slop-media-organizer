@@ -3,6 +3,7 @@
 
 mod advanced;
 mod common;
+mod places;
 mod rip;
 mod running;
 mod table;
@@ -43,6 +44,8 @@ pub(super) struct Opening {
 pub(super) struct RipOpening {
     /// The numbers of the selected songs.
     pub(super) songs: Vec<u8>,
+    /// The library folders with their names.
+    pub(super) libraries: Vec<(PathBuf, String)>,
     /// Looks at the disc, which can take the drive a while.
     pub(super) disc: Arc<dyn Fn() -> Result<Disc, String> + Send + Sync>,
     pub(super) settings: GetSettings,

@@ -22,6 +22,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Rip Songs** puts new songs into the folder `incoming` at the top of a library folder, in a
+  folder for the album. There you can check their tags, and then move them into the collection with
+  **Rename Files**. With several library folders, you choose which one. If you have ripped songs
+  into a library folder before, they now go to `incoming` in there. To have them in the library
+  folder itself, choose **In another folder**, and the app remembers that. Any other folder that you
+  chose stays ([#593](https://github.com/viell-dev/slop-media-organizer/issues/593)).
+- **Convert Files** offers `incoming` in place of the folder `converted`. A folder `converted` that
+  you have stays as it is, with its files. **Rename Files** leaves `incoming` in place when it is
+  empty ([#593](https://github.com/viell-dev/slop-media-organizer/issues/593)).
 - The README starts with what the app can do and with links to the downloads, and so do the notes of
   each release. It also says how to keep the installer when Edge holds it back
   ([#598](https://github.com/viell-dev/slop-media-organizer/issues/598)).

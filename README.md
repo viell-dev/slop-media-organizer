@@ -2295,8 +2295,9 @@ and import it again. Your settings and **Tag Mapping** stay as they are.
 - A CUE sheet gets the new names of the files that it names, also if it stays where it is.
 - A playlist (`.m3u` or `.m3u8`) beside the songs gets their new names too. **Copy** changes only
   the copy of the playlist. **Undo Last Rename** puts the old names back.
-- A folder that is empty afterwards is removed. Library folders stay, and so do the folder in view
-  and folders such as **Music** and **Downloads**.
+- A folder that is empty afterwards is removed. Library folders stay, and so do their folders for
+  [new files](#new-files-and-the-folder-incoming), the folder in view and folders such as **Music**
+  and **Downloads**.
 
 #### Playlists beside songs
 
@@ -2375,6 +2376,30 @@ rename on it. If the app starts while the share is away, it keeps the notes of a
 rename and tries again the next time it starts. For drives that mount on demand, the app opens
 the drive itself.
 
+### New files and the folder incoming
+
+New files can wait in one folder until you have checked them: `incoming`, at the top of a library
+folder. They are in the library there like any others, so you can find, play and tag them.
+
+1. **Get the files into `incoming`.** [**Rip Songs**](#ripping-a-music-cd) puts new songs there at
+   first, and [**Convert Files**](#converting-files) does if you choose it. Put an album that you
+   have bought or downloaded there yourself, in a folder of its own, so that its cover stays with
+   it. Then [refresh](#the-library) the library folder, which lists the new files.
+2. **Check and correct the tags.** Choose `incoming` below its library folder in **Navigation** to
+   see only what is new.
+3. **Move the files into the collection.** Select them, and use [**Rename Files**](#renaming-files)
+   (F2) with a template that moves files inside their library folder, such as **Albums**. Covers and
+   other files of an album go along.
+
+`incoming` itself stays when it is empty, ready for the next album. The app makes it when it is
+needed first. If there is a folder with other capitals, such as `Incoming`, it uses that one. The
+name is the same in every language, as you can use a collection on several computers. It cannot be a
+link to another folder, as the library does not follow links. Files whose tags you trust already do
+not need to wait: rip or convert them into another folder, such as the library folder itself.
+
+Builds up to `0.1.0-alpha.46` put converted files into a folder named `converted`. Such a folder
+stays as it is with its files, and you can sort those in the same way.
+
 ### Deleting files and folders
 
 Right-click the selected files and choose **Delete _n_ Files**, or right-click a folder in
@@ -2430,10 +2455,11 @@ file is ever replaced.
   already. **Show all formats** offers these too.
 - A warning says if the sound gets worse, for example because a lossy file gets another lossy
   format, or because surround sound is mixed into two channels for MP3.
-- **Save** puts the new files next to the existing ones, into the folder `converted` at the top of
-  the library folder that each file is in, or into a folder that you choose. In the last two, they
-  are in the same folders as the originals, so that two files named `01 Intro` do not meet. New
-  files in a library folder are in the library at once.
+- **Save** puts the new files next to the existing ones, into the folder
+  [`incoming`](#new-files-and-the-folder-incoming) at the top of the library folder that each file
+  is in, or into a folder that you choose. In the last two, they are in the same folders as the
+  originals, so that two files named `01 Intro` do not meet. New files in a library folder are in
+  the library at once.
 
 The table shows the new names, about how large the files get, and what changes about the sound, such
 as **FLAC, 96 kHz, 24 bit → 48 kHz**. A file is left out if there is one with its new name already,
@@ -2516,10 +2542,18 @@ called.
   that the CD has, as these are often cut off or in capitals.
 - **Format** has the same formats as [**Convert Files**](#converting-files), and **Show Advanced
   Settings** the same choices. FLAC keeps the sound exactly as it is on the CD.
-- **Folder** and **Names** say where the files go. The names are your templates of [**Rename
-  Files**](#renaming-files), and the folders of a template are made in the chosen folder. At first,
-  this is your first library folder, with the template **Albums**. Files in a library folder are in
-  the library at once. A song without a title is called after its number, such as `Track 02`.
+- **Save** puts the files into the folder [`incoming`](#new-files-and-the-folder-incoming) of a
+  library folder, where you can check them before you sort them into the collection. If you have
+  several library folders, choose which one. **In another folder** takes any other one. That is your
+  first library folder until you choose another, so that songs whose tags you trust go straight into
+  the collection. Files in a library folder are in the library at once.
+- **Names** has your templates of [**Rename Files**](#renaming-files). The folders of the template
+  are made in the folder that you save to, as in `incoming/Ada Fern/Paper Lanterns (2019)`, also if
+  the template has a folder of its own to move files to. In `incoming`, a template without folders,
+  such as **Loose Tracks**, gets those of **Albums**, so that new albums do not get mixed up. An
+  album only gets a folder of its own if it has a name, so look up the tags first: with **Albums**,
+  the songs of all CDs without album and artist go to `Unknown Artist`. A song without a title is
+  called after its number, such as `Track 02`.
 - **Read each song until two readings are the same** is on at first. A CD does not tell if its
   sound was read correctly, so a drive can give wrong sound at a scratch without any error. The app
   reads each part twice, and up to five times where the readings differ. Without this, it reads
@@ -2545,9 +2579,9 @@ how it went:
 **Stop** keeps the songs that are done. No file is ever replaced: a song is left out if a file with
 its new name is there, unless you choose **Add a number** in the advanced settings.
 
-The app keeps the folder, the names, the format and how often to read for the next CD, in the same
-file as the choices for converting. It does not compare the sound with that of other people's CDs,
-and it leaves out songs that are hidden in front of the first one.
+The app keeps where to save, the names, the format and how often to read for the next CD, in the
+same file as the choices for converting. It does not compare the sound with that of other people's
+CDs, and it leaves out songs that are hidden in front of the first one.
 
 ### Calculate ReplayGain
 

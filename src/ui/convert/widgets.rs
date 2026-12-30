@@ -1,9 +1,11 @@
 //! The choices of the **Convert Files** window.
 
 use gtk::{accessible::Relation, prelude::*};
-use media_organizer::convert::FOLDER;
 
-use super::common::{Common, line};
+use super::{
+    common::{Common, line},
+    places::{self, Places},
+};
 
 /// Everything above the table that only this window has.
 pub(super) struct Widgets {
@@ -11,11 +13,7 @@ pub(super) struct Widgets {
     /// What the chosen format is good for.
     pub(super) about: gtk::Label,
     pub(super) beside: gtk::CheckButton,
-    pub(super) converted: gtk::CheckButton,
-    pub(super) elsewhere: gtk::CheckButton,
-    pub(super) choose: gtk::Button,
-    /// The folder that was chosen.
-    pub(super) folder: gtk::Label,
+    pub(super) places: Places,
 }
 
 impl Widgets {
@@ -25,12 +23,7 @@ impl Widgets {
             all: option("Show _all formats"),
             about: line(),
             beside: option("_Next to the existing files"),
-            converted: option(&format!(
-                "In the folder “{FOLDER}” of their _library folder"
-            )),
-            elsewhere: option("In a_nother folder"),
-            choose: gtk::Button::with_mnemonic("Ch_oose"),
-            folder: line(),
+            places: Places::new("of their library folder"),
         }
     }
 
@@ -45,18 +38,8 @@ impl Widgets {
         list.update_relation(&[Relation::DescribedBy(&[self.about.upcast_ref()])]);
         self.all.set_margin_start(8);
         formats.append(&self.all);
-        let elsewhere = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        for widget in [
-            self.elsewhere.upcast_ref::<gtk::Widget>(),
-            self.choose.upcast_ref(),
-            self.folder.upcast_ref(),
-        ] {
-            elsewhere.append(widget);
-        }
+        self.beside.set_group(Some(&self.places.incoming));
         self.beside.set_active(true);
-        self.converted.set_group(Some(&self.beside));
-        self.elsewhere.set_group(Some(&self.beside));
-        let save = gtk::Label::builder().label("Save").xalign(0.0).build();
         grid.attach(&self.about, 1, 1, 1, 1);
         // The advanced view says what the usual settings are.
         common
@@ -67,10 +50,10 @@ impl Widgets {
             .sync_create()
             .build();
         grid.attach(&common.advanced.view, 0, 2, 2, 1);
-        grid.attach(&save, 0, 3, 1, 1);
+        grid.attach(&places::label(), 0, 3, 1, 1);
         grid.attach(&self.beside, 1, 3, 1, 1);
-        grid.attach(&self.converted, 1, 4, 1, 1);
-        grid.attach(&elsewhere, 1, 5, 1, 1);
+        grid.attach(&self.places.incoming, 1, 4, 1, 1);
+        grid.attach(&self.places.other(), 1, 5, 1, 1);
         grid
     }
 }
