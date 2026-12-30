@@ -5,15 +5,22 @@ mod catalog;
 mod macros;
 #[cfg(test)]
 mod tests;
+#[cfg(any(windows, test))]
+mod windows;
 
 use std::{
+    env,
+    ffi::{OsStr, OsString},
     fmt::{self, Write},
-    sync::OnceLock,
+    path::Path,
+    process::Command,
+    sync::{LazyLock, OnceLock},
 };
 
 use catalog::Catalog;
 
 static TEXTS: OnceLock<Catalog> = OnceLock::new();
+static INHERITED: LazyLock<Option<OsString>> = LazyLock::new(|| env::var_os("LANGUAGE"));
 
 /// A language offered by this build.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,16 +52,38 @@ impl Language {
             .find(|language| language.key == key)
     }
 
-    /// `GLib` gives the preferences in order, including less specific forms such as sv for `sv_SE`.
+    /// The user's display languages, in order, unless the environment overrides them.
     #[must_use]
     pub fn system() -> Self {
+        #[cfg(windows)]
+        if let Some(names) = windows::languages() {
+            return choose(&names, Self::ALL);
+        }
         choose(&gtk::glib::language_names(), Self::ALL)
     }
 
-    /// Use this language for the rest of the process.
+    /// Use this language for the rest of the process. Call before setting `LANGUAGE` for GTK.
     pub fn start(self) {
+        LazyLock::force(&INHERITED);
         TEXTS.get_or_init(|| Catalog::read(self.messages, false));
     }
+}
+
+/// What a program opened by the app should get, including when `LANGUAGE` was unset.
+#[must_use]
+pub fn inherited_language() -> Option<&'static OsStr> {
+    INHERITED.as_deref()
+}
+
+/// Keep the choice for GTK out of child processes, including this app after an update.
+pub(crate) fn command(path: &Path) -> Command {
+    let mut child = Command::new(path);
+    if let Some(language) = inherited_language() {
+        child.env("LANGUAGE", language);
+    } else {
+        child.env_remove("LANGUAGE");
+    }
+    child
 }
 
 fn choose(names: &[impl AsRef<str>], languages: &[Language]) -> Language {

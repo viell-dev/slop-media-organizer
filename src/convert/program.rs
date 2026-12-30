@@ -147,7 +147,7 @@ impl Program {
     /// Ask a program what it is and what it can make, or say why it cannot be used.
     fn at(path: &Path, origin: Origin) -> Result<Self, String> {
         let says = |argument| {
-            let mut command = Command::new(path);
+            let mut command = crate::translation::command(path);
             command.args(["-hide_banner", argument]);
             let mut lines = Vec::new();
             let never = AtomicBool::new(false);
@@ -186,7 +186,7 @@ impl Program {
 
     /// The program with what it always gets.
     pub(super) fn command(&self) -> Command {
-        let mut command = Command::new(&self.path);
+        let mut command = crate::translation::command(&self.path);
         command.args(["-hide_banner", "-nostdin", "-v", "error"]);
         command
     }

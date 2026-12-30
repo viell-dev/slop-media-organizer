@@ -16,11 +16,11 @@ pub(super) fn start() {
     let language = Appearance::load(&key_file::read(&path))
         .language
         .unwrap_or_else(Language::system);
+    language.start();
     // SAFETY: No other thread uses the environment before GTK starts.
     if let Err(error) = unsafe { glib::setenv("LANGUAGE", language.key, true) } {
         eprintln!("Could not set the language for GTK: {error}");
     }
-    language.start();
 }
 
 /// GTK sets the folder when it starts. In an AppImage that folder was on the build machine.

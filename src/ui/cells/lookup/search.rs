@@ -6,7 +6,6 @@ use super::{
     Answer, Arc, AtomicBool, Edition, Field, Ordering, Rc, RefCell, Request, Selection, Window,
     count, horizontal, label, row, scroll, value, vertical,
 };
-use gtk::gio;
 use gtk::{glib, prelude::*};
 
 pub(super) struct Search {
@@ -315,11 +314,7 @@ impl Window {
                     let url = edition.website();
                     let status = this.search.status.clone();
                     glib::spawn_future_local(async move {
-                        let result = gio::AppInfo::launch_default_for_uri_future(
-                            &url,
-                            None::<&gio::AppLaunchContext>,
-                        )
-                        .await;
+                        let result = crate::ui::file_manager::launch(&status, &url).await;
                         if let Err(error) = result {
                             status.set_text(&error.to_string());
                         }

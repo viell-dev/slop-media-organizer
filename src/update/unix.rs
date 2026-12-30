@@ -12,7 +12,7 @@ use std::{
         process::CommandExt,
     },
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::atomic::Ordering,
     thread,
     time::{Duration, Instant},
@@ -161,7 +161,7 @@ impl Place {
         if marked != 0 {
             return Err(io::Error::last_os_error());
         }
-        Err(Command::new(&self.path).exec())
+        Err(crate::translation::command(&self.path).exec())
     }
 }
 
@@ -169,7 +169,7 @@ impl Place {
 pub(super) fn says(program: &Path, limit: Duration) -> io::Result<String> {
     let start = Instant::now();
     let mut child = loop {
-        let child = Command::new(program)
+        let child = crate::translation::command(program)
             .arg("--version")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
