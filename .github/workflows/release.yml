@@ -217,3 +217,20 @@ jobs:
             --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" \
             -- "$GITHUB_REF_NAME" "$RUNNER_TEMP"/dist/*
           gh release edit --draft=false -- "$GITHUB_REF_NAME"
+
+  # The release is complete before this job starts, and it changes nothing of it. It only asks the
+  # Pages workflow to publish the guide as this release has it. That is a run of its own, so a
+  # deployment that fails leaves the release as it is, and can be started again by itself.
+  # GitHub starts no workflow for a release that a workflow has published with its own token, but
+  # it does start one that is asked for by name.
+  site:
+    name: Start the publication of the guide
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Ask the Pages workflow to run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

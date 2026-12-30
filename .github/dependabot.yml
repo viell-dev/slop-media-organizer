@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # What builds the guide in docs/. Its only direct dependency is VitePress, and the app itself
+  # has no part of it. So one pull request a month for all of it is enough. Fixes for known
+  # vulnerabilities do not wait for that: Dependabot's security updates are turned on in the
+  # settings of the repository and open their pull requests at once.
+  - package-ecosystem: npm
+    directory: /docs
+    labels: ["Type: Maintenance"]
+    schedule:
+      interval: monthly
+    # A version is only proposed a week after it was published, as docs/.npmrc asks of npm too.
+    # That leaves time for a broken or compromised release to be found and withdrawn.
+    cooldown:
+      default-days: 7
+    groups:
+      guide:
+        patterns: ["*"]
+    # VitePress is on an alpha of version 2, with its exact version in package.json. Dependabot
+    # proposes the next test version of a dependency that is on one, and the stable 2.0.0 once it
+    # is there, which is what the guide is to follow. It needs no rule here.

@@ -4,9 +4,9 @@ name: Pages
 # docs/ as the newest release has it, built from the tag of that release. Then it reads the
 # published site back, and fails unless every page is from that commit.
 #
-# For now it only runs on request, with `gh workflow run pages.yml --ref main`. It always runs on
-# main, as the github-pages environment only lets main deploy, and checks out what it builds
-# itself. No job can push, tag or publish a release.
+# The Release workflow starts it once a release is published, and `gh workflow run pages.yml --ref
+# main` starts it by hand. It always runs on main, as the github-pages environment only lets main
+# deploy, and checks out what it builds itself. No job can push, tag or publish a release.
 
 on:
   workflow_dispatch:
