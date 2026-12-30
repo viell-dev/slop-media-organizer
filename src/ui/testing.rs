@@ -26,7 +26,23 @@ const LONG: Duration = Duration::from_secs(5);
 /// Run the main loop until `condition` holds, failing after [`LIMIT`].
 #[track_caller]
 pub(super) fn wait_for(condition: impl Fn() -> bool) {
-    wait_or_tell(condition, || "GTK did not update".to_owned());
+    wait_or_tell(condition, || format!("GTK did not update. {}", shown()));
+}
+
+/// The texts in the windows that are open, to tell what a test that failed was waiting for.
+fn shown() -> String {
+    let windows = gtk::Window::list_toplevels().into_iter();
+    let windows = windows.filter(WidgetExt::is_visible);
+    let windows = windows.filter_map(|window| window.downcast::<gtk::Window>().ok());
+    let texts = windows.map(|window| {
+        let labels = widgets::<gtk::Label>(&window).into_iter();
+        let labels = labels
+            .filter(WidgetExt::is_mapped)
+            .map(|label| label.text());
+        let labels: Vec<_> = labels.filter(|text| !text.is_empty()).collect();
+        format!("“{}” shows {labels:?}", window.title().unwrap_or_default())
+    });
+    texts.collect::<Vec<_>>().join("\n")
 }
 
 /// Run the main loop until `condition` holds, failing after [`LIMIT`] with what `state` tells.
