@@ -20,7 +20,7 @@ mod target;
 mod tests;
 mod work;
 
-pub use plan::{Fate, Place, Plan, Row, Selection, noun};
+pub use plan::{Fate, Place, Plan, Row, Selection, Things, noun};
 pub use program::{Broken, Origin, Program, Search};
 pub use recipe::{
     Bitrate, Channels, Depth, Encoding, Flac, MP3_BITRATES, MP3_RATES, Mp3, Options, Recipe, Taken,

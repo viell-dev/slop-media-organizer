@@ -661,12 +661,38 @@ fn picture_notes_count_files_before_translating_the_reasons() {
     )));
 }
 
-#[test]
-fn the_rename_preview_translates_labels_and_conflicts_but_keeps_the_file_names() {
+fn song(folder: &Path, id: i64, name: &str) -> media_organizer::rename::Song {
     use media_organizer::{
         library::{Entry, FileId, RootId},
-        rename::{Part, Selection, Song, Template, Value, outline},
+        rename::Song,
     };
+
+    let path = folder.join(name);
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/tone")
+        .with_extension(path.extension().unwrap());
+    fs::copy(source, &path).unwrap();
+    let entry = Entry {
+        id: FileId(id),
+        root: RootId(1),
+        path: path.clone(),
+        stamp: None,
+        content: Content::Unread,
+        kept: Kept::default(),
+        presence: Presence::Found,
+        within: None,
+    };
+    Song {
+        path,
+        base: folder.to_owned(),
+        in_library: true,
+        entry,
+    }
+}
+
+#[test]
+fn the_rename_preview_translates_labels_and_conflicts_but_keeps_the_file_names() {
+    use media_organizer::rename::{Part, Selection, Template, Value, outline};
 
     start();
     let custom = Custom::default();
@@ -676,25 +702,7 @@ fn the_rename_preview_translates_labels_and_conflicts_but_keeps_the_file_names()
     }
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path();
-    let path = folder.join("My {file}.flac");
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
-    fs::copy(source, &path).unwrap();
-    let entry = Entry {
-        id: FileId(1),
-        root: RootId(1),
-        path: path.clone(),
-        stamp: None,
-        content: Content::Unread,
-        kept: Kept::default(),
-        presence: Presence::Found,
-        within: None,
-    };
-    let song = Song {
-        path,
-        base: folder.to_owned(),
-        in_library: true,
-        entry,
-    };
+    let song = song(folder, 1, "My {file}.flac");
     let mut selection = Selection::new(
         vec![song],
         custom.clone(),
@@ -865,4 +873,39 @@ fn conversion_settings_translate_explanations_and_keep_the_ffmpeg_options() {
     let changes = sound.becomes(Recipe::usual(Target::Mp3).encoding).unwrap();
     translated(&changes);
     assert!(changes.contains('2'));
+}
+
+#[test]
+fn the_conversion_preview_translates_the_warning_and_its_subject_but_keeps_the_path() {
+    use media_organizer::convert::{Place, Recipe, Selection, Settings, Target, Things};
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let first = song(folder, 1, "One {file}.mp3");
+    let second = song(folder, 2, "Two.mp3");
+    let third = song(folder, 3, "Three.mp3");
+    let fourth = song(folder, 4, "Four.wav");
+    let to = folder.join("One {file}.flac");
+    for (songs, subject) in [
+        (vec![first.clone()], "The file"),
+        (vec![first.clone(), second.clone()], "Both files"),
+        (vec![first.clone(), second.clone(), third], "All 3 files"),
+        (vec![first, second, fourth], "2 files"),
+    ] {
+        let selection =
+            Selection::new(songs, Settings::default(), &AtomicBool::new(false)).unwrap();
+        let recipe = Recipe::usual(Target::Flac);
+        let plan = selection.plan(recipe.clone(), &Place::Beside);
+        assert_eq!(Things::of(&plan.rows), Things::Files);
+        assert_eq!(plan.rows[0].to(), Some(to.as_path()));
+        translated(&plan.warnings[0]);
+        assert!(
+            plan.warnings[0].starts_with(&format!("⟦⟦{subject}")),
+            "{:?}",
+            plan.warnings
+        );
+        let preview = selection.plan(recipe, &Place::Folder(std::path::PathBuf::new()));
+        translated(preview.trouble.as_deref().unwrap());
+    }
 }
