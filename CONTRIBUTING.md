@@ -1,6 +1,6 @@
 # Contributing
 
-The app is in alpha. [README.md](./README.md) says what it does, and the
+The app is in beta. [README.md](./README.md) says what it does, and the
 [open issues](https://github.com/viell-dev/slop-media-organizer/issues) what is planned.
 Discuss other features and major dependencies in an issue before implementing them.
 
