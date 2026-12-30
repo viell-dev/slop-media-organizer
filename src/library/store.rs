@@ -31,6 +31,7 @@ use crate::{
         Custom, CustomId, Field, Format, Invalid, Items, Kept, KeptChanges, Location, Packer,
         TagKind, Tags, is_cd,
     },
+    tr,
 };
 
 /// The form of the index. A build cannot read an index with a format of files that it does not know, so
@@ -108,34 +109,36 @@ impl fmt::Display for Error {
         match self {
             Self::Sqlite(error) => error.fmt(f),
             Self::Path(error) => error.fmt(f),
-            Self::NewerSchema(version) => write!(
-                f,
-                "This library index uses schema version {version}, but this build supports up to {VERSION}."
-            ),
-            Self::OverlappingRoot(path) => {
-                write!(
-                    f,
-                    "This folder overlaps the library folder {}.",
-                    path.display()
-                )
-            }
-            Self::MusicCd => f.write_str(
+            Self::NewerSchema(version) => f.write_str(&tr!(
+                "This library index uses schema version {version}, but this build supports up to \
+                 {supported}.",
+                version,
+                supported = VERSION
+            )),
+            Self::OverlappingRoot(path) => f.write_str(&tr!(
+                "This folder overlaps the library folder {folder}.",
+                folder = path.display()
+            )),
+            Self::MusicCd => f.write_str(tr!(
+                // Translators: Rip Songs is a command that copies songs from a CD.
                 "A music CD cannot be in the library, which would take the songs of the next CD for \
-                 the same ones. Rip Songs can make files of them in a folder of the library.",
-            ),
-            Self::UnknownLibrary => f.write_str("This library has been removed."),
-            Self::InvalidName => f.write_str("Enter a name that no other library has."),
-            Self::LastLibrary => f.write_str("At least one library must remain."),
-            Self::FoldersChanged => f.write_str("The library folders have changed. Try again."),
+                 the same ones. Rip Songs can make files of them in a folder of the library."
+            )),
+            Self::UnknownLibrary => f.write_str(tr!("This library has been removed.")),
+            Self::InvalidName => f.write_str(tr!("Enter a name that no other library has.")),
+            Self::LastLibrary => f.write_str(tr!("At least one library must remain.")),
+            Self::FoldersChanged => f.write_str(tr!("The library folders have changed. Try again.")),
             Self::InvalidTag(invalid) => invalid.fmt(f),
-            Self::TagsChanged => f.write_str(
+            Self::TagsChanged => f.write_str(tr!(
                 "The tags have been changed elsewhere meanwhile. Open this window again before \
-                 changing them.",
-            ),
-            Self::UnknownFile => f.write_str(
+                 changing them."
+            )),
+            Self::UnknownFile => f.write_str(tr!(
+                // Translators: In “The library cannot keep what does not fit into the file: {error}”.
+                // “It” is the library.
                 "It does not know the file as it is now. Refresh the library and open the editor \
-                 again.",
-            ),
+                 again."
+            )),
         }
     }
 }

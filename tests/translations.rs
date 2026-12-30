@@ -1143,3 +1143,38 @@ fn the_lyrics_editor_translates_the_error_and_keeps_the_text() {
     fs::write(&path, b"text\0with\0zeros").unwrap();
     translated(&lyrics::read(&path).unwrap_err().to_string());
 }
+
+#[test]
+fn the_library_explains_a_conflict_and_keeps_the_path_and_version() {
+    use media_organizer::library::{Error as Problem, Initial};
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("Music {folder}");
+    fs::create_dir(&folder).unwrap();
+    let mut store = Store::open(&dir.path().join("index")).unwrap();
+    let library = LibraryId(1);
+    store.add_root(library, &folder).unwrap();
+    let problem = store.add_root(library, &folder.join("Songs")).unwrap_err();
+    assert!(matches!(problem, Problem::OverlappingRoot(_)));
+    let reason = problem.to_string();
+    translated(&reason);
+    assert!(reason.contains("Music {folder}"));
+
+    let newer = Problem::NewerSchema(9876).to_string();
+    translated(&newer);
+    assert!(newer.contains("9876"));
+    for problem in [
+        Problem::MusicCd,
+        Problem::UnknownLibrary,
+        Problem::InvalidName,
+        Problem::LastLibrary,
+        Problem::FoldersChanged,
+        Problem::TagsChanged,
+        Problem::UnknownFile,
+    ] {
+        translated(&problem.to_string());
+    }
+    translated(&Initial::Other.to_string());
+    assert_eq!(Initial::Letter('A').to_string(), "A");
+}

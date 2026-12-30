@@ -1936,6 +1936,11 @@ msgstr ""
 msgid "Not reachable: the last refresh could not read the folder of this file. Its drive or network share may not be connected. Its last known values are kept."
 msgstr ""
 
+#: src/library/browse.rs
+msgctxt "initial letter"
+msgid "Other"
+msgstr ""
+
 #. Translators: A mark beside the song being played, read by screen readers.
 #: src/library/playlist.rs src/library/view.rs
 msgid "current song"
@@ -2017,6 +2022,47 @@ msgstr ""
 #: src/library/saving/new_list.rs
 #, rust-format
 msgid "The tags have no subtracks any more, but the CUE sheet beside the file, which comes first, is still there: {reason}"
+msgstr ""
+
+#: src/library/store.rs
+#, rust-format
+msgid "This library index uses schema version {version}, but this build supports up to {supported}."
+msgstr ""
+
+#: src/library/store.rs
+#, rust-format
+msgid "This folder overlaps the library folder {folder}."
+msgstr ""
+
+#. Translators: Rip Songs is a command that copies songs from a CD.
+#: src/library/store.rs
+msgid "A music CD cannot be in the library, which would take the songs of the next CD for the same ones. Rip Songs can make files of them in a folder of the library."
+msgstr ""
+
+#: src/library/store.rs
+msgid "This library has been removed."
+msgstr ""
+
+#: src/library/store.rs
+msgid "Enter a name that no other library has."
+msgstr ""
+
+#: src/library/store.rs
+msgid "At least one library must remain."
+msgstr ""
+
+#: src/library/store.rs
+msgid "The library folders have changed. Try again."
+msgstr ""
+
+#: src/library/store.rs
+msgid "The tags have been changed elsewhere meanwhile. Open this window again before changing them."
+msgstr ""
+
+#. Translators: In “The library cannot keep what does not fit into the file: {error}”.
+#. “It” is the library.
+#: src/library/store.rs
+msgid "It does not know the file as it is now. Refresh the library and open the editor again."
 msgstr ""
 
 #. Translators: In “Could not read the file: {error}”. “It” is the chosen file.
