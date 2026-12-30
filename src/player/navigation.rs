@@ -32,8 +32,6 @@ pub enum DiscMenu {
 /// Commands for the disc in the player.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DiscAction {
-    /// Enter interactive playback or return to the menu.
-    Open,
     /// Move to the button above.
     Up,
     /// Move to the button below.
@@ -79,8 +77,6 @@ pub(super) struct Navigation {
 
 #[derive(Clone, Copy)]
 enum Request {
-    Root,
-    Title,
     Popup,
     Top,
 }
@@ -101,12 +97,10 @@ impl Navigation {
         self.fallback.get()
     }
 
-    // mpv can accept a command even if there is no such menu. Give the disc time to
+    // mpv can accept a command even if there is no such menu. Give Blu-ray time to
     // show it before trying the other one, without blocking the player thread.
     fn request(&mut self, mpv: &Mpv, request: Request) -> Duration {
         let (name, seconds) = match request {
-            Request::Root => ("menu", 1),
-            Request::Title => ("title-menu", 1),
             Request::Popup => ("popup", 1),
             // Unlike a pop-up, the Blu-ray top menu can start a different video.
             // Even from a local folder that can take more than a second.
@@ -132,25 +126,28 @@ impl Engine {
         self.menu() == DiscMenu::Shown
     }
 
-    pub(super) fn navigate(
-        &mut self,
-        action: DiscAction,
-        send: &impl Fn(u64, Event),
-    ) -> Result<(), Error> {
+    pub(super) fn open_menu(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
         let Some(disc) = &self.disc else {
             return Ok(());
         };
-        if action != DiscAction::Open {
-            if self.in_menu() && self.mpv.get_property("disc-menu-active").unwrap_or(false) {
-                action.send(&self.mpv);
+        if self.running.is_none() || !supported(&self.mpv) {
+            return Ok(());
+        }
+        if disc.kind == Container::Dvd {
+            if !dvd_menu(&self.mpv)? {
+                send(self.number, Event::NoMenu(NO_MENU));
+                return Ok(());
             }
-            return Ok(());
-        }
-        if !supported(&self.mpv) {
-            return Ok(());
-        }
-        let dvd = disc.kind == Container::Dvd;
-        if !dvd && self.navigation.is_none() {
+            self.mpv.set_property("end", "none")?;
+            self.navigation.get_or_insert_default();
+        } else if let Some(nav) = &mut self.navigation {
+            let request = if nav.active {
+                Request::Top
+            } else {
+                Request::Popup
+            };
+            nav.request(&self.mpv, request);
+        } else {
             // Blu-ray only accepts navigation if it was opened in that mode. Let the
             // disc start with its introductions, which can come before the first menu.
             let menu = contents::menu(&self.mpv, DiscMenu::Opening);
@@ -161,18 +158,8 @@ impl Engine {
             send(self.number, Event::Sought(Duration::ZERO));
             return self.start_file(None);
         }
-        self.mpv.set_property("end", "none")?;
         self.seeking = None;
-        let request = if dvd {
-            Request::Root
-        } else if self.in_menu() {
-            Request::Top
-        } else {
-            Request::Popup
-        };
-        let nav = self.navigation.get_or_insert_default();
-        nav.request(&self.mpv, request);
-        self.refresh_disc(send)
+        self.refresh_disc(false, send)
     }
 
     pub(super) fn await_menu(
@@ -194,56 +181,86 @@ impl Engine {
         }
         nav.pending = None;
         if self.mpv.get_property("disc-menu-active").unwrap_or(false) {
-            self.refresh_disc(send)?;
+            self.refresh_disc(false, send)?;
             return Ok(None);
         }
-        let wait = match request {
-            Request::Root => nav.request(&self.mpv, Request::Title),
-            Request::Popup => nav.request(&self.mpv, Request::Top),
-            Request::Title | Request::Top => {
-                if let Some(disc) = &self.disc
-                    && disc.kind == Container::Dvd
-                {
-                    self.navigation = None;
-                    self.title = Some(Title::opened(&self.mpv, disc)?);
-                    self.introduce(send);
-                }
+        match request {
+            Request::Popup => Ok(Some(nav.request(&self.mpv, Request::Top))),
+            Request::Top => {
                 send(self.number, Event::NoMenu(NO_MENU));
-                return Ok(None);
+                Ok(None)
             }
-        };
-        Ok(Some(wait))
+        }
     }
 
     // Edition, duration, chapters and tracks can arrive in separate events in any order.
     // Read what is current once per batch, including after a change of sound format.
-    pub(super) fn refresh_disc(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+    pub(super) fn refresh_disc(
+        &mut self,
+        restarted: bool,
+        send: &impl Fn(u64, Event),
+    ) -> Result<(), Error> {
         let (Some(nav), Some(disc)) = (&mut self.navigation, &self.disc) else {
             return Ok(());
         };
         let active = self.mpv.get_property("disc-menu-active").unwrap_or(false);
-        let edition = self.mpv.get_property("current-edition").ok();
-        let changed = nav.active != active || nav.edition != edition;
+        let dvd = disc.kind == Container::Dvd;
+        if dvd && nav.active && !active && !restarted {
+            return Ok(());
+        }
+        let edition = if active {
+            nav.pending = None;
+            None
+        } else {
+            self.mpv.get_property("current-edition").ok()
+        };
+        // On DVD the edition can change while the clock is still on the menu clip.
+        // A quick Back can even give two restarts, first the menu and then the film.
+        // A Blu-ray pop-up can close without restarting playback at all.
+        let jumped = if !active && (dvd || self.seeking.is_some()) {
+            restarted
+        } else {
+            nav.active != active || nav.edition != edition
+        };
         nav.active = active;
         nav.edition = edition;
-        if active {
-            nav.pending = None;
-        }
         self.title = (!active).then(|| Title::current(&self.mpv, disc));
         self.changed_track()?;
-        if changed {
-            self.seeking = None;
-            send(self.number, Event::Sought(Duration::ZERO));
-        }
+        // Desktop controls limit the position to the length they were told last.
         self.introduce(send);
+        if jumped {
+            let position = match (active, self.seeking.take()) {
+                (true, _) => Duration::ZERO,
+                (false, Some(to)) => to,
+                (false, None) => Duration::try_from_secs_f64(self.position()).unwrap_or_default(),
+            };
+            send(self.number, Event::Sought(position));
+        }
         Ok(())
     }
 }
 
+/// On DVD, mpv knows whether it entered a menu as soon as the command returns.
+fn dvd_menu(mpv: &Mpv) -> Result<bool, Error> {
+    // The highlight of the chosen button is a subtitle, even after Subtitles > Off.
+    let before = mpv.get_property::<String>("sid")?;
+    mpv.set_property("sid", "auto")?;
+    for menu in ["menu", "title-menu"] {
+        let _ = mpv.command("discnav", &[menu]);
+        if mpv.get_property("disc-menu-active").unwrap_or(false) {
+            return Ok(true);
+        }
+    }
+    mpv.set_property("sid", before.as_str())?;
+    Ok(false)
+}
+
 impl DiscAction {
-    fn send(self, mpv: &Mpv) {
+    pub(super) fn send(self, mpv: &Mpv) {
+        if !mpv.get_property("disc-menu-active").unwrap_or(false) {
+            return;
+        }
         let key = match self {
-            Self::Open => return,
             Self::Up => "up",
             Self::Down => "down",
             Self::Left => "left",

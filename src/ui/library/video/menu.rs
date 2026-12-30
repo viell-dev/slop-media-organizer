@@ -7,7 +7,7 @@ use gtk::{gio, prelude::*};
 use media_organizer::{
     folder::{clock, printable_string},
     languages,
-    player::{Chapter, Contents, DiscAction, DiscMenu, DiscTitle, Kind, Track},
+    player::{Chapter, Contents, DiscMenu, DiscTitle, Kind, Track},
     visualizer::Style,
 };
 
@@ -21,6 +21,8 @@ const STYLES: &str = "visualizer";
 /// or that of the track, or this.
 const CHOICES: [&str; 4] = ["title", "chapter", "audio", "subtitles"];
 const NONE: i64 = 0;
+// Title numbers start at zero. In a menu, none of them is playing.
+const NO_TITLE: i64 = -1;
 
 /// Commands that go on with another title, part or track.
 pub(super) struct Choices {
@@ -56,7 +58,7 @@ impl Choices {
             choices.actions.add_action(&action);
         }
         let disc = gio::SimpleAction::new("disc", None);
-        disc.connect_activate(move |_, _| ask(Wish::Navigate(DiscAction::Open)));
+        disc.connect_activate(move |_, _| ask(Wish::OpenMenu));
         choices.actions.add_action(&disc);
         choices.model.append_section(None, &choices.lists);
         choices.model.append_section(None, &views());
@@ -85,7 +87,7 @@ impl Choices {
     /// Offer what this video has.
     pub(super) fn show(&self, contents: &Contents) {
         let title = contents.titles.iter().find(|title| title.chosen);
-        self.set("title", title.map_or(-1, |title| title.number));
+        self.set("title", title.map_or(NO_TITLE, |title| title.number));
         self.set("audio", chosen(&contents.audio));
         self.set("subtitles", chosen(&contents.subtitles));
         let before = self.contents.replace(contents.clone());
@@ -381,7 +383,7 @@ mod tests {
         choices.show(&contents);
         assert_eq!(choices.lists.n_items(), 2);
         let chosen = choices.actions.action_state("title");
-        assert_eq!(chosen.and_then(|chosen| chosen.get()), Some(-1_i64));
+        assert_eq!(chosen.and_then(|chosen| chosen.get()), Some(NO_TITLE));
     }
 
     #[test]

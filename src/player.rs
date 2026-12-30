@@ -291,6 +291,7 @@ enum Message {
     Choose(u64, Kind, Option<i64>),
     /// Go to this title of the disc with this number.
     ChooseTitle(u64, i64),
+    OpenMenu(u64),
     Navigate(u64, DiscAction),
     Stop,
     /// Drop this once each file is closed that is not needed any more.
@@ -402,7 +403,12 @@ impl Player {
         self.send(Message::ChooseTitle(number, title));
     }
 
-    /// Request the menu of this disc, or send input to it while it is on screen.
+    /// Ask the disc for its menu.
+    pub fn open_menu(&self, number: u64) {
+        self.send(Message::OpenMenu(number));
+    }
+
+    /// Send input to the menu of this disc while it is on screen.
     pub fn navigate(&self, number: u64, action: DiscAction) {
         self.send(Message::Navigate(number, action));
     }
@@ -497,7 +503,11 @@ fn run(
             Some(Message::Seek(number, position)) => decks.seek(number, position, send),
             Some(Message::Choose(number, kind, track)) => decks.choose(number, kind, track, send),
             Some(Message::ChooseTitle(number, title)) => decks.choose_title(number, title, send),
-            Some(Message::Navigate(number, action)) => decks.navigate(number, action, send),
+            Some(Message::OpenMenu(number)) => decks.open_menu(number, send),
+            Some(Message::Navigate(number, action)) => {
+                decks.navigate(number, action);
+                Ok(())
+            }
             Some(Message::Wake) => decks.take_events(send),
             Some(Message::Stop) => decks.stop(),
             Some(Message::Close(_open)) => {
@@ -747,6 +757,7 @@ impl Engine {
     /// Stop at once, and forget about the file and the next one.
     fn give_up(&mut self) -> Result<(), Error> {
         self.close_file()?;
+        self.navigation = None;
         self.stage = Stage::Over;
         self.next = None;
         self.queued = Queued::Nothing;
@@ -786,7 +797,7 @@ impl Engine {
         self.stage = Stage::Waiting;
         self.title = None;
         self.cause.set(None);
-        let address = if self.video {
+        if self.video {
             // mpv can fall back to ordinary playback with just a warning.
             opened::listen(
                 &self.mpv,
@@ -800,19 +811,16 @@ impl Engine {
             for kind in Kind::ALL {
                 self.mpv.set_property(kind.property(), "auto")?;
             }
-            source::set(&self.mpv, &self.file.path, self.disc.as_ref(), title)?
-        } else {
-            source::address(&self.file.path)
-        };
-        if self.navigation.is_some() {
-            // Only Blu-ray has to open again. Looking too far into a short video can cross
-            // its end and show the menu again before a single picture has been shown.
-            self.mpv.command(
-                "loadfile",
-                &["bd://menu", "replace", "-1", "demuxer-lavf-probesize=65536"],
+            source::play(
+                &self.mpv,
+                &self.file.path,
+                self.disc.as_ref(),
+                title,
+                self.navigation.is_some(),
             )
         } else {
-            self.mpv.command("loadfile", &[&address])
+            self.mpv
+                .command("loadfile", &[&source::address(&self.file.path)])
         }
     }
 
@@ -950,7 +958,11 @@ impl Engine {
             // Keep the picture in place while the video tracks change.
             contents.picture = true;
         }
-        if self.disc.is_some() && contents.picture && navigation::supported(&self.mpv) {
+        if self.disc.is_some()
+            && self.running.is_some()
+            && contents.picture
+            && navigation::supported(&self.mpv)
+        {
             contents.menu = self.menu();
         }
         contents
@@ -1084,6 +1096,7 @@ impl Engine {
 
     fn take_events(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
         let mut refresh = false;
+        let mut restarted = false;
         while let Some(event) = self.event() {
             match event {
                 Ok(MpvEvent::StartFile) => self.started(send),
@@ -1104,10 +1117,14 @@ impl Engine {
                     self.tell("duration", send);
                 }
                 Ok(MpvEvent::Seek) if self.stage == Stage::Playing => {
+                    restarted = false;
                     if let Some(title) = &mut self.title {
                         title.jump();
                     }
-                    if let Some(position) = self.seeking.take() {
+                    // In menu mode refresh_disc reports the jump when playback restarts.
+                    if self.navigation.is_none()
+                        && let Some(position) = self.seeking.take()
+                    {
                         // This event means the absolute, exact seek has happened. The sampled
                         // clock can still include the audio output delay while it starts up again.
                         let position = self
@@ -1139,9 +1156,15 @@ impl Engine {
                         self.tell(&name, send);
                     }
                 }
-                Ok(
-                    MpvEvent::VideoReconfig | MpvEvent::AudioReconfig | MpvEvent::PlaybackRestart,
-                ) if self.navigation.is_some() => refresh = true,
+                Ok(MpvEvent::PlaybackRestart) if self.navigation.is_some() => {
+                    refresh = true;
+                    restarted = true;
+                }
+                Ok(MpvEvent::VideoReconfig | MpvEvent::AudioReconfig)
+                    if self.navigation.is_some() =>
+                {
+                    refresh = true;
+                }
                 Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof)) if self.stage.current() => {
                     self.ended(send)?;
                 }
@@ -1172,7 +1195,7 @@ impl Engine {
             self.introduce(send);
             send(self.number, Event::NoMenu(reason));
         } else if refresh && self.stage == Stage::Playing {
-            self.refresh_disc(send)?;
+            self.refresh_disc(restarted, send)?;
         }
         Ok(())
     }

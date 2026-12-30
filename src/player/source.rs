@@ -72,6 +72,26 @@ pub(super) fn address(path: &Path) -> String {
     }
 }
 
+/// Only Blu-ray has to open again for its menus. Looking too far into a short video can cross
+/// its end and show the menu again before a single picture has been shown.
+pub(super) fn play(
+    mpv: &Mpv,
+    path: &Path,
+    disc: Option<&Disc>,
+    title: Option<i64>,
+    menu: bool,
+) -> Result<(), Error> {
+    let address = set(mpv, path, disc, title)?;
+    if menu {
+        mpv.command(
+            "loadfile",
+            &["bd://menu", "replace", "-1", "demuxer-lavf-probesize=65536"],
+        )
+    } else {
+        mpv.command("loadfile", &[&address])
+    }
+}
+
 /// Have libmpv take what it opens next for this disc, with this one of its titles or the main one,
 /// or for a file. Return its address.
 pub(super) fn set(

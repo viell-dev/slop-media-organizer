@@ -383,20 +383,25 @@ impl Decks {
         Ok(())
     }
 
-    /// Ask for the disc's menu, or use it while it is on screen.
-    pub fn navigate(
-        &mut self,
-        number: u64,
-        action: DiscAction,
-        send: &impl Fn(u64, Event),
-    ) -> Result<(), Error> {
+    /// Ask for the disc's menu.
+    pub fn open_menu(&mut self, number: u64, send: &impl Fn(u64, Event)) -> Result<(), Error> {
         if let Some(current) = &mut self.current
             && current.number == number
             && current.stage == Stage::Playing
         {
-            current.navigate(action, send)?;
+            current.open_menu(send)?;
         }
         Ok(())
+    }
+
+    pub fn navigate(&self, number: u64, action: DiscAction) {
+        if let Some(current) = &self.current
+            && current.number == number
+            && current.stage == Stage::Playing
+            && current.in_menu()
+        {
+            action.send(&current.mpv);
+        }
     }
 
     /// Play another title of the disc with this number.
