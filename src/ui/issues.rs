@@ -324,6 +324,9 @@ fn change(change: &SaveChange) -> String {
         SaveChange::Remove(kind) => format!("Remove {}", kind.name()),
         SaveChange::Mp4Genre => "Genre (MP4 · gnre → ©gen)".to_owned(),
         SaveChange::Convert(old, new) => format!("Convert {} to {}", old.name(), new.name()),
+        SaveChange::Subtracks(lists) => {
+            format!("Subtracks: also change in the {}", lists.join(" and the "))
+        }
         SaveChange::Field {
             kind,
             tag,
@@ -820,6 +823,11 @@ fn legacy_metadata_names_the_change() {
         "Convert APEv1 to APEv2"
     );
     assert_eq!(change(&SaveChange::Mp4Genre), "Genre (MP4 · gnre → ©gen)");
+    let lists = vec!["CUE sheet in its tags", "list of chapters in its tags"];
+    assert_eq!(
+        change(&SaveChange::Subtracks(lists)),
+        "Subtracks: also change in the CUE sheet in its tags and the list of chapters in its tags"
+    );
 }
 
 #[test]

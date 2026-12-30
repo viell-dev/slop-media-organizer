@@ -306,6 +306,7 @@ impl Saving<'_> {
                 plan: Ok(SongPlan {
                     sheet: None,
                     in_tags: true,
+                    also: Vec::new(),
                     kept: songs,
                 }),
                 sheet: None,

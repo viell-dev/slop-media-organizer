@@ -22,6 +22,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- If a recording has the same subtracks in a CUE sheet beside it and in its tags, the tag editor
+  changes both. Before, it only changed the first one, and **Library issues** then said that they are
+  different ([#615](https://github.com/viell-dev/slop-media-organizer/issues/615)).
 - DVDs in a drive play on Windows, and so do those whose files are at the top of any other drive.
   Before, the player said that the disc could not be opened
   ([#609](https://github.com/viell-dev/slop-media-organizer/issues/609)).

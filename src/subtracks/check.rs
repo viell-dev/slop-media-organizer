@@ -73,12 +73,12 @@ pub fn check(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Option<M
 pub fn differ(tags: &Tags, beside: Option<&Beside>, length: Duration) -> bool {
     let mut usable = all(tags, beside, length).filter(Found::is_usable);
     let used = usable.next();
-    used.is_some_and(|used| usable.any(|other| !used.differences(&other).is_empty()))
+    used.is_some_and(|used| usable.any(|other| !used.agrees(&other)))
 }
 
 impl Source {
     /// What it is to someone who looks at the file.
-    const fn name(&self) -> &'static str {
+    pub(crate) const fn name(&self) -> &'static str {
         match self {
             Self::Beside => "CUE sheet beside it",
             Self::Sheet(_) => "CUE sheet in its tags",
@@ -89,6 +89,11 @@ impl Source {
 }
 
 impl Found {
+    /// Whether this list and another one have the same songs.
+    pub(super) fn agrees(&self, other: &Self) -> bool {
+        self.differences(other).is_empty()
+    }
+
     /// The places in the lists at which this one and another have different songs.
     fn differences(&self, other: &Self) -> Vec<usize> {
         let whole_seconds = |found: &Self| matches!(found.source, Source::Helium(_));

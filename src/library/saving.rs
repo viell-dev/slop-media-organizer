@@ -226,6 +226,15 @@ impl Job {
         plan.in_tags.then_some(plan)
     }
 
+    /// Whether a sheet beside the file lists its songs, and a list in its tags changes with that.
+    fn has_both(&self) -> bool {
+        let plan = self
+            .songs
+            .as_ref()
+            .and_then(|songs| songs.plan.as_ref().ok());
+        plan.is_some_and(|plan| !plan.in_tags && !plan.also.is_empty())
+    }
+
     /// Refuse to save edits of songs if what lists them, or the whole file, is not what it was when
     /// it was read. Writing the sheet beside the file, or only what the library has, would not
     /// notice that about the file, nor writing the file that about the sheet.
@@ -245,7 +254,7 @@ impl Job {
             outcome.unavailable = Some(Unavailable::Replaced);
             return Some(outcome);
         }
-        if !plan.in_tags {
+        if !plan.needs_tags() {
             return None;
         }
         let sheet = match Beside::read(&self.path) {
@@ -260,7 +269,9 @@ impl Job {
             }
             return Some(outcome);
         }
-        if self.writes().is_none() && !now.tags.same(&self.read.tags) {
+        // The sheet is not to change without the other list.
+        let is_late = self.writes().is_none() || self.has_both();
+        if is_late && !now.tags.same(&self.read.tags) {
             let mut outcome = self.refused(CHANGED);
             outcome.tags = Some(now);
             return Some(outcome);
@@ -491,6 +502,18 @@ impl Saver {
         }
         let beside = job.songs.as_ref().filter(|_| job.songs_in_tags().is_none());
         let songs = beside.map(|songs| self.write_sheet(job, songs));
+        if job.has_both()
+            && let Some(Err(reason)) = songs.as_ref().map(|songs| &songs.result)
+        {
+            // The list in the tags stays as it is with the one that counts.
+            return Some(Outcome {
+                record: job.record,
+                tags: None,
+                result: Err(reason.clone()),
+                unavailable: None,
+                songs,
+            });
+        }
         let mut tags = None;
         let result = self.save(job, stop, &mut tags);
         if let Err(Failure::Tags(tags::Error::Stopped)) = result
@@ -530,6 +553,16 @@ impl Saver {
                 error.describe(custom)
             }
             Failure::Other(error) => error,
+        });
+        let result = result.map_err(|reason| {
+            if job.has_both() {
+                format!(
+                    "The CUE sheet beside the file has the new values, but its tags could not be \
+                     changed: {reason}"
+                )
+            } else {
+                reason
+            }
         });
         let songs = songs.or_else(|| {
             let kept = &job.songs_in_tags()?.kept;
