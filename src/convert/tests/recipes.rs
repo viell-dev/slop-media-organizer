@@ -41,7 +41,7 @@ fn precise() -> Scene {
 
 /// Make a file from the only one of a scene, and read it.
 fn make(scene: &Scene, recipe: &Recipe) -> (Done, tags::Metadata) {
-    let mut done = scene.make(recipe.clone(), &Place::Converted);
+    let mut done = scene.make(recipe.clone(), &Place::Incoming);
     let done = done.remove(0).unwrap();
     let new = read(&done.to);
     fs::remove_file(&done.to).unwrap();
@@ -87,7 +87,7 @@ fn mp3_files_get_what_was_chosen() {
     assert_eq!(separate.1, 2);
 
     // The table says about the same before.
-    let estimated = |recipe: Recipe| scene.selection().plan(recipe, &Place::Converted).rows[0].size;
+    let estimated = |recipe: Recipe| scene.selection().plan(recipe, &Place::Incoming).rows[0].size;
     for (rate, size) in [(320, 120_000), (128, 48_000)] {
         let recipe = mp3(|mp3| mp3.bitrate = Bitrate::Constant(rate));
         assert_eq!(estimated(recipe), size);
@@ -138,8 +138,8 @@ fn flac_files_get_what_was_chosen() {
         return;
     }
     let made = |scene: &Scene, recipe: &Recipe| {
-        let plan = scene.selection().plan(recipe.clone(), &Place::Converted);
-        let mut done = scene.make(recipe.clone(), &Place::Converted);
+        let plan = scene.selection().plan(recipe.clone(), &Place::Incoming);
+        let mut done = scene.make(recipe.clone(), &Place::Incoming);
         let done = done.remove(0).unwrap();
         let bytes = fs::read(&done.to).unwrap();
         let new = read(&done.to);
@@ -213,10 +213,10 @@ fn options_of_the_user_go_to_ffmpeg() {
             assert_eq!(done.notes, [""; 0], "{options}");
         }
     }
-    let failed = scene.make(with("-lpc_type wrong", Target::Flac), &Place::Converted);
+    let failed = scene.make(with("-lpc_type wrong", Target::Flac), &Place::Incoming);
     let reason = failed[0].as_ref().unwrap_err();
     assert!(reason.contains("wrong"), "{reason}");
-    assert_eq!(scene.names("Music/converted"), [""; 0]);
+    assert_eq!(scene.names("Music/incoming"), [""; 0]);
 }
 
 #[test]
@@ -233,7 +233,7 @@ fn a_filter_can_do_anything_to_the_sound() {
         ..flac(|flac| flac.depth = Depth::Bits16)
     };
     let loudness = "The app does not know what the filter does to the sound.";
-    let warnings = |recipe| scene.selection().plan(recipe, &Place::Converted).warnings;
+    let warnings = |recipe| scene.selection().plan(recipe, &Place::Incoming).warnings;
     let is_told = |recipe| {
         warnings(recipe)
             .iter()
@@ -262,7 +262,7 @@ fn a_filter_can_do_anything_to_the_sound() {
     let mut bytes = fs::read(&song).unwrap();
     bytes[24] += 0x80;
     fs::write(&song, bytes).unwrap();
-    let made = |options| scene.make(with(options), &Place::Converted).remove(0);
+    let made = |options| scene.make(with(options), &Place::Incoming).remove(0);
     let failed = made("-frame_size 1024").unwrap_err();
     assert!(
         failed.starts_with("the file is damaged, and 0.3"),
@@ -280,8 +280,8 @@ fn loud_sheet() -> String {
 
 /// Convert the only file of a scene, and return what the library says about how loud its songs are.
 fn gains(scene: &Scene, recipe: &Recipe) -> (Done, Vec<Vec<String>>) {
-    let _ = fs::remove_dir_all(scene.at("Music/converted"));
-    let done = scene.make(recipe.clone(), &Place::Converted).remove(0);
+    let _ = fs::remove_dir_all(scene.at("Music/incoming"));
+    let done = scene.make(recipe.clone(), &Place::Incoming).remove(0);
     let done = done.unwrap();
     let data = read(&done.to);
     let beside = Beside::read(&done.to).unwrap();
@@ -389,7 +389,7 @@ fn tags_and_pictures_can_stay_behind() {
             pictures,
             ..Recipe::usual(Target::Mp3)
         };
-        let done = scene.make(recipe, &Place::Converted).remove(0).unwrap();
+        let done = scene.make(recipe, &Place::Incoming).remove(0).unwrap();
         assert_eq!(done.notes, [""; 0]);
         let fields = read(&done.to).fields;
         for field in [Field::Title, Field::Artist] {
@@ -400,7 +400,7 @@ fn tags_and_pictures_can_stay_behind() {
             if pictures { 2 } else { 0 }
         );
         assert_eq!(done.to.with_extension("cue").exists(), tags);
-        fs::remove_dir_all(scene.at("Music/converted")).unwrap();
+        fs::remove_dir_all(scene.at("Music/incoming")).unwrap();
     }
 }
 

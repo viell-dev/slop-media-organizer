@@ -26,7 +26,7 @@ use self::{tags::Tags, widgets::Widgets};
 use super::{
     PAUSE, RipOpening, capitalized, choose_folder,
     common::Common,
-    no_program,
+    no_program, places,
     running::{News, Running, run},
     table::{Cell, Columns, Table},
 };
@@ -53,7 +53,11 @@ const MOST_PLACES: usize = 5;
 
 /// The part of the file with the choices of the last time.
 const GROUP: &str = "Rip Songs";
+/// The folder that is not the one for new files.
 const FOLDER: &str = "folder";
+const IN_LIBRARY: &str = "in-library-folder";
+/// The library folder whose folder for new files it was.
+const LIBRARY: &str = "library-folder";
 const NAMES: &str = "names";
 const FORMAT: &str = "format";
 const AGAIN: &str = "until-two-are-the-same";
@@ -87,7 +91,7 @@ struct State {
     /// Why there is no disc.
     trouble: Option<String>,
     templates: Templates,
-    /// The folder for the new files, unless there is none yet.
+    /// The folder that is offered besides those for new files, unless there is none yet.
     folder: Option<PathBuf>,
     /// The format of the last time.
     format: Option<Target>,
@@ -106,6 +110,8 @@ pub(in crate::ui) fn open(
     dialog::set_height(&window, 720);
     dialog::set_panel(&window, Panel::Files);
     let state = remembered(&opening);
+    let libraries = opening.libraries.iter().map(|(_, name)| &**name);
+    let widgets = Widgets::new(&libraries.collect::<Vec<_>>());
     let this = Rc::new(RipSongs {
         window: window.downgrade(),
         disc: OnceCell::new(),
@@ -115,7 +121,7 @@ pub(in crate::ui) fn open(
         known: RefCell::default(),
         table: Table::new("Songs to rip", COLUMNS),
         common: Common::new(opening.choices.clone()),
-        widgets: Widgets::new(),
+        widgets,
         opening,
     });
     let grid = this.widgets.grid(&this.common);
@@ -145,8 +151,8 @@ pub(in crate::ui) fn open(
     window
 }
 
-/// The choices of the last time. At first, songs go to folders for their albums in the first library
-/// folder.
+/// The choices of the last time. At first, songs go to folders for their albums, and what is
+/// offered instead of the folder for new files is the first library folder.
 fn remembered(opening: &RipOpening) -> State {
     let mut templates = Templates::load(opening.templates.clone());
     let file = key_file::read(&opening.choices);
@@ -167,7 +173,7 @@ fn remembered(opening: &RipOpening) -> State {
         templates,
         folder: text(FOLDER)
             .map(PathBuf::from)
-            .or_else(|| (opening.settings)().files.libraries.into_iter().next())
+            .or_else(|| Some(opening.libraries.first()?.0.clone()))
             .or_else(|| glib::user_special_dir(glib::UserDirectory::Music)),
         format: formats.find(|target| Some(target.title()) == format.as_deref()),
         plan: None,
@@ -188,17 +194,59 @@ impl RipSongs {
         self.widgets.names.set_model(Some(&names));
         let chosen = u32::try_from(state.templates.index()).unwrap_or(0);
         self.widgets.names.set_selected(chosen);
-        self.show_folder(state.folder.as_deref());
         let file = key_file::read(&self.opening.choices);
+        self.show_places(&file, state.folder.as_deref());
         let again = file.boolean(GROUP, AGAIN).unwrap_or(true);
         self.widgets.again.set_active(again);
     }
 
-    fn show_folder(&self, folder: Option<&Path>) {
-        let folder = folder.map_or_default(|folder| printable(&folder.to_string_lossy()));
-        let entry = &self.widgets.folder;
-        entry.set_tooltip_text(Some(&folder).filter(|text| !text.is_empty()).map(|x| &**x));
-        entry.set_text(&folder);
+    fn show_places(&self, file: &glib::KeyFile, folder: Option<&Path>) {
+        let Widgets {
+            places, libraries, ..
+        } = &self.widgets;
+        if let Some(folder) = folder {
+            places.show_folder(folder);
+        }
+        let known = &self.opening.libraries;
+        let in_library = file.boolean(GROUP, IN_LIBRARY).ok();
+        // Versions without the choice only stored a folder. That was the first library folder
+        // unless the user chose another one.
+        let key = if in_library.is_some() {
+            LIBRARY
+        } else {
+            FOLDER
+        };
+        let last = file.string(GROUP, key).ok();
+        let is_first = last.is_none();
+        let last = last.and_then(|last| {
+            let mut known = known.iter();
+            known.position(|(folder, _)| folder == Path::new(&*last))
+        });
+        let in_library = in_library.unwrap_or(is_first || last.is_some());
+        libraries.set_selected(last.and_then(|last| u32::try_from(last).ok()).unwrap_or(0));
+        let none = known.is_empty().then_some("There is no library folder yet");
+        places.offer_incoming(none);
+        let in_library = in_library && none.is_none();
+        places.incoming.set_active(in_library);
+        places.elsewhere.set_active(!in_library);
+    }
+
+    /// The library folder whose folder for new files the songs go to, if that is chosen.
+    fn library(&self) -> Option<&Path> {
+        let Widgets {
+            places, libraries, ..
+        } = &self.widgets;
+        let chosen = usize::try_from(libraries.selected()).ok();
+        let chosen = chosen.filter(|_| places.incoming.is_active())?;
+        let (folder, _) = self.opening.libraries.get(chosen)?;
+        Some(folder)
+    }
+
+    /// The folder around those of the template.
+    fn folder(&self) -> PathBuf {
+        let folder = self.library().map(Path::to_owned);
+        let folder = folder.or_else(|| self.state.borrow().folder.clone());
+        folder.unwrap_or_default()
     }
 
     fn connect(self: &Rc<Self>) {
@@ -222,13 +270,27 @@ impl RipSongs {
             this.update();
         });
         click(&widgets.look_up, Self::look_up);
-        click(&widgets.choose, |this| {
+        click(&widgets.places.choose, |this| {
             glib::spawn_future_local(Rc::clone(this).ask_for_folder());
         });
         common.formats.connect_chosen(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move || this.update()
+        ));
+        let options = &widgets.places;
+        places::connect_chosen(
+            &[&options.incoming, &options.elsewhere],
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move || this.update()
+            ),
+        );
+        widgets.libraries.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| places::take(&this.widgets.places.incoming, || this.update())
         ));
         widgets.names.connect_selected_notify(glib::clone!(
             #[weak(rename_to = this)]
@@ -444,7 +506,8 @@ impl RipSongs {
             return;
         };
         common.advanced.show(target, false);
-        let folder = state.folder.clone().unwrap_or_default();
+        let folder = self.folder();
+        let incoming = self.library().is_some();
         let recipe = match common.recipe(target) {
             Ok(recipe) => recipe,
             Err(reason) => return common.warn(&[reason]),
@@ -465,6 +528,7 @@ impl RipSongs {
                     template: &template,
                     recipe: &recipe,
                     folder: &folder,
+                    incoming,
                 };
                 let selection = Selection::of_disc(&disc, &songs, naming, settings);
                 let place = Place::Folder(folder);
@@ -481,7 +545,7 @@ impl RipSongs {
 
     fn show(&self, plan: Plan) {
         let common = &self.common;
-        let folder = self.state.borrow().folder.clone().unwrap_or_default();
+        let folder = self.folder();
         let rows = plan.rows.iter().map(|row| cells(row, &folder));
         self.table.fill(rows.collect());
         let texts = plan.trouble.iter().chain(&plan.warnings);
@@ -514,18 +578,25 @@ impl RipSongs {
     }
 
     fn set_folder(self: &Rc<Self>, folder: PathBuf) {
-        self.show_folder(Some(&folder));
+        let places = &self.widgets.places;
+        places.show_folder(&folder);
         self.state.borrow_mut().folder = Some(folder);
-        self.update();
+        places::take(&places.elsewhere, || self.update());
     }
 
     /// Keep the choices for the next time.
     fn remember(&self, target: Target) {
         let state = self.state.borrow();
         let stored = key_file::change(&self.opening.choices, |file| {
+            let library = self.library();
+            file.set_boolean(GROUP, IN_LIBRARY, library.is_some());
+            let (key, folder) = match library {
+                Some(library) => (LIBRARY, Some(library)),
+                None => (FOLDER, state.folder.as_deref()),
+            };
             // The other ways to write a path would not lead back to it.
-            if let Some(folder) = state.folder.as_deref().and_then(Path::to_str) {
-                file.set_string(GROUP, FOLDER, folder);
+            if let Some(folder) = folder.and_then(Path::to_str) {
+                file.set_string(GROUP, key, folder);
             }
             file.set_string(GROUP, NAMES, &state.templates.chosen().name);
             file.set_string(GROUP, FORMAT, target.title());

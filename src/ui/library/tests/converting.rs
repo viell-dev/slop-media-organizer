@@ -21,6 +21,8 @@ use crate::ui::{
 };
 
 const FORMATS: &str = "Show _all formats";
+const INCOMING: &str = "_In the folder “incoming” of their library folder";
+pub(super) const ELSEWHERE: &str = "In anoth_er folder";
 const NAMES: &str = "If a file with the new name is there";
 
 /// Convert files in a library, look at formats that make no sense, stop a conversion, and convert files
@@ -163,20 +165,19 @@ fn convert(library: &Library, music: &Path) {
     assert!(!is_offered(&window, "Convert"));
     wait_for(|| place(&window, "In another folder")[2] > 1.0);
     let before = place(&window, "In another folder");
-    check(&window, "In a_nother folder").set_active(true);
+    check(&window, ELSEWHERE).set_active(true);
     let warning = "Choose the folder for the new files.";
     wait_for(|| says(&window, warning) && place(&window, warning)[2] > 1.0);
     let after = place(&window, "In another folder");
     assert_eq!(after, before, "the button beside it stays in place");
     assert!(says(&window, "One.mp3"));
     assert!(!is_offered(&window, "Convert 1 File"));
-    let folder = "In the folder “converted” of their _library folder";
-    check(&window, folder).set_active(true);
+    check(&window, INCOMING).set_active(true);
     press(&window, "Convert 1 File");
     wait_for(|| says(&window, "1 file was converted."));
     press(&window, "Close");
     wait_for(|| !window.is_visible());
-    assert!(music.join("converted/Album/One.mp3").is_file());
+    assert!(music.join("incoming/Album/One.mp3").is_file());
     wait_for_library(library, 6, 0);
 }
 
@@ -202,8 +203,7 @@ fn lossy(library: &Library) {
     // The format that all of them have is there too, for another folder.
     check(&window, FORMATS).set_active(true);
     list_of(&window).set_selected(1);
-    let folder = "In the folder “converted” of their _library folder";
-    check(&window, folder).set_active(true);
+    check(&window, INCOMING).set_active(true);
     wait_for(|| is_offered(&window, "Convert 1 File"));
     window.close();
     wait_for(|| !window.is_visible());
@@ -282,11 +282,7 @@ fn elsewhere(library: &Rc<Library>, folder: &Path) {
     wait_for(|| names(library) == ["Four.flac"]);
     let window = open(library, &["Four.flac"]);
     wait_for(|| is_offered(&window, "Convert 1 File"));
-    let converted = check(
-        &window,
-        "In the folder “converted” of their _library folder",
-    );
-    assert!(!converted.is_sensitive());
+    assert!(!check(&window, INCOMING).is_sensitive());
     press(&window, "Convert 1 File");
     wait_for(|| says(&window, "1 file was converted."));
     press(&window, "Close");

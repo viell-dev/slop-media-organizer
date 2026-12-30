@@ -263,6 +263,39 @@ fn whole_albums_take_their_other_files_along() {
     assert!(scene.at("Music/New/paper lanterns/cover.jpg").exists());
 }
 
+/// New albums leave the folder for them with everything that belongs to them. The folder itself
+/// stays.
+#[test]
+fn the_folder_for_new_files_stays_when_it_is_empty() {
+    for name in ["incoming", "Incoming"] {
+        let at = |file: &str| format!("Music/{name}/{file}");
+        let scene = Scene::new()
+            .song(&at("a/b/1.flac"), LANTERNS, ["", "1", "Slow Tide"])
+            .song(&at("2.flac"), SEASON, ["", "2", "Rain"])
+            .file(&at("a/b/cover.jpg"), "");
+        run(scene.plan(&albums()));
+        let mut expected = [
+            "Downloads/".to_owned(),
+            "Music/Ada Fern/Paper Lanterns (2019)/01. Ada Fern - Slow Tide.flac".to_owned(),
+            "Music/Ada Fern/Paper Lanterns (2019)/cover.jpg".to_owned(),
+            "Music/The Quiet Hours/Low Season (2021)/02. The Quiet Hours - Rain.flac".to_owned(),
+            format!("Music/{name}/"),
+        ];
+        expected.sort_unstable();
+        assert_eq!(scene.all(), expected);
+    }
+    // What is beside loose songs in there can belong to others.
+    let scene = Scene::new()
+        .song("Music/incoming/1.flac", LANTERNS, ["", "1", "Slow Tide"])
+        .file("Music/incoming/notes.txt", "");
+    let plan = scene.plan(&albums());
+    assert_eq!(scene.paths(&plan)[1], [""; 0]);
+    // Any other folder goes, also one with this name that is not at the top.
+    let scene = Scene::new().song("Music/a/incoming/1.flac", LANTERNS, ["", "1", "Slow Tide"]);
+    run(scene.plan(&albums()));
+    assert!(!scene.at("Music/a").exists());
+}
+
 #[test]
 fn renaming_leaves_files_in_their_folders() {
     let scene = two_albums();

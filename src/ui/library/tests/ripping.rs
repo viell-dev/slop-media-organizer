@@ -24,11 +24,19 @@ use super::{
     Library, activate, build, enabled, input, names, paths, row, select, wait_for, wait_for_library,
 };
 use super::{
-    converting::{check, choose, chosen, is_offered, place as place_of, press, says},
-    lookup,
+    converting::{
+        ELSEWHERE, check, choice, choose, chosen, is_offered, place as place_of, press, says,
+    },
+    lookup, renaming,
 };
-use crate::ui::{library::converting::DISC, opened, testing::write_tones, widgets};
+use crate::ui::{
+    library::{Target, converting::DISC},
+    opened,
+    testing::write_tones,
+    widgets,
+};
 
+const INCOMING: &str = "_In the folder “incoming” of your library folder";
 const AGAIN: &str = "_Read each song until two readings are the same";
 
 /// A CD with songs of so many seconds. A place in its second song is never read the same twice.
@@ -120,10 +128,15 @@ pub(super) fn round_trip(app: &gtk::Application) {
     from_the_menu(&library, dir.path());
     if Search::new(None, &paths.programs).program.is_some() {
         with_texts(&library, &music);
+        into_the_collection(&library, &music);
         with_a_look_up(&library, &music);
         with_a_hidden_song(&library);
         with_two_artists(&library, &dir.path().join("other texts"));
         stopped(&library, &music);
+        insert([1, 1, 1], &texts);
+        after_an_update(&library, &paths.converting, &music);
+        let folders = [&*music, &dir.path().join("Talks")];
+        with_several_library_folders(&library, &paths.converting, folders);
     } else {
         assert!(env::var_os("PACKAGE").is_none(), "the package has FFmpeg");
         eprintln!("There is no FFmpeg for this test.");
@@ -132,9 +145,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
         close(&rip);
     }
     without_a_disc(&library);
-    DISC.take();
     window.close();
     wait_for(|| !window.is_visible());
+    insert([1, 1, 1], &texts);
+    without_a_library_folder(app);
+    DISC.take();
 }
 
 fn open(library: &Rc<Library>, songs: &[u8]) -> gtk::Window {
@@ -213,14 +228,15 @@ fn with_texts(library: &Rc<Library>, music: &Path) {
         ["PAPER LANTERNS", "ADA FERN"]
     );
     assert_eq!(chosen(&window, "Names"), "Albums");
+    assert!(check(&window, INCOMING).is_active());
     let place = |path: &str| path.replace('/', std::path::MAIN_SEPARATOR_STR);
-    let first = place("ADA FERN/PAPER LANTERNS/01. ADA FERN - GLASS HARBOR.flac");
+    let first = place("incoming/ADA FERN/PAPER LANTERNS/01. ADA FERN - GLASS HARBOR.flac");
     assert!(says(&window, &first));
     album.set_text("Paper Lanterns");
     artist.set_text("Ada Fern");
     assert!(!is_offered(&window, "Rip"), "it is not taken yet");
     wait_for(|| is_offered(&window, "Rip 2 Songs"));
-    let first = place("Ada Fern/Paper Lanterns/01. Ada Fern - GLASS HARBOR.flac");
+    let first = place("incoming/Ada Fern/Paper Lanterns/01. Ada Fern - GLASS HARBOR.flac");
     assert!(says(&window, &first));
     assert!(says(&window, "0:03"));
     wait_for(|| place_of(&window, &first)[2] > 1.0);
@@ -251,6 +267,40 @@ fn with_texts(library: &Rc<Library>, music: &Path) {
     }
 }
 
+/// **Rename Files** moves an album out of the folder for new files with its cover, and back.
+fn into_the_collection(library: &Rc<Library>, music: &Path) {
+    let album = "Ada Fern/Paper Lanterns";
+    let songs = ["01. Ada Fern - GLASS HARBOR", "02. Ada Fern - Track 02"];
+    let songs = songs.map(|song| format!("{song}.flac"));
+    let cover = music.join("incoming").join(album).join("cover.jpg");
+    fs::write(cover, "picture").unwrap();
+    let [first, second] = &songs;
+    let all = |folder: &str| [first, second, "cover.jpg"].map(|file| format!("{folder}/{file}"));
+    let new = all(&format!("incoming/{album}"));
+    assert_eq!(renaming::files(music), new);
+    library.navigation.select(&Target::All);
+    wait_for(|| names(library).len() == 2);
+    let window = renaming::open(library, &[first, second]);
+    // **Albums** comes after **Loose Tracks**.
+    choice(&window, "Template").set_selected(1);
+    renaming::finish(library, &window, "Move 2 Files");
+    let sorted = renaming::files(music);
+    assert_eq!(sorted.len(), 3);
+    assert!(
+        sorted.iter().all(|file| file.starts_with(album)),
+        "{sorted:?}"
+    );
+    assert!(music.join("incoming").is_dir());
+    assert_eq!(fs::read_dir(music.join("incoming")).unwrap().count(), 0);
+
+    let shown = names(library);
+    let shown: Vec<_> = shown.iter().map(String::as_str).collect();
+    let window = renaming::open(library, &shown);
+    renaming::finish(library, &window, "_Undo Last Rename");
+    assert_eq!(renaming::files(music), new);
+    wait_for_library(library, 2, 0);
+}
+
 /// A look-up is for the whole disc, also if only some of its songs are ripped. The choices of the last
 /// time are there again.
 fn with_a_look_up(library: &Rc<Library>, music: &Path) {
@@ -271,6 +321,8 @@ fn with_a_look_up(library: &Rc<Library>, music: &Path) {
     wait_for(|| says(&window, "02. Ada - Track 02.mp3"));
     assert_eq!(entry(&window, 1).text(), "Ada ");
     choose(&window, "Names", "Loose Tracks");
+    // A folder for the album is only made among other new files. This is the library folder itself.
+    check(&window, ELSEWHERE).set_active(true);
     check(&window, AGAIN).set_active(false);
     let worker = lookup::server();
     press(&window, "Look _Up Tags");
@@ -298,6 +350,7 @@ fn with_a_look_up(library: &Rc<Library>, music: &Path) {
     let window = open(library, &[2]);
     wait_for(|| says(&window, "ADA FERN - Track 02.mp3"));
     assert_eq!(chosen(&window, "Names"), "Loose Tracks");
+    assert!(check(&window, ELSEWHERE).is_active());
     assert!(!check(&window, AGAIN).is_active());
     close(&window);
     library.custom_tags.replace(&before).unwrap();
@@ -352,6 +405,78 @@ fn stopped(library: &Rc<Library>, music: &Path) {
     wait_for(|| says(&window, "Stopped. 0 songs were ripped."));
     close(&window);
     assert_eq!(files(), before);
+}
+
+/// Leave the choices as earlier versions did, which only kept the folder.
+fn as_before(choices: &Path, folder: &Path) {
+    let folder = folder.to_str().unwrap().replace('\\', "\\\\");
+    fs::write(choices, format!("[Rip Songs]\nfolder={folder}\n")).unwrap();
+}
+
+/// Earlier versions kept the library folder without the user choosing it, so new files go to the
+/// folder for them in there. Any other folder was chosen, and stays.
+fn after_an_update(library: &Rc<Library>, choices: &Path, music: &Path) {
+    let chosen = music.with_file_name("Chosen");
+    fs::create_dir(&chosen).unwrap();
+    for (folder, option) in [(music, INCOMING), (&*chosen, ELSEWHERE)] {
+        as_before(choices, folder);
+        // The others are in there already on Windows, where the case of a name does not matter.
+        let window = open(library, &[3]);
+        wait_for(|| is_offered(&window, "Rip 1 Song"));
+        assert!(check(&window, option).is_active(), "{option}");
+        assert!(says(&window, folder.to_str().unwrap()));
+        close(&window);
+    }
+}
+
+/// A CD belongs to no library folder, so the user chooses one, which is there again the next time.
+fn with_several_library_folders(library: &Rc<Library>, choices: &Path, [music, talks]: [&Path; 2]) {
+    fs::create_dir(talks).unwrap();
+    library.show_folder(talks.to_owned());
+    wait_for(|| library.state.borrow().roots.len() == 2);
+    let label = "_In the folder “incoming” of the library folder";
+    let folders = |window: &gtk::Window| {
+        let lists = widgets::<gtk::DropDown>(window).into_iter();
+        let mut shown = lists.filter(WidgetExt::is_mapped);
+        shown.nth(1).unwrap()
+    };
+    let window = open(library, &[1]);
+    wait_for(|| is_offered(&window, "Rip 1 Song"));
+    assert!(!check(&window, label).is_active());
+    let before = renaming::files(music);
+    // This chooses the folder for new files as well.
+    folders(&window).set_selected(1);
+    assert!(check(&window, label).is_active());
+    press(&window, "Rip 1 Song");
+    wait_for(|| says(&window, "1 song was ripped."));
+    close(&window);
+    let song = "incoming/ADA FERN/PAPER LANTERNS/01. ADA FERN - GLASS HARBOR.flac";
+    assert_eq!(renaming::files(talks), [song]);
+    assert_eq!(renaming::files(music), before);
+    let window = open(library, &[1]);
+    wait_for(|| says(&window, "There is a file"));
+    assert!(check(&window, label).is_active());
+    assert_eq!(folders(&window).selected(), 1);
+    close(&window);
+    // It does not have to be the first one after an update either.
+    as_before(choices, talks);
+    let window = open(library, &[1]);
+    assert!(check(&window, label).is_active());
+    assert_eq!(folders(&window).selected(), 1);
+    close(&window);
+}
+
+/// Without a library folder, there is no folder for new files either.
+fn without_a_library_folder(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, library) = build(app, &paths(dir.path()), None);
+    window.present();
+    let rip = open(&library, &[1]);
+    assert!(!check(&rip, INCOMING).is_sensitive());
+    assert!(check(&rip, ELSEWHERE).is_active());
+    close(&rip);
+    window.close();
+    wait_for(|| !window.is_visible());
 }
 
 /// The reason is there in place of the songs.
