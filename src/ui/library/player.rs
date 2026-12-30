@@ -158,7 +158,7 @@ pub(super) struct Played {
     since: Option<Instant>,
     pub(super) length: Duration,
     seekable: bool,
-    /// When the player was asked for it, or for a title of it.
+    /// When the player was asked to open the file, a title or a menu.
     asked: Instant,
     /// What it has, once the player has opened it.
     contents: Option<Contents>,
@@ -167,17 +167,18 @@ pub(super) struct Played {
 }
 
 impl Played {
-    fn menu(&self) -> DiscMenu {
+    pub(super) fn menu(&self) -> DiscMenu {
         self.contents
             .as_ref()
             .map_or(DiscMenu::Unavailable, |c| c.menu)
     }
 
+    fn in_menu(&self) -> bool {
+        matches!(self.menu(), DiscMenu::Opening | DiscMenu::Shown)
+    }
+
     pub(super) fn can_seek(&self) -> bool {
-        self.seekable
-            && !self.length.is_zero()
-            && self.in_progress()
-            && self.menu() != DiscMenu::Shown
+        self.seekable && !self.length.is_zero() && self.in_progress() && !self.in_menu()
     }
 
     fn in_progress(&self) -> bool {
@@ -186,12 +187,14 @@ impl Played {
 
     /// Whether it is still being opened after some time, such as from a disc in a drive.
     fn opens_slowly(&self) -> bool {
-        self.in_progress() && self.contents.is_none() && self.asked.elapsed() >= PATIENCE
+        self.in_progress()
+            && (self.contents.is_none() || self.menu() == DiscMenu::Opening)
+            && self.asked.elapsed() >= PATIENCE
     }
 
     /// Where it is by now. The player only tells it once a second.
     pub(super) fn position(&self) -> Duration {
-        if self.menu() == DiscMenu::Shown {
+        if self.in_menu() {
             return Duration::ZERO;
         }
         let since = self.since.filter(|_| self.state == State::Playing);
@@ -385,7 +388,7 @@ impl PlayerBar {
         let Some(played) = current.as_ref().filter(|played| played.in_progress()) else {
             return false;
         };
-        if played.menu() == DiscMenu::Shown {
+        if played.in_menu() {
             return false;
         }
         match self.held.get() {
@@ -464,6 +467,7 @@ impl PlayerBar {
                     player.choose_title(played.number, title);
                     played.asked = Instant::now();
                     played.contents = None;
+                    self.show_song(played);
                     self.await_opening();
                 }
             }
@@ -1041,6 +1045,9 @@ impl PlayerBar {
                 && played.opens_slowly()
             {
                 bar.show_song(played);
+                if played.menu() == DiscMenu::Opening {
+                    bar.video.reveal_player();
+                }
             }
         });
     }
@@ -1103,6 +1110,12 @@ impl PlayerBar {
                 return;
             }
             Event::NoMenu(reason) => {
+                if let Some(contents) = &mut played.contents
+                    && contents.menu == DiscMenu::Opening
+                {
+                    // The player is already going back to the main title.
+                    contents.menu = DiscMenu::Available;
+                }
                 self.about.say(reason);
                 self.video.reveal_player();
                 return;
@@ -1288,9 +1301,14 @@ impl PlayerBar {
     /// What is on screen can change within the same playlist entry.
     fn opened(&self, played: &mut Played, contents: Contents) {
         let slow = played.opens_slowly();
-        let menu = contents.menu == DiscMenu::Shown;
-        let changed = menu != (played.menu() == DiscMenu::Shown);
+        let before = played.in_menu();
+        if contents.menu == DiscMenu::Opening {
+            played.asked = Instant::now();
+            self.await_opening();
+        }
         played.contents = Some(contents);
+        let menu = played.in_menu();
+        let changed = menu != before;
         if changed {
             if menu {
                 played.length = Duration::ZERO;
@@ -1378,6 +1396,14 @@ impl PlayerBar {
         line.retain(|field| !field.is_empty());
         self.text.set(line);
         if played.opens_slowly() {
+            if let Some(contents) = &played.contents {
+                let message = if contents.titles.is_empty() {
+                    "Waiting for the disc menu."
+                } else {
+                    "Waiting for the disc menu. You can play a video under Titles."
+                };
+                return self.about.say(message);
+            }
             return self.about.set(vec![Field::new(0, "Opening…")]);
         }
 
@@ -1393,8 +1419,7 @@ impl PlayerBar {
 
     fn show_details(&self, played: &Played) {
         let custom = self.playlist.custom();
-        let length = (played.menu() != DiscMenu::Shown)
-            .then(|| played.recording.length(played.length).as_secs());
+        let length = (!played.in_menu()).then(|| played.recording.length(played.length).as_secs());
         self.now_playing
             .show(played.number, played.heard(), &custom, length);
     }
@@ -1414,7 +1439,7 @@ impl PlayerBar {
     }
 
     fn show_clock(&self, played: &Played) {
-        let menu = played.in_progress() && played.menu() == DiscMenu::Shown;
+        let menu = played.in_progress() && played.in_menu();
         let active = played.in_progress() && !menu && played.length.as_secs() > 0;
         if self.seek.is_sensitive() != active {
             self.seek.set_sensitive(active);

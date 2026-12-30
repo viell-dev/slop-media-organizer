@@ -122,6 +122,20 @@ pub(super) fn read(mpv: &Mpv, file: &Playable) -> Contents {
     }
 }
 
+/// Keep the direct way to each title, even while the disc is opening its menu.
+pub(super) fn menu(mpv: &Mpv, menu: DiscMenu) -> Contents {
+    let mut titles = titles(mpv);
+    for title in &mut titles {
+        title.chosen = false;
+    }
+    Contents {
+        picture: true,
+        menu,
+        titles,
+        ..Contents::default()
+    }
+}
+
 /// The titles that somebody would choose. The menu of the disc has no length.
 fn titles(mpv: &Mpv) -> Vec<DiscTitle> {
     if !is_disc(mpv) {

@@ -187,8 +187,8 @@ pub enum Event {
     Follows,
     /// The length, which can be an estimate that gets better, and whether the file is seekable.
     Length(Duration, bool),
-    /// The file has been opened, and has this. It comes again once another track or title was
-    /// [chosen](Player::choose).
+    /// What is available in the open file. It comes again when another track or title is
+    /// [chosen](Player::choose) or the disc starts or finishes opening a menu.
     Opened(Contents),
     /// The disc did not open a menu. Titles can still be played directly.
     NoMenu(&'static str),
@@ -942,6 +942,9 @@ impl Engine {
     }
 
     fn contents(&self) -> Contents {
+        if self.in_menu() {
+            return contents::menu(&self.mpv, DiscMenu::Shown);
+        }
         let mut contents = contents::read(&self.mpv, &self.file);
         if self.navigation.is_some() {
             // Keep the picture in place while the video tracks change.
@@ -949,14 +952,6 @@ impl Engine {
         }
         if self.disc.is_some() && contents.picture && navigation::supported(&self.mpv) {
             contents.menu = self.menu();
-        }
-        if self.in_menu() {
-            for title in &mut contents.titles {
-                title.chosen = false;
-            }
-            contents.chapters.clear();
-            contents.audio.clear();
-            contents.subtitles.clear();
         }
         contents
     }

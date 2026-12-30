@@ -8,7 +8,7 @@ use std::{
 };
 
 use gtk::{gdk, prelude::*};
-use media_organizer::player::Event;
+use media_organizer::player::{Contents, DiscMenu, DiscTitle, Event};
 
 use super::{
     super::{live::unread_song, player::State, video::View},
@@ -230,7 +230,8 @@ fn disc_menus(window: &gtk::ApplicationWindow, library: &Library) {
     };
     let open = || {
         area.activate_action("video.disc", None).unwrap();
-        wait_for(|| player.time.text().is_empty() && !player.seek.is_sensitive());
+        wait_for(|| player.played.borrow().as_ref().unwrap().menu() == DiscMenu::Shown);
+        assert!(player.time.text().is_empty() && !player.seek.is_sensitive());
         assert!(!player.played.borrow().as_ref().unwrap().can_seek());
         // The disc signals its menu before the buttons are drawn.
         let opened = Instant::now();
@@ -301,6 +302,38 @@ fn disc_menus(window: &gtk::ApplicationWindow, library: &Library) {
     press(gdk::Key::Escape);
     press(gdk::Key::Escape);
     wait_for(|| video.panel.is_mapped());
+    slow_menu(library);
+}
+
+/// Hold back the news that a Blu-ray menu is ready, as when Java starts slowly.
+fn slow_menu(library: &Library) {
+    let player = &library.player;
+    // Start from direct playback, so the disc cannot send a menu of its own.
+    play(library, "discs/hdmv/BDMV/index.bdmv");
+    wait_for(|| player.played.borrow().as_ref().unwrap().menu() == DiscMenu::Available);
+    activate(library, "play-pause");
+    let number = player.number();
+    let about = player.about.text();
+    let report = |menu| {
+        player.receive(
+            number,
+            Event::Opened(Contents {
+                picture: true,
+                menu,
+                titles: vec![DiscTitle {
+                    number: 0,
+                    chosen: false,
+                    length: Duration::from_secs(24),
+                }],
+                ..Contents::default()
+            }),
+        );
+    };
+    report(DiscMenu::Opening);
+    wait_for(|| player.about.text().contains("Titles"));
+    assert!(player.time.text().is_empty() && !player.seek.is_sensitive());
+    report(DiscMenu::Shown);
+    assert_eq!(player.about.text(), about);
 }
 
 /// The menu goes to a chapter and changes the sound and the subtitles.

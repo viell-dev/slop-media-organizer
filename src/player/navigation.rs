@@ -8,7 +8,7 @@ use std::{
 
 use libmpv2::{Error, Format, Mpv};
 
-use super::{Container, Engine, Event, Stage, Title};
+use super::{Container, Engine, Event, Stage, Title, contents};
 
 pub(super) const NO_MENU: &str =
     "Could not open the disc menu. You can still play titles directly.";
@@ -21,6 +21,8 @@ pub enum DiscMenu {
     Unavailable,
     /// The player can ask the disc for its menu.
     Available,
+    /// Waiting for the disc to open in menu mode. A title can still be chosen.
+    Opening,
     /// The disc controls playback, but no menu is on screen.
     Playing,
     /// The disc accepts input, also for a pop-up over a playing video.
@@ -151,9 +153,11 @@ impl Engine {
         if !dvd && self.navigation.is_none() {
             // Blu-ray only accepts navigation if it was opened in that mode. Let the
             // disc start with its introductions, which can come before the first menu.
+            let menu = contents::menu(&self.mpv, DiscMenu::Opening);
             self.close_file()?;
             self.file.from = Duration::ZERO;
             self.navigation = Some(Navigation::default());
+            send(self.number, Event::Opened(menu));
             send(self.number, Event::Sought(Duration::ZERO));
             return self.start_file(None);
         }
