@@ -322,11 +322,15 @@ impl List {
         let cut = rows
             .iter()
             .any(|row| is_cut(&row.name) || is_cut(&row.instrument));
-        let empty = rows.iter().any(|row| row.name.text().trim().is_empty());
+        let is_nobody = |row: &Fields| row.name.text().trim().is_empty();
+        let empty = rows.iter().any(is_nobody);
+        // For files without people, the list opens like this, and nothing is wrong yet.
+        let as_opened = self.credits.people().is_empty()
+            && matches!(&rows[..], [row] if row.instrument.text().is_empty());
         self.apply.set_sensitive(!cut && !empty);
         self.message.set_text(&if cut {
             tr!("This text is too long. Clear it and enter a shorter one.").into()
-        } else if empty {
+        } else if empty && !as_opened {
             tr!("Enter a name in each row, or remove the row.").into()
         } else if rows.is_empty() {
             tr!("Apply removes everyone who was in this list.").into()

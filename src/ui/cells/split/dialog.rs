@@ -639,7 +639,10 @@ impl Dialog {
         let text = finished.as_ref().map(|_| draft.text());
         afterwards.set_text(&text.unwrap_or_default());
         self.widgets.split.set_sensitive(finished.is_some());
-        let missing = draft.missing();
+        // For a cell without text, the dialog opens like this, and nothing is wrong yet.
+        let as_opened = self.text.is_empty()
+            && matches!(draft.rows(), [row] if row.before().is_empty() && row.name().is_empty());
+        let missing = draft.missing().filter(|_| !as_opened);
         let reason = missing.map(|missing| Self::explain(&draft, missing));
         let names = draft.rows().iter().filter(|row| !row.name().is_empty());
         let names = names.count();
