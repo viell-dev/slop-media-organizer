@@ -33,7 +33,8 @@ You know Ctrl+Enter, which adds the selected files at the end of the playlist. C
 adds them after the file that plays now, so that they come next. Both are also in the menu that a
 right-click on the files opens, as **Add _n_ Files to Playlist** and **Play _n_ Files Next**.
 
-A file can be in the playlist more than once.
+The playlist can have any file that the app plays, also one outside the library, and the same file
+more than once. It keeps a file that the library no longer has.
 
 ## A song in between
 
