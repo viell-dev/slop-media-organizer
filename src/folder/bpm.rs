@@ -7,6 +7,7 @@ use crate::{
     grid::{CellId, Grid, RecordId},
     tags::Field,
     tempo::{Level, Tempo},
+    tr,
 };
 
 /// The BPM cell of a record, whether or not its column is shown.
@@ -63,7 +64,9 @@ impl Tempos {
                     continue;
                 }
             }
-            tempos.skipped.insert(record, "BPM is read-only".into());
+            tempos
+                .skipped
+                .insert(record, tr!("BPM is read-only").into());
         }
         tempos
     }
@@ -81,7 +84,7 @@ impl Tempos {
                 self.found.insert(record, tempo);
                 return;
             }
-            Ok(None) => "Could not find a beat".into(),
+            Ok(None) => tr!("Could not find a beat").into(),
             Err(reason) => Cow::Owned(reason),
         };
         self.skipped.insert(record, reason);
