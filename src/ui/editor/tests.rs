@@ -210,6 +210,7 @@ fn save_information(root: &Path) {
     custom.set_rules(rules);
     editor.custom_tags.set(&custom);
     wait_for(|| !info.is_sensitive());
+    assert_label(info, "A save does nothing beyond the edits that are shown");
     editor.custom_tags.set(&Custom::default());
     wait_for(|| view.frame.info.count() == 1);
     window.close();

@@ -26,6 +26,8 @@ uses [Semantic Versioning](https://semver.org/).
     add a picture.
   - If all files have the same value already when you close a lock in the tag wizard, the line at the
     bottom says that the tag now goes to all files.
+  - While **Info** in the tag editor is gray, its tooltip says that a save does nothing beyond the
+    edits that are shown.
 
 ### Fixed
 

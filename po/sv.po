@@ -7772,6 +7772,10 @@ msgid "No issues"
 msgstr ""
 
 #: src/ui/issues.rs
+msgid "A save does nothing beyond the edits that are shown"
+msgstr ""
+
+#: src/ui/issues.rs
 #, rust-format
 msgid "Edits in hidden columns, pictures, values only in the library and other changes on save · {files} file"
 msgid_plural "Edits in hidden columns, pictures, values only in the library and other changes on save · {files} files"
