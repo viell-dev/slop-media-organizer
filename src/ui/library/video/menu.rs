@@ -197,7 +197,7 @@ impl Choices {
 /// The commands for larger places.
 fn views() -> gio::Menu {
     let views = gio::Menu::new();
-    views.append(Some("Theater mode"), Some("win.theater"));
+    views.append(Some("Theater Mode"), Some("win.theater"));
     views.append(Some("Fullscreen"), Some("win.fullscreen"));
     views
 }

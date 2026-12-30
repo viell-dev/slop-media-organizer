@@ -25,8 +25,8 @@ screen, Space pauses as well, and Left and Right go back and forward by 5 second
 
 ## Chapters, audio tracks and subtitles
 
-**Chapters and tracks**, the button with the list in the heading of the **Video** panel, opens a
-menu with what the video offers. A right-click on the picture opens the same menu.
+**Video menu**, the button with the list in the heading of the **Video** panel, has what the video
+offers. A right-click on the picture opens the same menu.
 
 - **Chapters** goes to a chapter. Marks above the position bar show where the chapters start, and
   in the theater and on the whole screen, Page Up and Page Down go to the chapter before and the
@@ -60,9 +60,9 @@ an interview.
 
 1. Double-click the disc in the **Files** panel. It plays its main video, which is the longest one.
    Here, that is the concert.
-2. Choose **Chapters and tracks** in the heading of the **Video** panel.
+2. Open the **Video menu** in the heading of the **Video** panel.
 
-![The Video panel with its menu open. The menu has Disc Menu, Titles, Theater mode and Fullscreen. Behind it, the picture shows the menu of the disc with the buttons Concert and Interview.](./screenshots/video-menu.png){width=350}
+![The Video panel with its menu open. The menu has Disc Menu, Titles, Theater Mode and Fullscreen. Behind it, the picture shows the menu of the disc with the buttons Concert and Interview.](./screenshots/video-menu.png){width=350}
 
 From here, there are two ways to the other videos of the disc:
 

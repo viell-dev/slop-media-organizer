@@ -153,7 +153,7 @@ impl Place {
         widget.add_overlay(&reason);
         Self {
             title: gtk::Label::new(None),
-            choices: menu_button("Chapters and tracks", &choices.model),
+            choices: menu_button("Video menu", &choices.model),
             styles: menu_button("Style", &styles.model),
             widget,
             area,
