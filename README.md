@@ -2331,7 +2331,7 @@ The folders of **Albums** can be the ones that the disc is in now. A disc in
 `Ada Fern/Paper Lanterns (2019)/VIDEO_TS` then goes one folder deeper, to
 `Ada Fern/Paper Lanterns (2019)/Ada Fern - Live in Lisbon/VIDEO_TS`, like a file of that album.
 
-- **The name** follows the rules for folders, such as no full stop at the end on Windows. There is
+- **The name** follows the rules for folders, such as no period at the end on Windows. There is
   no extension, so **Correct file extensions** does nothing, and **File name** in a template is the
   name of the folder. A disc whose tags make no name is red, like any file. A disc has no title
   until you give it one: what the column **Title** shows before that is the name of its folder. The
@@ -2340,10 +2340,14 @@ The folders of **Albums** can be the ones that the disc is in now. A disc in
   along. A playlist beside the folder gets the new path of the disc if it names its `VIDEO_TS.IFO`
   or `index.bdmv`.
 - **A folder with more than the disc stays as it is**, and its row is yellow. That is one with other
-  audio or video files, which are files of the library by themselves, or with a second disc. It is
-  also one with a link in it, with a folder on another drive or one that cannot be read, or with
-  more than 20,000 files and folders. A file of a disc that you select by itself, such as one
-  `.vob`, never leaves its disc.
+  audio or video files, which are files of the library by themselves, or with a second disc. Only
+  the folder `VIDEO_TS` or `BDMV` is the disc alone: a song in `AUDIO_TS` or `Extras` is such a
+  file. It is also a folder with a link in it, with another drive or a folder that cannot be read in
+  it, or with more than 20,000 files and folders. A file of a disc that you select by itself, such
+  as one `.vob`, never leaves its disc.
+- **The folder that a disc gets must not be there yet**, so that a disc never becomes one with what
+  another folder has. The folder that another disc of the same rename leaves is free. The other
+  files of an album do not go into the new folder of a disc either. They stay, with a warning.
 - **A disc that cannot leave its place can only be copied**, like other
   [files that cannot be moved](#files-that-cannot-be-moved): a disc in a drive, a folder that is a
   library folder or has one in it, the folder in view, and folders such as **Music**. The same goes
@@ -2358,6 +2362,13 @@ the same drive only another path, and to another drive a copy that is compared b
 is deleted. Either the whole disc has its new place or nothing has changed, also after a crash or a
 power cut. The folders of the disc are made anew, so they do not keep their own dates and
 permissions. The files keep theirs.
+
+The app lists the files of a disc for the preview. Right before it renames, it looks again. If a
+file has come or gone since, or something has taken the new place, nothing is renamed, and the
+preview is made again. **Undo Last Rename** takes a disc back as a whole too. It does not put a
+disc back where something else is by now. The copy of a disc is deleted only if all of it is as it
+was copied, the original as well. If you have changed its title or its rating in the library since,
+or a file of the copy, all of the copy stays.
 
 #### Files that cannot be moved
 
