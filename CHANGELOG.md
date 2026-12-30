@@ -5,6 +5,23 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.47] - 2026-12-30
+
+The first steps in the app are easier: drag your folders to the window, play a whole folder or artist
+from **Navigation**, and look up the tags of all open files at once. **Rip Songs** and **Convert
+Files** put new files into one folder, `incoming`, where you check them before they go into the
+collection. The app also repairs covers that Windows has damaged.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. What each package needs
+is the same as before, and the library, the custom tags, the settings, the playlist and the columns
+stay.
+
+Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
+build. From an older one, the first start upgrades the index, and the README explains [how to back
+it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Common Patterns** in **Tags from File Name** has a few patterns to choose from. The window
@@ -31,28 +48,28 @@ uses [Semantic Versioning](https://semver.org/).
 - **Convert Files** offers `incoming` in place of the folder `converted`. A folder `converted` that
   you have stays as it is, with its files. **Rename Files** leaves `incoming` in place when it is
   empty ([#593](https://github.com/viell-dev/slop-media-organizer/issues/593)).
-- The README starts with what the app can do and with links to the downloads, and so do the notes of
-  each release. It also says how to keep the installer when Edge holds it back
-  ([#598](https://github.com/viell-dev/slop-media-organizer/issues/598)).
 - An empty library says how to start in the middle of the list, with a button for **Add Folder**. Its
   dialog opens in your folder for music then
   ([#599](https://github.com/viell-dev/slop-media-organizer/issues/599)).
-- The window opens as large as it was, and maximized if it was that, also after an update inside the
-  app ([#587](https://github.com/viell-dev/slop-media-organizer/issues/587)).
 - **Look Up Tags** and **Tags from File Name** in the table take all files if a single cell is
   selected. Before, they took only the file of that cell, which you can still choose by its row
   number ([#600](https://github.com/viell-dev/slop-media-organizer/issues/600)).
 - **Look Up Tags** finds the tracks of files without titles and numbers by their order, if there are
   as many files as tracks and all lengths fit
   ([#600](https://github.com/viell-dev/slop-media-organizer/issues/600)).
-- The AppImage uses mpv 0.42 instead of 0.40 to play audio and video, in preparation for
-  [disc menus](https://github.com/viell-dev/slop-media-organizer/issues/539).
 - **Rename Files** selects the first file with an error and says what is wrong with it. The tooltips
   of files with an error or a warning say it too
   ([#601](https://github.com/viell-dev/slop-media-organizer/issues/601)).
 - The context menu of songs on a music CD only has what works there, such as **Rip Songs**, and no
   longer offers to edit or delete them
   ([#601](https://github.com/viell-dev/slop-media-organizer/issues/601)).
+- The window opens as large as it was, and maximized if it was that, also after an update inside the
+  app ([#587](https://github.com/viell-dev/slop-media-organizer/issues/587)).
+- The AppImage uses mpv 0.42 instead of 0.40 to play audio and video, in preparation for
+  [disc menus](https://github.com/viell-dev/slop-media-organizer/issues/539).
+- The README starts with what the app can do and with links to the downloads, and so do the notes of
+  each release. It also says how to keep the installer when Edge holds it back
+  ([#598](https://github.com/viell-dev/slop-media-organizer/issues/598)).
 
 ### Fixed
 
