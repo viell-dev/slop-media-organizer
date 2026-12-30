@@ -106,15 +106,22 @@ pub(super) fn unmarked(root: &impl IsA<gtk::Widget>) -> (usize, Vec<String>) {
     // one while it is hidden, which can be from an earlier window.
     let tooltip = glib::Type::from_name("GtkTooltipWindow");
     for widget in widgets::<gtk::Widget>(root) {
-        if tooltip.is_some_and(|tooltip| widget.ancestor(tooltip).is_some()) {
-            continue;
-        }
-        // GTK supplies the window controls and the icons inside its entry fields.
-        if widget
-            .ancestor(gtk::WindowControls::static_type())
-            .is_some()
-            || (widget.is::<gtk::Image>()
-                && widget.ancestor(gtk::SearchEntry::static_type()).is_some())
+        // A widget counts as its own ancestor for GTK.
+        let parent = widget.parent();
+        let is_in = |kind| {
+            parent
+                .as_ref()
+                .is_some_and(|at| at.ancestor(kind).is_some())
+        };
+        // GTK supplies the window controls, what is inside its entry fields, and the search field of
+        // a list of choices and what that shows while nothing is chosen.
+        let is_empty = |label: &gtk::Label| label.text() == "(None)";
+        if tooltip.is_some_and(is_in)
+            || is_in(gtk::WindowControls::static_type())
+            || is_in(gtk::SearchEntry::static_type())
+            || is_in(gtk::DropDown::static_type())
+                && (widget.is::<gtk::SearchEntry>()
+                    || widget.downcast_ref::<gtk::Label>().is_some_and(is_empty))
         {
             continue;
         }

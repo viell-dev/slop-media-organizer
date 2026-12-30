@@ -1,6 +1,7 @@
 //! Open the main window with long, conspicuous translations.
 
 mod dialogs;
+mod editing;
 
 use super::*;
 use crate::ui::testing::{unmarked, unmarked_in_menu};
@@ -12,6 +13,9 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
     names_and_keys();
     let dir = tempfile::tempdir().unwrap();
     let paths = paths(dir.path());
+    // The settings then show every page.
+    fs::create_dir_all(paths.settings.parent().unwrap()).unwrap();
+    fs::write(&paths.settings, "[Advanced]\nunlocked=true\n").unwrap();
     let (window, library) = build(app, &paths, None);
     window.present();
     wait_for(|| library.welcome.is_visible() && library.state.borrow().is_idle());
@@ -20,7 +24,9 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
     let music = dir.path().join("Music {name}");
     fs::create_dir(&music).unwrap();
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-    fs::copy(tests.join("playback/silence.flac"), music.join("a.flac")).unwrap();
+    let file = music.join("a.flac");
+    fs::copy(tests.join("playback/silence.flac"), &file).unwrap();
+    tags::write(&file, &editing::tags(), &Custom::default()).unwrap();
     fs::write(music.join("a.lrc"), "La la").unwrap();
     library.show_folder(music.clone());
     wait_for_library(&library, 1, 0);
@@ -33,6 +39,7 @@ pub(in crate::ui) fn translate(app: &gtk::Application) {
         },
         || library.summary.text().to_string(),
     );
+    editing::windows(window.upcast_ref(), &library, &paths.wizard);
     song(&window, &library);
     navigation(&library, &music);
     pictures(&window, &library);
@@ -110,15 +117,27 @@ fn names_and_keys() {
 /// Everything that a window or a menu says is in the test language, and there are at least this
 /// many such texts, so that a test which looks at the wrong place fails.
 #[track_caller]
-fn check(place: &str, (marked, mut missing): (usize, Vec<String>), least: usize) {
+fn check(place: &str, texts: (usize, Vec<String>), least: usize) {
+    check_except(place, texts, least, |_| false);
+}
+
+/// The same with other texts that `is_known` lets pass.
+#[track_caller]
+fn check_except(
+    place: &str,
+    (marked, mut missing): (usize, Vec<String>),
+    least: usize,
+    is_known: impl Fn(&str) -> bool,
+) {
     // Numbers, times and paths are the same in every language. Values can stand side by side.
     let is_value = |text: &str| {
         !text.contains(char::is_alphabetic)
             || (text.starts_with('⟦') && text.ends_with('⟧'))
             || Path::new(text).is_absolute()
-            || [UNTRANSLATED, GTK, VALUES, REPLAYGAIN, OTHERS]
+            || [UNTRANSLATED, GTK, VALUES, OTHERS]
                 .iter()
                 .any(|texts| texts.contains(&text))
+            || is_known(text)
     };
     missing.retain(|text| !text.split(" · ").all(is_value));
     assert!(missing.is_empty(), "unmarked texts of {place}: {missing:?}");
@@ -224,21 +243,8 @@ const VALUES: &[&str] = &[
     "Second song",
 ];
 
-// Still to be marked, with the windows of ReplayGain.
-const REPLAYGAIN: &[&str] = &[
-    "Albums",
-    "Calculate ReplayGain",
-    "Tracks",
-    "Tracks and Albums",
-];
-
-// Still to be marked: the commands of the cells, the row of presets, and why a file cannot be read.
+// Still to be marked: why a file cannot be read.
 const OTHERS: &[&str] = &[
     "Cannot read audio metadata: no format could be determined from the provided file",
-    "Delete",
     "Not a recognized audio file",
-    "Preset",
-    "Redo",
-    "Save",
-    "Undo",
 ];
