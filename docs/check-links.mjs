@@ -99,7 +99,10 @@ for (const [page, text] of html) {
   }
 }
 
-/** Ask for `address` up to three times. Returns what is wrong with it, if anything. */
+/**
+ * Ask for `address` up to three times. Returns what is wrong with it, if anything. A site that is
+ * down for the moment or slow says nothing about the link, so that is only a warning.
+ */
 async function answer(address) {
   let last = "";
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -113,16 +116,15 @@ async function answer(address) {
       if (response.ok) return undefined;
       last = `answers ${response.status}`;
       // The site is there but does not answer programs, or not this often.
-      if ([401, 403, 429].includes(response.status)) {
-        console.warn(`Could not check ${address}: it ${last}`);
-        return undefined;
-      }
+      if ([401, 403, 429].includes(response.status)) break;
       if (response.status < 500) return last;
     } catch (error) {
+      if (error?.cause?.code === "ENOTFOUND") return "names a site that does not exist";
       last = `does not answer (${error instanceof Error ? error.message : error})`;
     }
   }
-  return last;
+  console.warn(`Could not check ${address}: it ${last}`);
+  return undefined;
 }
 
 let asked = 0;
@@ -155,5 +157,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(
-  `${pages.length} pages: all links within the site lead somewhere${external ? `, and ${asked} addresses outside it answer` : ""}.`,
+  `${pages.length} pages: all links within the site lead somewhere${external ? `, and ${asked} addresses outside it were asked for` : ""}.`,
 );
