@@ -1048,6 +1048,52 @@ fn failed_saves_are_issues_until_an_edit_or_a_save() {
     assert_eq!(reasons(&grid), [unread]);
 }
 
+/// The reason is the same as that of the cell and of a save, and a save does not count the file.
+#[test]
+fn refused_edits_are_issues_before_a_save() {
+    let mut records = Records::new("/music".into(), paths(&["a.mp3", "b.mp3"]), as_they_are());
+    for row in 0..2 {
+        records.set(RecordId(row), Ok(tagged(TagKind::Id3v24, Fields::new())));
+    }
+    let mut grid = Grid::new(Box::new(records));
+    let hidden = |grid: &Grid| {
+        let records = grid.source::<Records>().unwrap();
+        records.review(grid.changes());
+        // As if no column showed the edits.
+        let previews = records.previews(grid.changes());
+        assert_eq!(records.preview_count(grid.changes()), previews.len());
+        assert_eq!(records.edited_files(), previews.len());
+        let files = previews.iter().map(|changed| changed.record.0);
+        files.collect::<Vec<_>>()
+    };
+    let date = first(Column::Tag(Field::ReleaseDate));
+    assert!(grid.edit(date, "2021-13"));
+    assert!(grid.edit(first(Column::Tag(Field::Title)), "Music"));
+    assert_eq!(hidden(&grid), Vec::<u32>::new());
+    let reason = format!("Release date: {}", grid.invalid_reason(date).unwrap());
+    assert_eq!(reasons(&grid), [format!("Cannot save: a.mp3: {reason}")]);
+    let other = CellId {
+        record: RecordId(1),
+        field: field(Column::Tag(Field::Title)),
+    };
+    assert!(grid.edit(other, "Other"));
+    assert_eq!(hidden(&grid), [1]);
+
+    // A save that has tried it says the same, once.
+    let records = grid.source::<Records>().unwrap();
+    let edits = &records.file_edits(grid.changes())[&RecordId(0)];
+    let refused = records.plan_all(RecordId(0), edits).file.unwrap();
+    let refused = refused.unwrap_err();
+    assert_eq!(refused, reason);
+    grid.update_source(|records: &mut Records| records.saved(RecordId(0), None, Err(refused)));
+    assert_eq!(hidden(&grid), [1]);
+    assert_eq!(reasons(&grid), [format!("Failed to save: a.mp3: {reason}")]);
+
+    assert!(grid.edit(date, "2021-12"));
+    assert_eq!(hidden(&grid), [0, 1]);
+    assert_eq!(reasons(&grid), [""; 0]);
+}
+
 /// Such a file has something that the choices for metadata change. One that could not be saved has
 /// to be edited before the next save includes it.
 #[test]
@@ -1109,7 +1155,7 @@ fn a_save_includes_files_without_an_edit() {
 fn previews_have_the_edits_that_no_column_shows() {
     let mut records = Records::new("/music".into(), paths(&["a.flac", "b.flac"]), as_they_are());
     let tags = Fields::from([
-        (Field::ReleaseDate, vec!["2004-05".to_owned()]),
+        (Field::ReleaseDate, vec!["2004-05-03".to_owned()]),
         (Field::Artist, vec!["Nora Vale feat. Tom Reed".to_owned()]),
     ]);
     for record in [0, 1].map(RecordId) {
@@ -1141,12 +1187,16 @@ fn previews_have_the_edits_that_no_column_shows() {
     };
     let date = Column::Tag(Field::ReleaseDate);
     assert!(grid.edit(first(Column::Tag(Field::Title)), "New"));
-    assert!(grid.edit(first(date), "2005-05"));
+    assert!(grid.edit(first(date), "2005-05-03"));
     assert_eq!(edits(&grid), [""; 0]);
+    assert!(grid.edit(first(date), "2005-05-03T07:00"));
+    let with_time = "0 Release date: 2004-05-03 → 2005-05-03T07:00";
+    assert_eq!(edits(&grid), [with_time]);
+    // There is no time without a day, so a save would refuse this one.
     assert!(grid.edit(first(date), "2005-05T07:00"));
-    assert_eq!(edits(&grid), ["0 Release date: 2004-05 → 2005-05T07:00"]);
+    assert_eq!(edits(&grid), [""; 0]);
     assert!(grid.edit(first(date), "2005-06"));
-    assert_eq!(edits(&grid), ["0 Release date: 2004-05 → 2005-06"]);
+    assert_eq!(edits(&grid), ["0 Release date: 2004-05-03 → 2005-06"]);
     let artist = CellId {
         record: RecordId(1),
         field: field(Column::Tag(Field::Artist)),
@@ -1156,7 +1206,7 @@ fn previews_have_the_edits_that_no_column_shows() {
     assert_eq!(
         edits(&grid),
         [
-            "0 Release date: 2004-05 → 2005-06",
+            "0 Release date: 2004-05-03 → 2005-06",
             &format!("1 Artist split:  → {}", splits::SPLIT),
         ]
     );

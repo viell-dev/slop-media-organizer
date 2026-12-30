@@ -115,6 +115,8 @@ All of this happens in a save, and the tag editor shows it before:
      place for it.
    - **Save converts the tag** names files with a very old ID3v2.2 tag, which becomes a newer
      one.
+   - **Cannot save** names a file with an edit that a save refuses, and says why. The line at the
+     bottom does not count it.
 
 If you do not like what you see, choose **Cancel**, change the setting, and open the files again.
 

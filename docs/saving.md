@@ -54,8 +54,8 @@ settings changes no file by itself. The next save of a file goes by it.
   for each file. Turn on **Show other changes** there to see every place in a file that gets
   another value.
 - **The warning button** beside it counts what is wrong. Its window, **Tag editor issues**, lists
-  the files that could not be read or saved, and what a save would remove that nothing else in the
-  file has.
+  the files that could not be read or saved, those with a value that cannot be stored, and what a
+  save would remove that nothing else in the file has.
 
 In both windows, select an entry and choose **Show in List** to go to its row in the table.
 

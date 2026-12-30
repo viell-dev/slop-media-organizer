@@ -36,8 +36,9 @@ Delete empties the selected cells. An empty cell means that the file has no such
 save.
 
 A red bar and a red line under a value mean that it cannot be stored, such as `Spring 2023` as a
-date. Hold the pointer over the cell for the reason. A save leaves the file of such a value as it
-is and keeps your edits of it in the table, so that you can correct the value and save again.
+date. Hold the pointer over the cell for the reason. The warning button beside **Info** counts
+the files with such values, and its window leads to them. A save leaves these files as they are and
+keeps your edits of them in the table, so that you can correct the value and save again.
 
 ## Give many files the same value
 

@@ -325,6 +325,8 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
             Select::Replace,
         );
     });
+    // That is an issue already, beside the file that could not be read.
+    wait_for(|| view.frame.issues.count() == 2);
     let (_, paste_during_save) = canvas.imp().paste_request();
     let (_, paste_after_failure) = canvas.imp().paste_request();
     canvas.activate_action("grid.edit", None).unwrap();
@@ -352,7 +354,8 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     for label in ["Undo", "Cancel", "Save"] {
         assert!(button(window.upcast_ref(), label).is_some_and(|button| button.is_sensitive()));
     }
-    assert_eq!(view.frame.changes.text(), "A save changes 1 edited file");
+    // Only the edit that no save can take is left.
+    assert!(!view.frame.changes.is_visible());
     assert!(canvas.is_sensitive());
     paste_after_failure(Ok(Some("Another late clipboard result".into())), true);
     assert_eq!(artist_text(), "First; Second");
@@ -377,7 +380,9 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     canvas.with_grid(|grid| {
         assert!(grid.edit(invalid, "1"));
         assert_eq!(grid.invalid_reason(invalid), None);
-        assert_eq!(grid.source::<Records>().unwrap().issue_count(), 1);
+        let records = grid.source::<Records>().unwrap();
+        records.review(grid.changes());
+        assert_eq!(records.issue_count(), 1);
         assert_eq!(grid.undo(), 1);
         assert_eq!(grid.value(invalid), "01");
         assert_eq!(grid.redo(), 1);

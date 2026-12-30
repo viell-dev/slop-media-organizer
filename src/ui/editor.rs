@@ -364,6 +364,7 @@ impl Editor {
             Some((records.issue_count(), files, edited))
         };
         let (issues, files, edited) = review(&self.cells.grid()).unwrap_or_default();
+        let edits = self.cells.grid().pending_edits();
         self.show_path();
         self.issues.set_count(issues);
         self.info.set_files(files);
@@ -375,7 +376,7 @@ impl Editor {
         let changes = if busy { String::new() } else { changes(edited) };
         self.changes.set_visible(!changes.is_empty());
         self.changes.set_text(&changes);
-        let unsaved = edited.files + edited.songs > 0 || state.work.is_some();
+        let unsaved = edits > 0 || state.work.is_some();
         drop(state);
         let hold = &mut self.state.borrow_mut().unsaved;
         if !unsaved {
@@ -736,7 +737,7 @@ fn title(files: &[File]) -> String {
     }
 }
 
-/// How many files and songs have an edit, and how many files a save changes without one.
+/// How many files and songs a save changes that have an edit, and how many files without one.
 #[derive(Clone, Copy, Default)]
 struct Edited {
     files: usize,

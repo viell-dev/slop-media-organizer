@@ -922,6 +922,10 @@ msgid "Failed to save"
 msgstr "Kunde inte sparas"
 
 #: src/folder/records.rs
+msgid "Cannot save"
+msgstr "Kan inte sparas"
+
+#: src/folder/records.rs
 msgctxt "file issue"
 msgid "Skipped"
 msgstr "Överhoppad"

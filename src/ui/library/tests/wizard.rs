@@ -538,8 +538,13 @@ fn refused(library: &Library) {
     assert!(rating.has_css_class("invalid"));
     let tip = rating.parent().unwrap().tooltip_text().unwrap();
     assert!(tip.starts_with("Cannot save this value. "), "{tip}");
-    form.window.activate_action("batch.save", None).unwrap();
+    // It is an issue before a save, and still the only one after it.
     wait_for(|| form.says("1 issue"));
+    let save = button(form.window.upcast_ref(), "Save").unwrap();
+    form.window.activate_action("batch.save", None).unwrap();
+    assert!(!save.is_sensitive());
+    wait_for(|| save.is_sensitive());
+    assert!(form.says("1 issue") && rating.has_css_class("invalid"));
     form.undo();
     assert!(!rating.has_css_class("invalid"));
 
