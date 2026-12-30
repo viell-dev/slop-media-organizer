@@ -14,11 +14,11 @@ On Windows, type the path into the address bar of the Explorer to open the folde
 
 ## The library and the playlist
 
-| File or folder    | What it has                                                                                                                                                                                                                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `library.sqlite3` | The library: your library folders, the files in them with their tags, [what only the library knows](./library-only.md), your custom tags, and your choices on **Tag Mapping**. Files beside it whose names start with `library.sqlite3` belong to it. |
-| `playlist.m3u8`   | The playlist, in a format that other players open too                                                                                                                                                                                                 |
-| `programs`        | A folder where you can put an FFmpeg of your own, for [converting](./converting.md#the-program-that-converts)                                                                                                                                         |
+| File or folder    | What it has                                                                                                                                                                                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `library.sqlite3` | The library: your library folders, the files in them with their tags, [what only the library knows](./library-only.md), your custom tags, and your choices on the pages under **Advanced** in [**Settings**](./settings.md#advanced). Files beside it whose names start with `library.sqlite3` belong to it. |
+| `playlist.m3u8`   | The playlist, in a format that other players open too                                                                                                                                                                                                                                                        |
+| `programs`        | A folder where you can put an FFmpeg of your own, for [converting](./converting.md#the-program-that-converts)                                                                                                                                                                                                |
 
 ## The settings
 
@@ -26,7 +26,7 @@ All of these are text files. The app writes them, and reads them when it starts.
 
 | File                    | What it has                                                                         |
 | ----------------------- | ----------------------------------------------------------------------------------- |
-| `settings.ini`          | Everything in [**Settings**](./settings.md)                                         |
+| `settings.ini`          | Everything else in [**Settings**](./settings.md)                                    |
 | `library-columns.ini`   | The columns of the **Files** panel                                                  |
 | `playlist-columns.ini`  | The columns of the **Playlist** panel                                               |
 | `columns.ini`           | The columns of the tag editor                                                       |
@@ -51,7 +51,8 @@ Close the app before any of these.
   library](./library-only.md#back-up-the-library) says what the library needs.
 - **On another computer**, the settings files work as they are. The library only fits if the music
   is in the same folders there. Otherwise, add your music again, and the app reads the tags from the
-  files.
+  files. Your custom tags and your choices under **Advanced** are in the library, so make them again
+  there too, before you save tags.
 - **To start anew**, delete the folders. The app then opens as on the first day. Your music files
   stay as they are.
 
