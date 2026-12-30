@@ -467,7 +467,10 @@ impl Window {
         let before = self.short(&written.before, |draft| &mut draft.written.before);
         rows.add(tr!("Text before"), &before, "");
         let after = self.short(&written.after, |draft| &mut draft.written.after);
-        let hint = tr!("Both are only written together with the tag.");
+        let hint = tr!(
+            // Translators: Both are the text before the tag and the one after it.
+            "Both are only written together with the tag."
+        );
         rows.add(tr!("Text after"), &after, hint);
         rows.line();
 
@@ -620,7 +623,7 @@ impl Window {
             "Nothing"
         )));
         last.set_width_chars(SHORT);
-        last.update_property(&[Property::Label(tr!("Text for a file without both"))]);
+        last.update_property(&[Property::Label(tr!("Text for a file that has neither tag"))]);
         self.follow(&last, |field, draft| follow_text(field, &draft.missing));
         let without = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let label = tr!(

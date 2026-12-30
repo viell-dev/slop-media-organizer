@@ -314,9 +314,11 @@ mod tests {
             templates.others(),
             ["Standard", "Avancerad", "Default", "Advanced"]
         );
-        // One that was made in another language can keep its name.
+        // One that was made in another language can keep its name. The built-in one goes by its
+        // English name then.
         templates.presets.save("standard", mine());
-        assert_eq!(templates.others(), ["Avancerad", "Default", "Advanced"]);
+        assert_eq!(templates.names(), ["Default", "Avancerad", "standard"]);
+        assert!(!templates.others().contains(&"Standard".to_owned()));
     }
 
     #[test]

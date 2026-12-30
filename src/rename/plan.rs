@@ -680,7 +680,8 @@ impl Naming<'_> {
             );
         }
         let shown = if name.is_empty() {
-            nameless(from, is_known && !self.missing(find).is_empty())
+            let lacks_tags = self.missing(find).iter().any(|value| value.is_in_tags());
+            nameless(from, is_known && lacks_tags)
         } else {
             format!("{name}{extension}")
         };
@@ -698,11 +699,12 @@ impl Naming<'_> {
         }
     }
 
-    /// The values in the file name of the template that a file does not have.
+    /// The values that this file does not have, although its name would have them.
     fn missing(&self, find: name::Find<'_>) -> Vec<Value> {
         let mut missing = Vec::new();
         for part in &self.template.file {
             if let Content::Value(written) = &part.content
+                && name::is_used(&part.when, find)
                 && find(written.value).is_empty()
                 && !missing.contains(&written.value)
             {

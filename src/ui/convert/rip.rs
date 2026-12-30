@@ -791,7 +791,12 @@ fn told(reading: &Outcome) -> (String, bool) {
     let is_certain = texts.is_empty();
     if is_certain {
         texts.push(match readings {
-            0 | 1 => tr!("Read once").to_owned(),
+            0 | 1 => tr_in!(
+                // Translators: What was done with a song: the drive has read its sound once.
+                "result",
+                "Read once"
+            )
+            .to_owned(),
             _ if !reading.again => tr_count!(
                 "Repaired with {readings} reading",
                 "Repaired with {readings} readings",

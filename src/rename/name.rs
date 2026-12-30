@@ -127,7 +127,7 @@ fn with_capitals(text: &str, each: bool) -> String {
 }
 
 /// Whether a part is used for a file.
-fn is_used(when: &When, find: Find<'_>) -> bool {
+pub(super) fn is_used(when: &When, find: Find<'_>) -> bool {
     let mut conditions = when.conditions.iter();
     if when.any && !when.conditions.is_empty() {
         conditions.any(|condition| holds(condition, find))

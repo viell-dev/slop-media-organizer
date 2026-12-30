@@ -43,8 +43,9 @@ and everything that the library knows about them.
 
 ## Red and yellow names
 
-- **A red file has an error**, and then no file can be renamed. It gets no name, as the tags for it
-  are missing, another file has that name or would get it, or the file cannot be changed.
+- **A red file has an error**, and then no file can be renamed. It gets no name, for example because
+  the tags for it are missing, another file has that name or would get it, or the file cannot be
+  changed.
 - **A yellow file can be renamed, but something stays behind**, such as a cover, or a playlist
   that keeps an old name.
 

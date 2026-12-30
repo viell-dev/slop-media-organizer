@@ -162,20 +162,23 @@ pub(super) fn is_spelled(path: &Path) -> io::Result<bool> {
 
 /// How the names start that nothing else has. If they had a dot, a Samba server would hide the files
 /// from Windows, and they would stay hidden under their next name.
-const OWN: &str = "~rename-";
+pub const HALFWAY: &str = "~rename-";
 
 /// How they started in earlier versions, which can have left a rename that is to be put back.
 const OLD: &str = ".rename-";
 
 /// A name that nothing else has, by a random number and one that counts them.
 pub(super) fn own_name(random: u64, count: usize) -> String {
-    format!("{OWN}{random:016x}-{count}")
+    format!("{HALFWAY}{random:016x}-{count}")
 }
 
 /// Whether a name was made by [`own_name`], and not by the user.
 pub(super) fn is_own_name(path: &Path) -> bool {
     let name = path.file_name().and_then(OsStr::to_str);
-    let own = name.and_then(|name| name.strip_prefix(OWN).or_else(|| name.strip_prefix(OLD)));
+    let own = name.and_then(|name| {
+        name.strip_prefix(HALFWAY)
+            .or_else(|| name.strip_prefix(OLD))
+    });
     let Some((random, count)) = own.and_then(|own| own.split_once('-')) else {
         return false;
     };

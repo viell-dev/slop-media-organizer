@@ -55,6 +55,11 @@ const ABOUT: [Value; 7] = [
 ];
 
 impl Value {
+    /// Whether it comes from a tag, so that the user can fill it in.
+    pub(super) const fn is_in_tags(self) -> bool {
+        matches!(self, Self::Tag(_) | Self::DatePart(..))
+    }
+
     /// The tags that a name can have, in the order in which the user has them, without the hidden
     /// ones. The parts of a date follow it.
     #[must_use]

@@ -20,7 +20,7 @@ pub use template::{
     outline,
 };
 pub use value::{Kind, Value, is_lossless};
-pub use work::{Control, Done, Failure, Last, Progress, Recovered, Renames, Work};
+pub use work::{Control, Done, Failure, HALFWAY, Last, Progress, Recovered, Renames, Work};
 
 pub(crate) use name::level;
 pub(crate) use plan::{is_there, linked, names_for};

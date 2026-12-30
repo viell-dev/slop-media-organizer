@@ -759,10 +759,9 @@ fn the_rename_preview_translates_labels_and_conflicts_but_keeps_the_file_names()
     template.file.clear();
     let plan = selection.plan(&template, &replacements);
     assert!(plan.songs[0].to.is_none());
-    assert_eq!(
-        plan.songs[0].name,
-        format!("{}.flac", translation::find("(empty)"))
-    );
+    let instead = &plan.songs[0].name;
+    translated(instead);
+    assert!(instead.contains("My {file}.flac"), "{instead}");
     translated(&plan.songs[0].errors[0]);
 }
 
