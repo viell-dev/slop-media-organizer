@@ -5002,7 +5002,7 @@ msgstr "”{text}”"
 
 #: src/ui.rs src/ui/wizard/commands.rs
 msgid "More"
-msgstr ""
+msgstr "Mer"
 
 #: src/ui/appearance.rs
 msgid "GTK (built-in)"
@@ -8078,7 +8078,7 @@ msgstr ""
 #: src/ui/dialog.rs
 #, rust-format
 msgid "Are you sure you want to delete “{name}”?"
-msgstr ""
+msgstr "Vill du ta bort ”{name}”?"
 
 #: src/ui/editor.rs
 msgid "A save also writes the open files without an edit in which the settings under Metadata in Files and Tag Mapping change something"
@@ -8307,23 +8307,23 @@ msgstr[1] ""
 
 #: src/ui/file_manager.rs
 msgid "Show in Explorer"
-msgstr ""
+msgstr "Visa i Utforskaren"
 
 #: src/ui/file_manager.rs
 msgid "Show in File Manager"
-msgstr ""
+msgstr "Visa i filhanteraren"
 
 #: src/ui/file_manager.rs
 msgid "Could not open the folder"
-msgstr ""
+msgstr "Kunde inte öppna mappen"
 
 #: src/ui/file_manager.rs
 msgid "Could not show the file"
-msgstr ""
+msgstr "Kunde inte visa filen"
 
 #: src/ui/frame.rs
 msgid "Filepath:"
-msgstr ""
+msgstr "Sökväg:"
 
 #: src/ui/issues.rs
 msgid "Tag editor issues"
@@ -8482,1272 +8482,1272 @@ msgstr ""
 
 #: src/ui/library.rs
 msgid "Failed to open the library index"
-msgstr ""
+msgstr "Kunde inte öppna biblioteksindexet"
 
 #: src/ui/library.rs
 msgid "Failed to update the library index"
-msgstr ""
+msgstr "Kunde inte uppdatera biblioteksindexet"
 
 #: src/ui/library.rs
 #, rust-format
 msgid "Cannot access the library folder: {reason}"
-msgstr ""
+msgstr "Kommer inte åt biblioteksmappen: {reason}"
 
 #: src/ui/library.rs
 #, rust-format
 msgid "Cannot access the folder: {reason}"
-msgstr ""
+msgstr "Kommer inte åt mappen: {reason}"
 
 #: src/ui/library.rs
 #, rust-format
 msgid "The library forgets {files} file in {path}. The file stays on disk, and adding the folder again lists it anew."
 msgid_plural "The library forgets {files} files in {path}. The files stay on disk, and adding the folder again lists them anew."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Biblioteket glömmer {files} fil i {path}. Filen finns kvar på disken, och kommer tillbaka om du lägger till mappen igen."
+msgstr[1] "Biblioteket glömmer {files} filer i {path}. Filerna finns kvar på disken, och kommer tillbaka om du lägger till mappen igen."
 
 #: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Failed to read the library index"
-msgstr ""
+msgstr "Kunde inte läsa biblioteksindexet"
 
 #: src/ui/library.rs
 msgid "Remove this folder from the library?"
-msgstr ""
+msgstr "Ta bort den här mappen från biblioteket?"
 
 #: src/ui/library.rs src/ui/library/forgetting.rs
 msgid "Remove from Library"
-msgstr ""
+msgstr "Ta bort från biblioteket"
 
 #: src/ui/library.rs
 #, rust-format
 msgid "It can have {most} files. Nothing was added."
-msgstr ""
+msgstr "Den kan ha {most} filer. Inget lades till."
 
 #: src/ui/library.rs
 msgid "The playlist is full"
-msgstr ""
+msgstr "Spellistan är full"
 
 #: src/ui/library.rs
 msgid "Choose a folder under This device to list its files"
-msgstr ""
+msgstr "Välj en mapp under Den här datorn för att lista dess filer"
 
 #. Translators: {gone} is the previous folder. {text} describes the current one.
 #: src/ui/library.rs
 #, rust-format
 msgid "{gone} is no longer available · {text}"
-msgstr ""
+msgstr "{gone} är inte längre tillgänglig · {text}"
 
 #: src/ui/library.rs
 msgid "Opening the library…"
-msgstr ""
+msgstr "Öppnar biblioteket…"
 
 #: src/ui/library.rs
 msgid "The library could not be opened"
-msgstr ""
+msgstr "Biblioteket kunde inte öppnas"
 
 #: src/ui/library.rs
 #, rust-format
 msgid "Choose a row under {name} to list its files"
-msgstr ""
+msgstr "Välj en rad under {name} för att lista dess filer"
 
 #: src/ui/library.rs
 #, rust-format
 msgid "{name} has {hidden} found file, more than the {limit} a list can show. Search for more words."
 msgid_plural "{name} has {hidden} found files, more than the {limit} a list can show. Search for more words."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{name} har {hidden} hittad fil, fler än de {limit} som en lista kan visa. Sök på fler ord."
+msgstr[1] "{name} har {hidden} hittade filer, fler än de {limit} som en lista kan visa. Sök på fler ord."
 
 #: src/ui/library.rs
 #, rust-format
 msgid "{name} has {hidden} file, more than the {limit} a list can show. Choose a row with fewer."
 msgid_plural "{name} has {hidden} files, more than the {limit} a list can show. Choose a row with fewer."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{name} har {hidden} fil, fler än de {limit} som en lista kan visa. Välj en rad med färre."
+msgstr[1] "{name} har {hidden} filer, fler än de {limit} som en lista kan visa. Välj en rad med färre."
 
 #: src/ui/library.rs
 msgid "Opening the library index"
-msgstr ""
+msgstr "Öppnar biblioteksindexet"
 
 #: src/ui/library.rs
 msgid "Reading the edited files"
-msgstr ""
+msgstr "Läser de redigerade filerna"
 
 #: src/ui/library.rs
 msgid "Renaming files"
-msgstr ""
+msgstr "Byter namn på filer"
 
 #: src/ui/library.rs
 msgid "Reading the new files"
-msgstr ""
+msgstr "Läser de nya filerna"
 
 #: src/ui/library.rs
 msgid "Deleting files"
-msgstr ""
+msgstr "Raderar filer"
 
 #: src/ui/library.rs src/ui/library/editor_playback.rs src/ui/library/player.rs
 #: src/ui/library/player/controls.rs
 msgctxt "command"
 msgid "Play"
-msgstr ""
+msgstr "Spela upp"
 
 #: src/ui/library.rs
 msgid "Add to Playlist"
-msgstr ""
+msgstr "Lägg till i spellistan"
 
 #: src/ui/library.rs src/ui/library/libraries.rs
 msgid "New Library"
-msgstr ""
+msgstr "Nytt bibliotek"
 
 #: src/ui/library.rs src/ui/library/adding.rs src/ui/library/window.rs
 #: src/ui/rename/editor/steps.rs
 msgid "Add Folder"
-msgstr ""
+msgstr "Lägg till mapp"
 
 #: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Rename Library"
-msgstr ""
+msgstr "Byt namn på bibliotek"
 
 #: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Remove Library"
-msgstr ""
+msgstr "Ta bort bibliotek"
 
 #: src/ui/library.rs src/ui/library/refresh.rs src/ui/library/window.rs
 msgid "Refresh"
-msgstr ""
+msgstr "Uppdatera"
 
 #: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Move to Library"
-msgstr ""
+msgstr "Flytta till bibliotek"
 
 #: src/ui/library.rs
 msgid "Remove Folder from Library"
-msgstr ""
+msgstr "Ta bort mapp från biblioteket"
 
 #: src/ui/library.rs src/ui/library/deleting.rs
 msgid "Delete Folder"
-msgstr ""
+msgstr "Radera mapp"
 
 #: src/ui/library.rs
 msgid "Show in Library"
-msgstr ""
+msgstr "Visa i biblioteket"
 
 #: src/ui/library.rs src/ui/library/libraries.rs
 msgid "Add to Library"
-msgstr ""
+msgstr "Lägg till i bibliotek"
 
 #: src/ui/library.rs
 #, rust-format
 msgid "Only the library has some values of {files} file. They are lost."
 msgid_plural "Only the library has some values of {files} files. They are lost."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Bara biblioteket har vissa värden för {files} fil. De går förlorade."
+msgstr[1] "Bara biblioteket har vissa värden för {files} filer. De går förlorade."
 
 #. Translators: The user is to do this, as something about the subtracks of a file is unclear.
 #: src/ui/library.rs
 msgid "Check subtracks"
-msgstr ""
+msgstr "Kontrollera delspår"
 
 #: src/ui/library.rs
 #, rust-format
 msgid "Cannot access it: {reason}"
-msgstr ""
+msgstr "Kommer inte åt den: {reason}"
 
 #: src/ui/library.rs
 msgid "Failed to list"
-msgstr ""
+msgstr "Kunde inte listas"
 
 #: src/ui/library/adding.rs src/ui/library/window.rs
 msgid "Add a folder to the library (Ctrl+O)"
-msgstr ""
+msgstr "Lägg till en mapp i biblioteket (Ctrl+O)"
 
 #: src/ui/library/adding.rs
 msgid "You can also drag folders from Explorer to this window."
-msgstr ""
+msgstr "Du kan också dra mappar från Utforskaren till det här fönstret."
 
 #: src/ui/library/adding.rs
 msgid "You can also drag folders from your file manager to this window."
-msgstr ""
+msgstr "Du kan också dra mappar från filhanteraren till det här fönstret."
 
 #: src/ui/library/adding.rs
 msgid "Add a folder to start your library"
-msgstr ""
+msgstr "Lägg till en mapp för att börja ditt bibliotek"
 
 #: src/ui/library/adding.rs
 msgid "Add a Folder"
-msgstr ""
+msgstr "Lägg till en mapp"
 
 #: src/ui/library/adding.rs
 msgid "The tag editor was opened meanwhile. Close it, and drop them again."
-msgstr ""
+msgstr "Taggredigeraren öppnades under tiden. Stäng den och släpp dem igen."
 
 #: src/ui/library/adding.rs
 msgid "Could not add the folders"
-msgstr ""
+msgstr "Kunde inte lägga till mapparna"
 
 #: src/ui/library/adding.rs
 msgid "Could not add the folder"
-msgstr ""
+msgstr "Kunde inte lägga till mappen"
 
 #: src/ui/library/adding.rs
 #, rust-format
 msgid "Could not add {folders} folder"
 msgid_plural "Could not add {folders} folders"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Kunde inte lägga till {folders} mapp"
+msgstr[1] "Kunde inte lägga till {folders} mappar"
 
 #: src/ui/library/artwork.rs src/ui/library/now_playing.rs
 msgid "Cover"
-msgstr ""
+msgstr "Omslag"
 
 #: src/ui/library/artwork.rs
 msgid "No cover"
-msgstr ""
+msgstr "Inget omslag"
 
 #: src/ui/library/deleting.rs
 msgid "Move to _Recycle Bin"
-msgstr ""
+msgstr "_Flytta till Papperskorgen"
 
 #: src/ui/library/deleting.rs
 msgid "Cannot move it to the Recycle Bin"
-msgstr ""
+msgstr "Kan inte flytta den till Papperskorgen"
 
 #: src/ui/library/deleting.rs
 msgid "Move to _Trash"
-msgstr ""
+msgstr "_Flytta till papperskorgen"
 
 #: src/ui/library/deleting.rs
 msgid "Cannot move it to the trash"
-msgstr ""
+msgstr "Kan inte flytta den till papperskorgen"
 
 #. Translators: {name} is a file and {size} how large it is, such as 3.5 MB.
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "Delete “{name}” ({size})?"
-msgstr ""
+msgstr "Radera ”{name}” ({size})?"
 
 #. Translators: {size} is how large they are together, such as 3.5 MB.
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "Delete {files} file ({size})?"
 msgid_plural "Delete {files} files ({size})?"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Radera {files} fil ({size})?"
+msgstr[1] "Radera {files} filer ({size})?"
 
 #: src/ui/library/deleting.rs
 msgid "Delete this link to a folder?"
-msgstr ""
+msgstr "Radera den här länken till en mapp?"
 
 #: src/ui/library/deleting.rs
 msgid "Delete this folder and everything in it?"
-msgstr ""
+msgstr "Radera den här mappen och allt i den?"
 
 #. Translators: “It” is a folder that the user can delete.
 #: src/ui/library/deleting.rs
 msgid "It has no files."
-msgstr ""
+msgstr "Den har inga filer."
 
 #. Translators: “It” is a folder that the user can delete.
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "It has {media} song or video."
 msgid_plural "It has {media} songs and videos."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Den har {media} låt eller video."
+msgstr[1] "Den har {media} låtar och videor."
 
 #. Translators: “It” is a folder that the user can delete, and {name} is a file in it.
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "It has {files} file, “{name}”."
 msgid_plural "It has {files} files, such as “{name}”."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Den har {files} fil, ”{name}”."
+msgstr[1] "Den har {files} filer, till exempel ”{name}”."
 
 #. Translators: “It” is a folder that the user can delete, and {name} is a file in it.
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "It has 1 song or video, and {others} other file, “{name}”."
 msgid_plural "It has 1 song or video, and {others} other files, such as “{name}”."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Den har 1 låt eller video och {others} annan fil, ”{name}”."
+msgstr[1] "Den har 1 låt eller video och {others} andra filer, till exempel ”{name}”."
 
 #. Translators: “It” is a folder that the user can delete, and {name} is a file in it.
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "It has {media} songs and videos, and {others} other file, “{name}”."
 msgid_plural "It has {media} songs and videos, and {others} other files, such as “{name}”."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Den har {media} låtar och videor och {others} annan fil, ”{name}”."
+msgstr[1] "Den har {media} låtar och videor och {others} andra filer, till exempel ”{name}”."
 
 #. Translators: {size} is how large the files in a folder are together, such as 3.5 MB.
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "That is {size}."
-msgstr ""
+msgstr "Det är {size}."
 
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "{files} file is unavailable, and will be left out."
 msgid_plural "{files} files are unavailable, and will be left out."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil är otillgänglig och utelämnas."
+msgstr[1] "{files} filer är otillgängliga och utelämnas."
 
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "{files} file was replaced by another program since the last refresh, and will be left out. Refresh to see what is there now."
 msgid_plural "{files} files were replaced by another program since the last refresh, and will be left out. Refresh to see what is there now."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil har ersatts av ett annat program sedan den senaste uppdateringen och utelämnas. Uppdatera för att se vad som finns där nu."
+msgstr[1] "{files} filer har ersatts av ett annat program sedan den senaste uppdateringen och utelämnas. Uppdatera för att se vad som finns där nu."
 
 #: src/ui/library/deleting.rs
 msgid "The folder that it leads to stays, with its files."
-msgstr ""
+msgstr "Mappen som den leder till finns kvar, med sina filer."
 
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "{folders} folder in it cannot be read. What is in there is not counted, and cannot be deleted permanently."
 msgid_plural "{folders} folders in it cannot be read. What is in there is not counted, and cannot be deleted permanently."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{folders} mapp i den kan inte läsas. Det som finns där är inte medräknat och kan inte raderas permanent."
+msgstr[1] "{folders} mappar i den kan inte läsas. Det som finns där är inte medräknat och kan inte raderas permanent."
 
 #: src/ui/library/deleting.rs
 msgid "The folder also leaves the library."
-msgstr ""
+msgstr "Mappen tas också bort från biblioteket."
 
 #: src/ui/library/deleting.rs
 msgid "The library folders in it also leave the library."
-msgstr ""
+msgstr "Biblioteksmapparna i den tas också bort från biblioteket."
 
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "Only the library has some values of {files} file. They are lost, also if you take the file out of the Recycle Bin again."
 msgid_plural "Only the library has some values of {files} files. They are lost, also if you take the files out of the Recycle Bin again."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Bara biblioteket har vissa värden för {files} fil. De går förlorade, även om du tar tillbaka filen från Papperskorgen."
+msgstr[1] "Bara biblioteket har vissa värden för {files} filer. De går förlorade, även om du tar tillbaka filerna från Papperskorgen."
 
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "Only the library has some values of {files} file. They are lost, also if you take the file out of the trash again."
 msgid_plural "Only the library has some values of {files} files. They are lost, also if you take the files out of the trash again."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Bara biblioteket har vissa värden för {files} fil. De går förlorade, även om du tar tillbaka filen från papperskorgen."
+msgstr[1] "Bara biblioteket har vissa värden för {files} filer. De går förlorade, även om du tar tillbaka filerna från papperskorgen."
 
 #: src/ui/library/deleting.rs
 msgid "There is no Recycle Bin for this, so it can only be deleted permanently."
-msgstr ""
+msgstr "Det finns ingen papperskorg för det här, så det kan bara raderas permanent."
 
 #: src/ui/library/deleting.rs
 msgid "There is no trash for this, so it can only be deleted permanently."
-msgstr ""
+msgstr "Det finns ingen papperskorg för det här, så det kan bara raderas permanent."
 
 #: src/ui/library/deleting.rs src/ui/library/rows.rs
 #, rust-format
 msgid "Delete {files} File"
 msgid_plural "Delete {files} Files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Radera {files} fil"
+msgstr[1] "Radera {files} filer"
 
 #: src/ui/library/deleting.rs
 msgid "Counting the files…"
-msgstr ""
+msgstr "Räknar filerna…"
 
 #: src/ui/library/deleting.rs
 msgid "Delete _Permanently"
-msgstr ""
+msgstr "_Radera permanent"
 
 #: src/ui/library/deleting.rs
 msgid "This folder cannot be deleted."
-msgstr ""
+msgstr "Den här mappen kan inte raderas."
 
 #: src/ui/library/deleting.rs
 msgid "There is nothing to delete."
-msgstr ""
+msgstr "Det finns inget att radera."
 
 #. Translators: This counts files and folders that are moved to the trash.
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "Moved {done} of {steps}"
-msgstr ""
+msgstr "Flyttade {done} av {steps}"
 
 #. Translators: This counts files and folders.
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "Deleted {done} of {steps}"
-msgstr ""
+msgstr "Raderade {done} av {steps}"
 
 #: src/ui/library/deleting.rs
 msgid "It was changed or replaced meanwhile"
-msgstr ""
+msgstr "Den har ändrats eller ersatts under tiden"
 
 #: src/ui/library/deleting.rs
 msgid "Something was added to it meanwhile"
-msgstr ""
+msgstr "Något har lagts till i den under tiden"
 
 #: src/ui/library/deleting.rs
 #, rust-format
 msgid "Cannot delete it: {reason}"
-msgstr ""
+msgstr "Kan inte radera den: {reason}"
 
 #: src/ui/library/deleting.rs
 msgid "Failed to delete"
-msgstr ""
+msgstr "Kunde inte raderas"
 
 #: src/ui/library/deleting.rs
 msgid "Stopped. What was deleted until then is gone."
-msgstr ""
+msgstr "Stoppad. Det som raderades fram till dess är borta."
 
 #: src/ui/library/deleting.rs
 msgid "It could not be deleted."
-msgstr ""
+msgstr "Den kunde inte raderas."
 
 #: src/ui/library/deleting.rs
 msgid "One of them could not be deleted."
-msgstr ""
+msgstr "En av dem kunde inte raderas."
 
 #: src/ui/library/deleting.rs
 msgid "Some of them could not be deleted."
-msgstr ""
+msgstr "Några av dem kunde inte raderas."
 
 #: src/ui/library/editor_playback.rs
 msgid "Previous"
-msgstr ""
+msgstr "Föregående"
 
 #: src/ui/library/editor_playback.rs
 msgid "Next"
-msgstr ""
+msgstr "Nästa"
 
 #: src/ui/library/editor_playback.rs src/ui/library/player.rs
 #: src/ui/library/subtracks.rs
 msgctxt "command"
 msgid "Pause"
-msgstr ""
+msgstr "Pausa"
 
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
 msgid "Flat"
-msgstr ""
+msgstr "Rak"
 
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
 msgid "Acoustic"
-msgstr ""
+msgstr "Akustiskt"
 
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
 msgid "Bass Boost"
-msgstr ""
+msgstr "Mer bas"
 
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
 msgid "Classical"
-msgstr ""
+msgstr "Klassiskt"
 
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
 msgid "Electronic"
-msgstr ""
+msgstr "Elektroniskt"
 
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
 msgid "Rock"
-msgstr ""
+msgstr "Rock"
 
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
 msgid "Spoken Word"
-msgstr ""
+msgstr "Tal"
 
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
 msgid "Treble Boost"
-msgstr ""
+msgstr "Mer diskant"
 
 #: src/ui/library/equalizer.rs
 #, rust-format
 msgid "{frequency} Hz"
-msgstr ""
+msgstr "{frequency} Hz"
 
 #. Translators: {thousands} is a number. The unit below the slider is Hz.
 #: src/ui/library/equalizer.rs
 #, rust-format
 msgid "{thousands}k"
-msgstr ""
+msgstr "{thousands}k"
 
 #: src/ui/library/equalizer.rs
 #, rust-format
 msgid "{frequency} kHz"
-msgstr ""
+msgstr "{frequency} kHz"
 
 #: src/ui/library/equalizer.rs
 msgid "Equalizer"
-msgstr ""
+msgstr "Equalizer"
 
 #: src/ui/library/equalizer.rs
 msgid "_Enabled"
-msgstr ""
+msgstr "_Aktiverad"
 
 #: src/ui/library/equalizer.rs
 msgid "_Reset to Flat"
-msgstr ""
+msgstr "Återställ till _rak"
 
 #: src/ui/library/equalizer.rs
 msgid "dB"
-msgstr ""
+msgstr "dB"
 
 #: src/ui/library/equalizer.rs
 msgid "Hz"
-msgstr ""
+msgstr "Hz"
 
 #: src/ui/library/equalizer.rs
 msgid "Preamp"
-msgstr ""
+msgstr "Förförstärkning"
 
 #: src/ui/library/equalizer.rs
 #, rust-format
 msgid "{gain} dB"
-msgstr ""
+msgstr "{gain} dB"
 
 #: src/ui/library/forgetting.rs
 msgid "The library forgets this file. Nothing on your drives changes."
-msgstr ""
+msgstr "Biblioteket glömmer den här filen. Inget ändras på dina enheter."
 
 #: src/ui/library/forgetting.rs
 msgid "The library forgets these files. Nothing on your drives changes."
-msgstr ""
+msgstr "Biblioteket glömmer de här filerna. Inget ändras på dina enheter."
 
 #: src/ui/library/forgetting.rs
 #, rust-format
 msgid "{files} file is not reachable at the moment, and comes back with the next refresh once the drive is there."
 msgid_plural "{files} files are not reachable at the moment, and come back with the next refresh once the drive is there."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil går inte att nå just nu, och kommer tillbaka när du uppdaterar och enheten är ansluten."
+msgstr[1] "{files} filer går inte att nå just nu, och kommer tillbaka när du uppdaterar och enheten är ansluten."
 
 #: src/ui/library/forgetting.rs
 #, rust-format
 msgid "Only the library has some values of {files} file. They are lost, and do not come back with a refresh."
 msgid_plural "Only the library has some values of {files} files. They are lost, and do not come back with a refresh."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Bara biblioteket har vissa värden för {files} fil. De går förlorade och kommer inte tillbaka när du uppdaterar."
+msgstr[1] "Bara biblioteket har vissa värden för {files} filer. De går förlorade och kommer inte tillbaka när du uppdaterar."
 
 #: src/ui/library/forgetting.rs
 #, rust-format
 msgid "Remove {files} unavailable file from the library?"
 msgid_plural "Remove {files} unavailable files from the library?"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ta bort {files} otillgänglig fil från biblioteket?"
+msgstr[1] "Ta bort {files} otillgängliga filer från biblioteket?"
 
 #: src/ui/library/forgetting.rs
 #, rust-format
 msgid "Remove {files} missing file from the library?"
 msgid_plural "Remove {files} missing files from the library?"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ta bort {files} saknad fil från biblioteket?"
+msgstr[1] "Ta bort {files} saknade filer från biblioteket?"
 
 #: src/ui/library/forgetting.rs
 msgid "The library has values that did not fit into the tags of this file. They are nowhere else, and are lost if you remove it."
-msgstr ""
+msgstr "Biblioteket har värden som inte fick plats i filens taggar. De finns ingen annanstans, och går förlorade om du tar bort filen."
 
 #: src/ui/library/forgetting.rs
 msgid "The library has values that did not fit into the tags of these files. They are nowhere else, and are lost if you remove them."
-msgstr ""
+msgstr "Biblioteket har värden som inte fick plats i filernas taggar. De finns ingen annanstans, och går förlorade om du tar bort filerna."
 
 #: src/ui/library/forgetting.rs
 msgid "Keep"
-msgstr ""
+msgstr "Behåll"
 
 #: src/ui/library/instance.rs
 msgid "The library is open already"
-msgstr ""
+msgstr "Biblioteket är redan öppet"
 
 #: src/ui/library/instance.rs
 msgid "Another copy of the app has it open. Close that one first."
-msgstr ""
+msgstr "Appen är redan igång och har det öppet. Stäng den först."
 
 #: src/ui/library/libraries.rs src/ui/rename/window.rs
 msgid "Rename"
-msgstr ""
+msgstr "Byt namn"
 
 #: src/ui/library/libraries.rs
 msgid "Create"
-msgstr ""
+msgstr "Skapa"
 
 #: src/ui/library/libraries.rs
 msgctxt "library"
 msgid "Name"
-msgstr ""
+msgstr "Namn"
 
 #: src/ui/library/libraries.rs
 msgid "A library already has this name."
-msgstr ""
+msgstr "Ett bibliotek har redan det här namnet."
 
 #: src/ui/library/libraries.rs
 msgid "Could not save the library name"
-msgstr ""
+msgstr "Kunde inte spara bibliotekets namn"
 
 #: src/ui/library/libraries.rs src/ui/rename/window.rs
 msgid "Move"
-msgstr ""
+msgstr "Flytta"
 
 #: src/ui/library/libraries.rs
 #, rust-format
 msgid "and {folders} folder more"
 msgid_plural "and {folders} folders more"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "och {folders} mapp till"
+msgstr[1] "och {folders} mappar till"
 
 #: src/ui/library/libraries.rs src/ui/library/navigation/layout.rs
 msgid "Library"
-msgstr ""
+msgstr "Bibliotek"
 
 #: src/ui/library/libraries.rs
 msgid "Files stay where they are. Values kept only in the library move with the folder."
-msgstr ""
+msgstr "Filerna blir kvar där de är. Värden som bara finns i biblioteket följer med mappen."
 
 #: src/ui/library/libraries.rs
 msgid "Could not move the folder"
-msgstr ""
+msgstr "Kunde inte flytta mappen"
 
 #: src/ui/library/libraries.rs
 msgid "Could not change the library"
-msgstr ""
+msgstr "Kunde inte ändra biblioteket"
 
 #: src/ui/library/libraries.rs
 #, rust-format
 msgid "The library leaves the index along with 1 folder and {files} file. Nothing on disk is deleted."
 msgid_plural "The library leaves the index along with 1 folder and {files} files. Nothing on disk is deleted."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Biblioteket tas bort ur indexet tillsammans med 1 mapp och {files} fil. Inget raderas på disken."
+msgstr[1] "Biblioteket tas bort ur indexet tillsammans med 1 mapp och {files} filer. Inget raderas på disken."
 
 #: src/ui/library/libraries.rs
 #, rust-format
 msgid "The library leaves the index along with {folders} folders and {files} file. Nothing on disk is deleted."
 msgid_plural "The library leaves the index along with {folders} folders and {files} files. Nothing on disk is deleted."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Biblioteket tas bort ur indexet tillsammans med {folders} mappar och {files} fil. Inget raderas på disken."
+msgstr[1] "Biblioteket tas bort ur indexet tillsammans med {folders} mappar och {files} filer. Inget raderas på disken."
 
 #: src/ui/library/libraries.rs
 #, rust-format
 msgid "Remove the library “{name}”?"
-msgstr ""
+msgstr "Ta bort biblioteket ”{name}”?"
 
 #: src/ui/library/live.rs
 #, rust-format
 msgid "{name} · Looking for files…"
-msgstr ""
+msgstr "{name} · Söker efter filer…"
 
 #: src/ui/library/live.rs
 #, rust-format
 msgid "{name} could not be read: {error}"
-msgstr ""
+msgstr "{name} kunde inte läsas: {error}"
 
 #: src/ui/library/live.rs
 #, rust-format
 msgid "{name} has {files} file, more than the {max_rows} a list can show. Choose a folder with fewer."
 msgid_plural "{name} has {files} files, more than the {max_rows} a list can show. Choose a folder with fewer."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{name} har {files} fil, fler än de {max_rows} som en lista kan visa. Välj en mapp med färre."
+msgstr[1] "{name} har {files} filer, fler än de {max_rows} som en lista kan visa. Välj en mapp med färre."
 
 #. Translators: {text} already gives the folder name and how many files it has.
 #: src/ui/library/live.rs
 #, rust-format
 msgid "{text} · Reading tags: {read} of {total}"
-msgstr ""
+msgstr "{text} · Läser taggar: {read} av {total}"
 
 #: src/ui/library/marks.rs
 msgid "Favorite for the whole file"
-msgstr ""
+msgstr "Favorit för hela filen"
 
 #: src/ui/library/marks.rs
 msgid "Could not save the rating"
-msgstr ""
+msgstr "Kunde inte spara betyget"
 
 #: src/ui/library/marks.rs
 msgid "Could not save the favorite"
-msgstr ""
+msgstr "Kunde inte spara favoriten"
 
 #: src/ui/library/navigation.rs
 msgid "Libraries, folders and tags"
-msgstr ""
+msgstr "Bibliotek, mappar och taggar"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by artist"
-msgstr ""
+msgstr "Alla biblioteks filer efter artist"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by album artist"
-msgstr ""
+msgstr "Alla biblioteks filer efter albumartist"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by album"
-msgstr ""
+msgstr "Alla biblioteks filer efter album"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by title"
-msgstr ""
+msgstr "Alla biblioteks filer efter titel"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by genre"
-msgstr ""
+msgstr "Alla biblioteks filer efter genre"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by release year"
-msgstr ""
+msgstr "Alla biblioteks filer efter utgivningsår"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by recording year"
-msgstr ""
+msgstr "Alla biblioteks filer efter inspelningsår"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by release type"
-msgstr ""
+msgstr "Alla biblioteks filer efter utgåvetyp"
 
 #. Translators: This label is the company that has released the music.
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by label"
-msgstr ""
+msgstr "Alla biblioteks filer efter skivbolag"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The favorites of every library"
-msgstr ""
+msgstr "Alla biblioteks favoriter"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by rating"
-msgstr ""
+msgstr "Alla biblioteks filer efter betyg"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Artist"
-msgstr ""
+msgstr "Ingen artist"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Album Artist"
-msgstr ""
+msgstr "Ingen albumartist"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Album"
-msgstr ""
+msgstr "Inget album"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Title"
-msgstr ""
+msgstr "Ingen titel"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Genre"
-msgstr ""
+msgstr "Ingen genre"
 
 #. Translators: This label is the company that has released the music.
 #: src/ui/library/navigation/indexed.rs
 msgid "No Label"
-msgstr ""
+msgstr "Inget skivbolag"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Release Type"
-msgstr ""
+msgstr "Ingen utgåvetyp"
 
 #. Translators: A decade by its first year, as in “1990s”.
 #: src/ui/library/navigation/indexed.rs
 #, rust-format
 msgid "{year}s"
-msgstr ""
+msgstr "{year}-talet"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Recording Year"
-msgstr ""
+msgstr "Inget inspelningsår"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Release Year"
-msgstr ""
+msgstr "Inget utgivningsår"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "Every file of every library"
-msgstr ""
+msgstr "Alla filer i alla bibliotek"
 
 #. Translators: {name} is a library.
 #: src/ui/library/navigation/indexed.rs
 #, rust-format
 msgid "Every file in {name}"
-msgstr ""
+msgstr "Alla filer i {name}"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "Folders on this computer and its drives, outside the library"
-msgstr ""
+msgstr "Mappar på den här datorn och dess enheter, utanför biblioteket"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "Files that are missing or whose folder cannot be read now"
-msgstr ""
+msgstr "Filer som saknas eller vars mapp inte kan läsas nu"
 
 #: src/ui/library/navigation/layout.rs
 msgid "This device"
-msgstr ""
+msgstr "Den här datorn"
 
 #: src/ui/library/navigation/layout.rs
 msgid "Unavailable files"
-msgstr ""
+msgstr "Otillgängliga filer"
 
 #: src/ui/library/navigation/locations.rs
 msgid "Not mounted. Choose it to open it."
-msgstr ""
+msgstr "Inte monterad. Välj den för att öppna den."
 
 #: src/ui/library/navigation/locations.rs
 msgctxt "folder"
 msgid "Home"
-msgstr ""
+msgstr "Hem"
 
 #: src/ui/library/navigation/locations.rs
 msgid "File System"
-msgstr ""
+msgstr "Filsystem"
 
 #: src/ui/library/navigation/locations/open.rs
 #, rust-format
 msgid "{drive} is no longer available"
-msgstr ""
+msgstr "{drive} är inte längre tillgänglig"
 
 #: src/ui/library/navigation/locations/open.rs
 #, rust-format
 msgid "{drive} was not opened"
-msgstr ""
+msgstr "{drive} öppnades inte"
 
 #: src/ui/library/navigation/locations/open.rs
 #, rust-format
 msgid "{drive} could not be opened: the system could not mount it: {error}"
-msgstr ""
+msgstr "{drive} kunde inte öppnas: systemet kunde inte montera den: {error}"
 
 #: src/ui/library/navigation/locations/open.rs
 #, rust-format
 msgid "{drive} could not be opened: {error}"
-msgstr ""
+msgstr "{drive} kunde inte öppnas: {error}"
 
 #: src/ui/library/navigation/locations/open.rs
 #, rust-format
 msgid "{drive} has no folder that other programs can open"
-msgstr ""
+msgstr "{drive} har ingen mapp som andra program kan öppna"
 
 #: src/ui/library/navigation/locations/open.rs
 #, rust-format
 msgid "{drive} was opened, but the desktop does not say where it is"
-msgstr ""
+msgstr "{drive} öppnades, men skrivbordsmiljön anger inte var den finns"
 
 #. Translators: The {error} in “{drive} could not be opened: {error}”.
 #: src/ui/library/navigation/locations/open.rs
 msgid "unknown error"
-msgstr ""
+msgstr "okänt fel"
 
 #. Translators: {problem} is a sentence such as “Backup was not opened”.
 #: src/ui/library/navigation/locations/open.rs
 #, rust-format
 msgid "{problem} · Press F5 to try again"
-msgstr ""
+msgstr "{problem} · Tryck på F5 för att försöka igen"
 
 #: src/ui/library/navigation/locations/open.rs
 #, rust-format
 msgid "{drive} · Opening…"
-msgstr ""
+msgstr "{drive} · Öppnar…"
 
 #: src/ui/library/now_playing.rs
 msgid "Duration"
-msgstr ""
+msgstr "Längd"
 
 #: src/ui/library/now_playing.rs
 msgctxt "tag heading"
 msgid "Album Artist"
-msgstr ""
+msgstr "Albumartist"
 
 #: src/ui/library/now_playing.rs
 msgctxt "tag heading"
 msgid "Release Year"
-msgstr ""
+msgstr "Utgivningsår"
 
 #: src/ui/library/now_playing.rs
 msgctxt "tag heading"
 msgid "Release Type"
-msgstr ""
+msgstr "Utgåvetyp"
 
 #: src/ui/library/now_playing.rs
 msgid "Close Now Playing"
-msgstr ""
+msgstr "Stäng Nu spelas"
 
 #: src/ui/library/now_playing.rs
 msgid "Nothing was played yet."
-msgstr ""
+msgstr "Inget har spelats ännu."
 
 #: src/ui/library/now_playing.rs
 #, rust-format
 msgid "Cover of {album}"
-msgstr ""
+msgstr "Omslag till {album}"
 
 #. Translators: {file} is the name of the file beside the song that has the lyrics.
 #: src/ui/library/now_playing/lyrics.rs
 #, rust-format
 msgid "From {file}"
-msgstr ""
+msgstr "Från {file}"
 
 #: src/ui/library/player.rs
 msgid "Double-click a file to play it"
-msgstr ""
+msgstr "Dubbelklicka på en fil för att spela upp den"
 
 #. Translators: The {reason} in “Could not play {name}: {reason}”.
 #: src/ui/library/player.rs
 msgid "it was deleted"
-msgstr ""
+msgstr "den har raderats"
 
 #: src/ui/library/player.rs
 msgid "Unmute (Ctrl+M)"
-msgstr ""
+msgstr "Slå på ljudet (Ctrl+M)"
 
 #: src/ui/library/player.rs src/ui/library/player/controls.rs
 msgid "Mute (Ctrl+M)"
-msgstr ""
+msgstr "Stäng av ljudet (Ctrl+M)"
 
 #: src/ui/library/player.rs
 #, rust-format
 msgid "Equalizer: {preset}"
-msgstr ""
+msgstr "Equalizer: {preset}"
 
 #: src/ui/library/player.rs src/ui/library/player/controls.rs
 msgid "Equalizer: off"
-msgstr ""
+msgstr "Equalizer: av"
 
 #: src/ui/library/player.rs src/ui/library/player/controls.rs
 msgid "Repeat: off"
-msgstr ""
+msgstr "Upprepa: av"
 
 #: src/ui/library/player.rs
 msgid "Repeat: the playlist"
-msgstr ""
+msgstr "Upprepa: spellistan"
 
 #: src/ui/library/player.rs
 msgid "Repeat: this file"
-msgstr ""
+msgstr "Upprepa: den här filen"
 
 #: src/ui/library/player.rs
 #, rust-format
 msgid "Crossfade: {seconds} second"
 msgid_plural "Crossfade: {seconds} seconds"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Övertoning: {seconds} sekund"
+msgstr[1] "Övertoning: {seconds} sekunder"
 
 #: src/ui/library/player.rs
 #, rust-format
 msgid "Could not play {name}: {reason}"
-msgstr ""
+msgstr "Kunde inte spela upp {name}: {reason}"
 
 #: src/ui/library/player.rs
 msgid "Waiting for the disc menu."
-msgstr ""
+msgstr "Väntar på skivmenyn."
 
 #. Translators: “Titles” is the list in the menu of the Video panel.
 #: src/ui/library/player.rs
 msgid "Waiting for the disc menu. You can play a video under Titles."
-msgstr ""
+msgstr "Väntar på skivmenyn. Du kan spela upp en video under Titlar."
 
 #: src/ui/library/player.rs
 msgid "Opening…"
-msgstr ""
+msgstr "Öppnar…"
 
 #. Translators: A tooltip with the shortcut of the button, as in “Play (Ctrl+P)”.
 #: src/ui/library/player.rs
 #, rust-format
 msgid "{command} ({keys})"
-msgstr ""
+msgstr "{command} ({keys})"
 
 #: src/ui/library/player/controls.rs
 msgid "Previous (Ctrl+B)"
-msgstr ""
+msgstr "Föregående (Ctrl+B)"
 
 #: src/ui/library/player/controls.rs
 msgid "Stop (Ctrl+Shift+P)"
-msgstr ""
+msgstr "Stoppa (Ctrl+Skift+P)"
 
 #: src/ui/library/player/controls.rs
 msgid "Next (Ctrl+N)"
-msgstr ""
+msgstr "Nästa (Ctrl+N)"
 
 #: src/ui/library/player/controls.rs
 msgid "Shuffle (Ctrl+U)"
-msgstr ""
+msgstr "Blanda (Ctrl+U)"
 
 #: src/ui/library/player/controls.rs src/ui/settings/audio.rs
 msgid "Crossfade"
-msgstr ""
+msgstr "Övertoning"
 
 #: src/ui/library/player/controls.rs src/ui/library/video.rs
 #: src/ui/library/video/visualizer.rs
 msgid "Visualizer"
-msgstr ""
+msgstr "Visualisering"
 
 #: src/ui/library/player/controls.rs
 msgctxt "player"
 msgid "Position"
-msgstr ""
+msgstr "Position"
 
 #: src/ui/library/player/controls.rs
 msgctxt "player"
 msgid "Volume"
-msgstr ""
+msgstr "Volym"
 
 #: src/ui/library/playlist.rs src/ui/reorder.rs src/ui/reorder/together.rs
 msgid "Move Up"
-msgstr ""
+msgstr "Flytta upp"
 
 #: src/ui/library/playlist.rs src/ui/reorder.rs src/ui/reorder/together.rs
 msgid "Move Down"
-msgstr ""
+msgstr "Flytta ned"
 
 #: src/ui/library/playlist.rs
 msgid "Randomize Order"
-msgstr ""
+msgstr "Blanda om ordningen"
 
 #: src/ui/library/playlist.rs
 msgid "Remove from Playlist"
-msgstr ""
+msgstr "Ta bort från spellistan"
 
 #: src/ui/library/playlist.rs
 msgid "Clear Playlist"
-msgstr ""
+msgstr "Töm spellistan"
 
 #: src/ui/library/playlist.rs
 msgid "Close Playlist"
-msgstr ""
+msgstr "Stäng spellistan"
 
 #: src/ui/library/playlist.rs
 msgid "Delete Files from Disk"
-msgstr ""
+msgstr "Radera filer från disken"
 
 #: src/ui/library/playlist.rs
 msgid "The playlist is empty. Select files and press Ctrl+Enter to add them."
-msgstr ""
+msgstr "Spellistan är tom. Markera filer och tryck på Ctrl+Retur för att lägga till dem."
 
 #. Translators: {songs} is “12 files” or “2 files, 3 subtracks”, and {length} is
 #. the time that all of them take, as in “1:02:45”.
 #: src/ui/library/playlist.rs
 #, rust-format
 msgid "Playlist · {songs} · {length}"
-msgstr ""
+msgstr "Spellista · {songs} · {length}"
 
 #: src/ui/library/playlist.rs
 #, rust-format
 msgid "Changes to this playlist are not saved. Could not read {file}: {error}"
-msgstr ""
+msgstr "Ändringar i den här spellistan sparas inte. Kunde inte läsa {file}: {error}"
 
 #: src/ui/library/playlist.rs
 #, rust-format
 msgid "Could not save the playlist: {error}"
-msgstr ""
+msgstr "Kunde inte spara spellistan: {error}"
 
 #: src/ui/library/playlist.rs
 #, rust-format
 msgid "Could not save the place in the playlist: {error}"
-msgstr ""
+msgstr "Kunde inte spara platsen i spellistan: {error}"
 
 #. Translators: The {error} in “Could not read {file}: {error}”, about a playlist.
 #: src/ui/library/playlist.rs
 msgid "it is damaged"
-msgstr ""
+msgstr "den är skadad"
 
 #. Translators: The {error} in “Could not read {file}: {error}”, about a playlist.
 #: src/ui/library/playlist.rs
 msgid "it has too many files"
-msgstr ""
+msgstr "den har för många filer"
 
 #: src/ui/library/progress.rs
 msgid "Waiting for its turn"
-msgstr ""
+msgstr "Väntar på sin tur"
 
 #: src/ui/library/progress.rs
 msgid "Looking for files"
-msgstr ""
+msgstr "Söker efter filer"
 
 #: src/ui/library/progress.rs
 msgid "Refreshing · Looking for files"
-msgstr ""
+msgstr "Uppdaterar · Söker efter filer"
 
 #: src/ui/library/progress.rs
 #, rust-format
 msgid "Refreshing · Reading tags: {read} of {all} file"
 msgid_plural "Refreshing · Reading tags: {read} of {all} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Uppdaterar · Läser taggar: {read} av {all} fil"
+msgstr[1] "Uppdaterar · Läser taggar: {read} av {all} filer"
 
 #: src/ui/library/progress.rs
 #, rust-format
 msgid "Refreshing · Reading tags: {read} of {all} file found so far"
 msgid_plural "Refreshing · Reading tags: {read} of {all} files found so far"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Uppdaterar · Läser taggar: {read} av {all} fil som hittats hittills"
+msgstr[1] "Uppdaterar · Läser taggar: {read} av {all} filer som hittats hittills"
 
 #: src/ui/library/refresh.rs
 msgid "Look for new, changed and missing files in these folders:"
-msgstr ""
+msgstr "Sök efter nya, ändrade och saknade filer i de här mapparna:"
 
 #: src/ui/library/refresh.rs
 msgid "Refresh Folder"
-msgstr ""
+msgstr "Uppdatera mapp"
 
 #: src/ui/library/refresh.rs
 msgid "Look for new, changed and missing files in this folder and its subfolders:"
-msgstr ""
+msgstr "Sök efter nya, ändrade och saknade filer i den här mappen och dess undermappar:"
 
 #: src/ui/library/refresh.rs
 msgid "Remove _missing files"
-msgstr ""
+msgstr "_Ta bort saknade filer"
 
 #: src/ui/library/refresh.rs
 msgid "The library forgets files that are no longer in their folder. It keeps files whose folder cannot be read now, such as on a network share that is not connected."
-msgstr ""
+msgstr "Biblioteket glömmer filer som inte längre finns i sin mapp. Det behåller filer vars mapp inte kan läsas nu, till exempel i en nätverksmapp som inte är ansluten."
 
 #: src/ui/library/refresh.rs
 msgid "_Force refresh"
-msgstr ""
+msgstr "T_vinga uppdatering"
 
 #: src/ui/library/refresh.rs
 msgid "Reads the tags of every file again, also of files that look unchanged."
-msgstr ""
+msgstr "Läser taggarna i alla filer igen, även i filer som ser oförändrade ut."
 
 #: src/ui/library/refresh.rs
 msgid "_Refresh"
-msgstr ""
+msgstr "_Uppdatera"
 
 #: src/ui/library/renaming.rs
 msgid "The app was interrupted while it renamed files, and cannot finish it or put them back now. It tries again when it starts, when the library is refreshed (F5), and when you open Rename Files."
-msgstr ""
+msgstr "Appen avbröts medan den bytte namn på filer, och kan nu varken slutföra det eller återställa dem. Den försöker igen när den startar, när biblioteket uppdateras (F5) och när du öppnar Byt namn på filer."
 
 #: src/ui/library/renaming.rs
 msgid "Renaming is still halfway"
-msgstr ""
+msgstr "Namnbytet är fortfarande halvfärdigt"
 
 #: src/ui/library/renaming.rs
 msgid "The last rename is undone, but there is something to know"
-msgstr ""
+msgstr "Det senaste namnbytet har ångrats, men det finns något du bör veta"
 
 #: src/ui/library/renaming.rs
 msgid "The files are renamed, but there is something to know"
-msgstr ""
+msgstr "Filerna har bytt namn, men det finns något du bör veta"
 
 #. Translators: This ends a list of notes about a rename.
 #: src/ui/library/renaming.rs
 #, rust-format
 msgid "and {more} more"
 msgid_plural "and {more} more"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "och {more} till"
+msgstr[1] "och {more} till"
 
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{songs} subtrack"
 msgid_plural "{songs} subtracks"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{songs} delspår"
+msgstr[1] "{songs} delspår"
 
 #. Translators: Both values include the count and noun, as in “2 files, 3 subtracks”.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{files}, {subtracks}"
-msgstr ""
+msgstr "{files}, {subtracks}"
 
 #. Translators: {rows} includes the words for files or subtracks. {all} is a number.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{rows} of {all} found"
-msgstr ""
+msgstr "{rows} av {all} hittades"
 
 #. Translators: {selected} is a number. {rows} can be “2 files, 3 subtracks”.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} selected of {rows}"
-msgstr ""
+msgstr "{selected} av {rows} markerade"
 
 #. Translators: {rows} counts the files and subtracks that matched the search.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} selected of {rows} found"
-msgstr ""
+msgstr "{selected} av {rows} som hittades är markerade"
 
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{files} of {all} file found"
 msgid_plural "{files} of {all} files found"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} av {all} fil hittades"
+msgstr[1] "{files} av {all} filer hittades"
 
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} of {files} file selected"
 msgid_plural "{selected} of {files} files selected"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{selected} av {files} fil markerad"
+msgstr[1] "{selected} av {files} filer markerade"
 
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} of {files} found file selected"
 msgid_plural "{selected} of {files} found files selected"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{selected} av {files} hittad fil markerad"
+msgstr[1] "{selected} av {files} hittade filer markerade"
 
 #. Translators: {name} is the list or folder. {what} gives its counts and selection.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{name} · {what}"
-msgstr ""
+msgstr "{name} · {what}"
 
 #: src/ui/library/rows.rs src/ui/rename/window.rs
 #, rust-format
 msgid "Rename {files} File"
 msgid_plural "Rename {files} Files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Byt namn på {files} fil"
+msgstr[1] "Byt namn på {files} filer"
 
 #. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "Edit Tags of {rows}"
-msgstr ""
+msgstr "Redigera taggar i {rows}"
 
 #: src/ui/library/rows.rs src/ui/library/window.rs src/ui/wizard.rs
 msgid "Edit Tags (wizard)"
-msgstr ""
+msgstr "Redigera taggar (guide)"
 
 #: src/ui/library/rows.rs
 msgid "Edit Subtracks"
-msgstr ""
+msgstr "Redigera delspår"
 
 #: src/ui/library/rows.rs src/ui/library/subtracks/removal.rs
 msgid "Remove Subtracks"
-msgstr ""
+msgstr "Ta bort delspår"
 
 #. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "Convert {rows}"
-msgstr ""
+msgstr "Konvertera {rows}"
 
 #. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "Add {rows} to Playlist"
-msgstr ""
+msgstr "Lägg till {rows} i spellistan"
 
 #: src/ui/library/rows.rs
 msgid "Add Subtracks to Playlist"
-msgstr ""
+msgstr "Lägg till delspår i spellistan"
 
 #. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "Play {rows} Next"
-msgstr ""
+msgstr "Spela upp {rows} härnäst"
 
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "Remove {files} File from Library"
 msgid_plural "Remove {files} Files from Library"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ta bort {files} fil från biblioteket"
+msgstr[1] "Ta bort {files} filer från biblioteket"
 
 #: src/ui/library/search.rs
 msgid "Search these files"
-msgstr ""
+msgstr "Sök i de här filerna"
 
 #: src/ui/library/search.rs
 msgctxt "tags searched"
 msgid "nothing"
-msgstr ""
+msgstr "ingenting"
 
 #. Translators: {names} lists the first tags searched. {more} counts the others.
 #. Translators: {names} are the names of files. {more} counts the others.
@@ -9755,8 +9755,8 @@ msgstr ""
 #, rust-format
 msgid "{names} and {more} more"
 msgid_plural "{names} and {more} more"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{names} och {more} till"
+msgstr[1] "{names} och {more} till"
 
 #. Translators: {searched} lists the tags in which the library looks for the words.
 #: src/ui/library/search.rs
@@ -9766,511 +9766,514 @@ msgid ""
 "\n"
 "Searched: {searched}. Settings can change that."
 msgstr ""
+"Lista bara filer som har alla orden (Ctrl+F). Escape avslutar sökningen.\n"
+"\n"
+"Söker i: {searched}. Det kan ändras i inställningarna."
 
 #: src/ui/library/subtracks.rs
 #, rust-format
 msgid "Edit Subtracks of {name}"
-msgstr ""
+msgstr "Redigera delspår i {name}"
 
 #: src/ui/library/subtracks.rs
 msgid "_Tags of the audio file"
-msgstr ""
+msgstr "Ljudfilens _taggar"
 
 #: src/ui/library/subtracks.rs
 msgid "CUE _file beside it"
-msgstr ""
+msgstr "CUE-_fil bredvid"
 
 #: src/ui/library/subtracks.rs
 msgid "List of _Helium, as it is"
-msgstr ""
+msgstr "Listan från _Helium, som den är"
 
 #: src/ui/library/subtracks.rs src/ui/settings/subtracks.rs
 msgid "Subtracks"
-msgstr ""
+msgstr "Delspår"
 
 #: src/ui/library/subtracks.rs
 msgid "Play the file from the start of the selected subtrack"
-msgstr ""
+msgstr "Spela upp filen från början av det markerade delspåret"
 
 #: src/ui/library/subtracks.rs
 msgid "Play from Here"
-msgstr ""
+msgstr "Spela upp härifrån"
 
 #: src/ui/library/subtracks.rs
 msgid "Split at Playback Position"
-msgstr ""
+msgstr "Dela där det spelas"
 
 #: src/ui/library/subtracks.rs
 msgid "Have a subtrack start at the place that is heard now (Ctrl+T)"
-msgstr ""
+msgstr "Låt ett delspår börja på det ställe som hörs nu (Ctrl+T)"
 
 #: src/ui/library/subtracks.rs
 msgid "Have the subtrack before the selected one go on through it"
-msgstr ""
+msgstr "Låt delspåret före det markerade fortsätta genom det"
 
 #: src/ui/library/subtracks.rs
 msgid "Join with Previous"
-msgstr ""
+msgstr "Slå ihop med föregående"
 
 #: src/ui/library/subtracks.rs
 msgid "Open CUE Sheet"
-msgstr ""
+msgstr "Öppna CUE-lista"
 
 #: src/ui/library/subtracks.rs
 msgid "Take the subtracks from a CUE sheet, which stays as it is"
-msgstr ""
+msgstr "Hämta delspåren från en CUE-fil, som inte ändras"
 
 #: src/ui/library/subtracks.rs
 msgid "Split Evenly"
-msgstr ""
+msgstr "Dela jämnt"
 
 #: src/ui/library/subtracks.rs
 msgid "Divide the file into subtracks of the same length"
-msgstr ""
+msgstr "Dela filen i lika långa delspår"
 
 #. Translators: The places to choose follow, such as “Tags of the audio file”.
 #: src/ui/library/subtracks.rs
 msgid "Save in"
-msgstr ""
+msgstr "Spara i"
 
 #: src/ui/library/subtracks.rs
 msgid "Discard the changes to the subtracks?"
-msgstr ""
+msgstr "Förkasta ändringarna i delspåren?"
 
 #: src/ui/library/subtracks.rs
 msgid "It is not known how long this file is, so it cannot be divided."
-msgstr ""
+msgstr "Filens längd är okänd, så den kan inte delas."
 
 #: src/ui/library/subtracks.rs
 msgid "Could not open the subtracks"
-msgstr ""
+msgstr "Kunde inte öppna delspåren"
 
 #: src/ui/library/subtracks.rs
 msgid "The subtracks have changes that are not saved"
-msgstr ""
+msgstr "Delspåren har ändringar som inte är sparade"
 
 #: src/ui/library/subtracks.rs
 msgid "Resume"
-msgstr ""
+msgstr "Återuppta"
 
 #: src/ui/library/subtracks.rs
 msgid "Resume (Ctrl+P)"
-msgstr ""
+msgstr "Återuppta (Ctrl+P)"
 
 #: src/ui/library/subtracks.rs
 msgid "Pause (Ctrl+P)"
-msgstr ""
+msgstr "Pausa (Ctrl+P)"
 
 #: src/ui/library/subtracks.rs
 #, rust-format
 msgid "Subtrack {number} starts at {start}"
-msgstr ""
+msgstr "Delspår {number} börjar vid {start}"
 
 #: src/ui/library/subtracks.rs
 msgid "CUE sheets (.cue)"
-msgstr ""
+msgstr "CUE-listor (.cue)"
 
 #: src/ui/library/subtracks.rs
 msgid "Could not use this CUE sheet"
-msgstr ""
+msgstr "Kunde inte använda den här CUE-listan"
 
 #: src/ui/library/subtracks.rs
 msgid "_Number of subtracks"
-msgstr ""
+msgstr "A_ntal delspår"
 
 #: src/ui/library/subtracks.rs
 msgid "The subtracks that there are keep their titles and artists, from the first one on."
-msgstr ""
+msgstr "De delspår som finns behåller sina titlar och artister, från det första och framåt."
 
 #: src/ui/library/subtracks.rs
 msgid "Saving…"
-msgstr ""
+msgstr "Sparar…"
 
 #: src/ui/library/subtracks.rs
 msgid "Could not save the subtracks"
-msgstr ""
+msgstr "Kunde inte spara delspåren"
 
 #: src/ui/library/subtracks.rs
 msgid "Not everything was saved"
-msgstr ""
+msgstr "Allt sparades inte"
 
 #: src/ui/library/subtracks.rs
 #, rust-format
 msgid "“{sheet}” is moved to the Recycle Bin."
-msgstr ""
+msgstr "”{sheet}” flyttas till Papperskorgen."
 
 #: src/ui/library/subtracks.rs
 #, rust-format
 msgid "“{sheet}” is moved to the trash."
-msgstr ""
+msgstr "”{sheet}” flyttas till papperskorgen."
 
 #: src/ui/library/subtracks.rs
 #, rust-format
 msgid "“{sheet}” gets the name “{sheet}.bak”."
-msgstr ""
+msgstr "”{sheet}” får namnet ”{sheet}.bak”."
 
 #: src/ui/library/subtracks.rs
 msgid "The file is one song again."
-msgstr ""
+msgstr "Filen är en enda låt igen."
 
 #: src/ui/library/subtracks.rs
 msgid "Split the file to give it subtracks."
-msgstr ""
+msgstr "Dela filen för att ge den delspår."
 
 #: src/ui/library/subtracks.rs
 msgid "A CUE sheet has starts in steps of 1/75 second."
-msgstr ""
+msgstr "En CUE-lista har starttider i steg om 1/75 sekund."
 
 #: src/ui/library/subtracks.rs
 msgid "The tags of this file only have room for the titles."
-msgstr ""
+msgstr "Filens taggar har bara plats för titlarna."
 
 #: src/ui/library/subtracks.rs
 msgid "Choose where to save the subtracks."
-msgstr ""
+msgstr "Välj var delspåren ska sparas."
 
 #: src/ui/library/subtracks.rs
 msgid "The lists of subtracks differ. Save makes them the same."
-msgstr ""
+msgstr "Listorna över delspår skiljer sig åt. Spara gör dem lika."
 
 #: src/ui/library/subtracks.rs
 msgid "The subtracks in the tags are removed."
-msgstr ""
+msgstr "Delspåren i taggarna tas bort."
 
 #: src/ui/library/subtracks/removal.rs
 msgid "There are no subtracks to remove."
-msgstr ""
+msgstr "Det finns inga delspår att ta bort."
 
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
 msgid "Remove the subtracks of “{name}”?"
-msgstr ""
+msgstr "Ta bort delspåren i ”{name}”?"
 
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
 msgid "Remove the subtracks of {files} file?"
 msgid_plural "Remove the subtracks of {files} files?"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ta bort delspåren i {files} fil?"
+msgstr[1] "Ta bort delspåren i {files} filer?"
 
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
 msgid "{files} file cannot be read."
 msgid_plural "{files} files cannot be read."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil kan inte läsas."
+msgstr[1] "{files} filer kan inte läsas."
 
 #: src/ui/library/subtracks/removal.rs
 msgid "Subtracks are being removed"
-msgstr ""
+msgstr "Delspår tas bort"
 
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
 msgid "The subtracks of {files} file could not be removed."
 msgid_plural "The subtracks of {files} files could not be removed."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Delspåren i {files} fil kunde inte tas bort."
+msgstr[1] "Delspåren i {files} filer kunde inte tas bort."
 
 #. Translators: This ends a list of files.
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
 msgid "… and {files} other"
 msgid_plural "… and {files} others"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "… och {files} till"
+msgstr[1] "… och {files} till"
 
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
 msgid "{files} CUE file is moved to the Recycle Bin."
 msgid_plural "{files} CUE files are moved to the Recycle Bin."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} CUE-fil flyttas till Papperskorgen."
+msgstr[1] "{files} CUE-filer flyttas till Papperskorgen."
 
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
 msgid "{files} CUE file is moved to the trash."
 msgid_plural "{files} CUE files are moved to the trash."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} CUE-fil flyttas till papperskorgen."
+msgstr[1] "{files} CUE-filer flyttas till papperskorgen."
 
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
 msgid "{files} CUE file gets “.bak” at the end."
 msgid_plural "{files} CUE files get “.bak” at the end."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} CUE-fil får ”.bak” i slutet av namnet."
+msgstr[1] "{files} CUE-filer får ”.bak” i slutet av namnet."
 
 #: src/ui/library/subtracks/removal.rs
 #, rust-format
 msgid "The list in the tags of {files} file is removed."
 msgid_plural "The lists in the tags of {files} files are removed."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Listan i taggarna i {files} fil tas bort."
+msgstr[1] "Listorna i taggarna i {files} filer tas bort."
 
 #: src/ui/library/subtracks/removal.rs
 msgid "The sound stays as it is."
-msgstr ""
+msgstr "Ljudet ändras inte."
 
 #: src/ui/library/subtracks/table.rs
 msgid "Type a time such as 5:12.480"
-msgstr ""
+msgstr "Skriv en tid, till exempel 5:12.480"
 
 #: src/ui/library/subtracks/table.rs
 msgctxt "place in a file"
 msgid "Start"
-msgstr ""
+msgstr "Start"
 
 #: src/ui/library/subtracks/table.rs
 msgctxt "place in a file"
 msgid "End"
-msgstr ""
+msgstr "Slut"
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available. Choose Update in the title bar to see what is new."
-msgstr ""
+msgstr "Version {version} finns. Välj Ny version i namnlisten för att se vad som är nytt."
 
 #. Translators: This is about the version that the user has.
 #: src/ui/library/updates.rs
 msgid "It is the newest one."
-msgstr ""
+msgstr "Det är den nyaste."
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available"
-msgstr ""
+msgstr "Version {version} finns"
 
 #: src/ui/library/updates.rs
 msgid "Update"
-msgstr ""
+msgstr "Ny version"
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is ready to be installed"
-msgstr ""
+msgstr "Version {version} är redo att installeras"
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is installed, and starts with the app"
-msgstr ""
+msgstr "Version {version} är installerad och används nästa gång appen startar"
 
 #: src/ui/library/updates.rs
 msgid "Restart to Update"
-msgstr ""
+msgstr "Starta om för ny version"
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "This is version {version}."
-msgstr ""
+msgstr "Det här är version {version}."
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is ready to be installed."
-msgstr ""
+msgstr "Version {version} är redo att installeras."
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} starts with the app."
-msgstr ""
+msgstr "Version {version} används nästa gång appen startar."
 
 #: src/ui/library/updates.rs
 msgid "Looking for a newer one…"
-msgstr ""
+msgstr "Söker efter en nyare…"
 
 #: src/ui/library/updates.rs
 msgctxt "window title"
 msgid "Update"
-msgstr ""
+msgstr "Ny version"
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available. You have {current}."
-msgstr ""
+msgstr "Version {version} finns. Du har {current}."
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available. You have {current}, which cannot install it by itself. Download it from {website}"
-msgstr ""
+msgstr "Version {version} finns. Du har {current}, som inte kan installera den själv. Hämta den från {website}"
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Downloading version {version}…"
-msgstr ""
+msgstr "Hämtar version {version}…"
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is ready. If you restart, the app closes, installs it and opens again."
-msgstr ""
+msgstr "Version {version} är redo. Om du startar om stängs appen, installerar den och öppnas igen."
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is installed. It starts the next time you open the app, or now if you restart."
-msgstr ""
+msgstr "Version {version} är installerad. Den används nästa gång du öppnar appen, eller nu om du startar om."
 
 #. Translators: The button that installs the new version now.
 #: src/ui/library/updates.rs
 msgctxt "button"
 msgid "Update"
-msgstr ""
+msgstr "Installera"
 
 #: src/ui/library/updates.rs
 msgid "Later"
-msgstr ""
+msgstr "Senare"
 
 #: src/ui/library/updates.rs
 msgid "Restart Now"
-msgstr ""
+msgstr "Starta om nu"
 
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "{done} of {all} MB"
-msgstr ""
+msgstr "{done} av {all} MB"
 
 #: src/ui/library/video.rs
 msgid "Video menu"
-msgstr ""
+msgstr "Videomeny"
 
 #: src/ui/library/video.rs
 msgctxt "visualizer"
 msgid "Style"
-msgstr ""
+msgstr "Stil"
 
 #: src/ui/library/video.rs
 msgid "Video"
-msgstr ""
+msgstr "Video"
 
 #: src/ui/library/video.rs
 msgid "Close Video"
-msgstr ""
+msgstr "Stäng videon"
 
 #: src/ui/library/video.rs
 msgid "Close Visualizer"
-msgstr ""
+msgstr "Stäng visualiseringen"
 
 #: src/ui/library/video.rs
 msgid "Theater mode"
-msgstr ""
+msgstr "Bioläge"
 
 #: src/ui/library/video.rs
 msgid "Close theater mode"
-msgstr ""
+msgstr "Stäng bioläget"
 
 #: src/ui/library/video.rs
 #, rust-format
 msgid "There is no picture, as OpenGL cannot be used: {reason}"
-msgstr ""
+msgstr "Ingen bild visas, eftersom OpenGL inte kan användas: {reason}"
 
 #. Translators: Desktops show this as the reason why the screen stays on.
 #: src/ui/library/video.rs
 msgid "There is something to watch"
-msgstr ""
+msgstr "Något visas på skärmen"
 
 #: src/ui/library/video.rs
 msgid "Video (or the visualizer for songs)"
-msgstr ""
+msgstr "Video (eller visualiseringen för låtar)"
 
 #: src/ui/library/video.rs
 msgid "Visualizer (or the picture of a video)"
-msgstr ""
+msgstr "Visualisering (eller bilden från en video)"
 
 #: src/ui/library/video/menu.rs
 msgid "Disc Menu"
-msgstr ""
+msgstr "Skivmeny"
 
 #. Translators: The videos of a DVD or Blu-ray disc, which players number as titles.
 #: src/ui/library/video/menu.rs
 msgctxt "disc"
 msgid "Titles"
-msgstr ""
+msgstr "Titlar"
 
 #: src/ui/library/video/menu.rs
 msgid "Chapters"
-msgstr ""
+msgstr "Kapitel"
 
 #. Translators: Opens the list of the audio tracks of a video.
 #: src/ui/library/video/menu.rs src/ui/settings/audio.rs
 msgid "Audio"
-msgstr ""
+msgstr "Ljud"
 
 #: src/ui/library/video/menu.rs
 msgctxt "subtitles"
 msgid "Off"
-msgstr ""
+msgstr "Av"
 
 #: src/ui/library/video/menu.rs
 msgid "Subtitles"
-msgstr ""
+msgstr "Undertexter"
 
 #: src/ui/library/video/menu.rs
 msgid "Theater Mode"
-msgstr ""
+msgstr "Bioläge"
 
 #: src/ui/library/video/menu.rs
 msgid "Fullscreen"
-msgstr ""
+msgstr "Helskärm"
 
 #. Translators: A video of a DVD or Blu-ray disc, as in “Title 2 · 62:03”.
 #: src/ui/library/video/menu.rs
 #, rust-format
 msgid "Title {number} · {length}"
-msgstr ""
+msgstr "Titel {number} · {length}"
 
 #. Translators: {start} is where the chapter starts in the video, as in “4:05”.
 #: src/ui/library/video/menu.rs
 #, rust-format
 msgid "Chapter {number} · {start}"
-msgstr ""
+msgstr "Kapitel {number} · {start}"
 
 #: src/ui/library/video/menu.rs
 msgid "stereo"
-msgstr ""
+msgstr "stereo"
 
 #: src/ui/library/window.rs
 msgid "Close Navigation"
-msgstr ""
+msgstr "Stäng navigeringen"
 
 #: src/ui/library/window.rs
 msgid "Look for new, changed and missing files (F5)"
-msgstr ""
+msgstr "Sök efter nya, ändrade och saknade filer (F5)"
 
 #: src/ui/library/window.rs src/ui/settings/dialog.rs
 msgid "Settings"
-msgstr ""
+msgstr "Inställningar"
 
 #: src/ui/library/window.rs
 msgid "Choose how the app looks and works (Ctrl+,)"
-msgstr ""
+msgstr "Välj hur appen ser ut och fungerar (Ctrl+,)"
 
 #: src/ui/library/window.rs
 msgid "Edit the tags of the selected files (Ctrl+E)"
-msgstr ""
+msgstr "Redigera taggarna i de markerade filerna (Ctrl+E)"
 
 #: src/ui/library/window.rs
 msgid "Edit the selected files one after the other, with all of their tags (Ctrl+Shift+E)"
-msgstr ""
+msgstr "Redigera de markerade filerna en i taget, med alla deras taggar (Ctrl+Skift+E)"
 
 #: src/ui/library/window.rs src/ui/rename/window.rs
 msgid "Rename Files"
-msgstr ""
+msgstr "Byt namn på filer"
 
 #: src/ui/library/window.rs
 msgid "Name the selected files after their tags (F2)"
-msgstr ""
+msgstr "Ge de markerade filerna namn efter deras taggar (F2)"
 
 #: src/ui/library/worker.rs
 #, rust-format
 msgid "Some of the old files could not be deleted: {reason}. The app tries again when it starts."
-msgstr ""
+msgstr "Några av de gamla filerna kunde inte raderas: {reason}. Appen försöker igen när den startar."
 
 #: src/ui/library/worker.rs
 #, rust-format
 msgid "The folder {folder} keeps its capitals, as a program uses something in it."
-msgstr ""
+msgstr "Mappen {folder} behåller sina versaler, eftersom ett program använder något i den."
 
 #: src/ui/library/worker.rs
 #, rust-format
 msgid "The library could not take the new names: {error}. It tries again when the app starts."
-msgstr ""
+msgstr "Biblioteket kunde inte ta emot de nya namnen: {error}. Det försöker igen när appen startar."
 
 #: src/ui/measuring.rs
 msgid "The file has changed since it was read"
@@ -10292,15 +10295,15 @@ msgstr[1] ""
 
 #: src/ui/picture.rs
 msgid "Could not open the picture"
-msgstr ""
+msgstr "Kunde inte öppna bilden"
 
 #: src/ui/picture.rs
 msgid "The picture is damaged, so it cannot be added."
-msgstr ""
+msgstr "Bilden är skadad, så den kan inte läggas till."
 
 #: src/ui/picture.rs
 msgid "The picture is damaged or its format is not supported."
-msgstr ""
+msgstr "Bilden är skadad eller har ett format som inte stöds."
 
 #. Translators: The settings are the user's own, not those of a preset.
 #: src/ui/presets.rs
@@ -12027,27 +12030,27 @@ msgstr ""
 
 #: src/ui/stars.rs
 msgid "Not rated"
-msgstr ""
+msgstr "Inget betyg"
 
 #: src/ui/stars.rs
 msgid "1 star"
-msgstr ""
+msgstr "1 stjärna"
 
 #. Translators: {stars} can have a half, as in “0.5 stars” and “3.5 stars”.
 #: src/ui/stars.rs
 #, rust-format
 msgid "{stars} stars"
-msgstr ""
+msgstr "{stars} stjärnor"
 
 #: src/ui/stars.rs
 msgid "Rating of the whole file"
-msgstr ""
+msgstr "Betyg för hela filen"
 
 #. Translators: {rating} is “Not rated” or has a number, as in “3.5 stars”.
 #: src/ui/stars.rs
 #, rust-format
 msgid "Rating of the whole file · {rating}"
-msgstr ""
+msgstr "Betyg för hela filen · {rating}"
 
 #: src/ui/template_file.rs
 msgid "The template file is larger than 1 MB."
