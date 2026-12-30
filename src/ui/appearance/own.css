@@ -9,6 +9,7 @@ window, .background, dialog {
     color: @theme_fg_color;
 }
 .app-icon { color: @icon_color; }
+.suggested-action:not(:disabled) .app-icon { color: inherit; }
 .dim-label { color: @dim_fg_color; opacity: 1; }
 row:selected .dim-label { color: inherit; opacity: 0.85; }
 label.error { color: @error_color; }

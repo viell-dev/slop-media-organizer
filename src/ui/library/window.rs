@@ -216,7 +216,11 @@ impl Library {
         end.append(&switches);
         toolbar.append_end(&end);
         panel.append(&toolbar);
-        panel.append(&self.canvas.scrolled());
+        let list = gtk::Overlay::builder()
+            .child(&self.canvas.scrolled())
+            .build();
+        list.add_overlay(&self.welcome);
+        panel.append(&list);
         panel.append(&self.canvas.column_status());
         panel.append(&self.status_line());
         panel

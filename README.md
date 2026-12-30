@@ -55,20 +55,22 @@ on the screen is up to the desktop.
 ### The library
 
 The window opens on the library. Folders belong to a library, and every index starts with one
-named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder as in
-`cargo run --locked -- ~/Music`, to add a folder to it.
+named **My Library**. Choose **Add Folder** (Ctrl+O) to add a folder to it, or drag one or more from
+the file manager to the window. Files that are dragged with them are left out. You can also pass a
+folder as in `cargo run --locked -- ~/Music`. While the library has no folders, the dialog of **Add
+Folder** opens in your folder for music.
 
 To start another library, right-click **Entire collection** or a library in **Navigation** and
 choose **New Library**. The Menu key and Shift+F10 open the same menu. Give the library a name
 of its own. It opens empty, ready for **Add Folder** in its menu. **Rename Library** changes
 the name at any time.
 
-When you have several libraries, **Add Folder** and a folder given on the command line go to
-the selected library or the library of the selected folder. From anywhere else, you choose a
-library by name. To change where a folder belongs, right-click the library folder and choose
-**Move to Library**. This takes all its subfolders with it, even on a disconnected drive.
-The files stay where they are. Their tags, including [values that only the library
-has](#values-that-only-the-library-has), go with them without reading the files again.
+When you have several libraries, new folders go to the selected library or the library of the
+selected folder. From anywhere else, you choose a library by name. To change where a folder belongs,
+right-click the library folder and choose **Move to Library**. This takes all its subfolders with
+it, even on a disconnected drive. The files stay where they are. Their tags, including [values that
+only the library has](#values-that-only-the-library-has), go with them without reading the files
+again.
 
 **Remove Library** in a library’s menu removes it and all its folders from the index. The files
 stay on disk. Any values that only the library has are lost. To keep them, move the folders to
@@ -252,7 +254,9 @@ The **Navigation** panel leads to the files in several ways. From the top:
 - **Rating** has a row for each half star, from 5 down to 0.5. A rating between two of them is in
   the lower one, so 3.7 is under **3.5**, and only full marks are under **5**.
 
-[**Settings**](#settings) can hide these groups and put them in another order.
+Right-click a row that lists files for **Play** and **Add to Playlist**, which take [all files that
+it lists](#the-playlist). [**Settings**](#settings) can hide these groups and put them in another
+order.
 
 Names are grouped under their first character: **0-9**, **A** to **Z** and **Other**,
 which has names that start with anything else, such as a quotation mark or a letter of
@@ -594,7 +598,9 @@ use the arrow keys for 5 seconds or Page Up and Page Down for 30.
 The cover is the front cover that is stored in the file, or else its first picture. PNG,
 JPEG and TIFF pictures are shown.
 
-To play several files after each other, add them to [the playlist](#the-playlist).
+To play several files after each other, add them to [the playlist](#the-playlist). **Play** in the
+context menu of a folder, an artist or an album in **Navigation** does that and starts the first
+one.
 
 **ReplayGain** evens out how loud files are, by values in their tags, which [the app can
 calculate](#calculate-replaygain). It is off until you choose it in [**Settings**](#settings).
@@ -976,6 +982,12 @@ Select files and press Ctrl+Enter, or right-click them and choose **Add to Playl
 at the end of the playlist. Ctrl+Shift+Enter, or **Play Next** in that menu, adds them after the
 current file instead. The playlist is between the file list and the player bar. Drag its upper edge
 to change its height. Adding files does not play them. A file can be in the playlist several times.
+
+For a whole folder, artist, album or another row in **Navigation**, right-click the row. **Add to
+Playlist** adds all files that the list shows for it at the end, in the order of the list. **Play**
+adds them after the current file and starts the first one. The playlist loses nothing by that and
+goes on with its other files after them, also while it is shuffled. If the search field has
+something in it, both take only the files that it finds.
 
 Double-click a file in the playlist, or press Enter on the focused one, to play from
 there. The playlist goes on by itself and stops after its last file, unless it repeats.

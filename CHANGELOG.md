@@ -11,12 +11,20 @@ uses [Semantic Versioning](https://semver.org/).
   in the **Properties** window of Windows. **Repair All** in **Edit Pictures** repairs those of all
   selected files at once, so that other programs show them again
   ([#515](https://github.com/viell-dev/slop-media-organizer/issues/515)).
+- **Play** and **Add to Playlist** in the context menu of a folder, an artist, an album and other
+  rows in **Navigation** take all files that the list shows for the row
+  ([#599](https://github.com/viell-dev/slop-media-organizer/issues/599)).
+- Folders can be dragged from the file manager to the window to add them to the library
+  ([#599](https://github.com/viell-dev/slop-media-organizer/issues/599)).
 
 ### Changed
 
 - The README starts with what the app can do and with links to the downloads, and so do the notes of
   each release. It also says how to keep the installer when Edge holds it back
   ([#598](https://github.com/viell-dev/slop-media-organizer/issues/598)).
+- An empty library says how to start in the middle of the list, with a button for **Add Folder**. Its
+  dialog opens in your folder for music then
+  ([#599](https://github.com/viell-dev/slop-media-organizer/issues/599)).
 - The window opens as large as it was, and maximized if it was that, also after an update inside the
   app ([#587](https://github.com/viell-dev/slop-media-organizer/issues/587)).
 - The AppImage uses mpv 0.42 instead of 0.40 to play audio and video, in preparation for
