@@ -185,6 +185,14 @@ export default defineConfig({
           { text: "Versions of this site", link: "/versions" },
         ],
       },
+      {
+        text: "For developers",
+        items: [
+          { text: "How the app is built", link: "/architecture" },
+          { text: "Building and checking", link: "/building" },
+          { text: "Translating the app", link: "/translating" },
+        ],
+      },
     ],
     search: { provider: "local" },
     outline: { level: [2, 3] },
