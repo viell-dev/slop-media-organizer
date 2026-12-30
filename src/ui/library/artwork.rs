@@ -17,7 +17,7 @@ use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     disc,
     library::{Entry, Song},
-    tags,
+    tags, tr,
 };
 
 pub(super) use export::Export;
@@ -319,7 +319,7 @@ impl Cover {
         if self.imp().slot.get().is_none() {
             self.set_visible(any);
         } else {
-            self.name(if any { "Cover" } else { "No cover" });
+            self.name(if any { tr!("Cover") } else { tr!("No cover") });
         }
         self.imp().picture.replace(picture);
         self.queue_resize();

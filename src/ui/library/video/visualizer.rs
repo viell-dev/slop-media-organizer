@@ -7,6 +7,7 @@ use std::time::Duration;
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     player::{Moment, Sight},
+    tr,
     visualizer::{Picture, REST, STEPS, Style},
 };
 
@@ -128,7 +129,7 @@ impl Visualizer {
             .property("focusable", true)
             .property("visible", false)
             .build();
-        visualizer.update_property(&[Property::Label("Visualizer")]);
+        visualizer.update_property(&[Property::Label(tr!("Visualizer"))]);
         visualizer.connect_map(Self::follow);
         visualizer.connect_unmap(|visualizer| {
             if let Some(ticks) = visualizer.imp().ticks.take() {

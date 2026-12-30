@@ -20,7 +20,10 @@ mod whirl;
 
 use std::fmt;
 
-use crate::player::{Moment, PARTS, POINTS};
+use crate::{
+    player::{Moment, PARTS, POINTS},
+    tr_mark_in,
+};
 
 /// How many steps a picture goes on in a second.
 pub const STEPS: u32 = 60;
@@ -67,17 +70,17 @@ impl Style {
         Self::Whirl,
     ];
 
-    /// What the user knows it by.
+    /// What the user knows it by, in English. Look it up to show it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Bars => "Bars",
-            Self::Wave => "Wave",
-            Self::Fire => "Fire",
-            Self::Mist => "Mist",
-            Self::Star => "Star",
-            Self::Dots => "Dots",
-            Self::Whirl => "Whirl",
+            Self::Bars => tr_mark_in!("visualizer", "Bars"),
+            Self::Wave => tr_mark_in!("visualizer", "Wave"),
+            Self::Fire => tr_mark_in!("visualizer", "Fire"),
+            Self::Mist => tr_mark_in!("visualizer", "Mist"),
+            Self::Star => tr_mark_in!("visualizer", "Star"),
+            Self::Dots => tr_mark_in!("visualizer", "Dots"),
+            Self::Whirl => tr_mark_in!("visualizer", "Whirl"),
         }
     }
 

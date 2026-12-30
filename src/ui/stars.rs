@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
-use media_organizer::tags;
+use media_organizer::{tags, tr};
 
 use super::icons;
 
@@ -96,6 +96,16 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
+/// A rating in words, which is empty if there is none.
+pub(super) fn text(rating: &str) -> String {
+    match rating {
+        "" => tr!("Not rated").to_owned(),
+        "1" => tr!("1 star").to_owned(),
+        // Translators: {stars} can have a half, as in “0.5 stars” and “3.5 stars”.
+        stars => tr!("{stars} stars", stars),
+    }
+}
+
 impl Stars {
     pub(super) fn new() -> Self {
         let stars: Self = glib::Object::builder()
@@ -122,20 +132,15 @@ impl Stars {
         self.imp()
             .above
             .set(halves.is_some() && tags::of_half_stars(shown) != rating);
-        let text = match rating {
-            "" => "Not rated".to_owned(),
-            "1" => "1 star".to_owned(),
-            rating => format!("{rating} stars"),
-        };
-        let label = if whole {
-            "Rating of the whole file"
+        let text = text(rating);
+        let (label, tip) = if whole {
+            (
+                tr!("Rating of the whole file"),
+                // Translators: {rating} is “Not rated” or has a number, as in “3.5 stars”.
+                tr!("Rating of the whole file · {rating}", rating = text),
+            )
         } else {
-            tags::Field::Rating.display_name()
-        };
-        let tip = if whole {
-            format!("{label} · {text}")
-        } else {
-            text.clone()
+            (tags::Field::Rating.display_name(), text.clone())
         };
         self.set_tooltip_text(Some(&tip));
         self.update_property(&[

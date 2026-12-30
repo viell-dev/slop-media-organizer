@@ -31,6 +31,7 @@ use media_organizer::{
         Spectrum,
     },
     tags::{Field as TagField, SEPARATOR},
+    tr, tr_count, tr_in,
     visualizer::Style,
 };
 
@@ -249,7 +250,7 @@ impl PlayerBar {
         let controls = Controls::new();
         let kept = Kept::read(&settings);
         controls.volume.set_value(kept.volume);
-        controls.text.say("Double-click a file to play it");
+        controls.text.say(tr!("Double-click a file to play it"));
         let artwork = Artwork::new();
         artwork.show_in(&controls.cover);
         let now_playing = NowPlaying::new();
@@ -1001,7 +1002,8 @@ impl PlayerBar {
         drop(played);
         if lost == Some(true) {
             if let Some(played) = self.played.borrow_mut().as_mut() {
-                played.state = State::Failed("it was deleted".to_owned());
+                // Translators: The {reason} in “Could not play {name}: {reason}”.
+                played.state = State::Failed(tr!("it was deleted").to_owned());
             }
             self.failures.set(0);
             if !(goes_on && self.go_on()) {
@@ -1224,8 +1226,11 @@ impl PlayerBar {
             _ => Icon::Speaker(3),
         };
         icon.show_in(&self.mute);
-        let tip = if self.muted.get() { "Unmute" } else { "Mute" };
-        self.mute.set_tooltip_text(Some(&format!("{tip} (Ctrl+M)")));
+        self.mute.set_tooltip_text(Some(if self.muted.get() {
+            tr!("Unmute (Ctrl+M)")
+        } else {
+            tr!("Mute (Ctrl+M)")
+        }));
         self.mute.set_active(self.muted.get());
         self.level.set_text(&format!("{volume:.0}%"));
         self.changed();
@@ -1238,9 +1243,9 @@ impl PlayerBar {
         }
         let on = self.equalizing.is_enabled();
         let label = if on {
-            format!("Equalizer: {}", self.equalizing.name())
+            tr!("Equalizer: {preset}", preset = self.equalizing.name())
         } else {
-            "Equalizer: off".to_owned()
+            tr!("Equalizer: off").to_owned()
         };
         self.equalizer.set_active(on);
         self.equalizer.set_tooltip_text(Some(&label));
@@ -1259,24 +1264,23 @@ impl PlayerBar {
     pub(super) fn show_order(&self) {
         let shuffled = self.playlist.read(Playlist::is_shuffled);
         self.shuffle.set_active(shuffled);
-        let (what, icon) = match self.repeats.get() {
-            Repeat::Nothing => ("off", Icon::Repeat),
-            Repeat::Playlist => ("the playlist", Icon::Repeat),
-            Repeat::Song => ("this file", Icon::RepeatOne),
+        let (label, icon) = match self.repeats.get() {
+            Repeat::Nothing => (tr!("Repeat: off"), Icon::Repeat),
+            Repeat::Playlist => (tr!("Repeat: the playlist"), Icon::Repeat),
+            Repeat::Song => (tr!("Repeat: this file"), Icon::RepeatOne),
         };
         self.repeat
             .set_active(self.repeats.get() != Repeat::Nothing);
         icon.show_in(&self.repeat);
-        let label = format!("Repeat: {what}");
         self.repeat
-            .set_tooltip_text(Some(&format!("{label} (Ctrl+L)")));
-        self.repeat.update_property(&[Property::Label(&label)]);
+            .set_tooltip_text(Some(&with_keys(label, "Ctrl+L")));
+        self.repeat.update_property(&[Property::Label(label)]);
         self.crossfade.set_active(self.crossfades.get());
-        let seconds = match self.overlap.get().seconds {
-            1 => "1 second".to_owned(),
-            seconds => format!("{seconds} seconds"),
-        };
-        let tip = format!("Crossfade: {seconds}");
+        let tip = tr_count!(
+            "Crossfade: {seconds} second",
+            "Crossfade: {seconds} seconds",
+            seconds = self.overlap.get().seconds,
+        );
         self.crossfade.set_tooltip_text(Some(&tip));
         self.changed();
     }
@@ -1288,13 +1292,13 @@ impl PlayerBar {
             .as_ref()
             .is_some_and(|played| played.state == State::Playing);
         let (label, icon) = if playing {
-            ("Pause", Icon::Pause)
+            (tr_in!("command", "Pause"), Icon::Pause)
         } else {
-            ("Play", Icon::Play)
+            (tr_in!("command", "Play"), Icon::Play)
         };
         icon.show_in(&self.button);
         self.button
-            .set_tooltip_text(Some(&format!("{label} (Ctrl+P)")));
+            .set_tooltip_text(Some(&with_keys(label, "Ctrl+P")));
         self.button.update_property(&[Property::Label(label)]);
         if let Some(played) = &*played {
             self.follow_song(played);
@@ -1313,7 +1317,8 @@ impl PlayerBar {
         if let State::Failed(reason) = &played.state {
             let path = played.song.path();
             let name = disc::name(&path).display();
-            self.text.say(&format!("Could not play {name}: {reason}"));
+            self.text
+                .say(&tr!("Could not play {name}: {reason}", name, reason));
             self.about.set(Vec::new());
         } else {
             self.show_song(played);
@@ -1421,19 +1426,20 @@ impl PlayerBar {
         if played.opens_slowly() {
             if let Some(contents) = &played.contents {
                 let message = if contents.titles.is_empty() {
-                    "Waiting for the disc menu."
+                    tr!("Waiting for the disc menu.")
                 } else {
-                    "Waiting for the disc menu. You can play a video under Titles."
+                    // Translators: “Titles” is the list in the menu of the Video panel.
+                    tr!("Waiting for the disc menu. You can play a video under Titles.")
                 };
                 return self.about.say(message);
             }
-            return self.about.set(vec![Field::new(0, "Opening…")]);
+            return self.about.set(vec![Field::new(0, tr!("Opening…"))]);
         }
 
         let mut about = vec![Field::new(0, text(TagField::Genre))];
         if let Some(info) = entry.content.info() {
             let bitrate = info.bitrate_kbps;
-            about.extend(bitrate.map(|rate| Field::new(1, format!("{rate} kbps"))));
+            about.extend(bitrate.map(|rate| Field::new(1, tr!("{rate} kbps", rate))));
             about.push(Field::new(2, info.format.label()));
         }
         about.retain(|field| !field.is_empty());
@@ -1519,6 +1525,16 @@ impl Deref for PlayerBar {
     fn deref(&self) -> &Controls {
         &self.controls
     }
+}
+
+/// The tooltip of a button that has a shortcut.
+fn with_keys(label: &str, keys: &str) -> String {
+    tr!(
+        // Translators: A tooltip with the shortcut of the button, as in “Play (Ctrl+P)”.
+        "{command} ({keys})",
+        command = label,
+        keys
+    )
 }
 
 /// What the settings file keeps of the player.

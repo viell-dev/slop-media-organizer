@@ -10,7 +10,7 @@ use media_organizer::{
     tr, tr_count,
 };
 
-use super::{super::editor::count, Library, actions, converting::songs_of_cd};
+use super::{Library, actions, converting::songs_of_cd};
 use crate::ui::{file_manager, replaygain};
 
 /// How many rows are files and how many are songs within one.
@@ -54,24 +54,36 @@ impl Rows {
         }
     }
 
-    fn count(self, [file, files]: [&str; 2], [song, songs]: [&str; 2]) -> String {
-        match self {
-            Self { songs: 0, .. } => count(self.files, file, files),
-            Self { files: 0, .. } => count(self.songs, song, songs),
-            _ => format!(
-                "{}, {}",
-                count(self.files, file, files),
-                count(self.songs, song, songs)
-            ),
-        }
-    }
-
     pub(super) fn text(self) -> String {
         let files = tr_count!("{files} file", "{files} files", files = self.files);
         if self.songs == 0 {
             return files;
         }
         let subtracks = tr_count!("{songs} subtrack", "{songs} subtracks", songs = self.songs);
+        self.join(&files, subtracks)
+    }
+
+    /// The same for the name of a command.
+    fn title(self) -> String {
+        let files = tr_count!(
+            // Translators: A part of menu items such as “Convert 2 Files”.
+            "{files} File",
+            "{files} Files",
+            files = self.files
+        );
+        if self.songs == 0 {
+            return files;
+        }
+        let subtracks = tr_count!(
+            // Translators: A part of menu items such as “Convert 2 Subtracks”.
+            "{songs} Subtrack",
+            "{songs} Subtracks",
+            songs = self.songs
+        );
+        self.join(&files, subtracks)
+    }
+
+    fn join(self, files: &str, subtracks: String) -> String {
         if self.files == 0 {
             subtracks
         } else {
@@ -82,10 +94,6 @@ impl Rows {
                 subtracks
             )
         }
-    }
-
-    fn title(self) -> String {
-        self.count(["File", "Files"], ["Subtrack", "Subtracks"])
     }
 }
 
@@ -202,56 +210,79 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
     }
     let menu = gio::Menu::new();
     // Names and places on the drive are those of files.
-    let files = count(recordings.len(), "File", "Files");
-    let rename = format!("Rename {files}");
+    let rename = tr_count!(
+        "Rename {files} File",
+        "Rename {files} Files",
+        files = recordings.len()
+    );
     // Nothing can be changed on a CD, but on Linux its songs can be copied under new names.
     if on_cd {
-        let songs = count(converts.files, "Song", "Songs");
-        menu.append(Some(&format!("Rip {songs}")), Some("win.rip-songs"));
+        let rip = tr_count!(
+            // Translators: To rip is to make files of the songs on a music CD.
+            "Rip {songs} Song",
+            "Rip {songs} Songs",
+            songs = converts.files
+        );
+        menu.append(Some(&rip), Some("win.rip-songs"));
         if cfg!(not(windows)) {
             menu.append(Some(&rename), Some("win.rename-files"));
         }
     } else {
-        let rows = selected.title();
-        menu.append(Some(&format!("Edit Tags of {rows}")), Some("win.edit-tags"));
-        menu.append(Some("Edit Tags (wizard)"), Some("win.edit-in-wizard"));
+        let edit = tr!(
+            // Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
+            "Edit Tags of {rows}",
+            rows = selected.title()
+        );
+        menu.append(Some(&edit), Some("win.edit-tags"));
+        let wizard = tr!("Edit Tags (wizard)");
+        menu.append(Some(wizard), Some("win.edit-in-wizard"));
         if recordings.len() == 1 {
-            menu.append(Some("Edit Subtracks"), Some("win.edit-subtracks"));
+            menu.append(Some(tr!("Edit Subtracks")), Some("win.edit-subtracks"));
         }
         if opens {
-            menu.append(Some("Remove Subtracks"), Some("win.remove-subtracks"));
+            menu.append(Some(tr!("Remove Subtracks")), Some("win.remove-subtracks"));
         }
         menu.append(Some(&rename), Some("win.rename-files"));
-        let rows = converts.title();
-        menu.append(Some(&format!("Convert {rows}")), Some("win.convert-files"));
+        let convert = tr!(
+            // Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
+            "Convert {rows}",
+            rows = converts.title()
+        );
+        menu.append(Some(&convert), Some("win.convert-files"));
         replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
     }
     let rows = playable.title();
-    menu.append(
-        Some(&format!("Add {rows} to Playlist")),
-        Some("win.add-to-playlist"),
-    );
+    // Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
+    let add = tr!("Add {rows} to Playlist", rows);
+    menu.append(Some(&add), Some("win.add-to-playlist"));
     if opens {
         menu.append(
-            Some("Add Subtracks to Playlist"),
+            Some(tr!("Add Subtracks to Playlist")),
             Some("win.add-subtracks-to-playlist"),
         );
     }
-    menu.append(Some(&format!("Play {rows} Next")), Some("win.play-next"));
+    // Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
+    let next = tr!("Play {rows} Next", rows);
+    menu.append(Some(&next), Some("win.play-next"));
     if !on_cd {
         menu.append_item(&file_manager::song_item(song.as_ref()));
     }
-    menu.append(Some("Select All"), Some("grid.select-all"));
+    menu.append(Some(tr!("Select All")), Some("grid.select-all"));
     if unavailable > 0 {
-        let files = count(unavailable, "File", "Files");
-        menu.append(
-            Some(&format!("Remove {files} from Library")),
-            Some("win.forget-files"),
+        let forget = tr_count!(
+            "Remove {files} File from Library",
+            "Remove {files} Files from Library",
+            files = unavailable
         );
+        menu.append(Some(&forget), Some("win.forget-files"));
     }
     if !on_cd && (selected.files > 0 || selected.songs == 0) {
-        let files = count(selected.files, "File", "Files");
-        menu.append(Some(&format!("Delete {files}")), Some("win.delete-files"));
+        let delete = tr_count!(
+            "Delete {files} File",
+            "Delete {files} Files",
+            files = selected.files
+        );
+        menu.append(Some(&delete), Some("win.delete-files"));
     }
     menu.upcast()
 }

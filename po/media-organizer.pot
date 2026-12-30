@@ -2397,6 +2397,14 @@ msgctxt "release column"
 msgid "Tracks"
 msgstr ""
 
+#: src/ui/file_manager.rs
+msgid "Show in Explorer"
+msgstr ""
+
+#: src/ui/file_manager.rs
+msgid "Show in File Manager"
+msgstr ""
+
 #: src/ui/issues.rs
 #, rust-format
 msgid "{issues} issue"
@@ -2465,8 +2473,53 @@ msgstr ""
 msgid "Deleting files"
 msgstr ""
 
-#: src/ui/library/adding.rs src/ui/library/window.rs
+#: src/ui/library.rs src/ui/library/player.rs src/ui/library/player/controls.rs
+msgctxt "command"
+msgid "Play"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Add to Playlist"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "New Library"
+msgstr ""
+
+#: src/ui/library.rs src/ui/library/adding.rs src/ui/library/window.rs
 msgid "Add Folder"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Rename Library"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Remove Library"
+msgstr ""
+
+#: src/ui/library.rs src/ui/library/window.rs
+msgid "Refresh"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Move to Library"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Remove Folder from Library"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Delete Folder"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Show in Library"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Add to Library"
 msgstr ""
 
 #: src/ui/library/adding.rs src/ui/library/window.rs
@@ -2483,6 +2536,14 @@ msgstr ""
 
 #: src/ui/library/adding.rs
 msgid "Add a folder to start your library"
+msgstr ""
+
+#: src/ui/library/artwork.rs src/ui/library/now_playing.rs
+msgid "Cover"
+msgstr ""
+
+#: src/ui/library/artwork.rs
+msgid "No cover"
 msgstr ""
 
 #: src/ui/library/live.rs
@@ -2506,6 +2567,14 @@ msgstr[1] ""
 #: src/ui/library/live.rs
 #, rust-format
 msgid "{text} · Reading tags: {read} of {total}"
+msgstr ""
+
+#: src/ui/library/marks.rs
+msgid "Favorite for the whole file"
+msgstr ""
+
+#: src/ui/library/navigation.rs
+msgid "Libraries, folders and tags"
 msgstr ""
 
 #: src/ui/library/navigation/indexed.rs
@@ -2540,6 +2609,7 @@ msgstr ""
 msgid "The files of every library by release type"
 msgstr ""
 
+#. Translators: This label is the company that has released the music.
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by label"
 msgstr ""
@@ -2572,6 +2642,7 @@ msgstr ""
 msgid "No Genre"
 msgstr ""
 
+#. Translators: This label is the company that has released the music.
 #: src/ui/library/navigation/indexed.rs
 msgid "No Label"
 msgstr ""
@@ -2580,12 +2651,111 @@ msgstr ""
 msgid "No Release Type"
 msgstr ""
 
+#. Translators: A decade by its first year, as in “1990s”.
+#: src/ui/library/navigation/indexed.rs
+#, rust-format
+msgid "{year}s"
+msgstr ""
+
 #: src/ui/library/navigation/indexed.rs
 msgid "No Recording Year"
 msgstr ""
 
 #: src/ui/library/navigation/indexed.rs
 msgid "No Release Year"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "Every file of every library"
+msgstr ""
+
+#. Translators: {name} is a library.
+#: src/ui/library/navigation/indexed.rs
+#, rust-format
+msgid "Every file in {name}"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "Folders on this computer and its drives, outside the library"
+msgstr ""
+
+#: src/ui/library/navigation/indexed.rs
+msgid "Files that are missing or whose folder cannot be read now"
+msgstr ""
+
+#: src/ui/library/navigation/layout.rs
+msgid "Library"
+msgstr ""
+
+#: src/ui/library/navigation/layout.rs
+msgid "This device"
+msgstr ""
+
+#: src/ui/library/navigation/layout.rs
+msgid "Unavailable files"
+msgstr ""
+
+#: src/ui/library/navigation/locations.rs
+msgid "Not mounted. Choose it to open it."
+msgstr ""
+
+#: src/ui/library/navigation/locations.rs
+msgctxt "folder"
+msgid "Home"
+msgstr ""
+
+#: src/ui/library/navigation/locations.rs
+msgid "File System"
+msgstr ""
+
+#: src/ui/library/navigation/locations/open.rs
+#, rust-format
+msgid "{drive} is no longer available"
+msgstr ""
+
+#: src/ui/library/navigation/locations/open.rs
+#, rust-format
+msgid "{drive} was not opened"
+msgstr ""
+
+#: src/ui/library/navigation/locations/open.rs
+#, rust-format
+msgid "{drive} could not be opened: the system could not mount it: {error}"
+msgstr ""
+
+#: src/ui/library/navigation/locations/open.rs
+#, rust-format
+msgid "{drive} could not be opened: {error}"
+msgstr ""
+
+#: src/ui/library/navigation/locations/open.rs
+#, rust-format
+msgid "{drive} has no folder that other programs can open"
+msgstr ""
+
+#: src/ui/library/navigation/locations/open.rs
+#, rust-format
+msgid "{drive} was opened, but the desktop does not say where it is"
+msgstr ""
+
+#. Translators: The {error} in “{drive} could not be opened: {error}”.
+#: src/ui/library/navigation/locations/open.rs
+msgid "unknown error"
+msgstr ""
+
+#. Translators: {problem} is a sentence such as “Backup was not opened”.
+#: src/ui/library/navigation/locations/open.rs
+#, rust-format
+msgid "{problem} · Press F5 to try again"
+msgstr ""
+
+#: src/ui/library/navigation/locations/open.rs
+#, rust-format
+msgid "{drive} · Opening…"
+msgstr ""
+
+#: src/ui/library/now_playing.rs
+msgid "Duration"
 msgstr ""
 
 #: src/ui/library/now_playing.rs
@@ -2607,9 +2777,214 @@ msgstr ""
 msgid "Now Playing"
 msgstr ""
 
-#: src/ui/library/panels.rs
+#: src/ui/library/now_playing.rs
+msgid "Close Now Playing"
+msgstr ""
+
+#: src/ui/library/now_playing.rs
+msgid "Nothing was played yet."
+msgstr ""
+
+#: src/ui/library/now_playing.rs
 #, rust-format
-msgid "Close {name}"
+msgid "Cover of {album}"
+msgstr ""
+
+#. Translators: Stands where the value of a tag would be.
+#: src/ui/library/now_playing.rs
+msgid "(empty)"
+msgstr ""
+
+#. Translators: {file} is the name of the file beside the song that has the lyrics.
+#: src/ui/library/now_playing/lyrics.rs
+#, rust-format
+msgid "From {file}"
+msgstr ""
+
+#: src/ui/library/player.rs
+msgid "Double-click a file to play it"
+msgstr ""
+
+#. Translators: The {reason} in “Could not play {name}: {reason}”.
+#: src/ui/library/player.rs
+msgid "it was deleted"
+msgstr ""
+
+#: src/ui/library/player.rs
+msgid "Unmute (Ctrl+M)"
+msgstr ""
+
+#: src/ui/library/player.rs src/ui/library/player/controls.rs
+msgid "Mute (Ctrl+M)"
+msgstr ""
+
+#: src/ui/library/player.rs
+#, rust-format
+msgid "Equalizer: {preset}"
+msgstr ""
+
+#: src/ui/library/player.rs src/ui/library/player/controls.rs
+msgid "Equalizer: off"
+msgstr ""
+
+#: src/ui/library/player.rs src/ui/library/player/controls.rs
+msgid "Repeat: off"
+msgstr ""
+
+#: src/ui/library/player.rs
+msgid "Repeat: the playlist"
+msgstr ""
+
+#: src/ui/library/player.rs
+msgid "Repeat: this file"
+msgstr ""
+
+#: src/ui/library/player.rs
+#, rust-format
+msgid "Crossfade: {seconds} second"
+msgid_plural "Crossfade: {seconds} seconds"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/player.rs
+msgctxt "command"
+msgid "Pause"
+msgstr ""
+
+#: src/ui/library/player.rs
+#, rust-format
+msgid "Could not play {name}: {reason}"
+msgstr ""
+
+#: src/ui/library/player.rs
+msgid "Waiting for the disc menu."
+msgstr ""
+
+#. Translators: “Titles” is the list in the menu of the Video panel.
+#: src/ui/library/player.rs
+msgid "Waiting for the disc menu. You can play a video under Titles."
+msgstr ""
+
+#: src/ui/library/player.rs
+msgid "Opening…"
+msgstr ""
+
+#: src/ui/library/player.rs
+#, rust-format
+msgid "{rate} kbps"
+msgstr ""
+
+#. Translators: A tooltip with the shortcut of the button, as in “Play (Ctrl+P)”.
+#: src/ui/library/player.rs
+#, rust-format
+msgid "{command} ({keys})"
+msgstr ""
+
+#: src/ui/library/player/controls.rs
+msgid "Previous (Ctrl+B)"
+msgstr ""
+
+#: src/ui/library/player/controls.rs
+msgid "Stop (Ctrl+Shift+P)"
+msgstr ""
+
+#: src/ui/library/player/controls.rs
+msgid "Next (Ctrl+N)"
+msgstr ""
+
+#: src/ui/library/player/controls.rs
+msgid "Shuffle (Ctrl+U)"
+msgstr ""
+
+#: src/ui/library/player/controls.rs
+msgid "Crossfade"
+msgstr ""
+
+#: src/ui/library/player/controls.rs src/ui/library/video.rs
+#: src/ui/library/video/visualizer.rs
+msgid "Visualizer"
+msgstr ""
+
+#: src/ui/library/player/controls.rs
+msgctxt "player"
+msgid "Position"
+msgstr ""
+
+#: src/ui/library/player/controls.rs
+msgctxt "player"
+msgid "Volume"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+msgid "Move Up"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+msgid "Move Down"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+msgid "Randomize Order"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+msgid "Remove from Playlist"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+msgid "Clear Playlist"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+msgid "Close Playlist"
+msgstr ""
+
+#: src/ui/library/playlist.rs src/ui/library/rows.rs
+msgid "Select All"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+msgid "Delete Files from Disk"
+msgstr ""
+
+#: src/ui/library/playlist.rs src/ui/library/window.rs
+msgid "Playlist"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+msgid "The playlist is empty. Select files and press Ctrl+Enter to add them."
+msgstr ""
+
+#. Translators: {songs} is “12 files” or “2 files, 3 subtracks”, and {length} is
+#. the time that all of them take, as in “1:02:45”.
+#: src/ui/library/playlist.rs
+#, rust-format
+msgid "Playlist · {songs} · {length}"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+#, rust-format
+msgid "Changes to this playlist are not saved. Could not read {file}: {error}"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+#, rust-format
+msgid "Could not save the playlist: {error}"
+msgstr ""
+
+#: src/ui/library/playlist.rs
+#, rust-format
+msgid "Could not save the place in the playlist: {error}"
+msgstr ""
+
+#. Translators: The {error} in “Could not read {file}: {error}”, about a playlist.
+#: src/ui/library/playlist.rs
+msgid "it is damaged"
+msgstr ""
+
+#. Translators: The {error} in “Could not read {file}: {error}”, about a playlist.
+#: src/ui/library/playlist.rs
+msgid "it has too many files"
 msgstr ""
 
 #: src/ui/library/progress.rs
@@ -2656,6 +3031,22 @@ msgstr[1] ""
 #, rust-format
 msgid "{songs} subtrack"
 msgid_plural "{songs} subtracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: A part of menu items such as “Convert 2 Files”.
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{files} File"
+msgid_plural "{files} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: A part of menu items such as “Convert 2 Subtracks”.
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{songs} Subtrack"
+msgid_plural "{songs} Subtracks"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -2710,6 +3101,75 @@ msgstr[1] ""
 msgid "{name} · {what}"
 msgstr ""
 
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "Rename {files} File"
+msgid_plural "Rename {files} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: To rip is to make files of the songs on a music CD.
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "Rip {songs} Song"
+msgid_plural "Rip {songs} Songs"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "Edit Tags of {rows}"
+msgstr ""
+
+#: src/ui/library/rows.rs src/ui/library/window.rs
+msgid "Edit Tags (wizard)"
+msgstr ""
+
+#: src/ui/library/rows.rs
+msgid "Edit Subtracks"
+msgstr ""
+
+#: src/ui/library/rows.rs
+msgid "Remove Subtracks"
+msgstr ""
+
+#. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "Convert {rows}"
+msgstr ""
+
+#. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "Add {rows} to Playlist"
+msgstr ""
+
+#: src/ui/library/rows.rs
+msgid "Add Subtracks to Playlist"
+msgstr ""
+
+#. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "Play {rows} Next"
+msgstr ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "Remove {files} File from Library"
+msgid_plural "Remove {files} Files from Library"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "Delete {files} File"
+msgid_plural "Delete {files} Files"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/library/search.rs
 msgid "Search these files"
 msgstr ""
@@ -2759,16 +3219,127 @@ msgstr ""
 msgid "Restart to Update"
 msgstr ""
 
+#: src/ui/library/video.rs
+msgid "Video menu"
+msgstr ""
+
+#: src/ui/library/video.rs
+msgctxt "visualizer"
+msgid "Style"
+msgstr ""
+
+#: src/ui/library/video.rs
+msgid "Video"
+msgstr ""
+
+#: src/ui/library/video.rs
+msgid "Close Video"
+msgstr ""
+
+#: src/ui/library/video.rs
+msgid "Close Visualizer"
+msgstr ""
+
+#: src/ui/library/video.rs
+msgid "Theater mode"
+msgstr ""
+
+#: src/ui/library/video.rs
+msgid "Close theater mode"
+msgstr ""
+
+#: src/ui/library/video.rs
+#, rust-format
+msgid "There is no picture, as OpenGL cannot be used: {reason}"
+msgstr ""
+
+#. Translators: Desktops show this as the reason why the screen stays on.
+#: src/ui/library/video.rs
+msgid "There is something to watch"
+msgstr ""
+
+#: src/ui/library/video.rs
+msgid "Video (or the visualizer for songs)"
+msgstr ""
+
+#: src/ui/library/video.rs
+msgid "Visualizer (or the picture of a video)"
+msgstr ""
+
+#: src/ui/library/video/menu.rs
+msgid "Disc Menu"
+msgstr ""
+
+#. Translators: The videos of a DVD or Blu-ray disc, which players number as titles.
+#: src/ui/library/video/menu.rs
+msgctxt "disc"
+msgid "Titles"
+msgstr ""
+
+#: src/ui/library/video/menu.rs
+msgid "Chapters"
+msgstr ""
+
+#. Translators: Opens the list of the audio tracks of a video.
+#: src/ui/library/video/menu.rs
+msgid "Audio"
+msgstr ""
+
+#: src/ui/library/video/menu.rs
+msgctxt "subtitles"
+msgid "Off"
+msgstr ""
+
+#: src/ui/library/video/menu.rs
+msgid "Subtitles"
+msgstr ""
+
+#: src/ui/library/video/menu.rs
+msgid "Theater Mode"
+msgstr ""
+
+#: src/ui/library/video/menu.rs
+msgid "Fullscreen"
+msgstr ""
+
+#. Translators: A video of a DVD or Blu-ray disc, as in “Title 2 · 62:03”.
+#: src/ui/library/video/menu.rs
+#, rust-format
+msgid "Title {number} · {length}"
+msgstr ""
+
+#. Translators: {start} is where the chapter starts in the video, as in “4:05”.
+#: src/ui/library/video/menu.rs
+#, rust-format
+msgid "Chapter {number} · {start}"
+msgstr ""
+
+#: src/ui/library/video/menu.rs
+msgid "mono"
+msgstr ""
+
+#: src/ui/library/video/menu.rs
+msgid "stereo"
+msgstr ""
+
+#: src/ui/library/video/menu.rs
+#, rust-format
+msgid "{channels} channel"
+msgid_plural "{channels} channels"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/video/menu.rs
+#, rust-format
+msgid "Track {number}"
+msgstr ""
+
 #: src/ui/library/window.rs
 msgid "Navigation"
 msgstr ""
 
 #: src/ui/library/window.rs
-msgid "Playlist"
-msgstr ""
-
-#: src/ui/library/window.rs
-msgid "Refresh"
+msgid "Close Navigation"
 msgstr ""
 
 #: src/ui/library/window.rs
@@ -2796,10 +3367,6 @@ msgid "Edit the tags of the selected files (Ctrl+E)"
 msgstr ""
 
 #: src/ui/library/window.rs
-msgid "Edit Tags (wizard)"
-msgstr ""
-
-#: src/ui/library/window.rs
 msgid "Edit the selected files one after the other, with all of their tags (Ctrl+Shift+E)"
 msgstr ""
 
@@ -2809,4 +3376,63 @@ msgstr ""
 
 #: src/ui/library/window.rs
 msgid "Name the selected files after their tags (F2)"
+msgstr ""
+
+#: src/ui/stars.rs
+msgid "Not rated"
+msgstr ""
+
+#: src/ui/stars.rs
+msgid "1 star"
+msgstr ""
+
+#. Translators: {stars} can have a half, as in “0.5 stars” and “3.5 stars”.
+#: src/ui/stars.rs
+#, rust-format
+msgid "{stars} stars"
+msgstr ""
+
+#: src/ui/stars.rs
+msgid "Rating of the whole file"
+msgstr ""
+
+#. Translators: {rating} is “Not rated” or has a number, as in “3.5 stars”.
+#: src/ui/stars.rs
+#, rust-format
+msgid "Rating of the whole file · {rating}"
+msgstr ""
+
+#: src/visualizer.rs
+msgctxt "visualizer"
+msgid "Bars"
+msgstr ""
+
+#: src/visualizer.rs
+msgctxt "visualizer"
+msgid "Wave"
+msgstr ""
+
+#: src/visualizer.rs
+msgctxt "visualizer"
+msgid "Fire"
+msgstr ""
+
+#: src/visualizer.rs
+msgctxt "visualizer"
+msgid "Mist"
+msgstr ""
+
+#: src/visualizer.rs
+msgctxt "visualizer"
+msgid "Star"
+msgstr ""
+
+#: src/visualizer.rs
+msgctxt "visualizer"
+msgid "Dots"
+msgstr ""
+
+#: src/visualizer.rs
+msgctxt "visualizer"
+msgid "Whirl"
 msgstr ""

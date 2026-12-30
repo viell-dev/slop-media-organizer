@@ -3,7 +3,7 @@
 use std::{cell::RefCell, future::Future, path::Path, pin::Pin, rc::Rc, time::Duration};
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::mounts;
+use media_organizer::{mounts, tr};
 
 use super::{Locations, Target};
 use crate::ui::soon;
@@ -16,17 +16,58 @@ const OPEN_DELAY: Duration = Duration::from_millis(300);
 const ANNOUNCE_TIME: Duration = Duration::from_secs(10);
 
 /// Opens the drive with this number, asking questions such as for a password over this window.
-/// An error completes a sentence that starts with the name of the drive.
 pub(super) type Opener = Box<dyn Fn(u32, Option<gtk::Window>) -> Opening>;
 
-type Opening = Pin<Box<dyn Future<Output = Result<(), String>>>>;
+type Opening = Pin<Box<dyn Future<Output = Result<(), Failure>>>>;
 
 /// How opening a drive goes.
 pub(super) enum Progress {
     /// Under way, with a number of its own.
     Opening(u32),
-    /// What went wrong, as [`Opener`] returns it.
-    Failed(String),
+    Failed(Failure),
+}
+
+/// Why a drive is not open.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::ui::library) enum Failure {
+    /// The desktop does not have it any more.
+    Gone,
+    /// The user dismissed a question, or the desktop has explained the reason.
+    Dismissed,
+    /// The system was to mount it, as it does for everyone who opens its folder.
+    System(String),
+    /// The desktop was to mount it.
+    Desktop(String),
+    /// It is mounted where only the desktop can reach it.
+    NoFolder,
+    /// It was mounted, but nothing tells where.
+    Unannounced,
+}
+
+impl Failure {
+    /// What to say about the drive called `name`.
+    fn text(&self, name: &str) -> String {
+        match self {
+            Self::Gone => tr!("{drive} is no longer available", drive = name),
+            Self::Dismissed => tr!("{drive} was not opened", drive = name),
+            Self::System(error) => tr!(
+                "{drive} could not be opened: the system could not mount it: {error}",
+                drive = name,
+                error
+            ),
+            Self::Desktop(error) => {
+                tr!("{drive} could not be opened: {error}", drive = name, error)
+            }
+            Self::NoFolder => tr!(
+                "{drive} has no folder that other programs can open",
+                drive = name
+            ),
+            Self::Unannounced => tr!(
+                "{drive} was opened, but the desktop does not say where it is",
+                drive = name
+            ),
+        }
+    }
 }
 
 /// Open drives of the desktop.
@@ -37,13 +78,13 @@ pub(super) fn volumes(volumes: &Rc<RefCell<Vec<gio::Volume>>>) -> Opener {
         Box::pin(async move {
             match volume {
                 Some(volume) => open(&volume, window).await,
-                None => Err("is no longer available".to_owned()),
+                None => Err(Failure::Gone),
             }
         })
     })
 }
 
-async fn open(volume: &gio::Volume, window: Option<gtk::Window>) -> Result<(), String> {
+async fn open(volume: &gio::Volume, window: Option<gtk::Window>) -> Result<(), Failure> {
     // The desktop would mount a network share with a command that only an administrator can use,
     // also where the system mounts it for everyone who opens its folder.
     let name = volume.name();
@@ -53,11 +94,7 @@ async fn open(volume: &gio::Volume, window: Option<gtk::Window>) -> Result<(), S
     match opened.await.expect("opening a folder does not panic") {
         Ok(true) => return Ok(()),
         Ok(false) => {}
-        Err(error) => {
-            return Err(format!(
-                "could not be opened: the system could not mount it: {error}"
-            ));
-        }
+        Err(error) => return Err(Failure::System(error.to_string())),
     }
     if volume.get_mount().is_none() {
         let questions = gtk::MountOperation::new(window.as_ref());
@@ -67,26 +104,23 @@ async fn open(volume: &gio::Volume, window: Option<gtk::Window>) -> Result<(), S
         }
     }
     match volume.get_mount() {
-        Some(mount) if mount.root().path().is_none() => {
-            Err("has no folder that other programs can open".to_owned())
-        }
+        Some(mount) if mount.root().path().is_none() => Err(Failure::NoFolder),
         _ => Ok(()),
     }
 }
 
-/// What to say about a drive that could not be mounted.
-fn failure(error: &glib::Error) -> String {
+/// Why a drive could not be mounted.
+fn failure(error: &glib::Error) -> Failure {
     if error.matches(gio::IOErrorEnum::FailedHandled) || error.matches(gio::IOErrorEnum::Cancelled)
     {
-        // The user dismissed the question, or the desktop has explained the failure.
-        return "was not opened".to_owned();
+        return Failure::Dismissed;
     }
     // Commands can explain themselves at length.
     let mut lines = error.message().lines().map(str::trim);
-    let line = lines
-        .find(|line| !line.is_empty())
-        .unwrap_or("unknown error");
-    format!("could not be opened: {line}")
+    let line = lines.find(|line| !line.is_empty());
+    // Translators: The {error} in “{drive} could not be opened: {error}”.
+    let line = line.unwrap_or(tr!("unknown error"));
+    Failure::Desktop(line.to_owned())
 }
 
 impl Locations {
@@ -94,7 +128,7 @@ impl Locations {
     #[cfg(test)]
     pub(in crate::ui::library::navigation) fn set_opener(
         &self,
-        opener: impl AsyncFn(u32) -> Result<(), String> + 'static,
+        opener: impl AsyncFn(u32) -> Result<(), Failure> + 'static,
     ) {
         let opener = Rc::new(opener);
         *self.opener.borrow_mut() = Box::new(move |number, _| {
@@ -121,9 +155,13 @@ impl Locations {
     /// What to say about the drive with this number, which is chosen and called `name`.
     pub(in crate::ui::library::navigation) fn status(&self, number: u32, name: &str) -> String {
         match self.progress.borrow().get(&number) {
-            Some(Progress::Failed(reason)) => format!("{name} {reason} · Press F5 to try again"),
+            Some(Progress::Failed(failure)) => tr!(
+                // Translators: {problem} is a sentence such as “Backup was not opened”.
+                "{problem} · Press F5 to try again",
+                problem = failure.text(name)
+            ),
             // One that has only just been chosen is opened in a moment.
-            Some(Progress::Opening(_)) | None => format!("{name} · Opening…"),
+            Some(Progress::Opening(_)) | None => tr!("{drive} · Opening…", drive = name),
         }
     }
 
@@ -194,16 +232,16 @@ impl Locations {
                     this.update_drives();
                 }
                 glib::timeout_future(ANNOUNCE_TIME).await;
-                opened = Err("was opened, but the desktop does not say where it is".to_owned());
+                opened = Err(Failure::Unannounced);
             }
             // Once the row is replaced or gone there is nothing left to say.
-            if let (Some(this), Err(reason)) = (this.upgrade(), opened)
+            if let (Some(this), Err(failure)) = (this.upgrade(), opened)
                 && this.attempt(number) == Some(attempt)
             {
                 if let Some(row) = this.row(&Target::Drive(number)) {
                     row.set_expanded(false);
                 }
-                this.set_progress(number, Progress::Failed(reason));
+                this.set_progress(number, Progress::Failed(failure));
             }
         });
     }
@@ -215,21 +253,21 @@ mod tests {
 
     #[test]
     fn a_failure_is_told_in_one_line() {
-        let error = |kind, text: &str| failure(&glib::Error::new(kind, text));
+        let error = |kind, text: &str| failure(&glib::Error::new(kind, text)).text("Share");
         assert_eq!(
             error(
                 gio::IOErrorEnum::Failed,
                 "\n mount: /mnt/a: must be superuser to use mount.\n  dmesg(1) may have more"
             ),
-            "could not be opened: mount: /mnt/a: must be superuser to use mount."
+            "Share could not be opened: mount: /mnt/a: must be superuser to use mount."
         );
         assert_eq!(
             error(gio::IOErrorEnum::Failed, ""),
-            "could not be opened: unknown error"
+            "Share could not be opened: unknown error"
         );
         assert_eq!(
             error(gio::IOErrorEnum::FailedHandled, "x"),
-            "was not opened"
+            "Share was not opened"
         );
     }
 }

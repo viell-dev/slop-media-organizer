@@ -22,7 +22,7 @@ use media_organizer::{
 };
 
 use super::{Icon, Node, Target, layout::Group, printable};
-use crate::ui::soon;
+use crate::ui::{soon, stars};
 
 /// A way to browse files by their tags. Each is a row of its own, which lists no files itself, apart
 /// from the favorites.
@@ -72,6 +72,7 @@ impl Browse {
         }
     }
 
+    /// What its own row leads to.
     fn description(self) -> &'static str {
         match self {
             Self::Artist => tr!("The files of every library by artist"),
@@ -82,6 +83,7 @@ impl Browse {
             Self::ReleaseYear => tr!("The files of every library by release year"),
             Self::RecordingYear => tr!("The files of every library by recording year"),
             Self::ReleaseType => tr!("The files of every library by release type"),
+            // Translators: This label is the company that has released the music.
             Self::Label => tr!("The files of every library by label"),
             Self::Favorite => tr!("The favorites of every library"),
             Self::Rating => tr!("The files of every library by rating"),
@@ -213,12 +215,14 @@ fn name(condition: &Condition) -> String {
             Field::Album => tr!("No Album"),
             Field::Title => tr!("No Title"),
             Field::Genre => tr!("No Genre"),
+            // Translators: This label is the company that has released the music.
             Field::Label => tr!("No Label"),
             Field::ReleaseType => tr!("No Release Type"),
             _ => unreachable!("no rows are made for this field"),
         }
         .to_owned(),
-        Condition::Decade(_, year) => format!("{year}s"),
+        // Translators: A decade by its first year, as in “1990s”.
+        Condition::Decade(_, year) => tr!("{year}s", year),
         Condition::Year(_, Some(year)) => year.to_string(),
         Condition::Year(Field::RecordingDate, None) => tr!("No Recording Year").to_owned(),
         Condition::Year(_, None) => tr!("No Release Year").to_owned(),
@@ -391,14 +395,15 @@ impl Indexed {
         let shown = self.shown.borrow();
         let name = group.name(&shown.libraries);
         let tooltip = match group {
-            Group::AllFiles => "Every file of every library".to_owned(),
-            Group::Library(_) => format!("Every file in {name}"),
+            Group::AllFiles => tr!("Every file of every library").to_owned(),
+            // Translators: {name} is a library.
+            Group::Library(_) => tr!("Every file in {name}", name),
             Group::Locations => {
-                "Folders on this computer and its drives, outside the library".to_owned()
+                tr!("Folders on this computer and its drives, outside the library").to_owned()
             }
             Group::Unavailable if shown.unavailable.is_empty() => return None,
             Group::Unavailable => {
-                "Files that are missing or whose folder cannot be read now".to_owned()
+                tr!("Files that are missing or whose folder cannot be read now").to_owned()
             }
             Group::Tags(by) if !by.available(&self.tags.borrow()) => return None,
             Group::Tags(by) => by.description().to_owned(),
@@ -547,8 +552,7 @@ impl Indexed {
         let leads_to_chosen = chosen.len() > 1 && chosen[0] == condition;
         let name = name(&condition);
         let tooltip = match condition {
-            Condition::HalfStars(_, 1..=2) => format!("{name} star"),
-            Condition::HalfStars(..) => format!("{name} stars"),
+            Condition::HalfStars(..) => stars::text(&name),
             _ => name.clone(),
         };
         let mut within = above.to_vec();

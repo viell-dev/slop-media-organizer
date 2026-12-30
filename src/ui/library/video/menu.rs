@@ -8,6 +8,7 @@ use media_organizer::{
     folder::{clock, printable_string},
     languages,
     player::{Chapter, Contents, DiscMenu, DiscTitle, Kind, Track},
+    tr, tr_count, tr_in, translation,
     visualizer::Style,
 };
 
@@ -113,7 +114,8 @@ impl Choices {
             contents.menu,
             DiscMenu::Available | DiscMenu::Playing | DiscMenu::Shown
         ) {
-            self.lists.append(Some("Disc Menu"), Some("video.disc"));
+            self.lists
+                .append(Some(tr!("Disc Menu")), Some("video.disc"));
         }
         let add = |title: &str, name: &str, items: Vec<(i64, String)>| {
             let menu = gio::Menu::new();
@@ -134,6 +136,8 @@ impl Choices {
                 add(title, name, items);
             }
         };
+        // Translators: The videos of a DVD or Blu-ray disc, which players number as titles.
+        let videos = tr_in!("disc", "Titles");
         let titles = contents.titles.iter();
         let titles = titles.map(|title| (title.number, describe_title(title)));
         if matches!(
@@ -141,25 +145,26 @@ impl Choices {
             DiscMenu::Opening | DiscMenu::Playing | DiscMenu::Shown
         ) {
             // Even a single title is a way out of the disc's menus.
-            add("Titles", "title", titles.collect());
+            add(videos, "title", titles.collect());
         } else {
-            add_several("Titles", "title", titles.collect());
+            add_several(videos, "title", titles.collect());
         }
         let chapters = (0..).zip(&contents.chapters);
         let chapters = chapters.map(|(index, chapter)| (index, describe_chapter(index, chapter)));
-        add_several("Chapters", "chapter", chapters.collect());
+        add_several(tr!("Chapters"), "chapter", chapters.collect());
         let tracks = |tracks: &[Track]| -> Vec<_> {
             let tracks = tracks.iter();
             tracks
                 .map(|track| (track.number, describe(track)))
                 .collect()
         };
-        add_several("Audio", "audio", tracks(&contents.audio));
+        // Translators: Opens the list of the audio tracks of a video.
+        add_several(tr!("Audio"), "audio", tracks(&contents.audio));
         let mut subtitles = tracks(&contents.subtitles);
         if !subtitles.is_empty() {
-            subtitles.insert(0, (NONE, "Off".to_owned()));
+            subtitles.insert(0, (NONE, tr_in!("subtitles", "Off").to_owned()));
         }
-        add("Subtitles", "subtitles", subtitles);
+        add(tr!("Subtitles"), "subtitles", subtitles);
     }
 
     fn set(&self, name: &str, number: i64) {
@@ -197,8 +202,8 @@ impl Choices {
 /// The commands for larger places.
 fn views() -> gio::Menu {
     let views = gio::Menu::new();
-    views.append(Some("Theater Mode"), Some("win.theater"));
-    views.append(Some("Fullscreen"), Some("win.fullscreen"));
+    views.append(Some(tr!("Theater Mode")), Some("win.theater"));
+    views.append(Some(tr!("Fullscreen")), Some("win.fullscreen"));
     views
 }
 
@@ -227,7 +232,8 @@ impl Styles {
         let styles = gio::Menu::new();
         for style in Style::ALL {
             let action = format!("{STYLES}.style");
-            let item = gio::MenuItem::new(Some(style.name()), None);
+            let name = translation::find_in("visualizer", style.name());
+            let item = gio::MenuItem::new(Some(name), None);
             item.set_action_and_target_value(Some(&action), Some(&style.key().to_variant()));
             styles.append_item(&item);
         }
@@ -257,8 +263,12 @@ fn chosen(tracks: &[Track]) -> i64 {
 
 /// Its number, counted as players do, and how long it is, such as `Title 2 · 62:03`.
 fn describe_title(title: &DiscTitle) -> String {
-    let length = clock(title.length.as_secs());
-    format!("Title {} · {length}", title.number + 1)
+    tr!(
+        // Translators: A video of a DVD or Blu-ray disc, as in “Title 2 · 62:03”.
+        "Title {number} · {length}",
+        number = title.number + 1,
+        length = clock(title.length.as_secs())
+    )
 }
 
 /// Its name and where it starts, such as `Second song · 4:05`.
@@ -266,7 +276,8 @@ fn describe_chapter(index: i64, chapter: &Chapter) -> String {
     let title = printable_string(chapter.title.trim());
     let start = clock(chapter.start.as_secs());
     if title.is_empty() {
-        format!("Chapter {} · {start}", index + 1)
+        // Translators: {start} is where the chapter starts in the video, as in “4:05”.
+        tr!("Chapter {number} · {start}", number = index + 1, start)
     } else {
         format!("{title} · {start}")
     }
@@ -278,12 +289,12 @@ fn describe(track: &Track) -> String {
         // `pcm_bluray` is PCM for whoever chooses.
         let codec = track.codec.split('_').next().unwrap_or_default();
         let channels = match channels {
-            1 => "mono".to_owned(),
-            2 => "stereo".to_owned(),
+            1 => tr!("mono").to_owned(),
+            2 => tr!("stereo").to_owned(),
             6 => "5.1".to_owned(),
             7 => "6.1".to_owned(),
             8 => "7.1".to_owned(),
-            channels => format!("{channels} channels"),
+            channels => tr_count!("{channels} channel", "{channels} channels", channels),
         };
         format!("{} {channels}", codec.to_uppercase())
     });
@@ -292,7 +303,7 @@ fn describe(track: &Track) -> String {
     let parts = [title, language, format.unwrap_or_default()];
     let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
     if parts.is_empty() {
-        format!("Track {}", track.number)
+        tr!("Track {number}", number = track.number)
     } else {
         parts.join(" · ")
     }

@@ -13,6 +13,7 @@ use gtk::{gdk, gio, glib, graphene, pango, prelude::*};
 use media_organizer::{
     lyrics::{self, Lyrics},
     tags::Field,
+    tr,
 };
 
 /// How opaque the lines are that are not heard now.
@@ -198,7 +199,9 @@ impl Words {
         let (lyrics, source) = self.choose();
         self.source.set_visible(source.is_some());
         if let Some(name) = source {
-            self.source.set_text(&format!("From {name}"));
+            // Translators: {file} is the name of the file beside the song that has the lyrics.
+            let source = tr!("From {file}", file = name);
+            self.source.set_text(&source);
         }
         if *self.lyrics.borrow() == lyrics {
             return;

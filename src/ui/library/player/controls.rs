@@ -3,6 +3,8 @@
 use gtk::{accessible::Property, pango, prelude::*};
 use media_organizer::tags::Field;
 
+use media_organizer::{tr, tr_in};
+
 use super::{super::artwork::Cover, FULL, fields::Fields, flexible::Flexible, yielding::Yielding};
 use crate::ui::{
     appearance::Panel,
@@ -42,13 +44,14 @@ pub(in crate::ui::library) struct Controls {
 
 impl Controls {
     pub(super) fn new() -> Self {
-        let button = control::<gtk::Button>("win.play-pause", "Play", Icon::Play);
+        let button =
+            control::<gtk::Button>("win.play-pause", tr_in!("command", "Play"), Icon::Play);
         let transport = row(8);
         for button in [
-            &control("win.previous", "Previous (Ctrl+B)", Icon::Previous),
+            &control("win.previous", tr!("Previous (Ctrl+B)"), Icon::Previous),
             &button,
-            &control("win.stop", "Stop (Ctrl+Shift+P)", Icon::Stop),
-            &control("win.next", "Next (Ctrl+N)", Icon::Next),
+            &control("win.stop", tr!("Stop (Ctrl+Shift+P)"), Icon::Stop),
+            &control("win.next", tr!("Next (Ctrl+N)"), Icon::Next),
         ] {
             button.set_css_classes(&["transport"]);
             button.set_valign(gtk::Align::Center);
@@ -67,16 +70,16 @@ impl Controls {
             .width_chars(5)
             .xalign(1.0)
             .build();
-        let shuffle = icon("win.shuffle", "Shuffle (Ctrl+U)", Icon::Shuffle);
-        let repeat = icon("win.repeat", "Repeat", Icon::Repeat);
-        let crossfade = icon("win.crossfade", "Crossfade", Icon::Crossfade);
-        let equalizer = icon("win.equalizer", "Equalizer", Icon::Equalizer);
-        let picture = icon("win.picture", "Visualizer", Icon::Visualizer);
-        let mute = icon("win.mute", "Mute (Ctrl+M)", Icon::Speaker(3));
-        let seek = track("Position", 1.0);
+        let shuffle = icon("win.shuffle", tr!("Shuffle (Ctrl+U)"), Icon::Shuffle);
+        let repeat = icon("win.repeat", tr!("Repeat: off"), Icon::Repeat);
+        let crossfade = icon("win.crossfade", tr!("Crossfade"), Icon::Crossfade);
+        let equalizer = icon("win.equalizer", tr!("Equalizer: off"), Icon::Equalizer);
+        let picture = icon("win.picture", tr!("Visualizer"), Icon::Visualizer);
+        let mute = icon("win.mute", tr!("Mute (Ctrl+M)"), Icon::Speaker(3));
+        let seek = track(tr_in!("player", "Position"), 1.0);
         seek.set_increments(STEPS.0, STEPS.1);
         seek.set_sensitive(false);
-        let volume = track("Volume", FULL);
+        let volume = track(tr_in!("player", "Volume"), FULL);
         volume.set_increments(5.0, 20.0);
         volume.set_round_digits(0);
         let favorite = icon(

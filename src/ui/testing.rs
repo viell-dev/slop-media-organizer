@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use gtk::{gdk, glib, prelude::*};
+use gtk::{gdk, gio, glib, prelude::*};
 
 use media_organizer::{
     folder::{Column, Columns},
@@ -83,15 +83,8 @@ pub(super) fn widgets<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>) -> Vec<
 
 /// Count the texts in the test language and list those without its brackets.
 pub(super) fn unmarked(root: &impl IsA<gtk::Widget>) -> (usize, Vec<String>) {
-    let mut missing = Vec::new();
-    let mut marked = 0;
-    let mut check = |text: &str| {
-        if text.starts_with('⟦') && text.ends_with('⟧') {
-            marked += 1;
-        } else if !text.is_empty() {
-            missing.push(text.to_owned());
-        }
-    };
+    let mut texts = Vec::new();
+    let mut check = |text: &str| texts.push(text.to_owned());
     // GTK moves its only tooltip into the window under the pointer. It keeps the text of the last
     // one while it is hidden, which can be from an earlier window.
     let tooltip = glib::Type::from_name("GtkTooltipWindow");
@@ -121,9 +114,37 @@ pub(super) fn unmarked(root: &impl IsA<gtk::Widget>) -> (usize, Vec<String>) {
             check(&window.title().unwrap_or_default());
         }
     }
+    sort_out(texts)
+}
+
+/// The same for the labels of a menu and those of the menus in it, whether they are open or not.
+pub(super) fn unmarked_in_menu(menu: &impl IsA<gio::MenuModel>) -> (usize, Vec<String>) {
+    let mut texts = Vec::new();
+    let mut menus = vec![menu.clone().upcast::<gio::MenuModel>()];
+    while let Some(menu) = menus.pop() {
+        for item in 0..menu.n_items() {
+            let label = menu.item_attribute_value(item, gio::MENU_ATTRIBUTE_LABEL, None);
+            texts.extend(label.and_then(|label| label.get::<String>()));
+            let links = [gio::MENU_LINK_SECTION, gio::MENU_LINK_SUBMENU];
+            menus.extend(
+                links
+                    .into_iter()
+                    .filter_map(|link| menu.item_link(item, link)),
+            );
+        }
+    }
+    sort_out(texts)
+}
+
+fn sort_out(texts: Vec<String>) -> (usize, Vec<String>) {
+    let is_marked = |text: &String| text.starts_with('⟦') && text.ends_with('⟧');
+    let (marked, mut missing): (Vec<_>, Vec<_>) = texts
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .partition(is_marked);
     missing.sort_unstable();
     missing.dedup();
-    (marked, missing)
+    (marked.len(), missing)
 }
 
 /// Scroll to the end of a list. The scrollbars, which lie over the edges, do not cover its last row
