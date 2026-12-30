@@ -112,7 +112,7 @@ pub struct Row {
     pub base: PathBuf,
     /// Its new folder within that.
     pub folder: PathBuf,
-    /// Its new name to show.
+    /// Its new name to show, or a text that says it gets none.
     pub name: String,
     /// Its new path, if it gets one.
     pub to: Option<PathBuf>,
@@ -649,13 +649,14 @@ impl Naming<'_> {
             None => extension(song, template),
         };
         let mut errors = Vec::new();
+        let is_known = !matches!(song.entry.content, Known::Unreadable { .. });
         let name = self.write(&template.file, disc.is_some(), find);
         let name = shorten(&name, &extension, limit);
         let mut to = Some(base.join(&folder).join(format!("{name}{extension}")));
         if name.is_empty() {
             to = None;
             // Without its tags, that says it all.
-            if !matches!(song.entry.content, Known::Unreadable { .. }) {
+            if is_known {
                 errors.push(self.emptiness(find));
             }
         }
@@ -679,18 +680,15 @@ impl Naming<'_> {
             );
         }
         let shown = if name.is_empty() {
-            tr!(
-                // Translators: A missing file name in the preview, before the extension.
-                "(empty)"
-            )
+            nameless(from, is_known && !self.missing(find).is_empty())
         } else {
-            &name
+            format!("{name}{extension}")
         };
         Row {
             from: from.to_owned(),
             base: base.to_owned(),
             folder,
-            name: format!("{shown}{extension}"),
+            name: shown,
             to,
             errors,
             warnings: Vec::new(),
@@ -700,8 +698,8 @@ impl Naming<'_> {
         }
     }
 
-    /// Why a file name is empty.
-    fn emptiness(&self, find: name::Find<'_>) -> String {
+    /// The values in the file name of the template that a file does not have.
+    fn missing(&self, find: name::Find<'_>) -> Vec<Value> {
         let mut missing = Vec::new();
         for part in &self.template.file {
             if let Content::Value(written) = &part.content
@@ -711,6 +709,12 @@ impl Naming<'_> {
                 missing.push(written.value);
             }
         }
+        missing
+    }
+
+    /// Why a file name is empty.
+    fn emptiness(&self, find: name::Find<'_>) -> String {
+        let missing = self.missing(find);
         if missing.is_empty() {
             return tr!("The new name is empty.").to_owned();
         }
@@ -723,6 +727,20 @@ impl Naming<'_> {
             "The new name is empty, as the file has no {missing}.",
             missing
         )
+    }
+}
+
+/// What stands for the new name of a file that gets none.
+fn nameless(from: &Path, lacks_tags: bool) -> String {
+    let file = from.file_name().unwrap_or_default().to_string_lossy();
+    if lacks_tags {
+        tr!(
+            // Translators: This stands in place of the new name of a file in Rename Files.
+            "{file} gets no name, as the tags for it are missing",
+            file
+        )
+    } else {
+        tr!("{file} gets no name", file)
     }
 }
 

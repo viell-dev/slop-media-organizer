@@ -187,6 +187,8 @@ impl Widgets {
         let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         self.note.set_hexpand(true);
         self.note.set_xalign(1.0);
+        self.note.set_wrap(true);
+        self.note.set_lines(2);
         bottom.append(&self.undo);
         bottom.append(&self.note);
         bottom.append(&self.bar);
@@ -468,13 +470,21 @@ impl RenameFiles {
         self.action.set(plan.action());
         let about = self.about(self.templates.borrow().chosen());
         widgets.about.set_text(&about);
-        widgets.commit.set_label(&command(plan.action(), names));
+        // It does not read as if it could be used while something is in the way.
+        let failed = plan.errors() > 0;
+        if failed || plan.trouble.is_some() {
+            widgets.commit.set_label(verb(plan.action()));
+        } else {
+            widgets.commit.set_label(&command(plan.action(), names));
+        }
         widgets.count(Some(&plan));
         // A file that stays for another reason has no new name.
         let all_go = plan.songs.iter().all(|row| row.to.is_some());
-        let same = plan.trouble.is_none() && plan.errors() == 0 && changed == 0 && all_go;
+        let same = plan.trouble.is_none() && !failed && changed == 0 && all_go;
         widgets.note.set_text(if same {
             tr!("All files have these names already.")
+        } else if failed {
+            tr!("Correct the errors first.")
         } else {
             ""
         });
@@ -485,7 +495,6 @@ impl RenameFiles {
         });
         let message = self.message.take().or(trouble);
         self.tell(message.as_ref());
-        let failed = plan.errors() > 0;
         self.plan.replace(Some(plan));
         // This says at once why no file can be renamed.
         if failed && message.is_none() {

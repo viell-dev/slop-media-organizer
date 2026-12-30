@@ -2394,15 +2394,6 @@ msgstr ""
 msgid "Its new path would be too long."
 msgstr ""
 
-#. Translators: A missing file name in the preview, before the extension.
-#. Translators: There is no value.
-#. Translators: Stands where the value of a tag would be.
-#: src/rename/plan.rs src/ui/cells/lookup/compare.rs src/ui/cells/recovery.rs
-#: src/ui/issues.rs src/ui/library/now_playing.rs src/ui/settings/files.rs
-#: src/ui/wizard/field.rs
-msgid "(empty)"
-msgstr ""
-
 #: src/rename/plan.rs
 msgid "The new name is empty."
 msgstr ""
@@ -2415,6 +2406,17 @@ msgstr ""
 #: src/rename/plan.rs
 #, rust-format
 msgid "The new name is empty, as the file has no {missing}."
+msgstr ""
+
+#. Translators: This stands in place of the new name of a file in Rename Files.
+#: src/rename/plan.rs
+#, rust-format
+msgid "{file} gets no name, as the tags for it are missing"
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "{file} gets no name"
 msgstr ""
 
 #: src/rename/plan.rs
@@ -6150,6 +6152,14 @@ msgid "{changes} · {library} library only"
 msgid_plural "{changes} · {library} library only"
 msgstr[0] ""
 msgstr[1] ""
+
+#. Translators: There is no value.
+#. Translators: Stands where the value of a tag would be.
+#: src/ui/cells/lookup/compare.rs src/ui/cells/recovery.rs src/ui/issues.rs
+#: src/ui/library/now_playing.rs src/ui/settings/files.rs
+#: src/ui/wizard/field.rs
+msgid "(empty)"
+msgstr ""
 
 #. Translators: No track of the release belongs to this file.
 #: src/ui/cells/lookup/compare.rs
@@ -10812,6 +10822,10 @@ msgstr ""
 
 #: src/ui/rename/window.rs
 msgid "All files have these names already."
+msgstr ""
+
+#: src/ui/rename/window.rs
+msgid "Correct the errors first."
 msgstr ""
 
 #: src/ui/rename/window.rs
