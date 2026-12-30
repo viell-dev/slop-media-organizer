@@ -25,6 +25,7 @@ use super::{
     parent,
 };
 use crate::{
+    disc,
     issues::access_reason,
     library::{Renamed, RenamedFiles},
     mounts::Mounts,
@@ -464,12 +465,22 @@ impl Renames {
         let mut stays = HashMap::new();
         let leaving = record.files.iter().filter(|_| record.act != Act::Copy);
         let leaving: HashSet<_> = leaving.map(|file| key(&file.to)).collect();
+        let mut discs = Disc::all(&record);
+        if record.act != Act::Copy {
+            errors.extend(Disc::in_the_way(&discs));
+        }
         for file in &record.files {
             let (from, to) = (file.from.display(), file.to.display());
+            // A copy of a disc is deleted as a whole or not at all.
+            let disc = discs.iter_mut().find(|disc| file.to.starts_with(&disc.to));
+            let mut disc = disc.filter(|_| record.act == Act::Copy);
             let found = match look(&file.to) {
                 Ok(Some(found)) => found,
                 Ok(None) => {
-                    notes.push(format!("{to} is not there any more."));
+                    match &mut disc {
+                        Some(disc) => disc.keep(Stays::Changed),
+                        None => notes.push(format!("{to} is not there any more.")),
+                    }
                     continue;
                 }
                 Err(error) => {
@@ -482,25 +493,15 @@ impl Renames {
             };
             if record.act == Act::Copy {
                 let kept = kept(&file.to).map_err(|error| vec![error])?;
-                if is_same(&found, file.mark, file.touched)
-                    && kept.is_none_or(|kept| kept == file.kept())
-                {
-                    match Stat::at(&file.from) {
-                        Ok(original) if file.was.fits(Mark::from(&original)) => {
-                            copies.push(file);
-                            continue;
-                        }
-                        Ok(_) => notes.push(format!(
-                            "{to} stays, as {from} is not the same as it was when it was copied."
-                        )),
-                        Err(_) => {
-                            notes.push(format!("{to} stays, as {from} is not there any more."));
-                        }
-                    }
-                } else {
-                    notes.push(format!(
-                        "{to} has changed since it was copied, so it stays."
-                    ));
+                let same = is_same(&found, file.mark, file.touched)
+                    && kept.is_none_or(|kept| kept == file.kept());
+                let Some((why, note)) = why_copy_stays(file, same) else {
+                    copies.push(file);
+                    continue;
+                };
+                match &mut disc {
+                    Some(disc) => disc.keep(why),
+                    None => notes.push(note),
                 }
                 if let Some(stem) = paired_name(file) {
                     stays.insert((stem, file.song), &file.to);
@@ -520,29 +521,141 @@ impl Renames {
                 }
             }
         }
-        // The sheet can come before the recording or after it.
-        for file in copies {
-            if !stays.is_empty()
-                && let Some(stem) = paired_name(file)
-                && let Some(other) = stays.get(&(stem, !file.song))
-            {
-                let (to, other) = (file.to.display(), other.display());
-                notes.push(format!(
-                    "{to} stays with {other} to keep the recording and its CUE sheet together."
-                ));
-                continue;
-            }
-            work.unwanted.push(Unwanted {
-                copy: file.to.clone(),
-                original: file.from.clone(),
-                mark: file.was,
-            });
-        }
+        notes.extend(discs.iter().filter_map(Disc::note));
+        let of_kept_disc = |path: &Path| {
+            let mut kept = discs.iter().filter(|disc| disc.kept.is_some());
+            kept.any(|disc| path.starts_with(&disc.to))
+        };
+        // Its folders without files stay as well.
+        work.emptied.retain(|folder| !of_kept_disc(folder));
+        let copies = copies.into_iter().filter(|file| !of_kept_disc(&file.to));
+        work.unwanted = unwanted(copies, &stays, &mut notes);
         if errors.is_empty() {
             Ok((work, notes))
         } else {
             Err(errors)
         }
+    }
+}
+
+/// The copies to delete, of those that are as they were made. The sheet can come before the
+/// recording or after it, and one of them stays if the other does.
+fn unwanted<'a>(
+    copies: impl Iterator<Item = &'a Moved>,
+    stays: &HashMap<(String, bool), &PathBuf>,
+    notes: &mut Vec<String>,
+) -> Vec<Unwanted> {
+    let mut unwanted = Vec::new();
+    for file in copies {
+        if !stays.is_empty()
+            && let Some(stem) = paired_name(file)
+            && let Some(other) = stays.get(&(stem, !file.song))
+        {
+            let (to, other) = (file.to.display(), other.display());
+            notes.push(format!(
+                "{to} stays with {other} to keep the recording and its CUE sheet together."
+            ));
+            continue;
+        }
+        unwanted.push(Unwanted {
+            copy: file.to.clone(),
+            original: file.from.clone(),
+            mark: file.was,
+        });
+    }
+    unwanted
+}
+
+/// Why the copy of a file stays when its copying is undone, if it does, with what to tell of a file
+/// by itself. It is the `same` if neither the copy nor what the library has for it has changed.
+fn why_copy_stays(file: &Moved, same: bool) -> Option<(Stays, String)> {
+    let (from, to) = (file.from.display(), file.to.display());
+    if !same {
+        let note = format!("{to} has changed since it was copied, so it stays.");
+        return Some((Stays::Changed, note));
+    }
+    let note = match Stat::at(&file.from) {
+        Ok(original) if file.was.fits(Mark::from(&original)) => return None,
+        Ok(_) => format!("{to} stays, as {from} is not the same as it was when it was copied."),
+        Err(_) => format!("{to} stays, as {from} is not there any more."),
+    };
+    Some((Stays::Original, note))
+}
+
+/// Why the copy of a disc stays when its copying is undone.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Stays {
+    /// The copy is not as it was made, or what the library has for it is not.
+    Changed,
+    /// The disc that it was made of is not as it was.
+    Original,
+}
+
+/// A disc that is a folder, among the files of a rename. All its files are in that folder, and no
+/// others of the rename are.
+#[derive(Debug)]
+struct Disc {
+    /// Its folder before the rename.
+    from: PathBuf,
+    /// Its folder since.
+    to: PathBuf,
+    /// Why its copy stays, if it does.
+    kept: Option<Stays>,
+}
+
+impl Disc {
+    /// The discs of a rename. The library has each by its index, whose path tells the folder.
+    fn all(record: &Record) -> Vec<Self> {
+        let files = record.files.iter().filter(|file| file.song);
+        let discs = files.filter_map(|file| {
+            let to = disc::folder(&file.to)?;
+            let index = file.to.strip_prefix(to).ok()?;
+            let from = file.from.ancestors().nth(index.components().count())?;
+            file.from.ends_with(index).then(|| Self {
+                from: from.to_owned(),
+                to: to.to_owned(),
+                kept: None,
+            })
+        });
+        discs.collect()
+    }
+
+    /// The first reason counts: the copy says more than the original.
+    fn keep(&mut self, why: Stays) {
+        self.kept.get_or_insert(why);
+    }
+
+    /// What to tell about a copy that stays.
+    fn note(&self) -> Option<String> {
+        let (from, to) = (self.from.display(), self.to.display());
+        Some(match self.kept? {
+            Stays::Changed => format!(
+                "The copy of the disc at {to} has changed since it was made, so all of it stays."
+            ),
+            Stays::Original => format!(
+                "The copy of the disc at {to} stays, as the disc at {from} is not the same as it \
+                 was when it was copied."
+            ),
+        })
+    }
+
+    /// Why discs cannot go back: something else is where the folder of one was. A disc never goes
+    /// into a folder that is there, or it would be one with what that has. Its own folder in other
+    /// capitals, the folder around it and one that another disc leaves are not in the way.
+    fn in_the_way(discs: &[Self]) -> Vec<String> {
+        let id = |folder: &Path| Stat::at(folder).ok().map(|found| found.id);
+        let left: HashSet<_> = discs.iter().filter_map(|disc| id(&disc.to)).collect();
+        let taken = discs.iter().filter(|disc| {
+            let there = fs::symlink_metadata(&disc.from).is_ok();
+            let free = disc.to.starts_with(&disc.from)
+                || id(&disc.from).is_some_and(|id| left.contains(&id));
+            there && !free
+        });
+        let taken = taken.map(|disc| {
+            let from = disc.from.display();
+            format!("There is something else at {from} by now.")
+        });
+        taken.collect()
     }
 }
 

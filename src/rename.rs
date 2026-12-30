@@ -13,7 +13,7 @@ pub mod text;
 mod value;
 mod work;
 
-pub use plan::{Plan, Row, Selection, Song};
+pub use plan::{Plan, Refused, Row, Selection, Song};
 pub use replace::{Found, Replacement, Replacements, shorten};
 pub use template::{
     Action, Case, Condition, Content, Level, Missing, Part, Place, Template, Test, When, Written,

@@ -6,7 +6,7 @@ mod others;
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
-    io,
+    fs, io,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -27,6 +27,7 @@ use crate::{
     disc, incoming,
     library::{Content as Known, Entry, Info, Presence, Stamp},
     mounts::{self, Mounts},
+    stat::Stat,
     tags::{self, Custom, Format, Kept},
 };
 
@@ -185,7 +186,7 @@ impl Selection {
     /// Read the files again that have changed since the library did.
     fn look(&mut self) {
         let mut folders = HashMap::new();
-        let mut mounts = None;
+        let mut places = None;
         let discs = self.songs.iter().map(|song| {
             let folder = parent(&song.path);
             let around = folders
@@ -193,8 +194,11 @@ impl Selection {
                 .or_insert_with(|| disc::around(folder));
             let disc = around.or_else(|| disc::folder(&song.path));
             let disc = disc.or_else(|| disc::directly_around(&song.path))?;
-            let mounts = mounts.get_or_insert_with(Mounts::now);
-            Some(self.of_disc(song, disc, mounts))
+            let places = places.get_or_insert_with(|| {
+                let kept = self.shared.iter().chain(&self.libraries);
+                (Mounts::now(), kept.map(|kept| real(kept)).collect())
+            });
+            Some(Self::of_disc(song, disc, places))
         });
         self.discs = discs.collect();
         for (song, elsewhere) in self.songs.iter_mut().zip(&mut self.elsewhere) {
@@ -221,31 +225,34 @@ impl Selection {
         }
     }
 
-    /// What a file has to do with the disc whose folder it is in.
-    fn of_disc(&self, song: &Song, disc: &Path, mounts: &Mounts) -> OfDisc {
+    /// What a file has to do with the disc whose folder it is in. The drives come with the real
+    /// paths of the folders that stay where they are.
+    fn of_disc(song: &Song, disc: &Path, places: &(Mounts, Vec<PathBuf>)) -> OfDisc {
+        const DRIVE: &str = "Its folder is a drive, so it can only be copied.";
+        let (mounts, kept) = places;
         let name = disc.file_name().unwrap_or(disc.as_os_str()).display();
+        let stays = |why: &str| OfDisc::Stays(format!("The disc {name} stays as it is, as {why}."));
         if disc::folder(&song.path) != Some(disc) {
             let warning = format!("It is a part of the disc {name}, which only moves as a whole.");
             return OfDisc::Stays(warning);
         }
         let inside = match inside(disc, &song.path) {
             Ok(inside) => Arc::new(inside),
-            Err(why) => return OfDisc::Stays(format!("The disc {name} stays as it is, as {why}.")),
+            Err(why) => return stays(why),
         };
-        let kept = self
-            .shared
-            .iter()
-            .chain(&self.libraries)
-            .chain([&song.base]);
-        let held = if mounts.of(disc) == disc {
-            Some("Its folder is a drive, so it can only be copied.")
-        } else if kept.into_iter().any(|kept| kept.starts_with(disc)) {
-            Some(
+        // A folder can have another path through a link, which is how a library folder can be
+        // given.
+        let (place, base) = (real(disc), real(&song.base));
+        let mut kept = kept.iter().chain([&base]);
+        let held = match mounts::mounted_in(&place) {
+            _ if mounts.of(disc) == disc => Some(DRIVE),
+            Ok(Some(drive)) if drive == place => Some(DRIVE),
+            Ok(Some(_)) => return stays("a part of it is another drive"),
+            _ if kept.any(|kept| kept.starts_with(&place)) => Some(
                 "Its folder stays where it is, as a library folder or the folder in view does. \
                  So it can only be copied.",
-            )
-        } else {
-            None
+            ),
+            _ => None,
         };
         OfDisc::Whole {
             folder: disc.to_owned(),
@@ -351,8 +358,14 @@ impl Selection {
             };
             let limit = limits.entry(base);
             let limit = limit.or_insert_with(|| system::longest_name(existing(base)));
-            naming.row((song, self.disc(index)), base, *limit, &|value| {
-                value.of(&song.entry, *sound, &self.custom)
+            let disc = self.disc(index);
+            naming.row((song, disc), base, *limit, &|value| match (value, disc) {
+                // The path that the library has for it can be without that folder.
+                (Value::FileName, Some((folder, _))) => {
+                    let name = folder.file_name().unwrap_or_default();
+                    name.to_string_lossy().into_owned()
+                }
+                _ => value.of(&song.entry, *sound, &self.custom),
             })
         });
         let mut plan = Plan {
@@ -399,11 +412,12 @@ impl Selection {
         }
         // What a file leaves is free for a file, and the folder of a disc for another disc. That
         // folder is still there when the files get their names.
-        let leaving = [false, true].map(|disc| {
-            let rows = plan.songs.iter().filter(|row| row.disc.is_some() == disc);
-            let rows = rows.filter(|_| !copies);
-            rows.map(|row| key(&row.from)).collect::<HashSet<_>>()
-        });
+        let files = plan
+            .songs
+            .iter()
+            .filter(|row| row.disc.is_none() && !copies);
+        let leaving: HashSet<_> = files.map(|row| key(&row.from)).collect();
+        let left = plan.left_by_discs();
         let discs = plan.songs.iter().enumerate().filter_map(|(index, row)| {
             let to = row.to.as_ref().filter(|_| row.disc.is_some())?;
             Some((index, PathBuf::from(key(to))))
@@ -448,8 +462,11 @@ impl Selection {
                         "It would be in the folder of the disc {disc}, which moves as a whole."
                     ));
                 }
-                let leaving = &leaving[usize::from(row.disc.is_some())];
-                errors.extend(names.problem(&mut self.folders, to, leaving));
+                errors.extend(match &row.disc {
+                    Some(_) => unusable(&mut self.folders, to)
+                        .or_else(|| occupied(&mut self.folders, to, &left)),
+                    None => names.problem(&mut self.folders, to, &leaving),
+                });
                 let folder = parent(to);
                 let link = links.entry(folder.to_owned());
                 let link = link.or_insert_with(|| linked(folder, &self.libraries));
@@ -711,14 +728,48 @@ impl Names {
         to: &Path,
         leaving: &HashSet<String>,
     ) -> Option<String> {
-        if let Listing::Failed(reason) = folders.get(parent(to)) {
-            let folder = parent(to).display();
-            return Some(format!("The folder {folder} cannot be used: {reason}."));
+        if let Some(unusable) = unusable(folders, to) {
+            return Some(unusable);
         }
         let folder = self.taken(folders, to, leaving)?;
         let what = if folder { "folder" } else { "file" };
         Some(format!("There is a {what} with this name already."))
     }
+}
+
+/// Why nothing can be put at this path, if its folder cannot be read.
+fn unusable(folders: &mut Folders, to: &Path) -> Option<String> {
+    let Listing::Failed(reason) = folders.get(parent(to)) else {
+        return None;
+    };
+    let folder = parent(to).display();
+    Some(format!("The folder {folder} cannot be used: {reason}."))
+}
+
+/// Why a disc cannot have this folder, if something is there already. A disc never goes into a
+/// folder that is there, or it would be one with what that has. As for files, a name that differs
+/// only in capitals is the same. The folders that discs leave are not in the way. They are known by
+/// their numbers on the drive, as a name tells too little where capitals count: beside `live`
+/// there can be another `Live`.
+fn occupied(folders: &mut Folders, to: &Path, left: &HashSet<(u64, u64)>) -> Option<String> {
+    let folder = parent(to);
+    let name = to.file_name()?.to_string_lossy().to_lowercase();
+    let items = folders.items(folder).iter();
+    let mut alike = items.filter(|item| item.name.to_string_lossy().to_lowercase() == name);
+    let found = alike.find(|item| {
+        let found = Stat::at(&folder.join(&item.name));
+        !found.is_ok_and(|found| left.contains(&found.id))
+    })?;
+    let what = match found.kind {
+        Kind::Folder | Kind::Foreign => "folder",
+        _ => "file",
+    };
+    Some(format!("There is a {what} with this name already."))
+}
+
+/// The path of a folder without links, or the given one if that cannot be told.
+fn real(folder: &Path) -> PathBuf {
+    fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned())
 }
 
 /// Which folders can be changed, as far as that was asked.
@@ -822,11 +873,49 @@ impl Plan {
         self.trouble.is_none() && self.errors() == 0 && self.changed() > 0
     }
 
-    /// What there is to do for this, if it [can be done](Self::is_ready).
-    #[must_use]
-    pub fn work(self) -> Option<Work> {
+    /// The folders that discs leave or keep as their own, by their numbers on the drive.
+    fn left_by_discs(&self) -> HashSet<(u64, u64)> {
+        let copies = self.action == Action::Copy;
+        let discs = self.songs.iter().filter(|row| row.disc.is_some());
+        let leaving = discs.filter(|row| !copies && row.to.is_some());
+        let ids = leaving.filter_map(|row| Stat::at(&row.from).ok());
+        ids.map(|found| found.id).collect()
+    }
+
+    /// Why the plan is not true any more, if a disc is not as it was when the plan was made: the
+    /// files of a disc are only renamed together, so each of them has to be known.
+    fn outdated(&self) -> Option<String> {
+        let copies = self.action == Action::Copy;
+        let left = self.left_by_discs();
+        let mut folders = Folders::default();
+        let mut rows = self.songs.iter().filter(|row| copies || row.changes());
+        rows.find_map(|row| {
+            let (known, to) = (row.disc.as_ref()?, row.to.as_ref()?);
+            let now = inside(&row.from, &row.from.join(&known.index));
+            let free = occupied(&mut folders, to, &left).is_none();
+            let same = now.is_ok_and(|now| now == **known) && free;
+            let name = row.from.file_name().unwrap_or(row.from.as_os_str());
+            (!same).then(|| {
+                format!(
+                    "The disc {} or its new place is not as it was when this preview was made. \
+                     Nothing was renamed.",
+                    name.display()
+                )
+            })
+        })
+    }
+
+    /// What there is to do for this.
+    ///
+    /// # Errors
+    /// Returns why there is nothing to do: the plan [cannot be done](Self::is_ready), or a disc has
+    /// changed since it was made.
+    pub fn work(self) -> Result<Work, Refused> {
         if !self.is_ready() {
-            return None;
+            return Err(Refused::NotReady);
+        }
+        if let Some(outdated) = self.outdated() {
+            return Err(Refused::Outdated(outdated));
         }
         let copies = self.action == Action::Copy;
         let mut work = Work {
@@ -867,8 +956,17 @@ impl Plan {
             let folders = inside.folders.iter().map(|folder| to.join(folder));
             work.folders.extend(folders);
         }
-        Some(work)
+        Ok(work)
     }
+}
+
+/// Why a plan gives no work.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Refused {
+    /// It has an error, or it changes nothing.
+    NotReady,
+    /// What it was made of has changed. This says so to the user, and a new plan is needed.
+    Outdated(String),
 }
 
 #[cfg(test)]

@@ -17,7 +17,9 @@ use gtk::{
     prelude::*,
 };
 use media_organizer::{
-    rename::{Action, Failure, Last, Place, Plan, Progress, Replacements, Selection, Template},
+    rename::{
+        Action, Failure, Last, Place, Plan, Progress, Refused, Replacements, Selection, Template,
+    },
     tags::Custom,
 };
 
@@ -455,7 +457,9 @@ impl RenameFiles {
         let label = format!("{verb} {}", count(names, "File", "Files"));
         widgets.commit.set_label(&label);
         widgets.count(Some(&plan));
-        let same = plan.trouble.is_none() && plan.errors() == 0 && changed == 0;
+        // A file that stays for another reason has no new name.
+        let all_go = plan.songs.iter().all(|row| row.to.is_some());
+        let same = plan.trouble.is_none() && plan.errors() == 0 && changed == 0 && all_go;
         widgets.note.set_text(if same {
             "All files have these names already."
         } else {
@@ -659,10 +663,27 @@ impl RenameFiles {
     }
 
     fn commit(self: &Rc<Self>) {
-        let work = self.plan.take().and_then(Plan::work);
-        if let Some(work) = work {
-            self.templates.borrow().remember();
-            self.start(Renaming::Do(work));
+        let Some(plan) = self.plan.take() else {
+            return;
+        };
+        match plan.work() {
+            Ok(work) => {
+                self.templates.borrow().remember();
+                self.start(Renaming::Do(work));
+            }
+            Err(Refused::NotReady) => {}
+            // The preview is made again, of the files as they are now.
+            Err(Refused::Outdated(changed)) => {
+                self.message.replace(Some(Message {
+                    title: "The files have changed".to_owned(),
+                    lines: vec![changed],
+                    halfway: false,
+                }));
+                if let Some(selection) = &mut *self.selection.borrow_mut() {
+                    selection.refresh();
+                }
+                self.update();
+            }
         }
     }
 

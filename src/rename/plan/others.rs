@@ -28,6 +28,7 @@ use crate::{
 const UNSELECTED: &str = "not all audio and video files of the folder are selected";
 const SCATTERED: &str = "the audio and video files of the folder go to different folders";
 const TAKEN: &str = "there is a file with this name already";
+const IN_DISC: &str = "it would be in the folder of a disc, which moves as a whole";
 const LINK: &str = "it is a link to another file";
 const LONG: &str = "its new name would be too long";
 
@@ -95,11 +96,11 @@ impl Selection {
             found.emptied.push(group.folder.clone());
         }
         self.follow_discs(plan, template, &groups, &mut found);
-        let left = left_by_discs(plan, &mut found);
+        let (left, wanted) = left_by_discs(plan, &mut found);
         self.settle(plan, &mut found);
         self.follow_lists(plan, &found);
         warn(plan, found.left);
-        plan.emptied = match template.action {
+        let mut emptied = match template.action {
             Action::Move => {
                 found.emptied.extend(left);
                 self.emptied(found.emptied, &template.place)
@@ -107,6 +108,15 @@ impl Selection {
             Action::Rename => self.emptied(left, &template.place),
             Action::Copy => Vec::new(),
         };
+        // That list also has the folders around those that are left.
+        if !wanted.is_empty() {
+            let is_wanted = |folder: &PathBuf| {
+                let found = Stat::at(folder);
+                found.is_ok_and(|found| wanted.contains(&found.id))
+            };
+            emptied.retain(|folder| !is_wanted(folder));
+        }
+        plan.emptied = emptied;
     }
 
     /// The folders to remove if they are empty in the end, each before the one it is in. In a
@@ -333,6 +343,21 @@ impl Selection {
             .filter_map(|row| row.to.as_deref())
             .collect();
         let songs: HashSet<_> = songs.into_iter().map(key).collect();
+        // Only a disc is in the folder that it gets.
+        let discs = plan.songs.iter().filter(|row| row.disc.is_some());
+        let discs = discs.filter_map(|row| row.to.as_deref());
+        let discs: Vec<_> = discs.map(|to| PathBuf::from(key(to))).collect();
+        let in_disc = |other: &mut Companion| {
+            let to = PathBuf::from(key(&other.to));
+            discs.iter().any(|disc| to.starts_with(disc))
+        };
+        let blocked = found.going.extract_if(.., in_disc);
+        let blocked: Vec<_> = blocked.collect();
+        found.left.extend(blocked.into_iter().map(|other| Left {
+            path: other.from,
+            why: IN_DISC,
+            songs: other.songs,
+        }));
         loop {
             let mut leaving = HashSet::new();
             if plan.action != Action::Copy {
@@ -455,16 +480,16 @@ impl Selection {
 }
 
 /// The folders that discs leave, also if they only get other names. Playlists beside them can name
-/// them.
-fn left_by_discs(plan: &Plan, found: &mut Found) -> Vec<PathBuf> {
+/// them. With them come the folders that are to be there in the end although one of these is the
+/// same: a folder of a disc can have nothing in it, and be the one that another disc leaves, or the
+/// same one in other capitals.
+fn left_by_discs(plan: &Plan, found: &mut Found) -> (Vec<PathBuf>, HashSet<(u64, u64)>) {
     let discs = plan.songs.iter().filter_map(|row| {
         let inside = row.disc.as_ref().filter(|_| row.changes())?;
         Some((&row.from, row.to.as_ref()?, inside))
     });
     let mut left = Vec::new();
-    // A folder of a disc can have nothing in it, and is to be there nevertheless. It can be the one
-    // that another disc leaves, or the same one in other capitals.
-    let mut wanted = Vec::new();
+    let mut wanted = HashSet::new();
     for (from, to, inside) in discs {
         found.folders.push((parent(from).to_owned(), true));
         left.push(from.clone());
@@ -473,8 +498,7 @@ fn left_by_discs(plan: &Plan, found: &mut Found) -> Vec<PathBuf> {
             wanted.extend(Stat::at(&to.join(inner)).map(|found| found.id));
         }
     }
-    left.retain(|folder| !Stat::at(folder).is_ok_and(|found| wanted.contains(&found.id)));
-    left
+    (left, wanted)
 }
 
 fn is_other(item: &Item) -> bool {

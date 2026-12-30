@@ -1,9 +1,8 @@
 //! What a file has that its name can be made of.
 
-use std::{borrow::Cow, path::Path};
+use std::borrow::Cow;
 
 use crate::{
-    disc,
     folder::{Column, resolution},
     library::Entry,
     tags::{Custom, DatePart, Field, Format, SEPARATOR},
@@ -194,13 +193,9 @@ impl Value {
                 let known = dates.first().and_then(|date| part.read()(date));
                 known.unwrap_or_default().to_owned()
             }
-            // A disc in a folder goes by that folder, whose name has no extension.
             Self::FileName => {
-                let folder = disc::folder(&entry.path).and_then(Path::file_name);
-                let name = folder
-                    .or_else(|| entry.path.file_stem())
-                    .unwrap_or_default();
-                name.to_string_lossy().into_owned()
+                let stem = entry.path.file_stem().unwrap_or_default();
+                stem.to_string_lossy().into_owned()
             }
             Self::Format => info.map_or("", |info| info.format.label()).to_owned(),
             Self::Quality => match lossless {

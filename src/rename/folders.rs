@@ -238,28 +238,35 @@ impl Inside {
 
 /// Look through the folder of a disc, given its index.
 ///
+/// A scan of the library lists the disc by its index and leaves out its videos: the folder that has
+/// the index, or the parts of a DVD beside an index without such a folder. Any other audio or video
+/// file is a row of the library by itself, also in a folder such as `AUDIO_TS`.
+///
 /// # Errors
 /// Returns why the folder cannot be renamed as the disc: it has more than the disc, or something
 /// that cannot go along.
 pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, &'static str> {
     const UNREAD: &str = "a folder in it cannot be read";
     let own = index.strip_prefix(folder).map_err(|_| UNREAD)?;
-    let (_, parts, _) = disc::parts(index).map_err(|_| UNREAD)?;
+    // The folder with the videos, if the disc has one.
+    let videos = own.parent().filter(|inner| !inner.as_os_str().is_empty());
     let device = Stat::at(folder).map_err(|_| UNREAD)?.id.0;
     let mut inside = Inside {
         index: own.to_owned(),
         ..Inside::default()
     };
-    // Each folder with whether it is a part of the disc itself, which has no files of the library.
+    // Each folder with whether it has the videos of the disc, which are no files of the library.
     let mut pending = vec![(PathBuf::new(), false)];
     while let Some((within, part)) = pending.pop() {
+        // The parts of a DVD without a folder for them are beside its index.
+        let loose = videos.is_none() && within.as_os_str().is_empty();
         for entry in fs::read_dir(folder.join(&within)).map_err(|_| UNREAD)? {
             let entry = entry.map_err(|_| UNREAD)?;
             let kind = entry.file_type().map_err(|_| UNREAD)?;
             let (name, full) = (entry.file_name(), entry.path());
             let path = within.join(&name);
-            let part = part || parts.contains(&full);
             if kind.is_dir() {
+                let part = part || videos == Some(&path);
                 let here = Stat::at(&full).is_ok_and(|inner| inner.id.0 == device);
                 if !here || is_trash(&name) {
                     return Err("a part of it is another drive");
@@ -277,7 +284,7 @@ pub(super) fn inside(folder: &Path, index: &Path) -> Result<Inside, &'static str
                 // That is the disc.
             } else if !part && disc::index(&full).is_some() {
                 return Err("its folder has another disc in it");
-            } else if !part && is_media(&full) {
+            } else if !part && is_media(&full) && !(loose && disc::is_part(&full)) {
                 return Err("its folder also has other audio or video files");
             } else {
                 inside.files.push(path);
