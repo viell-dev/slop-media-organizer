@@ -2,7 +2,7 @@
 //! after it. A part that is not known while a later one is has an `X` for each digit, as in
 //! ISO 8601-2: `XXXX-05` is May of an unknown year. Users only see such a date by its parts.
 
-use crate::tr_mark;
+use crate::{tr, tr_mark};
 use std::borrow::Cow;
 
 /// A part of a date.
@@ -68,10 +68,10 @@ impl DatePart {
         match self {
             _ if text.is_empty() => Ok(String::new()),
             Self::Year if digits && text.len() == 4 => Ok(text.to_owned()),
-            Self::Year => Err("Enter the year with four digits, such as 2004."),
+            Self::Year => Err(tr!("Enter the year with four digits, such as 2004.")),
             Self::Month | Self::Day if digits && text.len() <= 2 => Ok(format!("{text:0>2}")),
-            Self::Month => Err("Enter the month as a number from 1 to 12."),
-            Self::Day => Err("Enter the day as a number from 1 to 31."),
+            Self::Month => Err(tr!("Enter the month as a number from 1 to 12.")),
+            Self::Day => Err(tr!("Enter the day as a number from 1 to 31.")),
         }
     }
 }
@@ -129,7 +129,9 @@ fn read(date: &str, part: DatePart) -> Option<&str> {
 fn write(date: &str, part: DatePart, text: &str) -> Result<String, &'static str> {
     let parts = Parts::of(date)
         .filter(|parts| parts.has_place(part))
-        .ok_or("This date is not written like 2004-06-05. Change the whole date instead.")?;
+        .ok_or_else(|| {
+            tr!("This date is not written like 2004-06-05. Change the whole date instead.")
+        })?;
     let entered = part.entered(text.trim())?;
     let known = DatePart::ALL.map(|other| {
         if other == part {
@@ -139,7 +141,9 @@ fn write(date: &str, part: DatePart, text: &str) -> Result<String, &'static str>
         }
     });
     if count(known) < parts.written.len() && !parts.rest.is_empty() {
-        return Err("Other text follows in this date. Change the whole date to remove both.");
+        return Err(tr!(
+            "Other text follows in this date. Change the whole date to remove both."
+        ));
     }
     Ok(join(known) + parts.rest)
 }
@@ -210,14 +214,16 @@ fn with_hyphens(text: &str) -> Option<String> {
 pub(crate) fn replace(date: &str, text: &str) -> Result<String, &'static str> {
     let text = &*iso(text.trim());
     if has_unknown(text) {
-        return Err("Enter a month or a day without its year in its own column.");
+        return Err(tr!(
+            "Enter a month or a day without its year in its own column."
+        ));
     }
     let Some(old) = Parts::of(date).filter(|_| has_unknown(date)) else {
         return Ok(text.to_owned());
     };
     // A mistake would take the place of what is not shown as well, also once it is corrected.
     let new = Parts::of(text).filter(|_| error(text).is_none());
-    let new = new.ok_or("Enter a date like 2004, 2004-06 or 2004-06-05.")?;
+    let new = new.ok_or_else(|| tr!("Enter a date like 2004, 2004-06 or 2004-06-05."))?;
     if !new.rest.is_empty() {
         return Ok(text.to_owned());
     }
