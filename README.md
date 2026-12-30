@@ -2789,6 +2789,13 @@ once. Files of 256 MiB or more are written alone. The editor checks the selected
 the copy, then replaces the target, following symbolic links. If several rows lead to one file, edit
 only one of them. The others get what was written.
 
+If a save, conversion or CD rip is interrupted, it can leave an unfinished copy named
+`~media-organizer-….tmp` and a matching `.lock` file. The lock file records the computer’s name and
+the file numbers of both files. Refresh the folder in the library on that computer to remove them.
+If the numbers have changed, the files stay. On Linux this happens each time you connect a FAT or
+exFAT drive again. If either file stays, you can delete it by hand once Media Organizer is closed on
+every computer using the folder.
+
 For a video of many gigabytes, the copy needs as much space and takes a while, unless the file
 system shares the content of copies, as Btrfs does. The bottom bar says how much of it is done. To
 keep the tags and ratings of videos in the library only, choose **Read only** for **MP4 video**,

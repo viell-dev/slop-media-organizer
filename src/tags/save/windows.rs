@@ -88,8 +88,7 @@ pub(super) fn copy(source: &File, target: &Path, copying: &Copying<'_>) -> Resul
     let stat = source.metadata()?;
     let access = AccessList::of(source)?;
     let make = || -> Result<Pending, Error> {
-        let (empty, copy) =
-            pending::create(folder, create_new).map_err(|error| cannot_create(target, error))?;
+        let (empty, copy) = pending::create(folder, create_new).map_err(cannot_create)?;
         keep_access(source, &empty)?;
         Ok(copy)
     };

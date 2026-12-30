@@ -37,16 +37,10 @@ pub(crate) fn is_replaced(name: &OsStr) -> bool {
 /// drive. Returns whether to go on.
 pub type Copying<'a> = dyn Fn(u64) -> bool + 'a;
 
-fn cannot_create(target: &Path, error: io::Error) -> Error {
+fn cannot_create(error: io::Error) -> Error {
     match error.kind() {
         io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
-            Error::FolderNotWritable(
-                target
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned(),
-            )
+            Error::FolderNotWritable
         }
         _ => error.into(),
     }
@@ -766,17 +760,16 @@ mod tests {
     }
 
     #[test]
-    fn a_save_names_the_song_when_its_folder_is_not_writable() -> Result<(), Failure> {
+    fn a_save_explains_when_the_folder_is_not_writable() -> Result<(), Failure> {
         let (dir, path) = fixture("flac")?;
         let _locked = crate::testing::Locked::unchanged(dir.path());
         if File::create_new(dir.path().join("probe")).is_err() {
             let error = title(&read(&path)?).save(&path).unwrap_err();
             let message = error.describe(&Custom::default());
-            assert!(
-                message.contains("tone.flac") && message.contains("folder"),
-                "{message}"
+            assert_eq!(
+                message,
+                "Cannot save the file because its folder cannot be changed"
             );
-            assert!(!message.contains(".tmp") && !message.contains("~media-organizer"));
         }
         Ok(())
     }

@@ -12,6 +12,15 @@ uses [Semantic Versioning](https://semver.org/).
   ([#539](https://github.com/viell-dev/slop-media-organizer/issues/539)).
 - In a small window, the text for an empty library no longer covers the toolbar and the search field
   ([#623](https://github.com/viell-dev/slop-media-organizer/issues/623)).
+- Refreshing a folder on the same computer removes unfinished copies left by an interrupted save,
+  conversion or CD rip. **Rename Files** leaves them in place. If the folder does not allow saving,
+  **Tag editor issues** explains why beside the song
+  ([#617](https://github.com/viell-dev/slop-media-organizer/issues/617)).
+- The player, equalizer and panels keep their settings soon after a change, even if the desktop
+  ends the session without closing the window
+  ([#618](https://github.com/viell-dev/slop-media-organizer/issues/618)).
+- In **Edit Tags**, the first column leaves room for the indent of subtrack numbers
+  ([#619](https://github.com/viell-dev/slop-media-organizer/issues/619)).
 
 ## [0.1.0-alpha.48] - 2026-12-30
 
@@ -54,14 +63,6 @@ it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-
 
 ### Fixed
 
-- A library refresh removes unfinished copies left by an interrupted save, conversion or CD rip.
-  **Rename Files** leaves these copies in place. If the folder does not allow saving, the message
-  names the song ([#617](https://github.com/viell-dev/slop-media-organizer/issues/617)).
-- The player, equalizer and panels keep their settings soon after a change, even if the desktop
-  ends the session without closing the window
-  ([#618](https://github.com/viell-dev/slop-media-organizer/issues/618)).
-- In **Edit Tags**, the first column leaves room for the indent of subtrack numbers
-  ([#619](https://github.com/viell-dev/slop-media-organizer/issues/619)).
 - If a recording has the same subtracks in a CUE sheet beside it and in its tags, the tag editor
   changes both. Before, it only changed the first one, and **Library issues** then said that they are
   different ([#615](https://github.com/viell-dev/slop-media-organizer/issues/615)).

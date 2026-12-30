@@ -7,8 +7,6 @@ use std::{
     path::Path,
 };
 
-use super::{Copying, Error, Pending, cannot_create};
-use crate::pending;
 use rustix::{
     fs::{
         CWD, RenameFlags, XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query,
@@ -16,6 +14,9 @@ use rustix::{
     },
     io::Errno,
 };
+
+use super::{Copying, Error, Pending, cannot_create};
+use crate::pending;
 
 // Mode bits alone can grant the wrong access when the source has named ACL entries
 // or the new file inherited a default ACL from its parent.
@@ -111,7 +112,7 @@ pub(super) fn copy(source: &File, target: &Path, copying: &Copying<'_>) -> Resul
             .mode(0o600)
             .open(path)
     })
-    .map_err(|error| cannot_create(target, error))?;
+    .map_err(cannot_create)?;
     let [stat, temp] = [source, &copy].map(File::metadata);
     let (stat, temp) = (stat?, temp?);
     if stat.uid() != temp.uid() || stat.gid() != temp.gid() {
