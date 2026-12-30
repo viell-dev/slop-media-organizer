@@ -131,8 +131,7 @@ impl Progress {
     pub(super) fn text(&self) -> String {
         let Files { read, all } = self.files;
         match (all, self.looking) {
-            (0, false) => tr!("Refreshing · Looking for files").to_owned(),
-            (0, true) => tr!("Refreshing · Looking for files found so far").to_owned(),
+            (0, _) => tr!("Refreshing · Looking for files").to_owned(),
             (_, false) => tr_count!(
                 "Refreshing · Reading tags: {read} of {all} file",
                 "Refreshing · Reading tags: {read} of {all} files",
