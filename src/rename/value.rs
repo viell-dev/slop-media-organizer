@@ -3,9 +3,10 @@
 use std::borrow::Cow;
 
 use crate::{
-    folder::{Column, resolution},
+    folder::{Column, column_title, resolution},
     library::Entry,
     tags::{Custom, DatePart, Field, Format, SEPARATOR},
+    tr, tr_in,
 };
 
 /// A tag of a file, or something else that is known of it.
@@ -111,19 +112,13 @@ impl Value {
     /// What the column with the same is called. A custom tag that was removed since has no name.
     #[must_use]
     pub fn title(self, custom: &Custom) -> Cow<'_, str> {
-        match self {
-            Self::Tag(field) => match custom.display_name(field) {
-                "" => "Removed tag".into(),
+        match self.column() {
+            Some(Column::Tag(field)) => match custom.display_name(field) {
+                "" => tr!("Removed tag").into(),
                 name => name.into(),
             },
-            Self::DatePart(date, part) => date.display_part_name(part).into(),
-            Self::FileName => "File name".into(),
-            Self::Format => "File format".into(),
-            Self::Quality => "Lossless or lossy".into(),
-            Self::Bitrate => "Bitrate".into(),
-            Self::SampleRate => "Sample rate".into(),
-            Self::Channels => "Channels".into(),
-            Self::Resolution => "Resolution".into(),
+            Some(column) => column_title(column).into(),
+            None => tr_in!("file column", "Lossless or lossy").into(),
         }
     }
 

@@ -23,14 +23,33 @@ use crate::{
     paths,
     stat::Stat,
     tags::{Kept, SEPARATOR},
+    tr, tr_mark, translation,
 };
 
-const UNSELECTED: &str = "not all audio and video files of the folder are selected";
-const SCATTERED: &str = "the audio and video files of the folder go to different folders";
-const TAKEN: &str = "there is a file with this name already";
-const IN_DISC: &str = "it would be in the folder of a disc, which moves as a whole";
-const LINK: &str = "it is a link to another file";
-const LONG: &str = "its new name would be too long";
+const UNSELECTED: &str = tr_mark!(
+    // Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+    "not all audio and video files of the folder are selected"
+);
+const SCATTERED: &str = tr_mark!(
+    // Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+    "the audio and video files of the folder go to different folders"
+);
+const TAKEN: &str = tr_mark!(
+    // Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+    "there is a file with this name already"
+);
+const IN_DISC: &str = tr_mark!(
+    // Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+    "it would be in the folder of a disc, which moves as a whole"
+);
+const LINK: &str = tr_mark!(
+    // Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+    "it is a link to another file"
+);
+const LONG: &str = tr_mark!(
+    // Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+    "its new name would be too long"
+);
 
 /// Another file that is to go along with songs.
 struct Companion {
@@ -561,12 +580,18 @@ fn name_of(path: &Path) -> String {
 fn complain(plan: &mut Plan, list: &mut Row, songs: &[usize], followed: &Followed) {
     let name = name_of(&list.from);
     if followed.invalid {
-        list.warnings.push(format!(
-            "{name} keeps its old names because it is not UTF-8."
+        list.warnings.push(tr!(
+            // Translators: {name} is the playlist whose entries cannot be updated.
+            "{name} keeps its old names because it is not UTF-8.",
+            name
         ));
     }
     if followed.unsure {
-        let warning = format!("{name} may keep old names in it, as its encoding is not known.");
+        let warning = tr!(
+            // Translators: {name} is a playlist or CUE sheet.
+            "{name} may keep old names in it, as its encoding is not known.",
+            name
+        );
         if lists::is_playlist(&list.from) {
             list.warnings.push(warning);
         } else {
@@ -578,20 +603,25 @@ fn complain(plan: &mut Plan, list: &mut Row, songs: &[usize], followed: &Followe
     if !followed.unwritable.is_empty() {
         let (about, names): (HashSet<_>, Vec<_>) = followed.unwritable.iter().cloned().unzip();
         if lists::is_playlist(&list.from) {
-            let what = if names.len() == 1 {
-                "an old name"
+            let files = listed(&names);
+            list.warnings.push(if names.len() == 1 {
+                tr!(
+                    "The playlist keeps an old name because its encoding cannot store {files}.",
+                    files
+                )
             } else {
-                "old names"
-            };
-            list.warnings.push(format!(
-                "The playlist keeps {what} because its encoding cannot store {}.",
-                listed(&names)
-            ));
+                tr!(
+                    "The playlist keeps old names because its encoding cannot store {files}.",
+                    files
+                )
+            });
             return;
         }
-        let warning = format!(
-            "{name} keeps an old name in it, as its encoding does not have all characters of {}.",
-            listed(&names)
+        let warning = tr!(
+            // Translators: {name} is a CUE sheet, {files} lists the new file names.
+            "{name} keeps an old name in it, as its encoding does not have all characters of {files}.",
+            name,
+            files = listed(&names)
         );
         for (index, row) in plan.songs.iter_mut().enumerate() {
             if songs.contains(&index) || about.contains(&row.from) {
@@ -625,9 +655,18 @@ fn warn(plan: &mut Plan, left: Vec<Left>) {
         } else {
             place
         };
-        let stay = if names.len() == 1 { "stays" } else { "stay" };
-        let (names, place) = (listed(names), place.display());
-        let warning = format!("{names} {stay} in {place}, as {why}.");
+        let why = translation::find(why);
+        let place = place.display();
+        let warning = if let [name] = &names[..] {
+            tr!("{name} stays in {place}, as {why}.", name, place, why)
+        } else {
+            tr!(
+                "{names} stay in {place}, as {why}.",
+                names = listed(names),
+                place,
+                why
+            )
+        };
         row.warnings.push(warning);
     }
 }

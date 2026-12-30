@@ -1489,10 +1489,284 @@ msgstr ""
 msgid "it ended while it was opened"
 msgstr ""
 
+#. Translators: In “{names} stay in {place}, as …”. “it” is a folder.
+#: src/rename/folders.rs
+msgid "it has a folder that cannot be read"
+msgstr ""
+
+#. Translators: In “{names} stay in {place}, as …”. “it” is a folder.
+#. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+#. Translators: In “The disc {name} stays as it is, as a part of it is another drive.”
+#: src/rename/folders.rs src/rename/plan.rs
+msgid "a part of it is another drive"
+msgstr ""
+
+#. Translators: In “{names} stay in {place}, as …”. “it” is a folder.
+#: src/rename/folders.rs
+msgid "it has a link to another file"
+msgstr ""
+
+#. Translators: In “{names} stay in {place}, as …”. “it” is a folder.
+#. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+#: src/rename/folders.rs
+msgid "it has very many files"
+msgstr ""
+
+#. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+#: src/rename/folders.rs
+msgid "a folder in it cannot be read"
+msgstr ""
+
+#. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+#: src/rename/folders.rs
+msgid "its folder has another disc in it"
+msgstr ""
+
+#. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+#: src/rename/folders.rs
+msgid "it has a link in it"
+msgstr ""
+
+#. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+#: src/rename/folders.rs
+msgid "it has something in it that is neither a file nor a folder"
+msgstr ""
+
+#. Translators: In “The disc {name} stays as it is, as …”. “its” refers to the disc.
+#: src/rename/folders.rs
+#, rust-format
+msgid "its folder contains {path} from an unfinished copy"
+msgstr ""
+
+#. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
+#: src/rename/folders.rs
+msgid "its folder also has other audio or video files"
+msgstr ""
+
+#. Translators: “it” is a file in the Rename Files preview.
+#: src/rename/plan.rs
+msgid "This template would copy it, but not together with files that it can move."
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "{other} other file"
+msgid_plural "{other} other files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "{files} and {last}"
+msgstr ""
+
+#. Translators: “it” is a disc in the Rename Files preview.
+#: src/rename/plan.rs
+msgid "Its folder is a drive, so it can only be copied."
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "The disc {name} stays as it is, as {why}."
+msgstr ""
+
+#. Translators: “It” is a file in the Rename Files preview.
+#: src/rename/plan.rs
+#, rust-format
+msgid "It is a part of the disc {name}, which only moves as a whole."
+msgstr ""
+
+#. Translators: “it” is a disc in the Rename Files preview.
+#: src/rename/plan.rs
+msgid "Its folder stays where it is, as a library folder or the folder in view does. So it can only be copied."
+msgstr ""
+
+#. Translators: “its” refers to the file or disc being renamed.
+#: src/rename/plan.rs
+msgid "You are not allowed to change its folder."
+msgstr ""
+
+#: src/rename/plan.rs
+msgid "The songs on a CD can only be copied."
+msgstr ""
+
+#. Translators: “it” is a disc in the Rename Files preview.
+#: src/rename/plan.rs
+#, rust-format
+msgid "You are not allowed to change the folder {denied} in it."
+msgstr ""
+
+#: src/rename/plan.rs
+msgid "Windows has no files for the songs on a CD. Rip Songs can make them."
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "{files} would get the same name."
+msgstr ""
+
+#. Translators: This is about a file in the Rename Files preview.
+#: src/rename/plan.rs
+#, rust-format
+msgid "It would be in the folder of the disc {disc}, which moves as a whole."
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "You are not allowed to change the folder {folder}."
+msgstr ""
+
+#. Translators: “It” is a file in the Rename Files preview.
+#: src/rename/plan.rs
+msgid "It is a link to another file, which it would not find from the new folder."
+msgstr ""
+
+#. Translators: This is about a file in the Rename Files preview.
+#: src/rename/plan.rs
+#, rust-format
+msgid "Its folder cannot be read: {reason}."
+msgstr ""
+
+#. Translators: This is about a file in the Rename Files preview.
+#: src/rename/plan.rs
+msgid "It is not in its folder any more."
+msgstr ""
+
+#. Translators: This is about a file in the Rename Files preview.
+#: src/rename/plan.rs
+msgid "It is on another drive than the file that the library has here. Refresh the library first."
+msgstr ""
+
 #. Translators: “Its” refers to the file waiting to be renamed.
 #: src/rename/plan.rs
 #, rust-format
 msgid "Its tags could not be read: {reason}"
+msgstr ""
+
+#. Translators: This is about a file in the Rename Files preview.
+#: src/rename/plan.rs
+msgid "It is not in a library folder, so this template has no place to put it."
+msgstr ""
+
+#. Translators: This is about a file in the Rename Files preview.
+#: src/rename/plan.rs
+msgid "Its new path would be too long."
+msgstr ""
+
+#. Translators: A missing file name in the preview, before the extension.
+#. Translators: Stands where the value of a tag would be.
+#: src/rename/plan.rs src/ui/library/now_playing.rs
+msgid "(empty)"
+msgstr ""
+
+#: src/rename/plan.rs
+msgid "The new name is empty."
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "{tags} or {last}"
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "The new name is empty, as the file has no {missing}."
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "The folder {folder} is a link, and the library does not follow links"
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "The folder {shown} is not there. Its drive may not be connected."
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "The folder {folder} cannot be used: {reason}."
+msgstr ""
+
+#: src/rename/plan.rs
+msgid "There is a folder with this name already."
+msgstr ""
+
+#: src/rename/plan.rs
+msgid "There is a file with this name already."
+msgstr ""
+
+#: src/rename/plan.rs
+#, rust-format
+msgid "The disc {name} or its new place is not as it was when this preview was made. Nothing was renamed."
+msgstr ""
+
+#. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+#: src/rename/plan/others.rs
+msgid "not all audio and video files of the folder are selected"
+msgstr ""
+
+#. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+#: src/rename/plan/others.rs
+msgid "the audio and video files of the folder go to different folders"
+msgstr ""
+
+#. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+#: src/rename/plan/others.rs
+msgid "there is a file with this name already"
+msgstr ""
+
+#. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+#: src/rename/plan/others.rs
+msgid "it would be in the folder of a disc, which moves as a whole"
+msgstr ""
+
+#. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+#: src/rename/plan/others.rs
+msgid "it is a link to another file"
+msgstr ""
+
+#. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
+#: src/rename/plan/others.rs
+msgid "its new name would be too long"
+msgstr ""
+
+#. Translators: {name} is the playlist whose entries cannot be updated.
+#: src/rename/plan/others.rs
+#, rust-format
+msgid "{name} keeps its old names because it is not UTF-8."
+msgstr ""
+
+#. Translators: {name} is a playlist or CUE sheet.
+#: src/rename/plan/others.rs
+#, rust-format
+msgid "{name} may keep old names in it, as its encoding is not known."
+msgstr ""
+
+#: src/rename/plan/others.rs
+#, rust-format
+msgid "The playlist keeps an old name because its encoding cannot store {files}."
+msgstr ""
+
+#: src/rename/plan/others.rs
+#, rust-format
+msgid "The playlist keeps old names because its encoding cannot store {files}."
+msgstr ""
+
+#. Translators: {name} is a CUE sheet, {files} lists the new file names.
+#: src/rename/plan/others.rs
+#, rust-format
+msgid "{name} keeps an old name in it, as its encoding does not have all characters of {files}."
+msgstr ""
+
+#: src/rename/plan/others.rs
+#, rust-format
+msgid "{name} stays in {place}, as {why}."
+msgstr ""
+
+#: src/rename/plan/others.rs
+#, rust-format
+msgid "{names} stay in {place}, as {why}."
 msgstr ""
 
 #: src/rename/replace.rs
@@ -1514,6 +1788,15 @@ msgstr ""
 #: src/rename/replace.rs
 msgctxt "file name restriction"
 msgid "Windows"
+msgstr ""
+
+#: src/rename/value.rs
+msgid "Removed tag"
+msgstr ""
+
+#: src/rename/value.rs
+msgctxt "file column"
+msgid "Lossless or lossy"
 msgstr ""
 
 #: src/subtracks/chapters.rs
@@ -4158,11 +4441,6 @@ msgstr ""
 #: src/ui/library/now_playing.rs
 #, rust-format
 msgid "Cover of {album}"
-msgstr ""
-
-#. Translators: Stands where the value of a tag would be.
-#: src/ui/library/now_playing.rs
-msgid "(empty)"
 msgstr ""
 
 #. Translators: {file} is the name of the file beside the song that has the lyrics.
