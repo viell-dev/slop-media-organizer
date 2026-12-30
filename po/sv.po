@@ -5006,112 +5006,112 @@ msgstr "Mer"
 
 #: src/ui/appearance.rs
 msgid "GTK (built-in)"
-msgstr ""
+msgstr "GTK (inbyggt)"
 
 #: src/ui/appearance.rs
 msgid "System (desktop theme)"
-msgstr ""
+msgstr "Systemet (skrivbordets tema)"
 
 #: src/ui/appearance.rs
 msgid "Light"
-msgstr ""
+msgstr "Ljust"
 
 #: src/ui/appearance.rs
 msgid "Dark"
-msgstr ""
+msgstr "Mörkt"
 
 #: src/ui/appearance.rs
 msgid "System (desktop preference)"
-msgstr ""
+msgstr "Systemet (skrivbordets inställning)"
 
 #: src/ui/appearance.rs
 msgid "Purple"
-msgstr ""
+msgstr "Lila"
 
 #: src/ui/appearance.rs
 msgid "Blue"
-msgstr ""
+msgstr "Blå"
 
 #: src/ui/appearance.rs
 msgid "Teal"
-msgstr ""
+msgstr "Blågrön"
 
 #. Translators: A yellowish color.
 #: src/ui/appearance.rs
 msgid "Amber"
-msgstr ""
+msgstr "Bärnsten"
 
 #. Translators: A dark pink color.
 #: src/ui/appearance.rs
 msgid "Berry"
-msgstr ""
+msgstr "Bär"
 
 #: src/ui/appearance.rs src/ui/library/window.rs src/ui/settings/navigation.rs
 msgid "Navigation"
-msgstr ""
+msgstr "Navigering"
 
 #. Translators: The name of a table: the files of the library.
 #: src/ui/appearance.rs src/ui/column_settings/tables.rs
 #: src/ui/library/window.rs src/ui/settings/search.rs src/ui/wizard/files.rs
 msgid "Files"
-msgstr ""
+msgstr "Filer"
 
 #: src/ui/appearance.rs src/ui/column_settings/tables.rs
 #: src/ui/library/playlist.rs src/ui/library/window.rs
 msgid "Playlist"
-msgstr ""
+msgstr "Spellista"
 
 #: src/ui/appearance.rs src/ui/library/now_playing.rs src/ui/library/window.rs
 msgid "Now Playing"
-msgstr ""
+msgstr "Nu spelas"
 
 #: src/ui/appearance/page.rs
 msgid "_Theme"
-msgstr ""
+msgstr "_Tema"
 
 #: src/ui/appearance/page.rs
 msgid "Color _mode"
-msgstr ""
+msgstr "_Färgläge"
 
 #: src/ui/appearance/page.rs
 msgid "Show _window controls"
-msgstr ""
+msgstr "Visa _knappar för fönstret"
 
 #: src/ui/appearance/page.rs
 msgid "The buttons in the title bar of the main window, such as Close"
-msgstr ""
+msgstr "Knapparna i huvudfönstrets namnlist, till exempel Stäng"
 
 #: src/ui/appearance/page.rs
 msgid "Panel colors"
-msgstr ""
+msgstr "Panelernas färger"
 
 #: src/ui/appearance/page.rs
 msgid "Each color comes with shades for rows, selections and icons. The Media Organizer theme uses them."
-msgstr ""
+msgstr "Varje färg har nyanser för rader, markeringar och ikoner. Temat Media Organizer använder dem."
 
 #: src/ui/appearance/page.rs
 msgid "Example"
-msgstr ""
+msgstr "Exempel"
 
 #: src/ui/appearance/page.rs
 msgid "Appearance"
-msgstr ""
+msgstr "Utseende"
 
 #: src/ui/appearance/page.rs
 msgid "System language"
-msgstr ""
+msgstr "Systemets språk"
 
 #: src/ui/appearance/page.rs
 msgid "_Language"
-msgstr ""
+msgstr "Sp_råk"
 
 #: src/ui/appearance/page.rs
 msgid "Takes effect the next time the app starts."
-msgstr ""
+msgstr "Används nästa gång appen startar."
 
 #: src/ui/appearance/page.rs src/ui/library/navigation/layout.rs
 msgid "Entire collection"
-msgstr ""
+msgstr "Hela samlingen"
 
 #: src/ui/canvas/imp.rs
 msgid "Tag grid"
@@ -10309,50 +10309,54 @@ msgstr "Bilden är skadad eller har ett format som inte stöds."
 #: src/ui/presets.rs
 msgctxt "preset"
 msgid "Custom"
-msgstr ""
+msgstr "Egen"
 
 #. Translators: {name} is a preset of the user, from which the settings differ by now.
 #: src/ui/presets.rs
 #, rust-format
 msgid "{name} (changed)"
-msgstr ""
+msgstr "{name} (ändrad)"
 
 #: src/ui/presets/row.rs
 msgid "_Preset"
-msgstr ""
+msgstr "_Förinställning"
 
 #: src/ui/presets/row.rs src/ui/rename/window.rs
 #: src/ui/wizard/template/editor.rs
 msgid "_Delete"
-msgstr ""
+msgstr "_Ta bort"
 
 #: src/ui/presets/row.rs
 msgid "Save Preset"
-msgstr ""
+msgstr "Spara förinställning"
 
 #: src/ui/presets/row.rs
 msgid "Enter a preset name"
-msgstr ""
+msgstr "Ange ett namn på förinställningen"
 
 #: src/ui/presets/row.rs
 msgid ""
 "This name is reserved.\n"
 "Enter another one."
 msgstr ""
+"Det här namnet är reserverat.\n"
+"Ange ett annat."
 
 #: src/ui/presets/row.rs
 msgid ""
 "Saving will overwrite this preset.\n"
 "Change the name to save a copy."
 msgstr ""
+"Om du sparar ersätts den här förinställningen.\n"
+"Ändra namnet för att spara en kopia."
 
 #: src/ui/presets/row.rs
 msgid "Overwrite"
-msgstr ""
+msgstr "Skriv över"
 
 #: src/ui/presets/row.rs
 msgid "Delete Preset"
-msgstr ""
+msgstr "Ta bort förinställning"
 
 #: src/ui/rename/editor.rs
 msgid "Rename only"
@@ -11178,855 +11182,855 @@ msgstr[1] "Mätte {done} av {total} spår · {saved} sparade"
 
 #: src/ui/search.rs
 msgid "Search"
-msgstr ""
+msgstr "Sök"
 
 #. Translators: Metadata in Files and Tag Mapping are pages of the settings.
 #: src/ui/settings/advanced.rs
 msgid "Metadata in Files chooses which kinds of metadata a save writes or removes, such as ID3v1. Tag Mapping chooses the fields that files store each tag in, such as TPE1 for Artist."
-msgstr ""
+msgstr "I Metadata i filer väljer du vilka slags metadata som skrivs eller tas bort när du sparar, till exempel ID3v1. I Taggkoppling väljer du de fält som filer har varje tagg i, till exempel TPE1 för Artist."
 
 #: src/ui/settings/advanced.rs
 msgid "A wrong choice can delete tags from many files with one save, and the app cannot bring them back. It can also put tags where other programs do not look for them."
-msgstr ""
+msgstr "Ett felaktigt val kan ta bort taggar från många filer när du sparar en enda gång, och appen kan inte ta tillbaka dem. Det kan också lägga taggar där andra program inte letar efter dem."
 
 #: src/ui/settings/advanced.rs
 msgid "Nothing is written before you save in the tag editor. Once unlocked, both pages stay unlocked."
-msgstr ""
+msgstr "Inget skrivs innan du sparar i taggredigeraren. När båda sidorna är upplåsta förblir de upplåsta."
 
 #: src/ui/settings/advanced.rs
 msgid "These settings are locked"
-msgstr ""
+msgstr "De här inställningarna är låsta"
 
 #: src/ui/settings/advanced.rs
 msgid "_Unlock Advanced Settings"
-msgstr ""
+msgstr "_Lås upp avancerade inställningar"
 
 #: src/ui/settings/advanced.rs
 msgid "Unlock the advanced settings?"
-msgstr ""
+msgstr "Lås upp de avancerade inställningarna?"
 
 #: src/ui/settings/advanced.rs
 msgid "With a wrong choice, one save can delete tags from many files. You are only asked this once."
-msgstr ""
+msgstr "Med ett felaktigt val kan du ta bort taggar från många filer när du sparar en enda gång. Du får bara den här frågan en gång."
 
 #: src/ui/settings/advanced.rs
 msgid "Unlock"
-msgstr ""
+msgstr "Lås upp"
 
 #: src/ui/settings/advanced.rs
 msgid "Could not unlock the advanced settings"
-msgstr ""
+msgstr "Kunde inte låsa upp de avancerade inställningarna"
 
 #: src/ui/settings/artists.rs
 msgid "The tag editor can split the artists of a song, such as A feat. B, where it finds one of these texts between two names. Their letter case does not matter, but their spaces do, which are shown as ␣. Of two that fit, the longer one counts. Sort orders are only split where the artists are."
-msgstr ""
+msgstr "Taggredigeraren kan dela upp artisterna för en låt, till exempel A feat. B, där den hittar en av de här texterna mellan två namn. Stora och små bokstäver spelar ingen roll, men det gör mellanslagen, som visas som ␣. Om två passar räknas den längre. Sorteringsnamn delas bara upp där artisterna är det."
 
 #: src/ui/settings/artists.rs
 msgid "Add a joiner to the end of the list"
-msgstr ""
+msgstr "Lägg till ett bindeord i slutet av listan"
 
 #: src/ui/settings/artists.rs
 msgid "Remove the selected joiner"
-msgstr ""
+msgstr "Ta bort det markerade bindeordet"
 
 #: src/ui/settings/artists.rs
 msgid "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialog that splits a single tag can choose differently."
-msgstr ""
+msgstr "En uppdelning skriver då ersättningarna i taggen. Annars behåller taggen sin text. Dialogrutan som delar upp en enskild tagg kan välja annorlunda."
 
 #: src/ui/settings/artists.rs
 msgid "Replace _joiners when splitting"
-msgstr ""
+msgstr "Ersätt _bindeord vid uppdelning"
 
 #: src/ui/settings/artists.rs src/ui/settings/values.rs
 msgid "Never split"
-msgstr ""
+msgstr "Dela aldrig upp"
 
 #: src/ui/settings/artists.rs
 msgid "These names stay whole, also where they are in a longer text. Many come with the app. One that you remove does not come back with an update."
-msgstr ""
+msgstr "De här namnen förblir hela, även där de står i en längre text. Många följer med appen. Ett som du tar bort kommer inte tillbaka med en ny version."
 
 #: src/ui/settings/artists.rs
 msgid "Multiple Artists"
-msgstr ""
+msgstr "Flera artister"
 
 #: src/ui/settings/artists.rs
 msgid "No joiners"
-msgstr ""
+msgstr "Inga bindeord"
 
 #: src/ui/settings/artists.rs
 msgid "J_oiner"
-msgstr ""
+msgstr "Bin_deord"
 
 #: src/ui/settings/artists.rs src/ui/settings/names.rs
 msgid "Replace _with"
-msgstr ""
+msgstr "Ersätt _med"
 
 #. Translators: In the field Replace with, while it is empty. "It" is the joiner.
 #: src/ui/settings/artists.rs
 msgid "It stays as it is"
-msgstr ""
+msgstr "Det ändras inte"
 
 #: src/ui/settings/artists.rs
 msgid "Joiner"
-msgstr ""
+msgstr "Bindeord"
 
 #: src/ui/settings/artists.rs
 msgctxt "heading"
 msgid "Replace with"
-msgstr ""
+msgstr "Ersätt med"
 
 #. Translators: A column that says whether a joiner also splits the tags that artists are
 #. sorted by.
 #: src/ui/settings/artists.rs
 msgid "In sort orders"
-msgstr ""
+msgstr "I sorteringsnamn"
 
 #. Translators: What a screen reader says of a joiner such as “feat.”. Sort orders are
 #. the tags that artists are sorted by.
 #: src/ui/settings/artists.rs
 #, rust-format
 msgid "{joiner}, also splits sort orders"
-msgstr ""
+msgstr "{joiner}, delar även upp sorteringsnamn"
 
 #: src/ui/settings/artists.rs
 #, rust-format
 msgid "{joiner}, does not split sort orders"
-msgstr ""
+msgstr "{joiner}, delar inte upp sorteringsnamn"
 
 #: src/ui/settings/artists.rs
 #, rust-format
 msgid "{joiner}, replaced with {replacement}, also splits sort orders"
-msgstr ""
+msgstr "{joiner}, ersätts med {replacement}, delar även upp sorteringsnamn"
 
 #: src/ui/settings/artists.rs
 #, rust-format
 msgid "{joiner}, replaced with {replacement}, does not split sort orders"
-msgstr ""
+msgstr "{joiner}, ersätts med {replacement}, delar inte upp sorteringsnamn"
 
 #: src/ui/settings/artists.rs
 msgid "Find or add a name"
-msgstr ""
+msgstr "Sök eller lägg till ett namn"
 
 #: src/ui/settings/artists.rs
 msgid "Never split the name in the field (Enter)"
-msgstr ""
+msgstr "Dela aldrig upp namnet i fältet (Retur)"
 
 #: src/ui/settings/artists.rs
 msgid "Split the selected names like any other text"
-msgstr ""
+msgstr "Dela upp de markerade namnen som all annan text"
 
 #: src/ui/settings/audio.rs
 msgid "_Off: every file plays at its own level"
-msgstr ""
+msgstr "Av: varje _fil spelas på sin egen nivå"
 
 #: src/ui/settings/audio.rs
 msgid "By _track: all files are about equally loud"
-msgstr ""
+msgstr "Per spå_r: alla filer låter ungefär lika starkt"
 
 #: src/ui/settings/audio.rs
 msgid "By a_lbum: the songs of an album keep their differences"
-msgstr ""
+msgstr "Per al_bum: låtarna på ett album behåller sina skillnader"
 
 #: src/ui/settings/audio.rs
 msgid "Evens out how loud files are, by values in their tags. Files without them play at their own level. To add them, right-click files in the library and choose Calculate ReplayGain."
-msgstr ""
+msgstr "Jämnar ut hur starkt filer låter, med värden i deras taggar. Filer utan sådana spelas på sin egen nivå. För att lägga till värdena, högerklicka på filer i biblioteket och välj Beräkna ReplayGain."
 
 #: src/ui/settings/audio.rs
 msgid "Starts the next song before the end of the current one, which goes down in volume meanwhile. The crossfade button in the player bar turns it on and off."
-msgstr ""
+msgstr "Startar nästa låt före slutet av den som spelas, vars volym sänks under tiden. Knappen för övertoning i spelaren slår på och av den."
 
 #: src/ui/settings/audio.rs
 msgid "_Length in seconds"
-msgstr ""
+msgstr "_Längd i sekunder"
 
 #: src/ui/settings/audio.rs
 msgid "Also between songs that follow each other on an _album"
-msgstr ""
+msgstr "Även mellan låtar som följer på varandra på ett alb_um"
 
 #. Translators: The program is FFmpeg.
 #: src/ui/settings/converting.rs
 msgid "This program converts files. The app takes the first one that it finds: in the folder for programs below, then the one that came with the app, and then the one of your system."
-msgstr ""
+msgstr "Det här programmet konverterar filer. Appen använder det första som den hittar: i mappen för program nedan, sedan det som följde med appen, och sedan det som finns i systemet."
 
 #: src/ui/settings/converting.rs
 msgid "C_hoose"
-msgstr ""
+msgstr "Vä_lj"
 
 #: src/ui/settings/converting.rs
 msgid "Formats"
-msgstr ""
+msgstr "Format"
 
 #: src/ui/settings/converting.rs
 msgid "Folder for Programs"
-msgstr ""
+msgstr "Mapp för program"
 
 #: src/ui/settings/converting.rs
 msgid "Put another FFmpeg into this folder, and the app uses that one. It can be in a folder of its own there, as in the archives that you can download."
-msgstr ""
+msgstr "Lägg en annan FFmpeg i den här mappen, så använder appen den. Den kan ligga i en egen mapp där, som i de arkiv som du kan hämta."
 
 #: src/ui/settings/converting.rs
 msgid "Open _Folder"
-msgstr ""
+msgstr "Öppna _mapp"
 
 #: src/ui/settings/converting.rs
 msgid "Converting Files"
-msgstr ""
+msgstr "Konvertera filer"
 
 #: src/ui/settings/converting.rs
 msgid "The one that the app _finds"
-msgstr ""
+msgstr "Den som app_en hittar"
 
 #: src/ui/settings/converting.rs
 msgid "_This file:"
-msgstr ""
+msgstr "_Den här filen:"
 
 #: src/ui/settings/converting.rs
 msgid "No file chosen"
-msgstr ""
+msgstr "Ingen fil vald"
 
 #: src/ui/settings/converting.rs
 msgid "Choose FFmpeg"
-msgstr ""
+msgstr "Välj FFmpeg"
 
 #: src/ui/settings/converting.rs
 msgid "Looking for FFmpeg…"
-msgstr ""
+msgstr "Letar efter FFmpeg…"
 
 #. Translators: Converting to this format loses nothing of the sound.
 #: src/ui/settings/converting.rs
 msgid "Lossless"
-msgstr ""
+msgstr "Förlustfritt"
 
 #. Translators: Converting to this format loses some of the sound.
 #: src/ui/settings/converting.rs
 msgid "Lossy"
-msgstr ""
+msgstr "Med förlust"
 
 #: src/ui/settings/converting.rs
 msgid "Not available"
-msgstr ""
+msgstr "Inte tillgängligt"
 
 #: src/ui/settings/converting.rs
 msgid "Made by FFmpeg"
-msgstr ""
+msgstr "Skapas av FFmpeg"
 
 #. Translators: LAME is a program that makes MP3 files.
 #: src/ui/settings/converting.rs
 msgid "Made by LAME, which is in this FFmpeg"
-msgstr ""
+msgstr "Skapas av LAME, som ingår i den här FFmpeg"
 
 #. Translators: {path} is the path of a program.
 #: src/ui/settings/converting.rs
 #, rust-format
 msgid "{path} does not work: {reason}."
-msgstr ""
+msgstr "{path} fungerar inte: {reason}."
 
 #. Translators: Which FFmpeg the app uses. {path} is the path of the program.
 #: src/ui/settings/converting.rs
 #, rust-format
 msgid "In use: {path}, version {version}, which you have chosen."
-msgstr ""
+msgstr "Används: {path}, version {version}, som du har valt."
 
 #. Translators: Which FFmpeg the app uses. {path} is the path of the program.
 #: src/ui/settings/converting.rs
 #, rust-format
 msgid "In use: {path}, version {version}, from the folder for programs."
-msgstr ""
+msgstr "Används: {path}, version {version}, från mappen för program."
 
 #. Translators: Which FFmpeg the app uses. {path} is the path of the program.
 #: src/ui/settings/converting.rs
 #, rust-format
 msgid "In use: {path}, version {version}, which came with the app."
-msgstr ""
+msgstr "Används: {path}, version {version}, som följde med appen."
 
 #. Translators: Which FFmpeg the app uses. {path} is the path of the program.
 #: src/ui/settings/converting.rs
 #, rust-format
 msgid "In use: {path}, version {version}, from your system."
-msgstr ""
+msgstr "Används: {path}, version {version}, från systemet."
 
 #: src/ui/settings/converting.rs
 msgid "There is no FFmpeg that works, so the app cannot convert files. Install it, or put it into the folder below."
-msgstr ""
+msgstr "Det finns ingen FFmpeg som fungerar, så appen kan inte konvertera filer. Installera den, eller lägg den i mappen nedan."
 
 #. Translators: A group of pages in the settings, about what the main window shows.
 #: src/ui/settings/dialog.rs
 msgid "Views"
-msgstr ""
+msgstr "Vyer"
 
 #. Translators: A group of pages in the settings.
 #: src/ui/settings/dialog.rs
 msgid "Tagging"
-msgstr ""
+msgstr "Taggning"
 
 #. Translators: A group of pages in the settings.
 #: src/ui/settings/dialog.rs
 msgid "Playback"
-msgstr ""
+msgstr "Uppspelning"
 
 #. Translators: A group of pages in the settings, for this app itself.
 #: src/ui/settings/dialog.rs
 msgid "App"
-msgstr ""
+msgstr "Appen"
 
 #. Translators: A group of pages in the settings.
 #: src/ui/settings/dialog.rs
 msgid "Advanced"
-msgstr ""
+msgstr "Avancerat"
 
 #: src/ui/settings/dialog.rs
 msgid "Could not save the settings"
-msgstr ""
+msgstr "Kunde inte spara inställningarna"
 
 #: src/ui/settings/dialog.rs
 msgid "_Reset Page"
-msgstr ""
+msgstr "Återställ s_idan"
 
 #: src/ui/settings/dialog.rs
 msgid "Put the settings of this page back to their defaults"
-msgstr ""
+msgstr "Återställ inställningarna på den här sidan till standard"
 
 #: src/ui/settings/dialog.rs
 msgid "Close without changes that were not applied"
-msgstr ""
+msgstr "Stäng utan de ändringar som inte har verkställts"
 
 #: src/ui/settings/dialog.rs
 msgid "Keep these settings and use them now"
-msgstr ""
+msgstr "Behåll inställningarna och använd dem nu"
 
 #: src/ui/settings/dialog.rs
 msgid "Pages"
-msgstr ""
+msgstr "Sidor"
 
 #: src/ui/settings/files.rs
 msgid "Line breaks and the like"
-msgstr ""
+msgstr "Radbrytningar och liknande"
 
 #: src/ui/settings/files.rs
 msgid "Period at the start"
-msgstr ""
+msgstr "Punkt i början"
 
 #: src/ui/settings/files.rs
 msgid "Period at the end of a folder"
-msgstr ""
+msgstr "Punkt i slutet av ett mappnamn"
 
 #: src/ui/settings/files.rs
 msgid "Names of devices, such as CON"
-msgstr ""
+msgstr "Namn på enheter, till exempel CON"
 
 #: src/ui/settings/files.rs
 msgid "Replacements"
-msgstr ""
+msgstr "Ersättningar"
 
 #: src/ui/settings/files.rs
 msgid "Tags can have characters that the names of files and folders cannot have on every system. Those with a check mark are replaced when you rename files. Turn off what your systems allow, change what takes its place, or add texts of your own."
-msgstr ""
+msgstr "Taggar kan ha tecken som namn på filer och mappar inte kan ha i alla system. De som är ikryssade ersätts när du byter namn på filer. Stäng av det som dina system tillåter, ändra vad som skrivs i stället, eller lägg till egna texter."
 
 #: src/ui/settings/files.rs
 msgid "Add a text to replace to the end of the list"
-msgstr ""
+msgstr "Lägg till en text att ersätta i slutet av listan"
 
 #: src/ui/settings/files.rs
 msgid "Remove the selected text to replace"
-msgstr ""
+msgstr "Ta bort den markerade texten från listan"
 
 #: src/ui/settings/files.rs
 msgid "Spaces at the start and the end of a name are always removed, and a name that is too long for its drive is cut off before the extension."
-msgstr ""
+msgstr "Mellanslag i början och slutet av ett namn tas alltid bort, och ett namn som är för långt för sin enhet skärs av före filändelsen."
 
 #: src/ui/settings/files.rs
 msgid "Renaming Files"
-msgstr ""
+msgstr "Byt namn på filer"
 
 #. Translators: The heading of the texts that are replaced in the names of files.
 #: src/ui/settings/files.rs
 msgctxt "heading"
 msgid "Replace"
-msgstr ""
+msgstr "Ersätt"
 
 #. Translators: The heading of the texts that take their place.
 #: src/ui/settings/files.rs
 msgctxt "heading"
 msgid "With"
-msgstr ""
+msgstr "Med"
 
 #. Translators: The heading of the systems, such as Windows, that do not allow a text.
 #: src/ui/settings/files.rs
 msgctxt "heading"
 msgid "Not allowed on"
-msgstr ""
+msgstr "Inte tillåtet i"
 
 #: src/ui/settings/files.rs
 msgid "_With"
-msgstr ""
+msgstr "_Med"
 
 #. Translators: A text is replaced with nothing.
 #: src/ui/settings/files.rs
 msgid "(nothing)"
-msgstr ""
+msgstr "(ingenting)"
 
 #. Translators: A replacement that the user added. The others name a system here.
 #: src/ui/settings/files.rs
 msgctxt "replacement"
 msgid "Your own"
-msgstr ""
+msgstr "Egen regel"
 
 #. Translators: For screen readers. {text} is replaced in the names of files. {systems} says
 #. which systems do not allow it, or that the user added this.
 #: src/ui/settings/files.rs
 #, rust-format
 msgid "Replace {text} with {with}, {systems}"
-msgstr ""
+msgstr "Ersätt {text} med {with}, {systems}"
 
 #. Translators: Space, Shift and Ctrl are keys. Set All Fields is a menu.
 #: src/ui/settings/mapping.rs
 msgid "Space hides or shows a tag without changing how it is saved. Select several rows with Shift or Ctrl. Set All Fields applies to every tag in a selected group."
-msgstr ""
+msgstr "Blanksteg döljer eller visar en tagg utan att ändra hur den sparas. Markera flera rader med Skift eller Ctrl. Ställ in alla fält gäller varje tagg i en markerad grupp."
 
 #. Translators: Reset Page is a button. Default is what the column Fields says then.
 #: src/ui/settings/mapping.rs
 msgid "Reset Page puts the fields of every tag on Default, except those used by custom tags. It keeps visibility, order and custom tags."
-msgstr ""
+msgstr "Återställ sidan ställer alla taggars fält på Standard, utom dem som egna taggar använder. Synlighet, ordning och egna taggar behålls."
 
 #: src/ui/settings/mapping.rs
 msgid "Tag Mapping"
-msgstr ""
+msgstr "Taggkoppling"
 
 #: src/ui/settings/mapping.rs
 msgid "_Edit Tag"
-msgstr ""
+msgstr "_Redigera tagg"
 
 #: src/ui/settings/mapping.rs
 msgid "Choose the fields that files store the selected tag in, or rename a custom tag (Enter)"
-msgstr ""
+msgstr "Välj de fält som filer har den markerade taggen i, eller byt namn på en egen tagg (Retur)"
 
 #: src/ui/settings/mapping.rs
 msgid "Add C_ustom Tag"
-msgstr ""
+msgstr "Lägg _till egen tagg"
 
 #: src/ui/settings/mapping.rs
 msgid "Define a tag of your own"
-msgstr ""
+msgstr "Skapa en egen tagg"
 
 #: src/ui/settings/mapping.rs
 msgid "Re_move Custom Tag"
-msgstr ""
+msgstr "Ta _bort egen tagg"
 
 #: src/ui/settings/mapping.rs
 msgid "Remove the selected custom tag. Files keep their values unless unmapped fields are removed"
-msgstr ""
+msgstr "Ta bort den markerade egna taggen. Filer behåller sina värden, om inte okopplade fält tas bort"
 
 #: src/ui/settings/mapping.rs
 msgid "Could not add a custom tag"
-msgstr ""
+msgstr "Kunde inte lägga till en egen tagg"
 
 #. Translators: A menu. A choice there applies to all fields of the selected tags.
 #: src/ui/settings/mapping.rs
 msgid "Set All _Fields"
-msgstr ""
+msgstr "Ställ in alla _fält"
 
 #: src/ui/settings/mapping.rs
 #, rust-format
 msgid "Selected tags: {count}"
-msgstr ""
+msgstr "Markerade taggar: {count}"
 
 #: src/ui/settings/mapping.rs
 #, rust-format
 msgid "Remove the custom tag “{name}”?"
-msgstr ""
+msgstr "Ta bort den egna taggen ”{name}”?"
 
 #: src/ui/settings/menu_entry.rs
 msgid "Show in the application _menu"
-msgstr ""
+msgstr "Visa i program_menyn"
 
 #: src/ui/settings/menu_entry.rs
 msgid "Application Menu"
-msgstr ""
+msgstr "Programmenyn"
 
 #. Translators: {app} is the path of this app.
 #: src/ui/settings/menu_entry.rs
 #, rust-format
 msgid "Your desktop then lists Media Organizer with its other apps, for you only. The entry opens {app}. If you move this file, turn this on again from its new place."
-msgstr ""
+msgstr "Skrivbordsmiljön visar då Media Organizer bland dina andra program, bara för dig. Posten öppnar {app}. Om du flyttar filen, slå på det här igen från dess nya plats."
 
 #. Translators: “This copy” is this copy of the app. {program} is a path.
 #: src/ui/settings/menu_entry.rs
 #, rust-format
 msgid "There is an entry already that this copy has not made. It opens {program}. If you turn this on, it is replaced."
-msgstr ""
+msgstr "Det finns redan en post som den här kopian av appen inte har gjort. Den öppnar {program}. Om du slår på det här ersätts den."
 
 #. Translators: Tag Mapping is a page of the settings.
 #: src/ui/settings/metadata.rs
 msgid "A file can have several kinds of metadata. Here you choose for each what the app reads, and what a save in the tag editor does with it. Tag Mapping has the same choice for single fields."
-msgstr ""
+msgstr "En fil kan ha flera slags metadata. Här väljer du för varje slag vad appen läser, och vad som händer med det när du sparar i taggredigeraren. Taggkoppling har samma val för enskilda fält."
 
 #. Translators: {metadata} is a kind of metadata, such as ID3v2. {format} is a file
 #. format, such as FLAC.
 #: src/ui/settings/metadata.rs
 #, rust-format
 msgid "{metadata} in {format} files"
-msgstr ""
+msgstr "{metadata} i {format}-filer"
 
 #: src/ui/settings/metadata.rs
 msgid "Metadata that does not belong in its file format"
-msgstr ""
+msgstr "Metadata som inte hör till filformatet"
 
 #: src/ui/settings/metadata.rs
 msgid "Such as an ID3v2 tag in a FLAC file"
-msgstr ""
+msgstr "Till exempel en ID3v2-tagg i en FLAC-fil"
 
 #: src/ui/settings/metadata.rs
 msgid "ID3v2.3 is for players that cannot read the newer version. It has no fields for some tags, and no place for a date with a month but no day."
-msgstr ""
+msgstr "ID3v2.3 är för spelare som inte kan läsa den nyare versionen. Den saknar fält för vissa taggar, och har ingen plats för ett datum med månad men utan dag."
 
 #: src/ui/settings/metadata.rs
 msgid "Unmapped fields"
-msgstr ""
+msgstr "Okopplade fält"
 
 #: src/ui/settings/metadata.rs
 msgid "Metadata in Files"
-msgstr ""
+msgstr "Metadata i filer"
 
 #: src/ui/settings/metadata.rs
 msgid "What the choices do"
-msgstr ""
+msgstr "Vad valen gör"
 
 #. Translators: Read and update is one of the choices.
 #: src/ui/settings/metadata.rs
 msgid "Nothing is added to metadata with Read and update, not even another tag. Such metadata can be there for one purpose, such as an APE tag with nothing but ReplayGain."
-msgstr ""
+msgstr "Inget läggs till i metadata som står på Läs och uppdatera, inte ens en annan tagg. Sådana metadata kan finnas för ett enda ändamål, till exempel en APE-tagg med bara ReplayGain."
 
 #: src/ui/settings/metadata.rs
 msgid "The tag editor lists under Issues what is lost with a save. Where no metadata is written, only the library has the tags."
-msgstr ""
+msgstr "Taggredigeraren visar under Problem vad som går förlorat när du sparar. Där inga metadata skrivs finns taggarna bara i biblioteket."
 
 #. Translators: Pictures is a tag on the page Tag Mapping of the settings.
 #: src/ui/settings/metadata.rs
 msgid "Attached pictures in Matroska and WebM files are separate from the tags. Only Pictures in Tag Mapping can remove them automatically."
-msgstr ""
+msgstr "Bifogade bilder i Matroska- och WebM-filer hör inte till taggarna. Bara Bilder i Taggkoppling kan ta bort dem automatiskt."
 
 #: src/ui/settings/metadata.rs
 msgid "Version that a save writes"
-msgstr ""
+msgstr "Version som skrivs när du sparar"
 
 #: src/ui/settings/metadata.rs
 msgid "Remove all _unmapped fields"
-msgstr ""
+msgstr "Ta bort alla _okopplade fält"
 
 #. Translators: The text between {start} and {end} is bold.
 #: src/ui/settings/metadata.rs
 #, rust-format
 msgid "{start}Every save deletes unmapped fields from the metadata it writes in every open file.{end} This cannot be undone. No copy is kept."
-msgstr ""
+msgstr "{start}Varje gång du sparar tas okopplade fält bort från de metadata som skrivs i alla öppna filer.{end} Det kan inte ångras. Ingen kopia sparas."
 
 #. Translators: Tag Mapping is a page of the settings, and Set All Fields a menu there with
 #. the choice Remove. Ignore is a choice for a field.
 #: src/ui/settings/metadata.rs
 msgid "A field is unmapped if no tag lists it in Tag Mapping. The common fields for pictures, ReplayGain, ratings and lyrics are mapped. To remove them too, select their tags under Tag Mapping and choose Set All Fields → Remove. To keep another field, add it to a custom tag and choose Ignore. Metadata that is only read or ignored stays as it is."
-msgstr ""
+msgstr "Ett fält är okopplat om ingen tagg har det i Taggkoppling. De vanliga fälten för bilder, ReplayGain, betyg och låttexter är kopplade. För att ta bort även dem, markera deras taggar under Taggkoppling och välj Ställ in alla fält → Ta bort. För att behålla ett annat fält, lägg till det i en egen tagg och välj Ignorera. Metadata som bara läses eller ignoreras ändras inte."
 
 #: src/ui/settings/names.rs
 msgid "Replace text"
-msgstr ""
+msgstr "Ersätt text"
 
 #: src/ui/settings/names.rs
 msgid "Remove text"
-msgstr ""
+msgstr "Ta bort text"
 
 #. Translators: Remove a text only if a file name starts with it.
 #: src/ui/settings/names.rs
 msgid "Strip prefix"
-msgstr ""
+msgstr "Ta bort i början"
 
 #. Translators: Remove a text only if a file name ends with it.
 #: src/ui/settings/names.rs
 msgid "Strip suffix"
-msgstr ""
+msgstr "Ta bort i slutet"
 
 #: src/ui/settings/names.rs
 msgid "The rules above tidy names up before the pattern reads them."
-msgstr ""
+msgstr "Reglerna ovan snyggar till namnen innan mönstret läser dem."
 
 #. Translators: Leave the words between % signs as they are.
 #: src/ui/settings/names.rs
 msgid "A pattern can start with the folders of a file, as in %album%/%track% - %title%."
-msgstr ""
+msgstr "Ett mönster kan börja med en fils mappar, som i %album%/%track% - %title%."
 
 #: src/ui/settings/names.rs
 msgid "Otherwise only empty cells get a value, and not the ones you have cleared."
-msgstr ""
+msgstr "Annars får bara tomma celler ett värde, och inte de som du har tömt."
 
 #: src/ui/settings/names.rs
 msgid "Cleanup rules"
-msgstr ""
+msgstr "Rensningsregler"
 
 #. Translators: Tags from File Name is a command.
 #: src/ui/settings/names.rs
 msgid "Tags from File Name in the tag editor changes a name by the rules with a check mark, in this order, before it looks for tags in it. The files keep their names."
-msgstr ""
+msgstr "Taggar från filnamn i taggredigeraren ändrar ett namn enligt de ikryssade reglerna, i den här ordningen, innan den letar efter taggar i det. Filerna behåller sina namn."
 
 #: src/ui/settings/names.rs
 msgid "Defaults"
-msgstr ""
+msgstr "Standardval"
 
 #. Translators: Tags from File Name is a command. "These" are the choices below.
 #: src/ui/settings/names.rs
 msgid "Tags from File Name starts with these. You can change them there for one run."
-msgstr ""
+msgstr "Taggar från filnamn börjar med de här valen. Du kan ändra dem där för en enda gång."
 
 #: src/ui/settings/names.rs
 msgid "File Names"
-msgstr ""
+msgstr "Filnamn"
 
 #: src/ui/settings/names.rs
 msgid "No rules"
-msgstr ""
+msgstr "Inga regler"
 
 #: src/ui/settings/names.rs
 msgid "A_ction"
-msgstr ""
+msgstr "Å_tgärd"
 
 #: src/ui/settings/names.rs
 msgid "_Text"
-msgstr ""
+msgstr "T_ext"
 
 #: src/ui/settings/names.rs
 msgid "Add a rule to the end of the list"
-msgstr ""
+msgstr "Lägg till en regel i slutet av listan"
 
 #: src/ui/settings/names.rs
 msgid "Remove the selected rule"
-msgstr ""
+msgstr "Ta bort den markerade regeln"
 
 #: src/ui/settings/names.rs
 msgid "Move the selected rule up (Alt+Up)"
-msgstr ""
+msgstr "Flytta upp den markerade regeln (Alt+Upp)"
 
 #: src/ui/settings/names.rs
 msgid "Move the selected rule down (Alt+Down)"
-msgstr ""
+msgstr "Flytta ned den markerade regeln (Alt+Ned)"
 
 #. Translators: The groups of the Navigation panel, such as Artist or Album.
 #: src/ui/settings/navigation.rs
 msgid "Groups"
-msgstr ""
+msgstr "Grupper"
 
 #: src/ui/settings/navigation.rs
 msgid "The groups with a check mark are in the Navigation panel, in this order."
-msgstr ""
+msgstr "De ikryssade grupperna visas i panelen Navigering, i den här ordningen."
 
 #: src/ui/settings/navigation.rs
 msgid "Move the selected group up (Alt+Up)"
-msgstr ""
+msgstr "Flytta upp den markerade gruppen (Alt+Upp)"
 
 #: src/ui/settings/navigation.rs
 msgid "Move the selected group down (Alt+Down)"
-msgstr ""
+msgstr "Flytta ned den markerade gruppen (Alt+Ned)"
 
 #: src/ui/settings/navigation.rs
 msgid "Subfolders"
-msgstr ""
+msgstr "Undermappar"
 
 #: src/ui/settings/navigation.rs
 msgid "Show files in the chosen folder and all folders below it."
-msgstr ""
+msgstr "Visa filer i den valda mappen och alla mappar under den."
 
 #: src/ui/settings/navigation.rs
 msgid "Include _subfolders of library folders"
-msgstr ""
+msgstr "Ta med _undermappar i biblioteksmappar"
 
 #: src/ui/settings/navigation.rs
 msgid "Choosing a drive then searches the whole drive, which can take a while."
-msgstr ""
+msgstr "Om du väljer en enhet söks då hela enheten igenom, och det kan ta en stund."
 
 #. Translators: This device is a group in the Navigation panel, with the drives.
 #: src/ui/settings/navigation.rs
 msgid "Include subfolders under This _device"
-msgstr ""
+msgstr "Ta med undermappar under _Den här datorn"
 
 #. Translators: This follows the name of the group for unavailable files, which is only
 #. there while there are any.
 #: src/ui/settings/navigation.rs
 msgid "while there are any"
-msgstr ""
+msgstr "så länge det finns några"
 
 #. Translators: Entire collection is the name of a group.
 #: src/ui/settings/navigation.rs
 msgid "Entire collection or a library is always shown, so that the files can be found"
-msgstr ""
+msgstr "Hela samlingen eller ett bibliotek visas alltid, så att filerna går att hitta"
 
 #: src/ui/settings/search.rs
 msgid "Folder"
-msgstr ""
+msgstr "Mapp"
 
 #: src/ui/settings/search.rs
 msgid "A search finds the files that have each of its words in at least one of the places checked here. It makes no difference which columns are shown."
-msgstr ""
+msgstr "En sökning hittar de filer som har vart och ett av orden på minst en av de platser som är ikryssade här. Det spelar ingen roll vilka kolumner som visas."
 
 #: src/ui/settings/search.rs
 msgid "Also search custom tags that are added _later"
-msgstr ""
+msgstr "Sök även i egna taggar som läggs till s_enare"
 
 #: src/ui/settings/search.rs
 msgid "Nothing is checked, so a search finds no files."
-msgstr ""
+msgstr "Inget är ikryssat, så en sökning hittar inga filer."
 
 #: src/ui/settings/search.rs
 msgctxt "settings"
 msgid "Search"
-msgstr ""
+msgstr "Sökning"
 
 #: src/ui/settings/search.rs
 msgid "_Select All"
-msgstr ""
+msgstr "_Markera alla"
 
 #: src/ui/settings/search.rs
 msgid "Select _None"
-msgstr ""
+msgstr "Avmarkera a_lla"
 
 #: src/ui/settings/subtracks.rs
 msgid "Where new subtracks are saved"
-msgstr ""
+msgstr "Var nya delspår sparas"
 
 #: src/ui/settings/subtracks.rs
 msgid "In the _tags of the audio file"
-msgstr ""
+msgstr "I ljudfilens _taggar"
 
 #: src/ui/settings/subtracks.rs
 msgid "They cannot get separated from it. A file whose tags have no place for them gets a CUE file."
-msgstr ""
+msgstr "Där kan de inte skiljas från filen. En fil vars taggar inte har plats för dem får en CUE-fil."
 
 #: src/ui/settings/subtracks.rs
 msgid "In a _CUE file beside it"
-msgstr ""
+msgstr "I en _CUE-fil bredvid"
 
 #: src/ui/settings/subtracks.rs
 msgid "The audio file stays as it is. The CUE file has the same name, such as Concert.cue for Concert.flac."
-msgstr ""
+msgstr "Ljudfilen ändras inte. CUE-filen har samma namn, till exempel Konsert.cue för Konsert.flac."
 
 #. Translators: Edit Subtracks is the name of a command and of its window.
 #: src/ui/settings/subtracks.rs
 msgid "This is what Edit Subtracks starts with for a file that has no subtracks yet. Choose something else there for a single file. A file that has subtracks keeps them where they are until you change that there."
-msgstr ""
+msgstr "Det här är vad Redigera delspår börjar med för en fil som inte har några delspår ännu. Välj något annat där för en enskild fil. En fil som har delspår behåller dem där de är, tills du ändrar det där."
 
 #. Translators: Tag Mapping is a page of the settings, in the group Advanced.
 #: src/ui/settings/tags.rs
 msgid "This order applies to lists of tags. Columns have their own order. To show hidden tags or add custom tags, go to Tag Mapping under Advanced."
-msgstr ""
+msgstr "Den här ordningen gäller listor med taggar. Kolumner har en egen ordning. För att visa dolda taggar eller lägga till egna, gå till Taggkoppling under Avancerat."
 
 #: src/ui/settings/tags.rs
 msgid "Move the selected tag or group up (Alt+Up)"
-msgstr ""
+msgstr "Flytta upp den markerade taggen eller gruppen (Alt+Upp)"
 
 #: src/ui/settings/tags.rs
 msgid "Move the selected tag or group down (Alt+Down)"
-msgstr ""
+msgstr "Flytta ned den markerade taggen eller gruppen (Alt+Ned)"
 
 #. Translators: Whether a tag is hidden.
 #: src/ui/settings/tags.rs
 msgctxt "heading"
 msgid "Hidden"
-msgstr ""
+msgstr "Dold"
 
 #: src/ui/settings/tags.rs
 msgid "What a save does"
-msgstr ""
+msgstr "När du sparar"
 
 #: src/ui/settings/tags.rs
 msgctxt "heading"
 msgid "Fields"
-msgstr ""
+msgstr "Fält"
 
 #: src/ui/settings/tags.rs
 msgid "Collapse group"
-msgstr ""
+msgstr "Fäll ihop gruppen"
 
 #: src/ui/settings/tags.rs
 msgid "Expand group"
-msgstr ""
+msgstr "Fäll ut gruppen"
 
 #: src/ui/settings/tags.rs
 #, rust-format
 msgid "{count} tag"
 msgid_plural "{count} tags"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} tagg"
+msgstr[1] "{count} taggar"
 
 #: src/ui/settings/tags.rs
 msgid "Custom tag"
-msgstr ""
+msgstr "Egen tagg"
 
 #. Translators: The fields of a tag, which are not the default ones.
 #: src/ui/settings/tags.rs
 msgctxt "fields"
 msgid "Changed"
-msgstr ""
+msgstr "Ändrade"
 
 #. Translators: The name of a check box. {name} is a tag.
 #: src/ui/settings/tags.rs
 #, rust-format
 msgid "Hidden: {name}"
-msgstr ""
+msgstr "Dold: {name}"
 
 #: src/ui/settings/tags.rs
 msgid "These fields have no value to show in a column"
-msgstr ""
+msgstr "De här fälten har inget värde att visa i en kolumn"
 
 #: src/ui/settings/tags.rs
 msgid "No fields"
-msgstr ""
+msgstr "Inga fält"
 
 #. Translators: A save does different things with the fields of a tag.
 #: src/ui/settings/tags.rs
 msgctxt "fields"
 msgid "Mixed"
-msgstr ""
+msgstr "Blandat"
 
 #: src/ui/settings/updates.rs
 msgid "Check for _Updates"
-msgstr ""
+msgstr "Sök efter _uppdateringar"
 
 #: src/ui/settings/updates.rs
 msgid "Check _automatically"
-msgstr ""
+msgstr "Sök au_tomatiskt"
 
 #: src/ui/settings/updates.rs
 msgid "When the app starts, and once a day while it is open. A button in the title bar then offers a new version. It is only installed if you choose that. The app asks GitHub for the list of versions, and sends nothing about your library."
-msgstr ""
+msgstr "När appen startar, och en gång om dagen medan den är öppen. En knapp i namnlisten erbjuder då en ny version. Den installeras bara om du väljer det. Appen frågar GitHub efter listan över versioner och skickar inget om ditt bibliotek."
 
 #: src/ui/settings/updates.rs
 msgid "Updates"
-msgstr ""
+msgstr "Uppdateringar"
 
 #: src/ui/settings/values.rs
 msgid "Separators"
-msgstr ""
+msgstr "Avgränsare"
 
 #. Translators: Split Cell and Split Multiple Values are commands. Multiple Artists is a
 #. page of the settings.
 #: src/ui/settings/values.rs
 msgid "Split Cell and Split Multiple Values in the tag editor divide a text such as Rock/Pop at any of these characters. Spaces around them are left out. Artists have settings of their own under Multiple Artists."
-msgstr ""
+msgstr "Dela upp cell och Dela upp flera värden i taggredigeraren delar upp en text, till exempel Rock/Pop, vid vart och ett av de här tecknen. Mellanslag runt dem tas bort. Artister har egna inställningar under Flera artister."
 
 #: src/ui/settings/values.rs
 msgid "Separate at each _character"
-msgstr ""
+msgstr "Dela upp vid varje _tecken"
 
 #: src/ui/settings/values.rs
 msgid "Split at _line breaks"
-msgstr ""
+msgstr "Dela upp vid _radbrytningar"
 
 #: src/ui/settings/values.rs
 msgid "Split at _NUL characters (shown as ␀)"
-msgstr ""
+msgstr "Dela upp vid N_UL-tecken (visas som ␀)"
 
 #: src/ui/settings/values.rs
 msgid "Keep these names whole, even among other values. Uppercase and lowercase count as the same."
-msgstr ""
+msgstr "Behåll de här namnen hela, även bland andra värden. Versaler och gemener räknas som samma."
 
 #: src/ui/settings/values.rs
 msgid "Multiple Values"
-msgstr ""
+msgstr "Flera värden"
 
 #: src/ui/stars.rs
 msgid "Not rated"
