@@ -1,4 +1,4 @@
-# Media Organizer. Draft translations for testing.
+# Media Organizer. Swedish translation, written by the rules in sv.md.
 msgid ""
 msgstr ""
 "Project-Id-Version: media-organizer\n"
@@ -11,1040 +11,1034 @@ msgstr ""
 #. Translators: In “{song}: {reason}.” A CD track could not be read.
 #: src/cd.rs
 msgid "the disc has no such song"
-msgstr ""
+msgstr "skivan har ingen sådan låt"
 
 #. Translators: In “{song}: {reason}.” A CD track could not be read.
 #: src/cd.rs
 msgid "another disc is in the drive now"
-msgstr ""
+msgstr "en annan skiva är i enheten nu"
 
 #. Translators: In “{song}: {reason}.” A CD track could not be read.
 #: src/cd.rs
 msgid "the disc is no longer in the drive"
-msgstr ""
+msgstr "skivan är inte längre i enheten"
 
 #. Translators: In “{file}: {reason}.”
 #: src/convert/check.rs
 msgid "FFmpeg has not written a FLAC file"
-msgstr ""
+msgstr "FFmpeg har inte skrivit någon FLAC-fil"
 
 #. Translators: In “{file}: {reason}.” “it” is the new file.
 #: src/convert/check.rs
 msgid "the new file does not have the sound that was put into it"
-msgstr ""
+msgstr "den nya filen har inte det ljud som lades in i den"
 
 #. Translators: In “{file}: {reason}.” “its” refers to the new MP3 file.
 #: src/convert/check.rs
 msgid "FFmpeg has not written an MP3 file with its length"
-msgstr ""
+msgstr "FFmpeg har inte skrivit någon MP3-fil med uppgift om längden"
 
 #. Translators: In “{file}: {reason}.” “it” means the new file.
 #: src/convert/check.rs
 msgid "there is no sound in it"
-msgstr ""
+msgstr "den har inget ljud"
 
 #. Translators: In “{file}: {reason}.” “it” is the subtrack. {reason} is from FFmpeg.
 #: src/convert/check.rs
 #, rust-format
 msgid "the file is damaged in this subtrack, before it or shortly after it: {reason}"
-msgstr ""
+msgstr "filen är skadad i det här delspåret, före det eller strax efter det: {reason}"
 
 #. Translators: In “{file}: {reason}.” {reason} here is from FFmpeg.
 #: src/convert/check.rs
 #, rust-format
 msgid "the file is damaged: {reason}"
-msgstr ""
+msgstr "filen är skadad: {reason}"
 
 #. Translators: {reason} is from FFmpeg.
 #: src/convert/check.rs
 #, rust-format
 msgid "The file seems to be damaged ({reason}). The new one may start and end in the wrong places."
-msgstr ""
+msgstr "Filen verkar vara skadad ({reason}). Den nya kan börja och sluta på fel ställen."
 
 #. Translators: How much shorter the new file is. “s” is the symbol for seconds.
 #: src/convert/check.rs
 msgid "less than 0.1 s"
-msgstr ""
+msgstr "mindre än 0,1 s"
 
 #. Translators: As in “1.5 s”. “s” is the symbol for seconds.
 #: src/convert/check.rs
 #, rust-format
 msgid "{seconds} s"
-msgstr ""
+msgstr "{seconds} s"
 
 #. Translators: {missing} is a duration such as “2.5 s”.
 #: src/convert/check.rs
 #, rust-format
 msgid "The new file is {missing} shorter than this one, maybe because of the filter."
-msgstr ""
+msgstr "Den nya filen är {missing} kortare än den här, kanske på grund av filtret."
 
 #. Translators: In “{file}: {reason}.” “it” means the file. {missing} is a duration.
 #: src/convert/check.rs
 #, rust-format
 msgid "the file is damaged, and {missing} of it cannot be read"
-msgstr ""
+msgstr "filen är skadad, och {missing} av den kan inte läsas"
 
 #. Translators: {missing} is a duration such as “2.5 s”.
 #: src/convert/check.rs
 #, rust-format
 msgid "The new file is {missing} shorter than this one seems to be, which may be damaged."
-msgstr ""
+msgstr "Den nya filen är {missing} kortare än vad den här verkar vara. Den här kan vara skadad."
 
 #. Translators: {missing} is a duration such as “2.5 s”.
 #: src/convert/check.rs
 #, rust-format
 msgid "The file seems to be damaged ({reason}). The new one is {missing} shorter."
-msgstr ""
+msgstr "Filen verkar vara skadad ({reason}). Den nya är {missing} kortare."
 
 #. Translators: “It” is the file to be converted. {format} is FLAC or MP3.
 #: src/convert/plan.rs
 #, rust-format
 msgid "It is {format} already"
-msgstr ""
+msgstr "Den är redan i formatet {format}"
 
 #: src/convert/plan.rs
 #, rust-format
 msgid "Subtrack {number} ({file})"
-msgstr ""
+msgstr "Delspår {number} ({file})"
 
 #. Translators: A subtrack in a file, as in “3. Part One (Concert.flac)”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{number}. {title} ({file})"
-msgstr ""
+msgstr "{number}. {title} ({file})"
 
 #. Translators: “It” is the file to be converted.
 #: src/convert/plan.rs
 msgid "It is in no library folder"
-msgstr ""
+msgstr "Den är inte i någon biblioteksmapp"
 
 #. Translators: “its” refers to the file to be converted.
 #: src/convert/plan.rs
 msgid "You are not allowed to add files to its folder"
-msgstr ""
+msgstr "Du får inte lägga till filer i dess mapp"
 
 #: src/convert/plan.rs
 #, rust-format
 msgid "There is a file “{file}” already"
-msgstr ""
+msgstr "Det finns redan en fil ”{file}”"
 
 #. Translators: “it” means the new file.
 #: src/convert/plan.rs
 #, rust-format
 msgid "The CUE sheet “{file}” would count for it"
-msgstr ""
+msgstr "CUE-filen ”{file}” skulle gälla för den"
 
 #: src/convert/plan.rs
 msgid "The name of the new file would be too long"
-msgstr ""
+msgstr "Den nya filens namn skulle bli för långt"
 
 #: src/convert/plan.rs
 #, rust-format
 msgid "“{file}” gets the same name"
-msgstr ""
+msgstr "”{file}” får samma namn"
 
 #: src/convert/plan.rs
 msgid "Choose the folder for the new files."
-msgstr ""
+msgstr "Välj en mapp för de nya filerna."
 
 #: src/convert/plan.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "The folder {folder} is not there."
-msgstr "{files} fil"
+msgstr "Mappen {folder} finns inte."
 
 #: src/convert/plan.rs
 #, rust-format
 msgid "There is not enough space for the new files in {folder}."
-msgstr ""
+msgstr "Det finns inte tillräckligt med utrymme för de nya filerna i {folder}."
 
 #: src/convert/plan.rs
 msgctxt "conversion warning"
 msgid "The song"
-msgstr ""
+msgstr "Låten"
 
 #: src/convert/plan.rs
-#, fuzzy
 msgctxt "conversion warning"
 msgid "The subtrack"
-msgstr "Redigera taggar"
+msgstr "Delspåret"
 
 #: src/convert/plan.rs
-#, fuzzy
 msgctxt "conversion warning"
 msgid "The file"
-msgstr "{files} fil"
+msgstr "Filen"
 
 #: src/convert/plan.rs
 msgctxt "conversion warning"
 msgid "Both songs"
-msgstr ""
+msgstr "Båda låtarna"
 
 #: src/convert/plan.rs
-#, fuzzy
 msgctxt "conversion warning"
 msgid "Both subtracks"
-msgstr "Redigera taggar"
+msgstr "Båda delspåren"
 
 #: src/convert/plan.rs
-#, fuzzy
 msgctxt "conversion warning"
 msgid "Both files"
-msgstr "{files} fil"
+msgstr "Båda filerna"
 
 #: src/convert/plan.rs
 #, rust-format
 msgid "All {count} song"
 msgid_plural "All {count} songs"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} låt"
+msgstr[1] "Alla {count} låtar"
 
 #: src/convert/plan.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "All {count} subtrack"
 msgid_plural "All {count} subtracks"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] "{count} delspår"
+msgstr[1] "Alla {count} delspår"
 
 #: src/convert/plan.rs
 #, rust-format
 msgid "All {count} file"
 msgid_plural "All {count} files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} fil"
+msgstr[1] "Alla {count} filer"
 
 #: src/convert/plan.rs
 #, rust-format
 msgid "{count} song"
 msgid_plural "{count} songs"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} låt"
+msgstr[1] "{count} låtar"
 
 #: src/convert/plan.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{count} subtrack"
 msgid_plural "{count} subtracks"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] "{count} delspår"
+msgstr[1] "{count} delspår"
 
 #: src/convert/plan.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{count} file"
 msgid_plural "{count} files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} fil"
+msgstr[0] "{count} fil"
+msgstr[1] "{count} filer"
 
 #. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} is lossy. FLAC does not make the sound any better, and takes much more space."
-msgstr ""
+msgstr "{which} har ett format med förlust. FLAC gör inte ljudet bättre, och tar mycket mer plats."
 
 #. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} are lossy. FLAC does not make the sound any better, and takes much more space."
-msgstr ""
+msgstr "{which} har ett format med förlust. FLAC gör inte ljudet bättre, och tar mycket mer plats."
 
 #. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} is more precise than FLAC files from this app. The sound gets 24 bits, and DSD also gets another sample rate."
-msgstr ""
+msgstr "{which} har högre precision än FLAC-filer från den här appen. Ljudet får 24 bitar, och DSD får även en annan samplingsfrekvens."
 
 #. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} are more precise than FLAC files from this app. The sound gets 24 bits, and DSD also gets another sample rate."
-msgstr ""
+msgstr "{which} har högre precision än FLAC-filer från den här appen. Ljudet får 24 bitar, och DSD får även en annan samplingsfrekvens."
 
 #. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} is more precise than these settings, so a part of the sound gets lost."
-msgstr ""
+msgstr "{which} har högre precision än de här inställningarna, så en del av ljudet går förlorat."
 
 #. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} are more precise than these settings, so a part of the sound gets lost."
-msgstr ""
+msgstr "{which} har högre precision än de här inställningarna, så en del av ljudet går förlorat."
 
 #. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} is lossy already. The sound gets worse each time that it is made into a lossy format."
-msgstr ""
+msgstr "{which} har redan ett format med förlust. Ljudet blir sämre varje gång som det görs om till ett sådant format."
 
 #. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} are lossy already. The sound gets worse each time that it is made into a lossy format."
-msgstr ""
+msgstr "{which} har redan ett format med förlust. Ljudet blir sämre varje gång som det görs om till ett sådant format."
 
 #. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} is in surround sound. MP3 has at most two channels, so all of them are mixed."
-msgstr ""
+msgstr "{which} har surroundljud. MP3 har högst två kanaler, så alla blandas ihop till dem."
 
 #. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} are in surround sound. MP3 has at most two channels, so all of them are mixed."
-msgstr ""
+msgstr "{which} har surroundljud. MP3 har högst två kanaler, så alla blandas ihop till dem."
 
 #. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} is at a sample rate for which MP3 has at most {limit} kbit/s."
-msgstr ""
+msgstr "{which} har en samplingsfrekvens där MP3 har högst {limit} kbit/s."
 
 #. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
 #: src/convert/plan.rs
 #, rust-format
 msgid "{which} are at a sample rate for which MP3 has at most {limit} kbit/s."
-msgstr ""
+msgstr "{which} har en samplingsfrekvens där MP3 har högst {limit} kbit/s."
 
 #: src/convert/plan.rs
 #, rust-format
 msgid "Not every player can play FLAC files of level {level}."
-msgstr ""
+msgstr "Vissa spelare kan inte spela upp FLAC-filer med nivå {level}."
 
 #: src/convert/plan.rs
 msgid "The app does not know what the filter does to the sound. Values for its loudness, such as ReplayGain, do not come along."
-msgstr ""
+msgstr "Appen vet inte vad filtret gör med ljudet. Värden för ljudstyrkan, som ReplayGain, följer inte med."
 
 #. Translators: In “{path}: {reason}.” “it” is the program chosen for conversion.
 #. Translators: In “The new version does not start on this system: {why}”.
 #. “it” is the new version of Media Organizer.
 #: src/convert/program.rs src/update/unix.rs
 msgid "it does not answer"
-msgstr ""
+msgstr "den svarar inte"
 
 #. Translators: In “{path}: {reason}.” “it” is the program chosen for conversion.
 #: src/convert/program.rs
 msgid "it is not FFmpeg"
-msgstr ""
+msgstr "det är inte FFmpeg"
 
 #. Translators: In “{path}: {reason}.” The path is to a build of FFmpeg.
 #: src/convert/program.rs
 msgid "this build cannot make FLAC or MP3 files"
-msgstr ""
+msgstr "den här versionen kan inte skapa FLAC- eller MP3-filer"
 
 #. Translators: In “{path}: {reason}.” “it” means FFmpeg.
 #: src/convert/program.rs
 msgid "it ended without a reason"
-msgstr ""
+msgstr "det avslutades utan att säga varför"
 
 #. Translators: {word} is what the user typed. {options} lists FFmpeg options.
 #: src/convert/recipe.rs
 #, rust-format
 msgid "“{word}” is no option that can be used here. There are {options}."
-msgstr ""
+msgstr "”{word}” är inget alternativ som kan användas här. Det finns {options}."
 
 #: src/convert/recipe.rs
 #, rust-format
 msgid "A value is missing after “{word}”."
-msgstr ""
+msgstr "Ett värde saknas efter ”{word}”."
 
 #: src/convert/recipe.rs
 msgid "A quotation mark is missing in the options."
-msgstr ""
+msgstr "Ett citattecken saknas i alternativen."
 
 #. Translators: In “{file}: {reason}.” The drive is the CD drive.
 #: src/convert/rip.rs
 msgid "the drive is no longer connected"
-msgstr ""
+msgstr "enheten är inte längre ansluten"
 
 #: src/convert/rip.rs src/ui/library/video/menu.rs
 #, rust-format
 msgid "Track {number}"
-msgstr ""
+msgstr "Spår {number}"
 
 #: src/convert/rip.rs
 #, rust-format
 msgid "{number}. {title}"
-msgstr ""
+msgstr "{number}. {title}"
 
 #: src/convert/sound.rs
 #, rust-format
 msgid "{rate} kHz"
-msgstr ""
+msgstr "{rate} kHz"
 
 #. Translators: Audio bit depth, as in “24 bit”.
 #: src/convert/sound.rs
 #, rust-format
 msgid "{bits} bit"
-msgstr ""
+msgstr "{bits} bitar"
 
 #: src/convert/sound.rs src/ui/library/video/menu.rs
 msgid "mono"
-msgstr ""
+msgstr "mono"
 
 #: src/convert/sound.rs src/ui/library/video/menu.rs
 #, rust-format
 msgid "{channels} channel"
 msgid_plural "{channels} channels"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{channels} kanal"
+msgstr[1] "{channels} kanaler"
 
 #: src/convert/sound.rs
 msgid "Only songs can be converted, and no videos"
-msgstr ""
+msgstr "Bara låtar kan konverteras, inte videor"
 
 #. Translators: “It” is the file being converted. Rip Songs is a command.
 #: src/convert/sound.rs
 msgid "It is on a CD, which Rip Songs is for"
-msgstr ""
+msgstr "Den är på en cd-skiva. Använd Rippa låtar för den"
 
 #: src/convert/sound.rs src/ui/convert/advanced.rs src/ui/library/player.rs
 #, rust-format
 msgid "{rate} kbit/s"
-msgstr ""
+msgstr "{rate} kbit/s"
 
 #: src/convert/target.rs
 msgid "Lossless: the sound stays exactly as it is. Files are about half as large as WAV."
-msgstr ""
+msgstr "Förlustfri: ljudet är exakt som det var. Filerna är ungefär hälften så stora som WAV."
 
 #: src/convert/target.rs
 msgid "Lossy: small files that play everywhere. Best variable quality (V0), often about 245 kbit/s."
-msgstr ""
+msgstr "Med förlust: små filer som går att spela upp överallt. Bästa variabla kvalitet (V0), ofta omkring 245 kbit/s."
 
 #. Translators: In “{file}: {reason}.” {folder} is the destination.
 #: src/convert/work.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "the folder {folder} is not there"
-msgstr "{files} fil"
+msgstr "mappen {folder} finns inte"
 
 #. Translators: In “{file}: {reason}.” “it” is the file to convert.
 #: src/convert/work.rs
 msgid "the file has changed since the app read it"
-msgstr ""
+msgstr "filen har ändrats sedan appen läste den"
 
 #. Translators: In “{file}: {reason}.” “its” refers to the file to convert.
 #: src/convert/work.rs
 msgid "the file or its CUE sheet has changed since the app read it"
-msgstr ""
+msgstr "filen eller dess CUE-fil har ändrats sedan appen läste den"
 
 #. Translators: In “{file}: {reason}.”
 #. Translators: In “{path}: {reason}. Nothing was changed.”
 #: src/convert/work.rs src/rename/work.rs
 msgid "the drive is full"
-msgstr ""
+msgstr "enheten är full"
 
 #. Translators: In “{file}: {reason}.” “its” refers to the file to convert.
 #: src/convert/work.rs
 msgid "there is a file with its new name by now"
-msgstr ""
+msgstr "det finns nu en fil med dess nya namn"
 
 #: src/convert/work.rs
 msgid "Both files have the same CUE sheet, so its ReplayGain values also count for the new one, which sounds different."
-msgstr ""
+msgstr "Båda filerna har samma CUE-fil, så dess ReplayGain-värden gäller även för den nya, som låter annorlunda."
 
 #. Translators: “Its” refers to the file being converted.
 #: src/convert/work.rs
 #, rust-format
 msgid "Its CUE sheet was not copied: {reason}."
-msgstr ""
+msgstr "Dess CUE-fil kopierades inte: {reason}."
 
 #. Translators: In “Its CUE sheet was not copied: {reason}.” “one” is a CUE sheet.
 #: src/convert/work.rs
 msgid "there is one with its new name already"
-msgstr ""
+msgstr "det finns redan en med dess nya namn"
 
 #: src/delete.rs
 msgid "This is your home folder."
-msgstr ""
+msgstr "Det här är din hemmapp."
 
 #: src/delete.rs
 msgid "The app keeps its library index in this folder."
-msgstr ""
+msgstr "Appen har sitt biblioteksindex i den här mappen."
 
 #: src/delete.rs
 msgid "The app keeps its settings in this folder."
-msgstr ""
+msgstr "Appen har sina inställningar i den här mappen."
 
 #: src/delete.rs
 msgid "This folder has your home folder in it."
-msgstr ""
+msgstr "Din hemmapp finns i den här mappen."
 
 #: src/delete.rs
 msgid "The app keeps its library index in a folder inside this one."
-msgstr ""
+msgstr "Appen har sitt biblioteksindex i en mapp inuti den här."
 
 #: src/delete.rs
 msgid "The app keeps its settings in a folder inside this one."
-msgstr ""
+msgstr "Appen har sina inställningar i en mapp inuti den här."
 
 #: src/delete.rs
 msgid "This is the folder of a drive."
-msgstr ""
+msgstr "Det här är mappen för en enhet."
 
 #. Translators: “it” is the folder selected for deletion. {path} is the mount point.
 #: src/delete.rs
 #, rust-format
 msgid "Another drive is mounted in it, at {path}. What is on that drive would be deleted as well."
-msgstr ""
+msgstr "En annan enhet är monterad i den, på {path}. Det som finns på den enheten skulle också raderas."
 
 #. Translators: “it” is the folder selected for deletion.
 #: src/delete.rs
 #, rust-format
 msgid "The app could not find out whether another drive is mounted in it: {error}"
-msgstr ""
+msgstr "Appen kunde inte ta reda på om en annan enhet är monterad i den: {error}"
 
 #: src/delete.rs
 #, rust-format
 msgid "Cannot access the file or folder: {reason}."
-msgstr ""
+msgstr "Kommer inte åt filen eller mappen: {reason}."
 
 #. Translators: “Its” refers to the file or folder to be deleted.
 #: src/delete/windows.rs
 msgid "Its drive has no Recycle Bin"
-msgstr ""
+msgstr "Dess enhet har ingen papperskorg"
 
 #. Translators: The drive and path are those of the file or folder to be deleted.
 #: src/delete/windows.rs
 msgid "It is too large for the Recycle Bin of its drive"
-msgstr ""
+msgstr "Den är för stor för enhetens papperskorg"
 
 #. Translators: The drive and path are those of the file or folder to be deleted.
 #: src/delete/windows.rs
 msgid "Its path is too long for the Recycle Bin"
-msgstr ""
+msgstr "Dess sökväg är för lång för papperskorgen"
 
 #. Translators: The drive and path are those of the file or folder to be deleted.
 #: src/delete/windows.rs
 msgid "The Recycle Bin of its drive is turned off"
-msgstr ""
+msgstr "Enhetens papperskorg är avstängd"
 
 #. Translators: A reason why a disc image cannot be opened.
 #: src/disc.rs
 msgid "its path is not valid text"
-msgstr ""
+msgstr "dess sökväg är inte giltig text"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the DVD.
 #: src/disc.rs
 msgid "it seems to be copy-protected. Such DVDs need the library libdvdcss, which is not installed"
-msgstr ""
+msgstr "den verkar vara kopieringsskyddad. Sådana dvd-skivor behöver biblioteket libdvdcss, som inte är installerat"
 
 #. Translators: A reason in “The file cannot be played: {reason}”.
 #: src/disc.rs
 msgid "the disc could not be opened, as its path is not valid text"
-msgstr ""
+msgstr "skivan kunde inte öppnas, eftersom dess sökväg inte är giltig text"
 
 #. Translators: A reason why a Blu-ray disc cannot be played. Keep BDMV and index.bdmv.
 #: src/disc.rs
 msgid "the disc could not be opened. It needs the names BDMV and index.bdmv, with the same capital letters"
-msgstr ""
+msgstr "skivan kunde inte öppnas. Den behöver namnen BDMV och index.bdmv, med samma stora och små bokstäver"
 
 #. Translators: A reason why a DVD cannot be played. Keep VIDEO_TS.
 #: src/disc.rs
 msgid "the disc could not be opened. It needs the name VIDEO_TS, with the same capital letters"
-msgstr ""
+msgstr "skivan kunde inte öppnas. Den behöver namnet VIDEO_TS, med samma stora bokstäver"
 
 #. Translators: A reason why a Blu-ray disc cannot be played.
 #: src/disc.rs
 msgid "the disc could not be opened. If it is copy-protected, it needs the library libaacs and a key"
-msgstr ""
+msgstr "skivan kunde inte öppnas. Om den är kopieringsskyddad behöver den biblioteket libaacs och en nyckel"
 
 #. Translators: A reason why a DVD cannot be played. Keep VIDEO_TS.
 #: src/disc.rs
 msgid "this DVD image has no UDF file system. Unpack it and open the VIDEO_TS folder"
-msgstr ""
+msgstr "den här dvd-avbildningen har inget UDF-filsystem. Packa upp den och öppna mappen VIDEO_TS"
 
 #. Translators: A reason in “The file cannot be played: {reason}”.
 #: src/disc.rs
 msgid "the disc could not be opened"
-msgstr ""
+msgstr "skivan kunde inte öppnas"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
 msgid "it is copy-protected, and neither the library libaacs nor that of MakeMKV was found"
-msgstr ""
+msgstr "den är kopieringsskyddad, och varken biblioteket libaacs eller MakeMKV:s bibliotek hittades"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
 msgid "it is copy-protected, and the library libaacs has found no file with keys, KEYDB.cfg"
-msgstr ""
+msgstr "den är kopieringsskyddad, och biblioteket libaacs har inte hittat någon fil med nycklar, KEYDB.cfg"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
 msgid "it is copy-protected, and the file KEYDB.cfg has no key for it"
-msgstr ""
+msgstr "den är kopieringsskyddad, och filen KEYDB.cfg har ingen nyckel för den"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
 msgid "it is copy-protected, the file KEYDB.cfg has no key for it, and the drive does not give one out"
-msgstr ""
+msgstr "den är kopieringsskyddad, filen KEYDB.cfg har ingen nyckel för den, och enheten lämnar inte ut någon"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
 msgid "it is copy-protected, and could not be unlocked. With MakeMKV, its own key can be missing or out of date"
-msgstr ""
+msgstr "den är kopieringsskyddad och kunde inte låsas upp. Om du har MakeMKV kan dess egen nyckel saknas eller vara för gammal"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc. Keep “sg”.
 #: src/disc/aacs.rs
 msgid "it is copy-protected, and could not be unlocked. MakeMKV needs the kernel module sg to find a drive, and it is not loaded"
-msgstr ""
+msgstr "den är kopieringsskyddad och kunde inte låsas upp. MakeMKV behöver kärnmodulen sg för att hitta en enhet, och den är inte inläst"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
 msgid "it has the second copy protection BD+, and the library libbdplus was not found"
-msgstr ""
+msgstr "den har det andra kopieringsskyddet BD+, och biblioteket libbdplus hittades inte"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
 msgid "it has the second copy protection BD+, and the library libbdplus could not undo that"
-msgstr ""
+msgstr "den har det andra kopieringsskyddet BD+, och biblioteket libbdplus kunde inte ta bort det"
 
 #: src/folder/bpm.rs src/ui/cells/tempo/tap.rs
 msgid "BPM is read-only"
-msgstr ""
+msgstr "BPM kan inte redigeras"
 
 #: src/folder/bpm.rs
-#, fuzzy
 msgid "Could not find a beat"
-msgstr "Redigera taggar"
+msgstr "Kunde inte hitta någon takt"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "File name"
-msgstr ""
+msgstr "Filnamn"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "File format"
-msgstr ""
+msgstr "Filformat"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "Duration"
-msgstr ""
+msgstr "Längd"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "Bitrate"
-msgstr ""
+msgstr "Bithastighet"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "Sample rate"
-msgstr ""
+msgstr "Samplingsfrekvens"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "Channels"
-msgstr ""
+msgstr "Kanaler"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "Resolution"
-msgstr ""
+msgstr "Upplösning"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "Size"
-msgstr ""
+msgstr "Storlek"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "Folder"
-msgstr ""
+msgstr "Mapp"
 
 #: src/folder/columns.rs
 msgctxt "file column"
 msgid "Only in the library"
-msgstr ""
+msgstr "Bara i biblioteket"
 
 #: src/folder/computed.rs
 msgctxt "file column"
 msgid "Full title"
-msgstr ""
+msgstr "Fullständig titel"
 
 #: src/folder/credits.rs src/folder/pictures.rs
 msgid "The tags are not read yet, or cannot be read"
-msgstr ""
+msgstr "Taggarna är inte lästa ännu, eller kan inte läsas"
 
 #: src/folder/credits.rs
 msgid "There is no place for people in these files"
-msgstr ""
+msgstr "De här filerna har ingen plats för personer"
 
 #: src/folder/gain.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Not measured: {reason}"
-msgstr "{files} fil"
+msgstr "Mättes inte: {reason}"
 
 #. Translators: “its” refers to the file whose loudness could not be measured.
 #: src/folder/gain.rs
 #, rust-format
 msgid "Not measured, so its album has no new values: {reason}"
-msgstr ""
+msgstr "Mättes inte, så dess album får inga nya värden: {reason}"
 
 #. Translators: “it” is one of several files measured as one track or album.
 #: src/folder/gain.rs
 #, rust-format
 msgid "Not measured, so the files that count as one with it have no values: {reason}"
-msgstr ""
+msgstr "Mättes inte, så filerna som räknas ihop med den får inga värden: {reason}"
 
 #. Translators: “its” refers to the file whose tags could not be read.
 #: src/folder/gain.rs
 msgid "Not read, so its album has no new values"
-msgstr ""
+msgstr "Lästes inte, så dess album får inga nya värden"
 
 #: src/folder/gain.rs
 msgid "The list of subtracks no longer has this song"
-msgstr ""
+msgstr "Den här låten finns inte längre i listan över delspår"
 
 #: src/folder/gain.rs
-#, fuzzy
 msgid "The file has no place for these tags"
-msgstr "{files} fil"
+msgstr "Filen har ingen plats för de här taggarna"
 
 #. Translators: “It” is the audio being measured for ReplayGain.
 #: src/folder/gain.rs
 msgid "It is silent or shorter than 0.4 seconds, so there is no loudness to calculate a gain from"
-msgstr ""
+msgstr "Den är tyst eller kortare än 0,4 sekunder, så det finns ingen ljudstyrka att beräkna en förstärkning från"
 
 #: src/folder/names.rs
 msgid "Open a folder first"
-msgstr ""
+msgstr "Öppna en mapp först"
 
 #. Translators: Keep % and %% as written. They are part of the pattern syntax.
 #: src/folder/names.rs
 msgid "Close each placeholder with % or use %% for a literal percent"
-msgstr ""
+msgstr "Avsluta varje platshållare med %, eller använd %% för ett vanligt procenttecken"
 
 #: src/folder/names.rs
 msgid "Include at least one tag placeholder"
-msgstr ""
+msgstr "Ta med minst en platshållare för en tagg"
 
 #: src/folder/names.rs
 msgid "Put a name on both sides of each slash"
-msgstr ""
+msgstr "Skriv ett namn på båda sidor om varje snedstreck"
 
 #. Translators: “Include parent folders” is the label of a checkbox.
 #: src/folder/names.rs
 msgid "A slash needs Include parent folders"
-msgstr ""
+msgstr "Ett snedstreck kräver Ta med överordnade mappar"
 
 #. Translators: {placeholder} includes the percent signs, for example %artist%.
 #: src/folder/names.rs
 #, rust-format
 msgid "Unknown placeholder {placeholder}"
-msgstr ""
+msgstr "Okänd platshållare {placeholder}"
 
 #. Translators: {placeholder} includes the percent signs, for example %artist%.
 #: src/folder/names.rs
 #, rust-format
 msgid "Use {placeholder} only once"
-msgstr ""
+msgstr "Använd {placeholder} bara en gång"
 
 #: src/folder/names.rs
 msgid "Name does not match pattern"
-msgstr ""
+msgstr "Namnet stämmer inte med mönstret"
 
 #: src/folder/names.rs
 msgid "File is in fewer folders than the pattern has"
-msgstr ""
+msgstr "Filen ligger i färre mappar än mönstret har"
 
 #: src/folder/names.rs
 msgid "File name is not valid UTF-8"
-msgstr ""
+msgstr "Filnamnet är inte giltig UTF-8"
 
 #: src/folder/names.rs
 msgid "File has not been read yet"
-msgstr ""
+msgstr "Filen har inte lästs ännu"
 
 #: src/folder/names.rs
 msgid "File could not be read"
-msgstr ""
+msgstr "Filen kunde inte läsas"
 
 #: src/folder/names.rs
 msgid "A subtrack has no file name of its own"
-msgstr ""
+msgstr "Ett delspår har inget eget filnamn"
 
 #. Translators: Each value is quoted text, a number of spaces, or “nothing”.
 #: src/folder/names/cleanup.rs
 #, rust-format
 msgid "Replace {text} with {replacement}"
-msgstr ""
+msgstr "Ersätt {text} med {replacement}"
 
 #: src/folder/names/cleanup.rs
 #, rust-format
 msgid "Remove {text}"
-msgstr ""
+msgstr "Ta bort {text}"
 
 #: src/folder/names/cleanup.rs
 #, rust-format
 msgid "Strip {text} from the start"
-msgstr ""
+msgstr "Ta bort {text} från början"
 
 #: src/folder/names/cleanup.rs
 #, rust-format
 msgid "Strip {text} from the end"
-msgstr ""
+msgstr "Ta bort {text} från slutet"
 
 #: src/folder/names/cleanup.rs
 msgctxt "empty replacement"
 msgid "nothing"
-msgstr ""
+msgstr "ingenting"
 
 #. Translators: The number of space characters in a text.
 #: src/folder/names/cleanup.rs
 #, rust-format
 msgid "{count} space"
 msgid_plural "{count} spaces"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} mellanslag"
+msgstr[1] "{count} mellanslag"
 
 #. Translators: In “1 file is left out: the pictures cannot be read.”
 #: src/folder/pictures.rs
 msgid "the pictures cannot be read"
-msgstr ""
+msgstr "bilderna kan inte läsas"
 
 #: src/folder/pictures.rs
 msgid "The settings let no save write pictures of this type to such files"
-msgstr ""
+msgstr "Enligt inställningarna skrivs inga bilder av den här typen till sådana filer"
 
 #: src/folder/pictures.rs
 msgid "The picture is missing or damaged."
-msgstr ""
+msgstr "Bilden saknas eller är skadad."
 
 #: src/folder/pictures.rs src/tags/matroska/attachments.rs
 msgid "The WebM guidelines do not support attachments. You can only remove pictures from WebM files"
-msgstr ""
+msgstr "WebM-riktlinjerna stöder inte bilagor. Du kan bara ta bort bilder från WebM-filer"
 
 #: src/folder/pictures.rs
 #, rust-format
 msgid "The app cannot write pictures to {format} files"
-msgstr ""
+msgstr "Appen kan inte skriva bilder till {format}-filer"
 
 #: src/folder/pictures.rs
 msgid "The app edits the pictures of the whole recording"
-msgstr ""
+msgstr "Appen redigerar bilderna för hela inspelningen"
 
 #: src/folder/pictures.rs
 msgid "The pictures cannot be read"
-msgstr ""
+msgstr "Bilderna kan inte läsas"
 
 #. Translators: After “1 file is left out:” in Edit Pictures.
 #: src/folder/pictures.rs
 msgid "the WebM guidelines do not support attachments. You can only remove pictures from WebM files"
-msgstr ""
+msgstr "WebM-riktlinjerna stöder inte bilagor. Du kan bara ta bort bilder från WebM-filer"
 
 #. Translators: After “1 file is left out:” in Edit Pictures.
 #: src/folder/pictures.rs
 #, rust-format
 msgid "the app cannot write pictures to {format} files"
-msgstr ""
+msgstr "appen kan inte skriva bilder till {format}-filer"
 
 #: src/folder/pictures.rs
 #, rust-format
 msgid "{count} subtrack is left out: the app edits the pictures of the whole recording."
 msgid_plural "{count} subtracks are left out: the app edits the pictures of the whole recording."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} delspår utelämnas: appen redigerar bilderna för hela inspelningen."
+msgstr[1] "{count} delspår utelämnas: appen redigerar bilderna för hela inspelningen."
 
 #. Translators: After “1 file is left out:” in Edit Pictures.
 #: src/folder/pictures.rs
 msgid "the tags are not read yet, or cannot be read"
-msgstr ""
+msgstr "taggarna är inte lästa ännu, eller kan inte läsas"
 
 #: src/folder/pictures.rs
 #, rust-format
 msgid "{count} file is left out: {reason}."
 msgid_plural "{count} files are left out: {reason}."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} fil utelämnas: {reason}."
+msgstr[1] "{count} filer utelämnas: {reason}."
 
 #: src/folder/pictures.rs
 msgid "The tag Pictures is hidden in the settings"
-msgstr ""
+msgstr "Taggen Bilder är dold i inställningarna"
 
 #: src/folder/pictures.rs
 msgid "After you save, no damaged picture is left."
-msgstr ""
+msgstr "När du har sparat finns ingen skadad bild kvar."
 
 #. Translators: “them” means the pictures that Windows has damaged.
 #: src/folder/pictures.rs
 msgid "Most programs do not show them."
-msgstr ""
+msgstr "De flesta program visar dem inte."
 
 #. Translators: “them” means the pictures that Windows has damaged.
 #: src/folder/pictures.rs
 msgid "The settings let no save change them."
-msgstr ""
+msgstr "Enligt inställningarna ändras de inte när du sparar."
 
 #: src/folder/pictures.rs
 msgid "Windows has damaged pictures in this file."
-msgstr ""
+msgstr "Windows har skadat bilder i den här filen."
 
 #: src/folder/pictures.rs
 #, rust-format
 msgid "Windows has damaged pictures in {files} file."
 msgid_plural "Windows has damaged pictures in {files} files."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Windows har skadat bilder i {files} fil."
+msgstr[1] "Windows har skadat bilder i {files} filer."
 
 #: src/folder/pictures.rs
 #, rust-format
 msgid "Another program has changed the pictures of {files} file, so your earlier edit is gone there."
 msgid_plural "Another program has changed the pictures of {files} files, so your earlier edit is gone there."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ett annat program har ändrat bilderna i {files} fil, så din tidigare ändring är borta där."
+msgstr[1] "Ett annat program har ändrat bilderna i {files} filer, så din tidigare ändring är borta där."
 
 #: src/folder/pictures.rs
 #, rust-format
 msgid "{files} file does not get the new picture, as the settings let no save write it there."
 msgid_plural "{files} files do not get the new picture, as the settings let no save write it there."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil får inte den nya bilden, eftersom den inte skrivs dit enligt inställningarna."
+msgstr[1] "{files} filer får inte den nya bilden, eftersom den inte skrivs dit enligt inställningarna."
 
 #: src/folder/pictures.rs
 #, rust-format
 msgid "{files} file keeps the picture as it was, as the settings let no save change it there."
 msgid_plural "{files} files keep the picture as it was, as the settings let no save change it there."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} fil behåller bilden som den var, eftersom den inte ändras där enligt inställningarna."
+msgstr[1] "{files} filer behåller bilden som den var, eftersom den inte ändras där enligt inställningarna."
 
 #: src/folder/pictures.rs
 #, rust-format
 msgid "{files} MP4 file does not get the type and the description, as pictures have none there."
 msgid_plural "{files} MP4 files do not get the type and the description, as pictures have none there."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{files} MP4-fil får inte typen och beskrivningen, eftersom bilder inte har några där."
+msgstr[1] "{files} MP4-filer får inte typen och beskrivningen, eftersom bilder inte har några där."
 
 #: src/folder/pictures.rs
 #, rust-format
 msgid "{reason}. This is about {number} of the files."
-msgstr ""
+msgstr "{reason}. Det gäller {number} av filerna."
 
 #: src/folder/records.rs src/ui/library.rs
 msgid "Failed to read"
-msgstr ""
+msgstr "Kunde inte läsas"
 
 #: src/folder/records.rs
 msgid "Failed to save"
-msgstr ""
+msgstr "Kunde inte sparas"
 
 #: src/folder/records.rs
 msgctxt "file issue"
 msgid "Skipped"
-msgstr ""
+msgstr "Överhoppad"
 
 #: src/folder/records.rs src/library/playlist.rs src/library/view.rs
 #: src/subtracks/check.rs
 #, rust-format
 msgid "Subtrack {number}"
-msgstr ""
+msgstr "Delspår {number}"
 
 #: src/folder/records.rs
 #, rust-format
 msgid "ID3v2.2 becomes {version}, which can lose data that the app cannot read"
-msgstr ""
+msgstr "ID3v2.2 blir {version}. Då kan data som appen inte kan läsa gå förlorade"
 
 #: src/folder/records.rs
 msgid "Save converts the tag"
-msgstr ""
+msgstr "Taggen konverteras när du sparar"
 
 #: src/folder/records.rs
 #, rust-format
 msgid "{tag}: {values}"
-msgstr ""
+msgstr "{tag}: {values}"
 
 #: src/folder/records.rs
 msgid "Save removes values"
-msgstr ""
+msgstr "Värden tas bort när du sparar"
 
 #. Translators: {tag} is a kind of metadata such as ID3v1.
 #: src/folder/records.rs
 #, rust-format
 msgid "The settings remove these values from the {tag} tag, and nothing else has them"
-msgstr ""
+msgstr "Enligt inställningarna tas de här värdena bort från {tag}-taggen, och de finns inte någon annanstans"
 
 #: src/folder/records.rs
 msgid "Save leaves values"
-msgstr ""
+msgstr "Värden blir kvar när du sparar"
 
 #. Translators: {tag} is a kind of metadata such as ID3v1.
 #: src/folder/records.rs
 #, rust-format
 msgid "These values stay in {tag} because nothing else has a place for them"
-msgstr ""
+msgstr "De här värdena stannar i {tag} eftersom det inte finns plats för dem någon annanstans"
 
 #. Translators: {reason} explains why a picture cannot move, {tag} is the
 #. kind of metadata containing it, such as APEv2.
 #: src/folder/records.rs
 #, rust-format
 msgid "{reason}. All of the {tag} tag stays"
-msgstr ""
+msgstr "{reason}. Hela {tag}-taggen blir kvar"
 
 #: src/folder/records/songs.rs
 msgid "The settings do not let a save write the list of subtracks in this file"
-msgstr ""
+msgstr "Enligt inställningarna skrivs inte listan över delspår i den här filen när du sparar"
 
 #: src/folder/records/songs.rs
 msgid "The list of subtracks can hold it by now, and gets it once it is edited"
-msgstr ""
+msgstr "Listan över delspår har plats för det nu, och får det när den redigeras"
 
 #: src/folder/records/songs.rs
 msgid "A list of subtracks cannot say that one has no value where its file has one"
-msgstr ""
+msgstr "En lista över delspår kan inte säga att ett delspår saknar ett värde när filen har ett"
 
 #: src/folder/records/songs.rs
 msgid "Another program has changed the list of subtracks. This one is not in it any more"
-msgstr ""
+msgstr "Ett annat program har ändrat listan över delspår. Det här finns inte längre i den"
 
 #. Translators: A split cell has text divided into names and the text between them.
 #: src/grid.rs
 msgid "A split cell was skipped"
-msgstr ""
+msgstr "En uppdelad cell hoppades över"
 
 #. Translators: A split cell has text divided into names and the text between them.
 #: src/grid.rs
 #, rust-format
 msgid "{splits} split cell was skipped"
 msgid_plural "{splits} split cells were skipped"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{splits} uppdelad cell hoppades över"
+msgstr[1] "{splits} uppdelade celler hoppades över"
 
 #. Translators: {heading} is the issue or change, {song} the subtrack number and
 #. {name} the name of the file that contains it.
 #: src/issues.rs
 #, rust-format
 msgid "{heading}: Subtrack {song} of {name}"
-msgstr ""
+msgstr "{heading}: Delspår {song} i {name}"
 
 #. Translators: {heading} is the issue or change, {name} a file or folder name.
 #: src/issues.rs
 #, rust-format
 msgid "{heading}: {name}"
-msgstr ""
+msgstr "{heading}: {name}"
 
 #. Translators: A reason in “Cannot access the file: {reason}”.
 #: src/issues.rs
 msgid "permission denied"
-msgstr ""
+msgstr "åtkomst nekad"
 
 #. Translators: A reason in “Cannot access the file: {reason}”.
 #: src/issues.rs
 msgid "not found"
-msgstr ""
+msgstr "hittades inte"
 
 #. Translators: A reason in “Cannot access the file: {reason}”. “It” is the file.
 #: src/issues.rs
 msgid "another program is using it"
-msgstr ""
+msgstr "ett annat program använder den"
 
 #. Translators: In “Cannot access it: {reason}”, about a file or folder.
 #: src/issues.rs
 msgid "its name is not valid Unicode"
-msgstr ""
+msgstr "dess namn är inte giltig Unicode"
 
 #. Translators: In “Cannot access it: {reason}”. Windows would open a different file or folder.
 #: src/issues.rs
 msgid "Windows takes its name for another one"
-msgstr ""
+msgstr "Windows tar dess namn för ett annat"
 
 #: src/languages.rs
 msgctxt "language"
@@ -1970,911 +1964,910 @@ msgstr ""
 
 #: src/library.rs
 msgid "Missing: the last refresh did not find this file in its folder. It may have been deleted, or moved out of the library. Its last known values are kept."
-msgstr ""
+msgstr "Saknas: den senaste uppdateringen hittade inte filen i dess mapp. Den kan ha raderats eller flyttats ut ur biblioteket. De senast kända värdena finns kvar."
 
 #: src/library.rs
 msgid "Not reachable: the last refresh could not read the folder of this file. Its drive or network share may not be connected. Its last known values are kept."
-msgstr ""
+msgstr "Går inte att nå: den senaste uppdateringen kunde inte läsa filens mapp. Dess enhet eller nätverksmapp är kanske inte ansluten. De senast kända värdena finns kvar."
 
 #: src/library/browse.rs
 msgctxt "initial letter"
 msgid "Other"
-msgstr ""
+msgstr "Övrigt"
 
 #. Translators: A mark beside the song being played, read by screen readers.
 #: src/library/playlist.rs src/library/view.rs
 msgid "current song"
-msgstr ""
+msgstr "nuvarande låt"
 
 #. Translators: A mark beside a song in the playlist, read by screen readers.
 #: src/library/playlist.rs
-#, fuzzy
 msgid "could not be played"
-msgstr "{files} fil"
+msgstr "kunde inte spelas upp"
 
 #: src/library/playlist.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Could not be played: {reason}"
-msgstr "{files} fil"
+msgstr "Kunde inte spelas upp: {reason}"
 
 #: src/library/saving.rs
 #, rust-format
 msgid "CUE sheet: {error}"
-msgstr ""
+msgstr "CUE-lista: {error}"
 
 #: src/library/saving.rs
 msgid "Another program has changed this file. Try again to save your changes on top of that"
-msgstr ""
+msgstr "Ett annat program har ändrat den här filen. Försök igen för att spara dina ändringar ovanpå det"
 
 #: src/library/saving.rs
 msgid "Another program has changed the CUE sheet beside this file. Try again to save your changes on top of that"
-msgstr ""
+msgstr "Ett annat program har ändrat CUE-filen bredvid den här filen. Försök igen för att spara dina ändringar ovanpå det"
 
 #: src/library/saving.rs
 msgid "Multiple edited rows point to this file. Edit only one"
-msgstr ""
+msgstr "Flera redigerade rader gäller den här filen. Redigera bara en"
 
 #: src/library/saving.rs
 #, rust-format
 msgid "The CUE sheet beside the file has the new values, but its tags could not be changed: {reason}"
-msgstr ""
+msgstr "CUE-filen bredvid filen har de nya värdena, men filens taggar kunde inte ändras: {reason}"
 
 #: src/library/saving.rs
 msgid "Metadata writer panicked"
-msgstr ""
+msgstr "Ett internt fel uppstod när metadata skulle skrivas"
 
 #: src/library/saving.rs
 #, rust-format
 msgid "The file was not saved and the library could not restore its previous values: {error}"
-msgstr ""
+msgstr "Filen sparades inte och biblioteket kunde inte återställa dess tidigare värden: {error}"
 
 #: src/library/saving.rs
 msgid "Another file is in its place now. Refresh, and try again"
-msgstr ""
+msgstr "En annan fil har tagit dess plats. Uppdatera och försök igen"
 
 #: src/library/saving.rs
 #, rust-format
 msgid "The library cannot keep what does not fit into the file: {error}"
-msgstr ""
+msgstr "Biblioteket kan inte behålla det som inte får plats i filen: {error}"
 
 #: src/library/saving/new_list.rs
 msgid "Another program has changed the subtracks of this file. Open this window again to see them"
-msgstr ""
+msgstr "Ett annat program har ändrat filens delspår. Öppna det här fönstret igen för att se dem"
 
 #: src/library/saving/new_list.rs
 msgid "The settings do not let a save write or remove the subtracks in the tags of this file"
-msgstr ""
+msgstr "Enligt inställningarna skrivs inga delspår i filens taggar, och de tas inte heller bort där"
 
 #: src/library/saving/new_list.rs
 #, rust-format
 msgid "The CUE sheet beside the file has the new subtracks, but its tags could not be changed: {reason}"
-msgstr ""
+msgstr "CUE-filen bredvid filen har de nya delspåren, men filens taggar kunde inte ändras: {reason}"
 
 #: src/library/saving/new_list.rs
 #, rust-format
 msgid "The CUE sheet beside the file has no subtracks any more, but its tags could not be changed: {reason}"
-msgstr ""
+msgstr "CUE-filen bredvid filen har inga delspår längre, men filens taggar kunde inte ändras: {reason}"
 
 #: src/library/saving/new_list.rs
 #, rust-format
 msgid "The tags have the new subtracks, but the CUE sheet beside the file, which comes first, is still there: {reason}"
-msgstr ""
+msgstr "Taggarna har de nya delspåren, men CUE-filen bredvid filen, som går före, finns kvar: {reason}"
 
 #: src/library/saving/new_list.rs
 #, rust-format
 msgid "The tags have no subtracks any more, but the CUE sheet beside the file, which comes first, is still there: {reason}"
-msgstr ""
+msgstr "Taggarna har inga delspår längre, men CUE-filen bredvid filen, som går före, finns kvar: {reason}"
 
 #: src/library/store.rs
 #, rust-format
 msgid "This library index uses schema version {version}, but this build supports up to {supported}."
-msgstr ""
+msgstr "Det här biblioteksindexet använder schemaversion {version}, men den här versionen av appen stöder högst {supported}."
 
 #: src/library/store.rs
 #, rust-format
 msgid "This folder overlaps the library folder {folder}."
-msgstr ""
+msgstr "Den här mappen överlappar biblioteksmappen {folder}."
 
 #. Translators: Rip Songs is a command that copies songs from a CD.
 #: src/library/store.rs
 msgid "A music CD cannot be in the library, which would take the songs of the next CD for the same ones. Rip Songs can make files of them in a folder of the library."
-msgstr ""
+msgstr "En musik-cd kan inte finnas i biblioteket, eftersom låtarna på nästa skiva skulle tas för samma låtar. Rippa låtar kan göra filer av dem i en mapp i biblioteket."
 
 #: src/library/store.rs
 msgid "This library has been removed."
-msgstr ""
+msgstr "Det här biblioteket har tagits bort."
 
 #: src/library/store.rs
 msgid "Enter a name that no other library has."
-msgstr ""
+msgstr "Ange ett namn som inget annat bibliotek har."
 
 #: src/library/store.rs
 msgid "At least one library must remain."
-msgstr ""
+msgstr "Minst ett bibliotek måste finnas kvar."
 
 #: src/library/store.rs
 msgid "The library folders have changed. Try again."
-msgstr ""
+msgstr "Biblioteksmapparna har ändrats. Försök igen."
 
 #: src/library/store.rs
 msgid "The tags have been changed elsewhere meanwhile. Open this window again before changing them."
-msgstr ""
+msgstr "Taggarna har under tiden ändrats någon annanstans. Öppna det här fönstret igen innan du ändrar dem."
 
 #. Translators: In “The library cannot keep what does not fit into the file: {error}”.
 #. “It” is the library.
 #: src/library/store.rs
 msgid "It does not know the file as it is now. Refresh the library and open the editor again."
-msgstr ""
+msgstr "Det känner inte till filen som den är nu. Uppdatera biblioteket och öppna redigeraren igen."
 
 #. Translators: In “Could not read the file: {error}”. “It” is the chosen file.
 #: src/lyrics.rs
 msgid "It has no lyrics"
-msgstr ""
+msgstr "Den har ingen låttext"
 
 #. Translators: {path} is the path to the AppImage. Keep the signs % and =.
 #: src/menu_entry.rs
 #, rust-format
 msgid "{path}: Desktops cannot open a program with “%”, “=” or text that is not Unicode in its path. Rename it, or move it to another folder"
-msgstr ""
+msgstr "{path}: Skrivbordsmiljöer kan inte öppna ett program som har ”%”, ”=” eller text som inte är Unicode i sin sökväg. Byt namn på filen eller flytta den till en annan mapp"
 
 #: src/menu_entry.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Could not write {file}: {reason}"
-msgstr "{files} fil"
+msgstr "Kunde inte skriva {file}: {reason}"
 
 #: src/menu_entry.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Could not delete {file}: {reason}"
-msgstr "{files} fil"
+msgstr "Kunde inte radera {file}: {reason}"
 
 #: src/musicbrainz/client.rs
 msgid "Enter an album, artist, barcode, catalog number or release link."
-msgstr ""
+msgstr "Ange ett album, en artist, en streckkod, ett katalognummer eller en länk till en utgåva."
 
 #: src/musicbrainz/client.rs
 msgid "Use a link to a MusicBrainz release or its ID."
-msgstr ""
+msgstr "Använd en länk till en utgåva på MusicBrainz, eller dess ID."
 
 #: src/musicbrainz/client.rs
 msgid "Missing release ID."
-msgstr ""
+msgstr "Utgåvans ID saknas."
 
 #: src/musicbrainz/client.rs
 msgid "No front cover for this release."
-msgstr ""
+msgstr "Det finns ingen framsida för den här utgåvan."
 
 #: src/musicbrainz/client.rs
 msgid "The cover has more than 12 MB."
-msgstr ""
+msgstr "Omslaget är större än 12 MB."
 
 #: src/musicbrainz/client.rs
 msgid "The Cover Art Archive did not respond in time."
-msgstr ""
+msgstr "Cover Art Archive svarade inte i tid."
 
 #: src/musicbrainz/client.rs
 msgid "Could not load the cover from the Cover Art Archive."
-msgstr ""
+msgstr "Kunde inte hämta omslaget från Cover Art Archive."
 
 #: src/musicbrainz/client.rs src/ui/cells/lookup/search.rs
 msgid "Search stopped."
-msgstr ""
+msgstr "Sökningen stoppades."
 
 #: src/musicbrainz/client.rs
 msgid "MusicBrainz could not find this release."
-msgstr ""
+msgstr "MusicBrainz kunde inte hitta den här utgåvan."
 
 #: src/musicbrainz/client.rs
 #, rust-format
 msgid "Could not reach MusicBrainz. {error}"
-msgstr ""
+msgstr "Kunde inte nå MusicBrainz. {error}"
 
 #: src/musicbrainz/client.rs
 msgid "MusicBrainz did not respond in time. Try again later."
-msgstr ""
+msgstr "MusicBrainz svarade inte i tid. Försök igen senare."
 
 #: src/musicbrainz/read.rs
 msgid "Could not read the answer from MusicBrainz."
-msgstr ""
+msgstr "Kunde inte läsa svaret från MusicBrainz."
 
 #: src/musicbrainz/read.rs
 msgid "This release has no tracks to match."
-msgstr ""
+msgstr "Den här utgåvan har inga spår att para ihop."
 
 #. Translators: A reason why the video could not be played.
 #: src/player.rs
 msgid "it has no sound, and its picture cannot be shown"
-msgstr ""
+msgstr "den har inget ljud, och dess bild kan inte visas"
 
 #. Translators: A reason why a song or video could not be played.
 #: src/player.rs
 msgid "no sound device could be opened"
-msgstr ""
+msgstr "ingen ljudenhet kunde öppnas"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the file.
 #: src/player.rs
 msgid "it is not a recognized audio or video file"
-msgstr ""
+msgstr "det är inte en ljud- eller videofil som känns igen"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the file.
 #: src/player.rs
 msgid "it has no audio or video that can be played"
-msgstr ""
+msgstr "den har inget ljud och ingen video som kan spelas upp"
 
 #. Translators: A reason in “The file cannot be played: {reason}”. The error is from libmpv.
 #: src/player.rs
 #, rust-format
 msgid "the player reported an error ({error})"
-msgstr ""
+msgstr "spelaren rapporterade ett fel ({error})"
 
 #. Translators: In “Not measured: {reason}”.
 #: src/player/decode.rs
 msgid "discs cannot be measured yet"
-msgstr ""
+msgstr "skivor kan inte mätas ännu"
 
 #. Translators: In “Not measured: {reason}”. “its” refers to the file.
 #: src/player/decode.rs
 msgid "its sound has a form that the app does not know"
-msgstr ""
+msgstr "dess ljud har en form som appen inte känner till"
 
 #. Translators: In “Not measured: {reason}”. “it” is the measurement that was stopped.
 #: src/player/decode.rs
 msgid "it is not needed any more"
-msgstr ""
+msgstr "mätningen behövs inte längre"
 
 #. Translators: In “Not measured: {reason}”. “it” is the file.
 #: src/player/decode.rs
 msgid "it has no sound that can be played"
-msgstr ""
+msgstr "den har inget ljud som kan spelas upp"
 
 #. Translators: In “Not measured: {reason}”. The audio ends early, e.g. after 0:01 of 0:04.
 #: src/player/decode.rs
 #, rust-format
 msgid "it ends after {heard} of {length}"
-msgstr ""
+msgstr "den tar slut efter {heard} av {length}"
 
 #: src/player/navigation.rs
 msgid "Could not open the disc menu. You can still play titles directly."
-msgstr ""
+msgstr "Kunde inte öppna skivmenyn. Du kan ändå spela upp titlar direkt."
 
 #: src/player/navigation.rs
 msgid "This disc needs Java and BD-J support in libbluray for its menus. Playing the main title."
-msgstr ""
+msgstr "Den här skivan behöver Java och BD-J-stöd i libbluray för sina menyer. Huvudtiteln spelas upp."
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the file.
 #: src/player/probe.rs
 msgid "it ended while it was opened"
-msgstr ""
+msgstr "den avslutades medan den öppnades"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a folder.
 #: src/rename/folders.rs
 msgid "it has a folder that cannot be read"
-msgstr ""
+msgstr "den har en mapp som inte kan läsas"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a folder.
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #. Translators: In “The disc {name} stays as it is, as a part of it is another drive.”
 #: src/rename/folders.rs src/rename/plan.rs
 msgid "a part of it is another drive"
-msgstr ""
+msgstr "en del av den är en annan enhet"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a folder.
 #: src/rename/folders.rs
 msgid "it has a link to another file"
-msgstr ""
+msgstr "den har en länk till en annan fil"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a folder.
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #: src/rename/folders.rs
 msgid "it has very many files"
-msgstr ""
+msgstr "den har väldigt många filer"
 
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #: src/rename/folders.rs
 msgid "a folder in it cannot be read"
-msgstr ""
+msgstr "en mapp i den inte kan läsas"
 
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #: src/rename/folders.rs
 msgid "its folder has another disc in it"
-msgstr ""
+msgstr "dess mapp har en annan skiva i sig"
 
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #: src/rename/folders.rs
 msgid "it has a link in it"
-msgstr ""
+msgstr "den har en länk i sig"
 
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #: src/rename/folders.rs
 msgid "it has something in it that is neither a file nor a folder"
-msgstr ""
+msgstr "den har något i sig som varken är en fil eller en mapp"
 
 #. Translators: In “The disc {name} stays as it is, as …”. “its” refers to the disc.
 #: src/rename/folders.rs
 #, rust-format
 msgid "its folder contains {path} from an unfinished copy"
-msgstr ""
+msgstr "dess mapp innehåller {path} från en oavslutad kopiering"
 
 #. Translators: In “The disc {name} stays as it is, as …”. “it” is the disc.
 #: src/rename/folders.rs
 msgid "its folder also has other audio or video files"
-msgstr ""
+msgstr "dess mapp även har andra ljud- eller videofiler"
 
 #. Translators: “it” is a file in the Rename Files preview.
 #: src/rename/plan.rs
 msgid "This template would copy it, but not together with files that it can move."
-msgstr ""
+msgstr "Mallen skulle kopiera den, men inte tillsammans med filer som kan flyttas."
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "{other} other file"
 msgid_plural "{other} other files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{other} annan fil"
+msgstr[1] "{other} andra filer"
 
 #: src/rename/plan.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} and {last}"
-msgstr "{files} fil"
+msgstr "{files} och {last}"
 
 #. Translators: “it” is a disc in the Rename Files preview.
 #: src/rename/plan.rs
 msgid "Its folder is a drive, so it can only be copied."
-msgstr ""
+msgstr "Dess mapp är en enhet, så den kan bara kopieras."
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "The disc {name} stays as it is, as {why}."
-msgstr ""
+msgstr "Skivan {name} blir kvar som den är, eftersom {why}."
 
 #. Translators: “It” is a file in the Rename Files preview.
 #: src/rename/plan.rs
 #, rust-format
 msgid "It is a part of the disc {name}, which only moves as a whole."
-msgstr ""
+msgstr "Den är en del av skivan {name}, som bara flyttas i sin helhet."
 
 #. Translators: “it” is a disc in the Rename Files preview.
 #: src/rename/plan.rs
 msgid "Its folder stays where it is, as a library folder or the folder in view does. So it can only be copied."
-msgstr ""
+msgstr "Dess mapp stannar där den är, eftersom det är en biblioteksmapp eller mappen som visas. Därför kan den bara kopieras."
 
 #. Translators: “its” refers to the file or disc being renamed.
 #: src/rename/plan.rs
 msgid "You are not allowed to change its folder."
-msgstr ""
+msgstr "Du får inte ändra i dess mapp."
 
 #: src/rename/plan.rs
 msgid "The songs on a CD can only be copied."
-msgstr ""
+msgstr "Låtarna på en cd-skiva kan bara kopieras."
 
 #. Translators: “it” is a disc in the Rename Files preview.
 #: src/rename/plan.rs
 #, rust-format
 msgid "You are not allowed to change the folder {denied} in it."
-msgstr ""
+msgstr "Du får inte ändra i mappen {denied} i den."
 
 #: src/rename/plan.rs
 msgid "Windows has no files for the songs on a CD. Rip Songs can make them."
-msgstr ""
+msgstr "Windows har inga filer för låtarna på en cd-skiva. Rippa låtar kan skapa dem."
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "{files} would get the same name."
-msgstr ""
+msgstr "{files} skulle få samma namn."
 
 #. Translators: This is about a file in the Rename Files preview.
 #: src/rename/plan.rs
 #, rust-format
 msgid "It would be in the folder of the disc {disc}, which moves as a whole."
-msgstr ""
+msgstr "Den skulle hamna i mappen för skivan {disc}, som flyttas i sin helhet."
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "You are not allowed to change the folder {folder}."
-msgstr ""
+msgstr "Du får inte ändra i mappen {folder}."
 
 #. Translators: “It” is a file in the Rename Files preview.
 #: src/rename/plan.rs
 msgid "It is a link to another file, which it would not find from the new folder."
-msgstr ""
+msgstr "Den är en länk till en annan fil, som den inte skulle hitta från den nya mappen."
 
 #. Translators: This is about a file in the Rename Files preview.
 #: src/rename/plan.rs
 #, rust-format
 msgid "Its folder cannot be read: {reason}."
-msgstr ""
+msgstr "Dess mapp kan inte läsas: {reason}."
 
 #. Translators: This is about a file in the Rename Files preview.
 #: src/rename/plan.rs
 msgid "It is not in its folder any more."
-msgstr ""
+msgstr "Den finns inte längre i sin mapp."
 
 #. Translators: This is about a file in the Rename Files preview.
 #: src/rename/plan.rs
 msgid "It is on another drive than the file that the library has here. Refresh the library first."
-msgstr ""
+msgstr "Den ligger på en annan enhet än filen som biblioteket har här. Uppdatera biblioteket först."
 
 #. Translators: “Its” refers to the file waiting to be renamed.
 #: src/rename/plan.rs
 #, rust-format
 msgid "Its tags could not be read: {reason}"
-msgstr ""
+msgstr "Dess taggar kunde inte läsas: {reason}"
 
 #. Translators: This is about a file in the Rename Files preview.
 #: src/rename/plan.rs
 msgid "It is not in a library folder, so this template has no place to put it."
-msgstr ""
+msgstr "Den är inte i någon biblioteksmapp, så mallen har ingen plats för den."
 
 #. Translators: This is about a file in the Rename Files preview.
 #: src/rename/plan.rs
 msgid "Its new path would be too long."
-msgstr ""
+msgstr "Dess nya sökväg skulle bli för lång."
 
 #: src/rename/plan.rs
 msgid "The new name is empty."
-msgstr ""
+msgstr "Det nya namnet är tomt."
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "{tags} or {last}"
-msgstr ""
+msgstr "{tags} eller {last}"
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "The new name is empty, as the file has no {missing}."
-msgstr ""
+msgstr "Det nya namnet är tomt, eftersom filen saknar {missing}."
 
 #. Translators: This stands in place of the new name of a file in Rename Files.
 #: src/rename/plan.rs
 #, rust-format
 msgid "{file} gets no name, as the tags for it are missing"
-msgstr ""
+msgstr "{file} får inget namn, eftersom taggarna för det saknas"
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "{file} gets no name"
-msgstr ""
+msgstr "{file} får inget namn"
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "The folder {folder} is a link, and the library does not follow links"
-msgstr ""
+msgstr "Mappen {folder} är en länk, och biblioteket följer inte länkar"
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "The folder {shown} is not there. Its drive may not be connected."
-msgstr ""
+msgstr "Mappen {shown} finns inte. Dess enhet är kanske inte ansluten."
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "The folder {folder} cannot be used: {reason}."
-msgstr ""
+msgstr "Mappen {folder} kan inte användas: {reason}."
 
 #: src/rename/plan.rs
 msgid "There is a folder with this name already."
-msgstr ""
+msgstr "Det finns redan en mapp med det här namnet."
 
 #: src/rename/plan.rs
 msgid "There is a file with this name already."
-msgstr ""
+msgstr "Det finns redan en fil med det här namnet."
 
 #: src/rename/plan.rs
 #, rust-format
 msgid "The disc {name} or its new place is not as it was when this preview was made. Nothing was renamed."
-msgstr ""
+msgstr "Skivan {name} eller dess nya plats är inte som när förhandsvisningen gjordes. Inget bytte namn."
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
 #: src/rename/plan/others.rs
 msgid "not all audio and video files of the folder are selected"
-msgstr ""
+msgstr "inte alla ljud- och videofiler i mappen är markerade"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
 #: src/rename/plan/others.rs
 msgid "the audio and video files of the folder go to different folders"
-msgstr ""
+msgstr "mappens ljud- och videofiler hamnar i olika mappar"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
 #: src/rename/plan/others.rs
 msgid "there is a file with this name already"
-msgstr ""
+msgstr "det redan finns en fil med det här namnet"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
 #: src/rename/plan/others.rs
 msgid "it would be in the folder of a disc, which moves as a whole"
-msgstr ""
+msgstr "platsen är i mappen för en skiva, som flyttas i sin helhet"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
 #: src/rename/plan/others.rs
 msgid "it is a link to another file"
-msgstr ""
+msgstr "det är en länk till en annan fil"
 
 #. Translators: In “{names} stay in {place}, as …”. “it” is a file or folder.
 #: src/rename/plan/others.rs
 msgid "its new name would be too long"
-msgstr ""
+msgstr "det nya namnet skulle bli för långt"
 
 #. Translators: {name} is the playlist whose entries cannot be updated.
 #: src/rename/plan/others.rs
 #, rust-format
 msgid "{name} keeps its old names because it is not UTF-8."
-msgstr ""
+msgstr "{name} behåller sina gamla namn eftersom den inte är UTF-8."
 
 #. Translators: {name} is a playlist or CUE sheet.
 #: src/rename/plan/others.rs
 #, rust-format
 msgid "{name} may keep old names in it, as its encoding is not known."
-msgstr ""
+msgstr "{name} kan ha kvar gamla namn, eftersom dess teckenkodning är okänd."
 
 #: src/rename/plan/others.rs
 #, rust-format
 msgid "The playlist keeps an old name because its encoding cannot store {files}."
-msgstr ""
+msgstr "Spellistan behåller ett gammalt namn eftersom dess teckenkodning inte kan lagra {files}."
 
 #: src/rename/plan/others.rs
 #, rust-format
 msgid "The playlist keeps old names because its encoding cannot store {files}."
-msgstr ""
+msgstr "Spellistan behåller gamla namn eftersom dess teckenkodning inte kan lagra {files}."
 
 #. Translators: {name} is a CUE sheet, {files} lists the new file names.
 #: src/rename/plan/others.rs
 #, rust-format
 msgid "{name} keeps an old name in it, as its encoding does not have all characters of {files}."
-msgstr ""
+msgstr "{name} har kvar ett gammalt namn, eftersom dess teckenkodning inte har alla tecken i {files}."
 
 #: src/rename/plan/others.rs
 #, rust-format
 msgid "{name} stays in {place}, as {why}."
-msgstr ""
+msgstr "{name} stannar i {place}, eftersom {why}."
 
 #: src/rename/plan/others.rs
 #, rust-format
 msgid "{names} stay in {place}, as {why}."
-msgstr ""
+msgstr "{names} stannar i {place}, eftersom {why}."
 
 #: src/rename/replace.rs
 msgctxt "file name restriction"
 msgid "Windows, macOS, Linux"
-msgstr ""
+msgstr "Windows, macOS, Linux"
 
 #: src/rename/replace.rs
 msgctxt "file name restriction"
 msgid "Windows, macOS"
-msgstr ""
+msgstr "Windows, macOS"
 
 #. Translators: A full stop at the start of a name hides a file on Linux.
 #: src/rename/replace.rs
 msgctxt "file name restriction"
 msgid "macOS, hides files on Linux"
-msgstr ""
+msgstr "macOS, döljer filer i Linux"
 
 #: src/rename/replace.rs
 msgctxt "file name restriction"
 msgid "Windows"
-msgstr ""
+msgstr "Windows"
 
 #. Translators: In “{folder}: {reason}”. The file would lose encryption in that folder.
 #: src/rename/system/windows.rs
 #, rust-format
 msgid "{original} is encrypted, and would not be there"
-msgstr ""
+msgstr "{original} är krypterad, och skulle inte vara det där"
 
 #: src/rename/value.rs
 msgid "Removed tag"
-msgstr ""
+msgstr "Borttagen tagg"
 
 #: src/rename/value.rs
 msgctxt "file column"
 msgid "Lossless or lossy"
-msgstr ""
+msgstr "Förlustfritt eller med förlust"
 
 #. Translators: In “{path}: {reason}. Nothing was changed.”
 #: src/rename/work.rs
 msgid "there is something with this name by now"
-msgstr ""
+msgstr "det finns nu något med det här namnet"
 
 #. Translators: In “{path}: {reason}. Nothing was changed.” “it” means the file being renamed.
 #: src/rename/work.rs
 msgid "it has changed in the meantime"
-msgstr ""
+msgstr "den har ändrats under tiden"
 
 #. Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
 #. “one” refers to a rename.
 #: src/rename/work.rs
 msgid "an earlier one has to be finished first"
-msgstr ""
+msgstr "ett tidigare namnbyte måste slutföras först"
 
 #. Translators: In “{path}: {reason}. Nothing was changed.” “its” refers to the file, “it” to the rename.
 #: src/rename/work.rs
 msgid "its drive does not allow it"
-msgstr ""
+msgstr "dess enhet tillåter det inte"
 
 #. Translators: In “{path}: {reason}. Nothing was changed.” “it” means the file being renamed.
 #: src/rename/work.rs
 msgid "another program has taken it away"
-msgstr ""
+msgstr "ett annat program har tagit bort den"
 
 #: src/rename/work.rs
 #, rust-format
 msgid "{path}: {reason}"
-msgstr ""
+msgstr "{path}: {reason}"
 
 #. Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
 #: src/rename/work.rs
 #, rust-format
 msgid "the drive at {missing} is not connected"
-msgstr ""
+msgstr "enheten på {missing} är inte ansluten"
 
 #: src/rename/work.rs
 #, rust-format
 msgid "The drive at {path} is not connected."
-msgstr ""
+msgstr "Enheten på {path} är inte ansluten."
 
 #: src/rename/work.rs
 #, rust-format
 msgid "{to} is not there any more."
-msgstr ""
+msgstr "{to} finns inte längre."
 
 #: src/rename/work.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{to} cannot be reached: {reason}."
-msgstr "{files} fil"
+msgstr "Kommer inte åt {to}: {reason}."
 
 #: src/rename/work.rs
 #, rust-format
 msgid "There is another file at {from} by now."
-msgstr ""
+msgstr "Det finns nu en annan fil på {from}."
 
 #: src/rename/work.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{to} cannot be read: {reason}."
-msgstr "{files} fil"
+msgstr "{to} kan inte läsas: {reason}."
 
 #. Translators: {to} and {other} are the paths of the recording and its CUE sheet, in either order.
 #: src/rename/work.rs
 #, rust-format
 msgid "{to} stays with {other} to keep the recording and its CUE sheet together."
-msgstr ""
+msgstr "{to} stannar hos {other}, så att inspelningen och dess CUE-fil hålls ihop."
 
 #: src/rename/work.rs
 #, rust-format
 msgid "{to} has changed since it was copied, so it stays."
-msgstr ""
+msgstr "{to} har ändrats sedan den kopierades, så den blir kvar."
 
 #. Translators: {to} is the copy and {from} is the original.
 #: src/rename/work.rs
 #, rust-format
 msgid "{to} stays, as {from} is not the same as it was when it was copied."
-msgstr ""
+msgstr "{to} blir kvar, eftersom {from} inte är densamma som när den kopierades."
 
 #. Translators: {to} is the copy and {from} is the original.
 #: src/rename/work.rs
 #, rust-format
 msgid "{to} stays, as {from} is not there any more."
-msgstr ""
+msgstr "{to} blir kvar, eftersom {from} inte finns längre."
 
 #: src/rename/work.rs
 #, rust-format
 msgid "The copy of the disc at {to} has changed since it was made, so all of it stays."
-msgstr ""
+msgstr "Kopian av skivan på {to} har ändrats sedan den gjordes, så hela kopian blir kvar."
 
 #. Translators: {to} is the copy and {from} is the original.
 #: src/rename/work.rs
 #, rust-format
 msgid "The copy of the disc at {to} stays, as the disc at {from} is not the same as it was when it was copied."
-msgstr ""
+msgstr "Kopian av skivan på {to} blir kvar, eftersom skivan på {from} inte är densamma som när den kopierades."
 
 #: src/rename/work.rs
 #, rust-format
 msgid "There is something else at {from} by now."
-msgstr ""
+msgstr "Det finns nu något annat på {from}."
 
 #. Translators: In “{path}: {reason}. Nothing was changed.” “it” is the original file.
 #: src/rename/work/fill.rs
 msgid "its copy on the other drive differs from it"
-msgstr ""
+msgstr "dess kopia på den andra enheten skiljer sig från den"
 
 #. Translators: In “The app was interrupted, and cannot finish it or put its files back now: …”.
 #. “its notes” are the record of an earlier rename.
 #: src/rename/work/journal.rs
 msgid "its notes are by another version of the app"
-msgstr ""
+msgstr "dess anteckningar är gjorda av en annan version av appen"
 
 #. Translators: A reason in “{path}: {reason}. Nothing was changed.”
 #: src/rename/work/sync.rs
 msgid "the drive is not connected"
-msgstr ""
+msgstr "enheten är inte ansluten"
 
 #: src/subtracks/chapters.rs
 msgid "The app cannot write this tag in an ID3 chapter"
-msgstr ""
+msgstr "Appen kan inte skriva den här taggen i ett ID3-kapitel"
 
 #: src/subtracks/chapters.rs
 msgid "These chapters have room only for titles"
-msgstr ""
+msgstr "De här kapitlen har bara plats för titlar"
 
 #: src/subtracks/chapters.rs
 msgid "A Nero chapter title holds at most 255 bytes of UTF-8"
-msgstr ""
+msgstr "En Nero-kapiteltitel rymmer högst 255 byte UTF-8"
 
 #: src/subtracks/chapters.rs
 msgid "A QuickTime chapter title holds at most 65,535 bytes of UTF-8"
-msgstr ""
+msgstr "En QuickTime-kapiteltitel rymmer högst 65 535 byte UTF-8"
 
 #: src/subtracks/chapters/new.rs
 msgid "The tags of this kind of file have no place for subtracks"
-msgstr ""
+msgstr "Taggarna i den här sortens fil har ingen plats för delspår"
 
 #: src/subtracks/chapters/new.rs
 msgid "The settings do not let a save write these tags"
-msgstr ""
+msgstr "Enligt inställningarna skrivs inte de här taggarna när du sparar"
 
 #: src/subtracks/chapters/new.rs
 msgid "The app cannot replace these chapters without losing other data"
-msgstr ""
+msgstr "Appen kan inte ersätta de här kapitlen utan att förlora andra data"
 
 #: src/subtracks/chapters/new.rs
 msgid "The app cannot replace a QuickTime chapter track"
-msgstr ""
+msgstr "Appen kan inte ersätta ett kapitelspår från QuickTime"
 
 #: src/subtracks/chapters/new.rs
 msgid "The app cannot write a new chapter list in this MP4 layout"
-msgstr ""
+msgstr "Appen kan inte skriva en ny kapitellista i den här MP4-filens struktur"
 
 #: src/subtracks/chapters/new.rs
 msgid "The chapter borders do not fit in this file"
-msgstr ""
+msgstr "Kapitelgränserna får inte plats i den här filen"
 
 #. Translators: {source} is a CUE sheet or a list of chapters or songs.
 #: src/subtracks/check.rs
 #, rust-format
 msgid "The {source} has {count} subtrack that starts after the end of the file. It is left out"
 msgid_plural "The {source} has {count} subtracks that start after the end of the file. They are left out"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "I {source} finns {count} delspår som börjar efter filens slut. Det utelämnas"
+msgstr[1] "I {source} finns {count} delspår som börjar efter filens slut. De utelämnas"
 
 #: src/subtracks/check.rs
 msgctxt "missing subtrack"
 msgid "none"
-msgstr ""
+msgstr "inget"
 
 #. Translators: The list that describes the subtrack, then its start time, artist and title.
 #: src/subtracks/check.rs
 #, rust-format
 msgid "{source}: {song}"
-msgstr ""
+msgstr "{source}: {song}"
 
 #. Translators: More subtracks that differ between the two lists.
 #: src/subtracks/check.rs
 #, rust-format
 msgid "{more} more is different"
 msgid_plural "{more} more are different"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{more} till skiljer sig"
+msgstr[1] "{more} till skiljer sig"
 
 #. Translators: Two lists of subtracks for the same recording, for example two CUE sheets.
 #: src/subtracks/check.rs
 #, rust-format
 msgid "The app goes by the {first}. The {second} lists other subtracks"
-msgstr ""
+msgstr "Appen går efter {first}. I {second} finns andra delspår"
 
 #. Translators: In “The {source} has {count} subtracks”. “It” is the audio file.
 #: src/subtracks/check.rs
 msgid "CUE sheet beside it"
-msgstr ""
+msgstr "CUE-filen bredvid"
 
 #. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
 #: src/subtracks/check.rs
 msgid "CUE sheet in its tags"
-msgstr ""
+msgstr "CUE-listan i filens taggar"
 
 #. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
 #: src/subtracks/check.rs
 msgid "list of chapters in its tags"
-msgstr ""
+msgstr "kapitellistan i filens taggar"
 
 #. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
 #: src/subtracks/check.rs
 msgid "list of Helium Music Manager in its tags"
-msgstr ""
+msgstr "Helium Music Managers lista i filens taggar"
 
 #. Translators: A subtrack list heading. The pronoun refers to the audio file.
 #: src/subtracks/check.rs
 msgctxt "subtrack list heading"
 msgid "CUE sheet beside it"
-msgstr ""
+msgstr "CUE-filen bredvid"
 
 #. Translators: A subtrack list heading. The pronoun refers to the audio file.
 #: src/subtracks/check.rs
 msgctxt "subtrack list heading"
 msgid "CUE sheet in its tags"
-msgstr ""
+msgstr "CUE-listan i filens taggar"
 
 #. Translators: A subtrack list heading. The pronoun refers to the audio file.
 #: src/subtracks/check.rs
 msgctxt "subtrack list heading"
 msgid "List of chapters in its tags"
-msgstr ""
+msgstr "Kapitellistan i filens taggar"
 
 #. Translators: A subtrack list heading. The pronoun refers to the audio file.
 #: src/subtracks/check.rs
 msgctxt "subtrack list heading"
 msgid "List of Helium Music Manager in its tags"
-msgstr ""
+msgstr "Helium Music Managers lista i filens taggar"
 
 #: src/subtracks/draft.rs
 msgid "A subtrack has to last a tenth of a second"
-msgstr ""
+msgstr "Ett delspår måste vara minst en tiondels sekund långt"
 
 #: src/subtracks/draft.rs
 msgid "Each subtrack has to start after the one before it, and before the end"
-msgstr ""
+msgstr "Varje delspår måste börja efter det föregående och före slutet"
 
 #: src/subtracks/draft.rs
 msgid "There is no subtrack before the first one"
-msgstr ""
+msgstr "Det finns inget delspår före det första"
 
 #: src/subtracks/draft.rs
 msgid "A CUE sheet has room for 99 subtracks"
-msgstr ""
+msgstr "En CUE-lista har plats för 99 delspår"
 
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/draft.rs
 msgid "It has no two subtracks before the end of this file"
-msgstr ""
+msgstr "Den har inte två delspår före den här filens slut"
 
 #: src/subtracks/helium.rs
 msgid "The list of Helium has no place for this tag of a subtrack"
-msgstr ""
+msgstr "Heliums lista har ingen plats för den här taggen för ett delspår"
 
 #: src/subtracks/helium.rs
 msgid "The list of Helium has only the year"
-msgstr ""
+msgstr "Heliums lista har bara årtalet"
 
 #: src/subtracks/helium.rs
 msgid "The list of Helium has only whole numbers, and none for 0"
-msgstr ""
+msgstr "Heliums lista har bara heltal, och inget för 0"
 
 #: src/subtracks/new_list.rs
 msgid "The CUE sheet beside this file is not for this file alone. Rename that CUE file to have one here"
-msgstr ""
+msgstr "CUE-filen gäller inte enbart den här ljudfilen. Byt namn på CUE-filen om du vill skapa en ny här"
 
 #: src/subtracks/new_list.rs
 msgid "The tags have a CUE sheet that does not divide this file, such as one for several files. It stays as it is"
-msgstr ""
+msgstr "Taggarna har en CUE-lista som inte delar upp den här filen, till exempel en för flera filer. Den blir kvar som den är"
 
 #: src/subtracks/new_list.rs
 msgid "Choose where to save the subtracks"
-msgstr ""
+msgstr "Välj var delspåren ska sparas"
 
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/sheet.rs
 msgid "It is for several audio files."
-msgstr ""
+msgstr "Den gäller flera ljudfiler."
 
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/sheet.rs
 msgid "It has fewer than two songs."
-msgstr ""
+msgstr "Den har färre än två låtar."
 
 #. Translators: “Its” refers to the CUE sheet being imported.
 #: src/subtracks/sheet.rs
 msgid "The starts of its songs are missing or not in order."
-msgstr ""
+msgstr "Dess låtar saknar starttider, eller så är de inte i ordning."
 
 #: src/subtracks/sheet.rs
 msgid "It is too large to be a CUE sheet."
-msgstr ""
+msgstr "Den är för stor för att vara en CUE-fil."
 
 #: src/subtracks/sheet/arrange.rs
 msgid "The CUE sheet has a track that is no subtrack, such as one with data, and a subtrack cannot start within that or move past it"
-msgstr ""
+msgstr "CUE-listan har ett spår som inte är ett delspår, till exempel ett med data, och ett delspår kan inte börja i det eller flyttas förbi det"
 
 #: src/subtracks/sheet/edit.rs
 msgid "The CUE sheet has no place for this tag of a subtrack"
-msgstr ""
+msgstr "CUE-listan har ingen plats för den här taggen för ett delspår"
 
 #: src/subtracks/sheet/edit.rs
 msgid "The CUE sheet has it in one line, without quotation marks in it"
-msgstr ""
+msgstr "I CUE-listan måste det stå på en rad, utan citattecken"
 
 #: src/tags.rs
 msgid "Musepack from before version 7 is not supported"
@@ -2910,9 +2903,9 @@ msgstr ""
 
 #. Translators: “Its” refers to the original file.
 #: src/tags/carry.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Its pictures could not be read: {error}."
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: “its” refers to the original file.
 #: src/tags/carry.rs
@@ -2922,14 +2915,13 @@ msgstr ""
 
 #. Translators: In “{tag}: {reason}.” “it” is the value of the tag.
 #: src/tags/carry.rs
-#, fuzzy
 msgid "The file has no place for all of it"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/tags/carry.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{tag}: {reason}."
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: “its” refers to the file. {tags} lists the names of the tags.
 #: src/tags/carry.rs
@@ -2939,9 +2931,9 @@ msgstr ""
 
 #. Translators: {keys} lists the keys of tags that the new file cannot have.
 #: src/tags/carry.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "There is no place for {keys}."
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: {picture} describes a picture in the original file.
 #: src/tags/carry.rs
@@ -2963,9 +2955,9 @@ msgstr ""
 
 #. Translators: “Its” refers to the original file.
 #: src/tags/carry.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Its pictures were not copied: {reason}."
-msgstr "{files} fil"
+msgstr ""
 
 #: src/tags/custom.rs
 msgid "Use only ASCII letters, digits, spaces and punctuation, without = or ~."
@@ -4971,11 +4963,11 @@ msgstr ""
 
 #. Translators: The sample file has this many other fields of the same kind.
 #: src/tags/values.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{count} other"
 msgid_plural "{count} others"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} fil"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/tags/video.rs
 msgctxt "file format"
@@ -5006,7 +4998,7 @@ msgstr ""
 #: src/translation.rs
 #, rust-format
 msgid "“{text}”"
-msgstr ""
+msgstr "”{text}”"
 
 #: src/ui.rs src/ui/wizard/commands.rs
 msgid "More"
@@ -5119,7 +5111,7 @@ msgstr ""
 
 #: src/ui/appearance/page.rs src/ui/library/navigation/layout.rs
 msgid "Entire collection"
-msgstr "Hela samlingen"
+msgstr ""
 
 #: src/ui/canvas/imp.rs
 msgid "Tag grid"
@@ -5444,9 +5436,8 @@ msgstr ""
 
 #: src/ui/canvas/imp/column_dialog.rs src/ui/rename/parts.rs
 #: src/ui/wizard/pictures.rs
-#, fuzzy
 msgid "Edit"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/canvas/imp/column_dialog.rs src/ui/dialog.rs
 msgid "Delete"
@@ -5705,9 +5696,9 @@ msgstr ""
 
 #. Translators: {songs} is “Song title” in quotes, or a number such as “3 Files”.
 #: src/ui/cells/credits.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Edit Credits of {songs}"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/cells/credits.rs
 msgid "Role"
@@ -5794,11 +5785,11 @@ msgstr[1] ""
 
 #. Translators: {role} is one such as “Composer” or “Performer”.
 #: src/ui/cells/credits.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file has no place for {role}."
 msgid_plural "{files} files have no place for {role}."
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: {done} says what has changed, such as “3 cells changed”.
 #: src/ui/cells/from_name.rs
@@ -5824,9 +5815,8 @@ msgstr ""
 
 #: src/ui/cells/from_name.rs src/ui/rename/picker.rs src/ui/settings/search.rs
 #: src/ui/settings/tags.rs src/ui/wizard/template/editor.rs
-#, fuzzy
 msgid "Tags"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/cells/from_name.rs
 msgid "_Insert Tag"
@@ -5895,8 +5885,8 @@ msgstr ""
 #, rust-format
 msgid "{files} file"
 msgid_plural "{files} files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/cells/from_name.rs
 msgid "Counting the changes…"
@@ -5922,11 +5912,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/cells/from_name.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file skipped"
 msgid_plural "{files} files skipped"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/cells/from_name.rs
 #, rust-format
@@ -5979,11 +5969,11 @@ msgid "{new} · no place in this file"
 msgstr ""
 
 #: src/ui/cells/lookup.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Look Up Tags for {files} File"
 msgid_plural "Look Up Tags for {files} Files"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/cells/lookup.rs
 #, rust-format
@@ -6033,9 +6023,8 @@ msgid "Take for all matched songs"
 msgstr ""
 
 #: src/ui/cells/lookup.rs
-#, fuzzy
 msgid "In the file"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: The heading above the tags as they are now.
 #: src/ui/cells/lookup.rs
@@ -6328,11 +6317,11 @@ msgid "Lyrics of “{song}”"
 msgstr ""
 
 #: src/ui/cells/lyrics.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Lyrics of {files} File"
 msgid_plural "Lyrics of {files} Files"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/cells/lyrics.rs
 #, rust-format
@@ -6411,9 +6400,9 @@ msgstr ""
 
 #. Translators: {songs} is “Song title” in quotes, or a number such as “3 Files”.
 #: src/ui/cells/pictures.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Edit Pictures of {songs}"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/cells/pictures.rs
 msgid "Repa_ir All"
@@ -6591,11 +6580,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/cells/pictures/row.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} of {total} file"
 msgid_plural "{files} of {total} files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: The last line below the names of some songs.
 #: src/ui/cells/pictures/row.rs
@@ -6644,18 +6633,18 @@ msgid "Review Edits"
 msgstr ""
 
 #: src/ui/cells/recovery.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file saved"
 msgid_plural "{files} files saved"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/cells/recovery.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file to review"
 msgid_plural "{files} files to review"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/cells/recovery.rs
 msgid "You can undo your choices in the editor. Only Save writes to files."
@@ -6721,9 +6710,9 @@ msgstr[1] ""
 #. Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
 #. such as “3 Files”.
 #: src/ui/cells/split/dialog.rs src/ui/cells/values.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Split {tag} of {songs}"
-msgstr "Redigera taggar"
+msgstr ""
 
 #. Translators: The title of a song in quotes.
 #: src/ui/cells/split/dialog.rs
@@ -6735,11 +6724,11 @@ msgstr ""
 #. Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
 #. Translators: A part of menu items such as “Convert 2 Files”.
 #: src/ui/cells/split/dialog.rs src/ui/editor.rs src/ui/library/rows.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} File"
 msgid_plural "{files} Files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/cells/split/dialog.rs
 msgid "Add a name below the selected one"
@@ -6820,9 +6809,8 @@ msgid "Separate values"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
-#, fuzzy
 msgid "Names in the file"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: The texts between names, such as “feat.” or “&”.
 #. Translators: The texts between two artists, such as feat. and &.
@@ -7032,9 +7020,8 @@ msgid "Each row is one value. You can undo the edit before saving."
 msgstr ""
 
 #: src/ui/column_settings/tables.rs
-#, fuzzy
 msgid "Files Simple"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/column_settings/tables.rs
 msgid "Files Advanced"
@@ -7054,7 +7041,7 @@ msgstr ""
 
 #: src/ui/column_settings/tables.rs src/ui/library/window.rs
 msgid "Edit Tags"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/computed/dialog.rs
 msgid "Edit Column"
@@ -7121,10 +7108,9 @@ msgid "Sound"
 msgstr ""
 
 #: src/ui/convert/advanced.rs
-#, fuzzy
 msgctxt "heading of settings"
 msgid "Files"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/convert/advanced.rs
 msgid "Copy _tags"
@@ -7213,9 +7199,8 @@ msgid "Effort"
 msgstr ""
 
 #: src/ui/convert/advanced.rs
-#, fuzzy
 msgid "Sample rate"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: The highest tone that a file keeps, such as 16 kHz, is chosen after this.
 #: src/ui/convert/advanced.rs
@@ -7342,10 +7327,9 @@ msgid "Length"
 msgstr ""
 
 #: src/ui/convert/rip.rs src/ui/convert/window.rs
-#, fuzzy
 msgctxt "column"
 msgid "New file"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: How ripping a song goes, or how it went.
 #: src/ui/convert/rip.rs
@@ -7358,14 +7342,13 @@ msgid "Rip"
 msgstr ""
 
 #: src/ui/convert/rip.rs
-#, fuzzy
 msgid "There is no library folder yet"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/convert/rip.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "The CD cannot be read: {reason}."
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/convert/rip.rs
 msgctxt "different values"
@@ -7461,16 +7444,16 @@ msgstr[1] ""
 
 #. Translators: {places} are times in a song, and so is {last}: “0:03, 1:07 and 2:15”.
 #: src/ui/convert/rip.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{places} and {last}"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: {folder} is the name of a folder, which is never translated. The list
 #. of the library folders comes after this.
 #: src/ui/convert/rip/widgets.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "_In the folder “{folder}” of the library folder"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: {folder} is the name of a folder, which is never translated.
 #: src/ui/convert/rip/widgets.rs
@@ -7503,10 +7486,9 @@ msgid "A_rtist"
 msgstr ""
 
 #: src/ui/convert/rip/widgets.rs
-#, fuzzy
 msgctxt "names of files"
 msgid "_Names"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/convert/running.rs
 #, rust-format
@@ -7516,18 +7498,18 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/convert/running.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{finished} of {subtracks} subtrack is done"
 msgid_plural "{finished} of {subtracks} subtracks are done"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/convert/running.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{finished} of {files} file is done"
 msgid_plural "{finished} of {files} files are done"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: {result} is a sentence such as “2 files were converted.”
 #: src/ui/convert/running.rs
@@ -7550,39 +7532,39 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/convert/running.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{subtracks} subtrack was converted."
 msgid_plural "{subtracks} subtracks were converted."
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/convert/running.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file was converted."
 msgid_plural "{files} files were converted."
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/convert/running.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{songs} song could not be ripped"
 msgid_plural "{songs} songs could not be ripped"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} fil"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/convert/running.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{subtracks} subtrack could not be converted"
 msgid_plural "{subtracks} subtracks could not be converted"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/convert/running.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file could not be converted"
 msgid_plural "{files} files could not be converted"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} fil"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/convert/widgets.rs
 msgid "Show _all formats"
@@ -7594,14 +7576,13 @@ msgstr ""
 
 #. Translators: {folder} is the name of a folder, which is never translated.
 #: src/ui/convert/widgets.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "_In the folder “{folder}” of their library folder"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/convert/window.rs
-#, fuzzy
 msgid "Convert Files"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/convert/window.rs
 msgid "Files to convert"
@@ -7644,18 +7625,18 @@ msgid "Turn on “Show all formats” to convert these files anyway."
 msgstr ""
 
 #: src/ui/convert/window.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Convert {count} Subtrack"
 msgid_plural "Convert {count} Subtracks"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/convert/window.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Convert {count} File"
 msgid_plural "Convert {count} Files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} fil"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/convert/window.rs
 msgid "Files are being converted"
@@ -7770,14 +7751,12 @@ msgid "Add Custom Tag"
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
-#, fuzzy
 msgid "Edit Custom Tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
-#, fuzzy
 msgid "Edit Tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
 msgid "A_dd"
@@ -7844,15 +7823,13 @@ msgid "Field"
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
-#, fuzzy
 msgid "In the sample file"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: The heading of the names of tags that have the fields, such as Title.
 #: src/ui/custom_tags/dialog.rs src/ui/rename/part.rs
-#, fuzzy
 msgid "Tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
 msgid "What the app does"
@@ -7867,9 +7844,8 @@ msgid "File f_ormat"
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
-#, fuzzy
 msgid "Sample file"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Try the selected field earlier (Alt+Up)"
@@ -8135,18 +8111,18 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/editor.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Edit Tags of {files} File"
 msgid_plural "Edit Tags of {files} Files"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/editor.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Edit Tags of {songs} Subtrack"
 msgid_plural "Edit Tags of {songs} Subtracks"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: Part of “Edit Tags of 2 Files and 3 Subtracks”.
 #. Translators: A part of menu items such as “Convert 2 Subtracks”.
@@ -8159,17 +8135,17 @@ msgstr[1] ""
 
 #. Translators: The values include the nouns: “Edit Tags of 2 Files and 3 Subtracks”.
 #: src/ui/editor.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Edit Tags of {files} and {subtracks}"
-msgstr "Redigera taggar"
+msgstr ""
 
 #. Translators: Part of “A save changes 2 edited files and 3 others”.
 #: src/ui/editor.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} edited file"
 msgid_plural "{files} edited files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
@@ -8210,9 +8186,9 @@ msgstr ""
 
 #. Translators: The values include the nouns: “2 edited files and 3 others”.
 #: src/ui/editor.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "A save changes {first} and {last}"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: “1 edited file, 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
@@ -8401,11 +8377,11 @@ msgid "Show _other changes"
 msgstr ""
 
 #: src/ui/issues.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "({files} file)"
 msgid_plural "({files} files)"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/issues.rs
 #, rust-format
@@ -8667,9 +8643,8 @@ msgstr[1] ""
 
 #. Translators: The user is to do this, as something about the subtracks of a file is unclear.
 #: src/ui/library.rs
-#, fuzzy
 msgid "Check subtracks"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/library.rs
 #, rust-format
@@ -8751,11 +8726,11 @@ msgstr ""
 
 #. Translators: {size} is how large they are together, such as 3.5 MB.
 #: src/ui/library/deleting.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Delete {files} file ({size})?"
 msgid_plural "Delete {files} files ({size})?"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/library/deleting.rs
 msgid "Delete this link to a folder?"
@@ -8864,11 +8839,11 @@ msgid "There is no trash for this, so it can only be deleted permanently."
 msgstr ""
 
 #: src/ui/library/deleting.rs src/ui/library/rows.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Delete {files} File"
 msgid_plural "Delete {files} Files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/library/deleting.rs
 msgid "Counting the files…"
@@ -9712,26 +9687,25 @@ msgid "{name} · {what}"
 msgstr ""
 
 #: src/ui/library/rows.rs src/ui/rename/window.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Rename {files} File"
 msgid_plural "Rename {files} Files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
 #: src/ui/library/rows.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Edit Tags of {rows}"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/library/rows.rs src/ui/library/window.rs src/ui/wizard.rs
 msgid "Edit Tags (wizard)"
 msgstr ""
 
 #: src/ui/library/rows.rs
-#, fuzzy
 msgid "Edit Subtracks"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/library/rows.rs src/ui/library/subtracks/removal.rs
 msgid "Remove Subtracks"
@@ -9794,9 +9768,9 @@ msgid ""
 msgstr ""
 
 #: src/ui/library/subtracks.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Edit Subtracks of {name}"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/library/subtracks.rs
 msgid "_Tags of the audio file"
@@ -9811,9 +9785,8 @@ msgid "List of _Helium, as it is"
 msgstr ""
 
 #: src/ui/library/subtracks.rs src/ui/settings/subtracks.rs
-#, fuzzy
 msgid "Subtracks"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/library/subtracks.rs
 msgid "Play the file from the start of the selected subtrack"
@@ -9981,11 +9954,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/library/subtracks/removal.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file cannot be read."
 msgid_plural "{files} files cannot be read."
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/library/subtracks/removal.rs
 msgid "Subtracks are being removed"
@@ -10262,7 +10235,7 @@ msgstr ""
 
 #: src/ui/library/window.rs src/ui/settings/dialog.rs
 msgid "Settings"
-msgstr "Inställningar"
+msgstr ""
 
 #: src/ui/library/window.rs
 msgid "Choose how the app looks and works (Ctrl+,)"
@@ -10375,9 +10348,8 @@ msgid "Overwrite"
 msgstr ""
 
 #: src/ui/presets/row.rs
-#, fuzzy
 msgid "Delete Preset"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/editor.rs
 msgid "Rename only"
@@ -10392,9 +10364,8 @@ msgid "Copy and rename"
 msgstr ""
 
 #: src/ui/rename/editor.rs src/ui/wizard/template/editor.rs
-#, fuzzy
 msgid "Edit Template"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/rename/editor.rs src/ui/wizard/template/editor.rs
 msgid "New Template"
@@ -10421,9 +10392,8 @@ msgid "Correct file _extensions"
 msgstr ""
 
 #: src/ui/rename/editor.rs
-#, fuzzy
 msgid "Folders and file"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/editor.rs
 msgid "(empty) A file needs a name. Add a tag or a text."
@@ -10446,9 +10416,9 @@ msgstr ""
 #. Translators: The end of a sentence that starts with “Move and rename” or “Copy and
 #. rename”. {library} is the name of a folder.
 #: src/ui/rename/editor/place.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "into the library folder {library}"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: The end of a sentence that starts with “Move and rename” or “Copy and
 #. rename”. {folder} is the path of a folder.
@@ -10496,9 +10466,8 @@ msgid "Add a folder above the file"
 msgstr ""
 
 #: src/ui/rename/part.rs
-#, fuzzy
 msgid "As in the tag"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/part.rs
 msgid "Sentence case"
@@ -10544,17 +10513,15 @@ msgstr ""
 
 #. Translators: Between two tags.
 #: src/ui/rename/part.rs
-#, fuzzy
 msgctxt "condition"
 msgid "is the same as"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: Between two tags.
 #: src/ui/rename/part.rs
-#, fuzzy
 msgctxt "condition"
 msgid "is not the same as"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: Between two conditions.
 #: src/ui/rename/part.rs
@@ -10582,9 +10549,8 @@ msgid "A slash is replaced here too. It does not start a new folder."
 msgstr ""
 
 #: src/ui/rename/part.rs
-#, fuzzy
 msgid "Use this part"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: {name} is another tag. A file without “Artist sort” uses “Artist”.
 #: src/ui/rename/part.rs
@@ -10666,9 +10632,8 @@ msgid "Use"
 msgstr ""
 
 #: src/ui/rename/part.rs
-#, fuzzy
 msgid "Other tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #. Translators: No text is written.
 #. Translators: A text is replaced with nothing.
@@ -10741,24 +10706,21 @@ msgid "Remove"
 msgstr ""
 
 #: src/ui/rename/parts.rs
-#, fuzzy
 msgid "Add Tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/rename/parts.rs
 msgid "Add Text"
 msgstr ""
 
 #: src/ui/rename/picker.rs
-#, fuzzy
 msgid "About the file"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/templates.rs
-#, fuzzy
 msgctxt "rename template"
 msgid "Loose Tracks"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/rename/templates.rs
 msgctxt "rename template"
@@ -10766,9 +10728,8 @@ msgid "Albums"
 msgstr ""
 
 #: src/ui/rename/templates/share.rs
-#, fuzzy
 msgid "The template has an unknown action."
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/templates/share.rs
 msgid "The destination folder is not a path on this computer."
@@ -10779,29 +10740,24 @@ msgid "A template that only renames files cannot make folders."
 msgstr ""
 
 #: src/ui/rename/templates/share.rs
-#, fuzzy
 msgid "The template has no usable file name."
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/templates/share.rs
-#, fuzzy
 msgid "The template has an invalid file or folder name."
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/templates/share.rs
-#, fuzzy
 msgid "The template has an empty text part."
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/templates/share.rs
-#, fuzzy
 msgid "A tag in the template cannot be used in names."
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/templates/share.rs
-#, fuzzy
 msgid "The template has an invalid number or length setting."
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/tree.rs
 #, rust-format
@@ -10829,9 +10785,8 @@ msgid "A disc. Its folder gets this name, with all that is in it."
 msgstr ""
 
 #: src/ui/rename/tree.rs
-#, fuzzy
 msgid "New names"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/tree.rs
 #, rust-format
@@ -10864,23 +10819,22 @@ msgid "_New"
 msgstr ""
 
 #: src/ui/rename/window.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file with errors"
 msgid_plural "{files} files with errors"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/rename/window.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file with warnings"
 msgid_plural "{files} files with warnings"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/rename/window.rs
-#, fuzzy
 msgid "_Edit"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/rename/window.rs
 msgid "All files have these names already."
@@ -10891,9 +10845,8 @@ msgid "Correct the errors first."
 msgstr ""
 
 #: src/ui/rename/window.rs
-#, fuzzy
 msgid "This template cannot be used now"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/window.rs
 msgid "Moves and renames inside the library folder that each file is in."
@@ -10958,9 +10911,8 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/rename/window.rs
-#, fuzzy
 msgid "Could not delete the template"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/window.rs
 msgid "Leave the Files as They Are"
@@ -10985,9 +10937,8 @@ msgid "The files have changed"
 msgstr ""
 
 #: src/ui/rename/window.rs
-#, fuzzy
 msgid "The last rename cannot be undone"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/window.rs
 msgid "Nothing was changed."
@@ -11005,19 +10956,16 @@ msgid "Not enough space"
 msgstr ""
 
 #: src/ui/rename/window.rs
-#, fuzzy
 msgid "Could not rename the files"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/window.rs
-#, fuzzy
 msgid "Could not move the files"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/window.rs
-#, fuzzy
 msgid "Could not copy the files"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/rename/window.rs
 #, rust-format
@@ -11038,18 +10986,18 @@ msgid "Only renames. The files stay in their folders."
 msgstr ""
 
 #: src/ui/rename/window.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Move {files} File"
 msgid_plural "Move {files} Files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/rename/window.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Copy {files} File"
 msgid_plural "Copy {files} Files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: The heading of the templates that come with the app.
 #: src/ui/rename/window.rs
@@ -11071,9 +11019,8 @@ msgid "Tracks and Albums"
 msgstr ""
 
 #: src/ui/replaygain.rs
-#, fuzzy
 msgid "Tracks"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/replaygain.rs
 msgid "Albums"
@@ -11102,17 +11049,17 @@ msgid "None of the selected files can be measured."
 msgstr ""
 
 #: src/ui/replaygain/dialog.rs src/ui/wizard/locks.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{subtracks} subtrack"
 msgid_plural "{subtracks} subtracks"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: {files} is a text such as “2 files”, {subtracks} one such as “3 subtracks”.
 #: src/ui/replaygain/dialog.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} and {subtracks}"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: {rows} is a text such as “2 files”, “3 subtracks” or both.
 #: src/ui/replaygain/dialog.rs
@@ -11160,11 +11107,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/replaygain/dialog.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{files} file could not be read, and will be left out."
 msgid_plural "{files} files could not be read, and will be left out."
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Translators: Such a file is one that could not be read.
 #: src/ui/replaygain/dialog.rs
@@ -11213,11 +11160,11 @@ msgid "ReplayGain is being calculated"
 msgstr ""
 
 #: src/ui/replaygain/dialog.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Reading {done} of {total} file"
 msgid_plural "Reading {done} of {total} files"
-msgstr[0] "{files} fil"
-msgstr[1] "{files} filer"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/replaygain/dialog.rs
 #, rust-format
@@ -11427,9 +11374,8 @@ msgid "The one that the app _finds"
 msgstr ""
 
 #: src/ui/settings/converting.rs
-#, fuzzy
 msgid "_This file:"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/settings/converting.rs
 msgid "No file chosen"
@@ -11586,9 +11532,8 @@ msgid "Spaces at the start and the end of a name are always removed, and a name 
 msgstr ""
 
 #: src/ui/settings/files.rs
-#, fuzzy
 msgid "Renaming Files"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: The heading of the texts that are replaced in the names of files.
 #: src/ui/settings/files.rs
@@ -11645,36 +11590,32 @@ msgid "Tag Mapping"
 msgstr ""
 
 #: src/ui/settings/mapping.rs
-#, fuzzy
 msgid "_Edit Tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/settings/mapping.rs
 msgid "Choose the fields that files store the selected tag in, or rename a custom tag (Enter)"
 msgstr ""
 
 #: src/ui/settings/mapping.rs
-#, fuzzy
 msgid "Add C_ustom Tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/settings/mapping.rs
 msgid "Define a tag of your own"
 msgstr ""
 
 #: src/ui/settings/mapping.rs
-#, fuzzy
 msgid "Re_move Custom Tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/settings/mapping.rs
 msgid "Remove the selected custom tag. Files keep their values unless unmapped fields are removed"
 msgstr ""
 
 #: src/ui/settings/mapping.rs
-#, fuzzy
 msgid "Could not add a custom tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #. Translators: A menu. A choice there applies to all fields of the selected tags.
 #: src/ui/settings/mapping.rs
@@ -11682,9 +11623,9 @@ msgid "Set All _Fields"
 msgstr ""
 
 #: src/ui/settings/mapping.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Selected tags: {count}"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/settings/mapping.rs
 #, rust-format
@@ -11740,9 +11681,8 @@ msgid "Unmapped fields"
 msgstr ""
 
 #: src/ui/settings/metadata.rs
-#, fuzzy
 msgid "Metadata in Files"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/settings/metadata.rs
 msgid "What the choices do"
@@ -11832,9 +11772,8 @@ msgid "Tags from File Name starts with these. You can change them there for one 
 msgstr ""
 
 #: src/ui/settings/names.rs
-#, fuzzy
 msgid "File Names"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/settings/names.rs
 msgid "No rules"
@@ -12011,9 +11950,8 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/settings/tags.rs
-#, fuzzy
 msgid "Custom tag"
-msgstr "Redigera taggar"
+msgstr ""
 
 #. Translators: The fields of a tag, which are not the default ones.
 #: src/ui/settings/tags.rs
@@ -12137,9 +12075,9 @@ msgid "This template needs a newer version of Media Organizer."
 msgstr ""
 
 #: src/ui/template_file.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "The template cannot be read. {error}"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/template_file.rs
 msgid "The template needs a valid name."
@@ -12237,9 +12175,9 @@ msgid "This value can no longer be changed"
 msgstr ""
 
 #: src/ui/wizard.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "The choice of the template could not be saved: {error}"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/wizard.rs
 msgid "_Previous"
@@ -12261,14 +12199,13 @@ msgstr ""
 
 #. Translators: The place of the current file among all files.
 #: src/ui/wizard.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{place} of {count}"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/wizard.rs
-#, fuzzy
 msgid "This file could not be read"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: Open the locks of all tags, so that each file has its own values.
 #: src/ui/wizard/commands.rs
@@ -12284,9 +12221,9 @@ msgstr ""
 #. Translators: {title} is the name of a tag, such as Track number. {files} is a
 #. text such as “3 files” or “3 subtracks”.
 #: src/ui/wizard/commands.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{title} · all {files}"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/wizard/commands.rs
 msgid "Go to a tag first"
@@ -12294,15 +12231,15 @@ msgstr ""
 
 #. Translators: {title} is the name of a tag.
 #: src/ui/wizard/commands.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{title} now goes to all files"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: {title} is the name of a tag, {files} a text such as “3 files”.
 #: src/ui/wizard/commands.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "{title} changed: {files}"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: {title} is the name of a tag, {others} are the names of files.
 #: src/ui/wizard/commands.rs
@@ -12407,15 +12344,15 @@ msgstr ""
 
 #. Translators: What a click on a lock does. {files} is a text such as “3 files”.
 #: src/ui/wizard/locks.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Fills in the value: {files}"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: What a click on a lock does. {files} is a text such as “3 files”.
 #: src/ui/wizard/locks.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Clears the value: {files}"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: What a click on a lock does. {files} is a text such as “3 files”.
 #: src/ui/wizard/locks.rs
@@ -12430,11 +12367,11 @@ msgid "Same value for all {files}, also as you change it (Ctrl+L)"
 msgstr ""
 
 #: src/ui/wizard/pictures.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Edit for All {files} File"
 msgid_plural "Edit for All {files} Files"
-msgstr[0] "Redigera taggar"
-msgstr[1] "Redigera taggar"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/wizard/pictures.rs
 msgid "Give all files the same cover, or change what they have"
@@ -12539,14 +12476,12 @@ msgstr ""
 
 #. Translators: An entry in a list of tags: all of the user's own tags that no tab has.
 #: src/ui/wizard/template/editor.rs
-#, fuzzy
 msgid "Other custom tags"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/wizard/template/editor.rs
-#, fuzzy
 msgid "Delete this template"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/wizard/template/editor.rs
 msgid "Save as _New"
@@ -12578,9 +12513,8 @@ msgid "Remove the selected tab. Its tags are in no tab then"
 msgstr ""
 
 #: src/ui/wizard/template/editor.rs
-#, fuzzy
 msgid "Tags in the tab"
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: Move a tag from the tab to the list beside it.
 #: src/ui/wizard/template/editor.rs
@@ -12625,14 +12559,12 @@ msgid "A tag can be in one tab only. Drag tabs and tags, or press Alt+Up and Alt
 msgstr ""
 
 #: src/ui/wizard/template/editor.rs
-#, fuzzy
 msgid "Delete Template"
-msgstr "{files} fil"
+msgstr ""
 
 #: src/ui/wizard/template/editor.rs
-#, fuzzy
 msgid "(deleted custom tag)"
-msgstr "Redigera taggar"
+msgstr ""
 
 #: src/ui/wizard/template/editor.rs
 #, rust-format
@@ -12682,107 +12614,105 @@ msgid "A tag occurs more than once in the template."
 msgstr ""
 
 #: src/ui/wizard/template/file/share.rs
-#, fuzzy
 msgid "The template has no usable tags."
-msgstr "{files} fil"
+msgstr ""
 
 #. Translators: A failed update. {what} says what failed, {why} gives the reason.
 #: src/update.rs
 #, rust-format
 msgid "{what}: {why}"
-msgstr ""
+msgstr "{what}: {why}"
 
 #: src/update.rs
 #, rust-format
 msgid "{file} was moved or deleted"
-msgstr ""
+msgstr "{file} har flyttats eller raderats"
 
 #: src/update.rs
 #, rust-format
 msgid "Could not read the list of versions: {error}"
-msgstr ""
+msgstr "Kunde inte läsa listan över versioner: {error}"
 
 #: src/update.rs
 msgid "GitHub refused to answer, as it does after many requests from one network. Try again later."
-msgstr ""
+msgstr "GitHub svarade inte, vilket händer efter många förfrågningar från ett nätverk. Försök igen senare."
 
 #: src/update.rs
 msgid "The new version has nothing that this one can install"
-msgstr ""
+msgstr "Den nya versionen har inget som den här kan installera"
 
 #: src/update.rs
 msgid "Could not download the new version"
-msgstr ""
+msgstr "Kunde inte hämta den nya versionen"
 
 #. Translators: In “Could not download the new version: {why}”. “it” is the download.
 #: src/update.rs
 msgid "it is not complete, or damaged"
-msgstr ""
+msgstr "den är skadad eller inte fullständig"
 
 #. Translators: The path of the AppImage no longer points to a file.
 #: src/update/unix.rs
-#, fuzzy
 msgid "not a file"
-msgstr "{files} fil"
+msgstr "inte en fil"
 
 #: src/update/unix.rs src/update/windows.rs
 #, rust-format
 msgid "Could not write to {folder}"
-msgstr ""
+msgstr "Kunde inte skriva till {folder}"
 
 #: src/update/unix.rs
 msgid "The new version does not start on this system"
-msgstr ""
+msgstr "Den nya versionen startar inte i det här systemet"
 
 #: src/update/unix.rs
 msgid "The file that was downloaded is not the version that it should be"
-msgstr ""
+msgstr "Den hämtade filen är inte den version som den borde vara"
 
 #: src/update/unix.rs
-#, fuzzy, rust-format
+#, rust-format
 msgid "Could not replace {file}"
-msgstr "{files} fil"
+msgstr "Kunde inte ersätta {file}"
 
 #: src/update/unix.rs
 msgid "There is another file by now. Close the app, and open that one"
-msgstr ""
+msgstr "Det finns en annan fil där nu. Stäng appen och öppna den i stället"
 
 #. Translators: In “Could not start the new version: {error}”.
 #: src/update/windows.rs
 msgid "there is no installer"
-msgstr ""
+msgstr "det finns inget installationsprogram"
 
 #: src/visualizer.rs
 msgctxt "visualizer"
 msgid "Bars"
-msgstr ""
+msgstr "Staplar"
 
 #: src/visualizer.rs
 msgctxt "visualizer"
 msgid "Wave"
-msgstr ""
+msgstr "Våg"
 
 #: src/visualizer.rs
 msgctxt "visualizer"
 msgid "Fire"
-msgstr ""
+msgstr "Eld"
 
 #: src/visualizer.rs
 msgctxt "visualizer"
 msgid "Mist"
-msgstr ""
+msgstr "Dimma"
 
 #: src/visualizer.rs
 msgctxt "visualizer"
 msgid "Star"
-msgstr ""
+msgstr "Stjärna"
 
 #: src/visualizer.rs
 msgctxt "visualizer"
 msgid "Dots"
-msgstr ""
+msgstr "Prickar"
 
 #: src/visualizer.rs
 msgctxt "visualizer"
 msgid "Whirl"
-msgstr ""
+msgstr "Virvel"
