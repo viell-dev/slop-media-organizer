@@ -2092,11 +2092,14 @@ treat them as one.
 
 ### Reading tags from file names
 
-Select cells in the rows to change and choose **Tags from File Name** under **More**. The pattern
-is the name of a file without its extension, with a placeholder for each tag. For example,
-`%track% - %artist% - %title%` reads `01 - A - B - C.flac` as track `1`, artist `A` and title
-`B - C`.
+Choose **Tags from File Name** under **More**. If a single cell is selected, it takes all files in
+the editor. If more is selected, it takes only those files. Click a row number to select just one.
+The pattern is the name of a file without its extension, with a placeholder for each tag. For
+example, `%track% - %artist% - %title%` reads `01 - A - B - C.flac` as track `1`, artist `A` and
+title `B - C`.
 
+- **Common Patterns** has a few to choose from. The window starts with the pattern that you applied
+  last, at first with `%track% - %title%`.
 - **Insert Tag** lists the placeholders of all tags, also of [custom
   tags](#more-tags-and-custom-tags). A placeholder is the name of the tag, in which case and
   spaces do not matter, as in `%albumartist%`. Only the total tracks and total discs are
@@ -2108,8 +2111,8 @@ is the name of a file without its extension, with a placeholder for each tag. Fo
   pattern is case sensitive.
 - Track and disc numbers and totals lose leading zeros when all digits.
 
-The options start as you have chosen in [**Settings**](#settings). A change here is for
-this run only:
+The options start as you have chosen in [**Settings**](#settings), and with parent folders if the
+last pattern had some. A change here is for this run only:
 
 - **Apply cleanup rules** tidies a name up before the pattern reads it, so write the pattern
   for the clean name. At first the only rule replaces `_` with a space. Then the example
@@ -2121,11 +2124,10 @@ this run only:
   that you have cleared but not saved stays empty, and so does a date of which you know the
   month or day without the year.
 
-The preview has a row for each selected file, with its name before and after the cleanup,
-and for each tag the value that was read and what happens to it: `Old → New` replaces a
-value, and a value in gray changes nothing. Files whose names do not match are skipped, and
-keep all their tags. The line below it counts the cells that would change in all selected
-files.
+The preview has a row for each file, with its name before and after the cleanup, and for each tag
+the value that was read and what happens to it: `Old → New` replaces a value, and a value in gray
+changes nothing. Files whose names do not match are skipped, and keep all their tags. The line below
+it counts the cells that would change in all these files.
 
 **Apply** changes the cells in the grid, which Ctrl+Z undoes in one step. Only **Save**
 writes to files. The **Tag editor issues** window has the reason for each skipped file until
@@ -2133,9 +2135,10 @@ you edit that row, undo or redo a change to it, or run another conversion.
 
 ### Looking up tags
 
-Select cells in the rows of one album and choose **More** → **Look Up Tags**. In the tag wizard the
-same command takes all the files open there. If you select both a recording and songs in it, only
-those songs take part, each with its own length.
+Open the files of one album and choose **More** → **Look Up Tags**. If a single cell is selected,
+it takes all files in the editor. If more is selected, it takes only those files. Click a row number
+to select just one. In the tag wizard it always takes all files. If a recording and songs in it are
+among them, only those songs take part, each with its own length.
 
 1. **Search** looks for a release in [MusicBrainz](https://musicbrainz.org/), a database maintained
    by volunteers. Check the album and artist first. If the album ends with a part in brackets, such
@@ -2144,10 +2147,13 @@ those songs take part, each with its own length.
    that edition. For a complete CD in track order, try **Search by Track Lengths** instead.
 2. Compare the dates, countries, labels and track counts. **Open Website** takes you to the selected
    release. Choose **Next** to see its tracks.
-3. Check the track beside each file. A warning marks a difference of more than ten seconds. Open the
-   track list and type any part of a title to find it. Choose another track to exchange two matches,
-   or **(none)** to leave a file out. **Match in File Order** starts over with the tracks of the
-   release or one disc in order.
+3. Check the track beside each file. The app goes by the MusicBrainz IDs, titles, numbers and
+   lengths that the files have. If that is not enough for all of them, it takes the tracks in file
+   order, as long as there are as many files as tracks, all lengths are known and differ by ten
+   seconds or less, and no tag of a file points to another track, such as its disc number or title. A
+   warning marks a larger difference. Open the track list and type any part of a title to find it.
+   Choose another track to exchange two matches, or **(none)** to leave a file out. **Match in File
+   Order** starts over with the tracks of the release or one disc in order.
 4. Select a file to compare its tags. The check boxes apply to **all matched files**. The app
    remembers which tags you take. **Overwrite existing values** starts with the setting for [tags
    from file names](#reading-tags-from-file-names). With it off, a cell only gets a value if it is

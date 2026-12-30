@@ -51,7 +51,7 @@ impl Selection {
         let Some(records) = grid.source::<Records>() else {
             return Self::default();
         };
-        let rows = grid.touched_records();
+        let rows = grid.chosen_records();
         let parents: HashSet<_> = rows
             .iter()
             .filter(|&&r| records.is_song(r))

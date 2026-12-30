@@ -68,6 +68,11 @@ impl Range {
                 || (self.first.column..=self.last.column).contains(&position.column))
     }
 
+    /// Whether the range is one cell, and not a row or column that has no other cells.
+    pub(super) fn is_cell(self) -> bool {
+        self.extent == Extent::Cells && self.first == self.last
+    }
+
     /// Whether the range has whole columns.
     pub(super) fn has_whole_columns(self) -> bool {
         self.extent == Extent::Columns

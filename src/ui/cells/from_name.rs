@@ -11,6 +11,7 @@ use gtk::{
     gio, glib,
     pango::EllipsizeMode,
     prelude::*,
+    subclass::prelude::ObjectSubclassIsExt,
 };
 use media_organizer::{
     folder::{
@@ -23,10 +24,23 @@ use media_organizer::{
 };
 
 use super::{Cells, changed};
-use crate::ui::{TRAILING, dialog, editor::count, icons::Icon};
+use crate::ui::{TRAILING, dialog, editor::count, icons::Icon, key_file};
 
 /// How long to count what would change before letting other work run.
 const SLICE: Duration = Duration::from_millis(4);
+
+/// Patterns that the names of many files follow. The first one is there until another is used.
+const PATTERNS: [&str; 5] = [
+    "%track% - %title%",
+    "%track%. %title%",
+    "%track% %title%",
+    "%artist% - %title%",
+    "%track% - %artist% - %title%",
+];
+
+/// Where the settings file has the pattern that was used last.
+const GROUP: &str = "File Names";
+const KEY: &str = "pattern";
 
 /// What a column of the preview shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -51,7 +65,7 @@ struct Text {
 
 struct Preview {
     cells: Cells,
-    /// The rows with a selected cell.
+    /// The files to read the names of.
     records: Rc<[RecordId]>,
     choices: Choices,
     reader: RefCell<Reader>,
@@ -74,17 +88,27 @@ struct Choices {
     overwrite: gtk::CheckButton,
 }
 
-/// Open the dialog over `parent` for the files with a selected cell.
+/// Open the dialog over `parent` for the files with a selected cell, or for all files if there is
+/// only one such cell.
 pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window) {
-    let options = cells.name_options();
+    let start = last_pattern(cells).unwrap_or_else(|| PATTERNS[0].to_owned());
+    let mut options = cells.name_options();
+    options.folders |= start.contains('/');
     let mut controls = None;
     let (dialog, apply) =
         cells.build_dialog(parent, Icon::Rename, "Tags from File Name", |content| {
             let (pattern, status) = pattern_row(content, cells);
+            pattern.set_text(&start);
             let choices = Choices::new(content, &options);
             let preview = Preview::new(content, cells, choices, options);
-            controls = Some((pattern, status, Rc::clone(&preview)));
-            Box::new(move |grid| Ok(preview.apply(grid)))
+            controls = Some((pattern.clone(), status, Rc::clone(&preview)));
+            Box::new(move |grid| {
+                let done = preview.apply(grid);
+                Ok(match preview.remember(&pattern.text()) {
+                    Ok(()) => done,
+                    Err(reason) => format!("{done}. Could not remember the pattern. {reason}"),
+                })
+            })
         });
     let Some((pattern, status, preview)) = controls else {
         return;
@@ -153,8 +177,14 @@ fn follow_grid(dialog: &gtk::Window, cells: &Cells, preview: &Rc<Preview>) {
     ));
 }
 
-/// The field for the pattern with a menu of the tags, and the line below it that says what the
-/// pattern lacks.
+/// The pattern that was used last.
+fn last_pattern(cells: &Cells) -> Option<String> {
+    let file = key_file::read(cells.imp().settings.get()?);
+    file.string(GROUP, KEY).ok().map(String::from)
+}
+
+/// The field for the pattern with menus of common ones and of the tags, and the line below it that
+/// says what the pattern lacks.
 fn pattern_row(content: &gtk::Box, cells: &Cells) -> (gtk::Entry, gtk::Label) {
     let pattern = gtk::Entry::builder()
         .activates_default(true)
@@ -176,6 +206,7 @@ fn pattern_row(content: &gtk::Box, cells: &Cells) -> (gtk::Entry, gtk::Label) {
         tags.map(|(name, placeholder)| (name.to_owned(), placeholder))
             .collect()
     };
+    row.append(&common_button(&pattern));
     row.append(&tag_button(&pattern, &tags));
     let status = gtk::Label::builder()
         .wrap(true)
@@ -191,6 +222,36 @@ fn pattern_row(content: &gtk::Box, cells: &Cells) -> (gtk::Entry, gtk::Label) {
         content.append(widget);
     }
     (pattern, status)
+}
+
+/// A button with a menu of common patterns, which replaces the pattern with the chosen one.
+fn common_button(pattern: &gtk::Entry) -> gtk::MenuButton {
+    let menu = gio::Menu::new();
+    for text in PATTERNS {
+        let item = gio::MenuItem::new(Some(text), None);
+        item.set_action_and_target_value(Some("pattern.use"), Some(&text.to_variant()));
+        menu.append_item(&item);
+    }
+    let choose = gio::SimpleAction::new("use", Some(glib::VariantTy::STRING));
+    choose.connect_activate(glib::clone!(
+        #[weak]
+        pattern,
+        move |_, text| {
+            if let Some(text) = text.and_then(glib::Variant::str) {
+                pattern.set_text(text);
+                pattern.grab_focus();
+            }
+        }
+    ));
+    let actions = gio::SimpleActionGroup::new();
+    actions.add_action(&choose);
+    let button = gtk::MenuButton::builder()
+        .label("Co_mmon Patterns")
+        .use_underline(true)
+        .menu_model(&menu)
+        .build();
+    button.insert_action_group("pattern", Some(&actions));
+    button
 }
 
 /// A button with a list of all tags, which puts the placeholder of the chosen one in the pattern.
@@ -360,7 +421,7 @@ impl Choices {
 
 impl Preview {
     fn new(content: &gtk::Box, cells: &Cells, choices: Choices, options: Options) -> Rc<Self> {
-        let records: Rc<[RecordId]> = cells.grid().touched_records().into();
+        let records: Rc<[RecordId]> = cells.grid().chosen_records().into();
         let items = records
             .iter()
             .map(|record| glib::BoxedAnyObject::new(*record));
@@ -380,7 +441,7 @@ impl Preview {
             };
             column("File name", Part::Original, 220);
             let cleaned = column("After cleanup", Part::Cleaned, 220);
-            column("Result", Part::Result, 200);
+            column("Result", Part::Result, 215);
             Self {
                 cells: cells.clone(),
                 records,
@@ -495,8 +556,8 @@ impl Preview {
     fn count(self: &Rc<Self>) {
         self.invalidate();
         if self.reader.borrow().fields().is_empty() {
-            let files = count(self.records.len(), "file", "files");
-            self.summary.set_text(&format!("{files} selected"));
+            self.summary
+                .set_text(&count(self.records.len(), "file", "files"));
             return;
         }
         let (mut next, mut total) = (0, Conversion::default());
@@ -564,8 +625,16 @@ impl Preview {
     }
 
     fn apply(&self, grid: &mut Grid) -> String {
-        let result = self.reader.borrow().apply(grid);
+        let result = self.reader.borrow().apply(grid, &self.records);
         summary(changed(result.changed), result)
+    }
+
+    /// Start with this pattern the next time.
+    fn remember(&self, pattern: &str) -> Result<(), String> {
+        let Some(path) = self.cells.imp().settings.get() else {
+            return Ok(());
+        };
+        key_file::change(path, |file| file.set_string(GROUP, KEY, pattern))
     }
 }
 

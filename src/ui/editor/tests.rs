@@ -35,7 +35,9 @@ pub(in crate::ui) fn open_files() {
     reopen(&editor, &view, others.path(), 2);
     unedited_files(&window, &view, others.path());
 
-    let (window, editor, view) = test_editor();
+    // It remembers the pattern of a dialog.
+    let settings = dir.path().join("settings.ini");
+    let (window, editor, view) = test_editor_with_settings(settings);
     conversions(&window, &editor, &view);
 
     let (window, editor, view) = test_editor();
@@ -578,7 +580,7 @@ fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View
     let issues = opened.issues();
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0][0], "Skipped: Other.flac");
-    assert_eq!(issues[0][2], "File name did not match pattern");
+    assert_eq!(issues[0][2], "Name does not match pattern");
     opened.right_click();
     opened.show.emit_clicked();
     wait_for(|| !opened.window.is_visible());

@@ -689,6 +689,31 @@ fn numbering_runs_down_from_a_single_cell_but_respects_explicit_selections() {
 }
 
 #[test]
+fn a_single_cell_chooses_no_rows() {
+    let mut grid = table(&[&["a", "u"], &["b", "v"], &["c", "w"]]);
+    let chosen = |grid: &Grid| -> Vec<_> {
+        let records = grid.chosen_records().into_iter();
+        records.map(|record| record.0).collect()
+    };
+    grid.select(at(1, 0), Select::Replace);
+    assert_eq!(chosen(&grid), [0, 1, 2]);
+    grid.select(at(1, 1), Select::Extend);
+    assert_eq!(chosen(&grid), [1], "two cells of a row");
+    grid.select_row_at(at(2, 0), Select::Replace);
+    assert_eq!(chosen(&grid), [2]);
+    grid.select(at(0, 0), Select::Replace);
+    grid.select(at(2, 1), Select::Add);
+    assert_eq!(chosen(&grid), [0, 2]);
+
+    // Also where a row has no other cell.
+    let mut grid = table(&[&["a"], &["b"]]);
+    grid.select(at(1, 0), Select::Replace);
+    assert_eq!(chosen(&grid), [0, 1]);
+    grid.select_row_at(at(1, 0), Select::Replace);
+    assert_eq!(chosen(&grid), [1]);
+}
+
+#[test]
 fn save_prunes_reverted_cells_from_both_stacks_and_keeps_unsaved_changes() {
     let mut grid = table(&[&["a"], &["b"]]);
     assert_eq!(grid.paste("temp\nfailed").unwrap(), 2);

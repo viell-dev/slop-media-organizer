@@ -976,7 +976,8 @@ fn a_total_without_a_number_is_marked() {
 /// Set tags from the names of the selected files.
 fn convert(grid: &mut Grid, pattern: &str) -> Conversion {
     let reader = Reader::new(grid, pattern, names::Options::default());
-    reader.unwrap().apply(grid)
+    let records = grid.touched_records();
+    reader.unwrap().apply(grid, &records)
 }
 
 /// The issues of a grid's files, each with what failed and the reason.
@@ -997,7 +998,7 @@ fn skipped_files_are_issues_until_an_edit_or_undo() {
     let mut grid = untagged("song.flac");
     let title = first(Column::Tag(Field::Title));
     let mismatch = "unmatched %artist%";
-    let note = "Skipped: song.flac: File name did not match pattern";
+    let note = "Skipped: song.flac: Name does not match pattern";
     let result = convert(&mut grid, mismatch);
     assert_eq!((result.changed, result.skipped), (0, 1));
     assert_eq!(reasons(&grid), [note]);
@@ -1032,7 +1033,7 @@ fn failed_saves_are_issues_until_an_edit_or_a_save() {
     failed_save(&mut grid);
     // A file can have several issues at once.
     convert(&mut grid, "unmatched %artist%");
-    let skipped = "Skipped: a.flac: File name did not match pattern";
+    let skipped = "Skipped: a.flac: Name does not match pattern";
     let failed = "Failed to save: a.flac: disk full";
     assert_eq!(reasons(&grid), [failed, skipped, unread]);
     assert!(grid.edit(first(Column::Tag(Field::Title)), "Music"));
