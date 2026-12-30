@@ -8,8 +8,9 @@ use media_organizer::library::{self as index, Files, LibraryId, Refresh, Root};
 use super::{Job, Library, count, window::labelled};
 use crate::ui::icons::Icon;
 
-/// What the middle of the list shows as long as the library has no folders.
-pub(super) fn welcome() -> gtk::Box {
+/// What the middle of the list shows as long as the library has no folders. It can be scrolled where
+/// there is too little space for it, and leaves the headings of the columns free.
+pub(super) fn welcome() -> gtk::ScrolledWindow {
     let line = |text: &str, class| {
         gtk::Label::builder()
             .label(text)
@@ -35,14 +36,19 @@ pub(super) fn welcome() -> gtk::Box {
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .visible(false)
         .build();
     content.append(&line("Add a folder to start your library", "title-3"));
     content.append(&button);
     content.append(&line(&hint, "dim-label"));
-    content
+    gtk::ScrolledWindow::builder()
+        .child(&content)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_width(true)
+        .propagate_natural_height(true)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build()
 }
 
 impl Library {

@@ -49,10 +49,38 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let button = &widgets::<gtk::Button>(&library.welcome)[0];
     assert_eq!(button.action_name().as_deref(), Some("win.add-folder"));
     assert!(button.is_sensitive());
+    stay_below_the_toolbar(&window, &library);
     drop_folders(&window, &library, &music);
     play_rows(&library);
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// In a small window, the buttons of the toolbar take several rows and leave little for the list.
+fn stay_below_the_toolbar(window: &gtk::ApplicationWindow, library: &Library) {
+    let list = library.welcome.parent().unwrap();
+    let fits = || {
+        let text = library.welcome.compute_bounds(&list).unwrap();
+        let (top, end) = (text.y(), f64::from(text.y() + text.height()));
+        let height = f64::from(list.height());
+        assert!(top >= 20.0 && end <= height, "{top} {end} {height}");
+    };
+    wait_for(|| list.height() > 200);
+    // The size of a window depends on its frame, and that of what is in it does not.
+    let content = window.child().unwrap();
+    content.set_margin_end(window.width() - 980);
+    content.set_margin_bottom(window.height() - 560);
+    wait_for(|| list.height() < 140);
+    fits();
+    let text = widgets::<gtk::Viewport>(&library.welcome)[0].child();
+    assert!(
+        text.unwrap().height() > library.welcome.height(),
+        "it scrolls"
+    );
+    content.set_margin_end(0);
+    content.set_margin_bottom(0);
+    wait_for(|| list.height() > 200);
+    fits();
 }
 
 fn drop_folders(window: &gtk::ApplicationWindow, library: &Library, music: &Path) {

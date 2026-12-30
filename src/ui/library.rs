@@ -276,7 +276,7 @@ struct Library {
     navigation: Navigation,
     summary: gtk::Label,
     /// What the list has in its middle while the library is empty.
-    welcome: gtk::Box,
+    welcome: gtk::ScrolledWindow,
     search: gtk::SearchEntry,
     status: gtk::Label,
     issues: ListButton,
