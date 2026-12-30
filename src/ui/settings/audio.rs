@@ -96,7 +96,6 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         part(&section, draft)
     });
     Page {
-        // Translators: A group of pages in the settings.
         category: Category::Playback,
         key: "audio",
         name: tr!("Audio"),

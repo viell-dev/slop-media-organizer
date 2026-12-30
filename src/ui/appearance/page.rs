@@ -98,7 +98,6 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
         move |settings| row.set_sensitive(settings.appearance.theme == Theme::Own)
     ));
     Page {
-        // Translators: A group of pages in the settings, about what the main window shows.
         category: Category::Views,
         key: "appearance",
         name: tr!("Appearance"),
