@@ -16,7 +16,7 @@ use super::{Answer, read};
 use crate::{
     PROGRAM, VERSION,
     tags::pictures::{LIMIT as PICTURE_LIMIT, Picture},
-    update,
+    tr, update,
 };
 
 const SERVICE: &str = "https://musicbrainz.org/ws/2";
@@ -100,7 +100,9 @@ impl Request {
             terms.push(format!("(barcode:{code} OR catno:{code})"));
         }
         if terms.is_empty() {
-            return Err("Enter an album, artist, barcode, catalog number or release link.".into());
+            return Err(
+                tr!("Enter an album, artist, barcode, catalog number or release link.").into(),
+            );
         }
         Ok(Self(Kind::Search(terms.join(" AND "), 0)))
     }
@@ -111,7 +113,7 @@ impl Request {
     /// The ID is missing or malformed.
     pub fn release(id: &str) -> Result<Self, String> {
         if !valid_id(id) {
-            return Err("Use a link to a MusicBrainz release or its ID.".into());
+            return Err(tr!("Use a link to a MusicBrainz release or its ID.").into());
         }
         Ok(Self(Kind::Release(id.to_ascii_lowercase())))
     }
@@ -213,7 +215,7 @@ impl Client {
     /// No such cover, the request failed or the answer is not a picture that the editor accepts.
     pub fn front(&self, id: &str) -> Result<Picture, String> {
         if !valid_id(id) {
-            return Err("Missing release ID.".into());
+            return Err(tr!("Missing release ID.").into());
         }
         let base = self
             .local
@@ -230,10 +232,12 @@ impl Client {
         });
         match response {
             Ok(bytes) => Picture::with(&bytes),
-            Err(Error::StatusCode(404)) => Err("No front cover for this release.".into()),
-            Err(Error::BodyExceedsLimit(_)) => Err("The cover has more than 12 MB.".into()),
-            Err(Error::Timeout(_)) => Err("The Cover Art Archive did not respond in time.".into()),
-            Err(_) => Err("Could not load the cover from the Cover Art Archive.".into()),
+            Err(Error::StatusCode(404)) => Err(tr!("No front cover for this release.").into()),
+            Err(Error::BodyExceedsLimit(_)) => Err(tr!("The cover has more than 12 MB.").into()),
+            Err(Error::Timeout(_)) => {
+                Err(tr!("The Cover Art Archive did not respond in time.").into())
+            }
+            Err(_) => Err(tr!("Could not load the cover from the Cover Art Archive.").into()),
         }
     }
 
@@ -276,7 +280,7 @@ impl Client {
             let start = Instant::now();
             let result = request.send(base, remaining.min(Duration::from_secs(12)));
             if stop.load(Ordering::Relaxed) {
-                return Err("Search stopped.".into());
+                return Err(tr!("Search stopped.").into());
             }
             // Without a route for IPv6, a service that does not respond over IPv4 ends with the error for
             // the missing route, but not as fast as without any network.
@@ -287,7 +291,7 @@ impl Client {
                     Answer::Page(Vec::new(), None)
                 }
                 Err(Error::StatusCode(404)) => {
-                    return Err("MusicBrainz could not find this release.".into());
+                    return Err(tr!("MusicBrainz could not find this release.").into());
                 }
                 Err(error) if is_busy(&error, is_slow) => {
                     retrying();
@@ -295,7 +299,7 @@ impl Client {
                     wait = (wait * 2).min(Duration::from_secs(5));
                     continue;
                 }
-                Err(error) => return Err(format!("Could not reach MusicBrainz. {error}")),
+                Err(error) => return Err(tr!("Could not reach MusicBrainz. {error}", error)),
             };
             let answer = Arc::new(answer);
             self.cache
@@ -319,14 +323,14 @@ fn is_busy(error: &Error, is_slow: bool) -> bool {
 fn reserve(earliest: Instant, end: Instant, stop: &AtomicBool) -> Result<Duration, String> {
     loop {
         if stop.load(Ordering::Relaxed) {
-            return Err("Search stopped.".into());
+            return Err(tr!("Search stopped.").into());
         }
         {
             let mut last = LAST.lock().unwrap();
             let now = Instant::now();
             let start = last.map_or(earliest, |t| earliest.max(t + Duration::from_millis(1050)));
             if now.max(start) >= end {
-                return Err("MusicBrainz did not respond in time. Try again later.".into());
+                return Err(tr!("MusicBrainz did not respond in time. Try again later.").into());
             }
             if now >= start {
                 *last = Some(now);

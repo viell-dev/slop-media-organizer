@@ -800,3 +800,29 @@ fn an_unfinished_rename_explains_why_it_stops_without_changing_the_journal() {
     translated(&reason);
     assert_eq!(fs::read(pending).unwrap(), newer);
 }
+
+#[test]
+fn look_up_tags_translates_local_errors_and_keeps_release_ids() {
+    use media_organizer::musicbrainz::{Client, Edition, Request};
+
+    start();
+    let client = Client::loopback(0);
+    translated(&Request::search("", "", "").unwrap_err());
+    translated(&Request::release("missing").unwrap_err());
+    translated(&client.front("").unwrap_err());
+    let id = "21a56359-3589-4c63-875b-31230ab311b6";
+    let edition = Edition {
+        id: id.into(),
+        ..Edition::default()
+    };
+    let url = edition.website();
+    assert_eq!(url, format!("https://musicbrainz.org/release/{id}"));
+    let request = Request::search("", "", &url).unwrap();
+    assert_eq!(request, Request::release(id).unwrap());
+    let stopped = AtomicBool::new(true);
+    translated(
+        &client
+            .get(&request, &stopped, || unreachable!())
+            .unwrap_err(),
+    );
+}

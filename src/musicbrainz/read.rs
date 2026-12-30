@@ -7,9 +7,14 @@ use super::{
     Answer, Edition, Release, Request, Track, Values,
     client::{Kind, valid_id},
 };
-use crate::tags::{Field, Split, musician_text};
+use crate::{
+    tags::{Field, Split, musician_text},
+    tr,
+};
 
-const INVALID: &str = "Could not read the answer from MusicBrainz.";
+fn invalid() -> &'static str {
+    tr!("Could not read the answer from MusicBrainz.")
+}
 
 fn items<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     value[key].as_array().into_iter().flatten()
@@ -99,7 +104,7 @@ fn artists(tags: &mut Values, source: &Value, album: bool) {
 fn edition(data: &Value) -> Result<Edition, String> {
     let id = text(data, "id");
     if !valid_id(id) || text(data, "title").trim().is_empty() {
-        return Err(INVALID.into());
+        return Err(invalid().into());
     }
     let mut tags = Values::new();
     add(&mut tags, Field::MbReleaseId, id);
@@ -332,7 +337,7 @@ fn release(data: &Value) -> Result<Release, String> {
         }
     }
     if tracks.is_empty() {
-        return Err("This release has no tracks to match.".into());
+        return Err(tr!("This release has no tracks to match.").into());
     }
     Ok(Release {
         edition,
@@ -342,15 +347,15 @@ fn release(data: &Value) -> Result<Release, String> {
 }
 
 pub(super) fn answer(request: &Request, bytes: &[u8]) -> Result<Answer, String> {
-    let data: Value = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    let data: Value = serde_json::from_slice(bytes).map_err(|_| invalid())?;
     if let Kind::Release(id) = &request.0 {
         let album = release(&data)?;
         if !album.edition.id.eq_ignore_ascii_case(id) {
-            return Err(INVALID.into());
+            return Err(invalid().into());
         }
         return Ok(Answer::Release(album));
     }
-    let results = data["releases"].as_array().ok_or(INVALID)?;
+    let results = data["releases"].as_array().ok_or_else(invalid)?;
     let rows = results.iter().map(edition).collect::<Result<Vec<_>, _>>()?;
     let next = request.next(rows.len(), number(&data, "count").unwrap_or_default());
     Ok(Answer::Page(rows, next))
