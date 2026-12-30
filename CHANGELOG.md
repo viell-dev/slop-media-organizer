@@ -5,6 +5,26 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-beta.1] - 2026-12-30
+
+The first beta. Everything that is planned for `0.1.0` is in the app. Its main tasks were tried on
+Linux and Windows, and no file was lost or damaged. What follows until the first stable version are
+fixes, translations into British English and Swedish, and the rest of the guide on the new
+[website](https://viell-dev.github.io/slop-media-organizer/).
+
+The menus of a Blu-ray disc from a shop have not been tried yet, only those of a bought DVD and of
+discs made for testing. If one does not work, please
+[report it](https://github.com/viell-dev/slop-media-organizer/issues/539).
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. The library, the custom
+tags, the settings, the playlist and the columns stay.
+
+Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
+build. From an older one, the first start upgrades the index, and the README explains [how to back
+it up and go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Fixed
 
 - If the pop-up menu of a Blu-ray disc is closed right after it has opened, the position bar goes on
