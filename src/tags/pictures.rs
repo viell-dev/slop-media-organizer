@@ -33,6 +33,19 @@ const LINK: &str = "-->";
 /// for the description before it, but some programs write more.
 const DAMAGE: usize = 1024;
 
+/// Show the text of the **Pictures** column in the selected language. The column and the index keep
+/// the English names of the types, as the app finds and sorts files by them.
+#[must_use]
+pub fn display_text(text: &str) -> Cow<'_, str> {
+    // Other pictures than the first one are only counted, as in “Cover (front) (+2)”.
+    let (first, others) = text.split_at(text.rfind(" (+").unwrap_or(text.len()));
+    let shown = translation::lookup("picture type", first, None, false);
+    if shown == first {
+        return text.into();
+    }
+    format!("{shown}{others}").into()
+}
+
 /// Why an edit cannot change a picture that goes with the next save of the file anyway.
 pub(crate) const REMOVED: &str = tr_mark!(
     // Translators: “it” is a picture that the user cannot edit.

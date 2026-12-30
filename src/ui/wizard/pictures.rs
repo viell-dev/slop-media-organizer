@@ -10,6 +10,7 @@ use std::{
 use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::{
     folder::pictures::{First, Summary},
+    tags::pictures,
     tr, tr_count,
 };
 
@@ -112,15 +113,15 @@ impl Line {
 
     pub(super) fn show(self: &Rc<Self>, summary: &Summary) {
         let text = match &*summary.text {
-            "" => tr!("No pictures"),
-            text => text,
+            "" => tr!("No pictures").into(),
+            text => pictures::display_text(text),
         };
-        self.text.set_text(text);
+        self.text.set_text(&text);
         let refusal = summary.refusal.as_deref();
         self.edit.set_tooltip_text(Some(
             refusal.unwrap_or_else(|| tr!("Add, replace or remove pictures of this file (F4)")),
         ));
-        let about = [Some(text), refusal].into_iter().flatten();
+        let about = [Some(&*text), refusal].into_iter().flatten();
         let about = about.collect::<Vec<_>>().join(". ");
         self.edit.update_property(&[Property::Description(&about)]);
         if *self.wanted.borrow() == summary.first {

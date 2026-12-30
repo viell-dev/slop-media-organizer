@@ -136,6 +136,12 @@ fn wizard(library: &Library, templates: &Path) {
     wait_for(|| enabled(library, "edit-in-wizard"));
     activate(library, "edit-in-wizard");
     let wizard = titled("⟦Edit Tags (wizard)");
+    let says = |start: &str| {
+        let mut labels = widgets::<gtk::Label>(&wizard).into_iter();
+        labels.any(|label| label.text().starts_with(start))
+    };
+    // The name of the picture in the file, which is in English in the index.
+    wait_for(|| says("⟦Cover (front)"));
     check(&wizard, 150);
     assert_dialog(&wizard, 50, || press(&wizard, "⟦E_dit"));
     // The tabs of a copy keep their English names in the file, and are shown in each language.
@@ -144,8 +150,7 @@ fn wizard(library: &Library, templates: &Path) {
     wait_for(|| !copy.is_visible());
     let kept = fs::read_to_string(templates).unwrap();
     assert!(kept.lines().any(|line| line == "tab-1=Song"), "{kept}");
-    let labels = widgets::<gtk::Label>(&wizard);
-    assert!(labels.iter().any(|label| label.text().starts_with("⟦Song")));
+    assert!(says("⟦Song"));
     wizard.close();
     wait_for(|| !wizard.is_visible());
 }
@@ -215,6 +220,7 @@ fn is_known(text: &str) -> bool {
 /// What the windows show of the only file and of made-up songs, and the names of fields, programs
 /// and languages, which are the same in every language.
 const DATA: &[&str] = &[
+    "8000 Hz",
     "ARTIST",
     "Ada Fern",
     "Brass Atlas",
@@ -235,6 +241,9 @@ const DATA: &[&str] = &[
     "Ctrl+D",
     "Ctrl+H",
     "F4",
+    // The picture among the fields of the sample file, as the index has it.
+    "METADATA_BLOCK_PICTURE",
+    "Cover (front)",
 ];
 
 /// The parts of a computed column, which get their marks with those of **Rename Files**.
