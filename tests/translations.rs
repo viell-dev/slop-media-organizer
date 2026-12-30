@@ -1101,3 +1101,45 @@ fn the_updater_explains_a_missing_download_without_changing_the_installed_versio
         assert!(message.contains("App {why}"));
     }
 }
+
+#[test]
+fn the_editor_explains_a_refused_date_or_split_without_changing_the_value() {
+    use media_organizer::tags::DatePart;
+
+    start();
+    for part in DatePart::ALL {
+        let write = part.write();
+        translated(write("2004-06-05", "abc").unwrap_err());
+        translated(write("not a date", "1").unwrap_err());
+    }
+    assert_eq!(
+        DatePart::Month.write()("2004-06-05", "7").unwrap(),
+        "2004-07-05"
+    );
+    let mut grid = editor();
+    let records = grid.source::<Records>().unwrap();
+    let cell = CellId {
+        record: RecordId(0),
+        field: records.columns().field(Column::Tag(Field::Artist)).unwrap(),
+    };
+    let split = "␟Ada␟ & ␟Tom␟";
+    assert!(grid.edit(cell, split));
+    let (accepted, note) = grid.refusals(|grid| grid.edit(cell, "Other"));
+    assert!(!accepted);
+    translated(&note.unwrap());
+    assert_eq!(grid.carried(cell), split);
+}
+
+#[test]
+fn the_lyrics_editor_translates_the_error_and_keeps_the_text() {
+    use media_organizer::lyrics;
+
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Words.lrc");
+    let words = "[00:02.03]Text {time}";
+    fs::write(&path, words).unwrap();
+    assert_eq!(lyrics::read(&path).unwrap(), words);
+    fs::write(&path, b"text\0with\0zeros").unwrap();
+    translated(&lyrics::read(&path).unwrap_err().to_string());
+}

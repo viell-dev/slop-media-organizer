@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use crate::encoding::decode;
+use crate::{encoding::decode, tr};
 
 /// The largest file that is read. Real ones have a few kilobytes.
 const LARGEST: u64 = 1 << 20;
@@ -191,7 +191,10 @@ pub fn read(path: &Path) -> io::Result<String> {
     if u64::try_from(bytes.len()).is_ok_and(|length| length <= LARGEST) && !text.contains('\0') {
         Ok(in_lines(&text).into_owned())
     } else {
-        Err(io::Error::other("It has no lyrics"))
+        Err(io::Error::other(tr!(
+            // Translators: In “Could not read the file: {error}”. “It” is the chosen file.
+            "It has no lyrics"
+        )))
     }
 }
 

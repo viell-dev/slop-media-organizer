@@ -965,6 +965,19 @@ msgstr ""
 msgid "Another program has changed the list of subtracks. This one is not in it any more"
 msgstr ""
 
+#. Translators: A split cell has text divided into names and the text between them.
+#: src/grid.rs
+msgid "A split cell was skipped"
+msgstr ""
+
+#. Translators: A split cell has text divided into names and the text between them.
+#: src/grid.rs
+#, rust-format
+msgid "{splits} split cell was skipped"
+msgid_plural "{splits} split cells were skipped"
+msgstr[0] ""
+msgstr[1] ""
+
 #. Translators: {heading} is the issue or change, {song} the subtrack number and
 #. {name} the name of the file that contains it.
 #: src/issues.rs
@@ -2006,6 +2019,11 @@ msgstr ""
 msgid "The tags have no subtracks any more, but the CUE sheet beside the file, which comes first, is still there: {reason}"
 msgstr ""
 
+#. Translators: In “Could not read the file: {error}”. “It” is the chosen file.
+#: src/lyrics.rs
+msgid "It has no lyrics"
+msgstr ""
+
 #: src/musicbrainz/client.rs
 msgid "Enter an album, artist, barcode, catalog number or release link."
 msgstr ""
@@ -3040,6 +3058,34 @@ msgstr ""
 #: src/tags/custom/defaults.rs
 #, rust-format
 msgid "{tag} is a custom tag, which has no defaults."
+msgstr ""
+
+#: src/tags/date.rs
+msgid "Enter the year with four digits, such as 2004."
+msgstr ""
+
+#: src/tags/date.rs
+msgid "Enter the month as a number from 1 to 12."
+msgstr ""
+
+#: src/tags/date.rs
+msgid "Enter the day as a number from 1 to 31."
+msgstr ""
+
+#: src/tags/date.rs
+msgid "This date is not written like 2004-06-05. Change the whole date instead."
+msgstr ""
+
+#: src/tags/date.rs
+msgid "Other text follows in this date. Change the whole date to remove both."
+msgstr ""
+
+#: src/tags/date.rs
+msgid "Enter a month or a day without its year in its own column."
+msgstr ""
+
+#: src/tags/date.rs
+msgid "Enter a date like 2004, 2004-06 or 2004-06-05."
 msgstr ""
 
 #: src/tags/date.rs

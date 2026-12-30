@@ -27,6 +27,7 @@ use crate::{
     natural::{Natural, padded},
     reorder::To,
     tags::{SEPARATOR, Split},
+    tr, tr_count,
 };
 
 pub use self::bulk::LetterCase;
@@ -1163,8 +1164,22 @@ impl Grid {
         let Refused { part, splits } = std::mem::take(&mut self.refused);
         let reason = match splits {
             0 => part.map(Cow::Borrowed),
-            1 => Some("A split cell was skipped".into()),
-            _ => Some(format!("{splits} split cells were skipped").into()),
+            1 => Some(
+                tr!(
+                    // Translators: A split cell has text divided into names and the text between them.
+                    "A split cell was skipped"
+                )
+                .into(),
+            ),
+            _ => Some(
+                tr_count!(
+                    // Translators: A split cell has text divided into names and the text between them.
+                    "{splits} split cell was skipped",
+                    "{splits} split cells were skipped",
+                    splits
+                )
+                .into(),
+            ),
         };
         (result, reason)
     }
