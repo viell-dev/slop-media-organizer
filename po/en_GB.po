@@ -158,10 +158,6 @@ msgid "Refreshing · Looking for files"
 msgstr ""
 
 #: src/ui/library/progress.rs
-msgid "Refreshing · Looking for files found so far"
-msgstr ""
-
-#: src/ui/library/progress.rs
 #, rust-format
 msgid "Refreshing · Reading tags: {read} of {all} file"
 msgid_plural "Refreshing · Reading tags: {read} of {all} files"
