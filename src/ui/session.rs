@@ -1,7 +1,5 @@
 //! Have the desktop ask before it ends the session, as long as that would lose something.
 
-use std::iter;
-
 use gtk::prelude::*;
 
 /// Keeps the session from ending without a question until this is dropped. The desktop shows the
@@ -14,13 +12,12 @@ pub(super) struct Hold {
 
 impl Hold {
     pub(super) fn new(window: Option<&gtk::Window>, reason: &'static str) -> Self {
-        // Windows shows the reason with a window that the application knows. It knows the one that a
-        // dialog is over.
-        let mut windows = iter::successors(window.cloned(), GtkWindowExt::transient_for);
-        let known = windows.find_map(|window| Some((window.application()?, window)));
+        // Windows shows the reason with a window that the application knows. It knows every window
+        // of the app, so the reason is shown with the one that the work runs in.
+        let known = window.and_then(|window| Some((window.application()?, window)));
         let asked = known.map(|(app, window)| {
             let flags = gtk::ApplicationInhibitFlags::LOGOUT;
-            let cookie = app.inhibit(Some(&window), flags, Some(reason));
+            let cookie = app.inhibit(Some(window), flags, Some(reason));
             (app, cookie)
         });
         #[cfg(test)]
