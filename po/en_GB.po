@@ -8,6 +8,220 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#. Translators: “It” is the file to be converted. {format} is FLAC or MP3.
+#: src/convert/plan.rs
+#, rust-format
+msgid "It is {format} already"
+msgstr ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "Subtrack {number} ({file})"
+msgstr ""
+
+#. Translators: A subtrack in a file, as in “3. Part One (Concert.flac)”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{number}. {title} ({file})"
+msgstr ""
+
+#. Translators: “It” is the file to be converted.
+#: src/convert/plan.rs
+msgid "It is in no library folder"
+msgstr ""
+
+#. Translators: “its” refers to the file to be converted.
+#: src/convert/plan.rs
+msgid "You are not allowed to add files to its folder"
+msgstr ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "There is a file “{file}” already"
+msgstr ""
+
+#. Translators: “it” means the new file.
+#: src/convert/plan.rs
+#, rust-format
+msgid "The CUE sheet “{file}” would count for it"
+msgstr ""
+
+#: src/convert/plan.rs
+msgid "The name of the new file would be too long"
+msgstr ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "“{file}” gets the same name"
+msgstr ""
+
+#: src/convert/plan.rs
+msgid "Choose the folder for the new files."
+msgstr ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "The folder {folder} is not there."
+msgstr ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "There is not enough space for the new files in {folder}."
+msgstr ""
+
+#: src/convert/plan.rs
+msgctxt "conversion warning"
+msgid "The song"
+msgstr ""
+
+#: src/convert/plan.rs
+msgctxt "conversion warning"
+msgid "The subtrack"
+msgstr ""
+
+#: src/convert/plan.rs
+msgctxt "conversion warning"
+msgid "The file"
+msgstr ""
+
+#: src/convert/plan.rs
+msgctxt "conversion warning"
+msgid "Both songs"
+msgstr ""
+
+#: src/convert/plan.rs
+msgctxt "conversion warning"
+msgid "Both subtracks"
+msgstr ""
+
+#: src/convert/plan.rs
+msgctxt "conversion warning"
+msgid "Both files"
+msgstr ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "All {count} song"
+msgid_plural "All {count} songs"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "All {count} subtrack"
+msgid_plural "All {count} subtracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "All {count} file"
+msgid_plural "All {count} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "{count} song"
+msgid_plural "{count} songs"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "{count} subtrack"
+msgid_plural "{count} subtracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "{count} file"
+msgid_plural "{count} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} is lossy. FLAC does not make the sound any better, and takes much more space."
+msgstr ""
+
+#. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} are lossy. FLAC does not make the sound any better, and takes much more space."
+msgstr ""
+
+#. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} is more precise than FLAC files from this app. The sound gets 24 bits, and DSD also gets another sample rate."
+msgstr ""
+
+#. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} are more precise than FLAC files from this app. The sound gets 24 bits, and DSD also gets another sample rate."
+msgstr ""
+
+#. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} is more precise than these settings, so a part of the sound gets lost."
+msgstr ""
+
+#. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} are more precise than these settings, so a part of the sound gets lost."
+msgstr ""
+
+#. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} is lossy already. The sound gets worse each time that it is made into a lossy format."
+msgstr ""
+
+#. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} are lossy already. The sound gets worse each time that it is made into a lossy format."
+msgstr ""
+
+#. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} is in surround sound. MP3 has at most two channels, so all of them are mixed."
+msgstr ""
+
+#. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} are in surround sound. MP3 has at most two channels, so all of them are mixed."
+msgstr ""
+
+#. Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} is at a sample rate for which MP3 has at most {limit} kbit/s."
+msgstr ""
+
+#. Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+#: src/convert/plan.rs
+#, rust-format
+msgid "{which} are at a sample rate for which MP3 has at most {limit} kbit/s."
+msgstr ""
+
+#: src/convert/plan.rs
+#, rust-format
+msgid "Not every player can play FLAC files of level {level}."
+msgstr ""
+
+#: src/convert/plan.rs
+msgid "The app does not know what the filter does to the sound. Values for its loudness, such as ReplayGain, do not come along."
+msgstr ""
+
 #. Translators: In “{path}: {reason}.” “it” is the program chosen for conversion.
 #: src/convert/program.rs
 msgid "it does not answer"

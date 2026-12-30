@@ -28,6 +28,7 @@ use crate::{
     },
     stat::Stat,
     tags::{Field, SEPARATOR},
+    tr, tr_count, tr_in,
 };
 
 /// How many files are read at once.
@@ -224,7 +225,11 @@ impl Selection {
                 let fate = match sound {
                     Err(reason) => Fate::LeftOut(reason.clone()),
                     Ok(sound) if sound.is(target) && !again => {
-                        Fate::LeftOut(format!("It is {} already", target.title()))
+                        Fate::LeftOut(tr!(
+                            // Translators: “It” is the file to be converted. {format} is FLAC or MP3.
+                            "It is {format} already",
+                            format = target.title()
+                        ))
                     }
                     Ok(_) => {
                         let folder = folders.of(&file.song);
@@ -296,14 +301,20 @@ fn names(songs: &[Song], settings: &Settings) -> Vec<Name> {
         let clean = replacements.clean(&title, false);
         if clean.is_empty() {
             return Name {
-                shown: format!("Subtrack {number} ({file})"),
+                shown: tr!("Subtrack {number} ({file})", number, file),
                 new: stem.to_owned(),
                 end: format!(" {number:0digits$}"),
                 ..Name::default()
             };
         }
         Name {
-            shown: format!("{number}. {title} ({file})"),
+            shown: tr!(
+                // Translators: A subtrack in a file, as in “3. Part One (Concert.flac)”.
+                "{number}. {title} ({file})",
+                number,
+                title,
+                file
+            ),
             new: format!("{number:0digits$} {clean}").into(),
             ..Name::default()
         }
@@ -358,7 +369,11 @@ impl<'a> Folders<'a> {
         let own = song.path.parent().unwrap_or(&song.path);
         match self.place {
             Place::Beside => Ok(own.to_owned()),
-            Place::Incoming if !song.in_library => Err("It is in no library folder".to_owned()),
+            Place::Incoming if !song.in_library => Err(tr!(
+                // Translators: “It” is the file to be converted.
+                "It is in no library folder"
+            )
+            .to_owned()),
             Place::Incoming => {
                 let own = paths::within(own, &song.base).unwrap_or(Path::new(""));
                 Ok(self.incoming[&*song.base].join(incoming::without(own)))
@@ -411,7 +426,13 @@ impl Folder {
                 io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
             )
         {
-            closed = Some("You are not allowed to add files to its folder".to_owned());
+            closed = Some(
+                tr!(
+                    // Translators: “its” refers to the file to be converted.
+                    "You are not allowed to add files to its folder"
+                )
+                .to_owned(),
+            );
         }
         Self {
             names,
@@ -462,10 +483,14 @@ impl Names<'_> {
             if is_there || is_song && has(&sheet(&new)) {
                 if taken == Taken::LeaveOut {
                     return Err(if is_there {
-                        format!("There is a file “{}” already", new.display())
+                        tr!("There is a file “{file}” already", file = new.display())
                     } else {
                         let sheet = sheet(&new);
-                        format!("The CUE sheet “{}” would count for it", sheet.display())
+                        tr!(
+                            // Translators: “it” means the new file.
+                            "The CUE sheet “{file}” would count for it",
+                            file = sheet.display()
+                        )
                     });
                 }
                 let mut numbered = (2..).map(|number| name(Some(number)));
@@ -474,7 +499,7 @@ impl Names<'_> {
             }
             let path = folder.join(&new);
             if new.len() > known.longest || path.as_os_str().len() > LONGEST_PATH {
-                return Err("The name of the new file would be too long".to_owned());
+                return Err(tr!("The name of the new file would be too long").to_owned());
             }
             if taken == Taken::Number {
                 // The next file with the same name gets another number.
@@ -503,7 +528,7 @@ fn leave_out_twins(rows: &mut [Row]) {
             continue;
         };
         if chosen != index {
-            let reason = format!("“{}” gets the same name", rows[chosen].name);
+            let reason = tr!("“{file}” gets the same name", file = rows[chosen].name);
             rows[index].fate = Fate::LeftOut(reason);
         }
     }
@@ -513,10 +538,13 @@ fn leave_out_twins(rows: &mut [Row]) {
 fn trouble(rows: &[Row], place: &Place) -> Option<String> {
     if let Place::Folder(folder) = place {
         if folder.as_os_str().is_empty() {
-            return Some("Choose the folder for the new files.".to_owned());
+            return Some(tr!("Choose the folder for the new files.").to_owned());
         }
         if !is_there(folder) {
-            return Some(format!("The folder {} is not there.", folder.display()));
+            return Some(tr!(
+                "The folder {folder} is not there.",
+                folder = folder.display()
+            ));
         }
     }
     // Those on one drive, by the nearest folder that is there. The new folders can be on several.
@@ -537,10 +565,159 @@ fn trouble(rows: &[Row], place: &Place) -> Option<String> {
         .into_values()
         .find(|(folder, size)| left(folder).is_some_and(|left| left < *size));
     let (folder, _) = full?;
-    Some(format!(
-        "There is not enough space for the new files in {}.",
-        folder.display()
+    Some(tr!(
+        "There is not enough space for the new files in {folder}.",
+        folder = folder.display()
     ))
+}
+
+/// What rows are called.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Things {
+    /// All of them are songs of a disc.
+    Songs,
+    /// All of them are within a file.
+    Subtracks,
+    /// Any others.
+    Files,
+}
+
+impl Things {
+    /// What these rows are called.
+    #[must_use]
+    pub fn of(rows: &[Row]) -> Self {
+        if rows.iter().all(|row| row.track.is_some()) {
+            Self::Songs
+        } else if rows.iter().all(|row| row.song.entry.within.is_some()) {
+            Self::Subtracks
+        } else {
+            Self::Files
+        }
+    }
+
+    /// The subject of a warning, for all the files being converted or only some of them.
+    fn subject(self, count: usize, total: usize) -> String {
+        match (self, count, total) {
+            (Self::Songs, 1, 1) => tr_in!("conversion warning", "The song").to_owned(),
+            (Self::Subtracks, 1, 1) => tr_in!("conversion warning", "The subtrack").to_owned(),
+            (Self::Files, 1, 1) => tr_in!("conversion warning", "The file").to_owned(),
+            (Self::Songs, 2, 2) => tr_in!("conversion warning", "Both songs").to_owned(),
+            (Self::Subtracks, 2, 2) => tr_in!("conversion warning", "Both subtracks").to_owned(),
+            (Self::Files, 2, 2) => tr_in!("conversion warning", "Both files").to_owned(),
+            (Self::Songs, _, _) if count == total => {
+                tr_count!("All {count} song", "All {count} songs", count)
+            }
+            (Self::Subtracks, _, _) if count == total => {
+                tr_count!("All {count} subtrack", "All {count} subtracks", count)
+            }
+            (Self::Files, _, _) if count == total => {
+                tr_count!("All {count} file", "All {count} files", count)
+            }
+            (Self::Songs, _, _) => tr_count!("{count} song", "{count} songs", count),
+            (Self::Subtracks, _, _) => tr_count!("{count} subtrack", "{count} subtracks", count),
+            (Self::Files, _, _) => tr_count!("{count} file", "{count} files", count),
+        }
+    }
+}
+
+/// What rows are called, one and several of them: files, unless all of them are songs of a disc or
+/// within a file.
+#[must_use]
+pub fn noun(rows: &[Row]) -> [&'static str; 2] {
+    match Things::of(rows) {
+        Things::Songs => ["song", "songs"],
+        Things::Subtracks => ["subtrack", "subtracks"],
+        Things::Files => ["file", "files"],
+    }
+}
+
+enum Warning {
+    LossyToFlac,
+    BeyondFlac,
+    LessPrecise,
+    LossyToMp3,
+    Surround,
+    Limit(u16),
+}
+
+impl Warning {
+    fn message(self, things: Things, count: usize, total: usize) -> String {
+        let which = things.subject(count, total);
+        match (self, count) {
+            (Self::LossyToFlac, 1) => tr!(
+                // Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+                "{which} is lossy. FLAC does not make the sound any better, and takes much more \
+                 space.",
+                which
+            ),
+            (Self::LossyToFlac, _) => tr!(
+                // Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+                "{which} are lossy. FLAC does not make the sound any better, and takes much more \
+                 space.",
+                which
+            ),
+            (Self::BeyondFlac, 1) => tr!(
+                // Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+                "{which} is more precise than FLAC files from this app. The sound gets 24 bits, \
+                 and DSD also gets another sample rate.",
+                which
+            ),
+            (Self::BeyondFlac, _) => tr!(
+                // Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+                "{which} are more precise than FLAC files from this app. The sound gets 24 bits, \
+                 and DSD also gets another sample rate.",
+                which
+            ),
+            (Self::LessPrecise, 1) => tr!(
+                // Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+                "{which} is more precise than these settings, so a part of the sound gets \
+                 lost.",
+                which
+            ),
+            (Self::LessPrecise, _) => tr!(
+                // Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+                "{which} are more precise than these settings, so a part of the sound gets \
+                 lost.",
+                which
+            ),
+            (Self::LossyToMp3, 1) => tr!(
+                // Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+                "{which} is lossy already. The sound gets worse each time that it is made into a \
+                 lossy format.",
+                which
+            ),
+            (Self::LossyToMp3, _) => tr!(
+                // Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+                "{which} are lossy already. The sound gets worse each time that it is made into \
+                 a lossy format.",
+                which
+            ),
+            (Self::Surround, 1) => tr!(
+                // Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+                "{which} is in surround sound. MP3 has at most two channels, so all of them are \
+                 mixed.",
+                which
+            ),
+            (Self::Surround, _) => tr!(
+                // Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+                "{which} are in surround sound. MP3 has at most two channels, so all of them are \
+                 mixed.",
+                which
+            ),
+            (Self::Limit(limit), 1) => tr!(
+                // Translators: {which} is a subject such as “The file”, “1 song” or “The subtrack”.
+                "{which} is at a sample rate for which MP3 has at most {limit} kbit/s.",
+                which,
+                limit
+            ),
+            (Self::Limit(limit), _) => tr!(
+                // Translators: {which} is a subject such as “Both files”, “All 3 songs” or “2 subtracks”.
+                "{which} are at a sample rate for which MP3 has at most {limit} kbit/s.",
+                which,
+                limit
+            ),
+        }
+    }
 }
 
 /// What there is to know about the sound of the new files.
@@ -548,61 +725,43 @@ fn warnings(rows: &[Row], recipe: &Recipe) -> Vec<String> {
     let encoding = recipe.encoding;
     let converted = rows.iter().filter(|row| row.to().is_some());
     let sounds: Vec<_> = converted.filter_map(|row| row.sound.as_ref()).collect();
-    let [one, several] = noun(rows);
+    let things = Things::of(rows);
     let mut warnings = Vec::new();
-    let mut warn = |is_so: &dyn Fn(&Sound) -> bool, what: &str| {
+    let mut warn = |is_so: &dyn Fn(&Sound) -> bool, warning: Warning| {
         let count = sounds.iter().filter(|sound| is_so(sound)).count();
         if count > 0 {
-            let which = match (count, sounds.len()) {
-                (1, 1) => format!("The {one}"),
-                (2, 2) => format!("Both {several}"),
-                (count, all) if count == all => format!("All {count} {several}"),
-                (1, _) => format!("1 {one}"),
-                _ => format!("{count} {several}"),
-            };
-            let verb = if count == 1 { "is" } else { "are" };
-            warnings.push(format!("{which} {verb} {what}"));
+            warnings.push(warning.message(things, count, sounds.len()));
         }
     };
     let is_lossy = |sound: &Sound| !sound.is_lossless;
     match encoding {
         Encoding::Flac(flac) => {
-            warn(
-                &is_lossy,
-                "lossy. FLAC does not make the sound any better, and takes much more space.",
-            );
+            warn(&is_lossy, Warning::LossyToFlac);
             let is_cut = |sound: &Sound| sound.is_more_than(sound.shape(encoding));
             let is_chosen = flac.rate.is_some() || flac.depth != Depth::Same;
             warn(
                 &|sound| !sound.fits_flac() && !is_chosen,
-                "more precise than FLAC files from this app. The sound gets 24 bits, and DSD also \
-                 gets another sample rate.",
+                Warning::BeyondFlac,
             );
-            warn(
-                &|sound| is_chosen && is_cut(sound),
-                "more precise than these settings, so a part of the sound gets lost.",
-            );
+            warn(&|sound| is_chosen && is_cut(sound), Warning::LessPrecise);
             if !flac.is_streamable() {
-                warnings.push(format!(
-                    "Not every player can play FLAC files of level {}.",
-                    flac.level
+                warnings.push(tr!(
+                    "Not every player can play FLAC files of level {level}.",
+                    level = flac.level
                 ));
             }
         }
         Encoding::Mp3(mp3) => {
-            warn(
-                &is_lossy,
-                "lossy already. The sound gets worse each time that it is made into a lossy format.",
-            );
+            warn(&is_lossy, Warning::LossyToMp3);
             warn(
                 &|sound| sound.channels.is_some_and(|count| count > MP3_CHANNELS),
-                "in surround sound. MP3 has at most two channels, so all of them are mixed.",
+                Warning::Surround,
             );
             if let Bitrate::Constant(chosen) | Bitrate::Average(chosen) = mp3.bitrate {
                 for limit in [160, 64] {
                     warn(
                         &|sound| sound.mp3_limit(encoding) == limit && limit < chosen,
-                        &format!("at a sample rate for which MP3 has at most {limit} kbit/s."),
+                        Warning::Limit(limit),
                     );
                 }
             }
@@ -610,25 +769,14 @@ fn warnings(rows: &[Row], recipe: &Recipe) -> Vec<String> {
     }
     if recipe.options.has_filter() {
         warnings.push(
-            "The app does not know what the filter does to the sound. Values for its loudness, \
-             such as ReplayGain, do not come along."
-                .to_owned(),
+            tr!(
+                "The app does not know what the filter does to the sound. Values for its loudness, \
+                 such as ReplayGain, do not come along."
+            )
+            .to_owned(),
         );
     }
     warnings
-}
-
-/// What rows are called, one and several of them: files, unless all of them are songs of a disc or
-/// within a file.
-#[must_use]
-pub fn noun(rows: &[Row]) -> [&'static str; 2] {
-    if rows.iter().all(|row| row.track.is_some()) {
-        ["song", "songs"]
-    } else if rows.iter().all(|row| row.song.entry.within.is_some()) {
-        ["subtrack", "subtracks"]
-    } else {
-        ["file", "files"]
-    }
 }
 
 impl Row {
