@@ -13,13 +13,37 @@ pub(super) use self::{
     row::{Presettable, Row},
 };
 
+use media_organizer::{tr, tr_in};
+
 /// What the choice shows while the settings are not those of a preset.
+fn custom() -> &'static str {
+    // Translators: The settings are the user's own, not those of a preset.
+    tr_in!("preset", "Custom")
+}
+
+/// The same in English, which no preset can have in any language.
 const CUSTOM: &str = "Custom";
+
+/// A preset that comes with the app.
+#[derive(Clone)]
+pub(super) struct BuiltIn<T> {
+    /// In English, so that it is the same in every language.
+    name: &'static str,
+    /// What the user reads.
+    shown: &'static str,
+    value: T,
+}
+
+impl<T> BuiltIn<T> {
+    pub(super) const fn new(name: &'static str, shown: &'static str, value: T) -> Self {
+        Self { name, shown, value }
+    }
+}
 
 /// The presets for one thing, of which one is chosen. An index counts the built-in ones first.
 #[derive(Clone)]
 pub(super) struct Presets<T> {
-    built_in: Vec<(String, T)>,
+    built_in: Vec<BuiltIn<T>>,
     own: Vec<(String, T)>,
     default: usize,
     chosen: usize,
@@ -27,7 +51,7 @@ pub(super) struct Presets<T> {
 
 impl<T> Presets<T> {
     /// Have these built-in presets, and choose the one at `default`.
-    pub(super) fn new(built_in: Vec<(String, T)>, default: usize) -> Self {
+    pub(super) fn new(built_in: Vec<BuiltIn<T>>, default: usize) -> Self {
         assert!(default < built_in.len(), "the default is a built-in preset");
         Self {
             built_in,
@@ -37,10 +61,11 @@ impl<T> Presets<T> {
         }
     }
 
-    fn at(&self, index: usize) -> &(String, T) {
+    /// The name that the user reads, and what the preset has.
+    fn at(&self, index: usize) -> (&str, &T) {
         match index.checked_sub(self.built_in.len()) {
-            Some(own) => &self.own[own],
-            None => &self.built_in[index],
+            Some(own) => (&self.own[own].0, &self.own[own].1),
+            None => (self.built_in[index].shown, &self.built_in[index].value),
         }
     }
 
@@ -48,19 +73,23 @@ impl<T> Presets<T> {
         self.chosen
     }
 
-    /// The names of all presets, the built-in ones first.
+    /// The names of all presets as the user reads them, the built-in ones first.
     pub(super) fn names(&self) -> impl Iterator<Item = &str> {
-        let presets = self.built_in.iter().chain(&self.own);
-        presets.map(|(name, _)| name.as_str())
+        (0..self.built_in.len() + self.own.len()).map(|index| self.at(index).0)
+    }
+
+    /// The names of the built-in ones in English.
+    pub(super) fn built_in_names(&self) -> impl Iterator<Item = &str> {
+        self.built_in.iter().map(|preset| preset.name)
     }
 
     pub(super) fn chosen(&self) -> &T {
-        &self.at(self.chosen).1
+        self.at(self.chosen).1
     }
 
     /// The name of the chosen preset if it is one of the user's own.
     pub(super) fn own_name(&self) -> Option<&str> {
-        (self.chosen >= self.built_in.len()).then(|| self.at(self.chosen).0.as_str())
+        (self.chosen >= self.built_in.len()).then(|| self.at(self.chosen).0)
     }
 
     /// The user's own presets.
@@ -69,15 +98,16 @@ impl<T> Presets<T> {
     }
 
     pub(super) fn default_name(&self) -> &str {
-        &self.built_in[self.default].0
+        self.at(self.default).0
     }
 
     /// What to call the working configuration, which differs from the chosen preset if `changed`.
     pub(super) fn label(&self, changed: bool) -> String {
         match self.own_name() {
-            Some(name) if changed => format!("{name} (changed)"),
-            None if changed => CUSTOM.to_owned(),
-            _ => self.at(self.chosen).0.clone(),
+            // Translators: {name} is a preset of the user, from which the settings differ by now.
+            Some(name) if changed => tr!("{name} (changed)", name),
+            None if changed => custom().to_owned(),
+            _ => self.at(self.chosen).0.to_owned(),
         }
     }
 
@@ -119,10 +149,15 @@ impl<T> Presets<T> {
     }
 
     /// Whether a name would be taken for that of a built-in preset, or for changes without one.
+    ///
+    /// The names in English are reserved in every language. A preset that the user already has can
+    /// keep a name that only the language in use has for something else.
     fn is_reserved(&self, name: &str) -> bool {
-        let built_in = self.built_in.iter().map(|(known, _)| known.as_str());
-        let mut reserved = built_in.chain([CUSTOM]);
-        reserved.any(|known| known.eq_ignore_ascii_case(name))
+        let lowercase = name.to_lowercase();
+        let is = |known: &str| known.to_lowercase() == lowercase;
+        let shown = || self.built_in.iter().map(|preset| preset.shown);
+        self.built_in_names().chain([CUSTOM]).any(is)
+            || (self.position(name).is_none() && shown().chain([custom()]).any(is))
     }
 
     /// Keep a preset of the user's own in place of one with the same name, and choose it.
@@ -155,7 +190,9 @@ mod tests {
     use super::*;
 
     fn presets() -> Presets<i32> {
-        Presets::new(vec![("Low".to_owned(), 1), ("High".to_owned(), 9)], 1)
+        let built_in = [("Low", "Låg", 1), ("High", "High", 9)];
+        let built_in = built_in.map(|(name, shown, value)| BuiltIn::new(name, shown, value));
+        Presets::new(built_in.into(), 1)
     }
 
     #[test]
@@ -175,10 +212,10 @@ mod tests {
         presets.choose(0);
         assert_eq!(
             (presets.label(false), presets.own_name()),
-            ("Low".into(), None)
+            ("Låg".into(), None)
         );
         presets.choose(3);
-        assert_eq!(presets.label(false), "Low", "there is no such preset");
+        assert_eq!(presets.label(false), "Låg", "there is no such preset");
     }
 
     #[test]
@@ -208,12 +245,16 @@ mod tests {
         for name in ["Low", "low", "HIGH", "Custom", "custom"] {
             assert!(presets.is_reserved(name), "{name}");
         }
+        assert!(presets.is_reserved("låg"), "it is taken in this language");
         // One from an earlier build stays there to be saved under another name.
         presets.set_own(vec![("custom".to_owned(), 5)]);
         presets.choose_named("custom");
         assert_eq!(presets.own_name(), Some("custom"));
         presets.save("Mine", 5);
         assert!(!presets.is_reserved("Mine") && !presets.is_reserved("Lower"));
+        // One that was made in another language can be saved again.
+        presets.set_own(vec![("Låg".to_owned(), 5)]);
+        assert!(!presets.is_reserved("Låg") && presets.is_reserved("Low"));
     }
 
     #[test]
@@ -227,7 +268,7 @@ mod tests {
         let mut presets = presets();
         presets.choose(0);
         presets.set_own(own(&[("Mine", 5), ("Other", 6)]));
-        assert_eq!(presets.label(false), "Low");
+        assert_eq!(presets.label(false), "Låg");
         presets.choose_named("Other");
         presets.set_own(own(&[("New", 1), ("Mine", 5), ("Other", 7)]));
         assert_eq!((presets.own_name(), *presets.chosen()), (Some("Other"), 7));

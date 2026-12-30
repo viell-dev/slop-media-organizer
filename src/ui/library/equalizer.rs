@@ -25,7 +25,7 @@ use crate::ui::{
     dialog,
     icons::Icon,
     key_file,
-    presets::{Presets, Presettable, Row},
+    presets::{BuiltIn, Presets, Presettable, Row},
 };
 
 /// Where the settings file has what is set.
@@ -154,7 +154,7 @@ impl Equalizing {
     pub(super) fn new(settings: &Path) -> Rc<Self> {
         let built_in = BUILT_IN.map(|(_, name, preamp, bands)| {
             let equalizer = Equalizer { preamp, bands };
-            (find_in("equalizer preset", name).to_owned(), equalizer)
+            BuiltIn::new(name, find_in("equalizer preset", name), equalizer)
         });
         let mut presets = Presets::new(built_in.into(), 0);
         presets.load(&key_file::read(&presets_file(settings)), load);

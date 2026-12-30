@@ -21,9 +21,8 @@ use std::{
 use media_organizer::{
     library::{Error, FileId, RootId, Store},
     tags::{Custom, CustomId, Field, Format, Kept, Tags},
+    tr, tr_count,
 };
-
-use super::editor::count;
 
 type Listener = Box<dyn Fn(&Custom) -> bool>;
 type Editor = Box<dyn Fn(Field) -> Option<bool>>;
@@ -64,11 +63,12 @@ impl fmt::Display for Refused {
         match self {
             Self::Library(error) => error.fmt(f),
             Self::Other(reason) => f.write_str(reason),
-            Self::PendingEdits(name) => write!(
-                f,
+            Self::PendingEdits(name) => f.write_str(&tr!(
+                // Translators: {name} is the name of a tag.
                 "{name} has unsaved edits, which were made for its current fields. Save or \
-                 discard them in the tag editor before changing the fields."
-            ),
+                 discard them in the tag editor before changing the fields.",
+                name
+            )),
         }
     }
 }
@@ -162,9 +162,11 @@ impl CustomTags {
         let files = self.with_store(|store| store.kept_count(Field::Custom(id)));
         // Without the library, the tag cannot be removed either.
         let files = files.ok().filter(|files| *files > 0)?;
-        let files = count(files, "file", "files");
-        Some(format!(
-            "Only the library has its value for {files}. These values are lost."
+        Some(tr_count!(
+            // Translators: The value of a custom tag that is about to be removed.
+            "Only the library has its value for {files} file. This value is lost.",
+            "Only the library has its value for {files} files. These values are lost.",
+            files
         ))
     }
 

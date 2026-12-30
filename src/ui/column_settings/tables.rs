@@ -3,9 +3,11 @@
 use media_organizer::{
     folder::{COLUMNS, Column},
     tags::{DatePart, Field},
+    tr, tr_mark, translation,
 };
 
-use super::{super::presets::Presets, Arrangement};
+use super::Arrangement;
+use crate::ui::presets::{self, Presets};
 
 /// A table whose columns the user arranges.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -20,6 +22,7 @@ pub(in crate::ui) enum Table {
 pub(super) struct BuiltIn {
     /// What the settings call it.
     pub(super) key: &'static str,
+    /// In English.
     pub(super) name: &'static str,
     /// The columns that it shows, in their order.
     shown: &'static [Column],
@@ -35,7 +38,7 @@ const DAY: Column = Column::DatePart(Field::ReleaseDate, DatePart::Day);
 pub(super) const BUILT_IN: [BuiltIn; 5] = [
     BuiltIn {
         key: "files-simple",
-        name: "Files Simple",
+        name: tr_mark!("Files Simple"),
         shown: &[
             Column::Tag(Field::Artist),
             Column::Tag(Field::Title),
@@ -55,7 +58,7 @@ pub(super) const BUILT_IN: [BuiltIn; 5] = [
     },
     BuiltIn {
         key: "files-advanced",
-        name: "Files Advanced",
+        name: tr_mark!("Files Advanced"),
         shown: &[
             Column::Tag(Field::Artist),
             Column::Tag(Field::Title),
@@ -84,7 +87,7 @@ pub(super) const BUILT_IN: [BuiltIn; 5] = [
     },
     BuiltIn {
         key: "playlist-simple",
-        name: "Playlist Simple",
+        name: tr_mark!("Playlist Simple"),
         shown: &[
             Column::Tag(Field::Artist),
             Column::Tag(Field::Title),
@@ -99,7 +102,7 @@ pub(super) const BUILT_IN: [BuiltIn; 5] = [
     },
     BuiltIn {
         key: "tag-editor-simple",
-        name: "Tag Editor Simple",
+        name: tr_mark!("Tag Editor Simple"),
         shown: &[
             Column::Tag(Field::TrackNumber),
             Column::Tag(Field::DiscNumber),
@@ -114,7 +117,7 @@ pub(super) const BUILT_IN: [BuiltIn; 5] = [
     },
     BuiltIn {
         key: "tag-editor-advanced",
-        name: "Tag Editor Advanced",
+        name: tr_mark!("Tag Editor Advanced"),
         shown: &[
             Column::Tag(Field::TrackNumber),
             Column::Tag(Field::TrackTotal),
@@ -168,11 +171,12 @@ impl BuiltIn {
 
 impl Table {
     /// What the user reads.
-    pub(in crate::ui) const fn name(self) -> &'static str {
+    pub(in crate::ui) fn name(self) -> &'static str {
         match self {
-            Self::Files => "Files",
-            Self::Playlist => "Playlist",
-            Self::EditTags => "Edit Tags",
+            // Translators: The name of a table: the files of the library.
+            Self::Files => tr!("Files"),
+            Self::Playlist => tr!("Playlist"),
+            Self::EditTags => tr!("Edit Tags"),
         }
     }
 
@@ -188,7 +192,10 @@ impl Table {
     /// The built-in presets, of which the table's default is chosen.
     pub(in crate::ui) fn presets(self) -> Presets<Arrangement> {
         let presets = BUILT_IN.iter();
-        let presets = presets.map(|preset| (preset.name.to_owned(), preset.arrangement()));
+        let presets = presets.map(|preset| {
+            let shown = translation::find(preset.name);
+            presets::BuiltIn::new(preset.name, shown, preset.arrangement())
+        });
         let default = position(self.default_preset()).expect("there is such a preset");
         Presets::new(presets.collect(), default)
     }

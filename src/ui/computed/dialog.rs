@@ -10,6 +10,7 @@ use media_organizer::{
     folder::{Computed, ComputedId},
     library::Entry,
     rename::Level,
+    tr,
 };
 
 use super::{ComputedColumns, Sample};
@@ -20,9 +21,6 @@ use crate::ui::{
     rename::{parts::Parts, picker::Offer},
     settings::{heading, note},
 };
-
-/// What a new column shows before it has a name.
-const UNNAMED: &str = "New column";
 
 struct Window {
     columns: Rc<ComputedColumns>,
@@ -49,16 +47,20 @@ pub(in crate::ui) fn open(
     done: impl Fn(ComputedId) + 'static,
 ) {
     let title = if column.is_some() {
-        "Edit Column"
+        tr!("Edit Column")
     } else {
-        "New Column"
+        tr!("New Column")
     };
     let (window, content) = dialog::titled(parent, Icon::Columns, title, 700);
     let (id, name, parts) = column.map_or_else(
         || (None, String::new(), Level::new()),
-        |column| (Some(column.id), column.name, column.parts),
+        |column| {
+            let name = column.display_name().to_owned();
+            (Some(column.id), name, column.parts)
+        },
     );
-    let shows = heading("What it shows");
+    // Translators: The heading above the parts of a column that the user makes.
+    let shows = heading(tr!("What it shows"));
     let offer = Offer {
         custom: sample.custom.clone(),
         names: false,
@@ -83,24 +85,16 @@ pub(in crate::ui) fn open(
             .css_classes(["error"])
             .visible(false)
             .build(),
-        save: gtk::Button::with_label("Save"),
+        save: gtk::Button::with_label(tr!("Save")),
     });
 
-    let label = gtk::Label::builder()
-        .label("_Name")
-        .use_underline(true)
-        .mnemonic_widget(&this.name)
-        .build();
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    row.append(&label);
-    row.append(&this.name);
-    content.append(&row);
+    content.append(&named(&this.name));
     content.append(&shows);
     content.append(&editor.widget);
-    content.append(&heading("Preview"));
-    content.append(&note(
-        "What the column shows for files in the list. The files do not change.",
-    ));
+    content.append(&heading(tr!("Preview")));
+    content.append(&note(tr!(
+        "What the column shows for files in the list. The files do not change."
+    )));
     let list = gtk::ScrolledWindow::builder()
         .child(&list)
         .has_frame(true)
@@ -111,7 +105,7 @@ pub(in crate::ui) fn open(
     content.append(&this.message);
     dialog::buttons(&window, &content, &this.save);
 
-    editor.show(parts, "(empty) Add a tag or a text.");
+    editor.show(parts, tr!("(empty) Add a tag or a text."));
     this.fill();
     this.check();
     editor.connect_changed(glib::clone!(
@@ -141,7 +135,7 @@ pub(in crate::ui) fn open(
                     window.close();
                     done(id);
                 }
-                Err(error) => this.say(&format!("Could not save the column ({error})")),
+                Err(error) => this.say(&tr!("Could not save the column ({error})", error)),
             }
         }
     ));
@@ -152,6 +146,19 @@ pub(in crate::ui) fn open(
     window.connect_destroy(move |_| drop(held.take()));
 }
 
+/// The entry for the name, with its label.
+fn named(entry: &gtk::Entry) -> gtk::Box {
+    let label = gtk::Label::builder()
+        .label(tr!("_Name"))
+        .use_underline(true)
+        .mnemonic_widget(entry)
+        .build();
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    row.append(&label);
+    row.append(entry);
+    row
+}
+
 /// The table of files, its rows, and the column with the texts of the computed one.
 fn preview() -> (gtk::ColumnView, gio::ListStore, gtk::ColumnViewColumn) {
     let rows = gio::ListStore::new::<glib::BoxedAnyObject>();
@@ -159,8 +166,8 @@ fn preview() -> (gtk::ColumnView, gio::ListStore, gtk::ColumnViewColumn) {
         .model(&gtk::NoSelection::new(Some(rows.clone())))
         .show_column_separators(true)
         .build();
-    list.update_property(&[Property::Label("Preview")]);
-    let columns = [("File name", 0), ("", 1)].map(|(title, cell)| {
+    list.update_property(&[Property::Label(tr!("Preview"))]);
+    let columns = [(tr!("File name"), 0), ("", 1)].map(|(title, cell)| {
         let factory = gtk::SignalListItemFactory::new();
         factory.connect_setup(|_, item| {
             if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
@@ -192,7 +199,8 @@ fn name(entry: &Entry) -> String {
     let name = entry.path.file_name().unwrap_or_default();
     let name = printable(&name.to_string_lossy());
     match entry.number() {
-        Some(number) => format!("{name}, subtrack {number}"),
+        // Translators: {name} is the name of a file with several songs in it.
+        Some(number) => tr!("{name}, subtrack {number}", name, number),
         None => name,
     }
 }
@@ -219,13 +227,18 @@ impl Window {
     fn check(&self) {
         let name = self.name.text();
         let name = name.trim();
-        let title = if name.is_empty() { UNNAMED } else { name };
+        let title = if name.is_empty() {
+            // Translators: The heading of a column that has no name yet.
+            tr!("New column")
+        } else {
+            name
+        };
         self.preview.set_title(Some(title));
         let taken = self.columns.is_taken(name, self.id);
         let ready = !name.is_empty() && !taken && !self.level.borrow().is_empty();
         self.save.set_sensitive(ready);
         self.say(if taken {
-            "There is another computed column with this name."
+            tr!("There is another computed column with this name.")
         } else {
             ""
         });

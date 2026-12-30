@@ -315,7 +315,7 @@ fn save_and_delete(canvas: &Canvas, path: &Path) {
     let check = |title| check_list::check_of(&row(&list, title)).unwrap();
     let name_it = || {
         button(dialog.upcast_ref(), "_Save").unwrap().emit_clicked();
-        let window = opened("Save preset");
+        let window = opened("Save Preset");
         let name = widgets::<gtk::Entry>(&window).remove(0);
         let action = window
             .default_widget()
@@ -376,7 +376,7 @@ fn save_and_delete(canvas: &Canvas, path: &Path) {
         button(dialog.upcast_ref(), "_Delete")
             .unwrap()
             .emit_clicked();
-        opened("Delete preset")
+        opened("Delete Preset")
     };
     let window = delete();
     let mut labels = widgets::<gtk::Label>(&window).into_iter();

@@ -6,6 +6,7 @@ use std::{
 };
 
 use gtk::{accessible::Relation, gio, glib, prelude::*};
+use media_organizer::tr;
 
 use super::Presets;
 use crate::ui::{dialog, icons::Icon};
@@ -61,14 +62,14 @@ impl<P: Presettable> Row<P> {
             .width_request(246)
             .build();
         choice.add_css_class("preset-choice");
-        let title = gtk::Label::with_mnemonic("_Preset");
+        let title = gtk::Label::with_mnemonic(tr!("_Preset"));
         title.set_mnemonic_widget(Some(&choice));
         choice.update_relation(&[Relation::LabelledBy(&[
             title.upcast_ref(),
             label.upcast_ref(),
         ])]);
-        let save = gtk::Button::with_mnemonic("_Save");
-        let delete = gtk::Button::with_mnemonic("_Delete");
+        let save = gtk::Button::with_mnemonic(tr!("_Save"));
+        let delete = gtk::Button::with_mnemonic(tr!("_Delete"));
         widget.append(&title);
         widget.append(&choice);
         widget.append(&save);
@@ -138,9 +139,11 @@ impl<P: Presettable> Row<P> {
         // A menu draws a line between its sections.
         let menu = gio::Menu::new();
         let mut index = 0;
-        for section in [&presets.built_in, &presets.own] {
+        let names: Vec<_> = presets.names().collect();
+        let (built_in, own) = names.split_at(presets.built_in.len());
+        for section in [built_in, own] {
             let items = gio::Menu::new();
-            for (name, _) in section {
+            for name in section {
                 let item = gio::MenuItem::new(None, None);
                 // An underscore in a name is no mnemonic.
                 item.set_label(Some(&name.replace('_', "__")));
@@ -167,12 +170,12 @@ impl<P: Presettable> Row<P> {
         let (Some(host), Some(parent)) = (self.host.upgrade(), self.window()) else {
             return;
         };
-        let (window, content) = dialog::titled(&parent, Icon::Save, "Save preset", 402);
+        let (window, content) = dialog::titled(&parent, Icon::Save, tr!("Save Preset"), 402);
         let name = gtk::Entry::builder()
-            .placeholder_text("Enter a preset name")
+            .placeholder_text(tr!("Enter a preset name"))
             .activates_default(true)
             .build();
-        let title = gtk::Label::builder().label("Name").xalign(0.0).build();
+        let title = gtk::Label::builder().label(tr!("Name")).xalign(0.0).build();
         name.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
         let warning = gtk::Label::builder().xalign(0.0).wrap(true).build();
         name.update_relation(&[Relation::DescribedBy(&[warning.upcast_ref()])]);
@@ -184,7 +187,7 @@ impl<P: Presettable> Row<P> {
         field.append(&name);
         content.append(&field);
         content.append(&note);
-        let save = gtk::Button::with_label("Save");
+        let save = gtk::Button::with_label(tr!("Save"));
         save.add_css_class("suggested-action");
         dialog::buttons(&window, &content, &save);
 
@@ -201,12 +204,12 @@ impl<P: Presettable> Row<P> {
                 let known = presets.position(text).is_some();
                 note.set_visible(reserved || known);
                 warning.set_text(if reserved {
-                    "This name is reserved.\nEnter another one."
+                    tr!("This name is reserved.\nEnter another one.")
                 } else {
-                    "Saving will overwrite this preset.\nChange the name to save a copy."
+                    tr!("Saving will overwrite this preset.\nChange the name to save a copy.")
                 });
                 save.set_sensitive(!text.is_empty() && !reserved);
-                save.set_label(if known { "Overwrite" } else { "Save" });
+                save.set_label(if known { tr!("Overwrite") } else { tr!("Save") });
             }
         );
         if let Some(own) = host.presets().borrow().own_name() {
@@ -249,7 +252,7 @@ impl<P: Presettable> Row<P> {
         let Some(name) = name else { return };
         dialog::ask_to_delete(
             &parent,
-            "Delete preset",
+            tr!("Delete Preset"),
             &name,
             glib::clone!(
                 #[weak(rename_to = row)]

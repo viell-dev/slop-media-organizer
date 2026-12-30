@@ -21,6 +21,7 @@ use media_organizer::{
     folder::SEPARATOR,
     library::Error,
     tags::{Custom, CustomTag, Field, Format, InFile, Location, NativeKey, Part, Stored, Use},
+    tr, tr_in, tr_mark, translation,
 };
 
 use super::{
@@ -36,11 +37,17 @@ use super::{
 const FIND: &str = "find-sample";
 
 /// The choice to leave a field to the app.
-pub(in crate::ui) const DEFAULT: &str = "Default";
+// Translators: The app decides what to do with a field.
+pub(in crate::ui) const DEFAULT: &str = tr_mark!("Default");
 
 /// Why a default field cannot be taken out of the list.
-const STAYS: &str = "This field comes with the app, so it stays in the list. Choose Ignore to leave it \
-                     alone in files, or Remove to take it out of them.";
+fn stays() -> &'static str {
+    tr!(
+        // Translators: Ignore and Remove are choices of what the app does with a field.
+        "This field comes with the app, so it stays in the list. Choose Ignore to leave it \
+         alone in files, or Remove to take it out of them."
+    )
+}
 
 /// One ordered list, with its own first value, in a tag's definition.
 struct Panel {
@@ -56,11 +63,23 @@ struct Panel {
 impl Panel {
     fn new(field: Field) -> Self {
         let (title, description) = if field.is_split() {
-            ("Split", "The artists and the text between them")
+            (
+                // Translators: The name of a list: the artists of a credit, split from its text.
+                tr_in!("list", "Split"),
+                tr!("The artists and the text between them"),
+            )
         } else if field.is_names() {
-            ("Names", "The artists alone, for other programs")
+            (
+                // Translators: The name of a list: the names of artists.
+                tr_in!("list", "Names"),
+                tr!("The artists alone, for other programs"),
+            )
         } else {
-            ("Text", "The whole credit")
+            (
+                // Translators: The name of a list: the credit of an artist as one text.
+                tr_in!("list", "Text"),
+                tr!("The whole credit"),
+            )
         };
         let list = gtk::ListBox::new();
         Self {
@@ -75,20 +94,33 @@ impl Panel {
 }
 
 /// What a key of a kind of metadata looks like, shown while the entry for one is empty.
-const fn example(location: Location) -> &'static str {
-    match location {
-        Location::Id3 => "For example TXXX:Description or TRSO",
-        Location::Vorbis => "For example FIELDNAME",
-        Location::Asf => "For example WM/AlbumTitle",
-        Location::Ape => "For example Item Key",
-        Location::Mp4 => "For example ----:com.apple.iTunes:Name",
-        Location::MatroskaAudio | Location::MatroskaVideo => "For example 30:NAME",
-        Location::Riff => "Four letters or digits, for example IKEY",
-        Location::Aiff => "For example ANNO",
-        Location::Dsdiff => "DITI or DIAR",
-        Location::Lyrics3 => "For example INF",
-        Location::Id3v1 => "For example Comment",
-    }
+fn example(location: Location) -> String {
+    let field = match location {
+        Location::Id3 => {
+            let [field, other] = ["TXXX:Description", "TRSO"];
+            // Translators: Two technical names of fields in files, such as TRSO.
+            return tr!("For example {field} or {other}", field, other);
+        }
+        Location::Riff => {
+            return tr!(
+                // Translators: {field} is the technical name of a field in files: IKEY.
+                "Four letters or digits, for example {field}",
+                field = "IKEY"
+            );
+        }
+        // Translators: The technical names of the only two fields that are possible.
+        Location::Dsdiff => return tr!("{field} or {other}", field = "DITI", other = "DIAR"),
+        Location::Vorbis => "FIELDNAME",
+        Location::Asf => "WM/AlbumTitle",
+        Location::Ape => "Item Key",
+        Location::Mp4 => "----:com.apple.iTunes:Name",
+        Location::MatroskaAudio | Location::MatroskaVideo => "30:NAME",
+        Location::Aiff => "ANNO",
+        Location::Lyrics3 => "INF",
+        Location::Id3v1 => "Comment",
+    };
+    // Translators: {field} is the technical name of a field in files, such as ANNO.
+    tr!("For example {field}", field)
 }
 
 /// What the row of a key shows about the sample, and the use of the key.
@@ -168,10 +200,10 @@ pub(in crate::ui) fn open(
     let (icon, title) = match field {
         Field::Custom(id) if custom.get(id).is_none() => {
             edited.insert(CustomTag::named(id, ""));
-            (Icon::AddTag, "Add Custom Tag")
+            (Icon::AddTag, tr!("Add Custom Tag"))
         }
-        Field::Custom(_) => (Icon::EditTags, "Edit Custom Tag"),
-        _ => (Icon::EditTags, "Edit Tag"),
+        Field::Custom(_) => (Icon::EditTags, tr!("Edit Custom Tag")),
+        _ => (Icon::EditTags, tr!("Edit Tag")),
     };
     let form = Rc::new_cyclic(|this| Form {
         tags: Rc::clone(tags),
@@ -227,24 +259,28 @@ impl Widgets {
         message.add_css_class("error");
         let rule = text();
         rule.add_css_class("dim-label");
-        let add = button("A_dd");
-        add.set_tooltip_text(Some(
-            "Add this field after the others of its kind of metadata (Enter)",
-        ));
+        let add = button(tr!("A_dd"));
+        add.set_tooltip_text(Some(tr!(
+            "Add this field after the others of its kind of metadata (Enter)"
+        )));
         let formats = Format::ALL.map(Format::title).into_iter();
-        let formats: Vec<_> = ["All file formats"].into_iter().chain(formats).collect();
-        let choose = button("Choose _File");
-        choose.set_tooltip_text(Some("Show the fields of another file"));
+        let formats: Vec<_> = [tr!("All file formats")]
+            .into_iter()
+            .chain(formats)
+            .collect();
+        let choose = button(tr!("Choose _File"));
+        choose.set_tooltip_text(Some(tr!("Show the fields of another file")));
         Self {
             name: gtk::Entry::builder()
                 .hexpand(true)
                 .activates_default(true)
-                .placeholder_text("The column title")
+                // Translators: Shown in the empty entry for the name of a new tag.
+                .placeholder_text(tr!("The column title"))
                 .build(),
             formats: gtk::DropDown::from_strings(&formats),
             panel: gtk::DropDown::from_strings(&[]),
             buttons: gtk::Box::new(gtk::Orientation::Horizontal, 6),
-            remove: button("_Remove"),
+            remove: button(tr!("_Remove")),
             kinds: gtk::DropDown::from_strings(&[]),
             key: gtk::Entry::builder().hexpand(true).build(),
             add,
@@ -270,9 +306,9 @@ impl Widgets {
             defaults: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             owners: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             heights: gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical),
-            reset: button("Reset _All"),
-            cancel: button("_Cancel"),
-            save: button("_Save"),
+            reset: button(tr!("Reset _All")),
+            cancel: button(tr!("_Cancel")),
+            save: button(tr!("_Save")),
         }
     }
 }
@@ -313,12 +349,12 @@ impl Form {
             self.add_panel(&content, panel);
         }
         let add = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let label = gtk::Label::with_mnemonic("Ne_w field");
+        let label = gtk::Label::with_mnemonic(tr!("Ne_w field"));
         label.set_mnemonic_widget(Some(&widgets.key));
         add.append(&label);
         let described = Relation::LabelledBy(&[label.upcast_ref()]);
         widgets.key.update_relation(&[described]);
-        let kind = gtk::accessible::Property::Label("Metadata of the new field");
+        let kind = gtk::accessible::Property::Label(tr!("Metadata of the new field"));
         widgets.kinds.update_property(&[kind]);
         if self.panels.len() > 1 {
             let titles: Vec<_> = self.panels.iter().map(|p| p.title).collect();
@@ -327,7 +363,9 @@ impl Form {
                 .set_model(Some(&gtk::StringList::new(&titles)));
             widgets
                 .panel
-                .update_property(&[gtk::accessible::Property::Label("List of the new field")]);
+                .update_property(&[gtk::accessible::Property::Label(tr!(
+                    "List of the new field"
+                ))]);
             add.append(&widgets.panel);
         }
         add.append(&widgets.kinds);
@@ -338,7 +376,7 @@ impl Form {
         content.append(&widgets.message);
         content.append(&widgets.rule);
 
-        let title = heading("Other fields of the sample file");
+        let title = heading(tr!("Other fields of the sample file"));
         content.append(&title);
         let others = &widgets.others;
         others.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
@@ -360,7 +398,7 @@ impl Form {
 
     fn add_panel(&self, content: &gtk::Box, panel: &Panel) {
         let title = if self.panels.len() == 1 {
-            heading("Fields, in the order they are tried")
+            heading(tr!("Fields, in the order they are tried"))
         } else {
             heading(panel.title)
         };
@@ -381,9 +419,9 @@ impl Form {
         let empty = gtk::Label::builder()
             .wrap(true)
             .label(if self.panels.len() == 1 {
-                "No field. Only the library keeps the values of this tag."
+                tr!("No field. Only the library keeps the values of this tag.")
             } else {
-                "No fields in this list."
+                tr!("No fields in this list.")
             })
             .margin_top(6)
             .margin_bottom(6)
@@ -410,15 +448,18 @@ impl Form {
             }
             header.append(&label);
         };
-        add("Metadata", Some(&widgets.places));
-        add("Field", Some(&widgets.keys));
-        add("In the sample file", None);
+        // Translators: The heading of the kinds of metadata, such as ID3v2.
+        add(tr!("Metadata"), Some(&widgets.places));
+        // Translators: The heading of the technical names of fields in files, such as TIT2.
+        add(tr!("Field"), Some(&widgets.keys));
+        add(tr!("In the sample file"), None);
         if others {
-            add("Tag", Some(&widgets.owners));
+            // Translators: The heading of the names of tags that have the fields, such as Title.
+            add(tr!("Tag"), Some(&widgets.owners));
         } else {
-            add("What the app does", Some(&widgets.uses));
+            add(tr!("What the app does"), Some(&widgets.uses));
             if !self.is_custom() {
-                add(DEFAULT, Some(&widgets.defaults));
+                add(translation::find(DEFAULT), Some(&widgets.defaults));
             }
         }
         header
@@ -442,23 +483,23 @@ impl Form {
         let custom = self.custom.borrow();
         if self.is_custom() {
             name.set_text(custom.display_name(self.field));
-            let label = row(0, "_Name", name.upcast_ref());
+            let label = row(0, tr!("_Name"), name.upcast_ref());
             name.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
         } else {
             let name = gtk::Label::builder()
                 .label(custom.display_name(self.field))
                 .xalign(0.0)
                 .build();
-            row(0, "Name", name.upcast_ref());
+            row(0, tr!("Name"), name.upcast_ref());
         }
         let formats = &self.widgets.formats;
-        let label = row(1, "File f_ormat", formats.upcast_ref());
+        let label = row(1, tr!("File f_ormat"), formats.upcast_ref());
         formats.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
         let sample = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         sample.append(&self.widgets.sample);
         sample.append(&self.widgets.place);
         sample.append(&self.widgets.choose);
-        row(2, "Sample file", sample.upcast_ref());
+        row(2, tr!("Sample file"), sample.upcast_ref());
         grid
     }
 
@@ -484,8 +525,8 @@ impl Form {
         Reorder::shared_buttons(
             &lists,
             &widgets.buttons,
-            "Try the selected field earlier (Alt+Up)",
-            "Try the selected field later (Alt+Down)",
+            tr!("Try the selected field earlier (Alt+Up)"),
+            tr!("Try the selected field later (Alt+Down)"),
         );
         widgets.buttons.append(&widgets.remove);
         widgets
@@ -573,7 +614,7 @@ impl Form {
         actions.add_action(&find);
         frame.insert_action_group("field", Some(&actions));
         let action = format!("field.{FIND}");
-        let command = gio::MenuItem::new(Some("Find Sample with This Field"), Some(&action));
+        let command = gio::MenuItem::new(Some(tr!("Find Sample with This Field")), Some(&action));
         let menu = context_menu::new(frame, &[command]);
         let clicks = gtk::GestureClick::builder()
             .button(gdk::BUTTON_SECONDARY)
@@ -680,7 +721,7 @@ impl Form {
 
     fn follow_kind(&self) {
         let placeholder = example(self.kind());
-        self.widgets.key.set_placeholder_text(Some(placeholder));
+        self.widgets.key.set_placeholder_text(Some(&placeholder));
         self.clear_message();
     }
 
@@ -764,9 +805,9 @@ impl Form {
         let remove = &self.widgets.remove;
         remove.set_sensitive(stays == Some(false));
         remove.set_tooltip_text(Some(if stays == Some(true) {
-            STAYS
+            self::stays()
         } else {
-            "Take the selected field out of the list (Delete)"
+            tr!("Take the selected field out of the list (Delete)")
         }));
     }
 
@@ -863,7 +904,7 @@ impl Form {
         let mut keys = self.keys(panel);
         let removed = keys.remove(position);
         if removed.usual(panel.field).is_some() {
-            self.show_message(STAYS, None);
+            self.show_message(stays(), None);
             return;
         }
         self.written.borrow_mut().insert(removed.location);
@@ -973,7 +1014,13 @@ impl Form {
         let choice = gtk::DropDown::from_strings(&titles);
         choice.set_valign(gtk::Align::Center);
         self.widgets.uses.add_widget(&choice);
-        let label = format!("Use of {} in {}", field_name(key), key.location.title());
+        let label = tr!(
+            // Translators: What the app does with a field, for screen readers. {field} is its
+            // technical name, {kind} is a kind of metadata, such as ID3v2.
+            "Use of {field} in {kind}",
+            field = field_name(key),
+            kind = key.location.title()
+        );
         choice.update_property(&[gtk::accessible::Property::Label(&label)]);
         let chosen = (!key.default).then_some(key.usage);
         let chosen = uses.iter().position(|usage| *usage == chosen);
@@ -1055,7 +1102,7 @@ impl Form {
         let rule = rule(self.field, self.format.get(), &listed, &custom, replaces);
         widgets.rule.set_text(&rule);
         let name = sample.as_ref().map_or_else(
-            || "No such file in the library".to_owned(),
+            || tr!("No such file in the library").to_owned(),
             |sample| printable(&sample.name()),
         );
         widgets.sample.set_text(&name);
@@ -1066,9 +1113,12 @@ impl Form {
         let changed = self.changed();
         widgets.reset.set_sensitive(changed);
         widgets.reset.set_tooltip_text(Some(if changed {
-            "Put every field of this tag on Default and in its usual place, and take out the added ones"
+            tr!(
+                "Put every field of this tag on Default and in its usual place, and take out \
+                 the added ones"
+            )
         } else {
-            "Every field of this tag is on Default already"
+            tr!("Every field of this tag is on Default already")
         }));
     }
 
@@ -1097,14 +1147,27 @@ impl Form {
                 }
                 (None, Err(reason)) => content.set_tooltip_text(Some(&reason)),
                 (None, Ok(key)) => {
-                    let mut about = format!("Add {} to the fields above", field_name(&key));
-                    if self.raw(field, &key) || key.usage == Use::Ignore {
-                        about.push_str(". Choose Ignore or Remove for this data");
+                    let name = field_name(&key);
+                    let about = if self.raw(field, &key) || key.usage == Use::Ignore {
+                        tr!(
+                            // Translators: {field} is a technical name. Ignore and Remove are
+                            // choices of what the app does with it.
+                            "Add {field} to the fields above. Choose Ignore or Remove for this \
+                             data",
+                            field = name
+                        )
                     } else if key.usage == Use::Read {
-                        about.push_str(". It starts as Read only");
-                    }
+                        tr!(
+                            // Translators: {field} is a technical name. Read only is a choice of
+                            // what the app does with it.
+                            "Add {field} to the fields above. It starts as Read only",
+                            field = name
+                        )
+                    } else {
+                        tr!("Add {field} to the fields above", field = name)
+                    };
                     let add = gtk::Button::builder()
-                        .label("Add")
+                        .label(tr!("Add"))
                         .css_classes(["flat"])
                         .tooltip_text(about)
                         .build();
@@ -1207,11 +1270,29 @@ impl Form {
             if let Some(row) = panel.list.selected_row() {
                 row.grab_focus();
             }
-            format!("{} of {} with {name}", next.place, next.count)
+            tr!(
+                // Translators: The place of the shown file among those with a field in them.
+                "{place} of {count} with {field}",
+                place = next.place,
+                count = next.count,
+                field = name
+            )
         } else {
-            let files = format.map_or("file", |_| "file of this format");
             let kind = key.location.title();
-            format!("No {files} in the library has {name} ({kind})")
+            if format.is_some() {
+                tr!(
+                    "No file of this format in the library has {field} ({kind})",
+                    field = name,
+                    kind
+                )
+            } else {
+                tr!(
+                    // Translators: {kind} is a kind of metadata, such as ID3v2.
+                    "No file in the library has {field} ({kind})",
+                    field = name,
+                    kind
+                )
+            }
         };
         let widget = &self.widgets.place;
         widget.set_text(&place);
@@ -1246,7 +1327,7 @@ impl Form {
             .sample()
             .map(|sample| gio::File::for_path(&sample.path));
         let dialog = gtk::FileDialog::builder()
-            .title("Choose a Sample File")
+            .title(tr!("Choose a Sample File"))
             .modal(true)
             .build();
         dialog.set_initial_file(current.as_ref());
@@ -1270,7 +1351,7 @@ impl Form {
                 self.choose_format(format);
             }
             Err(error) => {
-                let text = format!("Could not read the file: {}", error.reason());
+                let text = tr!("Could not read the file: {error}", error = error.reason());
                 self.show_message(&text, None);
             }
         }
@@ -1376,15 +1457,28 @@ fn unused(field: Field, fields: &[Stored], position: usize) -> Option<String> {
     }
     let kind = found.key.location.title();
     Some(if !found.key.usage.reads() {
-        format!("Not used: this field is on {}.", found.key.usage.title())
+        let usage = found.key.usage.title();
+        // Translators: {usage} is a choice of what the app does with a field, such as Ignore.
+        tr!("Not used: this field is on {usage}.", usage)
     } else if !found.usage.reads() {
         let usage = found.usage.title();
-        format!("Not used: Metadata in Files has {usage} for {kind}.")
+        tr!(
+            // Translators: Metadata in Files is a group of the settings. {usage} is a choice there,
+            // such as Ignore, and {kind} a kind of metadata, such as ID3v2.
+            "Not used: Metadata in Files has {usage} for {kind}.",
+            usage,
+            kind
+        )
     } else if let Some(source) = fields.iter().find(|field| field.shown) {
-        let (name, kind) = (field_name(&source.key), source.key.location.title());
-        format!("Not used: the tag has the value of {name} ({kind}).")
+        let (field, kind) = (field_name(&source.key), source.key.location.title());
+        tr!(
+            // Translators: {field} is a technical name, {kind} a kind of metadata, such as ID3v2.
+            "Not used: the tag has the value of {field} ({kind}).",
+            field,
+            kind
+        )
     } else {
-        "Not used: the tag cannot have this value.".to_owned()
+        tr!("Not used: the tag cannot have this value.").to_owned()
     })
 }
 
@@ -1399,8 +1493,9 @@ fn usual(key: &NativeKey, field: Field) -> gtk::Label {
         label.add_css_class("dim-label");
     }
     let about = usual.map_or_else(
-        || "No default, as you added this field".to_owned(),
-        |usual| format!("Default: {usual}"),
+        || tr!("No default, as you added this field").to_owned(),
+        // Translators: {usage} is what the app does with a field, such as Ignore.
+        |usage| tr!("Default: {usage}", usage),
     );
     label.update_property(&[gtk::accessible::Property::Label(&about)]);
     label
@@ -1408,16 +1503,24 @@ fn usual(key: &NativeKey, field: Field) -> gtk::Label {
 
 /// What the choice of a use is called, or that to leave it to the app.
 pub(in crate::ui) fn use_title(usage: Option<Use>) -> &'static str {
-    usage.map_or(DEFAULT, Use::title)
+    usage.map_or_else(|| translation::find(DEFAULT), Use::title)
 }
 
 fn field_name(key: &NativeKey) -> String {
     if key.location.is_matroska() && key.holds_picture() {
         Field::Pictures.display_name().to_owned()
     } else if let Some(id) = key.empty_owner() {
-        format!("{id} (no owner)")
+        tr!(
+            // Translators: A field in files that can say which program it belongs to, but does not.
+            "{field} (no owner)",
+            field = id
+        )
     } else if key.catch_all() {
-        format!("{} (any other)", key.name)
+        tr!(
+            // Translators: The fields of all programs (owners) that are not listed by themselves.
+            "{field} (any other)",
+            field = key.name
+        )
     } else {
         printable(&key.name)
     }
@@ -1430,20 +1533,50 @@ fn text(values: &[String]) -> String {
 
 /// What a use means for a field, or for all of a kind of metadata.
 pub(in crate::ui) fn about_use(usage: Use) -> String {
-    let about = match usage {
-        Use::Write => "a save stores the value there, and adds it if it is missing.",
-        Use::Update => "a save stores the value there if the file has it.",
-        Use::Read => "a save leaves it as it is.",
-        Use::Take => "a save takes it out of the file, but its value stays in the tag.",
-        Use::Remove => "a save deletes it, and its value does not count.",
-        Use::Ignore => "the app does nothing with it.",
-    };
-    format!("{}: {about}", usage.title())
+    let title = usage.title();
+    match usage {
+        Use::Write => tr!(
+            // Translators: {usage} is Read and write. "There" and "it" mean a field in files.
+            "{usage}: a save stores the value there, and adds it if it is missing.",
+            usage = title
+        ),
+        Use::Update => tr!(
+            // Translators: {usage} is Read and update.
+            "{usage}: a save stores the value there if the file has it.",
+            usage = title
+        ),
+        Use::Read => tr!(
+            // Translators: {usage} is Read only.
+            "{usage}: a save leaves it as it is.",
+            usage = title
+        ),
+        Use::Take => tr!(
+            // Translators: {usage} is Read and remove.
+            "{usage}: a save takes it out of the file, but its value stays in the tag.",
+            usage = title
+        ),
+        Use::Remove => tr!(
+            // Translators: {usage} is Remove.
+            "{usage}: a save deletes it, and its value does not count.",
+            usage = title
+        ),
+        Use::Ignore => tr!(
+            // Translators: {usage} is Ignore.
+            "{usage}: the app does nothing with it.",
+            usage = title
+        ),
+    }
 }
 
 /// What **Read and write** means for pictures.
-const WRITES_PICTURES: &str = "a save stores the pictures there that you add, replace or \
-    describe, and removes those that you remove. It leaves all others as they are.";
+fn writes_pictures() -> String {
+    tr!(
+        // Translators: {usage} is Read and write. "There" means a field in files.
+        "{usage}: a save stores the pictures there that you add, replace or describe, and removes \
+         those that you remove. It leaves all others as they are.",
+        usage = Use::Write.title()
+    )
+}
 
 /// What the app does with the listed fields of a tag.
 fn rule(
@@ -1457,49 +1590,62 @@ fn rule(
         return String::new();
     }
     let shown = if field == Field::Pictures {
-        "The tag has the pictures of all these fields."
+        tr!("The tag has the pictures of all these fields.")
     } else if field.split().is_some() {
-        "Each list uses the first field with a value."
+        tr!("Each list uses the first field with a value.")
     } else {
-        "The tag shows the first field with a value."
+        tr!("The tag shows the first field with a value.")
     };
     let used = |usage: &Use| keys.iter().any(|key| key.usage == *usage);
     let mut rule = vec![shown.to_owned()];
     if keys.iter().any(|key| key.default) {
-        rule.push(format!(
-            "{DEFAULT}: the app does what the last column says, also after an update that changes it."
+        rule.push(tr!(
+            // Translators: {usage} is Default.
+            "{usage}: the app does what the last column says, also after an update that changes it.",
+            usage = translation::find(DEFAULT)
         ));
     }
     rule.extend(Use::ALL.into_iter().filter(used).map(|usage| {
         if (field, usage) == (Field::Pictures, Use::Write) {
             // Nothing else is written there, such as to keep several fields in step.
-            format!("{}: {WRITES_PICTURES}", usage.title())
+            writes_pictures()
         } else {
             about_use(usage)
         }
     }));
     if keys.iter().any(|key| key.catch_all()) {
-        rule.push("“Any other” applies only to owners that no tag lists separately.".to_owned());
+        rule.push(
+            // Translators: “Any other” is in the name of a field, such as PRIV (any other). An
+            // owner is the program that a field belongs to.
+            tr!("“Any other” applies only to owners that no tag lists separately.").to_owned(),
+        );
     }
     if field != Field::Pictures && keys.iter().any(|key| key.is_binary()) {
-        rule.push("Choose Ignore to keep binary data or Remove to delete it.".to_owned());
+        rule.push(tr!("Choose Ignore to keep binary data or Remove to delete it.").to_owned());
     }
     if replaces {
         rule.push(
-            "A save changes a field of the sample file to the value that is shown.".to_owned(),
+            tr!("A save changes a field of the sample file to the value that is shown.").to_owned(),
         );
     }
     if field == Field::Pictures {
         rule.push(
-            "In Matroska and WebM files, only Pictures decides what happens to attached pictures."
-                .into(),
+            tr!(
+                // Translators: Pictures is the name of a tag.
+                "In Matroska and WebM files, only Pictures decides what happens to attached \
+                 pictures."
+            )
+            .into(),
         );
     }
     let Some(format) = format else {
         if field == Field::Pictures {
             return rule.join("\n");
         }
-        rule.push("What Metadata in Files has for a kind of metadata comes first.".into());
+        rule.push(
+            // Translators: Metadata in Files is a group of the settings.
+            tr!("What Metadata in Files has for a kind of metadata comes first.").into(),
+        );
         return rule.join("\n");
     };
     let chosen = |location: &Location| custom.rules().of(format, *location);
@@ -1516,12 +1662,16 @@ fn rule(
         });
         let locations: Vec<_> = locations.map(Location::title).collect();
         if !locations.is_empty() {
-            first.push(format!("{} for {}", usage.title(), locations.join(" and ")));
+            first.push(format!("{} ({})", usage.title(), locations.join(", ")));
         }
     }
     if !first.is_empty() {
-        let first = first.join(", ");
-        rule.push(format!("Metadata in Files comes first, with {first}."));
+        rule.push(tr!(
+            // Translators: Metadata in Files is a group of the settings. {choices} are the choices
+            // there, such as: Read only (ID3v1, Lyrics3), Ignore (APEv2)
+            "Metadata in Files comes first: {choices}.",
+            choices = first.join(", ")
+        ));
     }
     rule.join("\n")
 }
@@ -1580,7 +1730,7 @@ mod tests {
         let custom = Custom::default();
         let rule = |keys: &[&NativeKey], format| rule(Field::Label, format, keys, &custom, false);
         let [write, update, read] = ["Read and write: ", "Read and update: ", "Read only: "];
-        let first = "Metadata in Files comes first, with ";
+        let first = "Metadata in Files comes first: ";
         let key = NativeKey::new(Location::Vorbis, "LABEL");
         let other = key.clone().with(Use::Update);
         let only_read = NativeKey::new(Location::Lyrics3, "INF");
@@ -1589,10 +1739,10 @@ mod tests {
         assert!(!text.contains(read) && !text.contains(first));
         let text = rule(&[&key, &only_read], Some(Format::Mp3));
         assert!(text.contains(write) && text.contains(read) && !text.contains(update));
-        assert!(text.contains(&format!("{first}Read only for Vorbis comment and Lyrics3.")));
+        assert!(text.contains(&format!("{first}Read only (Vorbis comment, Lyrics3).")));
         let [ape, legacy] = [Location::Ape, Location::Id3v1].map(|at| NativeKey::new(at, "Title"));
         let text = rule(&[&ape, &legacy, &only_read], Some(Format::Mp3));
-        let limited = "Read and update for APEv2 and ID3v1, Read only for Lyrics3.";
+        let limited = "Read and update (APEv2, ID3v1), Read only (Lyrics3).";
         assert!(text.contains(&format!("{first}{limited}")), "{text}");
         let text = rule(&[&ape.with(Use::Update)], Some(Format::Mp3));
         assert!(!text.contains(first), "{text}");
@@ -1606,7 +1756,7 @@ mod tests {
         let vorbis = |key: &&NativeKey| key.location == Location::Vorbis;
         let vorbis: Vec<_> = keys.iter().copied().filter(vorbis).collect();
         let text = rule(Field::Pictures, Some(Format::Flac), &vorbis, &custom, false);
-        assert!(text.contains(WRITES_PICTURES), "{text}");
+        assert!(text.contains(&writes_pictures()), "{text}");
         assert!(!text.contains(&about_use(Use::Write)), "{text}");
         assert!(text.contains(&about_use(Use::Ignore)), "{text}");
         assert!(text.starts_with("The tag has the pictures of all these fields."));
