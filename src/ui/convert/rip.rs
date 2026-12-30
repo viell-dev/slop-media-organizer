@@ -20,6 +20,7 @@ use media_organizer::{
     },
     folder::clock,
     tags::{Custom, Field, SEPARATOR},
+    tr, tr_count, tr_in,
 };
 
 use self::{tags::Tags, widgets::Widgets};
@@ -31,14 +32,8 @@ use super::{
     table::{Cell, Table},
 };
 use crate::ui::{
-    appearance::Panel, dialog, editor::count, icons::Icon, key_file, library::printable,
-    rename::Templates, soon,
+    appearance::Panel, dialog, icons::Icon, key_file, library::printable, rename::Templates, soon,
 };
-
-const READING: &str = "Reading the CD…";
-
-/// What an entry shows while the songs have several texts.
-const SEVERAL: &str = "Several";
 
 /// Which places with uncertain sound are named, if there are many.
 const MOST_PLACES: usize = 5;
@@ -97,7 +92,7 @@ pub(in crate::ui) fn open(
     opening: RipOpening,
     closed: impl FnOnce() + 'static,
 ) -> gtk::Window {
-    let (window, content) = dialog::titled(parent, Icon::Disc, "Rip Songs", 960);
+    let (window, content) = dialog::titled(parent, Icon::Disc, tr!("Rip Songs"), 960);
     // Enough for the advanced view, as some systems do not let a window grow later.
     dialog::set_height(&window, 720);
     dialog::set_panel(&window, Panel::Files);
@@ -112,13 +107,20 @@ pub(in crate::ui) fn open(
         typed: Shared::new(false),
         known: RefCell::default(),
         table: Table::new(
-            "Songs to rip",
+            tr!("Songs to rip"),
             &[
                 (Field::TrackNumber.display_name(), None, false),
                 (Field::Title.display_name(), Some(14), true),
-                ("Length", None, false),
-                ("New file", Some(28), true),
-                ("State", Some(28), false),
+                (tr!("Length"), None, false),
+                (tr_in!("column", "New file"), Some(28), true),
+                (
+                    tr_in!(
+                        // Translators: How ripping a song goes, or how it went.
+                        "column", "State"
+                    ),
+                    Some(28),
+                    false,
+                ),
             ],
         ),
         common: Common::new(opening.choices.clone()),
@@ -132,8 +134,8 @@ pub(in crate::ui) fn open(
     this.connect();
     this.connect_texts();
     this.begin();
-    this.common.commit.set_label("Rip");
-    this.common.say_instead(Some(READING));
+    this.common.commit.set_label(tr!("Rip"));
+    this.common.say_instead(Some(reading_disc()));
     this.common.top.set_sensitive(false);
     this.find_program();
     this.look_at_disc();
@@ -190,8 +192,8 @@ impl RipSongs {
     /// Show the choices of the last time.
     fn show_choices(&self) {
         let state = self.state.borrow();
-        let names = state.templates.all().map(|template| &*template.name);
-        let names = gtk::StringList::new(&names.collect::<Vec<_>>());
+        let names: Vec<_> = state.templates.titles().collect();
+        let names = gtk::StringList::new(&names);
         self.widgets.names.set_model(Some(&names));
         let chosen = u32::try_from(state.templates.index()).unwrap_or(0);
         self.widgets.names.set_selected(chosen);
@@ -225,7 +227,9 @@ impl RipSongs {
         });
         let in_library = in_library.unwrap_or(is_first || last.is_some());
         libraries.set_selected(last.and_then(|last| u32::try_from(last).ok()).unwrap_or(0));
-        let none = known.is_empty().then_some("There is no library folder yet");
+        let none = known
+            .is_empty()
+            .then_some(tr!("There is no library folder yet"));
         places.offer_incoming(none);
         let in_library = in_library && none.is_none();
         places.incoming.set_active(in_library);
@@ -423,7 +427,7 @@ impl RipSongs {
                     this.show_texts();
                 }
                 Err(reason) => {
-                    let trouble = format!("The CD cannot be read: {reason}.");
+                    let trouble = tr!("The CD cannot be read: {reason}.", reason);
                     this.state.borrow_mut().trouble = Some(trouble);
                 }
             }
@@ -446,7 +450,12 @@ impl RipSongs {
             .into_iter()
             .zip(&texts)
         {
-            entry.set_placeholder_text(text.is_none().then_some(SEVERAL));
+            let several = tr_in!(
+                // Translators: An entry shows this if the songs have different albums or artists.
+                "different values",
+                "Several"
+            );
+            entry.set_placeholder_text(text.is_none().then_some(several));
             entry.set_text(text.as_deref().unwrap_or_default());
         }
         self.filling.set(false);
@@ -491,11 +500,11 @@ impl RipSongs {
         let instead = match (&state.trouble, &state.search, self.disc.get()) {
             (Some(trouble), ..) => Some(trouble.clone()),
             (_, Some(search), _) if search.program.is_none() => Some(no_program(search)),
-            (.., None) | (_, None, _) => Some(READING.to_owned()),
+            (.., None) | (_, None, _) => Some(reading_disc().to_owned()),
             (.., Some((disc, _))) => {
                 let mut songs = disc.songs();
                 let is_there = songs.any(|song| self.opening.songs.contains(&song.number));
-                let none = "The CD in the drive now does not have these songs.";
+                let none = tr!("The CD in the drive now does not have these songs.");
                 (!is_there).then(|| none.to_owned())
             }
         };
@@ -552,8 +561,8 @@ impl RipSongs {
         let texts = plan.trouble.iter().chain(&plan.warnings);
         common.warn(&texts.cloned().collect::<Vec<_>>());
         let label = match plan.rows.iter().filter(|row| row.to().is_some()).count() {
-            0 => "Rip".to_owned(),
-            songs => format!("Rip {}", count(songs, "Song", "Songs")),
+            0 => tr!("Rip").to_owned(),
+            songs => tr_count!("Rip {songs} Song", "Rip {songs} Songs", songs),
         };
         common.commit.set_label(&label);
         common.commit.set_sensitive(plan.is_ready());
@@ -630,7 +639,7 @@ impl RipSongs {
             again: self.widgets.again.is_active(),
             pictures: tags.chosen().pictures,
         });
-        let running = Running::new(plan, window.as_ref(), "Songs are being ripped");
+        let running = Running::new(plan, window.as_ref(), tr!("Songs are being ripped"));
         let stop = running.signal();
         self.state.borrow_mut().running = Some(running);
         let this = Rc::clone(self);
@@ -679,23 +688,30 @@ impl RipSongs {
     /// Show what came of it. The window stays, as this can have taken long.
     fn end(&self, running: &Running) {
         for row in running.left() {
-            self.table.set_last(row, [Cell::new("Stopped")]);
+            self.table.set_last(row, [Cell::new(tr!("Stopped"))]);
         }
-        running.sum_up("ripped", &self.common);
+        running.sum_up(&self.common);
         let doubtful = running.done.iter().filter_map(|done| {
             let (text, _) = done.reading.as_ref().map(told).filter(|(_, good)| !good)?;
             let name = done.to.file_name().unwrap_or_default().to_string_lossy();
             Some(format!("{}: {text}.", printable(&name)))
         });
         let doubtful: Vec<_> = doubtful.collect();
-        let title = count(doubtful.len(), "song has", "songs have")
-            + " places where the sound is uncertain or missing";
+        let title = tr_count!(
+            "{songs} song has places where the sound is uncertain or missing",
+            "{songs} songs have places where the sound is uncertain or missing",
+            songs = doubtful.len()
+        );
         self.common.say(&title, "warning", &doubtful);
         self.common.end();
         if !running.done.is_empty() {
             (self.opening.made)(Done::copies(&running.done));
         }
     }
+}
+
+fn reading_disc() -> &'static str {
+    tr!("Reading the CD…")
 }
 
 /// What the table says about a song before it is ripped.
@@ -729,7 +745,13 @@ fn cells(row: &Row, folder: &Path) -> Vec<Cell> {
 fn so_far(progress: Progress) -> String {
     let part = format!("{:.0}%", progress.part * 100.0);
     match progress.again {
-        Some(reading) => format!("{part} (reading {reading})"),
+        Some(reading) => tr!(
+            // Translators: {part} is how much of a song is done, as in “50%”. {reading} counts how
+            // often its sound was read there.
+            "{part} (reading {reading})",
+            part,
+            reading
+        ),
         None => part,
     }
 }
@@ -741,24 +763,46 @@ fn told(reading: &Outcome) -> (String, bool) {
     if !reading.doubtful.is_empty() {
         let places = places(&reading.doubtful);
         texts.push(if reading.again {
-            format!("No two of {readings} readings agree at {places}")
+            tr_count!(
+                // Translators: {places} are times in the song, as in “1:07 and 2:15–2:20”.
+                "No two of {readings} reading agree at {places}",
+                "No two of {readings} readings agree at {places}",
+                readings,
+                places
+            )
         } else {
-            format!("Not certain after {readings} readings at {places}")
+            tr_count!(
+                // Translators: {places} are times in the song, as in “1:07 and 2:15–2:20”.
+                "Not certain after {readings} reading at {places}",
+                "Not certain after {readings} readings at {places}",
+                readings,
+                places
+            )
         });
     }
     if !reading.lost.is_empty() {
         let places = places(&reading.lost);
-        texts.push(format!(
-            "Silent at {places}, as the CD could not be read there"
+        texts.push(tr!(
+            // Translators: {places} are times in the song, as in “1:07 and 2:15–2:20”.
+            "Silent at {places}, as the CD could not be read there",
+            places
         ));
     }
     let is_certain = texts.is_empty();
     if is_certain {
         texts.push(match readings {
-            0 | 1 => "Read once".to_owned(),
-            _ if !reading.again => format!("Repaired with {readings} readings"),
-            2 => "Two readings are the same".to_owned(),
-            _ => format!("The same after {readings} readings"),
+            0 | 1 => tr!("Read once").to_owned(),
+            _ if !reading.again => tr_count!(
+                "Repaired with {readings} reading",
+                "Repaired with {readings} readings",
+                readings
+            ),
+            2 => tr!("Two readings are the same").to_owned(),
+            _ => tr_count!(
+                "The same after {readings} reading",
+                "The same after {readings} readings",
+                readings
+            ),
         });
     }
     (texts.join(". "), is_certain)
@@ -776,16 +820,27 @@ fn places(places: &[Range<Duration>]) -> String {
     };
     let mut texts: Vec<_> = places.iter().map(place).collect();
     texts.dedup();
-    let others = texts.len().saturating_sub(MOST_PLACES);
-    if others > 0 {
+    let more = texts.len().saturating_sub(MOST_PLACES);
+    if more > 0 {
         texts.truncate(MOST_PLACES);
-        texts.push(count(others, "more place", "more places"));
+        return tr_count!(
+            // Translators: {places} are times in a song, as in “0:03, 1:07, 2:15”.
+            "{places} and {more} more place",
+            "{places} and {more} more places",
+            more,
+            places = texts.join(", ")
+        );
     }
     let last = texts.pop().unwrap_or_default();
     if texts.is_empty() {
         last
     } else {
-        format!("{} and {last}", texts.join(", "))
+        tr!(
+            // Translators: {places} are times in a song, and so is {last}: “0:03, 1:07 and 2:15”.
+            "{places} and {last}",
+            places = texts.join(", "),
+            last
+        )
     }
 }
 

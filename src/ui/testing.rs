@@ -152,6 +152,11 @@ pub(super) fn unmarked(root: &impl IsA<gtk::Widget>) -> (usize, Vec<String>) {
             check(&entry.placeholder_text().unwrap_or_default());
         } else if let Some(window) = widget.downcast_ref::<gtk::Window>() {
             check(&window.title().unwrap_or_default());
+        } else if let Some(list) = widget.downcast_ref::<gtk::DropDown>() {
+            // The others that there are to choose from only have labels while the list is open.
+            let choices = list.model().into_iter().flat_map(|model| model.snapshot());
+            let choices = choices.filter_map(|choice| choice.downcast::<gtk::StringObject>().ok());
+            choices.for_each(|choice| check(&choice.string()));
         }
     }
     sort_out(texts)

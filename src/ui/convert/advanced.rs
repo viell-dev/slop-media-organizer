@@ -6,9 +6,12 @@ use gtk::{
     accessible::{Property, Relation},
     prelude::*,
 };
-use media_organizer::convert::{
-    Bitrate, Channels, Depth, Encoding, Flac, MP3_BITRATES, MP3_RATES, Mp3, Options, Recipe, Taken,
-    Target,
+use media_organizer::{
+    convert::{
+        Bitrate, Channels, Depth, Encoding, Flac, MP3_BITRATES, MP3_RATES, Mp3, Options, Recipe,
+        Taken, Target,
+    },
+    tr, tr_in,
 };
 
 use crate::ui::key_file;
@@ -21,8 +24,6 @@ const CUTOFFS: [u32; 14] = [
 
 /// The sample rates that FLAC files are often made with.
 const FLAC_RATES: [u32; 6] = [192_000, 176_400, 96_000, 88_200, 48_000, 44_100];
-
-const BY_ENCODER: &str = "Chosen by the encoder";
 
 /// The advanced view. It has the choices for every format, and shows those for one.
 pub(super) struct Advanced {
@@ -181,9 +182,9 @@ impl Advanced {
                 Target::Flac => (this.flac.view(), &this.flac.files),
             };
             let page = gtk::Box::new(gtk::Orientation::Vertical, 6);
-            page.append(&title("Sound"));
+            page.append(&title(tr_in!("heading of settings", "Sound")));
             page.append(&sound);
-            page.append(&title("Files"));
+            page.append(&title(tr_in!("heading of settings", "Files")));
             page.append(&files.view());
             this.view.add_named(&page, Some(target.title()));
         }
@@ -296,21 +297,28 @@ impl FileChoices {
             check
         };
         let this = Self {
-            tags: check("Copy _tags", true),
-            pictures: check("Copy _pictures", true),
-            again: check(&format!("Convert {} files a_gain", target.title()), false),
+            tags: check(tr!("Copy _tags"), true),
+            pictures: check(tr!("Copy _pictures"), true),
+            again: check(
+                &tr!(
+                    // Translators: {format} is a file format, such as MP3.
+                    "Convert {format} files a_gain",
+                    format = target.title()
+                ),
+                false,
+            ),
             taken: Choice::new([
                 (
                     "leave-out",
-                    "Leave this file out".to_owned(),
+                    tr!("Leave this file out").to_owned(),
                     Taken::LeaveOut,
                 ),
-                ("number", "Add a number".to_owned(), Taken::Number),
+                ("number", tr!("Add a number").to_owned(), Taken::Number),
             ]),
         };
-        this.tags.set_tooltip_text(Some(
-            "Also the list of subtracks. A CUE sheet beside the new file counts in any case.",
-        ));
+        this.tags.set_tooltip_text(Some(tr!(
+            "Also the list of subtracks. A CUE sheet beside the new file counts in any case."
+        )));
         this
     }
 
@@ -321,7 +329,7 @@ impl FileChoices {
         }
         let names = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         names.append(&label(
-            "If a file with the new name is there",
+            tr!("If a file with the new name is there"),
             &self.taken.list,
         ));
         self.taken.list.set_hexpand(false);
@@ -335,44 +343,51 @@ impl FileChoices {
 
 impl Mp3Choices {
     fn new() -> Self {
-        let usual = |bitrate: Bitrate| format!("about {} kbit/s", bitrate.usual());
         let this = Self {
             way: Choice::new([
-                ("variable", "Variable".to_owned(), Way::Variable),
-                ("constant", "Constant".to_owned(), Way::Constant),
-                ("average", "Average".to_owned(), Way::Average),
+                (
+                    "variable",
+                    tr_in!("bitrate", "Variable").to_owned(),
+                    Way::Variable,
+                ),
+                (
+                    "constant",
+                    tr_in!("bitrate", "Constant").to_owned(),
+                    Way::Constant,
+                ),
+                (
+                    "average",
+                    tr_in!("bitrate", "Average").to_owned(),
+                    Way::Average,
+                ),
             ]),
-            quality: Choice::new((0..=9).map(|quality| {
-                let about = match quality {
-                    0 => "best, ",
-                    9 => "smallest, ",
-                    _ => "",
-                };
-                let size = usual(Bitrate::Variable(quality));
-                (quality, format!("V{quality} ({about}{size})"), quality)
-            })),
-            bitrate: Choice::new(MP3_BITRATES.map(|rate| (rate, format!("{rate} kbit/s"), rate))),
+            quality: Choice::new((0..=9).map(|quality| (quality, variable(quality), quality))),
+            bitrate: Choice::new(MP3_BITRATES.map(|rate| (rate, tr!("{rate} kbit/s", rate), rate))),
             channels: Choice::new([
-                ("joint", "Joint stereo".to_owned(), Channels::Joint),
-                ("separate", "Separate stereo".to_owned(), Channels::Separate),
-                ("mono", "Mono".to_owned(), Channels::Mono),
+                ("joint", tr!("Joint stereo").to_owned(), Channels::Joint),
+                (
+                    "separate",
+                    tr!("Separate stereo").to_owned(),
+                    Channels::Separate,
+                ),
+                ("mono", tr!("Mono").to_owned(), Channels::Mono),
             ]),
             effort: Choice::or_none(
-                BY_ENCODER,
+                by_encoder(),
                 (0..=9).map(|effort| {
                     let title = match effort {
-                        0 => "0 (best and slowest)".to_owned(),
-                        9 => "9 (fastest)".to_owned(),
+                        0 => tr!("0 (best and slowest)").to_owned(),
+                        9 => tr!("9 (fastest)").to_owned(),
                         _ => effort.to_string(),
                     };
                     (effort, title)
                 }),
             ),
             rate: Choice::or_none(
-                "Unchanged, up to 48 kHz",
+                tr!("Unchanged, up to 48 kHz"),
                 MP3_RATES.map(|rate| (rate, kilohertz(rate))),
             ),
-            cutoff: Choice::or_none(BY_ENCODER, CUTOFFS.map(|tone| (tone, kilohertz(tone)))),
+            cutoff: Choice::or_none(by_encoder(), CUTOFFS.map(|tone| (tone, kilohertz(tone)))),
             options: more("-reservoir 0"),
             files: FileChoices::new(Target::Mp3),
         };
@@ -388,14 +403,22 @@ impl Mp3Choices {
 
     fn view(&self) -> gtk::Grid {
         let grid = grid();
-        attach(&grid, (0, 0), "Bitrate", &self.way.list);
-        attach(&grid, (1, 0), "Quality", &self.quality.list);
+        attach(&grid, (0, 0), tr!("Bitrate"), &self.way.list);
+        attach(&grid, (1, 0), tr!("Quality"), &self.quality.list);
         grid.attach(&self.bitrate.list, 3, 0, 1, 1);
-        name(&self.bitrate.list, "Quality");
-        attach(&grid, (0, 1), "Channels", &self.channels.list);
-        attach(&grid, (1, 1), "Effort", &self.effort.list);
-        attach(&grid, (0, 2), "Sample rate", &self.rate.list);
-        attach(&grid, (1, 2), "Cut off above", &self.cutoff.list);
+        name(&self.bitrate.list, tr!("Quality"));
+        attach(&grid, (0, 1), tr!("Channels"), &self.channels.list);
+        let effort = tr!(
+            // Translators: How much work the encoder puts into a file.
+            "Effort"
+        );
+        attach(&grid, (1, 1), effort, &self.effort.list);
+        attach(&grid, (0, 2), tr!("Sample rate"), &self.rate.list);
+        let cutoff = tr!(
+            // Translators: The highest tone that a file keeps, such as 16 kHz, is chosen after this.
+            "Cut off above"
+        );
+        attach(&grid, (1, 2), cutoff, &self.cutoff.list);
         attach_more(&grid, 3, &self.options);
         grid
     }
@@ -420,9 +443,9 @@ impl FlacChoices {
     fn new() -> Self {
         let level = Choice::new((0..=12).map(|level| {
             let title = match level {
-                0 => "0 (fastest)".to_owned(),
-                8 => "8 (usual)".to_owned(),
-                12 => "12 (smallest)".to_owned(),
+                0 => tr!("0 (fastest)").to_owned(),
+                8 => tr!("8 (usual)").to_owned(),
+                12 => tr!("12 (smallest)").to_owned(),
                 _ => level.to_string(),
             };
             (level, title, level)
@@ -431,16 +454,27 @@ impl FlacChoices {
         Self {
             level,
             depth: Choice::new([
-                ("same", "Unchanged, up to 24".to_owned(), Depth::Same),
+                (
+                    "same",
+                    tr!(
+                        // Translators: At most 24 bits for each sample of the sound.
+                        "Unchanged, up to 24"
+                    )
+                    .to_owned(),
+                    Depth::Same,
+                ),
                 ("24", "24".to_owned(), Depth::Bits24),
-                ("16", "16, with dither".to_owned(), Depth::Bits16),
+                ("16", tr!("16, with dither").to_owned(), Depth::Bits16),
                 (
                     "16-plain",
-                    "16, without dither".to_owned(),
+                    tr!("16, without dither").to_owned(),
                     Depth::Bits16Plain,
                 ),
             ]),
-            rate: Choice::or_none("Unchanged", FLAC_RATES.map(|rate| (rate, kilohertz(rate)))),
+            rate: Choice::or_none(
+                tr!("Unchanged"),
+                FLAC_RATES.map(|rate| (rate, kilohertz(rate))),
+            ),
             options: more("-lpc_type cholesky"),
             files: FileChoices::new(Target::Flac),
         }
@@ -448,9 +482,18 @@ impl FlacChoices {
 
     fn view(&self) -> gtk::Grid {
         let grid = grid();
-        attach(&grid, (0, 0), "Level", &self.level.list);
-        attach(&grid, (1, 0), "Bits", &self.depth.list);
-        attach(&grid, (0, 1), "Sample rate", &self.rate.list);
+        attach(
+            &grid,
+            (0, 0),
+            tr_in!("compression", "Level"),
+            &self.level.list,
+        );
+        let bits = tr!(
+            // Translators: The bits of each sample of the sound.
+            "Bits"
+        );
+        attach(&grid, (1, 0), bits, &self.depth.list);
+        attach(&grid, (0, 1), tr!("Sample rate"), &self.rate.list);
         attach_more(&grid, 2, &self.options);
         grid
     }
@@ -464,14 +507,36 @@ impl FlacChoices {
     }
 }
 
+fn by_encoder() -> &'static str {
+    tr!("Chosen by the encoder")
+}
+
+/// What a variable bitrate of this quality comes to.
+fn variable(quality: u8) -> String {
+    let rate = Bitrate::Variable(quality).usual();
+    match quality {
+        0 => tr!(
+            // Translators: V0 to V9 are the names of the qualities.
+            "V0 (best, about {rate} kbit/s)",
+            rate
+        ),
+        9 => tr!("V9 (smallest, about {rate} kbit/s)", rate),
+        _ => tr!("V{quality} (about {rate} kbit/s)", quality, rate),
+    }
+}
+
 fn kilohertz(rate: u32) -> String {
-    format!("{} kHz", f64::from(rate) / 1000.0)
+    tr!("{rate} kHz", rate = f64::from(rate) / 1000.0)
 }
 
 /// Where more options for FFmpeg are written.
 fn more(example: &str) -> gtk::Entry {
     gtk::Entry::builder()
-        .placeholder_text(format!("Options for FFmpeg, such as {example}"))
+        .placeholder_text(tr!(
+            // Translators: FFmpeg is a program. {example} is an option of it.
+            "Options for FFmpeg, such as {example}",
+            example
+        ))
         .activates_default(true)
         .hexpand(true)
         .build()
@@ -510,7 +575,7 @@ fn attach(grid: &gtk::Grid, (half, row): (i32, i32), text: &str, widget: &gtk::D
 }
 
 fn attach_more(grid: &gtk::Grid, row: i32, options: &gtk::Entry) {
-    grid.attach(&label("More options", options), 0, row, 1, 1);
+    grid.attach(&label(tr!("More options"), options), 0, row, 1, 1);
     grid.attach(options, 1, row, 3, 1);
 }
 

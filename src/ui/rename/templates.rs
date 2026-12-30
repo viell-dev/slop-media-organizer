@@ -5,7 +5,10 @@ mod share;
 use std::path::PathBuf;
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::rename::{Action, Place, Template, text};
+use media_organizer::{
+    rename::{Action, Place, Template, text},
+    tr_in,
+};
 
 use crate::ui::key_file;
 
@@ -87,6 +90,13 @@ impl Templates {
     pub(in crate::ui) fn all(&self) -> impl Iterator<Item = &Template> {
         let own = self.own.iter().map(|own| &own.template);
         self.built_in.iter().chain(own)
+    }
+
+    /// What each of them is called in a list. Only this translates the names of the built-in ones:
+    /// the file, exports, copies and the names that are taken have the English ones.
+    pub(in crate::ui) fn titles(&self) -> impl Iterator<Item = &str> {
+        let built_in = self.built_in.iter().map(|template| title(&template.name));
+        built_in.chain(self.own.iter().map(|own| own.template.name.as_str()))
     }
 
     /// How many come with the app.
@@ -193,6 +203,15 @@ impl Templates {
             .filter_map(|group| number(group))
             .max();
         format!("{TEMPLATE}{}", last.unwrap_or(0).saturating_add(1))
+    }
+}
+
+/// What a built-in template is called in a list, given its English name.
+fn title(name: &str) -> &str {
+    match name {
+        "Loose Tracks" => tr_in!("rename template", "Loose Tracks"),
+        "Albums" => tr_in!("rename template", "Albums"),
+        _ => name,
     }
 }
 

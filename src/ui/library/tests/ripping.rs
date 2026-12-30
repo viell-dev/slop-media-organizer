@@ -18,6 +18,7 @@ use media_organizer::{
     convert::{Disc, Search},
     folder::pictures,
     tags::{self, Custom, Field, Fields, Format, Location, Metadata, Use},
+    tr,
 };
 
 use super::{
@@ -82,7 +83,7 @@ impl Source for Cd {
 }
 
 /// Have this disc in the drive from now on, or say why there is none. `folder` has its texts.
-fn insert(seconds: [u32; 3], folder: &Path) {
+pub(super) fn insert(seconds: [u32; 3], folder: &Path) {
     let folder = folder.to_owned();
     DISC.set(Some(Arc::new(move || {
         let drive = move || {
@@ -93,8 +94,13 @@ fn insert(seconds: [u32; 3], folder: &Path) {
     })));
 }
 
+/// Have the real drives again.
+pub(super) fn remove() {
+    DISC.take();
+}
+
 /// What the desktop says about the songs of a CD, with the artist of the album if it has one.
-fn write_texts(folder: &Path, artists: [&str; 4]) {
+pub(super) fn write_texts(folder: &Path, artists: [&str; 4]) {
     let [artists @ .., album_artist] = artists;
     fs::create_dir_all(folder).unwrap();
     let titles = ["GLASS HARBOR", "", "THE FERRY HOME"];
@@ -149,14 +155,14 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
     insert([1, 1, 1], &texts);
     without_a_library_folder(app);
-    DISC.take();
+    remove();
 }
 
-fn open(library: &Rc<Library>, songs: &[u8]) -> gtk::Window {
+pub(super) fn open(library: &Rc<Library>, songs: &[u8]) -> gtk::Window {
     wait_for(|| library.state.borrow().is_idle());
     let window = library.window.upgrade().unwrap();
     library.rip(window.upcast_ref(), "disc".into(), songs.to_vec());
-    opened("Rip Songs")
+    opened(tr!("Rip Songs"))
 }
 
 fn close(window: &gtk::Window) {

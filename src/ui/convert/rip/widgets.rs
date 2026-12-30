@@ -4,6 +4,7 @@ use gtk::{
     accessible::{Property, Relation},
     prelude::*,
 };
+use media_organizer::{incoming, tr, tr_in};
 
 use super::super::{
     common::Common,
@@ -28,25 +29,35 @@ impl Widgets {
     pub(super) fn new(libraries: &[&str]) -> Self {
         let entry = || gtk::Entry::builder().hexpand(true).build();
         let has_several = libraries.len() > 1;
-        let places = Places::new(if has_several {
-            "of the library folder"
+        let folder = incoming::NAME;
+        let places = Places::new(&if has_several {
+            tr!(
+                // Translators: {folder} is the name of a folder, which is never translated. The list
+                // of the library folders comes after this.
+                "_In the folder “{folder}” of the library folder",
+                folder
+            )
         } else {
-            "of your library folder"
+            tr!(
+                // Translators: {folder} is the name of a folder, which is never translated.
+                "_In the folder “{folder}” of your library folder",
+                folder
+            )
         });
         let libraries = gtk::DropDown::from_strings(libraries);
         libraries.set_visible(has_several);
-        libraries.update_property(&[Property::Label("Library folder")]);
-        let again = "_Read each song until two readings are the same";
+        libraries.update_property(&[Property::Label(tr!("Library folder"))]);
+        let again = tr!("_Read each song until two readings are the same");
         let again = gtk::CheckButton::with_mnemonic(again);
         again.set_active(true);
-        again.set_tooltip_text(Some(
+        again.set_tooltip_text(Some(tr!(
             "A drive can give wrong sound where a CD is scratched, without an error. Reading each song \
-             once takes half as long.",
-        ));
+             once takes half as long."
+        )));
         Self {
             album: entry(),
             artist: entry(),
-            look_up: gtk::Button::with_mnemonic("Look _Up Tags"),
+            look_up: gtk::Button::with_mnemonic(tr!("Look _Up Tags")),
             places,
             libraries,
             names: gtk::DropDown::builder().hexpand(true).build(),
@@ -68,9 +79,17 @@ impl Widgets {
             line
         };
         let [album, artist, names] = [
-            ("A_lbum", self.album.upcast_ref::<gtk::Widget>()),
-            ("A_rtist", self.artist.upcast_ref()),
-            ("_Names", self.names.upcast_ref()),
+            (tr!("A_lbum"), self.album.upcast_ref::<gtk::Widget>()),
+            (tr!("A_rtist"), self.artist.upcast_ref()),
+            (
+                tr_in!(
+                    // Translators: The label of the list with the templates for the names of the new
+                    // files.
+                    "names of files",
+                    "_Names"
+                ),
+                self.names.upcast_ref(),
+            ),
         ]
         .map(|(text, widget)| {
             let label = gtk::Label::with_mnemonic(text);

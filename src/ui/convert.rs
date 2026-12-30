@@ -18,6 +18,7 @@ use media_organizer::{
     folder::{names::Options, splitting, values},
     library::RenamedFiles,
     rename::Song,
+    tr,
 };
 
 pub(super) use self::{rip::open as open_rip, window::open};
@@ -90,15 +91,17 @@ const PAUSE: Duration = Duration::from_millis(400);
 fn no_program(search: &Search) -> String {
     let broken = search.broken.iter();
     let broken = broken.map(|one| format!("\n\n{}: {}.", one.path.display(), one.reason));
-    let text = "The app converts files with the program FFmpeg, which was not found. Install it, or \
-                click the gear above to say where it is.";
+    let text = tr!(
+        "The app converts files with the program FFmpeg, which was not found. Install it, or click \
+         the gear above to say where it is."
+    );
     broken.fold(text.to_owned(), |all, one| all + &one)
 }
 
 /// Ask for the folder for new files.
 async fn choose_folder(window: Option<&gtk::Window>, current: Option<PathBuf>) -> Option<PathBuf> {
     let dialog = gtk::FileDialog::builder()
-        .title("Choose a Folder for the New Files")
+        .title(tr!("Choose a Folder for the New Files"))
         .modal(true)
         .build();
     if let Some(folder) = current {

@@ -6085,11 +6085,12 @@ msgid "Back"
 msgstr ""
 
 #: src/ui/cells/lookup/compare.rs src/ui/cells/lookup/search.rs
-#: src/ui/cells/lyrics.rs src/ui/dialog.rs src/ui/editor.rs
-#: src/ui/editor/saving.rs src/ui/library.rs src/ui/library/forgetting.rs
-#: src/ui/library/libraries.rs src/ui/library/subtracks.rs
-#: src/ui/library/updates.rs src/ui/settings/advanced.rs
-#: src/ui/settings/mapping.rs src/ui/wizard/template/editor.rs
+#: src/ui/cells/lyrics.rs src/ui/convert/common.rs src/ui/dialog.rs
+#: src/ui/editor.rs src/ui/editor/saving.rs src/ui/library.rs
+#: src/ui/library/forgetting.rs src/ui/library/libraries.rs
+#: src/ui/library/subtracks.rs src/ui/library/updates.rs
+#: src/ui/settings/advanced.rs src/ui/settings/mapping.rs
+#: src/ui/wizard/template/editor.rs
 msgid "Cancel"
 msgstr ""
 
@@ -6228,9 +6229,10 @@ msgstr ""
 msgid "Use one complete disc, in track order"
 msgstr ""
 
-#: src/ui/cells/lookup/search.rs src/ui/cells/tempo.rs src/ui/editor/saving.rs
-#: src/ui/library/deleting.rs src/ui/library/editor_playback.rs
-#: src/ui/library/subtracks.rs src/ui/replaygain/dialog.rs
+#: src/ui/cells/lookup/search.rs src/ui/cells/tempo.rs src/ui/convert/common.rs
+#: src/ui/editor/saving.rs src/ui/library/deleting.rs
+#: src/ui/library/editor_playback.rs src/ui/library/subtracks.rs
+#: src/ui/replaygain/dialog.rs
 msgid "Stop"
 msgstr ""
 
@@ -6887,7 +6889,8 @@ msgid_plural "{skipped} skipped"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/cells/tempo.rs src/ui/editor/gain.rs src/ui/editor/saving.rs
+#: src/ui/cells/tempo.rs src/ui/convert/rip.rs src/ui/convert/window.rs
+#: src/ui/editor/gain.rs src/ui/editor/saving.rs
 msgid "Stopped"
 msgstr ""
 
@@ -7066,6 +7069,585 @@ msgstr ""
 
 #: src/ui/computed/dialog.rs
 msgid "There is another computed column with this name."
+msgstr ""
+
+#: src/ui/convert.rs
+msgid "The app converts files with the program FFmpeg, which was not found. Install it, or click the gear above to say where it is."
+msgstr ""
+
+#: src/ui/convert.rs
+msgid "Choose a Folder for the New Files"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgctxt "heading of settings"
+msgid "Sound"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgctxt "heading of settings"
+msgid "Files"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Copy _tags"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Copy _pictures"
+msgstr ""
+
+#. Translators: {format} is a file format, such as MP3.
+#: src/ui/convert/advanced.rs
+#, rust-format
+msgid "Convert {format} files a_gain"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Leave this file out"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Add a number"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Also the list of subtracks. A CUE sheet beside the new file counts in any case."
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "If a file with the new name is there"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgctxt "bitrate"
+msgid "Variable"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgctxt "bitrate"
+msgid "Constant"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgctxt "bitrate"
+msgid "Average"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+#, rust-format
+msgid "{rate} kbit/s"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Joint stereo"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Separate stereo"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Mono"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "0 (best and slowest)"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "9 (fastest)"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Unchanged, up to 48 kHz"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Bitrate"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Quality"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Channels"
+msgstr ""
+
+#. Translators: How much work the encoder puts into a file.
+#: src/ui/convert/advanced.rs
+msgid "Effort"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Sample rate"
+msgstr ""
+
+#. Translators: The highest tone that a file keeps, such as 16 kHz, is chosen after this.
+#: src/ui/convert/advanced.rs
+msgid "Cut off above"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "0 (fastest)"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "8 (usual)"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "12 (smallest)"
+msgstr ""
+
+#. Translators: At most 24 bits for each sample of the sound.
+#: src/ui/convert/advanced.rs
+msgid "Unchanged, up to 24"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "16, with dither"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "16, without dither"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Unchanged"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgctxt "compression"
+msgid "Level"
+msgstr ""
+
+#. Translators: The bits of each sample of the sound.
+#: src/ui/convert/advanced.rs
+msgid "Bits"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "Chosen by the encoder"
+msgstr ""
+
+#. Translators: V0 to V9 are the names of the qualities.
+#: src/ui/convert/advanced.rs
+#, rust-format
+msgid "V0 (best, about {rate} kbit/s)"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+#, rust-format
+msgid "V9 (smallest, about {rate} kbit/s)"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+#, rust-format
+msgid "V{quality} (about {rate} kbit/s)"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+#, rust-format
+msgid "{rate} kHz"
+msgstr ""
+
+#. Translators: FFmpeg is a program. {example} is an option of it.
+#: src/ui/convert/advanced.rs
+#, rust-format
+msgid "Options for FFmpeg, such as {example}"
+msgstr ""
+
+#: src/ui/convert/advanced.rs
+msgid "More options"
+msgstr ""
+
+#: src/ui/convert/common.rs
+msgid "Choose the program that converts files"
+msgstr ""
+
+#: src/ui/convert/common.rs
+msgid "Settings for converting files"
+msgstr ""
+
+#: src/ui/convert/common.rs
+msgid "_Format"
+msgstr ""
+
+#: src/ui/convert/common.rs
+msgid "Use Simple Settings"
+msgstr ""
+
+#: src/ui/convert/common.rs
+msgid "Show Advanced Settings"
+msgstr ""
+
+#: src/ui/convert/common.rs src/ui/dialog.rs src/ui/library/deleting.rs
+#: src/ui/library/subtracks.rs src/ui/replaygain/dialog.rs
+msgid "Close"
+msgstr ""
+
+#: src/ui/convert/places.rs
+msgid "In anoth_er folder"
+msgstr ""
+
+#: src/ui/convert/places.rs
+msgid "Ch_oose"
+msgstr ""
+
+#: src/ui/convert/places.rs
+msgctxt "place for new files"
+msgid "Save"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+msgid "Rip Songs"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+msgid "Songs to rip"
+msgstr ""
+
+#: src/ui/convert/rip.rs src/ui/library/subtracks/table.rs
+msgid "Length"
+msgstr ""
+
+#: src/ui/convert/rip.rs src/ui/convert/window.rs
+msgctxt "column"
+msgid "New file"
+msgstr ""
+
+#. Translators: How ripping a song goes, or how it went.
+#: src/ui/convert/rip.rs
+msgctxt "column"
+msgid "State"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+msgid "Rip"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+msgid "There is no library folder yet"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "The CD cannot be read: {reason}."
+msgstr ""
+
+#: src/ui/convert/rip.rs
+msgctxt "different values"
+msgid "Several"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+msgid "The CD in the drive now does not have these songs."
+msgstr ""
+
+#. Translators: To rip is to make files of the songs on a music CD.
+#: src/ui/convert/rip.rs src/ui/library/rows.rs
+#, rust-format
+msgid "Rip {songs} Song"
+msgid_plural "Rip {songs} Songs"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/rip.rs
+msgid "Songs are being ripped"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "{songs} song has places where the sound is uncertain or missing"
+msgid_plural "{songs} songs have places where the sound is uncertain or missing"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/rip.rs
+msgid "Reading the CD…"
+msgstr ""
+
+#. Translators: {part} is how much of a song is done, as in “50%”. {reading} counts how
+#. often its sound was read there.
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "{part} (reading {reading})"
+msgstr ""
+
+#. Translators: {places} are times in the song, as in “1:07 and 2:15–2:20”.
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "No two of {readings} reading agree at {places}"
+msgid_plural "No two of {readings} readings agree at {places}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {places} are times in the song, as in “1:07 and 2:15–2:20”.
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "Not certain after {readings} reading at {places}"
+msgid_plural "Not certain after {readings} readings at {places}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {places} are times in the song, as in “1:07 and 2:15–2:20”.
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "Silent at {places}, as the CD could not be read there"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+msgid "Read once"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "Repaired with {readings} reading"
+msgid_plural "Repaired with {readings} readings"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/rip.rs
+msgid "Two readings are the same"
+msgstr ""
+
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "The same after {readings} reading"
+msgid_plural "The same after {readings} readings"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {places} are times in a song, as in “0:03, 1:07, 2:15”.
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "{places} and {more} more place"
+msgid_plural "{places} and {more} more places"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {places} are times in a song, and so is {last}: “0:03, 1:07 and 2:15”.
+#: src/ui/convert/rip.rs
+#, rust-format
+msgid "{places} and {last}"
+msgstr ""
+
+#. Translators: {folder} is the name of a folder, which is never translated. The list
+#. of the library folders comes after this.
+#: src/ui/convert/rip/widgets.rs
+#, rust-format
+msgid "_In the folder “{folder}” of the library folder"
+msgstr ""
+
+#. Translators: {folder} is the name of a folder, which is never translated.
+#: src/ui/convert/rip/widgets.rs
+#, rust-format
+msgid "_In the folder “{folder}” of your library folder"
+msgstr ""
+
+#: src/ui/convert/rip/widgets.rs
+msgid "Library folder"
+msgstr ""
+
+#: src/ui/convert/rip/widgets.rs
+msgid "_Read each song until two readings are the same"
+msgstr ""
+
+#: src/ui/convert/rip/widgets.rs
+msgid "A drive can give wrong sound where a CD is scratched, without an error. Reading each song once takes half as long."
+msgstr ""
+
+#: src/ui/convert/rip/widgets.rs
+msgid "Look _Up Tags"
+msgstr ""
+
+#: src/ui/convert/rip/widgets.rs
+msgid "A_lbum"
+msgstr ""
+
+#: src/ui/convert/rip/widgets.rs
+msgid "A_rtist"
+msgstr ""
+
+#: src/ui/convert/rip/widgets.rs
+msgctxt "names of files"
+msgid "_Names"
+msgstr ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{finished} of {songs} song is done"
+msgid_plural "{finished} of {songs} songs are done"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{finished} of {subtracks} subtrack is done"
+msgid_plural "{finished} of {subtracks} subtracks are done"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{finished} of {files} file is done"
+msgid_plural "{finished} of {files} files are done"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {result} is a sentence such as “2 files were converted.”
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "Stopped. {result}"
+msgstr ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{files} file lacks something of the original"
+msgid_plural "{files} files lack something of the original"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{songs} song was ripped."
+msgid_plural "{songs} songs were ripped."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{subtracks} subtrack was converted."
+msgid_plural "{subtracks} subtracks were converted."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{files} file was converted."
+msgid_plural "{files} files were converted."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{songs} song could not be ripped"
+msgid_plural "{songs} songs could not be ripped"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{subtracks} subtrack could not be converted"
+msgid_plural "{subtracks} subtracks could not be converted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/running.rs
+#, rust-format
+msgid "{files} file could not be converted"
+msgid_plural "{files} files could not be converted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/widgets.rs
+msgid "Show _all formats"
+msgstr ""
+
+#: src/ui/convert/widgets.rs
+msgid "_Next to the existing files"
+msgstr ""
+
+#. Translators: {folder} is the name of a folder, which is never translated.
+#: src/ui/convert/widgets.rs
+#, rust-format
+msgid "_In the folder “{folder}” of their library folder"
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgid "Convert Files"
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgid "Files to convert"
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgctxt "column"
+msgid "File"
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgctxt "column"
+msgid "Sound"
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgctxt "column"
+msgid "Size"
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgid "Convert"
+msgstr ""
+
+#: src/ui/convert/window.rs src/ui/library/subtracks/removal.rs
+msgid "Reading the files…"
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgid "Not all of these files are in a library folder"
+msgstr ""
+
+#. Translators: “Show all formats” is the check box with that name.
+#: src/ui/convert/window.rs
+msgid "No format makes these files better or smaller without a loss. Turn on “Show all formats” to convert them anyway."
+msgstr ""
+
+#: src/ui/convert/window.rs
+#, rust-format
+msgid "Convert {count} Subtrack"
+msgid_plural "Convert {count} Subtracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/window.rs
+#, rust-format
+msgid "Convert {count} File"
+msgid_plural "Convert {count} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/convert/window.rs
+msgid "Files are being converted"
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgid "Failed"
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgid "Tags and pictures are copied. The files that are there stay as they are."
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgid "Tags are copied, but no pictures. The files that are there stay as they are."
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgid "Pictures are copied, but no tags. The files that are there stay as they are."
+msgstr ""
+
+#: src/ui/convert/window.rs
+msgid "Neither tags nor pictures are copied. The files that are there stay as they are."
+msgstr ""
+
+#. Translators: The size of a file now, and about how large the new one gets.
+#: src/ui/convert/window.rs
+#, rust-format
+msgid "{old} → about {new}"
 msgstr ""
 
 #. Translators: {name} is the name of a tag.
@@ -7469,11 +8051,6 @@ msgstr ""
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
 msgid "Metadata in Files comes first: {choices}."
-msgstr ""
-
-#: src/ui/dialog.rs src/ui/library/deleting.rs src/ui/library/subtracks.rs
-#: src/ui/replaygain/dialog.rs
-msgid "Close"
 msgstr ""
 
 #: src/ui/dialog.rs
@@ -9094,14 +9671,6 @@ msgid_plural "Rename {files} Files"
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: To rip is to make files of the songs on a music CD.
-#: src/ui/library/rows.rs
-#, rust-format
-msgid "Rip {songs} Song"
-msgid_plural "Rip {songs} Songs"
-msgstr[0] ""
-msgstr[1] ""
-
 #. Translators: {rows} is what is selected, as in “2 Files, 3 Subtracks”.
 #: src/ui/library/rows.rs
 #, rust-format
@@ -9347,10 +9916,6 @@ msgid "The subtracks in the tags are removed."
 msgstr ""
 
 #: src/ui/library/subtracks/removal.rs
-msgid "Reading the files…"
-msgstr ""
-
-#: src/ui/library/subtracks/removal.rs
 msgid "There are no subtracks to remove."
 msgstr ""
 
@@ -9436,10 +10001,6 @@ msgstr ""
 #: src/ui/library/subtracks/table.rs
 msgctxt "place in a file"
 msgid "End"
-msgstr ""
-
-#: src/ui/library/subtracks/table.rs
-msgid "Length"
 msgstr ""
 
 #: src/ui/library/updates.rs
@@ -9759,6 +10320,16 @@ msgstr ""
 
 #: src/ui/presets/row.rs
 msgid "Delete Preset"
+msgstr ""
+
+#: src/ui/rename/templates.rs
+msgctxt "rename template"
+msgid "Loose Tracks"
+msgstr ""
+
+#: src/ui/rename/templates.rs
+msgctxt "rename template"
+msgid "Albums"
 msgstr ""
 
 #: src/ui/replaygain.rs
