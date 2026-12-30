@@ -738,7 +738,7 @@ impl SubtrackEditor {
         if !changed {
             *unsaved = None;
         } else if unsaved.is_none() {
-            let reason = tr!("The Subtrack Editor has changes that are not saved");
+            let reason = tr!("The subtracks have changes that are not saved");
             *unsaved = Some(Hold::new(self.window.upgrade().as_ref(), reason));
         }
     }

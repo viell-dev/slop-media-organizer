@@ -1129,9 +1129,12 @@ cannot read, the settings below it have their defaults, and a copy of the file i
   look that comes with GTK, or **System (desktop theme)** with the theme and style sheet that
   your desktop has for GTK apps. Windows has none, so that is the look of GTK there, unless you put
   a style sheet in `%LOCALAPPDATA%\gtk-4.0`. The app's icons are the same in all of them.
-- **Color mode** is **Light**, **Dark** or **System default**, which follows your desktop, also
-  when that changes by itself in the evening. On Linux, it asks the desktop's settings portal;
-  without one, the app is light. On Windows, it follows the mode for apps in the system's settings.
+- **Color mode** is **Light**, **Dark** or **System (desktop preference)**, which follows your
+  desktop, also when that changes by itself in the evening. On Linux, it asks the desktop's settings
+  portal; without one, the app is light. On Windows, it follows the mode for apps in the system's
+  settings.
+- **Language** is **System language**, or one of the languages that the app has. It takes effect the
+  next time the app starts. A copy that only has English does not show this setting.
 - **Show window controls** is about the buttons at the end of the title bar, such as Close. They
   are off on Hyprland and on elsewhere until you choose.
 - **Panel colors** gives each panel one of five colors for the **Media Organizer** theme. A color

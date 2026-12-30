@@ -43,10 +43,10 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     );
     beside.set_group(Some(&tags));
     content.append(&note(tr!(
-        // Translators: Subtrack Editor is the name of a window.
-        "This is what the Subtrack Editor starts with for a file that has no subtracks yet. \
-         Choose something else there for a single file. A file that has subtracks keeps them where \
-         they are until you change that there."
+        // Translators: Edit Subtracks is the name of a command and of its window.
+        "This is what Edit Subtracks starts with for a file that has no subtracks yet. Choose \
+         something else there for a single file. A file that has subtracks keeps them where they \
+         are until you change that there."
     )));
     beside.connect_toggled(glib::clone!(
         #[strong]

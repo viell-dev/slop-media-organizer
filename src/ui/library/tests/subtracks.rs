@@ -147,7 +147,7 @@ fn marks_what_is_heard(library: &Rc<Library>, music: &Path) {
     );
     assert_eq!(
         session::held(),
-        ["The Subtrack Editor has changes that are not saved"]
+        ["The subtracks have changes that are not saved"]
     );
 
     // The commands of the table undo what was done in any way.
@@ -330,7 +330,7 @@ fn takes_a_sheet(library: &Rc<Library>, music: &Path) {
     app.emit_by_name::<()>("query-end", &[]);
     assert_eq!(
         session::held(),
-        ["The Subtrack Editor has changes that are not saved"]
+        ["The subtracks have changes that are not saved"]
     );
     window.close();
     respond("Discard Changes");

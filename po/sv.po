@@ -7832,14 +7832,6 @@ msgstr ""
 msgid "Fields, in the order they are tried"
 msgstr ""
 
-#: src/ui/custom_tags/dialog.rs
-msgid "No field. Only the library keeps the values of this tag."
-msgstr ""
-
-#: src/ui/custom_tags/dialog.rs
-msgid "No fields in this list."
-msgstr ""
-
 #. Translators: The heading of the kinds of metadata, such as ID3v2.
 #: src/ui/custom_tags/dialog.rs
 msgid "Metadata"
@@ -7892,6 +7884,18 @@ msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Take the selected field out of the list (Delete)"
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "No fields in this list."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Type a name, and the tag gets its usual fields."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "No field. Only the library keeps the values of this tag."
 msgstr ""
 
 #. Translators: What the app does with a field, for screen readers. {field} is its
@@ -8101,6 +8105,10 @@ msgstr ""
 
 #: src/ui/editor.rs
 msgid "A save also writes the open files without an edit in which the settings under Metadata in Files and Tag Mapping change something"
+msgstr ""
+
+#: src/ui/editor.rs
+msgid "The tag editor has changes that are not saved"
 msgstr ""
 
 #: src/ui/editor.rs
@@ -9869,7 +9877,7 @@ msgid "Could not open the subtracks"
 msgstr ""
 
 #: src/ui/library/subtracks.rs
-msgid "The Subtrack Editor has changes that are not saved"
+msgid "The subtracks have changes that are not saved"
 msgstr ""
 
 #: src/ui/library/subtracks.rs
@@ -11946,9 +11954,9 @@ msgstr ""
 msgid "The audio file stays as it is. The CUE file has the same name, such as Concert.cue for Concert.flac."
 msgstr ""
 
-#. Translators: Subtrack Editor is the name of a window.
+#. Translators: Edit Subtracks is the name of a command and of its window.
 #: src/ui/settings/subtracks.rs
-msgid "This is what the Subtrack Editor starts with for a file that has no subtracks yet. Choose something else there for a single file. A file that has subtracks keeps them where they are until you change that there."
+msgid "This is what Edit Subtracks starts with for a file that has no subtracks yet. Choose something else there for a single file. A file that has subtracks keeps them where they are until you change that there."
 msgstr ""
 
 #. Translators: Tag Mapping is a page of the settings, in the group Advanced.

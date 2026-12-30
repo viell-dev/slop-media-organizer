@@ -383,7 +383,7 @@ impl Editor {
         if !unsaved {
             *hold = None;
         } else if hold.is_none() {
-            let reason = "The tag editor has changes that are not saved";
+            let reason = tr!("The tag editor has changes that are not saved");
             *hold = Some(Hold::new(self.window().as_ref(), reason));
         }
     }
