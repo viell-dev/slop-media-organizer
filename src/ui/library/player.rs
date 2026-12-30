@@ -1097,13 +1097,7 @@ impl PlayerBar {
         let mut goes_on = false;
         played.state = match event {
             Event::Opened(contents) => {
-                let slow = played.opens_slowly();
-                played.contents = Some(contents);
-                self.show_video(played);
-                self.show_clock(played);
-                if slow {
-                    self.show_song(played);
-                }
+                self.opened(played, contents);
                 drop(current);
                 self.changed();
                 return;
@@ -1291,6 +1285,26 @@ impl PlayerBar {
         self.show_clock(played);
     }
 
+    /// What is on screen can change within the same playlist entry.
+    fn opened(&self, played: &mut Played, contents: Contents) {
+        let slow = played.opens_slowly();
+        let menu = contents.menu == DiscMenu::Shown;
+        let changed = menu != (played.menu() == DiscMenu::Shown);
+        played.contents = Some(contents);
+        if changed {
+            if menu {
+                played.length = Duration::ZERO;
+                played.seekable = false;
+            }
+            self.show_details(played);
+        }
+        self.show_video(played);
+        self.show_clock(played);
+        if slow {
+            self.show_song(played);
+        }
+    }
+
     /// Have a place for the picture while a video plays. It stays until it is known whether the next
     /// file is one too.
     fn show_video(&self, played: &Played) {
@@ -1378,9 +1392,10 @@ impl PlayerBar {
 
     fn show_details(&self, played: &Played) {
         let custom = self.playlist.custom();
-        let length = played.recording.length(played.length);
+        let length = (played.menu() != DiscMenu::Shown)
+            .then(|| played.recording.length(played.length).as_secs());
         self.now_playing
-            .show(played.number, played.heard(), &custom, length.as_secs());
+            .show(played.number, played.heard(), &custom, length);
     }
 
     fn show_time(&self) {

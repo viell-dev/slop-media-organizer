@@ -99,7 +99,7 @@ fn whole(values: impl IntoIterator<Item = String>) -> Vec<Vec<Part>> {
 }
 
 /// The fields in two columns, without the tags that are hidden everywhere.
-fn details(entry: &Entry, custom: &Custom, length: u64) -> [Vec<Detail>; 2] {
+fn details(entry: &Entry, custom: &Custom, length: Option<u64>) -> [Vec<Detail>; 2] {
     // A song from a folder outside the library is not among the files that the groups have.
     let indexed = entry.is_indexed();
     let made = |label, by, field, values| {
@@ -124,13 +124,15 @@ fn details(entry: &Entry, custom: &Custom, length: u64) -> [Vec<Detail>; 2] {
     let types = entry.values(Field::ReleaseType, custom);
     let types: Vec<_> = types.into_iter().map(Cow::into_owned).collect();
     let release_type = whole(release::names(&types).into_iter().take(1));
-    let known = length > 0 || entry.content.info().is_some();
-    let duration = Detail {
-        label: "Duration",
-        by: None,
-        values: whole(known.then(|| clock(length))),
-        tip: String::new(),
-    };
+    let duration = length.map(|seconds| {
+        let known = seconds > 0 || entry.content.info().is_some();
+        Detail {
+            label: "Duration",
+            by: None,
+            values: whole(known.then(|| clock(seconds))),
+            tip: String::new(),
+        }
+    });
     let columns = [
         [
             tag("Artist", Browse::Artist, Field::Artist),
@@ -145,7 +147,7 @@ fn details(entry: &Entry, custom: &Custom, length: u64) -> [Vec<Detail>; 2] {
                 Field::ReleaseDate,
                 year,
             ),
-            Some(duration),
+            duration,
             tag("Genre", Browse::Genre, Field::Genre),
             made(
                 "Release Type",
@@ -211,8 +213,8 @@ impl NowPlaying {
         assert!(first, "only one can be told");
     }
 
-    /// Show a song with this length in seconds, for which the player has this number.
-    pub(super) fn show(&self, number: u64, song: &Song, custom: &Custom, length: u64) {
+    /// Show a song with this length in seconds. A disc menu has no duration.
+    pub(super) fn show(&self, number: u64, song: &Song, custom: &Custom, length: Option<u64>) {
         self.nothing.set_visible(false);
         let entry = &song.entry;
         let columns = details(entry, custom, length);

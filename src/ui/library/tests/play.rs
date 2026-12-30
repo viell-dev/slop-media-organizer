@@ -515,7 +515,7 @@ fn hidden_tags(library: &Library) {
     for field in hidden {
         custom.set_hidden(field, true);
     }
-    panel.show(0, &song, &custom, 60);
+    panel.show(0, &song, &custom, Some(60));
     let fields = panel.fields().into_iter().map(|(label, _)| label);
     let left = [
         "Artist",
@@ -530,12 +530,14 @@ fn hidden_tags(library: &Library) {
     assert_eq!(tip(panel, "Long").unwrap(), "Long (Demo)");
     same_rows(panel);
     custom.set_hidden(Field::Album, true);
-    panel.show(0, &song, &custom, 60);
+    panel.show(0, &song, &custom, Some(60));
     assert_label(&panel.cover, "Cover");
-    panel.show(0, &song, &shown, 0);
+    panel.show(0, &song, &shown, Some(0));
     let duration = ("Duration", vec!["0:00".to_owned()]);
     assert!(panel.fields().contains(&duration), "it is very short");
-    panel.show(0, &song, &shown, 60);
+    panel.show(0, &song, &shown, None);
+    assert!(!panel.fields().iter().any(|(label, _)| *label == "Duration"));
+    panel.show(0, &song, &shown, Some(60));
 }
 
 /// Fields beside each other stay on the same line below a value that takes several. The main loop
