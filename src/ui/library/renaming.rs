@@ -241,19 +241,24 @@ impl Library {
             };
             std::mem::take(&mut state.renames.followed)
         };
-        if matches!(renamed, Renamed::Done(_)) {
+        if matches!(renamed, Renamed::Done { .. }) {
             self.list_renamed(&followed);
         }
         if let Some(window) = self.renaming() {
             window.ended(renamed, last);
         }
-        if let Renamed::Done(notes) = renamed
+        if let Renamed::Done { notes, undone } = renamed
             && !notes.is_empty()
             && let Some(window) = self.window.upgrade()
         {
+            let done = if *undone {
+                "The last rename is undone"
+            } else {
+                "The files are renamed"
+            };
             gtk::AlertDialog::builder()
                 .modal(true)
-                .message("The files are renamed, but there is something to know")
+                .message(format!("{done}, but there is something to know"))
                 .detail(shortened(notes))
                 .build()
                 .show(Some(&window));

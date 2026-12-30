@@ -663,28 +663,11 @@ impl RenameFiles {
     }
 
     fn commit(self: &Rc<Self>) {
-        let Some(plan) = self.plan.take() else {
+        let Some(plan) = self.plan.take().filter(Plan::is_ready) else {
             return;
         };
-        match plan.work() {
-            Ok(work) => {
-                self.templates.borrow().remember();
-                self.start(Renaming::Do(work));
-            }
-            Err(Refused::NotReady) => {}
-            // The preview is made again, of the files as they are now.
-            Err(Refused::Outdated(changed)) => {
-                self.message.replace(Some(Message {
-                    title: "The files have changed".to_owned(),
-                    lines: vec![changed],
-                    halfway: false,
-                }));
-                if let Some(selection) = &mut *self.selection.borrow_mut() {
-                    selection.refresh();
-                }
-                self.update();
-            }
-        }
+        self.templates.borrow().remember();
+        self.start(Renaming::Do(Box::new(plan)));
     }
 
     fn start(&self, what: Renaming) {
@@ -740,13 +723,19 @@ impl RenameFiles {
         widgets.cancel.set_sensitive(true);
         self.show_last();
         let message = match renamed {
-            Renamed::Done(_) => {
+            Renamed::Done { .. } => {
                 if let Some(window) = self.window() {
                     window.close();
                 }
                 return;
             }
-            Renamed::Abandoned => None,
+            Renamed::Abandoned | Renamed::Refused(Refused::NotReady) => None,
+            // The preview is made again below, of the files as they are now.
+            Renamed::Refused(Refused::Outdated(changed)) => Some(Message {
+                title: "The files have changed".to_owned(),
+                lines: vec![changed.clone()],
+                halfway: false,
+            }),
             Renamed::NotUndone(reasons) => Some(Message {
                 title: "The last rename cannot be undone".to_owned(),
                 lines: reasons.clone(),

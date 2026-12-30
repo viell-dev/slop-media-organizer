@@ -474,7 +474,7 @@ fn notes_that_were_cut_off_are_of_what_did_not_happen() {
         assert!(!renames.pending.exists());
     }
     // Notes by a later version are left alone.
-    fs::write(&renames.pending, "renames\t3\nready\n").unwrap();
+    fs::write(&renames.pending, "renames\t4\nready\n").unwrap();
     assert!(matches!(renames.recover(), Err(Failure::Stuck(_))));
     assert!(renames.pending.exists());
     renames.abandon().unwrap();
@@ -523,6 +523,24 @@ fn any_name_and_value_can_be_noted() {
     assert_eq!(read, record);
     let fields = [(Field::ReleaseDate, kept), (Field::Title, cleared)];
     assert_eq!(read.files[0].kept(), fields.into_iter().collect());
+
+    // Discs get another first line, as an older build would not keep them whole.
+    let discs = [
+        (b"a\tb\n%\xff".as_slice(), "new"),
+        (b"live", "Žluťoučký kůň"),
+    ];
+    let discs = discs.map(|(from, to)| journal::Disc {
+        from: path(from),
+        to: path(to.as_bytes()),
+    });
+    let record = Record {
+        discs: discs.into(),
+        ..record
+    };
+    let notes = folder.path().join("with discs");
+    drop(Journal::create(&notes, record.clone()).unwrap());
+    assert!(fs::read(&notes).unwrap().starts_with(b"renames\t3\n"));
+    assert_eq!(Record::load(&notes).unwrap(), record);
 }
 
 #[test]

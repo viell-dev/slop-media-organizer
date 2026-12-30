@@ -25,7 +25,6 @@ use super::{
     parent,
 };
 use crate::{
-    disc,
     issues::access_reason,
     library::{Renamed, RenamedFiles},
     mounts::Mounts,
@@ -55,6 +54,9 @@ pub struct Work {
     /// Whether this undoes the last rename.
     pub(super) undoes: bool,
     pub(super) files: Vec<File>,
+    /// The discs that are folders, each with its old and its new folder. Their files are among the
+    /// others, and the notes keep which folders these are, so that a disc stays whole later too.
+    pub(super) discs: Vec<(PathBuf, PathBuf)>,
     /// Copies to be deleted.
     pub(super) unwanted: Vec<Unwanted>,
     /// Folders that are to be there, also with nothing in them.
@@ -467,7 +469,7 @@ impl Renames {
         let leaving: HashSet<_> = leaving.map(|file| key(&file.to)).collect();
         let mut discs = Disc::all(&record);
         if record.act != Act::Copy {
-            errors.extend(Disc::in_the_way(&discs));
+            errors.extend(Disc::in_the_way(&discs, &record));
         }
         for file in &record.files {
             let (from, to) = (file.from.display(), file.to.display());
@@ -528,6 +530,11 @@ impl Renames {
         };
         // Its folders without files stay as well.
         work.emptied.retain(|folder| !of_kept_disc(folder));
+        // The others go back, or are deleted, as a whole again.
+        let undone = discs.iter().filter(|disc| disc.kept.is_none());
+        work.discs = undone
+            .map(|disc| (disc.to.clone(), disc.from.clone()))
+            .collect();
         let copies = copies.into_iter().filter(|file| !of_kept_disc(&file.to));
         work.unwanted = unwanted(copies, &stays, &mut notes);
         if errors.is_empty() {
@@ -591,8 +598,7 @@ enum Stays {
     Original,
 }
 
-/// A disc that is a folder, among the files of a rename. All its files are in that folder, and no
-/// others of the rename are.
+/// A disc that is a folder, among the files of a rename that is undone.
 #[derive(Debug)]
 struct Disc {
     /// Its folder before the rename.
@@ -604,18 +610,12 @@ struct Disc {
 }
 
 impl Disc {
-    /// The discs of a rename. The library has each by its index, whose path tells the folder.
+    /// The discs of a rename, as its notes have them.
     fn all(record: &Record) -> Vec<Self> {
-        let files = record.files.iter().filter(|file| file.song);
-        let discs = files.filter_map(|file| {
-            let to = disc::folder(&file.to)?;
-            let index = file.to.strip_prefix(to).ok()?;
-            let from = file.from.ancestors().nth(index.components().count())?;
-            file.from.ends_with(index).then(|| Self {
-                from: from.to_owned(),
-                to: to.to_owned(),
-                kept: None,
-            })
+        let discs = record.discs.iter().map(|disc| Self {
+            from: disc.from.clone(),
+            to: disc.to.clone(),
+            kept: None,
         });
         discs.collect()
     }
@@ -640,23 +640,42 @@ impl Disc {
     }
 
     /// Why discs cannot go back: something else is where the folder of one was. A disc never goes
-    /// into a folder that is there, or it would be one with what that has. Its own folder in other
-    /// capitals, the folder around it and one that another disc leaves are not in the way.
-    fn in_the_way(discs: &[Self]) -> Vec<String> {
-        let id = |folder: &Path| Stat::at(folder).ok().map(|found| found.id);
-        let left: HashSet<_> = discs.iter().filter_map(|disc| id(&disc.to)).collect();
-        let taken = discs.iter().filter(|disc| {
-            let there = fs::symlink_metadata(&disc.from).is_ok();
-            let free = disc.to.starts_with(&disc.from)
-                || id(&disc.from).is_some_and(|id| left.contains(&id));
-            there && !free
-        });
+    /// into a folder with other things, or it would be one with them. What counts is what the
+    /// folder has once the files of this rename have left it, as a song or another disc of the
+    /// rename can be there now, or the disc itself, a folder deeper. Folders without files are not
+    /// in the way.
+    fn in_the_way(discs: &[Self], record: &Record) -> Vec<String> {
+        let leaving = record.files.iter();
+        let leaving = leaving.filter_map(|file| Stat::itself(&file.to).ok());
+        let leaving: HashSet<_> = leaving.map(|found| found.id).collect();
+        let taken = discs.iter().filter(|disc| has_more(&disc.from, &leaving));
         let taken = taken.map(|disc| {
             let from = disc.from.display();
             format!("There is something else at {from} by now.")
         });
         taken.collect()
     }
+}
+
+/// Whether a folder has anything but folders and the files with these numbers on their drive. One
+/// that is not there has nothing, and a file or a link in its place is more.
+fn has_more(folder: &Path, leaving: &HashSet<(u64, u64)>) -> bool {
+    match fs::symlink_metadata(folder) {
+        Err(_) => return false,
+        Ok(found) if !found.is_dir() => return true,
+        Ok(_) => {}
+    }
+    let Ok(mut entries) = fs::read_dir(folder) else {
+        return true;
+    };
+    entries.any(|entry| {
+        let Ok(entry) = entry else { return true };
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            return has_more(&path, leaving);
+        }
+        !Stat::itself(&path).is_ok_and(|found| leaving.contains(&found.id))
+    })
 }
 
 /// A recording and the sheet beside it have the same path up to the extension.
@@ -813,6 +832,8 @@ impl Prepared {
             self.add_delete(copy, mark, &unwanted.original, unwanted.mark);
         }
         self.add_folders(work);
+        let discs = work.discs.iter().cloned();
+        self.record.discs = discs.map(|(from, to)| journal::Disc { from, to }).collect();
         self.record.act = match work {
             Work { undoes: true, .. } => Act::Undo,
             Work { copies: true, .. } => Act::Copy,
@@ -834,7 +855,11 @@ impl Prepared {
     fn check_names(&self) -> Result<(), Trouble> {
         let record = &self.record;
         let files = record.files.iter().flat_map(|file| [&file.from, &file.to]);
-        let mut all = files.chain(&record.folders).chain(&record.emptied);
+        let discs = record.discs.iter().flat_map(|disc| [&disc.from, &disc.to]);
+        let mut all = files
+            .chain(discs)
+            .chain(&record.folders)
+            .chain(&record.emptied);
         all.try_for_each(|path| paths::check(path).map_err(|error| Trouble::at(path, &error)))
     }
 
@@ -1087,28 +1112,58 @@ fn delete(old: &Rename, delete: &Delete) -> io::Result<()> {
     }
 }
 
+/// The old folders of discs whose files stay although they were to be deleted: the other file with
+/// the contents of one of them is not there any more, or has changed. That can be so when this goes
+/// on after a crash. A disc of which a file is deleted already goes on file by file.
+fn kept_whole<'a>(record: &'a Record, parked: &HashMap<&PathBuf, &Rename>) -> Vec<&'a Path> {
+    let is_there = |path: &PathBuf| matches!(look(path), Ok(Some(_)));
+    let has_other = |delete: &Delete| has_mark(&delete.other, delete.other_mark).unwrap_or(false);
+    let kept = record.discs.iter().filter(|disc| {
+        let files = record.deletes.iter().filter_map(|delete| {
+            let old = parked.get(&delete.path)?;
+            old.from.starts_with(&disc.from).then_some((delete, *old))
+        });
+        let files: Vec<_> = files.collect();
+        // One that is put back already is not out of the way any more.
+        let mut olds = files.iter().map(|(_, old)| old);
+        let whole = olds.all(|old| is_there(&old.to) || is_there(&old.from));
+        whole && !files.iter().all(|(delete, _)| has_other(delete))
+    });
+    kept.map(|disc| disc.from.as_path()).collect()
+}
+
 /// Delete old files and empty folders once all files are in their new places.
 fn finish(mut journal: Journal) -> Done {
     let mut left = None;
     let record = &journal.record;
     let parked = record.renames.iter().map(|rename| (&rename.to, rename));
     let parked: HashMap<_, _> = parked.collect();
+    let kept = kept_whole(record, &parked);
+    let is_kept = |path: &Path| kept.iter().any(|disc| path.starts_with(disc));
     for unwanted in &record.deletes {
         let Some(old) = parked.get(&unwanted.path) else {
             continue;
         };
-        if let Err(error) = delete(old, unwanted) {
+        let deleted = if is_kept(&old.from) {
+            old.put_back().map(drop)
+        } else {
+            delete(old, unwanted)
+        };
+        if let Err(error) = deleted {
             let folder = parent(&unwanted.path).display();
             left = Some(format!("{folder}: {}", access_reason(&error)));
         }
     }
-    let record = &mut journal.record;
     let removed = |folder: &&PathBuf| {
         point("delete");
         // It can be gone already if this goes on after a crash.
         fs::remove_dir(folder).is_ok() || matches!(look(folder), Ok(None))
     };
-    record.removed = record.emptied.iter().filter(removed).cloned().collect();
+    // A disc that stays keeps its folders without files.
+    let emptied = record.emptied.iter().filter(|folder| !is_kept(folder));
+    let removed = emptied.filter(removed).cloned().collect();
+    let record = &mut journal.record;
+    record.removed = removed;
     let recased = record.renames.iter().filter(|rename| rename.recases());
     let recased = recased.filter(|rename| !is_spelled(&rename.to).unwrap_or(true));
     let recased: Vec<_> = recased.map(|rename| rename.to.clone()).collect();
@@ -1126,6 +1181,9 @@ fn finish(mut journal: Journal) -> Done {
 fn in_real_folders(mut record: Record) -> Record {
     for file in &mut record.files {
         file.to = paths::spelled(&file.to);
+    }
+    for disc in &mut record.discs {
+        disc.to = paths::spelled(&disc.to);
     }
     record
 }

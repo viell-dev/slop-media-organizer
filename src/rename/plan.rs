@@ -242,13 +242,13 @@ impl Selection {
         };
         // A folder can have another path through a link, which is how a library folder can be
         // given.
-        let (place, base) = (real(disc), real(&song.base));
+        let (place, base) = (&inside.real, real(&song.base));
         let mut kept = kept.iter().chain([&base]);
-        let held = match mounts::mounted_in(&place) {
+        let held = match mounts::mounted_in(place) {
             _ if mounts.of(disc) == disc => Some(DRIVE),
-            Ok(Some(drive)) if drive == place => Some(DRIVE),
+            Ok(Some(drive)) if drive == *place => Some(DRIVE),
             Ok(Some(_)) => return stays("a part of it is another drive"),
-            _ if kept.any(|kept| kept.starts_with(&place)) => Some(
+            _ if kept.any(|kept| kept.starts_with(place)) => Some(
                 "Its folder stays where it is, as a library folder or the folder in view does. \
                  So it can only be copied.",
             ),
@@ -883,7 +883,8 @@ impl Plan {
     }
 
     /// Why the plan is not true any more, if a disc is not as it was when the plan was made: the
-    /// files of a disc are only renamed together, so each of them has to be known.
+    /// files of a disc are only renamed together, so each of them has to be known, and the folder
+    /// has to be the one that the plan was made of. This reads the folders of the discs.
     fn outdated(&self) -> Option<String> {
         let copies = self.action == Action::Copy;
         let left = self.left_by_discs();
@@ -948,6 +949,7 @@ impl Plan {
                 sheet: None,
                 kept,
             };
+            work.discs.push((row.from.clone(), to.clone()));
             work.files.push(file(&inside.index, true, row.kept));
             let others = inside.files.iter();
             work.files

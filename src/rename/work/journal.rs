@@ -31,6 +31,7 @@ use crate::{
 
 const ORIGINAL: &[u8] = b"renames\t1\n";
 const WITH_SONGS: &[u8] = b"renames\t2\n";
+const WITH_DISCS: &[u8] = b"renames\t3\n";
 
 /// The line that says that all files are out of the way.
 const PLACING: &[u8] = b"placing\n";
@@ -93,6 +94,16 @@ pub(super) struct Moved {
     pub touched: i64,
 }
 
+/// A disc that is a folder. Its files are among those of the rename, each by itself, and nothing
+/// else of the rename is in its folders.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct Disc {
+    /// Its folder before the rename.
+    pub from: PathBuf,
+    /// Its folder since. To undo a copy, that is the folder of the original.
+    pub to: PathBuf,
+}
+
 /// A file to be deleted at the end.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct Delete {
@@ -137,6 +148,8 @@ pub(super) struct Record {
     /// not say which these are.
     pub unchanged: HashSet<Mount>,
     pub files: Vec<Moved>,
+    /// The discs that are folders, which stay whole.
+    pub discs: Vec<Disc>,
     /// Folders to be created, each after the one it is in.
     pub folders: Vec<PathBuf>,
     /// New files under names that nothing else has.
@@ -242,7 +255,13 @@ impl Record {
         // An older build must refuse notes with songs before starting recovery. It would
         // take an unknown line before "ready" for an interrupted first write.
         let songs = self.files.iter().any(|file| !file.songs.is_empty());
-        let mut text = if songs { WITH_SONGS } else { ORIGINAL }.to_vec();
+        let mut text = match () {
+            // The same goes for discs, which an older build would not keep whole.
+            () if !self.discs.is_empty() => WITH_DISCS,
+            () if songs => WITH_SONGS,
+            () => ORIGINAL,
+        }
+        .to_vec();
         let act = match self.act {
             Act::Move => "move",
             Act::Copy => "copy",
@@ -254,6 +273,9 @@ impl Record {
             let mut values = vec![paths::to_bytes(folder)];
             values.extend(number.as_ref().map(String::as_bytes));
             add(&mut text, "mount", &values);
+        }
+        for Disc { from, to } in &self.discs {
+            add_marked(&mut text, "disc", &[from, to], None);
         }
         for (word, paths) in [
             ("folder", &self.folders),
@@ -311,6 +333,10 @@ impl Record {
             b"mount" => self.mounts.push(Mount {
                 folder: values.path()?,
                 number: values.text().and_then(|number| number.parse().ok()),
+            }),
+            b"disc" => self.discs.push(Disc {
+                from: values.path()?,
+                to: values.path()?,
             }),
             b"folder" => self.folders.push(values.path()?),
             b"temp" => self.temps.push(values.path()?),
@@ -396,7 +422,7 @@ impl Record {
         let mut length = 0;
         let mut lines = text.split_inclusive(|&byte| byte == b'\n');
         match lines.next() {
-            Some(line @ (ORIGINAL | WITH_SONGS)) => length += line.len(),
+            Some(line @ (ORIGINAL | WITH_SONGS | WITH_DISCS)) => length += line.len(),
             // A crash has kept the first line from being written, so nothing has happened either.
             Some(line) if !line.ends_with(b"\n") || line.contains(&0) => return Ok((record, 0)),
             None => return Ok((record, 0)),
