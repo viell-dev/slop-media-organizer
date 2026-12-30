@@ -72,8 +72,13 @@ pages back. So a page describes what that release does, in the version that `Car
 Write a link to a file of a release as
 `https://github.com/viell-dev/slop-media-organizer/releases/latest/download/<file>`. The build
 makes it lead to the file of the version that the site describes.
-[`docs/tag-fields.md`](./docs/tag-fields.md) is not a page of the site yet. A new page also needs
-its line in the sidebar, in [`docs/.vitepress/config.mts`](./docs/.vitepress/config.mts).
+A new page also needs its line in the sidebar, in
+[`docs/.vitepress/config.mts`](./docs/.vitepress/config.mts).
+
+[`docs/tag-fields.md`](./docs/tag-fields.md) is a page of the site, and the packages have a copy of
+it too. Tests in [`src/tags/tests/added.rs`](./src/tags/tests/added.rs) read its tables and compare
+them with the fields that the app has, so a new tag or field needs its row there. Keep its
+headings, as other pages link to them.
 
 The pictures in `docs/screenshots/` show songs, a music video and a disc that nobody has made. The
 part `picturing` of the window test makes them and takes the pictures, in

@@ -95,9 +95,37 @@ fn documented<'a>(location: Location, keys: impl Iterator<Item = &'a str>) -> St
     keys.collect::<Vec<_>>().join(", ")
 }
 
+/// The page starts with what each tag is for. Every tag that has a row on **Tag Mapping** is in one
+/// of its tables, and nothing else is.
+#[test]
+fn the_documentation_says_what_every_tag_is_for() {
+    let text = include_str!("../../../docs/tag-fields.md");
+    let (_, text) = text.split_once("## What each tag is for").unwrap();
+    let (text, _) = text.split_once("## How to read the tables").unwrap();
+    let rows = text.lines().filter(|line| line.starts_with('|'));
+    let mut described = BTreeMap::new();
+    for row in rows {
+        let mut cells = row.trim_matches('|').split('|').map(str::trim);
+        let tag = cells.next().unwrap();
+        if tag != "Tag" && !tag.starts_with('-') {
+            let purpose = cells.next().unwrap();
+            assert!(!purpose.is_empty(), "{tag}");
+            let twice = described.insert(tag, purpose).is_some();
+            assert!(!twice, "{tag} is there twice");
+        }
+    }
+    for field in Field::ALL {
+        let found = described.remove(field.english_name()).is_some();
+        assert_eq!(found, field.companion_of().is_none(), "{field:?}");
+    }
+    assert!(described.is_empty(), "{described:?}");
+}
+
 #[test]
 fn the_documentation_has_the_keys_of_every_field() {
     let text = include_str!("../../../docs/tag-fields.md");
+    // The tables that say what each tag is for come before these.
+    let (_, text) = text.split_once("## Fields of the app").unwrap();
     let (own, other) = text.split_once("## Fields of other programs").unwrap();
     let mut own = rows(own);
     let mut other = rows(other);
