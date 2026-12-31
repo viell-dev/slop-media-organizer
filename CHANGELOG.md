@@ -100,6 +100,9 @@ days. If the drive has no room for the copy, the upgrade goes on without one.
   you have just saved. It tried to take along the old file, which Linux keeps under a name such as
   `.__smbfile_silly2` until the player has closed it
   ([#716](https://github.com/viell-dev/slop-media-organizer/issues/716)).
+- Showing, hiding and arranging columns no longer scrolls a table to the cell with the focus, which
+  was often far to the left or further up
+  ([#717](https://github.com/viell-dev/slop-media-organizer/issues/717)).
 
 ## [0.1.0-beta.3] - 2026-12-31
 

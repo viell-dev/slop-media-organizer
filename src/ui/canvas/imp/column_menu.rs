@@ -133,7 +133,7 @@ impl Canvas {
             self.load_column_layout(&mut grid);
         }
         drop(grid);
-        self.columns_changed();
+        self.columns_changed(&[]);
     }
 
     /// Give the grid a column for each custom tag of `tags`, now and as they change. That of a new
@@ -223,10 +223,15 @@ impl Canvas {
         // An open editor's cell may be about to go.
         self.finish_edit(true);
         self.heading_drag.set(None);
+        let seen = self.columns_in_view();
         let mapping = apply(&mut self.grid_mut());
         let Some(mapping) = mapping else {
             return;
         };
+        let seen = seen.into_iter();
+        let seen: Vec<_> = seen
+            .filter_map(|(field, start)| Some((mapping[field.0]?, start)))
+            .collect();
         let widths = self.widths.take();
         self.widths.replace(
             widths
@@ -236,7 +241,7 @@ impl Canvas {
         );
         // Titles may have changed even where the fields have not.
         self.fields_changed();
-        self.columns_changed();
+        self.columns_changed(&seen);
         if let Some(manager) = self.manager() {
             manager.fill();
         }
@@ -344,9 +349,10 @@ impl Canvas {
 
     /// Show or hide a column and return whether it is visible. The last one stays.
     pub(super) fn set_column_visible(&self, field: FieldId, shown: bool) -> bool {
+        let seen = self.columns_in_view();
         if self.grid_mut().set_column_visible(field, shown) {
             self.fields_changed();
-            self.columns_changed();
+            self.columns_changed(&seen);
             self.schedule_column_save();
         } else if !shown && self.grid().columns() == 1 {
             self.report(tr!("At least one column must stay visible."));
@@ -392,17 +398,19 @@ impl Canvas {
 
     /// Show these columns in this order.
     pub(super) fn set_column_layout(&self, layout: Vec<(FieldId, bool)>) {
+        let seen = self.columns_in_view();
         self.grid_mut().set_column_layout(layout);
         self.fields_changed();
-        self.columns_changed();
+        self.columns_changed(&seen);
         self.schedule_column_save();
     }
 
     /// Go back to the default preset, to the first widths of all columns, or to both.
     pub(super) fn put_columns_back(&self, preset: bool, widths: bool) {
         if widths {
+            let seen = self.columns_in_view();
             self.widths.borrow_mut().clear();
-            self.columns_changed();
+            self.columns_changed(&seen);
             self.schedule_column_save();
         }
         if preset {
@@ -411,11 +419,39 @@ impl Canvas {
         }
     }
 
-    pub(super) fn columns_changed(&self) {
+    /// The columns in view, with how far each starts from the first one of the table.
+    fn columns_in_view(&self) -> Vec<(FieldId, i32)> {
+        let grid = self.grid();
+        let columns = self.columns(&grid);
+        let width = self.obj().width() - self.gutter();
+        let seen = columns.visible(self.offsets().0, width);
+        seen.map(|(column, ..)| (grid.field(column), columns.start(column)))
+            .collect()
+    }
+
+    /// Follow a change of the columns. One of those that were `seen` before it stays where it is in
+    /// the view, if one is still shown. It is the one for which the table moves the least. A table that
+    /// is not scrolled to the side stays so.
+    fn columns_changed(&self, seen: &[(FieldId, i32)]) {
         let obj = self.obj();
         self.update_grid_accessibility();
+        let moved = {
+            let grid = self.grid();
+            let columns = self.columns(&grid);
+            let starts =
+                (0..grid.columns()).map(|column| (grid.field(column), columns.start(column)));
+            let starts: HashMap<_, _> = starts.collect();
+            let moves = seen
+                .iter()
+                .filter_map(|(field, start)| Some(starts.get(field)? - start));
+            moves.min_by_key(|by| by.abs()).unwrap_or_default()
+        };
+        let left = self.horizontal.get().value();
         self.configure_adjustments(obj.width(), obj.height());
-        self.reveal_cursor();
+        if left > 0.0 {
+            // The table can be as wide as this place needs only now.
+            self.horizontal.get().set_value(left + f64::from(moved));
+        }
     }
 
     /// Only separate Files layouts keep their sorting between sessions.

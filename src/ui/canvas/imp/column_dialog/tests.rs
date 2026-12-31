@@ -5,7 +5,9 @@ use std::{fs, path::Path};
 use gtk::{gdk, prelude::*, subclass::prelude::*};
 use media_organizer::grid::FieldId;
 
-use super::super::tests::{column_list, folder_grid, grid_of, input, manage_columns_dialog};
+use super::super::tests::{
+    column_list, folder_grid, grid_of, input, manage_columns_dialog, synthetic,
+};
 use crate::ui::{
     canvas::{Canvas, DEFAULT_WIDTH},
     check_list,
@@ -120,6 +122,65 @@ pub(in crate::ui) fn arrange_columns() {
     put_back(&canvas);
     window.close();
     empty_table();
+    stay_in_view();
+}
+
+/// The table stays where the user has scrolled it while columns come and go, wherever the cell with
+/// the focus is.
+fn stay_in_view() {
+    let view = crate::ui::build(synthetic(200));
+    let canvas = view.canvas;
+    let window = gtk::Window::builder()
+        .default_width(900)
+        .default_height(500)
+        .child(&view.frame.layout)
+        .build();
+    window.present();
+    wait_for(|| window.is_active() && canvas.is_drawable());
+    let [aside, down] = [canvas.hadjustment(), canvas.vadjustment()].map(Option::unwrap);
+    let imp = canvas.imp();
+    let field = |column| imp.grid().field(column);
+    // Where a column starts in the view.
+    let place = |field| {
+        let grid = imp.grid();
+        let mut columns = 0..grid.columns();
+        let column = columns.find(|&column| grid.field(column) == field).unwrap();
+        imp.columns(&grid).start(column) - super::super::pixel(aside.value())
+    };
+    let change = |field, shown| {
+        assert_eq!(imp.set_column_visible(field, shown), shown);
+        // The size of the table is known once it is laid out.
+        for _ in 0..20 {
+            gtk::glib::MainContext::default().iteration(false);
+        }
+    };
+    let [first, before, start, middle] = [0, 2, 5, 7].map(field);
+
+    // At the start, a new first column is not left out of view.
+    change(first, false);
+    change(first, true);
+    assert!(aside.value() < 1.0);
+
+    let scrolled = f64::from(place(start) + 20);
+    aside.set_value(scrolled);
+    down.set_value(1000.0);
+    for (field, shown) in [
+        (before, false),
+        (before, true),
+        (middle, false),
+        (middle, true),
+    ] {
+        change(field, shown);
+        assert_eq!(place(start), -20, "{field:?} {shown}");
+    }
+    assert!((aside.value() - scrolled).abs() < 1.0);
+    // Without the first one in view, the others stay.
+    let next = place(field(6));
+    change(start, false);
+    assert_eq!(place(field(5)), next);
+    change(start, true);
+    assert!((down.value() - 1000.0).abs() < 1.0);
+    window.close();
 }
 
 /// Without a cell that has the focus, the first column is selected.
