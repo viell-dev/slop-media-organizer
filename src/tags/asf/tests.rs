@@ -80,9 +80,9 @@ fn windows_separates_the_first_artist_and_genre_from_the_rest() {
     assert_eq!(body(&small), body(&original));
 
     let long = "Å🎵".repeat(12_000);
-    let after = change(&path, &[(Comment, &[&long]), (Rating, &["0"])]);
+    let after = change(&path, &[(Comment, &[&long]), (Rating, &[])]);
     assert_eq!(after.fields[&Comment], [long]);
-    assert_eq!(after.fields[&Rating], ["0"]);
+    assert!(!after.fields.contains_key(&Rating));
     assert!(
         !after
             .tags

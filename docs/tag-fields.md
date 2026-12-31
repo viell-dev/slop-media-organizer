@@ -373,7 +373,7 @@ The heart.
 
 #### Rating
 
-The stars, from none to five.
+Up to five stars.
 
 - ID3: `TXXX:FMPS_Rating`; also `TXXX:FMPS_RATING`; ignored: `TXXX:RATING`, `TXXX:Rating`,
   `TXXX:rating`, `POPM`
@@ -1587,16 +1587,17 @@ update** if the field must already exist.
 **Favorite** has a field of its own, `MO_FAVORITE`, with `1` for a favorite. Other songs do not have
 the field. Players that know favorites mostly keep them in their own database.
 
-**Rating** counts stars from 0 to 5. The app stores it in the field `FMPS_RATING` of the [Free Media
+**Rating** counts up to 5 stars. The app stores it in the field `FMPS_RATING` of the [Free Media
 Player Specifications](https://freedesktop.org/wiki/Specifications/free-media-player-specs/), as a
-number from 0 to 1. So `0.7` stands for 3.5 stars.
+number up to 1. So `0.7` stands for 3.5 stars. A song with a 0 in this or another field for ratings
+is not rated. The 0 stays in the file until you rate the song.
 
 In Windows Media files a save also writes `WM/SharedUserRating`. Windows has whole stars from one to
 five, stored as 1, 25, 50, 75 and 99. A rating in between goes to the nearest whole star, with half
-a star rounding up. Zero stars clears the Windows field. The app reads `FMPS_RATING` first, so that
-it can show the exact rating, including zero. If you change stars in Windows and want to see those,
-put `WM/SharedUserRating` above `FMPS_RATING` in **Edit Tag**. Then the app shows whole stars. The
-fixed field `Rating` can mean different things in different files and has no part in the stars.
+a star rounding up. The app reads `FMPS_RATING` first, so that it can show the exact rating. If you
+change stars in Windows and want to see those, put `WM/SharedUserRating` above `FMPS_RATING` in
+**Edit Tag**. Then the app shows whole stars. The fixed field `Rating` can mean different things in
+different files and has no part in the stars.
 
 The other fields for ratings are ignored at first, as the same number can stand for different
 ratings. To use one, select **Rating** under **Tag Mapping**, choose **Edit Tag** and change what
@@ -1625,7 +1626,7 @@ is stored in it. Each program puts its own name into it, such as
 
 Programs that spread the numbers evenly write 51, 102, 153 and 204 for one to four stars, which the
 app reads as such. Any other number counts for whole stars: up to 31 for one, up to 95 for two, up
-to 159 for three, up to 223 for four and more than that for five. 0 is not rated.
+to 159 for three, up to 223 for four and more than that for five.
 
 ## Several values
 
@@ -1807,7 +1808,7 @@ them in files that have them.
 - Fields that name another company than the label and the settings of an encoder are **Read only**
   as well. So are the fields of tags without one in the second column, but not the two ranges and
   **Reference loudness**: a save updates those in files that have them.
-- **Rating** is a number of stars from 0 to 5 in `RATING`, as in the standard, and not from 0 to 1.
+- **Rating** is a number of stars up to 5 in `RATING`, as in the standard, and not from 0 to 1.
 - The numbers of a track, a disc and a movement can have the total after them, such as `3/12`.
 
 The app does not show the tags of single audio tracks, chapters and attachments. Removing the

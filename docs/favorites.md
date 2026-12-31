@@ -30,8 +30,8 @@ edits for the same file.
   it.
 
 To rate many files at once, use the tag editor. There, **Favorite** takes `1` for a favorite, and
-**Rating** takes a number of stars from 0 to 5, such as `3.5`. An empty cell means that the file is
-not rated, which is not the same as 0.
+**Rating** takes a number of stars up to 5, such as `3.5`. An empty cell means that the file is not
+rated. Entering 0 does the same.
 
 ## Keep them out of your files
 
