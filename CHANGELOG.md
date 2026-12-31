@@ -65,6 +65,10 @@ uses [Semantic Versioning](https://semver.org/).
 - On Windows, a save or a conversion no longer leaves its unfinished copy in the music folder for
   good if another program, such as a scanner for viruses, has it open just then
   ([#669](https://github.com/viell-dev/slop-media-organizer/issues/669)).
+- If you start the app with a song, for example with **Open with** in Explorer, it says that it
+  opens folders, and no longer adds the song as a library folder. If you start it with several
+  files, it no longer ends without a word
+  ([#673](https://github.com/viell-dev/slop-media-organizer/issues/673)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 

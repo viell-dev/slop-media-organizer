@@ -10,7 +10,7 @@ mod ui;
 #[cfg(windows)]
 mod windows;
 
-use std::{ffi::OsString, path::PathBuf, process::ExitCode};
+use std::{ffi::OsString, path::Path, process::ExitCode};
 
 use media_organizer::{PROGRAM, VERSION, paths};
 use ui::{MAX_ROWS, Start};
@@ -60,30 +60,16 @@ enum Request {
 
 /// Work out what to do from the command-line arguments and `GRID_ROWS`.
 fn start(
-    mut args: impl Iterator<Item = OsString>,
+    args: impl Iterator<Item = OsString>,
     rows: Result<String, std::env::VarError>,
 ) -> Result<Request, String> {
-    let folder = args.next();
-    if let Some(extra) = args.next() {
-        return Err(format!("Unexpected argument {}", extra.display()));
-    }
-    if folder
-        .as_ref()
-        .is_some_and(|folder| folder == "--help" || folder == "-h")
-    {
-        return Ok(Request::Help);
-    }
-    if folder.as_ref().is_some_and(|folder| folder == "--version") {
-        return Ok(Request::Version);
-    }
-    if folder
-        .as_ref()
-        .is_some_and(|folder| folder.as_encoded_bytes().starts_with(b"-"))
-    {
-        return Err(format!(
-            "Unknown option {}",
-            folder.unwrap_or_default().display()
-        ));
+    let given: Vec<_> = args.collect();
+    let is_option = |arg: &&OsString| arg.as_encoded_bytes().starts_with(b"-");
+    match given.iter().find(is_option) {
+        Some(option) if option == "--help" || option == "-h" => return Ok(Request::Help),
+        Some(option) if option == "--version" => return Ok(Request::Version),
+        Some(option) => return Err(format!("Unknown option {}", option.display())),
+        None => {}
     }
     let rows = match rows {
         Ok(value) => {
@@ -95,14 +81,19 @@ fn start(
         Err(std::env::VarError::NotPresent) => None,
         Err(error) => return Err(format!("Could not read GRID_ROWS ({error})")),
     };
-    match (folder, rows) {
-        (Some(_), Some(_)) => Err("GRID_ROWS cannot be combined with a folder".to_owned()),
-        (None, Some(rows)) => Ok(Request::Window(Start::Synthetic(rows))),
-        (Some(folder), None) => paths::absolute(&PathBuf::from(folder))
-            .map(|folder| Request::Window(Start::Folder(folder)))
-            .map_err(|error| format!("Could not resolve the folder ({error})")),
-        (None, None) => Ok(Request::Window(Start::Empty)),
+    if let Some(rows) = rows {
+        return if given.is_empty() {
+            Ok(Request::Window(Start::Synthetic(rows)))
+        } else {
+            Err("GRID_ROWS cannot be combined with a folder".to_owned())
+        };
     }
+    // The window says what it does not open. Explorer starts the app without a console.
+    let given = given.iter().map(|path| paths::absolute(Path::new(path)));
+    given
+        .collect::<Result<_, _>>()
+        .map(|given| Request::Window(Start::Library(given)))
+        .map_err(|error| format!("Could not resolve the folder ({error})"))
 }
 
 #[cfg(test)]
@@ -120,23 +111,23 @@ mod tests {
 
     #[test]
     fn arguments_choose_what_the_window_shows() {
-        assert!(matches!(
-            parse(&[], None),
-            Ok(Request::Window(Start::Empty))
-        ));
+        let library = |args: &[&str]| match parse(args, None) {
+            Ok(Request::Window(Start::Library(given))) => given,
+            _ => panic!("{args:?} open the library"),
+        };
+        assert_eq!(library(&[]).len(), 0);
         assert!(matches!(parse(&["--help"], None), Ok(Request::Help)));
         assert!(matches!(
             parse(&[], Some("12")),
             Ok(Request::Window(Start::Synthetic(12)))
         ));
         assert!(matches!(parse(&["--version"], None), Ok(Request::Version)));
-        let Ok(Request::Window(Start::Folder(folder))) = parse(&["music"], None) else {
-            panic!("a folder argument opens the folder");
-        };
-        assert!(folder.is_absolute() && folder.ends_with("music"));
+        let given = library(&["music", "more"]);
+        assert!(given.iter().all(|path| path.is_absolute()));
+        assert!(given[0].ends_with("music") && given[1].ends_with("more"));
 
-        assert!(parse(&["a", "b"], None).is_err());
         assert!(parse(&["--verbose"], None).is_err());
+        assert!(parse(&["music", "--verbose"], None).is_err());
         assert!(parse(&[], Some("1000001")).is_err());
         assert!(parse(&["music"], Some("12")).is_err());
     }

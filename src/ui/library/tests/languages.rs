@@ -39,7 +39,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 /// Have `ask` do what starts the app again, in a new installation.
 fn starts_again(app: &gtk::Application, paths: &Paths, ask: impl FnOnce(&Rc<Library>)) {
     let instance = Instance::default();
-    instance.present(app, || Some(paths.clone()), None);
+    instance.present(app, || Some(paths.clone()), Vec::new());
     let library = instance.library.borrow().upgrade().unwrap();
     wait_for(|| library.welcome.is_visible() && settled(&library, 0, 0));
     ask(&library);
