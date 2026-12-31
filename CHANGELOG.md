@@ -5,6 +5,25 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] - 2027-01-01
+
+The fourth beta. Songs and videos open with the app from Explorer and from the file manager of a
+Linux desktop. All tags with several values are split in the same way as artists, and only
+additional libraries have columns of their own. The AppImage and the `.rpm` package open folders and
+web pages on every Linux system.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. The packages for Debian, Ubuntu and Fedora tell you about it, and you [install the
+new one](https://viell-dev.github.io/slop-media-organizer/packages#debian-ubuntu-and-fedora) in the
+same way. If you use the tarball, extract it over an earlier build. The library, the custom tags, the
+settings and the playlist stay. The columns can change, as **Changed** says.
+
+Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
+build. From an older one, the first start upgrades the index and keeps [one copy of the old
+one](https://viell-dev.github.io/slop-media-organizer/packages#go-back-to-an-older-version) for 30
+days. If the drive has no room for the copy, the upgrade goes on without one.
+
 ### Added
 
 - Songs and videos can be opened with the app, from Explorer and from the file manager of a Linux
