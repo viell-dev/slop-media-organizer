@@ -13,7 +13,8 @@ use std::{
 
 use super::{
     FRAMES, Frame, Table,
-    marks::{Given, MARKS, READING, has_marks, split},
+    marks::{self, Given, MARKS, READING, has_marks, split},
+    requests::Requests,
 };
 
 /// The requests of `linux/cdrom.h`, with what they take.
@@ -34,6 +35,9 @@ const GET_CONFIGURATION: u8 = 0x46;
 const READ_CD: u8 = 0xbe;
 const SOUND: u8 = 1 << 2;
 const WITH_MARKS: u8 = 0x10 | 0x02;
+
+/// How many bytes a sector has with its marks.
+pub(super) const MARKED: usize = marks::SOUND + MARKS;
 
 /// How long a drive can take for a command, in milliseconds. Linux gives it as long for its own.
 const PATIENCE: u32 = 60_000;
@@ -107,6 +111,7 @@ struct Command {
 pub struct Drive {
     device: File,
     pub(super) given: Given,
+    pub(super) requests: Requests,
 }
 
 impl Drive {
@@ -127,6 +132,7 @@ impl Drive {
         Ok(Self {
             device,
             given: Given::default(),
+            requests: Requests::default(),
         })
     }
 
@@ -190,7 +196,7 @@ impl Drive {
         marks: &mut [bool],
     ) -> io::Result<()> {
         let sectors = sound.len() / FRAMES as usize;
-        let mut answer = vec![0; size_of_val(sound) + sectors * MARKS];
+        let mut answer = vec![0; sectors * MARKED];
         let mut question = [READ_CD, SOUND, 0, 0, 0, 0, 0, 0, 0, WITH_MARKS, 0, 0];
         question[2..6].copy_from_slice(&start.to_be_bytes());
         let sectors = u32::try_from(sectors).map_err(io::Error::other)?;
