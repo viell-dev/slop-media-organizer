@@ -5,12 +5,11 @@ use super::{
     to_synchsafe,
 };
 use crate::tags::iso_date;
-use gtk::{gio, glib, prelude::*};
 use lofty::{
-    id3::v2::{hour_and_minute, month_and_day, upgrade_v2, upgrade_v2_picture},
+    id3::v2::{decompress, hour_and_minute, month_and_day, upgrade_v2, upgrade_v2_picture},
     tag::items::Timestamp,
 };
-use std::{fmt::Write, io::Read};
+use std::fmt::Write;
 
 mod text;
 
@@ -176,7 +175,7 @@ impl Frame {
         Ok(data)
     }
 
-    /// The same, also for a compressed frame.
+    /// The same, also for a compressed frame, unless that is one that the reader skips for its size.
     pub(super) fn decompressed(&self, tag: &Tag) -> Option<Vec<u8>> {
         let (extras, data) = self.unpack(tag).ok()?;
         if extras.encryption.is_some() {
@@ -185,12 +184,8 @@ impl Frame {
         if extras.compressed.is_none() {
             return Some(data);
         }
-        let data = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(data));
-        let format = gio::ZlibDecompressor::new(gio::ZlibCompressorFormat::Zlib);
-        let mut bytes = Vec::new();
-        let mut reader = gio::ConverterInputStream::new(&data, &format).into_read();
-        reader.read_to_end(&mut bytes).ok()?;
-        Some(bytes)
+        let size = data.len().try_into().ok()?;
+        decompress(data.as_slice(), size).ok()?
     }
 
     fn convert(mut self, source: &Tag, v4: bool, depth: usize) -> Result<Vec<Self>> {

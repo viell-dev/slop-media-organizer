@@ -76,7 +76,7 @@ fn frame_edits_keep_the_gap_the_table_and_unrelated_frames() -> Result<()> {
 }
 
 /// A frame of any length, as a tag of this version has it.
-fn long(version: u8, id: [u8; 4], flags: u8, body: &[u8]) -> Vec<u8> {
+pub(super) fn long(version: u8, id: [u8; 4], flags: u8, body: &[u8]) -> Vec<u8> {
     let size = tags::to_frame_len(body.len(), version == 4).unwrap();
     [&id, size.as_slice(), &[0, flags], body].concat()
 }
@@ -87,13 +87,15 @@ fn chapter_with(version: u8, name: u8, start: u32, children: &[Vec<u8>]) -> Vec<
     long(version, *b"CHAP", 0, &[header, children.concat()].concat())
 }
 
-fn seed_long(path: &Path, version: u8, frames: &[Vec<u8>]) -> Result<()> {
+/// A tag of any length.
+pub(super) fn long_tag(version: u8, frames: &[Vec<u8>]) -> Vec<u8> {
     let frames = frames.concat();
     let size = tags::to_frame_len(frames.len(), true).unwrap();
-    super::seed_tag(
-        path,
-        &[b"ID3", &[version, 0, 0][..], &size, &frames].concat(),
-    )
+    [b"ID3", &[version, 0, 0][..], &size, &frames].concat()
+}
+
+fn seed_long(path: &Path, version: u8, frames: &[Vec<u8>]) -> Result<()> {
+    super::seed_tag(path, &long_tag(version, frames))
 }
 
 #[test]
