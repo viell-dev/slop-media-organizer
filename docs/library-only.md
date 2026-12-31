@@ -48,6 +48,8 @@ These values belong to the file as the library knows it.
 - **They are lost when the library forgets the file**: when you delete the file, take it or its
   folder out of the library, or remove a custom tag. The app says so before, and for how many
   files.
+- **New files from a conversion or a rip can lose them** if you close the app while it waits for a
+  drive that does not answer.
 
 ## Keep them in the files where you can
 
