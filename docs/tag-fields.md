@@ -3,192 +3,28 @@
 This page lists every tag of the app: what it is for, and the field that each kind of metadata
 has for it. Look a tag up to see where a save puts it, or a field to see which tag shows it.
 
-The tables have what the app does before you change anything.
+The lists have what the app does before you change anything.
 [Where tags are stored](./tag-mapping.md) explains tags and fields, and how to choose other
 fields for your files. [What a save changes in a file](./metadata.md) is about whole kinds of
 metadata.
 
-## What each tag is for
-
 A tag that is not in your columns is in [**Manage Columns**](./columns.md#choose-the-columns), if
 it is not hidden on **Tag Mapping**.
 
-### The song and its album
+## How to read the lists
 
-| Tag            | What it is for                                                           |
-| -------------- | ------------------------------------------------------------------------ |
-| Title          | The name of the song, or of the video                                    |
-| Artist         | Who performs the song, as the cover credits it                           |
-| Album          | The album that the song is on                                            |
-| Album artist   | The artist of the whole album, which keeps an album with guests together |
-| Track          | The number of the song on its disc                                       |
-| Total tracks   | How many songs the disc has                                              |
-| Disc           | The number of the disc in a set                                          |
-| Total discs    | How many discs the set has                                               |
-| Release date   | When this release came out, as a year or a more exact date               |
-| Genre          | The kind of music                                                        |
-| Composer       | Who wrote the music                                                      |
-| Comment        | A free note                                                              |
-| Subtitle       | A second line of the title, such as `Reprise`                            |
-| Version        | Which version of the song it is, such as `Live` or `Radio Edit`          |
-| Album subtitle | A second line of the album title                                         |
-| Album version  | Which edition of the album it is, such as `Deluxe Edition`               |
-| Disc subtitle  | The name of one disc of a set                                            |
-| Description    | A longer text about the song or the video                                |
-| Keywords       | Words to find the file by                                                |
-| Grouping       | A group of your own choice that songs belong to                          |
-| Mood           | The mood of the music, such as `Calm`                                    |
-| Language       | The language that is sung or spoken                                      |
-| BPM            | The tempo, in beats per minute                                           |
-| Key            | The musical key, such as `Am`                                            |
-| ISRC           | The international code of the recording                                  |
-| Lyrics         | The words of the song                                                    |
-| Pictures       | The cover and other pictures in the file                                 |
-| Favorite       | The heart                                                                |
-| Rating         | The stars, from none to five                                             |
+Each tag has a line for every kind of metadata that has a field for it. A word before a field says
+what the app does with it at first:
 
-### Sort orders
+- **No word:** the field of the app, which starts as **Read and write**. A save stores the tag
+  there, and adds the field if it is missing.
+- **also:** a field of other programs, which starts as **Read and update**. The tag shows it where
+  the first field has no value. A save stores the value of the tag there too if the file has the
+  field. So none of them contradicts the tag, and clearing the tag clears them all.
+- **read only:** the tag shows it where the others have no value, and a save leaves it as it is.
+- **ignored:** the app does nothing with it, not even with **Remove all unmapped fields** on.
 
-| Tag               | What it is for                                            |
-| ----------------- | --------------------------------------------------------- |
-| Title sort        | The title as it is to be sorted, such as `Long Road, The` |
-| Artist sort       | The artist as it is to be sorted, such as `Fern, Ada`     |
-| Album sort        | The album as it is to be sorted                           |
-| Album artist sort | The album artist as it is to be sorted                    |
-| Composer sort     | The composer as it is to be sorted                        |
-
-### People
-
-| Tag               | What it is for                                                             |
-| ----------------- | -------------------------------------------------------------------------- |
-| Performer         | A musician, with the instrument in parentheses, as in `Nora Vale (guitar)` |
-| Conductor         | Who conducts                                                               |
-| Ensemble          | The orchestra, the choir or the band that plays                            |
-| Lyricist          | Who wrote the words                                                        |
-| Writer            | Who wrote the song, where music and words are not credited apart           |
-| Arranger          | Who arranged the music                                                     |
-| Remixer           | Who made the remix                                                         |
-| DJ mixer          | Who mixed the songs of a DJ mix together                                   |
-| Mixer             | Who mixed the recording                                                    |
-| Engineer          | Who recorded it                                                            |
-| Producer          | Who produced it                                                            |
-| Original artist   | Who first performed a song that this is a cover of                         |
-| Original lyricist | Who wrote the words of the original                                        |
-
-### The release
-
-| Tag                | What it is for                                                                  |
-| ------------------ | ------------------------------------------------------------------------------- |
-| Original album     | The album that the song first came out on                                       |
-| Original date      | When the music first came out, for an album that was released again             |
-| Recording date     | When the music was recorded                                                     |
-| Recording location | Where it was recorded                                                           |
-| Label              | The company that released the album                                             |
-| Label code         | The code of the label, as printed on many European releases                     |
-| Catalog number     | The number that the label gave the release                                      |
-| Barcode            | The barcode on the package                                                      |
-| Medium             | What the release came out on, such as `CD` or `Digital Media`                   |
-| Release type       | What kind of release it is, such as `album`, `ep` or `live`                     |
-| Release status     | How official it is, such as `official` or `bootleg`                             |
-| Release country    | The country that it was released in, as a code                                  |
-| Compilation        | `1` for an album with songs by different artists, so that players keep it whole |
-| Release series     | A series of releases that this one belongs to                                   |
-
-### Classical music
-
-| Tag             | What it is for                              |
-| --------------- | ------------------------------------------- |
-| Work            | The whole piece that the track is a part of |
-| Movement        | The name of the movement                    |
-| Movement number | The number of the movement in the work      |
-| Total movements | How many movements the work has             |
-
-### Rights, links and the file
-
-| Tag                   | What it is for                                       |
-| --------------------- | ---------------------------------------------------- |
-| Copyright             | Who has the rights to the music                      |
-| Recording copyright   | Who has the rights to the recording, the line with ℗ |
-| License               | The license of the recording, as a name or a link    |
-| Artist website        | The website of the artist                            |
-| Contact               | How to reach the artist or the label                 |
-| Recording website     | A page about this recording                          |
-| Source website        | Where the file comes from                            |
-| Label website         | The website of the label                             |
-| Radio station website | The website of a radio station                       |
-| Purchase information  | Where the recording is offered                       |
-| Payment website       | Where to pay for it                                  |
-| Encoded by            | The person or company that made the file             |
-| Encoder               | The software that made the file, with its settings   |
-| Original file name    | The name that the file had at first                  |
-| File owner            | Who owns or has licensed this copy                   |
-| Radio station         | The radio station that a recording is from           |
-
-### Loudness
-
-The app [plays songs equally loud](./sound.md#play-all-songs-equally-loud) with the first four of
-these, and can calculate them.
-
-| Tag                  | What it is for                                                        |
-| -------------------- | --------------------------------------------------------------------- |
-| Track gain           | How much louder or quieter the song is to play, in dB                 |
-| Track peak           | The loudest point of the song                                         |
-| Album gain           | The same for the album as a whole, so that its quiet songs stay quiet |
-| Album peak           | The loudest point of the album                                        |
-| Track range          | How far the loud and the quiet parts of the song are apart            |
-| Album range          | The same for the album                                                |
-| Reference loudness   | The loudness that the gains aim at                                    |
-| Relative volume      | A change of the volume that an older program has stored               |
-| MP3Gain undo         | What the program MP3Gain needs to take its change back                |
-| MP3Gain track range  | The quietest and the loudest point that MP3Gain found in the song     |
-| MP3Gain album range  | The same for the album                                                |
-| iTunes Sound Check   | The loudness values of iTunes                                         |
-| iTunes gapless data  | What iTunes needs to play songs without a gap                         |
-| iTunes gapless album | Whether iTunes plays the album without gaps, `1` or `0`               |
-
-### What programs keep for themselves
-
-| Tag                             | What it is for                                                    |
-| ------------------------------- | ----------------------------------------------------------------- |
-| Play count                      | How often another player has played the song                      |
-| Private frames                  | Data that another program has put into an MP3 file for itself     |
-| Unique file identifiers         | A code by which a database knows the file                         |
-| CD identifier                   | The layout of the CD that the song was ripped from                |
-| CD table of contents            | The same, as text                                                 |
-| Disc ID                         | The code of the CD in an online database of discs                 |
-| AccurateRip disc ID             | The code by which AccurateRip checks a rip                        |
-| iTunes CDDB IDs                 | The codes with which iTunes looked the CD up                      |
-| iTunes CDDB data                | What iTunes got from that lookup                                  |
-| iTunes content ID               | The number of the song in the iTunes Store                        |
-| iTunes artist ID                | The number of the artist there                                    |
-| iTunes album ID                 | The number of the album there                                     |
-| iTunes composer ID              | The number of the composer there                                  |
-| iTunes genre ID                 | The number of the genre there                                     |
-| iTunes storefront ID            | The country of the store that the song was bought in              |
-| iTunes account ID               | The account that bought it                                        |
-| MusicBrainz recording ID        | The recording in the MusicBrainz database                         |
-| MusicBrainz release track ID    | The track on one release there                                    |
-| MusicBrainz release ID          | The release, which is one edition of an album                     |
-| MusicBrainz release group ID    | The album with all its editions                                   |
-| MusicBrainz artist ID           | The artist of the song                                            |
-| MusicBrainz release artist ID   | The artist of the album                                           |
-| MusicBrainz work ID             | The composition that is performed                                 |
-| MusicBrainz disc ID             | The CD by the layout of its tracks                                |
-| MusicBrainz composer ID         | The composer                                                      |
-| MusicBrainz original artist ID  | The artist of the original                                        |
-| MusicBrainz original release ID | The release of the original                                       |
-| AcoustID                        | The song in the AcoustID database, which knows music by its sound |
-| AcoustID fingerprint            | The fingerprint of the sound that the AcoustID was found with     |
-
-[Look Up Tags](./lookup.md) fills in the MusicBrainz IDs, and finds the same release again by
-them.
-
-## How to read the tables
-
-Each column of a table is a kind of metadata. MP2 files have the same metadata as MP3 files, and
-`.m4b`, `.mp4`, `.m4v` and `.mov` files the same as M4A files. RF64 and BW64 files, which are long
-WAV recordings, use the ID3 and RIFF INFO fields of WAV files. The tables are wider than the page:
-scroll one sideways to see the other kinds.
+These are the kinds of metadata, and the files that have them:
 
 - **ID3** is the ID3v2 tag of MP3, AAC, TTA, WAV, AIFF, DSF and DSDIFF files. `TXXX:` stands for a
   text field with that description, which is where programs put what ID3 has no field for.
@@ -210,8 +46,10 @@ scroll one sideways to see the other kinds.
 - **RIFF INFO** is for WAV files. The app also reads it in AVI files, but does not write it there.
 - **Windows Media** is for [songs and videos](#windows-media-files) in WMA, WMV and ASF files.
 
-Matroska and WebM files have [a table of their own](#matroska-files), as their fields can also have
-a level.
+MP2 files have the same metadata as MP3 files, and `.m4b`, `.mp4`, `.m4v` and `.mov` files the same
+as M4A files. RF64 and BW64 files, which are long WAV recordings, use the ID3 and RIFF INFO fields
+of WAV files. Matroska and WebM files have [a table of their own](#matroska-files), as their fields
+can also have a level.
 
 Four more kinds of metadata have a field for only a few tags:
 
@@ -226,7 +64,7 @@ Four more kinds of metadata have a field for only a few tags:
 A tag shows the value of the first of its fields that has one. ID3v2 comes first, then Vorbis
 comments, MP4, Windows Media, Matroska, APE, RIFF INFO, AIFF text, DSDIFF text and ID3v1, and within
 each kind the field of the app before those of other programs. Fields that are only read come last.
-[Dates](#release-date) differ in this. What a file cannot store,
+[Dates](#which-date-counts) differ in this. What a file cannot store,
 [only the library keeps](./library-only.md).
 
 In the tag editor, [**Save Information**](./saving.md#look-before-you-save) names the tag, the kind
@@ -237,119 +75,1298 @@ If the file changed during an edit, **Review Edits** compares your edit with the
 read from the file. **In file** takes that value for the whole tag, including all its values when
 there are several.
 
-## Fields of the app
+## The tags
 
-These fields start as **Read and write**. A save stores the tag there and adds a missing field.
-For **Lyrics**, it adds the field for an edit, including one kept in the library. It does not
-copy another version of the lyrics there just because you saved another tag.
+### The song and its album
 
-| Tag                             | ID3                                      | Vorbis comment                 | APE                            | MP4                                 | RIFF INFO | Windows Media                    |
-| ------------------------------- | ---------------------------------------- | ------------------------------ | ------------------------------ | ----------------------------------- | --------- | -------------------------------- |
-| Title                           | `TIT2`                                   | `TITLE`                        | `Title`                        | `©nam` atom                         | `INAM`    | `Title`                          |
-| Artist                          | `TPE1`                                   | `ARTIST`                       | `Artist`                       | `©ART` atom                         | `IART`    | `Author`                         |
-| Album                           | `TALB`                                   | `ALBUM`                        | `Album`                        | `©alb` atom                         | `IPRD`    | `WM/AlbumTitle`                  |
-| Album artist                    | `TPE2`                                   | `ALBUMARTIST`                  | `Album Artist`                 | `aART` atom                         |           | `WM/AlbumArtist`                 |
-| Track                           | `TRCK`                                   | `TRACKNUMBER`                  | `Track`                        | `trkn` atom                         | `ITRK`    | `WM/TrackNumber`                 |
-| Total tracks                    | `TRCK`                                   | `TRACKTOTAL`                   | `Track`                        | `trkn` atom                         |           | `TRACKTOTAL`                     |
-| Disc                            | `TPOS`                                   | `DISCNUMBER`                   | `Disc`                         | `disk` atom                         |           | `WM/PartOfSet`                   |
-| Total discs                     | `TPOS`                                   | `DISCTOTAL`                    | `Disc`                         | `disk` atom                         |           | `WM/PartOfSet`                   |
-| Release date                    | `TDRC`                                   | `DATE`                         | `Year`                         | `©day` atom                         | `ICRD`    | `WM/Year`                        |
-| Genre                           | `TCON`                                   | `GENRE`                        | `Genre`                        | `©gen` atom                         | `IGNR`    | `WM/Genre`                       |
-| Composer                        | `TCOM`                                   | `COMPOSER`                     | `Composer`                     | `©wrt` atom                         | `IMUS`    | `WM/Composer`                    |
-| Comment                         | `COMM`                                   | `COMMENT`                      | `Comment`                      | `©cmt` atom                         | `ICMT`    | `Description`                    |
-| Lyrics                          | `USLT`                                   | `LYRICS`                       | `Lyrics`                       | `©lyr` atom                         |           | `WM/Lyrics`                      |
-| Title sort                      | `TSOT`                                   | `TITLESORT`                    | `Titlesort`                    | `sonm` atom                         |           | `WM/TitleSortOrder`              |
-| Artist sort                     | `TSOP`                                   | `ARTISTSORT`                   | `Artistsort`                   | `soar` atom                         |           | `WM/ArtistSortOrder`             |
-| Album sort                      | `TSOA`                                   | `ALBUMSORT`                    | `Albumsort`                    | `soal` atom                         |           | `WM/AlbumSortOrder`              |
-| Album artist sort               | `TSO2`                                   | `ALBUMARTISTSORT`              | `Albumartistsort`              | `soaa` atom                         |           | `WM/AlbumArtistSortOrder`        |
-| Composer sort                   | `TSOC`                                   | `COMPOSERSORT`                 | `Composersort`                 | `soco` atom                         |           | `WM/ComposerSortOrder`           |
-| Original artist                 | `TOPE`                                   | `ORIGINALARTIST`               | `Original Artist`              | `ORIGINAL ARTIST`                   |           | `WM/OriginalArtist`              |
-| Original lyricist               | `TOLY`                                   | `ORIGINAL LYRICIST`            | `Original Lyricist`            | `ORIGINAL LYRICIST`                 |           | `ORIGINAL LYRICIST`              |
-| Original album                  | `TOAL`                                   | `ORIGINALALBUM`                | `Originalalbum`                | `ORIGINAL ALBUM`                    |           | `WM/OriginalAlbumTitle`          |
-| Original date                   | `TDOR`                                   | `ORIGINALDATE`                 | `Originaldate`                 | `ORIGINALDATE`                      |           | `WM/OriginalReleaseTime`         |
-| Recording date                  | `TXXX:RECORDINGDATE`                     | `RECORDINGDATE`                | `Recordingdate`                | `RECORDINGDATE`                     |           | `RECORDINGDATE`                  |
-| Conductor                       | `TPE3`                                   | `CONDUCTOR`                    | `Conductor`                    | `CONDUCTOR`                         |           | `WM/Conductor`                   |
-| Performer                       | `TXXX:PERFORMER`                         | `PERFORMER`                    | `Performer`                    | `PERFORMER`                         |           | `PERFORMER`                      |
-| Ensemble                        | `TXXX:ENSEMBLE`                          | `ENSEMBLE`                     | `Ensemble`                     | `ENSEMBLE`                          |           | `ENSEMBLE`                       |
-| Lyricist                        | `TEXT`                                   | `LYRICIST`                     | `Lyricist`                     | `LYRICIST`                          |           | `WM/Writer`                      |
-| Writer                          | `TXXX:Writer`                            | `WRITER`                       | `Writer`                       | `WRITER`                            | `IWRI`    | `WRITER`                         |
-| Arranger                        | `TIPL:arranger`                          | `ARRANGER`                     | `Arranger`                     | `ARRANGER`                          |           | `ARRANGER`                       |
-| Remixer                         | `TPE4`                                   | `REMIXER`                      | `MixArtist`                    | `REMIXER`                           |           | `WM/ModifiedBy`                  |
-| DJ mixer                        | `TIPL:DJ-mix`                            | `DJMIXER`                      | `Djmixer`                      | `DJMIXER`                           |           | `WM/DJMixer`                     |
-| Mixer                           | `TIPL:mix`                               | `MIXER`                        | `Mixer`                        | `MIXER`                             |           | `WM/Mixer`                       |
-| Engineer                        | `TIPL:engineer`                          | `ENGINEER`                     | `Engineer`                     | `ENGINEER`                          | `IENG`    | `WM/Engineer`                    |
-| Producer                        | `TIPL:producer`                          | `PRODUCER`                     | `Producer`                     | `PRODUCER`                          | `IPRO`    | `WM/Producer`                    |
-| Label                           | `TPUB`                                   | `LABEL`                        | `Label`                        | `LABEL`                             |           | `WM/Publisher`                   |
-| Label code                      | `TXXX:LABELCODE`                         | `LABELCODE`                    | `LC`                           | `LABELCODE`                         |           | `LABELCODE`                      |
-| Catalog number                  | `TXXX:CATALOGNUMBER`                     | `CATALOGNUMBER`                | `CatalogNumber`                | `CATALOGNUMBER`                     |           | `WM/CatalogNo`                   |
-| Barcode                         | `TXXX:BARCODE`                           | `BARCODE`                      | `Barcode`                      | `BARCODE`                           |           | `WM/Barcode`                     |
-| Medium                          | `TMED`                                   | `MEDIA`                        | `Media`                        | `MEDIA`                             | `IMED`    | `WM/Media`                       |
-| Release type                    | `TXXX:MusicBrainz Album Type`            | `RELEASETYPE`                  | `MUSICBRAINZ_ALBUMTYPE`        | `MusicBrainz Album Type`            |           | `RELEASETYPE`                    |
-| Release status                  | `TXXX:MusicBrainz Album Status`          | `RELEASESTATUS`                | `MUSICBRAINZ_ALBUMSTATUS`      | `MusicBrainz Album Status`          |           | `RELEASESTATUS`                  |
-| Release country                 | `TXXX:MusicBrainz Album Release Country` | `RELEASECOUNTRY`               | `Releasecountry`               | `MusicBrainz Album Release Country` |           | `RELEASECOUNTRY`                 |
-| Compilation                     | `TCMP`                                   | `COMPILATION`                  | `Compilation`                  | `cpil` atom                         |           | `WM/IsCompilation`               |
-| ISRC                            | `TSRC`                                   | `ISRC`                         | `ISRC`                         | `ISRC`                              |           | `WM/ISRC`                        |
-| BPM                             | `TBPM`                                   | `BPM`                          | `BPM`                          | `tmpo` atom                         |           | `WM/BeatsPerMinute`              |
-| Key                             | `TKEY`                                   | `KEY`                          | `Key`                          | `initialkey`                        |           | `WM/InitialKey`                  |
-| Mood                            | `TMOO`                                   | `MOOD`                         | `Mood`                         | `MOOD`                              |           | `WM/Mood`                        |
-| Language                        | `TLAN`                                   | `LANGUAGE`                     | `Language`                     | `LANGUAGE`                          | `ILNG`    | `WM/Language`                    |
-| Grouping                        | `TIT1`                                   | `GROUPING`                     | `Grouping`                     | `©grp` atom                         |           | `WM/ContentGroupDescription`     |
-| Work                            | `TXXX:WORK`                              | `WORK`                         | `Work`                         | `©wrk` atom                         |           | `WM/Work`                        |
-| Movement                        | `MVNM`                                   | `MOVEMENTNAME`                 | `MOVEMENTNAME`                 | `©mvn` atom                         |           | `MOVEMENTNAME`                   |
-| Movement number                 | `MVIN`                                   | `MOVEMENT`                     | `MOVEMENT`                     | `©mvi` atom                         |           | `MOVEMENT`                       |
-| Total movements                 | `MVIN`                                   | `MOVEMENTTOTAL`                | `MOVEMENTTOTAL`                | `©mvc` atom                         |           | `MOVEMENTTOTAL`                  |
-| Subtitle                        | `TIT3`                                   | `SUBTITLE`                     | `Subtitle`                     | `SUBTITLE`                          |           | `WM/SubTitle`                    |
-| Version                         | `TXXX:VERSION`                           | `VERSION`                      | `Version`                      | `VERSION`                           |           | `VERSION`                        |
-| Album subtitle                  | `TXXX:ALBUMSUBTITLE`                     | `ALBUMSUBTITLE`                | `AlbumSubtitle`                | `ALBUMSUBTITLE`                     |           | `ALBUMSUBTITLE`                  |
-| Album version                   | `TXXX:ALBUMVERSION`                      | `ALBUMVERSION`                 | `AlbumVersion`                 | `ALBUMVERSION`                      |           | `ALBUMVERSION`                   |
-| Disc subtitle                   | `TSST`                                   | `DISCSUBTITLE`                 | `DiscSubtitle`                 | `DISCSUBTITLE`                      |           | `WM/SetSubTitle`                 |
-| Description                     | `TXXX:DESCRIPTION`                       | `DESCRIPTION`                  | `Description`                  | `desc` atom                         |           | `WM/SubTitleDescription`         |
-| Keywords                        | `TXXX:KEYWORDS`                          | `KEYWORDS`                     | `Keywords`                     | `KEYWORDS`                          | `IKEY`    | `KEYWORDS`                       |
-| Recording location              | `TXXX:RECORDINGLOCATION`                 | `LOCATION`                     | `Record Location`              | `RECORDINGLOCATION`                 |           | `LOCATION`                       |
-| Copyright                       | `TCOP`                                   | `COPYRIGHT`                    | `Copyright`                    | `cprt` atom                         | `ICOP`    | `Copyright`                      |
-| Recording copyright             | `TPRO`                                   | `PRODUCED_NOTICE`              | `Publicationright`             | `©phg` atom                         |           | `PRODUCED_NOTICE`                |
-| License                         | `TXXX:LICENSE`                           | `LICENSE`                      | `License`                      | `LICENSE`                           |           | `LICENSE`                        |
-| Artist website                  | `WOAR`                                   | `WEBSITE`                      | `Weblink`                      | `URL_OFFICIAL_ARTIST_SITE`          |           | `WM/AuthorURL`                   |
-| Recording website               | `WOAF`                                   | `WWWAUDIOFILE`                 | `WWWAudioFile`                 | `WWWAUDIOFILE`                      |           | `WM/AudioFileURL`                |
-| Source website                  | `WOAS`                                   | `WWWAUDIOSOURCE`               | `WWWAudioSource`               | `WWWAUDIOSOURCE`                    |           | `WM/AudioSourceURL`              |
-| Label website                   | `WPUB`                                   | `WWWPUBLISHER`                 | `WWWPublisher`                 | `WWWPUBLISHER`                      |           | `WWWPUBLISHER`                   |
-| Radio station website           | `WORS`                                   | `WWWRADIOPAGE`                 | `WWWRadioPage`                 | `WWWRADIOPAGE`                      |           | `WWWRADIOPAGE`                   |
-| Purchase information            | `WCOM`                                   | `WWWCOMMERCIALINFO`            | `WWWCommercialInfo`            | `WWWCOMMERCIALINFO`                 |           | `WM/PromotionURL`                |
-| Payment website                 | `WPAY`                                   | `WWWPAYMENT`                   | `WWWPayment`                   | `WWWPAYMENT`                        |           | `WWWPAYMENT`                     |
-| Release series                  | `TXXX:SERIES`                            | `SERIES`                       | `Series`                       | `SERIES`                            |           | `SERIES`                         |
-| Contact                         | `TXXX:CONTACT`                           | `CONTACT`                      | `Contact`                      | `CONTACT`                           |           | `CONTACT`                        |
-| Encoded by                      | `TENC`                                   | `ENCODEDBY`                    | `EncodedBy`                    | `©enc` atom                         | `IENC`    | `WM/EncodedBy`                   |
-| Encoder                         | `TSSE`                                   | `ENCODERSETTINGS`              | `EncoderSettings`              | `©too` atom                         | `ISFT`    | `WM/EncodingSettings`            |
-| Original file name              | `TOFN`                                   | `ORIGINALFILENAME`             | `Originalfilename`             | `ORIGINAL FILENAME`                 |           | `WM/OriginalFilename`            |
-| File owner                      | `TOWN`                                   | `OWNER`                        | `Owner`                        | `ownr` atom                         |           | `OWNER`                          |
-| Radio station                   | `TRSN`                                   | `RADIO_STATION`                | `Radio Station`                | `RADIO_STATION`                     |           | `RADIO_STATION`                  |
-| Artist split                    | `TXXX:MO_ARTIST`                         | `MO_ARTIST`                    | `MO_ARTIST`                    | `MO_ARTIST`                         |           | `MO_ARTIST`                      |
-| Album artist split              | `TXXX:MO_ALBUMARTIST`                    | `MO_ALBUMARTIST`               | `MO_ALBUMARTIST`               | `MO_ALBUMARTIST`                    |           | `MO_ALBUMARTIST`                 |
-| Artist sort split               | `TXXX:MO_ARTISTSORT`                     | `MO_ARTISTSORT`                | `MO_ARTISTSORT`                | `MO_ARTISTSORT`                     |           | `MO_ARTISTSORT`                  |
-| Album artist sort split         | `TXXX:MO_ALBUMARTISTSORT`                | `MO_ALBUMARTISTSORT`           | `MO_ALBUMARTISTSORT`           | `MO_ALBUMARTISTSORT`                |           | `MO_ALBUMARTISTSORT`             |
-| Artist names                    | `TXXX:ARTISTS`                           | `ARTISTS`                      | `Artists`                      | `ARTISTS`                           |           | `WM/ARTISTS`                     |
-| Album artist names              | `TXXX:ALBUMARTISTS`                      | `ALBUMARTISTS`                 | `ALBUMARTISTS`                 | `ALBUMARTISTS`                      |           | `WM/ALBUMARTISTS`                |
-| MusicBrainz recording ID        | `UFID:http://musicbrainz.org`            | `MUSICBRAINZ_TRACKID`          | `MUSICBRAINZ_TRACKID`          | `MusicBrainz Track Id`              |           | `MusicBrainz/Track Id`           |
-| MusicBrainz release track ID    | `TXXX:MusicBrainz Release Track Id`      | `MUSICBRAINZ_RELEASETRACKID`   | `MUSICBRAINZ_RELEASETRACKID`   | `MusicBrainz Release Track Id`      |           | `MusicBrainz/Release Track Id`   |
-| MusicBrainz release ID          | `TXXX:MusicBrainz Album Id`              | `MUSICBRAINZ_ALBUMID`          | `MUSICBRAINZ_ALBUMID`          | `MusicBrainz Album Id`              |           | `MusicBrainz/Album Id`           |
-| MusicBrainz release group ID    | `TXXX:MusicBrainz Release Group Id`      | `MUSICBRAINZ_RELEASEGROUPID`   | `MUSICBRAINZ_RELEASEGROUPID`   | `MusicBrainz Release Group Id`      |           | `MusicBrainz/Release Group Id`   |
-| MusicBrainz artist ID           | `TXXX:MusicBrainz Artist Id`             | `MUSICBRAINZ_ARTISTID`         | `MUSICBRAINZ_ARTISTID`         | `MusicBrainz Artist Id`             |           | `MusicBrainz/Artist Id`          |
-| MusicBrainz release artist ID   | `TXXX:MusicBrainz Album Artist Id`       | `MUSICBRAINZ_ALBUMARTISTID`    | `MUSICBRAINZ_ALBUMARTISTID`    | `MusicBrainz Album Artist Id`       |           | `MusicBrainz/Album Artist Id`    |
-| MusicBrainz work ID             | `TXXX:MusicBrainz Work Id`               | `MUSICBRAINZ_WORKID`           | `MUSICBRAINZ_WORKID`           | `MusicBrainz Work Id`               |           | `MusicBrainz/Work Id`            |
-| MusicBrainz disc ID             | `TXXX:MusicBrainz Disc Id`               | `MUSICBRAINZ_DISCID`           | `MUSICBRAINZ_DISCID`           | `MusicBrainz Disc Id`               |           | `MusicBrainz/Disc Id`            |
-| MusicBrainz composer ID         | `TXXX:MusicBrainz Composer Id`           | `MUSICBRAINZ_COMPOSERID`       | `MUSICBRAINZ_COMPOSERID`       | `MusicBrainz Composer Id`           |           | `MusicBrainz/Composer Id`        |
-| MusicBrainz original artist ID  | `TXXX:MusicBrainz Original Artist Id`    | `MUSICBRAINZ_ORIGINALARTISTID` | `MUSICBRAINZ_ORIGINALARTISTID` | `MusicBrainz Original Artist Id`    |           | `MusicBrainz/Original Artist Id` |
-| MusicBrainz original release ID | `TXXX:MusicBrainz Original Album Id`     | `MUSICBRAINZ_ORIGINALALBUMID`  | `MUSICBRAINZ_ORIGINALALBUMID`  | `MusicBrainz Original Album Id`     |           | `MusicBrainz/Original Album Id`  |
-| Track gain                      | `TXXX:REPLAYGAIN_TRACK_GAIN`             | `REPLAYGAIN_TRACK_GAIN`        | `REPLAYGAIN_TRACK_GAIN`        | `replaygain_track_gain`             |           | `REPLAYGAIN_TRACK_GAIN`          |
-| Track peak                      | `TXXX:REPLAYGAIN_TRACK_PEAK`             | `REPLAYGAIN_TRACK_PEAK`        | `REPLAYGAIN_TRACK_PEAK`        | `replaygain_track_peak`             |           | `REPLAYGAIN_TRACK_PEAK`          |
-| Album gain                      | `TXXX:REPLAYGAIN_ALBUM_GAIN`             | `REPLAYGAIN_ALBUM_GAIN`        | `REPLAYGAIN_ALBUM_GAIN`        | `replaygain_album_gain`             |           | `REPLAYGAIN_ALBUM_GAIN`          |
-| Album peak                      | `TXXX:REPLAYGAIN_ALBUM_PEAK`             | `REPLAYGAIN_ALBUM_PEAK`        | `REPLAYGAIN_ALBUM_PEAK`        | `replaygain_album_peak`             |           | `REPLAYGAIN_ALBUM_PEAK`          |
-| Favorite                        | `TXXX:MO_FAVORITE`                       | `MO_FAVORITE`                  | `MO_FAVORITE`                  | `MO_FAVORITE`                       |           | `MO_FAVORITE`                    |
-| Rating                          | `TXXX:FMPS_Rating`                       | `FMPS_RATING`                  | `FMPS_RATING`                  | `FMPS_Rating`                       |           | `FMPS_RATING`                    |
+#### Title
 
-Most of them are those that [MusicBrainz
+The name of the song, or of the video.
+
+- ID3: `TIT2`
+- Vorbis comment: `TITLE`
+- APE: `Title`
+- MP4: `©nam` atom
+- Windows Media: `Title`
+- RIFF INFO: `INAM`
+
+#### Artist
+
+Who performs the song, as the cover credits it.
+
+- ID3: `TPE1`
+- Vorbis comment: `ARTIST`
+- APE: `Artist`
+- MP4: `©ART` atom
+- Windows Media: `Author`
+- RIFF INFO: `IART`
+
+#### Album
+
+The album that the song is on.
+
+- ID3: `TALB`
+- Vorbis comment: `ALBUM`
+- APE: `Album`
+- MP4: `©alb` atom
+- Windows Media: `WM/AlbumTitle`
+- RIFF INFO: `IPRD`
+
+#### Album artist
+
+The artist of the whole album, which keeps an album with guests together.
+
+- ID3: `TPE2`; also `TXXX:ALBUM ARTIST`, `TXXX:ALBUMARTIST`, `TXXX:AlbumArtist`
+- Vorbis comment: `ALBUMARTIST`; also `ALBUM ARTIST`, `ALBUM_ARTIST`
+- APE: `Album Artist`; also `ALBUMARTIST`, `ALBUM_ARTIST`
+- MP4: `aART` atom
+- Windows Media: `WM/AlbumArtist`
+- RIFF INFO: also `IAAR`
+
+#### Track
+
+The number of the song on its disc.
+
+- ID3: `TRCK`
+- Vorbis comment: `TRACKNUMBER`
+- APE: `Track`
+- MP4: `trkn` atom
+- Windows Media: `WM/TrackNumber`; also `WM/Track`
+- RIFF INFO: `ITRK`; also `IPRT`
+
+#### Total tracks
+
+How many songs the disc has.
+
+- ID3: `TRCK`
+- Vorbis comment: `TRACKTOTAL`; also `TOTALTRACKS`
+- APE: `Track`
+- MP4: `trkn` atom
+- Windows Media: `TRACKTOTAL`
+
+#### Disc
+
+The number of the disc in a set.
+
+- ID3: `TPOS`
+- Vorbis comment: `DISCNUMBER`
+- APE: `Disc`
+- MP4: `disk` atom
+- Windows Media: `WM/PartOfSet`
+
+#### Total discs
+
+How many discs the set has.
+
+- ID3: `TPOS`
+- Vorbis comment: `DISCTOTAL`; also `TOTALDISCS`
+- APE: `Disc`
+- MP4: `disk` atom
+- Windows Media: `WM/PartOfSet`
+
+#### Release date
+
+When this release came out, as a year or a more exact date.
+
+- ID3: `TDRC`; also `TDRL`, `TXXX:RELEASEDATE`, `TXXX:RELEASEYEAR`
+- Vorbis comment: `DATE`; also `RELEASEDATE`, `RELEASE DATE`, `RELEASEYEAR`, `YEAR`
+- APE: `Year`; also `Releasedate`, `Release Date`, `ReleaseYear`
+- MP4: `©day` atom; also `RELEASEDATE`, `RELEASE DATE`
+- Windows Media: `WM/Year`; also `date`
+- RIFF INFO: `ICRD`
+
+#### Genre
+
+The kind of music.
+
+- ID3: `TCON`
+- Vorbis comment: `GENRE`
+- APE: `Genre`
+- MP4: `©gen` atom
+- Windows Media: `WM/Genre`
+- RIFF INFO: `IGNR`
+
+#### Composer
+
+Who wrote the music.
+
+- ID3: `TCOM`
+- Vorbis comment: `COMPOSER`
+- APE: `Composer`
+- MP4: `©wrt` atom
+- Windows Media: `WM/Composer`
+- RIFF INFO: `IMUS`
+
+#### Comment
+
+A free note.
+
+- ID3: `COMM`
+- Vorbis comment: `COMMENT`
+- APE: `Comment`
+- MP4: `©cmt` atom
+- Windows Media: `Description`
+- RIFF INFO: `ICMT`
+
+#### Subtitle
+
+A second line of the title, such as `Reprise`.
+
+- ID3: `TIT3`
+- Vorbis comment: `SUBTITLE`
+- APE: `Subtitle`
+- MP4: `SUBTITLE`
+- Windows Media: `WM/SubTitle`
+
+#### Version
+
+Which version of the song it is, such as `Live` or `Radio Edit`.
+
+- ID3: `TXXX:VERSION`
+- Vorbis comment: `VERSION`
+- APE: `Version`
+- MP4: `VERSION`
+- Windows Media: `VERSION`
+
+#### Album subtitle
+
+A second line of the album title.
+
+- ID3: `TXXX:ALBUMSUBTITLE`
+- Vorbis comment: `ALBUMSUBTITLE`
+- APE: `AlbumSubtitle`
+- MP4: `ALBUMSUBTITLE`
+- Windows Media: `ALBUMSUBTITLE`
+
+#### Album version
+
+Which edition of the album it is, such as `Deluxe Edition`.
+
+- ID3: `TXXX:ALBUMVERSION`; read only: `TXXX:MusicBrainz Album Comment`
+- Vorbis comment: `ALBUMVERSION`; read only: `MUSICBRAINZ_ALBUMCOMMENT`
+- APE: `AlbumVersion`; read only: `MUSICBRAINZ_ALBUMCOMMENT`
+- MP4: `ALBUMVERSION`; read only: `MusicBrainz Album Comment`
+- Windows Media: `ALBUMVERSION`
+
+#### Disc subtitle
+
+The name of one disc of a set.
+
+- ID3: `TSST`
+- Vorbis comment: `DISCSUBTITLE`; also `SETSUBTITLE`
+- APE: `DiscSubtitle`
+- MP4: `DISCSUBTITLE`
+- Windows Media: `WM/SetSubTitle`
+
+#### Description
+
+A longer text about the song or the video.
+
+- ID3: `TXXX:DESCRIPTION`
+- Vorbis comment: `DESCRIPTION`
+- APE: `Description`
+- MP4: `desc` atom
+- Windows Media: `WM/SubTitleDescription`
+
+#### Keywords
+
+Words to find the file by.
+
+- ID3: `TXXX:KEYWORDS`
+- Vorbis comment: `KEYWORDS`
+- APE: `Keywords`
+- MP4: `KEYWORDS`
+- Windows Media: `KEYWORDS`
+- RIFF INFO: `IKEY`
+
+#### Grouping
+
+A group of your own choice that songs belong to.
+
+- ID3: `TIT1`; read only: `GRP1`
+- Vorbis comment: `GROUPING`
+- APE: `Grouping`
+- MP4: `©grp` atom
+- Windows Media: `WM/ContentGroupDescription`
+
+#### Mood
+
+The mood of the music, such as `Calm`.
+
+- ID3: `TMOO`; also `TXXX:MOOD`, `TXXX:mood`
+- Vorbis comment: `MOOD`
+- APE: `Mood`
+- MP4: `MOOD`
+- Windows Media: `WM/Mood`
+
+#### Language
+
+The language that is sung or spoken.
+
+- ID3: `TLAN`
+- Vorbis comment: `LANGUAGE`
+- APE: `Language`
+- MP4: `LANGUAGE`
+- Windows Media: `WM/Language`
+- RIFF INFO: `ILNG`
+
+#### BPM
+
+The tempo, in beats per minute.
+
+- ID3: `TBPM`
+- Vorbis comment: `BPM`
+- APE: `BPM`
+- MP4: `tmpo` atom
+- Windows Media: `WM/BeatsPerMinute`
+
+#### Key
+
+The musical key, such as `Am`.
+
+- ID3: `TKEY`
+- Vorbis comment: `KEY`; also `INITIALKEY`
+- APE: `Key`; also `InitialKey`
+- MP4: `initialkey`; also `KEY`
+- Windows Media: `WM/InitialKey`
+
+#### ISRC
+
+The international code of the recording.
+
+- ID3: `TSRC`
+- Vorbis comment: `ISRC`
+- APE: `ISRC`
+- MP4: `ISRC`
+- Windows Media: `WM/ISRC`
+
+#### Lyrics
+
+The words of the song.
+
+- ID3: `USLT`; read only: `USLT:Unsynchronized Lyrics`, `TXXX:LYRICS`, `TXXX:UNSYNCEDLYRICS`;
+  ignored: `SYLT`
+- Vorbis comment: `LYRICS`; read only: `UNSYNCEDLYRICS`
+- APE: `Lyrics`; read only: `UnsyncedLyrics`
+- MP4: `©lyr` atom
+- Windows Media: `WM/Lyrics`
+
+#### Pictures
+
+The cover and other pictures in the file.
+
+- ID3: `APIC`
+- Vorbis comment: `METADATA_BLOCK_PICTURE`; ignored: `COVERARTMIME`
+- APE: `Cover Art (…)`
+- MP4: `covr` atom
+- Windows Media: `WM/Picture`
+
+#### Favorite
+
+The heart.
+
+- ID3: `TXXX:MO_FAVORITE`
+- Vorbis comment: `MO_FAVORITE`
+- APE: `MO_FAVORITE`
+- MP4: `MO_FAVORITE`
+- Windows Media: `MO_FAVORITE`
+
+#### Rating
+
+The stars, from none to five.
+
+- ID3: `TXXX:FMPS_Rating`; also `TXXX:FMPS_RATING`; ignored: `TXXX:RATING`, `TXXX:Rating`,
+  `TXXX:rating`, `POPM`
+- Vorbis comment: `FMPS_RATING`; ignored: `RATING`
+- APE: `FMPS_RATING`; ignored: `Rating`
+- MP4: `FMPS_Rating`; also `FMPS_RATING`; ignored: `rate` atom, `RATING`, `Rating`
+- Windows Media: `FMPS_RATING`, `WM/SharedUserRating`
+- RIFF INFO: ignored: `IRTD`
+
+### Sort orders
+
+#### Title sort
+
+The title as it is to be sorted, such as `Long Road, The`.
+
+- ID3: `TSOT`
+- Vorbis comment: `TITLESORT`; also `TITLESORTORDER`
+- APE: `Titlesort`
+- MP4: `sonm` atom
+- Windows Media: `WM/TitleSortOrder`
+
+#### Artist sort
+
+The artist as it is to be sorted, such as `Fern, Ada`.
+
+- ID3: `TSOP`
+- Vorbis comment: `ARTISTSORT`; also `ARTISTSORTORDER`
+- APE: `Artistsort`
+- MP4: `soar` atom
+- Windows Media: `WM/ArtistSortOrder`
+
+#### Album sort
+
+The album as it is to be sorted.
+
+- ID3: `TSOA`
+- Vorbis comment: `ALBUMSORT`; also `ALBUMSORTORDER`
+- APE: `Albumsort`
+- MP4: `soal` atom
+- Windows Media: `WM/AlbumSortOrder`
+
+#### Album artist sort
+
+The album artist as it is to be sorted.
+
+- ID3: `TSO2`; also `TXXX:ALBUMARTISTSORT`, `TXXX:#Helium Album Artist Sort Order`
+- Vorbis comment: `ALBUMARTISTSORT`; also `ALBUMARTISTSORTORDER`
+- APE: `Albumartistsort`
+- MP4: `soaa` atom
+- Windows Media: `WM/AlbumArtistSortOrder`
+
+#### Composer sort
+
+The composer as it is to be sorted.
+
+- ID3: `TSOC`; also `TXXX:COMPOSERSORT`
+- Vorbis comment: `COMPOSERSORT`; also `COMPOSERSORTORDER`
+- APE: `Composersort`
+- MP4: `soco` atom
+- Windows Media: `WM/ComposerSortOrder`
+
+### Artists one by one
+
+These belong to the tags that they are named after. [Several artists](#several-artists)
+explains them.
+
+#### Artist split
+
+The names in the text of **Artist**, and what is between them.
+
+- ID3: `TXXX:MO_ARTIST`; read only: `TXXX:#Helium Multiple Artists`, `TXXX:H2_MULTIPLE_ARTISTS`
+- Vorbis comment: `MO_ARTIST`; read only: `H2_MULTIPLE_ARTISTS`
+- APE: `MO_ARTIST`; read only: `H2_MULTIPLE_ARTISTS`, `H2_MultipleArtists`
+- MP4: `MO_ARTIST`; read only: `muar` atom
+- Windows Media: `MO_ARTIST`
+- RIFF INFO: read only: `MART`
+
+#### Artist names
+
+The names in **Artist** alone, as separate values.
+
+- ID3: `TXXX:ARTISTS`; also `TXXX:Artists`
+- Vorbis comment: `ARTISTS`
+- APE: `Artists`
+- MP4: `ARTISTS`
+- Windows Media: `WM/ARTISTS`
+
+#### Album artist split
+
+The names in **Album artist**, and what is between them.
+
+- ID3: `TXXX:MO_ALBUMARTIST`
+- Vorbis comment: `MO_ALBUMARTIST`
+- APE: `MO_ALBUMARTIST`
+- MP4: `MO_ALBUMARTIST`
+- Windows Media: `MO_ALBUMARTIST`
+
+#### Album artist names
+
+The names in **Album artist** alone, as separate values.
+
+- ID3: `TXXX:ALBUMARTISTS`; also `TXXX:ALBUM_ARTISTS`, `TXXX:ALBUM ARTISTS`
+- Vorbis comment: `ALBUMARTISTS`; also `ALBUM_ARTISTS`, `ALBUM ARTISTS`
+- APE: `ALBUMARTISTS`; also `ALBUM_ARTISTS`, `ALBUM ARTISTS`
+- MP4: `ALBUMARTISTS`; also `ALBUM_ARTISTS`, `ALBUM ARTISTS`
+- Windows Media: `WM/ALBUMARTISTS`
+
+#### Artist sort split
+
+The names in **Artist sort**, and what is between them.
+
+- ID3: `TXXX:MO_ARTISTSORT`
+- Vorbis comment: `MO_ARTISTSORT`
+- APE: `MO_ARTISTSORT`
+- MP4: `MO_ARTISTSORT`
+- Windows Media: `MO_ARTISTSORT`
+
+#### Album artist sort split
+
+The names in **Album artist sort**, and what is between them.
+
+- ID3: `TXXX:MO_ALBUMARTISTSORT`
+- Vorbis comment: `MO_ALBUMARTISTSORT`
+- APE: `MO_ALBUMARTISTSORT`
+- MP4: `MO_ALBUMARTISTSORT`
+- Windows Media: `MO_ALBUMARTISTSORT`
+
+### People
+
+#### Performer
+
+A musician, with the instrument in parentheses, as in `Nora Vale (guitar)`.
+
+- ID3: `TXXX:PERFORMER`; also `TXXX:Performer`, `TMCL`
+- Vorbis comment: `PERFORMER`
+- APE: `Performer`
+- MP4: `PERFORMER`; also `©prf` atom
+- Windows Media: `PERFORMER`
+
+#### Conductor
+
+Who conducts.
+
+- ID3: `TPE3`
+- Vorbis comment: `CONDUCTOR`
+- APE: `Conductor`
+- MP4: `CONDUCTOR`; also `©con` atom
+- Windows Media: `WM/Conductor`
+
+#### Ensemble
+
+The orchestra, the choir or the band that plays.
+
+- ID3: `TXXX:ENSEMBLE`
+- Vorbis comment: `ENSEMBLE`
+- APE: `Ensemble`
+- MP4: `ENSEMBLE`
+- Windows Media: `ENSEMBLE`
+
+#### Lyricist
+
+Who wrote the words.
+
+- ID3: `TEXT`
+- Vorbis comment: `LYRICIST`
+- APE: `Lyricist`
+- MP4: `LYRICIST`
+- Windows Media: `WM/Writer`
+
+#### Writer
+
+Who wrote the song, where music and words are not credited apart.
+
+- ID3: `TXXX:Writer`; also `TXXX:WRITER`
+- Vorbis comment: `WRITER`
+- APE: `Writer`
+- MP4: `WRITER`
+- Windows Media: `WRITER`
+- RIFF INFO: `IWRI`
+
+#### Arranger
+
+Who arranged the music.
+
+- ID3: `TIPL:arranger`; also `TXXX:ARRANGER`
+- Vorbis comment: `ARRANGER`
+- APE: `Arranger`
+- MP4: `ARRANGER`; also `©arg` atom
+- Windows Media: `ARRANGER`
+
+#### Remixer
+
+Who made the remix.
+
+- ID3: `TPE4`
+- Vorbis comment: `REMIXER`; also `MIXARTIST`
+- APE: `MixArtist`; also `Remixer`
+- MP4: `REMIXER`
+- Windows Media: `WM/ModifiedBy`
+
+#### DJ mixer
+
+Who mixed the songs of a DJ mix together.
+
+- ID3: `TIPL:DJ-mix`; also `TXXX:DJMIXER`
+- Vorbis comment: `DJMIXER`
+- APE: `Djmixer`; also `DJ Mixer`
+- MP4: `DJMIXER`
+- Windows Media: `WM/DJMixer`
+
+#### Mixer
+
+Who mixed the recording.
+
+- ID3: `TIPL:mix`; also `TXXX:MIXER`
+- Vorbis comment: `MIXER`
+- APE: `Mixer`
+- MP4: `MIXER`
+- Windows Media: `WM/Mixer`
+
+#### Engineer
+
+Who recorded it.
+
+- ID3: `TIPL:engineer`; also `TXXX:ENGINEER`
+- Vorbis comment: `ENGINEER`
+- APE: `Engineer`
+- MP4: `ENGINEER`; also `©sne` atom
+- Windows Media: `WM/Engineer`
+- RIFF INFO: `IENG`
+
+#### Producer
+
+Who produced it.
+
+- ID3: `TIPL:producer`; also `TXXX:PRODUCER`
+- Vorbis comment: `PRODUCER`
+- APE: `Producer`
+- MP4: `PRODUCER`; also `©prd` atom
+- Windows Media: `WM/Producer`
+- RIFF INFO: `IPRO`
+
+#### Original artist
+
+Who first performed a song that this is a cover of.
+
+- ID3: `TOPE`
+- Vorbis comment: `ORIGINALARTIST`; also `ORIGINAL ARTIST`
+- APE: `Original Artist`; also `OriginalArtist`
+- MP4: `ORIGINAL ARTIST`; also `ORIGINALARTIST`, `©ope` atom
+- Windows Media: `WM/OriginalArtist`
+
+#### Original lyricist
+
+Who wrote the words of the original.
+
+- ID3: `TOLY`
+- Vorbis comment: `ORIGINAL LYRICIST`; also `ORIGINALLYRICIST`
+- APE: `Original Lyricist`; also `OriginalLyricist`
+- MP4: `ORIGINAL LYRICIST`; also `ORIGINALLYRICIST`
+- Windows Media: `ORIGINAL LYRICIST`
+
+### The release
+
+#### Original album
+
+The album that the song first came out on.
+
+- ID3: `TOAL`
+- Vorbis comment: `ORIGINALALBUM`; also `ORIGINAL ALBUM`
+- APE: `Originalalbum`; also `Original Album`
+- MP4: `ORIGINAL ALBUM`; also `ORIGINALALBUM`
+- Windows Media: `WM/OriginalAlbumTitle`
+
+#### Original date
+
+When the music first came out, for an album that was released again.
+
+- ID3: `TDOR`
+- Vorbis comment: `ORIGINALDATE`; also `ORIGINALYEAR`
+- APE: `Originaldate`; also `OriginalYear`
+- MP4: `ORIGINALDATE`; also `ORIGINAL YEAR`, `ORIGINALYEAR`
+- Windows Media: `WM/OriginalReleaseTime`; also `WM/OriginalReleaseYear`
+
+#### Recording date
+
+When the music was recorded.
+
+- ID3: `TXXX:RECORDINGDATE`
+- Vorbis comment: `RECORDINGDATE`
+- APE: `Recordingdate`; also `Record Date`
+- MP4: `RECORDINGDATE`
+- Windows Media: `RECORDINGDATE`
+
+#### Recording location
+
+Where it was recorded.
+
+- ID3: `TXXX:RECORDINGLOCATION`
+- Vorbis comment: `LOCATION`; also `RECORDINGLOCATION`
+- APE: `Record Location`; also `RecordingLocation`
+- MP4: `RECORDINGLOCATION`
+- Windows Media: `LOCATION`
+
+#### Label
+
+The company that released the album.
+
+- ID3: `TPUB`
+- Vorbis comment: `LABEL`; read only: `PUBLISHER`, `ORGANIZATION`
+- APE: `Label`; read only: `Publisher`
+- MP4: `LABEL`
+- Windows Media: `WM/Publisher`
+
+#### Label code
+
+The code of the label, as printed on many European releases.
+
+- ID3: `TXXX:LABELCODE`
+- Vorbis comment: `LABELCODE`; also `LABEL_CODE`
+- APE: `LC`; also `LABELCODE`
+- MP4: `LABELCODE`
+- Windows Media: `LABELCODE`
+
+#### Catalog number
+
+The number that the label gave the release.
+
+- ID3: `TXXX:CATALOGNUMBER`
+- Vorbis comment: `CATALOGNUMBER`; also `LABELNO`, `CATALOG NUMBER`
+- APE: `CatalogNumber`; also `Catalog`
+- MP4: `CATALOGNUMBER`
+- Windows Media: `WM/CatalogNo`
+
+#### Barcode
+
+The barcode on the package.
+
+- ID3: `TXXX:BARCODE`
+- Vorbis comment: `BARCODE`; also `UPC`
+- APE: `Barcode`; also `EAN/UPC`
+- MP4: `BARCODE`
+- Windows Media: `WM/Barcode`
+
+#### Medium
+
+What the release came out on, such as `CD` or `Digital Media`.
+
+- ID3: `TMED`; read only: `TXXX:RELEASE_TYPE`, `TXXX:ReleaseType`
+- Vorbis comment: `MEDIA`; read only: `RELEASE_TYPE`
+- APE: `Media`; read only: `RELEASE_TYPE`
+- MP4: `MEDIA`; read only: `RELEASE_TYPE`
+- Windows Media: `WM/Media`
+- RIFF INFO: `IMED`
+
+#### Release type
+
+What kind of release it is, such as `album`, `ep` or `live`.
+
+- ID3: `TXXX:MusicBrainz Album Type`; also `TXXX:RELEASETYPE`; read only: `TXXX:RELEASE_TYPE`,
+  `TXXX:ReleaseType`
+- Vorbis comment: `RELEASETYPE`; also `MUSICBRAINZ_ALBUMTYPE`; read only: `RELEASE_TYPE`
+- APE: `MUSICBRAINZ_ALBUMTYPE`; also `ReleaseType`; read only: `RELEASE_TYPE`
+- MP4: `MusicBrainz Album Type`; read only: `RELEASE_TYPE`
+- Windows Media: `RELEASETYPE`
+
+#### Release status
+
+How official it is, such as `official` or `bootleg`.
+
+- ID3: `TXXX:MusicBrainz Album Status`; also `TXXX:RELEASESTATUS`; read only: `TXXX:RELEASE_TYPE`,
+  `TXXX:ReleaseType`
+- Vorbis comment: `RELEASESTATUS`; also `MUSICBRAINZ_ALBUMSTATUS`; read only: `RELEASE_TYPE`
+- APE: `MUSICBRAINZ_ALBUMSTATUS`; also `ReleaseStatus`; read only: `RELEASE_TYPE`
+- MP4: `MusicBrainz Album Status`; read only: `RELEASE_TYPE`
+- Windows Media: `RELEASESTATUS`
+
+#### Release country
+
+The country that it was released in, as a code.
+
+- ID3: `TXXX:MusicBrainz Album Release Country`; also `TXXX:RELEASECOUNTRY`
+- Vorbis comment: `RELEASECOUNTRY`
+- APE: `Releasecountry`
+- MP4: `MusicBrainz Album Release Country`
+- Windows Media: `RELEASECOUNTRY`
+
+#### Compilation
+
+`1` for an album with songs by different artists, so that players keep it whole.
+
+- ID3: `TCMP`
+- Vorbis comment: `COMPILATION`
+- APE: `Compilation`
+- MP4: `cpil` atom
+- Windows Media: `WM/IsCompilation`
+
+#### Release series
+
+A series of releases that this one belongs to.
+
+- ID3: `TXXX:SERIES`; also `TXXX:Series`
+- Vorbis comment: `SERIES`
+- APE: `Series`
+- MP4: `SERIES`; also `Series`
+- Windows Media: `SERIES`
+
+### Classical music
+
+#### Work
+
+The whole piece that the track is a part of.
+
+- ID3: `TXXX:WORK`; also `TXXX:Work`
+- Vorbis comment: `WORK`
+- APE: `Work`
+- MP4: `©wrk` atom; also `WORK`
+- Windows Media: `WM/Work`
+
+#### Movement
+
+The name of the movement.
+
+- ID3: `MVNM`
+- Vorbis comment: `MOVEMENTNAME`
+- APE: `MOVEMENTNAME`
+- MP4: `©mvn` atom
+- Windows Media: `MOVEMENTNAME`
+
+#### Movement number
+
+The number of the movement in the work.
+
+- ID3: `MVIN`
+- Vorbis comment: `MOVEMENT`
+- APE: `MOVEMENT`
+- MP4: `©mvi` atom
+- Windows Media: `MOVEMENT`
+
+#### Total movements
+
+How many movements the work has.
+
+- ID3: `MVIN`
+- Vorbis comment: `MOVEMENTTOTAL`
+- APE: `MOVEMENTTOTAL`
+- MP4: `©mvc` atom
+- Windows Media: `MOVEMENTTOTAL`
+
+### Rights, links and the file
+
+#### Copyright
+
+Who has the rights to the music.
+
+- ID3: `TCOP`
+- Vorbis comment: `COPYRIGHT`
+- APE: `Copyright`
+- MP4: `cprt` atom
+- Windows Media: `Copyright`
+- RIFF INFO: `ICOP`
+
+#### Recording copyright
+
+Who has the rights to the recording, the line with ℗.
+
+- ID3: `TPRO`
+- Vorbis comment: `PRODUCED_NOTICE`
+- APE: `Publicationright`
+- MP4: `©phg` atom
+- Windows Media: `PRODUCED_NOTICE`
+
+#### License
+
+The license of the recording, as a name or a link.
+
+- ID3: `TXXX:LICENSE`; also `WCOP`
+- Vorbis comment: `LICENSE`
+- APE: `License`
+- MP4: `LICENSE`
+- Windows Media: `LICENSE`
+
+#### Artist website
+
+The website of the artist.
+
+- ID3: `WOAR`
+- Vorbis comment: `WEBSITE`
+- APE: `Weblink`
+- MP4: `URL_OFFICIAL_ARTIST_SITE`; also `WEBSITE`
+- Windows Media: `WM/AuthorURL`
+
+#### Contact
+
+How to reach the artist or the label.
+
+- ID3: `TXXX:CONTACT`
+- Vorbis comment: `CONTACT`
+- APE: `Contact`
+- MP4: `CONTACT`
+- Windows Media: `CONTACT`
+
+#### Recording website
+
+A page about this recording.
+
+- ID3: `WOAF`
+- Vorbis comment: `WWWAUDIOFILE`
+- APE: `WWWAudioFile`
+- MP4: `WWWAUDIOFILE`
+- Windows Media: `WM/AudioFileURL`
+
+#### Source website
+
+Where the file comes from.
+
+- ID3: `WOAS`
+- Vorbis comment: `WWWAUDIOSOURCE`
+- APE: `WWWAudioSource`
+- MP4: `WWWAUDIOSOURCE`
+- Windows Media: `WM/AudioSourceURL`
+
+#### Label website
+
+The website of the label.
+
+- ID3: `WPUB`
+- Vorbis comment: `WWWPUBLISHER`
+- APE: `WWWPublisher`
+- MP4: `WWWPUBLISHER`
+- Windows Media: `WWWPUBLISHER`
+
+#### Radio station website
+
+The website of a radio station.
+
+- ID3: `WORS`
+- Vorbis comment: `WWWRADIOPAGE`; also `WWWRADIO`
+- APE: `WWWRadioPage`; also `WWWRadio`
+- MP4: `WWWRADIOPAGE`; also `WWWRADIO`
+- Windows Media: `WWWRADIOPAGE`; also `WWWRADIO`
+
+#### Purchase information
+
+Where the recording is offered.
+
+- ID3: `WCOM`
+- Vorbis comment: `WWWCOMMERCIALINFO`
+- APE: `WWWCommercialInfo`
+- MP4: `WWWCOMMERCIALINFO`
+- Windows Media: `WM/PromotionURL`
+
+#### Payment website
+
+Where to pay for it.
+
+- ID3: `WPAY`
+- Vorbis comment: `WWWPAYMENT`
+- APE: `WWWPayment`
+- MP4: `WWWPAYMENT`
+- Windows Media: `WWWPAYMENT`
+
+#### Encoded by
+
+The person or company that made the file.
+
+- ID3: `TENC`
+- Vorbis comment: `ENCODEDBY`; also `ENCODED-BY`, `ENCODED_BY`, `ENCODED BY`
+- APE: `EncodedBy`
+- MP4: `©enc` atom
+- Windows Media: `WM/EncodedBy`
+- RIFF INFO: `IENC`
+
+#### Encoder
+
+The software that made the file, with its settings.
+
+- ID3: `TSSE`
+- Vorbis comment: `ENCODERSETTINGS`; also `ENCODER`
+- APE: `EncoderSettings`
+- MP4: `©too` atom
+- Windows Media: `WM/EncodingSettings`
+- RIFF INFO: `ISFT`
+
+#### Original file name
+
+The name that the file had at first.
+
+- ID3: `TOFN`
+- Vorbis comment: `ORIGINALFILENAME`; also `ORIGINAL FILENAME`
+- APE: `Originalfilename`; also `Original Filename`
+- MP4: `ORIGINAL FILENAME`
+- Windows Media: `WM/OriginalFilename`
+
+#### File owner
+
+Who owns or has licensed this copy.
+
+- ID3: `TOWN`
+- Vorbis comment: `OWNER`
+- APE: `Owner`
+- MP4: `ownr` atom
+- Windows Media: `OWNER`
+
+#### Radio station
+
+The radio station that a recording is from.
+
+- ID3: `TRSN`
+- Vorbis comment: `RADIO_STATION`
+- APE: `Radio Station`
+- MP4: `RADIO_STATION`
+- Windows Media: `RADIO_STATION`
+
+### Loudness
+
+The app [plays songs equally loud](./sound.md#play-all-songs-equally-loud) with the first four of
+these, and can calculate them.
+
+#### Track gain
+
+How much louder or quieter the song is to play, in dB.
+
+- ID3: `TXXX:REPLAYGAIN_TRACK_GAIN`; also `TXXX:replaygain_track_gain`, `TXXX:ReplayGain_Track_Gain`
+- Vorbis comment: `REPLAYGAIN_TRACK_GAIN`; also `R128_TRACK_GAIN`
+- APE: `REPLAYGAIN_TRACK_GAIN`
+- MP4: `replaygain_track_gain`; also `REPLAYGAIN_TRACK_GAIN`
+- Windows Media: `REPLAYGAIN_TRACK_GAIN`
+
+#### Track peak
+
+The loudest point of the song.
+
+- ID3: `TXXX:REPLAYGAIN_TRACK_PEAK`; also `TXXX:replaygain_track_peak`, `TXXX:ReplayGain_Track_Peak`
+- Vorbis comment: `REPLAYGAIN_TRACK_PEAK`
+- APE: `REPLAYGAIN_TRACK_PEAK`
+- MP4: `replaygain_track_peak`; also `REPLAYGAIN_TRACK_PEAK`
+- Windows Media: `REPLAYGAIN_TRACK_PEAK`
+
+#### Album gain
+
+The same for the album as a whole, so that its quiet songs stay quiet.
+
+- ID3: `TXXX:REPLAYGAIN_ALBUM_GAIN`; also `TXXX:replaygain_album_gain`, `TXXX:ReplayGain_Album_Gain`
+- Vorbis comment: `REPLAYGAIN_ALBUM_GAIN`; also `R128_ALBUM_GAIN`
+- APE: `REPLAYGAIN_ALBUM_GAIN`
+- MP4: `replaygain_album_gain`; also `REPLAYGAIN_ALBUM_GAIN`
+- Windows Media: `REPLAYGAIN_ALBUM_GAIN`
+
+#### Album peak
+
+The loudest point of the album.
+
+- ID3: `TXXX:REPLAYGAIN_ALBUM_PEAK`; also `TXXX:replaygain_album_peak`, `TXXX:ReplayGain_Album_Peak`
+- Vorbis comment: `REPLAYGAIN_ALBUM_PEAK`
+- APE: `REPLAYGAIN_ALBUM_PEAK`
+- MP4: `replaygain_album_peak`; also `REPLAYGAIN_ALBUM_PEAK`
+- Windows Media: `REPLAYGAIN_ALBUM_PEAK`
+
+#### Track range
+
+How far the loud and the quiet parts of the song are apart.
+
+- ID3: also `TXXX:REPLAYGAIN_TRACK_RANGE`, `TXXX:replaygain_track_range`,
+  `TXXX:ReplayGain_Track_Range`
+- Vorbis comment: also `REPLAYGAIN_TRACK_RANGE`
+- APE: also `REPLAYGAIN_TRACK_RANGE`
+- MP4: also `replaygain_track_range`, `REPLAYGAIN_TRACK_RANGE`
+- Windows Media: also `REPLAYGAIN_TRACK_RANGE`
+
+#### Album range
+
+The same for the album.
+
+- ID3: also `TXXX:REPLAYGAIN_ALBUM_RANGE`, `TXXX:replaygain_album_range`,
+  `TXXX:ReplayGain_Album_Range`
+- Vorbis comment: also `REPLAYGAIN_ALBUM_RANGE`
+- APE: also `REPLAYGAIN_ALBUM_RANGE`
+- MP4: also `replaygain_album_range`, `REPLAYGAIN_ALBUM_RANGE`
+- Windows Media: also `REPLAYGAIN_ALBUM_RANGE`
+
+#### Reference loudness
+
+The loudness that the gains aim at.
+
+- ID3: also `TXXX:REPLAYGAIN_REFERENCE_LOUDNESS`, `TXXX:replaygain_reference_loudness`,
+  `TXXX:ReplayGain_Reference_Loudness`
+- Vorbis comment: also `REPLAYGAIN_REFERENCE_LOUDNESS`
+- APE: also `REPLAYGAIN_REFERENCE_LOUDNESS`
+- MP4: also `replaygain_reference_loudness`, `REPLAYGAIN_REFERENCE_LOUDNESS`
+- Windows Media: also `REPLAYGAIN_REFERENCE_LOUDNESS`
+
+#### Relative volume
+
+A change of the volume that an older program has stored.
+
+- ID3: read only: `RVA2:track`, `RVA2:album`; ignored: `RVAD`, `RVA2`
+
+#### MP3Gain undo
+
+What the program MP3Gain needs to take its change back.
+
+- ID3: read only: `TXXX:MP3GAIN_UNDO`
+- Vorbis comment: read only: `MP3GAIN_UNDO`
+- APE: read only: `MP3GAIN_UNDO`
+
+#### MP3Gain track range
+
+The quietest and the loudest point that MP3Gain found in the song.
+
+- ID3: read only: `TXXX:MP3GAIN_MINMAX`
+- Vorbis comment: read only: `MP3GAIN_MINMAX`
+- APE: read only: `MP3GAIN_MINMAX`
+
+#### MP3Gain album range
+
+The same for the album.
+
+- ID3: read only: `TXXX:MP3GAIN_ALBUM_MINMAX`
+- Vorbis comment: read only: `MP3GAIN_ALBUM_MINMAX`
+- APE: read only: `MP3GAIN_ALBUM_MINMAX`
+
+#### iTunes Sound Check
+
+The loudness values of iTunes.
+
+- ID3: read only: `COMM:iTunNORM`
+- MP4: read only: `iTunNORM`
+
+#### iTunes gapless data
+
+What iTunes needs to play songs without a gap.
+
+- ID3: read only: `COMM:iTunSMPB`
+- MP4: read only: `iTunSMPB`
+
+#### iTunes gapless album
+
+Whether iTunes plays the album without gaps, `1` or `0`.
+
+- ID3: read only: `COMM:iTunPGAP`
+- MP4: read only: `pgap` atom
+
+### What programs keep for themselves
+
+[Look Up Tags](./lookup.md) fills in the MusicBrainz IDs, and finds the same release again by
+them.
+
+#### Play count
+
+How often another player has played the song.
+
+- ID3: read only: `PCNT`, `TXXX:FMPS_Playcount`, `TXXX:FMPS_PlayCount`, `TXXX:FMPS_PLAYCOUNT`
+- Vorbis comment: read only: `PLAYCOUNT`, `FMPS_PLAYCOUNT`
+- APE: read only: `PlayCount`, `FMPS_PLAYCOUNT`
+- MP4: read only: `FMPS_Playcount`, `FMPS_PlayCount`, `FMPS_PLAYCOUNT`
+
+#### Private frames
+
+Data that another program has put into an MP3 file for itself.
+
+- ID3: ignored: `PRIV`
+
+#### Unique file identifiers
+
+A code by which a database knows the file.
+
+- ID3: ignored: `UFID`
+
+#### CD identifier
+
+The layout of the CD that the song was ripped from.
+
+- ID3: ignored: `MCDI`
+
+#### CD table of contents
+
+The same, as text.
+
+- ID3: read only: `TXXX:CDTOC`
+- Vorbis comment: read only: `CDTOC`
+- APE: read only: `CDTOC`
+- MP4: read only: `CDTOC`
+
+#### Disc ID
+
+The code of the CD in an online database of discs.
+
+- ID3: read only: `TXXX:DISCID`, `COMM:CDDB Disc ID`, `TXXX:DiscID`
+- Vorbis comment: read only: `DISCID`, `CDDB DISC ID`
+- APE: read only: `DiscID`
+- MP4: read only: `DISCID`, `DiscID`
+
+#### AccurateRip disc ID
+
+The code by which AccurateRip checks a rip.
+
+- ID3: read only: `TXXX:ACCURATERIPDISCID`, `TXXX:AccurateRipDiscID`
+- Vorbis comment: read only: `ACCURATERIPDISCID`
+- APE: read only: `ACCURATERIPDISCID`
+- MP4: read only: `ACCURATERIPDISCID`, `AccurateRipDiscID`
+
+#### iTunes CDDB IDs
+
+The codes with which iTunes looked the CD up.
+
+- ID3: read only: `COMM:iTunes_CDDB_IDs`
+- Vorbis comment: read only: `ITUNES_CDDB_IDS`
+- MP4: read only: `iTunes_CDDB_IDs`
+
+#### iTunes CDDB data
+
+What iTunes got from that lookup.
+
+- ID3: read only: `COMM:iTunes_CDDB_1`
+- Vorbis comment: read only: `ITUNES_CDDB_1`
+- MP4: read only: `iTunes_CDDB_1`
+
+#### iTunes content ID
+
+The number of the song in the iTunes Store.
+
+- MP4: read only: `cnID` atom
+
+#### iTunes artist ID
+
+The number of the artist there.
+
+- MP4: read only: `atID` atom
+
+#### iTunes album ID
+
+The number of the album there.
+
+- MP4: read only: `plID` atom
+
+#### iTunes composer ID
+
+The number of the composer there.
+
+- MP4: read only: `cmID` atom
+
+#### iTunes genre ID
+
+The number of the genre there.
+
+- MP4: read only: `geID` atom
+
+#### iTunes storefront ID
+
+The country of the store that the song was bought in.
+
+- MP4: read only: `sfID` atom
+
+#### iTunes account ID
+
+The account that bought it.
+
+- MP4: read only: `apID` atom
+
+#### MusicBrainz recording ID
+
+The recording in the MusicBrainz database.
+
+- ID3: `UFID:http://musicbrainz.org`; also `TXXX:MusicBrainz Track Id`
+- Vorbis comment: `MUSICBRAINZ_TRACKID`
+- APE: `MUSICBRAINZ_TRACKID`
+- MP4: `MusicBrainz Track Id`
+- Windows Media: `MusicBrainz/Track Id`
+
+#### MusicBrainz release track ID
+
+The track on one release there.
+
+- ID3: `TXXX:MusicBrainz Release Track Id`
+- Vorbis comment: `MUSICBRAINZ_RELEASETRACKID`
+- APE: `MUSICBRAINZ_RELEASETRACKID`
+- MP4: `MusicBrainz Release Track Id`
+- Windows Media: `MusicBrainz/Release Track Id`
+
+#### MusicBrainz release ID
+
+The release, which is one edition of an album.
+
+- ID3: `TXXX:MusicBrainz Album Id`
+- Vorbis comment: `MUSICBRAINZ_ALBUMID`
+- APE: `MUSICBRAINZ_ALBUMID`
+- MP4: `MusicBrainz Album Id`
+- Windows Media: `MusicBrainz/Album Id`
+
+#### MusicBrainz release group ID
+
+The album with all its editions.
+
+- ID3: `TXXX:MusicBrainz Release Group Id`
+- Vorbis comment: `MUSICBRAINZ_RELEASEGROUPID`
+- APE: `MUSICBRAINZ_RELEASEGROUPID`
+- MP4: `MusicBrainz Release Group Id`
+- Windows Media: `MusicBrainz/Release Group Id`
+
+#### MusicBrainz artist ID
+
+The artist of the song.
+
+- ID3: `TXXX:MusicBrainz Artist Id`
+- Vorbis comment: `MUSICBRAINZ_ARTISTID`
+- APE: `MUSICBRAINZ_ARTISTID`
+- MP4: `MusicBrainz Artist Id`
+- Windows Media: `MusicBrainz/Artist Id`
+
+#### MusicBrainz release artist ID
+
+The artist of the album.
+
+- ID3: `TXXX:MusicBrainz Album Artist Id`
+- Vorbis comment: `MUSICBRAINZ_ALBUMARTISTID`
+- APE: `MUSICBRAINZ_ALBUMARTISTID`
+- MP4: `MusicBrainz Album Artist Id`
+- Windows Media: `MusicBrainz/Album Artist Id`
+
+#### MusicBrainz work ID
+
+The composition that is performed.
+
+- ID3: `TXXX:MusicBrainz Work Id`
+- Vorbis comment: `MUSICBRAINZ_WORKID`
+- APE: `MUSICBRAINZ_WORKID`
+- MP4: `MusicBrainz Work Id`
+- Windows Media: `MusicBrainz/Work Id`
+
+#### MusicBrainz disc ID
+
+The CD by the layout of its tracks.
+
+- ID3: `TXXX:MusicBrainz Disc Id`
+- Vorbis comment: `MUSICBRAINZ_DISCID`
+- APE: `MUSICBRAINZ_DISCID`
+- MP4: `MusicBrainz Disc Id`
+- Windows Media: `MusicBrainz/Disc Id`
+
+#### MusicBrainz composer ID
+
+The composer.
+
+- ID3: `TXXX:MusicBrainz Composer Id`
+- Vorbis comment: `MUSICBRAINZ_COMPOSERID`
+- APE: `MUSICBRAINZ_COMPOSERID`
+- MP4: `MusicBrainz Composer Id`
+- Windows Media: `MusicBrainz/Composer Id`
+
+#### MusicBrainz original artist ID
+
+The artist of the original.
+
+- ID3: `TXXX:MusicBrainz Original Artist Id`
+- Vorbis comment: `MUSICBRAINZ_ORIGINALARTISTID`
+- APE: `MUSICBRAINZ_ORIGINALARTISTID`
+- MP4: `MusicBrainz Original Artist Id`
+- Windows Media: `MusicBrainz/Original Artist Id`
+
+#### MusicBrainz original release ID
+
+The release of the original.
+
+- ID3: `TXXX:MusicBrainz Original Album Id`
+- Vorbis comment: `MUSICBRAINZ_ORIGINALALBUMID`
+- APE: `MUSICBRAINZ_ORIGINALALBUMID`
+- MP4: `MusicBrainz Original Album Id`
+- Windows Media: `MusicBrainz/Original Album Id`
+
+#### AcoustID
+
+The song in the AcoustID database, which knows music by its sound.
+
+- ID3: read only: `TXXX:Acoustid Id`
+- Vorbis comment: read only: `ACOUSTID_ID`
+- APE: read only: `Acoustid_Id`
+- MP4: read only: `Acoustid Id`
+
+#### AcoustID fingerprint
+
+The fingerprint of the sound that the AcoustID was found with.
+
+- ID3: read only: `TXXX:Acoustid Fingerprint`
+- Vorbis comment: read only: `ACOUSTID_FINGERPRINT`
+- APE: read only: `Acoustid_Fingerprint`
+- MP4: read only: `Acoustid Fingerprint`
+
+## More about some tags
+
+Most fields of the app are those that [MusicBrainz
 Picard](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html) uses, so
-other programs read and write the same values. Some need a remark:
+other programs read and write the same values. Some tags need a remark:
 
 - When a save writes APE or MP4 metadata, it upgrades APEv1 to APEv2 and stores **Genre** in `©gen`
   instead of the old `gnre` atom. If both are present, `©gen` takes precedence.
@@ -368,8 +1385,8 @@ other programs read and write the same values. Some need a remark:
 - **Comment** uses the first ID3 comment without a description. To edit one with a description such
   as `Review`, add `COMM:Review` to a [custom tag](./custom-tags.md). An edit changes the first
   language of that description and keeps its language code. A new comment uses `XXX` for an
-  unspecified language. The playback and disc data stored in `COMM` fields in the [table
-  below](#fields-for-pictures-identifiers-ratings-and-lyrics) have one value.
+  unspecified language. The playback and disc data in `COMM` fields, such as `COMM:iTunNORM`, have
+  one value.
 - **Encoder** is the software, and **Encoded by** the person. Picard writes the person to the `©too`
   atom of M4A files, where most programs have the software.
 - **Original date** is only the year in ID3v2.3, in `TORY`. Unlike Picard, the app writes **Mood**
@@ -385,6 +1402,25 @@ other programs read and write the same values. Some need a remark:
 - **Track gain**, **Track peak**, **Album gain** and **Album peak** are the values of ReplayGain,
   which [the app can calculate](./sound.md#play-all-songs-equally-loud). When the app skips a file
   that ends too early, that file keeps its track values and the whole album keeps its album values.
+
+In ID3, **License** shows `TXXX:LICENSE` first, then `WCOP`. MusicBrainz Picard reads both as
+separate values. If the file has a link in `WCOP` and the license is one ASCII web address, a save
+updates that link and removes `TXXX:LICENSE`. Otherwise it writes `TXXX:LICENSE` and removes the
+link only if you edited **License**. This keeps a license name and its link together.
+
+**Track range**, **Album range** and **Reference loudness** have no field of the app, so a
+save never adds them to a file.
+
+Opus files often have R128 gains, in `R128_TRACK_GAIN` and `R128_ALBUM_GAIN`. To show one as
+**Track gain** or **Album gain** in dB, the app divides the number by 256 and adds 5. It shows two
+decimals and keeps the original number when the value stays the same. A save converts another value
+back to the nearest whole number.
+
+Some fields are only read for a reason. `PUBLISHER`, `ORGANIZATION` and `Publisher` can name another
+company than the **Label**, as many files have both. `MusicBrainz Album Comment` tells a release
+from others of the same name. That is mostly its version, but can also be a country, for example.
+The [split fields with bars](#several-artists) are also read only, and `GRP1` is for the grouping in
+iTunes alone.
 
 ### Musicians in ID3
 
@@ -415,100 +1451,15 @@ instrument. MusicBrainz Picard writes the performers only to this list. In Mp3ta
   place for the performers. They then only go into that list, and a later save that removes all
   unmapped fields takes them out. **Info** shows that beforehand.
 
-## Fields of other programs
-
-These fields are set to **Read and update**: the tag shows them where the field above has no
-value, and a save stores the value of the tag there too if the file has the field. So none of them
-contradicts the tag, and clearing the tag clears them all.
-
-In ID3, **License** shows `TXXX:LICENSE` first, then `WCOP`. MusicBrainz Picard reads both as
-separate values. If the file has a link in `WCOP` and the license is one ASCII web address, a save
-updates that link and removes `TXXX:LICENSE`. Otherwise it writes `TXXX:LICENSE` and removes the
-link only if you edited **License**. This keeps a license name and its link together.
-
-| Tag                      | ID3                                                                                                              | Vorbis comment                                       | APE                                          | MP4                                                              | RIFF INFO | Windows Media                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------- | --------- | ------------------------------- |
-| Album artist             | `TXXX:ALBUM ARTIST`, `TXXX:ALBUMARTIST`, `TXXX:AlbumArtist`                                                      | `ALBUM ARTIST`, `ALBUM_ARTIST`                       | `ALBUMARTIST`, `ALBUM_ARTIST`                |                                                                  | `IAAR`    |                                 |
-| Track                    |                                                                                                                  |                                                      |                                              |                                                                  | `IPRT`    | `WM/Track`                      |
-| Total tracks             |                                                                                                                  | `TOTALTRACKS`                                        |                                              |                                                                  |           |                                 |
-| Total discs              |                                                                                                                  | `TOTALDISCS`                                         |                                              |                                                                  |           |                                 |
-| Title sort               |                                                                                                                  | `TITLESORTORDER`                                     |                                              |                                                                  |           |                                 |
-| Artist sort              |                                                                                                                  | `ARTISTSORTORDER`                                    |                                              |                                                                  |           |                                 |
-| Album sort               |                                                                                                                  | `ALBUMSORTORDER`                                     |                                              |                                                                  |           |                                 |
-| Album artist sort        | `TXXX:ALBUMARTISTSORT`, `TXXX:#Helium Album Artist Sort Order`                                                   | `ALBUMARTISTSORTORDER`                               |                                              |                                                                  |           |                                 |
-| Composer sort            | `TXXX:COMPOSERSORT`                                                                                              | `COMPOSERSORTORDER`                                  |                                              |                                                                  |           |                                 |
-| Original artist          |                                                                                                                  | `ORIGINAL ARTIST`                                    | `OriginalArtist`                             | `ORIGINALARTIST`, `©ope` atom                                    |           |                                 |
-| Original lyricist        |                                                                                                                  | `ORIGINALLYRICIST`                                   | `OriginalLyricist`                           | `ORIGINALLYRICIST`                                               |           |                                 |
-| Original album           |                                                                                                                  | `ORIGINAL ALBUM`                                     | `Original Album`                             | `ORIGINALALBUM`                                                  |           |                                 |
-| Original date            |                                                                                                                  | `ORIGINALYEAR`                                       | `OriginalYear`                               | `ORIGINAL YEAR`, `ORIGINALYEAR`                                  |           | `WM/OriginalReleaseYear`        |
-| Release date             | `TDRL`, `TXXX:RELEASEDATE`, `TXXX:RELEASEYEAR`                                                                   | `RELEASEDATE`, `RELEASE DATE`, `RELEASEYEAR`, `YEAR` | `Releasedate`, `Release Date`, `ReleaseYear` | `RELEASEDATE`, `RELEASE DATE`                                    |           | `date`                          |
-| Recording date           |                                                                                                                  |                                                      | `Record Date`                                |                                                                  |           |                                 |
-| Conductor                |                                                                                                                  |                                                      |                                              | `©con` atom                                                      |           |                                 |
-| Performer                | `TXXX:Performer`, `TMCL`                                                                                         |                                                      |                                              | `©prf` atom                                                      |           |                                 |
-| Writer                   | `TXXX:WRITER`                                                                                                    |                                                      |                                              |                                                                  |           |                                 |
-| Arranger                 | `TXXX:ARRANGER`                                                                                                  |                                                      |                                              | `©arg` atom                                                      |           |                                 |
-| Remixer                  |                                                                                                                  | `MIXARTIST`                                          | `Remixer`                                    |                                                                  |           |                                 |
-| DJ mixer                 | `TXXX:DJMIXER`                                                                                                   |                                                      | `DJ Mixer`                                   |                                                                  |           |                                 |
-| Mixer                    | `TXXX:MIXER`                                                                                                     |                                                      |                                              |                                                                  |           |                                 |
-| Engineer                 | `TXXX:ENGINEER`                                                                                                  |                                                      |                                              | `©sne` atom                                                      |           |                                 |
-| Producer                 | `TXXX:PRODUCER`                                                                                                  |                                                      |                                              | `©prd` atom                                                      |           |                                 |
-| Label                    |                                                                                                                  | `PUBLISHER`, `ORGANIZATION`                          | `Publisher`                                  |                                                                  |           |                                 |
-| Label code               |                                                                                                                  | `LABEL_CODE`                                         | `LABELCODE`                                  |                                                                  |           |                                 |
-| Catalog number           |                                                                                                                  | `LABELNO`, `CATALOG NUMBER`                          | `Catalog`                                    |                                                                  |           |                                 |
-| Barcode                  |                                                                                                                  | `UPC`                                                | `EAN/UPC`                                    |                                                                  |           |                                 |
-| Medium                   | `TXXX:RELEASE_TYPE`, `TXXX:ReleaseType`                                                                          | `RELEASE_TYPE`                                       | `RELEASE_TYPE`                               | `RELEASE_TYPE`                                                   |           |                                 |
-| Release type             | `TXXX:RELEASETYPE`, `TXXX:RELEASE_TYPE`, `TXXX:ReleaseType`                                                      | `MUSICBRAINZ_ALBUMTYPE`, `RELEASE_TYPE`              | `ReleaseType`, `RELEASE_TYPE`                | `RELEASE_TYPE`                                                   |           |                                 |
-| Release status           | `TXXX:RELEASESTATUS`, `TXXX:RELEASE_TYPE`, `TXXX:ReleaseType`                                                    | `MUSICBRAINZ_ALBUMSTATUS`, `RELEASE_TYPE`            | `ReleaseStatus`, `RELEASE_TYPE`              | `RELEASE_TYPE`                                                   |           |                                 |
-| Release country          | `TXXX:RELEASECOUNTRY`                                                                                            |                                                      |                                              |                                                                  |           |                                 |
-| Key                      |                                                                                                                  | `INITIALKEY`                                         | `InitialKey`                                 | `KEY`                                                            |           |                                 |
-| Mood                     | `TXXX:MOOD`, `TXXX:mood`                                                                                         |                                                      |                                              |                                                                  |           |                                 |
-| Grouping                 | `GRP1`                                                                                                           |                                                      |                                              |                                                                  |           |                                 |
-| Work                     | `TXXX:Work`                                                                                                      |                                                      |                                              | `WORK`                                                           |           |                                 |
-| Album version            | `TXXX:MusicBrainz Album Comment`                                                                                 | `MUSICBRAINZ_ALBUMCOMMENT`                           | `MUSICBRAINZ_ALBUMCOMMENT`                   | `MusicBrainz Album Comment`                                      |           |                                 |
-| Disc subtitle            |                                                                                                                  | `SETSUBTITLE`                                        |                                              |                                                                  |           |                                 |
-| Recording location       |                                                                                                                  | `RECORDINGLOCATION`                                  | `RecordingLocation`                          |                                                                  |           |                                 |
-| License                  | `WCOP`                                                                                                           |                                                      |                                              |                                                                  |           |                                 |
-| Artist website           |                                                                                                                  |                                                      |                                              | `WEBSITE`                                                        |           |                                 |
-| Radio station website    |                                                                                                                  | `WWWRADIO`                                           | `WWWRadio`                                   | `WWWRADIO`                                                       |           | `WWWRADIO`                      |
-| Release series           | `TXXX:Series`                                                                                                    |                                                      |                                              | `Series`                                                         |           |                                 |
-| Encoded by               |                                                                                                                  | `ENCODED-BY`, `ENCODED_BY`, `ENCODED BY`             |                                              |                                                                  |           |                                 |
-| Encoder                  |                                                                                                                  | `ENCODER`                                            |                                              |                                                                  |           |                                 |
-| Original file name       |                                                                                                                  | `ORIGINAL FILENAME`                                  | `Original Filename`                          |                                                                  |           |                                 |
-| Artist names             | `TXXX:Artists`                                                                                                   |                                                      |                                              |                                                                  |           |                                 |
-| Artist split             | `TXXX:#Helium Multiple Artists`, `TXXX:H2_MULTIPLE_ARTISTS`                                                      | `H2_MULTIPLE_ARTISTS`                                | `H2_MULTIPLE_ARTISTS`, `H2_MultipleArtists`  | `muar` atom                                                      | `MART`    |                                 |
-| Album artist names       | `TXXX:ALBUM_ARTISTS`, `TXXX:ALBUM ARTISTS`                                                                       | `ALBUM_ARTISTS`, `ALBUM ARTISTS`                     | `ALBUM_ARTISTS`, `ALBUM ARTISTS`             | `ALBUM_ARTISTS`, `ALBUM ARTISTS`                                 |           |                                 |
-| MusicBrainz recording ID | `TXXX:MusicBrainz Track Id`                                                                                      |                                                      |                                              |                                                                  |           |                                 |
-| Track gain               | `TXXX:replaygain_track_gain`, `TXXX:ReplayGain_Track_Gain`                                                       | `R128_TRACK_GAIN`                                    |                                              | `REPLAYGAIN_TRACK_GAIN`                                          |           |                                 |
-| Track peak               | `TXXX:replaygain_track_peak`, `TXXX:ReplayGain_Track_Peak`                                                       |                                                      |                                              | `REPLAYGAIN_TRACK_PEAK`                                          |           |                                 |
-| Track range              | `TXXX:REPLAYGAIN_TRACK_RANGE`, `TXXX:replaygain_track_range`, `TXXX:ReplayGain_Track_Range`                      | `REPLAYGAIN_TRACK_RANGE`                             | `REPLAYGAIN_TRACK_RANGE`                     | `replaygain_track_range`, `REPLAYGAIN_TRACK_RANGE`               |           | `REPLAYGAIN_TRACK_RANGE`        |
-| Album gain               | `TXXX:replaygain_album_gain`, `TXXX:ReplayGain_Album_Gain`                                                       | `R128_ALBUM_GAIN`                                    |                                              | `REPLAYGAIN_ALBUM_GAIN`                                          |           |                                 |
-| Album peak               | `TXXX:replaygain_album_peak`, `TXXX:ReplayGain_Album_Peak`                                                       |                                                      |                                              | `REPLAYGAIN_ALBUM_PEAK`                                          |           |                                 |
-| Album range              | `TXXX:REPLAYGAIN_ALBUM_RANGE`, `TXXX:replaygain_album_range`, `TXXX:ReplayGain_Album_Range`                      | `REPLAYGAIN_ALBUM_RANGE`                             | `REPLAYGAIN_ALBUM_RANGE`                     | `replaygain_album_range`, `REPLAYGAIN_ALBUM_RANGE`               |           | `REPLAYGAIN_ALBUM_RANGE`        |
-| Reference loudness       | `TXXX:REPLAYGAIN_REFERENCE_LOUDNESS`, `TXXX:replaygain_reference_loudness`, `TXXX:ReplayGain_Reference_Loudness` | `REPLAYGAIN_REFERENCE_LOUDNESS`                      | `REPLAYGAIN_REFERENCE_LOUDNESS`              | `replaygain_reference_loudness`, `REPLAYGAIN_REFERENCE_LOUDNESS` |           | `REPLAYGAIN_REFERENCE_LOUDNESS` |
-
-**Track range**, **Album range** and **Reference loudness** have no field above, so a save never
-adds them to a file.
-
-Opus files often have R128 gains, in `R128_TRACK_GAIN` and `R128_ALBUM_GAIN`. To show one as
-**Track gain** or **Album gain** in dB, the app divides the number by 256 and adds 5. It shows two
-decimals and keeps the original number when the value stays the same. A save converts another value
-back to the nearest whole number.
-
-Some of the fields in the table are set to **Read only**, so a save leaves them as they are.
-`PUBLISHER`, `ORGANIZATION` and `Publisher` can name another company than the **Label**, as many
-files have both. `MusicBrainz Album Comment` tells a release from others of the same name. That is
-mostly its version, but can also be a country, for example. The [split fields with
-bars](#several-artists) are also read only, and `GRP1` is for the grouping in iTunes alone.
-
-### Release date
+### Which date counts
 
 The formats have a plain date, such as `DATE` or `TDRC`, that does not say which date it is. Most
 programs write the date of the release there, and most players show it as the year of the album. So
 the app uses it for **Release date**, together with the fields that are named after the release.
 
 - Within each kind of metadata, the fields that are named after the release come before the plain
-  date, as their meaning is clear. These are all those of **Release date** in the table above except
-  `YEAR`, which comes last.
+  date, as their meaning is clear. These are all those of **Release date** except `YEAR`, which
+  comes last.
 - A more exact form of the same date counts instead, in whichever field it is. With `2004` in
   `RELEASEYEAR` and `2004-06-05` in `DATE`, the tag shows `2004-06-05`. The same goes for **Original
   date** and **Recording date**. A field that is only read has no part in this.
@@ -519,7 +1470,7 @@ has, also without an edit of the date. If they had different dates, only that on
 lists the change](./saving.md) before you save.
 
 `RELEASE DATE`, with a space, is what CUETools and CUERipper write, and Symfonium reads it. In ID3
-they use `TDRL`, so there is no `TXXX:RELEASE DATE` in the table. You can add it in **Edit Tag** if
+they use `TDRL`, so there is no `TXXX:RELEASE DATE` in the list. You can add it in **Edit Tag** if
 your files have it.
 
 If you use the plain date for something else, such as the date of a recording, [move it to another
@@ -563,68 +1514,22 @@ spelling. A choice that leaves the types the same leaves their order alone. The 
 multiple values](./saving.md) apply.
 
 `RELEASE_TYPE` (including `TXXX:RELEASE_TYPE`) and `TXXX:ReleaseType` start as **Read only**.
-A choice for one of them counts in all three lists. A save writes the words to the normal fields.
+A choice for one of them counts in all three tags. A save writes the words to the normal fields.
 Choose **Read and remove** to take the old field out too. The app does not write numbers back.
 
 The numbers are positions in Helium Music Manager's list of release types. Files confirmed
 1, 2, 3, 6, 7, 8, 13 and 14, and the rest follow the order of the list. Other numbers give no
 value. Text in the same fields is the release type as it stands.
 
-| Number  | Tag            | Value           |
-| ------- | -------------- | --------------- |
-| 1       | Release type   | `single`        |
-| 2       | Release type   | `album`         |
-| 3, 5, 8 | Release type   | `compilation`   |
-| 4       | Release status | `bootleg`       |
-| 6       | Release type   | `soundtrack`    |
-| 7       | Release type   | `live`          |
-| 9       | Release type   | `audiobook`     |
-| 10      | Release type   | `sound effects` |
-| 11      | Release type   | `video`         |
-| 12      | Medium         | `DVD`           |
-| 13      | Medium         | `Digital Media` |
-| 14      | Release type   | `ep`            |
+## Pictures, identifiers and lyrics
 
-## Fields for pictures, identifiers, ratings and lyrics
-
-These fields start as **Read only** for text and numbers, or **Ignore** for binary data and [the
-ratings of other programs](#favorites-and-ratings), except the stars in Windows Media files. A save
-leaves them as they are, even with **Remove all unmapped fields** on. **Pictures** start as **Read
-and write**, and a save leaves those that you have not edited as they are. To delete any of these
-fields, select their tags in **Tag Mapping** and choose **Set All Fields** → **Remove**. To change
-individual fields, use **Edit Tag**. Choose **Read and write** to put a value in a text field, or
-**Read and update** if the field must already exist.
-
-| Tag                     | ID3                                                                         | Vorbis comment                           | APE                           | MP4                                                  | RIFF INFO | Windows Media         |
-| ----------------------- | --------------------------------------------------------------------------- | ---------------------------------------- | ----------------------------- | ---------------------------------------------------- | --------- | --------------------- |
-| MP3Gain undo            | `TXXX:MP3GAIN_UNDO`                                                         | `MP3GAIN_UNDO`                           | `MP3GAIN_UNDO`                |                                                      |           |                       |
-| MP3Gain track range     | `TXXX:MP3GAIN_MINMAX`                                                       | `MP3GAIN_MINMAX`                         | `MP3GAIN_MINMAX`              |                                                      |           |                       |
-| MP3Gain album range     | `TXXX:MP3GAIN_ALBUM_MINMAX`                                                 | `MP3GAIN_ALBUM_MINMAX`                   | `MP3GAIN_ALBUM_MINMAX`        |                                                      |           |                       |
-| iTunes Sound Check      | `COMM:iTunNORM`                                                             |                                          |                               | `iTunNORM`                                           |           |                       |
-| iTunes gapless data     | `COMM:iTunSMPB`                                                             |                                          |                               | `iTunSMPB`                                           |           |                       |
-| iTunes gapless album    | `COMM:iTunPGAP`                                                             |                                          |                               | `pgap` atom                                          |           |                       |
-| Relative volume         | `RVAD`, `RVA2:track`, `RVA2:album`, `RVA2`                                  |                                          |                               |                                                      |           |                       |
-| Pictures                | `APIC`                                                                      | `METADATA_BLOCK_PICTURE`, `COVERARTMIME` | `Cover Art (…)`               | `covr` atom                                          |           | `WM/Picture`          |
-| Private frames          | `PRIV`                                                                      |                                          |                               |                                                      |           |                       |
-| Play count              | `PCNT`, `TXXX:FMPS_Playcount`, `TXXX:FMPS_PlayCount`, `TXXX:FMPS_PLAYCOUNT` | `PLAYCOUNT`, `FMPS_PLAYCOUNT`            | `PlayCount`, `FMPS_PLAYCOUNT` | `FMPS_Playcount`, `FMPS_PlayCount`, `FMPS_PLAYCOUNT` |           |                       |
-| Rating                  | `TXXX:FMPS_RATING`, `TXXX:RATING`, `TXXX:Rating`, `TXXX:rating`, `POPM`     | `RATING`                                 | `Rating`                      | `FMPS_RATING`, `rate` atom, `RATING`, `Rating`       | `IRTD`    | `WM/SharedUserRating` |
-| Lyrics                  | `SYLT`, `USLT:Unsynchronized Lyrics`, `TXXX:LYRICS`, `TXXX:UNSYNCEDLYRICS`  | `UNSYNCEDLYRICS`                         | `UnsyncedLyrics`              |                                                      |           |                       |
-| Unique file identifiers | `UFID`                                                                      |                                          |                               |                                                      |           |                       |
-| CD identifier           | `MCDI`                                                                      |                                          |                               |                                                      |           |                       |
-| CD table of contents    | `TXXX:CDTOC`                                                                | `CDTOC`                                  | `CDTOC`                       | `CDTOC`                                              |           |                       |
-| Disc ID                 | `TXXX:DISCID`, `COMM:CDDB Disc ID`, `TXXX:DiscID`                           | `DISCID`, `CDDB DISC ID`                 | `DiscID`                      | `DISCID`, `DiscID`                                   |           |                       |
-| AccurateRip disc ID     | `TXXX:ACCURATERIPDISCID`, `TXXX:AccurateRipDiscID`                          | `ACCURATERIPDISCID`                      | `ACCURATERIPDISCID`           | `ACCURATERIPDISCID`, `AccurateRipDiscID`             |           |                       |
-| iTunes CDDB IDs         | `COMM:iTunes_CDDB_IDs`                                                      | `ITUNES_CDDB_IDS`                        |                               | `iTunes_CDDB_IDs`                                    |           |                       |
-| iTunes CDDB data        | `COMM:iTunes_CDDB_1`                                                        | `ITUNES_CDDB_1`                          |                               | `iTunes_CDDB_1`                                      |           |                       |
-| iTunes content ID       |                                                                             |                                          |                               | `cnID` atom                                          |           |                       |
-| iTunes artist ID        |                                                                             |                                          |                               | `atID` atom                                          |           |                       |
-| iTunes album ID         |                                                                             |                                          |                               | `plID` atom                                          |           |                       |
-| iTunes composer ID      |                                                                             |                                          |                               | `cmID` atom                                          |           |                       |
-| iTunes genre ID         |                                                                             |                                          |                               | `geID` atom                                          |           |                       |
-| iTunes storefront ID    |                                                                             |                                          |                               | `sfID` atom                                          |           |                       |
-| iTunes account ID       |                                                                             |                                          |                               | `apID` atom                                          |           |                       |
-| AcoustID                | `TXXX:Acoustid Id`                                                          | `ACOUSTID_ID`                            | `Acoustid_Id`                 | `Acoustid Id`                                        |           |                       |
-| AcoustID fingerprint    | `TXXX:Acoustid Fingerprint`                                                 | `ACOUSTID_FINGERPRINT`                   | `Acoustid_Fingerprint`        | `Acoustid Fingerprint`                               |           |                       |
+What other programs keep for themselves starts as **Read only** if it is text or a number, and as
+**Ignore** if it is binary data or [a rating](#favorites-and-ratings). A save leaves these fields as
+they are, even with **Remove all unmapped fields** on. **Pictures** start as **Read and write**, and
+a save leaves those that you have not edited as they are. To delete any of these fields, select
+their tags in **Tag Mapping** and choose **Set All Fields** → **Remove**. To change individual
+fields, use **Edit Tag**. Choose **Read and write** to put a value in a text field, or **Read and
+update** if the field must already exist.
 
 - **Pictures** includes FLAC picture blocks and the older Vorbis field `COVERART`, whose picture
   goes into `METADATA_BLOCK_PICTURE` with a save that changes the comments. In APE each picture type
@@ -660,8 +1565,10 @@ individual fields, use **Edit Tag**. Choose **Read and write** to put a value in
   first in tag and field order. MP4 has no picture names. **Edit Tag** reads the sample file's
   pictures to show their type, format and size. Other binary data shows its size. A description
   never supplies a value for a tag or a search.
-- The [main field for lyrics](#fields-of-the-app) holds the text, including line breaks and any
-  times at the start of lines. The other fields here may hold different versions. To keep them in
+- The field of the app for [**Lyrics**](#lyrics) holds the text, including line breaks and any times
+  at the start of lines. A save adds it for an edit, including one kept in the library. It does not
+  copy another version of the lyrics there just because you saved another tag. The other fields may
+  hold different versions. To keep them in
   step, choose **Read and update** for the ones you want to change together.
 - In an MP3 file with both ID3 and APE, an edit also updates an existing APE `Lyrics` field.
   **Info** lists both changes. To edit only `USLT`, set APE `Lyrics` to **Read only**.
@@ -733,8 +1640,7 @@ under **Values saved together**. The choice of fields in **Tag Mapping** and the
 
 **Artist**, **Album artist**, **Artist sort** and **Album artist sort** can have a split, which says
 what the names in their text are. The tag itself always keeps the whole text, so other programs show
-it as before. **Edit Tag** has a list of fields for each part. The rows below for
-names and splits belong to the same tag as the text.
+it as before. **Edit Tag** has a list of fields for each part.
 
 - The **Split** fields have all names and the text between them, with the symbol `␟` around every
   name. `␟Nora Vale␟ feat. ␟Tom Reed␟` is the split of `Nora Vale feat. Tom Reed`. When another

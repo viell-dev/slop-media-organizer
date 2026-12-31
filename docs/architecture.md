@@ -185,7 +185,7 @@ A test uses made-up files. Never point a test at a real collection.
   catalogs. If a page of this guide names the text, change the page too.
 - **A tag or a field.** They are defined in `src/tags/field.rs` and the files beside it. The
   page [Fields of each tag](./tag-fields.md) is compared with them by a test, so it needs its
-  row in the same change.
+  entry in the same change.
 - **A setting.** Its page in `src/ui/settings/` shows it, the file with the settings keeps it,
   and what it changes is decided in the library half. [Settings](./settings.md) lists every
   setting for users.

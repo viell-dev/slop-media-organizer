@@ -95,79 +95,72 @@ fn documented<'a>(location: Location, keys: impl Iterator<Item = &'a str>) -> St
     keys.collect::<Vec<_>>().join(", ")
 }
 
-/// The page starts with what each tag is for. Every tag that has a row on **Tag Mapping** is in one
-/// of its tables, and nothing else is.
-#[test]
-fn the_documentation_says_what_every_tag_is_for() {
-    let text = include_str!("../../../docs/tag-fields.md");
-    let (_, text) = text.split_once("## What each tag is for").unwrap();
-    let (text, _) = text.split_once("## How to read the tables").unwrap();
-    let rows = text.lines().filter(|line| line.starts_with('|'));
-    let mut described = BTreeMap::new();
-    for row in rows {
-        let mut cells = row.trim_matches('|').split('|').map(str::trim);
-        let tag = cells.next().unwrap();
-        if tag != "Tag" && !tag.starts_with('-') {
-            let purpose = cells.next().unwrap();
-            assert!(!purpose.is_empty(), "{tag}");
-            let twice = described.insert(tag, purpose).is_some();
-            assert!(!twice, "{tag} is there twice");
-        }
-    }
-    for field in Field::ALL {
-        let found = described.remove(field.english_name()).is_some();
-        assert_eq!(found, field.companion_of().is_none(), "{field:?}");
-    }
-    assert!(described.is_empty(), "{described:?}");
-}
+/// The kinds of metadata that a tag has a line for, in the order of these lines.
+const KINDS: [(Location, &str); 6] = [
+    (Location::Id3, "ID3"),
+    (Location::Vorbis, "Vorbis comment"),
+    (Location::Ape, "APE"),
+    (Location::Mp4, "MP4"),
+    (Location::Asf, "Windows Media"),
+    (Location::Riff, "RIFF INFO"),
+];
 
-#[test]
-fn the_documentation_has_the_keys_of_every_field() {
-    let text = include_str!("../../../docs/tag-fields.md");
-    // The tables that say what each tag is for come before these.
-    let (_, text) = text.split_once("## Fields of the app").unwrap();
-    let (own, other) = text.split_once("## Fields of other programs").unwrap();
-    let mut own = rows(own);
-    let mut other = rows(other);
-    other.extend(rows(
-        text.split_once("## Fields for pictures, identifiers, ratings and lyrics")
-            .unwrap()
-            .1,
-    ));
-    for field in Field::ALL {
-        let keys = |own| {
-            [
-                Location::Id3,
-                Location::Vorbis,
-                Location::Ape,
-                Location::Mp4,
-                Location::Riff,
-                Location::Asf,
-            ]
-            .map(|location| {
-                let keys = keys::built_in(field)
-                    .iter()
-                    .filter(|key| key.location == location);
-                // Shared number fields are already listed under the number.
-                let keys = keys.map(|key| key.name.as_str()).filter(|key| {
-                    !keys::pair(field).is_some_and(|(number, total)| {
-                        total == field
-                            && keys::own_key(field, location) != Some(*key)
-                            && keys::built_in(number)
-                                .iter()
-                                .any(|other| other.is(location, key))
-                    })
-                });
-                let is_own = |key: &&str| keys::own_key(field, location) == Some(*key);
-                documented(location, keys.filter(|key| is_own(key) == own))
+/// What the documentation has to say about the fields of a tag: a line for each kind of metadata,
+/// with the fields by what the app does with them at first.
+fn lines(field: Field) -> Vec<String> {
+    let lines = KINDS.into_iter().filter_map(|(location, kind)| {
+        let own = keys::own_key(field, location);
+        // Shared number fields are already listed under the number.
+        let listed = |key: &str| {
+            keys::pair(field).is_some_and(|(number, total)| {
+                let numbers = keys::built_in(number);
+                total == field
+                    && own != Some(key)
+                    && numbers.iter().any(|other| other.is(location, key))
             })
         };
-        let own = own.remove(field.english_name()).unwrap_or(vec![""; 6]);
-        assert_eq!(own, keys(true), "{field:?}");
-        let other = other.remove(field.english_name()).unwrap_or(vec![""; 6]);
-        assert_eq!(other, keys(false), "{field:?}");
+        let uses = [
+            (Use::Write, ""),
+            (Use::Update, "also "),
+            (Use::Read, "read only: "),
+            (Use::Ignore, "ignored: "),
+        ];
+        let parts = uses.into_iter().filter_map(|(usage, label)| {
+            let keys = keys::built_in(field).iter();
+            let keys = keys.filter(|key| key.location == location && key.usage == usage);
+            let keys = keys.map(|key| key.name.as_str()).filter(|key| !listed(key));
+            let names = documented(location, keys);
+            (!names.is_empty()).then(|| format!("{label}{names}"))
+        });
+        let parts = parts.collect::<Vec<_>>().join("; ");
+        (!parts.is_empty()).then(|| format!("- {kind}: {parts}"))
+    });
+    lines.collect()
+}
+
+/// Every tag has an entry with what it is for and with all of its fields, and nothing else has one.
+#[test]
+fn the_documentation_has_every_tag_with_its_fields() {
+    let text = include_str!("../../../docs/tag-fields.md");
+    let (_, text) = text.split_once("\n## The tags\n").unwrap();
+    let (text, _) = text.split_once("\n## ").unwrap();
+    let mut entries = BTreeMap::new();
+    for entry in text.split("\n#### ").skip(1) {
+        // The heading of the next group can follow.
+        let entry = entry.split("\n### ").next().unwrap();
+        let mut parts = entry.split("\n\n").map(str::trim);
+        let (tag, purpose) = (parts.next().unwrap(), parts.next().unwrap());
+        assert!(!purpose.is_empty() && !purpose.starts_with('-'), "{tag}");
+        // Long lines are wrapped.
+        let lines = parts.next().unwrap_or_default().replace("\n  ", " ");
+        let lines: Vec<_> = lines.lines().map(str::to_owned).collect();
+        assert!(entries.insert(tag, lines).is_none(), "{tag} is there twice");
     }
-    assert!(own.is_empty() && other.is_empty(), "{own:?} {other:?}");
+    for field in Field::ALL {
+        let found = entries.remove(field.english_name());
+        assert_eq!(found, Some(lines(field)), "{field:?}");
+    }
+    assert!(entries.is_empty(), "{entries:?}");
 }
 
 /// The fields of Matroska files have a table of their own. A second one has those that only an audio
