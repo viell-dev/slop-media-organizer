@@ -78,12 +78,12 @@ pub(crate) fn list(text: &str) -> Option<impl Iterator<Item = &str>> {
     Some(text.strip_prefix(LIST)?.split('\0'))
 }
 
-/// Keep the boundaries even when the joined text could also be a single value.
-fn list_text(values: &[String]) -> String {
+/// A list carries its field key between cells. A stored edit needs no key.
+fn list_text(key: &str, values: &[String]) -> String {
     if values.is_empty() {
         String::new()
     } else {
-        format!("{LIST}{}", values.join("\0"))
+        format!("{key}{LIST}{}", values.join("\0"))
     }
 }
 
@@ -170,8 +170,9 @@ pub trait Source: Any {
         false
     }
 
-    /// What this text means in a cell that can keep individual values, in their original order.
-    fn list_values(&self, _cell: CellId, _text: &str) -> Option<Vec<String>> {
+    /// What this cell has as individual values. With a source field, return them only if the
+    /// cell takes a list from that field.
+    fn list_values(&self, _cell: CellId, _text: &str, _from: Option<&str>) -> Option<Vec<String>> {
         None
     }
 
@@ -1114,17 +1115,24 @@ impl Grid {
 
     /// The editable values of a list, including any boundaries set since the last save.
     fn current_list(&self, cell: CellId) -> Option<Vec<String>> {
-        if self.whole(cell).is_some() {
+        if self.whole(cell).is_some() || self.split(cell).is_some() {
             return None;
         }
         let text = self.stored(cell);
         let values = if let Some(items) = list(&text) {
             items.map(str::to_owned).collect()
         } else {
-            self.source.list_values(cell, &text)?
+            self.source.list_values(cell, &text, None)?
         };
         let valid = |value: &String| !value.is_empty() && !value.contains('\0');
         (!values.is_empty() && values.iter().all(valid)).then_some(values)
+    }
+
+    /// Keep the field key with a list in transit. Two titles can go to Title, but two genres
+    /// go there as a single text.
+    fn carried_list(&self, cell: CellId, values: &[String]) -> String {
+        let key = self.field_key(cell.field).unwrap_or_default();
+        list_text(&key, values)
     }
 
     /// A separator can be part of a name in one cell and between names in another.
@@ -1133,7 +1141,7 @@ impl Grid {
         if text.contains(SEPARATOR)
             && let Some(values) = self.current_list(cell)
         {
-            return list_text(&values).into();
+            return self.carried_list(cell, &values).into();
         }
         text
     }
@@ -1268,7 +1276,7 @@ impl Grid {
         for (cell, values) in edits {
             let text = match values {
                 None => self.without_edit(cell).into_owned(),
-                Some(values) => list_text(&values),
+                Some(values) => list_text("", &values),
             };
             self.put(&mut command, cell, text.into());
         }
@@ -1727,18 +1735,23 @@ impl Grid {
         if !self.editable(cell) {
             return true;
         }
-        let value = if let Some(items) = list(&value).map(Iterator::collect::<Vec<_>>) {
+        let value = if let Some((from, values)) = value.split_once(LIST) {
+            let listed = &value[from.len()..];
             let current = self.edits.get(cell);
-            if current == Some(&value) {
+            if current.is_some_and(|edit| **edit == *listed) {
                 return true;
             }
+            let items: Vec<_> = values.split('\0').collect();
             let text = items.join(SEPARATOR);
-            let read = self.source.list_values(cell, &text);
+            let read = self.source.list_values(cell, &text, Some(from));
             // Even a file with room for one value can have a list from Split Cell until saved.
-            if read.is_some() || current.is_some_and(|edit| edit.starts_with(LIST)) {
+            let pending = current.is_some_and(|edit| edit.starts_with(LIST))
+                && self.field_key(cell.field).as_deref() == Some(from);
+            if self.split(cell).is_none() && (read.is_some() || pending) {
                 // Plain text can also restore the original list, undoing a change of boundaries.
                 let plain = read.map_or(items.len() == 1, |read| read == items);
-                self.put(command, cell, if plain { text.into() } else { value });
+                let new = if plain { text.into() } else { listed.into() };
+                self.put(command, cell, new);
                 return true;
             }
             text.into()

@@ -937,8 +937,22 @@ impl Source for Records {
         matches!(self.columns.get(field), Column::Tag(field) if field.split().is_some())
     }
 
-    fn list_values(&self, cell: CellId, text: &str) -> Option<Vec<String>> {
-        super::values::read(self, cell, text)
+    fn list_values(&self, cell: CellId, text: &str, from: Option<&str>) -> Option<Vec<String>> {
+        let Column::Tag(field) = self.columns.get(cell.field) else {
+            return None;
+        };
+        let file = self.metadata(cell.record)?.in_file();
+        if !field.has_text_column() || file.lyrics(field) {
+            return None;
+        }
+        // A file may already have several titles or artists even though typing gives it one.
+        if let Some(key) = from
+            && (!super::values::separate(self, cell, field)
+                || field.key() != key && !super::values::is_list(field))
+        {
+            return None;
+        }
+        Some(self.values(cell.record, field, text))
     }
 
     fn tag_field(&self, field: FieldId) -> bool {

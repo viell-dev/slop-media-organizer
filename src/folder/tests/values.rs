@@ -15,6 +15,105 @@ fn genre() -> CellId {
     first(Column::Tag(Field::Genre))
 }
 
+#[test]
+fn copying_native_values_replaces_even_the_same_text_and_survives_a_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.flac");
+    let custom = Custom::default();
+    let one = &["Nora; Tom"][..];
+    let two = &["Nora", "Tom"][..];
+    for tag in [
+        Field::Artist,
+        Field::AlbumArtist,
+        Field::Album,
+        Field::Title,
+    ] {
+        let cell = first(Column::Tag(tag));
+        for (from, to) in [(one, two), (two, one)] {
+            let mut grid = songs([&[(tag, from)], &[(tag, to)]]);
+            grid.set_column_visible(cell.field, true);
+            let mut at = grid.position(cell).unwrap();
+            grid.select(at, Select::Replace);
+            let copied = grid.copy_splits().unwrap();
+            assert_eq!(grid.fill_down(), 1, "{tag:?} from {from:?}");
+            let changes = |grid: &Grid| {
+                let mut edits = grid.source::<Records>().unwrap().edits(grid.changes());
+                edits.remove(&RecordId(1)).unwrap()
+            };
+            assert_eq!(changes(&grid)[&tag], from);
+            assert_eq!(grid.undo(), 1);
+            at.row += 1;
+            grid.select(at, Select::Replace);
+            assert_eq!(grid.paste_cells(&copied.unwrap()).unwrap(), 1);
+            let fields = changes(&grid);
+            assert_eq!(fields[&tag], from);
+            let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+            fs::copy(fixture, &path).unwrap();
+            let original = to.iter().map(|value| (*value).to_owned()).collect();
+            tags::write(&path, &Fields::from([(tag, original)]), &custom).unwrap();
+            tags::write(&path, &fields, &custom).unwrap();
+            assert_eq!(tags::read(&path, &custom).unwrap().fields[&tag], from);
+            assert_eq!(grid.undo(), 1);
+            assert!(grid.changes().next().is_none());
+        }
+    }
+}
+
+#[test]
+fn copying_native_artists_respects_an_artist_split_with_its_joiner() {
+    let split = "␟Ada␟; ␟Milo␟";
+    let mut grid = songs([
+        &[(Field::Artist, &["Nora", "Tom"])],
+        &[
+            (Field::Artist, &["Ada; Milo"]),
+            (Field::ArtistSplit, &[split]),
+        ],
+        &[],
+    ]);
+    let artist = first(Column::Tag(Field::Artist));
+    grid.set_column_visible(artist.field, true);
+    let mut at = grid.position(artist).unwrap();
+    grid.select(at, Select::Replace);
+    assert_eq!(grid.fill_down(), 1);
+    let edits = grid.source::<Records>().unwrap().edits(grid.changes());
+    assert_eq!(edits[&RecordId(2)][&Field::Artist], ["Nora", "Tom"]);
+    at.row += 1;
+    grid.select(at, Select::Replace);
+    assert_eq!(grid.fill_down(), 1);
+    let edits = grid.source::<Records>().unwrap().edits(grid.changes());
+    assert_eq!(edits[&RecordId(2)][&Field::Artist], ["Ada; Milo"]);
+    assert_eq!(edits[&RecordId(2)][&Field::ArtistSplit], [split]);
+}
+
+#[test]
+fn native_artists_stay_separate_when_their_text_changes() {
+    let mut grid = songs([&[(Field::Artist, &["Nora; Ann", "Tom"])]]);
+    let artist = first(Column::Tag(Field::Artist));
+    grid.set_column_visible(artist.field, true);
+    grid.select(grid.position(artist).unwrap(), Select::Replace);
+    assert_eq!(grid.convert_case(crate::grid::LetterCase::Upper), 1);
+    assert_eq!(edits(&grid)[&Field::Artist], ["NORA; ANN", "TOM"]);
+    assert_eq!(grid.replace("^", "A ", true, true, false).unwrap(), 1);
+    assert_eq!(edits(&grid)[&Field::Artist], ["A NORA; ANN", "A TOM"]);
+}
+
+#[test]
+fn a_single_composer_in_id3v23_stays_one_when_copied_to_flac() {
+    let column = first(Column::Tag(Field::Composer));
+    let mut source = songs_with(TagKind::Id3v23, [&[(Field::Composer, &["Nora; Tom"])]]);
+    source.set_column_visible(column.field, true);
+    source.select(source.position(column).unwrap(), Select::Replace);
+    let copied = source
+        .copy_splits()
+        .unwrap()
+        .unwrap_or_else(|| source.copy().unwrap());
+    let mut target = songs([&[]]);
+    target.set_column_visible(column.field, true);
+    target.select(target.position(column).unwrap(), Select::Replace);
+    assert_eq!(target.paste_cells(&copied).unwrap(), 1);
+    assert_eq!(edits(&target)[&Field::Composer], ["Nora; Tom"]);
+}
+
 fn select_genre(grid: &mut Grid, row: u32) {
     let cell = CellId {
         record: RecordId(row),
