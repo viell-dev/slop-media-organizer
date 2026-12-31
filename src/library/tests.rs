@@ -23,6 +23,7 @@ use crate::{
 };
 use std::rc::Rc;
 
+mod before;
 mod browse;
 mod compact;
 mod definitions;
@@ -170,7 +171,7 @@ fn newer_schema_is_refused_without_modifying_database() {
             panic!("newer library schema was accepted");
         };
         assert!(matches!(error, Error::NewerSchema(21)));
-        assert!(error.to_string().contains("version 21"));
+        assert!(error.to_string().contains("Update the app"));
         assert!(
             fs::read(&db).unwrap() == original_db,
             "{journal} database bytes changed"

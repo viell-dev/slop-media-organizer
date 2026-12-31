@@ -2058,9 +2058,10 @@ msgstr ""
 msgid "The tags have no subtracks any more, but the CUE sheet beside the file, which comes first, is still there: {reason}"
 msgstr ""
 
+#. Translators: “Go back to an older version” is a title in the guide, which is in
+#. English.
 #: src/library/store.rs
-#, rust-format
-msgid "This library index uses schema version {version}, but this build supports up to {supported}."
+msgid "A newer version of the app has changed the library, and this version cannot open it. Update the app, or see “Go back to an older version” in the guide."
 msgstr ""
 
 #: src/library/store.rs

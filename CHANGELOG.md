@@ -12,6 +12,11 @@ uses [Semantic Versioning](https://semver.org/).
 - On Windows, the folders in **Home** under **This device** have the names that Explorer shows in the
   language of Windows, such as “Musik” for `Music`, and are sorted by them
   ([#655](https://github.com/viell-dev/slop-media-organizer/issues/655)).
+- Before an update changes the form of the library, the app makes a copy of it, so that you can [go
+  back to an older version](https://viell-dev.github.io/slop-media-organizer/packages#go-back-to-an-older-version).
+  There is only ever one copy, and the app deletes it after 30 days. An older version that finds a
+  library of a newer one says what to do
+  ([#662](https://github.com/viell-dev/slop-media-organizer/issues/662)).
 
 ### Fixed
 
