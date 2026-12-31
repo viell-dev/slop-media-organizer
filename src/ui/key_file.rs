@@ -1,14 +1,57 @@
 //! Files that keep settings between runs of the program.
 
-use std::{fs, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs::{self, File},
+    path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
+};
 
 use gtk::glib;
+use media_organizer::{held::patiently, tr};
+
+/// The files that were there and could not be read. The app has its defaults instead of what is in
+/// them, which must not take the place of that.
+static UNREAD: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
 /// The settings in the file at `path`, none if it cannot be read.
 pub(super) fn read(path: &Path) -> glib::KeyFile {
     let file = glib::KeyFile::new();
-    let _ = file.load_from_file(path, glib::KeyFileFlags::NONE);
+    let _ = read_into(&file, path);
     file
+}
+
+/// Read the settings in the file at `path`, as far as it has any. If it is there and cannot be read, it
+/// is not changed any more until the app starts again. A folder in its place has no settings to lose.
+pub(super) fn read_into(file: &glib::KeyFile, path: &Path) -> Result<(), glib::Error> {
+    let result = load(file, path);
+    if let Err(error) = &result
+        && error
+            .kind()
+            .is_some_and(|kind: glib::FileError| kind != glib::FileError::Noent)
+        && !path.is_dir()
+    {
+        let mut unread = UNREAD.lock().unwrap_or_else(PoisonError::into_inner);
+        unread.insert(path.to_owned());
+    }
+    result
+}
+
+fn load(file: &glib::KeyFile, path: &Path) -> Result<(), glib::Error> {
+    let open = || File::open(path);
+    // While it is open here, no other program can keep it. Several parts of the app read the same file,
+    // and only the first one waits.
+    let _open = if is_unread(path) {
+        open()
+    } else {
+        patiently(open)
+    };
+    file.load_from_file(path, glib::KeyFileFlags::NONE)
+}
+
+fn is_unread(path: &Path) -> bool {
+    let unread = UNREAD.lock().unwrap_or_else(PoisonError::into_inner);
+    unread.contains(path)
 }
 
 /// The list of texts under a key.
@@ -47,12 +90,33 @@ fn escaped(text: &str) -> String {
 
 /// Change some of the settings in the file at `path`. The others stay.
 ///
-/// A file that cannot be read now is left alone, as its settings would be lost. One with a line
-/// that is none of a settings file is only read up to there. It is replaced, as no change could
-/// be kept otherwise, and a copy stays beside it.
+/// A file that cannot be read now, or [could not be](read_into) earlier, is left alone, as its settings
+/// would be lost. One with a line that is none of a settings file is only read up to there. It is
+/// replaced, as no change could be kept otherwise, and a copy stays beside it.
 pub(super) fn change(path: &Path, change: impl FnOnce(&glib::KeyFile)) -> Result<(), String> {
+    let file = current(path)?;
+    change(&file);
+    store(path, &file)
+}
+
+/// Replace all settings in the file at `path`, unless [`change`] would leave it alone.
+pub(super) fn save(path: &Path, file: &glib::KeyFile) -> Result<(), String> {
+    current(path)?;
+    store(path, file)
+}
+
+/// The settings in the file at `path` before a change.
+fn current(path: &Path) -> Result<glib::KeyFile, String> {
+    if is_unread(path) {
+        return Err(tr!(
+            // Translators: In “Could not save column settings ({error})” and other messages.
+            "the app could not read the file before, so it stays as it is until you start the app \
+             again"
+        )
+        .to_owned());
+    }
     let file = glib::KeyFile::new();
-    if let Err(error) = file.load_from_file(path, glib::KeyFileFlags::NONE) {
+    if let Err(error) = load(&file, path) {
         match error.kind() {
             Some(glib::FileError::Noent) => {}
             Some(_) => return Err(error.to_string()),
@@ -62,11 +126,10 @@ pub(super) fn change(path: &Path, change: impl FnOnce(&glib::KeyFile)) -> Result
             }
         }
     }
-    change(&file);
-    save(path, &file)
+    Ok(file)
 }
 
-pub(super) fn save(path: &Path, file: &glib::KeyFile) -> Result<(), String> {
+fn store(path: &Path, file: &glib::KeyFile) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
@@ -105,7 +168,30 @@ pub(super) fn write(path: &Path, content: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::symlink;
+    use crate::testing::{Locked, symlink};
+
+    /// Several parts of the app read the same file at the start.
+    #[cfg(windows)]
+    #[test]
+    fn only_the_first_read_waits_for_another_program() {
+        use std::time::{Duration, Instant};
+
+        use windows::Win32::Storage::FileSystem::FILE_SHARE_NONE;
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("some.ini");
+        fs::write(&path, "[Group]\none=mine\n").unwrap();
+        let has_it = || read(&path).string("Group", "one").is_ok();
+        let kept = crate::testing::keep(&path, FILE_SHARE_NONE);
+        assert!(!has_it());
+        let start = Instant::now();
+        assert!(!has_it());
+        assert!(start.elapsed() < Duration::from_secs(1));
+        drop(kept);
+        assert!(has_it());
+        save(&path, &glib::KeyFile::new()).unwrap_err();
+        assert!(has_it());
+    }
 
     /// Some programs that keep folders the same do not copy temporary files.
     #[cfg(windows)]
@@ -141,6 +227,28 @@ mod tests {
         set(&unreadable, "one").unwrap_err();
         assert!(unreadable.is_symlink());
 
+        // The app has the defaults instead of these settings from now on.
+        let kept = "[Group]\none=mine\n";
+        let path = directory.path().join("kept.ini");
+        fs::write(&path, kept).unwrap();
+        let locked = Locked::new(&path);
+        // Root can read it anyway.
+        if locked.holds() {
+            assert!(read(&path).keys("Group").is_err());
+            drop(locked);
+            set(&path, "one").unwrap_err();
+            save(&path, &glib::KeyFile::new()).unwrap_err();
+            assert_eq!(fs::read_to_string(&path).unwrap(), kept);
+        }
+
+        let path = directory.path().join("folder.ini");
+        fs::create_dir(&path).unwrap();
+        assert!(read(&path).keys("Group").is_err());
+        set(&path, "one").unwrap_err();
+        fs::remove_dir(&path).unwrap();
+        set(&path, "one").unwrap();
+
+        let path = directory.path().join("config/some.ini");
         let damaged = "[Group]\none=x\nnot a setting\ntwo=x\n";
         fs::write(&path, damaged).unwrap();
         set(&path, "three").unwrap();

@@ -58,6 +58,10 @@ uses [Semantic Versioning](https://semver.org/).
   ([#663](https://github.com/viell-dev/slop-media-organizer/issues/663)).
 - On Linux, a song of a CD whose title is only a space counts as one without a title, as on Windows,
   and gets a file name such as `Track 06`.
+- On Windows, the app waits for a moment if a backup or another program keeps one of its files when
+  it starts. If that takes longer, it no longer replaces the settings in that file, such as your
+  columns, with the first ones, and it can write to the library again once the other program is done
+  ([#670](https://github.com/viell-dev/slop-media-organizer/issues/670)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 

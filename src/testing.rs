@@ -68,6 +68,18 @@ pub(crate) fn shared(path: &Path) -> Option<PathBuf> {
     Some(share.join(rest)).filter(|path| path.exists())
 }
 
+/// Open a file as another program does that lets others only do what `share` has meanwhile.
+#[cfg(windows)]
+pub(crate) fn keep(
+    path: &Path,
+    share: windows::Win32::Storage::FileSystem::FILE_SHARE_MODE,
+) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let mut options = fs::File::options();
+    options.read(true).share_mode(share.0).open(path).unwrap()
+}
+
 /// A path as text with a slash between its names, also on Windows.
 pub(crate) fn slashes(path: impl AsRef<Path>) -> String {
     let text = path.as_ref().to_str().unwrap();

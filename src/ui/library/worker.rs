@@ -149,15 +149,15 @@ fn run(
     let opened = path.and_then(|path| {
         let renames = Renames::new(path.parent().unwrap_or(&path));
         let (store, index) = open(&path, in_use, &renames)?;
-        Ok((store, index, renames))
+        Ok((path, store, index, renames))
     });
-    let (mut store, renames, mut halfway) = match opened {
-        Ok((store, index, renames)) => {
+    let (path, mut store, renames, mut halfway) = match opened {
+        Ok((path, store, index, renames)) => {
             let halfway = index.halfway.is_some();
             if out.send(Message::Opened(index)).is_err() {
                 return;
             }
-            (store, renames, halfway)
+            (path, store, renames, halfway)
         }
         Err(error) => {
             let _ = out.send(Message::Unavailable(error));
@@ -170,6 +170,12 @@ fn run(
     }
     let send = |event| out.send(Message::Event(event)).is_ok();
     while let Some((job, stop)) = next(jobs, &store) {
+        // The program that had the index open at the start may have let go of it.
+        if store.is_read_only()
+            && let Ok(again) = Store::open(&path)
+        {
+            store = again;
+        }
         let result = match job {
             Job::Refresh(what) => {
                 // The drive that it needs may be back. The files are to be where the index looks for
@@ -478,5 +484,43 @@ mod tests {
             assert!(start.elapsed() < Duration::from_secs(20), "{}", size());
             thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    /// A backup can have the index open when the app starts.
+    #[cfg(windows)]
+    #[test]
+    fn an_index_that_another_program_keeps_is_written_later() {
+        use windows::Win32::Storage::FileSystem::{FILE_SHARE_NONE, FILE_SHARE_READ};
+
+        use crate::testing::keep;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite3");
+        let mut store = Store::open(&path).unwrap();
+        let library = store.libraries().unwrap()[0].id;
+        let root = store.add_root(library, &dir.path().join("Music"));
+        let root = root.unwrap().id;
+        drop(store);
+
+        for share in [FILE_SHARE_NONE, FILE_SHARE_READ] {
+            let kept = keep(&path, share);
+            let done = thread::spawn(move || {
+                thread::sleep(Duration::from_millis(300));
+                drop(kept);
+            });
+            assert!(!Store::open(&path).unwrap().is_read_only());
+            done.join().unwrap();
+        }
+
+        let kept = keep(&path, FILE_SHARE_READ);
+        let (jobs, messages) = spawn(Ok(path.clone()), Vec::new);
+        assert!(matches!(messages.recv(), Ok(Message::Opened(_))));
+        assert!(matches!(messages.recv(), Ok(Message::Done)));
+        drop(kept);
+        let job = Job::Remove(root, Vec::new());
+        jobs.send((job, Arc::default())).unwrap();
+        assert!(matches!(messages.recv(), Ok(Message::Removed(_))));
+        let roots = Store::open(&path).unwrap().roots().unwrap();
+        assert_eq!(roots.len(), 0);
     }
 }

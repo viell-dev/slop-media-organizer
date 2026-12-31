@@ -685,7 +685,7 @@ impl Saver {
         // and replacement so the workers take turns with the library as before.
         let mut store = self.store.lock().unwrap_or_else(PoisonError::into_inner);
         let store = match &mut *store {
-            Some(store) => store,
+            Some(store) if !store.is_read_only() => store,
             slot => slot.insert(Store::open(&self.database).map_err(|error| not_kept(&error))?),
         };
         if let Some(replace) = replace {

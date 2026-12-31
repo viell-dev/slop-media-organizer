@@ -6,6 +6,7 @@ use media_organizer::{
 };
 
 use super::*;
+use crate::testing::Locked;
 
 fn grid(custom: &Custom) -> Grid {
     Grid::new(Box::new(Records::new(
@@ -482,4 +483,41 @@ fn separate_layouts_follow_libraries_and_keep_the_survivor() {
     let file = key_file::read(&path);
     assert!(!file.has_group("Layout Library 3"));
     assert_eq!(file.integer("Widths", "title").unwrap(), 256);
+}
+
+#[test]
+fn columns_that_could_not_be_read_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let grid = grid(&Custom::default());
+    let mine = "[Layout]\norder=title,artist\nshown=title\n";
+    let show = |path: &Path| {
+        let layout = Layout::load(path, Table::Files, &grid);
+        // The table shows the default ones instead, and one of them gets another width.
+        let is_read = layout.is_ok();
+        let layout = layout.unwrap_or_else(|_| Layout::first(path, Table::Files, &grid));
+        let widths = HashMap::from([(field(&grid, "title"), 300)]);
+        (is_read, Layout::save(path, &grid, &layout.presets, &widths))
+    };
+
+    let path = dir.path().join("library-columns.ini");
+    fs::write(&path, mine).unwrap();
+    let locked = Locked::new(&path);
+    // Root can read it anyway.
+    if locked.holds() {
+        assert!(Layout::load(&path, Table::Files, &grid).is_err());
+        drop(locked);
+        let (_, saved) = show(&path);
+        saved.unwrap_err();
+        assert_eq!(fs::read_to_string(&path).unwrap(), mine);
+    }
+
+    // One that makes no sense is replaced, but not lost.
+    let path = dir.path().join("columns.ini");
+    let damaged = "order=title\n";
+    fs::write(&path, damaged).unwrap();
+    let (is_read, saved) = show(&path);
+    assert!(!is_read && saved.is_ok());
+    let copy = dir.path().join("columns.ini.damaged");
+    assert_eq!(fs::read_to_string(copy).unwrap(), damaged);
+    assert!(show(&path).0);
 }

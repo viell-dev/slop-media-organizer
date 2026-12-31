@@ -8,7 +8,9 @@ mod schema;
 mod upgrade;
 
 use std::{
-    fmt, io,
+    fmt,
+    fs::File,
+    io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
@@ -16,8 +18,8 @@ use std::{
 };
 
 use rusqlite::{
-    Connection, OptionalExtension, Row, Transaction, TransactionBehavior, config::DbConfig, params,
-    types::Type,
+    Connection, ErrorCode, MAIN_DB, OptionalExtension, Row, Transaction, TransactionBehavior,
+    config::DbConfig, params, types::Type,
 };
 
 use super::{
@@ -26,6 +28,7 @@ use super::{
 };
 use crate::{
     folder::path_key,
+    held::patiently,
     paths::{self, to_bytes},
     subtracks::{Beside, KeptSong, SheetStamp},
     tags::{
@@ -108,6 +111,12 @@ impl Staged<'_> {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Sqlite(error) if error.sqlite_error_code() == Some(ErrorCode::ReadOnly) => {
+                f.write_str(tr!(
+                    "The app can only read the file of the library now. Another program may have it \
+                     open, or it is protected against changes."
+                ))
+            }
             Self::Sqlite(error) => error.fmt(f),
             Self::Path(error) => error.fmt(f),
             Self::NewerSchema(_) => f.write_str(tr!(
@@ -193,7 +202,14 @@ impl Store {
     /// # Errors
     /// As for [`Self::open`].
     pub fn open_with_tags(path: &Path, in_use: impl FnOnce() -> Vec<Field>) -> Result<Self> {
+        wait_for(path);
         Self::initialize(Connection::open(path)?, in_use)
+    }
+
+    /// Whether the index can only be read, as SQLite opens a file that it may not write to.
+    #[must_use]
+    pub fn is_read_only(&self) -> bool {
+        self.conn.is_readonly(MAIN_DB).unwrap_or_default()
     }
 
     /// Create an index that lasts for the lifetime of the connection.
@@ -931,6 +947,20 @@ fn forget(conn: &Connection, files: &[FileId]) -> rusqlite::Result<Vec<FileId>> 
         }
     }
     Ok(forgotten)
+}
+
+/// Wait until no other program keeps the files of an index from this one, if that is only for a
+/// while. SQLite does not wait, and opens an index that it cannot write to just then for reading only.
+fn wait_for(path: &Path) {
+    // Elsewhere no program can keep them, and closing a file there would take the locks from it that
+    // SQLite has through another connection.
+    if cfg!(windows) {
+        for end in ["", "-wal", "-shm"] {
+            let mut file = path.as_os_str().to_owned();
+            file.push(end);
+            let _ = patiently(|| File::options().read(true).write(true).open(&file));
+        }
+    }
 }
 
 /// When a connection last found out that it has to wait for another one, which writes.
