@@ -218,6 +218,12 @@ impl Contents {
         self.tracks.iter().filter(|track| !track.data)
     }
 
+    /// Whether a sector belongs to a song with [pre-emphasis](Track::emphasis).
+    fn has_emphasis(&self, sector: u32) -> bool {
+        let mut tracks = self.tracks.iter();
+        tracks.any(|track| track.emphasis && (track.start..track.end()).contains(&sector))
+    }
+
     /// The sectors around a song that have sound as well, from other songs.
     fn around(&self, song: &Track) -> Range<u32> {
         let mut runs = self.tracks.chunk_by(|one, next| {
@@ -350,7 +356,8 @@ impl Reading<'_> {
         };
         let (mut doubtful, mut lost) = (Vec::new(), Vec::new());
         let mut before = Vec::new();
-        let mut treble = (song.emphasis && !self.raw).then(Treble::default);
+        let turns_down = song.emphasis && !self.raw;
+        let mut treble = turns_down.then(|| Treble::at(song.start, source, self.contents));
         for part in 0..parts {
             let first = |part| song.start + share(song.length, part, parts);
             let range = first(part)..first(part + 1);

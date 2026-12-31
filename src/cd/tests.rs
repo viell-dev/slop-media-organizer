@@ -537,6 +537,42 @@ fn raised_treble_is_turned_down_unless_the_file_is_to_have_it() {
     assert!(part[400..] == wanted[place..][400..part.len()]);
 }
 
+/// A live recording has no pause between two songs, and none is to be heard there.
+#[test]
+fn raised_treble_is_turned_down_as_if_the_songs_were_one() {
+    let mut fake = Fake::new(&[3, 5, 2]);
+    // No song starts with silence.
+    fake.sound.iter_mut().zip(0_u32..).for_each(|(frame, at)| {
+        *frame = at.wrapping_mul(0x9e37_79b9).to_le_bytes();
+    });
+    for track in &mut fake.contents.tracks[..2] {
+        track.emphasis = true;
+    }
+    let mut wanted = fake.sound.clone();
+    let third = (8 * SECTORS_IN_A_SECOND * FRAMES) as usize;
+    Treble::default().turn_down(&mut wanted[..third]);
+    let wanted = wanted.as_flattened();
+    let mut place = 0;
+    for number in 1..=3 {
+        let (_, file) = fake.song(number, false).unwrap();
+        let end = place + file.len() - 44;
+        assert!(
+            file[44..] == wanted[place..end],
+            "the file of song {number}"
+        );
+        let mut song = Song::new(&fake, number).unwrap();
+        let mut played = Vec::new();
+        song.read_to_end(&mut played).unwrap();
+        assert!(played == file, "playing song {number}");
+        // It sounds the same after a jump.
+        song.seek(SeekFrom::Start(44 + 300_000)).unwrap();
+        let mut part = vec![0; 50_000];
+        song.read_exact(&mut part).unwrap();
+        assert!(part == file[44 + 300_000..][..part.len()]);
+        place = end;
+    }
+}
+
 /// Give everything that is asked of a drive to one that others look at as well.
 impl Source for &Fake {
     fn contents(&self) -> io::Result<Contents> {
@@ -618,6 +654,20 @@ fn a_song_ends_with_its_disc() {
         let result = Song::new(&fake, 1).unwrap().read_to_end(&mut read);
         assert!(result.is_err());
         assert!(read.len() < 44 + (100 + AT_ONCE as usize) * FRAMES as usize * 4);
+    }
+}
+
+/// The drive reads the other disc without a word.
+#[test]
+fn a_song_ends_if_another_disc_came_during_a_pause() {
+    for (next, ends) in [(songs(&[4, 6]), true), (songs(&[5, 5]), false)] {
+        let mut fake = Fake::new(&[5, 5]);
+        fake.changes = Some((1, Some(next)));
+        // The first question of what is on the disc comes before that.
+        let mut song = Song::new(&fake, 1).unwrap();
+        song.read_exact(&mut vec![0; 100_000]).unwrap();
+        song.read -= Duration::from_secs(3);
+        assert_eq!(song.read_to_end(&mut Vec::new()).is_err(), ends);
     }
 }
 

@@ -3,11 +3,15 @@
 use std::{
     io::{self, BufRead, Read, Seek, SeekFrom},
     path::Path,
+    time::{Duration, Instant},
 };
 
 use super::{
     AT_ONCE, Contents, Drive, FRAMES, Frame, SECTOR, Source, Track, emphasis::Treble, header,
 };
+
+/// Nobody can put another disc in within this time.
+const TO_CHANGE: Duration = Duration::from_secs(2);
 
 /// A song of a CD that can be read from any place on, as a CD player plays it. Each part of it is only
 /// read once, and is silent if the drive cannot read it.
@@ -24,6 +28,8 @@ pub(crate) struct Song<S> {
     /// The sound that was read last, and which byte of the file it starts at.
     sound: Vec<Frame>,
     start: u64,
+    /// When that was.
+    pub(super) read: Instant,
     treble: Treble,
 }
 
@@ -49,6 +55,7 @@ impl<S: Source> Song<S> {
             place: 0,
             sound: Vec::new(),
             start: 0,
+            read: Instant::now(),
             treble: Treble::default(),
         };
         song.read_from(0)?;
@@ -68,16 +75,17 @@ impl<S: Source> Song<S> {
     /// Read the sound from a sector of the song on, which is silent if that fails.
     fn read_from(&mut self, sector: u32) -> io::Result<()> {
         let sectors = AT_ONCE.min(self.track.length - sector);
+        let start = self.track.start + sector;
         let end = self.start + self.sound.as_flattened().len() as u64;
-        if self.sector(sector) != end {
-            self.treble = Treble::default();
+        if self.track.emphasis && self.sector(sector) != end {
+            self.treble = Treble::at(start, &self.source, &self.contents);
         }
         self.sound.clear();
         self.sound
             .resize((sectors * FRAMES) as usize, Frame::default());
         self.start = self.sector(sector);
-        let start = self.track.start + sector;
         let read = self.source.read(start, &mut self.sound);
+        self.read = Instant::now();
         if read.is_err() {
             self.sound.fill(Frame::default());
         }
@@ -99,6 +107,14 @@ impl<S: Source> BufRead for Song<S> {
         };
         let end = self.start + self.sound.as_flattened().len() as u64;
         if !(self.start..end).contains(&self.place) {
+            // The drive reads any disc that is in it, as after a pause.
+            if self.read.elapsed() > TO_CHANGE
+                && let Ok(contents) = self.source.contents()
+                && contents != self.contents
+            {
+                self.sound.clear();
+                return Err(io::Error::other("another disc is in the drive now"));
+            }
             let sector = u32::try_from(sound / SECTOR).map_err(io::Error::other)?;
             // A scratch is no reason to stop, but another disc is.
             if let Err(error) = self.read_from(sector)
