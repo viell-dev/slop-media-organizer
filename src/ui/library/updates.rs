@@ -1,8 +1,8 @@
 //! The button in the title bar that offers a newer version of the app, and its window.
 
 use std::{
-    cell::{Cell, OnceCell, RefCell},
-    rc::Rc,
+    cell::{Cell, RefCell},
+    rc::{Rc, Weak},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -14,7 +14,7 @@ use gtk::{gio, glib, prelude::*};
 pub(in crate::ui) use media_organizer::update::App;
 use media_organizer::{
     VERSION, tr, tr_in,
-    update::{Control, Failure, RELEASES_PAGE, Update},
+    update::{Control, Failure, Next, RELEASES_PAGE, Update},
 };
 
 use super::Library;
@@ -46,8 +46,6 @@ pub(in crate::ui) struct Updates {
     /// Where the settings say what is known.
     about: glib::WeakRef<gtk::Label>,
     pub(super) button: gtk::Button,
-    /// Called to have the app start again as the installed version once it has ended.
-    restart: OnceCell<Box<dyn Fn(App)>>,
 }
 
 impl Updates {
@@ -70,7 +68,6 @@ impl Updates {
             looking: Cell::new(false),
             about: glib::WeakRef::new(),
             button,
-            restart: OnceCell::new(),
         });
         updates.set_wanted(wanted);
         let weak = Rc::downgrade(&updates);
@@ -84,12 +81,6 @@ impl Updates {
             None => glib::ControlFlow::Break,
         });
         updates
-    }
-
-    /// Have `restart` called for the version that the app is to start again as.
-    pub(super) fn connect_restart(&self, restart: impl Fn(App) + 'static) {
-        let set = self.restart.set(Box::new(restart));
-        assert!(set.is_ok(), "the app starts again in one way");
     }
 
     pub(super) fn set_wanted(self: &Rc<Self>, wanted: bool) {
@@ -253,8 +244,7 @@ struct Offer {
     updates: Rc<Updates>,
     update: Update,
     window: glib::WeakRef<gtk::Window>,
-    /// The window of the library.
-    parent: glib::WeakRef<gtk::ApplicationWindow>,
+    library: Weak<Library>,
     text: gtk::Label,
     bar: gtk::ProgressBar,
     /// Why there was no update.
@@ -274,12 +264,17 @@ impl Library {
         };
         let update = updates.found.borrow().clone();
         if let Some(update) = update {
-            open(&window, updates, update);
+            open(self.this.clone(), &window, updates, update);
         }
     }
 }
 
-fn open(parent: &gtk::ApplicationWindow, updates: Rc<Updates>, update: Update) -> gtk::Window {
+fn open(
+    library: Weak<Library>,
+    parent: &gtk::ApplicationWindow,
+    updates: Rc<Updates>,
+    update: Update,
+) -> gtk::Window {
     let (window, content) = dialog::titled(
         parent.upcast_ref(),
         Icon::App,
@@ -313,7 +308,7 @@ fn open(parent: &gtk::ApplicationWindow, updates: Rc<Updates>, update: Update) -
         updates,
         update,
         window: window.downgrade(),
-        parent: parent.downgrade(),
+        library,
         text,
         bar,
         error,
@@ -484,20 +479,8 @@ impl Offer {
             self.show(Some(&reason));
             return;
         }
-        if let Some(window) = self.window.upgrade() {
-            window.close();
-            // GTK 4.14 uses the parent once more when it frees this window, which can be later.
-            window.set_transient_for(None::<&gtk::Window>);
-        }
-        let Some(parent) = self.parent.upgrade() else {
-            return;
-        };
-        parent.close();
-        // It stays if the tag editor has opened meanwhile, which only closes then.
-        if !parent.is_visible()
-            && let Some(restart) = self.updates.restart.get()
-        {
-            restart(installed);
+        if let Some(library) = self.library.upgrade() {
+            library.restart(Next::Updated(installed), self.window.upgrade().as_ref());
         }
     }
 }

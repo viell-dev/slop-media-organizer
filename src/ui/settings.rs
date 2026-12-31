@@ -66,7 +66,13 @@ pub(super) struct Known {
     pub(super) menu_entry: Option<MenuEntry>,
     /// The folder for programs.
     pub(super) programs: PathBuf,
+    /// Starts the app again, where the settings can do that.
+    pub(super) restart: Option<Restart>,
 }
+
+/// Starts the app again. It gets the window that asks for that, and what keeps the settings before
+/// and says whether it has.
+pub(super) type Restart = Rc<dyn Fn(&gtk::Window, &dyn Fn() -> bool)>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Settings {
@@ -239,6 +245,7 @@ mod tests {
             updates: None,
             menu_entry: None,
             programs: PathBuf::new(),
+            restart: None,
         };
         let default = Settings::default().complete(&known);
         let mut settings = default.clone();

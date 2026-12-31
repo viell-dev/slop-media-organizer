@@ -269,6 +269,11 @@ impl Appearance {
         }
     }
 
+    /// The language that the app is in after its next start.
+    pub(super) fn language(self) -> Language {
+        self.language.unwrap_or_else(Language::system)
+    }
+
     pub(super) fn store(self, file: &glib::KeyFile) {
         file.set_string(
             GROUP,

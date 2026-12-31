@@ -80,7 +80,7 @@ pub fn inherited() -> Vec<(&'static str, Option<OsString>)> {
     before().clone().into_iter().collect()
 }
 
-/// Start another program, or this one again after an update, with its own environment.
+/// Start another program, or this one again, with its own environment.
 pub(crate) fn command(path: &Path) -> Command {
     let mut child = Command::new(path);
     for (name, value) in inherited() {

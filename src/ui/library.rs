@@ -16,6 +16,7 @@ mod editor_playback;
 mod equalizer;
 mod forgetting;
 mod instance;
+mod languages;
 mod libraries;
 mod live;
 mod marks;
@@ -30,6 +31,7 @@ mod progress;
 mod refresh;
 mod remote;
 mod renaming;
+mod restarting;
 mod rows;
 mod samples;
 mod save_later;
@@ -70,6 +72,7 @@ use media_organizer::{
     player::Output,
     tags::is_cd,
     tr, tr_count, tr_in,
+    translation::Language,
 };
 
 #[cfg(not(windows))]
@@ -78,6 +81,7 @@ use self::mpris::Mpris as DesktopControls;
 use self::smtc::Smtc as DesktopControls;
 use self::{
     deleting::Deleting,
+    instance::Restart,
     live::Live,
     navigation::{Browse, Navigation, Shown, Target},
     panels::Panels,
@@ -279,6 +283,8 @@ struct Library {
     summary: gtk::Label,
     /// What the list has in its middle while the library is empty.
     welcome: gtk::ScrolledWindow,
+    /// The languages in it.
+    languages: gtk::Box,
     search: gtk::SearchEntry,
     status: gtk::Label,
     issues: ListButton,
@@ -295,6 +301,8 @@ struct Library {
     header: gtk::HeaderBar,
     /// Offers newer versions, if the app can update itself.
     updates: Option<Rc<Updates>>,
+    /// Takes what is to start once the app has ended.
+    next: OnceCell<Restart>,
     panels: OnceCell<Panels>,
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
@@ -459,13 +467,14 @@ impl Library {
             max_rows: usize::try_from(MAX_ROWS).expect("the row limit fits usize"),
             ..State::default()
         };
-        Rc::new_cyclic(|this| Self {
+        let new = |this: &std::rc::Weak<Self>, languages: gtk::Box| Self {
             this: this.clone(),
             window: window.downgrade(),
             canvas,
             navigation: Navigation::new(paths.places.clone(), settings.navigation.clone()),
             summary,
-            welcome: adding::welcome(),
+            welcome: adding::welcome(&languages),
+            languages,
             search: search::field(),
             status: gtk::Label::builder()
                 .hexpand(true)
@@ -485,6 +494,7 @@ impl Library {
                 .copy
                 .clone()
                 .map(|app| Updates::new(app, settings.updates)),
+            next: OnceCell::new(),
             panels: OnceCell::new(),
             settings: RefCell::new(settings),
             style,
@@ -493,7 +503,8 @@ impl Library {
             messages,
             order: RefCell::default(),
             state: RefCell::new(state),
-        })
+        };
+        Rc::new_cyclic(|this| new(this, languages::list(this.clone())))
     }
 
     /// Follow the file list, and say what its rows do.
@@ -1311,6 +1322,7 @@ impl Library {
             updates: self.updates.clone(),
             menu_entry: self.paths.menu_entry.clone(),
             programs: self.paths.programs.clone(),
+            restart: self.restarts_from(window),
         };
         // This decides nothing new, so what then differs on Apply is what the user changed.
         let settings = self.settings.borrow().complete(&known);
@@ -1523,12 +1535,7 @@ impl Library {
     /// Say that something was not done, and why.
     fn refuse(&self, message: &str, reason: &str) {
         if let Some(window) = self.window.upgrade() {
-            gtk::AlertDialog::builder()
-                .modal(true)
-                .message(message)
-                .detail(reason)
-                .build()
-                .show(Some(&window));
+            dialog::refuse(window.upcast_ref(), message, reason);
         }
     }
 
@@ -1550,6 +1557,8 @@ impl Library {
         };
         let is_empty = !opening && !state.unavailable && !has_folder;
         self.welcome.set_visible(is_empty && !in_locations);
+        self.languages
+            .set_visible(state.roots.is_empty() && Language::ALL.len() > 1);
         let text = if in_locations {
             let text = match &state.live {
                 Some(live) => live.summary(&name, listed, state.max_rows),

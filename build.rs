@@ -1,5 +1,8 @@
 //! Choose which languages to build in. On Windows also give the program its icon, name and version.
 
+#[path = "src/translation/offered.rs"]
+mod offered;
+
 use std::{env, fmt::Write, fs, io, path::PathBuf, process::Command};
 
 const ICON: &str = "packaging/io.github.viell_dev.MediaOrganizer.svg";
@@ -23,27 +26,23 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-/// Keep unchecked texts out of the binary, even if somebody asks for one in settings.ini.
+/// Keep the languages that this version does not offer out of the binary, even if somebody asks for
+/// one in settings.ini.
 fn languages(out: &std::path::Path) -> io::Result<()> {
     println!("cargo::rerun-if-changed=po/languages");
+    println!("cargo::rerun-if-changed=po/drafts");
     println!("cargo::rerun-if-env-changed=ALLOW_UNCHECKED_LANGUAGES");
-    let drafts = env::var("ALLOW_UNCHECKED_LANGUAGES").as_deref() == Ok("1");
+    let version = env::var("CARGO_PKG_VERSION").expect("Cargo sets it");
+    let allowed = env::var("ALLOW_UNCHECKED_LANGUAGES").ok();
+    let (languages, drafts) = (include_str!("po/languages"), include_str!("po/drafts"));
     let mut list = String::from("&[Language::ENGLISH,\n");
-    for row in include_str!("po/languages")
-        .lines()
-        .filter(|row| !row.starts_with('#'))
-    {
-        let fields: Vec<_> = row.split('|').collect();
-        let [key, name, checked_by] = fields[..] else {
-            panic!("invalid language: {row}")
-        };
-        if drafts || !checked_by.trim().is_empty() {
-            writeln!(
-                list,
-                "Language {{ key: {key:?}, name: {name:?}, \
-                 messages: include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/po/{key}.po\")) }},"
-            ).expect("writing to a string");
-        }
+    for (key, name, checked) in offered::offered(languages, drafts, &version, allowed.as_deref()) {
+        writeln!(
+            list,
+            "Language {{ key: {key:?}, name: {name:?}, checked: {checked}, \
+             messages: include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/po/{key}.po\")) }},"
+        )
+        .expect("writing to a string");
     }
     list.push(']');
     fs::write(out.join("languages.rs"), list)

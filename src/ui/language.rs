@@ -1,7 +1,7 @@
 //! Choose one language for both the app and GTK, before starting any thread.
 
 use gtk::glib;
-use media_organizer::{PROGRAM, environment, translation::Language};
+use media_organizer::{PROGRAM, environment};
 
 use super::{appearance::Appearance, key_file};
 
@@ -9,9 +9,7 @@ use super::{appearance::Appearance, key_file};
 /// is for the process that owns the library.
 pub(super) fn start() {
     let path = glib::user_config_dir().join(PROGRAM).join("settings.ini");
-    let language = Appearance::load(&key_file::read(&path))
-        .language
-        .unwrap_or_else(Language::system);
+    let language = Appearance::load(&key_file::read(&path)).language();
     language.start();
     environment::set("LANGUAGE", Some(language.key.as_ref()));
 }

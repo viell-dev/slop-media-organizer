@@ -4,11 +4,14 @@
 mod catalog;
 mod macros;
 #[cfg(test)]
+mod offered;
+#[cfg(test)]
 mod tests;
 #[cfg(any(windows, test))]
 mod windows;
 
 use std::{
+    borrow::Cow,
     fmt::{self, Write},
     sync::OnceLock,
 };
@@ -19,6 +22,10 @@ use crate::tr;
 
 static TEXTS: OnceLock<Catalog> = OnceLock::new();
 
+/// The language of the system, and the one that the app has started in.
+static SYSTEM: OnceLock<Language> = OnceLock::new();
+static RUNNING: OnceLock<Language> = OnceLock::new();
+
 /// A language offered by this build.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Language {
@@ -26,6 +33,8 @@ pub struct Language {
     pub key: &'static str,
     /// Its own name, also when the app is in another language.
     pub name: &'static str,
+    /// Whether a person has signed the translation off.
+    checked: bool,
     messages: &'static str,
 }
 
@@ -34,6 +43,7 @@ impl Language {
     pub const ENGLISH: Self = Self {
         key: "en_US",
         name: "English (United States)",
+        checked: true,
         messages: "",
     };
 
@@ -49,18 +59,54 @@ impl Language {
             .find(|language| language.key == key)
     }
 
-    /// The user's display languages, in order, unless the environment overrides them.
+    /// All of them in the order that a list has them, which is the same in every language.
+    #[must_use]
+    pub fn sorted() -> Vec<Self> {
+        let mut languages = Self::ALL.to_vec();
+        languages.sort_by_cached_key(|language| language.name.to_lowercase());
+        languages
+    }
+
+    /// What a list to choose from has for it. That says so if nobody has signed the translation
+    /// off.
+    #[must_use]
+    pub fn label(self) -> Cow<'static, str> {
+        if self.checked {
+            return self.name.into();
+        }
+        tr!(
+            // Translators: Beside the name of a language in a list, whose translation nobody has
+            // read and approved yet.
+            "{language} · not checked yet",
+            language = self.name
+        )
+        .into()
+    }
+
+    /// The first of the user's display languages that the app has, unless the environment overrides
+    /// them. One that nobody has signed off does not count. It stays what it was at the start.
     #[must_use]
     pub fn system() -> Self {
-        #[cfg(windows)]
-        if let Some(names) = windows::languages() {
-            return choose(&names, Self::ALL);
-        }
-        choose(&gtk::glib::language_names(), Self::ALL)
+        *SYSTEM.get_or_init(|| {
+            #[cfg(windows)]
+            if let Some(names) = windows::languages() {
+                return choose(&names, Self::ALL);
+            }
+            choose(&gtk::glib::language_names(), Self::ALL)
+        })
+    }
+
+    /// The one that the app is in.
+    #[must_use]
+    pub fn running() -> Self {
+        RUNNING.get().copied().unwrap_or(Self::ENGLISH)
     }
 
     /// Use this language for the rest of the process. Call before setting `LANGUAGE` for GTK.
     pub fn start(self) {
+        // Later, `LANGUAGE` hides what the system has.
+        let _ = Self::system();
+        RUNNING.get_or_init(|| self);
         TEXTS.get_or_init(|| Catalog::read(self.messages, false));
     }
 }
@@ -71,7 +117,8 @@ fn choose(names: &[impl AsRef<str>], languages: &[Language]) -> Language {
         if matches!(locale, "en" | "C" | "POSIX") {
             break;
         }
-        if let Some(language) = languages.iter().find(|language| language.key == locale) {
+        let is_it = |language: &&Language| language.checked && language.key == locale;
+        if let Some(language) = languages.iter().find(is_it) {
             return *language;
         }
     }

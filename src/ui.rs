@@ -139,7 +139,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
     if let Some(next) = next.take()
         && let Err(error) = next.start()
     {
-        eprintln!("Could not start the new version: {error}");
+        eprintln!("Could not start the app again: {error}");
         return glib::ExitCode::FAILURE;
     }
     code

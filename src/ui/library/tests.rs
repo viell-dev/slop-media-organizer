@@ -35,6 +35,7 @@ mod equalizer;
 mod file_layouts;
 mod file_names;
 mod forgetting;
+mod languages;
 mod libraries;
 mod locations;
 mod long_list;
@@ -235,10 +236,11 @@ pub(in crate::ui) fn look(app: &gtk::Application) {
     window::round_trip(app);
 }
 
-/// Update the app.
+/// Update the app, and start it again in another language.
 pub(in crate::ui) fn update(app: &gtk::Application) {
     updates::round_trip(app);
     updates::by_hand(app);
+    languages::round_trip(app);
     menu_entry::round_trip(app);
     about::round_trip(app);
 }

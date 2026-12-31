@@ -140,11 +140,13 @@ fn check_except(
     least: usize,
     is_known: impl Fn(&str) -> bool,
 ) {
-    // Numbers, times and paths are the same in every language. Values can stand side by side.
+    // Numbers, times, paths and the languages in their lists are the same in every language. Values
+    // can stand side by side.
     let is_value = |text: &str| {
         !text.contains(char::is_alphabetic)
             || (text.starts_with('⟦') && text.ends_with('⟧'))
             || Path::new(text).is_absolute()
+            || Language::ALL.iter().any(|language| language.name == text)
             || [UNTRANSLATED, GTK, VALUES]
                 .iter()
                 .any(|texts| texts.contains(&text))

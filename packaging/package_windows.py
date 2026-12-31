@@ -289,7 +289,7 @@ def assemble(package, executable, stage, archive):
     for schema in (prefix / schemas).glob("org.gtk.gtk4.*.xml"):
         copy(schema, package / schemas / schema.name)
     run("glib-compile-schemas", package / schemas)
-    gtk_translations.install(package, prefix, prefix)
+    gtk_translations.install(package, prefix, prefix, release_version.current())
     for schema in (package / schemas).glob("*.xml"):
         schema.unlink()
     documents(package, used, root, archive)
@@ -318,7 +318,7 @@ def installer(output, package, executable, options):
     values = {"Files": package, "Icon": icon(executable), "Version": version, "Number": number}
     options = [*options, "--quiet", f"--output-dir={output}", f"--output-filename={SETUP}"]
     options += [f"-D{name}={value}" for name, value in values.items()]
-    options += [f"-D{language}" for language in gtk_translations.offered()]
+    options += [f"-D{language}" for language in gtk_translations.signed_off()]
     # It says on its output what is wrong.
     subprocess.check_call(["iscc", *options, str(ROOT / "packaging/windows_setup.iss")])
     return output / f"{SETUP}.exe"

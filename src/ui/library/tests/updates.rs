@@ -7,7 +7,7 @@ use std::path::Path;
 use gtk::prelude::*;
 use media_organizer::{
     VERSION,
-    update::{App, RELEASES_PAGE},
+    update::{App, Next, RELEASES_PAGE},
 };
 
 use self::github::{BUSY, installed, one, program};
@@ -81,7 +81,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
             .as_ref()
             .is_none_or(|window| !window.is_visible())
     });
-    let next = instance.next().take().unwrap();
+    let Some(Next::Updated(next)) = instance.next().take() else {
+        panic!("the new version starts");
+    };
     assert_eq!(next.version().to_string(), NEW);
 }
 

@@ -286,5 +286,7 @@ impl Library {
                 action.set_enabled(enabled);
             }
         }
+        // A restart would stop what another window does, such as a conversion.
+        self.languages.set_sensitive(idle);
     }
 }

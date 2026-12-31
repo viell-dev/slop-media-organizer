@@ -74,6 +74,16 @@ pub(super) fn running() -> Option<PathBuf> {
     Some(folder.to_owned())
 }
 
+/// What starts this copy of the app.
+pub(super) fn program() -> io::Result<PathBuf> {
+    env::current_exe()
+}
+
+/// Start a program, which goes on after this process has ended.
+pub(super) fn start(path: &Path) -> io::Result<()> {
+    crate::environment::command(path).spawn().map(drop)
+}
+
 /// The folders in this one with what the app has downloaded.
 pub(super) fn downloads(folder: &Path) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
@@ -146,7 +156,9 @@ impl Place {
             return Ok(());
         };
         let found = fs::metadata(&setup.path);
-        found.map(drop).map_err(|error| lost(&setup.path, &error))
+        found
+            .map(drop)
+            .map_err(|error| Failure::Failed(lost(&setup.path, &error)))
     }
 
     /// Start the installer, which waits until the app has ended, and opens it at the end.

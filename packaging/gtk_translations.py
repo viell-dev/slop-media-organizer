@@ -5,19 +5,37 @@ import shutil
 import sys
 from pathlib import Path
 
-LANGUAGES = Path(__file__).resolve().parents[1] / "po/languages"
+import release_version
+
+PO = release_version.ROOT / "po"
 
 
-def offered(languages=LANGUAGES):
-    """Return the languages that build.rs puts into the app besides American English."""
-    drafts = os.environ.get("ALLOW_UNCHECKED_LANGUAGES") == "1"
-    rows = languages.read_text(encoding="utf-8").splitlines()
-    fields = [row.split("|") for row in rows if not row.startswith("#")]
+def lines(file):
+    """Return the lines of a file without the comments."""
+    text = file.read_text(encoding="utf-8").splitlines()
+    return [line for line in text if not line.startswith("#")]
+
+
+def languages(po, drafts):
+    fields = [line.split("|") for line in lines(po / "languages")]
     return [key for key, _, checked_by in fields if drafts or checked_by.strip()]
 
 
-def install(package, gtk, glib, languages=LANGUAGES):
-    for key in offered(languages):
+def offered(version, po=PO):
+    """Return the languages that build.rs puts into this version besides American English."""
+    drafts = version.startswith(tuple(lines(po / "drafts")))
+    allowed = os.environ.get("ALLOW_UNCHECKED_LANGUAGES")
+    return languages(po, {"0": False, "1": True}.get(allowed, drafts))
+
+
+def signed_off(po=PO):
+    """Return the languages that the setup for Windows is in without being asked. For development,
+    ALLOW_UNCHECKED_LANGUAGES=1 adds the others."""
+    return languages(po, os.environ.get("ALLOW_UNCHECKED_LANGUAGES") == "1")
+
+
+def install(package, gtk, glib, version, po=PO):
+    for key in offered(version, po):
         folder = Path("share/locale") / key / "LC_MESSAGES"
         (package / folder).mkdir(parents=True, exist_ok=True)
         for prefix, name in [(gtk, "gtk40.mo"), (glib, "glib20.mo")]:
@@ -25,4 +43,4 @@ def install(package, gtk, glib, languages=LANGUAGES):
 
 
 if __name__ == "__main__":
-    install(*map(Path, sys.argv[1:]))
+    install(*map(Path, sys.argv[1:]), release_version.current())

@@ -111,7 +111,10 @@ fn keep(library: &Library, portal: &Portal, paths: &Paths) {
     assert!(names.is_sorted());
     lists[2].set_selected(1);
     let name = languages.string(1).unwrap();
-    let chosen = Language::ALL.iter().find(|item| item.name == name).unwrap();
+    let chosen = Language::ALL
+        .iter()
+        .find(|item| *item.label() == *name)
+        .unwrap();
     // The same color for two panels is fine.
     lists[3].set_selected(lists[4].selected());
     dialog.finish();
