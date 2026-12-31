@@ -76,7 +76,7 @@ uses [Semantic Versioning](https://semver.org/).
   app skips chapters inside of other chapters, and a compressed frame that would unpack to more than
   64 MB or 32 times its size. A save keeps them as they are
   ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
-- A picture with more than 100 million pixels, such as 10,000 × 10,000, no longer fills the memory
+- A picture with more than 100 million pixels, such as 12,000 × 9,000, no longer fills the memory
   when its song plays or the tag editor lists it. The app does not show it, and it stays in the file
   ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 - The window no longer stands still when a song plays that has very long lyrics or a very long title.

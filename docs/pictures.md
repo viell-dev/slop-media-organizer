@@ -44,7 +44,7 @@ All Fields** → **Remove**.
 The player also shows a picture that is a file in the folder of a song, such as `cover.jpg`. Such
 a file is not in the song, so the column and this window do not list it.
 
-The app does not show a picture with more than 100 million pixels, such as 10,000 × 10,000, as it
+The app does not show a picture with more than 100 million pixels, such as 12,000 × 9,000, as it
 could take up all of the memory. It stays in the file, and **Save As** writes it.
 
 Formats differ in what they can keep about a picture:
