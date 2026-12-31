@@ -544,13 +544,16 @@ impl Playlist {
     }
 
     /// Make the grid of the playlist with more songs after the current one, which a shuffled
-    /// playlist goes on with too. If the file `behind` comes after that, they go behind it, so that
-    /// songs can be added bit by bit. Returns `None` if there are none.
+    /// playlist goes on with too. If the file `behind` is not the current one but comes after that,
+    /// they go behind it, so that songs can be added bit by bit. Returns `None` if there are none.
     #[must_use]
     pub fn with_next(grid: &Grid, songs: Vec<Song>, behind: Option<&Path>) -> Option<Grid> {
         let old = grid.source::<Self>()?;
         let count = u32::try_from(songs.len()).ok().filter(|&count| count > 0)?;
         let next = old.after().map_or(old.records(), |record| record.0);
+        // The current song can be in the playlist once more, further down.
+        let current = old.current().map(|record| old.song(record).path());
+        let behind = behind.filter(|&file| current.as_deref() != Some(file));
         let behind = behind.and_then(|file| old.records.get(file));
         let behind = behind.into_iter().flatten().copied();
         let behind = behind.filter(|record| record.0 >= next).min();
@@ -1154,6 +1157,21 @@ mod tests {
             let mut next = Vec::new();
             grid.extend_source(|playlist: &mut Playlist| next = play(playlist, false, 9));
             assert_eq!(next, [4, 5, 6, 7]);
+
+            // The one that they go behind plays already, and is there once more.
+            let mut grid = playlist(&["a", "b", "x"]);
+            start(&mut grid, "a");
+            grid.extend_source(|playlist: &mut Playlist| playlist.set_shuffled(shuffled));
+            grid = Playlist::with_next(&grid, vec![song("x", None)], None).unwrap();
+            let plays = |grid: &mut Grid, record| {
+                grid.extend_source(|playlist: &mut Playlist| {
+                    assert_eq!(play(playlist, false, 1), [record]);
+                });
+            };
+            plays(&mut grid, 1);
+            grid = add(&grid, "y", "x");
+            assert_eq!(names(&grid), "axybx");
+            plays(&mut grid, 2);
         }
     }
 
