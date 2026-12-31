@@ -139,6 +139,8 @@ desktop session.
   installer closes it as its own close button does. While a tag editor is open, or files are
   being saved or renamed, the app stays open. The installer says so, and changes nothing until
   you have finished and choose **Retry**.
+- **If the installer says that access to a file is denied**, the app was opened while its files
+  were being replaced. Close the app, and then choose **Try again** in the installer.
 - **If an update fails halfway**, for example because the drive is full, open the installer again
   before you start the app.
 - **To install without questions**, add `/VERYSILENT /SUPPRESSMSGBOXES` in a terminal. If the app

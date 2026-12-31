@@ -103,8 +103,9 @@ uses [Semantic Versioning](https://semver.org/).
   ended that work, and the app did not start again
   ([#683](https://github.com/viell-dev/slop-media-organizer/issues/683)).
 - If you open the app again while it restarts for another language or a new version, it no longer
-  comes back in the old one. On Windows, the installer closes what you have opened meanwhile, and
-  goes on.
+  comes back in the old one. On Windows, the installer closes what you have opened meanwhile, until
+  it begins to replace files. If it then says that access to a file is denied, close the app and
+  choose **Try again** ([#691](https://github.com/viell-dev/slop-media-organizer/issues/691)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 
