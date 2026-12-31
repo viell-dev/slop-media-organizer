@@ -1,9 +1,9 @@
 # Other packages and older versions
 
 [Install it on Windows or Linux](./install.md) has the usual way: the installer and the AppImage.
-This page is for the two other packages, for checking a download, and for going back to an
-earlier version. All files are on the
-[page of the release](https://github.com/viell-dev/slop-media-organizer/releases/latest).
+This page is for the other packages, for checking a download, and for going back to an earlier
+version. All files are on the [page of the
+release](https://github.com/viell-dev/slop-media-organizer/releases/latest).
 
 Every package uses the same [library and settings](./app-files.md), so you can change from one to
 another at any time.
@@ -45,6 +45,43 @@ and do not move the program by itself.
 
 Windows shows the name of the app in its media controls only if you use the installer.
 
+## Debian, Ubuntu and Fedora
+
+These packages install Media Organizer for everyone on an x86-64 computer. They include the same
+GTK, mpv and FFmpeg as the AppImage. You need administrator rights to install them.
+
+**If you used the AppImage**, turn off **Show in the application menu** in **Settings** under
+**Application Menu** before switching. An entry you added for yourself hides the one for everyone.
+If you used [the archive](#the-archive-for-linux), remove its copy of the app first. Close the app.
+The new copy opens the same library.
+
+Download the file for your system from GitHub. Open a terminal in the folder with the download.
+
+- **Debian 13, Ubuntu 24.04 LTS and 26.04 LTS** use
+  [Media_Organizer-x86_64.deb](https://github.com/viell-dev/slop-media-organizer/releases/latest/download/Media_Organizer-x86_64.deb).
+
+  ```sh
+  sudo apt install ./Media_Organizer-x86_64.deb
+  ```
+
+- **Fedora 44 and 45** use
+  [Media_Organizer-x86_64.rpm](https://github.com/viell-dev/slop-media-organizer/releases/latest/download/Media_Organizer-x86_64.rpm).
+
+  ```sh
+  sudo dnf install ./Media_Organizer-x86_64.rpm
+  ```
+
+The packages are unsigned. You can [check the download](#check-a-download) with the `.sha256` file
+beside it. Open **Media Organizer** from the application menu or run `/usr/bin/media-organizer`.
+
+**To update**, close the app, download the new file and run the same install command. The app [tells
+you about new versions](./install.md#updates) and links to the releases on GitHub. The updates of
+your system do not include these packages. Install new versions to get fixes for the libraries in
+them as well.
+
+**To remove the app**, close it and run `sudo apt remove media-organizer` on Debian or Ubuntu, or
+`sudo dnf remove media-organizer` on Fedora. Your music, library, playlist and settings stay.
+
 ## The archive for Linux
 
 The archive has only the app, which then uses the GTK and the mpv of your system. It needs:
@@ -85,7 +122,7 @@ desktop session.
 
 ## More about the AppImage
 
-- **It needs glibc 2.39 or later**, as Ubuntu 24.04, Debian 13, Fedora 43 and Arch Linux have it.
+- **It needs glibc 2.39 or later**, as Ubuntu 24.04, Debian 13, Fedora 44 and Arch Linux have it.
 - **There is one entry in the application menu**, whichever copy of the app it opens. If the
   archive has added it, the page **Application Menu** of **Settings** says what it opens, and
   turning the option on replaces it. Tools such as Gear Lever add entries of their own, so use
@@ -153,7 +190,8 @@ To go back:
    again. Your settings stay in both cases.
 4. Download the older version from its
    [release](https://github.com/viell-dev/slop-media-organizer/releases), and
-   [install it](./install.md) as you did the first time, in place of the newer one.
+   [install it](./install.md) as you did the first time, in place of the newer one. With the
+   `.deb` or `.rpm`, remove the installed package first and then install the older file.
 5. Open it, and look whether your library is there. Only then delete the folder of step 2. With the
    files in it, you can go forward again to where you were.
 
@@ -194,6 +232,7 @@ version 3 or later. Each package comes with the license texts of everything that
   with the libraries in the package, and their licenses in the folder `licenses`.
 - **The AppImage** has them inside, in `usr/share/doc/media-organizer`. Start it with
   `--appimage-extract` to unpack it into a folder.
+- **The `.deb` and `.rpm`** install them in `/usr/lib/media-organizer/usr/share/doc/media-organizer`.
 - **The archive** installs them in `~/.local/share/doc/media-organizer`.
 
 The release also has the source code of the libraries whose licenses ask for it, in the files

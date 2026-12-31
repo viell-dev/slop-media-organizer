@@ -84,8 +84,8 @@ meanwhile.
 
 ### What discs need
 
-- **Disc menus** are part of the installer and the `.zip` for Windows and of the AppImage. The
-  archive for Linux uses the mpv of your system, which has to be version 0.42 or later for them.
+- **Disc menus** come with both Windows packages and with the AppImage, `.deb` and `.rpm`.
+  The archive for Linux uses the mpv of your system, which has to be version 0.42 or later for them.
   With an older one, discs still play, and **Disc Menu** is missing.
 - **Many Blu-ray menus are programs written in Java.** They only work if Java is installed on your
   computer. Without it, play the videos through **Titles**.

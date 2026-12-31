@@ -5,7 +5,7 @@ use std::{ffi::OsString, path::Path};
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{environment, update};
 
-/// What `AppRun` sets for the app in an AppImage. A file manager would take the modules and settings
+/// What `AppRun` sets for a bundled GTK. A file manager would take the modules and settings
 /// of the app with these, which are made for another version of GTK.
 const OURS: [&str; 6] = [
     "APPIMAGE_EXTRACT_AND_RUN",
@@ -17,7 +17,7 @@ const OURS: [&str; 6] = [
 ];
 
 fn clear(context: &impl IsA<gio::AppLaunchContext>) {
-    if update::appimage().is_some() {
+    if update::bundle_directory().is_some() {
         for variable in OURS {
             context.unsetenv(variable);
         }

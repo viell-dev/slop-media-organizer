@@ -1,4 +1,4 @@
-//! The app as an AppImage.
+//! The app as an AppImage or a package that the system updates.
 //!
 //! An AppImage is a single file, which is mounted while the app runs. Another file can take its
 //! place meanwhile, and the app goes on from the old one until it ends.
@@ -29,7 +29,7 @@ pub(super) const ASSET: &str = "Media_Organizer-x86_64.AppImage";
 /// How long a new version can take to say which one it is.
 pub(super) const START: Duration = Duration::from_mins(1);
 
-/// The AppImage that the app runs from.
+/// The AppImage or the launcher of an installed package.
 #[derive(Clone, Debug)]
 pub(super) struct Place {
     pub(super) path: PathBuf,
@@ -37,17 +37,41 @@ pub(super) struct Place {
     file: (u64, u64),
 }
 
-/// The AppImage that this process runs from, if it does.
-pub(super) fn running() -> Option<PathBuf> {
-    // A program that was started by one from another AppImage has these variables too, but is
-    // not in that folder.
-    let folder = fs::canonicalize(env::var_os("APPDIR")?).ok()?;
-    let program = env::current_exe().ok()?;
-    let path = env::var_os("APPIMAGE").filter(|_| program.starts_with(folder))?;
-    Some(path.into())
+/// Only the package manager can replace this launcher and the files in the private folder.
+pub(super) const LAUNCHER: &str = "/usr/bin/media-organizer";
+const PACKAGE: &str = "/usr/lib/media-organizer";
+
+/// Which copy to start, with the folder that `AppRun` gets its libraries and translations from.
+fn bundle(
+    program: &Path,
+    folder: Option<PathBuf>,
+    image: Option<PathBuf>,
+) -> Option<(PathBuf, PathBuf)> {
+    // Even a terminal in another AppImage can have APPIMAGE and APPDIR set. The program itself
+    // tells us if the package started it. Linux adds the suffix after an upgrade while it runs.
+    let binary = Path::new(PACKAGE).join("usr/bin/media-organizer");
+    if program == binary || program == binary.with_file_name("media-organizer (deleted)") {
+        return Some((LAUNCHER.into(), PACKAGE.into()));
+    }
+    let folder = fs::canonicalize(folder?).ok()?;
+    let image = image?;
+    program.starts_with(&folder).then_some((image, folder))
 }
 
-/// What starts this copy of the app: its AppImage, or the program.
+pub(super) fn bundled() -> Option<(PathBuf, PathBuf)> {
+    bundle(
+        &env::current_exe().ok()?,
+        env::var_os("APPDIR").map(Into::into),
+        env::var_os("APPIMAGE").map(Into::into),
+    )
+}
+
+/// The program to start this copy again.
+pub(super) fn running() -> Option<PathBuf> {
+    Some(bundled()?.0)
+}
+
+/// Start the AppImage or package through its launcher, or run the program itself.
 pub(super) fn program() -> io::Result<PathBuf> {
     running().map_or_else(env::current_exe, Ok)
 }
@@ -98,9 +122,8 @@ impl Place {
     }
 
     /// Whether a newer version can take the place of this one.
-    #[expect(clippy::unused_self, reason = "not every copy can on Windows")]
     pub(super) fn installs(&self) -> bool {
-        true
+        self.path != Path::new(LAUNCHER)
     }
 
     /// Put a newer version in the place of this one.
@@ -225,4 +248,31 @@ pub(super) fn says(program: &Path, limit: Duration) -> io::Result<String> {
     let output = child.stdout.take().expect("it was asked for");
     output.take(1 << 10).read_to_string(&mut text)?;
     Ok(text.trim_end().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_installed_program_takes_precedence_over_an_inherited_appimage() {
+        let folder = tempfile::tempdir().unwrap();
+        let image = folder.path().join("another.AppImage");
+        let find =
+            |program: &Path| bundle(program, Some(folder.path().into()), Some(image.clone()));
+        let installed = Path::new(PACKAGE).join("usr/bin/media-organizer");
+        let package = Some((LAUNCHER.into(), PACKAGE.into()));
+        assert_eq!(bundle(&installed, None, None), package);
+        assert_eq!(find(&installed), package);
+        assert_eq!(
+            find(&installed.with_file_name("media-organizer (deleted)")),
+            package
+        );
+        assert_eq!(find(Path::new("/usr/local/bin/media-organizer")), None);
+        let mounted = folder.path().join("usr/bin/media-organizer");
+        assert_eq!(
+            find(&mounted),
+            Some((image, folder.path().canonicalize().unwrap()))
+        );
+    }
 }

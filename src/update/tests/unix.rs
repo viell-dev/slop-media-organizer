@@ -100,3 +100,22 @@ fn a_program_that_does_not_answer_is_ended() {
     assert!(system::says(&path, Duration::from_millis(100)).is_err());
     assert!(start.elapsed() < Duration::from_secs(50));
 }
+
+#[test]
+fn the_system_package_announces_a_release_but_never_installs_it() {
+    let server = one("0.2.0-beta.1", program("0.2.0-beta.1"), |_| {});
+    let mut installed = Installed::new("0.1.0-beta.2", &server);
+    let image = installed.app.look(Channel::Beta).unwrap().unwrap();
+    assert!(image.download.is_some());
+    installed.app.place.path = system::LAUNCHER.into();
+    assert_eq!(installed.app.look(Channel::Stable).unwrap(), None);
+    let offer = installed.app.look(Channel::Beta).unwrap().unwrap();
+    assert_eq!(offer.version, image.version);
+    assert_eq!(offer.notes, image.notes);
+    assert_eq!(offer.download, None);
+    let control = Control {
+        stop: &AtomicBool::new(false),
+        progress: &|_| panic!("No download"),
+    };
+    assert!(reason(installed.app.install(&image, &control)).contains("nothing"));
+}

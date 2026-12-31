@@ -38,8 +38,11 @@ Screen readers cannot read the app on Windows.
 
 ## Linux
 
-The app comes as an AppImage, which is one file with everything in it. It runs on desktops from
-2024 or later, such as Ubuntu 24.04, Debian 13 and Fedora 43, and on Arch Linux.
+For everyone on the computer, [install the `.deb` on Debian or Ubuntu, or the `.rpm` on
+Fedora](./packages.md#debian-ubuntu-and-fedora). The package adds the app to the application menu.
+
+For yourself, download the AppImage, one file with everything in it. It runs on desktops from 2024
+or later, such as Ubuntu 24.04, Debian 13 and Fedora 44, and on Arch Linux.
 
 1. Download
    [Media_Organizer-x86_64.AppImage](https://github.com/viell-dev/slop-media-organizer/releases/latest/download/Media_Organizer-x86_64.AppImage)
@@ -70,13 +73,17 @@ The app looks for a newer version when it starts, and once a day while it is ope
 the title bar has an **Update** button. It opens a window that shows what is new. You can choose
 [whether it also offers test versions](./settings.md#updates).
 
-**Update** in that window downloads the new version and checks that it is complete.
+With the `.deb`, the `.rpm` or the `.zip`, the window links to the download. Follow the [steps for
+your package](./packages.md) to install the new version.
+
+With the Windows installer and the AppImage, **Update** in that window downloads the new version and
+checks that it is complete.
 
 - **On Windows**, the app has to close for the update. **Restart Now** closes it, installs the new
   version and opens it again. With **Later**, the title bar has **Restart to Update** until you
   choose it.
-- **On Linux**, the new file takes the place of the old one. It starts the next time you open the
-  app, or at once with **Restart Now**.
+- **With the AppImage**, the new file takes the place of the old one. It starts the next time you
+  open the app, or at once with **Restart Now**.
 
 Your library and your settings stay as they are.
 
@@ -97,15 +104,16 @@ The app keeps your library, your playlist and your settings apart from your musi
 - **On Windows**, open **Installed apps** in the settings of Windows and remove **Media
   Organizer** there. You are asked whether the folder with your library, your playlist and your
   settings is to go as well. It stays unless you answer **Yes**.
-- **On Linux**, turn off **Show in the application menu** if you have used it, and delete the
+- **With the [`.deb` or `.rpm`](./packages.md#debian-ubuntu-and-fedora)**, remove the
+  `media-organizer` package with `apt` or `dnf`.
+- **With the AppImage**, turn off **Show in the application menu** if you have used it, and delete the
   file. To remove your library, your playlist and your settings too, delete the two folders named
   above.
 
-Your music stays where it is in both cases.
+Your music stays where it is.
 
 ## Other packages
 
-There are two more packages for those who prefer them: a `.zip` for Windows that needs no
-installer, and an archive for Linux that uses the GTK and the mpv of your system.
-[Other packages and older versions](./packages.md) says how to use them, how to check that a
-download is complete, and how to go back to an earlier version.
+You can also get a `.zip` for Windows that needs no installer, and an archive for Linux that uses
+the GTK and the mpv of your system. [Other packages and older versions](./packages.md) says how to
+use them, how to check that a download is complete, and how to go back to an earlier version.

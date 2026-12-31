@@ -145,7 +145,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
 
 fn on_startup(_: &gtk::Application) {
     #[cfg(unix)]
-    language::appimage();
+    language::bundled();
     keep_inspector_closed();
 }
 

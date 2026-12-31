@@ -19,6 +19,9 @@ uses [Semantic Versioning](https://semver.org/).
   once the advanced settings are unlocked. A test version always offers the later ones of the same
   number until the stable version is there
   ([#676](https://github.com/viell-dev/slop-media-organizer/issues/676)).
+- On Linux, install the app for everyone on the computer with a `.deb` for Debian and Ubuntu or an
+  `.rpm` for Fedora. The app tells you about new versions. Download the new package and install it
+  in the same way ([#659](https://github.com/viell-dev/slop-media-organizer/issues/659)).
 
 ### Changed
 

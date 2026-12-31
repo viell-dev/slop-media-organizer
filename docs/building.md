@@ -156,7 +156,8 @@ Windows:
 - On Windows, where it also makes the package and the installer, installs, updates and removes
   the app, and runs the test of the window with only the libraries of the package.
 - In the container that the AppImage is built in. It runs the tests with the libraries that go
-  into the AppImage, builds it, and starts it on several distributions.
+  into the AppImage, builds it, and starts it on several distributions. CI also builds the `.deb`
+  and `.rpm` and tries installing, updating and removing them.
 
 Warnings of Rust and of its documentation count as errors there. If you can only try a change on
 one of the two systems, say so in the pull request.

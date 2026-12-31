@@ -33,9 +33,12 @@ no stable version exists yet.
 
 - [Install it on Windows or Linux](https://viell-dev.github.io/slop-media-organizer/install) has
   the steps, the updates, and how to remove the app.
+- Starting with the next beta, the [packages for Debian, Ubuntu and Fedora](./docs/packages.md#debian-ubuntu-and-fedora)
+  install the app for everyone. Use `apt` or `dnf` to install a downloaded package, install a newer
+  one or remove the app.
 - [Other packages and older versions](https://viell-dev.github.io/slop-media-organizer/packages)
-  has the `.zip` for Windows and the archive for Linux, how to check a download, and how to back
-  up the library and go back to an earlier build.
+  also has the `.zip` for Windows and the archive for Linux, how to check a download, and how to
+  back up the library and go back to an earlier build.
 - The [Releases page](https://github.com/viell-dev/slop-media-organizer/releases) has all builds.
 
 ## The project

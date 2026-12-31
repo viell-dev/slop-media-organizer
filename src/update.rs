@@ -139,7 +139,17 @@ fn lost(path: &Path, error: &io::Error) -> String {
 /// The AppImage that this process runs from, if it does.
 #[must_use]
 pub fn appimage() -> Option<PathBuf> {
-    system::running().filter(|_| !cfg!(windows))
+    #[cfg(windows)]
+    return None;
+    #[cfg(not(windows))]
+    system::running().filter(|path| path != Path::new(system::LAUNCHER))
+}
+
+/// Where this copy keeps its GTK libraries and translations, if it has its own.
+#[cfg(unix)]
+#[must_use]
+pub fn bundle_directory() -> Option<PathBuf> {
+    Some(system::bundled()?.1)
 }
 
 impl Next {
@@ -179,14 +189,14 @@ impl Channel {
 }
 
 impl App {
-    /// The copy that this process runs from, if that is an AppImage, or was packaged for Windows.
+    /// The packaged copy that this process runs from, if any.
     #[must_use]
     pub fn running() -> Option<Self> {
         Self::new(system::running()?, VERSION, RELEASES).ok()
     }
 
     /// The copy at `path`, which has this version, with the address of the list of releases. The
-    /// path is that of the AppImage, or on Windows that of the folder with the app.
+    /// path is that of the AppImage or package launcher, or on Windows the folder with the app.
     ///
     /// # Errors
     /// Fails if there is no such copy, or if that is not the number of a version.
@@ -294,7 +304,7 @@ impl App {
     /// # Errors
     /// Fails if that does not work, or if it was stopped.
     pub fn install(&self, update: &Update, control: &Control<'_>) -> Result<Self, Failure> {
-        let Some(download) = &update.download else {
+        let Some(download) = update.download.as_ref().filter(|_| self.place.installs()) else {
             let reason = tr!("The new version has nothing that this one can install");
             return Err(Failure::Failed(reason.to_owned()));
         };

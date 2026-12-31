@@ -14,29 +14,24 @@ pub(super) fn start() {
     environment::set("LANGUAGE", Some(language.key.as_ref()));
 }
 
-/// GTK sets the folder when it starts. In an AppImage that folder was on the build machine.
+/// GTK sets the folder when it starts. For a bundled GTK that folder was on the build machine.
 /// Windows already finds share/locale relative to the DLLs, and a system GTK has its own files.
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "only gettext has this setting")]
-pub(super) fn appimage() {
+pub(super) fn bundled() {
     use std::{
-        env,
         ffi::{CString, c_char},
         os::unix::ffi::OsStrExt,
-        path::PathBuf,
     };
 
     unsafe extern "C" {
         fn bindtextdomain(domain: *const c_char, directory: *const c_char) -> *mut c_char;
     }
 
-    if media_organizer::update::appimage().is_none() {
-        return;
-    }
-    let Some(directory) = env::var_os("APPDIR") else {
+    let Some(directory) = media_organizer::update::bundle_directory() else {
         return;
     };
-    let folder = PathBuf::from(directory).join("usr/share/locale");
+    let folder = directory.join("usr/share/locale");
     let path = CString::new(folder.as_os_str().as_bytes()).expect("paths have no NUL");
     for domain in [c"gtk40", c"glib20"] {
         // SAFETY: Both strings are terminated and live through the call. gettext copies the path.

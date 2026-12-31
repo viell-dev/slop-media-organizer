@@ -177,9 +177,17 @@ jobs:
         run: |
           docker buildx build --progress plain --build-arg PACKAGES -f "$DOCKERFILE" \
             --target tests --output type=cacheonly .
-      - name: Build the AppImage
+      - name: Build the AppImage, .deb and .rpm and verify checksums
         if: matrix.part == 'package'
-        run: packaging/package-appimage.sh "$RUNNER_TEMP/dist"
-      - name: Start it on several distributions
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm desktop-file-utils
+          packaging/package-appimage.sh "$RUNNER_TEMP/dist"
+          packaging/package-installers.sh "$RUNNER_TEMP/dist" "$RUNNER_TEMP/older"
+          cd "$RUNNER_TEMP/dist"
+          sha256sum --check -- *.sha256
+      - name: Start the AppImage, and install, update and remove the packages
         if: matrix.part == 'package'
-        run: packaging/appimage/try-all.sh "$RUNNER_TEMP/dist/Media_Organizer-x86_64.AppImage"
+        run: |
+          packaging/appimage/try-all.sh "$RUNNER_TEMP/dist/Media_Organizer-x86_64.AppImage" \
+            "$RUNNER_TEMP/older"
