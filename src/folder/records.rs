@@ -937,6 +937,10 @@ impl Source for Records {
         matches!(self.columns.get(field), Column::Tag(field) if field.split().is_some())
     }
 
+    fn list_values(&self, cell: CellId, text: &str) -> Option<Vec<String>> {
+        super::values::read(self, cell, text)
+    }
+
     fn tag_field(&self, field: FieldId) -> bool {
         match self.columns.get(field) {
             Column::Tag(tag) => tag.has_text_column(),

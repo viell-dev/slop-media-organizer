@@ -533,6 +533,14 @@ fn value_list(window: &Window) {
     dialog.press("Remove Spl_it");
     assert_eq!(window.text(first), "Pop; Soul; R&B/Hip-Hop");
     assert!(!is_split());
+    // Copy the single genre just made with Remove Split. Its semicolons are part of the name.
+    let next = at(1, 3);
+    window.run("grid.copy");
+    window.select(next);
+    window.run("grid.paste");
+    wait_for(|| window.text(next) == window.text(first));
+    assert!(canvas.read_grid(|grid| splitting::split(grid, grid.cell(next)).is_none()));
+    window.run("grid.undo");
     window.run("grid.undo");
     window.run("grid.undo");
     window.select(first);

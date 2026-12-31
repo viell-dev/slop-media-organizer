@@ -212,7 +212,9 @@ pub fn share(grid: &mut Grid, from: CellId, to: &[CellId]) -> usize {
     let list = separated(grid, from);
     // The text alone would become other values there, such as one of which the text has a separator.
     let needs_list = |cell: &CellId| {
-        let read = read(grid, *cell, &text);
+        let read = grid
+            .source::<Records>()
+            .and_then(|records| read(records, *cell, &text));
         list.is_some() && read.is_some() && read != list
     };
     let (lists, texts): (Vec<_>, Vec<_>) = to.iter().partition(|cell| needs_list(cell));
@@ -232,13 +234,12 @@ pub fn same(grid: &Grid, one: CellId, other: CellId) -> bool {
 /// Whether a cell has what another one of its column gets with this text.
 #[must_use]
 pub fn has(grid: &Grid, cell: CellId, other: CellId, text: &str) -> bool {
-    let lists = || read(grid, other, text).zip(separated(grid, cell));
+    let lists = || read(grid.source::<Records>()?, other, text).zip(separated(grid, cell));
     grid.carried(cell) == text && lists().is_none_or(|(one, other)| one == other)
 }
 
 /// The values that a text gives a cell of which the file can have several.
-fn read(grid: &Grid, cell: CellId, text: &str) -> Option<Vec<String>> {
-    let records = grid.source::<Records>()?;
+pub(super) fn read(records: &Records, cell: CellId, text: &str) -> Option<Vec<String>> {
     let field = tag(records, cell).filter(|field| separate(records, cell, *field))?;
     Some(records.values(cell.record, field, text))
 }

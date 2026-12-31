@@ -8,14 +8,13 @@ use media_organizer::{lyrics::in_lines, tr};
 use super::Canvas;
 use crate::ui::cells::{changed, together};
 
-/// The format of cells with their splits, which is tab-separated text like the plain one. A text
-/// without it is not from these cells.
+/// Cells copied in the app, with their splits and lists. The TSV can contain NULs between values.
 const CELLS: &str = "application/x-media-organizer-cells";
 
 /// The format in which a spreadsheet says that its text consists of cells.
 const PAGE: &str = "text/html";
 
-type ClipboardText = Result<Option<glib::GString>, glib::Error>;
+type ClipboardText = Result<Option<String>, glib::Error>;
 
 impl Canvas {
     pub(super) fn copy(&self) {
@@ -83,11 +82,14 @@ impl Canvas {
                 let (from, cancel) = (clipboard.clone(), Rc::clone(&request));
                 read(&clipboard, PAGE, &request, move |page| {
                     let cells = matches!(page, Ok(Some(page)) if has_table(&page));
-                    from.read_text_async(Some(cancel.as_ref()), move |text| apply(text, cells));
+                    from.read_text_async(Some(cancel.as_ref()), move |text| {
+                        apply(text.map(|t| t.map(Into::into)), cells);
+                    });
                 });
             } else {
-                let read = move |text| apply(text, false);
-                clipboard.read_text_async(Some(request.as_ref()), read);
+                clipboard.read_text_async(Some(request.as_ref()), move |text| {
+                    apply(text.map(|t| t.map(Into::into)), false);
+                });
             }
         }
     }
@@ -131,7 +133,12 @@ impl Canvas {
                     }
                     Ok(Some(text)) => {
                         imp.report_bulk(|grid| {
-                            grid.paste(&text).map(changed).map_err(|e| e.to_string())
+                            let result = if cells {
+                                grid.paste_cells(&text)
+                            } else {
+                                grid.paste(&text)
+                            };
+                            result.map(changed).map_err(|e| e.to_string())
                         });
                     }
                     Ok(None) => imp.report(tr!("Clipboard has no text")),
@@ -163,6 +170,7 @@ fn read(
     apply: impl FnOnce(ClipboardText) + 'static,
 ) {
     let cancel = Rc::clone(request);
+    let page = format == PAGE;
     let read = move |stream: Result<(gio::InputStream, glib::GString), glib::Error>| {
         let stream = match stream {
             Ok((stream, _)) => stream,
@@ -177,10 +185,12 @@ fn read(
             Some(cancel.as_ref()),
             move |result| {
                 let bytes = whole.steal_as_bytes();
-                // A page can be in UTF-16, where every other byte of its tags is a NUL, which GLib's
-                // strings cannot have.
-                let text = || String::from_utf8_lossy(&bytes).replace('\0', "");
-                apply(result.map(|_| Some(text().into())));
+                // A page can be in UTF-16, where every other byte of its tags is a NUL.
+                let mut text = String::from_utf8_lossy(&bytes).into_owned();
+                if page {
+                    text.retain(|c| c != '\0');
+                }
+                apply(result.map(|_| Some(text)));
             },
         );
     };

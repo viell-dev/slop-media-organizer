@@ -2,7 +2,7 @@ use std::{borrow::Cow, collections::BTreeMap, ops::Range, rc::Rc};
 
 use regex::{NoExpand, RegexBuilder};
 
-use super::{CellId, Command, FieldId, Grid, NO_VALUE, Position, RecordId};
+use super::{CellId, Command, FieldId, Grid, NO_VALUE, Position, RecordId, list, list_text};
 use crate::tags::Split;
 
 /// Letter case to apply to selected values.
@@ -477,6 +477,20 @@ impl Grid {
         convert: impl Fn(&str) -> Option<String>,
     ) -> usize {
         self.transform(whole_grid, |grid, _, cell| {
+            if let Some(mut values) = grid.current_list(cell) {
+                let mut changed = false;
+                for value in &mut values {
+                    if let Some(new) = convert(value) {
+                        changed |= *value != new;
+                        *value = new;
+                    }
+                }
+                if !changed {
+                    return None;
+                }
+                values.retain(|value| !value.is_empty());
+                return Some(list_text(&values).into());
+            }
             let Some(split) = grid.split(cell) else {
                 return convert(&grid.value(cell)).map(Rc::from);
             };
@@ -540,14 +554,14 @@ impl Grid {
         self.tsv(Self::value)
     }
 
-    /// The same with the [splits](Split) of the texts, for [`paste`](Self::paste), or `None` if
-    /// there are none.
+    /// The same with [splits](Split) and lists for [`paste_cells`](Self::paste_cells), or
+    /// `None` when the plain text is enough.
     ///
     /// # Errors
     ///
     /// Returns a CSV serialization error if the range cannot be encoded.
     pub fn copy_splits(&self) -> Result<Option<String>, csv::Error> {
-        let text = self.tsv(Self::carried)?;
+        let text = self.tsv(Self::copied)?;
         Ok((text != self.copy()?).then_some(text))
     }
 
@@ -599,19 +613,27 @@ impl Grid {
     }
 
     /// Paste TSV at the cursor. A single value fills all selected editable cells, and empty text
-    /// changes nothing. A part goes into the whole value that is pasted with it. A text can have its
-    /// split, as [`copy_splits`](Self::copy_splits) gives it.
+    /// changes nothing. A part goes into the whole value that is pasted with it.
     ///
     /// # Errors
     ///
     /// Returns a CSV parsing error without applying any edits if the clipboard cannot be decoded.
     pub fn paste(&mut self, text: &str) -> Result<usize, csv::Error> {
-        let Some(cursor) = self.cursor() else {
-            return Ok(0);
-        };
         if text.contains('\0') {
             return Ok(0);
         }
+        self.paste_cells(text)
+    }
+
+    /// Paste cells copied within the app, including their splits and separate values.
+    ///
+    /// # Errors
+    ///
+    /// Returns a CSV parsing error without applying any edits if the clipboard cannot be decoded.
+    pub fn paste_cells(&mut self, text: &str) -> Result<usize, csv::Error> {
+        let Some(cursor) = self.cursor() else {
+            return Ok(0);
+        };
         let mut reader = csv::ReaderBuilder::new()
             .delimiter(b'\t')
             .has_headers(false)
@@ -638,6 +660,13 @@ impl Grid {
             }
             if !found {
                 break;
+            }
+            // Only a list can have NULs here, never a numbered edit or the empty override.
+            if row.iter().any(|text| {
+                text.contains('\0')
+                    && !list(text).is_some_and(|mut values| values.all(|value| !value.is_empty()))
+            }) {
+                return Ok(0);
             }
             rows.push(row.clone());
         }

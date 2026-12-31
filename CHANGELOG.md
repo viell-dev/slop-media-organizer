@@ -61,6 +61,10 @@ uses [Semantic Versioning](https://semver.org/).
 - The AppImage and the `.rpm` package open folders, pictures and web pages on every Linux system. On
   Arch Linux and Fedora, for example, this failed with an error about `gio-launch-desktop`
   ([#711](https://github.com/viell-dev/slop-media-organizer/issues/711)).
+- **Fill Down**, copying and pasting between cells, changing case and **Find and Replace** could
+  turn one genre such as `Rock; Pop` into two. They now keep the values of a tag separate where you
+  split them, even when the text looks the same
+  ([#712](https://github.com/viell-dev/slop-media-organizer/issues/712)).
 
 ## [0.1.0-beta.3] - 2026-12-31
 
