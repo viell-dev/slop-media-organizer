@@ -7484,6 +7484,15 @@ msgid "A drive can give wrong sound where a CD is scratched, without an error. R
 msgstr "En enhet kan ge fel ljud där en cd-skiva är repad, utan att rapportera något fel. Att läsa varje låt en gång tar hälften så lång tid."
 
 #: src/ui/convert/rip/widgets.rs
+msgid "Turn the raised treble of this CD _down"
+msgstr "Sänk den _höjda diskanten på den här cd-skivan"
+
+#. Translators: Pre-emphasis is a property of some old CDs.
+#: src/ui/convert/rip/widgets.rs
+msgid "This CD has pre-emphasis: its treble is louder than it should sound, and a CD player turns it down again. Without this, the files have the sound exactly as it is on the CD, and sound too bright."
+msgstr "Den här cd-skivan har förbetoning (pre-emphasis): diskanten är starkare än den ska låta, och en cd-spelare sänker den igen. Utan detta får filerna ljudet exakt som det är på cd-skivan, och låter för ljusa."
+
+#: src/ui/convert/rip/widgets.rs
 msgid "Look _Up Tags"
 msgstr "Slå _upp taggar"
 

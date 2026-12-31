@@ -48,6 +48,7 @@ const LIBRARY: &str = "library-folder";
 const NAMES: &str = "names";
 const FORMAT: &str = "format";
 const AGAIN: &str = "until-two-are-the-same";
+const TREBLE: &str = "treble-down";
 
 pub(in crate::ui) struct RipSongs {
     window: glib::WeakRef<gtk::Window>,
@@ -201,6 +202,8 @@ impl RipSongs {
         self.show_places(&file, state.folder.as_deref());
         let again = file.boolean(GROUP, AGAIN).unwrap_or(true);
         self.widgets.again.set_active(again);
+        let treble = file.boolean(GROUP, TREBLE).unwrap_or(true);
+        self.widgets.treble.set_active(treble);
     }
 
     fn show_places(&self, file: &glib::KeyFile, folder: Option<&Path>) {
@@ -422,6 +425,10 @@ impl RipSongs {
                             this.update();
                         }
                     });
+                    let is_raised = disc
+                        .songs()
+                        .any(|song| song.emphasis && this.opening.songs.contains(&song.number));
+                    this.widgets.treble.set_visible(is_raised);
                     let _ = this.disc.set((disc, tags));
                     this.common.top.set_sensitive(true);
                     this.show_texts();
@@ -611,6 +618,7 @@ impl RipSongs {
             file.set_string(GROUP, NAMES, &state.templates.chosen().name);
             file.set_string(GROUP, FORMAT, target.title());
             file.set_boolean(GROUP, AGAIN, self.widgets.again.is_active());
+            file.set_boolean(GROUP, TREBLE, self.widgets.treble.is_active());
         });
         if let Err(error) = stored {
             eprintln!("Could not save the choices for ripping: {error}");
@@ -637,6 +645,7 @@ impl RipSongs {
         let work = plan.rip(Ripping {
             disc: Arc::clone(disc),
             again: self.widgets.again.is_active(),
+            raw: !self.widgets.treble.is_active(),
             pictures: tags.chosen().pictures,
         });
         let running = Running::new(plan, window.as_ref(), tr!("Songs are being ripped"));

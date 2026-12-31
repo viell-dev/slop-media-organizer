@@ -36,6 +36,7 @@ impl Fake {
                 start,
                 length,
                 data,
+                emphasis: false,
             };
             start += length;
             track
@@ -134,6 +135,7 @@ fn rip(
     let work = plan.rip(Ripping {
         disc: Arc::clone(disc),
         again: true,
+        raw: false,
         pictures,
     });
     let mut done: Vec<_> = songs.iter().map(|_| None).collect();
@@ -426,6 +428,7 @@ fn a_library_folder_that_goes_after_the_plan_is_not_made_again() {
     let ripping = selection.plan(recipe.clone(), &place).rip(Ripping {
         disc: Arc::clone(&disc),
         again: true,
+        raw: false,
         pictures: BTreeMap::new(),
     });
     scene = scene.tone("Elsewhere/One.wav", "wav");

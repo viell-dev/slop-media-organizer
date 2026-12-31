@@ -56,6 +56,7 @@ fn songs(seconds: &[u32]) -> Contents {
             start,
             length,
             data: false,
+            emphasis: false,
         };
         start += length;
         track
@@ -152,11 +153,16 @@ impl Fake {
 
     /// Read a song and return how that went, with the WAV file.
     fn song(&self, number: u8, again: bool) -> Result<(Outcome, Vec<u8>), End> {
+        self.song_or_raw(number, again, false)
+    }
+
+    fn song_or_raw(&self, number: u8, again: bool, raw: bool) -> Result<(Outcome, Vec<u8>), End> {
         let reading = Reading {
             contents: &self.contents,
             number,
             to: Path::new(""),
             again,
+            raw,
         };
         let mut file = Vec::new();
         let mut told = vec![0.0];
@@ -432,6 +438,7 @@ fn reading_ends_without_the_disc() {
         number: 1,
         to: Path::new(""),
         again: true,
+        raw: false,
     };
     let stop = AtomicBool::new(false);
     let tell = |_| stop.store(true, Ordering::Relaxed);
@@ -452,16 +459,66 @@ fn tracks_with_files_are_no_songs() {
         tracks.map(|track| track.length).collect()
     };
     // The files of a game, and then its songs.
-    let mixed = [(1, 0, true), (2, 9000, false), (3, 15_000, false)];
+    let mixed = [(1, 0, DATA), (2, 9000, 0), (3, 15_000, 0)];
     let mixed = Contents::from(table(&mixed, None));
     assert_eq!(lengths(&mixed), [9000, 6000, 15_000]);
     assert_eq!(mixed.around(&mixed.tracks[1]), 9000..30_000);
     // The videos to an album are in a session of their own, far behind the last song.
-    let more = [(1, 0, false), (2, 5000, false), (3, 20_000, true)];
+    let more = [(1, 0, 0), (2, 5000, 0), (3, 20_000, DATA)];
     let more = Contents::from(table(&more, Some(20_000)));
     assert_eq!(lengths(&more), [5000, 3600, 10_000]);
     assert_eq!(more.around(&more.tracks[0]), 0..8600);
     assert_ne!(more, mixed);
+}
+
+#[test]
+fn a_track_says_if_its_treble_is_raised() {
+    // Copying can be allowed, and a track with files uses the same bit for something else.
+    let tracks = [
+        (1, 0),
+        (2, EMPHASIS),
+        (3, EMPHASIS | 2),
+        (4, 2),
+        (5, DATA | EMPHASIS),
+    ];
+    let tracks = tracks.map(|(number, bits)| (number, u32::from(number) * 1000, bits));
+    let contents = Contents::from(Table {
+        tracks: tracks.to_vec(),
+        end: 6000,
+        session: None,
+    });
+    let raised = contents.tracks.iter().filter(|track| track.emphasis);
+    assert_eq!(raised.map(|track| track.number).collect::<Vec<_>>(), [2, 3]);
+    assert_eq!(contents.songs().count(), 4);
+}
+
+#[test]
+fn raised_treble_is_turned_down_unless_the_file_is_to_have_it() {
+    // The second song is read in several parts.
+    let mut fake = Fake::new(&[3, 130, 2]);
+    let (_, raised) = fake.song(2, false).unwrap();
+    let (_, first) = fake.song(1, false).unwrap();
+    fake.contents.tracks[1].emphasis = true;
+    let mut wanted = raised.clone();
+    Treble::default().turn_down(wanted[44..].as_chunks_mut().0);
+    assert!(wanted != raised);
+    let (outcome, file) = fake.song(2, true).unwrap();
+    assert_eq!((outcome, file == wanted), (fine(2), true));
+    let (_, file) = fake.song_or_raw(2, false, true).unwrap();
+    assert!(file == raised);
+    let (_, file) = fake.song(1, false).unwrap();
+    assert!(file == first);
+
+    let mut song = Song::new(&fake, 2).unwrap();
+    let mut played = Vec::new();
+    song.read_to_end(&mut played).unwrap();
+    assert!(played == wanted);
+    // From another place on, the sound is the same after a moment.
+    let place = 44 + 1_000_000 * 4;
+    let mut part = vec![0; 400_000];
+    song.seek(SeekFrom::Start(place as u64)).unwrap();
+    song.read_exact(&mut part).unwrap();
+    assert!(part[400..] == wanted[place..][400..part.len()]);
 }
 
 /// Give everything that is asked of a drive to one that others look at as well.
@@ -586,6 +643,7 @@ fn the_cd_in_a_drive_is_read() {
                 number: song.number,
                 to: &path("CD_SONGS").join(name),
                 again,
+                raw: false,
             };
             let start = Instant::now();
             let outcome = reading.run(&*source, &AtomicBool::new(false), |_| ());

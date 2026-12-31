@@ -39,8 +39,10 @@ use crate::ui::{
 
 const INCOMING: &str = "_In the folder “incoming” of your library folder";
 const AGAIN: &str = "_Read each song until two readings are the same";
+const TREBLE: &str = "Turn the raised treble of this CD _down";
 
-/// A CD with songs of so many seconds. A place in its second song is never read the same twice.
+/// A CD with songs of so many seconds. A place in its second song is never read the same twice, and the
+/// treble of that one is raised.
 struct Cd {
     seconds: [u32; 3],
     readings: AtomicU32,
@@ -55,6 +57,7 @@ impl Source for Cd {
                 start,
                 length: seconds * 75,
                 data: false,
+                emphasis: number == 2,
             };
             start += track.length;
             track
@@ -330,6 +333,9 @@ fn with_a_look_up(library: &Rc<Library>, music: &Path) {
     // A folder for the album is only made among other new files. This is the library folder itself.
     check(&window, ELSEWHERE).set_active(true);
     check(&window, AGAIN).set_active(false);
+    let treble = check(&window, TREBLE);
+    assert!(treble.is_visible() && treble.is_active());
+    treble.set_active(false);
     let worker = lookup::server();
     press(&window, "Look _Up Tags");
     lookup::choose_for("Look Up Tags for 3 Songs", "Match in Track Order");
@@ -358,6 +364,7 @@ fn with_a_look_up(library: &Rc<Library>, music: &Path) {
     assert_eq!(chosen(&window, "Names"), "Loose Tracks");
     assert!(check(&window, ELSEWHERE).is_active());
     assert!(!check(&window, AGAIN).is_active());
+    assert!(!check(&window, TREBLE).is_active());
     close(&window);
     library.custom_tags.replace(&before).unwrap();
 }
@@ -366,6 +373,7 @@ fn with_a_look_up(library: &Rc<Library>, music: &Path) {
 fn with_a_hidden_song(library: &Rc<Library>) {
     let window = open(library, &[1]);
     wait_for(|| is_offered(&window, "Rip 1 Song"));
+    assert!(!check(&window, TREBLE).is_visible());
     let worker = lookup::serve(None, true);
     press(&window, "Look _Up Tags");
     let found = lookup::find("Look Up Tags for 3 Songs");
