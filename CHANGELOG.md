@@ -52,6 +52,12 @@ uses [Semantic Versioning](https://semver.org/).
   played. In a small window, that part of the message was left out. Hold the pointer over a message
   of the player to see all of it
   ([#689](https://github.com/viell-dev/slop-media-organizer/issues/689)).
+- If you put another CD into the drive while a song of the first one is paused, the song ends when it
+  goes on. Before, the app could play sound of the new CD as that song
+  ([#681](https://github.com/viell-dev/slop-media-organizer/issues/681)).
+- Two songs of an old CD with pre-emphasis that go on into each other no longer have a faint click
+  between them when they are played or ripped
+  ([#682](https://github.com/viell-dev/slop-media-organizer/issues/682)).
 
 ## [0.1.0-beta.3] - 2026-12-31
 

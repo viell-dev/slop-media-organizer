@@ -4,7 +4,7 @@
 //! as well. This is called pre-emphasis. The disc has a mark for it with each track, and nothing but
 //! that mark tells such a song from a bright one.
 
-use super::Frame;
+use super::{Contents, FRAMES, Frame, Source};
 
 /// A filter that turns the treble down by as much as it was turned up, which is 10 dB for the highest.
 /// This is the high shelf of the “Audio EQ Cookbook” by R. Bristow-Johnson at 5283 Hz, with -9.477 dB and
@@ -20,6 +20,22 @@ pub(super) struct Treble {
 }
 
 impl Treble {
+    /// Start at a sector of a song with pre-emphasis. If the sound goes on from another such sector, this
+    /// begins with that one, which is enough for the same sound as if it had begun long before. A song that
+    /// goes on from the one before it would click otherwise.
+    pub(super) fn at<S: Source + ?Sized>(sector: u32, source: &S, contents: &Contents) -> Self {
+        let mut treble = Self::default();
+        let before = sector.checked_sub(1);
+        if let Some(before) = before.filter(|&before| contents.has_emphasis(before)) {
+            let mut sound = [Frame::default(); FRAMES as usize];
+            // Without it, the start is as good as that of a song that nothing is before.
+            if source.read(before, &mut sound).is_ok() {
+                treble.turn_down(&mut sound);
+            }
+        }
+        treble
+    }
+
     /// Turn down the treble of sound that follows what this has had before.
     pub(super) fn turn_down(&mut self, sound: &mut [Frame]) {
         let Some(first) = sound.first() else { return };
