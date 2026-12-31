@@ -96,3 +96,29 @@ fn an_upgrade_goes_on_without_a_copy() {
     assert_eq!(version(&db), 20);
     assert_eq!(files(dir.path()), ["library.db"]);
 }
+
+#[test]
+fn a_copy_that_cannot_be_written_leaves_the_earlier_one() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let copy = dir.path().join(COPY);
+    drop(Store::open(&db).unwrap());
+    let upgrade_from = |earlier| {
+        let conn = Connection::open(&db).unwrap();
+        testing::go_back(&conn, earlier);
+        drop(conn);
+        drop(Store::open(&db).unwrap());
+        assert_eq!(version(&db), 20);
+        assert_eq!(version(&copy), 18);
+    };
+    upgrade_from(18);
+    age(&copy, 5);
+    let written = fs::metadata(&copy).unwrap().modified().unwrap();
+    // Nothing can be written where a folder with a file in it is.
+    let new = dir.path().join(format!("{COPY}.new"));
+    fs::create_dir(&new).unwrap();
+    fs::write(new.join("file"), "").unwrap();
+    upgrade_from(19);
+    let now = fs::metadata(&copy).unwrap().modified().unwrap();
+    assert_eq!(now, written, "its date tells which upgrade it is from");
+}
