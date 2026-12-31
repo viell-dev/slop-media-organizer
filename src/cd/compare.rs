@@ -226,10 +226,7 @@ fn is_even(sound: &Sector) -> bool {
 /// from the one before in anything that both have without a mark, or it could be of another place.
 pub(super) fn merge(before: &[Frame], takes: &[Take], sectors: u32, enough: usize) -> Merged {
     let mut shifts = start(before, takes, sectors);
-    let mut merged = Merged {
-        is_apart: !follows(before, &takes[..enough.min(takes.len())]),
-        ..Merged::default()
-    };
+    let mut merged = Merged::default();
     merged.sound.reserve_exact((sectors * FRAMES) as usize);
     // Where no readings agree, the one that did last goes on.
     let mut leader = 0;
@@ -288,6 +285,7 @@ pub(super) fn merge(before: &[Frame], takes: &[Take], sectors: u32, enough: usiz
             }
         }
     }
+    merged.is_apart = !follows(before, takes, &merged);
     merged
 }
 
@@ -321,15 +319,20 @@ fn start(before: &[Frame], takes: &[Take], sectors: u32) -> Vec<i64> {
     [first].into_iter().chain(others).collect()
 }
 
-/// Whether one of these readings goes on from the sound before the part. At a deep scratch, a drive can go
-/// on in another turn of the disc without a word, which is further away than a reading is lined up.
-/// Silence does not tell.
-fn follows(before: &[Frame], takes: &[Take]) -> bool {
+/// Whether one of these readings goes from the sound before the part on to the first sound that was taken
+/// for it, as far as that is certain. At a deep scratch, a drive can go on in another turn of the disc
+/// without a word, which is further away than a reading is lined up. Silence does not tell.
+fn follows(before: &[Frame], takes: &[Take], merged: &Merged) -> bool {
     let before = backwards(before);
+    let sound = (0..).zip(merged.sound.as_chunks().0);
+    let mut certain = sound.filter(|(sector, _)| !merged.doubtful.contains(sector));
+    let first = certain.find(|(_, sound)| !is_even(sound));
+    let first = first.map(|(sector, sound)| (i64::from(sector), sound));
     before.clone().all(|(_, sound)| is_even(sound))
-        || takes
-            .iter()
-            .any(|take| take.line_up(before.clone()).is_some())
+        || takes.iter().any(|take| {
+            take.line_up(before.clone()).is_some()
+                && first.is_none_or(|first| take.line_up([first]).is_some())
+        })
 }
 
 /// The sectors of the sound before a part, starting with the last one.
@@ -396,6 +399,39 @@ mod tests {
         let other = |sector| lost(sector, if sector > 2 { 9000 } else { 0 });
         let (doubtful, wrong) = wrong(&[first(), take(other, &[])], 1);
         assert_eq!((doubtful, wrong), (vec![3], vec![2]));
+    }
+
+    /// Most of the readings can be of another turn of the disc than the sound before, or only the first.
+    #[test]
+    fn the_sound_that_is_taken_has_to_follow() {
+        let sector = |sector: i64| {
+            let first = sector * i64::from(FRAMES);
+            let sound = (first..first + i64::from(FRAMES)).map(frame);
+            sound.collect::<Vec<_>>()
+        };
+        let before = [sector(-2), sector(-1)].concat();
+        // They can also find back to the right place.
+        let take = |turn: i64, until: i64| {
+            let mut take = Take::new(6);
+            let margin = i64::from(MARGIN);
+            for place in -margin..6 + margin {
+                let turn = if place < until { turn } else { 0 };
+                let sound = sector(place + 18 * turn);
+                take.put(place, Some((&sound, &[false; LENGTH])));
+            }
+            take
+        };
+        for (turns, until, is_apart) in [
+            (&[0, 0][..], 20, false),
+            (&[1, 1], 20, true),
+            (&[1, 0, 1], 20, true),
+            (&[1, 0, 1], 3, true),
+            (&[1, -1, 0, 0], 20, false),
+        ] {
+            let takes: Vec<_> = turns.iter().map(|turn| take(*turn, until)).collect();
+            let merged = merge(&before, &takes, 6, 2);
+            assert_eq!(merged.is_apart, is_apart, "{turns:?} until {until}");
+        }
     }
 
     #[test]
