@@ -27,10 +27,21 @@ pub(crate) use system::{place, rename};
 /// characters.
 const OLD: &str = "~old-";
 
-/// Whether a save has replaced a file with this name. On a share, it stays until it is closed.
+/// What Linux calls a file on a network drive that was replaced or deleted while a program has it open,
+/// before a number: on Windows shares, NFS and what FUSE mounts.
+const HIDDEN: [&str; 3] = [".__smbfile_silly", ".nfs", ".fuse_hidden"];
+
+/// Whether a file with this name was replaced or deleted, and is only there until the program that has
+/// it open closes it. That can be the player of this app.
 pub(crate) fn is_replaced(name: &OsStr) -> bool {
-    let parts = name.to_str().and_then(|name| name.rsplit_once(OLD));
-    parts.is_some_and(|(_, own)| own.len() == 6 && own.bytes().all(|c| c.is_ascii_alphanumeric()))
+    let Some(name) = name.to_str() else {
+        return false;
+    };
+    let old = name
+        .rsplit_once(OLD)
+        .is_some_and(|(_, own)| own.len() == 6 && own.bytes().all(|c| c.is_ascii_alphanumeric()));
+    let mut numbers = HIDDEN.iter().filter_map(|before| name.strip_prefix(before));
+    old || numbers.any(|number| !number.is_empty() && number.bytes().all(|c| c.is_ascii_hexdigit()))
 }
 
 /// Is told how much of a file has been copied so far, in bytes, and once more when the copy is on the
