@@ -164,6 +164,8 @@ impl Fields {
             self.imp().fields.replace(fields);
             let text = self.text();
             self.update_property(&[Property::Label(&text)]);
+            // Three lines can be too few for the reason why a file cannot be played.
+            self.set_tooltip_text(sentence.then_some(text.as_str()));
             // The other line is in the middle without it.
             self.set_visible(!text.is_empty());
             self.queue_draw();

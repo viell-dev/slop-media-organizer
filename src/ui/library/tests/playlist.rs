@@ -550,9 +550,16 @@ fn pass_over(library: &Library, music: &Path) {
     input::double_click_row(&library.canvas, row(library, "x1.mp3"));
     let text = "Could not play x1.mp3: it is not a recognized audio or video file";
     wait_for(|| shows(library, text));
+    let tip = || library.player.text.tooltip_text();
+    assert_eq!(
+        tip().as_deref(),
+        Some(text),
+        "the bar can be too small for it"
+    );
     assert!(offers(library, "Play"));
     press(library, "next");
     assert!(shows(library, "Björk · long2 · Homogenic"));
+    assert_eq!(tip(), None);
 
     let song =
         canvas.read_grid(|grid| grid.source::<Playlist>().unwrap().song(RecordId(0)).clone());

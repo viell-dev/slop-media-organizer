@@ -520,8 +520,8 @@ msgstr "dess sökväg är inte giltig text"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the DVD.
 #: src/disc.rs
-msgid "it seems to be copy-protected. Such DVDs need the library libdvdcss, which is not installed"
-msgstr "den verkar vara kopieringsskyddad. Sådana dvd-skivor behöver biblioteket libdvdcss, som inte är installerat"
+msgid "it seems to be copy-protected, which needs the library libdvdcss"
+msgstr "den verkar vara kopieringsskyddad, och det kräver biblioteket libdvdcss"
 
 #. Translators: A reason in “The file cannot be played: {reason}”.
 #: src/disc.rs
@@ -555,13 +555,13 @@ msgstr "skivan kunde inte öppnas"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, and neither the library libaacs nor that of MakeMKV was found"
-msgstr "den är kopieringsskyddad, och varken biblioteket libaacs eller MakeMKV:s bibliotek hittades"
+msgid "it is copy-protected, which needs libaacs or MakeMKV"
+msgstr "den är kopieringsskyddad, och det kräver libaacs eller MakeMKV"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, and the library libaacs has found no file with keys, KEYDB.cfg"
-msgstr "den är kopieringsskyddad och biblioteket libaacs hittade inte nyckelfilen KEYDB.cfg"
+msgid "it is copy-protected, and libaacs found no file KEYDB.cfg with keys"
+msgstr "den är kopieringsskyddad, och libaacs hittade ingen fil KEYDB.cfg med nycklar"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
@@ -570,28 +570,28 @@ msgstr "den är kopieringsskyddad, och filen KEYDB.cfg har ingen nyckel för den
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, the file KEYDB.cfg has no key for it, and the drive does not give one out"
-msgstr "den är kopieringsskyddad, filen KEYDB.cfg har ingen nyckel för den, och enheten lämnar inte ut någon"
+msgid "it is copy-protected, and neither KEYDB.cfg nor the drive has a key for it"
+msgstr "den är kopieringsskyddad, och varken KEYDB.cfg eller enheten har en nyckel för den"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, and could not be unlocked. With MakeMKV, its own key can be missing or out of date"
-msgstr "den är kopieringsskyddad och kunde inte låsas upp. Om du har MakeMKV kan dess egen nyckel saknas eller vara för gammal"
+msgid "it is copy-protected, and could not be unlocked. If you use MakeMKV, check its key"
+msgstr "den är kopieringsskyddad och kunde inte låsas upp. Om du använder MakeMKV, kontrollera dess nyckel"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc. Keep “sg”.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, and could not be unlocked. MakeMKV needs the kernel module sg to find a drive, and it is not loaded"
-msgstr "den är kopieringsskyddad och kunde inte låsas upp. Kärnmodulen sg som MakeMKV behöver för att hitta enheten är inte inläst"
+msgid "it is copy-protected, and MakeMKV finds no drive without the kernel module sg"
+msgstr "den är kopieringsskyddad, och MakeMKV hittar ingen enhet utan kärnmodulen sg"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it has the second copy protection BD+, and the library libbdplus was not found"
-msgstr "den har det andra kopieringsskyddet BD+, och biblioteket libbdplus hittades inte"
+msgid "it has the copy protection BD+, which needs the library libbdplus"
+msgstr "den har kopieringsskyddet BD+, och det kräver biblioteket libbdplus"
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it has the second copy protection BD+, and the library libbdplus could not undo that"
-msgstr "den har det andra kopieringsskyddet BD+, och biblioteket libbdplus kunde inte ta bort det"
+msgid "it has the copy protection BD+, which libbdplus could not undo"
+msgstr "den har kopieringsskyddet BD+, som libbdplus inte kunde ta bort"
 
 #: src/folder/bpm.rs src/ui/cells/tempo/tap.rs
 msgid "BPM is read-only"

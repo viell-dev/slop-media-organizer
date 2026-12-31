@@ -525,7 +525,7 @@ msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the DVD.
 #: src/disc.rs
-msgid "it seems to be copy-protected. Such DVDs need the library libdvdcss, which is not installed"
+msgid "it seems to be copy-protected, which needs the library libdvdcss"
 msgstr ""
 
 #. Translators: A reason in “The file cannot be played: {reason}”.
@@ -560,12 +560,12 @@ msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, and neither the library libaacs nor that of MakeMKV was found"
+msgid "it is copy-protected, which needs libaacs or MakeMKV"
 msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, and the library libaacs has found no file with keys, KEYDB.cfg"
+msgid "it is copy-protected, and libaacs found no file KEYDB.cfg with keys"
 msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
@@ -575,27 +575,27 @@ msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, the file KEYDB.cfg has no key for it, and the drive does not give one out"
+msgid "it is copy-protected, and neither KEYDB.cfg nor the drive has a key for it"
 msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, and could not be unlocked. With MakeMKV, its own key can be missing or out of date"
+msgid "it is copy-protected, and could not be unlocked. If you use MakeMKV, check its key"
 msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc. Keep “sg”.
 #: src/disc/aacs.rs
-msgid "it is copy-protected, and could not be unlocked. MakeMKV needs the kernel module sg to find a drive, and it is not loaded"
+msgid "it is copy-protected, and MakeMKV finds no drive without the kernel module sg"
 msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it has the second copy protection BD+, and the library libbdplus was not found"
+msgid "it has the copy protection BD+, which needs the library libbdplus"
 msgstr ""
 
 #. Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
 #: src/disc/aacs.rs
-msgid "it has the second copy protection BD+, and the library libbdplus could not undo that"
+msgid "it has the copy protection BD+, which libbdplus could not undo"
 msgstr ""
 
 #: src/folder/bpm.rs src/ui/cells/tempo/tap.rs
