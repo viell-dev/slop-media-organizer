@@ -305,6 +305,28 @@ fn a_save_can_be_stopped_after_the_sheet() {
     assert_eq!(saved.fields[&Album], ["Harbor"]);
 }
 
+/// Typing would give the file two composers with this text.
+#[test]
+fn what_a_song_has_is_one_value_in_another_file_too() {
+    let sheet = SHEET.replace("REM GENRE Ambient", "REM COMPOSER \"Nora; Tom\"");
+    let dir = with_sheet(&[]);
+    fs::write(dir.path().join("a.cue"), sheet).unwrap();
+    recording(&dir.path().join("b.flac"), &[]);
+    let mut open = Open::new(dir, &["a.flac", "b.flac"], |rows| rows);
+    let (song, file) = (open.cell(2, Composer), open.cell(3, Composer));
+    open.grid.set_column_visible(song.field, true);
+    let select = |grid: &mut Grid, cell| {
+        let at = grid.position(cell).unwrap();
+        grid.select(at, Select::Replace);
+    };
+    select(&mut open.grid, song);
+    let copied = open.grid.copy_splits().unwrap().unwrap();
+    select(&mut open.grid, file);
+    assert_eq!(open.grid.paste_cells(&copied).unwrap(), 1);
+    let edits = open.records().edits(open.grid.changes());
+    assert_eq!(edits[&file.record][&Composer], ["Nora; Tom"]);
+}
+
 #[test]
 fn songs_open_without_their_recording() {
     let dir = with_sheet(&[(Album, "Harbor Sessions")]);

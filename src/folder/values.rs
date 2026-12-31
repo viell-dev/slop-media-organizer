@@ -239,7 +239,7 @@ pub fn has(grid: &Grid, cell: CellId, other: CellId, text: &str) -> bool {
 }
 
 /// The values that a text gives a cell of which the file can have several.
-pub(super) fn read(records: &Records, cell: CellId, text: &str) -> Option<Vec<String>> {
+fn read(records: &Records, cell: CellId, text: &str) -> Option<Vec<String>> {
     let field = tag(records, cell).filter(|field| separate(records, cell, *field))?;
     Some(records.values(cell.record, field, text))
 }
@@ -358,7 +358,7 @@ fn stored_separately(records: &Records, cell: CellId, field: Field) -> bool {
 }
 
 /// Whether a cell can have separate values, as the file or the library remembers them.
-fn separate(records: &Records, cell: CellId, field: Field) -> bool {
+pub(super) fn separate(records: &Records, cell: CellId, field: Field) -> bool {
     let in_library = !records.is_song(cell.record) && records.kept(cell.record).is_some();
     in_library || stored_separately(records, cell, field)
 }

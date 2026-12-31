@@ -2,7 +2,7 @@ use std::{borrow::Cow, collections::BTreeMap, ops::Range, rc::Rc};
 
 use regex::{NoExpand, RegexBuilder};
 
-use super::{CellId, Command, FieldId, Grid, NO_VALUE, Position, RecordId, list, list_text};
+use super::{CellId, Command, FieldId, Grid, LIST, NO_VALUE, Position, RecordId};
 use crate::tags::Split;
 
 /// Letter case to apply to selected values.
@@ -489,7 +489,7 @@ impl Grid {
                     return None;
                 }
                 values.retain(|value| !value.is_empty());
-                return Some(list_text(&values).into());
+                return Some(grid.carried_list(cell, &values).into());
             }
             let Some(split) = grid.split(cell) else {
                 return convert(&grid.value(cell)).map(Rc::from);
@@ -664,7 +664,9 @@ impl Grid {
             // Only a list can have NULs here, never a numbered edit or the empty override.
             if row.iter().any(|text| {
                 text.contains('\0')
-                    && !list(text).is_some_and(|mut values| values.all(|value| !value.is_empty()))
+                    && !text.split_once(LIST).is_some_and(|(key, values)| {
+                        !key.contains('\0') && values.split('\0').all(|value| !value.is_empty())
+                    })
             }) {
                 return Ok(0);
             }
