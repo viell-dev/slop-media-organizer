@@ -1,4 +1,4 @@
-use super::{Result, Title, change, edit, fixture, fs, read, settings};
+use super::{Result, Title, change, edit, fixture, fs, read, settings, write};
 use crate::tags::{self, Fields, Location, Use};
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
 use std::{path::Path, process::Command, time::Duration};
@@ -251,6 +251,25 @@ fn a_damaged_page_stays_as_it_is() -> Result<()> {
             assert_eq!(error(old), error(new));
         }
         assert_eq!(sound(&path), before);
+    }
+    Ok(())
+}
+
+/// The first sound can be on the page on which the comments end. A save makes a new page for it, whose
+/// checksum would hide that the sound is damaged.
+#[test]
+fn a_damaged_page_with_comments_and_sound_is_refused() -> Result<()> {
+    for file in JOINED {
+        let mut damaged = file.to_vec();
+        let end = pages(file)[..2].concat().len();
+        damaged[end - 20] ^= 1;
+        let (_dir, path) = fixture("ogg")?;
+        fs::write(&path, &damaged)?;
+        let error = change(&read(&path)?, &edit(Title, "S"))?.save(&path);
+        let error = error.unwrap_err();
+        assert!(error.reason().contains("is damaged"), "{error}");
+        assert!(write(&path, &edit(Title, "S")).is_err());
+        assert_eq!(fs::read(&path)?, damaged);
     }
     Ok(())
 }
