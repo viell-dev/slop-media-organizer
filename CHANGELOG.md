@@ -96,6 +96,11 @@ uses [Semantic Versioning](https://semver.org/).
   the month of a date that the file has no room for.
 - A new file from a conversion or a rip no longer shows what only the library knows about a deleted
   file that had the same name.
+- **Restart to Update** is off while files are converted or songs are copied from a CD. Until now, it
+  ended that work, and the app did not start again
+  ([#683](https://github.com/viell-dev/slop-media-organizer/issues/683)).
+- If you open the app again while it restarts for another language or a new version, it no longer
+  comes back in the old one.
 
 ## [0.1.0-beta.2] - 2026-12-30
 

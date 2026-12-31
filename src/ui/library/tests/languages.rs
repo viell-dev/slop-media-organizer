@@ -45,6 +45,9 @@ fn starts_again(app: &gtk::Application, paths: &Paths, ask: impl FnOnce(&Rc<Libr
     ask(&library);
     let window = library.window.upgrade();
     wait_for(|| window.as_ref().is_none_or(|window| !window.is_visible()));
+    drop((window, library));
+    // Someone who does not wait for that opens the app once more.
+    instance.present(app, || unreachable!("it is about to start"), Vec::new());
     let Some(Next::Same(program)) = instance.finish() else {
         panic!("this copy starts again");
     };

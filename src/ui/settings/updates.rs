@@ -66,7 +66,7 @@ pub(super) fn page(draft: &Rc<Draft>, updates: &Rc<Updates>, lock: &Rc<Lock>) ->
     content.append(&check);
     let automatic = dialog::option(
         &content,
-        tr!("Check _automatically"),
+        tr!("Check auto_matically"),
         &note(tr!(
             "When the app starts, and once a day while it is open. A button in the title bar then \
              offers a new version. It is only installed if you choose that. The app asks GitHub \

@@ -256,9 +256,11 @@ fn stop(library: &Rc<Library>, music: &Path) {
     press(&window, "Stop");
     assert!(window.is_visible(), "it waits for the program");
     assert!(!is_offered(&window, "Stop"));
+    assert!(!enabled(library, "update"), "a restart would stop it too");
     wait_for(|| says(&window, "Stopped. 0 files were converted."));
     window.close();
     wait_for(|| !window.is_visible());
+    wait_for(|| enabled(library, "update"));
     let files = fs::read_dir(music.join("Album")).unwrap();
     assert_eq!(files.count(), 6);
 }

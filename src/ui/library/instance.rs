@@ -45,7 +45,7 @@ pub(super) struct Ending {
     /// The news of the index thread, if it still has to add files that the app has made.
     pub(super) index: Cell<Option<Rc<Receiver<Message>>>>,
     /// What is to start then.
-    pub(super) next: Cell<Option<Next>>,
+    pub(super) next: RefCell<Option<Next>>,
 }
 
 impl Instance {
@@ -67,6 +67,10 @@ impl Instance {
         paths: impl FnOnce() -> Option<Paths>,
         given: Vec<PathBuf>,
     ) {
+        // The app is about to start again, which a new window would put off.
+        if self.ending.next.borrow().is_some() {
+            return;
+        }
         let library = self.library.borrow().upgrade();
         if let Some(library) = library
             && let Some(window) = library.window.upgrade()
