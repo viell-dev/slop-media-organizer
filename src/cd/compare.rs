@@ -199,6 +199,8 @@ pub(super) struct Merged {
     pub(super) doubtful: Vec<u32>,
     /// The sectors that no reading has. They are silent.
     pub(super) lost: Vec<u32>,
+    /// Whether the part does not go on from the sound before it, so one of them is not in its place.
+    pub(super) is_apart: bool,
 }
 
 fn is_silent(sound: &Sector) -> bool {
@@ -224,7 +226,10 @@ fn is_even(sound: &Sector) -> bool {
 /// from the one before in anything that both have without a mark, or it could be of another place.
 pub(super) fn merge(before: &[Frame], takes: &[Take], sectors: u32, enough: usize) -> Merged {
     let mut shifts = start(before, takes, sectors);
-    let mut merged = Merged::default();
+    let mut merged = Merged {
+        is_apart: !follows(before, &takes[..enough.min(takes.len())]),
+        ..Merged::default()
+    };
     merged.sound.reserve_exact((sectors * FRAMES) as usize);
     // Where no readings agree, the one that did last goes on.
     let mut leader = 0;
@@ -304,8 +309,7 @@ fn join(found: &[Option<Piece<'_>>], sound: &mut Sector, enough: usize) -> bool 
 /// How each reading is shifted at the start of the part: against the sound before it, and otherwise
 /// against the first reading.
 fn start(before: &[Frame], takes: &[Take], sectors: u32) -> Vec<i64> {
-    let before = before.as_chunks().0.iter().rev();
-    let before = (1..).zip(before).map(|(back, sound)| (-back, sound));
+    let before = backwards(before);
     let first = takes[0].line_up(before.clone()).unwrap_or(0);
     let known = (0..i64::from(sectors))
         .filter_map(|sector| Some((sector, takes[0].at(sector, first)?.sound)));
@@ -315,6 +319,24 @@ fn start(before: &[Frame], takes: &[Take], sectors: u32) -> Vec<i64> {
     };
     let others = takes[1..].iter().map(|take| line_up(take).unwrap_or(0));
     [first].into_iter().chain(others).collect()
+}
+
+/// Whether one of these readings goes on from the sound before the part. At a deep scratch, a drive can go
+/// on in another turn of the disc without a word, which is further away than a reading is lined up.
+/// Silence does not tell.
+fn follows(before: &[Frame], takes: &[Take]) -> bool {
+    let before = backwards(before);
+    before.clone().all(|(_, sound)| is_even(sound))
+        || takes
+            .iter()
+            .any(|take| take.line_up(before.clone()).is_some())
+}
+
+/// The sectors of the sound before a part, starting with the last one.
+fn backwards(before: &[Frame]) -> impl Iterator<Item = (i64, &Sector)> + Clone {
+    (1..)
+        .zip(before.as_chunks().0.iter().rev())
+        .map(|(back, sound)| (-back, sound))
 }
 
 #[cfg(test)]

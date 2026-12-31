@@ -51,10 +51,11 @@ The column **State** says how it went for each song:
 - **Read once** is what a song gets when the option is turned off.
 - **No two of 5 readings agree at 1:07** names the place where you should listen. The file is made
   anyway, with the sound that is most likely right.
+- **Not certain after 1 reading at 1:07** names such a place when the option is turned off.
 - **Silent at 1:07–1:12, as the CD could not be read there** is a gap in the song, which keeps its
   length.
 
-For the last two, it can help to clean the CD and rip the song again, or to use another drive.
+For the last three, it can help to clean the CD and rip the song again, or to use another drive.
 
 **Stop** keeps the songs that are done. No file is ever replaced: a song is left out if a file
 with its new name is there.
