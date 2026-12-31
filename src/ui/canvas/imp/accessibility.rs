@@ -9,6 +9,7 @@ use gtk::{
     subclass::prelude::*,
 };
 use media_organizer::{
+    folder::splitting::split,
     grid::{Grid, Position},
     tags::Split,
     tr, tr_count,
@@ -107,7 +108,7 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
     if grid.is_pending(cell) {
         parts.push(tr!("unsaved").into());
     }
-    if let Some(split) = grid.split(cell).as_deref().and_then(Split::new) {
+    if let Some(split) = split(grid, cell).as_deref().and_then(Split::new) {
         let names: Vec<_> = split.names().collect();
         parts.push(tr!("split into {names}", names = names.join("; ")).into());
     }

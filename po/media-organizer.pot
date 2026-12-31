@@ -5352,11 +5352,7 @@ msgid "Split Cell"
 msgstr ""
 
 #: src/ui/canvas/imp/bulk.rs
-msgid "Split Multiple Artists"
-msgstr ""
-
-#: src/ui/canvas/imp/bulk.rs
-msgid "Split Multiple Values"
+msgid "Split Selected Cells"
 msgstr ""
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs src/ui/wizard/form.rs
@@ -5595,10 +5591,6 @@ msgstr ""
 msgid "This text is too long to edit in its cell. Find and Replace can change parts of it, and typing replaces it"
 msgstr ""
 
-#: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
-msgid "Split into names (F4)"
-msgstr ""
-
 #: src/ui/canvas/imp/input.rs
 msgid "Edit the lyrics (F4)"
 msgstr ""
@@ -5608,7 +5600,7 @@ msgid "Choose a value (F4)"
 msgstr ""
 
 #: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
-msgid "Split into values (F4)"
+msgid "Split (F4)"
 msgstr ""
 
 #. Translators: {reason} is a sentence.
@@ -5736,8 +5728,7 @@ msgstr ""
 msgid "People"
 msgstr ""
 
-#: src/ui/cells/credits.rs src/ui/cells/pictures.rs src/ui/cells/values.rs
-#: src/ui/settings/dialog.rs
+#: src/ui/cells/credits.rs src/ui/cells/pictures.rs src/ui/settings/dialog.rs
 msgid "_Apply"
 msgstr ""
 
@@ -5757,7 +5748,7 @@ msgstr ""
 msgid "Instrument {number}"
 msgstr ""
 
-#: src/ui/cells/credits.rs
+#: src/ui/cells/credits.rs src/ui/cells/split/dialog.rs
 msgid "This text is too long. Clear it and enter a shorter one."
 msgstr ""
 
@@ -6707,8 +6698,20 @@ msgid "Move _Down"
 msgstr ""
 
 #: src/ui/cells/split.rs
+msgid "Choose a cell of artists, or of a tag with several values such as Genre or Label"
+msgstr ""
+
+#: src/ui/cells/split.rs
 msgid "No cells split"
 msgstr ""
+
+#. Translators: {cells} is always more than one. {artists} is a part of these.
+#: src/ui/cells/split.rs
+#, rust-format
+msgid "{cells} cells split, {artists} of them with artists"
+msgid_plural "{cells} cells split, {artists} of them with artists"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/cells/split.rs
 #, rust-format
@@ -6725,9 +6728,17 @@ msgid_plural "{split}. {cells} cells with separate values skipped, as these need
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/ui/cells/split/dialog.rs
+msgid "To split this text, turn on NUL characters under Settings → Splitting"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "The text is too long to edit here"
+msgstr ""
+
 #. Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
 #. such as “3 Files”.
-#: src/ui/cells/split/dialog.rs src/ui/cells/values.rs
+#: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "Split {tag} of {songs}"
 msgstr ""
@@ -6749,19 +6760,19 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/cells/split/dialog.rs
-msgid "Add a name below the selected one"
+msgid "Add a row below the selected one"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
-msgid "Take the selected name and the text before it out of the tag"
+msgid "Take the selected row out of the tag"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
-msgid "Let the name change places with the one above"
+msgid "Change places with the one above"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
-msgid "Let the name change places with the one below"
+msgid "Change places with the one below"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
@@ -6769,7 +6780,7 @@ msgid "_Join with Previous"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
-msgid "Make the selected name and the one above a single one"
+msgid "Make the selected row and the one above a single one"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
@@ -6790,15 +6801,11 @@ msgid "Remove Spl_it"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
-msgid "Keep the text, but as a single name"
+msgid "Keep the text, but no longer split it"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs src/ui/library/subtracks.rs
 msgid "_Split"
-msgstr ""
-
-#: src/ui/cells/split/dialog.rs
-msgid "Names"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs src/ui/rename/part.rs
@@ -6831,9 +6838,13 @@ msgid "Names in the file"
 msgstr ""
 
 #. Translators: The texts between names, such as “feat.” or “&”.
-#. Translators: The texts between two artists, such as feat. and &.
-#: src/ui/cells/split/dialog.rs src/ui/settings/artists.rs
+#: src/ui/cells/split/dialog.rs
 msgid "Joiners"
+msgstr ""
+
+#. Translators: The characters that separate values, such as “;” or “/”.
+#: src/ui/cells/split/dialog.rs
+msgid "Separators"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
@@ -6843,6 +6854,10 @@ msgstr ""
 
 #: src/ui/cells/split/dialog.rs
 msgid "Nothing comes before the first name. To put another one first, add it and move it up"
+msgstr ""
+
+#: src/ui/cells/split/dialog.rs
+msgid "In this tag, there is always a semicolon and a space between two values"
 msgstr ""
 
 #. Translators: The name of an entry, for screen readers, such as “Artist 2”.
@@ -6864,12 +6879,12 @@ msgstr ""
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
-msgid "Enter a name in row {row}."
+msgid "Fill in row {row}."
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
-msgid "Enter a name in row {row}, or remove the row."
+msgid "Fill in row {row}, or remove it."
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
@@ -6896,7 +6911,7 @@ msgid "Never Split"
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
-msgid "This name stays whole from now on, also within a longer text. The Multiple Artists page of the settings lists such names."
+msgid "This name stays whole from now on, in every tag and also within a longer text. The Splitting page of the settings lists such names."
 msgstr ""
 
 #: src/ui/cells/split/dialog.rs
@@ -6994,47 +7009,6 @@ msgstr ""
 
 #: src/ui/cells/tempo/tap.rs
 msgid "— BPM"
-msgstr ""
-
-#: src/ui/cells/values.rs
-msgid "To split this text, turn on NUL characters under Settings → Multiple Values"
-msgstr ""
-
-#: src/ui/cells/values.rs
-msgid "Choose a cell of artists, or of a tag with several values such as Genre or Label"
-msgstr ""
-
-#: src/ui/cells/values.rs
-msgid "A value is too long to edit here. The cell was left unchanged"
-msgstr ""
-
-#: src/ui/cells/values.rs
-msgid "Values"
-msgstr ""
-
-#: src/ui/cells/values.rs
-#, rust-format
-msgid "Value {number}"
-msgstr ""
-
-#: src/ui/cells/values.rs
-msgid "A value is too long. Clear it and enter a shorter text."
-msgstr ""
-
-#: src/ui/cells/values.rs
-msgid "Fill in the empty value or remove it."
-msgstr ""
-
-#: src/ui/cells/values.rs
-msgid "Apply clears the tag."
-msgstr ""
-
-#: src/ui/cells/values.rs
-msgid "Where the tag holds only one value, Save joins these with a semicolon and a space."
-msgstr ""
-
-#: src/ui/cells/values.rs
-msgid "Each row is one value. You can undo the edit before saving."
 msgstr ""
 
 #: src/ui/column_settings/tables.rs
@@ -7941,7 +7915,7 @@ msgid "Add {field} to the fields above"
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs src/ui/library/libraries.rs
-#: src/ui/settings/artists.rs src/ui/settings/lists.rs
+#: src/ui/settings/lists.rs src/ui/settings/splitting/names.rs
 msgid "Add"
 msgstr ""
 
@@ -10761,8 +10735,8 @@ msgstr ""
 msgid "Move Right"
 msgstr ""
 
-#: src/ui/rename/parts.rs src/ui/settings/artists.rs src/ui/settings/lists.rs
-#: src/ui/settings/mapping.rs
+#: src/ui/rename/parts.rs src/ui/settings/lists.rs src/ui/settings/mapping.rs
+#: src/ui/settings/splitting/names.rs
 msgid "Remove"
 msgstr ""
 
@@ -11303,104 +11277,6 @@ msgstr ""
 msgid "Could not unlock the advanced settings"
 msgstr ""
 
-#: src/ui/settings/artists.rs
-msgid "The tag editor can split the artists of a song, such as A feat. B, where it finds one of these texts between two names. Their letter case does not matter, but their spaces do, which are shown as ␣. Of two that fit, the longer one counts. Sort orders are only split where the artists are."
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "Add a joiner to the end of the list"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "Remove the selected joiner"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialog that splits a single tag can choose differently."
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "Replace _joiners when splitting"
-msgstr ""
-
-#: src/ui/settings/artists.rs src/ui/settings/values.rs
-msgid "Never split"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "These names stay whole, also where they are in a longer text. Many come with the app. One that you remove does not come back with an update."
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "Multiple Artists"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "No joiners"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "J_oiner"
-msgstr ""
-
-#: src/ui/settings/artists.rs src/ui/settings/names.rs
-msgid "Replace _with"
-msgstr ""
-
-#. Translators: In the field Replace with, while it is empty. "It" is the joiner.
-#: src/ui/settings/artists.rs
-msgid "It stays as it is"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "Joiner"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgctxt "heading"
-msgid "Replace with"
-msgstr ""
-
-#. Translators: A column that says whether a joiner also splits the tags that artists are
-#. sorted by.
-#: src/ui/settings/artists.rs
-msgid "In sort orders"
-msgstr ""
-
-#. Translators: What a screen reader says of a joiner such as “feat.”. Sort orders are
-#. the tags that artists are sorted by.
-#: src/ui/settings/artists.rs
-#, rust-format
-msgid "{joiner}, also splits sort orders"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-#, rust-format
-msgid "{joiner}, does not split sort orders"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-#, rust-format
-msgid "{joiner}, replaced with {replacement}, also splits sort orders"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-#, rust-format
-msgid "{joiner}, replaced with {replacement}, does not split sort orders"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "Find or add a name"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "Never split the name in the field (Enter)"
-msgstr ""
-
-#: src/ui/settings/artists.rs
-msgid "Split the selected names like any other text"
-msgstr ""
-
 #: src/ui/settings/audio.rs
 msgid "_Off: every file plays at its own level"
 msgstr ""
@@ -11880,6 +11756,10 @@ msgstr ""
 msgid "_Text"
 msgstr ""
 
+#: src/ui/settings/names.rs src/ui/settings/splitting/joiners.rs
+msgid "Replace _with"
+msgstr ""
+
 #: src/ui/settings/names.rs
 msgid "Add a rule to the end of the list"
 msgstr ""
@@ -11972,6 +11852,127 @@ msgstr ""
 
 #: src/ui/settings/search.rs
 msgid "Select _None"
+msgstr ""
+
+#. Translators: The texts between two artists, such as feat. and &.
+#: src/ui/settings/splitting.rs
+msgid "Joiners of artists"
+msgstr ""
+
+#. Translators: Split Cell and Split Selected Cells are commands.
+#: src/ui/settings/splitting.rs
+msgid "In the tag editor, Split Cell and Split Selected Cells split the artists of a song, such as A feat. B, where one of these texts is between two names. Their letter case does not matter, but their spaces do, which are shown as ␣. Of two that fit, the longer one counts. Sort orders are only split where the artists are."
+msgstr ""
+
+#: src/ui/settings/splitting.rs
+msgid "Add a joiner to the end of the list"
+msgstr ""
+
+#: src/ui/settings/splitting.rs
+msgid "Remove the selected joiner"
+msgstr ""
+
+#: src/ui/settings/splitting.rs
+msgid "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialog that splits a single tag can choose differently."
+msgstr ""
+
+#: src/ui/settings/splitting.rs
+msgid "Replace _joiners when splitting"
+msgstr ""
+
+#: src/ui/settings/splitting.rs
+msgid "Separators of other tags"
+msgstr ""
+
+#: src/ui/settings/splitting.rs
+msgid "The same commands split a genre such as Rock/Pop at any of these characters, and other tags that can have several values. Spaces around them are left out, and the tag editor shows Rock; Pop."
+msgstr ""
+
+#: src/ui/settings/splitting.rs
+msgid "Never split"
+msgstr ""
+
+#: src/ui/settings/splitting.rs
+msgid "These names stay whole in every tag, also where they are in a longer text. Many come with the app. One that you remove does not come back with an update."
+msgstr ""
+
+#. Translators: The page of the settings about how a text becomes several names or values.
+#: src/ui/settings/splitting.rs
+msgid "Splitting"
+msgstr ""
+
+#: src/ui/settings/splitting/joiners.rs
+msgid "No joiners"
+msgstr ""
+
+#: src/ui/settings/splitting/joiners.rs
+msgid "J_oiner"
+msgstr ""
+
+#. Translators: In the field Replace with, while it is empty. "It" is the joiner.
+#: src/ui/settings/splitting/joiners.rs
+msgid "It stays as it is"
+msgstr ""
+
+#: src/ui/settings/splitting/joiners.rs
+msgid "Joiner"
+msgstr ""
+
+#: src/ui/settings/splitting/joiners.rs
+msgctxt "heading"
+msgid "Replace with"
+msgstr ""
+
+#. Translators: A column that says whether a joiner also splits the tags that artists are
+#. sorted by.
+#: src/ui/settings/splitting/joiners.rs
+msgid "In sort orders"
+msgstr ""
+
+#. Translators: What a screen reader says of a joiner such as “feat.”. Sort orders are
+#. the tags that artists are sorted by.
+#: src/ui/settings/splitting/joiners.rs
+#, rust-format
+msgid "{joiner}, also splits sort orders"
+msgstr ""
+
+#: src/ui/settings/splitting/joiners.rs
+#, rust-format
+msgid "{joiner}, does not split sort orders"
+msgstr ""
+
+#: src/ui/settings/splitting/joiners.rs
+#, rust-format
+msgid "{joiner}, replaced with {replacement}, also splits sort orders"
+msgstr ""
+
+#: src/ui/settings/splitting/joiners.rs
+#, rust-format
+msgid "{joiner}, replaced with {replacement}, does not split sort orders"
+msgstr ""
+
+#: src/ui/settings/splitting/names.rs
+msgid "Find or add a name"
+msgstr ""
+
+#: src/ui/settings/splitting/names.rs
+msgid "Never split the name in the field (Enter)"
+msgstr ""
+
+#: src/ui/settings/splitting/names.rs
+msgid "Split the selected names like any other text"
+msgstr ""
+
+#: src/ui/settings/splitting/separators.rs
+msgid "Separate at each _character"
+msgstr ""
+
+#: src/ui/settings/splitting/separators.rs
+msgid "Split at _line breaks"
+msgstr ""
+
+#: src/ui/settings/splitting/separators.rs
+msgid "Split at _NUL characters (shown as ␀)"
 msgstr ""
 
 #: src/ui/settings/subtracks.rs
@@ -12135,36 +12136,6 @@ msgstr ""
 #: src/ui/settings/updates.rs
 #, rust-format
 msgid "You have a test version of {number}. The app also offers newer ones of it, until there is a version of the kind that you chose."
-msgstr ""
-
-#: src/ui/settings/values.rs
-msgid "Separators"
-msgstr ""
-
-#. Translators: Split Cell and Split Multiple Values are commands. Multiple Artists is a
-#. page of the settings.
-#: src/ui/settings/values.rs
-msgid "Split Cell and Split Multiple Values in the tag editor divide a text such as Rock/Pop at any of these characters. Spaces around them are left out. Artists have settings of their own under Multiple Artists."
-msgstr ""
-
-#: src/ui/settings/values.rs
-msgid "Separate at each _character"
-msgstr ""
-
-#: src/ui/settings/values.rs
-msgid "Split at _line breaks"
-msgstr ""
-
-#: src/ui/settings/values.rs
-msgid "Split at _NUL characters (shown as ␀)"
-msgstr ""
-
-#: src/ui/settings/values.rs
-msgid "Keep these names whole, even among other values. Uppercase and lowercase count as the same."
-msgstr ""
-
-#: src/ui/settings/values.rs
-msgid "Multiple Values"
 msgstr ""
 
 #: src/ui/stars.rs

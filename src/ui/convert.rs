@@ -15,7 +15,7 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use gtk::{gio, prelude::*};
 use media_organizer::{
     convert::{self, Disc, Search},
-    folder::{names::Options, splitting, values},
+    folder::{names::Options, splitting},
     library::RenamedFiles,
     rename::Song,
     tr,
@@ -79,7 +79,6 @@ pub(super) struct Settings {
 pub(super) struct TagSettings {
     pub(super) names: Options,
     pub(super) splitting: splitting::Rules,
-    pub(super) values: values::Rules,
     /// The file that keeps which tags to take.
     pub(super) file: PathBuf,
 }

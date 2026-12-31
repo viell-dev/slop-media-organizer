@@ -4,7 +4,7 @@ use std::{cell::RefCell, path::Path, rc::Rc};
 
 use gtk::{gdk, prelude::*, subclass::prelude::*};
 use media_organizer::{
-    folder::{Column, Records},
+    folder::{Column, Records, splitting},
     grid::{Grid, Position, RecordId, Select},
     tags::{self, Custom, Field},
 };
@@ -211,7 +211,7 @@ fn button(window: &Window) {
     canvas.point_at(Some((right, middle)));
     assert_eq!(canvas.pointed_button(), Some(at(0, ARTIST)));
     let tip = |x| canvas.tip_at(x, middle, false).map(|(text, _)| text);
-    assert_eq!(tip(right).as_deref(), Some("Split into names (F4)"));
+    assert_eq!(tip(right).as_deref(), Some("Split (F4)"));
     assert_eq!(tip(x + 5), None);
     let (x, _, width) = canvas.cell_bounds(at(0, 2));
     canvas.point_at(Some((x + width - 5, middle)));
@@ -427,7 +427,8 @@ fn many(window: &Window) {
     window.run("grid.split-selected");
     assert_eq!(
         window.status(),
-        "2 cells split. 1 cell with separate values skipped, as these need the dialog"
+        "6 cells split, 2 of them with artists. 1 cell with separate values skipped, as these need \
+         the dialog"
     );
     let split = window.split(at(2, ARTIST));
     assert_eq!(split.as_deref(), Some("|Paper & Glass| feat. |Kim|"));
@@ -490,24 +491,29 @@ fn value_list(window: &Window) {
     let (x, y) = (x + width - 5, y + 5);
     assert_eq!(
         window.canvas.imp().tip_at(x, y, false).unwrap().0,
-        "Split into values (F4)"
+        "Split (F4)"
     );
     click(&window.canvas, 1, x, y);
     let dialog = Dialog::opened("Genre", "One");
-    assert_eq!(dialog.rows(), "Rock|Pop|R&B/Hip-Hop");
+    assert_eq!(dialog.rows(), "|Rock|; |Pop|; |R&B/Hip-Hop");
+    assert!((0..3).all(|row| !dialog.takes_text_before(row)));
+    assert!(!dialog.replace().is_visible());
     dialog.select(1);
     dialog.button("Move _Up").emit_clicked();
-    assert_eq!(dialog.rows(), "Pop|Rock|R&B/Hip-Hop");
+    assert_eq!(dialog.rows(), "|Pop|; |Rock|; |R&B/Hip-Hop");
     assert!(dialog.button("_Remove").is_sensitive());
     dialog.button("_Add").emit_clicked();
-    assert_eq!(dialog.rows(), "Pop||Rock|R&B/Hip-Hop");
-    assert!(!dialog.button("_Apply").is_sensitive());
-    dialog.entry(1).set_text("Soul");
+    assert_eq!(dialog.rows(), "|Pop|; ||; |Rock|; |R&B/Hip-Hop");
+    assert!(!dialog.button("_Split").is_sensitive());
+    let message = dialog.message();
+    assert_eq!(message.as_deref(), Some("Fill in row 2, or remove it."));
+    dialog.entry(3).set_text("Soul");
     dialog.select(2);
     dialog.button("_Remove").emit_clicked();
-    assert_eq!(dialog.rows(), "Pop|Soul|R&B/Hip-Hop");
-    assert!(dialog.button("_Apply").is_sensitive());
-    dialog.press("_Apply");
+    assert_eq!(dialog.rows(), "|Pop|; |Soul|; |R&B/Hip-Hop");
+    assert!(dialog.says("Pop; Soul; R&B/Hip-Hop"));
+    assert!(!dialog.button("Remove Spl_it").is_visible());
+    dialog.press("_Split");
     assert_eq!(window.text(first), "Pop; Soul; R&B/Hip-Hop");
     assert!(press_key(
         &window.canvas,
@@ -515,16 +521,25 @@ fn value_list(window: &Window) {
         gdk::ModifierType::empty()
     ));
     let dialog = Dialog::opened("Genre", "One");
-    assert_eq!(dialog.rows(), "Pop|Soul|R&B/Hip-Hop");
-    dialog.entry(1).set_text("Another");
-    dialog.press("Cancel");
+    assert_eq!(dialog.rows(), "|Pop|; |Soul|; |R&B/Hip-Hop");
+    dialog.entry(3).set_text("Another");
+    dialog.press("_Cancel");
     assert_eq!(window.text(first), "Pop; Soul; R&B/Hip-Hop");
+    let canvas = &window.canvas;
+    let is_split = || canvas.read_grid(|grid| splitting::split(grid, grid.cell(first)).is_some());
+    assert!(is_split());
+    window.run("grid.split");
+    let dialog = Dialog::opened("Genre", "One");
+    dialog.press("Remove Spl_it");
+    assert_eq!(window.text(first), "Pop; Soul; R&B/Hip-Hop");
+    assert!(!is_split());
+    window.run("grid.undo");
     window.run("grid.undo");
     window.select(first);
     window
         .canvas
         .with_grid(|grid| grid.select(at(1, 3), Select::Extend));
-    window.run("grid.split-selected-values");
+    window.run("grid.split-selected");
     assert_eq!(window.text(first), "Rock; Pop; R&B/Hip-Hop");
     assert_eq!(window.text(at(1, 3)), window.text(first));
     window.run("grid.undo");

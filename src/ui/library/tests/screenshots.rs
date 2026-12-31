@@ -134,6 +134,9 @@ const OLD: &str = "Marigold";
 /// The artists of the song whose artist is split in a picture.
 const GUEST: &str = "Northern Quay feat. Tin Lanterns";
 
+/// The genre of the same song, for the picture of how that is split.
+const GENRES: &str = "Post-Rock/Ambient";
+
 /// How many files the pages about putting a collection in order add.
 const ADDED: usize = 1 + NEW.len() + 2;
 
@@ -873,14 +876,14 @@ fn wizard(app: &gtk::Application, paths: &Paths, camera: &Camera) {
 }
 
 /// The pictures for the pages about control over the files: the choices for each kind of metadata,
-/// the fields of a tag, and the artists of a song.
+/// the fields of a tag, and how the artists and genres of a song are split.
 fn control(app: &gtk::Application, paths: &Paths, music: &Path, camera: &Camera) {
     let album = &ALBUMS[2];
     let songs = Path::new(album.artist).join(album.title);
-    // One song gets a second artist. No other picture has it, as this comes last.
+    // One song gets a second artist and genre. No other picture has them, as this comes last.
     let title = album.songs[1].0;
     let guest = music.join(&songs).join(format!("02 {title}.mp3"));
-    write(&guest, vec![(Field::Artist, GUEST)]);
+    write(&guest, vec![(Field::Artist, GUEST), (Field::Genre, GENRES)]);
     let (window, library) = build(app, paths, None);
     window.present();
     wait_for_library(&library, files() + ADDED, 0);
@@ -911,18 +914,23 @@ fn control(app: &gtk::Application, paths: &Paths, music: &Path, camera: &Camera)
     activate(&library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 4 Files");
     wait_for(|| view.frame.status.text().is_empty());
-    view.canvas.with_grid(|grid| {
-        let artist = CellId {
-            record: RecordId(1),
-            field: field(Column::Tag(Field::Artist)),
-        };
-        let position = grid.position(artist).unwrap();
-        grid.select(position, Select::Replace);
-    });
-    view.canvas.activate_action("grid.split", None).unwrap();
-    let split = opened(&format!("Split Artist of “{title}”"));
-    camera.take(&library, &split, None, "split-artist");
-    close(&split);
+    for (tag, window, picture) in [
+        (Field::Artist, "Split Artist", "split-artist"),
+        (Field::Genre, "Split Genre", "split-genre"),
+    ] {
+        view.canvas.with_grid(|grid| {
+            let cell = CellId {
+                record: RecordId(1),
+                field: field(Column::Tag(tag)),
+            };
+            let position = grid.position(cell).unwrap();
+            grid.select(position, Select::Replace);
+        });
+        view.canvas.activate_action("grid.split", None).unwrap();
+        let split = opened(&format!("{window} of “{title}”"));
+        camera.take(&library, &split, None, picture);
+        close(&split);
+    }
     close(&dialog);
     close(window.upcast_ref());
 }

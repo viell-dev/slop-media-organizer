@@ -365,7 +365,7 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     );
     assert_eq!(
         tags::read(&path, &Custom::default()).unwrap().fields[&Field::Artist],
-        ["First", "Second"]
+        ["First; Second"]
     );
     assert_eq!(canvas.pending_edits(), 1);
     canvas.with_grid(|grid| {

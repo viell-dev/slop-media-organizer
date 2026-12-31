@@ -96,29 +96,21 @@ For [**Convert Files**](./converting.md).
 | **Folder for Programs** |                                | A folder of the app where it also looks for FFmpeg. **Open Folder** shows it. |
 | **Formats**             |                                | The formats that the chosen program can make, to look at                      |
 
-### Multiple Artists
+### Splitting
 
-What a [split of an artist](./several-values.md#the-settings-for-artists) goes by. Nothing is
-split before you ask for it in the tag editor.
+Where the tag editor [divides a text](./several-values.md#choose-where-a-text-is-divided) into names
+or values. Nothing is split before you ask for it there.
 
 | Setting                            | At first                                           | What it is                                                                                           |
 | ---------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Joiners**                        | The usual texts, such as ` feat. `, ` & `, ` and ` | The texts between two artists. Spaces count and are shown as `␣`. The longer of two that fit counts. |
+| **Joiners of artists**             | The usual texts, such as ` feat. `, ` & `, ` and ` | The texts between two artists. Spaces count and are shown as `␣`. The longer of two that fit counts. |
 | **Replace with**                   |                                                    | Another spelling for a joiner                                                                        |
 | **In sort orders**                 | On, but off for the comma                          | Whether the joiner also separates artists in **Artist sort** and **Album artist sort**               |
 | **Replace joiners when splitting** | Off                                                | Whether a split writes the other spellings into the tag                                              |
-| **Never split**                    | Many well-known names                              | Names that stay whole, such as _Earth, Wind & Fire_                                                  |
-
-### Multiple Values
-
-Where [**Split Multiple Values**](./several-values.md#split-what-the-files-have) divides a text.
-
-| Setting                        | At first                            |
-| ------------------------------ | ----------------------------------- |
-| **Separate at each character** | `;`, `/` and `\|`                   |
-| **Split at line breaks**       | On                                  |
-| **Split at NUL characters**    | On                                  |
-| **Never split**                | `AC/DC`, `R&B/Hip-Hop`, `M/A/R/R/S` |
+| **Separate at each character**     | `;`, `/` and `\|`                                  | The characters between two values of other tags, such as **Genre**                                   |
+| **Split at line breaks**           | On                                                 | Whether a line break is between two values, too                                                      |
+| **Split at NUL characters**        | On                                                 | The same for a character that some programs put between values, shown as `␀`                         |
+| **Never split**                    | Many well-known names                              | Names that stay whole in every tag, such as _Earth, Wind & Fire_ and _AC/DC_                         |
 
 ### Subtracks
 

@@ -9,7 +9,7 @@ use super::{Canvas, column_menu::COLUMN_MENU, picture::hint};
 use crate::ui::{
     cells::{
         Apply, auto_number, changed, credits, entry, entry_limit, lookup, split_selected,
-        tags_from_name, values,
+        tags_from_name,
     },
     icons::Icon,
 };
@@ -150,19 +150,11 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
     &[
         command(tr_mark!("Split Cell"), "split", &[], Canvas::split_cell),
         command(
-            tr_mark!("Split Multiple Artists"),
+            tr_mark!("Split Selected Cells"),
             "split-selected",
             &[],
             |imp| {
                 split_selected(&imp.cells);
-            },
-        ),
-        command(
-            tr_mark!("Split Multiple Values"),
-            "split-selected-values",
-            &[],
-            |imp| {
-                values::split_selected(&imp.cells);
             },
         ),
         command(tr_mark!("Edit Credits"), "credits", &[], |imp| {

@@ -1,15 +1,37 @@
 //! Lists of tag values in the editor.
 
+use std::borrow::Cow;
+
 use super::{
     splits::{edits, songs, songs_with},
     *,
 };
-use crate::folder::values::{
-    Rules, apply, available, has, is_list, multiple, proposed, same, share, split_selected,
+use crate::folder::{
+    splitting::{self, Draft, Guess, Origin, Outcome, Rules, Splitter},
+    values::{apply, available, has, is_list, same, share},
 };
 
 fn genre() -> CellId {
     first(Column::Tag(Field::Genre))
+}
+
+/// The values that a guess has.
+fn values_of(guess: &Guess) -> Vec<String> {
+    Draft::of_values(&guess.parts).names()
+}
+
+/// The values of the first guess.
+fn proposed(grid: &Grid, cell: CellId, rules: &Rules) -> Vec<String> {
+    values_of(&splitting::guesses(grid, cell, &Splitter::new(rules))[0])
+}
+
+/// Split the selected cells, of which none have artists, and return how many have changed.
+fn split_selected(grid: &mut Grid, rules: &Rules) -> usize {
+    let Outcome {
+        artists, others, ..
+    } = splitting::split_selected(grid, &Splitter::new(rules));
+    assert_eq!(artists, 0);
+    others
 }
 
 #[test]
@@ -23,7 +45,7 @@ fn the_rules_apply_inside_each_value_and_keep_whole_names() {
         ],
     )]]);
     let mut rules = Rules::default();
-    let guess = |rules: &Rules| proposed(&grid, genre(), rules).unwrap();
+    let guess = |rules: &Rules| proposed(&grid, genre(), rules);
     assert_eq!(
         guess(&rules),
         [
@@ -39,8 +61,8 @@ fn the_rules_apply_inside_each_value_and_keep_whole_names() {
             "Dance"
         ]
     );
-    rules.separators = ",/".into();
-    rules.lines = false;
+    rules.separators.characters = ",/".into();
+    rules.separators.lines = false;
     rules.whole.remove("ac/dc");
     assert_eq!(
         guess(&rules),
@@ -63,7 +85,7 @@ fn what_is_in_parentheses_belongs_to_the_name_before_it() {
     ];
     let grid = songs([&[(Field::Genre, &texts)]]);
     assert_eq!(
-        proposed(&grid, genre(), &Rules::default()).unwrap(),
+        proposed(&grid, genre(), &Rules::default()),
         [
             "Nora Vale (guitar/bass)",
             "Tom Reed (drums (live; loud))",
@@ -104,7 +126,7 @@ fn a_list_can_have_a_literal_separator_and_go_to_several_targets() {
     let values = ["Summer; Autumn".into(), "Hall/Room".into()];
     assert_eq!(apply(&mut grid, &cells, &values), 2);
     for cell in cells {
-        assert_eq!(proposed(&grid, cell, &Rules::default()).unwrap(), values);
+        assert_eq!(proposed(&grid, cell, &Rules::default()), values);
     }
     assert_eq!(edits(&grid)[&Field::Genre], values);
     assert_eq!(grid.undo(), 2);
@@ -200,16 +222,21 @@ fn bulk_splits_real_nuls_but_never_their_visible_symbol_or_artists_or_lyrics() {
     for field in [Field::Genre, Field::Label, Field::Artist, Field::Lyrics] {
         grid.set_column_visible(first(Column::Tag(field)).field, true);
     }
-    let mut rules = Rules {
-        nul: false,
-        ..Rules::default()
-    };
+    let mut rules = Rules::default();
+    rules.separators.nul = false;
     grid.select_all();
     assert!(!grid.editable(genre()));
     assert_eq!(split_selected(&mut grid, &rules), 1);
     assert_eq!(edits(&grid)[&Field::Label], ["One", "Two"]);
     assert_eq!(grid.undo(), 1);
-    rules.nul = true;
+    let guesses =
+        |grid: &Grid, rules: &Rules| splitting::guesses(grid, genre(), &Splitter::new(rules));
+    assert_eq!(guesses(&grid, &rules), []);
+    rules.separators.nul = true;
+    assert_eq!(
+        guesses(&grid, &rules)[0].parts,
+        ["", "Folk", "; ", "Rock␀Pop", ""]
+    );
     assert_eq!(split_selected(&mut grid, &rules), 2);
     assert_eq!(edits(&grid)[&Field::Genre], ["Folk", "Rock␀Pop"]);
     assert_eq!(grid.undo(), 2);
@@ -254,7 +281,6 @@ fn only_tags_that_often_have_several_values_take_lists() {
 #[test]
 fn one_value_in_id3v23_and_info_even_if_the_text_looks_the_same() {
     let mut grid = songs_with(TagKind::Id3v23, [&[(Field::Genre, &["Rock; Pop"])]]);
-    assert!(!multiple(&grid, genre()));
     assert_eq!(
         apply(&mut grid, &[genre()], &["Rock".into(), "Pop".into()]),
         1
@@ -317,7 +343,6 @@ fn label_follows_the_id3_version_chosen_for_writing() {
         let mut records = Records::new(PathBuf::new(), vec![path.clone()], custom.clone());
         records.set(RecordId(0), tags::read(&path, &custom));
         let mut grid = Grid::new(Box::new(records));
-        assert_eq!(multiple(&grid, label), several);
         let values = ["Pine Records".to_owned(), "Birch Music".to_owned()];
         assert_eq!(apply(&mut grid, &[label], &values), 1);
         tags::write(&path, &edits(&grid), &custom).unwrap();
@@ -352,7 +377,7 @@ fn custom_text_tags_can_split_but_a_lyrics_mapping_cannot() {
     let mut grid = Grid::new(Box::new(records));
     assert!(grid.edit(text, "Piano|Violin"));
     assert!(!available(&grid, lines));
-    let values = proposed(&grid, text, &Rules::default()).unwrap();
+    let values = proposed(&grid, text, &Rules::default());
     assert_eq!(apply(&mut grid, &[text], &values), 1);
     assert_eq!(edits(&grid)[&name], ["Piano", "Violin"]);
 }
@@ -375,6 +400,129 @@ fn the_library_keeps_separate_values_when_the_file_holds_one() {
     records.review(grid.changes());
     let previews = records.previews(iter::empty());
     assert_eq!(previews[0].preview.joined[0].after, kept.in_file);
+}
+
+/// The joiner between two values is told from the same text in one value, in the cell and in the
+/// dialog.
+#[test]
+fn a_joiner_shows_where_the_values_of_a_cell_end() {
+    let mut grid = songs([&[(Field::Genre, &["Rock; Pop"])]]);
+    let split = |grid: &Grid| splitting::split(grid, genre()).map(Cow::into_owned);
+    assert_eq!(split(&grid), None);
+    assert!(grid.edit(genre(), "Rock; Pop; Folk"));
+    assert_eq!(split(&grid).unwrap(), "␟Rock␟; ␟Pop␟; ␟Folk␟");
+    let list = ["Rock; Pop".to_owned(), "Folk".to_owned()];
+    assert_eq!(apply(&mut grid, &[genre()], &list), 1);
+    assert_eq!(split(&grid).unwrap(), "␟Rock; Pop␟; ␟Folk␟");
+    let marked = ["Rock␟Pop".to_owned(), "Folk".to_owned()];
+    assert_eq!(apply(&mut grid, &[genre()], &marked), 1);
+    assert_eq!(split(&grid), None);
+}
+
+#[test]
+fn the_guesses_are_the_separators_and_the_values_that_there_are() {
+    let mut grid = songs([&[(Field::Genre, &["Rock / Pop", "Folk"])]]);
+    let guesses = |grid: &Grid| {
+        let rules = Rules::default();
+        let guesses = splitting::guesses(grid, genre(), &Splitter::new(&rules));
+        let guesses = guesses.iter();
+        guesses
+            .map(|guess| (guess.origin, values_of(guess).join("|")))
+            .collect::<Vec<_>>()
+    };
+    let (divided, own) = ("Rock|Pop|Folk", "Rock / Pop|Folk");
+    let expected = [
+        (Origin::Separators, divided.into()),
+        (Origin::Values, own.into()),
+    ];
+    assert_eq!(guesses(&grid), expected);
+    let list = ["Rock; Pop".to_owned()];
+    assert_eq!(apply(&mut grid, &[genre()], &list), 1);
+    let expected = [
+        (Origin::Values, "Rock; Pop".into()),
+        (Origin::Separators, "Rock|Pop".into()),
+    ];
+    assert_eq!(guesses(&grid), expected, "the last edit counts first");
+    assert!(grid.edit(genre(), "Rock; Pop; Folk"));
+    assert_eq!(guesses(&grid), [(Origin::Values, "Rock|Pop|Folk".into())]);
+    assert!(grid.edit(genre(), ""));
+    assert_eq!(guesses(&grid), [(Origin::Separators, String::new())]);
+}
+
+/// Two values that are joined again have the text that was between them, while each split has the
+/// same joiner.
+#[test]
+fn a_draft_of_values_has_one_joiner_and_remembers_the_text() {
+    let grid = songs([&[(Field::Genre, &["R&B / Soul|Pop"])]]);
+    let rules = Rules::default();
+    let guess = splitting::guesses(&grid, genre(), &Splitter::new(&rules)).remove(0);
+    assert_eq!(guess.parts, ["", "R&B", " / ", "Soul", "|", "Pop", ""]);
+    let mut draft = Draft::of_values(&guess.parts);
+    assert_eq!(draft.finished().unwrap(), "␟R&B␟; ␟Soul␟; ␟Pop␟");
+    assert!((0..3).all(|row| !draft.has_joiner(row)));
+    draft.join(1);
+    assert_eq!(draft.names(), ["R&B / Soul", "Pop"]);
+    assert_eq!(draft.add(1), 2);
+    assert_eq!(draft.missing(), Some(splitting::Missing::Name(2)));
+    draft.set_name(2, "Folk");
+    draft.swap(1, 2);
+    draft.remove(0);
+    assert_eq!(draft.finished().unwrap(), "␟Folk␟; ␟Pop␟");
+    draft.remove(0);
+    assert_eq!(draft.finished().unwrap(), "Pop");
+}
+
+/// The joiner that is typed separates two values in every file whose values the library or the file
+/// itself can remember, and only in tags that have it as their joiner.
+#[test]
+fn a_typed_separator_divides_lists_alone() {
+    let titles = ["Adagio; Allegro", "Allegro; Presto"];
+    for (kind, in_library, several) in [
+        (TagKind::Vorbis, false, true),
+        (TagKind::Id3v23, true, true),
+        (TagKind::Id3v23, false, false),
+    ] {
+        let library = in_library.then(|| vec![Some(Kept::default())]);
+        let mut records = Records::new(PathBuf::new(), paths(&["song.mp3"]), as_they_are());
+        if let Some(library) = library {
+            records = records.with_library(library);
+        }
+        records.set(RecordId(0), Ok(tagged(kind, Fields::new())));
+        let mut grid = Grid::new(Box::new(records));
+        let title = first(Column::Tag(Field::Title));
+        let artist = first(Column::Tag(Field::Artist));
+        assert!(grid.edit(genre(), "Rock; Pop"));
+        assert!(grid.edit(title, titles[0]));
+        assert!(grid.edit(artist, "Nora; Tom"));
+        let edits = edits(&grid);
+        let genres: &[&str] = if several {
+            &["Rock", "Pop"]
+        } else {
+            &["Rock; Pop"]
+        };
+        assert_eq!(edits[&Field::Genre], genres, "{kind:?} {in_library}");
+        assert_eq!(edits[&Field::Title], [titles[0]]);
+        assert_eq!(edits[&Field::Artist], ["Nora; Tom"]);
+        assert_eq!(splitting::split(&grid, genre()).is_some(), several);
+        // Info says so if the file only has room for the text.
+        let records = grid.source::<Records>().unwrap();
+        records.review(grid.changes());
+        let previews = records.previews(iter::empty());
+        let joined = previews.iter().map(|shown| shown.preview.joined.len());
+        assert_eq!(joined.sum::<usize>(), usize::from(in_library));
+    }
+    // What is in parentheses belongs to the name before them.
+    let performer = first(Column::Tag(Field::Performer));
+    let mut grid = songs([&[]]);
+    assert!(grid.edit(performer, "Tess (piano; organ); Nia"));
+    assert_eq!(
+        edits(&grid)[&Field::Performer],
+        ["Tess (piano; organ)", "Nia"]
+    );
+    // A title that has two values already keeps them apart.
+    let mut grid = songs([&[(Field::Title, &["Adagio", "Allegro"])]]);
+    assert!(grid.edit(first(Column::Tag(Field::Title)), titles[1]));
+    assert_eq!(edits(&grid)[&Field::Title], ["Allegro", "Presto"]);
 }
 
 /// An MP3 file can have the performers in a text field and in a list of musicians.

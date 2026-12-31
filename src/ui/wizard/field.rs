@@ -61,7 +61,6 @@ pub(super) enum More {
     /// The dialog that divides it into names.
     Split,
     /// The list of its values.
-    Values,
     /// The choices for it.
     Choices,
     /// The window that counts the beats which the user taps.
@@ -238,16 +237,9 @@ impl Field {
                 tr_in!("button", "Tap"),
                 tr!("Tap along to the song (F4)"),
             )),
-            tag if tag.split().is_some() => Some((
-                More::Split,
-                tr_in!("button", "Split"),
-                tr!("Split into names (F4)"),
-            )),
-            tag if values::is_list(tag) => Some((
-                More::Values,
-                tr_in!("button", "Split"),
-                tr!("Split into values (F4)"),
-            )),
+            tag if tag.split().is_some() || values::is_list(tag) => {
+                Some((More::Split, tr_in!("button", "Split"), tr!("Split (F4)")))
+            }
             _ => None,
         };
         let more = more.map(|(more, label, tip)| (beside(label, tip), more));

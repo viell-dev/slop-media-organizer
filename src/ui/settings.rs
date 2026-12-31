@@ -2,7 +2,6 @@
 
 mod about;
 mod advanced;
-mod artists;
 mod audio;
 mod converting;
 pub(super) mod dialog;
@@ -14,10 +13,10 @@ mod metadata;
 mod names;
 mod navigation;
 mod search;
+mod splitting;
 mod subtracks;
 mod tags;
 mod updates;
-mod values;
 
 use std::{
     path::{Path, PathBuf},
@@ -26,7 +25,7 @@ use std::{
 
 use gtk::glib;
 use media_organizer::{
-    folder::{names::Options, splitting::Rules, values::Rules as ValueRules},
+    folder::{names::Options, splitting::Rules},
     library::Library,
     menu_entry::{MenuEntry, Opens},
     player::ReplayGain,
@@ -94,10 +93,8 @@ pub(super) struct Settings {
     pub(super) replacements: Replacements,
     /// The FFmpeg that converts files, instead of the one that the app finds.
     pub(super) converter: Option<PathBuf>,
-    /// How the tag editor splits texts with several artists.
+    /// How the tag editor splits texts into names or values.
     pub(super) splitting: Rules,
-    /// How to divide the other tags into values.
-    pub(super) values: ValueRules,
     /// Whether the Subtrack Editor saves new subtracks beside the audio file rather than in its tags.
     pub(super) subtracks_beside: bool,
     /// Whether to look for newer versions of the app, if it can update itself.
@@ -128,7 +125,6 @@ impl Default for Settings {
             replacements: Replacements::default(),
             converter: None,
             splitting: Rules::default(),
-            values: ValueRules::default(),
             subtracks_beside: false,
             updates: true,
             channel: Channel::default(),
@@ -156,8 +152,7 @@ impl Settings {
             names: names::load(&file),
             replacements: files::load(&file),
             converter: converting::load(&file),
-            splitting: artists::load(&file),
-            values: values::load(&file),
+            splitting: splitting::load(&file),
             subtracks_beside: subtracks::load(&file).unwrap_or(default.subtracks_beside),
             updates: updates::load(&file).unwrap_or(default.updates),
             channel: updates::load_channel(&file).unwrap_or(default.channel),
@@ -196,8 +191,7 @@ impl Settings {
         names::store(&self.names, &file);
         files::store(&self.replacements, &file);
         converting::store(self.converter.as_deref(), &file);
-        artists::store(&self.splitting, &file);
-        values::store(&self.values, &file);
+        splitting::store(&self.splitting, &file);
         subtracks::store(self.subtracks_beside, &file);
         updates::store(self.updates, self.channel, &file);
         file
@@ -215,8 +209,7 @@ impl Settings {
             names: self.names.clone(),
             replacements: self.replacements.complete(),
             converter: self.converter.clone(),
-            splitting: artists::tidy(&self.splitting),
-            values: self.values.clone(),
+            splitting: splitting::tidy(&self.splitting),
             subtracks_beside: self.subtracks_beside,
             updates: self.updates,
             channel: self.channel,

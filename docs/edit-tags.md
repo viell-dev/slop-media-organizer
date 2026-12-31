@@ -80,14 +80,15 @@ table.
 ## Several values in one tag
 
 A song can have two genres or three composers. In the tags that take several values, a semicolon
-with a space after it separates them: `Rock; Pop` is two genres, and `Rock;Pop` is one.
-
-**Split Cell** (F4) shows the values of the current cell as a list, in which you can add, remove
-and reorder them.
+with a space after it separates them: `Rock; Pop` is two genres, and `Rock;Pop` is one. What
+separates two values is lighter and in italics.
 
 An artist such as _Ada Fern feat. Milo Reyes_ is one text, and it stays one artist unless you
-split it. For **Artist** and **Album artist**, F4 opens a window in which you say where the names
-are.
+split it.
+
+**Split Cell** (F4) opens a window for all of these tags, in which you say where the names or values
+are, and add, remove and reorder them. [Several values and artists](./several-values.md) has the
+rest, such as how to split many cells at once.
 
 ## Listen while you edit
 

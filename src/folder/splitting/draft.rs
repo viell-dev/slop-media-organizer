@@ -3,7 +3,7 @@
 use std::mem;
 
 use super::Splitter;
-use crate::tags::Split;
+use crate::{folder::SEPARATOR, tags::Split};
 
 /// A name with the text before it, or the text after the last name without one.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -42,7 +42,11 @@ pub enum Missing {
 
 /// The rows of a split that is not finished. There is at least one.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Draft(Vec<Row>);
+pub struct Draft {
+    rows: Vec<Row>,
+    /// Whether the rows are values, with the [separator](SEPARATOR) between any two.
+    of_values: bool,
+}
 
 impl Draft {
     /// Start with the parts of a split, as a [guess](super::Guess) has them.
@@ -61,13 +65,38 @@ impl Draft {
         if rows.is_empty() {
             rows.push(Row::default());
         }
-        Self(rows)
+        Self {
+            rows,
+            of_values: false,
+        }
+    }
+
+    /// Start with the parts of a text with values, which are joined in the same way whatever is
+    /// between them now.
+    #[must_use]
+    pub fn of_values(parts: &[String]) -> Self {
+        let mut draft = Self::new(parts);
+        for row in draft.rows.iter_mut().skip(1) {
+            if row.before != SEPARATOR {
+                row.replaced = Some(mem::replace(&mut row.before, SEPARATOR.to_owned()));
+            }
+        }
+        draft.of_values = true;
+        draft
+    }
+
+    /// Whether the text before a name can be another one.
+    #[must_use]
+    pub fn has_joiner(&self, row: usize) -> bool {
+        // The first one joins nothing. A tag that does start with something else, such as a bracket,
+        // keeps that until the user takes it out.
+        !self.of_values && (row > 0 || !self.rows[0].before.is_empty())
     }
 
     /// The rows in their order.
     #[must_use]
     pub fn rows(&self) -> &[Row] {
-        &self.0
+        &self.rows
     }
 
     /// Change the text before a name.
@@ -76,7 +105,7 @@ impl Draft {
     ///
     /// This and the other methods panic if there is no such row.
     pub fn set_before(&mut self, row: usize, text: &str) {
-        let row = &mut self.0[row];
+        let row = &mut self.rows[row];
         if row.before != text {
             text.clone_into(&mut row.before);
             row.replaced = None;
@@ -85,55 +114,60 @@ impl Draft {
 
     /// Change a name.
     pub fn set_name(&mut self, row: usize, name: &str) {
-        name.clone_into(&mut self.0[row].name);
+        name.clone_into(&mut self.rows[row].name);
     }
 
     /// Add an empty row after another one, but before the text after the last name. Returned is
     /// where it is.
     pub fn add(&mut self, after: usize) -> usize {
-        let last = self.0.len() - 1;
+        let last = self.rows.len() - 1;
         let row = if after == last && self.has_end() {
             last
         } else {
             after + 1
         };
-        self.0.insert(row, Row::default());
+        let before = if self.of_values { SEPARATOR } else { "" };
+        let new = Row {
+            before: before.to_owned(),
+            ..Row::default()
+        };
+        self.rows.insert(row, new);
         row
     }
 
     /// Remove a row if there is another one. The text before the first name stays.
     pub fn remove(&mut self, row: usize) {
-        if self.0.len() == 1 {
+        if self.rows.len() == 1 {
             return;
         }
         let Row {
             before, replaced, ..
-        } = self.0.remove(row);
+        } = self.rows.remove(row);
         if row == 0 {
-            self.0[0].before = before;
-            self.0[0].replaced = replaced;
+            self.rows[0].before = before;
+            self.rows[0].replaced = replaced;
         }
     }
 
     /// Whether the names of two rows can change places.
     #[must_use]
     pub fn can_swap(&self, one: usize, other: usize) -> bool {
-        let named = |row: usize| self.0.get(row).is_some_and(|row| !row.name.is_empty());
+        let named = |row: usize| self.rows.get(row).is_some_and(|row| !row.name.is_empty());
         one != other && named(one) && named(other)
     }
 
     /// Let the names of two rows change places. The texts before them stay.
     pub fn swap(&mut self, one: usize, other: usize) {
-        let name = mem::take(&mut self.0[one].name);
-        let name = mem::replace(&mut self.0[other].name, name);
-        self.0[one].name = name;
+        let name = mem::take(&mut self.rows[one].name);
+        let name = mem::replace(&mut self.rows[other].name, name);
+        self.rows[one].name = name;
     }
 
     /// Make a row a part of the name before it, with the joiner that the tag has.
     pub fn join(&mut self, row: usize) {
         if row > 0 {
-            let joined = self.0.remove(row);
-            let name = &mut self.0[row - 1].name;
+            let joined = self.rows.remove(row);
+            let name = &mut self.rows[row - 1].name;
             *name += joined.replaced.as_ref().unwrap_or(&joined.before);
             *name += &joined.name;
         }
@@ -142,8 +176,11 @@ impl Draft {
     /// Write the replacements of the rules instead of joiners, or again what was there without
     /// any. A joiner that was changed since then stays as it is.
     pub fn replace_joiners(&mut self, splitter: Option<&Splitter<'_>>) {
-        let end = self.0.len() - usize::from(self.has_end());
-        for row in &mut self.0[..end] {
+        if self.of_values {
+            return;
+        }
+        let end = self.rows.len() - usize::from(self.has_end());
+        for row in &mut self.rows[..end] {
             if let Some(before) = row.replaced.take() {
                 row.before = before;
             }
@@ -151,7 +188,7 @@ impl Draft {
         let Some(splitter) = splitter else {
             return;
         };
-        for row in self.0[..end].iter_mut().skip(1) {
+        for row in self.rows[..end].iter_mut().skip(1) {
             let name = splitter.name(&row.before);
             if name != row.before {
                 let name = name.to_owned();
@@ -163,7 +200,7 @@ impl Draft {
     /// The text of the tag.
     #[must_use]
     pub fn text(&self) -> String {
-        self.0
+        self.rows
             .iter()
             .flat_map(|row| [&*row.before, &row.name])
             .collect()
@@ -172,10 +209,11 @@ impl Draft {
     /// The first thing that is missing, if this is no split yet.
     #[must_use]
     pub fn missing(&self) -> Option<Missing> {
-        let rows = self.0.iter().enumerate();
+        let rows = self.rows.iter().enumerate();
         let mut missing = rows.filter_map(|(index, row)| {
-            let is_end = index + 1 == self.0.len() && self.has_end();
-            if Split::divides(&row.before) || Split::divides(&row.name) {
+            let is_end = index + 1 == self.rows.len() && self.has_end();
+            let has_mark = Split::divides(&row.before) || Split::divides(&row.name);
+            if has_mark && !self.of_values {
                 Some(Missing::Mark(index))
             } else if index > 0 && row.before.is_empty() {
                 Some(Missing::Joiner(index))
@@ -195,7 +233,7 @@ impl Draft {
         if self.missing().is_some() {
             return None;
         }
-        Some(match &*self.0 {
+        Some(match &*self.rows {
             [Row { before, name, .. }] if before.is_empty() => name.clone(),
             rows => {
                 let parts = rows.iter().flat_map(|row| [&*row.before, &row.name]);
@@ -210,8 +248,15 @@ impl Draft {
         })
     }
 
+    /// The names of all rows, which are the values of a tag that has those.
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        self.rows.iter().map(|row| row.name.clone()).collect()
+    }
+
     /// Whether the last row is the text after the last name.
     fn has_end(&self) -> bool {
-        matches!(&*self.0, [_, .., last] if last.name.is_empty() && !last.before.is_empty())
+        let is_end = |last: &Row| last.name.is_empty() && !last.before.is_empty();
+        !self.of_values && matches!(&*self.rows, [_, .., last] if is_end(last))
     }
 }

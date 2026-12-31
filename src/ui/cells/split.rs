@@ -1,4 +1,4 @@
-//! Editing the names in a split cell and setting the text between them apart.
+//! Editing the names or values in a cell and setting the text between them apart.
 
 mod dialog;
 
@@ -6,7 +6,7 @@ pub(in crate::ui) use self::dialog::{song, songs};
 
 use gtk::{pango, prelude::*};
 use media_organizer::{
-    folder::splitting::{self, Splitter},
+    folder::splitting::{self, Splitter, can_split},
     grid::CellId,
     tags::Split,
     tr, tr_count,
@@ -21,14 +21,21 @@ const JOINER_ALPHA: u16 = u16::MAX / 10 * 7;
 /// same text.
 pub(in crate::ui) fn open(cells: &Cells, parent: &gtk::Window, at: CellId, others: Vec<CellId>) {
     let grid = cells.grid();
-    if grid.can_split(at) {
-        drop(grid);
-        cells.report("");
-        return dialog::open(cells, parent, at, others);
-    }
+    let refusal = if can_split(&grid, at) {
+        None
+    } else if grid.has_splits(at.field) {
+        Some(tr!("This cell is read-only"))
+    } else {
+        Some(tr!(
+            "Choose a cell of artists, or of a tag with several values such as Genre or Label"
+        ))
+    };
     drop(grid);
-    parent.error_bell();
-    cells.report(tr!("This cell is read-only"));
+    let refusal = refusal.or_else(|| dialog::open(cells, parent, at, others).err());
+    if refusal.is_some() {
+        parent.error_bell();
+    }
+    cells.report(refusal.unwrap_or_default());
 }
 
 /// Split the selected cells by the best guess for each.
@@ -38,9 +45,17 @@ pub(in crate::ui) fn split_selected(cells: &Cells) {
         let splitter = Splitter::new(&rules);
         splitting::split_selected(&mut cells.grid_mut(), &splitter)
     };
-    let split = match outcome.split {
-        0 => tr!("No cells split").to_owned(),
-        cells => tr_count!("{cells} cell split", "{cells} cells split", cells),
+    let split = match (outcome.artists, outcome.artists + outcome.others) {
+        (_, 0) => tr!("No cells split").to_owned(),
+        // The guess for artists is the one to look at before the save.
+        (artists, cells) if artists > 0 && artists < cells => tr_count!(
+            // Translators: {cells} is always more than one. {artists} is a part of these.
+            "{cells} cells split, {artists} of them with artists",
+            "{cells} cells split, {artists} of them with artists",
+            artists,
+            cells
+        ),
+        (_, cells) => tr_count!("{cells} cell split", "{cells} cells split", cells),
     };
     let message = if outcome.several > 0 {
         tr_count!(

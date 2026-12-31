@@ -4,30 +4,32 @@ use std::borrow::Cow;
 
 use super::Splitter;
 use crate::{
-    folder::{Column, Records},
+    folder::{Column, Records, values},
     grid::{CellId, Grid},
     tags::{self, Field, Split},
 };
 
-/// What says where the names in a text are.
+/// What says where the names or values in a text are.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Origin {
     /// The text is split like this.
     Split,
-    /// The tag has several values. What belongs between them is not known.
+    /// The tag has separate values. What belongs between those of artists is not known.
     Values,
     /// Another program has stored the names by themselves.
     Names,
     /// The joiners in the text.
     Joiners,
+    /// The characters that separate values.
+    Separators,
 }
 
-/// The names that a text may have.
+/// The names or values that a text may have.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Guess {
     /// Where they are from.
     pub origin: Origin,
-    /// The text around the names and the names in turn, as those of a [`Split`].
+    /// The text around them and they themselves in turn, as those of a [`Split`].
     pub parts: Vec<String>,
 }
 
@@ -42,13 +44,15 @@ impl Guess {
 /// What splitting the selected cells has done.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Outcome {
-    /// Cells split in a single undo step.
-    pub split: usize,
-    /// Cells with several values, which need to be told what belongs between them.
+    /// Cells with artists that were split.
+    pub artists: usize,
+    /// Cells of other tags that were split.
+    pub others: usize,
+    /// Cells with separate artists, which need to be told what belongs between them.
     pub several: usize,
 }
 
-/// A cell whose text can be split.
+/// A cell with artists.
 struct Cell<'a> {
     grid: &'a Grid,
     records: &'a Records,
@@ -124,12 +128,27 @@ impl<'a> Cell<'a> {
     }
 }
 
-/// What the names in a valid cell may be, the best guess first. Without any joiner, the last one
-/// is that the text is a single name. There are no guesses for a cell that cannot be split.
+/// Whether a valid cell can be split, into names or into values.
+#[must_use]
+pub fn can_split(grid: &Grid, cell: CellId) -> bool {
+    grid.can_split(cell) || values::available(grid, cell)
+}
+
+/// The split of the text of a valid cell as it is stored, or as it would be for separate values.
+/// There is none for a cell with a single name or value.
+#[must_use]
+pub fn split(grid: &Grid, cell: CellId) -> Option<Cow<'_, str>> {
+    grid.split(cell)
+        .or_else(|| values::split(grid, cell).map(Cow::Owned))
+}
+
+/// What the names or values in a valid cell may be, the best guess first. Without any joiner, the
+/// last one is that the text is a single name. There are no guesses for a cell that cannot be split,
+/// nor for one with a character that nobody can edit.
 #[must_use]
 pub fn guesses(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Vec<Guess> {
     let Some(cell) = Cell::new(grid, cell) else {
-        return Vec::new();
+        return values::guesses(grid, cell, splitter);
     };
     let split = grid.split(cell.id);
     let split = split.and_then(|split| Guess::new(Origin::Split, &split));
@@ -185,18 +204,25 @@ pub fn sorted_names(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Sorte
     }
 }
 
-/// Split the selected cells by the best guess for each. Those that are split already stay so.
+/// Split the selected cells by the best guess for each, in a single undo step. Artists that are split
+/// already stay so.
 pub fn split_selected(grid: &mut Grid, splitter: &Splitter<'_>) -> Outcome {
     let mut several = 0;
-    let split = grid.resplit_selected(|grid, cell| {
-        let cell = Cell::new(grid, cell).filter(|cell| grid.split(cell.id).is_none())?;
-        several += usize::from(cell.several().is_some());
-        let split = cell.guess(splitter)?;
-        let replaced = splitter.rules.replace.then(|| Split::new(&split));
-        Some(match replaced.flatten() {
-            Some(split) => splitter.replace(split),
-            None => split,
-        })
-    });
-    Outcome { split, several }
+    grid.in_one_step(|grid| {
+        let artists = grid.resplit_selected(|grid, cell| {
+            let cell = Cell::new(grid, cell).filter(|cell| grid.split(cell.id).is_none())?;
+            several += usize::from(cell.several().is_some());
+            let split = cell.guess(splitter)?;
+            let replaced = splitter.rules.replace.then(|| Split::new(&split));
+            Some(match replaced.flatten() {
+                Some(split) => splitter.replace(split),
+                None => split,
+            })
+        });
+        Outcome {
+            artists,
+            others: values::split_selected(grid, splitter),
+            several,
+        }
+    })
 }

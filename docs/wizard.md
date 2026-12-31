@@ -48,8 +48,8 @@ While it is closed, each change of that tag goes to all of them.
 
 ## The buttons beside a tag
 
-- **Split** divides a text into [several values](./edit-tags.md#several-values-in-one-tag), such
-  as two genres, or says where the names of several artists are.
+- **Split** divides a text into [several values](./several-values.md), such as two genres or two
+  artists.
 - **Tap** and **Calculate** beside **BPM** find
   [the tempo of the song](./edit-tags.md#find-the-tempo).
 - **Edit Credits** on the tab **People**, and **Edit** beside the picture on the tab **Album**,

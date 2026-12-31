@@ -137,7 +137,9 @@ fn the_rules_to_start_with_are_sound() {
     assert!(!rules.replace, "it changes what is printed");
 
     let names = include_str!("whole-names.txt");
-    assert_eq!(names.lines().count(), WELL_KNOWN.len(), "each once");
+    let known = names.lines().count() + WITH_SEPARATORS.len();
+    assert_eq!(known, WELL_KNOWN.len(), "each once");
+    assert!(WITH_SEPARATORS.iter().all(|name| name.contains('/')));
     let splitter = Splitter::new(&rules);
     for name in names.lines() {
         assert_eq!(name.trim(), name);
