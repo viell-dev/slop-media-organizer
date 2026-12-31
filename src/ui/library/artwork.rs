@@ -20,6 +20,7 @@ use media_organizer::{
     tags, tr,
 };
 
+use super::super::picture::unpack;
 pub(super) use export::Export;
 use export::{Exporter, Kept};
 
@@ -159,7 +160,7 @@ const COVERS: [&str; 6] = [
 fn read(path: &Path) -> Option<Picture> {
     let decode = |bytes| {
         let bytes = glib::Bytes::from_owned(bytes);
-        let texture = gdk::Texture::from_bytes(&bytes).ok()?;
+        let texture = unpack(&bytes)?;
         Some(Picture { bytes, texture })
     };
     if let Some(embedded) = tags::picture(path).ok().flatten().and_then(decode) {

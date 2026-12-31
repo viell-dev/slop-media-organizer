@@ -10354,12 +10354,12 @@ msgid "Could not open the picture"
 msgstr "Kunde inte öppna bilden"
 
 #: src/ui/picture.rs
-msgid "The picture is damaged, so it cannot be added."
-msgstr "Bilden är skadad, så den kan inte läggas till."
+msgid "The picture is damaged or too large, so it cannot be added."
+msgstr "Bilden är skadad eller för stor, så den kan inte läggas till."
 
 #: src/ui/picture.rs
-msgid "The picture is damaged or its format is not supported."
-msgstr "Bilden är skadad eller har ett format som inte stöds."
+msgid "The picture is damaged or too large, or its format is not supported."
+msgstr "Bilden är skadad eller för stor, eller har ett format som inte stöds."
 
 #. Translators: The settings are the user's own, not those of a preset.
 #: src/ui/presets.rs

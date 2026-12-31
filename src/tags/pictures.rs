@@ -5,6 +5,8 @@
 //! memory than its new pictures. A save compares the first list with the file, writes the second one,
 //! and compares that with what it reads back.
 
+mod room;
+
 use std::{borrow::Cow, fs::File, io::Read, path::Path, sync::Arc};
 
 use gtk::glib::{Checksum, ChecksumType};
@@ -15,6 +17,7 @@ use super::{
     TagKind, Use, binary, plan_with, text::PICTURE, values::within,
 };
 use crate::{tr, tr_count, tr_in, tr_mark, tr_mark_in, translation};
+pub use room::has_room;
 
 /// The most bytes that a new picture can have. An Ogg file stores it as text, which is a third longer,
 /// and the app reads no item of more than 16 MiB.
