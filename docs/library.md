@@ -82,11 +82,11 @@ drive, or for new music that you want to check first.
 
 ## Several libraries
 
-One library is enough for most collections. A second one is for a part of your collection that you
-look at in another way, or that you never want to see in one list with the rest. Each library has
-its own columns and its own sorting in the **Files** panel. One for classical music can show the
-composer, the work and the conductor, while the one for your other music starts with the artist and
-the title.
+One library is enough for most collections. Make a second one for a part of your collection in which
+clearly different columns matter. Classical music is the typical case: you look for the composer,
+the work and the conductor there, while other music needs little more than the artist, the album and
+the title. Each library has its own columns and its own sorting in the **Files** panel, so you do
+not have to change them each time that you go from one to the other.
 
 1. Right-click **Entire collection** or **My Library** in **Navigation**, and choose **New
    Library**.
