@@ -2067,6 +2067,10 @@ msgstr ""
 msgid "The tags have no subtracks any more, but the CUE sheet beside the file, which comes first, is still there: {reason}"
 msgstr ""
 
+#: src/library/store.rs
+msgid "The app can only read the file of the library now. Another program may have it open, or it is protected against changes."
+msgstr ""
+
 #. Translators: “Go back to an older version” is a title in the guide, which is in
 #. English.
 #: src/library/store.rs
@@ -8514,6 +8518,11 @@ msgstr ""
 
 #: src/ui/issues.rs
 msgid "Show in List"
+msgstr ""
+
+#. Translators: In “Could not save column settings ({error})” and other messages.
+#: src/ui/key_file.rs
+msgid "the app could not read the file before, so it stays as it is until you start the app again"
 msgstr ""
 
 #: src/ui/library.rs

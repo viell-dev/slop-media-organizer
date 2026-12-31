@@ -44,6 +44,12 @@ If `settings.ini` has a line that the app cannot read, the settings below that l
 were at first. The next time the app writes the file, it keeps a copy of the old one beside it as
 `settings.ini.damaged`.
 
+On Windows, a backup or another program can keep one of these files from the app for a moment. The
+app waits up to three seconds for it. If that is not enough when the app starts, it uses the first
+settings in place of those in the file, and leaves the file as it is until you start the app again.
+If the library can only be read then, it can be changed again once the other program is done. If it
+cannot even be read, the app says that it could not be opened. Start the app again in that case.
+
 ## Back up, move, start anew
 
 Close the app before any of these.

@@ -20,6 +20,7 @@ use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::{
     folder::clock,
     grid::{Grid, RecordId, Source},
+    held::patiently,
     library::{Entry, Names, Playlist, Progress, Song, Within},
     player::Part,
     reorder::To,
@@ -579,7 +580,7 @@ impl Unreadable {
 /// The files that the playlist at `path` names, and the order in which it plays them if it is
 /// shuffled. Other addresses are left out.
 fn read(path: &Path) -> Result<(Vec<Line>, Option<Vec<RecordId>>), Unreadable> {
-    let text = match fs::read_to_string(path) {
+    let text = match patiently(|| fs::read_to_string(path)) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
         text => text.map_err(Unreadable::System)?,
     };

@@ -238,7 +238,7 @@ impl CustomTags {
     ) -> Result<R, Error> {
         let mut store = self.store.borrow_mut();
         let store = match &mut *store {
-            Some(store) => store,
+            Some(store) if !store.is_read_only() => store,
             slot => {
                 if let Some(folder) = self.database.parent() {
                     fs::create_dir_all(folder).map_err(Error::Path)?;

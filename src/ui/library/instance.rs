@@ -13,7 +13,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::{PROGRAM, tr, update::Next};
+use media_organizer::{PROGRAM, held, tr, update::Next};
 
 use super::{Library, Paths, build};
 
@@ -113,11 +113,8 @@ fn lock(database: &Path) -> io::Result<Option<File>> {
         fs::create_dir_all(folder)?;
     }
     let mut options = File::options();
-    let file = options
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path)?;
+    options.create(true).truncate(false).write(true);
+    let file = held::patiently(|| options.open(&path))?;
     let locked = patiently(|| match file.try_lock() {
         Ok(()) => Some(Ok(())),
         Err(TryLockError::WouldBlock) => None,

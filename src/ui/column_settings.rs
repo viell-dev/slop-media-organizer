@@ -209,8 +209,7 @@ impl Layout {
             return Ok(Self::first(path, table, grid));
         }
         let file = glib::KeyFile::new();
-        file.load_from_file(path, glib::KeyFileFlags::NONE)
-            .map_err(|error| error.to_string())?;
+        key_file::read_into(&file, path).map_err(|error| error.to_string())?;
         let mut presets = table.presets();
         load_presets(path, &mut presets);
         Ok(Self::read(&file, None, presets, grid))
