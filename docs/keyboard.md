@@ -41,25 +41,33 @@ In **Navigation**, Right and Left open and close an entry.
 
 ## The player
 
-These work wherever the focus is in the main window.
+These work in the main window, and also in the theater and on the whole screen.
 
-| Key          | What it does                               |
-| ------------ | ------------------------------------------ |
-| Ctrl+P       | Play and pause                             |
-| Ctrl+Shift+P | Stop                                       |
-| Ctrl+B       | The previous file                          |
-| Ctrl+N       | The next file                              |
-| Ctrl+U       | **Shuffle**                                |
-| Ctrl+L       | **Repeat**                                 |
-| Ctrl+M       | Turn the sound off and on                  |
-| F11          | Show a video on the whole screen, and back |
+| Key           | What it does                               |
+| ------------- | ------------------------------------------ |
+| Space, Ctrl+P | Play and pause                             |
+| J, L          | Go 10 seconds back or forward              |
+| I, K          | Turn the volume up or down by 5%           |
+| Ctrl+Shift+P  | Stop                                       |
+| Ctrl+B        | The previous file                          |
+| Ctrl+N        | The next file                              |
+| Ctrl+U        | **Shuffle**                                |
+| Ctrl+L        | **Repeat**                                 |
+| Ctrl+M        | Turn the sound off and on                  |
+| F11           | Show a video on the whole screen, and back |
+
+- **At the end of a file**, L goes to the next one, and J at the start to the previous one. After the
+  first 3 seconds, J leads to the start first. A key that you hold stays in the file.
+- **In the search field**, Space, J, L, I and K are text. Press Escape or Enter to go back to the
+  list.
+- **On a button that you have reached with Tab**, Space presses that button.
 
 - **On the position bar**, the arrow keys go 5 seconds back or forward, and Page Up and Page Down 30
   seconds.
 - **On the stars**, the arrow keys change the rating by half a star, End gives five, and Home or
   Delete gives none.
-- **In the theater and on the whole screen**, Space pauses, Left and Right go 5 seconds back and
-  forward, and Escape goes back by one step.
+- **In the theater and on the whole screen**, Left and Right go 5 seconds back and forward, and
+  Escape goes back by one step.
 - **In the menu of a disc**, the arrow keys go to a button, Enter presses it, and Backspace goes
   back to the video, or on some discs to the menu before.
 - **The keys for playing on your keyboard or headset** work too, also while another window has the

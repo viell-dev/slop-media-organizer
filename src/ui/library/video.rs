@@ -637,7 +637,7 @@ impl Video {
         whole
     }
 
-    /// Disc navigation while the picture has focus and playback keys in the larger views.
+    /// Disc navigation while the picture has focus, and the keys that only the larger views have.
     fn connect_keys(self: &Rc<Self>, whole: &gtk::Overlay) {
         let keys = gtk::EventControllerKey::new();
         let weak = Rc::downgrade(self);
@@ -661,14 +661,11 @@ impl Video {
                     return glib::Propagation::Stop;
                 }
             }
-            if video.view.get() == View::Panel
-                && !(key == gdk::Key::space && video.picture().has_focus())
-            {
+            if video.view.get() == View::Panel {
                 return glib::Propagation::Proceed;
             }
             match key {
                 gdk::Key::Escape => video.go_back(),
-                gdk::Key::space => video.activate("win.play-pause"),
                 gdk::Key::Left | gdk::Key::Right => {
                     video.ask(Wish::GoBy(STEP, key == gdk::Key::Right));
                 }

@@ -20,8 +20,9 @@ The **Video** panel opens below **Now Playing** when a video starts, and goes aw
 
 ![The window in theater mode. The picture of the music video fills the window from the heading "Video" down to the player.](./screenshots/theater.png)
 
-A click on the picture pauses the video, and another click goes on. In the theater and on the whole
-screen, Space pauses as well, and Left and Right go back and forward by 5 seconds.
+A click on the picture pauses the video, and another click goes on. Space does the same, and J and L
+go back and forward by 10 seconds. In the theater and on the whole screen, Left and Right go by 5
+seconds.
 
 ## Chapters, audio tracks and subtitles
 

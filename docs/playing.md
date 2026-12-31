@@ -46,8 +46,9 @@ previous file while the other one still plays.
 ## The buttons of the player
 
 The four large buttons have keys as well: Ctrl+B for the previous file, Ctrl+P for play and pause,
-Ctrl+Shift+P for stop, and Ctrl+N for the next file. Below them is a row of small buttons. Hold the
-pointer over one to see what it is set to.
+Ctrl+Shift+P for stop, and Ctrl+N for the next file. Space plays and pauses too, J and L go 10
+seconds back and forward, and [I and K change the volume](./keyboard.md#the-player). Below the
+buttons is a row of small ones. Hold the pointer over one to see what it is set to.
 
 - **Shuffle** (Ctrl+U) plays the files of the playlist in a random order, each of them once. The
   playlist itself stays in its order.

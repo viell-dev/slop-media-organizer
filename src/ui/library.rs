@@ -202,6 +202,7 @@ fn build(app: &gtk::Application, paths: &Paths) -> (gtk::ApplicationWindow, Rc<L
     library.connect_search();
     library.connect_samples();
     library.connect_drops(&window);
+    library.player.connect_keys(&window);
     library.fill_header();
     window.set_titlebar(Some(&library.header));
     window.set_child(Some(&library.layout(&window)));

@@ -8,6 +8,7 @@
 mod controls;
 mod fields;
 mod flexible;
+mod keys;
 mod recording;
 mod yielding;
 
@@ -159,6 +160,8 @@ pub(super) struct Played {
     /// The last known position, and since when the file has been going on from there.
     position: Duration,
     since: Option<Instant>,
+    /// Where it was asked to go last, and when. The player takes a moment to get there.
+    going: Cell<Option<(Duration, Instant)>>,
     pub(super) length: Duration,
     seekable: bool,
     /// When the player was asked to open the file, a title or a menu.
@@ -205,6 +208,14 @@ impl Played {
         }
         let since = self.since.filter(|_| self.state == State::Playing);
         self.position + since.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+
+    /// Where it is, or will be in a moment, so that keys pressed quickly one after another add up.
+    fn destination(&self) -> Duration {
+        let going = self.going.get();
+        going
+            .filter(|(_, asked)| asked.elapsed() < PATIENCE)
+            .map_or_else(|| self.position(), |(position, _)| position)
     }
 
     fn set_position(&mut self, position: Duration) {
@@ -393,7 +404,7 @@ impl PlayerBar {
 
     /// Go to this second of the file that plays, once the pointer lets go of the track. Return
     /// whether that is possible.
-    fn seek_to(&self, position: Duration) -> bool {
+    pub(super) fn seek_to(&self, position: Duration) -> bool {
         let current = self.played.borrow();
         let Some(played) = current.as_ref().filter(|played| played.in_progress()) else {
             return false;
@@ -404,7 +415,10 @@ impl PlayerBar {
         match self.held.get() {
             Some(number) if number != played.number => return false,
             Some(_) => self.sought.set(Some(position)),
-            None => self.jump(played.number, position),
+            None => {
+                played.going.set(Some((position, Instant::now())));
+                self.jump(played.number, position);
+            }
         }
         self.show_position(played.length, position);
         true
@@ -433,7 +447,7 @@ impl PlayerBar {
     /// Go this far forward or back in the file that plays.
     fn jump_by(&self, far: Duration, forward: bool) {
         let to = self.played.borrow().as_ref().map(|played| {
-            let position = played.position();
+            let position = played.destination();
             if forward {
                 (position + far).min(played.length)
             } else {
@@ -513,9 +527,7 @@ impl PlayerBar {
         self.volume_changed();
     }
 
-    /// Set the volume in percent, and have it heard unless it is silence. Windows has a volume of
-    /// its own for each app, so it does not ask for this one.
-    #[cfg(not(windows))]
+    /// Set the volume in percent, and have it heard unless it is silence.
     pub(super) fn set_volume(&self, volume: f64) {
         self.volume.set_value(volume);
         // The slider says nothing if it was there already.
@@ -784,13 +796,14 @@ impl PlayerBar {
         self.go_on();
     }
 
-    /// Play the song before the current one, or the one that another file interrupted.
-    pub(super) fn previous(&self) {
+    /// Play the song before the current one, or the one that another file interrupted. Return
+    /// whether there is one.
+    pub(super) fn previous(&self) -> bool {
         self.failures.set(0);
         if self.interrupted().is_some() {
-            self.go(Playlist::restart);
+            self.go(Playlist::restart)
         } else {
-            self.go(|playlist| playlist.go_back(self.repeats_playlist()));
+            self.go(|playlist| playlist.go_back(self.repeats_playlist()))
         }
     }
 
@@ -1053,6 +1066,7 @@ impl PlayerBar {
             state: State::Playing,
             position: Duration::ZERO,
             since: None,
+            going: Cell::default(),
             length: song.entry.length().unwrap_or_default(),
             seekable: false,
             asked: Instant::now(),
@@ -1100,6 +1114,7 @@ impl PlayerBar {
                 state: State::Playing,
                 position: from,
                 since: None,
+                going: Cell::default(),
                 seekable: false,
                 asked: Instant::now(),
                 contents: None,

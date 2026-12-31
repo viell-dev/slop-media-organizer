@@ -22,6 +22,11 @@ uses [Semantic Versioning](https://semver.org/).
 - On Linux, install the app for everyone on the computer with a `.deb` for Debian and Ubuntu or an
   `.rpm` for Fedora. The app tells you about new versions. Download the new package and install it
   in the same way ([#659](https://github.com/viell-dev/slop-media-organizer/issues/659)).
+- In the main window, the theater and on the whole screen, Space plays and pauses, J and L go 10
+  seconds back and forward, and I and K turn the volume up and down. At the start or the end of a
+  file, J and L go to the previous or the next one. In the list of files and the playlist, Space no
+  longer selects the row with the focus. Ctrl+Space still does
+  ([#695](https://github.com/viell-dev/slop-media-organizer/issues/695)).
 - **Rip All Songs** in the context menu of a music CD in **Navigation** opens **Rip Songs** with the
   whole CD.
 
