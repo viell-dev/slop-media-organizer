@@ -7488,6 +7488,15 @@ msgid "A drive can give wrong sound where a CD is scratched, without an error. R
 msgstr ""
 
 #: src/ui/convert/rip/widgets.rs
+msgid "Turn the raised treble of this CD _down"
+msgstr ""
+
+#. Translators: Pre-emphasis is a property of some old CDs.
+#: src/ui/convert/rip/widgets.rs
+msgid "This CD has pre-emphasis: its treble is louder than it should sound, and a CD player turns it down again. Without this, the files have the sound exactly as it is on the CD, and sound too bright."
+msgstr ""
+
+#: src/ui/convert/rip/widgets.rs
 msgid "Look _Up Tags"
 msgstr ""
 

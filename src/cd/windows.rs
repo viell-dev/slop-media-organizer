@@ -25,8 +25,6 @@ use super::{
     text::Texts,
 };
 
-/// The bit that is set for a track with files.
-const DATA: u8 = 4;
 /// The first two seconds of a disc are before its first sector.
 const BEFORE_START: u32 = 150;
 /// Windows counts places on a CD as if each sector had so many bytes, also those with sound.
@@ -90,7 +88,8 @@ impl Drive {
             let [_, minutes, seconds, sectors] = entry.Address.map(u32::from);
             let start = (minutes * 60 + seconds) * SECTORS_IN_A_SECOND + sectors;
             let start = start.saturating_sub(BEFORE_START);
-            (entry.TrackNumber, start, entry._bitfield & DATA != 0)
+            // The higher half says something else.
+            (entry.TrackNumber, start, entry._bitfield & 0xf)
         });
         let mut tracks: Vec<_> = entries.collect();
         // The last entry says where the last track ends.

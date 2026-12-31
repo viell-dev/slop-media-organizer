@@ -22,6 +22,8 @@ pub(super) struct Widgets {
     /// The templates for the names of the files.
     pub(super) names: gtk::DropDown,
     pub(super) again: gtk::CheckButton,
+    /// Whether to turn down the treble that is too loud on the disc. It only shows for such a disc.
+    pub(super) treble: gtk::CheckButton,
 }
 
 impl Widgets {
@@ -54,6 +56,16 @@ impl Widgets {
             "A drive can give wrong sound where a CD is scratched, without an error. Reading each song \
              once takes half as long."
         )));
+        let treble = tr!("Turn the raised treble of this CD _down");
+        let treble = gtk::CheckButton::with_mnemonic(treble);
+        treble.set_active(true);
+        treble.set_visible(false);
+        treble.set_tooltip_text(Some(tr!(
+            // Translators: Pre-emphasis is a property of some old CDs.
+            "This CD has pre-emphasis: its treble is louder than it should sound, and a CD player turns it \
+             down again. Without this, the files have the sound exactly as it is on the CD, and sound too \
+             bright."
+        )));
         Self {
             album: entry(),
             artist: entry(),
@@ -62,6 +74,7 @@ impl Widgets {
             libraries,
             names: gtk::DropDown::builder().hexpand(true).build(),
             again,
+            treble,
         }
     }
 
@@ -118,6 +131,7 @@ impl Widgets {
         grid.attach(&names, 0, 5, 1, 1);
         grid.attach(&self.names, 1, 5, 1, 1);
         grid.attach(&self.again, 1, 6, 1, 1);
+        grid.attach(&self.treble, 1, 7, 1, 1);
         grid
     }
 }

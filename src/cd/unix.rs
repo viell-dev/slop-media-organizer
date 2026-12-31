@@ -42,8 +42,6 @@ const PATIENCE: u32 = 60_000;
 const IN_SECTORS: u8 = 1;
 /// The number of the entry that says where the last track ends.
 const END: u8 = 0xaa;
-/// The bit that is set for a track with files.
-const DATA: u8 = 0x40;
 
 #[derive(Default)]
 #[repr(C)]
@@ -56,7 +54,8 @@ struct Header {
 #[repr(C)]
 struct Entry {
     number: u8,
-    kind: u8,
+    /// The higher half has the bits of the track.
+    bits: u8,
     unit: u8,
     start: i32,
     mode: u8,
@@ -142,7 +141,7 @@ impl Drive {
                 ..Entry::default()
             };
             self.ask(READ_ENTRY, &mut entry)?;
-            Ok::<_, io::Error>((number, sector(entry.start)?, entry.kind & DATA != 0))
+            Ok::<_, io::Error>((number, sector(entry.start)?, entry.bits >> 4))
         };
         let mut session = Session {
             unit: IN_SECTORS,

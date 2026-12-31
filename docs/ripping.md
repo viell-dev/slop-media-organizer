@@ -24,7 +24,8 @@ Look up the tags before you rip. The names of the new files and folders come fro
 ## The format, the place and the names
 
 - **Format** has the formats of [**Convert Files**](./converting.md#the-formats), and **Show
-  Advanced Settings** has the same choices. FLAC keeps the sound exactly as it is on the CD.
+  Advanced Settings** has the same choices. FLAC keeps the sound exactly as it is on the CD,
+  except for [songs with pre-emphasis](#old-cds-with-pre-emphasis).
 - **Save** puts the files into the folder
   [`incoming`](./renaming.md#new-files-wait-in-the-folder-incoming) of a library folder, where you
   can check them before you sort them into the collection. **In another folder** takes any other
@@ -56,3 +57,15 @@ For the last two, it can help to clean the CD and rip the song again, or to use 
 
 **Stop** keeps the songs that are done. No file is ever replaced: a song is left out if a file
 with its new name is there.
+
+## Old CDs with pre-emphasis
+
+The treble of some CDs, mostly from the 1980s, is louder on the disc than it should sound. This is
+called pre-emphasis. The CD says so for each song, and a CD player turns the treble down again.
+
+The app does the same when it plays such a song from the CD, and when it rips it, as a file has no
+mark for this that players know. If the CD has such songs, the window shows **Turn the raised treble
+of this CD down**. Turn that off to get the sound exactly as it is on the CD. It then sounds too
+bright, until another program turns the treble down.
+
+A few CDs do not say so in their list of songs, and the app does not notice those.
