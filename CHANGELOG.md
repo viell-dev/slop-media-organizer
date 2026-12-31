@@ -27,6 +27,10 @@ uses [Semantic Versioning](https://semver.org/).
   rows for tags. **Navigation** marks the first library once you have another. You can still rename
   the first library. Only additional libraries can be removed
   ([#680](https://github.com/viell-dev/slop-media-organizer/issues/680)).
+- A rating of 0 stars is the same as no rating. If you enter 0 for **Rating**, the cell becomes empty
+  and a save removes the rating. A song with a 0 in its file is shown as not rated, and the file
+  keeps the 0 until you rate the song
+  ([#684](https://github.com/viell-dev/slop-media-organizer/issues/684)).
 
 ### Fixed
 

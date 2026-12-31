@@ -320,7 +320,7 @@ standard_fields! {
     PlayCount, "play-count", tr_mark_in!("tag", "Play count");
     /// Whether the user likes the song best, as 1.
     Favorite, "favorite", tr_mark_in!("tag", "Favorite");
-    /// Stars from 0 to 5.
+    /// Up to 5 stars.
     Rating, "rating", tr_mark_in!("tag", "Rating");
     /// Lyrics.
     Lyrics, "lyrics", tr_mark_in!("tag", "Lyrics");

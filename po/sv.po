@@ -4740,8 +4740,8 @@ msgid "Attachments"
 msgstr "Bilagor"
 
 #: src/tags/rating.rs
-msgid "Enter a number of stars from 0 to 5, such as 3.5"
-msgstr "Ange ett antal stjärnor från 0 till 5, till exempel 3.5"
+msgid "Enter a number of stars up to 5, such as 3.5"
+msgstr "Ange ett antal stjärnor upp till 5, till exempel 3.5"
 
 #: src/tags/release.rs
 msgctxt "release type"
@@ -12853,15 +12853,3 @@ msgstr "Prickar"
 msgctxt "visualizer"
 msgid "Whirl"
 msgstr "Virvel"
-
-#, rust-format
-#~ msgid "Enter a name in row {row}."
-#~ msgstr "Ange ett namn på rad {row}."
-
-#, rust-format
-#~ msgid "Value {number}"
-#~ msgstr "Värde {number}"
-
-#, rust-format
-#~ msgid "This library index uses schema version {version}, but this build supports up to {supported}."
-#~ msgstr "Det här biblioteksindexet använder schemaversion {version}, men den här versionen av appen stöder högst {supported}."

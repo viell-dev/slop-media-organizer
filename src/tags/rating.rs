@@ -1,10 +1,13 @@
-//! Ratings. The app has them as stars from 0 to 5 with up to three decimals, such as `3.5`. A song
-//! without one is not rated, which is not the same as `0`. Files have ratings on several scales.
+//! Ratings. The app has them as up to 5 stars with up to three decimals, such as `3.5`. Files have
+//! them on several scales, all of which have a 0. To the app, such a song is not rated.
 
 use crate::tr_mark;
 
 /// The most stars.
 const FULL: f64 = 5.0;
+
+/// No stars, which is no rating.
+const NONE: &str = "0";
 
 /// How a field counts the stars.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,7 +27,8 @@ pub(super) enum Scale {
 }
 
 impl Scale {
-    /// The stars that a field has with this text, or `None` if it does not have a rating.
+    /// The stars that a field has with this text, or `None` if it does not have a rating. Not all
+    /// programs mean the lowest rating with 0, and the app cannot show it as one.
     pub(super) fn read(self, text: &str) -> Option<String> {
         if matches!(self, Self::Byte | Self::Number) {
             let byte = text.split_once(',').map_or(text, |(byte, _)| byte);
@@ -54,19 +58,18 @@ impl Scale {
             Self::Percent | Self::Any if number <= 100.0 => number / 20.0,
             _ => return None,
         };
-        Some(shown(stars))
+        Some(shown(stars)).filter(|stars| stars != NONE)
     }
 
     /// The text of a field for these stars, where it has `stored` now. It keeps the scale of that.
     /// Returns `None` if this is no rating.
     pub(super) fn write(self, stars: &str, stored: Option<&str>) -> Option<String> {
-        let stars = number(stars).filter(|stars| *stars <= FULL)?;
+        let stars = rated(stars)?;
         let percent = || shown((stars * 20.0).round());
         Some(match self {
             Self::Fraction => decimal(stars / FULL, 4),
             Self::Percent => percent(),
             Self::Windows => match stars {
-                0.0 => return None,
                 x if x < 1.5 => "1",
                 x if x < 2.5 => "25",
                 x if x < 3.5 => "50",
@@ -87,6 +90,11 @@ impl Scale {
             Self::Byte | Self::Number => return None,
         })
     }
+}
+
+/// The stars of a rating, which are more than none.
+fn rated(stars: &str) -> Option<f64> {
+    number(stars).filter(|stars| *stars > 0.0 && *stars <= FULL)
 }
 
 /// A number without a sign or an exponent.
@@ -152,7 +160,7 @@ pub(crate) fn stars(text: &str) -> Option<String> {
 /// no rating.
 #[must_use]
 pub fn half_stars(rating: &str) -> Option<u8> {
-    let stars = number(rating).filter(|stars| *stars <= FULL)?;
+    let stars = rated(rating)?;
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -171,15 +179,19 @@ pub fn of_half_stars(halves: u8) -> String {
 pub(super) fn error(value: &str) -> Option<&'static str> {
     half_stars(value)
         .is_none()
-        .then_some(tr_mark!("Enter a number of stars from 0 to 5, such as 3.5"))
+        .then_some(tr_mark!("Enter a number of stars up to 5, such as 3.5"))
 }
 
-/// A rating as the user enters it in place of another one. What is no rating stays as it is, so that
-/// the user can see and correct it.
+/// A rating as the user enters it in place of another one, which 0 takes away. What is no rating stays
+/// as it is, so that the user can see and correct it.
 #[expect(clippy::unnecessary_wraps, reason = "other tags refuse some texts")]
 pub(crate) fn enter(_: &str, text: &str) -> Result<String, &'static str> {
     let stars = number(text).filter(|stars| *stars <= FULL);
-    Ok(stars.map_or_else(|| text.to_owned(), shown))
+    let mut entered = stars.map_or_else(|| text.to_owned(), shown);
+    if entered == NONE {
+        entered.clear();
+    }
+    Ok(entered)
 }
 
 #[cfg(test)]
@@ -193,14 +205,17 @@ mod tests {
             (Scale::Fraction, "0.746", Some("3.73")),
             (Scale::Fraction, "0.998", Some("4.99")),
             (Scale::Fraction, "1.0", Some("5")),
-            (Scale::Fraction, "0", Some("0")),
+            (Scale::Fraction, "0", None),
+            (Scale::Fraction, "0.00001", None),
             (Scale::Fraction, " 0.1 ", Some("0.5")),
             (Scale::Fraction, "4", None),
             (Scale::Fraction, "-1", None),
             (Scale::Percent, "80", Some("4")),
             (Scale::Percent, "5", Some("0.25")),
+            (Scale::Percent, "0", None),
             (Scale::Percent, "101", None),
             (Scale::Any, "4", Some("4")),
+            (Scale::Any, "0.0", None),
             (Scale::Any, "0.5", Some("0.5")),
             (Scale::Any, "5", Some("5")),
             (Scale::Any, "10", Some("0.5")),
@@ -227,7 +242,7 @@ mod tests {
             (Scale::Fraction, "3.5", None, Some("0.7")),
             (Scale::Fraction, "3.73", Some("0.5"), Some("0.746")),
             (Scale::Fraction, "5", None, Some("1")),
-            (Scale::Fraction, "0", None, Some("0")),
+            (Scale::Fraction, "0", None, None),
             (Scale::Percent, "3.5", None, Some("70")),
             (Scale::Percent, "3.73", None, Some("75")),
             (Scale::Any, "3.5", None, Some("3.5")),
@@ -240,7 +255,7 @@ mod tests {
         ] {
             assert_eq!(scale.write(stars, stored).as_deref(), text, "{stars}");
         }
-        for thousandths in 0..=5000 {
+        for thousandths in 1..=5000 {
             let stars = shown(f64::from(thousandths) / 1000.0);
             let text = Scale::Fraction.write(&stars, None).unwrap();
             assert_eq!(Scale::Fraction.read(&text), Some(stars));
@@ -254,18 +269,20 @@ mod tests {
             ("4.99", Some(9)),
             ("3.73", Some(7)),
             ("0.49", Some(0)),
-            ("0", Some(0)),
+            ("0", None),
             ("", None),
             ("5.1", None),
             ("Five", None),
         ] {
             assert_eq!(half_stars(rating), halves, "{rating}");
         }
-        for halves in 0..=10 {
+        for halves in 1..=10 {
             assert_eq!(half_stars(&of_half_stars(halves)), Some(halves));
         }
         assert_eq!(enter("", "3.50").as_deref(), Ok("3.5"));
         assert_eq!(enter("", "7").as_deref(), Ok("7"));
         assert_eq!(enter("4", "").as_deref(), Ok(""));
+        assert_eq!(enter("4", "0").as_deref(), Ok(""));
+        assert_eq!(enter("4", "0.0").as_deref(), Ok(""));
     }
 }

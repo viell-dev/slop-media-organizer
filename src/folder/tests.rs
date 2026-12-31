@@ -1281,7 +1281,7 @@ fn new_parts_follow_their_date_in_a_saved_layout() {
 
 #[test]
 fn ratings_sort_by_their_number() {
-    let stored = ["0.7", "0.65", "", "0.78", "1", "0.625", "0.6"];
+    let stored = ["0.7", "0.65", "", "0.78", "0", "1", "0.625", "0.6"];
     let mut records = Records::new(PathBuf::new(), paths(&stored), Custom::default());
     for (record, rating) in (0..).zip(stored) {
         let rating = Fields::from([(Field::Rating, vec![rating.to_owned()])]);
@@ -1299,6 +1299,13 @@ fn ratings_sort_by_their_number() {
     });
     assert_eq!(
         shown.collect::<Vec<_>>(),
-        ["", "3", "3.125", "3.25", "3.5", "3.9", "5"]
+        ["", "", "3", "3.125", "3.25", "3.5", "3.9", "5"]
     );
+    // No stars are no rating.
+    let last = grid.cell(Position {
+        row: grid.rows() - 1,
+        column,
+    });
+    assert!(grid.edit(last, "0"));
+    assert_eq!(grid.value(last), "");
 }

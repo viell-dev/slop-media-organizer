@@ -4745,7 +4745,7 @@ msgid "Attachments"
 msgstr ""
 
 #: src/tags/rating.rs
-msgid "Enter a number of stars from 0 to 5, such as 3.5"
+msgid "Enter a number of stars up to 5, such as 3.5"
 msgstr ""
 
 #: src/tags/release.rs

@@ -110,6 +110,22 @@ fn further_ratings_that_go_with_a_field_are_listed() -> Result<()> {
     Ok(())
 }
 
+/// 0 is no rating, and is as little in the way as other texts that the app does not show.
+#[test]
+fn no_stars_are_no_rating() -> Result<()> {
+    for (name, text) in [("FMPS_RATING", "0"), ("FMPS_RATING", "0.0")] {
+        let (_dir, path) = fixture("flac")?;
+        seed_comments(&path, &[(name, text)])?;
+        assert!(!read(&path)?.fields.contains_key(&Field::Rating));
+        let after = save(&path, &edit(Title, "New"), &Custom::default())?;
+        assert_eq!(vorbis(&after).get(name), [text]);
+        let after = save(&path, &edit(Field::Rating, "3.5"), &Custom::default())?;
+        assert_eq!(vorbis(&after).get(name), ["0.7"]);
+        assert_eq!(after.fields[&Field::Rating], ["3.5"]);
+    }
+    Ok(())
+}
+
 /// The rating of an ID3 popularimeter moves to the field of the app if the user has a save take it.
 #[test]
 fn a_popularimeter_can_become_a_rating() -> Result<()> {
@@ -137,7 +153,7 @@ fn other_texts_are_no_ratings_or_favorites() -> Result<()> {
     let (_dir, path) = fixture("flac")?;
     let data = read(&path)?;
     for (field, value, valid) in [
-        (Field::Rating, "0", true),
+        (Field::Rating, "0", false),
         (Field::Rating, "3.73", true),
         (Field::Rating, "5", true),
         (Field::Rating, "5.1", false),
