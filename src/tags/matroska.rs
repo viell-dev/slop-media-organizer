@@ -667,6 +667,9 @@ fn index(reader: &mut (impl Read + Seek)) -> io::Result<Index> {
         }
     }
     elements.sort_by_key(|element| element.start);
+    // None can be in another one. What a list says to be there is not an element of its own, and would
+    // be read twice.
+    elements.dedup_by(|inner, outer| Some(inner.start) < outer.end);
     Ok(Index {
         webm,
         segment,
