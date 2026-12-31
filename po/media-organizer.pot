@@ -12072,7 +12072,7 @@ msgid "Check for _Updates"
 msgstr ""
 
 #: src/ui/settings/updates.rs
-msgid "Check _automatically"
+msgid "Check auto_matically"
 msgstr ""
 
 #: src/ui/settings/updates.rs

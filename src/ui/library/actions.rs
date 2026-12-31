@@ -281,12 +281,13 @@ impl Library {
             ("fullscreen", self.player.video.has_picture()),
             // The libraries are among what there is to choose about, so they have to be known.
             ("settings", idle),
+            // A restart would stop what another window does, such as a conversion.
+            ("update", free),
         ] {
             if let Some(action) = self.action(name) {
                 action.set_enabled(enabled);
             }
         }
-        // A restart would stop what another window does, such as a conversion.
         self.languages.set_sensitive(idle);
     }
 }

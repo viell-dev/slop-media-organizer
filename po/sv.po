@@ -12083,7 +12083,7 @@ msgid "Check for _Updates"
 msgstr "Sök efter _uppdateringar"
 
 #: src/ui/settings/updates.rs
-msgid "Check _automatically"
+msgid "Check auto_matically"
 msgstr "Sök au_tomatiskt"
 
 #: src/ui/settings/updates.rs

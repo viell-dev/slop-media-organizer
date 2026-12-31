@@ -62,7 +62,7 @@ impl Library {
             return false;
         }
         if let Some(ending) = self.ending.get() {
-            ending.next.set(Some(next));
+            ending.next.replace(Some(next));
         }
         true
     }
