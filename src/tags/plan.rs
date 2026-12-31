@@ -709,7 +709,7 @@ fn write(
         // A total behind its number can be written like that.
         || usage == Use::Update && slot.form == Form::Total && same_numbers(&now, values);
     let as_written = text::as_written(slot, &stored);
-    if same && as_written || usage == Use::Update && now.is_empty() {
+    if same && as_written || usage == Use::Update && !text::has_value(kind, slot, &stored) {
         return None;
     }
     let data = work.items.descriptions(slot.key.location, key);
