@@ -1,4 +1,5 @@
-//! The first folders of an empty library, and what plays the files of a row in **Navigation**.
+//! The first folders of an empty library, what plays the files of a row in **Navigation**, and what the
+//! system opens with the app.
 
 use super::{libraries::command, play, *};
 
@@ -53,6 +54,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     drop_folders(&window, &library, &music);
     start_with(&library, &music);
     play_rows(&library);
+    open_files(&library, dir.path());
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -121,17 +123,105 @@ fn drop_folders(window: &gtk::ApplicationWindow, library: &Library, music: &Path
     assert!(!enabled(library, "play-listed"));
 }
 
-/// The app can be started with what Explorer gives it, such as the files that are dropped on its icon.
+/// Have the system open these with one start of the app, or with one that was started at this time.
+fn give(library: &Rc<Library>, started: Option<u64>, paths: Vec<PathBuf>) -> bool {
+    let started = started.map(Duration::from_millis);
+    library.open(Given { paths, started })
+}
+
+/// The app can be started with a folder, and only with one.
 fn start_with(library: &Rc<Library>, music: &Path) {
-    for given in [&["First/a.flac"][..], &["First", "Second"]] {
-        library.open(given.iter().map(|name| music.join(name)).collect());
-        respond("_Close");
-    }
+    let both = ["First", "Second"].map(|name| music.join(name));
+    give(library, None, both.to_vec());
+    respond("_Close");
     let folders = library.navigation.below(&["My Library"]);
     assert_eq!(folders, ["First", "Second", "Third"]);
     assert_eq!(library.summary.text(), "Third · 0 files");
-    library.open(vec![music.join("First")]);
+    give(library, None, vec![music.join("First")]);
     wait_for(|| library.summary.text() == "First · 2 files");
+    assert_eq!(listed(library), [""; 0]);
+}
+
+/// Files that the system opens are played, whether the library has them or not.
+fn open_files(library: &Rc<Library>, dir: &Path) {
+    let music = dir.join("Music");
+    let outside = dir.join("Outside");
+    fs::create_dir(&outside).unwrap();
+    for name in ["x", "y", "z"] {
+        let path = outside.join(name).with_extension("flac");
+        fs::copy(music.join("First/a.flac"), &path).unwrap();
+        play::tag(&path, name);
+    }
+    let file = |name: &str| outside.join(name).with_extension("flac");
+    fs::write(outside.join("notes.txt"), "Of the user").unwrap();
+    let plays = |songs: &[&str], first: &str| {
+        wait_for(|| listed(library) == songs);
+        wait_for(|| played(library).as_deref() == Some(first));
+    };
+
+    // Nothing is asked if the playlist is empty. What cannot be played is left out.
+    library.player.playlist.clear();
+    let mixed = [
+        outside.join("notes.txt"),
+        file("x"),
+        outside.clone(),
+        music.join("Second/c.flac"),
+    ];
+    assert!(give(library, None, mixed.into()));
+    let text = "The app cannot play 1 file";
+    wait_for(|| message().as_deref() == Some(text));
+    respond("_Close");
+    plays(&["x", "c"], "x");
+    let folders = library.navigation.below(&["My Library"]);
+    assert_eq!(folders, ["First", "Second", "Third"]);
+
+    // Otherwise, there is one question.
+    give(library, None, vec![file("y"), file("z")]);
+    wait_for(|| message().as_deref() == Some("Replace the playlist?"));
+    respond("Cancel");
+    plays(&["x", "c"], "x");
+    // The app takes a moment to get the answer, and what is opened until then belongs to that question.
+    wait_for(|| give(library, None, vec![file("y"), file("z")]));
+    respond("Keep");
+    plays(&["x", "y", "z", "c"], "y");
+    give(library, None, vec![music.join("First/b.flac")]);
+    respond("Replace");
+    plays(&["b"], "b");
+
+    // Explorer starts the app for each file, and they do not come in that order. The window comes to
+    // the front once.
+    assert!(give(library, Some(5200), vec![file("y")]));
+    assert!(!give(library, Some(5000), vec![file("x")]));
+    wait_for(|| message().is_some());
+    assert!(!give(library, Some(5600), vec![outside.join("notes.txt")]));
+    respond("Keep");
+    respond("_Close");
+    plays(&["b", "x", "y"], "x");
+    assert!(!give(library, Some(5900), vec![file("z")]));
+    plays(&["b", "x", "y", "z"], "x");
+    // This one was opened later.
+    assert!(give(library, Some(9000), vec![file("z")]));
+    respond("Replace");
+    plays(&["z"], "z");
+
+    // One that is gone by the time that the app looks is no folder, and the player says so.
+    give(library, Some(20_000), vec![file("gone")]);
+    give(library, Some(20_100), vec![file("x")]);
+    respond("Replace");
+    plays(&["gone.flac", "x"], "x");
+    assert_eq!(library.navigation.below(&["My Library"]), folders);
+}
+
+/// What the open alert dialog says.
+fn message() -> Option<String> {
+    let windows = gtk::Window::list_toplevels().into_iter();
+    let windows = windows.filter_map(|window| window.downcast::<gtk::Window>().ok());
+    let mut open = windows.filter(|window| window.is_visible() && window.is_modal());
+    let labels = widgets::<gtk::Label>(open.next()?.upcast_ref::<gtk::Widget>());
+    labels.into_iter().find_map(|label| {
+        let text = label.text();
+        (!text.is_empty()).then(|| text.into())
+    })
 }
 
 fn play_rows(library: &Library) {

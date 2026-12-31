@@ -48,8 +48,9 @@ fn about(entry: &MenuEntry) -> String {
     let app = entry.app().display();
     let about = tr!(
         // Translators: {app} is the path of this app.
-        "Your desktop then lists Media Organizer with its other apps, for you only. The entry \
-         opens {app}. If you move this file, turn this on again from its new place.",
+        "Your desktop then lists Media Organizer with its other apps and offers it for songs and \
+         videos, for you only. The entry opens {app}. If you move this file, turn this on again from \
+         its new place.",
         app
     );
     let Opens::Other(program) = entry.opens() else {

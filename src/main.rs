@@ -17,11 +17,12 @@ use ui::{MAX_ROWS, Start};
 
 fn usage() -> String {
     format!(
-        "Usage: {PROGRAM} [FOLDER]
+        "Usage: {PROGRAM} [FOLDER | FILE...]
        {PROGRAM} --version
 
 Opens the library. With FOLDER, shows that folder, adding it to the library first if no
-library folder contains it. If the library is open already, its window shows the folder.
+library folder contains it. Each FILE is a song or a video. They play, and do not become a
+part of the library. If the app is open already, its window does this.
 
 Environment:
   GRID_ROWS=N  Show N synthetic rows instead, from 0 to 1000000, to try out the grid."
@@ -85,7 +86,7 @@ fn start(
         return if given.is_empty() {
             Ok(Request::Window(Start::Synthetic(rows)))
         } else {
-            Err("GRID_ROWS cannot be combined with a folder".to_owned())
+            Err("GRID_ROWS cannot be combined with files or a folder".to_owned())
         };
     }
     // The window says what it does not open. Explorer starts the app without a console.
@@ -93,7 +94,7 @@ fn start(
     given
         .collect::<Result<_, _>>()
         .map(|given| Request::Window(Start::Library(given)))
-        .map_err(|error| format!("Could not resolve the folder ({error})"))
+        .map_err(|error| format!("Could not resolve a path ({error})"))
 }
 
 #[cfg(test)]

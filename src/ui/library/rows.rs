@@ -10,7 +10,7 @@ use media_organizer::{
     tr, tr_count,
 };
 
-use super::{Library, actions, converting::songs_of_cd};
+use super::{At, Library, actions, converting::songs_of_cd};
 use crate::ui::{file_manager, replaygain};
 
 /// How many rows are files and how many are songs within one.
@@ -334,7 +334,7 @@ impl Library {
     /// Play all files of the list, starting with the first. They come after the current one of the
     /// playlist, which goes on with its other files after them.
     pub(super) fn play_listed(&self) {
-        if self.add_to_playlist(self.listed_songs(), true) {
+        if self.add_to_playlist(self.listed_songs(), At::Next) {
             self.player.next();
         }
     }

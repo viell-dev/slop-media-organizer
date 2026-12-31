@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Songs and videos can be opened with the app, from Explorer and from the file manager of a Linux
+  desktop, also several at once. They play and do not become a part of the library. If the playlist
+  has files, the app asks once whether to replace them, or to keep them after the opened ones. The
+  app does not make itself the default for any files
+  ([#705](https://github.com/viell-dev/slop-media-organizer/issues/705)).
+
 ### Changed
 
 - All tags are split in the same way, in the tag editor
@@ -37,6 +45,8 @@ uses [Semantic Versioning](https://semver.org/).
 - An MP3 file whose ID3v2.4 tag still has the day and the month of an ID3v2.3 tag can be saved as
   ID3v2.3. Every save of it that left the date alone failed before. **Info** names what the save
   leaves out ([#697](https://github.com/viell-dev/slop-media-organizer/issues/697)).
+- On Windows, starting the app while it is open behind other windows brings its window to the front
+  ([#705](https://github.com/viell-dev/slop-media-organizer/issues/705)).
 - On Windows, the app can no longer be opened while an update replaces its files, which stopped the
   update with an error. Windows says that another program is using the file, and the new version
   opens by itself ([#691](https://github.com/viell-dev/slop-media-organizer/issues/691)).

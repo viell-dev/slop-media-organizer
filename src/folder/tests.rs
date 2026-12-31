@@ -5,6 +5,7 @@ mod splits;
 mod values;
 
 use std::{
+    collections::BTreeSet,
     fs, iter,
     num::NonZeroUsize,
     path::{Path, PathBuf},
@@ -613,6 +614,45 @@ fn rf64_and_bw64_are_listed_with_or_without_the_usual_wav_extension() {
         touch(dir.path(), name);
     }
     assert_eq!(scan(dir.path(), false).unwrap().files, paths(&files));
+}
+
+/// The installer for Windows and the entry for Linux have the app offered for whatever it plays.
+#[test]
+fn the_system_knows_what_can_be_played() {
+    let videos = Container::ALL.into_iter().filter(|kind| !kind.is_disc());
+    let videos = videos.flat_map(Container::extensions);
+    let all = EXTENSIONS.iter().chain(videos);
+    let all: BTreeSet<_> = all.map(|extension| extension.to_lowercase()).collect();
+
+    let installer = include_str!("../../packaging/windows_setup.iss");
+    let (_, types) = installer.split_once("#define Types ").unwrap();
+    let (types, _) = types.split_once("#define").unwrap();
+    let types = types.lines().take_while(|line| !line.starts_with(';'));
+    let types = types.flat_map(str::split_ascii_whitespace);
+    let types = types.filter_map(|word| word.trim_matches('"').strip_prefix('.'));
+    assert_eq!(types.map(str::to_owned).collect::<BTreeSet<_>>(), all);
+
+    #[cfg(unix)]
+    {
+        use gtk::{gio, glib};
+
+        let entry = glib::KeyFile::new();
+        let text = include_str!("../../packaging/io.github.viell_dev.MediaOrganizer.desktop");
+        let flags = glib::KeyFileFlags::NONE;
+        entry.load_from_data(text, flags).unwrap();
+        let types = entry.string_list("Desktop Entry", "MimeType").unwrap();
+        let types: Vec<_> = types.iter().map(glib::GStringPtr::as_str).collect();
+        assert!(types.is_sorted(), "{types:?}");
+        for extension in all {
+            // Linux has no type for these two, and several for the last one.
+            if ["bw64", "rf64", "ts"].contains(&&*extension) {
+                continue;
+            }
+            let name = Path::new("a").with_extension(&extension);
+            let (found, _) = gio::content_type_guess(Some(name), None);
+            assert!(types.contains(&&*found), "{extension} is {found}");
+        }
+    }
 }
 
 /// A file with the extension of another format is read, saved and shown as what it is.

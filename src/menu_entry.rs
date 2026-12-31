@@ -7,12 +7,15 @@ use std::{
 
 use gtk::glib::{self, FileError, KeyFile, KeyFileFlags};
 
-use crate::{APP_ID, issues::access_reason, tr, update};
+use crate::{APP_ID, environment, issues::access_reason, tr, update};
 
 const GROUP: &str = "Desktop Entry";
 
 /// Only an entry that the app has made has this key, which other programs pass over.
 const MADE: &str = "X-MediaOrganizer-AppImage";
+
+/// The types of files that the desktop offers the app for.
+const TYPES: &str = "MimeType";
 
 /// What the tarball installs, which finds the program by its name.
 const ENTRY: &str = include_str!("../packaging/io.github.viell_dev.MediaOrganizer.desktop");
@@ -108,7 +111,35 @@ impl MenuEntry {
         })
     }
 
+    /// Give an entry that an older version of this copy has made the types of files that the app plays.
+    ///
+    /// # Errors
+    /// Returns what could not be written, and why.
+    pub fn renew(&self) -> Result<(), String> {
+        let file = KeyFile::new();
+        let read = file.load_from_file(&self.entry, KeyFileFlags::NONE);
+        if read.is_err() || file.has_key(GROUP, TYPES).unwrap_or_default() {
+            return Ok(());
+        }
+        if self.opens() == Opens::This {
+            self.set(true)
+        } else {
+            Ok(())
+        }
+    }
+
     fn set(&self, wanted: bool) -> Result<(), String> {
+        let changed = self.change(wanted);
+        // Some desktops only look for the types of files in a list that this program makes. Others do
+        // without it, so it can be missing.
+        if let Some(folder) = self.entry.parent() {
+            let mut list = environment::command("update-desktop-database".as_ref());
+            let _ = list.arg(folder).output();
+        }
+        changed
+    }
+
+    fn change(&self, wanted: bool) -> Result<(), String> {
         if wanted {
             let app = self.app.to_str().filter(|app| !app.contains(['%', '=']));
             let Some(app) = app else {
@@ -144,7 +175,7 @@ fn entry(tarball: &str, program: &str, unpacks: bool) -> glib::GString {
     } else {
         ""
     };
-    file.set_string(GROUP, "Exec", &(command(program) + option));
+    file.set_string(GROUP, "Exec", &(command(program) + option + " %F"));
     file.set_boolean(GROUP, MADE, true);
     file.to_data()
 }
@@ -214,6 +245,8 @@ mod tests {
             assert_eq!(program(&file).as_deref(), Some(path));
             assert_eq!(file.string(GROUP, "TryExec").unwrap(), path);
             assert_eq!(file.string(GROUP, "Icon").unwrap(), APP_ID);
+            assert!(file.string(GROUP, "Exec").unwrap().ends_with(" %F"));
+            assert!(file.has_key(GROUP, TYPES).unwrap());
             let comment = file.locale_string(GROUP, "Comment", Some("sv")).unwrap();
             assert!(comment.starts_with("Spela upp "), "{comment}");
         }
@@ -255,6 +288,29 @@ mod tests {
             Opens::Other(one.entry.display().to_string()),
             "it is not lost without a word"
         );
+    }
+
+    #[test]
+    fn an_older_entry_gets_the_types_of_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = |app: &str| MenuEntry::new(dir.path().join(app), false, dir.path());
+        let (one, other) = (entry("one.AppImage"), entry("another one"));
+        one.renew().unwrap();
+        assert_eq!(one.opens(), Opens::Nothing);
+        one.set(true).unwrap();
+        let new = fs::read_to_string(&one.entry).unwrap();
+        let lines = new.lines().filter(|line| !line.starts_with(TYPES));
+        let old = lines.collect::<Vec<_>>().join("\n").replace(" %F", "");
+        fs::write(&one.entry, &old).unwrap();
+        other.renew().unwrap();
+        assert_eq!(fs::read_to_string(&one.entry).unwrap(), old);
+        one.renew().unwrap();
+        assert_eq!(fs::read_to_string(&one.entry).unwrap(), new);
+        // The user can have changed something in it.
+        let own = new.replace("Terminal=false", "Terminal=true");
+        fs::write(&one.entry, &own).unwrap();
+        one.renew().unwrap();
+        assert_eq!(fs::read_to_string(&one.entry).unwrap(), own);
     }
 
     #[test]

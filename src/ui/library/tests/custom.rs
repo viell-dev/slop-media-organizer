@@ -12,8 +12,8 @@ use media_organizer::{
 };
 
 use super::{
-    Canvas, Library, activate, build, editor_dialog, enabled, field, names, paths, row, selected,
-    tag_dialog::TagDialog, tag_settings::Tags, text, wait_for, wait_for_library,
+    At, Canvas, Library, activate, build, editor_dialog, enabled, field, names, paths, row,
+    selected, tag_dialog::TagDialog, tag_settings::Tags, text, wait_for, wait_for_library,
 };
 use crate::ui::{
     canvas::{column_list, input, manage_columns_dialog},
@@ -146,7 +146,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     assert_eq!(artists(), ["Björk", "Björk"]);
 
     input::click_row(&library.canvas, row(&library, "a.flac"));
-    library.add_to_playlist(library.selected_songs(false), false);
+    library.add_to_playlist(library.selected_songs(false), At::End);
     input::double_click_row(&library.canvas, row(&library, "a.flac"));
     let playing = || library.player.text.text().contains("Zoë");
     let listed = || {

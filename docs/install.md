@@ -20,7 +20,9 @@ You need Windows 11, or Windows 10 in its last version (22H2).
 
 Then [add your music](./quick-guide.md#add-your-music).
 
-The installer adds the app and its entry in the Start menu, and changes nothing else in Windows.
+The installer adds the app and its entry in the Start menu. Windows then also offers the app under
+[**Open with**](./playing.md#open-files-from-explorer-or-a-file-manager) for songs and videos. It
+does not become the default for any of them, and nothing else in Windows changes.
 
 ### If Windows warns you
 
@@ -59,8 +61,9 @@ or later, such as Ubuntu 24.04, Debian 13 and Fedora 44, and on Arch Linux.
 Then [add your music](./quick-guide.md#add-your-music).
 
 To find the app in the application menu of your desktop, choose **Settings** in the app, then
-**Application Menu**, and turn on **Show in the application menu**. If you move the file later,
-open it from its new place and turn that on again.
+**Application Menu**, and turn on **Show in the application menu**. Your file manager then also offers
+the app for [songs and videos](./playing.md#open-files-from-explorer-or-a-file-manager). If you move
+the file later, open it from its new place and turn that on again.
 
 Do not open the file as an administrator, and do not put it where only an administrator can write.
 It could not update itself there.

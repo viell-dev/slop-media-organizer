@@ -9,7 +9,7 @@ use media_organizer::{
     tags::Field,
 };
 
-use super::{Library, Target};
+use super::{At, Library, Target};
 use crate::ui::{guide, replaygain};
 
 /// The calculations for the list. For those that take all files as one, the tag editor shows which
@@ -79,23 +79,23 @@ impl Library {
             "add-to-playlist",
             &["<Control>Return", "<Control>KP_Enter"],
             |library| {
-                library.add_to_playlist(library.selected_songs(false), false);
+                library.add_to_playlist(library.selected_songs(false), At::End);
             },
         );
         add(
             "play-next",
             &["<Control><Shift>Return", "<Control><Shift>KP_Enter"],
             |library| {
-                library.add_to_playlist(library.selected_songs(false), true);
+                library.add_to_playlist(library.selected_songs(false), At::Next);
             },
         );
         add("add-subtracks-to-playlist", &[], |library| {
-            library.add_to_playlist(library.selected_songs(true), false);
+            library.add_to_playlist(library.selected_songs(true), At::End);
         });
         // For the chosen row of the Navigation panel, which is what the list shows.
         add("play-listed", &[], |library| library.play_listed());
         add("add-listed-to-playlist", &[], |library| {
-            library.add_to_playlist(library.listed_songs(), false);
+            library.add_to_playlist(library.listed_songs(), At::End);
         });
         Self::add_player_actions(&add);
         let video = Rc::downgrade(&self.player.video);

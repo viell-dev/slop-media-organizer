@@ -43,7 +43,8 @@ and do not move the program by itself.
 - **To change to the installer**, close the app, install it, and delete the folder.
 - **To remove the app**, delete the folder.
 
-Windows shows the name of the app in its media controls only if you use the installer.
+Windows shows the name of the app in its media controls only if you use the installer, and only then
+offers it for [songs and videos](./playing.md#open-files-from-explorer-or-a-file-manager).
 
 ## Debian, Ubuntu and Fedora
 
@@ -106,6 +107,8 @@ Open **Media Organizer** from the application menu of your desktop, or run
 `~/.local/bin/media-organizer`. The entry in the menu needs `~/.local/bin` in the `PATH` of your
 desktop session.
 
+- **To have the app offered for songs and videos** in your file manager, run
+  `update-desktop-database ~/.local/share/applications`. Some desktops find it without that.
 - **To update**, unpack the newer archive in the same way, over the files that are there. This
   copy of the app does not look for newer versions.
 - **To remove the app**, delete its files:

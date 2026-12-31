@@ -23,7 +23,7 @@ use windows::{
 
 use super::{
     super::{live::unread_song, player::Repeat},
-    Library, build, input, paths,
+    At, Library, build, input, paths,
     play::{offers, picture_block, tag},
     row, wait_for,
 };
@@ -140,7 +140,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     for name in ["a.flac", "ü c.flac"] {
         input::click_row(&library.canvas, row(&library, name));
-        library.add_to_playlist(library.selected_songs(false), false);
+        library.add_to_playlist(library.selected_songs(false), At::End);
     }
     wait_for(|| desktop.session().is_some());
     wait_for(|| desktop.offers([false, true]));

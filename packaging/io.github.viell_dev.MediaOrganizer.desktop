@@ -5,7 +5,10 @@ Comment=Play and organize your media library
 # A language counts here once it is signed off in po/languages. A test compares the two.
 #Comment[en_GB]=Play and organise your media library
 #Comment[sv]=Spela upp och organisera ditt mediebibliotek
-Exec=media-organizer
+Exec=media-organizer %F
 Icon=io.github.viell_dev.MediaOrganizer
 Terminal=false
 Categories=AudioVideo;Audio;
+# What the app plays, with the names that older systems have for some types. A test compares them with
+# the app.
+MimeType=application/vnd.ms-asf;audio/aac;audio/flac;audio/matroska;audio/mp2;audio/mp4;audio/mpeg;audio/ogg;audio/vnd.wave;audio/x-aifc;audio/x-aiff;audio/x-ape;audio/x-dff;audio/x-dsf;audio/x-flac+ogg;audio/x-m4b;audio/x-matroska;audio/x-ms-wma;audio/x-musepack;audio/x-opus+ogg;audio/x-speex;audio/x-speex+ogg;audio/x-tak;audio/x-tta;audio/x-vorbis+ogg;audio/x-wav;audio/x-wavpack;video/matroska;video/mp2t;video/mp4;video/mpeg;video/ogg;video/quicktime;video/vnd.avi;video/webm;video/x-flv;video/x-m4v;video/x-matroska;video/x-ms-asf;video/x-ms-wmv;video/x-msvideo;video/x-theora+ogg;
