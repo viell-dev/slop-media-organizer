@@ -385,12 +385,17 @@ impl Camera {
         let snapshot = gtk::Snapshot::new();
         snapshot.scale(scale, scale);
         let draw = |widget: &gtk::Widget| {
+            // While a widget waits to be laid out or drawn anew, as after a text in it has changed,
+            // there is nothing to see of it.
             let (width, height) = (widget.width(), widget.height());
-            // While a widget waits to be laid out anew, as after a text in it has changed, its
-            // picture is empty.
-            let paintable = || gtk::WidgetPaintable::new(Some(widget));
-            wait_for(|| paintable().intrinsic_width() > 0);
-            paintable().snapshot(&snapshot, f64::from(width), f64::from(height));
+            let picture = || {
+                let picture = gtk::Snapshot::new();
+                let paintable = gtk::WidgetPaintable::new(Some(widget));
+                paintable.snapshot(&picture, f64::from(width), f64::from(height));
+                picture.to_node()
+            };
+            wait_for(|| picture().is_some());
+            snapshot.append_node(picture().expect("the window is drawn"));
         };
         draw(window.upcast_ref());
         if let Some(menu) = menu {
