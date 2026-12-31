@@ -10,6 +10,7 @@
 //! have just read, and would only repeat it, so each reading is longer than what they can keep.
 
 mod compare;
+mod emphasis;
 mod marks;
 mod song;
 #[cfg_attr(windows, path = "cd/windows.rs")]
@@ -30,6 +31,7 @@ use std::{
 };
 
 use compare::{MARGIN, Merged, Take, merge};
+use emphasis::Treble;
 pub(crate) use song::Song;
 pub use system::Drive;
 #[cfg(windows)]
@@ -73,6 +75,11 @@ const MOST_FAILURES: usize = 2;
 /// twice the margin, a shifted one cannot be lined up before the scratch.
 const AROUND: u32 = 3 * MARGIN;
 
+/// What the four bits say that a disc has for each track. For one with files, the first of these has
+/// another meaning.
+const EMPHASIS: u8 = 1;
+const DATA: u8 = 4;
+
 /// What is between the last track of the first session and the first one of the second session.
 const BETWEEN_SESSIONS: u32 = 11_400;
 
@@ -87,6 +94,9 @@ pub struct Track {
     pub length: u32,
     /// Whether it has files in place of a song.
     pub data: bool,
+    /// Whether the treble of the song is louder on the disc than it should sound, which a CD player turns
+    /// down again. This is called pre-emphasis.
+    pub emphasis: bool,
 }
 
 /// What is on a CD, which also tells one from another.
@@ -99,8 +109,8 @@ pub struct Contents {
 /// What a drive says about the disc in it.
 #[derive(Debug, Default)]
 struct Table {
-    /// The number of each track, its first sector and whether it has files.
-    tracks: Vec<(u8, u32, bool)>,
+    /// The number of each track, its first sector and its four bits.
+    tracks: Vec<(u8, u32, u8)>,
     /// Where the last track ends.
     end: u32,
     /// Where the last session starts, if there are several.
@@ -118,6 +128,9 @@ pub(crate) struct Reading<'a> {
     pub to: &'a Path,
     /// Whether to read each part until two readings of it agree, or only once.
     pub again: bool,
+    /// Whether the file has the sound exactly as it is on the disc, also if the treble of the song is
+    /// too loud there.
+    pub raw: bool,
 }
 
 /// How reading a song went.
@@ -218,14 +231,15 @@ impl From<Table> for Contents {
         let starts = table.tracks.iter().map(|&(_, start, _)| start);
         let ends = starts.skip(1).chain([table.end]);
         let tracks = table.tracks.iter().zip(ends);
-        let tracks = tracks.map(|(&(number, start, data), end)| {
+        let tracks = tracks.map(|(&(number, start, bits), end)| {
             let gap = table.session.is_some_and(|session| session == end);
             let end = end.saturating_sub(if gap { BETWEEN_SESSIONS } else { 0 });
             Track {
                 number,
                 start,
                 length: end.saturating_sub(start),
-                data,
+                data: bits & DATA != 0,
+                emphasis: bits & (DATA | EMPHASIS) == EMPHASIS,
             }
         });
         Self {
@@ -327,18 +341,22 @@ impl Reading<'_> {
         };
         let (mut doubtful, mut lost) = (Vec::new(), Vec::new());
         let mut before = Vec::new();
+        let mut treble = (song.emphasis && !self.raw).then(Treble::default);
         for part in 0..parts {
             let first = |part| song.start + share(song.length, part, parts);
             let range = first(part)..first(part + 1);
             let (merged, readings) = reader.part(&range, &before)?;
-            let sound = merged.sound;
-            file.write_all(sound.as_flattened())?;
+            let mut sound = merged.sound;
             let from = range.start - song.start;
             doubtful.extend(merged.doubtful.iter().map(|sector| from + sector));
             lost.extend(merged.lost.iter().map(|sector| from + sector));
             outcome.readings = outcome.readings.max(readings);
             let tail = sound.len().saturating_sub((MARGIN * FRAMES) as usize);
             before = sound[tail..].to_vec();
+            if let Some(treble) = &mut treble {
+                treble.turn_down(&mut sound);
+            }
+            file.write_all(sound.as_flattened())?;
         }
         outcome.doubtful = places(&doubtful);
         outcome.lost = places(&lost);

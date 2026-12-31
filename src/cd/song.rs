@@ -5,10 +5,12 @@ use std::{
     path::Path,
 };
 
-use super::{AT_ONCE, Contents, Drive, FRAMES, Frame, SECTOR, Source, Track, header};
+use super::{
+    AT_ONCE, Contents, Drive, FRAMES, Frame, SECTOR, Source, Track, emphasis::Treble, header,
+};
 
-/// A song of a CD that can be read from any place on. Each part of it is only read once, and is silent
-/// if the drive cannot read it.
+/// A song of a CD that can be read from any place on, as a CD player plays it. Each part of it is only
+/// read once, and is silent if the drive cannot read it.
 #[derive(Debug)]
 pub(crate) struct Song<S> {
     source: S,
@@ -22,6 +24,7 @@ pub(crate) struct Song<S> {
     /// The sound that was read last, and which byte of the file it starts at.
     sound: Vec<Frame>,
     start: u64,
+    treble: Treble,
 }
 
 impl Song<Drive> {
@@ -46,6 +49,7 @@ impl<S: Source> Song<S> {
             place: 0,
             sound: Vec::new(),
             start: 0,
+            treble: Treble::default(),
         };
         song.read_from(0)?;
         Ok(song)
@@ -64,13 +68,23 @@ impl<S: Source> Song<S> {
     /// Read the sound from a sector of the song on, which is silent if that fails.
     fn read_from(&mut self, sector: u32) -> io::Result<()> {
         let sectors = AT_ONCE.min(self.track.length - sector);
+        let end = self.start + self.sound.as_flattened().len() as u64;
+        if self.sector(sector) != end {
+            self.treble = Treble::default();
+        }
         self.sound.clear();
         self.sound
             .resize((sectors * FRAMES) as usize, Frame::default());
         self.start = self.sector(sector);
         let start = self.track.start + sector;
         let read = self.source.read(start, &mut self.sound);
-        read.inspect_err(|_| self.sound.fill(Frame::default()))
+        if read.is_err() {
+            self.sound.fill(Frame::default());
+        }
+        if self.track.emphasis {
+            self.treble.turn_down(&mut self.sound);
+        }
+        read
     }
 }
 

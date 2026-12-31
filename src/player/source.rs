@@ -21,7 +21,8 @@ const ROUND: f64 = 8_589_934_592.0 / 90_000.0;
 const END: i64 = 3;
 const BACK: i64 = 2;
 
-/// Windows has no files with the sound of a music CD.
+/// Windows has no files with the sound of a music CD. Those that gvfs shows on Linux have it as it is on
+/// the disc, also where a CD player turns the treble down.
 type CdSong = cd::Song<cd::Drive>;
 
 impl Stream for CdSong {
@@ -38,22 +39,14 @@ impl Stream for CdSong {
     }
 }
 
-/// Whether a path is that of a song that libmpv can only read through this program.
-fn is_own(path: &Path) -> bool {
-    cfg!(windows) && is_on_cd(path)
-}
-
-/// Let libmpv open the [addresses](address) that only this program knows.
+/// Let libmpv open the [addresses](address) of songs on a CD, which only this program knows.
 pub(super) fn add_own(mpv: &Mpv) -> Result<(), Error> {
-    if cfg!(windows) {
-        stream::add::<CdSong>(mpv)?;
-    }
-    Ok(())
+    stream::add::<CdSong>(mpv)
 }
 
 /// Find out why a file cannot be opened, if so.
 pub(super) fn check(path: &Path) -> io::Result<()> {
-    if is_own(path) {
+    if is_on_cd(path) {
         <CdSong as Stream>::open(path).map(drop)
     } else {
         File::open(path).map(drop)
@@ -62,7 +55,7 @@ pub(super) fn check(path: &Path) -> io::Result<()> {
 
 /// The address of a file.
 pub(super) fn address(path: &Path) -> String {
-    if is_own(path) {
+    if is_on_cd(path) {
         let name = CdSong::NAME.to_string_lossy();
         return format!("{name}://{}", path.display());
     }

@@ -50,6 +50,8 @@ pub(super) fn look_up(song: &Path, _: u8) -> io::Result<(Stat, Texts)> {
 fn texts(cd: &gio::FileInfo, own: &gio::FileInfo) -> Texts {
     let text = |info: &gio::FileInfo, key| {
         let text = info.attribute_string(key).map(String::from);
+        // Some discs have a space where a name is missing.
+        let text = text.map(|text| text.trim().to_owned());
         text.filter(|text| !text.is_empty())
     };
     Texts {
@@ -79,7 +81,7 @@ mod tests {
         assert_eq!(found.artist.as_deref(), Some("Ada Fern & Nora Vale"));
         assert_eq!(found.album.as_deref(), Some("Paper Lanterns"));
         assert_eq!(found.album_artist.as_deref(), Some("Ada Fern"));
-        let none = texts(&info("", ""), &gio::FileInfo::new());
+        let none = texts(&info("", " "), &gio::FileInfo::new());
         assert!(none.title.is_none() && none.album.is_none());
         assert!(none.artist.is_none() && none.album_artist.is_none());
     }

@@ -57,6 +57,8 @@ pub struct Ripping {
     pub disc: Arc<Disc>,
     /// Whether to read each until two readings agree.
     pub again: bool,
+    /// Whether to leave the treble of songs with [pre-emphasis](Track::emphasis) as it is on the disc.
+    pub raw: bool,
     /// The pictures for them, by their numbers.
     pub pictures: BTreeMap<u8, Arc<pictures::Edit>>,
 }
@@ -244,6 +246,7 @@ impl Ripping {
             number,
             to: &to,
             again: self.again,
+            raw: self.raw,
         };
         let drive = (self.disc.drive)();
         let drive = drive.map_err(|error| {
