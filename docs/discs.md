@@ -64,8 +64,8 @@ Where the files go:
 | The library for DVDs | Your system's    | `libdvdcss-2.dll` in the folder `bin` of the app                               |
 | The library for keys | Your system's    | `libaacs.dll`, `libgcrypt-20.dll` and `libgpg-error-0.dll` in the folder `bin` |
 
-Of these, only MakeMKV on Linux has been tried with the app. UHD discs (4K), which also need a
-drive that can read them, have not been tried.
+Of these, `libdvdcss` and MakeMKV have been tried with the app, both on Linux. UHD discs (4K),
+which also need a drive that can read them, have not been tried.
 
 ## A disc in the drive
 
