@@ -6,9 +6,10 @@ something, and it says so before it starts.
 
 ## Volume
 
-The slider at the right end of the player sets the volume, and the speaker beside it turns the
-sound off and on again (Ctrl+M). At 100%, a file is as loud as it was made. This volume belongs to
-the app, and the volume of your computer stays as it is.
+The slider at the right end of the player sets the volume, and the keys I and K turn it up and down
+by 5%. The speaker beside the slider turns the sound off and on again (Ctrl+M). At 100%, a file is
+as loud as it was made. This volume belongs to the app, and the volume of your computer stays as it
+is.
 
 ## Play all songs equally loud
 

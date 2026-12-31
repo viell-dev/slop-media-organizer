@@ -197,14 +197,9 @@ impl Canvas {
             Key::End | Key::KP_End => Move::Bottom,
             Key::Left | Key::KP_Left => Move::Left,
             Key::Right | Key::KP_Right => Move::Right,
-            Key::space | Key::KP_Space => {
-                let how = if ctrl {
-                    Select::Add
-                } else if shift {
-                    Select::Extend
-                } else {
-                    Select::Replace
-                };
+            // Without them, the key is one of the player.
+            Key::space | Key::KP_Space if ctrl || shift => {
+                let how = if ctrl { Select::Add } else { Select::Extend };
                 self.grid_mut().select(cursor, how);
                 return Stop;
             }

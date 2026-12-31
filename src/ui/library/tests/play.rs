@@ -2,7 +2,10 @@
 
 use std::{cell::RefCell, fs, path::Path, time::Duration};
 
-use gtk::prelude::*;
+use gtk::{
+    gdk::{Key, ModifierType},
+    prelude::*,
+};
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
 use media_organizer::{
     grid::MarkKind,
@@ -10,7 +13,10 @@ use media_organizer::{
     tags::{self, Custom, Field, Fields},
 };
 
-use crate::ui::{canvas::assert_label, testing::widgets};
+use crate::ui::{
+    canvas::assert_label,
+    testing::{press_key, widgets},
+};
 
 use super::{
     super::now_playing::NowPlaying,
@@ -367,6 +373,7 @@ pub(super) fn bar(app: &gtk::Application) {
     input::click_row(&library.canvas, row(&library, "plain.flac"));
     activate(&library, "add-to-playlist");
     let songs = &player.playlist.canvas;
+    keys(&window, &library);
     input::double_click_row(songs, 1);
     assert_eq!(player.text.text(), "2/2 · plain.flac");
     wait_for(|| size().is_none());
@@ -385,6 +392,88 @@ pub(super) fn bar(app: &gtk::Application) {
     wait_for(|| player.text.text() == "plain.flac");
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// The keys without Ctrl, with a playlist of two songs. They are pressed in the window, where those
+/// come that the widget with the focus has no use for.
+fn keys(window: &gtk::ApplicationWindow, library: &Library) {
+    let player = &library.player;
+    let none = ModifierType::empty();
+    let hold = |key| assert!(press_key(window, key, none));
+    let release = |key: Key| {
+        for item in window.observe_controllers().snapshot() {
+            if let Ok(keys) = item.downcast::<gtk::EventControllerKey>() {
+                keys.emit_by_name::<()>("key-released", &[&key, &0u32, &none]);
+            }
+        }
+    };
+    let press = |key| {
+        hold(key);
+        release(key);
+    };
+    let time = |text: &str| wait_for(|| player.time.text() == text);
+    let plays = |text: &str| wait_for(|| player.text.text() == text);
+    let (first, second) = ("1/2 · Björk · Long · Homogenic (1997)", "2/2 · plain.flac");
+    // The player only goes to another place once it has opened the file.
+    let opened = || {
+        wait_for(|| player.time.text().ends_with(" / 1:00") && player.time.text() != "0:00 / 1:00");
+    };
+
+    input::double_click_row(&player.playlist.canvas, 1);
+    opened();
+    assert!(offers(library, "Pause"));
+    hold(Key::space);
+    hold(Key::space);
+    assert!(offers(library, "Play"), "holding it does not go on");
+    release(Key::space);
+
+    // Quick presses add up, and Caps Lock makes no difference.
+    player.seek_to(Duration::from_secs(20));
+    press(Key::l);
+    press(Key::L);
+    time("0:40 / 1:00");
+    press(Key::j);
+    time("0:30 / 1:00");
+    assert!(!press_key(window, Key::l, ModifierType::CONTROL_MASK));
+    release(Key::l);
+
+    // A key that is held stays in the song. Pressing it again leads to the next one, if there is one.
+    for _ in 0..9 {
+        hold(Key::l);
+    }
+    time("0:50 / 1:00");
+    release(Key::l);
+    press(Key::l);
+    time("0:50 / 1:00");
+    assert_eq!(player.text.text(), second);
+    // The way back leads to the start first, and then to the song before.
+    for _ in 0..9 {
+        hold(Key::j);
+    }
+    release(Key::j);
+    time("0:00 / 1:00");
+    assert_eq!(player.text.text(), second);
+    press(Key::j);
+    plays(first);
+    opened();
+    press(Key::j);
+    time("0:00 / 1:00");
+    assert_eq!(player.text.text(), first, "nothing comes before it");
+    player.seek_to(Duration::from_secs(55));
+    press(Key::l);
+    plays(second);
+
+    player.volume.set_value(90.0);
+    for _ in 0..3 {
+        press(Key::i);
+    }
+    assert_eq!(player.level.text(), "100%");
+    activate(library, "mute");
+    press(Key::i);
+    assert!(!player.mute.is_active() && player.heard() > 99.0);
+    press(Key::k);
+    assert_eq!(player.level.text(), "95%");
+    player.volume.set_value(45.0);
 }
 
 /// What a drag of the track that began before does after another song, or at the end.
