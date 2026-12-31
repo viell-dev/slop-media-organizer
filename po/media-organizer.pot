@@ -8730,6 +8730,14 @@ msgid_plural "Could not add {folders} folders"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/ui/library/adding.rs
+msgid "The app opens one folder at a time"
+msgstr ""
+
+#: src/ui/library/adding.rs
+msgid "For a single file, open the folder that it is in. To add several folders, drag them to this window."
+msgstr ""
+
 #: src/ui/library/artwork.rs src/ui/library/now_playing.rs
 msgid "Cover"
 msgstr ""

@@ -21,7 +21,8 @@ app shows it there instead.
 From a terminal, the program takes a folder, as in `media-organizer ~/Music`. The app then shows
 that folder, and adds it to the library first if it is in none of its folders. If the app is open
 already, its window shows the folder. On Windows, the program is `media-organizer.exe` in the
-folder `%LOCALAPPDATA%\Programs\Media Organizer\bin`.
+folder `%LOCALAPPDATA%\Programs\Media Organizer\bin`. It does not open a single file, or several
+folders at once.
 
 A library folder is listed by the last part of its path. If two have the same name, the folder
 above each follows in parentheses, as in `Music (old)` and `Music (new)`.

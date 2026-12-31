@@ -72,6 +72,17 @@ mod wizard;
 
 pub(in crate::ui) use translations::translate;
 
+/// The window of the library, which shows a folder as soon as its index is open.
+fn build(
+    app: &gtk::Application,
+    paths: &Paths,
+    folder: Option<PathBuf>,
+) -> (gtk::ApplicationWindow, Rc<Library>) {
+    let (window, library) = super::build(app, paths);
+    library.state.borrow_mut().deferred = folder;
+    (window, library)
+}
+
 /// Data, settings and the places of **This device** inside a test's own folder, so that no test lists
 /// a real one, and no sound.
 fn paths(dir: &Path) -> Paths {
@@ -163,12 +174,12 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     fs::create_dir(music.join("New")).unwrap();
     fs::copy(&fixture, &new).unwrap();
     let instance = Instance::default();
-    instance.present(app, || Some(paths.clone()), Some(music.join("New")));
+    instance.present(app, || Some(paths.clone()), vec![music.join("New")]);
     let library = instance.library.borrow().upgrade().unwrap();
     wait_for(|| library.summary.text() == "New · 1 file");
     wait_for_library(&library, 6, 1);
     // Starting again presents the same window, showing the folder asked for.
-    instance.present(app, || Some(paths.clone()), Some(music.join("Album")));
+    instance.present(app, || Some(paths.clone()), vec![music.join("Album")]);
     wait_for(|| library.summary.text() == "Album · 3 files");
     assert_eq!(title_of(&library, "a.flac"), "Zulu");
     let window = library.window.upgrade().unwrap();
@@ -178,7 +189,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
         &library,
         &dir.path().join("Extra"),
         &music.join("New"),
-        |folder| instance.present(app, || Some(paths.clone()), Some(folder)),
+        |folder| instance.present(app, || Some(paths.clone()), vec![folder]),
     );
     remove_folder(&library, &music, &paths.database);
     window.close();
@@ -816,6 +827,7 @@ fn queued_addition(library: &Rc<Library>, extra: &Path, new: &Path, present: imp
     let (dialog, view) = editor_dialog("Edit Tags of 1 File");
     wait_for(|| view.frame.status.text().is_empty());
     present(new.to_owned());
+    wait_for(|| library.state.borrow().deferred.is_some());
     wait_for(|| library.state.borrow().is_idle());
     assert_eq!(
         library.state.borrow().roots.len(),

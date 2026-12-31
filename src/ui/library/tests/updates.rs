@@ -52,7 +52,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     paths.copy = Some(App::new(copy.clone(), VERSION, &releases).unwrap());
 
     let instance = Instance::default();
-    instance.present(app, || Some(paths.clone()), None);
+    instance.present(app, || Some(paths.clone()), Vec::new());
     let library = instance.library.borrow().upgrade().unwrap();
     let updates = library.updates.as_ref().unwrap();
     wait_for(|| settled(&library, 0, 0) && updates.button.is_visible());
@@ -173,7 +173,7 @@ pub(super) fn by_hand(app: &gtk::Application) {
     let releases = format!("http://{}/releases", server.address);
     paths.copy = Some(App::new(copy, VERSION, &releases).unwrap());
     let instance = Instance::default();
-    instance.present(app, || Some(paths.clone()), None);
+    instance.present(app, || Some(paths.clone()), Vec::new());
     let library = instance.library.borrow().upgrade().unwrap();
     let updates = library.updates.as_ref().unwrap();
     wait_for(|| settled(&library, 0, 0) && updates.button.is_visible());
@@ -197,7 +197,7 @@ pub(super) fn channels(app: &gtk::Application) {
     let releases = format!("http://{}/releases", server.address);
     paths.copy = Some(App::new(copy.clone(), VERSION, &releases).unwrap());
     let instance = Instance::default();
-    instance.present(app, || Some(paths.clone()), None);
+    instance.present(app, || Some(paths.clone()), Vec::new());
     let library = instance.library.borrow().upgrade().unwrap();
     wait_for(|| settled(&library, 0, 0));
     choose_a_channel(&library);

@@ -42,23 +42,20 @@ impl Instance {
         Rc::clone(&self.next)
     }
 
-    /// Present the library window, building it on first use, and show `folder` in it. The
-    /// folder is added to the library first if no library folder contains it. There are no `paths` if
-    /// an earlier version has the library.
+    /// Present the library window, building it on first use, and [open](Library::open) what the app was
+    /// started with. There are no `paths` if an earlier version has the library.
     pub(in crate::ui) fn present(
         &self,
         app: &gtk::Application,
         paths: impl FnOnce() -> Option<Paths>,
-        folder: Option<PathBuf>,
+        given: Vec<PathBuf>,
     ) {
         let library = self.library.borrow().upgrade();
         if let Some(library) = library
             && let Some(window) = library.window.upgrade()
         {
             window.present();
-            if let Some(folder) = folder {
-                library.show_folder(folder);
-            }
+            library.open(given);
             return;
         }
         // GTK asks for the window again after it has asked for a folder.
@@ -79,11 +76,12 @@ impl Instance {
                 Err(error) => paths.unusable = Some(error.to_string()),
             }
         }
-        let (window, library) = build(app, &paths, folder);
+        let (window, library) = build(app, &paths);
         let set = library.next.set(self.next());
         assert!(set.is_ok(), "the library is new");
         *self.library.borrow_mut() = Rc::downgrade(&library);
         window.present();
+        library.open(given);
     }
 
     fn refuse(&self, app: &gtk::Application) {

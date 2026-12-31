@@ -14,7 +14,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // A copy without updates and without an entry in the application menu.
     let paths = paths(dir.path());
     let instance = Instance::default();
-    instance.present(app, || Some(paths.clone()), None);
+    instance.present(app, || Some(paths.clone()), Vec::new());
     let library = instance.library.borrow().upgrade().unwrap();
     wait_for_library(&library, 0, 0);
     let window = library.window.upgrade().unwrap();

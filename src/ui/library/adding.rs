@@ -1,6 +1,9 @@
 //! Add folders to the library: with a dialog, from the file manager, and while it is empty.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{
+    path::PathBuf,
+    rc::{Rc, Weak},
+};
 
 use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::{
@@ -73,6 +76,20 @@ impl Library {
         {
             self.show_folder(path);
         }
+    }
+
+    /// Show the folder that the app was started with, and add it to the library first if no library
+    /// folder contains it. Say so if it was anything else.
+    pub(super) fn open(self: &Rc<Self>, given: Vec<PathBuf>) {
+        let window = self.window.upgrade().filter(|_| !given.is_empty());
+        let Some(window) = window else { return };
+        let library = Rc::downgrade(self);
+        // Windows only puts a message in the middle of a window that has its size, which it gets with
+        // the first frame.
+        window.add_tick_callback(move |_, _| {
+            glib::spawn_future_local(open(library.clone(), given.clone()));
+            glib::ControlFlow::Break
+        });
     }
 
     /// Add the folders that are dropped on the window, as **Add Folder** does.
@@ -203,5 +220,25 @@ impl Library {
         self.show_requested();
         self.send(Job::Refresh(what));
         self.update_summary();
+    }
+}
+
+async fn open(library: Weak<Library>, mut given: Vec<PathBuf>) {
+    let one = given.pop().filter(|_| given.is_empty());
+    // A share or a drive can take long to say what it is. One that is away may have the folder.
+    let look = gio::spawn_blocking(|| one.filter(|path| !path.is_file()));
+    let folder = look.await.expect("looking at a path does not panic");
+    let Some(library) = library.upgrade() else {
+        return;
+    };
+    match folder {
+        Some(folder) => library.show_folder(folder),
+        None => library.refuse(
+            tr!("The app opens one folder at a time"),
+            tr!(
+                "For a single file, open the folder that it is in. To add several folders, drag them \
+                 to this window."
+            ),
+        ),
     }
 }

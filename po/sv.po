@@ -8734,6 +8734,14 @@ msgid_plural "Could not add {folders} folders"
 msgstr[0] "Kunde inte lägga till {folders} mapp"
 msgstr[1] "Kunde inte lägga till {folders} mappar"
 
+#: src/ui/library/adding.rs
+msgid "The app opens one folder at a time"
+msgstr "Appen öppnar en mapp i taget"
+
+#: src/ui/library/adding.rs
+msgid "For a single file, open the folder that it is in. To add several folders, drag them to this window."
+msgstr "Öppna mappen som filen ligger i om det är en enstaka fil. Dra mapparna till det här fönstret om du vill lägga till flera."
+
 #: src/ui/library/artwork.rs src/ui/library/now_playing.rs
 msgid "Cover"
 msgstr "Omslag"

@@ -57,10 +57,8 @@ const TRAILING: i32 = 16;
 /// What the window shows when it opens.
 #[derive(Clone, Debug)]
 pub(crate) enum Start {
-    /// The library.
-    Empty,
-    /// The library, showing this folder. It is added to the library if necessary.
-    Folder(PathBuf),
+    /// The library. If this is one folder, it shows that, and adds it if necessary.
+    Library(Vec<PathBuf>),
     /// Generated rows for trying out the grid.
     Synthetic(u32),
 }
@@ -95,7 +93,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
     prepare_dvds();
     language::start();
     set_locale();
-    let folder = match start {
+    let given = match start {
         Start::Synthetic(rows) => {
             let app = gtk::Application::builder()
                 .application_id(APP_ID)
@@ -105,8 +103,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
             app.connect_activate(move |app| synthetic(app, rows).present());
             return app.run_with_args(&ARGS);
         }
-        Start::Empty => None,
-        Start::Folder(folder) => Some(folder),
+        Start::Library(given) => given,
     };
     // One process per session owns the library. Starting another passes its folder to it.
     let app = gtk::Application::builder()
@@ -118,19 +115,20 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
     app.connect_startup(on_startup);
     app.connect_activate({
         let instance = Rc::clone(&instance);
-        move |app| instance.present(app, library::Paths::user, None)
+        move |app| instance.present(app, library::Paths::user, Vec::new())
     });
     app.connect_open(move |app, files, _| {
-        let folder = files.first().and_then(gio::prelude::FileExt::path);
-        instance.present(app, library::Paths::user, folder);
+        let given = files.iter().filter_map(gio::prelude::FileExt::path);
+        instance.present(app, library::Paths::user, given.collect());
     });
     if let Err(error) = app.register(gio::Cancellable::NONE) {
         eprintln!("Could not start: {error}");
         return glib::ExitCode::FAILURE;
     }
-    if let Some(folder) = folder {
+    if !given.is_empty() {
         // Handled here or, when the library already runs, in that process.
-        app.open(&[gio::File::for_path(folder)], "");
+        let files: Vec<_> = given.iter().map(gio::File::for_path).collect();
+        app.open(&files, "");
     }
     let code = app.run_with_args(&ARGS);
     picture::clear();

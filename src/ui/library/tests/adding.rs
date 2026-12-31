@@ -51,6 +51,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert!(button.is_sensitive());
     stay_below_the_toolbar(&window, &library);
     drop_folders(&window, &library, &music);
+    start_with(&library, &music);
     play_rows(&library);
     window.close();
     wait_for(|| !window.is_visible());
@@ -118,6 +119,19 @@ fn drop_folders(window: &gtk::ApplicationWindow, library: &Library, music: &Path
     assert_eq!(folders, ["First", "Second", "Third"]);
     wait_for(|| library.summary.text() == "Third · 0 files");
     assert!(!enabled(library, "play-listed"));
+}
+
+/// The app can be started with what Explorer gives it, such as the files that are dropped on its icon.
+fn start_with(library: &Rc<Library>, music: &Path) {
+    for given in [&["First/a.flac"][..], &["First", "Second"]] {
+        library.open(given.iter().map(|name| music.join(name)).collect());
+        respond("_Close");
+    }
+    let folders = library.navigation.below(&["My Library"]);
+    assert_eq!(folders, ["First", "Second", "Third"]);
+    assert_eq!(library.summary.text(), "Third · 0 files");
+    library.open(vec![music.join("First")]);
+    wait_for(|| library.summary.text() == "First · 2 files");
 }
 
 fn play_rows(library: &Library) {

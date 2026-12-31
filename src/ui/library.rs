@@ -190,18 +190,13 @@ impl Paths {
     }
 }
 
-fn build(
-    app: &gtk::Application,
-    paths: &Paths,
-    folder: Option<PathBuf>,
-) -> (gtk::ApplicationWindow, Rc<Library>) {
+fn build(app: &gtk::Application, paths: &Paths) -> (gtk::ApplicationWindow, Rc<Library>) {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
         .build();
     dialog::fill_when_maximized(&window);
     let library = Library::new(&window, paths);
-    library.state.borrow_mut().deferred = folder;
     library.install_actions(app, &window);
     file_manager::install(&window);
     library.connect_search();

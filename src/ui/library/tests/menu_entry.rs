@@ -18,7 +18,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let mut paths = paths(dir.path());
     paths.menu_entry = Some(entry.clone());
     let instance = Instance::default();
-    instance.present(app, || Some(paths.clone()), None);
+    instance.present(app, || Some(paths.clone()), Vec::new());
     let library = instance.library.borrow().upgrade().unwrap();
     wait_for_library(&library, 0, 0);
     // GTK 4.14 crashes if a dialog that was closed is held for longer than the window behind it.
