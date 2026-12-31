@@ -43,6 +43,9 @@ uses [Semantic Versioning](https://semver.org/).
   many from a shop do. Until now, that video played from its start, and the menu only came when you
   chose **Disc Menu** once more
   ([#657](https://github.com/viell-dev/slop-media-organizer/issues/657)).
+- On Windows, a letter or sign that needs AltGr begins the text when you type it on a selected cell of
+  the tag editor. Until now, it was lost without a word, so that “łódź” became “dź” and “@home”
+  became “home” ([#667](https://github.com/viell-dev/slop-media-organizer/issues/667)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 
