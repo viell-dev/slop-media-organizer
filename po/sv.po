@@ -6115,9 +6115,10 @@ msgstr "Tillbaka"
 #: src/ui/cells/lyrics.rs src/ui/convert/common.rs src/ui/dialog.rs
 #: src/ui/editor.rs src/ui/editor/saving.rs src/ui/library.rs
 #: src/ui/library/forgetting.rs src/ui/library/libraries.rs
-#: src/ui/library/subtracks.rs src/ui/library/updates.rs
-#: src/ui/rename/window.rs src/ui/settings/advanced.rs
-#: src/ui/settings/mapping.rs src/ui/wizard/template/editor.rs
+#: src/ui/library/opening.rs src/ui/library/subtracks.rs
+#: src/ui/library/updates.rs src/ui/rename/window.rs
+#: src/ui/settings/advanced.rs src/ui/settings/mapping.rs
+#: src/ui/wizard/template/editor.rs
 msgid "Cancel"
 msgstr "Avbryt"
 
@@ -8713,14 +8714,6 @@ msgid_plural "Could not add {folders} folders"
 msgstr[0] "Kunde inte lägga till {folders} mapp"
 msgstr[1] "Kunde inte lägga till {folders} mappar"
 
-#: src/ui/library/adding.rs
-msgid "The app opens one folder at a time"
-msgstr "Appen öppnar en mapp i taget"
-
-#: src/ui/library/adding.rs
-msgid "For a single file, open the folder that it is in. To add several folders, drag them to this window."
-msgstr "Öppna mappen som filen ligger i om det är en enstaka fil. Dra mapparna till det här fönstret om du vill lägga till flera."
-
 #: src/ui/library/artwork.rs src/ui/library/now_playing.rs
 msgid "Cover"
 msgstr "Omslag"
@@ -9076,7 +9069,7 @@ msgstr "Vissa värden fick inte plats i filens taggar. De finns bara i bibliotek
 msgid "The library has values that did not fit into the tags of these files. They are nowhere else, and are lost if you remove them."
 msgstr "Vissa värden fick inte plats i filernas taggar. De finns bara i biblioteket och går förlorade om du tar bort filerna därifrån."
 
-#: src/ui/library/forgetting.rs
+#: src/ui/library/forgetting.rs src/ui/library/opening.rs
 msgid "Keep"
 msgstr "Behåll"
 
@@ -9426,6 +9419,34 @@ msgstr "Det här är bara början, eftersom låttexten är för lång för att v
 msgid "From {file}"
 msgstr "Från {file}"
 
+#: src/ui/library/opening.rs
+msgid "Replace the playlist?"
+msgstr "Ersätta spellistan?"
+
+#. Translators: “Keep” is the button.
+#: src/ui/library/opening.rs
+msgid "“Keep” plays the opened files now and leaves the others after them."
+msgstr "”Behåll” spelar de öppnade filerna nu och lämnar de andra efter dem."
+
+#: src/ui/library/opening.rs
+msgid "Replace"
+msgstr "Ersätt"
+
+#: src/ui/library/opening.rs
+#, rust-format
+msgid "The app cannot play {files} file"
+msgid_plural "The app cannot play {files} files"
+msgstr[0] "Appen kan inte spela {files} fil"
+msgstr[1] "Appen kan inte spela {files} filer"
+
+#: src/ui/library/opening.rs
+msgid "The app opens one folder at a time"
+msgstr "Appen öppnar en mapp i taget"
+
+#: src/ui/library/opening.rs
+msgid "To add several folders, drag them to this window."
+msgstr "Dra mapparna till det här fönstret om du vill lägga till flera."
+
 #: src/ui/library/player.rs
 msgid "Double-click a file to play it"
 msgstr "Dubbelklicka på en fil för att spela upp den"
@@ -9668,7 +9689,7 @@ msgstr "Det senaste namnbytet har ångrats, men det finns något du bör veta"
 msgid "The files are renamed, but there is something to know"
 msgstr "Filerna har bytt namn, men det finns något du bör veta"
 
-#. Translators: This ends a list of notes about a rename.
+#. Translators: This ends a list of files, or of notes about a rename.
 #: src/ui/library/renaming.rs
 #, rust-format
 msgid "and {more} more"
@@ -11636,8 +11657,8 @@ msgstr "Programmenyn"
 #. Translators: {app} is the path of this app.
 #: src/ui/settings/menu_entry.rs
 #, rust-format
-msgid "Your desktop then lists Media Organizer with its other apps, for you only. The entry opens {app}. If you move this file, turn this on again from its new place."
-msgstr "Media Organizer visas då bland dina andra program, men bara för dig. Menyposten öppnar {app}. Om du flyttar filen behöver du starta appen från den nya platsen och aktivera inställningen igen."
+msgid "Your desktop then lists Media Organizer with its other apps and offers it for songs and videos, for you only. The entry opens {app}. If you move this file, turn this on again from its new place."
+msgstr "Media Organizer visas då bland dina andra program och erbjuds för låtar och videor, men bara för dig. Menyposten öppnar {app}. Om du flyttar filen behöver du starta appen från den nya platsen och aktivera inställningen igen."
 
 #. Translators: “This copy” is this copy of the app. {program} is a path.
 #: src/ui/settings/menu_entry.rs

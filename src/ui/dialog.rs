@@ -134,6 +134,21 @@ pub(super) fn is_minimized(window: &impl IsA<gtk::Window>) -> bool {
     surface.is_some_and(|surface| surface.state().contains(gdk::ToplevelState::MINIMIZED))
 }
 
+/// Show a window in front of those of other programs, if the system lets it.
+pub(super) fn bring_to_front(window: &impl IsA<gtk::Window>) {
+    let window = window.upcast_ref::<gtk::Window>();
+    window.present();
+    // GTK only does this for a window that does not show yet.
+    #[cfg(windows)]
+    if let Some(surface) = window.surface().and_downcast::<Win32Surface>() {
+        #[expect(unsafe_code, reason = "GTK has no call for this")]
+        // SAFETY: the window belongs to this process, and is there while it has a surface.
+        unsafe {
+            let _ = SetForegroundWindow(HWND(surface.handle().0));
+        }
+    }
+}
+
 /// Have the window behind one that closes come to the front before that one is gone. Windows can
 /// choose that of another program otherwise, such as after an alert or a file dialog.
 #[cfg(windows)]

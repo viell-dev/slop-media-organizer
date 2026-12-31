@@ -30,14 +30,14 @@ pub use self::{
         Blocked, Changed, FileEdits, Opened, Planned, Progress, Records, SEPARATOR, SongPlan,
         Unavailable, clock, printable_string,
     },
-    scan::{EXTENSIONS, Scan, scan, scan_until},
+    scan::{EXTENSIONS, Scan, is_media, scan, scan_until},
 };
 
 pub(crate) use self::{
     columns::column_title,
     load::load_fed,
     records::{duration, megabytes, printable, resolution, root_name},
-    scan::{Errors, Media, file_key, is_media, is_trash, path_key, walk},
+    scan::{Errors, Media, file_key, is_trash, path_key, walk},
 };
 
 #[cfg(test)]

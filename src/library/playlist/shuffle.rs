@@ -135,11 +135,13 @@ impl Loop {
         self.following.take();
     }
 
-    /// Add songs to be played next, in this order.
-    pub(super) fn add_next(&mut self, songs: Range<u32>) {
+    /// Add songs to be played next, in this order, or right behind one of those that were asked for.
+    pub(super) fn add_next(&mut self, songs: Range<u32>, behind: Option<RecordId>) {
+        let mut asked = self.songs[self.played..self.played + self.asked].iter();
+        let before = asked.position(|&song| Some(song) == behind);
+        let next = self.played + before.map_or(0, |place| place + 1);
         self.asked += songs.len();
-        let next = self.played..self.played;
-        self.songs.splice(next, songs.map(RecordId));
+        self.songs.splice(next..next, songs.map(RecordId));
         self.following.take();
     }
 
