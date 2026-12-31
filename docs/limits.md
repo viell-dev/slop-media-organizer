@@ -67,6 +67,8 @@ on every computer that uses the folder.
   again: the app still lists them, and only downloads one to play, save, convert or delete it. If
   the service is not running, a refresh lists the files that it cannot read, and a later one reads
   them.
+- **Start the app again after you add a keyboard layout to Windows.** Until then, AltGr with a
+  letter can run a shortcut in place of typing the letter.
 - **The theme of the desktop** is the look of GTK there, as Windows has no theme for GTK apps.
 
 ## Linux
