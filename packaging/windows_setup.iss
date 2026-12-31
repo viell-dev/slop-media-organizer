@@ -79,7 +79,7 @@ sv.NotDeleted=Det gick inte att radera allt i mappen. Ett program kanske fortfar
 [Files]
 ; An older version replaces a newer one as well.
 Source: "{#Files}\*"; Excludes: "\bin\{#Program}.exe"; DestDir: "{app}"; \
-  Flags: ignoreversion recursesubdirs; AfterInstall: AddToList
+  Flags: ignoreversion recursesubdirs; BeforeInstall: MoveAside; AfterInstall: AddToList
 Source: "{#CompilerPath}\license.txt"; DestDir: "{app}\{#Licenses}\inno-setup"; \
   Flags: ignoreversion; AfterInstall: AddToList
 ; The last one, as nobody can start the app until then. See HoldApp.
@@ -96,6 +96,8 @@ Filename: "{app}\bin\{#Program}.exe"; Description: "{cm:LaunchProgram,{#App}}"; 
 
 [UninstallDelete]
 Type: files; Name: "{app}\{#List}"
+; See MoveAside.
+Type: files; Name: "{app}\bin\is-*.old"
 
 [Code]
 const
@@ -111,10 +113,10 @@ external 'FindWindowW@user32.dll stdcall';
 function IsWindowVisible(Window: HWND): Integer;
 external 'IsWindowVisible@user32.dll stdcall';
 
-{ Whether this program runs from where the app is installed. Windows lets nobody write to it then. }
-function Runs(Name: String): Boolean;
+{ Whether a program runs from this file, or uses it as a library. Nobody can write to it then. }
+function InUse(Name: String): Boolean;
 begin
-  Name := ExpandConstant('{app}\bin\') + Name;
+  Name := ExpandConstant(Name);
   Result := False;
   if FileExists(Name) then
     try
@@ -124,11 +126,10 @@ begin
     end;
 end;
 
-{ Whether the app runs, the program that GLib starts with it and that ends some seconds later, or the
-  one that the app converts songs with. }
+{ Whether the app runs, or the program that it converts songs with. }
 function AppRuns: Boolean;
 begin
-  Result := Runs('{#Program}.exe') or Runs('gdbus.exe') or Runs('ffmpeg.exe');
+  Result := InUse('{app}\bin\{#Program}.exe') or InUse('{app}\bin\ffmpeg.exe');
 end;
 
 { The class is that of every window of GTK. A folder can have the same title. }
@@ -194,6 +195,20 @@ begin
   Held := nil;
 end;
 
+{ GLib starts gdbus.exe with the app, and it ends three seconds after the last program that uses it.
+  That can be any other one with GLib, so this does not wait until it has ended. }
+procedure WaitForBus;
+var
+  Waited: Integer;
+begin
+  Waited := 0;
+  while InUse('{app}\bin\gdbus.exe') and (Waited < 5000) do
+  begin
+    Sleep(100);
+    Waited := Waited + 100;
+  end;
+end;
+
 { Return the reason if there is one to install nothing. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -205,12 +220,29 @@ begin
   else if not CloseApp then
     Result := CustomMessage('NotClosed')
   else
+  begin
     HoldApp;
+    WaitForBus;
+  end;
 end;
 
 procedure AddToList;
 begin
   Now.Add(CurrentFilename);
+end;
+
+{ Rename a file that another program still uses, see WaitForBus. Windows allows that, but not to
+  replace it. The next update deletes the renamed one, as it is only in the list of this one. }
+procedure MoveAside;
+var
+  Name, Aside: String;
+begin
+  if not InUse(CurrentFilename) then
+    exit;
+  Name := ExpandConstant(CurrentFilename);
+  Aside := GenerateUniqueName(ExtractFileDir(Name), '.old');
+  if RenameFile(Name, Aside) then
+    Now.Add(ExtractFilePath(CurrentFilename) + ExtractFileName(Aside));
 end;
 
 { Delete the files of the version before that this one no longer has. Whatever else is in the folder
@@ -300,8 +332,12 @@ var
   Data: String;
 begin
   Data := ExpandConstant('{localappdata}\{#Program}');
-  if (Step = usAppMutexCheck) and not CloseApp then
-    Abort
+  if Step = usAppMutexCheck then
+  begin
+    if not CloseApp then
+      Abort;
+    WaitForBus;
+  end
   else if (Step = usPostUninstall) and not UninstallSilent and DirExists(Data) then
     AskAboutData(Data);
 end;
