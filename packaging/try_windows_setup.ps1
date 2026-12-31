@@ -1,7 +1,7 @@
 # Install the app as a user would, update it while it is open and while another program uses files
-# of it, go back to the older version, update it as the app itself does and remove it. Package is
-# the unpacked .zip that has the same files as the installer. Older is the installer of another
-# version, if there is one.
+# of it, also without success, go back to the older version, update it as the app itself does and
+# remove it. Package is the unpacked .zip that has the same files as the installer. Older is the
+# installer of another version, if there is one.
 param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $Package,
@@ -17,10 +17,10 @@ $shortcut = "Media Organizer.lnk"
 $type = "MediaOrganizer.File"
 if (Test-Path $entry) { throw "The app is installed already" }
 
-function Invoke-Setup([string] $File) {
+function Invoke-Setup([string] $File, [switch] $Fails) {
     $quiet = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
     $setup = Start-Process $File $quiet -Wait -PassThru
-    if ($setup.ExitCode) { throw "$File ends with $($setup.ExitCode)" }
+    if ([bool] $setup.ExitCode -ne $Fails) { throw "$File ends with $($setup.ExitCode)" }
 }
 
 # The files in a folder, without those that only the installer has.
@@ -109,6 +109,13 @@ $olderFiles = Get-Hashes $folder
 Set-Content "$folder\bin\notes.txt" "Of the user"
 $app = & "$PSScriptRoot/start_windows_app.ps1" $folder -KeepOpen
 $other = Start-Other
+# If a later file cannot be replaced, those in use get their names back, as the app needs them.
+$names = (Get-ChildItem $folder -Recurse -File).FullName
+$locked = [IO.File]::OpenRead("$folder\share\doc\media-organizer\licenses\inno-setup\license.txt")
+Invoke-Setup $Setup -Fails
+$locked.Close()
+$different = Compare-Object $names (Get-ChildItem $folder -Recurse -File).FullName
+if ($different) { throw "An update that fails changes the files:`n$($different | Out-String)" }
 Invoke-Setup $Setup
 if (-not $app.HasExited -or $app.ExitCode) { throw "The installer does not close the app" }
 Remove-Item "$folder\bin\notes.txt"

@@ -160,7 +160,7 @@ const
   WM_CLOSE = $0010;
 
 var
-  Before, Now: TStringList;
+  Before, Now, Moved: TStringList;
   Held: TFileStream;
   Opened: Boolean;
 
@@ -298,7 +298,23 @@ begin
   Name := ExpandConstant(CurrentFilename);
   Aside := GenerateUniqueName(ExtractFileDir(Name), '.old');
   if RenameFile(Name, Aside) then
+  begin
     Now.Add(ExtractFilePath(CurrentFilename) + ExtractFileName(Aside));
+    Moved.Add(Name);
+    Moved.Add(Aside);
+  end;
+end;
+
+{ Give the renamed files their names back if this could not replace every file. Setup deletes the new
+  ones then, as it found none with their names, and the app does not start without them. }
+procedure MoveBack;
+var
+  I: Integer;
+begin
+  if Moved <> nil then
+    for I := 0 to Moved.Count div 2 - 1 do
+      if not FileExists(Moved[2 * I]) then
+        RenameFile(Moved[2 * I + 1], Moved[2 * I]);
 end;
 
 { Delete the files of the version before that this one no longer has. Whatever else is in the folder
@@ -353,6 +369,7 @@ begin
   begin
     Before := TStringList.Create;
     Now := TStringList.Create;
+    Moved := TStringList.Create;
     if FileExists(List) then
       Before.LoadFromFile(List);
   end
@@ -367,6 +384,7 @@ end;
 { The app comes back whatever became of the update. }
 procedure DeinitializeSetup;
 begin
+  MoveBack;
   OpenApp;
 end;
 
