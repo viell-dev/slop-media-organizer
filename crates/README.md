@@ -124,8 +124,9 @@ Local changes to Lofty include the following.
 - Saving an Ogg file keeps what follows its last page, such as an ID3v1 tag. Upstream drops it, and
   the rest of the stream after a damaged page.
 - Saving an Ogg file keeps the checksum of a damaged page wrong, so that players still skip the
-  page. Upstream gives it a right one. If the first sound is on the page on which the comments end,
-  that page has to be split, and a save is refused if it is damaged.
+  page. Upstream gives it a right one. The pages up to the end of the comments are written anew, which
+  repairs them. A save is refused if one of them is damaged and has the first sound or the start of
+  another page in it.
 - Saving a FLAC file uses the space of all `PADDING` blocks for tags that grow, and leaves what they
   do not need in one block at the end, so that the audio stays where it is. Upstream keeps such a
   block at its size and moves the audio with each change. If the tags outgrow the space, the file

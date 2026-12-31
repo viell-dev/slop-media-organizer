@@ -89,7 +89,8 @@ uses [Semantic Versioning](https://semver.org/).
   kinds of files. In an MP4 or M4A file whose list of positions says that it is longer than it is, a
   save could destroy the sound or the picture, also if the file still played before. The app now
   refuses to save such a file. In an Ogg, Opus or Speex file, a save could make players play a damaged
-  part as noise that they skipped before. Files without damage are not affected
+  part as noise that they skipped before. An Ogg file whose start is damaged could also stop playing
+  after a save, and the app refuses that now. Files without damage are not affected
   ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 - If you close the app right after a conversion or a rip, the new files keep what [only the
   library knows](https://viell-dev.github.io/slop-media-organizer/library-only) about them, such as
