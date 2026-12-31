@@ -31,7 +31,8 @@ sha256sum "$user" > "$folder/user.sha256"
 
 install_package /older
 old=$(version)
-play "$launcher"
+# It is only here for what it leaves behind. Up to beta.3, it could not start other programs everywhere.
+OLDER=1 play "$launcher"
 keep=("$data/library.sqlite3" "$data/playlist.m3u8" "$HOME/.config/media-organizer/settings.ini")
 for file in "${keep[@]}"; do test -s "$file"; done
 sha256sum "${keep[@]}" > "$folder/data.sha256"

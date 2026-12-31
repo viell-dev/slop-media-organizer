@@ -3,6 +3,7 @@
 # here, as those of the system can be made for other versions.
 here=$(dirname "$(readlink -f "$0")")
 export GDK_PIXBUF_MODULE_FILE="$here/usr/lib/loaders.cache"
+export GIO_LAUNCH_DESKTOP="$here/usr/lib/gio-launch-desktop"
 export GIO_MODULE_DIR="$here/usr/lib/gio/modules"
 export GSETTINGS_SCHEMA_DIR="$here/usr/share/glib-2.0/schemas"
 export GTK_EXE_PREFIX="$here/usr"
