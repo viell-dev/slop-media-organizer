@@ -8666,6 +8666,11 @@ msgstr "Ta bort mapp från biblioteket"
 msgid "Delete Folder"
 msgstr "Radera mapp"
 
+#. Translators: To rip is to make files of the songs on a music CD.
+#: src/ui/library.rs
+msgid "Rip All Songs"
+msgstr "Rippa alla låtar"
+
 #: src/ui/library.rs
 msgid "Show in Library"
 msgstr "Visa i biblioteket"

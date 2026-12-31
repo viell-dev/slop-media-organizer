@@ -22,7 +22,8 @@ use media_organizer::{
 };
 
 use super::{
-    Library, activate, build, enabled, input, names, paths, row, select, wait_for, wait_for_library,
+    Library, activate, build, enabled, input, libraries, names, paths, row, select, wait_for,
+    wait_for_library,
 };
 use super::{
     converting::{
@@ -134,8 +135,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for_library(&library, 0, 0);
-    from_the_menu(&library, dir.path());
-    if Search::new(None, &paths.programs).program.is_some() {
+    let has_program = Search::new(None, &paths.programs).program.is_some();
+    from_the_menu(&library, dir.path(), has_program);
+    if has_program {
         with_texts(&library, &music);
         into_the_collection(&library, &music);
         with_a_look_up(&library, &music);
@@ -164,7 +166,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 pub(super) fn open(library: &Rc<Library>, songs: &[u8]) -> gtk::Window {
     wait_for(|| library.state.borrow().is_idle());
     let window = library.window.upgrade().unwrap();
-    library.rip(window.upcast_ref(), "disc".into(), songs.to_vec());
+    library.rip(window.upcast_ref(), "disc".into(), Some(songs.to_vec()));
     opened(tr!("Rip Songs"))
 }
 
@@ -185,7 +187,7 @@ fn read(path: &Path) -> Metadata {
 
 /// Songs of a CD under **This device** offer to be ripped, copied and played, and nothing that would
 /// change them.
-fn from_the_menu(library: &Rc<Library>, dir: &Path) {
+fn from_the_menu(library: &Rc<Library>, dir: &Path, has_program: bool) {
     let folder = dir.join("home/gvfs/cdda:host=sr0");
     if cfg!(windows) {
         // It has no such names.
@@ -196,7 +198,7 @@ fn from_the_menu(library: &Rc<Library>, dir: &Path) {
     for song in songs {
         write_tones(&folder.join(song), &[0.1]);
     }
-    library.list_place(Some(folder));
+    library.list_place(Some(folder.clone()));
     wait_for(|| names(library) == songs);
     select(library, &songs[1..]);
     wait_for(|| enabled(library, "rip-songs"));
@@ -225,6 +227,45 @@ fn from_the_menu(library: &Rc<Library>, dir: &Path) {
     assert!(!says(&window, "GLASS HARBOR"));
     close(&window);
     library.list_place(None);
+    from_navigation(library, &folder, songs, has_program);
+}
+
+/// The CD itself offers to rip all its songs, also those that a search leaves out. No other folder
+/// does.
+fn from_navigation(library: &Rc<Library>, folder: &Path, songs: [&str; 3], has_program: bool) {
+    let navigation = &library.navigation;
+    let labels = |row: &str| {
+        let menu = navigation.right_click(1, row).unwrap();
+        let model = menu.menu_model().unwrap();
+        let labels = (0..model.n_items()).map(|item| {
+            let label = model.item_attribute_value(item, "label", None).unwrap();
+            label.get::<String>().unwrap()
+        });
+        menu.popdown();
+        labels.collect::<Vec<_>>()
+    };
+    navigation.expand(0, "This device", true);
+    navigation.set_drives(&[("Audio CD", folder)]);
+    let all = "Rip All Songs";
+    assert!(!labels("Home").iter().any(|label| label == all));
+    assert!(!enabled(library, "rip-listed"));
+    let expected = ["Play", "Add to Playlist", all];
+    assert_eq!(labels("Audio CD"), expected);
+    wait_for(|| names(library) == songs);
+    library.search.set_text("Track 2");
+    wait_for(|| names(library) == songs[1..2]);
+    wait_for(|| enabled(library, "rip-listed"));
+    libraries::command(library, 1, "Audio CD", all);
+    let window = opened("Rip Songs");
+    if has_program {
+        wait_for(|| is_offered(&window, "Rip 3 Songs"));
+        assert!(says(&window, "GLASS HARBOR") && says(&window, "THE FERRY HOME"));
+    }
+    close(&window);
+    library.search.set_text("");
+    navigation.set_drives(&[]);
+    navigation.expand(0, "This device", false);
+    assert!(navigation.select(&Target::All));
 }
 
 /// The files get what the CD says, with what was typed, and show up in the library.

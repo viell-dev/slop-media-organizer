@@ -190,6 +190,12 @@ impl RipSongs {
         self.window.upgrade()
     }
 
+    /// Whether the song with this number is to be ripped.
+    fn takes(&self, number: u8) -> bool {
+        let songs = self.opening.songs.as_ref();
+        songs.is_none_or(|songs| songs.contains(&number))
+    }
+
     /// Show the choices of the last time.
     fn show_choices(&self) {
         let state = self.state.borrow();
@@ -427,7 +433,7 @@ impl RipSongs {
                     });
                     let is_raised = disc
                         .songs()
-                        .any(|song| song.emphasis && this.opening.songs.contains(&song.number));
+                        .any(|song| song.emphasis && this.takes(song.number));
                     this.widgets.treble.set_visible(is_raised);
                     let _ = this.disc.set((disc, tags));
                     this.common.top.set_sensitive(true);
@@ -510,7 +516,7 @@ impl RipSongs {
             (.., None) | (_, None, _) => Some(reading_disc().to_owned()),
             (.., Some((disc, _))) => {
                 let mut songs = disc.songs();
-                let is_there = songs.any(|song| self.opening.songs.contains(&song.number));
+                let is_there = songs.any(|song| self.takes(song.number));
                 let none = tr!("The CD in the drive now does not have these songs.");
                 (!is_there).then(|| none.to_owned())
             }
@@ -532,9 +538,13 @@ impl RipSongs {
         let template = state.templates.chosen().clone();
         drop(state);
         let mut texts = tags.chosen().texts;
-        let songs = self.opening.songs.iter();
+        let numbers = match &self.opening.songs {
+            Some(songs) => songs.clone(),
+            None => disc.songs().map(|song| song.number).collect(),
+        };
+        let songs = numbers.into_iter();
         let songs: Vec<_> = songs
-            .map(|number| (*number, texts.remove(number).unwrap_or_default()))
+            .map(|number| (number, texts.remove(&number).unwrap_or_default()))
             .collect();
         let settings = (self.opening.settings)().files;
         let disc = Arc::clone(disc);

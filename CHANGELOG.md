@@ -22,6 +22,8 @@ uses [Semantic Versioning](https://semver.org/).
 - On Linux, install the app for everyone on the computer with a `.deb` for Debian and Ubuntu or an
   `.rpm` for Fedora. The app tells you about new versions. Download the new package and install it
   in the same way ([#659](https://github.com/viell-dev/slop-media-organizer/issues/659)).
+- **Rip All Songs** in the context menu of a music CD in **Navigation** opens **Rip Songs** with the
+  whole CD.
 
 ### Changed
 

@@ -4,7 +4,8 @@ Ripping copies the songs of a music CD to your drive, as files with tags.
 
 1. Put the CD into the drive. Expand **This device** in **Navigation** and
    [choose the CD](./videos.md#a-disc-in-the-drive). The list shows its songs.
-2. Select the songs, right-click them and choose **Rip _n_ Songs**.
+2. Right-click the CD in **Navigation** and choose **Rip All Songs**. For only some of them, select
+   those in the list, right-click them and choose **Rip _n_ Songs**.
 3. Fill in **Album** and **Artist**, or choose **Look Up Tags**.
 4. Choose the **Format**, where to **Save**, and the **Names**.
 5. Choose **Rip _n_ Songs** at the bottom.
