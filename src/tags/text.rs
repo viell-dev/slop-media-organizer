@@ -134,9 +134,25 @@ pub(super) fn role(text: &str) -> &str {
         .unwrap_or(text)
 }
 
+/// Whether an `ID3v2.3` frame has the day and the month, or the time, for the year in `TYER`. An
+/// `ID3v2.4` tag has all of that in `TDRC`, but some programs have left these frames beside it.
+pub(super) fn part_of_date(key: &str) -> bool {
+    matches!(key, "TDAT" | "TIME")
+}
+
+/// Whether a `date` has what such a frame says, which is `DDMM` or `HHMM`.
+pub(super) fn has_part(date: &str, key: &str, part: &str) -> bool {
+    part.split_at_checked(2).is_some_and(|(first, second)| {
+        date.contains(&match key {
+            "TDAT" => format!("-{second}-{first}"),
+            _ => format!("T{first}:{second}"),
+        })
+    })
+}
+
 /// Whether an item with the key `stored` is the one that `key` names.
 pub(super) fn names(location: Location, key: &str, stored: &str) -> bool {
-    let parts_of_date = || key == "TDRC" && matches!(stored, "TDAT" | "TIME");
+    let parts_of_date = || key == "TDRC" && part_of_date(stored);
     same_key(location, key, stored)
         || location == Location::Id3 && (year_frame(key) == Some(stored) || parts_of_date())
 }
@@ -662,6 +678,7 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
         return Cow::Borrowed(items);
     }
     let v3 = to == TagKind::Id3v23;
+    let has_date = items.contains("TDRC") || items.contains("TYER");
     let mut converted = Vec::new();
     for name in items.keys() {
         let mut values = items.values(name);
@@ -671,6 +688,10 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
         let mut key = converted_key(name, from);
         if from == to || key != name || key == musicians::LIST || repeated_link(&key) {
             converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
+            continue;
+        }
+        // They would change the date by then.
+        if v3 && has_date && part_of_date(&key) {
             continue;
         }
         if *key == *GENRE {
