@@ -8,9 +8,9 @@ uses [Semantic Versioning](https://semver.org/).
 ## [0.1.0-beta.4] - 2027-01-01
 
 The fourth beta. Songs and videos open with the app from Explorer and from the file manager of a
-Linux desktop. All tags with several values are split in the same way as artists, and only
-additional libraries have columns of their own. The AppImage and the `.rpm` package open folders and
-web pages on every Linux system.
+Linux desktop. You can split genres and composers in the same window as artists, and only additional
+libraries have columns of their own. The AppImage and the `.rpm` package open folders and web pages
+on every Linux system.
 
 An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
 `0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
@@ -34,7 +34,7 @@ days. If the drive has no room for the copy, the upgrade goes on without one.
 
 ### Changed
 
-- All tags are split in the same way, in the tag editor
+- The tag editor has one window for splitting artists and other lists of values
   ([#692](https://github.com/viell-dev/slop-media-organizer/issues/692)):
   - F4 opens the same window for a genre or a composer as for an artist, with **Join with Previous**,
     **Never Split** and **Remove Split**.
@@ -44,10 +44,12 @@ days. If the drive has no room for the copy, the upgrade goes on without one.
     Values**. If artists are among the selected cells, it splits these too, and says how many.
   - **Settings → Splitting** takes the place of **Multiple Artists** and **Multiple Values**, and has
     what you set on these. There is one list of names that are never split, for all tags.
-- Typing `; ` between two values separates them in every song of the library. Before, `Rock; Pop` was
-  one genre if you typed it in a file with room for a single text, such as an MP3 file with ID3v2.3.
-- In titles, comments and artists, `; ` is a part of the text. Before, a title such as _Adagio;
-  Allegro_ that you typed for a FLAC file became two titles.
+- Typing `Rock; Pop` in **Genre** gives a file in the library two genres, even with ID3v2.3. Before,
+  it gave the file one genre if the tag had room for a single text. Songs within a file still keep
+  one text per tag.
+- In titles, comments and artists, `; ` is part of the text unless the file already has several
+  values for that tag. Before, a title such as _Adagio; Allegro_ that you typed for a FLAC file
+  became two titles.
 - **Files** and **Edit Tags** each remember separate columns for every additional library and its
   folders. Everywhere else they use their columns for the first library. On an update, the columns
   of **Files** for that library replace those for **Entire collection**, **This device** and the
@@ -91,8 +93,8 @@ days. If the drive has no room for the copy, the upgrade goes on without one.
   Arch Linux and Fedora, for example, this failed with an error about `gio-launch-desktop`
   ([#711](https://github.com/viell-dev/slop-media-organizer/issues/711)).
 - **Fill Down**, copying and pasting between cells, changing case and **Find and Replace** could
-  turn one genre such as `Rock; Pop` into two. They now keep the values of a tag separate where you
-  split them, even when the text looks the same
+  turn one genre such as `Rock; Pop` into two. They now keep one genre as one and two as two, even
+  when the text looks the same
   ([#712](https://github.com/viell-dev/slop-media-organizer/issues/712)).
 
 ## [0.1.0-beta.3] - 2026-12-31
