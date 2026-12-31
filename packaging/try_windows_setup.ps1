@@ -1,6 +1,7 @@
-# Install the app as a user would, update it while it is open, go back to the older version, update
-# it as the app itself does and remove it. Package is the unpacked .zip that has the same files as
-# the installer. Older is the installer of another version, if there is one.
+# Install the app as a user would, update it while it is open and while another program uses files
+# of it, go back to the older version, update it as the app itself does and remove it. Package is
+# the unpacked .zip that has the same files as the installer. Older is the installer of another
+# version, if there is one.
 param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $Package,
@@ -23,7 +24,7 @@ function Invoke-Setup([string] $File) {
 
 # The files in a folder, without those that only the installer has.
 function Get-Hashes([string] $Folder) {
-    $own = "^(installed-files\.txt|unins000\.\w+|share\\.*\\licenses\\inno-setup\\.*) "
+    $own = "^(bin\\is-\w+\.old|installed-files\.txt|unins000\.\w+|share\\.*\\licenses\\inno-setup\\.*) "
     Get-ChildItem $Folder -Recurse -File | ForEach-Object {
         "$([IO.Path]::GetRelativePath($Folder, $_)) $((Get-FileHash $_).Hash)"
     } | Where-Object { $_ -notmatch $own }
@@ -38,6 +39,23 @@ function Assert-Installed([string[]] $Files) {
         throw "The Start menu has no entry with the ID of the app"
     }
 }
+
+# Have another program use the gdbus.exe that the app has started, as any program with GLib does.
+function Start-Other {
+    $said = New-TemporaryFile
+    $options = "monitor", "--session", "--dest", "org.example.Other"
+    $other = Start-Process "$Package\bin\gdbus.exe" $options -PassThru -NoNewWindow `
+        -RedirectStandardOutput $said
+    $end = (Get-Date).AddSeconds(10)
+    while (-not (Get-Item $said).Length) {
+        if ((Get-Date) -gt $end) { throw "The other program does not start" }
+        Start-Sleep -Milliseconds 100
+    }
+    $other
+}
+
+# The files that were in use during an update, and that the next one is to delete.
+function Get-Renamed { (Get-ChildItem "$folder\bin\is-*.old").Name }
 
 # Run the installer with the options in src/update/windows.rs, and close the app that it opens.
 function Update-App([string] $File) {
@@ -65,10 +83,22 @@ $olderFiles = Get-Hashes $folder
 # This one is not from the installer.
 Set-Content "$folder\bin\notes.txt" "Of the user"
 $app = & "$PSScriptRoot/start_windows_app.ps1" $folder -KeepOpen
+$other = Start-Other
 Invoke-Setup $Setup
 if (-not $app.HasExited -or $app.ExitCode) { throw "The installer does not close the app" }
 Remove-Item "$folder\bin\notes.txt"
 Assert-Installed $files
+$renamed = Get-Renamed
+if (-not $renamed) { throw "The installer has not renamed the files in use" }
+Invoke-Setup $Setup
+Assert-Installed $files
+if (Compare-Object $renamed (Get-Renamed)) { throw "The files in use are not the same as before" }
+Stop-Process $other
+# Theirs ends some seconds later.
+Get-Process gdbus -ErrorAction Ignore | Wait-Process -Timeout 20
+Invoke-Setup $Setup
+Assert-Installed $files
+if (Get-Renamed) { throw "The installer leaves files that are no longer in use" }
 & "$PSScriptRoot/start_windows_app.ps1" $folder
 
 if ($Older -ne $Setup) {
@@ -78,6 +108,8 @@ if ($Older -ne $Setup) {
     Assert-Installed $files
 }
 
+# This is as an update leaves a file that was in use.
+Set-Content "$folder\bin\is-0123456789.old" "Renamed"
 $app = & "$PSScriptRoot/start_windows_app.ps1" $folder -KeepOpen
 Invoke-Setup "$folder\unins000.exe"
 if (-not $app.HasExited -or $app.ExitCode) { throw "Removing the app does not close it" }

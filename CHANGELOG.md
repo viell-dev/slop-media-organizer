@@ -30,6 +30,9 @@ uses [Semantic Versioning](https://semver.org/).
 - On Windows, the app can no longer be opened while an update replaces its files, which stopped the
   update with an error. Windows says that another program is using the file, and the new version
   opens by itself ([#691](https://github.com/viell-dev/slop-media-organizer/issues/691)).
+- On Windows, an update no longer says that the app is still open when it is another program, such
+  as GIMP or Inkscape, that uses some of its files
+  ([#694](https://github.com/viell-dev/slop-media-organizer/issues/694)).
 
 ## [0.1.0-beta.3] - 2026-12-31
 
