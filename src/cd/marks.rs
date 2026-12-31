@@ -12,7 +12,7 @@ use super::{FRAMES, Frame};
 pub(super) const MARKS: usize = SOUND / 8;
 
 /// How many bytes of sound a sector has.
-const SOUND: usize = size_of::<[Frame; FRAMES as usize]>();
+pub(super) const SOUND: usize = size_of::<[Frame; FRAMES as usize]>();
 
 /// What drives can do is in features with numbers. This one is for reading a CD.
 pub(super) const READING: u16 = 0x1e;

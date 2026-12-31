@@ -89,6 +89,9 @@ days. If the drive has no room for the copy, the upgrade goes on without one.
   [rips](https://viell-dev.github.io/slop-media-organizer/ripping#old-cds-with-pre-emphasis) them.
   **Rip Songs** has an option for the sound as it is on the CD
   ([#663](https://github.com/viell-dev/slop-media-organizer/issues/663)).
+- Songs of a CD no longer have short silent gaps with some drives on USB 3, at their end when they
+  are played, and also within them when they are ripped
+  ([#700](https://github.com/viell-dev/slop-media-organizer/issues/700)).
 - On Linux, a song of a CD whose title is only a space counts as one without a title, as on Windows,
   and gets a file name such as `Track 06`.
 - On Windows, the app waits for a moment if a backup or another program keeps one of its files when

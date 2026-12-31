@@ -12,6 +12,7 @@
 mod compare;
 mod emphasis;
 mod marks;
+mod requests;
 mod song;
 #[cfg_attr(windows, path = "cd/windows.rs")]
 #[cfg_attr(not(windows), path = "cd/unix.rs")]
@@ -32,8 +33,10 @@ use std::{
 
 use compare::{MARGIN, Merged, Take, merge};
 use emphasis::Treble;
+use marks::SOUND;
 pub(crate) use song::Song;
 pub use system::Drive;
+use system::MARKED;
 #[cfg(windows)]
 pub(crate) use text::Texts;
 
@@ -265,17 +268,22 @@ impl Source for Drive {
     }
 
     fn read(&self, start: u32, sound: &mut [Frame]) -> io::Result<()> {
-        self.read(start, sound)
+        let mut marks = vec![false; sound.len()];
+        let read = |start, sound: &mut [_], _: &mut [_]| self.read(start, sound);
+        self.requests.read(SOUND, start, sound, &mut marks, read)
     }
 
     fn read_marked(&self, start: u32, sound: &mut [Frame], marks: &mut [bool]) -> io::Result<()> {
         let says = || self.says_marks();
         self.given.read(says, |with_marks| {
             if with_marks {
-                self.read_with_marks(start, sound, marks)
+                let read = |start, sound: &mut [_], marks: &mut [_]| {
+                    self.read_with_marks(start, sound, marks)
+                };
+                self.requests.read(MARKED, start, sound, marks, read)
             } else {
                 marks.fill(false);
-                self.read(start, sound)
+                Source::read(self, start, sound)
             }
         })
     }
