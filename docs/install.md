@@ -81,7 +81,8 @@ checks that it is complete.
 
 - **On Windows**, the app has to close for the update. **Restart Now** closes it, installs the new
   version and opens it again. With **Later**, the title bar has **Restart to Update** until you
-  choose it.
+  choose it. If the app starts again for another language before that, it installs the new version
+  as well.
 - **With the AppImage**, the new file takes the place of the old one. It starts the next time you
   open the app, or at once with **Restart Now**.
 

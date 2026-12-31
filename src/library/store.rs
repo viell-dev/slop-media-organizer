@@ -12,6 +12,7 @@ use std::{
     fs::File,
     io,
     path::{Path, PathBuf},
+    slice,
     sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
@@ -592,14 +593,34 @@ impl Store {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         for (file, kept) in files {
-            for (field, value) in kept.iter() {
-                kept::set(&tx, *file, field, Some(value))?;
-            }
-            if !kept.songs().is_empty() {
-                kept::set_songs(&tx, *file, kept.songs())?;
-            }
+            keep(&tx, *file, kept)?;
         }
         Ok(tx.commit()?)
+    }
+
+    /// Add files that are still to be read, together with values for them, once others have `moved` out
+    /// of their way. Returns their identities.
+    pub(super) fn add_with(
+        &mut self,
+        files: &[(RootId, PathBuf, Option<Stamp>, &Kept)],
+        moved: &[Moved],
+    ) -> Result<Vec<FileId>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        move_files(&tx, moved)?;
+        let mut ids = Vec::new();
+        for (root, path, stamp, kept) in files {
+            for id in insert_files(&tx, *root, slice::from_ref(path))? {
+                if let Some(stamp) = stamp {
+                    write_read(&tx, id, *stamp, &Content::Unread)?;
+                }
+                keep(&tx, id, kept)?;
+                ids.push(id);
+            }
+        }
+        tx.commit()?;
+        Ok(ids)
     }
 
     /// The files of all folders.
@@ -612,6 +633,14 @@ impl Store {
     /// The same for one file, if the index has it.
     pub(super) fn tracked_file(&self, file: FileId) -> Result<Option<Tracked>> {
         Ok(tracked_file(&self.conn, file)?)
+    }
+
+    /// The same for the file with a path in a library folder.
+    pub(super) fn tracked_at(&self, root: RootId, path: &Path) -> Result<Option<Tracked>> {
+        let file = format!("{TRACKED} WHERE root = ?1 AND path = ?2");
+        let mut file = self.conn.prepare_cached(&file)?;
+        let file = file.query_row(params![root.0, to_bytes(path)], read_tracked);
+        Ok(file.optional()?)
     }
 
     /// The text of the CUE sheet beside a file, as far as it is known.
@@ -635,21 +664,7 @@ impl Store {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        // Files can trade places, so all of them leave theirs first. No path in a folder starts
-        // with a slash.
-        for Moved { file, .. } in moved {
-            tx.prepare_cached("UPDATE files SET path = CAST('/' || id AS BLOB) WHERE id = ?1")?
-                .execute([file.0])?;
-        }
-        for moved in moved {
-            tx.prepare_cached("UPDATE files SET root = ?2, path = ?3, missing = ?4 WHERE id = ?1")?
-                .execute(params![
-                    moved.file.0,
-                    moved.root.0,
-                    to_bytes(&moved.path),
-                    presence_code(moved.presence)
-                ])?;
-        }
+        move_files(&tx, moved)?;
         for (file, presence) in presences {
             set_presence(&tx, *file, *presence)?;
         }
@@ -911,6 +926,35 @@ fn encode_u64(value: u64) -> i64 {
 
 fn decode_u64(value: i64) -> u64 {
     u64::from_ne_bytes(value.to_ne_bytes())
+}
+
+/// Keep values for a file that has none yet, or not the same ones.
+fn keep(conn: &Connection, file: FileId, kept: &Kept) -> Result<()> {
+    for (field, value) in kept.iter() {
+        kept::set(conn, file, field, Some(value))?;
+    }
+    if !kept.songs().is_empty() {
+        kept::set_songs(conn, file, kept.songs())?;
+    }
+    Ok(())
+}
+
+/// Files can trade places, so all of them leave theirs first. No path in a folder starts with a slash.
+fn move_files(conn: &Connection, moved: &[Moved]) -> rusqlite::Result<()> {
+    for Moved { file, .. } in moved {
+        conn.prepare_cached("UPDATE files SET path = CAST('/' || id AS BLOB) WHERE id = ?1")?
+            .execute([file.0])?;
+    }
+    for moved in moved {
+        conn.prepare_cached("UPDATE files SET root = ?2, path = ?3, missing = ?4 WHERE id = ?1")?
+            .execute(params![
+                moved.file.0,
+                moved.root.0,
+                to_bytes(&moved.path),
+                presence_code(moved.presence)
+            ])?;
+    }
+    Ok(())
 }
 
 fn insert_files(conn: &Connection, root: RootId, paths: &[PathBuf]) -> Result<Vec<FileId>> {

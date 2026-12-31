@@ -64,8 +64,8 @@ The treble of some CDs, mostly from the 1980s, is louder on the disc than it sho
 called pre-emphasis. The CD says so for each song, and a CD player turns the treble down again.
 
 The app does the same when it plays such a song from the CD, and when it rips it, as a file has no
-mark for this that players know. If the CD has such songs, the window shows **Turn the raised treble
-of this CD down**. Turn that off to get the sound exactly as it is on the CD. It then sounds too
-bright, until another program turns the treble down.
+mark for this that players know. If you rip such songs, the window shows **Turn the raised treble of
+this CD down**. Turn that off to get the sound exactly as it is on the CD. It then sounds too
+bright, until another program turns the treble down. The app remembers your choice for the next CD.
 
 A few CDs do not say so in their list of songs, and the app does not notice those.

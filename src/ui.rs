@@ -111,15 +111,17 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
     let instance = Rc::new(library::Instance::default());
-    let next = instance.next();
     app.connect_startup(on_startup);
     app.connect_activate({
         let instance = Rc::clone(&instance);
         move |app| instance.present(app, library::Paths::user, Vec::new())
     });
-    app.connect_open(move |app, files, _| {
-        let given = files.iter().filter_map(gio::prelude::FileExt::path);
-        instance.present(app, library::Paths::user, given.collect());
+    app.connect_open({
+        let instance = Rc::clone(&instance);
+        move |app, files, _| {
+            let given = files.iter().filter_map(gio::prelude::FileExt::path);
+            instance.present(app, library::Paths::user, given.collect());
+        }
     });
     if let Err(error) = app.register(gio::Cancellable::NONE) {
         eprintln!("Could not start: {error}");
@@ -134,7 +136,9 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
     picture::clear();
     // Without the application, the next one does not take this one for a running one.
     drop(app);
-    if let Some(next) = next.take()
+    let next = instance.finish();
+    drop(instance);
+    if let Some(next) = next
         && let Err(error) = next.start()
     {
         eprintln!("Could not start the app again: {error}");

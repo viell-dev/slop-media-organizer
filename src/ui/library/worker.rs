@@ -215,11 +215,7 @@ fn run(
                 let _ = out.send(Message::Renamed(result, renames.last()));
                 Ok(())
             }
-            Job::Add(files) => {
-                // They are there already, so nothing stops this.
-                let stop = AtomicBool::new(false);
-                library::follow(&mut store, &files, LOADER_THREADS, &stop, send)
-            }
+            Job::Add(files) => library::follow(&mut store, &files, LOADER_THREADS, &stop, send),
             Job::Delete(what, way, closed) => {
                 if let Some(closed) = closed {
                     closed.wait();

@@ -6,12 +6,13 @@ use std::{env, fs, path::Path, rc::Rc};
 use gtk::prelude::*;
 use media_organizer::{
     convert::Search,
-    tags::{self, Custom, Field, Format},
+    library::{Renamed, RenamedFiles, Store},
+    tags::{self, Custom, Field, Format, Kept, KeptValue},
 };
 
 use super::{
-    Library, activate, build, enabled, input, names, paths, refresh, row, select, wait_for,
-    wait_for_library,
+    Instance, Job, Library, activate, build, enabled, input, names, paths, refresh, row, select,
+    settled, wait_for, wait_for_library,
 };
 use crate::ui::{
     convert::the_usual_settings_come_first,
@@ -208,6 +209,41 @@ fn lossy(library: &Library) {
     wait_for(|| is_offered(&window, "Convert 1 File"));
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// The app can be closed right after a conversion. The new files then still get what only the library
+/// knows, which no later refresh could find.
+pub(super) fn before_closing(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths(dir.path());
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let instance = Instance::default();
+    instance.present(app, || Some(paths.clone()), vec![music.clone()]);
+    let library = instance.library.borrow().upgrade().unwrap();
+    wait_for(|| settled(&library, 0, 0) && !library.welcome.is_visible());
+
+    let new = music.join("New.flac");
+    copy(&new, "flac");
+    let value = KeptValue {
+        values: vec!["2004-06".into()],
+        in_file: vec!["2004".into()],
+    };
+    let kept: Kept = [(Field::ReleaseDate, value)].into_iter().collect();
+    let file = Renamed {
+        from: dir.path().join("Old.wav"),
+        to: new.clone(),
+        kept: kept.clone(),
+    };
+    library.send(Job::Add(RenamedFiles {
+        files: vec![file],
+        copies: true,
+        ..RenamedFiles::default()
+    }));
+    library.window.upgrade().unwrap().close();
+    assert!(instance.finish().is_none());
+    let store = Store::open(&paths.database).unwrap();
+    assert_eq!(store.kept_at(&new).unwrap(), Some(kept));
 }
 
 /// A conversion that is stopped leaves nothing behind.

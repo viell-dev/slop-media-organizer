@@ -81,7 +81,7 @@ use self::mpris::Mpris as DesktopControls;
 use self::smtc::Smtc as DesktopControls;
 use self::{
     deleting::Deleting,
-    instance::Restart,
+    instance::Ending,
     live::Live,
     navigation::{Browse, Navigation, Shown, Target},
     panels::Panels,
@@ -296,14 +296,14 @@ struct Library {
     header: gtk::HeaderBar,
     /// Offers newer versions, if the app can update itself.
     updates: Option<Rc<Updates>>,
-    /// Takes what is to start once the app has ended.
-    next: OnceCell<Restart>,
+    /// Takes what is left to do once the window has closed.
+    ending: OnceCell<Rc<Ending>>,
     panels: OnceCell<Panels>,
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
     /// The computed columns, which only the file list and the playlist have.
     computed: Rc<ComputedColumns>,
-    messages: Receiver<Message>,
+    messages: Rc<Receiver<Message>>,
     /// The sort orders of artists and other names, learned from the files when they are needed.
     order: RefCell<SortOrder>,
     state: RefCell<State>,
@@ -489,13 +489,13 @@ impl Library {
                 .copy
                 .clone()
                 .map(|app| Updates::new(app, settings.updates, settings.channel)),
-            next: OnceCell::new(),
+            ending: OnceCell::new(),
             panels: OnceCell::new(),
             settings: RefCell::new(settings),
             style,
             custom_tags,
             computed,
-            messages,
+            messages: Rc::new(messages),
             order: RefCell::default(),
             state: RefCell::new(state),
         };
@@ -776,7 +776,7 @@ impl Library {
         }
         match event {
             Event::Moved(moved) => self.apply_moves(moved),
-            Event::Found(files) => self.add_files(Vec::new(), files),
+            Event::Added(files) | Event::Found(files) => self.add_files(Vec::new(), files),
             Event::Listed(listing) => self.apply_listing(listing),
             Event::Forgotten(files) => {
                 let files: HashSet<_> = files.into_iter().collect();
@@ -1701,8 +1701,14 @@ impl Library {
         for (_, stop) in &state.pending {
             stop.store(true, Ordering::Relaxed);
         }
-        // The index thread ends after its current job once it has no more to receive.
+        // The index thread ends after its current job once it has no more to receive. New files are
+        // all that would be lost with the next ones, so somebody has to listen for them.
         state.jobs = None;
+        if state.pending.iter().any(|(kind, _)| *kind == Pending::Add)
+            && let Some(ending) = self.ending.get()
+        {
+            ending.index.set(Some(Rc::clone(&self.messages)));
+        }
         state.live = None;
         if let Some(poll) = state.poll.take() {
             poll.remove();

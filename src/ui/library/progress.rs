@@ -90,7 +90,7 @@ impl Progress {
     pub(super) fn follow(&mut self, event: &Event) {
         self.looking = match event {
             Event::Found(_) => true,
-            Event::Looking(_) | Event::Read(_) => self.looking,
+            Event::Added(_) | Event::Looking(_) | Event::Read(_) => self.looking,
             _ => false,
         };
         match event {

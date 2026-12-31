@@ -66,6 +66,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
     dialog.choose("Updates");
     dialog.page::<gtk::DropDown>()[0].set_selected(1);
     dialog.finish();
+    // A restart for another reason, such as another language, starts it too.
+    let next = updates.next();
+    assert!(matches!(next, Some(Next::Updated(next)) if next.version().to_string() == NEW));
 
     // The new version starts once this one has ended.
     updates.button.emit_clicked();
@@ -88,7 +91,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
             .as_ref()
             .is_none_or(|window| !window.is_visible())
     });
-    let Some(Next::Updated(next)) = instance.next().take() else {
+    let Some(Next::Updated(next)) = instance.finish() else {
         panic!("the new version starts");
     };
     assert_eq!(next.version().to_string(), NEW);

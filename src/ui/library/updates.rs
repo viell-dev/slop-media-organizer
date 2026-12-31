@@ -203,6 +203,13 @@ impl Updates {
         self.installed.borrow().version().to_string() != VERSION
     }
 
+    /// What starts the newer version, if there is one that a restart starts.
+    pub(super) fn next(&self) -> Option<Next> {
+        let installed = self.installed.borrow().clone();
+        // The user can have moved or replaced it since.
+        (self.is_updated() && installed.check().is_ok()).then_some(Next::Updated(installed))
+    }
+
     /// The newer version to be offered, if a restart does not start it anyway.
     fn newer(&self) -> Option<Update> {
         let found = self.found.borrow().clone();

@@ -24,14 +24,16 @@ impl Library {
         }))
     }
 
-    /// Start this copy of the app again if `keep` has stored what that is for. The user has asked
+    /// Start the app again if `keep` has stored what that is for. The user has asked
     /// for it in `dialog`, or in the main window. Return whether it starts again.
     pub(super) fn restart_after(
         &self,
         dialog: Option<&gtk::Window>,
         keep: impl FnOnce() -> bool,
     ) -> bool {
-        match Next::same() {
+        // If a new version waits for a restart, it starts now. On Windows, only that installs it.
+        let updated = self.updates.as_ref().and_then(|updates| updates.next());
+        match updated.map_or_else(Next::same, Ok) {
             Ok(next) => keep() && self.restart(next, dialog),
             Err(reason) => {
                 let own = self.window.upgrade().map(Cast::upcast);
@@ -59,8 +61,8 @@ impl Library {
         if window.is_visible() {
             return false;
         }
-        if let Some(restart) = self.next.get() {
-            restart.set(Some(next));
+        if let Some(ending) = self.ending.get() {
+            ending.next.set(Some(next));
         }
         true
     }

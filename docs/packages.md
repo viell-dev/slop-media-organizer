@@ -182,22 +182,29 @@ the update that it was made for.
 To go back:
 
 1. Close the app.
-2. If the version that you go back to is from before the change, make a new folder anywhere, such as
-   `newer library`. Move `library.sqlite3` into it, and every file beside it whose name starts with
-   `library.sqlite3`. They belong together.
-3. If there is a copy from the day of the update, rename `library-before-update.sqlite3` to
-   `library.sqlite3`. Without one, the older version starts with an empty library: add your folders
-   again. Your settings stay in both cases.
-4. Download the older version from its
+2. Download the older version from its
    [release](https://github.com/viell-dev/slop-media-organizer/releases), and
    [install it](./install.md) as you did the first time, in place of the newer one. With the
    `.deb` or `.rpm`, remove the installed package first and then install the older file.
-5. Open it, and look whether your library is there. Only then delete the folder of step 2. With the
-   files in it, you can go forward again to where you were.
+3. Open it. **If your library is there, you are done**, and nothing is lost. Leave the copy where it
+   is.
+
+If it says instead that it cannot open the library, which versions up to `0.1.0-beta.2` do with two
+numbers of a “schema version”:
+
+1. Close the app again.
+2. Make a new folder anywhere, such as `newer library`. Move `library.sqlite3` into it, and every
+   file beside it whose name starts with `library.sqlite3`. They belong together.
+3. If there is a copy from the day of the update, rename `library-before-update.sqlite3` to
+   `library.sqlite3`. Without one, the older version starts with an empty library: add your folders
+   again.
+4. Open the app, and look whether your library is there. Only then delete the folder of step 2. With
+   the files in it, you can go forward again to where you were.
 
 With the copy, the library is as it was before the update. Files that you have added or changed since
 then are read again. What [only the library knew](./library-only.md) and you have changed since then
-is lost, and without a copy, all of that is.
+is lost, and without a copy, all of that is. The same goes for your custom tags and for what you have
+set under [**Advanced**](./settings.md#advanced), which the library has too. All other settings stay.
 
 To keep a copy for longer, or to go back further, [make a
 backup](./app-files.md#back-up-move-start-anew) before you update.
