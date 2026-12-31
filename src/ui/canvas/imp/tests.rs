@@ -18,7 +18,7 @@ use media_organizer::{
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
 pub(in crate::ui) use super::column_dialog::tests::choose as choose_preset;
-use super::{DEFAULT_WIDTH, GUTTER, Widget, visible_rows};
+use super::{DEFAULT_WIDTH, GUTTER, Widget, input::starts_text, visible_rows};
 use crate::ui::{opened, testing::field, wait_for};
 
 /// A part of the smoke test, with the application of its windows.
@@ -1304,6 +1304,23 @@ fn key(canvas: &Widget, key: gdk::Key, modifiers: gdk::ModifierType) {
 
 const fn cell(row: u32, column: usize) -> Position {
     Position { row, column }
+}
+
+#[test]
+fn letters_with_alt_gr_start_text() {
+    use gdk::{Key, ModifierType as Mod};
+
+    let alt_gr = Mod::CONTROL_MASK | Mod::ALT_MASK;
+    assert!(starts_text(Key::l, Mod::empty(), Mod::empty()));
+    assert!(starts_text(Key::L, Mod::SHIFT_MASK, Mod::SHIFT_MASK));
+    // Only Windows reports AltGr like this. A dead key begins a letter such as "ã".
+    for key in [Key::lstroke, Key::at, Key::dead_tilde] {
+        assert_eq!(starts_text(key, alt_gr, alt_gr), cfg!(windows));
+    }
+    // These are shortcuts, as the modifiers are not needed for the letter.
+    assert!(!starts_text(Key::l, alt_gr, Mod::empty()));
+    assert!(!starts_text(Key::l, Mod::CONTROL_MASK, Mod::empty()));
+    assert!(!starts_text(Key::at, alt_gr | Mod::SUPER_MASK, alt_gr));
 }
 
 #[test]

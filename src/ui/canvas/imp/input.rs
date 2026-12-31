@@ -46,7 +46,9 @@ impl Canvas {
                     return imp.handle_row_key(key, modifiers);
                 }
                 match imp.handle_grid_key(key, modifiers) {
-                    glib::Propagation::Proceed if starts_text(key, modifiers) => {
+                    glib::Propagation::Proceed
+                        if starts_text(key, modifiers, used_modifiers(keys)) =>
+                    {
                         imp.type_into_cell(keys)
                     }
                     handled => handled,
@@ -765,9 +767,30 @@ fn opens_menu(key: gdk::Key, modifiers: gdk::ModifierType) -> bool {
         || key == gdk::Key::F10 && modifiers == gdk::ModifierType::SHIFT_MASK
 }
 
+/// The modifiers that have chosen the letter of the key that is pressed now, such as Shift.
+fn used_modifiers(keys: &gtk::EventControllerKey) -> gdk::ModifierType {
+    let press = keys.current_event();
+    let press = press.and_then(|event| event.downcast::<gdk::KeyEvent>().ok());
+    press.map_or(gdk::ModifierType::empty(), |press| {
+        press.consumed_modifiers()
+    })
+}
+
 /// Whether a key press in the grid begins text that replaces the cell's value.
-fn starts_text(key: gdk::Key, modifiers: gdk::ModifierType) -> bool {
+///
+/// `used` has the modifiers that have chosen its letter.
+pub(super) fn starts_text(
+    key: gdk::Key,
+    mut modifiers: gdk::ModifierType,
+    used: gdk::ModifierType,
+) -> bool {
     use gdk::ModifierType as Mod;
+
+    // Windows reports AltGr as Ctrl and Alt together. Elsewhere, it is a modifier of its own.
+    let alt_gr = Mod::CONTROL_MASK | Mod::ALT_MASK;
+    if cfg!(windows) && used.contains(alt_gr) {
+        modifiers -= alt_gr;
+    }
 
     let composes = key == gdk::Key::Multi_key || key.name().is_some_and(|n| n.starts_with("dead_"));
     !modifiers.intersects(Mod::CONTROL_MASK | Mod::ALT_MASK | Mod::SUPER_MASK)
