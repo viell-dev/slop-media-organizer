@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, TransactionBehavior};
 
-use super::{Error, Field, Result, VERSION, kept, upgrade};
+use super::{Error, Field, Result, VERSION, before, kept, upgrade};
 
 /// The tables of version 1 with the `tag` column of version 2. Later versions change them
 /// through the statements below, which a new index runs too, so that new and upgraded indexes
@@ -264,7 +264,11 @@ fn schema_version(conn: &Connection) -> Result<i64> {
 }
 
 pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Field>) -> Result<()> {
-    if schema_version(conn)? < VERSION {
+    let version = schema_version(conn)?;
+    if version < VERSION {
+        if version > 0 {
+            before::keep(conn);
+        }
         // Version 3 rebuilds a table that others refer to. The setting cannot change
         // inside a transaction.
         conn.pragma_update(None, "foreign_keys", false)?;
@@ -377,6 +381,8 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         // ID3 links and version 20 attached pictures. Earlier builds refuse a newer index.
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
+    } else {
+        before::tidy(conn);
     }
     Ok(())
 }

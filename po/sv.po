@@ -2062,10 +2062,11 @@ msgstr "Taggarna har de nya delspåren, men CUE-filen bredvid filen, som går f�
 msgid "The tags have no subtracks any more, but the CUE sheet beside the file, which comes first, is still there: {reason}"
 msgstr "Taggarna har inga delspår längre, men CUE-filen bredvid filen, som går före, finns kvar: {reason}"
 
+#. Translators: “Go back to an older version” is a title in the guide, which is in
+#. English.
 #: src/library/store.rs
-#, rust-format
-msgid "This library index uses schema version {version}, but this build supports up to {supported}."
-msgstr "Det här biblioteksindexet använder schemaversion {version}, men den här versionen av appen stöder högst {supported}."
+msgid "A newer version of the app has changed the library, and this version cannot open it. Update the app, or see “Go back to an older version” in the guide."
+msgstr "En nyare version av appen har ändrat biblioteket, och den här versionen kan inte öppna det. Uppdatera appen, eller läs ”Go back to an older version” i guiden."
 
 #: src/library/store.rs
 #, rust-format
@@ -12764,3 +12765,7 @@ msgstr "Prickar"
 msgctxt "visualizer"
 msgid "Whirl"
 msgstr "Virvel"
+
+#, rust-format
+#~ msgid "This library index uses schema version {version}, but this build supports up to {supported}."
+#~ msgstr "Det här biblioteksindexet använder schemaversion {version}, men den här versionen av appen stöder högst {supported}."

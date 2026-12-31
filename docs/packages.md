@@ -126,24 +126,29 @@ the first time it starts. An older version cannot open the library after that, a
 [list of changes](https://github.com/viell-dev/slop-media-organizer/blob/main/CHANGELOG.md) names
 the versions that do this.
 
-So if you may want to go back, make a copy before you update:
-
-1. Close the app.
-2. Copy `library.sqlite3`, and every file beside it whose name starts with `library.sqlite3`,
-   out of [the folder of the app](./app-files.md#the-folders).
+Before such a change, the app makes a copy of the library, `library-before-update.sqlite3` in
+[the folder of the app](./app-files.md#the-folders). There is only ever one: the next change of the
+form replaces it, and the app deletes it once it is 30 days old. If the drive has no room for it, there
+is none.
 
 To go back:
 
 1. Close the app.
-2. Move the files whose names start with `library.sqlite3` out of that folder, and put your
-   copies there.
+2. If the version that you go back to is from before the change, delete `library.sqlite3` in that
+   folder, and every file beside it whose name starts with `library.sqlite3`. Then rename
+   `library-before-update.sqlite3` to `library.sqlite3`.
 3. Install the older version. With the AppImage, download it from its release and put it in the
    place of the file. On Windows, open the installer of the older version. With the archive,
    unpack the older one over the files that are there.
 
-Without a copy, the older version can only start with an empty library:
-[start anew](./app-files.md#back-up-move-start-anew), and add your folders again. The tags in
-your files are read again. What [only the library knew](./library-only.md) is lost then.
+The library is then as it was before the update. Files that you have added or changed since then are
+read again. What [only the library knew](./library-only.md) and you have changed since then is lost.
+
+To keep a copy for longer, or to go back further, [make a
+backup](./app-files.md#back-up-move-start-anew) before you update. Without any copy, the older
+version can only start with an empty library: [start anew](./app-files.md#back-up-move-start-anew),
+and add your folders again. The tags in your files are read again. What only the library knew is lost
+then.
 
 ## Builds up to 0.1.0-alpha.26 on Linux
 

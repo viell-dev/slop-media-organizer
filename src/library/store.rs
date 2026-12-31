@@ -1,5 +1,6 @@
 //! SQLite persistence for the library index.
 
+mod before;
 mod definitions;
 mod kept;
 mod libraries;
@@ -109,11 +110,11 @@ impl fmt::Display for Error {
         match self {
             Self::Sqlite(error) => error.fmt(f),
             Self::Path(error) => error.fmt(f),
-            Self::NewerSchema(version) => f.write_str(&tr!(
-                "This library index uses schema version {version}, but this build supports up to \
-                 {supported}.",
-                version,
-                supported = VERSION
+            Self::NewerSchema(_) => f.write_str(tr!(
+                // Translators: “Go back to an older version” is a title in the guide, which is in
+                // English.
+                "A newer version of the app has changed the library, and this version cannot open it. \
+                 Update the app, or see “Go back to an older version” in the guide."
             )),
             Self::OverlappingRoot(path) => f.write_str(&tr!(
                 "This folder overlaps the library folder {folder}.",
