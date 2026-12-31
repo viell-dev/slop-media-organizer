@@ -29,6 +29,7 @@ mod dsd;
 mod fields;
 mod id3;
 mod kept;
+mod limits;
 mod lyrics;
 mod mp4;
 mod musepack;

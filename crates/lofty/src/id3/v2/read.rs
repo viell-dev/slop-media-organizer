@@ -155,18 +155,20 @@ where
 		header.flags,
 		parse_options,
 		&mut tag.skipped_pictures,
+		false,
 	)?;
 
 	Ok(tag)
 }
 
+/// Read the frames in a chapter or a table of contents
 pub(super) fn read_all_frames_into_list(
 	reader: &mut dyn Read,
 	version: Id3v2Version,
 	flags: Id3v2TagFlags,
 	parse_options: ParseOptions,
 ) -> Result<FrameList<'static>, FrameParseError> {
-	read_frames(reader, version, flags, parse_options, &mut Vec::new())
+	read_frames(reader, version, flags, parse_options, &mut Vec::new(), true)
 }
 
 /// Read frames, and count the pictures that are skipped
@@ -176,11 +178,12 @@ fn read_frames(
 	flags: Id3v2TagFlags,
 	parse_options: ParseOptions,
 	skipped_pictures: &mut Vec<crate::picture::PictureHeader>,
+	in_chapter: bool,
 ) -> Result<FrameList<'static>, FrameParseError> {
 	let mut list = FrameList::default();
 
 	loop {
-		match ParsedFrame::read(reader, version, flags, parse_options)? {
+		match ParsedFrame::read(reader, version, flags, parse_options, in_chapter)? {
 			ParsedFrame::Next(frame) => {
 				let frame_value_is_empty = frame.is_empty();
 				if let Some(replaced_frame) = list.insert(frame) {

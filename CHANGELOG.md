@@ -28,6 +28,10 @@ uses [Semantic Versioning](https://semver.org/).
   many from a shop do. Until now, that video played from its start, and the menu only came when you
   chose **Disc Menu** once more
   ([#657](https://github.com/viell-dev/slop-media-organizer/issues/657)).
+- A file with an unusual ID3 tag no longer ends the app or fills the memory when the app reads it. The
+  app skips chapters inside of other chapters, and a compressed frame that would unpack to more than
+  64 MB or 32 times its size. A save keeps them as they are
+  ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 

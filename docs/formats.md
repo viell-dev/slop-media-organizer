@@ -140,6 +140,9 @@ A picture stays where it is, with the rest of its metadata, if:
   program.
 - **Ogg files with several streams**: **Remove** for the Vorbis comments leaves the later streams
   as they are.
+- **Unusual ID3v2 tags**: the app does not show chapters inside of other chapters, compressed texts
+  in a chapter, and a compressed text or picture that would unpack to more than 64 MB or 32 times
+  its size. A save keeps them as they are.
 - **A damaged file** is listed under [**Library issues**](./problems.md) if the app cannot read
   it. A save [leaves a file alone](./metadata.md#when-a-save-leaves-a-file-alone) rather than lose
   something in it.
