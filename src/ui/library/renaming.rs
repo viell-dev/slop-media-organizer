@@ -327,15 +327,15 @@ pub(super) fn new_paths(
     files.map(|file| (file.from, file.to)).collect()
 }
 
-/// How many notes the message has room for.
+/// How many notes a message has room for.
 const NOTES: usize = 10;
 
 /// The first ones of many notes, each in a line.
-fn shortened(notes: &[String]) -> String {
+pub(super) fn shortened(notes: &[String]) -> String {
     let mut text = notes[..notes.len().min(NOTES)].join("\n");
     if notes.len() > NOTES {
         let more = tr_count!(
-            // Translators: This ends a list of notes about a rename.
+            // Translators: This ends a list of files, or of notes about a rename.
             "and {more} more",
             "and {more} more",
             more = notes.len() - NOTES

@@ -36,6 +36,39 @@ right-click on the files opens, as **Add _n_ Files to Playlist** and **Play _n_ 
 The playlist can have any file that the app plays, also one outside the library, and the same file
 more than once. It keeps a file that the library no longer has.
 
+## Open files from Explorer or a file manager
+
+Right-click a song or a video in Explorer, or in the file manager of your Linux desktop. Choose
+**Open with** and then **Media Organizer**. The file plays in the app, which starts if it is not
+open. It does not become a part of your library, and nothing in it changes.
+
+If the playlist has files, the app asks whether to replace them:
+
+- **Replace** takes them out and plays the opened files.
+- **Keep** plays the opened files now and leaves the others after them.
+- **Cancel** changes nothing.
+
+To have a double-click open the app, make it the default for the files. It never does that by
+itself, but some systems choose it for a type of files that has no default yet.
+
+- **On Windows**, choose **Open with** and **Choose another app** for a file, then **Media
+  Organizer** and **Always**. To do so for other types as well, open **Settings** of Windows, then
+  **Apps**, **Default apps** and **Media Organizer**.
+- **On Linux**, the properties of a file or the settings of your desktop have the default for its
+  type.
+
+Several files play in the order in which the file manager shows them.
+
+On Windows, several files at once only open with the default app: select them and press Enter.
+Explorer opens up to 100 files like that, and does nothing if there are more. If it does not sort
+them by name, the one that you selected last plays first. For a whole folder, use **Play** in
+**Navigation**.
+
+A folder that you open with the app is added to your library and shown there.
+
+Windows knows the app if you have [installed](./install.md#windows) it, and Linux desktops do if it
+is in their [application menu](./install.md#linux).
+
 ## A song in between
 
 A double-click on a file in the **Files** panel plays it at once, and does not add it to the

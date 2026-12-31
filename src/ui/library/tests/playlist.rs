@@ -11,7 +11,7 @@ use media_organizer::{
 
 use super::{
     super::super::{canvas::Canvas, file_manager, key_file},
-    DEFAULT_WIDTH, Library, MAX_ROWS, Paths, activate, build, enabled, input, paths,
+    At, DEFAULT_WIDTH, Library, MAX_ROWS, Paths, activate, build, enabled, input, paths,
     play::{offers, tag},
     refresh, row, wait_for,
 };
@@ -565,7 +565,7 @@ fn pass_over(library: &Library, music: &Path) {
         canvas.read_grid(|grid| grid.source::<Playlist>().unwrap().song(RecordId(0)).clone());
     let panel = &library.player.playlist;
     assert!(
-        !panel.add(vec![song; MAX_ROWS as usize], false),
+        !panel.add(vec![song; MAX_ROWS as usize], At::End),
         "there is no room"
     );
     assert_eq!(canvas.read_grid(Grid::rows), 6);

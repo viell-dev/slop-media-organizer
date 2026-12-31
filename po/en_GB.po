@@ -6120,9 +6120,10 @@ msgstr ""
 #: src/ui/cells/lyrics.rs src/ui/convert/common.rs src/ui/dialog.rs
 #: src/ui/editor.rs src/ui/editor/saving.rs src/ui/library.rs
 #: src/ui/library/forgetting.rs src/ui/library/libraries.rs
-#: src/ui/library/subtracks.rs src/ui/library/updates.rs
-#: src/ui/rename/window.rs src/ui/settings/advanced.rs
-#: src/ui/settings/mapping.rs src/ui/wizard/template/editor.rs
+#: src/ui/library/opening.rs src/ui/library/subtracks.rs
+#: src/ui/library/updates.rs src/ui/rename/window.rs
+#: src/ui/settings/advanced.rs src/ui/settings/mapping.rs
+#: src/ui/wizard/template/editor.rs
 msgid "Cancel"
 msgstr ""
 
@@ -8718,14 +8719,6 @@ msgid_plural "Could not add {folders} folders"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/library/adding.rs
-msgid "The app opens one folder at a time"
-msgstr ""
-
-#: src/ui/library/adding.rs
-msgid "For a single file, open the folder that it is in. To add several folders, drag them to this window."
-msgstr ""
-
 #: src/ui/library/artwork.rs src/ui/library/now_playing.rs
 msgid "Cover"
 msgstr ""
@@ -9081,7 +9074,7 @@ msgstr ""
 msgid "The library has values that did not fit into the tags of these files. They are nowhere else, and are lost if you remove them."
 msgstr ""
 
-#: src/ui/library/forgetting.rs
+#: src/ui/library/forgetting.rs src/ui/library/opening.rs
 msgid "Keep"
 msgstr ""
 
@@ -9431,6 +9424,34 @@ msgstr ""
 msgid "From {file}"
 msgstr ""
 
+#: src/ui/library/opening.rs
+msgid "Replace the playlist?"
+msgstr ""
+
+#. Translators: “Keep” is the button.
+#: src/ui/library/opening.rs
+msgid "“Keep” plays the opened files now and leaves the others after them."
+msgstr ""
+
+#: src/ui/library/opening.rs
+msgid "Replace"
+msgstr ""
+
+#: src/ui/library/opening.rs
+#, rust-format
+msgid "The app cannot play {files} file"
+msgid_plural "The app cannot play {files} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library/opening.rs
+msgid "The app opens one folder at a time"
+msgstr ""
+
+#: src/ui/library/opening.rs
+msgid "To add several folders, drag them to this window."
+msgstr ""
+
 #: src/ui/library/player.rs
 msgid "Double-click a file to play it"
 msgstr ""
@@ -9673,7 +9694,7 @@ msgstr ""
 msgid "The files are renamed, but there is something to know"
 msgstr ""
 
-#. Translators: This ends a list of notes about a rename.
+#. Translators: This ends a list of files, or of notes about a rename.
 #: src/ui/library/renaming.rs
 #, rust-format
 msgid "and {more} more"
@@ -11634,7 +11655,7 @@ msgstr ""
 #. Translators: {app} is the path of this app.
 #: src/ui/settings/menu_entry.rs
 #, rust-format
-msgid "Your desktop then lists Media Organizer with its other apps, for you only. The entry opens {app}. If you move this file, turn this on again from its new place."
+msgid "Your desktop then lists Media Organizer with its other apps and offers it for songs and videos, for you only. The entry opens {app}. If you move this file, turn this on again from its new place."
 msgstr ""
 
 #. Translators: “This copy” is this copy of the app. {program} is a path.

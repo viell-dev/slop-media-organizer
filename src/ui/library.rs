@@ -24,6 +24,7 @@ mod marks;
 mod mpris;
 mod navigation;
 mod now_playing;
+mod opening;
 mod panels;
 mod player;
 mod playlist;
@@ -84,9 +85,10 @@ use self::{
     instance::Ending,
     live::Live,
     navigation::{Browse, Navigation, Shown, Target},
+    opening::Opening,
     panels::Panels,
     player::PlayerBar,
-    playlist::PlaylistPanel,
+    playlist::{At, PlaylistPanel},
     progress::Progress,
     renaming::Renames,
     updates::App,
@@ -95,6 +97,7 @@ use self::{
 pub(super) use self::{
     instance::Instance,
     navigation::{Group, Layout, Places},
+    opening::Given,
 };
 use super::{
     MAX_ROWS,
@@ -166,6 +169,10 @@ impl Paths {
     /// The user's data and settings folders, unless an earlier version that is open has them.
     pub(super) fn user() -> Option<Self> {
         let [config, data] = instance::folders()?;
+        let menu_entry = MenuEntry::running();
+        if let Some(Err(error)) = menu_entry.as_ref().map(MenuEntry::renew) {
+            eprintln!("{error}");
+        }
         Some(Self {
             database: data.join(instance::INDEX),
             unusable: None,
@@ -185,7 +192,7 @@ impl Paths {
             portal: "org.freedesktop.portal.Desktop",
             places: Places::system(),
             copy: App::running(),
-            menu_entry: MenuEntry::running(),
+            menu_entry,
         })
     }
 }
@@ -307,6 +314,8 @@ struct Library {
     messages: Rc<Receiver<Message>>,
     /// The sort orders of artists and other names, learned from the files when they are needed.
     order: RefCell<SortOrder>,
+    /// The files that the system passes to the app.
+    opening: RefCell<Opening>,
     state: RefCell<State>,
 }
 
@@ -498,6 +507,7 @@ impl Library {
             computed,
             messages: Rc::new(messages),
             order: RefCell::default(),
+            opening: RefCell::default(),
             state: RefCell::new(state),
         };
         Rc::new_cyclic(|this| new(this, languages::list(this.clone())))
@@ -686,6 +696,7 @@ impl Library {
                 self.index_failed(tr!("Failed to open the library index"), &error);
                 self.restore_playlist(RenamedFiles::default());
                 self.update_summary();
+                self.open_early();
             }
             Message::Event(event) => self.apply(event),
             Message::Removed(root) => self.removed_folders(&HashSet::from([root])),
@@ -767,6 +778,7 @@ impl Library {
         self.show_folders();
         self.show_scope();
         self.show_deferred();
+        self.open_early();
     }
 
     fn apply(&self, event: Event) {
@@ -1495,31 +1507,36 @@ impl Library {
             let now = renaming::new_paths(renamed, when);
             let files = files.iter().map(|file| now.get(file).unwrap_or(file));
             let files: Vec<_> = files.cloned().collect();
-            let state = self.state.borrow();
-            let indexed = state.indexed(&files);
-            let songs = files.iter().map(|path| {
-                let entry = indexed.get(path).and_then(|id| {
-                    let entry = &state.entries[*state.positions.get(id)?];
-                    Some((entry, state.root(entry.root)?.path.as_path()))
-                });
-                if let Some((entry, folder)) = entry {
-                    let (folder, entry) = (folder.into(), Rc::clone(entry));
-                    return Song { folder, entry };
-                }
-                let song = live::unread_song(path);
-                unknown.push(song.clone());
-                song
-            });
-            songs.collect()
+            self.songs_of(&files, &mut unknown)
         });
         self.player.show_order();
         live::read_songs(unknown, Rc::downgrade(&self.player));
     }
 
-    /// Add songs to the playlist: at its end, or to be played next. Return whether it has room for
-    /// them.
-    fn add_to_playlist(&self, songs: Vec<Song>, next: bool) -> bool {
-        let is_added = self.player.playlist.add(songs, next);
+    /// Songs for the playlist with what the index knows of these files. The `unknown` ones are still to
+    /// be [read](live::read_songs).
+    fn songs_of(&self, files: &[PathBuf], unknown: &mut Vec<Song>) -> Vec<Song> {
+        let state = self.state.borrow();
+        let indexed = state.indexed(files);
+        let songs = files.iter().map(|path| {
+            let entry = indexed.get(path).and_then(|id| {
+                let entry = &state.entries[*state.positions.get(id)?];
+                Some((entry, state.root(entry.root)?.path.as_path()))
+            });
+            if let Some((entry, folder)) = entry {
+                let (folder, entry) = (folder.into(), Rc::clone(entry));
+                return Song { folder, entry };
+            }
+            let song = live::unread_song(path);
+            unknown.push(song.clone());
+            song
+        });
+        songs.collect()
+    }
+
+    /// Add songs to the playlist. Return whether it has room for them.
+    fn add_to_playlist(&self, songs: Vec<Song>, at: At) -> bool {
+        let is_added = self.player.playlist.add(songs, at);
         if !is_added {
             let detail = tr!(
                 "It can have {most} files. Nothing was added.",

@@ -40,7 +40,7 @@ sha256sum "${keep[@]}" > "$folder/data.sha256"
 install_package /current
 [[ $(version) != "$old" ]]
 sha256sum --check "$folder"/{user,data}.sha256
-grep -Fx "Exec=$launcher" "$entry"
+grep -Fx "Exec=$launcher %F" "$entry"
 test -s "$icon"
 [[ $(media-organizer --version) == "$("$program" --appimage-extract-and-run --version)" ]]
 play "$launcher"

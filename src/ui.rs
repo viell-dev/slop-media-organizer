@@ -41,7 +41,7 @@ mod wizard;
 
 pub(crate) use canvas::MAX_ROWS;
 
-use std::{env, path::PathBuf, rc::Rc, sync::OnceLock};
+use std::{env, path::PathBuf, rc::Rc, sync::OnceLock, time::Duration};
 
 use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::{APP_ID, PROGRAM, environment, grid::Grid, player, synthetic::Synthetic, tr};
@@ -105,7 +105,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         }
         Start::Library(given) => given,
     };
-    // One process per session owns the library. Starting another passes its folder to it.
+    // One process per session owns the library. Starting another passes its files or folder to it.
     let app = gtk::Application::builder()
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
@@ -118,9 +118,13 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
     });
     app.connect_open({
         let instance = Rc::clone(&instance);
-        move |app, files, _| {
-            let given = files.iter().filter_map(gio::prelude::FileExt::path);
-            instance.present(app, library::Paths::user, given.collect());
+        move |app, files, started| {
+            let paths = files.iter().filter_map(gio::prelude::FileExt::path);
+            let given = library::Given {
+                paths: paths.collect(),
+                started: started.parse().ok().map(Duration::from_micros),
+            };
+            instance.present(app, library::Paths::user, given);
         }
     });
     if let Err(error) = app.register(gio::Cancellable::NONE) {
@@ -130,7 +134,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
     if !given.is_empty() {
         // Handled here or, when the library already runs, in that process.
         let files: Vec<_> = given.iter().map(gio::File::for_path).collect();
-        app.open(&files, "");
+        app.open(&files, &started());
     }
     let code = app.run_with_args(&ARGS);
     picture::clear();
@@ -145,6 +149,16 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
     code
+}
+
+/// When this process was started, in microseconds, to be passed on with its files. Only Explorer starts
+/// one for each file, and they do not get through in the same order.
+fn started() -> String {
+    #[cfg(windows)]
+    if let Some(started) = crate::windows::started() {
+        return started.as_micros().to_string();
+    }
+    String::new()
 }
 
 fn on_startup(_: &gtk::Application) {

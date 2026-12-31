@@ -144,7 +144,7 @@ EOF
     chmod 755 root/usr/bin/media-organizer
     mkdir root/usr/share
     cp -a "$private"/usr/share/{applications,icons} root/usr/share/
-    sed -i 's|^Exec=media-organizer$|Exec=/usr/bin/media-organizer|' \
+    sed -i 's|^Exec=media-organizer |Exec=/usr/bin/media-organizer |' \
         "root/usr/share/applications/$id.desktop"
     desktop-file-validate "root/usr/share/applications/$id.desktop"
     deb

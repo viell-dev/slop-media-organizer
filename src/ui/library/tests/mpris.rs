@@ -18,7 +18,7 @@ use media_organizer::tags::{Custom, Field, Location, NativeKey, Use};
 
 use super::{
     super::super::APP_ID,
-    Library, activate, build, input, paths,
+    At, Library, activate, build, input, paths,
     play::{offers, picture_block, picture_png, tag},
     refresh, row, wait_for,
 };
@@ -249,9 +249,9 @@ fn recording(desktop: &Desktop, library: &Library, music: &Path) {
 
 fn play(desktop: &Desktop, library: &Library, music: &Path) -> ObjectPath {
     input::click_row(&library.canvas, row(library, "a.flac"));
-    library.add_to_playlist(library.selected_songs(false), false);
+    library.add_to_playlist(library.selected_songs(false), At::End);
     input::click_row(&library.canvas, row(library, "ü c.flac"));
-    library.add_to_playlist(library.selected_songs(false), false);
+    library.add_to_playlist(library.selected_songs(false), At::End);
     wait_for(|| desktop.offers([false, true, true, true]));
     desktop.press("Play");
     wait_for(|| desktop.status("Playing") && desktop.title().as_deref() == Some("a"));
@@ -446,7 +446,7 @@ fn artwork(desktop: &Desktop, library: &Library, music: &Path) {
     // Start the covered song and then call Next before GTK can consume either artwork result.
     input::double_click_row(&library.canvas, row(library, "a.flac"));
     input::click_row(&library.canvas, row(library, "b.flac"));
-    library.add_to_playlist(library.selected_songs(false), false);
+    library.add_to_playlist(library.selected_songs(false), At::End);
     library.player.next();
     library.player.next();
     library.player.next();

@@ -16,7 +16,7 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{PROGRAM, held, tr, update::Next};
 
-use super::{Library, Paths, build, worker::Message};
+use super::{Library, Paths, build, dialog, opening::Given, worker::Message};
 
 /// The library index in the folder for data.
 pub(super) const INDEX: &str = "library.sqlite3";
@@ -65,8 +65,9 @@ impl Instance {
         &self,
         app: &gtk::Application,
         paths: impl FnOnce() -> Option<Paths>,
-        given: Vec<PathBuf>,
+        given: impl Into<Given>,
     ) {
+        let given = given.into();
         // The app is about to start again, which a new window would put off.
         if self.ending.next.borrow().is_some() {
             return;
@@ -75,8 +76,10 @@ impl Instance {
         if let Some(library) = library
             && let Some(window) = library.window.upgrade()
         {
-            window.present();
-            library.open(given);
+            // A question about the files can be open by the time that the last ones come.
+            if library.open(given) {
+                dialog::bring_to_front(&window);
+            }
             return;
         }
         // GTK asks for the window again after it has asked for a folder.

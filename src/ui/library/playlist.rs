@@ -75,6 +75,16 @@ const COMMANDS: [(&str, &str, &str); 5] = [
     (tr_mark!("Clear Playlist"), "clear", ""),
 ];
 
+/// Where songs go in the playlist.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum At<'a> {
+    End,
+    /// After the current song.
+    Next,
+    /// Behind this file, if it comes after the current song, or else after that one.
+    Behind(&'a Path),
+}
+
 pub(super) struct PlaylistPanel {
     pub(super) widget: gtk::Box,
     pub(super) canvas: Canvas,
@@ -316,35 +326,46 @@ impl PlaylistPanel {
         }
     }
 
-    /// Add songs at the end, or after the current one, as the user asked. The first ones bring the
-    /// panel into view. Return whether there is room for them.
-    pub(super) fn add(&self, songs: Vec<Song>, next: bool) -> bool {
-        let first = !songs.is_empty() && self.canvas.read_grid(Grid::rows) == 0;
-        let added = self.insert(songs, next);
+    /// Add songs where the user asked for them. The first ones bring the panel into view. Return
+    /// whether there is room for them.
+    pub(super) fn add(&self, songs: Vec<Song>, at: At) -> bool {
+        let first = !songs.is_empty() && self.is_empty();
+        let added = self.insert(songs, at);
         if added && first {
             self.widget.set_visible(true);
         }
         added
     }
 
-    fn insert(&self, songs: Vec<Song>, next: bool) -> bool {
+    fn insert(&self, songs: Vec<Song>, at: At) -> bool {
         let before = self.canvas.read_grid(Grid::rows);
         if before as usize + songs.len() > MAX_ROWS as usize {
             return false;
         }
-        if next {
-            let grid = self
-                .canvas
-                .read_grid(|grid| Playlist::with_next(grid, songs));
-            if let Some(grid) = grid {
-                self.show(grid);
+        let behind = match at {
+            At::End => {
+                self.canvas.with_grid(|grid| {
+                    grid.extend_source(|playlist: &mut Playlist| playlist.add(songs))
+                });
+                return true;
             }
-        } else {
-            self.canvas.with_grid(|grid| {
-                grid.extend_source(|playlist: &mut Playlist| playlist.add(songs))
-            });
+            At::Next => None,
+            At::Behind(file) => Some(file),
+        };
+        let next = |grid: &Grid| Playlist::with_next(grid, songs, behind);
+        if let Some(grid) = self.canvas.read_grid(next) {
+            self.show(grid);
         }
         true
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.canvas.read_grid(Grid::rows) == 0
+    }
+
+    /// Take all songs out.
+    pub(super) fn clear(&self) {
+        self.run("clear");
     }
 
     /// Take up the stored playlist: `find` makes songs of its files, given when they were stored.
@@ -379,7 +400,7 @@ impl PlaylistPanel {
         });
         let songs: Vec<_> = songs.collect();
         same &= songs.iter().map(Song::path).eq(files);
-        self.insert(songs, false);
+        self.insert(songs, At::End);
         let (group, [place, current, played, asked]) = PLACE;
         let settings = key_file::read(&self.settings);
         let number = |key| settings.uint64(group, key).unwrap_or_default();

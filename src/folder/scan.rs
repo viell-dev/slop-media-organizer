@@ -273,7 +273,8 @@ fn is_media_name(name: &OsStr) -> bool {
 
 /// Whether a scan lists a file, without regard to what is beside it. One that cannot be looked at
 /// counts, as it can be one of the library.
-pub(crate) fn is_media(path: &Path) -> bool {
+#[must_use]
+pub fn is_media(path: &Path) -> bool {
     path.file_name().is_some_and(is_media_name)
         && (!is_unclear(path) || is_video(path).unwrap_or(true))
 }

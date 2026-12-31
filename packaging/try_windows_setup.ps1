@@ -14,6 +14,7 @@ $id = "io.github.viell_dev.MediaOrganizer"
 $entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${id}_is1"
 $programs = [Environment]::GetFolderPath("Programs")
 $shortcut = "Media Organizer.lnk"
+$type = "MediaOrganizer.File"
 if (Test-Path $entry) { throw "The app is installed already" }
 
 function Invoke-Setup([string] $File) {
@@ -57,6 +58,30 @@ function Start-Other {
 # The files that were in use during an update, and that the next one is to delete.
 function Get-Renamed { (Get-ChildItem "$folder\bin\is-*.old").Name }
 
+# The app is offered under Open with, is in the list of Default apps, and is the default for nothing.
+function Assert-Offered {
+    $command = "`"$folder\bin\media-organizer.exe`" `"%1`""
+    $classes = "HKCU:\Software\Classes"
+    foreach ($name in $type, "Applications\media-organizer.exe") {
+        $open = Get-Item "$classes\$name\shell\open"
+        if ($open.OpenSubKey("command").GetValue("") -ne $command) { throw "$name does not open the app" }
+        if ($open.GetValue("MultiSelectModel") -ne "Player") { throw "$name opens few files at once" }
+    }
+    $registered = Get-Item "HKCU:\Software\RegisteredApplications"
+    $files = Get-Item "HKCU:\$($registered.GetValue("Media Organizer"))\FileAssociations"
+    if ($files.Property -notcontains ".flac" -or $files.Property -notcontains ".mp+") {
+        throw "Default apps does not list the types of the app: $($files.Property)"
+    }
+    foreach ($extension in $files.Property) {
+        $class = Get-Item "$classes\$extension"
+        $default = $class.GetValue('')
+        if ($default) { throw "$extension has another default: $default" }
+        if ($class.OpenSubKey("OpenWithProgids").GetValueNames() -notcontains $type) {
+            throw "The app is not offered for $extension"
+        }
+    }
+}
+
 # Run the installer with the options in src/update/windows.rs, and close the app that it opens.
 function Update-App([string] $File) {
     $options = "/SILENT", "/NORESTART", "`"/DIR=$folder`"",
@@ -99,6 +124,7 @@ Get-Process gdbus -ErrorAction Ignore | Wait-Process -Timeout 20
 Invoke-Setup $Setup
 Assert-Installed $files
 if (Get-Renamed) { throw "The installer leaves files that are no longer in use" }
+Assert-Offered
 & "$PSScriptRoot/start_windows_app.ps1" $folder
 
 if ($Older -ne $Setup) {
@@ -106,6 +132,7 @@ if ($Older -ne $Setup) {
     Assert-Installed $olderFiles
     Update-App $Setup
     Assert-Installed $files
+    Assert-Offered
 }
 
 # This is as an update leaves a file that was in use.
@@ -113,5 +140,12 @@ Set-Content "$folder\bin\is-0123456789.old" "Renamed"
 $app = & "$PSScriptRoot/start_windows_app.ps1" $folder -KeepOpen
 Invoke-Setup "$folder\unins000.exe"
 if (-not $app.HasExited -or $app.ExitCode) { throw "Removing the app does not close it" }
-$left = $folder, $entry, "$programs\$shortcut" | Where-Object { Test-Path $_ }
+$left = @($folder, $entry, "$programs\$shortcut", "HKCU:\Software\media-organizer" |
+    Where-Object { Test-Path $_ })
+# Windows keeps the names of programs that it has shown under Local Settings.
+$classes = Get-ChildItem HKCU:\Software\Classes | Where-Object PSChildName -ne "Local Settings"
+$left += @($classes) + @($classes | Get-ChildItem -Recurse) |
+    Where-Object { "$($_.Name) $($_.Property)" -match "$type|media-organizer\.exe" }
+$registered = Get-Item HKCU:\Software\RegisteredApplications -ErrorAction Ignore
+$left += $registered.Property | Where-Object { $_ -eq "Media Organizer" }
 if ($left) { throw "This is left of the app: $($left -join ', ')" }

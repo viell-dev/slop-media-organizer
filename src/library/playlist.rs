@@ -544,12 +544,17 @@ impl Playlist {
     }
 
     /// Make the grid of the playlist with more songs after the current one, which a shuffled
-    /// playlist goes on with too. Returns `None` if there are none.
+    /// playlist goes on with too. If the file `behind` comes after that, they go behind it, so that
+    /// songs can be added bit by bit. Returns `None` if there are none.
     #[must_use]
-    pub fn with_next(grid: &Grid, songs: Vec<Song>) -> Option<Grid> {
+    pub fn with_next(grid: &Grid, songs: Vec<Song>, behind: Option<&Path>) -> Option<Grid> {
         let old = grid.source::<Self>()?;
         let count = u32::try_from(songs.len()).ok().filter(|&count| count > 0)?;
         let next = old.after().map_or(old.records(), |record| record.0);
+        let behind = behind.and_then(|file| old.records.get(file));
+        let behind = behind.into_iter().flatten().copied();
+        let behind = behind.filter(|record| record.0 >= next).min();
+        let next = behind.map_or(next, |record| record.0 + 1);
         let now = |record: RecordId| {
             let moves = if record.0 < next { 0 } else { count };
             Some(RecordId(record.0 + moves))
@@ -557,11 +562,11 @@ impl Playlist {
         let mut all = old.songs.clone();
         all.splice(next as usize..next as usize, songs);
         let mut playlist = old.rebuilt(all, now);
-        if matches!(old.place, Place::Before(_)) {
+        if matches!(old.place, Place::Before(_)) && behind.is_none() {
             playlist.place = Place::Before(Some(RecordId(next)));
         }
         if let Some(order) = &mut playlist.shuffled {
-            order.add_next(next..next + count);
+            order.add_next(next..next + count, behind);
         }
         let selected = grid.selected_records();
         Some(playlist.shown(now, &selected, grid.cursor_record()))
@@ -1094,8 +1099,8 @@ mod tests {
     #[test]
     fn songs_to_play_next_come_after_the_current_one() {
         let songs = || ["x", "y"].map(|name| song(name, None)).into();
-        let next = |grid: &Grid| Playlist::with_next(grid, songs()).unwrap();
-        assert!(Playlist::with_next(&playlist(&["a"]), Vec::new()).is_none());
+        let next = |grid: &Grid| Playlist::with_next(grid, songs(), None).unwrap();
+        assert!(Playlist::with_next(&playlist(&["a"]), Vec::new(), None).is_none());
         let mut grid = playlist(&["a", "b", "c"]);
         let unstarted = next(&grid);
         assert_eq!(
@@ -1122,6 +1127,34 @@ mod tests {
         select(&mut grid, "c");
         let end = next(&Playlist::without_selected(&grid).unwrap());
         assert_eq!((names(&end), around(&end)), ("abxy".into(), "bx".into()));
+    }
+
+    #[test]
+    fn songs_to_play_next_can_come_bit_by_bit() {
+        let path = |name: &str| song(name, None).path();
+        let add = |grid: &Grid, name: &str, behind: &str| {
+            Playlist::with_next(grid, vec![song(name, None)], Some(&path(behind))).unwrap()
+        };
+        for shuffled in [false, true] {
+            // The playlist has one of them already, which is not the one that they go behind.
+            let mut grid = playlist(&["x", "a", "y"]);
+            start(&mut grid, "a");
+            grid.extend_source(|playlist: &mut Playlist| playlist.set_shuffled(shuffled));
+            grid = Playlist::with_next(&grid, vec![song("x", None)], None).unwrap();
+            grid = add(&grid, "y", "x");
+            grid = add(&grid, "z", "y");
+            assert_eq!(names(&grid), "xaxyzy");
+            // Those that were played meanwhile, or are gone, do not take any back.
+            grid.extend_source(|playlist: &mut Playlist| {
+                assert_eq!(play(playlist, false, 2), [2, 3]);
+            });
+            grid = add(&grid, "p", "x");
+            grid = add(&grid, "q", "nowhere");
+            assert_eq!(names(&grid), "xaxyqpzy");
+            let mut next = Vec::new();
+            grid.extend_source(|playlist: &mut Playlist| next = play(playlist, false, 9));
+            assert_eq!(next, [4, 5, 6, 7]);
+        }
     }
 
     #[test]
@@ -1470,7 +1503,7 @@ mod tests {
         // The next songs keep their order, and come before one that is added.
         for names in [["p", "q"], ["r", "s"]] {
             let songs = names.map(|name| song(name, None)).into();
-            grid = Playlist::with_next(&grid, songs).unwrap();
+            grid = Playlist::with_next(&grid, songs, None).unwrap();
         }
         grid.extend_source(|playlist: &mut Playlist| playlist.add([song("t", None)]));
         // Removed ones are not played, and the current one leaves its place.

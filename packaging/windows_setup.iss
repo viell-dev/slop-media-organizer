@@ -14,6 +14,13 @@
 ; What the installer has put into the folder of the app. Later installers read it.
 #define List "installed-files.txt"
 #define Site "https://github.com/viell-dev/slop-media-organizer"
+; What Explorer offers the app for under Open with: every song and video that it plays. A test
+; compares them with the app. An image of a disc is not among them, as Windows opens it as a drive.
+#define Types ".aac .aif .aifc .aiff .ape .asf .avi .bw64 .dff .dsf .flac .flv .m2ts .m4a .m4b .m4v " + \
+  ".mka .mkv .mov .mp+ .mp2 .mp3 .mp4 .mpc .mpeg .mpg .mpp .mts .oga .ogg .ogv .opus .rf64 .spx " + \
+  ".tak .ts .tta .vob .wav .webm .wma .wmv .wv "
+; What such a file is called in the registry.
+#define Media "MediaOrganizer.File"
 ; The guide. Windows shows these addresses with the app in its list of installed apps.
 #define Guide "https://viell-dev.github.io/slop-media-organizer"
 
@@ -40,6 +47,8 @@ SolidCompression=yes
 Compression=lzma2/max
 SetupIconFile={#Icon}
 UninstallDisplayIcon={app}\bin\{#Program}.exe
+; Explorer looks at the types of files again.
+ChangesAssociations=yes
 WizardStyle=modern dynamic
 ; Setup is in the language of Windows, or in English if it does not have that one. It asks nobody, and
 ; an update does not stay in a language that was only taken as there was no better one.
@@ -61,6 +70,7 @@ sv.ReadyLabel2a=Klicka på Installera om du vill fortsätta, eller på Tillbaka 
 #endif
 
 [CustomMessages]
+About=Play and organize your media library
 StillOpen={#App} is still open.%n%nIt does not close while it has edits to save, or while it saves or renames files. Finish that, close it, and then click Retry.
 Elsewhere={#App} is installed in %1. To move it, remove it there first. Nothing was changed.
 NotClosed={#App} is still open. Nothing was changed.
@@ -68,6 +78,7 @@ DeleteData=Your library, playlist and settings are still in this folder. {#App} 
 Halfway=Renaming files was interrupted, and those that still have temporary names do not get their names back if you delete the folder.
 NotDeleted=Not everything in the folder could be deleted. Maybe a program still uses it.
 #ifdef sv
+sv.About=Spela upp och organisera ditt mediebibliotek
 sv.StillOpen={#App} är fortfarande öppet.%n%nDet stängs inte så länge det har ändringar som inte är sparade, eller medan det sparar eller byter namn på filer. Gör klart det, stäng programmet och klicka sedan på Försök igen.
 sv.Elsewhere={#App} är installerat i %1. Avinstallera det där först om du vill flytta det. Ingenting har ändrats.
 sv.NotClosed={#App} är fortfarande öppet. Ingenting har ändrats.
@@ -89,6 +100,51 @@ Source: "{#Files}\bin\{#Program}.exe"; DestDir: "{app}\bin"; Flags: ignoreversio
 [Icons]
 ; Windows takes the name of the app from here, such as for its media controls.
 Name: "{autoprograms}\{#App}"; Filename: "{app}\bin\{#Program}.exe"; AppUserModelID: "{#Id}"
+
+; Explorer offers the app for its types, and Windows lists it under Default apps. It becomes the default
+; for none. A type has no name here, so Windows takes its own, such as FLAC File.
+; For each of several files, Explorer starts the app once. Player lets it do so for up to 100 instead of
+; 15. The app puts them together again, see src/ui/library/opening.rs.
+[Registry]
+Root: HKA; Subkey: "Software\Classes\{#Media}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#Media}\Application"; ValueType: string; \
+  ValueName: "ApplicationName"; ValueData: "{#App}"
+Root: HKA; Subkey: "Software\Classes\{#Media}\Application"; ValueType: string; \
+  ValueName: "AppUserModelID"; ValueData: "{#Id}"
+Root: HKA; Subkey: "Software\Classes\{#Media}\DefaultIcon"; ValueType: string; \
+  ValueData: "{app}\bin\{#Program}.exe,0"
+Root: HKA; Subkey: "Software\Classes\{#Media}\shell\open"; ValueType: string; \
+  ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKA; Subkey: "Software\Classes\{#Media}\shell\open\command"; ValueType: string; \
+  ValueData: """{app}\bin\{#Program}.exe"" ""%1"""
+; If somebody chooses the program itself, such as for a type that is not in the list.
+Root: HKA; Subkey: "Software\Classes\Applications\{#Program}.exe"; ValueType: string; \
+  ValueName: "FriendlyAppName"; ValueData: "{#App}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\{#Program}.exe\shell\open"; \
+  ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKA; Subkey: "Software\Classes\Applications\{#Program}.exe\shell\open\command"; \
+  ValueType: string; ValueData: """{app}\bin\{#Program}.exe"" ""%1"""
+Root: HKA; Subkey: "Software\{#Program}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\{#Program}\Capabilities"; ValueType: string; \
+  ValueName: "ApplicationName"; ValueData: "{#App}"
+Root: HKA; Subkey: "Software\{#Program}\Capabilities"; ValueType: string; \
+  ValueName: "ApplicationDescription"; ValueData: "{cm:About}"
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; \
+  ValueName: "{#App}"; ValueData: "Software\{#Program}\Capabilities"; Flags: uninsdeletevalue
+#define Type ""
+#define Rest Types
+#sub AddType
+  #expr Type = Copy(Rest, 1, Pos(" ", Rest) - 1)
+  #expr Rest = Copy(Rest, Pos(" ", Rest) + 1)
+Root: HKA; Subkey: "Software\{#Program}\Capabilities\FileAssociations"; ValueType: string; \
+  ValueName: "{#Type}"; ValueData: "{#Media}"
+Root: HKA; Subkey: "Software\Classes\Applications\{#Program}.exe\SupportedTypes"; \
+  ValueType: string; ValueName: "{#Type}"
+Root: HKA; Subkey: "Software\Classes\{#Type}"; Flags: uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\{#Type}\OpenWithProgids"; ValueType: string; \
+  ValueName: "{#Media}"; Flags: uninsdeletevalue uninsdeletekeyifempty
+#endsub
+#for {0; Rest != ""; 0} AddType
 
 [Run]
 Filename: "{app}\bin\{#Program}.exe"; Description: "{cm:LaunchProgram,{#App}}"; \
