@@ -49,6 +49,11 @@ To set the album, the year or the genre of a whole album, there are three ways:
 - **Fill with Value** under **More** asks for a text and puts it into all selected cells.
 - **Paste:** copy one value, select the cells that are to get it, and press Ctrl+V.
 
+**Fill Down**, **Copy** and **Cut** keep [several values](./several-values.md) when you give them to
+another cell that takes them. A single genre called `Rock; Pop` stays one genre. If the cell you
+copy has two genres, the other cells get two, even if they already show the same text. Pasting text
+from another program works like typing it.
+
 ## Number the tracks
 
 1. Put the rows into the order of the album. Click a heading to sort by it, or drag rows by their
@@ -70,6 +75,9 @@ With **Regular expression** turned on, the replacement can use parts of what was
 **Uppercase**, **Lowercase**, **Title Case** and **Sentence Case** in the same menu change the
 capitals of the selected cells.
 
+These commands and **Find and Replace** work on each value separately. In a cell with two genres,
+you can replace text in either genre. A search cannot match across the two.
+
 ## Copy and paste
 
 Ctrl+C, Ctrl+X and Ctrl+V work on the selected cells, and they are in the menu of a right-click
@@ -79,9 +87,9 @@ table.
 
 ## Several values in one tag
 
-A song can have two genres or three composers. In the tags that take several values, a semicolon
-with a space after it separates them: `Rock; Pop` is two genres, and `Rock;Pop` is one. What
-separates two values is lighter and in italics.
+A song can have two genres or three composers. When you type several values, a semicolon and a space
+separate them. Typing `Rock; Pop` gives you two genres and `Rock;Pop` gives you one. What separates
+two values is lighter and in italics.
 
 An artist such as _Ada Fern feat. Milo Reyes_ is one text, and it stays one artist unless you
 split it.

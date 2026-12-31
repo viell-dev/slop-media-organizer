@@ -78,6 +78,15 @@ pub(crate) fn list(text: &str) -> Option<impl Iterator<Item = &str>> {
     Some(text.strip_prefix(LIST)?.split('\0'))
 }
 
+/// Keep the boundaries even when the joined text could also be a single value.
+fn list_text(values: &[String]) -> String {
+    if values.is_empty() {
+        String::new()
+    } else {
+        format!("{LIST}{}", values.join("\0"))
+    }
+}
+
 /// An edit that is no text, such as other pictures. The source has it under the number behind this,
 /// and what the cell shows for it follows. Nobody can type this either.
 const NUMBERED: &str = "\0n";
@@ -159,6 +168,11 @@ pub trait Source: Any {
     /// Whether the texts of a valid field can be [split](Split), which no part of another one can.
     fn has_splits(&self, _field: FieldId) -> bool {
         false
+    }
+
+    /// What this text means in a cell that can keep individual values, in their original order.
+    fn list_values(&self, _cell: CellId, _text: &str) -> Option<Vec<String>> {
+        None
     }
 
     /// Return whether the field is a tag, which clearing the visible tags of a row empties.
@@ -1098,6 +1112,32 @@ impl Grid {
         self.split(cell).unwrap_or_else(|| self.value(cell))
     }
 
+    /// The editable values of a list, including any boundaries set since the last save.
+    fn current_list(&self, cell: CellId) -> Option<Vec<String>> {
+        if self.whole(cell).is_some() {
+            return None;
+        }
+        let text = self.stored(cell);
+        let values = if let Some(items) = list(&text) {
+            items.map(str::to_owned).collect()
+        } else {
+            self.source.list_values(cell, &text)?
+        };
+        let valid = |value: &String| !value.is_empty() && !value.contains('\0');
+        (!values.is_empty() && values.iter().all(valid)).then_some(values)
+    }
+
+    /// A separator can be part of a name in one cell and between names in another.
+    fn copied(&self, cell: CellId) -> Cow<'_, str> {
+        let text = self.carried(cell);
+        if text.contains(SEPARATOR)
+            && let Some(values) = self.current_list(cell)
+        {
+            return list_text(&values).into();
+        }
+        text
+    }
+
     /// What a valid cell shows once this text is entered in it, or `None` if it does not take that.
     /// It can be more than the text, as with a year for a date of which the month is known.
     #[must_use]
@@ -1228,8 +1268,7 @@ impl Grid {
         for (cell, values) in edits {
             let text = match values {
                 None => self.without_edit(cell).into_owned(),
-                Some(values) if values.is_empty() => String::new(),
-                Some(values) => format!("{LIST}{}", values.join("\0")),
+                Some(values) => list_text(&values),
             };
             self.put(&mut command, cell, text.into());
         }
@@ -1287,7 +1326,7 @@ impl Grid {
             if !self.editable(source) {
                 continue;
             }
-            let value: Rc<str> = self.carried(source).into();
+            let value: Rc<str> = self.copied(source).into();
             for row in first.row + 1..=last.row {
                 self.change(
                     &mut command,
@@ -1685,11 +1724,32 @@ impl Grid {
     /// A split cell only takes another split, so that no command loses what the user has said about
     /// its text. Only [`clear`](Self::clear) does.
     fn change(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) -> bool {
+        if !self.editable(cell) {
+            return true;
+        }
+        let value = if let Some(items) = list(&value).map(Iterator::collect::<Vec<_>>) {
+            let current = self.edits.get(cell);
+            if current == Some(&value) {
+                return true;
+            }
+            let text = items.join(SEPARATOR);
+            let read = self.source.list_values(cell, &text);
+            // Even a file with room for one value can have a list from Split Cell until saved.
+            if read.is_some() || current.is_some_and(|edit| edit.starts_with(LIST)) {
+                // Plain text can also restore the original list, undoing a change of boundaries.
+                let plain = read.map_or(items.len() == 1, |read| read == items);
+                self.put(command, cell, if plain { text.into() } else { value });
+                return true;
+            }
+            text.into()
+        } else {
+            value
+        };
         let value = match Split::new(&value) {
             Some(split) if !self.source.has_splits(cell.field) => split.text().into(),
             _ => value,
         };
-        if !self.editable(cell) || *value == *self.value(cell) {
+        if *value == *self.value(cell) {
             return true;
         }
         if self.split(cell).is_some() && Split::new(&value).is_none() {

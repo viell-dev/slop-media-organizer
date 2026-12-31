@@ -15,6 +15,150 @@ fn genre() -> CellId {
     first(Column::Tag(Field::Genre))
 }
 
+fn select_genre(grid: &mut Grid, row: u32) {
+    let cell = CellId {
+        record: RecordId(row),
+        ..genre()
+    };
+    grid.set_column_visible(cell.field, true);
+    grid.select(grid.position(cell).unwrap(), Select::Replace);
+}
+
+#[test]
+fn copying_a_genre_carries_its_values_even_when_the_text_is_the_same() {
+    let one = &["Rock; Pop"][..];
+    let two = &["Rock", "Pop"][..];
+    for (from, to) in [(one, two), (two, one)] {
+        let mut grid = songs([&[(Field::Genre, from)], &[(Field::Genre, to)], &[]]);
+        select_genre(&mut grid, 0);
+        assert_eq!(grid.fill_down(), 2);
+        let check = |grid: &Grid, row| {
+            let changes = grid.source::<Records>().unwrap().edits(grid.changes());
+            assert_eq!(changes[&RecordId(row)][&Field::Genre], from);
+        };
+        check(&grid, 1);
+        check(&grid, 2);
+        assert_eq!(grid.fill_down(), 0);
+        assert_eq!(grid.undo(), 2);
+        for cut in [false, true] {
+            select_genre(&mut grid, 0);
+            assert_eq!(grid.copy().unwrap(), "Rock; Pop\n");
+            let cells = grid.copy_splits().unwrap().unwrap();
+            if cut {
+                assert_eq!(grid.clear_active_range(), 1);
+            }
+            select_genre(&mut grid, 1);
+            assert_eq!(grid.paste_cells(&cells).unwrap(), 1);
+            check(&grid, 1);
+            assert_eq!(grid.undo(), 1);
+            if cut {
+                assert_eq!(grid.undo(), 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn copying_two_genres_to_other_tags_and_pasting_plain_text() {
+    let mut grid = songs([&[(Field::Genre, &["Rock; Pop"])], &[]]);
+    select_genre(&mut grid, 0);
+    let text = grid.copy().unwrap();
+    let copied = grid.copy_splits().unwrap().unwrap();
+    assert_eq!(
+        apply(&mut grid, &[genre()], &["Rock".into(), "Pop".into()]),
+        1
+    );
+    let split = grid.copy_splits().unwrap().unwrap();
+    assert_ne!(split, copied);
+    assert_eq!(grid.copy().unwrap(), text);
+    assert_eq!(grid.paste_cells(&copied).unwrap(), 1);
+    assert!(edits(&grid).is_empty(), "the original one is back");
+    select_genre(&mut grid, 1);
+    assert_eq!(grid.paste(&copied).unwrap(), 0, "plain text takes no NULs");
+    assert_eq!(grid.paste_cells("New\n\0n5").unwrap(), 0);
+    assert_eq!(grid.paste_cells("New\n\0\0Rock\0").unwrap(), 0);
+    assert_eq!(grid.paste(&text).unwrap(), 1);
+    assert_eq!(grid.paste_cells(&copied).unwrap(), 1);
+    let changes = grid.source::<Records>().unwrap().edits(grid.changes());
+    assert_eq!(changes[&RecordId(1)][&Field::Genre], ["Rock; Pop"]);
+    grid.undo();
+    let changes = grid.source::<Records>().unwrap().edits(grid.changes());
+    assert_eq!(changes[&RecordId(1)][&Field::Genre], ["Rock", "Pop"]);
+    let title = first(Column::Tag(Field::Title));
+    grid.set_column_visible(title.field, true);
+    grid.select(grid.position(title).unwrap(), Select::Replace);
+    assert_eq!(grid.paste_cells(&split).unwrap(), 1);
+    assert_eq!(edits(&grid)[&Field::Title], ["Rock; Pop"]);
+}
+
+#[test]
+fn copying_a_range_keeps_both_the_rows_and_the_values_in_them() {
+    let mut grid = songs([
+        &[(Field::Genre, &["Rock; Pop\tLive", "Jazz"])],
+        &[(Field::Genre, &["Folk\nSoul; Blues"])],
+        &[],
+        &[],
+    ]);
+    select_genre(&mut grid, 0);
+    let mut next = grid.cursor().unwrap();
+    next.row += 1;
+    grid.select(next, Select::Extend);
+    let cells = grid.copy_splits().unwrap().unwrap();
+    select_genre(&mut grid, 2);
+    assert_eq!(grid.paste_cells(&cells).unwrap(), 2);
+    let changes = grid.source::<Records>().unwrap().edits(grid.changes());
+    assert_eq!(
+        changes[&RecordId(2)][&Field::Genre],
+        ["Rock; Pop\tLive", "Jazz"]
+    );
+    assert_eq!(changes[&RecordId(3)][&Field::Genre], ["Folk\nSoul; Blues"]);
+    assert_eq!(grid.undo(), 2);
+}
+
+#[test]
+fn case_and_replacement_work_within_each_genre() {
+    use crate::grid::LetterCase;
+    for original in [&["Rock; Pop"][..], &["Rock", "Pop"][..]] {
+        let mut grid = songs([&[(Field::Genre, original)]]);
+        select_genre(&mut grid, 0);
+        for case in [LetterCase::Upper, LetterCase::Lower] {
+            assert_eq!(grid.convert_case(case), 1);
+            let expected: Vec<_> = original
+                .iter()
+                .map(|text| match case {
+                    LetterCase::Upper => text.to_uppercase(),
+                    _ => text.to_lowercase(),
+                })
+                .collect();
+            assert_eq!(edits(&grid)[&Field::Genre], expected);
+            assert_eq!(grid.undo(), 1);
+        }
+        assert_eq!(
+            grid.replace("Rock", "Folk; Soul", false, true, false)
+                .unwrap(),
+            1
+        );
+        let expected: Vec<_> = original
+            .iter()
+            .map(|t| t.replace("Rock", "Folk; Soul"))
+            .collect();
+        assert_eq!(edits(&grid)[&Field::Genre], expected);
+        grid.undo();
+        assert_eq!(grid.replace("^", "New ", true, true, false).unwrap(), 1);
+        let expected: Vec<_> = original.iter().map(|t| format!("New {t}")).collect();
+        assert_eq!(edits(&grid)[&Field::Genre], expected);
+        grid.undo();
+        let changed = grid.replace("^Rock$", "", true, true, false).unwrap();
+        assert_eq!(changed, usize::from(original.len() == 2));
+        if changed != 0 {
+            assert_eq!(edits(&grid)[&Field::Genre], ["Pop"]);
+            grid.undo();
+        }
+        let changed = grid.replace("k; P", "K; P", false, true, false).unwrap();
+        assert_eq!(changed, usize::from(original.len() == 1));
+    }
+}
+
 /// The values that a guess has.
 fn values_of(guess: &Guess) -> Vec<String> {
     Draft::of_values(&guess.parts).names()
@@ -293,6 +437,16 @@ fn one_value_in_id3v23_and_info_even_if_the_text_looks_the_same() {
     let list = &previews[0].preview.joined[0];
     assert_eq!(list.before, ["Rock", "Pop"]);
     assert_eq!(list.after, ["Rock; Pop"]);
+    // Until the save, changing case must leave the list and the notice in Info intact.
+    select_genre(&mut grid, 0);
+    assert_eq!(grid.convert_case(crate::grid::LetterCase::Upper), 1);
+    let records = grid.source::<Records>().unwrap();
+    records.review(grid.changes());
+    let previews = records.previews(iter::empty());
+    let list = &previews[0].preview.joined[0];
+    assert_eq!(list.before, ["ROCK", "POP"]);
+    assert_eq!(list.after, ["ROCK; POP"]);
+    grid.undo();
     grid.undo();
     let records = grid.source::<Records>().unwrap();
     records.review(grid.changes());
