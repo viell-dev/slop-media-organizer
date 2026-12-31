@@ -74,13 +74,13 @@ impl Disc {
         self.place.as_path().into()
     }
 
-    /// Why the disc cannot be played here, as far as that is known beforehand.
+    /// Why the disc cannot be played here, as far as that is known beforehand. The player shows the end
+    /// of a long message and not its middle, so what is missing comes last in all of these.
     pub(crate) fn obstacle(&self) -> Option<&'static str> {
         let scrambled = self.kind == Container::Dvd && !css::is_there() && css::is_needed(self);
         scrambled.then_some(tr_mark!(
             // Translators: In “The file cannot be played: {reason}”. “It” is the DVD.
-            "it seems to be copy-protected. Such DVDs need the library libdvdcss, which is not \
-             installed"
+            "it seems to be copy-protected, which needs the library libdvdcss"
         ))
     }
 

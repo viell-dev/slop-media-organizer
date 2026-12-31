@@ -12,15 +12,14 @@ const DRIVES: &str = "/sys/class/scsi_generic";
 #[cfg(target_os = "linux")]
 const DISC_DRIVES: u32 = 11;
 
+// The player shows the end of a long message and not its middle, so what is missing comes last.
 const NO_LIBRARY: &str = tr_mark!(
     // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
-    "it is copy-protected, and neither the library libaacs nor that of \
-     MakeMKV was found"
+    "it is copy-protected, which needs libaacs or MakeMKV"
 );
 const NO_FILE: &str = tr_mark!(
     // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
-    "it is copy-protected, and the library libaacs has found no file with keys, \
-     KEYDB.cfg"
+    "it is copy-protected, and libaacs found no file KEYDB.cfg with keys"
 );
 const NO_KEY: &str = tr_mark!(
     // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
@@ -28,29 +27,24 @@ const NO_KEY: &str = tr_mark!(
 );
 const REFUSED: &str = tr_mark!(
     // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
-    "it is copy-protected, the file KEYDB.cfg has no key for it, and the drive \
-     does not give one out"
+    "it is copy-protected, and neither KEYDB.cfg nor the drive has a key for it"
 );
 /// The library of `MakeMKV` does not say why it could not open a disc.
 const LOCKED: &str = tr_mark!(
     // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
-    "it is copy-protected, and could not be unlocked. With MakeMKV, its own key \
-     can be missing or out of date"
+    "it is copy-protected, and could not be unlocked. If you use MakeMKV, check its key"
 );
 const NO_DRIVES: &str = tr_mark!(
     // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc. Keep “sg”.
-    "it is copy-protected, and could not be unlocked. MakeMKV needs the kernel \
-     module sg to find a drive, and it is not loaded"
+    "it is copy-protected, and MakeMKV finds no drive without the kernel module sg"
 );
 const NO_BD_PLUS: &str = tr_mark!(
     // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
-    "it has the second copy protection BD+, and the library libbdplus was not \
-     found"
+    "it has the copy protection BD+, which needs the library libbdplus"
 );
 const BD_PLUS: &str = tr_mark!(
     // Translators: In “The file cannot be played: {reason}”. “It” is the Blu-ray disc.
-    "it has the second copy protection BD+, and the library libbdplus could not \
-     undo that"
+    "it has the copy protection BD+, which libbdplus could not undo"
 );
 
 /// What libmpv says about a disc, and what is missing then.

@@ -912,7 +912,7 @@ fn a_protected_blu_ray_disc_says_what_it_needs() {
     fs::copy(blu_ray(), &index).unwrap();
     fs::write(keys, "none").unwrap();
     let reason = probe(&index).unwrap_err();
-    assert!(reason.starts_with("it is copy-protected, and"), "{reason}");
+    assert!(reason.starts_with("it is copy-protected, "), "{reason}");
     let (player, events) = cinema();
     let number = player.play(index);
     let news = wait(&events, number, |event| {

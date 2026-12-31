@@ -48,6 +48,10 @@ uses [Semantic Versioning](https://semver.org/).
   minute of the song does not go on from it. It could miss that with **Read each song until two
   readings are the same** turned off
   ([#706](https://github.com/viell-dev/slop-media-organizer/issues/706)).
+- The player shows which library is missing when a copy-protected DVD or Blu-ray disc cannot be
+  played. In a small window, that part of the message was left out. Hold the pointer over a message
+  of the player to see all of it
+  ([#689](https://github.com/viell-dev/slop-media-organizer/issues/689)).
 
 ## [0.1.0-beta.3] - 2026-12-31
 
