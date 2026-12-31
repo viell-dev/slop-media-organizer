@@ -111,32 +111,43 @@ impl MenuEntry {
         })
     }
 
-    /// Give an entry that an older version of this copy has made the types of files that the app plays.
+    /// Give an entry that an older version of this copy has made the types of files that the app plays,
+    /// and leave everything else in it as it is, as the user can have changed it.
     ///
     /// # Errors
     /// Returns what could not be written, and why.
     pub fn renew(&self) -> Result<(), String> {
         let file = KeyFile::new();
-        let read = file.load_from_file(&self.entry, KeyFileFlags::NONE);
-        if read.is_err() || file.has_key(GROUP, TYPES).unwrap_or_default() {
+        let all = KeyFileFlags::KEEP_COMMENTS | KeyFileFlags::KEEP_TRANSLATIONS;
+        let read = file.load_from_file(&self.entry, all);
+        let has_types = file.has_key(GROUP, TYPES).unwrap_or_default();
+        if read.is_err() || has_types || self.opens() != Opens::This {
             return Ok(());
         }
-        if self.opens() == Opens::This {
-            self.set(true)
-        } else {
-            Ok(())
+        file.set_value(GROUP, TYPES, types());
+        let command = file.value(GROUP, "Exec").unwrap_or_default();
+        let takes_files = ["%f", "%F", "%u", "%U"].map(|files| command.contains(files));
+        if !takes_files.contains(&true) {
+            file.set_value(GROUP, "Exec", &format!("{command} %F"));
         }
+        let written = write(&self.entry, file.to_data().as_bytes());
+        self.list_types();
+        written
     }
 
     fn set(&self, wanted: bool) -> Result<(), String> {
         let changed = self.change(wanted);
-        // Some desktops only look for the types of files in a list that this program makes. Others do
-        // without it, so it can be missing.
+        self.list_types();
+        changed
+    }
+
+    /// Have the desktop know the types of files. Some only look for them in a list that this program
+    /// makes. Others do without it, so it can be missing.
+    fn list_types(&self) {
         if let Some(folder) = self.entry.parent() {
             let mut list = environment::command("update-desktop-database".as_ref());
             let _ = list.arg(folder).output();
         }
-        changed
     }
 
     fn change(&self, wanted: bool) -> Result<(), String> {
@@ -160,6 +171,13 @@ impl MenuEntry {
             Ok(())
         }
     }
+}
+
+/// The types of files in the tarball's entry.
+fn types() -> &'static str {
+    let mut lines = ENTRY.lines().filter_map(|line| line.split_once('='));
+    let types = lines.find_map(|(key, types)| (key == TYPES).then_some(types));
+    types.expect("the entry of the tarball has them")
 }
 
 /// The text of the tarball's entry, changed to open this program.
@@ -299,18 +317,22 @@ mod tests {
         assert_eq!(one.opens(), Opens::Nothing);
         one.set(true).unwrap();
         let new = fs::read_to_string(&one.entry).unwrap();
-        let lines = new.lines().filter(|line| !line.starts_with(TYPES));
-        let old = lines.collect::<Vec<_>>().join("\n").replace(" %F", "");
+        let (types, rest): (Vec<_>, Vec<_>) = new.lines().partition(|line| line.starts_with(TYPES));
+        // The user can have changed something in it.
+        let own = "Name=Music\nName[sv]=Musik\n# Beside the player";
+        let rest = rest.join("\n").replace("Name=Media Organizer", own);
+        let rest = rest.replace("Categories=AudioVideo;", "Categories=") + "\n";
+        let old = rest.replace(" %F", "");
         fs::write(&one.entry, &old).unwrap();
+        fs::write(&one.icon, "another icon").unwrap();
         other.renew().unwrap();
         assert_eq!(fs::read_to_string(&one.entry).unwrap(), old);
-        one.renew().unwrap();
-        assert_eq!(fs::read_to_string(&one.entry).unwrap(), new);
-        // The user can have changed something in it.
-        let own = new.replace("Terminal=false", "Terminal=true");
-        fs::write(&one.entry, &own).unwrap();
-        one.renew().unwrap();
-        assert_eq!(fs::read_to_string(&one.entry).unwrap(), own);
+        for _ in 0..2 {
+            one.renew().unwrap();
+            let renewed = fs::read_to_string(&one.entry).unwrap();
+            assert_eq!(renewed, format!("{rest}{}\n", types[0]));
+        }
+        assert_eq!(fs::read(&one.icon).unwrap(), b"another icon");
     }
 
     #[test]
