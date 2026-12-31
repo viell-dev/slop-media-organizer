@@ -62,6 +62,9 @@ uses [Semantic Versioning](https://semver.org/).
   it starts. If that takes longer, it no longer replaces the settings in that file, such as your
   columns, with the first ones, and it can write to the library again once the other program is done
   ([#670](https://github.com/viell-dev/slop-media-organizer/issues/670)).
+- On Windows, a save or a conversion no longer leaves its unfinished copy in the music folder for
+  good if another program, such as a scanner for viruses, has it open just then
+  ([#669](https://github.com/viell-dev/slop-media-organizer/issues/669)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 

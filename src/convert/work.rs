@@ -345,13 +345,13 @@ fn at(error: &io::Error) -> Trouble {
 }
 
 /// Give a file its name, unless something else has that, and return its size.
-fn finish(mut new: Pending, to: &Path) -> io::Result<u64> {
+fn finish(new: Pending, to: &Path) -> io::Result<u64> {
     let file = File::options().write(true).open(&new.path)?;
     file.sync_all()?;
     let size = file.metadata()?.len();
     drop(file);
     place(&new.path, to)?;
-    new.path.disable_cleanup(true);
+    new.placed();
     Ok(size)
 }
 
