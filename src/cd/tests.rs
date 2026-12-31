@@ -288,6 +288,22 @@ fn parts_follow_each_other() {
     assert_eq!(drive.shifted(1, true), (fine(2), 1800));
 }
 
+/// At a deep scratch, a drive can go on in another turn of the disc, until it is asked for another place.
+#[test]
+fn a_part_that_does_not_go_on_from_the_one_before_is_listed() {
+    let turn = 18 * i64::from(FRAMES);
+    for (again, readings) in [(false, 1), (true, 2)] {
+        let mut drive = Fake::new(&[130, 2]);
+        drive.jitter = 1;
+        let starts = [vec![turn; readings], vec![0; readings]].concat();
+        drive.starts = RefCell::new(starts.into());
+        let (outcome, _) = drive.song(1, again).unwrap();
+        let next = 65 * SECTORS_IN_A_SECOND;
+        assert_eq!(outcome.doubtful, [duration(next)..duration(next + 1)]);
+        assert_eq!(outcome.readings, readings);
+    }
+}
+
 /// Those that start too early do not have the last frames of the disc.
 #[test]
 fn what_is_not_read_is_not_silence() {

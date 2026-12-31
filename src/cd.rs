@@ -144,7 +144,8 @@ pub struct Outcome {
     /// Whether two readings had to agree. If not, it was only read again where the drive has marked
     /// something.
     pub again: bool,
-    /// The places that no two readings agree on, or that the drive has marked in the only ones.
+    /// The places that no two readings agree on, or that the drive has marked in the only ones, and those
+    /// where the sound does not go on from what was read before.
     pub doubtful: Vec<Range<Duration>>,
     /// The places that the drive could not read, where the file is silent.
     pub lost: Vec<Range<Duration>>,
@@ -356,6 +357,12 @@ impl Reading<'_> {
             let (merged, readings) = reader.part(&range, &before)?;
             let mut sound = merged.sound;
             let from = range.start - song.start;
+            if merged.is_apart
+                && !merged.lost.starts_with(&[0])
+                && !merged.doubtful.starts_with(&[0])
+            {
+                doubtful.push(from);
+            }
             doubtful.extend(merged.doubtful.iter().map(|sector| from + sector));
             lost.extend(merged.lost.iter().map(|sector| from + sector));
             outcome.readings = outcome.readings.max(readings);
