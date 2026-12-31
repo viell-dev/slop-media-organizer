@@ -242,6 +242,13 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
         .collect()
 }
 
+/// Whether a field has a value that [`Use::Update`](super::Use::Update) replaces. Songs with a rating of 0
+/// are not rated, but it would still be there beside the new one.
+pub(super) fn has_value(kind: TagKind, slot: &Slot, texts: &[&str]) -> bool {
+    !read(kind, slot, texts).is_empty()
+        || matches!(slot.form, Form::Rating(_)) && texts.iter().any(|text| rating::is_zero(text))
+}
+
 /// Positions in Helium Music Manager's list of release types. Files confirmed 1, 2, 3, 6, 7,
 /// 8, 13 and 14. The other numbers follow the order of the list.
 pub(super) fn release(text: &str) -> Option<(Field, &str)> {

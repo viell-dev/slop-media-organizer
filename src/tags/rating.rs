@@ -97,6 +97,11 @@ fn rated(stars: &str) -> Option<f64> {
     number(stars).filter(|stars| *stars > 0.0 && *stars <= FULL)
 }
 
+/// Whether this is a rating of no stars on one of the scales that have a number for them.
+pub(super) fn is_zero(text: &str) -> bool {
+    number(text) == Some(0.0)
+}
+
 /// A number without a sign or an exponent.
 fn number(text: &str) -> Option<f64> {
     let text = text.trim();

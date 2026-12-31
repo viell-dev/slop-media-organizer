@@ -38,7 +38,12 @@ fn ratings_of_other_programs_stay_as_they_are() -> Result<()> {
 /// Once such a field is turned on, a save keeps the scale that it has.
 #[test]
 fn an_updated_rating_keeps_its_scale() -> Result<()> {
-    for (stored, shown, written) in [("80", "4", "70"), ("4", "4", "3.5"), ("0.5", "0.5", "3.5")] {
+    for (stored, shown, written) in [
+        ("80", Some("4"), "70"),
+        ("4", Some("4"), "3.5"),
+        ("0.5", Some("0.5"), "3.5"),
+        ("0", None, "3.5"),
+    ] {
         let (_dir, path) = fixture("flac")?;
         seed_comments(&path, &[("RATING", stored)])?;
         let mut custom = Custom::default();
@@ -50,7 +55,8 @@ fn an_updated_rating_keeps_its_scale() -> Result<()> {
         key.usage = Use::Update;
         custom.choose(Field::Rating, Some(keys));
         let before = tags::read(&path, &custom)?;
-        assert_eq!(before.fields[&Field::Rating], [shown], "{stored}");
+        let rating = before.fields.get(&Field::Rating).map(|stars| &*stars[0]);
+        assert_eq!(rating, shown, "{stored}");
         let after = save(&path, &edit(Field::Rating, "3.5"), &custom)?;
         assert_eq!(vorbis(&after).get("RATING"), [written], "{stored}");
         assert_eq!(vorbis(&after).get("FMPS_RATING"), ["0.7"], "{stored}");

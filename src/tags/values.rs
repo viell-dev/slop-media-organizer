@@ -6,7 +6,7 @@ use super::{
     Custom, Field, Fields, Format, Location, NativeKey, Split, TagKind, Tags, Use,
     custom::{Form, Slot},
     date, musicians,
-    text::{self, read, texts},
+    text::{self, has_value, texts},
 };
 use crate::tr_count;
 
@@ -208,7 +208,7 @@ impl<'a> InFile<'a> {
             let before = self.tags.get(key.location);
             let writable = match usage {
                 Use::Update => before.is_some_and(|(kind, items)| {
-                    !read(kind, slot, &texts(kind, items, &key.name)).is_empty()
+                    has_value(kind, slot, &texts(kind, items, &key.name))
                 }),
                 _ => before.is_none_or(|(_, items)| {
                     items.descriptions(key.location, &key.name).is_empty()
