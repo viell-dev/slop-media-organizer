@@ -5,6 +5,23 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- All tags are split in the same way, in the tag editor
+  ([#692](https://github.com/viell-dev/slop-media-organizer/issues/692)):
+  - F4 opens the same window for a genre or a composer as for an artist, with **Join with Previous**,
+    **Never Split** and **Remove Split**.
+  - What is between two values is lighter and in italics in the cell, so that the genres Rock and Pop
+    look different from a single one that is called `Rock; Pop`.
+  - **Split Selected Cells** takes the place of **Split Multiple Artists** and **Split Multiple
+    Values**. If artists are among the selected cells, it splits these too, and says how many.
+  - **Settings → Splitting** takes the place of **Multiple Artists** and **Multiple Values**, and has
+    what you set on these. There is one list of names that are never split, for all tags.
+- Typing `; ` between two values separates them in every song of the library. Before, `Rock; Pop` was
+  one genre if you typed it in a file with room for a single text, such as an MP3 file with ID3v2.3.
+- In titles, comments and artists, `; ` is a part of the text. Before, a title such as _Adagio;
+  Allegro_ that you typed for a FLAC file became two titles.
+
 ### Fixed
 
 - An MP3 file whose ID3v2.4 tag still has the day and the month of an ID3v2.3 tag can be saved as

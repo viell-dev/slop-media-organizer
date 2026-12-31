@@ -9,8 +9,8 @@ use gtk::{accessible::Property, glib, prelude::*};
 use media_organizer::tr;
 
 use super::{
-    Known, Settings, about, advanced::Lock, artists, audio, converting, files, mapping, menu_entry,
-    metadata, names, navigation, search, subtracks, tags, updates, values,
+    Known, Settings, about, advanced::Lock, audio, converting, files, mapping, menu_entry,
+    metadata, names, navigation, search, splitting, subtracks, tags, updates,
 };
 use crate::ui::{
     appearance::{self, Appearance, Panel},
@@ -280,8 +280,7 @@ fn pages(
         names::page(draft),
         files::page(draft),
         converting::page(draft, &known.programs),
-        artists::page(draft),
-        values::page(draft),
+        splitting::page(draft),
         subtracks::page(draft),
         audio::page(draft),
     ]

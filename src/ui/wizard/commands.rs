@@ -376,13 +376,9 @@ impl Wizard {
                 let songs = self.songs(cell);
                 tempo::tap(&window, &self.cells, cell.record, &songs[1..]);
             }
-            More::Split | More::Values => {
-                let mut cells = self.targets(cell);
-                if *more == More::Values {
-                    cells::values::open_for(&self.cells, &window, cell, cells);
-                } else {
-                    split_cell(&self.cells, &window, cell, cells.split_off(1));
-                }
+            More::Split => {
+                let others = self.targets(cell).split_off(1);
+                split_cell(&self.cells, &window, cell, others);
             }
             More::Choices => {
                 if !self.select(field.id, false) {

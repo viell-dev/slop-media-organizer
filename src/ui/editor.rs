@@ -291,7 +291,6 @@ impl Editor {
         cells.set_name_options(settings.names.clone());
         cells.set_settings_path(settings_path.clone());
         cells.set_split_rules(settings.splitting.clone());
-        cells.set_value_rules(settings.values.clone());
         let editor = Rc::new(Self {
             window: window.downgrade(),
             cells,

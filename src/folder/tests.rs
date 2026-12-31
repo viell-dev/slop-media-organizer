@@ -807,7 +807,7 @@ fn lyrics_cells_keep_the_separator_as_text_also_in_a_custom_tag() {
     records.set_custom(&read_only);
     assert!(!records.editable(lyrics));
     assert_eq!(
-        records.values(row, Field::Artist, "One; two"),
+        records.values(row, Field::Genre, "One; two"),
         ["One", "two"]
     );
 
@@ -868,10 +868,10 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
     assert_eq!(reason, Some("Use YYYY, YYYY-MM or YYYY-MM-DD"));
     assert!(grid.edit(free_text, "2023-03-04T07:00"));
     assert_eq!(grid.invalid_reason(free_text), None);
-    let artist = first(Column::Tag(Field::Artist));
-    assert!(grid.edit(artist, "A; ; B"));
+    let genre = first(Column::Tag(Field::Genre));
+    assert!(grid.edit(genre, "A; ; B"));
     assert_eq!(
-        grid.invalid_reason(artist),
+        grid.invalid_reason(genre),
         Some("Text contains an empty value")
     );
 }
@@ -883,15 +883,16 @@ const MONTH: Column = Column::DatePart(Field::ReleaseDate, DatePart::Month);
 fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
     let names = ["a.mp3", "b.mp3", "c.flac", "d.flac", "e.flac", "f.flac"];
     let mut records = Records::new("music".into(), paths(&names), as_they_are());
-    for (row, tag, date) in [
-        (0, TagKind::Id3v24, "2004"),
-        (1, TagKind::Id3v23, "2004"),
-        (2, TagKind::Vorbis, "2004-01-31"),
-        (3, TagKind::Vorbis, "May 2004"),
-        (4, TagKind::Vorbis, "2004-06; 2005"),
-        (5, TagKind::Vorbis, "2004-06-05"),
+    for (row, tag, dates) in [
+        (0, TagKind::Id3v24, &["2004"][..]),
+        (1, TagKind::Id3v23, &["2004"]),
+        (2, TagKind::Vorbis, &["2004-01-31"]),
+        (3, TagKind::Vorbis, &["May 2004"]),
+        (4, TagKind::Vorbis, &["2004-06", "2005"]),
+        (5, TagKind::Vorbis, &["2004-06-05"]),
     ] {
-        let date = Fields::from([(Field::ReleaseDate, vec![date.to_owned()])]);
+        let dates = dates.iter().map(|&date| date.to_owned());
+        let date = Fields::from([(Field::ReleaseDate, dates.collect())]);
         records.set(RecordId(row), Ok(tagged(tag, date)));
     }
     let mut grid = Grid::new(Box::new(records));

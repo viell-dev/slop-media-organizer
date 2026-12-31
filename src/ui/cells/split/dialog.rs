@@ -1,4 +1,4 @@
-//! The dialog that divides the text of a cell into names.
+//! The dialog that divides the text of a cell into names or values.
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -15,6 +15,7 @@ use media_organizer::{
     folder::{
         Column, Records,
         splitting::{self, Draft, Guess, Missing, Origin, Row, Sorted, Splitter},
+        values,
     },
     grid::{CellId, Grid},
     tags::{Field, Split},
@@ -22,7 +23,7 @@ use media_organizer::{
 };
 
 use super::{
-    super::{Cells, changed},
+    super::{Cells, changed, entry_limit},
     joiners,
 };
 use crate::ui::{TRAILING, announce, close_on_escape, dialog, icons::Icon, spaces};
@@ -43,6 +44,16 @@ enum Part {
     Name,
 }
 
+impl Part {
+    /// The entry that lacks something, with its row.
+    fn of(missing: Missing) -> (usize, Self) {
+        match missing {
+            Missing::Joiner(row) => (row, Self::Before),
+            Missing::Name(row) | Missing::Mark(row) => (row, Self::Name),
+        }
+    }
+}
+
 struct Dialog {
     cells: Cells,
     /// The grid that was there when the dialog was opened.
@@ -52,6 +63,8 @@ struct Dialog {
     others: Vec<CellId>,
     /// What the column of the cell is called.
     title: String,
+    /// Whether the cell has a list of values, which have the same text between any two.
+    of_values: bool,
     /// The text of the cell.
     text: String,
     /// The names that a sort order is for, or nothing for another cell.
@@ -88,9 +101,27 @@ struct Widgets {
     split: gtk::Button,
 }
 
-/// Open the dialog for a valid cell that can be split.
-pub(super) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId, others: Vec<CellId>) {
+/// Open the dialog for a valid cell that can be split, or return why its text cannot be edited here.
+pub(super) fn open(
+    cells: &Cells,
+    parent: &gtk::Window,
+    cell: CellId,
+    others: Vec<CellId>,
+) -> Result<(), &'static str> {
     let grid = cells.grid();
+    let guesses = {
+        let rules = cells.split_rules();
+        splitting::guesses(&grid, cell, &Splitter::new(&rules))
+    };
+    if guesses.is_empty() {
+        return Err(tr!(
+            "To split this text, turn on NUL characters under Settings → Splitting"
+        ));
+    }
+    let parts = guesses.iter().flat_map(|guess| &guess.parts);
+    if !parts.into_iter().all(|part| entry_limit::fits(part)) {
+        return Err(tr!("The text is too long to edit here"));
+    }
     let title = grid.title(cell.field).into_owned();
     let heading = tr!(
         // Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
@@ -106,6 +137,7 @@ pub(super) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId, others: Ve
         cell,
         others,
         title,
+        of_values: !grid.has_splits(cell.field),
         text: grid.value(cell).into_owned(),
         sorted: RefCell::default(),
         guesses: RefCell::default(),
@@ -131,6 +163,7 @@ pub(super) fn open(cells: &Cells, parent: &gtk::Window, cell: CellId, others: Ve
         kept.take();
         glib::Propagation::Proceed
     });
+    Ok(())
 }
 
 /// What the title of a dialog calls the songs whose cells it changes, of which `cell` is one.
@@ -176,22 +209,13 @@ impl Widgets {
                 .visible(false)
                 .css_classes(["dim-label"])
                 .build(),
-            add: button(tr!("_Add"), tr!("Add a name below the selected one")),
-            remove: button(
-                tr!("_Remove"),
-                tr!("Take the selected name and the text before it out of the tag"),
-            ),
-            up: button(
-                tr!("Move _Up"),
-                tr!("Let the name change places with the one above"),
-            ),
-            down: button(
-                tr!("Move _Down"),
-                tr!("Let the name change places with the one below"),
-            ),
+            add: button(tr!("_Add"), tr!("Add a row below the selected one")),
+            remove: button(tr!("_Remove"), tr!("Take the selected row out of the tag")),
+            up: button(tr!("Move _Up"), tr!("Change places with the one above")),
+            down: button(tr!("Move _Down"), tr!("Change places with the one below")),
             join: button(
                 tr!("_Join with Previous"),
-                tr!("Make the selected name and the one above a single one"),
+                tr!("Make the selected row and the one above a single one"),
             ),
             never: button(
                 tr!("_Never Split"),
@@ -203,7 +227,7 @@ impl Widgets {
             afterwards: wrapping("").build(),
             unsplit: button(
                 tr!("Remove Spl_it"),
-                tr!("Keep the text, but as a single name"),
+                tr!("Keep the text, but no longer split it"),
             ),
             cancel: gtk::Button::with_mnemonic(tr!("_Cancel")),
             split: gtk::Button::with_mnemonic(tr!("_Split")),
@@ -236,7 +260,7 @@ impl Dialog {
         let widgets = &self.widgets;
         let content = dialog::content(SPACE);
         let list = &widgets.list;
-        list.update_property(&[Property::Label(tr!("Names"))]);
+        list.update_property(&[Property::Label(&self.title)]);
         let scrolled = dialog::scrolled(list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
@@ -260,6 +284,7 @@ impl Dialog {
         buttons.append(&row_of(&[&widgets.join, &widgets.never]));
         content.append(&buttons);
         content.append(&widgets.replace);
+        widgets.replace.set_visible(!self.of_values);
         content.append(&self.outcome());
 
         let end = row_of(&[&widgets.cancel, &widgets.split]);
@@ -341,7 +366,11 @@ impl Dialog {
         let clicks: [(&gtk::Button, Click); 9] = [
             (&widgets.add, |dialog| {
                 let row = dialog.draft.borrow_mut().add(dialog.current());
-                dialog.fill(row, Some(Part::Before));
+                let has_joiner = dialog.draft.borrow().has_joiner(row);
+                dialog.fill(
+                    row,
+                    Some(if has_joiner { Part::Before } else { Part::Name }),
+                );
             }),
             (&widgets.remove, |dialog| {
                 let row = dialog.current();
@@ -364,12 +393,14 @@ impl Dialog {
             (&widgets.never, Self::ask_for_whole_name),
             (&widgets.cancel, |dialog| dialog.window.close()),
             (&widgets.unsplit, |dialog| {
-                dialog.accept(&dialog.text);
+                dialog.accept(&dialog.text, std::slice::from_ref(&dialog.text));
             }),
             (&widgets.split, |dialog| {
-                let finished = dialog.draft.borrow().finished();
-                if let Some(text) = finished {
-                    dialog.accept(&text);
+                let draft = dialog.draft.borrow();
+                let finished = draft.finished().map(|text| (text, draft.names()));
+                drop(draft);
+                if let Some((text, names)) = finished {
+                    dialog.accept(&text, &names);
                 }
             }),
         ];
@@ -410,7 +441,7 @@ impl Dialog {
     fn start(&self) {
         self.filling.set(true);
         self.guess();
-        let is_split = self.cells.grid().split(self.cell).is_some();
+        let is_split = splitting::split(&self.cells.grid(), self.cell).is_some();
         // What is split already has the joiners that the user wants.
         let replace = self.cells.split_rules().replace && !is_split;
         self.widgets.replace.set_active(replace);
@@ -443,6 +474,8 @@ impl Dialog {
             Origin::Names => tr!("Names in the file"),
             // Translators: The texts between names, such as “feat.” or “&”.
             Origin::Joiners => tr!("Joiners"),
+            // Translators: The characters that separate values, such as “;” or “/”.
+            Origin::Separators => tr!("Separators"),
         });
         let origins: Vec<_> = origins.collect();
         let drop_down = &self.widgets.origin;
@@ -458,11 +491,13 @@ impl Dialog {
     /// Show the selected guess.
     fn take_guess(&self) {
         let selected = self.widgets.origin.selected() as usize;
-        let draft = self
-            .guesses
-            .borrow()
-            .get(selected)
-            .map(|guess| Draft::new(&guess.parts));
+        let draft = self.guesses.borrow().get(selected).map(|guess| {
+            if self.of_values {
+                Draft::of_values(&guess.parts)
+            } else {
+                Draft::new(&guess.parts)
+            }
+        });
         if let Some(draft) = draft {
             self.draft.replace(draft);
             self.replace_joiners();
@@ -533,14 +568,16 @@ impl Dialog {
         before.set_width_chars(12);
         before.set_text(row.before());
         before.update_property(&[Property::Label(&tr!("Text before name {number}", number))]);
-        if index == 0 && row.before().is_empty() {
-            // It joins nothing. A tag that does start with something else, such as a bracket, keeps
-            // that until the user takes it out.
+        if !self.draft.borrow().has_joiner(index) {
             before.set_sensitive(false);
-            before.set_tooltip_text(Some(tr!(
-                "Nothing comes before the first name. To put another one first, add it and move \
-                 it up"
-            )));
+            before.set_tooltip_text(Some(if index == 0 {
+                tr!(
+                    "Nothing comes before the first name. To put another one first, add it and \
+                     move it up"
+                )
+            } else {
+                tr!("In this tag, there is always a semicolon and a space between two values")
+            }));
         }
         self.widgets.before.add_widget(&before);
         let name = gtk::Entry::builder().hexpand(true).text(row.name()).build();
@@ -638,18 +675,34 @@ impl Dialog {
         // A text that lacks a joiner or a name would look like the result.
         let text = finished.as_ref().map(|_| draft.text());
         afterwards.set_text(&text.unwrap_or_default());
-        self.widgets.split.set_sensitive(finished.is_some());
         // For a cell without text, the dialog opens like this, and nothing is wrong yet.
         let as_opened = self.text.is_empty()
             && matches!(draft.rows(), [row] if row.before().is_empty() && row.name().is_empty());
         let missing = draft.missing().filter(|_| !as_opened);
-        let reason = missing.map(|missing| Self::explain(&draft, missing));
+        let wrong = Self::too_long(&draft).or_else(|| {
+            let missing = missing?;
+            Some((Part::of(missing), Self::explain(&draft, missing)))
+        });
+        let is_ready = finished.is_some() && wrong.is_none();
+        self.widgets.split.set_sensitive(is_ready);
         let names = draft.rows().iter().filter(|row| !row.name().is_empty());
         let names = names.count();
         drop(draft);
         self.compare(names);
-        self.show_missing(missing, reason.as_deref());
+        self.show_wrong(wrong);
         self.update_buttons();
+    }
+
+    /// The first text that may lack its end, and what to do about it.
+    fn too_long(draft: &Draft) -> Option<((usize, Part), String)> {
+        let rows = draft.rows().iter().enumerate();
+        let mut texts = rows.flat_map(|(index, row)| {
+            let texts = [(Part::Before, row.before()), (Part::Name, row.name())];
+            texts.map(|(part, text)| ((index, part), text))
+        });
+        let (place, _) = texts.find(|(_, text)| !entry_limit::fits(text))?;
+        let reason = tr!("This text is too long. Clear it and enter a shorter one.");
+        Some((place, reason.to_owned()))
     }
 
     fn explain(draft: &Draft, missing: Missing) -> String {
@@ -673,12 +726,9 @@ impl Dialog {
                 }
             }
             Missing::Name(row) if draft.rows().len() == 1 => {
-                tr!("Enter a name in row {row}.", row = row + 1)
+                tr!("Fill in row {row}.", row = row + 1)
             }
-            Missing::Name(row) => tr!(
-                "Enter a name in row {row}, or remove the row.",
-                row = row + 1
-            ),
+            Missing::Name(row) => tr!("Fill in row {row}, or remove it.", row = row + 1),
             Missing::Mark(row) => tr!(
                 "Files mark the parts of a split with ␟. Remove it from row {row}.",
                 row = row + 1
@@ -719,13 +769,10 @@ impl Dialog {
         }
     }
 
-    /// Say what is missing, and mark where.
-    fn show_missing(&self, missing: Option<Missing>, reason: Option<&str>) {
+    /// Say what is wrong, and mark where.
+    fn show_wrong(&self, wrong: Option<((usize, Part), String)>) {
         let message = &self.widgets.message;
-        let wrong = missing.map(|missing| match missing {
-            Missing::Joiner(row) => (row, Part::Before),
-            Missing::Name(row) | Missing::Mark(row) => (row, Part::Name),
-        });
+        let (wrong, reason) = wrong.unzip();
         let rows = self.draft.borrow().rows().len();
         for row in 0..rows {
             for part in [Part::Before, Part::Name] {
@@ -746,8 +793,8 @@ impl Dialog {
         message.set_visible(reason.is_some());
         let reason = reason.unwrap_or_default();
         if message.text() != reason {
-            message.set_text(reason);
-            announce(message, reason);
+            message.set_text(&reason);
+            announce(message, &reason);
         }
     }
 
@@ -763,13 +810,18 @@ impl Dialog {
         widgets.join.set_sensitive(row > 0);
     }
 
-    /// Put a text or a split into the cell and close the dialog.
-    fn accept(&self, text: &str) {
+    /// Put a text or a split into the cell, or these values into one with a list of them, and close
+    /// the dialog.
+    fn accept(&self, text: &str, values: &[String]) {
         if self.cells.generation() == self.generation {
             let all = [self.cell].into_iter().chain(self.others.iter().copied());
-            let texts = all.map(|cell| (cell, text.to_owned()));
-            self.cells
-                .report_bulk(|grid| Ok(changed(grid.resplit(texts))));
+            self.cells.report_bulk(|grid| {
+                Ok(changed(if self.of_values {
+                    values::apply(grid, &all.collect::<Vec<_>>(), values)
+                } else {
+                    grid.resplit(all.map(|cell| (cell, text.to_owned())))
+                }))
+            });
         }
         self.window.close();
     }
@@ -781,7 +833,12 @@ impl Dialog {
             let draft = self.draft.borrow();
             let name = draft.rows()[self.current()].name();
             // A name without a joiner is never split anyway.
-            let divides = Splitter::new(&rules).split(name).is_some();
+            let splitter = Splitter::new(&rules);
+            let divides = if self.of_values {
+                splitter.separates(name)
+            } else {
+                splitter.split(name).is_some()
+            };
             if divides {
                 name.to_owned()
             } else {
@@ -802,11 +859,13 @@ impl Dialog {
         self.cells.keep_whole(name)?;
         self.filling.set(true);
         self.guess();
-        // The joiners are the last guess, which is the only one that this changes.
-        let last = self.guesses.borrow().len().saturating_sub(1);
+        // The guess by the rules is the only one that this changes. There is none if the values of
+        // the tag are the same.
+        let by_rules = |guess: &Guess| matches!(guess.origin, Origin::Joiners | Origin::Separators);
+        let guess = self.guesses.borrow().iter().position(by_rules);
         self.widgets
             .origin
-            .set_selected(u32::try_from(last).unwrap_or_default());
+            .set_selected(u32::try_from(guess.unwrap_or_default()).unwrap_or_default());
         self.filling.set(false);
         self.take_guess();
         Ok(())
@@ -828,8 +887,8 @@ fn never_split(
     let (window, content) = dialog::titled(parent, Icon::Link, tr!("Never Split"), 420);
     content.set_spacing(SPACE);
     let about = wrapping(tr!(
-        "This name stays whole from now on, also within a longer text. The Multiple Artists page \
-         of the settings lists such names."
+        "This name stays whole from now on, in every tag and also within a longer text. The \
+         Splitting page of the settings lists such names."
     ))
     .build();
     let entry = gtk::Entry::builder()

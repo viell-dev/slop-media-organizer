@@ -13,7 +13,6 @@ pub(super) mod recovery;
 mod rows;
 mod split;
 pub(super) mod tempo;
-pub(super) mod values;
 
 pub(super) use self::{
     choose::Choices,
@@ -77,7 +76,6 @@ mod imp {
         pub(super) settings: OnceCell<std::path::PathBuf>,
         /// How names are split.
         pub(super) split_rules: RefCell<Rules>,
-        pub(super) value_rules: RefCell<media_organizer::folder::values::Rules>,
         /// Keeps a name that the user no longer wants to be split, which is up to the owner.
         pub(super) keep_whole: OnceCell<KeepWhole>,
         pub(super) library_words: OnceCell<LibraryWords>,
@@ -332,14 +330,9 @@ impl Cells {
         }
     }
 
-    /// Set how cells with several artists are split.
+    /// Set how cells are split.
     pub(super) fn set_split_rules(&self, rules: splitting::Rules) {
         self.imp().split_rules.replace(rules);
-    }
-
-    /// Set how the other text tags are divided into values.
-    pub(super) fn set_value_rules(&self, rules: media_organizer::folder::values::Rules) {
-        self.imp().value_rules.replace(rules);
     }
 
     fn split_rules(&self) -> Ref<'_, splitting::Rules> {

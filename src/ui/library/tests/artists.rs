@@ -1,4 +1,4 @@
-//! **Multiple Artists** and **Multiple Values** in the settings, and what the tag editor makes of it.
+//! **Splitting** in the settings, and what the tag editor makes of it.
 
 use std::{fs, path::Path};
 
@@ -47,7 +47,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
 fn open(library: &Library) -> Dialog {
     let dialog = Dialog::open(library);
-    dialog.choose("Multiple Artists");
+    dialog.choose("Splitting");
     dialog
 }
 
@@ -108,7 +108,7 @@ fn listed(dialog: &Dialog) -> Vec<String> {
 fn names(library: &Library) {
     let dialog = open(library);
     let all = listed(&dialog).len();
-    let name = dialog.page::<gtk::Entry>().remove(2);
+    let name = dialog.page::<gtk::Entry>().remove(3);
     name.set_text("garfunkel");
     let found = listed(&dialog);
     assert!(found.contains(&"Simon & Garfunkel".to_owned()) && found.len() < 9);
@@ -200,21 +200,19 @@ fn split(library: &Library, paths: &Paths, song: &Path) {
     assert_eq!(shown, ARTIST, "the library shows the text");
 }
 
-/// A second set of rules, independent of the artists, reaches the editor and the file.
+/// The separators of the other tags and a name for these reach the editor and the file.
 fn other_values(library: &Library, paths: &Paths, song: &Path) {
-    let dialog = Dialog::open(library);
-    dialog.choose("Multiple Values");
+    let dialog = open(library);
     let entries = dialog.page::<gtk::Entry>();
-    assert_eq!(entries[0].text(), ";/|");
-    entries[0].set_text(",/");
-    entries[1].set_text("Folk/Rock");
-    entries[1].emit_activate();
+    assert_eq!(entries[2].text(), ";/|");
+    entries[2].set_text(",/");
+    entries[3].set_text("Folk/Rock");
+    entries[3].emit_activate();
     assert!(listed(&dialog).contains(&"Folk/Rock".to_owned()));
     dialog.finish();
-    let settings = Settings::load(&paths.settings);
-    assert!(settings.values.whole.contains("folk/rock"));
-    assert!(!settings.splitting.whole.contains("folk/rock"));
-    assert!(settings.splitting.whole.contains("Paper & Glass"));
+    let rules = Settings::load(&paths.settings).splitting;
+    assert!(rules.whole.contains("folk/rock"));
+    assert!(rules.whole.contains("Paper & Glass"));
 
     let (window, view) = open_editor(library, 1);
     view.canvas.with_grid(|grid| {
@@ -226,7 +224,7 @@ fn other_values(library: &Library, paths: &Paths, song: &Path) {
         grid.select(grid.position(genre).unwrap(), Select::Replace);
     });
     view.canvas
-        .activate_action("grid.split-selected-values", None)
+        .activate_action("grid.split-selected", None)
         .unwrap();
     window.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());

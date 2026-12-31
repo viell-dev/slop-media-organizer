@@ -5,7 +5,7 @@ use std::{fs, path::Path};
 use gtk::prelude::*;
 use media_organizer::{
     VERSION,
-    folder::{Column, splitting, values},
+    folder::{Column, splitting},
     grid::{Grid, Position, Select},
     tags::{Field, Fields, Format, pictures::Kind},
 };
@@ -160,11 +160,9 @@ fn settings(library: &Library) {
     wait_for(|| enabled(library, "settings"));
     activate(library, "settings");
     let settings = titled("⟦Settings");
-    let artists = splitting::Rules::default();
-    let values = values::Rules::default();
-    let joiners = artists.joiners.iter().map(|joiner| &*joiner.text);
-    let names = artists.whole.with("").into_iter();
-    let names: Vec<_> = names.chain(values.whole.with("")).chain(joiners).collect();
+    let rules = splitting::Rules::default();
+    let joiners = rules.joiners.iter().map(|joiner| &*joiner.text);
+    let names: Vec<_> = rules.whole.with("").into_iter().chain(joiners).collect();
     // The page About names the app and its version.
     let version = format!("{APP_NAME} {VERSION}");
     check_except("the settings", unmarked(&settings), 1000, |text| {

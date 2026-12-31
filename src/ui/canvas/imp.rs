@@ -36,7 +36,10 @@ use gtk::{
     subclass::prelude::*,
 };
 use media_organizer::{
-    folder::{Records, bpm, pictures, values::available},
+    folder::{
+        Records, bpm, pictures,
+        splitting::{can_split, split},
+    },
     grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select},
     library::LibraryId,
     reorder::To,
@@ -49,7 +52,7 @@ use super::{Canvas as Widget, DEFAULT_WIDTH};
 use crate::ui::{
     TRAILING,
     appearance::Panel,
-    cells::{Asked, Cells, Choices, edit_lyrics, joiners, split_cell, values},
+    cells::{Asked, Cells, Choices, edit_lyrics, joiners, split_cell},
     column_settings::{FileView, MAX_WIDTH, MIN_WIDTH},
     icons::{Icon, SIZE},
 };
@@ -581,18 +584,13 @@ impl Canvas {
     fn split_cell(&self) {
         let grid = self.grid();
         let cell = grid.cursor().map(|cursor| grid.cell(cursor));
-        let has_names = cell.is_some_and(|cell| grid.has_splits(cell.field));
-        let can_split = cell.is_some_and(|cell| grid.can_split(cell) || available(&grid, cell));
+        let can_split = cell.is_some_and(|cell| can_split(&grid, cell));
         drop(grid);
         if let (Some(cell), Some(window)) = (cell, self.window()) {
             if can_split {
                 self.reveal_cursor();
             }
-            if has_names {
-                split_cell(&self.cells, &window, cell, Vec::new());
-            } else {
-                values::open(&self.cells, &window, cell);
-            }
+            split_cell(&self.cells, &window, cell, Vec::new());
         }
     }
 
@@ -970,7 +968,7 @@ impl Canvas {
             symbols::draw(snapshot, symbols, &text, colors, bounds)
         });
         if !drawn {
-            let split = grid.split(cell);
+            let split = split(grid, cell);
             let joiners = split.as_deref().and_then(Split::new).map(joiners);
             layout.set_attributes(joiners.as_ref());
             if let Some(stand_in) = grid.stand_in(cell) {

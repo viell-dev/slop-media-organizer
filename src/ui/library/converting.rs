@@ -143,7 +143,6 @@ impl Library {
         TagSettings {
             names: settings.names.clone(),
             splitting: settings.splitting.clone(),
-            values: settings.values.clone(),
             file: self.paths.settings.clone(),
         }
     }

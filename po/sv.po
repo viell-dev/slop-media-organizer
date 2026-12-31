@@ -5356,12 +5356,8 @@ msgid "Split Cell"
 msgstr "Dela upp cell"
 
 #: src/ui/canvas/imp/bulk.rs
-msgid "Split Multiple Artists"
-msgstr "Dela upp flera artister"
-
-#: src/ui/canvas/imp/bulk.rs
-msgid "Split Multiple Values"
-msgstr "Dela upp flera värden"
+msgid "Split Selected Cells"
+msgstr "Dela upp markerade celler"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs src/ui/wizard/form.rs
 msgid "Edit Credits"
@@ -5599,10 +5595,6 @@ msgstr "Tryck på Retur för att redigera låttexten, eller Delete för att ta b
 msgid "This text is too long to edit in its cell. Find and Replace can change parts of it, and typing replaces it"
 msgstr "Texten är för lång för att redigeras i cellen. Använd Sök och ersätt för att ändra delar av den. Om du börjar skriva ersätts hela texten"
 
-#: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
-msgid "Split into names (F4)"
-msgstr "Dela upp i namn (F4)"
-
 #: src/ui/canvas/imp/input.rs
 msgid "Edit the lyrics (F4)"
 msgstr "Redigera låttexten (F4)"
@@ -5612,8 +5604,8 @@ msgid "Choose a value (F4)"
 msgstr "Välj ett värde (F4)"
 
 #: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
-msgid "Split into values (F4)"
-msgstr "Dela upp i värden (F4)"
+msgid "Split (F4)"
+msgstr "Dela upp (F4)"
 
 #. Translators: {reason} is a sentence.
 #: src/ui/canvas/imp/input.rs src/ui/wizard/field.rs
@@ -5740,8 +5732,7 @@ msgstr "Instrument"
 msgid "People"
 msgstr "Personer"
 
-#: src/ui/cells/credits.rs src/ui/cells/pictures.rs src/ui/cells/values.rs
-#: src/ui/settings/dialog.rs
+#: src/ui/cells/credits.rs src/ui/cells/pictures.rs src/ui/settings/dialog.rs
 msgid "_Apply"
 msgstr "_Verkställ"
 
@@ -5761,7 +5752,7 @@ msgstr "Namn {number}"
 msgid "Instrument {number}"
 msgstr "Instrument {number}"
 
-#: src/ui/cells/credits.rs
+#: src/ui/cells/credits.rs src/ui/cells/split/dialog.rs
 msgid "This text is too long. Clear it and enter a shorter one."
 msgstr "Texten är för lång. Ta bort den och ange en kortare."
 
@@ -6711,8 +6702,20 @@ msgid "Move _Down"
 msgstr "Flytta _ned"
 
 #: src/ui/cells/split.rs
+msgid "Choose a cell of artists, or of a tag with several values such as Genre or Label"
+msgstr "Välj en cell med artister, eller med en tagg som kan ha flera värden, till exempel Genre eller Skivbolag"
+
+#: src/ui/cells/split.rs
 msgid "No cells split"
 msgstr "Inga celler delades upp"
+
+#. Translators: {cells} is always more than one. {artists} is a part of these.
+#: src/ui/cells/split.rs
+#, rust-format
+msgid "{cells} cells split, {artists} of them with artists"
+msgid_plural "{cells} cells split, {artists} of them with artists"
+msgstr[0] "{cells} celler delades upp, varav {artists} med artister"
+msgstr[1] "{cells} celler delades upp, varav {artists} med artister"
 
 #: src/ui/cells/split.rs
 #, rust-format
@@ -6729,9 +6732,17 @@ msgid_plural "{split}. {cells} cells with separate values skipped, as these need
 msgstr[0] "{split}. {cells} cell med separata värden hoppades över. Använd dialogrutan för att dela upp den"
 msgstr[1] "{split}. {cells} celler med separata värden hoppades över. Använd dialogrutan för att dela upp dem"
 
+#: src/ui/cells/split/dialog.rs
+msgid "To split this text, turn on NUL characters under Settings → Splitting"
+msgstr "Aktivera ”Dela upp vid NUL-tecken (visas som ␀)” under Inställningar → Uppdelning för att dela upp den här texten"
+
+#: src/ui/cells/split/dialog.rs
+msgid "The text is too long to edit here"
+msgstr "Texten är för lång för att redigeras här"
+
 #. Translators: {tag} is the name of a tag. {songs} is “Song title” in quotes, or a number
 #. such as “3 Files”.
-#: src/ui/cells/split/dialog.rs src/ui/cells/values.rs
+#: src/ui/cells/split/dialog.rs
 #, rust-format
 msgid "Split {tag} of {songs}"
 msgstr "Dela upp {tag} i {songs}"
@@ -6753,28 +6764,28 @@ msgstr[0] "{files} fil"
 msgstr[1] "{files} filer"
 
 #: src/ui/cells/split/dialog.rs
-msgid "Add a name below the selected one"
-msgstr "Lägg till ett namn under det markerade"
+msgid "Add a row below the selected one"
+msgstr "Lägg till en rad under den markerade"
 
 #: src/ui/cells/split/dialog.rs
-msgid "Take the selected name and the text before it out of the tag"
-msgstr "Ta bort det markerade namnet och texten före det från taggen"
+msgid "Take the selected row out of the tag"
+msgstr "Ta bort den markerade raden ur taggen"
 
 #: src/ui/cells/split/dialog.rs
-msgid "Let the name change places with the one above"
-msgstr "Låt namnet byta plats med det ovanför"
+msgid "Change places with the one above"
+msgstr "Byt plats med raden ovanför"
 
 #: src/ui/cells/split/dialog.rs
-msgid "Let the name change places with the one below"
-msgstr "Låt namnet byta plats med det nedanför"
+msgid "Change places with the one below"
+msgstr "Byt plats med raden nedanför"
 
 #: src/ui/cells/split/dialog.rs
 msgid "_Join with Previous"
 msgstr "_Slå ihop med föregående"
 
 #: src/ui/cells/split/dialog.rs
-msgid "Make the selected name and the one above a single one"
-msgstr "Gör det markerade namnet och det ovanför till ett enda"
+msgid "Make the selected row and the one above a single one"
+msgstr "Gör den markerade raden och den ovanför till en enda"
 
 #: src/ui/cells/split/dialog.rs
 msgid "_Never Split"
@@ -6794,16 +6805,12 @@ msgid "Remove Spl_it"
 msgstr "Ta bort upp_delning"
 
 #: src/ui/cells/split/dialog.rs
-msgid "Keep the text, but as a single name"
-msgstr "Behåll texten, men som ett enda namn"
+msgid "Keep the text, but no longer split it"
+msgstr "Behåll texten, men utan uppdelning"
 
 #: src/ui/cells/split/dialog.rs src/ui/library/subtracks.rs
 msgid "_Split"
 msgstr "D_ela upp"
-
-#: src/ui/cells/split/dialog.rs
-msgid "Names"
-msgstr "Namn"
 
 #: src/ui/cells/split/dialog.rs src/ui/rename/part.rs
 msgid "Text before"
@@ -6835,10 +6842,14 @@ msgid "Names in the file"
 msgstr "Namn i filen"
 
 #. Translators: The texts between names, such as “feat.” or “&”.
-#. Translators: The texts between two artists, such as feat. and &.
-#: src/ui/cells/split/dialog.rs src/ui/settings/artists.rs
+#: src/ui/cells/split/dialog.rs
 msgid "Joiners"
 msgstr "Bindeord"
+
+#. Translators: The characters that separate values, such as “;” or “/”.
+#: src/ui/cells/split/dialog.rs
+msgid "Separators"
+msgstr "Avgränsare"
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
@@ -6848,6 +6859,10 @@ msgstr "Text före namn {number}"
 #: src/ui/cells/split/dialog.rs
 msgid "Nothing comes before the first name. To put another one first, add it and move it up"
 msgstr "Inget kommer före det första namnet. För att sätta ett annat först, lägg till det och flytta upp det"
+
+#: src/ui/cells/split/dialog.rs
+msgid "In this tag, there is always a semicolon and a space between two values"
+msgstr "I den här taggen står det alltid ett semikolon och ett mellanslag mellan två värden"
 
 #. Translators: The name of an entry, for screen readers, such as “Artist 2”.
 #: src/ui/cells/split/dialog.rs
@@ -6868,13 +6883,13 @@ msgstr "Ange texten mellan ”{one}” och ”{other}”, till exempel ” & ”
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
-msgid "Enter a name in row {row}."
-msgstr "Ange ett namn på rad {row}."
+msgid "Fill in row {row}."
+msgstr "Fyll i rad {row}."
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
-msgid "Enter a name in row {row}, or remove the row."
-msgstr "Ange ett namn på rad {row}, eller ta bort raden."
+msgid "Fill in row {row}, or remove it."
+msgstr "Fyll i rad {row}, eller ta bort den."
 
 #: src/ui/cells/split/dialog.rs
 #, rust-format
@@ -6900,8 +6915,8 @@ msgid "Never Split"
 msgstr "Dela aldrig upp"
 
 #: src/ui/cells/split/dialog.rs
-msgid "This name stays whole from now on, also within a longer text. The Multiple Artists page of the settings lists such names."
-msgstr "Namnet delas inte längre upp, inte heller när det ingår i en längre text. Du hittar sådana namn under Flera artister i inställningarna."
+msgid "This name stays whole from now on, in every tag and also within a longer text. The Splitting page of the settings lists such names."
+msgstr "Namnet delas inte längre upp i någon tagg, inte heller när det ingår i en längre text. Du hittar sådana namn under Uppdelning i inställningarna."
 
 #: src/ui/cells/split/dialog.rs
 msgid "Name that is never split"
@@ -6999,47 +7014,6 @@ msgstr "Knacka igen"
 #: src/ui/cells/tempo/tap.rs
 msgid "— BPM"
 msgstr "— BPM"
-
-#: src/ui/cells/values.rs
-msgid "To split this text, turn on NUL characters under Settings → Multiple Values"
-msgstr "Aktivera ”Dela upp vid NUL-tecken (visas som ␀)” under Inställningar → Flera värden för att dela upp den här texten"
-
-#: src/ui/cells/values.rs
-msgid "Choose a cell of artists, or of a tag with several values such as Genre or Label"
-msgstr "Välj en cell med artister, eller med en tagg som kan ha flera värden, till exempel Genre eller Skivbolag"
-
-#: src/ui/cells/values.rs
-msgid "A value is too long to edit here. The cell was left unchanged"
-msgstr "Ett värde är för långt för att redigeras här. Cellen ändrades inte"
-
-#: src/ui/cells/values.rs
-msgid "Values"
-msgstr "Värden"
-
-#: src/ui/cells/values.rs
-#, rust-format
-msgid "Value {number}"
-msgstr "Värde {number}"
-
-#: src/ui/cells/values.rs
-msgid "A value is too long. Clear it and enter a shorter text."
-msgstr "Ett värde är för långt. Ta bort det och ange en kortare text."
-
-#: src/ui/cells/values.rs
-msgid "Fill in the empty value or remove it."
-msgstr "Fyll i det tomma värdet eller ta bort det."
-
-#: src/ui/cells/values.rs
-msgid "Apply clears the tag."
-msgstr "Verkställ tömmer taggen."
-
-#: src/ui/cells/values.rs
-msgid "Where the tag holds only one value, Save joins these with a semicolon and a space."
-msgstr "Om taggen bara rymmer ett värde sammanfogas värdena med semikolon och mellanslag när du väljer Spara."
-
-#: src/ui/cells/values.rs
-msgid "Each row is one value. You can undo the edit before saving."
-msgstr "Varje rad är ett värde. Du kan ångra ändringen innan du sparar."
 
 #: src/ui/column_settings/tables.rs
 msgid "Files Simple"
@@ -7945,7 +7919,7 @@ msgid "Add {field} to the fields above"
 msgstr "Lägg till {field} bland fälten ovan"
 
 #: src/ui/custom_tags/dialog.rs src/ui/library/libraries.rs
-#: src/ui/settings/artists.rs src/ui/settings/lists.rs
+#: src/ui/settings/lists.rs src/ui/settings/splitting/names.rs
 msgid "Add"
 msgstr "Lägg till"
 
@@ -10772,8 +10746,8 @@ msgstr "Flytta åt vänster"
 msgid "Move Right"
 msgstr "Flytta åt höger"
 
-#: src/ui/rename/parts.rs src/ui/settings/artists.rs src/ui/settings/lists.rs
-#: src/ui/settings/mapping.rs
+#: src/ui/rename/parts.rs src/ui/settings/lists.rs src/ui/settings/mapping.rs
+#: src/ui/settings/splitting/names.rs
 msgid "Remove"
 msgstr "Ta bort"
 
@@ -11314,104 +11288,6 @@ msgstr "Lås upp"
 msgid "Could not unlock the advanced settings"
 msgstr "Kunde inte låsa upp de avancerade inställningarna"
 
-#: src/ui/settings/artists.rs
-msgid "The tag editor can split the artists of a song, such as A feat. B, where it finds one of these texts between two names. Their letter case does not matter, but their spaces do, which are shown as ␣. Of two that fit, the longer one counts. Sort orders are only split where the artists are."
-msgstr "Taggredigeraren kan dela upp artistnamnen i en låt, till exempel A feat. B, vid de här bindeorden. Stora och små bokstäver spelar ingen roll, men mellanslagen måste stämma. De visas som ␣. Om två bindeord passar används det längre. Sorteringsnamnen delas bara upp där även artistnamnen delas upp."
-
-#: src/ui/settings/artists.rs
-msgid "Add a joiner to the end of the list"
-msgstr "Lägg till ett bindeord i slutet av listan"
-
-#: src/ui/settings/artists.rs
-msgid "Remove the selected joiner"
-msgstr "Ta bort det markerade bindeordet"
-
-#: src/ui/settings/artists.rs
-msgid "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialog that splits a single tag can choose differently."
-msgstr "Bindeorden ersätts då i taggen vid uppdelning. Annars behålls den ursprungliga texten. Du kan välja annorlunda i dialogrutan för en enskild tagg."
-
-#: src/ui/settings/artists.rs
-msgid "Replace _joiners when splitting"
-msgstr "Ersätt _bindeord vid uppdelning"
-
-#: src/ui/settings/artists.rs src/ui/settings/values.rs
-msgid "Never split"
-msgstr "Dela aldrig upp"
-
-#: src/ui/settings/artists.rs
-msgid "These names stay whole, also where they are in a longer text. Many come with the app. One that you remove does not come back with an update."
-msgstr "De här namnen delas aldrig upp, inte heller när de ingår i längre texter. Många namn följer med appen. Namn som du tar bort läggs inte till igen när appen uppdateras."
-
-#: src/ui/settings/artists.rs
-msgid "Multiple Artists"
-msgstr "Flera artister"
-
-#: src/ui/settings/artists.rs
-msgid "No joiners"
-msgstr "Inga bindeord"
-
-#: src/ui/settings/artists.rs
-msgid "J_oiner"
-msgstr "Bin_deord"
-
-#: src/ui/settings/artists.rs src/ui/settings/names.rs
-msgid "Replace _with"
-msgstr "Ersätt _med"
-
-#. Translators: In the field Replace with, while it is empty. "It" is the joiner.
-#: src/ui/settings/artists.rs
-msgid "It stays as it is"
-msgstr "Det ändras inte"
-
-#: src/ui/settings/artists.rs
-msgid "Joiner"
-msgstr "Bindeord"
-
-#: src/ui/settings/artists.rs
-msgctxt "heading"
-msgid "Replace with"
-msgstr "Ersätt med"
-
-#. Translators: A column that says whether a joiner also splits the tags that artists are
-#. sorted by.
-#: src/ui/settings/artists.rs
-msgid "In sort orders"
-msgstr "I sorteringsnamn"
-
-#. Translators: What a screen reader says of a joiner such as “feat.”. Sort orders are
-#. the tags that artists are sorted by.
-#: src/ui/settings/artists.rs
-#, rust-format
-msgid "{joiner}, also splits sort orders"
-msgstr "{joiner}, delar även upp sorteringsnamn"
-
-#: src/ui/settings/artists.rs
-#, rust-format
-msgid "{joiner}, does not split sort orders"
-msgstr "{joiner}, delar inte upp sorteringsnamn"
-
-#: src/ui/settings/artists.rs
-#, rust-format
-msgid "{joiner}, replaced with {replacement}, also splits sort orders"
-msgstr "{joiner}, ersätts med {replacement}, delar även upp sorteringsnamn"
-
-#: src/ui/settings/artists.rs
-#, rust-format
-msgid "{joiner}, replaced with {replacement}, does not split sort orders"
-msgstr "{joiner}, ersätts med {replacement}, delar inte upp sorteringsnamn"
-
-#: src/ui/settings/artists.rs
-msgid "Find or add a name"
-msgstr "Sök eller lägg till ett namn"
-
-#: src/ui/settings/artists.rs
-msgid "Never split the name in the field (Enter)"
-msgstr "Dela aldrig upp namnet i fältet (Retur)"
-
-#: src/ui/settings/artists.rs
-msgid "Split the selected names like any other text"
-msgstr "Dela upp de markerade namnen som all annan text"
-
 #: src/ui/settings/audio.rs
 msgid "_Off: every file plays at its own level"
 msgstr "Av: varje _fil spelas på sin egen nivå"
@@ -11891,6 +11767,10 @@ msgstr "Å_tgärd"
 msgid "_Text"
 msgstr "T_ext"
 
+#: src/ui/settings/names.rs src/ui/settings/splitting/joiners.rs
+msgid "Replace _with"
+msgstr "Ersätt _med"
+
 #: src/ui/settings/names.rs
 msgid "Add a rule to the end of the list"
 msgstr "Lägg till en regel i slutet av listan"
@@ -11984,6 +11864,127 @@ msgstr "_Markera alla"
 #: src/ui/settings/search.rs
 msgid "Select _None"
 msgstr "Avmarkera a_lla"
+
+#. Translators: The texts between two artists, such as feat. and &.
+#: src/ui/settings/splitting.rs
+msgid "Joiners of artists"
+msgstr "Bindeord mellan artister"
+
+#. Translators: Split Cell and Split Selected Cells are commands.
+#: src/ui/settings/splitting.rs
+msgid "In the tag editor, Split Cell and Split Selected Cells split the artists of a song, such as A feat. B, where one of these texts is between two names. Their letter case does not matter, but their spaces do, which are shown as ␣. Of two that fit, the longer one counts. Sort orders are only split where the artists are."
+msgstr "Dela upp cell och Dela upp markerade celler i taggredigeraren delar upp artistnamnen i en låt, till exempel A feat. B, vid de här bindeorden. Stora och små bokstäver spelar ingen roll, men mellanslagen måste stämma. De visas som ␣. Om två bindeord passar används det längre. Sorteringsnamnen delas bara upp där även artistnamnen delas upp."
+
+#: src/ui/settings/splitting.rs
+msgid "Add a joiner to the end of the list"
+msgstr "Lägg till ett bindeord i slutet av listan"
+
+#: src/ui/settings/splitting.rs
+msgid "Remove the selected joiner"
+msgstr "Ta bort det markerade bindeordet"
+
+#: src/ui/settings/splitting.rs
+msgid "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The dialog that splits a single tag can choose differently."
+msgstr "Bindeorden ersätts då i taggen vid uppdelning. Annars behålls den ursprungliga texten. Du kan välja annorlunda i dialogrutan för en enskild tagg."
+
+#: src/ui/settings/splitting.rs
+msgid "Replace _joiners when splitting"
+msgstr "Ersätt _bindeord vid uppdelning"
+
+#: src/ui/settings/splitting.rs
+msgid "Separators of other tags"
+msgstr "Avgränsare i andra taggar"
+
+#: src/ui/settings/splitting.rs
+msgid "The same commands split a genre such as Rock/Pop at any of these characters, and other tags that can have several values. Spaces around them are left out, and the tag editor shows Rock; Pop."
+msgstr "Samma kommandon delar upp en genre, till exempel Rock/Pop, och andra taggar som kan ha flera värden vid vart och ett av de här tecknen. Mellanslag runt dem tas bort, och taggredigeraren visar Rock; Pop."
+
+#: src/ui/settings/splitting.rs
+msgid "Never split"
+msgstr "Dela aldrig upp"
+
+#: src/ui/settings/splitting.rs
+msgid "These names stay whole in every tag, also where they are in a longer text. Many come with the app. One that you remove does not come back with an update."
+msgstr "De här namnen delas inte upp i någon tagg, inte heller när de ingår i längre texter. Många namn följer med appen. Namn som du tar bort läggs inte till igen när appen uppdateras."
+
+#. Translators: The page of the settings about how a text becomes several names or values.
+#: src/ui/settings/splitting.rs
+msgid "Splitting"
+msgstr "Uppdelning"
+
+#: src/ui/settings/splitting/joiners.rs
+msgid "No joiners"
+msgstr "Inga bindeord"
+
+#: src/ui/settings/splitting/joiners.rs
+msgid "J_oiner"
+msgstr "Bin_deord"
+
+#. Translators: In the field Replace with, while it is empty. "It" is the joiner.
+#: src/ui/settings/splitting/joiners.rs
+msgid "It stays as it is"
+msgstr "Det ändras inte"
+
+#: src/ui/settings/splitting/joiners.rs
+msgid "Joiner"
+msgstr "Bindeord"
+
+#: src/ui/settings/splitting/joiners.rs
+msgctxt "heading"
+msgid "Replace with"
+msgstr "Ersätt med"
+
+#. Translators: A column that says whether a joiner also splits the tags that artists are
+#. sorted by.
+#: src/ui/settings/splitting/joiners.rs
+msgid "In sort orders"
+msgstr "I sorteringsnamn"
+
+#. Translators: What a screen reader says of a joiner such as “feat.”. Sort orders are
+#. the tags that artists are sorted by.
+#: src/ui/settings/splitting/joiners.rs
+#, rust-format
+msgid "{joiner}, also splits sort orders"
+msgstr "{joiner}, delar även upp sorteringsnamn"
+
+#: src/ui/settings/splitting/joiners.rs
+#, rust-format
+msgid "{joiner}, does not split sort orders"
+msgstr "{joiner}, delar inte upp sorteringsnamn"
+
+#: src/ui/settings/splitting/joiners.rs
+#, rust-format
+msgid "{joiner}, replaced with {replacement}, also splits sort orders"
+msgstr "{joiner}, ersätts med {replacement}, delar även upp sorteringsnamn"
+
+#: src/ui/settings/splitting/joiners.rs
+#, rust-format
+msgid "{joiner}, replaced with {replacement}, does not split sort orders"
+msgstr "{joiner}, ersätts med {replacement}, delar inte upp sorteringsnamn"
+
+#: src/ui/settings/splitting/names.rs
+msgid "Find or add a name"
+msgstr "Sök eller lägg till ett namn"
+
+#: src/ui/settings/splitting/names.rs
+msgid "Never split the name in the field (Enter)"
+msgstr "Dela aldrig upp namnet i fältet (Retur)"
+
+#: src/ui/settings/splitting/names.rs
+msgid "Split the selected names like any other text"
+msgstr "Dela upp de markerade namnen som all annan text"
+
+#: src/ui/settings/splitting/separators.rs
+msgid "Separate at each _character"
+msgstr "Dela upp vid varje _tecken"
+
+#: src/ui/settings/splitting/separators.rs
+msgid "Split at _line breaks"
+msgstr "Dela upp vid _radbrytningar"
+
+#: src/ui/settings/splitting/separators.rs
+msgid "Split at _NUL characters (shown as ␀)"
+msgstr "Dela upp vid N_UL-tecken (visas som ␀)"
 
 #: src/ui/settings/subtracks.rs
 msgid "Where new subtracks are saved"
@@ -12147,36 +12148,6 @@ msgstr "Alla versioner, så snart de finns. Alfaversioner förändras fortfarand
 #, rust-format
 msgid "You have a test version of {number}. The app also offers newer ones of it, until there is a version of the kind that you chose."
 msgstr "Du har en testversion av {number}. Appen erbjuder även nyare testversioner av den, tills det finns en version av det slag du har valt."
-
-#: src/ui/settings/values.rs
-msgid "Separators"
-msgstr "Avgränsare"
-
-#. Translators: Split Cell and Split Multiple Values are commands. Multiple Artists is a
-#. page of the settings.
-#: src/ui/settings/values.rs
-msgid "Split Cell and Split Multiple Values in the tag editor divide a text such as Rock/Pop at any of these characters. Spaces around them are left out. Artists have settings of their own under Multiple Artists."
-msgstr "Dela upp cell och Dela upp flera värden i taggredigeraren delar upp en text, till exempel Rock/Pop, vid vart och ett av de här tecknen. Mellanslag runt dem tas bort. Artister har egna inställningar under Flera artister."
-
-#: src/ui/settings/values.rs
-msgid "Separate at each _character"
-msgstr "Dela upp vid varje _tecken"
-
-#: src/ui/settings/values.rs
-msgid "Split at _line breaks"
-msgstr "Dela upp vid _radbrytningar"
-
-#: src/ui/settings/values.rs
-msgid "Split at _NUL characters (shown as ␀)"
-msgstr "Dela upp vid N_UL-tecken (visas som ␀)"
-
-#: src/ui/settings/values.rs
-msgid "Keep these names whole, even among other values. Uppercase and lowercase count as the same."
-msgstr "Behåll de här namnen hela, även bland andra värden. Versaler och gemener räknas som samma."
-
-#: src/ui/settings/values.rs
-msgid "Multiple Values"
-msgstr "Flera värden"
 
 #: src/ui/stars.rs
 msgid "Not rated"
@@ -12869,6 +12840,14 @@ msgstr "Prickar"
 msgctxt "visualizer"
 msgid "Whirl"
 msgstr "Virvel"
+
+#, rust-format
+#~ msgid "Enter a name in row {row}."
+#~ msgstr "Ange ett namn på rad {row}."
+
+#, rust-format
+#~ msgid "Value {number}"
+#~ msgstr "Värde {number}"
 
 #, rust-format
 #~ msgid "This library index uses schema version {version}, but this build supports up to {supported}."

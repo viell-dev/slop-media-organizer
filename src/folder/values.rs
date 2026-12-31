@@ -1,92 +1,132 @@
-//! Dividing text into tag values at the user's request. Artists have their own rules, as the
-//! words between their names are part of the credit.
+//! The tags with a list of values. Unlike the text between two artists, what is between two values
+//! says nothing, so that files store them separately where they can.
 
 use std::ops::Range;
 
 use super::{
     Column, Records, SEPARATOR,
-    splitting::{Protected, WholeNames},
+    splitting::{Guess, Origin, Protected, Splitter},
 };
 use crate::{
     grid::{self, CellId, Grid},
-    tags::{Field, ValueChange},
+    tags::{Field, Split, ValueChange},
 };
 
-/// How a text is divided on request, independent of how text typed in a cell is read.
+/// Where a text is divided on request, independent of how text typed in a cell is read.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Rules {
+pub struct Separators {
     /// Each of these characters separates two values.
-    pub separators: String,
+    pub characters: String,
     /// Split on CR, LF and CRLF.
     pub lines: bool,
     /// Split at real NUL characters, never at the symbol used to show them.
     pub nul: bool,
-    /// Names that contain separators.
-    pub whole: WholeNames,
 }
 
-impl Default for Rules {
+impl Default for Separators {
     fn default() -> Self {
         Self {
-            separators: ";/|".into(),
+            characters: ";/|".into(),
             lines: true,
             nul: true,
-            whole: WholeNames::values(),
         }
     }
 }
 
-impl Rules {
-    fn separates(&self, c: char) -> bool {
+impl Separators {
+    fn is_one(&self, c: char) -> bool {
         match c {
             '\r' | '\n' => self.lines,
             '\0' => self.nul,
-            _ => self.separators.contains(c),
+            _ => self.characters.contains(c),
         }
     }
 
-    /// Keep existing boundaries. Only remove space and empty pieces where a split is made.
-    fn propose(&self, before: &[String], protected: &Protected) -> Option<Vec<String>> {
-        let mut values = Vec::new();
-        for text in before {
+    /// Whether a text has several values.
+    pub(super) fn separates(&self, text: &str, whole: &Protected) -> bool {
+        !self.places(text, whole).is_empty()
+    }
+
+    /// The values in a text without the space around them, or none if there are not several. A
+    /// trailing slash, for instance, is no reason to change a name by itself.
+    fn places(&self, text: &str, whole: &Protected) -> Vec<Range<usize>> {
+        let mut places = Vec::new();
+        if !text.contains(|c| self.is_one(c)) {
+            return places;
+        }
+        let mut add = |range: Range<usize>| {
+            let value = &text[range.clone()];
+            let start = range.start + value.len() - value.trim_start().len();
+            let length = value.trim().len();
+            places.extend((length > 0).then_some(start..start + length));
+        };
+        let enclosed = enclosed(text);
+        let names = whole.ranges(text);
+        let mut names = names.iter().peekable();
+        let mut from = 0;
+        for (at, c) in text.char_indices().filter(|&(_, c)| self.is_one(c)) {
+            while names.next_if(|range| range.end <= at).is_some() {}
+            let is_name = names.peek().is_some_and(|range| range.contains(&at));
+            let is_enclosed =
+                !matches!(c, '\r' | '\n') && enclosed.iter().any(|range| range.contains(&at));
+            if c != '\0' && (is_name || is_enclosed) {
+                continue;
+            }
+            add(from..at);
+            from = at + c.len_utf8();
+        }
+        add(from..text.len());
+        if places.len() < 2 && !text.contains('\0') {
+            places.clear();
+        }
+        places
+    }
+
+    /// Divide each value, and return them with what was between them, as the parts of a [`Split`].
+    /// There is none if that would leave a value with a character that nobody can edit.
+    fn divide(&self, values: &[String], whole: &Protected) -> Option<Vec<String>> {
+        let mut parts = Vec::new();
+        for text in values {
+            let mut before = if parts.is_empty() { "" } else { SEPARATOR };
             if !self.nul && text.contains('\0') {
                 return None;
             }
-            if !text.contains(|c| self.separates(c)) {
-                values.push(text.clone());
+            let places = self.places(text, whole);
+            if places.is_empty() && !text.contains('\0') {
+                parts.extend([before.to_owned(), text.clone()]);
                 continue;
             }
-            let start = values.len();
-            let enclosed = enclosed(text);
-            let ranges = protected.ranges(text);
-            let mut ranges = ranges.iter().peekable();
-            let mut from = 0;
-            for (at, c) in text.char_indices().filter(|&(_, c)| self.separates(c)) {
-                while ranges.next_if(|range| range.end <= at).is_some() {}
-                let is_name = ranges.peek().is_some_and(|range| range.contains(&at));
-                let is_enclosed =
-                    !matches!(c, '\r' | '\n') && enclosed.iter().any(|range| range.contains(&at));
-                if c != '\0' && (is_name || is_enclosed) {
-                    continue;
+            let mut end = 0;
+            for place in places {
+                if end > 0 {
+                    before = &text[end..place.start];
                 }
-                let value = text[from..at].trim();
-                if !value.is_empty() {
-                    values.push(value.to_owned());
-                }
-                from = at + c.len_utf8();
-            }
-            let last = text[from..].trim();
-            if !last.is_empty() {
-                values.push(last.to_owned());
-            }
-            // A trailing slash, for instance, is no reason to change a name by itself.
-            if values.len() < start + 2 && !text.contains('\0') {
-                values.truncate(start);
-                values.push(text.clone());
+                // No value can have this character once they are joined again.
+                let before = if before.contains('\0') {
+                    SEPARATOR
+                } else {
+                    before
+                };
+                parts.extend([before.to_owned(), text[place.clone()].to_owned()]);
+                end = place.end;
             }
         }
-        Some(values)
+        parts.push(String::new());
+        Some(parts)
     }
+}
+
+/// The values among the parts of a split.
+fn values_in(parts: &[String]) -> impl Iterator<Item = &String> {
+    parts.iter().skip(1).step_by(2)
+}
+
+/// These values with the separator between them, as the parts of a [`Split`].
+fn apart(values: &[String]) -> Vec<String> {
+    let between = |index| if index == 0 { "" } else { SEPARATOR };
+    let parts = values.iter().enumerate();
+    let parts = parts.flat_map(|(index, value)| [between(index).to_owned(), value.clone()]);
+    parts.chain([String::new()]).collect()
 }
 
 /// Where a text has something in parentheses, such as the instruments of `Nora Vale (guitar/bass)`.
@@ -104,8 +144,22 @@ fn enclosed(text: &str) -> Vec<Range<usize>> {
     enclosed
 }
 
-/// Whether a tag often has several values and no commands of its own for that, as artists do. In a
-/// title or the name of an album, a slash is part of the name.
+/// The values in a text that somebody has typed, with the separator between any two.
+pub(super) fn typed(text: &str) -> Vec<String> {
+    let enclosed = enclosed(text);
+    let is_between = |at: &usize| !enclosed.iter().any(|range| range.contains(at));
+    let ends = text.match_indices(SEPARATOR).map(|(at, _)| at);
+    let mut from = 0;
+    let mut values = Vec::new();
+    for at in ends.filter(is_between).chain([text.len()]) {
+        values.push(text[from..at].to_owned());
+        from = at + SEPARATOR.len();
+    }
+    values
+}
+
+/// Whether a tag often has several values with nothing to say about what is between them, other than
+/// artists. In a title or the name of an album, a slash is part of the name.
 #[must_use]
 pub fn is_list(field: Field) -> bool {
     use crate::tags::TagGroup::{AcoustId, MusicBrainz};
@@ -243,17 +297,58 @@ pub(super) fn current(grid: &Grid, cell: CellId) -> Option<Vec<String>> {
     Some(records.values(cell.record, field, &text))
 }
 
-/// The list to open in the dialog. Show exactly what a previous list edit says.
-#[must_use]
-pub fn proposed(grid: &Grid, cell: CellId, rules: &Rules) -> Option<Vec<String>> {
-    let before = current(grid, cell)?;
-    if grid.values_edit(cell).is_some() {
-        return Some(before);
+/// What the values of a valid cell with a list may be, the best guess first. There is none for
+/// another cell, nor for a value with a character that nobody can edit and that is not to divide it.
+pub(super) fn guesses(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Vec<Guess> {
+    let Some(before) = current(grid, cell) else {
+        return Vec::new();
+    };
+    let separators = &splitter.rules().separators;
+    let Some(parts) = separators.divide(&before, splitter.whole()) else {
+        return Vec::new();
+    };
+    let differs = !values_in(&parts).eq(&before);
+    let divided = Guess {
+        origin: Origin::Separators,
+        parts,
+    };
+    let is_edited = grid.values_edit(cell).is_some();
+    if before.len() < 2 && !is_edited {
+        return vec![divided];
     }
-    rules.propose(&before, &Protected::new(&rules.whole))
+    let as_it_is = Guess {
+        origin: Origin::Values,
+        parts: apart(&before),
+    };
+    // The user has already said where these end, also if it is a single value.
+    let mut guesses = if is_edited {
+        vec![as_it_is, divided]
+    } else {
+        vec![divided, as_it_is]
+    };
+    guesses.retain(|guess| differs || guess.origin == Origin::Values);
+    guesses
 }
 
-fn separate(records: &Records, cell: CellId, field: Field) -> bool {
+/// The split of the text of a valid cell that has several values, as an artist would store it.
+pub(super) fn split(grid: &Grid, cell: CellId) -> Option<String> {
+    let records = grid.source::<Records>()?;
+    let field = tag(records, cell)?;
+    let values = grid
+        .values_edit(cell)
+        .unwrap_or_else(|| records.values(cell.record, field, &grid.value(cell)));
+    if values.len() < 2 {
+        return None;
+    }
+    let split = Split::stored(apart(&values).iter().map(String::as_str));
+    // A value can have the mark of splits in it, or a character that the grid shows as another one.
+    let fits = Split::new(&split).is_some_and(|split| split.is_of(&grid.value(cell)));
+    fits.then_some(split)
+}
+
+/// Whether the file of a cell can store its values separately, or has no place for them so that the
+/// library has them alone.
+fn stored_separately(records: &Records, cell: CellId, field: Field) -> bool {
     !records.is_song(cell.record)
         && records.metadata(cell.record).is_some_and(|data| {
             let file = data.in_file();
@@ -261,9 +356,14 @@ fn separate(records: &Records, cell: CellId, field: Field) -> bool {
         })
 }
 
-/// Whether this cell can store the values separately.
-#[must_use]
-pub fn multiple(grid: &Grid, cell: CellId) -> bool {
+/// Whether a cell can have separate values, as the file or the library remembers them.
+fn separate(records: &Records, cell: CellId, field: Field) -> bool {
+    let in_library = !records.is_song(cell.record) && records.kept(cell.record).is_some();
+    in_library || stored_separately(records, cell, field)
+}
+
+/// Whether this cell can have separate values.
+fn multiple(grid: &Grid, cell: CellId) -> bool {
     let Some(records) = grid.source::<Records>() else {
         return false;
     };
@@ -293,21 +393,20 @@ pub fn apply(grid: &mut Grid, cells: &[CellId], values: &[String]) -> usize {
     grid.set_lists(edits)
 }
 
-/// Divide each selected value independently, keeping boundaries already in the file.
-pub fn split_selected(grid: &mut Grid, rules: &Rules) -> usize {
-    let protected = Protected::new(&rules.whole);
+/// Divide each value of the selected cells with a list, and return the number of cells changed.
+pub(super) fn split_selected(grid: &mut Grid, splitter: &Splitter<'_>) -> usize {
+    let separators = &splitter.rules().separators;
     let edits = grid
         .selected_cells()
         .filter_map(|cell| {
             let before = current(grid, cell)?;
-            if !before
-                .iter()
-                .any(|text| text.contains(|c| rules.separates(c)))
-            {
+            let is_divided = |text: &String| text.contains(|c| separators.is_one(c));
+            if !before.iter().any(is_divided) {
                 return None;
             }
-            let values = rules.propose(&before, &protected)?;
-            if values.is_empty() || values == before {
+            let parts = separators.divide(&before, splitter.whole())?;
+            let values: Vec<_> = values_in(&parts).cloned().collect();
+            if values.is_empty() {
                 return None;
             }
             change(grid, cell, &values)
@@ -326,14 +425,16 @@ pub(super) fn edited(text: &str, multiple: impl FnOnce() -> bool) -> Option<Vec<
     }
 }
 
-/// What Info says about a list in a field that can only take one value.
+/// What Info says about several values in a file that can only take one text.
 pub(super) fn joined(records: &Records, cell: CellId, text: &str) -> Option<ValueChange> {
-    let values = grid::list(text)?;
     let field = tag(records, cell)?;
-    if separate(records, cell, field) {
+    if stored_separately(records, cell, field) {
         return None;
     }
-    let before: Vec<_> = values.map(str::to_owned).collect();
+    let before: Vec<_> = match grid::list(text) {
+        Some(values) => values.map(str::to_owned).collect(),
+        None => records.values(cell.record, field, text),
+    };
     (before.len() > 1).then(|| ValueChange {
         field,
         tag: records.columns().custom().display_name(field).to_owned(),

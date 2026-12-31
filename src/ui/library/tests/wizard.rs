@@ -441,7 +441,7 @@ fn lists(library: &Library) {
         assert!(form.press(Key::F4, Mod::empty()));
         let dialog = opened(title);
         let buttons = widgets::<gtk::Button>(&dialog).into_iter();
-        let mut buttons = buttons.filter(|button| button.label().is_some_and(|l| l == "_Apply"));
+        let mut buttons = buttons.filter(|button| button.label().is_some_and(|l| l == "_Split"));
         buttons.next().unwrap().emit_clicked();
         wait_for(|| !dialog.is_visible());
         form.catch_up();

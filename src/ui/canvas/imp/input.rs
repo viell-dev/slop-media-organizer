@@ -575,14 +575,12 @@ impl Canvas {
         if !keyboard && self.cell_button_at(x, y).is_some() {
             let (left, top, width) = self.cell_bounds(position);
             let bounds = gdk::Rectangle::new(left, top, width, height);
-            let tip = if grid.has_splits(cell.field) {
-                tr!("Split into names (F4)")
-            } else if grid.has_lines(cell.field) {
+            let tip = if grid.has_lines(cell.field) {
                 tr!("Edit the lyrics (F4)")
             } else if media_organizer::folder::release::tag(&grid, cell.field).is_some() {
                 tr!("Choose a value (F4)")
             } else {
-                tr!("Split into values (F4)")
+                tr!("Split (F4)")
             };
             return Some((tip.to_owned(), bounds));
         }

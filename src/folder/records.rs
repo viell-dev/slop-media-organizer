@@ -163,23 +163,26 @@ impl Entry {
     /// is one.
     ///
     /// The text that the tag has stands for its own values. In another one, the separator is between
-    /// two if the file can hold several, although a single value can have it too.
+    /// two if the tag is one with a [list](super::values::is_list) of them, or has several now. In the
+    /// text of an artist or a title, it is a part of that.
     fn divided(&self, data: &Metadata, field: Field, text: &str) -> (Vec<String>, Vec<String>) {
         // Even where the file can only take one text, a library can index the values separately.
-        if let Some(values) = super::values::edited(text, || {
-            self.kept.is_some() || data.in_file().multiple(field)
-        }) {
+        let in_file = data.in_file().multiple(field);
+        let several = self.kept.is_some() || in_file;
+        if let Some(values) = super::values::edited(text, || several) {
             return (values, Vec::new());
         }
+        let is_list = several && super::values::is_list(field);
         let (values, split) = if let Some(split) = field.split().and_then(|_| Split::new(text)) {
             (vec![split.text()], vec![text.to_owned()])
         } else if self.joined(field) == text {
             (self.values(field).to_vec(), Vec::new())
         } else if text.is_empty() {
             Default::default()
-        } else if data.in_file().multiple(field) && !data.in_file().lyrics(field) {
-            let values = text.split(SEPARATOR).map(str::to_owned);
-            (values.collect(), Vec::new())
+        } else if (is_list || in_file && self.values(field).len() > 1)
+            && !data.in_file().lyrics(field)
+        {
+            (super::values::typed(text), Vec::new())
         } else {
             (vec![text.to_owned()], Vec::new())
         };

@@ -1,7 +1,9 @@
 //! Guessing the names in a text such as `Nora Vale feat. Tom Reed`, by rules of the user.
 //!
 //! The rules say which texts come between names, the [joiners](Joiner), and which names stay whole
-//! although they have one of those in them.
+//! although they have one of those in them. Tags other than artists have a [list of
+//! values](super::values) instead, all of which have the [separator](super::SEPARATOR) as their
+//! joiner.
 
 mod cells;
 mod draft;
@@ -14,8 +16,11 @@ use std::{
     sync::LazyLock,
 };
 
-pub use self::cells::{Guess, Origin, Outcome, Sorted, guesses, sorted_names, split_selected};
+pub use self::cells::{
+    Guess, Origin, Outcome, Sorted, can_split, guesses, sorted_names, split, split_selected,
+};
 pub use self::draft::{Draft, Missing, Row};
+use super::values::Separators;
 use crate::tags::Split;
 
 /// A text between two names, with its spaces.
@@ -54,7 +59,9 @@ pub struct Rules {
     pub joiners: Vec<Joiner>,
     /// Whether joiners become their replacements.
     pub replace: bool,
-    /// The names that stay whole.
+    /// Where the values of the other tags end.
+    pub separators: Separators,
+    /// The names that stay whole in any tag.
     pub whole: WholeNames,
 }
 
@@ -71,6 +78,7 @@ impl Default for Rules {
         Self {
             joiners: joiners.collect(),
             replace: false,
+            separators: Separators::default(),
             whole: WholeNames::default(),
         }
     }
@@ -152,48 +160,26 @@ const JOINERS: [(&str, &[&str]); 8] = [
 /// does not bring back one that the user has removed.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct WholeNames {
-    /// Other text tags have a separate, much smaller set of names.
-    for_values: bool,
     /// The names that the user has added, by how they are compared.
     added: BTreeMap<String, String>,
     /// The ones of the app that the user has removed, as they are compared.
     removed: BTreeSet<String>,
 }
 
+/// The names that have one of the characters that separate the values of other tags than artists.
+const WITH_SEPARATORS: [&str; 3] = ["AC/DC", "M/A/R/R/S", "R&B/Hip-Hop"];
+
 /// The names that come with the app, by how they are compared.
 ///
-/// They are artists with one of the joiners in their name, in the spellings on their records since
-/// the 1960s. Most are chosen from the data of Discogs of December 2026, which is free of copyright.
+/// Most are artists with one of the joiners in their name, in the spellings on their records since
+/// the 1960s. They are chosen from the data of Discogs of December 2026, which is free of copyright.
 static WELL_KNOWN: LazyLock<BTreeMap<String, &str>> = LazyLock::new(|| {
     let names = include_str!("splitting/whole-names.txt").lines();
+    let names = names.chain(WITH_SEPARATORS);
     names.map(|name| (folded(name), name)).collect()
 });
 
-static WHOLE_VALUES: LazyLock<BTreeMap<String, &str>> = LazyLock::new(|| {
-    ["AC/DC", "R&B/Hip-Hop", "M/A/R/R/S"]
-        .into_iter()
-        .map(|name| (folded(name), name))
-        .collect()
-});
-
 impl WholeNames {
-    fn known(&self) -> &'static BTreeMap<String, &'static str> {
-        if self.for_values {
-            &WHOLE_VALUES
-        } else {
-            &WELL_KNOWN
-        }
-    }
-
-    /// Names kept together in the other tags, independently of artist settings.
-    #[must_use]
-    pub fn values() -> Self {
-        Self {
-            for_values: true,
-            ..Self::default()
-        }
-    }
-
     /// The names of the app with the changes of the user.
     #[must_use]
     pub fn new<T: AsRef<str>>(added: &[T], removed: &[T]) -> Self {
@@ -215,13 +201,13 @@ impl WholeNames {
     /// The names of the app that the user has removed.
     pub fn removed(&self) -> impl Iterator<Item = &str> {
         let removed = self.removed.iter();
-        removed.filter_map(|name| self.known().get(name).copied())
+        removed.filter_map(|name| WELL_KNOWN.get(name).copied())
     }
 
     /// All names, in alphabetical order.
     #[must_use]
     pub fn all(&self) -> Vec<&str> {
-        let known = self.known().iter();
+        let known = WELL_KNOWN.iter();
         let known = known.filter(|(name, _)| !self.removed.contains(*name));
         let mut all: BTreeMap<&str, &str> =
             known.map(|(key, name)| (key.as_str(), *name)).collect();
@@ -244,7 +230,7 @@ impl WholeNames {
     pub fn contains(&self, name: &str) -> bool {
         let name = folded(name.trim());
         self.added.contains_key(&name)
-            || self.known().contains_key(&name) && !self.removed.contains(&name)
+            || WELL_KNOWN.contains_key(&name) && !self.removed.contains(&name)
     }
 
     /// Add a name, without the space around it. Nothing happens if it is there.
@@ -252,7 +238,7 @@ impl WholeNames {
         let name = name.trim();
         let key = folded(name);
         self.removed.remove(&key);
-        if !name.is_empty() && !self.known().contains_key(&key) {
+        if !name.is_empty() && !WELL_KNOWN.contains_key(&key) {
             self.added.entry(key).or_insert_with(|| name.to_owned());
         }
     }
@@ -261,7 +247,7 @@ impl WholeNames {
     pub fn remove(&mut self, name: &str) {
         let key = folded(name.trim());
         self.added.remove(&key);
-        if self.known().contains_key(&key) {
+        if WELL_KNOWN.contains_key(&key) {
             self.removed.insert(key);
         }
     }
@@ -320,11 +306,27 @@ impl<'a> Splitter<'a> {
         }
     }
 
+    /// The rules that this splits by.
+    pub(super) fn rules(&self) -> &'a Rules {
+        self.rules
+    }
+
+    /// The names that stay whole.
+    pub(super) fn whole(&self) -> &Protected {
+        &self.whole
+    }
+
     /// Guess the names in a text, and return its split as it is stored. There is none if the text
     /// looks like a single name.
     #[must_use]
     pub fn split(&self, text: &str) -> Option<String> {
         self.split_at(text, self.joiners.iter().map(|joiner| &*joiner.characters))
+    }
+
+    /// Whether a text becomes several values.
+    #[must_use]
+    pub fn separates(&self, text: &str) -> bool {
+        self.rules.separators.separates(text, &self.whole)
     }
 
     /// Guess the names in a sort order, given the split of the text that it is for.
@@ -435,7 +437,7 @@ impl<'a> Splitter<'a> {
     }
 }
 
-/// An index of the names to keep together, shared by both splitting commands.
+/// An index of the names to keep together.
 pub(super) struct Protected(HashMap<char, Vec<Vec<char>>>);
 
 impl Protected {

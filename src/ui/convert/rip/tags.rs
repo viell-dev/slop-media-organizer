@@ -69,7 +69,6 @@ impl Tags {
         });
         cells.set_settings_path(settings.file);
         cells.set_split_rules(settings.splitting);
-        cells.set_value_rules(settings.values);
         cells.replace(Grid::new(Box::new(records)));
         let this = Self {
             cells,

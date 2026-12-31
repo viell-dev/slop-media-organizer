@@ -199,8 +199,8 @@ fn the_values_of_a_tag_stay_what_they_are() {
     assert_eq!(
         split_all(&mut grid),
         Outcome {
-            split: 1,
-            several: 0
+            artists: 1,
+            ..Outcome::default()
         }
     );
     assert_eq!(grid.split(artist).unwrap(), SPLIT);
@@ -221,8 +221,8 @@ fn the_values_of_a_tag_stay_what_they_are() {
         assert_eq!(
             split_all(&mut grid),
             Outcome {
-                split: 0,
-                several: 1
+                several: 1,
+                ..Outcome::default()
             },
             "{tag:?}"
         );
@@ -336,6 +336,7 @@ fn many_cells_are_split_at_once() {
             (Field::Title, &["One & Two"]),
             (Field::Artist, &["Nora Vale ft. Tom Reed"]),
             (Field::ArtistSort, &["Vale, Nora ft. Reed, Tom"]),
+            (Field::Genre, &["Rock/Pop"]),
         ],
         &[(Field::Artist, &["Earth, Wind & Fire"])],
         &[(Field::Artist, &["Nora Vale", "Tom Reed"])],
@@ -348,7 +349,8 @@ fn many_cells_are_split_at_once() {
     let mut rules = Rules::default();
     let outcome = split_selected(&mut grid, &Splitter::new(&rules));
     let expected = Outcome {
-        split: 2,
+        artists: 2,
+        others: 1,
         several: 1,
     };
     assert_eq!(outcome, expected);
@@ -362,7 +364,7 @@ fn many_cells_are_split_at_once() {
     assert_eq!(kept, "␟A␟ & ␟B & C␟");
     let names = splitting::between(Split::new(&kept).unwrap());
     assert_eq!(names.collect::<Vec<_>>(), [" & "]);
-    assert_eq!(grid.undo(), 2, "in a single step");
+    assert_eq!(grid.undo(), 3, "in a single step");
     assert_eq!(artists(&grid), [None, None]);
 
     rules.replace = true;
