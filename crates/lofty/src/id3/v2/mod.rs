@@ -31,6 +31,8 @@ pub use items::*;
 pub use frame::content::invalid_encoding;
 pub use frame::header::{FrameHeader, FrameId};
 pub use frame::list::FrameList;
+#[cfg(feature = "id3v2_compression_support")]
+pub use frame::read::decompress;
 pub use frame::{Frame, FrameFlags};
 
 pub use restrictions::{

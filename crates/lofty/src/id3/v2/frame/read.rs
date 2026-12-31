@@ -37,11 +37,16 @@ impl ParsedFrame<'_> {
 }
 
 impl ParsedFrame<'static> {
+	/// Read the next frame of a tag, or of the chapter or table of contents that it is in
+	///
+	/// In a chapter, this skips compressed frames and further chapters. They do not belong there, and a
+	/// tag could have more levels of them than there is room for on the stack.
 	pub(crate) fn read<R>(
 		reader: &mut R,
 		version: Id3v2Version,
 		tag_flags: Id3v2TagFlags,
 		parse_options: ParseOptions,
+		in_chapter: bool,
 	) -> Result<Self, FrameParseError>
 	where
 		R: Read + ?Sized,
@@ -77,6 +82,14 @@ impl ParsedFrame<'static> {
 		// See parse_id3v2().
 		if tag_flags.unsynchronisation && version > Id3v2Version::V3 {
 			flags.unsynchronisation = true;
+		}
+
+		if in_chapter && (flags.compression || matches!(id.as_str(), "CHAP" | "CTOC")) {
+			log::warn!("Skipping a `{id}` frame in a chapter");
+
+			let skipped = Self::skipped(&id);
+			skip_frame(Some(id), reader, size)?;
+			return Ok(skipped);
 		}
 
 		if !parse_options.read_cover_art && id == ATTACHED_PICTURE_ID {
@@ -127,6 +140,10 @@ impl ParsedFrame<'static> {
 
 				skip_frame(None, &mut reader, size)?;
 				Ok(skipped)
+			},
+			Ok(Self::Skip | Self::Picture(_)) => {
+				skip_frame(None, &mut reader, size)?;
+				result
 			},
 			_ => result,
 		}
@@ -221,8 +238,11 @@ impl ParsedFrame<'static> {
 				let mut unsynchronized_reader = UnsynchronizedStream::new(reader);
 
 				if flags.compression {
-					let (id, mut compression_reader) =
-						handle_compression(id, unsynchronized_reader)?;
+					let Some(content) = handle_compression(&id, unsynchronized_reader, size)?
+					else {
+						return Ok(Self::skipped(&id));
+					};
+					let mut compression_reader = content.as_slice();
 
 					if flags.encryption.is_some() {
 						return handle_encryption(&mut compression_reader, size, id, flags);
@@ -258,7 +278,10 @@ impl ParsedFrame<'static> {
 			FrameFlags {
 				compression: true, ..
 			} => {
-				let (id, mut compression_reader) = handle_compression(id, reader)?;
+				let Some(content) = handle_compression(&id, reader, size)? else {
+					return Ok(Self::skipped(&id));
+				};
+				let mut compression_reader = content.as_slice();
 
 				if flags.encryption.is_some() {
 					return handle_encryption(&mut compression_reader, size, id, flags);
@@ -290,23 +313,51 @@ impl ParsedFrame<'static> {
 	}
 }
 
+/// Unpack the content of a compressed frame that has this size, or nothing if it is too large then
+///
+/// It can have 64 MiB, which leaves room for large pictures. It can also have no more than 32 times its
+/// size, as many small frames could otherwise need far more memory than their file has. Texts and
+/// pictures stay well below that.
+///
+/// # Errors
+///
+/// The content is damaged.
 #[cfg(feature = "id3v2_compression_support")]
-#[allow(clippy::unnecessary_wraps)]
+pub fn decompress<R: Read>(reader: R, size: u32) -> std::io::Result<Option<Vec<u8>>> {
+	const MOST: u64 = 64 << 20;
+	const MOST_TIMES: u64 = 32;
+
+	let most = MOST.min(u64::from(size) * MOST_TIMES);
+	let mut content = Vec::new();
+	let mut reader = flate2::read::ZlibDecoder::new(reader);
+	reader.by_ref().take(most + 1).read_to_end(&mut content)?;
+
+	// The tag can end before the frame does
+	let most = most.min(reader.total_in() * MOST_TIMES);
+	Ok((content.len() as u64 <= most).then_some(content))
+}
+
+#[cfg(feature = "id3v2_compression_support")]
 fn handle_compression<R: Read>(
-	id: FrameId<'static>,
+	id: &FrameId<'static>,
 	reader: R,
-) -> Result<(FrameId<'static>, flate2::read::ZlibDecoder<R>), FrameParseError> {
-	Ok((id, flate2::read::ZlibDecoder::new(reader)))
+	size: u32,
+) -> Result<Option<Vec<u8>>, FrameParseError> {
+	let content = decompress(reader, size).map_err(|e| FrameParseError::io(Some(id.clone()), e))?;
+	if content.is_none() {
+		log::warn!("Skipping the compressed frame `{id}`, which is too large");
+	}
+	Ok(content)
 }
 
 #[cfg(not(feature = "id3v2_compression_support"))]
-#[allow(clippy::unnecessary_wraps)]
 fn handle_compression<R>(
-	id: FrameId<'static>,
+	id: &FrameId<'static>,
 	_: R,
-) -> Result<(FrameId<'static>, std::io::Empty), FrameParseError> {
+	_: u32,
+) -> Result<Option<Vec<u8>>, FrameParseError> {
 	Err(FrameParseError::message(
-		Some(id),
+		Some(id.clone()),
 		"encountered a compressed ID3v2 frame, support is disabled",
 	))
 }

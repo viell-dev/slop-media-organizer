@@ -60,6 +60,9 @@ Local changes to Lofty include the following.
   duplicate or unreadable frames.
 - The ID3 reader also keeps the content of a chapter or a table of contents as it was. The frames in
   it lack those that Lofty cannot read, and pictures if it skips them.
+- The ID3 reader skips compressed frames that unpack to more than 64 MiB or 32 times their size. In a
+  chapter or a table of contents, it skips compressed frames, and chapters and tables themselves. The
+  editor unpacks pictures with the same `decompress`.
 - `Id3v2Tag::set_original_version` marks a new tag as ID3v2.3, as if it had been read from such a
   file. The editor's own ID3 writer then writes it in that version.
 - `Id3v2Tag::read_from` reads a tag from a place in a kind of file that Lofty does not know, and

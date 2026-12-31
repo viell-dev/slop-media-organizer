@@ -72,6 +72,10 @@ uses [Semantic Versioning](https://semver.org/).
   opens folders, and no longer adds the song as a library folder. If you start it with several
   files, it no longer ends without a word
   ([#673](https://github.com/viell-dev/slop-media-organizer/issues/673)).
+- A file with an unusual ID3 tag no longer ends the app or fills the memory when the app reads it. The
+  app skips chapters inside of other chapters, and a compressed frame that would unpack to more than
+  64 MB or 32 times its size. A save keeps them as they are
+  ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 
