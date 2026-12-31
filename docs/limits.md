@@ -61,6 +61,12 @@ on every computer that uses the folder.
   a name such as `Song.flac~old-x7Kp2a`, puts the new one in its place, and removes the old one
   when the song ends. If the computer stops in between and `Song.flac` is missing, give the old
   file its name back. If both are there, check the new file before you delete the old one.
+- **The first refresh downloads files that are only in the cloud**, as OneDrive and similar services
+  can keep them. The app has to read the tags of each file, so a large collection takes long and
+  needs the space on the drive. Later, the files that have not changed can be only in the cloud
+  again: the app still lists them, and only downloads one to play, save, convert or delete it. If
+  the service is not running, a refresh lists the files that it cannot read, and a later one reads
+  them.
 - **The theme of the desktop** is the look of GTK there, as Windows has no theme for GTK apps.
 
 ## Linux
