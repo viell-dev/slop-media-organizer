@@ -25,7 +25,7 @@ choose under **Settings → Updates → Versions to offer**.
 Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
 build. From an older one, the first start upgrades the index and keeps [one copy of the old
 one](https://viell-dev.github.io/slop-media-organizer/packages#go-back-to-an-older-version) for 30
-days.
+days. If the drive has no room for the copy, the upgrade goes on without one.
 
 ### Added
 
@@ -60,10 +60,11 @@ days.
   language of Windows, such as “Musik” for `Music`, and are sorted by them
   ([#655](https://github.com/viell-dev/slop-media-organizer/issues/655)).
 - Before an update changes the form of the library, the app makes a copy of it, so that you can [go
-  back to an older version](https://viell-dev.github.io/slop-media-organizer/packages#go-back-to-an-older-version).
-  There is only ever one copy, and the app deletes it after 30 days. An older version that finds a
-  library of a newer one says what to do
-  ([#662](https://github.com/viell-dev/slop-media-organizer/issues/662)).
+  back to an older
+  version](https://viell-dev.github.io/slop-media-organizer/packages#go-back-to-an-older-version).
+  There is only ever one copy, and the app deletes it after 30 days. If the drive has no room for
+  it, the update goes on without one. An older version that finds a library of a newer one says what
+  to do ([#662](https://github.com/viell-dev/slop-media-organizer/issues/662)).
 
 ### Fixed
 
@@ -123,7 +124,8 @@ days.
   ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 - If you close the app right after a conversion or a rip, the new files keep what [only the
   library knows](https://viell-dev.github.io/slop-media-organizer/library-only) about them, such as
-  the month of a date that the file has no room for.
+  the month of a date that the file has no room for. If the app waits for a drive that has not
+  answered for 30 seconds, it closes without that.
 - A new file from a conversion or a rip no longer shows what only the library knows about a deleted
   file that had the same name.
 - **Restart to Update** is off while files are converted or songs are copied from a CD. Until now, it
