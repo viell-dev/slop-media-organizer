@@ -5,6 +5,16 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The app is there in British English and Swedish. Agents have translated it, and no person has read
+  all of it yet, so both say **not checked yet** in the list of languages, and the app only uses
+  them if you choose one. They are in the betas of `0.1.0`. The release candidate leaves out those
+  that are not checked by then ([#564](https://github.com/viell-dev/slop-media-organizer/issues/564)).
+- The page that a new installation shows has a list with the languages, and the app starts again in
+  the one that you choose. In **Settings → Appearance**, **Apply and Restart** does that at any time
+  ([#660](https://github.com/viell-dev/slop-media-organizer/issues/660)).
+
 ### Changed
 
 - Each library without folders says how to add one, with a button for it, and not only the first one

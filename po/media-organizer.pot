@@ -5001,6 +5001,13 @@ msgctxt "file format"
 msgid "Ogg video"
 msgstr ""
 
+#. Translators: Beside the name of a language in a list, whose translation nobody has
+#. read and approved yet.
+#: src/translation.rs
+#, rust-format
+msgid "{language} · not checked yet"
+msgstr ""
+
 #. Translators: The quotation marks around a name, a value or a literal text.
 #: src/translation.rs
 #, rust-format
@@ -5108,7 +5115,7 @@ msgstr ""
 msgid "System language"
 msgstr ""
 
-#: src/ui/appearance/page.rs
+#: src/ui/appearance/page.rs src/ui/library/languages.rs
 msgid "_Language"
 msgstr ""
 
@@ -9072,6 +9079,10 @@ msgstr ""
 msgid "Another copy of the app has it open. Close that one first."
 msgstr ""
 
+#: src/ui/library/languages.rs src/ui/settings/dialog.rs
+msgid "Could not save the settings"
+msgstr ""
+
 #: src/ui/library/libraries.rs src/ui/rename/window.rs
 msgid "Rename"
 msgstr ""
@@ -9638,6 +9649,10 @@ msgid "and {more} more"
 msgid_plural "and {more} more"
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/ui/library/restarting.rs
+msgid "Could not restart the app"
+msgstr ""
 
 #: src/ui/library/rows.rs
 #, rust-format
@@ -11510,10 +11525,6 @@ msgid "Advanced"
 msgstr ""
 
 #: src/ui/settings/dialog.rs
-msgid "Could not save the settings"
-msgstr ""
-
-#: src/ui/settings/dialog.rs
 msgid "_Reset Page"
 msgstr ""
 
@@ -11527,6 +11538,14 @@ msgstr ""
 
 #: src/ui/settings/dialog.rs
 msgid "Keep these settings and use them now"
+msgstr ""
+
+#: src/ui/settings/dialog.rs
+msgid "Apply and Re_start"
+msgstr ""
+
+#: src/ui/settings/dialog.rs
+msgid "Keep these settings, and close the app and open it again"
 msgstr ""
 
 #: src/ui/settings/dialog.rs

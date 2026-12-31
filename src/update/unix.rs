@@ -47,6 +47,31 @@ pub(super) fn running() -> Option<PathBuf> {
     Some(path.into())
 }
 
+/// What starts this copy of the app: its AppImage, or the program.
+pub(super) fn program() -> io::Result<PathBuf> {
+    running().map_or_else(env::current_exe, Ok)
+}
+
+/// Become the program in a file. This only returns if that did not work.
+#[expect(unsafe_code, reason = "the standard library has no call for this")]
+pub(super) fn start(path: &Path) -> io::Result<()> {
+    // An open file, such as that of the player, would stay open in the new process. An AppImage is
+    // mounted for as long as one of its files is.
+    // SAFETY: This only marks file descriptors, and nothing uses them once this process has become
+    // another program. If it does not, they are as open as before.
+    let marked = unsafe {
+        libc::close_range(
+            3,
+            libc::c_uint::MAX,
+            libc::CLOSE_RANGE_CLOEXEC.cast_signed(),
+        )
+    };
+    if marked != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Err(crate::environment::command(path).exec())
+}
+
 /// The certificates that Mozilla trusts, as the ones of the system are not in the same place
 /// everywhere.
 pub(super) fn tls() -> TlsConfig {
@@ -100,7 +125,8 @@ impl Place {
             .tempfile_in(folder);
         let (mut file, new) = new.map_err(unwritten)?.into_parts();
         app.download(download, &mut file, control, &unwritten)?;
-        let before = fs::metadata(&self.path).map_err(|error| lost(&self.path, &error))?;
+        let before =
+            fs::metadata(&self.path).map_err(|error| Failure::Failed(lost(&self.path, &error)))?;
         let mode = before.permissions().mode() & 0o777;
         let mode = fs::Permissions::from_mode(mode);
         file.set_permissions(mode).map_err(unwritten)?;
@@ -146,28 +172,13 @@ impl Place {
                 let reason = tr!("There is another file by now. Close the app, and open that one");
                 Err(failed(self.path.display(), reason))
             }
-            Err(error) => Err(lost(&self.path, &error)),
+            Err(error) => Err(Failure::Failed(lost(&self.path, &error))),
         }
     }
 
     /// Become the version in the file. This only returns if that did not work.
-    #[expect(unsafe_code, reason = "the standard library has no call for this")]
     pub(super) fn start(&self) -> io::Result<()> {
-        // An open file, such as that of the player, would stay open in the new version. The old
-        // AppImage is mounted for as long as one of them is.
-        // SAFETY: This only marks file descriptors, and nothing uses them once this process has
-        // become another program. If it does not, they are as open as before.
-        let marked = unsafe {
-            libc::close_range(
-                3,
-                libc::c_uint::MAX,
-                libc::CLOSE_RANGE_CLOEXEC.cast_signed(),
-            )
-        };
-        if marked != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Err(crate::environment::command(&self.path).exec())
+        start(&self.path)
     }
 }
 

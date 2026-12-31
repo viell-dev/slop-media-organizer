@@ -23,7 +23,7 @@ fn an_update_gets_the_installer_and_starts_it() {
     let program = fs::read(program.join("System32/whoami.exe")).unwrap();
     let server = one("0.1.0-alpha.2", program.clone(), |_| {});
     let installed = Installed::new("0.1.0-alpha.1", &server);
-    installed.app.start().unwrap_err();
+    Next::Updated(installed.app.clone()).start().unwrap_err();
     let new = installed.install().unwrap();
     assert_eq!(new.version().to_string(), "0.1.0-alpha.2");
     // It is not offered again before a restart.
@@ -36,6 +36,7 @@ fn an_update_gets_the_installer_and_starts_it() {
     fs::remove_dir_all(setup.parent().unwrap()).unwrap_err();
     assert_eq!(fs::read(&setup).unwrap(), program);
     new.check().unwrap();
+    let new = Next::Updated(new);
     new.start().unwrap();
     drop(new);
     delete(setup.parent().unwrap()).unwrap();

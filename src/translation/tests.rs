@@ -5,7 +5,9 @@ use proc_macro2::{TokenStream, TokenTree};
 use super::{
     Language,
     catalog::{self, Catalog},
-    choose, fill, find, find_in, parts,
+    choose, fill, find, find_in,
+    offered::offered,
+    parts,
 };
 use crate::{tr, tr_count, tr_in, tr_mark, tr_mark_in};
 
@@ -80,10 +82,18 @@ fn preferences_and_the_build_switch() {
     let swedish = Language {
         key: "sv",
         name: "Svenska",
+        checked: true,
         messages: "",
     };
     let english = Language::ENGLISH;
     assert_eq!(choose(&["de", "sv_SE.UTF-8", "sv"], &[swedish]), swedish);
+    let draft = Language {
+        checked: false,
+        ..swedish
+    };
+    assert_eq!(choose(&["sv_SE", "sv"], &[english, draft]), english);
+    assert_eq!(swedish.label(), "Svenska");
+    assert_eq!(draft.label(), "Svenska · not checked yet");
     assert_eq!(choose(&["en", "sv"], &[swedish]), english);
     assert_eq!(choose(&["sv", "C"], &[english]), english);
     for line in include_str!("../../po/languages")
@@ -95,10 +105,51 @@ fn preferences_and_the_build_switch() {
             .join("po")
             .join(format!("{}.po", fields[0]));
         assert!(file.is_file(), "missing {}", file.display());
-        let included =
-            !fields[2].trim().is_empty() || option_env!("ALLOW_UNCHECKED_LANGUAGES") == Some("1");
-        assert_eq!(Language::named(fields[0]).is_some(), included);
     }
+    let built = Language::ALL[1..].iter();
+    let built: Vec<_> = built.map(|it| (it.key, it.name, it.checked)).collect();
+    let allowed = option_env!("ALLOW_UNCHECKED_LANGUAGES");
+    let [languages, drafts] = [
+        include_str!("../../po/languages"),
+        include_str!("../../po/drafts"),
+    ];
+    assert_eq!(
+        built,
+        offered(languages, drafts, crate::VERSION, allowed),
+        "what build.rs has chosen"
+    );
+}
+
+/// `packaging/gtk_translations.py` has the same rule, with a test of its own.
+#[test]
+fn only_the_betas_before_the_first_stable_version_have_drafts() {
+    let languages = "# Test\none|One|Signer\ntwo|Two|\nthree|Three| \t\n";
+    let has = |version, allowed| {
+        let offered = offered(languages, include_str!("../../po/drafts"), version, allowed);
+        offered.into_iter().map(|(key, ..)| key).collect::<Vec<_>>()
+    };
+    let all = ["one", "two", "three"];
+    for version in ["0.1.0-beta.3", "0.1.0-beta.12"] {
+        assert_eq!(has(version, None), all, "{version}");
+        assert_eq!(has(version, Some("")), all, "{version}");
+        assert_eq!(has(version, Some("0")), ["one"], "{version}");
+    }
+    for version in [
+        "0.1.0-rc.1",
+        "0.1.0",
+        "0.1.1",
+        "0.1.1-beta.1",
+        "0.2.0-alpha.1",
+        "0.2.0-beta.1",
+        "1.0.0",
+        "10.1.0-beta.1",
+    ] {
+        assert_eq!(has(version, None), ["one"], "{version}");
+        assert_eq!(has(version, Some("1")), all, "{version}");
+    }
+    let checked = offered(languages, "", "1.0.0", Some("1"));
+    let checked: Vec<_> = checked.into_iter().map(|(.., checked)| checked).collect();
+    assert_eq!(checked, [true, false, false]);
 }
 
 /// Desktops read the entry as it is, so it only has the languages that every release has.

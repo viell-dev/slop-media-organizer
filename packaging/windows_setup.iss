@@ -3,7 +3,7 @@
 ; - Icon: the icon of the app
 ; - Version: the version of the app
 ; - Number: the version without the part after its hyphen
-; - the languages that the app offers besides American English, such as sv
+; - the languages besides American English that somebody has signed off, such as sv
 
 #define App "Media Organizer"
 #define Program "media-organizer"
@@ -46,8 +46,8 @@ WizardStyle=modern dynamic
 ShowLanguageDialog=no
 UsePreviousLanguage=no
 
-; A language is only here if the app has it too. British English would not change a word on the pages
-; that are shown, so it has none.
+; A language is only here if somebody has signed it off, as nobody is asked before it is used.
+; British English would not change a word on the pages that are shown, so it has none.
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 #ifdef sv

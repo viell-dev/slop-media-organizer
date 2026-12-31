@@ -345,6 +345,16 @@ pub(super) fn button_row(
     cancel
 }
 
+/// Say that something was not done, and why.
+pub(super) fn refuse(parent: &gtk::Window, message: &str, reason: &str) {
+    gtk::AlertDialog::builder()
+        .modal(true)
+        .message(message)
+        .detail(reason)
+        .build()
+        .show(Some(parent));
+}
+
 /// Ask before something of the user's own is deleted, which has a name.
 pub(super) fn ask_to_delete(
     parent: &gtk::Window,

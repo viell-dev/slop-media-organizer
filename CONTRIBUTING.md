@@ -182,3 +182,6 @@ language with other rules needs a change to the code in `src/translation` first.
 needs a `Comment` in the desktop entry and the texts of the Windows setup, which are in
 `packaging/windows_setup.iss`. The `Comment` has a `#` in front of it until the sign-off, as desktops
 would show it at once. A test fails if the entry and [po/languages](./po/languages) do not match.
+The setup leaves its texts out until then by itself. [po/drafts](./po/drafts) names the versions
+that offer languages without a sign-off. `build.rs` and `packaging/gtk_translations.py` both follow
+it, so change them together.

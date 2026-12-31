@@ -217,14 +217,13 @@ fn is_known(text: &str) -> bool {
         || UNTRANSLATED.contains(&text)
 }
 
-/// What the windows show of the only file and of made-up songs, and the names of fields, programs
-/// and languages, which are the same in every language.
+/// What the windows show of the only file and of made-up songs, and the names of fields and
+/// programs, which are the same in every language.
 const DATA: &[&str] = &[
     "8000 Hz",
     "ARTIST",
     "Ada Fern",
     "Brass Atlas",
-    "English (United States)",
     "FFmpeg",
     "GENRE",
     "Glass Harbor",

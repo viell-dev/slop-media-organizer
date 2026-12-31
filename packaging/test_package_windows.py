@@ -1,17 +1,49 @@
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import gtk_translations as translations
 import package_windows as packaging
 
 
 class TranslationTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.po = Path(directory.name)
+        languages = "# Test\none|One|Signer\ntwo|Two|\nthree|Three| \t\n"
+        (self.po / "languages").write_text(languages, encoding="utf-8")
+        shutil.copy(translations.PO / "drafts", self.po)
+
+    # src/translation has the same rule for build.rs, with a test of its own.
+    def test_only_the_betas_before_the_first_stable_version_have_drafts(self):
+        everything = ["one", "two", "three"]
+        for version, drafts in [
+            ("0.1.0-beta.3", True),
+            ("0.1.0-beta.12", True),
+            ("0.1.0-rc.1", False),
+            ("0.1.0", False),
+            ("0.1.1", False),
+            ("0.1.1-beta.1", False),
+            ("0.2.0-alpha.1", False),
+            ("0.2.0-beta.1", False),
+            ("1.0.0", False),
+        ]:
+            for allowed, expected in [("", drafts), ("0", False), ("1", True)]:
+                with patch.dict("os.environ", ALLOW_UNCHECKED_LANGUAGES=allowed):
+                    offered = translations.offered(version, self.po)
+                    self.assertEqual(offered, everything if expected else ["one"], version)
+
+    def test_the_setup_only_follows_windows_into_what_is_signed_off(self):
+        for allowed, expected in [("", 1), ("0", 1), ("1", 3)]:
+            with patch.dict("os.environ", ALLOW_UNCHECKED_LANGUAGES=allowed):
+                self.assertEqual(len(translations.signed_off(self.po)), expected)
+
     def test_only_the_languages_in_the_binary(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            languages = root / "languages"
-            languages.write_text("# Test\none|One|Signer\ntwo|Two|\nthree|Three| \t\n", encoding="utf-8")
             for key in ["one", "two", "three"]:
                 for prefix, name in [("gtk", "gtk40.mo"), ("glib", "glib20.mo")]:
                     file = root / prefix / "share/locale" / key / "LC_MESSAGES" / name
@@ -20,7 +52,8 @@ class TranslationTest(unittest.TestCase):
             for drafts, keys in [("0", ["one"]), ("1", ["one", "three", "two"])]:
                 package = root / drafts
                 with patch.dict("os.environ", ALLOW_UNCHECKED_LANGUAGES=drafts):
-                    packaging.gtk_translations.install(package, root / "gtk", root / "glib", languages)
+                    prefixes = [root / "gtk", root / "glib"]
+                    translations.install(package, *prefixes, "1.0.0", self.po)
                 locale = package / "share/locale"
                 self.assertEqual(sorted(folder.name for folder in locale.iterdir()), keys)
                 for key in keys:

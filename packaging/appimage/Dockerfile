@@ -35,7 +35,7 @@ ENV PKG_CONFIG_PATH=/opt/libraries/lib/pkgconfig LIBRARY_PATH=/opt/libraries/lib
 ENV LD_LIBRARY_PATH=/opt/libraries/lib
 
 FROM tools AS source
-ARG ALLOW_UNCHECKED_LANGUAGES=0
+ARG ALLOW_UNCHECKED_LANGUAGES=
 COPY . /source
 WORKDIR /source
 

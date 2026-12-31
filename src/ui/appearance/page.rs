@@ -10,7 +10,10 @@ use media_organizer::{
 };
 
 use super::{
-    super::settings::dialog::{Category, Draft, Page, heading, note},
+    super::settings::{
+        Settings,
+        dialog::{Category, Draft, Page, heading, note},
+    },
     Appearance, Choice, ColorMode, Panel, Swatch, Theme,
 };
 use crate::ui::icons::Icon;
@@ -23,7 +26,8 @@ const SONGS: [[&str; 2]; 4] = [
     ["Harbor Line", "Brass Atlas"],
 ];
 
-pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
+/// The page has `restart` where the user can start the app again from it.
+pub(in crate::ui) fn page(draft: &Rc<Draft>, restart: Option<&gtk::Button>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let first = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let theme = chooser::<Theme>(draft, |settings, theme| settings.theme = theme);
@@ -46,7 +50,7 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
     first.append(&controls);
     content.append(&first);
 
-    let (language, available) = language_row(draft, &content);
+    let (language, available) = language_row(draft, restart, &content);
 
     let title = heading(tr!("Panel colors"));
     title.set_margin_top(6);
@@ -107,12 +111,17 @@ pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
     }
 }
 
-/// Keep the system choice first. Select and restore the other rows in the same display order.
-fn language_row(draft: &Rc<Draft>, content: &gtk::Box) -> (gtk::DropDown, Vec<Language>) {
-    let mut available = Language::ALL.to_vec();
-    available.sort_by_cached_key(|language| language.name.to_lowercase());
+/// Keep the system choice first. Select and restore the other rows in the same display order. The
+/// `restart` button is there while the chosen language is not the one that the app is in.
+fn language_row(
+    draft: &Rc<Draft>,
+    restart: Option<&gtk::Button>,
+    content: &gtk::Box,
+) -> (gtk::DropDown, Vec<Language>) {
+    let available = Language::sorted();
+    let labels: Vec<_> = available.iter().map(|language| language.label()).collect();
     let languages: Vec<_> = std::iter::once(tr!("System language"))
-        .chain(available.iter().map(|language| language.name))
+        .chain(labels.iter().map(AsRef::as_ref))
         .collect();
     let language = gtk::DropDown::from_strings(&languages);
     language.connect_selected_notify(glib::clone!(
@@ -132,12 +141,25 @@ fn language_row(draft: &Rc<Draft>, content: &gtk::Box) -> (gtk::DropDown, Vec<La
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     row.set_visible(Language::ALL.len() > 1);
     row.append(&labelled(tr!("_Language"), &language));
-    let restart = note(tr!("Takes effect the next time the app starts."));
-    restart.set_hexpand(true);
-    restart.set_valign(gtk::Align::End);
-    restart.set_margin_bottom(7);
-    language.update_relation(&[Relation::DescribedBy(&[restart.upcast_ref()])]);
-    row.append(&restart);
+    let later = note(tr!("Takes effect the next time the app starts."));
+    later.set_hexpand(true);
+    later.set_valign(gtk::Align::End);
+    later.set_margin_bottom(7);
+    language.update_relation(&[Relation::DescribedBy(&[later.upcast_ref()])]);
+    row.append(&later);
+    if let Some(restart) = restart {
+        restart.set_valign(gtk::Align::End);
+        row.append(restart);
+        let update = glib::clone!(
+            #[weak]
+            restart,
+            move |settings: &Settings| {
+                restart.set_visible(settings.appearance.language() != Language::running());
+            }
+        );
+        draft.read(&update);
+        draft.connect_changed(update);
+    }
     content.append(&row);
     (language, available)
 }

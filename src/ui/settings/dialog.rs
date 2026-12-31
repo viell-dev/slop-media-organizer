@@ -108,14 +108,14 @@ pub(in crate::ui) fn open(
         listeners: RefCell::default(),
     });
     let applied = Rc::new(RefCell::new(settings));
-    let pages = pages(&draft, known, custom_tags);
+    let buttons = Buttons::new();
+    let pages = pages(&draft, known, custom_tags, &buttons.restart);
     let lock = Lock::load(file);
     let stack = stack(&pages, &lock);
     let list = chooser(&pages, &stack);
     let dialog = dialog::modal(parent, tr!("Settings"), 860);
     dialog::set_panel(&dialog, Panel::Files);
     dialog::set_height(&dialog, 720);
-    let buttons = Buttons::new();
     guard_reset(&buttons.reset, &list, &pages, &lock);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(&body(&dialog, &list, &stack));
@@ -147,7 +147,6 @@ pub(in crate::ui) fn open(
     );
     draft.read(&update);
     draft.connect_changed(update);
-    let shown = Rc::clone(&pages);
     let chosen = Pages {
         pages: Rc::clone(&pages),
         list: list.clone(),
@@ -165,32 +164,23 @@ pub(in crate::ui) fn open(
         }
     ));
     dialog::close_on_click(&buttons.cancel, &dialog);
-    buttons.apply.connect_clicked(glib::clone!(
-        #[weak]
-        dialog,
-        #[strong]
-        applied,
-        move |_| {
-            let wanted = draft.read(Settings::clone);
-            let kept = apply(&applied.borrow(), &wanted);
-            match kept {
-                Ok(kept) => {
-                    let differs = kept != wanted;
-                    applied.replace(kept.clone());
-                    draft.change(|settings| *settings = kept);
-                    if differs {
-                        shown.iter().for_each(|page| (page.show)());
-                    }
+    let keep = keeping(&dialog, &draft, &applied, &chosen.pages, apply);
+    if let Some(restart) = known.restart.clone() {
+        // This button is on one of the pages, which `keep` has.
+        let keep = Rc::downgrade(&keep);
+        buttons.restart.connect_clicked(glib::clone!(
+            #[weak]
+            dialog,
+            move |_| {
+                if let Some(keep) = keep.upgrade() {
+                    restart(&dialog, &*keep);
                 }
-                Err(error) => gtk::AlertDialog::builder()
-                    .modal(true)
-                    .message(tr!("Could not save the settings"))
-                    .detail(error)
-                    .build()
-                    .show(Some(&dialog)),
             }
-        }
-    ));
+        ));
+    }
+    buttons.apply.connect_clicked(move |_| {
+        keep();
+    });
     dialog.connect_close_request(glib::clone!(
         #[strong]
         applied,
@@ -202,6 +192,48 @@ pub(in crate::ui) fn open(
     close_on_escape(&dialog);
     dialog.present();
     chosen
+}
+
+/// What has `apply` keep the settings of the draft. It says so if that fails, and returns whether
+/// it has worked.
+fn keeping(
+    dialog: &gtk::Window,
+    draft: &Rc<Draft>,
+    applied: &Rc<RefCell<Settings>>,
+    pages: &Rc<[Page]>,
+    apply: impl Fn(&Settings, &Settings) -> Result<Settings, String> + 'static,
+) -> Rc<dyn Fn() -> bool> {
+    Rc::new(glib::clone!(
+        #[weak]
+        dialog,
+        #[strong]
+        draft,
+        #[strong]
+        applied,
+        #[strong]
+        pages,
+        #[upgrade_or]
+        false,
+        move || {
+            let wanted = draft.read(Settings::clone);
+            let kept = apply(&applied.borrow(), &wanted);
+            match kept {
+                Ok(kept) => {
+                    let differs = kept != wanted;
+                    applied.replace(kept.clone());
+                    draft.change(|settings| *settings = kept);
+                    if differs {
+                        pages.iter().for_each(|page| (page.show)());
+                    }
+                    true
+                }
+                Err(error) => {
+                    dialog::refuse(&dialog, tr!("Could not save the settings"), &error);
+                    false
+                }
+            }
+        }
+    ))
 }
 
 /// The pages of an open dialog.
@@ -224,13 +256,19 @@ impl Pages {
 }
 
 /// The pages in the order they are listed, those of a category after each other.
-fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[Page]> {
+fn pages(
+    draft: &Rc<Draft>,
+    known: &Known,
+    custom_tags: &Rc<CustomTags>,
+    restart: &gtk::Button,
+) -> Rc<[Page]> {
+    let restart = known.restart.is_some().then_some(restart);
     let updates = known.updates.as_ref();
     let updates = updates.map(|updates| updates::page(draft, updates));
     let entry = known.menu_entry.as_ref();
     let entry = entry.map(|entry| menu_entry::page(draft, entry));
     [
-        appearance::page(draft),
+        appearance::page(draft, restart),
         navigation::page(draft, &known.libraries),
         search::page(draft),
         tags::page(draft),
@@ -292,12 +330,13 @@ fn guard_reset(reset: &gtk::Button, list: &gtk::ListBox, pages: &Rc<[Page]>, loc
     ));
 }
 
-/// The buttons below the pages.
+/// The buttons below the pages, and the one that a page has for what only applies after a restart.
 struct Buttons {
     row: gtk::Box,
     reset: gtk::Button,
     cancel: gtk::Button,
     apply: gtk::Button,
+    restart: gtk::Button,
 }
 
 impl Buttons {
@@ -318,6 +357,10 @@ impl Buttons {
             tr!("Close without changes that were not applied"),
         );
         let apply = button(tr!("_Apply"), tr!("Keep these settings and use them now"));
+        let restart = button(
+            tr!("Apply and Re_start"),
+            tr!("Keep these settings, and close the app and open it again"),
+        );
         let row = gtk::Box::builder()
             .spacing(6)
             .margin_top(12)
@@ -335,6 +378,7 @@ impl Buttons {
             reset,
             cancel,
             apply,
+            restart,
         }
     }
 }

@@ -1,4 +1,5 @@
-//! Newer versions of the app: finding them, and having them take the place of this one.
+//! Newer versions of the app: finding them, and having them take the place of this one. Also
+//! starting the app again, as a newer version or as it is.
 
 #[cfg_attr(windows, path = "update/windows.rs")]
 #[cfg_attr(not(windows), path = "update/unix.rs")]
@@ -6,7 +7,7 @@ mod system;
 
 use std::{
     fmt::Display,
-    fs::File,
+    fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
@@ -76,6 +77,15 @@ pub enum Failure {
     Failed(String),
 }
 
+/// What starts once the app has ended.
+#[derive(Clone, Debug)]
+pub enum Next {
+    /// What the user would open to start this copy again: its AppImage or its program.
+    Same(PathBuf),
+    /// The copy as it is after an update.
+    Updated(App),
+}
+
 /// How to follow an update, and how to stop it.
 pub struct Control<'a> {
     /// Stops it, unless the new version is there already.
@@ -92,26 +102,53 @@ impl std::fmt::Debug for Control<'_> {
     }
 }
 
-/// A failure with what was done and why that did not work.
-fn failed(what: impl Display, why: impl Display) -> Failure {
-    Failure::Failed(tr!(
+/// What was done and why that did not work.
+fn reason(what: impl Display, why: impl Display) -> String {
+    tr!(
         // Translators: A failed update. {what} says what failed, {why} gives the reason.
         "{what}: {why}",
         what,
         why
-    ))
+    )
 }
 
-/// The failure to find a file that was there before.
-fn lost(path: &Path, error: &io::Error) -> Failure {
+fn failed(what: impl Display, why: impl Display) -> Failure {
+    Failure::Failed(reason(what, why))
+}
+
+/// Why a file that was there before is not found.
+fn lost(path: &Path, error: &io::Error) -> String {
     let what = tr!("{file} was moved or deleted", file = path.display());
-    failed(what, access_reason(error))
+    reason(what, access_reason(error))
 }
 
 /// The AppImage that this process runs from, if it does.
 #[must_use]
 pub fn appimage() -> Option<PathBuf> {
     system::running().filter(|_| !cfg!(windows))
+}
+
+impl Next {
+    /// This copy again. After an update, its AppImage is the newer version.
+    ///
+    /// # Errors
+    /// Fails with the reason if its file is not there any more.
+    pub fn same() -> Result<Self, String> {
+        let path = system::program().map_err(|error| access_reason(&error))?;
+        let found = fs::metadata(&path).map_err(|error| lost(&path, &error));
+        found.map(|_| Self::Same(path))
+    }
+
+    /// Start it. The app has to have closed its windows before, and to end after that.
+    ///
+    /// # Errors
+    /// Returns why that did not work.
+    pub fn start(&self) -> io::Result<()> {
+        match self {
+            Self::Same(path) => system::start(path),
+            Self::Updated(app) => app.place.start(),
+        }
+    }
 }
 
 impl App {
@@ -276,14 +313,6 @@ impl App {
             )));
         }
         Ok(())
-    }
-
-    /// Become the newer version, or have it installed and opened. The app has to end after that.
-    ///
-    /// # Errors
-    /// Returns why that did not work.
-    pub fn start(&self) -> io::Result<()> {
-        self.place.start()
     }
 }
 

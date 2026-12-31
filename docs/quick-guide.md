@@ -8,12 +8,17 @@ tags. The pictures show a collection that was made up for them.
 When you start the app for the first time, its library is empty, and the **Files** panel in the
 middle of the window says so.
 
-![The Files panel at the first start. It says "Add a folder to start your library" above an Add Folder button, and that you can also drag folders from your file manager to the window.](./screenshots/first-start.png)
+![The Files panel at the first start. It says "Add a folder to start your library" above an Add Folder button, that you can also drag folders from your file manager to the window, and has a list with the languages at the end.](./screenshots/first-start.png)
 
 1. Choose **Add Folder**.
 2. In the window that opens, go to the folder that has your music, and confirm it.
 
 You can also drag the folder from your file manager to the window instead.
+
+To have the app in another language, choose it under **Language** below the button. The app closes
+and opens again in it. The list is there until you have added a folder. Later, the language is in
+**Settings**, on the page [**Appearance**](./settings.md#appearance), which also says what **not
+checked yet** means. A copy that only has English has no such list.
 
 The folder is now under **My Library** in the **Navigation** panel on the left, and the **Files**
 panel lists all songs and videos in it. The app then reads their tags, which takes a while for a

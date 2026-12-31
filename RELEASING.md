@@ -10,6 +10,10 @@ publishes the assets for Linux and Windows.
    run `cargo check --offline` to update the lockfile. Check that the lockfile diff
    only changes the package version. Update the version in the README: its section
    **Download** names it, and has it in the links to the installer and the AppImage.
+   The version also decides about the languages that nobody has signed off in
+   `po/languages`. The betas of `0.1.0` offer them, and every other version leaves them
+   out, from the first release candidate on. If a language goes that way, the changelog
+   has to say so: whoever has chosen it gets the app in English again.
 2. Move the **Unreleased** changes in [CHANGELOG.md](./CHANGELOG.md) to a section for
    the version, dated in UTC, and leave an empty **Unreleased** section. The workflow
    copies the dated section's body into the release notes, after a line with links to the
@@ -262,8 +266,9 @@ Installations rely on what every release so far has had, so keep these as they a
 The installer closes the app by closing its window, and not through Windows, which GTK obeys by
 ending the app in the middle of a save. So keep `CloseApplications=no`.
 
-The setup is in the language of Windows, as far as the app has it in `po/languages`. It gets a
-language in `windows_setup.iss`, together with the texts of its own there. `/LANG=sv` tries one out.
+The setup is in the language of Windows, if that one is signed off in `po/languages`. It gets a
+language in `windows_setup.iss`, together with the texts of its own there. To try one out before the
+sign-off, make the setup with `ALLOW_UNCHECKED_LANGUAGES=1` and start it with `/LANG=sv`.
 
 `packaging/try_windows_setup.ps1` installs, updates and removes the app without questions, for the
 user who runs it. It refuses to start if the app is installed already. It does not see the pages and

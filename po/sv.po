@@ -5005,6 +5005,13 @@ msgctxt "file format"
 msgid "Ogg video"
 msgstr "Ogg-video"
 
+#. Translators: Beside the name of a language in a list, whose translation nobody has
+#. read and approved yet.
+#: src/translation.rs
+#, rust-format
+msgid "{language} · not checked yet"
+msgstr "{language} · inte granskad än"
+
 #. Translators: The quotation marks around a name, a value or a literal text.
 #: src/translation.rs
 #, rust-format
@@ -5112,7 +5119,7 @@ msgstr "Utseende"
 msgid "System language"
 msgstr "Systemets språk"
 
-#: src/ui/appearance/page.rs
+#: src/ui/appearance/page.rs src/ui/library/languages.rs
 msgid "_Language"
 msgstr "Sp_råk"
 
@@ -9076,6 +9083,10 @@ msgstr "Biblioteket är redan öppet"
 msgid "Another copy of the app has it open. Close that one first."
 msgstr "Appen är redan igång och har det öppet. Stäng den först."
 
+#: src/ui/library/languages.rs src/ui/settings/dialog.rs
+msgid "Could not save the settings"
+msgstr "Kunde inte spara inställningarna"
+
 #: src/ui/library/libraries.rs src/ui/rename/window.rs
 msgid "Rename"
 msgstr "Byt namn"
@@ -9642,6 +9653,10 @@ msgid "and {more} more"
 msgid_plural "and {more} more"
 msgstr[0] "och {more} till"
 msgstr[1] "och {more} till"
+
+#: src/ui/library/restarting.rs
+msgid "Could not restart the app"
+msgstr "Kunde inte starta om appen"
 
 #: src/ui/library/rows.rs
 #, rust-format
@@ -11521,10 +11536,6 @@ msgid "Advanced"
 msgstr "Avancerat"
 
 #: src/ui/settings/dialog.rs
-msgid "Could not save the settings"
-msgstr "Kunde inte spara inställningarna"
-
-#: src/ui/settings/dialog.rs
 msgid "_Reset Page"
 msgstr "Återställ s_idan"
 
@@ -11539,6 +11550,14 @@ msgstr "Stäng utan de ändringar som inte har verkställts"
 #: src/ui/settings/dialog.rs
 msgid "Keep these settings and use them now"
 msgstr "Behåll inställningarna och använd dem nu"
+
+#: src/ui/settings/dialog.rs
+msgid "Apply and Re_start"
+msgstr "Verkställ och _starta om"
+
+#: src/ui/settings/dialog.rs
+msgid "Keep these settings, and close the app and open it again"
+msgstr "Behåll inställningarna, stäng appen och öppna den igen"
 
 #: src/ui/settings/dialog.rs
 msgid "Pages"

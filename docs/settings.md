@@ -22,9 +22,13 @@ A choice shows at once, in all windows, and **Cancel** takes it back.
 | ------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Theme**                | **Media Organizer**                       | **Media Organizer** has the colors of the app, **GTK (built-in)** the look that comes with GTK, and **System (desktop theme)** the theme that your desktop has for GTK apps. On Windows, the last one is the look of GTK, unless you put a style sheet into `%LOCALAPPDATA%\gtk-4.0`. |
 | **Color mode**           | **System (desktop preference)**           | **Light**, **Dark**, or what your desktop has, also when that changes in the evening                                                                                                                                                                                                  |
-| **Language**             | **System language**                       | The language of the app. It takes effect the next time the app starts. A copy that only has English does not show this setting.                                                                                                                                                       |
+| **Language**             | **System language**                       | The language of the app. **Apply and Restart** closes the app and opens it again in the language that you chose. After **Apply**, it takes effect the next time the app starts. A copy that only has English does not show this setting.                                              |
 | **Show window controls** | On, except on Hyprland                    | The buttons at the end of the title bar, such as the one that closes the window                                                                                                                                                                                                       |
 | **Panel colors**         | A color of its own for each of the panels | One of five colors for each panel in the theme **Media Organizer**. The windows of a panel have its color too, as the tag editor has that of **Files**.                                                                                                                               |
+
+If a language says **not checked yet**, agents have translated the app into it, and nobody has read
+all of it so far. The app only uses such a language if you choose it, and stays in English with
+**System language**. If something reads wrong, [report it](./reporting.md).
 
 If your desktop asks for high contrast, the theme **Media Organizer** uses the high contrast
 colors of GTK.

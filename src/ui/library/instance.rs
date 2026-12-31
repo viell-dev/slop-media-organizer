@@ -13,9 +13,9 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use media_organizer::{PROGRAM, tr};
+use media_organizer::{PROGRAM, tr, update::Next};
 
-use super::{Library, Paths, build, updates::App};
+use super::{Library, Paths, build};
 
 /// The library index in the folder for data.
 pub(super) const INDEX: &str = "library.sqlite3";
@@ -31,14 +31,14 @@ pub(in crate::ui) struct Instance {
     lock: RefCell<Option<File>>,
     /// Whether the message that another copy has the index is open.
     refusing: Rc<Cell<bool>>,
-    next: Next,
+    next: Restart,
 }
 
-/// The version that the app is to start again as once it has ended.
-type Next = Rc<Cell<Option<App>>>;
+/// What is to start once the app has ended.
+pub(super) type Restart = Rc<Cell<Option<Next>>>;
 
 impl Instance {
-    pub(in crate::ui) fn next(&self) -> Next {
+    pub(in crate::ui) fn next(&self) -> Restart {
         Rc::clone(&self.next)
     }
 
@@ -80,10 +80,8 @@ impl Instance {
             }
         }
         let (window, library) = build(app, &paths, folder);
-        if let Some(updates) = &library.updates {
-            let next = self.next();
-            updates.connect_restart(move |app| next.set(Some(app)));
-        }
+        let set = library.next.set(self.next());
+        assert!(set.is_ok(), "the library is new");
         *self.library.borrow_mut() = Rc::downgrade(&library);
         window.present();
     }

@@ -11,9 +11,10 @@ use media_organizer::{
 use super::{Job, Library, window::labelled};
 use crate::ui::icons::Icon;
 
-/// What the middle of the list shows for a library without folders, or as long as none has any. It can
-/// be scrolled where there is too little space for it, and leaves the headings of the columns free.
-pub(super) fn welcome() -> gtk::ScrolledWindow {
+/// What the middle of the list shows for a library without folders, or as long as none has any. It
+/// can be scrolled where there is too little space for it, and leaves the headings of the columns
+/// free. The `languages` come last, as few need them.
+pub(super) fn welcome(languages: &gtk::Box) -> gtk::ScrolledWindow {
     let line = |text: &str, class| {
         gtk::Label::builder()
             .label(text)
@@ -42,6 +43,7 @@ pub(super) fn welcome() -> gtk::ScrolledWindow {
     content.append(&line(tr!("Add a folder to start your library"), "title-3"));
     content.append(&button);
     content.append(&line(hint, "dim-label"));
+    content.append(languages);
     gtk::ScrolledWindow::builder()
         .child(&content)
         .hscrollbar_policy(gtk::PolicyType::Never)

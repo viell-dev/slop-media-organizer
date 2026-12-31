@@ -148,9 +148,9 @@ not say enough.
 
 ## See your translation in the app
 
-A draft is not in the builds that are published, so this needs a build of your own.
-[Building and checking](./building.md) says what to install. Then build the app with drafts
-allowed. On Linux:
+The betas of `0.1.0` offer the drafts as they were when that beta was published. To see your own
+changes, you need a build of your own. [Building and checking](./building.md) says what to install.
+Then build the app with drafts allowed. On Linux:
 
 ```sh
 ALLOW_UNCHECKED_LANGUAGES=1 cargo run --locked
@@ -163,11 +163,11 @@ $env:ALLOW_UNCHECKED_LANGUAGES = "1"
 cargo run --locked
 ```
 
-1. Open **Settings**, and there **Appearance**.
-2. Choose your language under **Language**. With **System language**, the app follows the
-   language of your system, if the build has it.
-3. Close the app and start it again with the same command. The language changes at the next
-   start.
+1. Open **Settings**, and there **Appearance**. While your library has no folder, the list with the
+   languages is also in the middle of the main window.
+2. Choose your language under **Language**. **System language** only follows your system into a
+   language that is signed off.
+3. Choose **Apply and Restart**. The app closes and opens again in your language.
 
 Run the command again after each change to the catalog, as the translations are built into the
 program.
@@ -226,16 +226,26 @@ describes. If you do not use Git, open an
 
 ## When a release has it
 
-A release only offers a language that a maintainer of the project has signed off. Their name then
+Every release has the languages that a maintainer of the project has signed off. Their name then
 stands in the last place of the line in `po/languages`:
 
 ```text
 sv|Svenska|Name of the maintainer
 ```
 
-Until then the language is a draft. It is in the repository and can be improved by anyone, and
-only a build with `ALLOW_UNCHECKED_LANGUAGES=1` offers it. While no language is signed off, the
-published builds do not show **Language** in the settings at all.
+Until then the language is a draft. It is in the repository, and anyone can improve it. Which
+releases offer it depends on their version:
+
+- **The betas of `0.1.0`** offer every draft, with **not checked yet** beside its name. So whoever
+  wants to can try it before the first stable version. The app only uses a draft if the user chooses
+  it, whatever the language of the system is.
+- **The release candidates of `0.1.0` and all later versions**, also their betas, only have what is
+  signed off. If that is English alone, they do not show **Language** at all.
+
+The file `po/drafts` has this rule. A build with `ALLOW_UNCHECKED_LANGUAGES=1` offers the drafts
+whatever its version is, and one with `0` leaves them out. The Windows setup and the entry in the
+application menu of Linux only have languages that are signed off, as they follow the system without
+a choice.
 
 ## For programmers
 
