@@ -44,8 +44,8 @@ In a split cell, the text between two values is lighter and in italics. So you c
 genres _Rock_ and _Pop_ from a single one that is called `Rock; Pop`.
 
 - **You can type several values**, such as `Rock; Pop` for two genres. A semicolon without a space
-  after it is part of the value, and so is one in parentheses. An artist or a title that you type is
-  one text, whatever is in it.
+  after it is part of the value, and so is one in parentheses. An artist or a title that you type
+  stays one text unless the file already has several values for that tag.
 - **A split artist is safe from typing**, as a new text would not say where its names are. A key
   press changes nothing in it. Press Enter or F2 for the window. Delete empties the cell with its
   split.
@@ -86,14 +86,15 @@ where other programs look for them, so there is no other field.
 
 ## Files that hold one value
 
-Not every file can store several values of a tag. FLAC, Ogg and M4A files can, and so can MP3
-files with ID3v2.4 tags. An ID3v2.3 tag has room for one text in each tag, and so have the old
-ID3v1 tag and the RIFF INFO of WAV files.
+Not every file can store several values of a tag. FLAC, Ogg and M4A files can, and so can MP3 files
+with ID3v2.4 tags. Most fields of ID3v2.3 hold one text, as do the old ID3v1 tag and the RIFF INFO
+of WAV files. ID3v2.3 can still list several people in a role such as **Producer**.
 
-There, a save joins the values with a semicolon and a space, as in `Rock; Pop`. **Info** in the
-tag editor shows that under **Values saved together**. For a file in your library, the app still
-knows the values, and lists the song under each of them. In a new library or on another computer,
-**Split Selected Cells** gets them back from the text.
+Where only one text fits, a save joins the values with a semicolon and a space, as in `Rock; Pop`.
+**Info** in the tag editor shows that under **Values saved together**. For a file in your library,
+the app still knows the values and lists the song under each of them. Songs within a file, as on a
+cue sheet, keep just one text per tag even in the library. In a new library or on another computer,
+**Split Selected Cells** gets the values back from the text.
 
 A file that is in no library has nothing that remembers the values, so there `Rock; Pop` is one
 value again after a save.
