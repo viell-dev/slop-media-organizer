@@ -27,6 +27,9 @@ uses [Semantic Versioning](https://semver.org/).
 - An MP3 file whose ID3v2.4 tag still has the day and the month of an ID3v2.3 tag can be saved as
   ID3v2.3. Every save of it that left the date alone failed before. **Info** names what the save
   leaves out ([#697](https://github.com/viell-dev/slop-media-organizer/issues/697)).
+- On Windows, the app can no longer be opened while an update replaces its files, which stopped the
+  update with an error. Windows says that another program is using the file, and the new version
+  opens by itself ([#691](https://github.com/viell-dev/slop-media-organizer/issues/691)).
 
 ## [0.1.0-beta.3] - 2026-12-31
 

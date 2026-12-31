@@ -78,9 +78,13 @@ sv.NotDeleted=Det gick inte att radera allt i mappen. Ett program kanske fortfar
 
 [Files]
 ; An older version replaces a newer one as well.
-Source: "{#Files}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; AfterInstall: AddToList
+Source: "{#Files}\*"; Excludes: "\bin\{#Program}.exe"; DestDir: "{app}"; \
+  Flags: ignoreversion recursesubdirs; AfterInstall: AddToList
 Source: "{#CompilerPath}\license.txt"; DestDir: "{app}\{#Licenses}\inno-setup"; \
   Flags: ignoreversion; AfterInstall: AddToList
+; The last one, as nobody can start the app until then. See HoldApp.
+Source: "{#Files}\bin\{#Program}.exe"; DestDir: "{app}\bin"; Flags: ignoreversion; \
+  BeforeInstall: LetGoOfApp; AfterInstall: AddToList
 
 [Icons]
 ; Windows takes the name of the app from here, such as for its media controls.
@@ -99,6 +103,7 @@ const
 
 var
   Before, Now: TStringList;
+  Held: TFileStream;
   Opened: Boolean;
 
 function FindWindow(ClassName, Title: String): HWND;
@@ -167,6 +172,28 @@ begin
   Result := True;
 end;
 
+{ Keep the program of the app open for nobody else, so that Windows refuses to start it. An app that
+  starts while its files are replaced would lock some of them, and mix old and new ones. }
+procedure HoldApp;
+var
+  Name: String;
+begin
+  Name := ExpandConstant('{app}\bin\{#Program}.exe');
+  if FileExists(Name) then
+    try
+      Held := TFileStream.Create(Name, fmOpenRead or fmShareExclusive);
+    except
+      { Something else reads it. The update can do without this. }
+    end;
+end;
+
+procedure LetGoOfApp;
+begin
+  if Held <> nil then
+    Held.Free;
+  Held := nil;
+end;
+
 { Return the reason if there is one to install nothing. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -176,7 +203,9 @@ begin
   if DirExists(Installed) and (CompareText(Installed, ExpandConstant('{app}')) <> 0) then
     Result := FmtMessage(CustomMessage('Elsewhere'), [Installed])
   else if not CloseApp then
-    Result := CustomMessage('NotClosed');
+    Result := CustomMessage('NotClosed')
+  else
+    HoldApp;
 end;
 
 procedure AddToList;
@@ -211,6 +240,8 @@ var
   App: String;
   Code, Waited: Integer;
 begin
+  { Setup still has it if it could not replace every file. }
+  LetGoOfApp;
   App := ExpandConstant('{param:OPEN}');
   if (App = '') or Opened then
     exit;
