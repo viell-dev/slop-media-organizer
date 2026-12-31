@@ -12,7 +12,8 @@ folder that you add has a row of its own under **My Library**. You can also drag
 file manager of your system into the window.
 
 The library lists the audio and video files of a folder and of all its subfolders. Covers, booklets
-and other files stay where they are, and are not listed.
+and other files stay where they are, and are not listed. Files that OneDrive or a similar service
+keeps only in the cloud are [downloaded](./limits.md#windows) when the app reads their tags.
 
 A folder cannot be in the library twice. If you add one that is inside a folder of the library, the
 app shows it there instead.
