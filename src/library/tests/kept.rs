@@ -1060,6 +1060,6 @@ fn moving_an_offline_folder_keeps_its_files_and_only_confirmed_losses_are_allowe
     assert!(dir.path().join("b.flac").is_file());
     assert!(matches!(
         store.remove_library(MY_LIBRARY, &empty, NONE),
-        Err(Error::LastLibrary)
+        Err(Error::FirstLibrary)
     ));
 }

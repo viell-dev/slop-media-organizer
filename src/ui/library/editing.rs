@@ -238,7 +238,15 @@ impl Library {
         let editor = if in_wizard {
             wizard::open_dialog(window, files, paths, custom, &settings, connect, closed)
         } else {
-            editor::open_dialog(window, files, paths, custom, &settings, connect, closed)
+            editor::open_dialog(
+                window,
+                (files, self.file_view()),
+                paths,
+                custom,
+                &settings,
+                connect,
+                closed,
+            )
         };
         drop(settings);
         self.opened(&editor);

@@ -866,6 +866,32 @@ fn library_folders_belong_to_one_library_and_never_overlap() {
     assert_eq!((entries[0].id, entries[0].root), (ids[0], books.id));
 }
 
+#[test]
+fn the_oldest_library_stays_even_if_the_original_one_is_gone() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let second = store.name_library(None, "Concerts").unwrap();
+    let third = store.name_library(None, "Books").unwrap();
+    let empty = HashSet::new();
+    assert!(matches!(
+        store.remove_library(MY_LIBRARY, &empty, &[]),
+        Err(Error::FirstLibrary)
+    ));
+    // An earlier version could remove My Library.
+    Connection::open(&db)
+        .unwrap()
+        .execute("DELETE FROM libraries WHERE id = 1", [])
+        .unwrap();
+    store.name_library(Some(second.id), "Music").unwrap();
+    assert!(matches!(
+        store.remove_library(second.id, &empty, &[]),
+        Err(Error::FirstLibrary)
+    ));
+    assert!(store.remove_library(third.id, &empty, &[]).unwrap());
+    assert_eq!(store.libraries().unwrap()[0].id, second.id);
+}
+
 /// The schema ties a library to its folders, files and their values, which go with it. Its ID
 /// is not used again, and other libraries and the custom tags stay.
 #[test]

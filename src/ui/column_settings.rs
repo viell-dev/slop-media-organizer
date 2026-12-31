@@ -15,6 +15,7 @@ use gtk::glib;
 use media_organizer::{
     folder::Column,
     grid::{FieldId, Grid},
+    library::LibraryId,
     tags::Field,
 };
 
@@ -212,12 +213,13 @@ impl Layout {
         key_file::read_into(&file, path).map_err(|error| error.to_string())?;
         let mut presets = table.presets();
         load_presets(path, &mut presets);
-        Ok(Self::read(&file, None, presets, grid))
+        Ok(Self::read(&file, None, "", presets, grid))
     }
 
     fn read(
         file: &glib::KeyFile,
-        view: Option<FileView>,
+        view: Option<LibraryId>,
+        shared_sort: &str,
         mut presets: Presets<Arrangement>,
         grid: &Grid,
     ) -> Self {
@@ -248,16 +250,18 @@ impl Layout {
             Some((field, width))
         });
         let mut sorting = Vec::new();
-        if view.is_some()
-            && let Ok(order) = file.string(&layout, "sort")
-        {
-            for key in order.split(',') {
-                let name = key.strip_prefix('-').unwrap_or(key);
-                if let Some(&field) = keys.get(name)
-                    && !sorting.iter().any(|&(known, _)| known == field)
-                {
-                    sorting.push((field, key != name));
-                }
+        let saved = file.string(&layout, "sort").unwrap_or_default();
+        let sort = if view.is_some() {
+            saved.as_str()
+        } else {
+            shared_sort
+        };
+        for key in sort.split(',') {
+            let name = key.strip_prefix('-').unwrap_or(key);
+            if let Some(&field) = keys.get(name)
+                && !sorting.iter().any(|&(known, _)| known == field)
+            {
+                sorting.push((field, key != name));
             }
         }
         Self {
@@ -277,14 +281,12 @@ impl Layout {
         presets: &Presets<Arrangement>,
         widths: &HashMap<FieldId, i32>,
     ) -> Result<(), String> {
-        let file = glib::KeyFile::new();
-        Self::write(&file, None, grid, presets, widths);
-        key_file::save(path, &file)
+        key_file::change(path, |file| Self::write(file, None, grid, presets, widths))
     }
 
     fn write(
         file: &glib::KeyFile,
-        view: Option<FileView>,
+        view: Option<LibraryId>,
         grid: &Grid,
         presets: &Presets<Arrangement>,
         widths: &HashMap<FieldId, i32>,
@@ -292,6 +294,12 @@ impl Layout {
         let (layout, sizes) = groups(view);
         let _ = file.remove_group(&layout);
         let _ = file.remove_group(&sizes);
+        // A newly chosen preset must not look like one from alpha.17 on the next start.
+        if view.is_none() {
+            for group in presets::groups(file) {
+                let _ = file.remove_group(&group);
+            }
+        }
         match presets.own_name() {
             Some(name) => file.set_string(&layout, "own", name),
             None => file.set_string(&layout, "built-in", BUILT_IN[presets.index()].key),
@@ -304,24 +312,30 @@ impl Layout {
                 file.set_integer(&sizes, &key, *width);
             }
         }
-        if view.is_some() {
-            let sorting: Vec<_> = grid
-                .sorting()
-                .into_iter()
-                .filter_map(|(id, descending)| {
-                    let key = grid.field_key(id)?;
-                    Some(if descending {
-                        format!("-{key}")
-                    } else {
-                        key.into_owned()
-                    })
-                })
-                .collect();
+        // The editor always opens files in the order they were selected.
+        if view.is_some() && grid.selects_rows() {
+            let sorting = sort_order(grid);
             if !sorting.is_empty() {
-                file.set_string(&layout, "sort", &sorting.join(","));
+                file.set_string(&layout, "sort", &sorting);
             }
         }
     }
+}
+
+fn sort_order(grid: &Grid) -> String {
+    let sorting: Vec<_> = grid
+        .sorting()
+        .into_iter()
+        .filter_map(|(id, descending)| {
+            let key = grid.field_key(id)?;
+            Some(if descending {
+                format!("-{key}")
+            } else {
+                key.into_owned()
+            })
+        })
+        .collect();
+    sorting.join(",")
 }
 
 /// Show the columns of new custom tags in a table that has its layout at `path` and is not open.

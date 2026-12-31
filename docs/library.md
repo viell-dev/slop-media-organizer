@@ -97,14 +97,25 @@ not have to change them each time that you go from one to the other.
 Each library lists its own files, and **Entire collection** lists those of all libraries. The rows
 for artists, albums and other tags also cover all of them.
 
-With two or more libraries, the **Files** panel remembers these for each library and the folders in
-it: which [columns](./columns.md) it shows, their order and widths, and the sorting. **Entire
-collection**, **This device**, and the rows for tags together each have their own as well. A new
-library starts with the columns that you see when you make it.
+Once you have two libraries, **First** marks the oldest one you still have. You can rename it, and
+it stays the first even if you move it down the list. Only the other libraries have **Remove Library**
+on their menu. Removing a library leaves its files on your drive. To put a folder in another
+library, right-click the folder and choose **Move to Library**.
 
-Everything else is the same for all libraries, such as the columns of the tag editor and of the
-playlist, your presets for columns, your custom tags, and the settings.
+![Navigation with the first library selected. Its menu has Rename Library and no Remove Library.](./screenshots/libraries.png)
 
-The same menu has **Rename Library** and **Remove Library**. Removing a library does not touch the
-files on your drive. To put a folder into another library, right-click the folder and choose **Move
-to Library**.
+The first library, **Entire collection**, **This device** and the rows for tags share the same
+[columns](./columns.md) in **Files**. They also share the same columns in **Edit Tags**, which you
+can arrange independently of **Files**.
+
+For each additional library and the folders in it, both tables remember which columns you show,
+their order and their widths.
+
+- **Files** starts with the columns you see when you create the library. It remembers the sorting
+  for that library even after you close the app. The shared sorting lasts until you close the app.
+- **Edit Tags** starts with a copy of its shared columns. Open a recording from **Classical**, for
+  example, and you see the columns you chose for **Classical**. Open the same recording from
+  **Entire collection** and you see the shared ones.
+
+The **Playlist** has its own columns whichever library you choose. Your presets for columns, custom
+tags and settings are the same for all libraries.

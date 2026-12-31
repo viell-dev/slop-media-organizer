@@ -2087,7 +2087,7 @@ msgid "Enter a name that no other library has."
 msgstr ""
 
 #: src/library/store.rs
-msgid "At least one library must remain."
+msgid "The first library cannot be removed."
 msgstr ""
 
 #: src/library/store.rs
@@ -9192,6 +9192,19 @@ msgstr ""
 
 #: src/ui/library/navigation.rs
 msgid "Libraries, folders and tags"
+msgstr ""
+
+#: src/ui/library/navigation.rs
+msgctxt "library"
+msgid "First"
+msgstr ""
+
+#: src/ui/library/navigation.rs
+msgid "The first library can be renamed but not removed."
+msgstr ""
+
+#: src/ui/library/navigation.rs
+msgid "First library"
 msgstr ""
 
 #: src/ui/library/navigation/indexed.rs

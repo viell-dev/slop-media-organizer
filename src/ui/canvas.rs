@@ -13,7 +13,6 @@ use gtk::{
 };
 use media_organizer::{
     grid::{FieldId, Grid, RecordId, Source},
-    library::LibraryId,
     reorder::To,
     tags::Custom,
 };
@@ -70,9 +69,9 @@ impl Canvas {
     }
 
     /// Use the columns of the view that contains these files.
-    pub(super) fn set_files(&self, grid: Grid, view: FileView, libraries: &[LibraryId]) {
+    pub(super) fn set_files(&self, grid: Grid, view: FileView) {
         check_rows(&grid);
-        self.imp().set_grid(grid, Some((view, libraries)));
+        self.imp().set_grid(grid, Some(view));
     }
 
     pub(super) fn scrolled(&self) -> gtk::ScrolledWindow {

@@ -565,19 +565,21 @@ impl Library {
     fn show_grid(&self, mut grid: Grid) {
         let playing = self.playing.borrow().clone();
         grid.update_marks(|files: &mut Files| files.set_playing(playing));
+        self.canvas.set_files(grid, self.file_view());
+    }
+
+    /// The row from which the files are opened decides which columns both tables use.
+    fn file_view(&self) -> FileView {
         let state = self.state.borrow();
-        let view = match self.navigation.target() {
-            Some(Target::Library(id)) => FileView::Library(id),
-            Some(Target::Folder { root, .. }) => state
-                .root(root)
-                .map_or(FileView::Collection, |root| FileView::Library(root.library)),
-            Some(Target::Tagged { .. }) => FileView::Tags,
-            Some(Target::Locations | Target::Drive(_) | Target::Place(_)) => FileView::Device,
-            _ => FileView::Collection,
+        let library = match self.navigation.target() {
+            Some(Target::Library(id)) => Some(id),
+            Some(Target::Folder { root, .. }) => state.root(root).map(|root| root.library),
+            _ => None,
         };
-        let libraries: Vec<_> = state.libraries.iter().map(|library| library.id).collect();
-        drop(state);
-        self.canvas.set_files(grid, view, &libraries);
+        FileView {
+            additional: library.filter(|&id| state.additional_library(id).is_some()),
+            libraries: state.libraries.iter().map(|library| library.id).collect(),
+        }
     }
 
     /// Mark the file that is played in the list, which leaves the selection alone.
@@ -1820,7 +1822,7 @@ impl State {
                         menu.append_item(&item);
                     };
                     command(tr!("Rename Library"), "win.rename-library");
-                    if self.libraries.len() > 1 {
+                    if self.additional_library(*id).is_some() {
                         command(tr!("Remove Library"), "win.remove-library");
                     }
                 }
@@ -1875,6 +1877,11 @@ impl State {
             _ => {}
         }
         (menu.n_items() > 0).then_some(menu)
+    }
+
+    /// The first library in creation order stays and shares its columns with the collection.
+    fn additional_library(&self, id: index::LibraryId) -> Option<&index::Library> {
+        self.libraries.iter().skip(1).find(|item| item.id == id)
     }
 
     fn root(&self, id: RootId) -> Option<&Root> {

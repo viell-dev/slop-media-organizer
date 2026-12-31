@@ -12,14 +12,14 @@ use std::{
     cell::RefCell,
     collections::HashMap,
     path::{Path, PathBuf},
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
 use gtk::{gdk, gio, glib, graphene, prelude::*};
 use media_organizer::{
     library::{Choice, Condition, LibraryId, Request, RootId, Scope},
     tags::Custom,
-    tr,
+    tr, tr_in,
 };
 
 pub(super) use self::indexed::{Browse, Shown};
@@ -136,6 +136,8 @@ struct Node {
     icon: Option<Icon>,
     name: String,
     tooltip: String,
+    /// Mark the first library once there is another one.
+    first: bool,
     /// Whether the row can never be expanded.
     leaf: bool,
 }
@@ -576,6 +578,34 @@ impl Navigation {
     }
 }
 
+/// The icon, name and optional mark of a row. A value with several lines shows as one.
+fn row_content(menus: &Weak<Menus>) -> gtk::Box {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    content.append(&Icon::default().image());
+    let name = gtk::Label::builder()
+        .xalign(0.0)
+        .hexpand(true)
+        .single_line_mode(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    let mark = gtk::Label::builder()
+        .label(tr_in!("library", "First"))
+        .tooltip_text(tr!("The first library can be renamed but not removed."))
+        .css_classes(["dim-label"])
+        .build();
+    mark.update_property(&[gtk::accessible::Property::Label(tr!("First library"))]);
+    for label in [name, mark] {
+        content.append(&label);
+        let menus = menus.clone();
+        context_menu::keep_tip_off(&label, move || {
+            menus
+                .upgrade()
+                .is_some_and(|menus| menus.opened().is_some())
+        });
+    }
+    content
+}
+
 /// Build the rows: a name with an expander, what a refresh does with it, and a right-click that opens
 /// the context menu.
 fn row_factory(
@@ -589,21 +619,7 @@ fn row_factory(
         let busy = Rc::clone(busy);
         move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
-            // A value can have several lines, which show as one.
-            let label = gtk::Label::builder()
-                .xalign(0.0)
-                .hexpand(true)
-                .single_line_mode(true)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .build();
-            let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            content.append(&Icon::default().image());
-            content.append(&label);
-            let of_label = menus.clone();
-            context_menu::keep_tip_off(&label, move || {
-                let menus = of_label.upgrade();
-                menus.is_some_and(|menus| menus.opened().is_some())
-            });
+            let content = row_content(&menus);
             busy.add_row(item, &content);
             let expander = gtk::TreeExpander::builder().child(&content).build();
             // A right-click selects the row, so that the menu acts on what is highlighted.
@@ -670,6 +686,10 @@ fn row_factory(
             }
             label.set_text(&node.name);
             label.set_tooltip_text(Some(&node.tooltip));
+            label
+                .next_sibling()
+                .expect("library mark")
+                .set_visible(node.first);
             let dimmed = matches!(node.target, Target::Drive(_));
             content.set_css_classes(if dimmed { &["dim-label"] } else { &[] });
         }

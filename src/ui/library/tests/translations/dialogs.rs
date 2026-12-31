@@ -87,7 +87,7 @@ fn libraries(library: &Rc<Library>, music: &Path) {
     widgets::<gtk::Entry>(&dialog)[0].set_text("Books");
     press(&dialog, tr!("Create"));
     wait_for(|| library.state.borrow().libraries.len() == 2);
-    let id = library.state.borrow().libraries[0].id.0;
+    let id = library.state.borrow().libraries[1].id.0;
     run(library, "rename-library", &id);
     look_and_close("the name of a library", 5);
     run(library, "remove-library", &id);

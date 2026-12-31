@@ -35,7 +35,7 @@ use super::{
     appearance::Panel,
     canvas::Canvas,
     cells::Cells,
-    column_settings::{self, Table},
+    column_settings::{self, FileView, Table},
     custom_tags::CustomTags,
     dialog,
     frame::Frame,
@@ -161,15 +161,15 @@ struct Work {
 /// last one is the file as it was saved.
 pub(super) type Versions = Vec<Vec<Version>>;
 
-/// Open the editor on `files`, in that order, in a modal window over `parent`. `paths` keeps the editor's column
-/// layout, and `custom_tags` are the custom tags it has columns for. `settings`
+/// Open the editor on `files` in that order, in a modal window over `parent`. The view they came
+/// from chooses the editor's columns, and `custom_tags` are the custom tags it has columns for. `settings`
 /// say how it works. `connect` gives the canvas access to the library’s words and split rules.
 ///
 /// `closed` runs after the window has closed: once a running save has finished and the user has
 /// agreed to discard any unsaved edits.
 pub(super) fn open_dialog(
     parent: &gtk::Window,
-    files: Vec<File>,
+    (files, view): (Vec<File>, FileView),
     paths: &super::library::Paths,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
@@ -179,6 +179,7 @@ pub(super) fn open_dialog(
     let View { canvas, frame } = table(custom_tags);
     // The settings name the custom tags' columns, which the grid has by now.
     canvas.configure_column_settings(Table::EditTags, paths.editor_columns.clone());
+    canvas.set_files(empty_grid(&custom_tags.current()), view);
     let title = title(&files);
     let window = window(parent, Icon::EditTags, &title, &frame);
     let front = Box::new(canvas);

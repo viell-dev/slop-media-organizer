@@ -1258,7 +1258,7 @@ fn the_library_explains_a_conflict_and_keeps_the_path() {
         Problem::MusicCd,
         Problem::UnknownLibrary,
         Problem::InvalidName,
-        Problem::LastLibrary,
+        Problem::FirstLibrary,
         Problem::FoldersChanged,
         Problem::TagsChanged,
         Problem::UnknownFile,

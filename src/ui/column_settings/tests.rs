@@ -317,6 +317,9 @@ fn files_of_earlier_builds_start_over_but_tell_which_tags_were_in_use() {
     let layout = Layout::load(&path, Table::EditTags, &grid).unwrap();
     assert_eq!(layout.presets.own_name(), None);
     assert_eq!(layout.order, first.order);
+    Layout::save(&path, &grid, &presets, &HashMap::new()).unwrap();
+    let chosen = Layout::load(&path, Table::EditTags, &grid).unwrap();
+    assert_eq!(chosen.presets.own_name(), Some("Short"));
 }
 
 #[test]
@@ -427,7 +430,11 @@ fn separate_layouts_follow_libraries_and_keep_the_survivor() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("library-columns.ini");
     let tags = custom(&[4]);
-    let mut before = grid(&tags);
+    let mut before = Grid::with_row_selection(Box::new(Records::new(
+        "music".into(),
+        Vec::new(),
+        tags.clone(),
+    )));
     let next = grid(&tags);
     let mut presets = Table::Files.presets();
     let title = field(&before, "title");
@@ -445,10 +452,11 @@ fn separate_layouts_follow_libraries_and_keep_the_survivor() {
     let mut views = FileLayouts::default();
     let [a, b, c] = [1, 3, 5].map(LibraryId);
     let choose = |views: &mut FileLayouts, id, ids: &[LibraryId], from: &Current<'_>| {
-        views
-            .choose(&path, FileView::Library(id), ids, from, &next)
-            .0
-            .unwrap()
+        let view = FileView {
+            additional: (id != ids[0]).then_some(id),
+            libraries: ids.to_vec(),
+        };
+        views.choose(&path, view, from, &next).0.unwrap()
     };
     let same = |layout: &Layout| {
         assert_eq!(layout.widths, widths);
@@ -467,22 +475,91 @@ fn separate_layouts_follow_libraries_and_keep_the_survivor() {
     assert_eq!(third.sorting, []);
     same(&choose(&mut views, a, &[a, b, c], &changed));
     views.save(&path, &current).unwrap();
-    // A session without an index can still change This device.
+    // A session without an index can still change This device without losing other layouts.
     let mut offline = FileLayouts::default();
-    let (device, _) = offline.choose(&path, FileView::Device, &[], &current, &next);
-    same(&device.unwrap());
+    let (device, _) = offline.choose(&path, FileView::default(), &current, &next);
+    assert!(device.is_none());
     offline.save(&path, &changed).unwrap();
     let mut reopened = FileLayouts::default();
-    let second = choose(&mut reopened, b, &[a, b, c], &current);
+    let second = choose(&mut reopened, b, &[a, b, c], &changed);
     assert_eq!(&second.widths, changed.widths);
     assert_eq!(second.sorting, []);
-    same(&choose(&mut reopened, a, &[a, c], &changed));
+    let first = choose(&mut reopened, a, &[a, c], &changed);
+    assert_eq!(&first.widths, changed.widths);
     same(&choose(&mut reopened, a, &[a], &current));
     assert!(!reopened.separate());
     reopened.save(&path, &current).unwrap();
     let file = key_file::read(&path);
     assert!(!file.has_group("Layout Library 3"));
     assert_eq!(file.integer("Widths", "title").unwrap(), 256);
+}
+
+/// A beta.2 file can have columns for all the old views, and an even older shared layout.
+#[test]
+fn the_first_library_replaces_the_old_shared_columns() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library-columns.ini");
+    let old = "[Layout]\nbuilt-in=files-simple\n[Widths]\nartist=155\n\
+               [Layout Collection]\nbuilt-in=files-simple\n[Widths Collection]\ntitle=125\n\
+               [Layout Library 2]\nbuilt-in=files-advanced\norder=title,artist\nshown=title\nsort=-title\n\
+               [Widths Library 2]\ntitle=210\n\
+               [Layout Library 4]\nbuilt-in=files-simple\nsort=artist,-album\n\
+               [Widths Library 4]\nartist=240\n\
+               [Layout Device]\nbuilt-in=files-simple\n[Widths Device]\ntitle=190\n\
+               [Layout Tags]\nbuilt-in=files-simple\n[Widths Tags]\ntitle=180\n";
+    fs::write(&path, old).unwrap();
+    let grid = grid(&Custom::default());
+    let first = LibraryId(2);
+    let other = LibraryId(4);
+    let artist = field(&grid, "artist");
+    let title = field(&grid, "title");
+    let album = field(&grid, "album");
+    let mut views = FileLayouts::default();
+    let view = FileView {
+        additional: Some(other),
+        libraries: vec![first, other],
+    };
+    let current = Current {
+        grid: &grid,
+        presets: &Table::Files.presets(),
+        widths: &HashMap::new(),
+    };
+    // The first window opens directly in the additional library.
+    let (layout, changed) = views.choose(&path, view, &current, &grid);
+    assert!(changed);
+    let layout = layout.unwrap();
+    assert_eq!(layout.sorting, [(artist, false), (album, true)]);
+    assert_eq!(layout.widths, HashMap::from([(artist, 240)]));
+    let mut files = Grid::with_row_selection(Box::new(Records::new(
+        "music".into(),
+        Vec::new(),
+        Custom::default(),
+    )));
+    files.start_with_layout(layout.order);
+    files.set_sorting(layout.sorting);
+    views
+        .save(
+            &path,
+            &Current {
+                grid: &files,
+                presets: &layout.presets,
+                widths: &layout.widths,
+            },
+        )
+        .unwrap();
+    let file = key_file::read(&path);
+    assert_eq!(file.groups().len(), 4);
+    assert!(file.has_group("Layout Library 4") && file.has_group("Widths Library 4"));
+    assert_eq!(
+        file.string("Layout Library 4", "sort").unwrap(),
+        "artist,-album"
+    );
+    assert!(file.string("Layout", "sort").is_err());
+    let shared = Layout::load(&path, Table::Files, &grid).unwrap();
+    assert_eq!(shared.widths, HashMap::from([(title, 210)]));
+    assert_eq!(shared.order[..2], [(title, true), (artist, false)]);
+    assert_eq!(shared.sorting, []);
+    assert_eq!(BUILT_IN[shared.presets.index()].key, "files-advanced");
 }
 
 #[test]
