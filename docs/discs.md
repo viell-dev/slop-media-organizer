@@ -6,10 +6,10 @@ that, and what to know about a disc in a drive.
 
 ## The menu of a disc
 
-**Disc Menu** is part of the installer and the `.zip` for Windows and of the AppImage. The
+**Disc Menu** comes with both Windows packages and with the AppImage, `.deb` and `.rpm`. The
 [archive for Linux](./packages.md#the-archive-for-linux) uses the mpv of your system, which has to
-be version 0.42 or later and has to know the format of the disc. With the mpv of Ubuntu 24.04,
-for example, discs play through **Titles** and have no menus.
+be version 0.42 or later and has to know the format of the disc. With the mpv of Ubuntu 24.04, for
+example, discs play through **Titles** and have no menus.
 
 ## Java for the menus of Blu-ray discs
 

@@ -187,8 +187,9 @@ menu of your desktop, for you alone. [Install](./install.md) has more about it.
 
 ### Updates
 
-In the copies that can update themselves. The page says which version you have, and **Check for
-Updates** looks for a newer one at once.
+In every package except the archive for Linux. The page says which version you have, and **Check for
+Updates** looks for a newer one at once. With the `.deb`, the `.rpm` or the `.zip`, the app links to
+the [download](./packages.md).
 
 **Check automatically** is on at first: the app then looks when it starts, and once a day while it
 is open. It asks GitHub for the list of versions, and sends nothing about your library. A new

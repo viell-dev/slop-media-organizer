@@ -30,7 +30,7 @@ A report that can be acted on says:
 - **The version of the app.** It is on the page **About** of **Settings**, where you can select
   and copy it. The command `media-organizer --version` prints it too.
 - **Your system**: Windows 10 or 11, or the Linux distribution with its version and desktop.
-- **Which package** you use: the installer, the `.zip`, the AppImage or the archive.
+- **Which package** you use: the installer, the `.zip`, the AppImage, the `.deb`, the `.rpm` or the archive.
 - **What you did**, step by step, what you expected, and what happened instead.
 - **The words of a message**, as the app showed them. In **Library issues**, **Tag editor
   issues** and **Save Information**, select the entries and press Ctrl+C to copy their text.

@@ -4,6 +4,13 @@ import release_version as release
 
 
 class ReleaseVersionTest(unittest.TestCase):
+    def test_downloads(self):
+        version = "0.1.0-beta.3"
+        links = release.downloads(version)
+        self.assertTrue(links.startswith("**Download:**"))
+        for suffix in ("-setup.exe", ".AppImage", ".deb", ".rpm"):
+            self.assertIn(f"/{version}/Media_Organizer-x86_64{suffix})", links)
+
     def test_exact_semver(self):
         for version, prerelease in (
             ("0.1.0-alpha.1", "alpha.1"),

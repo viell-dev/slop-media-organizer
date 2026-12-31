@@ -90,13 +90,20 @@ jobs:
         run: |
           docker buildx build --progress plain -f packaging/appimage/Dockerfile \
             --target tests --output type=cacheonly .
-      - name: Build the AppImage and verify checksums
+      - name: Build the AppImage, .deb and .rpm and verify checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm desktop-file-utils
           packaging/package-appimage.sh "$RUNNER_TEMP/dist"
+          packaging/package-installers.sh "$RUNNER_TEMP/dist" "$RUNNER_TEMP/older"
           cd "$RUNNER_TEMP/dist"
           sha256sum --check -- *.sha256
-      - name: Start it on several distributions
-        run: packaging/appimage/try-all.sh "$RUNNER_TEMP/dist/Media_Organizer-x86_64.AppImage"
+      - name: Start the AppImage, and install, update and remove the packages
+        run: |
+          packaging/appimage/try-all.sh "$RUNNER_TEMP/dist/Media_Organizer-x86_64.AppImage" \
+            "$RUNNER_TEMP/older"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-appimage
@@ -193,6 +200,8 @@ jobs:
           subject-path: |
             ${{ runner.temp }}/dist/*.tar.gz
             ${{ runner.temp }}/dist/*.AppImage
+            ${{ runner.temp }}/dist/*.deb
+            ${{ runner.temp }}/dist/*.rpm
             ${{ runner.temp }}/dist/*-sources.tar
             ${{ runner.temp }}/dist/*.zip
             ${{ runner.temp }}/dist/*.exe

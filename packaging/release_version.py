@@ -42,7 +42,9 @@ def downloads(version):
     """The first line of the notes. The update window of the app leaves it out, by its first word."""
     files = f"{DOWNLOADS}/{version}/Media_Organizer-x86_64"
     windows, linux = f"[Installer]({files}-setup.exe)", f"[AppImage]({files}.AppImage)"
-    return f"**Download:** {windows} for Windows · {linux} for Linux"
+    deb = f"[.deb]({files}.deb)"
+    rpm = f"[.rpm]({files}.rpm)"
+    return f"**Download:** {windows} for Windows · {linux}, {deb} or {rpm} for Linux"
 
 
 def release_notes(changelog, version):

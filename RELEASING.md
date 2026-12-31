@@ -6,19 +6,22 @@ publishes the assets for Linux and Windows.
 
 ## Prepare the release
 
-1. Choose a bare SemVer version such as `0.1.0-alpha.2`. Set it in `Cargo.toml` and
-   run `cargo check --offline` to update the lockfile. Check that the lockfile diff
-   only changes the package version. Update the version in the README: its section
-   **Download** names it, and has it in the links to the installer and the AppImage.
+1. Choose a bare SemVer version such as `0.1.0-alpha.2`. Set it in `Cargo.toml` and run
+   `cargo check --offline` to update the lockfile. Check that the lockfile diff only changes the
+   package version. Update the version in the README: its section **Download** names it, and has it
+   in the links to the installer and the AppImage. For the first release with Linux packages,
+   replace the preview in the README with links to both files and to the published guide. Use a
+   numbered `alpha`, `beta` or `rc` for a prerelease, such as `0.1.0-rc.1`. The `.deb` and `.rpm`
+   use a tilde before it, as in `0.1.0~rc.1-1`, so the final `0.1.0-1` replaces it.
    The version also decides about the languages that nobody has signed off in
    `po/languages`. The betas of `0.1.0` offer them, and every other version leaves them
    out, from the first release candidate on. If a language goes that way, the changelog
    has to say so: whoever has chosen it gets the app in English again.
-2. Move the **Unreleased** changes in [CHANGELOG.md](./CHANGELOG.md) to a section for
-   the version, dated in UTC, and leave an empty **Unreleased** section. The workflow
-   copies the dated section's body into the release notes, after a line with links to the
-   installer and the AppImage. It joins the lines of each paragraph, as GitHub would show
-   every line break. Where the notes send a reader to instructions, link to the page of the
+2. Move the **Unreleased** changes in [CHANGELOG.md](./CHANGELOG.md) to a section for the version,
+   dated in UTC, and leave an empty **Unreleased** section. The workflow copies the dated section's
+   body into the release notes, after a line with links to the installer, AppImage, `.deb` and
+   `.rpm`. It joins the lines of each paragraph, as GitHub would show every line break. Where the
+   notes send a reader to instructions, link to the page of the
    [guide](https://viell-dev.github.io/slop-media-organizer/) that has them. The site shows that
    page as this release has it once the release is published. Check that the pages in `docs/`
    describe what the release changes.
@@ -34,17 +37,17 @@ publishes the assets for Linux and Windows.
    description as its alternative text. Report the checks already run, including real
    input for gestures and shortcuts. Group the questions at the end and say which
    picture each is about. Let the tester use their own files and setup.
-4. Open a release preparation PR. Run [the checks](./docs/building.md#the-checks) and [the test
-   of the window](./docs/building.md#the-test-of-the-window), and wait for PR CI, which also
-   makes the Windows package and the installer and tries both. On Ubuntu 24.04, run
-   `packaging/package-linux.sh` with an output directory, check the checksum,
-   extract into a temporary directory, and start the packaged binary. Run
-   `packaging/package-appimage.sh` with an output directory where Docker is available,
-   start the AppImage, and use it to update from the previous release. Record the
-   tested commit, commands, results, review and remaining limits in the PR. After
-   merging, repeat applicable checks on the exact candidate if the PR evidence no
-   longer applies. Wait for successful **CI** from a push to `main` for the exact
-   commit to be tagged. A PR's CI or another commit's CI cannot qualify the
+4. Open a release preparation PR. Run [the checks](./docs/building.md#the-checks) and [the test of
+   the window](./docs/building.md#the-test-of-the-window), and wait for PR CI, which also makes the
+   Windows package and the installer and tries both. On Ubuntu 24.04, run
+   `packaging/package-linux.sh` with an output directory, check the checksum, extract into a
+   temporary directory, and start the packaged binary. Run `packaging/package-appimage.sh` with an
+   output directory where Docker is available, start the AppImage, and use it to update from the
+   previous release. Check the [packages for Debian, Ubuntu and
+   Fedora](#packages-for-debian-ubuntu-and-fedora) in CI. Record the tested commit, commands,
+   results, review and remaining limits in the PR. After merging, repeat applicable checks on the
+   exact candidate if the PR evidence no longer applies. Wait for successful **CI** from a push to
+   `main` for the exact commit to be tagged. A PR's CI or another commit's CI cannot qualify the
    candidate.
 
 The goal for the first stable release, `0.1.0`, is agreed on in
@@ -79,11 +82,11 @@ git push origin "refs/tags/$version"
 ```
 
 Check the **Release** workflow in GitHub Actions. It verifies the tag, notes, main ancestry and push
-CI, then builds the tarball on Ubuntu 24.04, the AppImage in a container, and the package and the
-installer for Windows on Windows, in jobs without write permissions. Another computer with Windows
-starts the package, and installs, updates and removes the app with the installer. A separate job
-attests the files and uploads them to a draft before publishing. Versions with a prerelease
-component publish as GitHub prereleases.
+CI, then builds the tarball on Ubuntu 24.04, the AppImage in a container, the `.deb` and `.rpm` from
+that AppImage, and the package and installer for Windows on Windows, in jobs without write
+permissions. Another computer with Windows starts the package, and installs, updates and removes the
+app with the installer. A separate job attests the files and uploads them to a draft before
+publishing. Versions with a prerelease component publish as GitHub prereleases.
 
 The last job starts the **Pages** workflow, which publishes the guide in `docs/` as the tag has it,
 and then reads the published site back. That is a run of its own. The release is complete before it
@@ -115,6 +118,8 @@ These are the assets, each with a `.sha256` file:
 - `Media_Organizer-VERSION-x86_64-linux.tar.gz`: the app for Linux.
 - `Media_Organizer-x86_64.AppImage`: the app for Linux with [its
   libraries](#what-is-in-the-appimage).
+- `Media_Organizer-x86_64.deb` and `Media_Organizer-x86_64.rpm` for Linux, with the same libraries
+  and corresponding sources as the AppImage.
 - `Media_Organizer-x86_64-setup.exe`: the installer for Windows.
 - `Media_Organizer-VERSION-x86_64-windows.zip`: the same files for Windows, [with all
   libraries](#the-windows-package).
@@ -170,6 +175,31 @@ gh attestation verify "$file" -R "$repo" \
   --source-ref "refs/tags/$version" --source-digest "$commit"
 chmod +x "$file" && "./$file" --version
 ```
+
+## Packages for Debian, Ubuntu and Fedora
+
+After `packaging/package-appimage.sh`, on Ubuntu 24.04 with Docker, `rpm` and `desktop-file-utils`
+installed, build both installers and test them. Use a separate directory for the older packages.
+Only the files in `dist` go into the release.
+
+```sh
+packaging/package-installers.sh dist older
+(cd dist && sha256sum --check -- *.sha256)
+packaging/appimage/try-all.sh dist/Media_Organizer-x86_64.AppImage older
+```
+
+The [guide](./docs/packages.md#debian-ubuntu-and-fedora) has the commands to install, update and
+remove the packages. Keep its list of systems in step with `try-all.sh`. On each one a fresh
+container installs the older build, starts it, installs the new file with `apt` or `dnf`, checks the
+menu entry, plays a song, converts files and removes the package. The library, playlist, settings
+and any menu entry of the user must stay. The release workflow takes the first release on the list
+with packages that both package managers consider older. If there is none, and in CI, the script
+builds them from the published AppImage of `0.1.0-beta.2` with package revision 0.
+
+The app only announces an update. There is no package repository. Publish both files on GitHub with
+the AppImage and its sources, checksums and attestations. The libraries belong to the app alone.
+When the [list of system libraries](./packaging/appimage/libraries.toml) changes, check the
+dependencies in `packaging/package-installers.sh` too.
 
 ## What is in the AppImage
 

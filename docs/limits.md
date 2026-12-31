@@ -74,6 +74,6 @@ on every computer that uses the folder.
 ## Linux
 
 - **The archive uses the programs of your system**, so it needs FFmpeg for converting, and mpv
-  0.42 or later for the menus of discs. The AppImage has both.
+  0.42 or later for the menus of discs. The AppImage, `.deb` and `.rpm` have both.
   [Other packages](./install.md#other-packages) has more about the archive.
 - **Without a settings portal, the app is light** when **Color mode** follows the system.

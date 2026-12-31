@@ -69,9 +69,9 @@ The window offers the format that you used last when you open it again.
 
 ## The program that converts
 
-The program [FFmpeg](https://ffmpeg.org/) does the work. It comes with the installer and the
-`.zip` for Windows and with the AppImage. With the archive for Linux, install the package
-`ffmpeg` of your system. The gear beside **Format** opens **Converting Files** in **Settings**,
-which shows the FFmpeg that is used.
+The program [FFmpeg](https://ffmpeg.org/) does the work. It comes with both Windows packages and
+with the AppImage, `.deb` and `.rpm`. With the archive for Linux, install the package `ffmpeg` of
+your system. The gear beside **Format** opens **Converting Files** in **Settings**, which shows the
+FFmpeg that is used.
 
 Videos cannot be converted.

@@ -39,10 +39,16 @@ stacks() {
 
 # On a display and a session bus: open the window, and play what is in the playlist.
 try() {
-    "$1" --appimage-extract-and-run > "$HOME/log" 2>&1 &
+    "$@" > "$HOME/log" 2>&1 &
+    local pid=$!
     local name=string:org.mpris.MediaPlayer2.Player get=freedesktop.DBus.Properties.Get
     until_prints '"Media Organizer"' xwininfo -root -tree
     until_prints 'boolean true' player "$get" "$name" string:CanPlay
+    if [[ $1 == /AppImage && -x /usr/bin/media-organizer ]]; then
+        # The second copy hands the request to the first, which keeps the library open.
+        timeout 30 /usr/bin/media-organizer
+        [[ $(xwininfo -root -tree | grep -c '"Media Organizer"') == 1 ]]
+    fi
     # The silent device takes a whole song at once. Each time that it is played again it has the next
     # number, and it is not after an error. If it does not go on, all properties say what it does.
     player freedesktop.DBus.Properties.Set "$name" string:LoopStatus variant:string:Track >/dev/null
@@ -57,17 +63,16 @@ try() {
         return 1
     fi
     # The app does not let others close it. This fails if it has ended by itself.
-    kill $!
+    kill "$pid"
 }
 
 # Run the FFmpeg in the AppImage as the app does, but without the variables that AppRun sets.
 ffmpeg() {
-    env -i "$folder/squashfs-root/usr/bin/ffmpeg" -nostdin -v error -xerror "$@"
+    env -i "$bundle/usr/bin/ffmpeg" -nostdin -v error -xerror "$@"
 }
 
 convert() {
     local tone=$fixtures/tone before after
-    (cd -- "$folder" && "$program" --appimage-extract >/dev/null)
     ffmpeg -i "$tone.wav" -c:a flac "$folder/tone.flac"
     before=$(ffmpeg -i "$tone.wav" -f md5 -)
     after=$(ffmpeg -i "$folder/tone.flac" -f md5 -)
@@ -79,13 +84,42 @@ convert() {
     ffmpeg -i "$folder/tone.mp3" -f null -
 }
 
-if [[ $# == 2 && $1 == --on-display ]]; then
-    try "$2"
+# Use the same session and audio checks for every way of starting it.
+play() {
+    if ! dbus-run-session -- xvfb-run -a "$0" --on-display "$@"; then
+        echo "It does not work here. This is what it printed:" >&2
+        cat "$HOME/log" >&2
+        exit 1
+    fi
+    cat "$HOME/log"
+}
+
+if [[ $1 == --on-display ]]; then
+    shift
+    try "$@"
     exit
 fi
-if [[ $# != 2 ]]; then
-    echo "Usage as root in a container: $0 APPIMAGE SONG" >&2
+if [[ $# != 2 && ${3:-} != --packages ]]; then
+    echo "Usage as root in a container: $0 APPIMAGE SONG [--packages]" >&2
     exit 1
+fi
+
+program=$(realpath -- "$1")
+song=$(realpath -- "$2")
+here=$(dirname -- "$(realpath -- "$0")")
+fixtures=$(realpath -- "$here/../../tests/fixtures")
+folder=$(mktemp -d)
+export HOME=$folder ALSA_CONFIG_PATH=$folder/asound.conf
+# A sound device that takes everything and is silent.
+printf 'pcm.!default { type null }\nctl.!default { type null }\n' > "$ALSA_CONFIG_PATH"
+data=$HOME/.local/share/media-organizer
+mkdir -p "$data" "$HOME/.config/media-organizer"
+printf 'file://%s\n' "$song" > "$data/playlist.m3u8"
+printf '[Appearance]\nlanguage=en_US\ncolor-mode=dark\n' > "$HOME/.config/media-organizer/settings.ini"
+
+if [[ ${3:-} == --packages ]]; then
+    source "$here/try-packages.sh"
+    exit
 fi
 
 if command -v apt-get >/dev/null; then
@@ -106,24 +140,12 @@ else
         libx11 ttf-dejavu wayland xorg-server-xvfb xorg-xauth xorg-xwininfo zlib >/dev/null
 fi
 
-program=$(realpath -- "$1")
-song=$(realpath -- "$2")
-fixtures=$(realpath -- "$(dirname -- "$0")/../../tests/fixtures")
-folder=$(mktemp -d)
-export HOME=$folder ALSA_CONFIG_PATH=$folder/asound.conf
-# A sound device that takes everything and is silent.
-printf 'pcm.!default { type null }\nctl.!default { type null }\n' > "$ALSA_CONFIG_PATH"
-mkdir -p "$HOME/.local/share/media-organizer"
-printf 'file://%s\n' "$song" > "$HOME/.local/share/media-organizer/playlist.m3u8"
 "$program" --appimage-extract-and-run --version
 # This is how 0.1.0-alpha.26 asks an update for its name.
 cp -- "$program" "$HOME/.media-organizer-1.new"
 "$HOME/.media-organizer-1.new" --appimage-extract-and-run --version | grep -q ^slop-media-organizer
-if ! dbus-run-session -- xvfb-run -a "$0" --on-display "$program"; then
-    echo "It does not work here. This is what it printed:" >&2
-    cat "$HOME/log" >&2
-    exit 1
-fi
-cat "$HOME/log"
+play "$program" --appimage-extract-and-run
+(cd -- "$folder" && "$program" --appimage-extract >/dev/null)
+bundle=$folder/squashfs-root
 convert
 echo "The window opens, it plays a file, and its FFmpeg converts songs."
