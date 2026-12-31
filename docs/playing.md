@@ -76,7 +76,9 @@ that it was at, and waits for you to play it.
 
 If a song has lyrics in its tags, the **Now Playing** panel shows them below the other tags. Where
 the lyrics have a time for each line, the line that is sung stands out, and the panel moves along
-with the song. Click a line to go to that place in the song.
+with the song. Click a line to go to that place in the song. Of very long lyrics, the panel shows the
+first 3,000 lines or 64 KB, and says below them that there is more. This changes nothing in the file,
+and the tag editor shows all of the lyrics in its tags.
 
 ![The lyrics of the song Salt Road in the Now Playing panel, eight lines under the heading "Lyrics". The first line, which is sung at the moment, is darker than the others.](./screenshots/lyrics.png){width=326}
 

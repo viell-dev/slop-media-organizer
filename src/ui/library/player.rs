@@ -23,7 +23,7 @@ use futures_channel::mpsc;
 use gtk::{accessible::Property, glib, prelude::*};
 use media_organizer::{
     disc,
-    folder::{clock, printable_string},
+    folder::clock,
     grid::{RecordId, Source},
     library::{Playing, Playlist, Song},
     player::{
@@ -46,7 +46,7 @@ use super::{
     artwork::Artwork,
     equalizer::Equalizing,
     marks::Marks,
-    now_playing::{NowPlaying, Place},
+    now_playing::{NowPlaying, Place, brief},
     playlist::PlaylistPanel,
     save_later::SaveLater,
     video::{Shown, Video, Wish},
@@ -1405,7 +1405,7 @@ impl PlayerBar {
                 return String::new();
             }
             let text = entry.values(field, &custom).join(SEPARATOR);
-            printable_string(text.trim())
+            brief(text.trim())
         };
         let mut line = Vec::new();
         let place = self.playlist.read(|playlist| {
@@ -1414,7 +1414,7 @@ impl PlayerBar {
         });
         line.extend(place.map(|place| Field::new(2, place)));
         line.push(Field::new(1, text(TagField::Artist)));
-        line.push(Field::new(0, printable_string(song.title(&custom).trim())));
+        line.push(Field::new(0, brief(song.title(&custom).trim())));
         let album = text(TagField::Album);
         if !album.is_empty() {
             line.push(Field::new(3, album));

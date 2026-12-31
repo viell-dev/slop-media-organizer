@@ -9424,6 +9424,10 @@ msgstr "Inget har spelats ännu."
 msgid "Cover of {album}"
 msgstr "Omslag till {album}"
 
+#: src/ui/library/now_playing/lyrics.rs
+msgid "This is only the start, as the lyrics are too long to show here."
+msgstr "Det här är bara början, eftersom låttexten är för lång för att visas här."
+
 #. Translators: {file} is the name of the file beside the song that has the lyrics.
 #: src/ui/library/now_playing/lyrics.rs
 #, rust-format

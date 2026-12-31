@@ -93,7 +93,19 @@ fn full_name(entry: &Entry, custom: &Custom, [name, subtitle, version]: [Field; 
         text => format!("{before}{text}{after}"),
     };
     let (subtitle, version) = (with(subtitle, " - ", ""), with(version, " (", ")"));
-    printable_string(&format!("{}{subtitle}{version}", text(name)))
+    brief(&format!("{}{subtitle}{version}", text(name)))
+}
+
+/// A text of a song as labels show it. Of one that is as long as a book, that is the start, as the
+/// window would stand still for the layout of the whole.
+pub(super) fn brief(text: &str) -> String {
+    const MOST: usize = 2000;
+    let start = &text[..text.floor_char_boundary(MOST)];
+    let mut shown = printable_string(start);
+    if start.len() < text.len() {
+        shown.push('…');
+    }
+    shown
 }
 
 fn whole(values: impl IntoIterator<Item = String>) -> Vec<Vec<Part>> {
@@ -254,7 +266,7 @@ impl NowPlaying {
         self.cover.name(&if album.trim().is_empty() {
             tr!("Cover").to_owned()
         } else {
-            tr!("Cover of {album}", album = printable_string(&album))
+            tr!("Cover of {album}", album = brief(&album))
         });
         let words = (!custom.hidden(Field::Lyrics)).then(|| entry.values(Field::Lyrics, custom));
         // A file beside a recording has lyrics for the recording as a whole.
@@ -293,7 +305,7 @@ impl NowPlaying {
                 Part::Name(text) | Part::Between(text) => (text, text.as_str()),
                 Part::ReleaseType(name) => (name, release::display_name(name)),
             };
-            let shown = glib::markup_escape_text(&printable_string(label));
+            let shown = glib::markup_escape_text(&brief(label));
             if by.is_none() || matches!(part, Part::Between(_)) {
                 return shown.into();
             }
