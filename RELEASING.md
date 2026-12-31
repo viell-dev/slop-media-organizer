@@ -37,7 +37,9 @@ publishes the assets for Linux and Windows.
    description as its alternative text. Report the checks already run, including real
    input for gestures and shortcuts. Group the questions at the end and say which
    picture each is about. Let the tester use their own files and setup.
-4. Open a release preparation PR. Run [the checks](./docs/building.md#the-checks) and [the test of
+4. For a beta, a release candidate or a stable version, [try to break the
+   app](#try-to-break-the-app).
+5. Open a release preparation PR. Run [the checks](./docs/building.md#the-checks) and [the test of
    the window](./docs/building.md#the-test-of-the-window), and wait for PR CI, which also makes the
    Windows package and the installer and tries both. On Ubuntu 24.04, run
    `packaging/package-linux.sh` with an output directory, check the checksum, extract into a
@@ -57,6 +59,36 @@ report from installing and using a representative candidate for the main workflo
 Repeat focused human testing after substantial UI or workflow changes. Record the
 report separately from the disposition, resolve release blockers, and record any
 changes from the tested candidate in the release PR.
+
+## Try to break the app
+
+No version may lose a user's files, tags or library. Every version that is published, alphas too,
+needs all checks to pass, and a file that once broke the app is in them as a test. Before a beta, a
+release candidate or a stable version, also do these two things:
+
+1. Try [damaged files](./docs/building.md#damaged-files) for an hour, which can run beside the second
+   one. The version is the seed, so each release tries other files:
+
+   ```sh
+   cargo run --release --locked --example damaged_files -- 60
+   ```
+
+2. Spend about an hour on what has changed since the last version that had this. Look for a way to
+   lose data or to end the app with it, in copies of files and with a library that nobody needs. Use
+   real interruptions where they fit the change: the app is killed during a save, a drive or a
+   network folder goes away, a drive is full, a file or a folder cannot be written, or two copies of
+   the app run at once.
+
+Write into the release preparation PR what you tried and what came of it, with the seed and the
+number of files. The release has to wait if one of these happened:
+
+- A file or its tags are lost or damaged.
+- The library or the settings are lost.
+- The app does not start, or it crashes in normal use.
+
+Everything else that is worth a fix gets an issue. Ask first whether a user can get there at all, and
+whether the fix is worth its upkeep. Both rounds have a fixed length, and finding something is no
+reason to repeat them: the fix gets a test, and you try again only what it touches.
 
 ## Tag and publish
 

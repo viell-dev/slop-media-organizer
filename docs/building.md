@@ -146,6 +146,37 @@ GTK_SMOKE_PART=renaming GTK_A11Y=test G_DEBUG=fatal-criticals dbus-run-session -
   cargo test --locked --bin media-organizer gtk_smoke -- --ignored
 ```
 
+## Damaged files
+
+The tests have the files that once broke the app. Another program looks for new ones, and is part of
+[preparing a release][releasing]. It needs FFmpeg, as the tests do. Its first argument is how many
+minutes it takes:
+
+```sh
+cargo run --release --locked --example damaged_files -- 60
+```
+
+It starts from the files of the tests, also with more tags, chapters and pictures in them. In most
+of its copies, it changes a few places at random: bytes, sizes, or parts that are missing, there
+twice or from another file. Some stay as they are. Then the app reads the file, saves a shorter or a
+longer title in it and reads it again. The app can refuse a file or a save, but these are mistakes:
+
+- The app crashes, or takes more than 20 seconds or 1 GB of memory for one file.
+- A save changes the sound.
+- The tags are not those that the app had planned, or a value of another program is gone and the app
+  did not say so.
+- A save that fails changes the file.
+
+Each mistake ends only one of up to four processes, and the others go on. At the end, the program
+says where it left these files and how to try one of them again. Their names start with their
+numbers, and `saved` stands in the name of what the save made of one. If the app is wrong, correct
+it, and add a test with the smallest file that shows it.
+
+The second argument is the seed, which is the version of the app without it. With the same seed, you
+get the same files, as long as the files of the tests and your version of FFmpeg are the same. As
+that differs between computers, the program does not run for pull requests. On Windows, it does not
+limit the memory.
+
 ## What runs for a pull request
 
 GitHub runs the checks and the test of the window for every pull request, on Linux and on
@@ -180,3 +211,4 @@ delete the folder. The library index and the settings are not in it, and
 [crates]: https://github.com/viell-dev/slop-media-organizer/blob/main/crates/README.md
 [smoke]: https://github.com/viell-dev/slop-media-organizer/blob/main/src/ui/canvas/imp/tests.rs
 [contributing]: https://github.com/viell-dev/slop-media-organizer/blob/main/CONTRIBUTING.md#the-documentation-site
+[releasing]: https://github.com/viell-dev/slop-media-organizer/blob/main/RELEASING.md#try-to-break-the-app
