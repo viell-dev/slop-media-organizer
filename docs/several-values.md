@@ -56,7 +56,7 @@ say otherwise, and the song is listed under that text.
    **Remove** change the list. **Afterwards** shows the cell as it will be.
 3. Choose **Split**, and **Save** in the editor.
 
-![The window that splits an artist, for "Northern Quay feat. Tin Lanterns". It has two rows. The first has the name "Northern Quay" and nothing before it. The second has the text " feat. " before the name "Tin Lanterns". The line "Afterwards" shows both names with "feat." in italics between them.](./screenshots/split-artist.png){width=610}
+![The window that splits an artist, for "Northern Quay feat. Tin Lanterns". It has two rows. The first has the name "Northern Quay" and nothing before it. The second has the text " feat. " before the name "Tin Lanterns". The line "Afterwards" shows both names with "feat." in italics between them.](./screenshots/split-artist.png)
 
 In the cell, the text between the names is then lighter and in italics. The library lists the
 song under each artist, and **Now Playing** has a link for each.

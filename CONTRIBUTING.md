@@ -95,10 +95,15 @@ change that shows in them, run this and look at each one:
 docs/screenshots.sh
 ```
 
-It needs what the window test needs, and `Xvfb`. Give each picture an alt text that says what it
-shows, and keep paths and names of people out of it. The pictures have two pixels for each one of
-the window. One that is narrower than the text of a page gets its own width, which is half its
-pixels, as in `![…](./screenshots/lyrics.png){width=326}`.
+It needs what the window test needs, and `Xvfb`. It takes each picture twice, as `lyrics.png` in the
+light look and as `lyrics-dark.png` in the dark one. A page only names the first, as in
+`![…](./screenshots/lyrics.png)`, and the site shows the one that fits its own look, at half its
+pixels, as the pictures have two for each one of the window. To show the other look on purpose, as
+where a page explains it, name both, and give each the class of the look of the site that it is for:
+`![…](./screenshots/window-dark.png){.light-only}` and `![…](./screenshots/window.png){.dark-only}`.
+
+Give each picture an alt text that says what it shows in both looks, and keep paths and names of
+people out of it.
 
 ## Marking texts for translation
 

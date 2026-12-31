@@ -29,7 +29,7 @@ says **These settings are locked**. Choose **Unlock Advanced Settings** and then
 lock is there because one save with a wrong choice can take tags out of many files. It opens both
 pages under **Advanced**, and they stay open.
 
-![The start of the page Metadata in Files in Settings. Each row has a file format, a kind of metadata and a choice. For MPEG audio, ID3v2 is on "Read and write", APEv2 and ID3v1 are on "Read and update", and Lyrics3 is on "Read only". Raw AAC follows with the same choices.](./screenshots/metadata-in-files.png){width=669}
+![The start of the page Metadata in Files in Settings. Each row has a file format, a kind of metadata and a choice. For MPEG audio, ID3v2 is on "Read and write", APEv2 and ID3v1 are on "Read and update", and Lyrics3 is on "Read only". Raw AAC follows with the same choices.](./screenshots/metadata-in-files.png)
 
 The page has a row for each kind of metadata in each file format. **MPEG audio** is for MP3
 files, and **Raw AAC** for `.aac` files. Songs and videos have rows of their own where a format

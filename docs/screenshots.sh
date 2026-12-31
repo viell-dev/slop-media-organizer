@@ -2,10 +2,11 @@
 # Take the pictures of the app for this site again: docs/screenshots.sh
 #
 # It runs the part of the window tests that makes a collection of songs that nobody has made,
-# opens the app's windows on it and saves pictures of them into docs/screenshots. The windows are
-# on a display of their own that nobody sees, at twice the size, so that the pictures are sharp
-# on a high-density screen. Nothing is played aloud, and no file outside this checkout and the
-# folder for temporary files is read or written.
+# opens the app's windows on it and saves pictures of them into docs/screenshots, each in the light
+# look and, with -dark at the end of its name, in the dark one. The windows are on a display of their
+# own that nobody sees, at twice the size, so that the pictures are sharp on a high-density screen.
+# Nothing is played aloud, and no file outside this checkout and the folder for temporary files is
+# read or written.
 #
 # It needs what the window tests of the app need, with Xvfb (the packages xvfb and dbus-daemon on
 # Ubuntu).

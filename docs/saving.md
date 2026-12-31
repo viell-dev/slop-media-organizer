@@ -59,7 +59,7 @@ settings changes no file by itself. The next save of a file goes by it.
 
 In both windows, select an entry and choose **Show in List** to go to its row in the table.
 
-![The window Save Information for two songs that nobody has edited. For each, it says "Convert ID3v2.3 to ID3v2.4", and that the artist in ID3v1 changes from "MARIGOLD" to "Marigold". "Show other changes" is checked at the bottom.](./screenshots/save-information.png){width=630}
+![The window Save Information for two songs that nobody has edited. For each, it says "Convert ID3v2.3 to ID3v2.4", and that the artist in ID3v1 changes from "MARIGOLD" to "Marigold". "Show other changes" is checked at the bottom.](./screenshots/save-information.png)
 
 The two songs in the picture were opened and not edited. Their tags are of an old version, and
 their old set of tags has the artist in capitals. A save would bring both in line, as the window
