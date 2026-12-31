@@ -58,17 +58,9 @@ where
 		Packets::read_count(&mut file, count).map_err(FileParseError::from)?
 	};
 
-	if let Some(rest) = &remainder_page {
-		// This page is split, and the sound on it gets a new checksum. That must not hide damage
-		file.seek(SeekFrom::Start(rest.header().start))?;
-		let mut page = Page::read(&mut file).map_err(FileParseError::from)?;
-		let stated = page.header().checksum();
-		page.gen_crc();
-		if page.header().checksum() != stated {
-			let reason = "the page with the end of the comments and the first sound is damaged";
-			return Err(FileParseError::message(Some(format), reason).into());
-		}
-	}
+	let end = file.stream_position()?;
+	file.seek(SeekFrom::Start(start))?;
+	refuse_damage(&mut file, end, remainder_page.is_some(), format)?;
 
 	let mut remaining_file_content = Vec::new();
 	file.read_to_end(&mut remaining_file_content)?;
@@ -149,6 +141,34 @@ where
 
 	log::trace!("wrote {} pages", pages_written + idx);
 
+	Ok(())
+}
+
+/// The header pages up to `end` are written anew, with right checksums. That repairs damaged comments,
+/// but must not hide damaged sound on the last page, nor take a page that breaks off for a whole one:
+/// players skip that, and find the next page inside of it.
+fn refuse_damage<R: Read + Seek>(
+	file: &mut R,
+	end: u64,
+	has_sound: bool,
+	format: FileType,
+) -> Result<(), FileParseError> {
+	while file.stream_position()? < end {
+		let mut page = Page::read(file)?;
+		let stated = page.header().checksum();
+		page.gen_crc();
+		if page.header().checksum() == stated {
+			continue;
+		}
+
+		let breaks_off = page.as_bytes()[4..].windows(4).any(|part| part == b"OggS");
+		if breaks_off || (has_sound && file.stream_position()? == end) {
+			return Err(FileParseError::message(
+				Some(format),
+				"the start of the file is damaged",
+			));
+		}
+	}
 	Ok(())
 }
 

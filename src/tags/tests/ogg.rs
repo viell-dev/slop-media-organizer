@@ -256,13 +256,23 @@ fn a_damaged_page_stays_as_it_is() -> Result<()> {
 }
 
 /// The first sound can be on the page on which the comments end. A save makes a new page for it, whose
-/// checksum would hide that the sound is damaged.
+/// checksum would hide that the sound is damaged. A page can also break off before it ends. Players skip
+/// that one and find the next, which a save must not take for a part of it.
 #[test]
-fn a_damaged_page_with_comments_and_sound_is_refused() -> Result<()> {
-    for file in JOINED {
+fn a_damaged_page_that_a_save_would_make_worse_is_refused() -> Result<()> {
+    let damage = |file: &&[u8]| {
         let mut damaged = file.to_vec();
-        let end = pages(file)[..2].concat().len();
-        damaged[end - 20] ^= 1;
+        damaged[pages(file)[..2].concat().len() - 20] ^= 1;
+        damaged
+    };
+    let mut files: Vec<_> = JOINED.iter().map(damage).collect();
+    // The whole page follows, as after a download that went on too early.
+    let (first, rest) = VORBIS.split_at(pages(VORBIS)[0].len());
+    files.push([first, &rest[..118], rest].concat());
+    // The end of the comments is missing.
+    let (start, sound) = OPUS.split_at(pages(OPUS)[..2].concat().len());
+    files.push([&start[..start.len() - 5], sound].concat());
+    for damaged in files {
         let (_dir, path) = fixture("ogg")?;
         fs::write(&path, &damaged)?;
         let error = change(&read(&path)?, &edit(Title, "S"))?.save(&path);
@@ -271,6 +281,22 @@ fn a_damaged_page_with_comments_and_sound_is_refused() -> Result<()> {
         assert!(write(&path, &edit(Title, "S")).is_err());
         assert_eq!(fs::read(&path)?, damaged);
     }
+    Ok(())
+}
+
+/// New comments replace the damage.
+#[test]
+fn a_save_repairs_damaged_comments() -> Result<()> {
+    let (_dir, path) = fixture("opus")?;
+    fs::write(&path, OPUS)?;
+    let whole = sound(&path);
+    let mut damaged = OPUS.to_vec();
+    // This is the last letter of the comments.
+    damaged[pages(OPUS)[..2].concat().len() - 1] ^= 1;
+    fs::write(&path, damaged)?;
+    change(&read(&path)?, &edit(Title, "S"))?.save(&path)?;
+    assert!(pages(&fs::read(&path)?).iter().all(|page| error(page) == 0));
+    assert_eq!(sound(&path), whole);
     Ok(())
 }
 
