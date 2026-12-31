@@ -96,6 +96,10 @@ days. If the drive has no room for the copy, the upgrade goes on without one.
   turn one genre such as `Rock; Pop` into two. They now keep one genre as one and two as two, even
   when the text looks the same
   ([#712](https://github.com/viell-dev/slop-media-organizer/issues/712)).
+- On Linux, **Rename Files** no longer fails for a song on a network drive that plays and whose tags
+  you have just saved. It tried to take along the old file, which Linux keeps under a name such as
+  `.__smbfile_silly2` until the player has closed it
+  ([#716](https://github.com/viell-dev/slop-media-organizer/issues/716)).
 
 ## [0.1.0-beta.3] - 2026-12-31
 
