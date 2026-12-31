@@ -61,6 +61,9 @@ pub(super) mod id {
 /// An ID and a size take at most this many bytes.
 const LONGEST: usize = 12;
 
+/// The most parts that are taken from an element at once. No real file has nearly as many.
+const MOST_PARTS: usize = 1 << 20;
+
 /// An element in a file, by where it and its content start and where it ends.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Element {
@@ -206,7 +209,8 @@ pub(super) fn parts(mut rest: &[u8]) -> io::Result<Vec<Part<'_>>> {
         let (id, size, first) = start(rest).ok_or_else(damaged)?;
         let size = size.and_then(|size| usize::try_from(size).ok());
         let end = size.and_then(|size| first.checked_add(size));
-        let end = end.filter(|end| *end <= rest.len()).ok_or_else(damaged)?;
+        let end = end.filter(|end| *end <= rest.len() && parts.len() < MOST_PARTS);
+        let end = end.ok_or_else(damaged)?;
         let (whole, after) = rest.split_at(end);
         parts.push(Part {
             id,

@@ -865,6 +865,29 @@ fn a_new_list_of_contents_is_complete() {
     assert_eq!(listed, all);
 }
 
+/// A list can say that there are more elements inside of others. Reading each of them could go on for
+/// minutes.
+#[test]
+fn a_list_of_contents_cannot_have_an_element_read_twice() {
+    let inside = build(id::TAGS, &tag(&[], &[simple("ARTIST", "Two", &[])]));
+    let artist = tag(&[], &[simple("ARTIST", "One", &[])]);
+    let tags = build(id::TAGS, &[artist, inside.clone()].concat());
+    let ends = tags.len() - inside.len();
+    let length = seek_head(&[(id::TAGS, 0), (id::TAGS, 0)]).len();
+    let list = seek_head(&[(id::TAGS, length + ends), (id::TAGS, length)]);
+    let film = file(&[list, tags, tracks(), cluster(1)]);
+    let index = index(&mut io::Cursor::new(film)).unwrap();
+    let found: Vec<_> = index.elements.iter().map(|element| element.id).collect();
+    assert_eq!(found, [id::SEEK_HEAD, id::TAGS, id::TRACKS]);
+}
+
+#[test]
+fn an_element_has_no_more_parts_than_fit_in_memory() {
+    let voids = |number| build(id::VOID, b"").repeat(number);
+    assert_eq!(parts(&voids(1 << 20)).unwrap().len(), 1 << 20);
+    assert!(parts(&voids((1 << 20) + 1)).is_err());
+}
+
 /// Players that know no levels take the last value of a name. That has to be the one of the song.
 #[test]
 fn the_tag_of_a_song_comes_after_that_of_its_album() {

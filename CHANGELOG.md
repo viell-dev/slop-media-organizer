@@ -83,6 +83,8 @@ uses [Semantic Versioning](https://semver.org/).
   **Now Playing** shows the first 3,000 lines or 64 KB of the lyrics and says that there is more. The
   file and the tag editor still have all of them
   ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
+- A Matroska or WebM file whose list of contents is wrong no longer keeps the app busy for minutes when
+  it reads the file ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 
