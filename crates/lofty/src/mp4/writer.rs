@@ -590,6 +590,9 @@ impl AtomWriterCompanion<'_> {
 			self.seek(SeekFrom::Start(stco_start + stco.header_size() + 1 + 3))?;
 
 			let count = self.read_u32::<BigEndian>()?;
+			if stco.data_len() < 8 + u64::from(count) * 4 {
+				return Err(SizeMismatchError.into());
+			}
 			for _ in 0..count {
 				let read_offset = self.read_u32::<BigEndian>()?;
 				if u64::from(read_offset) < shift_pos {
@@ -624,6 +627,9 @@ impl AtomWriterCompanion<'_> {
 			self.seek(SeekFrom::Start(co64_start + co64.header_size() + 1 + 3))?;
 
 			let count = self.read_u32::<BigEndian>()?;
+			if co64.data_len() < 8 + u64::from(count) * 8 {
+				return Err(SizeMismatchError.into());
+			}
 			for _ in 0..count {
 				let read_offset = self.read_u64::<BigEndian>()?;
 				if read_offset < shift_pos {

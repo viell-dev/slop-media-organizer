@@ -35,6 +35,8 @@ Local changes to Lofty include the following.
   in front of the media gets the preferred padding, so that they stay in place the next times, and
   the padding of a removed tag is used again. An atom that goes on to the end of the file has its
   whole size, which upstream takes for 8 bytes less.
+- The MP4 writer refuses to move media if their list of positions says that it has more of them than
+  fit in it. Upstream takes the bytes behind the list for positions too, and changes them.
 - The MP4 reader gives no duration for a file with fragments. Upstream takes that of the part
   before them, which is often zero. The app asks the player.
 - The MP4 writer stores `stik`, `rtng`, `akID`, `itnu` and `hdvd` in one byte, and `tmpo`, `©mvi`
@@ -121,6 +123,8 @@ Local changes to Lofty include the following.
   and stops at a stream boundary when reading a given number of packets.
 - Saving an Ogg file keeps what follows its last page, such as an ID3v1 tag. Upstream drops it, and
   the rest of the stream after a damaged page.
+- Saving an Ogg file keeps the checksum of a damaged page wrong, so that players still skip the page.
+  Upstream gives it a right one.
 - Saving a FLAC file uses the space of all `PADDING` blocks for tags that grow, and leaves what they
   do not need in one block at the end, so that the audio stays where it is. Upstream keeps such a
   block at its size and moves the audio with each change. If the tags outgrow the space, the file

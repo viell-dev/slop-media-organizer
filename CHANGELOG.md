@@ -85,6 +85,12 @@ uses [Semantic Versioning](https://semver.org/).
   ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 - A Matroska or WebM file whose list of contents is wrong no longer keeps the app busy for minutes when
   it reads the file ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
+- A save no longer makes a file worse that is damaged already. All versions so far could do that to two
+  kinds of files. In an MP4 or M4A file whose list of positions says that it is longer than it is, a
+  save could destroy the sound or the picture, also if the file still played before. The app now
+  refuses to save such a file. In an Ogg, Opus or Speex file, a save could make players play a damaged
+  part as noise that they skipped before. Files without damage are not affected
+  ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 
