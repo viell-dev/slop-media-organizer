@@ -455,6 +455,19 @@ fn songs_with_one_value_share_the_text() {
 }
 
 #[test]
+fn only_the_guess_that_divides_actual_nuls_can_go_in_the_window() {
+    let grid = songs([&[(Field::Genre, &["Folk\0Rock", "Pop"])]]);
+    let rules = Rules::default();
+    let guesses = splitting::guesses(&grid, genre(), &Splitter::new(&rules));
+    assert_eq!(
+        guesses[0].parts,
+        ["", "Folk", "; ", "Rock", "; ", "Pop", ""]
+    );
+    assert_eq!(guesses.len(), 1, "{guesses:?}");
+    assert!(splitting::split(&grid, genre()).is_none());
+}
+
+#[test]
 fn bulk_splits_real_nuls_but_never_their_visible_symbol_or_artists_or_lyrics() {
     let mut grid = songs([&[
         (Field::Genre, &["Folk\0Rock␀Pop"]),
