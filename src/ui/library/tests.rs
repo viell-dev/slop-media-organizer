@@ -299,6 +299,7 @@ pub(in crate::ui) fn rename_files(app: &gtk::Application) {
 
 /// Make copies of files in another format.
 pub(in crate::ui) fn convert_files(app: &gtk::Application) {
+    converting::before_closing(app);
     converting::round_trip(app);
 }
 

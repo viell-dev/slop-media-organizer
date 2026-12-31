@@ -883,11 +883,14 @@ fn a_song_alone_travels_with_its_recording_and_survives_replaying_the_notes() {
     let events = follow_app(&mut music, &[("B/2.flac", "A/3.flac")], |renames| {
         renames.copies = true;
     });
-    let updated = events.iter().find_map(|event| match event {
-        Event::Kept(files) => Some(files),
+    let added = events.iter().find_map(|event| match event {
+        Event::Added(files) => Some(files),
         _ => None,
     });
-    assert_eq!(updated.unwrap(), &[(FileId(2), kept.clone())]);
+    let [added] = &added.unwrap()[..] else {
+        panic!("expected one new file, got {added:?}");
+    };
+    assert_eq!((added.id, &added.kept), (FileId(2), &kept));
     assert_eq!(music.store.kept_count(Field::Artist).unwrap(), 2);
     let copy = music.path("A/3.flac");
     assert_eq!(music.store.kept_at(&copy).unwrap(), Some(kept.clone()));
@@ -929,6 +932,116 @@ fn copies_that_the_app_makes_are_new_files_with_the_same_values() {
     fs::remove_file(&copy).unwrap();
     follow_app(&mut music, &[], |renames| renames.deleted.push(copy));
     assert_eq!(music.files(), found([files[0], files[1], files[3]]));
+}
+
+/// The app can be closed while the index follows. That ends the refresh, which could take long.
+#[test]
+fn copies_have_their_values_before_anything_is_looked_for() {
+    let mut music = Moving::new(&["A/1.flac", "B/1.flac"]);
+    let title = |text: &str| {
+        let title = KeptValue {
+            values: vec![text.into()],
+            in_file: vec!["Tone".into()],
+        };
+        Kept::from_iter([(Field::Title, title)])
+    };
+    let kept = title("Kept");
+    music.copy("A/1.flac", "A/2.flac");
+    music.copy("A/1.flac", "A/3.flac");
+    let mut copies = RenamedFiles {
+        files: ["A/2.flac", "A/3.flac", "A/4.flac"]
+            .map(|to| Renamed {
+                from: music.path("A/1.flac"),
+                to: music.path(to),
+                kept: kept.clone(),
+            })
+            .into(),
+        copies: true,
+        ..RenamedFiles::default()
+    };
+    // This one has nothing that the next refresh would not find as well.
+    copies.files[1].kept = Kept::default();
+    let stop = AtomicBool::new(true);
+    let follow = |music: &mut Moving, copies: &RenamedFiles| {
+        let mut events = Vec::new();
+        super::super::follow(&mut music.store, copies, threads(), &stop, |event| {
+            events.push(event);
+            true
+        })
+        .unwrap();
+        events
+    };
+    let events = follow(&mut music, &copies);
+    let [Event::Added(added)] = &events[..] else {
+        panic!("expected only the new file, got {events:?}");
+    };
+    let known = [(1, "A/1.flac"), (2, "B/1.flac"), (3, "A/2.flac")];
+    assert_eq!(music.files(), found(known));
+    let [added] = &added[..] else {
+        panic!("expected one new file, got {added:?}");
+    };
+    assert_eq!(added.kept, kept);
+    assert!(music.store.entries().unwrap().contains(added));
+
+    // The index can have another file at the path of a copy, which may only have another name now.
+    let mut hours = 0;
+    let mut copy = |music: &Moving| {
+        music.copy("A/1.flac", "B/1.flac");
+        hours += 1;
+        let time = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000 + hours);
+        set_time(&music.path("B/1.flac"), time);
+    };
+    let room = |events: &[Event]| {
+        let [Event::Moved(moved), Event::Added(added)] = events else {
+            panic!("expected the old file to make room for the new one, got {events:?}");
+        };
+        (moved[0].file.0, added[0].id.0)
+    };
+    let of = |music: &Moving, id| music.store.kept(&[FileId(id)]).unwrap()[0].1.clone();
+    copies.files.truncate(1);
+    copies.files[0].to = music.path("B/1.flac");
+    music.rename("B/1.flac", "B/old.flac");
+    copy(&music);
+    let (old, first) = room(&follow(&mut music, &copies));
+    assert_eq!(old, 2);
+    let replaced = (2, "B/1 (replaced #2).flac".to_owned(), false);
+    assert!(music.files().contains(&replaced));
+    assert_eq!(music.refresh(false), 3, "the copies");
+    let files = music.files();
+    for file in found([(2, "B/old.flac"), (first, "B/1.flac")]) {
+        assert!(files.contains(&file), "{file:?} in {files:?}");
+    }
+    assert_eq!(
+        [2, first].map(|id| of(&music, id)),
+        [Kept::default(), kept.clone()]
+    );
+
+    // Each has its own values if both have some, or only one of them.
+    copies.files[0].kept = title("New");
+    music.remove("B/1.flac");
+    copy(&music);
+    let (old, second) = room(&follow(&mut music, &copies));
+    assert_eq!(old, first);
+    assert_eq!(
+        [first, second].map(|id| of(&music, id)),
+        [kept.clone(), title("New")]
+    );
+    assert!(
+        follow(&mut music, &copies).is_empty(),
+        "the same file again"
+    );
+
+    copies.files[0].kept = Kept::default();
+    music.remove("B/1.flac");
+    copy(&music);
+    let (old, third) = room(&follow(&mut music, &copies));
+    assert_eq!(old, second);
+    assert_eq!(
+        [second, third].map(|id| of(&music, id)),
+        [title("New"), Kept::default()]
+    );
+    assert_eq!(music.refresh(false), 1, "the last one");
+    assert_eq!([3, second].map(|id| of(&music, id)), [kept, title("New")]);
 }
 
 #[test]

@@ -5,15 +5,21 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
-    time::SystemTime,
+    time::{Duration, Instant, SystemTime},
 };
 
 use super::{
-    Event, FileId, Moved, Presence, Refresh, Result, Root, RootId, Stamp, Store, Update,
+    Content, Entry, Event, FileId, Moved, Presence, Refresh, Result, Root, RootId, Stamp, Store,
+    Update,
+    absence::is_gone,
     refresh::{refresh, replaced},
     store::Tracked,
 };
 use crate::{mounts, paths, tags::Kept};
+
+/// How long to look for copies before the library gets those. An app that closes waits only as long as
+/// it hears of some.
+const PART: Duration = Duration::from_secs(1);
 
 /// A file that the app has given another path, or copied.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -67,6 +73,10 @@ fn is_other(known: &Tracked, Renamed { from, to, .. }: &Renamed) -> bool {
 /// are in none any more. The folders that files have come to are refreshed, which adds copies and
 /// files from elsewhere. They get what only the index had for the originals. The events are those
 /// of a [`refresh`].
+///
+/// To `stop` this ends the refresh, after which a later one can find the files. Copies have their
+/// values before it begins, as it can take long on a network drive. Files that come from elsewhere
+/// have them only after it, so nothing may stop those.
 ///
 /// # Errors
 /// Returns an error if SQLite cannot read or update the index.
@@ -124,6 +134,10 @@ pub fn follow(
         }
     }
 
+    if renames.copies && !add_copies(store, &roots, renames, &mut emit)? {
+        return Ok(());
+    }
+
     let folders = renames.files.iter().filter_map(|file| {
         let (root, folder) = place(&roots, file.to.parent()?)?;
         Some((root, folder.to_owned()))
@@ -138,14 +152,73 @@ pub fn follow(
         finished = matches!(event, Event::Finished);
         finished || emit(event)
     })?;
-    if !finished {
-        return Ok(());
-    }
-    let kept = give_kept(store, &roots, renames)?;
-    if kept.is_empty() || emit(Event::Kept(store.kept(&kept)?)) {
+    if finished && (renames.copies || give_kept(store, &roots, renames, &mut emit)?) {
         emit(Event::Finished);
     }
     Ok(())
+}
+
+/// Give copies their values, for which the index gets those that it does not have yet. Another file
+/// that had the path of one makes room and keeps what the index has for it, as it can turn up under
+/// another name. Returns whether to go on.
+fn add_copies(
+    store: &mut Store,
+    roots: &[Root],
+    renames: &RenamedFiles,
+    emit: &mut impl FnMut(Event) -> bool,
+) -> Result<bool> {
+    let mut copies = renames.files.iter().peekable();
+    while copies.peek().is_some() {
+        let began = Instant::now();
+        let mut moved = Vec::new();
+        let mut files = Vec::new();
+        while let Some(Renamed { to, kept, .. }) = copies.next_if(|_| began.elapsed() < PART) {
+            let Some((root, path)) = place(roots, to) else {
+                continue;
+            };
+            // On Windows, a path can have slashes of both kinds, and the index has those of a refresh.
+            let path: PathBuf = path.components().collect();
+            let known = store.tracked_at(root, &path)?;
+            let ids: Vec<_> = known.iter().map(|known| known.id).collect();
+            let values = store.kept(&ids)?;
+            if kept.is_empty() && values.iter().all(|(_, values)| values.is_empty()) {
+                continue;
+            }
+            let stamp = match Stamp::of(to) {
+                Err(error) if is_gone(&error) => continue,
+                stamp => stamp.ok(),
+            };
+            if let Some(known) = known {
+                // The index can have the copy itself, if it follows for the second time.
+                let same = stamp.zip(known.stamp);
+                if same.is_some_and(|(stamp, known)| stamp.continues(&known)) {
+                    continue;
+                }
+                moved.push(replaced(&known, Presence::Missing));
+            }
+            files.push((root, path, stamp, kept));
+        }
+        if files.is_empty() {
+            continue;
+        }
+        let ids = store.add_with(&files, &moved)?;
+        let files = files.into_iter().zip(ids);
+        let added = files.map(|((root, path, stamp, kept), id)| Entry {
+            id,
+            root,
+            path,
+            stamp,
+            content: Content::Unread,
+            kept: kept.clone(),
+            presence: Presence::Found,
+            within: None,
+        });
+        let added = Event::Added(added.collect());
+        if !moved.is_empty() && !emit(Event::Moved(moved)) || !emit(added) {
+            return Ok(false);
+        }
+    }
+    give_kept(store, roots, renames, emit)
 }
 
 /// Have files that are gone make room for those that have their paths now.
@@ -164,9 +237,14 @@ fn make_room(places: &HashMap<(RootId, &Path), &Tracked>, moved: &mut Vec<Moved>
 }
 
 /// Keep for the files that are new to the index what it had for the originals. Those that were in a
-/// library folder before are not new, and have what the user has left them by now. Returns the new
-/// ones.
-fn give_kept(store: &mut Store, roots: &[Root], renames: &RenamedFiles) -> Result<Vec<FileId>> {
+/// library folder before are not new, and have what the user has left them by now. Returns whether to
+/// go on.
+fn give_kept(
+    store: &mut Store,
+    roots: &[Root],
+    renames: &RenamedFiles,
+    emit: &mut impl FnMut(Event) -> bool,
+) -> Result<bool> {
     let is_new = |file: &&Renamed| renames.copies || place(roots, &file.from).is_none();
     let files = renames.files.iter().filter(is_new);
     let files = files.filter(|file| !file.kept.is_empty());
@@ -174,7 +252,7 @@ fn give_kept(store: &mut Store, roots: &[Root], renames: &RenamedFiles) -> Resul
         .filter_map(|file| Some((place(roots, &file.to)?, &file.kept)))
         .collect();
     if files.is_empty() {
-        return Ok(Vec::new());
+        return Ok(true);
     }
     let known = store.tracked()?;
     let known = known
@@ -190,5 +268,6 @@ fn give_kept(store: &mut Store, roots: &[Root], renames: &RenamedFiles) -> Resul
     let having: HashSet<_> = having.map(|(file, _)| *file).collect();
     files.retain(|(file, _)| !having.contains(file));
     store.keep(&files)?;
-    Ok(files.into_iter().map(|(file, _)| file).collect())
+    let files: Vec<_> = files.into_iter().map(|(file, _)| file).collect();
+    Ok(files.is_empty() || emit(Event::Kept(store.kept(&files)?)))
 }

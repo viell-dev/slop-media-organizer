@@ -91,6 +91,11 @@ uses [Semantic Versioning](https://semver.org/).
   refuses to save such a file. In an Ogg, Opus or Speex file, a save could make players play a damaged
   part as noise that they skipped before. Files without damage are not affected
   ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
+- If you close the app right after a conversion or a rip, the new files keep what [only the
+  library knows](https://viell-dev.github.io/slop-media-organizer/library-only) about them, such as
+  the month of a date that the file has no room for.
+- A new file from a conversion or a rip no longer shows what only the library knows about a deleted
+  file that had the same name.
 
 ## [0.1.0-beta.2] - 2026-12-30
 

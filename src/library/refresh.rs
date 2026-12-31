@@ -102,6 +102,9 @@ pub enum Event {
     /// The refresh is looking through this library folder now, or a folder in it. This comes only if
     /// looking takes long, and not for a folder that is done before the next look.
     Looking(RootId),
+    /// The app has made these files, and the index has more for them than is in them. The refresh that
+    /// follows reads them.
+    Added(Vec<Entry>),
     /// These files are new. This comes while the refresh still looks for others, if that takes long.
     /// It only reads the first few before that has ended.
     Found(Vec<Entry>),

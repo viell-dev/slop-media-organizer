@@ -8,6 +8,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     rc::{Rc, Weak},
+    sync::mpsc::Receiver,
     thread,
     time::Duration,
 };
@@ -15,13 +16,17 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{PROGRAM, held, tr, update::Next};
 
-use super::{Library, Paths, build};
+use super::{Library, Paths, build, worker::Message};
 
 /// The library index in the folder for data.
 pub(super) const INDEX: &str = "library.sqlite3";
 
 /// How often, and how long apart, to look whether a copy of the app that is ending has let go.
 const TRIES: (u32, Duration) = (20, Duration::from_millis(50));
+
+/// How long the index thread can go without news before the app ends without it, as a drive can be away
+/// for good.
+const LONGEST: Duration = Duration::from_secs(30);
 
 /// The application's library window. There is at most one, as it owns the library index.
 #[derive(Default)]
@@ -31,15 +36,27 @@ pub(in crate::ui) struct Instance {
     lock: RefCell<Option<File>>,
     /// Whether the message that another copy has the index is open.
     refusing: Rc<Cell<bool>>,
-    next: Restart,
+    ending: Rc<Ending>,
 }
 
-/// What is to start once the app has ended.
-pub(super) type Restart = Rc<Cell<Option<Next>>>;
+/// What is left to do once the window has closed.
+#[derive(Default)]
+pub(super) struct Ending {
+    /// The news of the index thread, if it still has to add files that the app has made.
+    pub(super) index: Cell<Option<Rc<Receiver<Message>>>>,
+    /// What is to start then.
+    pub(super) next: Cell<Option<Next>>,
+}
 
 impl Instance {
-    pub(in crate::ui) fn next(&self) -> Restart {
-        Rc::clone(&self.next)
+    /// Wait until the index has the new files, and return what is to start once this is dropped, which
+    /// lets go of the index. A refresh would find the files later, but not what only the library knows
+    /// about them.
+    pub(in crate::ui) fn finish(&self) -> Option<Next> {
+        if let Some(index) = self.ending.index.take() {
+            while index.recv_timeout(LONGEST).is_ok() {}
+        }
+        self.ending.next.take()
     }
 
     /// Present the library window, building it on first use, and [open](Library::open) what the app was
@@ -77,7 +94,7 @@ impl Instance {
             }
         }
         let (window, library) = build(app, &paths);
-        let set = library.next.set(self.next());
+        let set = library.ending.set(Rc::clone(&self.ending));
         assert!(set.is_ok(), "the library is new");
         *self.library.borrow_mut() = Rc::downgrade(&library);
         window.present();
