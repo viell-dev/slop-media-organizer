@@ -169,7 +169,7 @@ impl Packets {
 					};
 
 					let new_header = PageHeader {
-						start: 0,
+						start: header.start,
 						header_type_flag: header.header_type_flag & !crate::CONTINUED_PACKET,
 						abgp: new_abgp,
 						stream_serial: header.stream_serial,

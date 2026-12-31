@@ -20,7 +20,9 @@ use std::borrow::Cow;
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
-use ogg_pager::{CONTAINS_FIRST_PAGE_OF_BITSTREAM, MAX_WRITTEN_CONTENT_SIZE, Packets, PageHeader};
+use ogg_pager::{
+	CONTAINS_FIRST_PAGE_OF_BITSTREAM, MAX_WRITTEN_CONTENT_SIZE, Packets, Page, PageHeader,
+};
 
 pub(in crate::ogg) fn write<'a, F, II, IP>(
 	file: VerifiedFile<'_, F>,
@@ -55,6 +57,18 @@ where
 		let count = if format == FileType::Vorbis { 3 } else { 2 };
 		Packets::read_count(&mut file, count).map_err(FileParseError::from)?
 	};
+
+	if let Some(rest) = &remainder_page {
+		// This page is split, and the sound on it gets a new checksum. That must not hide damage
+		file.seek(SeekFrom::Start(rest.header().start))?;
+		let mut page = Page::read(&mut file).map_err(FileParseError::from)?;
+		let stated = page.header().checksum();
+		page.gen_crc();
+		if page.header().checksum() != stated {
+			let reason = "the page with the end of the comments and the first sound is damaged";
+			return Err(FileParseError::message(Some(format), reason).into());
+		}
+	}
 
 	let mut remaining_file_content = Vec::new();
 	file.read_to_end(&mut remaining_file_content)?;
@@ -118,7 +132,7 @@ where
 
 	let mut remaining_pages = Cursor::new(&remaining_file_content[..]);
 	let mut written = 0;
-	while let Ok(page) = ogg_pager::Page::read(&mut remaining_pages) {
+	while let Ok(page) = Page::read(&mut remaining_pages) {
 		// Each link in a chain starts its own numbering. Copy the rest byte for byte.
 		if page.header().stream_serial != stream_serial
 			|| page.header().header_type_flag() & CONTAINS_FIRST_PAGE_OF_BITSTREAM != 0
@@ -138,11 +152,7 @@ where
 	Ok(())
 }
 
-fn write_page<W: Write>(
-	writer: &mut W,
-	mut page: ogg_pager::Page,
-	seq_number: u32,
-) -> std::io::Result<()> {
+fn write_page<W: Write>(writer: &mut W, mut page: Page, seq_number: u32) -> std::io::Result<()> {
 	// Players skip a page with a wrong checksum. They have to do so afterwards, so its error stays
 	let stated = page.header().checksum();
 	page.gen_crc();
