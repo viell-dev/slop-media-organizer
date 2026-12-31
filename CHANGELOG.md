@@ -21,6 +21,12 @@ uses [Semantic Versioning](https://semver.org/).
   one genre if you typed it in a file with room for a single text, such as an MP3 file with ID3v2.3.
 - In titles, comments and artists, `; ` is a part of the text. Before, a title such as _Adagio;
   Allegro_ that you typed for a FLAC file became two titles.
+- **Files** and **Edit Tags** each remember separate columns for every additional library and its
+  folders. Everywhere else they use their columns for the first library. On an update, the columns
+  of **Files** for that library replace those for **Entire collection**, **This device** and the
+  rows for tags. **Navigation** marks the first library once you have another. You can still rename
+  the first library. Only additional libraries can be removed
+  ([#680](https://github.com/viell-dev/slop-media-organizer/issues/680)).
 
 ### Fixed
 

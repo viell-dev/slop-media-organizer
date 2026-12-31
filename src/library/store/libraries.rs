@@ -93,7 +93,7 @@ impl Store {
     /// files now have values only in the library than the user saw in the sorted list of losses.
     ///
     /// # Errors
-    /// Returns an error if this is the last library, its folders have changed, it has gone or
+    /// Returns an error if this is the first library, its folders have changed, it has gone or
     /// SQLite cannot make the change.
     pub fn remove_library(
         &mut self,
@@ -105,11 +105,10 @@ impl Store {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let known = libraries(&tx)?;
-        if !known.iter().any(|library| library.id == id) {
-            return Err(Error::UnknownLibrary);
-        }
-        if known.len() == 1 {
-            return Err(Error::LastLibrary);
+        match known.iter().position(|library| library.id == id) {
+            None => return Err(Error::UnknownLibrary),
+            Some(0) => return Err(Error::FirstLibrary),
+            Some(_) => {}
         }
         let actual = tx
             .prepare("SELECT id FROM roots WHERE library = ?1")?

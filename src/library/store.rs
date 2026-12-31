@@ -63,8 +63,8 @@ pub enum Error {
     UnknownLibrary,
     /// The chosen name is empty or already in use.
     InvalidName,
-    /// A library must remain to hold new folders.
-    LastLibrary,
+    /// The first library stays even when the user has made others.
+    FirstLibrary,
     /// A folder was moved, removed or added after the user chose what to change.
     FoldersChanged,
     /// The definition of a tag breaks a rule or conflicts with another tag.
@@ -137,7 +137,7 @@ impl fmt::Display for Error {
             )),
             Self::UnknownLibrary => f.write_str(tr!("This library has been removed.")),
             Self::InvalidName => f.write_str(tr!("Enter a name that no other library has.")),
-            Self::LastLibrary => f.write_str(tr!("At least one library must remain.")),
+            Self::FirstLibrary => f.write_str(tr!("The first library cannot be removed.")),
             Self::FoldersChanged => f.write_str(tr!("The library folders have changed. Try again.")),
             Self::InvalidTag(invalid) => invalid.fmt(f),
             Self::TagsChanged => f.write_str(tr!(

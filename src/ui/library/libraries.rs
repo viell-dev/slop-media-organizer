@@ -257,12 +257,9 @@ impl Library {
     pub(super) async fn remove_library(self: Rc<Self>, id: LibraryId) {
         let (name, roots, files) = {
             let state = self.state.borrow();
-            let Some(named) = state.libraries.iter().find(|item| item.id == id) else {
+            let Some(named) = state.additional_library(id) else {
                 return;
             };
-            if state.libraries.len() == 1 {
-                return;
-            }
             let roots: HashSet<_> = state
                 .roots
                 .iter()

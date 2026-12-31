@@ -1,9 +1,9 @@
 # Columns, presets and panels
 
 The **Files** panel, the **Playlist** panel and the tag editor each show a table, and each table
-has columns of its own. If you have [several libraries](./library.md#several-libraries), the
-**Files** panel has them for each library. This page shows how to choose columns, and how to arrange
-the panels around them.
+has columns of its own. For each [additional library](./library.md#several-libraries) and its
+folders, **Files** and **Edit Tags** each remember a separate set of columns. Everywhere else each
+table uses the columns of the first library.
 
 ## Move a column, and make it wider
 

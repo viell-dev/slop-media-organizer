@@ -9,7 +9,6 @@ use gtk::{glib, prelude::*, subclass::prelude::*};
 use media_organizer::{
     folder::Computed,
     grid::{FieldId, Grid},
-    library::LibraryId,
     tags::{Custom, Field},
     tr, tr_mark,
 };
@@ -283,16 +282,15 @@ impl Canvas {
         &self,
         next: &mut Grid,
         current: &Grid,
-        files: Option<(FileView, &[LibraryId])>,
+        files: Option<FileView>,
     ) {
         let controls = &self.column_controls;
-        if let Some((view, libraries)) = files
+        if let Some(view) = files
             && let Some(path) = controls.path.get()
         {
             let (layout, changed) = controls.files.borrow_mut().choose(
                 path,
                 view,
-                libraries,
                 &Current {
                     grid: current,
                     presets: &controls.presets.borrow(),
@@ -422,7 +420,7 @@ impl Canvas {
 
     /// Only separate Files layouts keep their sorting between sessions.
     pub(super) fn sort_changed(&self) {
-        if self.column_controls.files.borrow().separate() {
+        if self.table() == Table::Files && self.column_controls.files.borrow().separate() {
             self.schedule_column_save();
         }
     }

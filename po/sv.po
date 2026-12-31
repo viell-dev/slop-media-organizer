@@ -2091,8 +2091,8 @@ msgid "Enter a name that no other library has."
 msgstr "Ange ett namn som inget annat bibliotek har."
 
 #: src/library/store.rs
-msgid "At least one library must remain."
-msgstr "Minst ett bibliotek måste finnas kvar."
+msgid "The first library cannot be removed."
+msgstr "Det första biblioteket kan inte tas bort."
 
 #: src/library/store.rs
 msgid "The library folders have changed. Try again."
@@ -9197,6 +9197,19 @@ msgstr "Kunde inte spara favoriten"
 #: src/ui/library/navigation.rs
 msgid "Libraries, folders and tags"
 msgstr "Bibliotek, mappar och taggar"
+
+#: src/ui/library/navigation.rs
+msgctxt "library"
+msgid "First"
+msgstr "Första"
+
+#: src/ui/library/navigation.rs
+msgid "The first library can be renamed but not removed."
+msgstr "Du kan byta namn på det första biblioteket men inte ta bort det."
+
+#: src/ui/library/navigation.rs
+msgid "First library"
+msgstr "Första biblioteket"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "The files of every library by artist"

@@ -514,6 +514,8 @@ pub(super) fn take_all(app: &gtk::Application) {
     wizard(app, &paths, &camera);
     prepare(&paths, [1100, 780], files_only);
     control(app, &paths, &music, &camera);
+    prepare(&paths, [1100, 780], "navigation-size=400\n");
+    several_libraries(app, &paths, &camera);
     // The collection of kept pictures is not in a folder that goes by itself.
     if !camera.folder.starts_with(&dir) {
         let artists = ALBUMS.iter().map(|album| album.artist);
@@ -534,6 +536,37 @@ fn first_start(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     camera.take(&library, &window, Some((&panel, None)), "first-start");
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// The first library, once there is another one, and the commands for it.
+fn several_libraries(app: &gtk::Application, paths: &Paths, camera: &Camera) {
+    let (window, library) = build(app, paths, None);
+    window.present();
+    wait_for_library(&library, files() + ADDED, 0);
+    libraries::command(&library, 0, "My Library", "New Library");
+    widgets::<gtk::Entry>(&opened("New Library"))[0].set_text("Classical");
+    respond("Create");
+    let nav = &library.navigation;
+    wait_for(|| nav.name() == "Classical");
+    nav.expand(0, "My Library", false);
+    nav.widget.vadjustment().set_value(0.0);
+    settle();
+    let part = Some((nav.widget.upcast_ref(), Some(246.0)));
+    let menu = nav.right_click(0, "My Library").unwrap();
+    // Open the menu to the right of the library names.
+    let (_, mut at) = menu.pointing_to();
+    at.set_x(200);
+    at.set_y(at.y() + 16);
+    menu.set_pointing_to(Some(&at));
+    camera.take_with(
+        &library,
+        &window,
+        part,
+        Some(menu.upcast_ref()),
+        "libraries",
+    );
+    menu.popdown();
+    close(window.upcast_ref());
 }
 
 /// A folder of the collection, by its path below the one that the library has.

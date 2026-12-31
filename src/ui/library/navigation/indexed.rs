@@ -308,6 +308,7 @@ fn folder_row(folder: &Folder, path: &Path, target: fn(RootId, PathBuf) -> Targe
         target: target(folder.root, folder.path.clone()),
         name: printable(&folder.name),
         tooltip: printable(&path.to_string_lossy()),
+        first: false,
         leaf: folder.children.is_empty(),
     }
 }
@@ -413,6 +414,7 @@ impl Indexed {
             target: group.target(),
             name: name.to_owned(),
             tooltip,
+            first: shown.libraries.len() > 1 && group == Group::Library(shown.libraries[0].id),
             leaf: matches!(group, Group::AllFiles | Group::Tags(Browse::Favorite)),
         })
     }
@@ -559,6 +561,7 @@ impl Indexed {
         within.push(condition);
         Node {
             // A group without names shows that it has nothing to expand.
+            first: false,
             leaf: by.below(&within, &self.tags.borrow()).is_none()
                 || group && empty && !leads_to_chosen,
             icon: None,
@@ -664,6 +667,7 @@ mod tests {
             target: Target::Place(name.into()),
             name: name.to_owned(),
             tooltip: String::new(),
+            first: false,
             leaf: true,
         }
     }

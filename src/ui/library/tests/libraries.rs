@@ -15,6 +15,25 @@ pub(super) fn command(library: &Library, depth: u32, row: &str, label: &str) {
     menu.popdown();
 }
 
+fn marked(nav: &navigation::Navigation) -> usize {
+    widgets::<gtk::Label>(&nav.widget)
+        .iter()
+        .filter(|label| label.is_visible() && label.text() == "First")
+        .count()
+}
+
+fn check_first(library: &Library) {
+    let nav = &library.navigation;
+    wait_for(|| marked(nav) == 1);
+    let menu = nav.right_click(0, "My Library").unwrap();
+    let model = menu.menu_model().unwrap();
+    assert!(!(0..model.n_items()).any(|i| {
+        model.item_attribute_value(i, "label", None).unwrap().str() == Some("Remove Library")
+    }));
+    menu.popdown();
+    assert!(!library.welcome.is_visible());
+}
+
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let paths = paths(dir.path());
@@ -45,8 +64,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // It says how to add a folder, as the first one did.
     let invites = |name: &str| library.welcome.is_visible() && library.summary.text() == name;
     wait_for(|| invites("Books"));
-    nav.choose(0, "My Library");
-    assert!(!library.welcome.is_visible());
+    check_first(&library);
     nav.choose(0, "Books");
     assert!(invites("Books"));
     let books = nav.library().unwrap();
@@ -115,6 +133,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     respond("Remove Library");
     wait_for_library(&library, 0, 0);
     assert_eq!(library.navigation.target(), Some(Target::All));
+    wait_for(|| marked(&library.navigation) == 0);
     assert!(!enabled(&library, "remove-library"));
     assert!(file.is_file() && first.join("Books.flac").is_file());
     let store = Store::open(&paths.database).unwrap();

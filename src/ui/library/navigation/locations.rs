@@ -72,6 +72,7 @@ impl Drive {
                 icon: Some(self.icon),
                 name: printable(&self.name),
                 tooltip: tr!("Not mounted. Choose it to open it.").to_owned(),
+                first: false,
                 leaf: false,
             },
             (None, None) => return None,
@@ -441,6 +442,7 @@ fn place(name: &str, path: &Path, icon: Icon) -> Node {
         icon: Some(icon),
         name: printable(name),
         tooltip: printable(&path.to_string_lossy()),
+        first: false,
         leaf: false,
     }
 }

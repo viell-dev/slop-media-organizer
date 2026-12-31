@@ -41,7 +41,6 @@ use media_organizer::{
         splitting::{can_split, split},
     },
     grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select},
-    library::LibraryId,
     reorder::To,
     tags::Split,
     tempo::Level,
@@ -437,7 +436,7 @@ impl WidgetImpl for Canvas {
 }
 
 impl Canvas {
-    pub(in crate::ui) fn set_grid(&self, mut grid: Grid, files: Option<(FileView, &[LibraryId])>) {
+    pub(in crate::ui) fn set_grid(&self, mut grid: Grid, files: Option<FileView>) {
         if self.cells.has_grid() {
             self.finish_edit(false);
             self.heading_drag.set(None);

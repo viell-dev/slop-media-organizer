@@ -1,5 +1,5 @@
-//! The Files table has a single layout until there is more than one library. While it has
-//! several, keep them together in memory so that browsing never waits for a settings file.
+//! Files and Edit Tags each have a shared layout and one for every additional library.
+//! Keep the layouts in memory so that browsing never waits for a settings file.
 
 use std::{collections::HashMap, path::Path};
 
@@ -9,25 +9,48 @@ use media_organizer::{
     library::LibraryId,
 };
 
-use super::{Arrangement, LAYOUT, Layout, Presets, WIDTHS, key_file};
+use super::{Arrangement, LAYOUT, Layout, Presets, WIDTHS, key_file, sort_order};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::ui) enum FileView {
-    Collection,
-    Library(LibraryId),
-    Device,
-    Tags,
+/// Where the table was opened. Only a library after the first, or a folder in it, has its own
+/// columns. The libraries are in creation order, even when Navigation has another order.
+#[derive(Default, Eq, PartialEq)]
+pub(in crate::ui) struct FileView {
+    pub(in crate::ui) additional: Option<LibraryId>,
+    pub(in crate::ui) libraries: Vec<LibraryId>,
 }
 
-pub(super) fn groups(view: Option<FileView>) -> (String, String) {
-    let name = match view {
-        None => return (LAYOUT.into(), WIDTHS.into()),
-        Some(FileView::Collection) => "Collection".into(),
-        Some(FileView::Library(LibraryId(id))) => format!("Library {id}"),
-        Some(FileView::Device) => "Device".into(),
-        Some(FileView::Tags) => "Tags".into(),
-    };
-    (format!("{LAYOUT} {name}"), format!("{WIDTHS} {name}"))
+pub(super) fn groups(view: Option<LibraryId>) -> (String, String) {
+    match view {
+        None => (LAYOUT.into(), WIDTHS.into()),
+        Some(LibraryId(id)) => (
+            format!("{LAYOUT} Library {id}"),
+            format!("{WIDTHS} Library {id}"),
+        ),
+    }
+}
+
+/// Through beta.3, the first library also had separate columns. Keep those as the shared ones,
+/// even on a start that goes straight to a folder of another library.
+fn migrate(file: &glib::KeyFile, first: LibraryId) -> bool {
+    let (layout, widths) = groups(Some(first));
+    if !file.has_group(&layout) {
+        return false;
+    }
+    for (old, shared) in [(&layout, LAYOUT), (&widths, WIDTHS)] {
+        let _ = file.remove_group(shared);
+        for key in file.keys(old).unwrap_or_default() {
+            if key != "sort"
+                && let Ok(value) = file.value(old, &key)
+            {
+                file.set_value(shared, &key, &value);
+            }
+        }
+        let _ = file.remove_group(old);
+        for view in ["Collection", "Device", "Tags"] {
+            let _ = file.remove_group(&format!("{shared} {view}"));
+        }
+    }
+    true
 }
 
 /// The layout being left. Its most recent change may not have reached disk yet.
@@ -38,22 +61,22 @@ pub(in crate::ui) struct Current<'a> {
 }
 
 impl Current<'_> {
-    fn store(&self, file: &glib::KeyFile, view: FileView) {
-        Layout::write(file, Some(view), self.grid, self.presets, self.widths);
+    fn store(&self, file: &glib::KeyFile, view: Option<LibraryId>) {
+        Layout::write(file, view, self.grid, self.presets, self.widths);
     }
 }
 
 #[derive(Default)]
 pub(in crate::ui) struct FileLayouts {
-    /// None while a single library shares its columns with every view.
-    active: Option<FileView>,
+    active: FileView,
     saved: Option<glib::KeyFile>,
-    libraries: Vec<LibraryId>,
+    /// The shared sorting follows us back to the shared columns, but never goes to disk.
+    shared_sort: String,
 }
 
 impl FileLayouts {
     pub(in crate::ui) fn separate(&self) -> bool {
-        self.active.is_some()
+        self.active.additional.is_some()
     }
 
     /// Keep surviving layouts by ID. Start new ones with exactly what is on screen now.
@@ -63,55 +86,57 @@ impl FileLayouts {
         &mut self,
         path: &Path,
         view: FileView,
-        libraries: &[LibraryId],
         current: &Current<'_>,
         next: &Grid,
     ) -> (Option<Layout>, bool) {
-        if libraries.len() == 1 && self.active.is_none()
-            || self.active == Some(view) && self.libraries == libraries
-        {
+        let Some((&first, others)) = view.libraries.split_first() else {
+            // The index failed to open. Leave the groups of the unknown libraries alone.
+            return (None, false);
+        };
+        if self.active == view {
             return (None, false);
         }
         let file = self.saved.get_or_insert_with(|| key_file::read(path));
-        // If the index failed to open, only This device works. Its settings must not replace
-        // those of the libraries that could not be listed.
-        if libraries.is_empty() && !file.has_group(&groups(Some(FileView::Device)).0) {
-            return (None, false);
-        }
-        if let Some(previous) = self.active {
-            current.store(file, previous);
-        }
-        let read = |view| Layout::read(file, Some(view), current.presets.clone(), next);
-        if let [only] = libraries {
-            let layout = read(FileView::Library(*only));
-            *self = Self::default();
-            return (Some(layout), true);
-        }
-        let mut changed = false;
-        if libraries != self.libraries {
-            for id in self.libraries.iter().filter(|id| !libraries.contains(id)) {
-                let (layout, widths) = groups(Some(FileView::Library(*id)));
-                let _ = file.remove_group(&layout);
-                let _ = file.remove_group(&widths);
-                changed = true;
+        let mut changed = self.active.libraries.is_empty() && migrate(file, first);
+        if !changed {
+            current.store(file, self.active.additional);
+            if self.active.additional.is_none() {
+                self.shared_sort = sort_order(current.grid);
             }
-            let shared = [FileView::Collection, FileView::Device, FileView::Tags];
-            let own = libraries.iter().copied().map(FileView::Library);
-            for item in own.chain(shared) {
-                if !file.has_group(&groups(Some(item)).0) {
-                    current.store(file, item);
+        }
+        if view.libraries != self.active.libraries {
+            for group in file.groups() {
+                if let Some(id) = group
+                    .strip_prefix("Layout Library ")
+                    .and_then(|id| id.parse().ok())
+                    && !others.contains(&LibraryId(id))
+                {
+                    let _ = file.remove_group(&group);
+                    let _ = file.remove_group(&groups(Some(LibraryId(id))).1);
                     changed = true;
                 }
             }
-            self.libraries = libraries.to_vec();
+            for &id in others {
+                if !file.has_group(&groups(Some(id)).0) {
+                    current.store(file, Some(id));
+                    changed = true;
+                }
+            }
         }
-        self.active = Some(view);
-        (Some(read(view)), changed)
+        let layout = Layout::read(
+            file,
+            view.additional,
+            &self.shared_sort,
+            current.presets.clone(),
+            next,
+        );
+        self.active = view;
+        (Some(layout), changed)
     }
 
     pub(in crate::ui) fn save(&self, path: &Path, current: &Current<'_>) -> Result<(), String> {
-        if let (Some(file), Some(view)) = (&self.saved, self.active) {
-            current.store(file, view);
+        if let Some(file) = &self.saved {
+            current.store(file, self.active.additional);
             key_file::save(path, file)
         } else {
             Layout::save(path, current.grid, current.presets, current.widths)
