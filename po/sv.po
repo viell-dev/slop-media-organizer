@@ -12096,7 +12096,7 @@ msgstr "Uppdateringar"
 
 #: src/ui/settings/updates.rs
 msgid "_Versions to offer"
-msgstr "_Versioner att erbjuda"
+msgstr "Versioner att _erbjuda"
 
 #. Translators: The kinds of versions of the app that it offers as updates.
 #: src/ui/settings/updates.rs

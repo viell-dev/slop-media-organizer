@@ -133,20 +133,27 @@ begin
 end;
 
 { Close the app as its own close button does, so that it can ask about edits and finish what it
-  does. Return whether it is closed. }
+  does. Somebody can open it again meanwhile, so each new window is told the same. While the app has
+  none, it only starts or writes to its library, which needs nobody. Return whether it is closed. }
 function CloseApp: Boolean;
 var
-  Window: HWND;
+  Window, Told: HWND;
   Waited: Integer;
 begin
   while AppRuns do
   begin
-    Window := FindAppWindow;
-    if Window <> 0 then
-      PostMessage(Window, WM_CLOSE, 0, 0);
+    Window := 0;
+    Told := 0;
     Waited := 0;
-    while AppRuns and (Waited < 10000) do
+    while AppRuns and ((Waited < 10000) or ((Window = 0) and (Waited < 40000))) do
     begin
+      Window := FindAppWindow;
+      if (Window <> 0) and (Window <> Told) then
+      begin
+        PostMessage(Window, WM_CLOSE, 0, 0);
+        Told := Window;
+        Waited := 0;
+      end;
       Sleep(100);
       Waited := Waited + 100;
     end;
