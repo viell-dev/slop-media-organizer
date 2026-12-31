@@ -6,7 +6,7 @@ tags, and names and sorts its files after them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/window-dark.png">
-  <img src="./docs/screenshots/window-light.png" alt="The window of Media Organizer. The Navigation panel on the left lists a library with a folder for each of three artists. The list in the middle has a disc, thirteen songs and a music video, and the playlist below it the five songs of one album. The Now Playing panel on the right shows the cover, the tags and the lyrics of the song that plays, and the player is at the bottom.">
+  <img src="./docs/screenshots/window.png" alt="The window of Media Organizer. The Navigation panel on the left lists a library with a folder for each of three artists. The list in the middle has a disc, thirteen songs and a music video, and the playlist below it the five songs of one album. The Now Playing panel on the right shows the cover, the tags and the lyrics of the song that plays, and the player is at the bottom.">
 </picture>
 
 **[The guide](https://viell-dev.github.io/slop-media-organizer/)** explains the app from the first
@@ -118,7 +118,10 @@ Keep the music video of a single in the folder of its songs: it is listed with t
 like them, and plays in the same playlist. DVDs and Blu-ray discs play too, from a drive or from
 a folder on your computer, with their menus.
 
-![The window while the album Paper Maps plays. The Playlist panel has its four songs and the music video, which is the fifth file and plays. The Video panel on the right shows its picture, and the player says "5/5 · Velvet Static · Signal Fires".](./docs/screenshots/album.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/album-dark.png">
+  <img src="./docs/screenshots/album.png" alt="The window while the album Paper Maps plays. The Playlist panel has its four songs and the music video, which is the fifth file and plays. The Video panel on the right shows its picture, and the player says &quot;5/5 · Velvet Static · Signal Fires&quot;.">
+</picture>
 
 [Playing music and the playlist](https://viell-dev.github.io/slop-media-organizer/playing) ·
 [Videos and discs](https://viell-dev.github.io/slop-media-organizer/videos) ·
@@ -130,7 +133,10 @@ A table for a whole album at once, with the commands of a spreadsheet, or a wiza
 through your files one by one and shows all that a file has. Tags also come from file names and
 from MusicBrainz, and nothing is written before you save.
 
-![The tag editor with the title "Edit Tags of 5 Files". The title of the fifth song now reads "Paper Boats", and its cell is marked. The line at the bottom says "A save changes 1 edited file".](./docs/screenshots/edit-tags.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/edit-tags-dark.png">
+  <img src="./docs/screenshots/edit-tags.png" alt="The tag editor with the title &quot;Edit Tags of 5 Files&quot;. The title of the fifth song now reads &quot;Paper Boats&quot;, and its cell is marked. The line at the bottom says &quot;A save changes 1 edited file&quot;.">
+</picture>
 
 [Edit tags in the table](https://viell-dev.github.io/slop-media-organizer/edit-tags) ·
 [Edit tags one file at a time](https://viell-dev.github.io/slop-media-organizer/wizard) ·
@@ -142,7 +148,10 @@ from MusicBrainz, and nothing is written before you save.
 Put your own templates together from tags, texts and conditions. They name the files and sort
 them into folders. You see every new name before a file moves, and you can undo the last rename.
 
-![The window Rename Files with the template Albums. The line below the template reads "Moves and renames inside the library folder that each file is in." The tree shows the folder "Northern Quay", in it the folder "Low Tide Signals (2023)", and in that the four songs, each with its track number and the artist in front of its title. The button at the bottom reads "Move 4 Files".](./docs/screenshots/rename-files.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/rename-files-dark.png">
+  <img src="./docs/screenshots/rename-files.png" alt="The window Rename Files with the template Albums. The line below the template reads &quot;Moves and renames inside the library folder that each file is in.&quot; The tree shows the folder &quot;Northern Quay&quot;, in it the folder &quot;Low Tide Signals (2023)&quot;, and in that the four songs, each with its track number and the artist in front of its title. The button at the bottom reads &quot;Move 4 Files&quot;.">
+</picture>
 
 [Rename and sort files](https://viell-dev.github.io/slop-media-organizer/renaming)
 
@@ -158,7 +167,10 @@ Matroska and many more. The app writes tags into nearly all of them.
 Choose in which fields of a file each tag is stored, and what a save adds, keeps or removes.
 The tag editor shows what a save is going to change before you save.
 
-![The start of the page Metadata in Files in Settings. Each row has a file format, a kind of metadata and a choice. For MPEG audio, ID3v2 is on "Read and write", APEv2 and ID3v1 are on "Read and update", and Lyrics3 is on "Read only". Raw AAC follows with the same choices.](./docs/screenshots/metadata-in-files.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/metadata-in-files-dark.png">
+  <img src="./docs/screenshots/metadata-in-files.png" alt="The start of the page Metadata in Files in Settings. Each row has a file format, a kind of metadata and a choice. For MPEG audio, ID3v2 is on &quot;Read and write&quot;, APEv2 and ID3v1 are on &quot;Read and update&quot;, and Lyrics3 is on &quot;Read only&quot;. Raw AAC follows with the same choices.">
+</picture>
 
 [What a save changes in a file](https://viell-dev.github.io/slop-media-organizer/metadata) ·
 [Where tags are stored](https://viell-dev.github.io/slop-media-organizer/tag-mapping) ·

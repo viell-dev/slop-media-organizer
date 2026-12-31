@@ -5,7 +5,7 @@
 // development version.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +50,18 @@ const latestFiles = `${latest}/download/`;
 const ownRelease = `${repository}/releases/tag/${version}`;
 const ownFiles = `${repository}/releases/download/${version}/`;
 
+/** The width and height of a PNG file, which come after its signature and the first chunk's name. */
+function pngSize(file: string): [number, number] {
+  const head = Buffer.alloc(24);
+  const handle = openSync(file, "r");
+  readSync(handle, head);
+  closeSync(handle);
+  return [head.readUInt32BE(16), head.readUInt32BE(20)];
+}
+
+/** The class of a picture that only one look of the site shows. */
+const looks = ["light-only", "dark-only"];
+
 export default defineConfig({
   title: "Media Organizer",
   description:
@@ -68,6 +80,8 @@ export default defineConfig({
     page.frontmatter.version = version;
   },
   markdown: {
+    // The browser only loads the pictures that it shows, so not those of the other look.
+    image: { lazyLoading: true },
     // A link to the latest stable release, or to a file of it under releases/latest/download/,
     // leads to the version that this guide describes. So each guide offers its own version, also
     // a test build, which GitHub never counts as the latest, or an earlier one.
@@ -83,6 +97,30 @@ export default defineConfig({
               child.attrSet("href", ownFiles + href.slice(latestFiles.length));
             }
           }
+        }
+      });
+      // A picture of the app has the look of the site: screenshots/name.png where that is light, and
+      // screenshots/name-dark.png where it is dark. One that has the class of a look is left as it is.
+      // Its size, which is half its pixels, keeps the page from moving while it loads.
+      md.core.ruler.push("media_organizer_pictures", (state) => {
+        const folder = join(fileURLToPath(new URL("..", import.meta.url)));
+        for (const token of state.tokens) {
+          token.children = (token.children ?? []).flatMap((child) => {
+            const light = child.type === "image" ? child.attrGet("src") : null;
+            if (!light?.startsWith("./screenshots/")) return [child];
+            const [width, height] = pngSize(join(folder, light));
+            child.attrSet("width", String(Math.round(width / 2)));
+            child.attrSet("height", String(Math.round(height / 2)));
+            const classes = child.attrGet("class")?.split(" ") ?? [];
+            if (looks.some((look) => classes.includes(look))) return [child];
+            const dark = Object.assign(new state.Token("image", "img", 0), child, {
+              attrs: child.attrs?.map(([name, value]) => [name, value]),
+            });
+            dark.attrSet("src", light.replace(/\.png$/, "-dark.png"));
+            child.attrJoin("class", "light-only");
+            dark.attrJoin("class", "dark-only");
+            return [child, dark];
+          });
         }
       });
     },

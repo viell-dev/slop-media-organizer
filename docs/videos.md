@@ -18,7 +18,7 @@ The **Video** panel opens below **Now Playing** when a video starts, and goes aw
 - **Escape** goes back by one step: from the whole screen to where you were before, and from the
   theater to the panel.
 
-![The window in the dark look and in theater mode. The picture of the music video fills the window from the heading "Video" down to the player.](./screenshots/theater.png)
+![The window in theater mode. The picture of the music video fills the window from the heading "Video" down to the player.](./screenshots/theater.png)
 
 A click on the picture pauses the video, and another click goes on. In the theater and on the whole
 screen, Space pauses as well, and Left and Right go back and forward by 5 seconds.
@@ -62,7 +62,7 @@ an interview.
    Here, that is the concert.
 2. Open the **Video menu** in the heading of the **Video** panel.
 
-![The Video panel with its menu open. The menu has Disc Menu, Titles, Theater Mode and Fullscreen. Behind it, the picture shows the menu of the disc with the buttons Concert and Interview.](./screenshots/video-menu.png){width=350}
+![The Video panel with its menu open. The menu has Disc Menu, Titles, Theater Mode and Fullscreen. Behind it, the picture shows the menu of the disc with the buttons Concert and Interview.](./screenshots/video-menu.png)
 
 From here, there are two ways to the other videos of the disc:
 

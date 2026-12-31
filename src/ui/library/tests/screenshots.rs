@@ -1,6 +1,7 @@
 //! The pictures of the app on the documentation site, taken of its windows with a made-up
-//! collection. `docs/screenshots.sh` runs this part alone and keeps the pictures. In the other runs
-//! they go into a temporary folder, so that a change to the windows that breaks them shows at once.
+//! collection, each in the light and in the dark look. `docs/screenshots.sh` runs this part alone and
+//! keeps the pictures. In the other runs they go into a temporary folder, so that a change to the
+//! windows that breaks them shows at once.
 
 use std::{
     fs,
@@ -27,6 +28,7 @@ use super::{
     select, settings::Dialog, video, wait_for, wait_for_library,
 };
 use crate::ui::{
+    appearance::ColorMode,
     canvas::manage_columns_dialog,
     opened,
     testing::{respond, widgets},
@@ -94,13 +96,13 @@ const PLAYED: &str = "02 Salt Road.mp3";
 /// Its lyrics, with the time at which each line is sung.
 const LYRICS: &str = "\
 [00:00.50]White dust on the salt road
-[00:07.00]and the tide a mile away
-[00:13.50]We carried what the boat left
-[00:20.00]to the far end of the bay
-[00:26.50]Nobody counts the lanterns
-[00:33.00]nobody keeps the time
-[00:39.50]The salt road takes us over
-[00:46.00]and the long way back is mine
+[00:12.00]and the tide a mile away
+[00:18.50]We carried what the boat left
+[00:25.00]to the far end of the bay
+[00:31.50]Nobody counts the lanterns
+[00:38.00]nobody keeps the time
+[00:44.50]The salt road takes us over
+[00:51.00]and the long way back is mine
 ";
 
 /// The music video in the folder of the second album, which belongs to its first song.
@@ -337,24 +339,47 @@ struct Camera {
 }
 
 impl Camera {
-    /// Save a picture of a window as it is drawn now, in the pixels of its display, so that a
-    /// display with a scale of 2 gives a picture that is sharp there. With `part`, the picture has
-    /// only that part of the window, and of that only as much from its top as the height that
-    /// comes with it.
-    fn take(&self, window: &impl IsA<gtk::Window>, part: Option<Part>, name: &str) {
-        self.take_with(window, part, None, name);
+    /// Save two pictures of a window, in the light look and in the dark one, which has `-dark` at the
+    /// end of its name. They are in the pixels of the display, so that one with a scale of 2 gives
+    /// pictures that are sharp there. With `part`, they have only that part of the window, and of that
+    /// only as much from its top as the height that comes with it.
+    fn take(
+        &self,
+        library: &Library,
+        window: &impl IsA<gtk::Window>,
+        part: Option<Part>,
+        name: &str,
+    ) {
+        self.take_with(library, window, part, None, name);
     }
 
     /// The same with a menu that is open in the window, which is drawn apart from it.
     fn take_with(
         &self,
+        library: &Library,
         window: &impl IsA<gtk::Window>,
         part: Option<Part>,
         menu: Option<&gtk::Popover>,
         name: &str,
     ) {
+        let mut look = library.settings.borrow().appearance;
+        for (mode, end) in [(ColorMode::Light, ""), (ColorMode::Dark, "-dark")] {
+            look.mode = mode;
+            library.style.show(look);
+            self.save(window.upcast_ref(), part, menu, &format!("{name}{end}"));
+        }
+        look.mode = ColorMode::Light;
+        library.style.show(look);
+    }
+
+    fn save(
+        &self,
+        window: &gtk::Window,
+        part: Option<Part>,
+        menu: Option<&gtk::Popover>,
+        name: &str,
+    ) {
         settle();
-        let window = window.upcast_ref::<gtk::Window>();
         #[expect(clippy::cast_precision_loss, reason = "a scale is 1, 2 or 3")]
         let scale = window.scale_factor() as f32;
         let snapshot = gtk::Snapshot::new();
@@ -413,14 +438,12 @@ fn around(first: &impl IsA<gtk::Widget>, second: &impl IsA<gtk::Widget>) -> gtk:
     widget
 }
 
-/// Have the next start open a window of this size, with the look for light or dark. `panels` has
-/// lines for the panels that are not as they come, such as `playlist=false`.
-fn prepare(paths: &Paths, [width, height]: [i32; 2], dark: bool, panels: &str) {
+/// Have the next start open a window of this size in the light look. `panels` has lines for the
+/// panels that are not as they come, such as `playlist=false`.
+fn prepare(paths: &Paths, [width, height]: [i32; 2], panels: &str) {
     let window = format!("[Window]\nwidth={width}\nheight={height}\n[Panels]\n{panels}");
     fs::write(&paths.panels, window).unwrap();
-    let mode = if dark { "dark" } else { "light" };
-    let look = format!("[Appearance]\ncolor-mode={mode}\n");
-    fs::write(&paths.settings, look).unwrap();
+    fs::write(&paths.settings, "[Appearance]\ncolor-mode=light\n").unwrap();
 }
 
 /// Take the pictures of the documentation site.
@@ -456,39 +479,32 @@ pub(super) fn take_all(app: &gtk::Application) {
     };
     let paths = paths(&dir);
 
-    prepare(&paths, [1440, 900], false, "");
+    prepare(&paths, [1440, 900], "");
     first_start(app, &paths, &camera);
     collection(&music);
-    main_window(app, &paths, Some(music.clone()), &camera, "window-light");
-    prepare(&paths, [1440, 900], true, "");
-    main_window(app, &paths, None, &camera, "window-dark");
+    main_window(app, &paths, &music, &camera);
     // The other pictures are of smaller windows, so that their text stays large in the column of a
     // page.
-    prepare(&paths, [960, 500], false, "");
+    prepare(&paths, [960, 500], "");
     small_window(app, &paths, &camera);
-    prepare(
-        &paths,
-        [1000, 560],
-        false,
-        "now-playing=false\nplaylist=false\n",
-    );
+    let files_only = "now-playing=false\nplaylist=false\n";
+    prepare(&paths, [1000, 560], files_only);
     browsing(app, &paths, &camera);
     // The album starts with an empty playlist.
     fs::remove_file(&paths.playlist).unwrap();
     let sides = "navigation-size=250\nnow-playing-size=310\n";
-    prepare(&paths, [1240, 760], false, sides);
+    prepare(&paths, [1240, 760], sides);
     watching(app, &paths, &camera, false);
-    prepare(&paths, [1100, 640], true, sides);
+    prepare(&paths, [1100, 640], sides);
     watching(app, &paths, &camera, true);
     // The pictures of the pages about putting a collection in order need more files. They come
     // last, so that the pictures before them stay as they are.
     more_files(&music);
-    let files_only = "now-playing=false\nplaylist=false\n";
-    prepare(&paths, [1100, 620], false, files_only);
+    prepare(&paths, [1100, 620], files_only);
     ordering(app, &paths, &camera);
-    prepare(&paths, [1100, 780], true, files_only);
+    prepare(&paths, [1100, 780], files_only);
     wizard(app, &paths, &camera);
-    prepare(&paths, [1100, 780], false, files_only);
+    prepare(&paths, [1100, 780], files_only);
     control(app, &paths, &music, &camera);
     // The collection of kept pictures is not in a folder that goes by itself.
     if !camera.folder.starts_with(&dir) {
@@ -507,7 +523,7 @@ fn first_start(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     wait_for_library(&library, 0, 0);
     wait_for(|| library.welcome.is_mapped());
     let panel = around(&library.summary, &library.canvas);
-    camera.take(&window, Some((&panel, None)), "first-start");
+    camera.take(&library, &window, Some((&panel, None)), "first-start");
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -526,17 +542,10 @@ fn play(library: &Library) {
     wait_for(|| library.player.time.text().starts_with("0:03 / "));
 }
 
-/// The window with the collection, an album in the playlist and a song of it playing. In the light
-/// look, also the files that a search finds.
-fn main_window(
-    app: &gtk::Application,
-    paths: &Paths,
-    music: Option<PathBuf>,
-    camera: &Camera,
-    name: &str,
-) {
-    let first = music.is_some();
-    let (window, library) = build(app, paths, music);
+/// The window with the collection, an album in the playlist and a song of it playing, and the files
+/// that a search finds.
+fn main_window(app: &gtk::Application, paths: &Paths, music: &Path, camera: &Camera) {
+    let (window, library) = build(app, paths, Some(music.to_owned()));
     window.present();
     wait_for_library(&library, files(), 0);
     let all = format!("Music · {} files", files());
@@ -545,33 +554,29 @@ fn main_window(
     library
         .navigation
         .expand_below(&["My Library", "Music"], true);
-    if first {
-        // The playlist is kept for the next start.
-        let album = &ALBUMS[0];
-        let names = (1..).zip(album.songs);
-        let names: Vec<_> = names
-            .map(|(number, (title, _))| format!("{number:02} {title}.mp3"))
-            .collect();
-        let names: Vec<_> = names.iter().map(String::as_str).collect();
-        select(&library, &names);
-        wait_for(|| super::enabled(&library, "add-to-playlist"));
-        activate(&library, "add-to-playlist");
-        let summary = format!("Playlist · {} files · ", names.len());
-        let panel = &library.player.playlist;
-        wait_for(|| panel.summary.text().starts_with(&summary));
-    }
+    // The playlist is kept for the next start.
+    let album = &ALBUMS[0];
+    let names = (1..).zip(album.songs);
+    let names: Vec<_> = names
+        .map(|(number, (title, _))| format!("{number:02} {title}.mp3"))
+        .collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    select(&library, &names);
+    wait_for(|| super::enabled(&library, "add-to-playlist"));
+    activate(&library, "add-to-playlist");
+    let summary = format!("Playlist · {} files · ", names.len());
+    let panel = &library.player.playlist;
+    wait_for(|| panel.summary.text().starts_with(&summary));
     play(&library);
     input::click_row(&library.canvas, row(&library, PLAYED));
-    camera.take(&window, None, name);
-    if first {
-        let labels = widgets::<gtk::Label>(&library.player.now_playing.widget);
-        let heading = labels.into_iter().find(|label| label.text() == "Lyrics");
-        let words = heading.unwrap().parent().unwrap();
-        camera.take(&window, Some((&words, None)), "lyrics");
-        found(&library, &window, camera);
-        equalizer(&library, camera);
-        disc(&library, &window, camera);
-    }
+    camera.take(&library, &window, None, "window");
+    let labels = widgets::<gtk::Label>(&library.player.now_playing.widget);
+    let heading = labels.into_iter().find(|label| label.text() == "Lyrics");
+    let words = heading.unwrap().parent().unwrap();
+    camera.take(&library, &window, Some((&words, None)), "lyrics");
+    found(&library, &window, camera);
+    equalizer(&library, camera);
+    disc(&library, &window, camera);
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -590,7 +595,7 @@ fn equalizer(library: &Library, camera: &Camera) {
         widgets::<gtk::Label>(&presets).remove(0).text().as_str(),
         "Rock"
     );
-    camera.take(&window, None, "equalizer");
+    camera.take(library, &window, None, "equalizer");
     // The pictures that follow are of songs as they are.
     widgets::<gtk::CheckButton>(&window).remove(0).activate();
     window.close();
@@ -621,7 +626,7 @@ fn disc(library: &Library, window: &gtk::ApplicationWindow, camera: &Camera) {
         button.popup();
         wait_for(|| menu.is_mapped());
         let part = Some((panel.upcast_ref(), None));
-        camera.take_with(window, part, Some(&menu), "video-menu");
+        camera.take_with(library, window, part, Some(&menu), "video-menu");
         menu.popdown();
     }
     activate(library, "stop");
@@ -635,7 +640,7 @@ fn found(library: &Library, window: &gtk::ApplicationWindow, camera: &Camera) {
     wait_for(|| library.summary.text() == summary);
     // The list is empty below the two songs.
     let panel = around(&library.summary, &library.canvas);
-    camera.take(window, Some((&panel, Some(200.0))), "find");
+    camera.take(library, window, Some((&panel, Some(200.0))), "find");
     library.search.set_text("");
     wait_for(|| !library.summary.text().contains("found"));
 }
@@ -648,7 +653,7 @@ fn small_window(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     wait_for_library(&library, files(), 0);
     play(&library);
     let bar = library.player.widget.clone().upcast::<gtk::Widget>();
-    camera.take(&window, Some((&bar, None)), "player");
+    camera.take(&library, &window, Some((&bar, None)), "player");
 
     let album = &ALBUMS[0];
     let files = Path::new(album.artist).join(album.title);
@@ -668,7 +673,7 @@ fn small_window(app: &gtk::Application, paths: &Paths, camera: &Camera) {
         assert_eq!(grid.value(title), "Paper boats");
         assert!(grid.edit(title, "Paper Boats"));
     });
-    camera.take(&dialog, None, "edit-tags");
+    camera.take(&library, &dialog, None, "edit-tags");
     dialog.close();
     respond("Discard Edits");
     wait_for(|| !dialog.is_visible());
@@ -696,10 +701,10 @@ fn browsing(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     navigation.choose_below(&rows);
     let summary = format!("{} · {} files", album.title, album.songs.len() + 1);
     wait_for(|| library.summary.text() == summary);
-    camera.take(&window, None, "browse");
+    camera.take(&library, &window, None, "browse");
 
     let columns = manage_columns_dialog(&library.canvas);
-    camera.take(&columns, None, "columns");
+    camera.take(&library, &columns, None, "columns");
     columns.close();
     wait_for(|| !columns.is_visible());
     window.close();
@@ -707,8 +712,7 @@ fn browsing(app: &gtk::Application, paths: &Paths, camera: &Camera) {
 }
 
 /// The album that has a music video, played from its folder: its songs and the video are in the
-/// playlist, and the video plays. In the dark look, the picture of the video has the window above
-/// the player.
+/// playlist, and the video plays. In theater mode, its picture has the window above the player.
 fn watching(app: &gtk::Application, paths: &Paths, camera: &Camera, theater: bool) {
     let (window, library) = build(app, paths, None);
     window.present();
@@ -737,7 +741,12 @@ fn watching(app: &gtk::Application, paths: &Paths, camera: &Camera, theater: boo
         wait_for(|| player.video.theater.is_mapped());
     }
     wait_for(drawn);
-    camera.take(&window, None, if theater { "theater" } else { "album" });
+    camera.take(
+        &library,
+        &window,
+        None,
+        if theater { "theater" } else { "album" },
+    );
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -777,12 +786,12 @@ fn ordering(app: &gtk::Application, paths: &Paths, camera: &Camera) {
         .activate_action("grid.expand-all", None)
         .unwrap();
     let panel = around(&library.summary, &library.canvas);
-    camera.take(&window, Some((&panel, Some(330.0))), "subtracks");
+    camera.take(&library, &window, Some((&panel, Some(330.0))), "subtracks");
     wait_for(|| super::enabled(&library, "edit-subtracks"));
     let editor = library.open_subtracks().unwrap();
     wait_for(|| editor.strip.songs().len() == SETS.len() && editor.strip.width() > 0);
     let marks = editor.window.upgrade().unwrap();
-    camera.take(&marks, None, "edit-subtracks");
+    camera.take(&library, &marks, None, "edit-subtracks");
     close(&marks);
 
     let album = &ALBUMS[2];
@@ -796,7 +805,7 @@ fn ordering(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     widgets::<gtk::DropDown>(&rename).remove(0).set_selected(1);
     let first = format!("01. {} - {}.mp3", album.artist, album.songs[0].0);
     wait_for(|| says(&rename, &first));
-    camera.take(&rename, None, "rename-files");
+    camera.take(&library, &rename, None, "rename-files");
     close(&rename);
 
     all_of(&library, "incoming", "incoming · 3 files");
@@ -809,7 +818,7 @@ fn ordering(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     let pattern = widgets::<gtk::Entry>(&names).remove(0);
     pattern.set_text("%track% - %artist% - %title%");
     wait_for(|| says(&names, "9 cells would change"));
-    camera.take(&names, None, "file-names");
+    camera.take(&library, &names, None, "file-names");
     close(&names);
     close(&dialog);
 
@@ -820,7 +829,7 @@ fn ordering(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     wait_for(|| view.frame.status.text().is_empty() && view.frame.info.count() == 2);
     view.frame.info.widget.emit_clicked();
     let info = opened("Save Information");
-    camera.take(&info, None, "save-information");
+    camera.take(&library, &info, None, "save-information");
     close(&info);
     close(&dialog);
     close(window.upcast_ref());
@@ -853,7 +862,7 @@ fn wizard(app: &gtk::Application, paths: &Paths, camera: &Camera) {
     wait_for(|| read() && lock().is_some());
     lock().unwrap().emit_clicked();
     wait_for(|| lock().unwrap().is_active() && says(&form, "Genre now goes to all files"));
-    camera.take(&form, None, "wizard");
+    camera.take(&library, &form, None, "wizard");
     close(&form);
     close(window.upcast_ref());
 }
@@ -878,7 +887,7 @@ fn control(app: &gtk::Application, paths: &Paths, music: &Path, camera: &Camera)
     let pages = widgets::<gtk::Stack>(&settings.window).remove(0);
     let page = pages.visible_child().unwrap();
     let whole = Some((&page, Some(340.0)));
-    camera.take(&settings.window, whole, "metadata-in-files");
+    camera.take(&library, &settings.window, whole, "metadata-in-files");
 
     // The first tag of the list is the title.
     settings.choose_advanced("Tag Mapping");
@@ -889,7 +898,7 @@ fn control(app: &gtk::Application, paths: &Paths, music: &Path, camera: &Camera)
     // Narrower than it opens, so that the text of the picture is large enough to read on a page.
     fields.set_default_size(800, 600);
     wait_for(|| says(&fields, album.songs[0].0));
-    camera.take(&fields, None, "edit-tag");
+    camera.take(&library, &fields, None, "edit-tag");
     close(&fields);
     close(&settings.window);
 
@@ -907,7 +916,7 @@ fn control(app: &gtk::Application, paths: &Paths, music: &Path, camera: &Camera)
     });
     view.canvas.activate_action("grid.split", None).unwrap();
     let split = opened(&format!("Split Artist of “{title}”"));
-    camera.take(&split, None, "split-artist");
+    camera.take(&library, &split, None, "split-artist");
     close(&split);
     close(&dialog);
     close(window.upcast_ref());

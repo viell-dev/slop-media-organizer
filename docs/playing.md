@@ -80,7 +80,7 @@ with the song. Click a line to go to that place in the song. Of very long lyrics
 first 3,000 lines or 64 KB, and says below them that there is more. This changes nothing in the file,
 and the tag editor shows all of the lyrics in its tags.
 
-![The lyrics of the song Salt Road in the Now Playing panel, eight lines under the heading "Lyrics". The first line, which is sung at the moment, is darker than the others.](./screenshots/lyrics.png){width=326}
+![The lyrics of the song Salt Road in the Now Playing panel, eight lines under the heading "Lyrics". The first line, which is sung at the moment, stands out from the others.](./screenshots/lyrics.png)
 
 Lyrics can also be in a file beside the song that has its name and ends in `.lrc`, such as
 `02 Salt Road.lrc` for `02 Salt Road.mp3`. The panel shows them if the song has no lyrics in its

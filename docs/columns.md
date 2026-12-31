@@ -17,7 +17,7 @@ Right-click a heading and choose **Manage Columns**. The window lists every colu
 can have, from the leftmost one down. Its title names the table that it is for. What you change
 there changes in the table at once.
 
-![The window "Manage Columns · Files". A list has a check box for each column. Artist to File name are checked, and the columns below them, from Total tracks on, are not. Above the list is the choice of a preset, which says "Files Simple".](./screenshots/columns.png){width=536}
+![The window "Manage Columns · Files". A list has a check box for each column. Artist to File name are checked, and the columns below them, from Total tracks on, are not. Above the list is the choice of a preset, which says "Files Simple".](./screenshots/columns.png)
 
 - **Show or hide a column** with its check box.
 - **Move a column** by dragging its row, or select it and use **Move Up** and **Move Down**. To
@@ -85,6 +85,7 @@ gets it back when the window grows.
 The app follows your desktop: it is dark when the desktop is. To choose yourself, open **Settings**
 above the files, go to the page **Appearance**, and set **Color mode** to **Light** or **Dark**.
 
-![The window in the dark look, with the same panels as in the light one: Navigation on the left, the files and the playlist in the middle, Now Playing on the right and the player at the bottom.](./screenshots/window-dark.png)
+![The window in the dark look, with the same panels as in the light one: Navigation on the left, the files and the playlist in the middle, Now Playing on the right and the player at the bottom.](./screenshots/window-dark.png){.light-only}
+![The window in the light look, with the same panels as in the dark one: Navigation on the left, the files and the playlist in the middle, Now Playing on the right and the player at the bottom.](./screenshots/window.png){.dark-only}
 
 The same page has **Panel colors**, which gives each panel one of five colors.

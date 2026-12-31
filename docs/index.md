@@ -36,5 +36,4 @@ features:
     details: Rip a music CD, look up its tags in MusicBrainz, and convert songs to FLAC or MP3.
 ---
 
-![The window of Media Organizer. The Navigation panel on the left lists a library with a folder for each of three artists. The list in the middle has a disc, thirteen songs and a music video, and the playlist below it the five songs of one album. The Now Playing panel on the right shows the cover, the tags and the lyrics of the song that plays, and the player is at the bottom.](./screenshots/window-light.png){.light-only}
-![The window of Media Organizer in its dark look, with the same collection and the same song playing.](./screenshots/window-dark.png){.dark-only}
+![The window of Media Organizer. The Navigation panel on the left lists a library with a folder for each of three artists. The list in the middle has a disc, thirteen songs and a music video, and the playlist below it the five songs of one album. The Now Playing panel on the right shows the cover, the tags and the lyrics of the song that plays, and the player is at the bottom.](./screenshots/window.png)
