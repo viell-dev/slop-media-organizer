@@ -26,6 +26,11 @@ impl ColumnLayout {
         (self.gutter + start - left, self.edges[column + 1] - start)
     }
 
+    /// How far a column starts from the first one.
+    pub(super) fn start(&self, column: usize) -> i32 {
+        self.edges[column]
+    }
+
     /// Columns overlapping the `width` pixels of body that start at scroll offset `left`.
     pub(super) fn visible(&self, left: i32, width: i32) -> impl Iterator<Item = (usize, i32, i32)> {
         let first = self
