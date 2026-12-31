@@ -81,9 +81,9 @@ A new page also needs its line in the sidebar, in
 [`docs/.vitepress/config.mts`](./docs/.vitepress/config.mts).
 
 [`docs/tag-fields.md`](./docs/tag-fields.md) is a page of the site, and the packages have a copy of
-it too. Tests in [`src/tags/tests/added.rs`](./src/tags/tests/added.rs) read its tables and compare
-them with the fields that the app has, so a new tag or field needs its row there. Keep its
-headings, as other pages link to them.
+it too. Tests in [`src/tags/tests/added.rs`](./src/tags/tests/added.rs) read the entries of its tags
+and its tables and compare them with the fields that the app has, so a new tag or field needs its
+place there. A failed test says what is missing. Keep the headings, as other pages link to them.
 
 The pictures in `docs/screenshots/` show songs, a music video and a disc that nobody has made. The
 part `picturing` of the window test makes them and takes the pictures, in
