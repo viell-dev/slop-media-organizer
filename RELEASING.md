@@ -9,8 +9,7 @@ publishes the assets for Linux and Windows.
 1. Choose a bare SemVer version such as `0.1.0-alpha.2`. Set it in `Cargo.toml` and run
    `cargo check --offline` to update the lockfile. Check that the lockfile diff only changes the
    package version. Update the version in the README: its section **Download** names it, and has it
-   in the links to the installer and the AppImage. For the first release with Linux packages,
-   replace the preview in the README with links to both files and to the published guide. Use a
+   in the links to the installer, the AppImage and the packages. Use a
    numbered `alpha`, `beta` or `rc` for a prerelease, such as `0.1.0-rc.1`. The `.deb` and `.rpm`
    use a tilde before it, as in `0.1.0~rc.1-1`, so the final `0.1.0-1` replaces it.
    The version also decides about the languages that nobody has signed off in
