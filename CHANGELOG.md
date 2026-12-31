@@ -58,6 +58,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Two songs of an old CD with pre-emphasis that go on into each other no longer have a faint click
   between them when they are played or ripped
   ([#682](https://github.com/viell-dev/slop-media-organizer/issues/682)).
+- The AppImage and the `.rpm` package open folders, pictures and web pages on every Linux system. On
+  Arch Linux and Fedora, for example, this failed with an error about `gio-launch-desktop`
+  ([#711](https://github.com/viell-dev/slop-media-organizer/issues/711)).
 
 ## [0.1.0-beta.3] - 2026-12-31
 

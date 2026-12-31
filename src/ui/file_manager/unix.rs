@@ -7,9 +7,10 @@ use media_organizer::{environment, update};
 
 /// What `AppRun` sets for a bundled GTK. A file manager would take the modules and settings
 /// of the app with these, which are made for another version of GTK.
-const OURS: [&str; 6] = [
+const OURS: [&str; 7] = [
     "APPIMAGE_EXTRACT_AND_RUN",
     "GDK_PIXBUF_MODULE_FILE",
+    "GIO_LAUNCH_DESKTOP",
     "GIO_MODULE_DIR",
     "GSETTINGS_SCHEMA_DIR",
     "GTK_EXE_PREFIX",

@@ -37,6 +37,21 @@ stacks() {
     done
 }
 
+# Start a program in the way that the app opens folders and web pages. GLib has another one for that, and
+# without AppRun would look for it where Debian has it.
+start_another() {
+    local process starter
+    for process in /proc/[0-9]*; do
+        if [[ $(readlink "$process/exe") == */usr/bin/media-organizer ]]; then
+            starter=$(tr '\0' '\n' < "$process/environ" | sed -n 's/^GIO_LAUNCH_DESKTOP=//p')
+            env -i "$starter" /usr/bin/env > "$HOME/started"
+            grep -q ^GIO_LAUNCHED_DESKTOP_FILE_PID= "$HOME/started"
+            return
+        fi
+    done
+    return 1
+}
+
 # On a display and a session bus: open the window, and play what is in the playlist.
 try() {
     "$@" > "$HOME/log" 2>&1 &
@@ -62,6 +77,7 @@ try() {
         player "${get}All" "$name" >&2
         return 1
     fi
+    if [[ -z ${OLDER:-} ]]; then start_another; fi
     # The app does not let others close it. This fails if it has ended by itself.
     kill "$pid"
 }
