@@ -36,8 +36,9 @@ fn about() -> [&'static str; 3] {
              bring them back. It can also put tags where other programs do not look for them."
         ),
         tr!(
+            // Translators: Updates is a page of the settings. Betas and alphas are test versions.
             "Nothing is written before you save in the tag editor. Once unlocked, both pages stay \
-             unlocked."
+             unlocked, and Updates can also offer betas and alphas."
         ),
     ]
 }
@@ -62,7 +63,8 @@ impl Lock {
         })
     }
 
-    fn is_unlocked(&self) -> bool {
+    /// Whether the user has unlocked them.
+    pub(super) fn is_unlocked(&self) -> bool {
         self.unlocked.get()
     }
 

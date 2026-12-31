@@ -116,7 +116,7 @@ pub(crate) fn one(version: &'static str, file: Vec<u8>, change: impl FnOnce(&mut
         change(&mut release);
         let text = |value: &Value| serde_json::to_vec(value).unwrap();
         HashMap::from([
-            ("/releases?per_page=30", text(&json!([release]))),
+            ("/releases?per_page=100", text(&json!([release]))),
             ("/releases/latest", text(&release)),
             ("/file", file),
         ])

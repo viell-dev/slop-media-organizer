@@ -36,7 +36,7 @@ impl Installed {
 
     /// What became of an update to what the server has, with nothing left behind.
     fn install(&self) -> Result<App, Failure> {
-        let update = self.app.look().unwrap().unwrap();
+        let update = self.app.look(Channel::Stable).unwrap().unwrap();
         let control = Control {
             stop: &AtomicBool::new(false),
             progress: &|_| {},
@@ -77,11 +77,15 @@ fn the_newest_version_is_offered_with_all_notes_since() {
         ]);
         let list = |list: &Value| serde_json::to_vec(list).unwrap();
         HashMap::from([
-            ("/releases?per_page=30", list(&all)),
+            ("/releases?per_page=100", list(&all)),
             ("/releases/latest", list(&release("0.1.0"))),
         ])
     });
-    let look = |version| Installed::new(version, &server).app.look().unwrap();
+    let look = |version| {
+        // Windows looks at the folder, which goes away with this.
+        let installed = Installed::new(version, &server);
+        installed.app.look(Channel::Stable).unwrap()
+    };
     let update = look("0.1.0-alpha.9").unwrap();
     assert_eq!(update.version.to_string(), "0.1.0-alpha.11");
     let notes = update.notes.iter().map(|(_, notes)| notes.as_str());
@@ -100,6 +104,89 @@ fn the_newest_version_is_offered_with_all_notes_since() {
 }
 
 #[test]
+fn a_version_is_offered_if_it_is_as_finished_as_the_user_wants() {
+    // What there is, what the user has and wants, what is offered, and which notes come with it.
+    let look = |there: &[&str], version, wanted| {
+        let there: Vec<_> = there.iter().map(|&version| version.to_owned()).collect();
+        let server = Server::new(move |server| {
+            let releases = there
+                .iter()
+                .map(|version| release(server, version, "/file", b""));
+            let releases: Vec<_> = releases.collect();
+            let mut stable = releases.iter();
+            let stable = stable.find(|release| release["prerelease"] == false);
+            let latest = stable.map(|release| ("/releases/latest", json!(release)));
+            let all = [("/releases?per_page=100", json!(releases))];
+            let answers = all.into_iter().chain(latest);
+            answers
+                .map(|(path, answer)| (path, serde_json::to_vec(&answer).unwrap()))
+                .collect()
+        });
+        let found = Installed::new(version, &server).app.look(wanted);
+        let Some(found) = found.unwrap() else {
+            return (String::new(), 0);
+        };
+        (found.version.to_string(), found.notes.len())
+    };
+    let found = |version: &str, notes| (version.to_owned(), notes);
+    let nothing = found("", 0);
+
+    // Who wants stable versions and has an alpha goes on to the betas, the candidates and the stable
+    // version of that number, and stays with stable versions from there.
+    let mut there = vec!["0.1.0-alpha.2", "0.1.0-alpha.1"];
+    let all = [
+        "0.1.0-beta.1",
+        "0.1.0-beta.2",
+        "0.1.0-rc.1",
+        "0.1.0",
+        "0.2.0-alpha.1",
+        "0.2.0-beta.1",
+        "0.2.0-rc.1",
+    ];
+    let mut version = "0.1.0-alpha.2";
+    for next in &all[..4] {
+        assert_eq!(look(&there, version, Channel::Stable), nothing);
+        there.insert(0, *next);
+        assert_eq!(look(&there, version, Channel::Stable), found(next, 1));
+        version = *next;
+    }
+    for next in &all[4..] {
+        there.insert(0, *next);
+        assert_eq!(look(&there, "0.1.0", Channel::Stable), nothing);
+        // The next number does not lead there. The notes are those of all versions since.
+        assert_eq!(
+            look(&there, "0.1.0-beta.1", Channel::Stable),
+            found("0.1.0", 3)
+        );
+    }
+
+    // Each choice also gets what is more finished.
+    let offered = |wanted| look(&there, "0.1.0", wanted);
+    assert_eq!(offered(Channel::Candidate), found("0.2.0-rc.1", 1));
+    assert_eq!(offered(Channel::Beta), found("0.2.0-rc.1", 2));
+    assert_eq!(offered(Channel::Alpha), found("0.2.0-rc.1", 3));
+    there.insert(0, "0.3.0-alpha.1");
+    assert_eq!(
+        look(&there, "0.1.0", Channel::Alpha),
+        found("0.3.0-alpha.1", 4)
+    );
+    assert_eq!(look(&there, "0.1.0", Channel::Beta), found("0.2.0-rc.1", 2));
+    there.insert(0, "0.2.0");
+    assert_eq!(look(&there, "0.1.0", Channel::Candidate), found("0.2.0", 2));
+    assert_eq!(look(&there, "0.1.0", Channel::Stable), found("0.2.0", 1));
+
+    // With an alpha, betas are not left for later alphas of the next number.
+    assert_eq!(
+        look(&["0.2.0-alpha.3"], "0.2.0-alpha.2", Channel::Beta),
+        found("0.2.0-alpha.3", 1)
+    );
+    assert_eq!(
+        look(&["0.3.0-alpha.1"], "0.2.0-alpha.2", Channel::Beta),
+        nothing
+    );
+}
+
+#[test]
 fn a_test_version_updates_to_the_stable_one_but_not_back() {
     let stable = one("0.1.0", program("0.1.0"), |_| {});
     let installed = Installed::new("0.1.0-rc.1", &stable);
@@ -107,7 +194,7 @@ fn a_test_version_updates_to_the_stable_one_but_not_back() {
     assert_eq!(new.version().to_string(), "0.1.0");
     let test = one("0.2.0-alpha.1", program("0.2.0-alpha.1"), |_| {});
     let installed = Installed::new("0.1.0", &test);
-    assert_eq!(installed.app.look().unwrap(), None);
+    assert_eq!(installed.app.look(Channel::Stable).unwrap(), None);
 }
 
 #[test]
@@ -151,7 +238,7 @@ fn a_file_that_is_not_the_one_of_the_release_is_not_used() {
 fn an_update_can_be_stopped() {
     let server = one("0.1.0-alpha.2", program("0.1.0-alpha.2"), |_| {});
     let installed = Installed::new("0.1.0-alpha.1", &server);
-    let update = installed.app.look().unwrap().unwrap();
+    let update = installed.app.look(Channel::Stable).unwrap().unwrap();
     let stop = AtomicBool::new(false);
     let progress = |there| {
         assert_eq!(there, update.download.as_ref().unwrap().size);
@@ -169,18 +256,24 @@ fn an_update_can_be_stopped() {
 
 #[test]
 fn no_list_is_not_the_same_as_no_newer_version() {
-    let server = Server::new(|_| HashMap::from([("/releases?per_page=30", b"<html>".to_vec())]));
+    let server = Server::new(|_| HashMap::from([("/releases?per_page=100", b"<html>".to_vec())]));
     let installed = Installed::new("0.1.0-alpha.1", &server);
     assert!(
         installed
             .app
-            .look()
+            .look(Channel::Stable)
             .unwrap_err()
             .starts_with("Could not read the list")
     );
     let stable = Installed::new("0.1.0", &server);
-    assert!(stable.app.look().unwrap_err().contains("404"));
+    assert!(
+        stable
+            .app
+            .look(Channel::Stable)
+            .unwrap_err()
+            .contains("404")
+    );
     let refused = Installed::new("0.1.0", &Server::new(|_| HashMap::new()));
-    let reason = refused.app.look().unwrap_err();
+    let reason = refused.app.look(Channel::Stable).unwrap_err();
     assert!(reason.contains("Try again later"), "{reason}");
 }

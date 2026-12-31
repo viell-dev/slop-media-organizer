@@ -1,8 +1,9 @@
 //! Offering a newer version of the app, installing it, and starting it.
 
-#[cfg(unix)]
-use std::fs;
-use std::path::Path;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use gtk::prelude::*;
 use media_organizer::{
@@ -19,6 +20,7 @@ use super::{
 mod github;
 
 const NEW: &str = "99.0.0";
+const BETA: &str = "99.0.0-beta.1";
 
 fn text(window: &gtk::Window) -> String {
     let labels = widgets::<gtk::Label>(window).into_iter();
@@ -59,6 +61,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
     check(&library);
     stop(&library);
     install(&library, &copy);
+    // It stays installed if the user wants other versions from now on.
+    let dialog = Dialog::open(&library);
+    dialog.choose("Updates");
+    dialog.page::<gtk::DropDown>()[0].set_selected(1);
+    dialog.finish();
 
     // The new version starts once this one has ended.
     updates.button.emit_clicked();
@@ -179,6 +186,103 @@ pub(super) fn by_hand(app: &gtk::Application) {
     // GTK 4.14 uses the library window once more when it frees this one.
     drop(window);
     library.window.upgrade().unwrap().close();
+}
+
+/// The user chooses how finished a version has to be.
+pub(super) fn channels(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let copy = installed(dir.path(), VERSION);
+    let server = one(BETA, program(BETA), |_| {});
+    let mut paths = paths(dir.path());
+    let releases = format!("http://{}/releases", server.address);
+    paths.copy = Some(App::new(copy.clone(), VERSION, &releases).unwrap());
+    let instance = Instance::default();
+    instance.present(app, || Some(paths.clone()), None);
+    let library = instance.library.borrow().upgrade().unwrap();
+    wait_for(|| settled(&library, 0, 0));
+    choose_a_channel(&library);
+    let settings = fs::read_to_string(&paths.settings).unwrap();
+    assert!(settings.contains("channel=alpha"), "{settings}");
+    fail_to_check(&library, copy);
+    check_and_cancel(&library);
+    // GTK 4.14 uses the library window once more when it frees a dialog, so nothing has those here.
+    library.window.upgrade().unwrap().close();
+}
+
+/// Betas and alphas are only there once the advanced settings are unlocked.
+fn choose_a_channel(library: &Library) {
+    let button = &library.updates.as_ref().unwrap().button;
+    let dialog = Dialog::open(library);
+    dialog.choose("Updates");
+    let says = |what: &str| text(&dialog.window).contains(what);
+    wait_for(|| says("It is the newest one."));
+    assert!(!button.is_visible());
+
+    let list = dialog.page::<gtk::DropDown>().remove(0);
+    let names = || {
+        let model = list.model().and_downcast::<gtk::StringList>().unwrap();
+        (0..).map_while(|at| model.string(at)).collect::<Vec<_>>()
+    };
+    assert_eq!(names(), ["Stable", "Release candidates"]);
+    dialog.choose_advanced("Tag Mapping");
+    dialog.choose("Updates");
+    assert_eq!(names(), ["Stable", "Release candidates", "Betas", "Alphas"]);
+    assert_eq!(list.selected(), 0);
+    let apply = dialog.button("_Apply");
+    assert!(!apply.is_sensitive(), "nothing was chosen");
+    list.set_selected(2);
+    assert!(says("still need testing") && apply.is_sensitive());
+    // It looks for what is chosen, also before that is applied, and then does not look again.
+    press(&dialog.window, "Check for _Updates");
+    wait_for(|| button.is_visible());
+    dialog.apply();
+    assert!(button.is_visible() && says(&format!("Version {BETA} is available.")));
+    list.set_selected(1);
+    dialog.apply();
+    assert!(!button.is_visible());
+    wait_for(|| says("It is the newest one."));
+    // What counts is the choice that is applied, also while a check for another one goes on.
+    let busy = BUSY.lock().unwrap();
+    list.set_selected(2);
+    press(&dialog.window, "Check for _Updates");
+    list.set_selected(0);
+    dialog.apply();
+    drop(busy);
+    wait_for(|| says("It is the newest one."));
+    assert!(!button.is_visible());
+    list.set_selected(3);
+    dialog.apply();
+    wait_for(|| button.is_visible());
+    dialog.finish();
+}
+
+/// What was found for one choice does not stay if the check for another one fails.
+fn fail_to_check(library: &Library, copy: PathBuf) {
+    let updates = library.updates.as_ref().unwrap();
+    let nowhere = App::new(copy, VERSION, "http://127.0.0.1:1").unwrap();
+    let there = updates.installed.replace(nowhere);
+    let dialog = Dialog::open(library);
+    dialog.choose("Updates");
+    dialog.page::<gtk::DropDown>()[0].set_selected(0);
+    press(&dialog.window, "Check for _Updates");
+    wait_for(|| text(&dialog.window).contains("Could not read the list of versions"));
+    assert!(!updates.button.is_visible());
+    updates.installed.replace(there);
+    dialog.finish();
+    assert!(!updates.button.is_visible());
+}
+
+/// What was found for a choice does not stay if the user does not apply that.
+fn check_and_cancel(library: &Library) {
+    let button = &library.updates.as_ref().unwrap().button;
+    let dialog = Dialog::open(library);
+    dialog.choose("Updates");
+    dialog.page::<gtk::DropDown>()[0].set_selected(2);
+    press(&dialog.window, "Check for _Updates");
+    wait_for(|| button.is_visible());
+    press(&dialog.window, "_Cancel");
+    wait_for(|| !dialog.window.is_visible());
+    assert!(!button.is_visible());
 }
 
 /// The version that a restart starts.

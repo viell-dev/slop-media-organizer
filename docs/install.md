@@ -67,7 +67,8 @@ If the app does not start and says that it cannot mount itself, install the pack
 ## Updates
 
 The app looks for a newer version when it starts, and once a day while it is open. If there is one,
-the title bar has an **Update** button. It opens a window that shows what is new.
+the title bar has an **Update** button. It opens a window that shows what is new. You can choose
+[whether it also offers test versions](./settings.md#updates).
 
 **Update** in that window downloads the new version and checks that it is complete.
 

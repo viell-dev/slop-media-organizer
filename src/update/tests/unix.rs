@@ -19,7 +19,7 @@ fn an_update_takes_the_place_of_the_file() {
     let mode = fs::metadata(&new.place.path).unwrap().permissions().mode();
     assert_eq!(mode & 0o7777, 0o750);
     // It is not offered again before a restart.
-    assert_eq!(new.look().unwrap(), None);
+    assert_eq!(new.look(Channel::Stable).unwrap(), None);
     // The app that still runs knows that this is not its file any more.
     let again = installed.install();
     assert!(reason(again).contains("another file"), "{new:?}");
@@ -65,7 +65,7 @@ fn the_old_version_stays_if_there_is_anything_wrong_with_the_new_one() {
 fn an_update_needs_its_file_and_a_folder_that_it_can_write_to() {
     let server = one("0.1.0-alpha.2", program("0.1.0-alpha.2"), |_| {});
     let installed = Installed::new("0.1.0-alpha.1", &server);
-    let update = installed.app.look().unwrap().unwrap();
+    let update = installed.app.look(Channel::Stable).unwrap().unwrap();
     let control = Control {
         stop: &AtomicBool::new(false),
         progress: &|_| {},

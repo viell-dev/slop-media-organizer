@@ -493,7 +493,7 @@ impl Library {
             updates: paths
                 .copy
                 .clone()
-                .map(|app| Updates::new(app, settings.updates)),
+                .map(|app| Updates::new(app, settings.updates, settings.channel)),
             next: OnceCell::new(),
             panels: OnceCell::new(),
             settings: RefCell::new(settings),
@@ -1384,7 +1384,7 @@ impl Library {
         self.player.set_replay_gain(settings.replay_gain);
         self.player.set_crossfade(settings.crossfade);
         if let Some(updates) = &self.updates {
-            updates.set_wanted(settings.updates);
+            updates.set_wanted(settings.updates, settings.channel);
         }
         let custom = self.custom_tags.current();
         let searched = settings.search.targets(&custom) != old.search.targets(&custom);

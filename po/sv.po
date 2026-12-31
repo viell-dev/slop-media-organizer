@@ -11259,9 +11259,10 @@ msgstr "Under Metadata i filer väljer du vilka slags metadata som ska skrivas e
 msgid "A wrong choice can delete tags from many files with one save, and the app cannot bring them back. It can also put tags where other programs do not look for them."
 msgstr "Med fel inställningar kan taggar försvinna från många filer på en gång när du sparar. Appen kan inte återställa dem. Taggar kan också hamna på ställen där andra program inte letar efter dem."
 
+#. Translators: Updates is a page of the settings. Betas and alphas are test versions.
 #: src/ui/settings/advanced.rs
-msgid "Nothing is written before you save in the tag editor. Once unlocked, both pages stay unlocked."
-msgstr "Inget skrivs innan du sparar i taggredigeraren. När båda sidorna är upplåsta förblir de upplåsta."
+msgid "Nothing is written before you save in the tag editor. Once unlocked, both pages stay unlocked, and Updates can also offer betas and alphas."
+msgstr "Inget skrivs innan du sparar i taggredigeraren. När sidorna väl är upplåsta förblir de det, och under Uppdateringar kan du även välja beta- och alfaversioner."
 
 #: src/ui/settings/advanced.rs
 msgid "These settings are locked"
@@ -12071,6 +12072,55 @@ msgstr "Appen söker efter uppdateringar när den startar och en gång om dagen 
 #: src/ui/settings/updates.rs
 msgid "Updates"
 msgstr "Uppdateringar"
+
+#: src/ui/settings/updates.rs
+msgid "_Versions to offer"
+msgstr "_Versioner att erbjuda"
+
+#. Translators: The kinds of versions of the app that it offers as updates.
+#: src/ui/settings/updates.rs
+msgctxt "versions"
+msgid "Stable"
+msgstr "Stabila"
+
+#. Translators: A version that becomes the stable one if nobody finds a fault in it.
+#: src/ui/settings/updates.rs
+msgctxt "versions"
+msgid "Release candidates"
+msgstr "Releasekandidater"
+
+#: src/ui/settings/updates.rs
+msgctxt "versions"
+msgid "Betas"
+msgstr "Betaversioner"
+
+#: src/ui/settings/updates.rs
+msgctxt "versions"
+msgid "Alphas"
+msgstr "Alfaversioner"
+
+#: src/ui/settings/updates.rs
+msgid "Only finished versions."
+msgstr "Bara färdiga versioner."
+
+#: src/ui/settings/updates.rs
+msgid "Also versions that become the next stable one if nobody finds a fault in them."
+msgstr "Även versioner som blir nästa stabila version om ingen hittar något fel i dem."
+
+#: src/ui/settings/updates.rs
+msgid "Also versions that have all that is planned, but still need testing."
+msgstr "Även versioner som har allt som är planerat men behöver testas mer."
+
+#: src/ui/settings/updates.rs
+msgid "All versions, as soon as they are there. Alphas still change, and have had the least testing."
+msgstr "Alla versioner, så snart de finns. Alfaversioner förändras fortfarande och är de minst testade."
+
+#. Translators: {number} is a version such as 1.0.0. The user has a test version of it, such as
+#. 1.0.0-beta.2, and wants more finished ones.
+#: src/ui/settings/updates.rs
+#, rust-format
+msgid "You have a test version of {number}. The app also offers newer ones of it, until there is a version of the kind that you chose."
+msgstr "Du har en testversion av {number}. Appen erbjuder även nyare testversioner av den, tills det finns en version av det slag du har valt."
 
 #: src/ui/settings/values.rs
 msgid "Separators"

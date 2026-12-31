@@ -14,7 +14,7 @@ use gtk::{gio, glib, prelude::*};
 pub(in crate::ui) use media_organizer::update::App;
 use media_organizer::{
     VERSION, tr, tr_in,
-    update::{Control, Failure, Next, RELEASES_PAGE, Update},
+    update::{Channel, Control, Failure, Next, RELEASES_PAGE, Update},
 };
 
 use super::Library;
@@ -37,10 +37,14 @@ pub(in crate::ui) struct Updates {
     found: RefCell<Option<Update>>,
     /// What came of the last look.
     said: RefCell<String>,
+    /// Which versions that look was for.
+    looked_for: Cell<Channel>,
     /// Whether the user wants the app to look by itself.
     wanted: Cell<bool>,
-    /// Whether the user has asked for the look that goes on, or for the next one.
-    asked: Cell<bool>,
+    /// Which versions the app looks for by itself.
+    channel: Cell<Channel>,
+    /// The versions that the user has asked for, until the app has looked for them.
+    asked: Cell<Option<Channel>>,
     /// Whether the app looks right now.
     looking: Cell<bool>,
     /// Where the settings say what is known.
@@ -49,8 +53,8 @@ pub(in crate::ui) struct Updates {
 }
 
 impl Updates {
-    /// Look for newer versions if that is `wanted`, now and once a day.
-    pub(super) fn new(app: App, wanted: bool) -> Rc<Self> {
+    /// Look for newer versions of this `channel` if that is `wanted`, now and once a day.
+    pub(super) fn new(app: App, wanted: bool, channel: Channel) -> Rc<Self> {
         let button = gtk::Button::builder()
             .visible(false)
             .valign(gtk::Align::Center)
@@ -63,13 +67,15 @@ impl Updates {
             installed: RefCell::new(app),
             found: RefCell::default(),
             said: RefCell::default(),
+            looked_for: Cell::new(channel),
             wanted: Cell::new(false),
-            asked: Cell::new(false),
+            channel: Cell::new(channel),
+            asked: Cell::default(),
             looking: Cell::new(false),
             about: glib::WeakRef::new(),
             button,
         });
-        updates.set_wanted(wanted);
+        updates.set_wanted(wanted, channel);
         let weak = Rc::downgrade(&updates);
         glib::timeout_add_local(DAY, move || match weak.upgrade() {
             Some(updates) => {
@@ -83,23 +89,51 @@ impl Updates {
         updates
     }
 
-    pub(super) fn set_wanted(self: &Rc<Self>, wanted: bool) {
+    /// Follow the settings, whatever was checked for before.
+    pub(super) fn set_wanted(self: &Rc<Self>, wanted: bool, channel: Channel) {
+        self.channel.set(channel);
+        if self.asked.get().is_some() {
+            self.asked.set(Some(channel));
+        }
+        let other = self.looked_for.replace(channel) != channel;
         let before = self.wanted.replace(wanted);
-        if wanted && !before {
+        if other || (before && !wanted) {
+            self.forget();
+        }
+        if wanted && (other || !before) {
             self.look();
-        } else if before && !wanted {
-            self.said.take();
-            // The notes of an installed version are still of use.
-            if !self.is_updated() {
-                self.found.take();
-            }
         }
         self.show();
     }
 
-    /// Look for newer versions now, also if the app does not do that by itself.
-    pub(in crate::ui) fn check(self: &Rc<Self>) {
-        self.asked.set(true);
+    /// Forget what the last look has found.
+    fn forget(&self) {
+        self.said.take();
+        let found = self.found.take();
+        // The button for a restart shows what is known about the installed version.
+        let installed = self
+            .is_updated()
+            .then(|| self.installed.borrow().version().clone());
+        self.found
+            .replace(found.zip(installed).map(|(found, installed)| {
+                let mut notes = found.notes;
+                notes.retain(|(version, _)| *version <= installed);
+                Update {
+                    version: installed,
+                    notes,
+                    download: None,
+                }
+            }));
+    }
+
+    /// Drop what a check has found for a choice that the user did not keep.
+    pub(in crate::ui) fn end_choice(self: &Rc<Self>) {
+        self.set_wanted(self.wanted.get(), self.channel.get());
+    }
+
+    /// Look for newer versions of this `channel` now, also if the app does not do that by itself.
+    pub(in crate::ui) fn check(self: &Rc<Self>, channel: Channel) {
+        self.asked.set(Some(channel));
         self.look();
         self.show();
     }
@@ -110,17 +144,31 @@ impl Updates {
         }
         let updates = Rc::downgrade(self);
         let app = self.installed.borrow().clone();
+        let channel = self.asked.get().unwrap_or(self.channel.get());
         glib::spawn_future_local(async move {
             let asked = app.clone();
-            let looked = gio::spawn_blocking(move || asked.look()).await;
+            let looked = gio::spawn_blocking(move || asked.look(channel)).await;
             let Some(updates) = updates.upgrade() else {
                 return;
             };
             updates.looking.set(false);
-            let asked = updates.asked.take() || updates.wanted.get();
-            // An update that came meanwhile makes the answer an old one.
-            if asked && updates.installed.borrow().version() == app.version() {
-                updates.keep(looked.expect("looking does not panic"));
+            let by_itself = updates.wanted.get().then_some(updates.channel.get());
+            match updates.asked.get().or(by_itself) {
+                Some(wanted) if wanted == channel => {
+                    updates.asked.take();
+                    // An update that came meanwhile makes the answer an old one.
+                    if updates.installed.borrow().version() == app.version() {
+                        // A look that fails leaves what the last one has found, but not for
+                        // another choice.
+                        if updates.looked_for.replace(channel) != channel {
+                            updates.forget();
+                        }
+                        updates.keep(looked.expect("looking does not panic"));
+                    }
+                }
+                // The user has chosen other versions meanwhile.
+                Some(_) => updates.look(),
+                None => {}
             }
             updates.show();
         });

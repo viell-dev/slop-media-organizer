@@ -14,6 +14,11 @@ uses [Semantic Versioning](https://semver.org/).
 - The page that a new installation shows has a list with the languages, and the app starts again in
   the one that you choose. In **Settings → Appearance**, **Apply and Restart** does that at any time
   ([#660](https://github.com/viell-dev/slop-media-organizer/issues/660)).
+- **Versions to offer** under **Updates** in **Settings** chooses which updates the app offers: only
+  stable versions, as at first, or also release candidates, betas or alphas. The last two are there
+  once the advanced settings are unlocked. A test version always offers the later ones of the same
+  number until the stable version is there
+  ([#676](https://github.com/viell-dev/slop-media-organizer/issues/676)).
 
 ### Changed
 

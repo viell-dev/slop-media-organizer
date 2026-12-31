@@ -112,9 +112,19 @@ desktop session.
 
 ## Which version an update gets
 
-A test build updates to the newest build of any kind. A stable version only updates to stable
-ones. If a new version ever has to be installed in another way, the window of the update says
-where to download it.
+The app offers the newest version of the kind that you have chosen as [**Versions to
+offer**](./settings.md#updates), or a more finished one. With **Betas**, for example, it offers
+betas, release candidates and stable versions, whichever is the newest.
+
+If you have a test version, you are never stuck on it. With **Stable** and the version
+`1.1.0-alpha.2`, the app offers every newer version of `1.1.0`, so the later alphas, the betas and
+the release candidates. Once `1.1.0` or another newer stable version is there, it only offers that
+one, and then stable versions from there on.
+
+Up to `0.1.0-beta.2`, there is no such choice: a test version offers the newest one of any kind.
+
+If a new version ever has to be installed in another way, the window of the update says where to
+download it.
 
 GitHub answers 60 requests an hour for the list of versions from one address. On a large network,
 others can have used those up, and a look for a newer version fails until the hour is over.

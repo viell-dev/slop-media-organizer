@@ -27,7 +27,7 @@ fn an_update_gets_the_installer_and_starts_it() {
     let new = installed.install().unwrap();
     assert_eq!(new.version().to_string(), "0.1.0-alpha.2");
     // It is not offered again before a restart.
-    assert_eq!(new.look().unwrap(), None);
+    assert_eq!(new.look(Channel::Stable).unwrap(), None);
 
     // Nothing changes or deletes the installer before it is needed.
     let setup = new.place.setup.as_ref().unwrap().path.clone();
@@ -61,7 +61,7 @@ fn a_copy_that_no_installer_has_made_only_hears_of_newer_versions() {
     let server = one("0.1.0-alpha.2", program("0.1.0-alpha.2"), |_| {});
     let installed = Installed::new("0.1.0-alpha.1", &server);
     fs::remove_file(installed.folder.path().join(system::LIST)).unwrap();
-    let update = installed.app.look().unwrap().unwrap();
+    let update = installed.app.look(Channel::Stable).unwrap().unwrap();
     assert_eq!(update.version.to_string(), "0.1.0-alpha.2");
     assert_eq!(update.download, None);
     // This is a build from source.

@@ -109,8 +109,8 @@ pub(in crate::ui) fn open(
     });
     let applied = Rc::new(RefCell::new(settings));
     let buttons = Buttons::new();
-    let pages = pages(&draft, known, custom_tags, &buttons.restart);
     let lock = Lock::load(file);
+    let pages = pages(&draft, known, custom_tags, &lock, &buttons.restart);
     let stack = stack(&pages, &lock);
     let list = chooser(&pages, &stack);
     let dialog = dialog::modal(parent, tr!("Settings"), 860);
@@ -181,11 +181,15 @@ pub(in crate::ui) fn open(
     buttons.apply.connect_clicked(move |_| {
         keep();
     });
+    let updates = known.updates.clone();
     dialog.connect_close_request(glib::clone!(
         #[strong]
         applied,
         move |_| {
             show(applied.borrow().appearance);
+            if let Some(updates) = &updates {
+                updates.end_choice();
+            }
             glib::Propagation::Proceed
         }
     ));
@@ -260,11 +264,12 @@ fn pages(
     draft: &Rc<Draft>,
     known: &Known,
     custom_tags: &Rc<CustomTags>,
+    lock: &Rc<Lock>,
     restart: &gtk::Button,
 ) -> Rc<[Page]> {
     let restart = known.restart.is_some().then_some(restart);
     let updates = known.updates.as_ref();
-    let updates = updates.map(|updates| updates::page(draft, updates));
+    let updates = updates.map(|updates| updates::page(draft, updates, lock));
     let entry = known.menu_entry.as_ref();
     let entry = entry.map(|entry| menu_entry::page(draft, entry));
     [
