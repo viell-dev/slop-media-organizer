@@ -82,8 +82,11 @@ drive, or for new music that you want to check first.
 
 ## Several libraries
 
-One library is enough for most collections. A second one keeps things apart that you never want to
-see in one list, such as music and audiobooks.
+One library is enough for most collections. A second one is for a part of your collection that you
+look at in another way, or that you never want to see in one list with the rest. Each library has
+its own columns and its own sorting in the **Files** panel. One for classical music can show the
+composer, the work and the conductor, while the one for your other music starts with the artist and
+the title.
 
 1. Right-click **Entire collection** or **My Library** in **Navigation**, and choose **New
    Library**.
@@ -93,6 +96,14 @@ see in one list, such as music and audiobooks.
 
 Each library lists its own files, and **Entire collection** lists those of all libraries. The rows
 for artists, albums and other tags also cover all of them.
+
+With two or more libraries, the **Files** panel remembers these for each library and the folders in
+it: which [columns](./columns.md) it shows, their order and widths, and the sorting. **Entire
+collection**, **This device**, and the rows for tags together each have their own as well. A new
+library starts with the columns that you see when you make it.
+
+Everything else is the same for all libraries, such as the columns of the tag editor and of the
+playlist, your presets for columns, your custom tags, and the settings.
 
 The same menu has **Rename Library** and **Remove Library**. Removing a library does not touch the
 files on your drive. To put a folder into another library, right-click the folder and choose **Move
