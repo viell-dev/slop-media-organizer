@@ -293,6 +293,13 @@ pub(super) fn date_parts(mut frame: Frame, value: &str) -> Vec<Frame> {
 
 impl Tag {
     fn convert(&mut self, v4: bool, depth: usize) -> Result<()> {
+        // An `ID3v2.4` tag can still have parts of a date from before. In `ID3v2.3`, they would change
+        // the date.
+        let has_date = |frame: &Frame| matches!(&frame.id, b"TDRC" | b"TYER");
+        if self.v4 && !v4 && self.frames.iter().any(has_date) {
+            self.frames
+                .retain(|frame| !matches!(&frame.id, b"TDAT" | b"TIME"));
+        }
         let mut frames = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
             frames.extend(frame.convert(self, v4, depth)?);

@@ -717,6 +717,49 @@ fn dates_that_a_conversion_shortens_are_listed() -> Result<()> {
     Ok(())
 }
 
+/// An `ID3v2.4` tag has the whole date in `TDRC`. Some programs left the day and the month of `ID3v2.3`
+/// beside it, which would be a part of the date again in that version.
+#[test]
+fn old_parts_of_a_date_do_not_change_it_in_another_version() -> Result<()> {
+    for (date, held, is_new) in [
+        ((*b"TDRC", "2011"), "2011", true),
+        ((*b"TDRC", "2011-04-05"), "2011-04-05", true),
+        ((*b"TDRC", "2011-06-13T12:30"), "2011-06-13T12:30", false),
+        ((*b"TYER", "2011"), "2011", true),
+    ] {
+        for edits in [Fields::new(), edit(Title, "New"), edit(ReleaseDate, "1999")] {
+            let (_dir, path) = fixture("mp3")?;
+            let frames = [date, (*b"TDAT", "1306"), (*b"TIME", "1230")];
+            let frames = frames.map(|(id, text)| frame(id, 0, &[b"\0", text.as_bytes()].concat()));
+            seed_tag(&path, &tag(4, 0, &frames.concat()))?;
+            let custom = settings(|rules| rules.id3 = Id3Version::V3);
+            let before = tags::read(&path, &custom)?;
+            assert_eq!(before.fields[&ReleaseDate], [held]);
+
+            let plan = tags::plan(&before, &edits, None)?;
+            let is_edited = edits.contains_key(&ReleaseDate);
+            if !is_edited {
+                let lost = plan.lost.iter().map(|found| {
+                    let values = found.values.join("; ");
+                    format!("{} {values}", found.name)
+                });
+                let expected: &[&str] = if is_new {
+                    &["TDAT 1306", "TIME 1230"]
+                } else {
+                    &[]
+                };
+                assert_eq!(lost.collect::<Vec<_>>(), expected);
+            }
+            tags::save::Change::new(&before, plan).save(&path)?;
+            let after = tags::read(&path, &custom)?;
+            let expected = if is_edited { "1999" } else { held };
+            assert_eq!(after.fields[&ReleaseDate], [expected]);
+            assert!(!plan_of(&path, &custom)?.writes());
+        }
+    }
+    Ok(())
+}
+
 /// Ogg files keep empty comments, so there is nothing left to remove once they are empty.
 #[test]
 fn ogg_files_without_comments_have_nothing_to_remove() -> Result<()> {

@@ -127,6 +127,34 @@ impl Work<'_> {
         edits.any(|(edited, _)| names(self.kind.location(), edited, key))
     }
 
+    /// Whether a conversion to another version shortens a date with these `texts` that no edit replaces,
+    /// or leaves out an old part of one.
+    fn shortens(
+        &self,
+        key: &str,
+        texts: &[&str],
+        saved: &Items,
+        owner: Option<Field>,
+        values: &Values<'_>,
+    ) -> bool {
+        if self.before.is_none_or(|(kind, _)| kind == self.kind) {
+            return false;
+        }
+        let stays = text::texts(self.kind, saved, key);
+        if text::part_of_date(key) {
+            let date = saved.values("TDRC").first().copied().unwrap_or_default();
+            let is_there = texts.iter().all(|part| text::has_part(date, key, part));
+            return stays.is_empty() && !is_there;
+        }
+        if !text::id3_timestamp(key) || texts == stays {
+            return false;
+        }
+        // A tag with a value keeps it in another way, or has it listed. A date can also be in a field
+        // that its tag ignores.
+        let wanted = |field| values.wanted.get(&field).is_some_and(|v| !v.is_empty());
+        !owner.is_some_and(wanted)
+    }
+
     /// Whether a save changes anything of it.
     fn changes(&self) -> bool {
         if self.chapters.is_some() || self.pictures.is_some() {
@@ -1239,18 +1267,11 @@ impl Planner<'_> {
             // Musicians can go into the credits, and from there with another edit.
             let merged = musicians::merge(key, kind, work.kind);
             if !removed && !merged && !work.edited(&now) && !work.attached(key) {
-                // A conversion to another version can still shorten a date that no edit replaces,
-                // such as one in a field that its tag ignores. A tag with a value keeps it in
-                // another way, or has it listed.
-                if kind != work.kind && text::id3_timestamp(&now) && texts != stays {
-                    let wanted = |field| values.wanted.get(field).is_some_and(|v| !v.is_empty());
-                    match owners.peek() {
-                        None => add(None, &texts),
-                        Some((field, _)) if !wanted(field) => {
-                            add(Some(*field), &texts);
-                        }
-                        Some(_) => {}
-                    }
+                let owner = owners.peek().map(|(field, _)| *field);
+                if let Some((_, items)) = saved
+                    && work.shortens(&now, &texts, items, owner, values)
+                {
+                    add(owner.filter(|_| !text::part_of_date(&now)), &texts);
                 }
                 continue;
             }
