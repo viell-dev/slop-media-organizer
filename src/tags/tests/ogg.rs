@@ -194,12 +194,13 @@ fn chained_ogg_edits_only_the_first_stream() -> Result<()> {
     Ok(())
 }
 
-/// The sound as it is stored, by FFmpeg.
+/// The sound as it is stored, and as it is played, by FFmpeg. The first one says nothing about the start
+/// of the file, without which nothing plays.
 fn sound(path: &Path) -> Vec<u8> {
     let mut ffmpeg = Command::new("ffmpeg");
     ffmpeg.args(["-v", "quiet", "-i"]).arg(path);
-    let output = ffmpeg.args(["-c", "copy", "-f", "md5", "-"]).output();
-    output.unwrap().stdout
+    ffmpeg.args(["-c", "copy", "-f", "md5", "-", "-f", "md5", "-"]);
+    ffmpeg.output().unwrap().stdout
 }
 
 fn pages(mut bytes: &[u8]) -> Vec<&[u8]> {
@@ -269,6 +270,9 @@ fn a_damaged_page_that_a_save_would_make_worse_is_refused() -> Result<()> {
     // The whole page follows, as after a download that went on too early.
     let (first, rest) = VORBIS.split_at(pages(VORBIS)[0].len());
     files.push([first, &rest[..118], rest].concat());
+    // The next page begins in the last bytes of the one that breaks off.
+    let end = pages(VORBIS)[1].len();
+    files.extend((1..=3).map(|missing| [first, &rest[..end - missing], rest].concat()));
     // The end of the comments is missing.
     let (start, sound) = OPUS.split_at(pages(OPUS)[..2].concat().len());
     files.push([&start[..start.len() - 5], sound].concat());

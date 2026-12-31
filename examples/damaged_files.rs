@@ -357,11 +357,15 @@ fn save(path: &Path, bytes: &[u8], title: &str) -> bool {
     true
 }
 
-/// A checksum of the sound as it is stored, by FFmpeg.
+/// Checksums of the sound as it is stored, and as it is played, by FFmpeg. The first one says nothing
+/// about the start of an Ogg file, without which nothing plays.
 fn sound(path: &Path) -> Option<Vec<u8>> {
     let mut ffmpeg = Command::new("ffmpeg");
-    ffmpeg.args(["-v", "quiet", "-nostdin", "-i"]).arg(path);
+    // Damaged sound is no reason to fail.
+    ffmpeg.args(["-v", "quiet", "-nostdin", "-max_error_rate", "1", "-i"]);
+    ffmpeg.arg(path);
     ffmpeg.args(["-map", "0:a:0", "-c", "copy", "-f", "md5", "-"]);
+    ffmpeg.args(["-map", "0:a:0", "-f", "md5", "-"]);
     let output = ffmpeg.output().unwrap();
     output.status.success().then_some(output.stdout)
 }

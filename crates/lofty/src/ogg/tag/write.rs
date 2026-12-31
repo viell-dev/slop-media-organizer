@@ -161,8 +161,14 @@ fn refuse_damage<R: Read + Seek>(
 			continue;
 		}
 
-		let breaks_off = page.as_bytes()[4..].windows(4).any(|part| part == b"OggS");
-		if breaks_off || (has_sound && file.stream_position()? == end) {
+		// The next page can also begin in the last three bytes of this one
+		let after = file.stream_position()?;
+		let mut bytes = page.as_bytes();
+		file.by_ref().take(3).read_to_end(&mut bytes)?;
+		file.seek(SeekFrom::Start(after))?;
+
+		let breaks_off = bytes[4..].windows(4).any(|part| part == b"OggS");
+		if breaks_off || (has_sound && after == end) {
 			return Err(FileParseError::message(
 				Some(format),
 				"the start of the file is damaged",
