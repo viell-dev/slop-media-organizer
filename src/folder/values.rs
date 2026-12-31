@@ -314,7 +314,7 @@ pub(super) fn guesses(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Vec
         parts,
     };
     let is_edited = grid.values_edit(cell).is_some();
-    if before.len() < 2 && !is_edited {
+    if before.iter().any(|value| value.contains('\0')) || before.len() < 2 && !is_edited {
         return vec![divided];
     }
     let as_it_is = Guess {
@@ -333,11 +333,7 @@ pub(super) fn guesses(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Vec
 
 /// The split of the text of a valid cell that has several values, as an artist would store it.
 pub(super) fn split(grid: &Grid, cell: CellId) -> Option<String> {
-    let records = grid.source::<Records>()?;
-    let field = tag(records, cell)?;
-    let values = grid
-        .values_edit(cell)
-        .unwrap_or_else(|| records.values(cell.record, field, &grid.value(cell)));
+    let values = current(grid, cell)?;
     if values.len() < 2 {
         return None;
     }
