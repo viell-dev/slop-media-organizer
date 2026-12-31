@@ -194,6 +194,24 @@ Updates** looks for a newer one at once.
 is open. It asks GitHub for the list of versions, and sends nothing about your library. A new
 version is only installed if you choose that.
 
+**Versions to offer** is on **Stable** at first. It says how finished a new version has to be:
+
+| Choice                 | Offers                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| **Stable**             | Only finished versions                                                        |
+| **Release candidates** | Also versions that become the next stable one if nobody finds a fault in them |
+| **Betas**              | Also versions that have all that is planned, but still need testing           |
+| **Alphas**             | All versions, as soon as they are there. Alphas have had the least testing    |
+
+**Betas** and **Alphas** are only in the list once you have unlocked the advanced settings, on
+[Metadata in Files](./metadata.md#open-the-page). Before you choose one of them, make [a
+backup](./app-files.md#back-up-move-start-anew) of your library, and of the music that you edit with
+the app.
+
+If you have a test version that is less finished than your choice, the page says so. The app then
+[offers newer ones of it](./packages.md#which-version-an-update-gets) until there is one of your
+choice.
+
 ### About
 
 The name and the version of the app, as text that you can select and copy, for example into a

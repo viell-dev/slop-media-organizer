@@ -11257,8 +11257,9 @@ msgstr ""
 msgid "A wrong choice can delete tags from many files with one save, and the app cannot bring them back. It can also put tags where other programs do not look for them."
 msgstr ""
 
+#. Translators: Updates is a page of the settings. Betas and alphas are test versions.
 #: src/ui/settings/advanced.rs
-msgid "Nothing is written before you save in the tag editor. Once unlocked, both pages stay unlocked."
+msgid "Nothing is written before you save in the tag editor. Once unlocked, both pages stay unlocked, and Updates can also offer betas and alphas."
 msgstr ""
 
 #: src/ui/settings/advanced.rs
@@ -12068,6 +12069,55 @@ msgstr ""
 
 #: src/ui/settings/updates.rs
 msgid "Updates"
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgid "_Versions to offer"
+msgstr ""
+
+#. Translators: The kinds of versions of the app that it offers as updates.
+#: src/ui/settings/updates.rs
+msgctxt "versions"
+msgid "Stable"
+msgstr ""
+
+#. Translators: A version that becomes the stable one if nobody finds a fault in it.
+#: src/ui/settings/updates.rs
+msgctxt "versions"
+msgid "Release candidates"
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgctxt "versions"
+msgid "Betas"
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgctxt "versions"
+msgid "Alphas"
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgid "Only finished versions."
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgid "Also versions that become the next stable one if nobody finds a fault in them."
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgid "Also versions that have all that is planned, but still need testing."
+msgstr ""
+
+#: src/ui/settings/updates.rs
+msgid "All versions, as soon as they are there. Alphas still change, and have had the least testing."
+msgstr ""
+
+#. Translators: {number} is a version such as 1.0.0. The user has a test version of it, such as
+#. 1.0.0-beta.2, and wants more finished ones.
+#: src/ui/settings/updates.rs
+#, rust-format
+msgid "You have a test version of {number}. The app also offers newer ones of it, until there is a version of the kind that you chose."
 msgstr ""
 
 #: src/ui/settings/values.rs

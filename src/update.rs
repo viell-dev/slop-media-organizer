@@ -47,6 +47,20 @@ pub struct App {
     releases: String,
 }
 
+/// How finished a version is, from the most finished on. Who chooses one also gets those before it.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Channel {
+    /// It is meant for everyone.
+    #[default]
+    Stable,
+    /// It becomes the stable version if nobody finds a fault.
+    Candidate,
+    /// It has all that is planned, and faults are looked for.
+    Beta,
+    /// Things can still change in it.
+    Alpha,
+}
+
 /// A newer version of the app.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Update {
@@ -151,6 +165,19 @@ impl Next {
     }
 }
 
+impl Channel {
+    /// That of a version.
+    #[must_use]
+    pub fn of(version: &Version) -> Self {
+        match version.pre.split('.').next() {
+            None | Some("") => Self::Stable,
+            Some("rc") => Self::Candidate,
+            Some("beta") => Self::Beta,
+            Some(_) => Self::Alpha,
+        }
+    }
+}
+
 impl App {
     /// The copy that this process runs from, if that is an AppImage, or was packaged for Windows.
     #[must_use]
@@ -177,19 +204,22 @@ impl App {
         &self.version
     }
 
-    /// Look for a newer version than that. If the newest one has nothing to install, this is the
-    /// newest that has, which can know more about later ones.
+    /// Look for a newer version than that, which is `wanted` or more finished. A version that is less
+    /// finished itself gets there through later ones of the same number, and not into those of the next.
+    ///
+    /// If the newest one has nothing to install, this is the newest that has, which can know more
+    /// about later ones.
     ///
     /// # Errors
     /// Fails with the reason if the releases cannot be read.
-    pub fn look(&self) -> Result<Option<Update>, String> {
-        // The newest release is on the first page of the list. A stable version only gets stable
-        // ones, which can be far behind on it.
-        let stable = self.version.pre.is_empty();
-        let list = if stable {
+    pub fn look(&self, wanted: Channel) -> Result<Option<Update>, String> {
+        let own = Channel::of(&self.version);
+        // The list has the newest first, and one page of it has more than there are between two
+        // stable versions. If only those count, the last one has an address of its own.
+        let list = if own.max(wanted) == Channel::Stable {
             format!("{}/latest", self.releases)
         } else {
-            format!("{}?per_page=30", self.releases)
+            format!("{}?per_page=100", self.releases)
         };
         let unread =
             |error: &dyn Display| tr!("Could not read the list of versions: {error}", error);
@@ -207,17 +237,26 @@ impl App {
             Value::Array(releases) => releases,
             release => vec![release],
         };
+        let fits = |version: &Version| Channel::of(version) <= wanted;
+        let number = |version: &Version| (version.major, version.minor, version.patch);
+        let leads_there = |version: &Version| {
+            number(version) == number(&self.version) && Channel::of(version) <= own
+        };
         let newer = releases.iter().filter_map(|release| {
             let version = Version::parse(release["tag_name"].as_str()?).ok()?;
             let newer = version.cmp_precedence(&self.version).is_gt();
-            (newer && (version.pre.is_empty() || !stable)).then_some((version, release))
+            (newer && (fits(&version) || leads_there(&version))).then_some((version, release))
         });
         let mut newer: Vec<_> = newer.collect();
         newer.sort_by(|(one, _), (other, _)| other.cmp_precedence(one));
         let installs = self.place.installs();
         let download = |release: &Value| download(release).filter(|_| installs);
-        let usable = |(_, release): &(Version, &Value)| download(release).is_some();
-        let chosen = newer.iter().position(usable).unwrap_or(0);
+        let is_there = newer.iter().any(|(version, _)| fits(version));
+        let offers = |(version, _): &(Version, &Value)| fits(version) || !is_there;
+        let usable = |newer: &(Version, &Value)| offers(newer) && download(newer.1).is_some();
+        let chosen = newer.iter().position(usable);
+        let chosen = chosen.or_else(|| newer.iter().position(offers));
+        let chosen = chosen.unwrap_or_default();
         let notes = newer.iter().skip(chosen).map(|(version, release)| {
             let notes = release["body"].as_str().unwrap_or_default();
             // The line with the links for a first installation is not needed here.

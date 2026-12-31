@@ -97,11 +97,15 @@ Apps that are in use rely on what every release so far has had, so keep these as
   starts the new AppImage with it, and only installs it if that is the version of the release.
   `0.1.0-alpha.25` and `0.1.0-alpha.26` compare the name as well, so `AppRun` gives them the one
   that they have, `slop-media-organizer`.
-- A stable version only looks at GitHub's latest release, so a prerelease has to have that flag.
+- A stable version only looks at GitHub's latest release, unless the user wants test versions as
+  well. So a prerelease has to have that flag.
+- The part of the version after the hyphen starts with `alpha.`, `beta.` or `rc.`. It decides [who
+  gets the version](./docs/packages.md#which-version-an-update-gets): the app takes any other word
+  for an alpha.
 
 If a later version cannot be installed that way, leave the file with its name out. The app then
 offers the newest release that has it, and otherwise says where to download the new version. It
-shows the notes of all versions in between, as far as they are among the newest 30 releases.
+shows the notes of all versions in between, as far as they are among the newest 100 releases.
 
 Do not replace a published file. If a release turns out to be bad, publish a newer one: an
 AppImage never goes back by itself.

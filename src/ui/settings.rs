@@ -32,6 +32,7 @@ use media_organizer::{
     player::ReplayGain,
     rename::Replacements,
     tags::Custom,
+    update::Channel,
 };
 
 use self::search::Search;
@@ -101,6 +102,8 @@ pub(super) struct Settings {
     pub(super) subtracks_beside: bool,
     /// Whether to look for newer versions of the app, if it can update itself.
     pub(super) updates: bool,
+    /// How finished a newer version has to be to be offered.
+    pub(super) channel: Channel,
     /// Whether the application menu opens this copy of the app. Only the entry there knows that, not
     /// the settings file, so it is only right once [complete](Self::complete).
     pub(super) in_menu: bool,
@@ -128,6 +131,7 @@ impl Default for Settings {
             values: ValueRules::default(),
             subtracks_beside: false,
             updates: true,
+            channel: Channel::default(),
             in_menu: false,
             tags: Custom::default(),
         }
@@ -156,6 +160,7 @@ impl Settings {
             values: values::load(&file),
             subtracks_beside: subtracks::load(&file).unwrap_or(default.subtracks_beside),
             updates: updates::load(&file).unwrap_or(default.updates),
+            channel: updates::load_channel(&file).unwrap_or(default.channel),
             in_menu: default.in_menu,
             tags: default.tags,
         }
@@ -194,7 +199,7 @@ impl Settings {
         artists::store(&self.splitting, &file);
         values::store(&self.values, &file);
         subtracks::store(self.subtracks_beside, &file);
-        updates::store(self.updates, &file);
+        updates::store(self.updates, self.channel, &file);
         file
     }
 
@@ -214,6 +219,7 @@ impl Settings {
             values: self.values.clone(),
             subtracks_beside: self.subtracks_beside,
             updates: self.updates,
+            channel: self.channel,
             in_menu: (known.menu_entry.as_ref()).is_some_and(|entry| entry.opens() == Opens::This),
             tags: known.custom.clone(),
         }
@@ -255,6 +261,7 @@ mod tests {
         settings.converter = Some(PathBuf::from("/opt/ffmpeg"));
         settings.replay_gain = ReplayGain::Album;
         settings.updates = false;
+        settings.channel = Channel::Beta;
         settings.subtracks_beside = true;
         settings.crossfade = Crossfade {
             seconds: 12,

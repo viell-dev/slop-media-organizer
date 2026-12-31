@@ -240,6 +240,7 @@ pub(in crate::ui) fn look(app: &gtk::Application) {
 pub(in crate::ui) fn update(app: &gtk::Application) {
     updates::round_trip(app);
     updates::by_hand(app);
+    updates::channels(app);
     languages::round_trip(app);
     menu_entry::round_trip(app);
     about::round_trip(app);
