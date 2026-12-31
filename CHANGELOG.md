@@ -5,6 +5,28 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-31
+
+The third beta. The app is there in Swedish and British English, which agents have translated and no
+person has read through yet. There are packages for Debian, Ubuntu and Fedora, you choose which
+updates the app offers, and Space, J, K, L and I control the player. Agents have tried to break the
+app with damaged files, interrupted updates and unusual settings, and many of the corrections come
+from that.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` or later that was installed on Windows. With an older one there, run the new
+installer over it. If you use the tarball, extract it over an earlier build. The library, the custom
+tags, the settings, the playlist and the columns stay.
+
+To get the app in another language, open **Settings → Appearance**, choose one and then **Apply and
+Restart**. To get only some of the test versions from now on, unlock the advanced settings and
+choose under **Settings → Updates → Versions to offer**.
+
+Coming from `0.1.0-alpha.42` or later, the library index stays as it is, and you can go back to that
+build. From an older one, the first start upgrades the index and keeps [one copy of the old
+one](https://viell-dev.github.io/slop-media-organizer/packages#go-back-to-an-older-version) for 30
+days.
+
 ### Added
 
 - The app is there in British English and Swedish. Agents have translated it, and no person has read

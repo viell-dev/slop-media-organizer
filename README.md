@@ -20,22 +20,24 @@ begin.
 ## Download
 
 - **Windows 10 (22H2) and 11:**
-  [Media_Organizer-x86_64-setup.exe](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.2/Media_Organizer-x86_64-setup.exe),
+  [Media_Organizer-x86_64-setup.exe](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.3/Media_Organizer-x86_64-setup.exe),
   an installer. Edge and Windows may warn you about it.
   [What to do then](https://viell-dev.github.io/slop-media-organizer/install#if-windows-warns-you).
 - **Linux:**
-  [Media_Organizer-x86_64.AppImage](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.2/Media_Organizer-x86_64.AppImage),
+  [Media_Organizer-x86_64.AppImage](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.3/Media_Organizer-x86_64.AppImage),
   one file that runs on most desktops from 2024 or later.
   [How to start it](https://viell-dev.github.io/slop-media-organizer/install#linux).
+- **Debian 13, Ubuntu 24.04 and 26.04, Fedora 44 and 45**, for everyone on the computer:
+  [Media_Organizer-x86_64.deb](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.3/Media_Organizer-x86_64.deb)
+  or [Media_Organizer-x86_64.rpm](https://github.com/viell-dev/slop-media-organizer/releases/download/0.1.0-beta.3/Media_Organizer-x86_64.rpm).
+  [How to install them](https://viell-dev.github.io/slop-media-organizer/packages#debian-ubuntu-and-fedora).
 
-Both are for x86-64 processors, and update themselves. This is the test build `0.1.0-beta.2`, as
-no stable version exists yet.
+All are for x86-64 processors. The installer and the AppImage update themselves, and with the other
+two, the app says when there is a new version. This is the test build `0.1.0-beta.3`, as no
+stable version exists yet.
 
 - [Install it on Windows or Linux](https://viell-dev.github.io/slop-media-organizer/install) has
   the steps, the updates, and how to remove the app.
-- Starting with the next beta, the [packages for Debian, Ubuntu and Fedora](./docs/packages.md#debian-ubuntu-and-fedora)
-  install the app for everyone. Use `apt` or `dnf` to install a downloaded package, install a newer
-  one or remove the app.
 - [Other packages and older versions](https://viell-dev.github.io/slop-media-organizer/packages)
   also has the `.zip` for Windows and the archive for Linux, how to check a download, and how to
   back up the library and go back to an earlier build.
