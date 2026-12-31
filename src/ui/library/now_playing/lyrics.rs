@@ -52,6 +52,8 @@ pub(in crate::ui::library) struct Words {
     label: gtk::Label,
     /// Says which file they are from, if it is not the song.
     source: gtk::Label,
+    /// Says that there is more than what is shown.
+    more: gtk::Label,
     asked: RefCell<Asked>,
     lyrics: RefCell<Lyrics>,
     /// The bytes of the line that is heard.
@@ -74,13 +76,19 @@ impl Words {
             .hexpand(true)
             .css_classes(["card-title"])
             .build();
-        let source = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(pango::WrapMode::WordChar)
-            .css_classes(["dim-label"])
-            .visible(false)
-            .build();
+        let note = || {
+            gtk::Label::builder()
+                .xalign(0.0)
+                .wrap(true)
+                .wrap_mode(pango::WrapMode::WordChar)
+                .css_classes(["dim-label"])
+                .visible(false)
+                .build()
+        };
+        let (source, more) = (note(), note());
+        more.set_text(tr!(
+            "This is only the start, as the lyrics are too long to show here."
+        ));
         let label = gtk::Label::builder()
             .xalign(0.0)
             .wrap(true)
@@ -98,10 +106,12 @@ impl Words {
         widget.append(&title);
         widget.append(&source);
         widget.append(&label);
+        widget.append(&more);
         let words = Rc::new(Self {
             widget,
             label,
             source,
+            more,
             asked: RefCell::default(),
             lyrics: RefCell::default(),
             current: RefCell::default(),
@@ -196,7 +206,8 @@ impl Words {
     }
 
     fn update(self: &Rc<Self>) {
-        let (lyrics, source) = self.choose();
+        let (mut lyrics, source) = self.choose();
+        self.more.set_visible(lyrics.shorten());
         self.source.set_visible(source.is_some());
         if let Some(name) = source {
             // Translators: {file} is the name of the file beside the song that has the lyrics.
@@ -451,6 +462,11 @@ impl Words {
     /// Choose the line with this text, as a click on it does.
     pub(in crate::ui::library) fn click(&self, text: &str) {
         self.choose_line(self.label.text().find(text).unwrap());
+    }
+
+    /// Whether it says that there is more.
+    pub(in crate::ui::library) fn has_more(&self) -> bool {
+        self.more.is_visible()
     }
 
     /// Which file they are from, if it is not the song.

@@ -79,6 +79,10 @@ uses [Semantic Versioning](https://semver.org/).
 - A picture with more than 100 million pixels, such as 10,000 × 10,000, no longer fills the memory
   when its song plays or the tag editor lists it. The app does not show it, and it stays in the file
   ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
+- The window no longer stands still when a song plays that has very long lyrics or a very long title.
+  **Now Playing** shows the first 3,000 lines or 64 KB of the lyrics and says that there is more. The
+  file and the tag editor still have all of them
+  ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 

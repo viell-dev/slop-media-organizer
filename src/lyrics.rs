@@ -14,8 +14,13 @@ use std::{
 
 use crate::{encoding::decode, tr};
 
-/// The largest file that is read. Real ones have a few kilobytes.
-const LARGEST: u64 = 1 << 20;
+/// The largest file that is read, in bytes. Real ones have a few kilobytes.
+const LARGEST: usize = 1 << 20;
+
+/// How many bytes and lines of lyrics are shown at most, which is enough for a talk of an hour. The
+/// time for the layout of a text grows with the one times the other.
+const MOST_SHOWN: usize = 1 << 16;
+const MOST_LINES: usize = 3000;
 
 /// What a line at the start of an LRC file can say about it, other than its offset.
 const ABOUT: [&str; 12] = [
@@ -39,7 +44,8 @@ struct Line {
 }
 
 impl Lyrics {
-    /// Take these lyrics apart. A text without times stays as it is.
+    /// Take these lyrics apart. A text without times stays as it is, and so does one whose lines come
+    /// again so often that it would be larger than any lyrics are.
     #[must_use]
     pub fn new(text: &str) -> Self {
         let text = in_lines(text);
@@ -62,7 +68,9 @@ impl Lyrics {
                 before.push(line.trim());
             }
         }
-        if timed.is_empty() {
+        let lengths = timed.iter();
+        let lengths = lengths.map(|(starts, text)| starts.len() * (text.len() + 1));
+        if timed.is_empty() || lengths.sum::<usize>() > LARGEST {
             return Self {
                 text: text.into_owned(),
                 lines: Vec::new(),
@@ -100,6 +108,21 @@ impl Lyrics {
             });
         }
         lyrics
+    }
+
+    /// Keep only the start of a text that is so long that the window would stand still for its layout.
+    /// Says whether there was more.
+    pub fn shorten(&mut self) -> bool {
+        let mut breaks = self.text.match_indices('\n').map(|(at, _)| at);
+        let last = breaks.nth(MOST_LINES - 1).unwrap_or(self.text.len());
+        let end = self.text.floor_char_boundary(MOST_SHOWN).min(last);
+        let has_more = end < self.text.len();
+        if has_more {
+            self.text.truncate(end);
+            self.text.push('…');
+            self.lines.retain(|line| line.place.end <= end);
+        }
+        has_more
     }
 
     /// What there is to read.
@@ -185,10 +208,10 @@ pub fn beside(song: &Path) -> Option<PathBuf> {
 pub fn read(path: &Path) -> io::Result<String> {
     let mut bytes = Vec::new();
     File::open(path)?
-        .take(LARGEST + 1)
+        .take(LARGEST as u64 + 1)
         .read_to_end(&mut bytes)?;
     let (_, text) = decode(&bytes);
-    if u64::try_from(bytes.len()).is_ok_and(|length| length <= LARGEST) && !text.contains('\0') {
+    if bytes.len() <= LARGEST && !text.contains('\0') {
         Ok(in_lines(&text).into_owned())
     } else {
         Err(io::Error::other(tr!(
@@ -245,10 +268,12 @@ fn without_words(line: &str) -> String {
     while let Some((before, after)) = rest.split_once('<') {
         words.push_str(before);
         rest = after;
-        match after.split_once('>') {
-            Some((inside, after)) if time(inside).is_some() => {
+        // A time has no other one in it, so there is no need to look further than that.
+        let end = after.find(['<', '>']).unwrap_or_default();
+        match after[end..].strip_prefix('>') {
+            Some(after_time) if time(&after[..end]).is_some() => {
                 found = true;
-                rest = after;
+                rest = after_time;
             }
             _ => words.push('<'),
         }
@@ -323,6 +348,44 @@ mod tests {
         assert_eq!(starts, [1000, 2500, 5000, 5000]);
         assert_eq!(lyrics.start(lyrics.text().len() + 1), None);
         assert_eq!(lyrics.first(), Some(0..9));
+    }
+
+    #[test]
+    fn a_text_that_would_be_far_longer_stays_as_it_is() {
+        let long = "la ".repeat(1000);
+        let times = |number| "[00:01.00]".repeat(number);
+        let song = format!("{}{long}", times(300));
+        assert!(Lyrics::new(&song).is_timed());
+        let song = format!("{}{long}", times(400));
+        let lyrics = Lyrics::new(&song);
+        assert_eq!((lyrics.text(), lyrics.is_timed()), (&song[..], false));
+    }
+
+    #[test]
+    fn only_the_start_of_a_very_long_text_is_shown() {
+        for (line, lines, most) in [("la", 5000, 3000), (&"ø".repeat(50), 1000, 648)] {
+            let song = |lines| {
+                let lines = (0..lines).map(|at| format!("[{}:{}]{line}\n", at / 60, at % 60));
+                Lyrics::new(&lines.collect::<String>())
+            };
+            let (mut short, mut start, whole) = (song(most), song(lines), song(lines));
+            assert_eq!((short.shorten(), start.shorten()), (false, true));
+            assert_eq!(short, song(most));
+            let shown = start.text().strip_suffix('…').unwrap();
+            assert!(whole.text().starts_with(shown) && shown.lines().count() <= most + 1);
+            let end = u64::try_from(most).unwrap() * 1000;
+            assert_eq!(start.at(at(end - 1000)), whole.at(at(end - 1000)));
+            assert_eq!(start.next(at(end - 1000)), None);
+        }
+    }
+
+    #[test]
+    fn a_line_can_have_many_signs() {
+        // Looking for the end of a time from each of them to the end of the line would take an hour.
+        let signs = "<".repeat(4_000_000);
+        let words = without_words(&format!("{signs}<00:02.00>la"));
+        assert_eq!(words.len(), signs.len() + 2);
+        assert!(words.ends_with("<la"));
     }
 
     #[test]

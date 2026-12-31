@@ -74,11 +74,18 @@ pub(super) fn round_trip(app: &gtk::Application) {
         tags.save_to_path(&song, WriteOptions::new()).unwrap();
         fs::write(song.with_extension("lrc"), lines("File")).unwrap();
     }
+    let long = music.join("c.flac");
+    fs::copy(&silence, &long).unwrap();
+    let mut tags = VorbisComments::default();
+    for name in ["TITLE", "ARTIST", "LYRICS"] {
+        tags.push(name.into(), "La\n".repeat(50_000));
+    }
+    tags.save_to_path(&long, WriteOptions::new()).unwrap();
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.set_default_size(1000, 400);
     window.present();
-    wait_for(|| library.summary.text() == "Music · 2 files");
+    wait_for(|| library.summary.text() == "Music · 3 files");
     wait_for(|| library.state.borrow().is_idle());
 
     let player = &library.player;
@@ -141,6 +148,14 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| words.current().is_none());
     words.click("File 3.");
     assert_eq!(words.current(), None, "nothing is played");
+
+    // The window would stand still for minutes if it showed all of these texts.
+    assert!(!words.has_more());
+    input::double_click_row(&library.canvas, row(&library, "c.flac"));
+    wait_for(|| words.text().is_some_and(|text| text.starts_with("La\n")));
+    let labels = widgets::<gtk::Label>(&player.now_playing.widget);
+    let lengths = labels.iter().map(|label| label.text().lines().count());
+    assert!(lengths.max() == Some(3000) && words.has_more());
     window.close();
     wait_for(|| !window.is_visible());
 }

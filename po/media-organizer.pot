@@ -9420,6 +9420,10 @@ msgstr ""
 msgid "Cover of {album}"
 msgstr ""
 
+#: src/ui/library/now_playing/lyrics.rs
+msgid "This is only the start, as the lyrics are too long to show here."
+msgstr ""
+
 #. Translators: {file} is the name of the file beside the song that has the lyrics.
 #: src/ui/library/now_playing/lyrics.rs
 #, rust-format
