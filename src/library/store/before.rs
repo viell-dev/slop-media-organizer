@@ -25,7 +25,7 @@ fn place(conn: &Connection) -> Option<PathBuf> {
 /// Copy an index that is about to be upgraded, in place of an earlier copy.
 ///
 /// An upgrade that fails changes nothing, so it does not need the copy. It goes on without one if there
-/// is no room for it.
+/// is no room for it, and the earlier copy stays then. Its date shows that it is from another upgrade.
 pub(super) fn keep(conn: &Connection) {
     let Some(copy) = place(conn) else { return };
     // A copy that is cut off must not look like one that is complete.
@@ -36,6 +36,10 @@ pub(super) fn keep(conn: &Connection) {
         .is_err()
     {
         let _ = fs::remove_file(&new);
+    } else if let Some(folder) = copy.parent() {
+        // A power cut must not take the copy and leave the upgrade. Windows does not open a folder like
+        // this, and only has the copy by then as a rule.
+        let _ = fs::File::open(folder).and_then(|folder| folder.sync_all());
     }
 }
 

@@ -128,27 +128,31 @@ the versions that do this.
 
 Before such a change, the app makes a copy of the library, `library-before-update.sqlite3` in
 [the folder of the app](./app-files.md#the-folders). There is only ever one: the next change of the
-form replaces it, and the app deletes it once it is 30 days old. If the drive has no room for it, there
-is none.
+form replaces it, and the app deletes it once it is 30 days old. If the drive has no room for a new
+copy, the update goes on without one, and an earlier copy stays. The date of the copy is the day of
+the update that it was made for.
 
 To go back:
 
 1. Close the app.
-2. If the version that you go back to is from before the change, delete `library.sqlite3` in that
-   folder, and every file beside it whose name starts with `library.sqlite3`. Then rename
-   `library-before-update.sqlite3` to `library.sqlite3`.
-3. Install the older version. With the AppImage, download it from its release and put it in the
-   place of the file. On Windows, open the installer of the older version. With the archive,
-   unpack the older one over the files that are there.
+2. If the version that you go back to is from before the change, make a new folder anywhere, such as
+   `newer library`. Move `library.sqlite3` into it, and every file beside it whose name starts with
+   `library.sqlite3`. They belong together.
+3. If there is a copy from the day of the update, rename `library-before-update.sqlite3` to
+   `library.sqlite3`. Without one, the older version starts with an empty library: add your folders
+   again. Your settings stay in both cases.
+4. Download the older version from its
+   [release](https://github.com/viell-dev/slop-media-organizer/releases), and
+   [install it](./install.md) as you did the first time, in place of the newer one.
+5. Open it, and look whether your library is there. Only then delete the folder of step 2. With the
+   files in it, you can go forward again to where you were.
 
-The library is then as it was before the update. Files that you have added or changed since then are
-read again. What [only the library knew](./library-only.md) and you have changed since then is lost.
+With the copy, the library is as it was before the update. Files that you have added or changed since
+then are read again. What [only the library knew](./library-only.md) and you have changed since then
+is lost, and without a copy, all of that is.
 
 To keep a copy for longer, or to go back further, [make a
-backup](./app-files.md#back-up-move-start-anew) before you update. Without any copy, the older
-version can only start with an empty library: [start anew](./app-files.md#back-up-move-start-anew),
-and add your folders again. The tags in your files are read again. What only the library knew is lost
-then.
+backup](./app-files.md#back-up-move-start-anew) before you update.
 
 ## Builds up to 0.1.0-alpha.26 on Linux
 

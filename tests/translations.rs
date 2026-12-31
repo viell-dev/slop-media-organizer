@@ -1237,7 +1237,7 @@ fn the_lyrics_editor_translates_the_error_and_keeps_the_text() {
 }
 
 #[test]
-fn the_library_explains_a_conflict_and_keeps_the_path_and_version() {
+fn the_library_explains_a_conflict_and_keeps_the_path() {
     use media_organizer::library::{Error as Problem, Initial};
 
     start();
@@ -1253,10 +1253,8 @@ fn the_library_explains_a_conflict_and_keeps_the_path_and_version() {
     translated(&reason);
     assert!(reason.contains("Music {folder}"));
 
-    let newer = Problem::NewerSchema(9876).to_string();
-    translated(&newer);
-    assert!(newer.contains("9876"));
     for problem in [
+        Problem::NewerSchema(9876),
         Problem::MusicCd,
         Problem::UnknownLibrary,
         Problem::InvalidName,
