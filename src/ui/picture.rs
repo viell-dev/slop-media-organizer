@@ -4,7 +4,12 @@
 use std::{cell::RefCell, fs, path::PathBuf};
 
 use gtk::{cairo, gdk, gio, glib, prelude::*};
-use media_organizer::{folder::pictures::Source, issues::full, tags::pictures::Picture, tr};
+use media_organizer::{
+    folder::pictures::Source,
+    issues::full,
+    tags::pictures::{Picture, has_room},
+    tr,
+};
 use tempfile::TempDir;
 
 use super::file_manager;
@@ -44,6 +49,11 @@ pub(super) async fn open(window: gtk::Window, source: Source) {
     }
 }
 
+/// Unpack a picture. There is none if it is damaged, in an unknown format or far too large.
+pub(super) fn unpack(bytes: &glib::Bytes) -> Option<gdk::Texture> {
+    has_room(bytes).then(|| gdk::Texture::from_bytes(bytes).ok())?
+}
+
 fn copy(source: &Source) -> Result<(TempDir, PathBuf), String> {
     write(glib::Bytes::from_owned(source.read()?))
 }
@@ -70,9 +80,9 @@ impl Preview {
     /// The most pixels on each side, which is enough for a screen that shows two for each one.
     const MOST: i32 = 2 * Self::SIDE;
 
-    /// `None` if the picture is damaged or its format is not supported.
+    /// `None` if the picture is damaged or too large, or its format is not supported.
     pub(super) fn of(bytes: &[u8]) -> Option<Self> {
-        let texture = gdk::Texture::from_bytes(&glib::Bytes::from(bytes)).ok()?;
+        let texture = unpack(&glib::Bytes::from(bytes))?;
         let size = (texture.width(), texture.height());
         let texture = if size.0.max(size.1) > Self::MOST {
             smaller(&texture, Self::MOST).ok()?
@@ -129,8 +139,9 @@ fn smaller(texture: &gdk::Texture, most: i32) -> Result<gdk::Texture, cairo::Err
 /// Only give the desktop a decodable image. Keep JPEG, TIFF and PNG as they are, and export other
 /// pictures in a format that also has a viewer on Windows.
 fn write(data: glib::Bytes) -> Result<(TempDir, PathBuf), String> {
-    let texture = gdk::Texture::from_bytes(&data)
-        .map_err(|_| tr!("The picture is damaged or its format is not supported."))?;
+    let texture = unpack(&data).ok_or(tr!(
+        "The picture is damaged or its format is not supported."
+    ))?;
     let (name, bytes) = if data.starts_with(&[0xff, 0xd8, 0xff]) {
         ("picture.jpg", data)
     } else if data.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -171,6 +182,22 @@ fn a_preview_has_the_whole_picture() {
     let pixel = |x: usize| &pixels[(12 * 96 + x) * 4..][..4];
     assert_eq!([pixel(2), pixel(93)], [[0, 0, 255, 255], [255, 0, 0, 255]]);
     assert!(Preview::of(&png[..60]).is_none());
+}
+
+#[test]
+fn a_picture_that_is_far_too_large_is_not_unpacked() {
+    // It has 256 colors, all black, and ends before the first run of pixels. The rest is black then.
+    let start = b"BM\0\0\0\0\0\0\0\0\x36\x04\0\0\x28\0\0\0";
+    let bmp = |side: i32| {
+        let side = side.to_le_bytes();
+        let rest = [&[1, 0, 8, 0, 1][..], &[0; 23 + 256 * 4], &[0, 1]];
+        [start, &side[..], &side, &rest.concat()].concat()
+    };
+    assert_eq!(
+        Preview::of(&bmp(100)).map(|preview| preview.size()),
+        Some((100, 100))
+    );
+    assert!(Preview::of(&bmp(10_001)).is_none());
 }
 
 #[test]

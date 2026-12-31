@@ -33,6 +33,9 @@ uses [Semantic Versioning](https://semver.org/).
   many from a shop do. Until now, that video played from its start, and the menu only came when you
   chose **Disc Menu** once more
   ([#657](https://github.com/viell-dev/slop-media-organizer/issues/657)).
+- A picture with more than 100 million pixels, such as 10,000 × 10,000, no longer fills the memory
+  when its song plays or the tag editor lists it. The app does not show it, and it stays in the file
+  ([#661](https://github.com/viell-dev/slop-media-organizer/issues/661)).
 
 ## [0.1.0-beta.2] - 2026-12-30
 
