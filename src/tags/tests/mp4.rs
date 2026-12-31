@@ -33,6 +33,21 @@ fn refused(original: &[u8], title: &str, reason: &str) -> Result<()> {
     Ok(())
 }
 
+/// A save can move the sound, and then changes the table with its positions. A wrong count must not
+/// make it write over what follows the table, such as the next track.
+#[test]
+fn a_table_of_positions_with_too_large_a_count_is_refused() -> Result<()> {
+    let video = include_bytes!("../../../tests/videos/video.mp4");
+    let table = video.windows(4).position(|name| name == b"stco").unwrap();
+    let mut damaged = video.to_vec();
+    damaged[table + 11] += 1;
+    refused(&damaged, "Another title", "size")?;
+    // The other kind of table has twice as many bytes for each.
+    let mut damaged = video.to_vec();
+    damaged[table..table + 4].copy_from_slice(b"co64");
+    refused(&damaged, "Another title", "size")
+}
+
 /// The header of such a file says that it has no length, or only has that of the first part.
 #[test]
 fn fragments_have_a_duration() -> Result<()> {

@@ -1,7 +1,7 @@
 use super::{Result, Title, change, edit, fixture, fs, read, settings};
 use crate::tags::{self, Fields, Location, Use};
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
-use std::time::Duration;
+use std::{path::Path, process::Command, time::Duration};
 
 // Each goes with the shorter tone of the same format in tests/fixtures.
 // ffmpeg -f lavfi -i sine=r=16000:d=1 -metadata title=Second -fflags +bitexact -flags:a +bitexact
@@ -15,6 +15,12 @@ const FLAC: &[u8] = include_bytes!("second.oga");
 const VORBIS: &[u8] = include_bytes!("second.ogg");
 const OPUS: &[u8] = include_bytes!("second.opus");
 const SPEEX: &[u8] = include_bytes!("second.spx");
+// These are the same ones, but the pages of the comments and the first page of sound are a single one.
+const JOINED: [&[u8]; 3] = [
+    include_bytes!("joined.ogg"),
+    include_bytes!("joined.opus"),
+    include_bytes!("joined.spx"),
+];
 
 #[test]
 fn ogg_flac_with_an_unknown_header_count_keeps_the_picture_block() -> Result<()> {
@@ -183,6 +189,90 @@ fn chained_ogg_edits_only_the_first_stream() -> Result<()> {
             change(&data, &Fields::new())?.save(&path)?;
             assert!(!read(&path)?.fields.contains_key(&Title));
             assert!(fs::read(&path)?.ends_with(second), "{ext}");
+        }
+    }
+    Ok(())
+}
+
+/// The sound as it is stored, by FFmpeg.
+fn sound(path: &Path) -> Vec<u8> {
+    let mut ffmpeg = Command::new("ffmpeg");
+    ffmpeg.args(["-v", "quiet", "-i"]).arg(path);
+    let output = ffmpeg.args(["-c", "copy", "-f", "md5", "-"]).output();
+    output.unwrap().stdout
+}
+
+fn pages(mut bytes: &[u8]) -> Vec<&[u8]> {
+    let mut pages = Vec::new();
+    while !bytes.is_empty() {
+        let (header, segments) = bytes.split_at(27);
+        let sizes = &segments[..usize::from(header[26])];
+        let size: usize = sizes.iter().map(|size| usize::from(*size)).sum();
+        let (page, rest) = bytes.split_at(header.len() + sizes.len() + size);
+        pages.push(page);
+        bytes = rest;
+    }
+    pages
+}
+
+/// How the checksum of a page differs from the right one, which is zero for a page that is fine.
+fn error(page: &[u8]) -> u32 {
+    let (before, rest) = page.split_at(22);
+    let (stated, after) = rest.split_at(4);
+    let bytes = before.iter().chain(&[0; 4]).chain(after);
+    let right = bytes.fold(0, |sum, byte| {
+        (0..8).fold(sum ^ (u32::from(*byte) << 24), |sum, _| {
+            (sum << 1) ^ if sum >> 31 == 1 { 0x04c1_1db7 } else { 0 }
+        })
+    });
+    right ^ u32::from_le_bytes(stated.try_into().unwrap())
+}
+
+/// Players skip a page with a wrong checksum. After a save that made it right, they would play the noise
+/// in it.
+#[test]
+fn a_damaged_page_stays_as_it_is() -> Result<()> {
+    for (file, first) in [(VORBIS, 2), (OPUS, 2), (SPEEX, 2), (FLAC, 4)] {
+        let mut damaged = file.to_vec();
+        let start = pages(file)[..first].concat().len();
+        damaged[start + 200] ^= 1;
+        let (_dir, path) = fixture("ogg")?;
+        fs::write(&path, &damaged)?;
+        let before = sound(&path);
+        // The comments need more pages for this, so all that follow get other numbers.
+        change(&read(&path)?, &edit(Title, &"Long ".repeat(4000)))?.save(&path)?;
+        let saved = fs::read(&path)?;
+        let (old, new) = (&pages(&damaged)[first..], pages(&saved));
+        let new = &new[new.len() - old.len()..];
+        assert_ne!(error(old[0]), 0);
+        for (old, new) in old.iter().zip(new) {
+            assert_ne!(old[18..22], new[18..22]);
+            assert!(old[..18] == new[..18] && old[26..] == new[26..]);
+            assert_eq!(error(old), error(new));
+        }
+        assert_eq!(sound(&path), before);
+    }
+    Ok(())
+}
+
+/// The first sound can be on the page on which the comments end. A save makes a new page for it.
+#[test]
+fn sound_on_a_page_with_comments_stays() -> Result<()> {
+    let long = "Long ".repeat(4000);
+    for file in JOINED {
+        for titles in [["S", &long], [&long, "S"]] {
+            let (_dir, path) = fixture("ogg")?;
+            fs::write(&path, file)?;
+            let before = sound(&path);
+            assert_ne!(before, b"");
+            // The second save finds the page that the first one made.
+            for title in titles {
+                change(&read(&path)?, &edit(Title, title))?.save(&path)?;
+                assert_eq!(sound(&path), before);
+                let saved = fs::read(&path)?;
+                let errors = pages(&saved).into_iter().map(error);
+                assert_eq!(errors.max(), Some(0));
+            }
         }
     }
     Ok(())

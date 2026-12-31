@@ -109,7 +109,9 @@ where
 		.map_err(|e| FileEncodingError::new(format, e.into()))? as u32;
 
 	let mut idx = 0;
-	if let Some(page) = remainder_page {
+	if let Some(mut page) = remainder_page {
+		// This page is a new one, so it has no checksum yet
+		page.gen_crc();
 		write_page(&mut file, page, pages_written + idx)?;
 		idx += 1;
 	}
@@ -141,10 +143,17 @@ fn write_page<W: Write>(
 	mut page: ogg_pager::Page,
 	seq_number: u32,
 ) -> std::io::Result<()> {
-	let header = page.header_mut();
-	header.sequence_number = seq_number;
+	// Players skip a page with a wrong checksum. They have to do so afterwards, so its error stays
+	let stated = page.header().checksum();
 	page.gen_crc();
-	writer.write_all(&page.as_bytes())?;
+	let error = page.header().checksum() ^ stated;
+
+	page.header_mut().sequence_number = seq_number;
+	page.gen_crc();
+	let checksum = page.header().checksum() ^ error;
+	let mut bytes = page.as_bytes();
+	bytes[22..26].copy_from_slice(&checksum.to_le_bytes());
+	writer.write_all(&bytes)?;
 
 	Ok(())
 }
