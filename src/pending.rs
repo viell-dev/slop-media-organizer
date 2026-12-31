@@ -4,12 +4,15 @@ use std::{
     ffi::OsStr,
     fs::{self, File},
     io::{self, Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
+    thread,
+    time::{Duration, Instant},
 };
 
 use tempfile::{Builder, NamedTempFile, TempPath};
 
-use crate::stat::Stat;
+use crate::{issues::is_in_use, stat::Stat};
 
 // A leading dot can leave even the finished file hidden on a Samba share.
 const PREFIX: &str = "~media-organizer-";
@@ -18,11 +21,88 @@ const LOCK: &str = "lock";
 const COPY: &str = "tmp";
 const DIGITS: usize = 16;
 
+/// How often to look whether another program has let go of a copy, and for how long.
+const PAUSE: Duration = Duration::from_secs(1);
+const LONGEST: Duration = Duration::from_secs(60);
+
+/// The locks of copies that another program keeps, and since when.
+static KEPT: Mutex<Vec<(PathBuf, Instant)>> = Mutex::new(Vec::new());
+
+/// A copy that is removed when this is dropped, unless it is in its place by then.
 #[derive(Debug)]
 pub(crate) struct Pending {
     pub path: TempPath,
-    // Drop the lock last, after giving up the name of the copy.
-    _lock: Option<NamedTempFile>,
+    lock: Option<NamedTempFile>,
+}
+
+impl Pending {
+    /// Leave the copy alone, as it has got its name.
+    pub(crate) fn placed(mut self) {
+        self.path.disable_cleanup(true);
+        if let Some(lock) = self.lock.take() {
+            unlock(lock);
+        }
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        let Some(lock) = self.lock.take() else {
+            return;
+        };
+        self.path.disable_cleanup(true);
+        match fs::remove_file(&self.path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                // Without its lock, nothing would say later that the copy can go.
+                let lock = release(lock);
+                if is_in_use(&error) {
+                    remove_later(lock);
+                }
+            }
+            _ => unlock(lock),
+        }
+    }
+}
+
+/// Remove the lock of a copy that is not there any more.
+fn unlock(lock: NamedTempFile) {
+    let lock = release(lock);
+    if fs::remove_file(&lock).is_err_and(|error| is_in_use(&error)) {
+        remove_later(lock);
+    }
+}
+
+/// Let go of a lock, but leave its file. The errors of `tempfile` do not say if that is in use.
+fn release(mut lock: NamedTempFile) -> PathBuf {
+    lock.disable_cleanup(true);
+    lock.path().to_owned()
+}
+
+/// Remove a lock and its copy, if that is still there, when the program that keeps one of them lets go.
+/// If that takes long or the app ends, the next refresh of the folder does it.
+fn remove_later(lock: PathBuf) {
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    kept.push((lock, Instant::now()));
+    if kept.len() > 1 {
+        // The thread for the others is still there.
+        return;
+    }
+    let remove = || {
+        loop {
+            thread::sleep(PAUSE);
+            let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.retain(|(lock, since)| {
+                since.elapsed() < LONGEST && clean(lock).is_err_and(|error| is_in_use(&error))
+            });
+            if kept.is_empty() {
+                return;
+            }
+        }
+    };
+    let thread = thread::Builder::new().name("unfinished copies".into());
+    if thread.spawn(remove).is_err() {
+        kept.clear();
+    }
 }
 
 /// Keep the lock on a separate file. FFmpeg and Windows open the copy themselves, and
@@ -40,7 +120,7 @@ pub(crate) fn create(
     // A drive without locks can still save. Without a complete lock file a refresh
     // will leave the copy alone, even after a crash.
     let lock = mark(&path, &file).ok();
-    Ok((file, Pending { path, _lock: lock }))
+    Ok((file, Pending { path, lock }))
 }
 
 fn mark(path: &Path, file: &File) -> io::Result<NamedTempFile> {
@@ -191,6 +271,40 @@ mod tests {
         }
         clean(&lock)?;
         assert!(song.exists() && !lock.exists());
+        Ok(())
+    }
+
+    /// Some programs that look at each new file keep it from others meanwhile.
+    #[cfg(windows)]
+    #[test]
+    fn a_copy_that_another_program_keeps_goes_when_it_lets_go() -> io::Result<()> {
+        use windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+        use crate::testing::keep;
+
+        let dir = tempfile::tempdir()?;
+        let unfinished = || create(dir.path(), |path| File::create_new(path));
+        let (file, copy) = unfinished()?;
+        drop(file);
+        let kept_copy = keep(&copy.path, FILE_SHARE_READ);
+        let lock = copy.path.with_extension(LOCK);
+        drop(copy);
+        assert!(clean(&lock).is_err_and(|error| is_in_use(&error)));
+        // Of another one that gets its name, only the lock is kept.
+        let (_, copy) = unfinished()?;
+        let lock = copy.path.with_extension(LOCK);
+        let kept_lock = keep(&lock, FILE_SHARE_READ | FILE_SHARE_WRITE);
+        fs::rename(&copy.path, dir.path().join("song"))?;
+        copy.placed();
+        assert_eq!(fs::read_dir(dir.path())?.count(), 4);
+
+        drop((kept_copy, kept_lock));
+        let start = Instant::now();
+        while fs::read_dir(dir.path())?.count() > 1 {
+            assert!(start.elapsed() < Duration::from_secs(20));
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(dir.path().join("song").exists());
         Ok(())
     }
 

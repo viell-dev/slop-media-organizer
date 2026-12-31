@@ -71,7 +71,8 @@ Close the app before any of these.
 - **The folder `incoming`** in a library folder, for
   [new files](./renaming.md#new-files-wait-in-the-folder-incoming).
 - **An unfinished copy** named `~media-organizer-….tmp`, with a `.lock` file, if a save was
-  interrupted. [Known limits](./limits.md#editing-and-saving) says how they go.
+  interrupted, or another program had the copy open. [Known
+  limits](./limits.md#editing-and-saving) says how they go.
 
 Everything else that the app changes in your music folders is what you ask for: a save, a rename,
 a conversion, a rip or a delete.

@@ -135,7 +135,7 @@ impl Substitute {
             target,
             source,
             stat,
-            mut copy,
+            copy,
         } = self;
         if path.canonicalize()? != target || Stat::at(&target)? != stat {
             return Err(Error::ChangedDuringSave);
@@ -143,7 +143,7 @@ impl Substitute {
         // SMB servers may refuse replacement while a handle to the target is open.
         drop(source);
         system::replace(&copy.path, &target)?;
-        copy.path.disable_cleanup(true);
+        copy.placed();
         Ok(target)
     }
 }
