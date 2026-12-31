@@ -15,7 +15,7 @@ use media_organizer::{
     tags::{is_on_cd, number_on_cd},
 };
 
-use super::{Library, printable, worker::Job};
+use super::{Library, live::Live, printable, worker::Job};
 use crate::ui::{
     convert::{Change, GetSettings, Opening, RipOpening, Settings, TagSettings, open, open_rip},
     settings::CONVERTING,
@@ -51,12 +51,30 @@ impl Library {
         };
         let paths = selection.files.iter().map(|(_, path)| &**path);
         if let Some((folder, songs)) = songs_of_cd(paths) {
-            self.rip(window.upcast_ref(), folder, songs);
+            self.rip(window.upcast_ref(), folder, Some(songs));
         }
     }
 
-    /// Open **Rip Songs** on these songs of the CD that a folder stands for.
-    pub(super) fn rip(self: &Rc<Self>, window: &gtk::Window, folder: PathBuf, songs: Vec<u8>) {
+    /// Open **Rip Songs** on all songs of the CD that is listed, also those that a search leaves out.
+    pub(super) fn rip_listed(self: &Rc<Self>) {
+        let folder = {
+            let mut state = self.state.borrow_mut();
+            // A folder still waiting to be shown would change the list under the window.
+            state.requested = None;
+            state.live.as_ref().and_then(Live::cd).map(Path::to_owned)
+        };
+        if let Some((window, folder)) = self.window.upgrade().zip(folder) {
+            self.rip(window.upcast_ref(), folder, None);
+        }
+    }
+
+    /// Open **Rip Songs** on these songs of the CD that a folder stands for, or on all of them.
+    pub(super) fn rip(
+        self: &Rc<Self>,
+        window: &gtk::Window,
+        folder: PathBuf,
+        songs: Option<Vec<u8>>,
+    ) {
         let tags = self.this.clone();
         let libraries = {
             let state = self.state.borrow();

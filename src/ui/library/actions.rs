@@ -61,6 +61,7 @@ impl Library {
         add("rename-files", &["F2"], Self::rename_selection);
         add("convert-files", &[], Self::convert_selection);
         add("rip-songs", &[], Self::rip_selection);
+        add("rip-listed", &[], Self::rip_listed);
         add("forget-files", &[], Self::forget_selection);
         add("delete-files", &[], Self::delete_selection);
         add("delete-from-playlist", &[], Self::delete_listed);
@@ -234,6 +235,7 @@ impl Library {
         // A folder or drive under This device needs no index.
         let place = matches!(target, Some(Target::Place(_) | Target::Drive(_)));
         let editable = (idle || place && free) && selected;
+        let lists_cd = state.live.as_ref().is_some_and(|live| live.cd().is_some());
         let refreshable = idle && !state.roots.is_empty();
         // Before the stored playlist is there, songs would end up in front of it.
         let has_playlist = state.ready || state.unavailable;
@@ -261,6 +263,7 @@ impl Library {
             // The library has to take the new files.
             ("convert-files", idle && selected),
             ("rip-songs", idle && selected),
+            ("rip-listed", idle && lists_cd),
             ("forget-files", idle && files),
             ("delete-files", idle && files),
             ("delete-from-playlist", idle && listed),

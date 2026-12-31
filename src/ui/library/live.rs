@@ -27,7 +27,7 @@ use media_organizer::{
         self as index, Content, Edited, Entry, FileId, Files, LibraryId, ListState, LiveEvent,
         Presence, Root, RootId, Song, Songs, Texts,
     },
-    tags::Kept,
+    tags::{Kept, is_on_cd, may_be_cd},
     tr, tr_count,
 };
 
@@ -133,6 +133,13 @@ impl Live {
             latest: HashMap::new(),
             texts: Texts::default(),
         }
+    }
+
+    /// The folder, if it is a CD with songs that are listed.
+    pub(super) fn cd(&self) -> Option<&Path> {
+        let is_song = |entry: &Rc<Entry>| is_on_cd(&self.folder.join(&entry.path));
+        let is_cd = may_be_cd(&self.folder) && self.entries.iter().any(is_song);
+        is_cd.then_some(&self.folder)
     }
 
     pub(super) fn folder(&self) -> &Path {

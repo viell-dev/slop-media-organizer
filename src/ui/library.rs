@@ -70,7 +70,7 @@ use media_organizer::{
     },
     menu_entry::MenuEntry,
     player::Output,
-    tags::is_cd,
+    tags::may_be_cd,
     tr, tr_count, tr_in,
     translation::Language,
 };
@@ -1844,10 +1844,21 @@ impl State {
                     menu.append_item(&item(label, "win.delete-folder", &folder));
                 }
             }
-            // A music CD cannot be in the library. On Windows, only the drive knows that it is one. The
-            // window must not wait for that, so the library says it there.
-            Target::Place(folder) if cfg!(unix) && is_cd(folder) => {}
             Target::Place(folder) => {
+                let is_disc = may_be_cd(folder);
+                if is_disc {
+                    let label = tr!(
+                        // Translators: To rip is to make files of the songs on a music CD.
+                        "Rip All Songs"
+                    );
+                    menu.append(Some(label), Some("win.rip-listed"));
+                }
+                // A music CD cannot be in the library. On Windows, only the drive knows that it is
+                // one. The window must not wait for that, so the library says it there. The command
+                // above is off for a disc that turns out to have no songs.
+                if is_disc && cfg!(unix) {
+                    return Some(menu);
+                }
                 let label = if self.locate(folder).is_some() {
                     tr!("Show in Library")
                 } else {

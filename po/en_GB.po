@@ -8671,6 +8671,11 @@ msgstr ""
 msgid "Delete Folder"
 msgstr ""
 
+#. Translators: To rip is to make files of the songs on a music CD.
+#: src/ui/library.rs
+msgid "Rip All Songs"
+msgstr ""
+
 #: src/ui/library.rs
 msgid "Show in Library"
 msgstr ""

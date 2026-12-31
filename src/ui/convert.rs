@@ -43,8 +43,8 @@ pub(super) struct Opening {
 
 /// What **Rip Songs** is opened with.
 pub(super) struct RipOpening {
-    /// The numbers of the selected songs.
-    pub(super) songs: Vec<u8>,
+    /// The numbers of the selected songs, or `None` for all songs of the disc.
+    pub(super) songs: Option<Vec<u8>>,
     /// The library folders with their names.
     pub(super) libraries: Vec<(PathBuf, String)>,
     /// Looks at the disc, which can take the drive a while.

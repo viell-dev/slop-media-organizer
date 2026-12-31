@@ -56,7 +56,7 @@ pub(crate) use carry::{Original, Parts, carry};
 #[cfg(windows)]
 pub(crate) use cd::is_disc_drive;
 pub(crate) use cd::unlisted_on_cd;
-pub use cd::{is_cd, is_on_cd, number_on_cd};
+pub use cd::{is_cd, is_on_cd, may_be_cd, number_on_cd};
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;
 pub(crate) use date::{iso as iso_date, replace as replace_date, shown as shown_date};

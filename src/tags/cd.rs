@@ -38,6 +38,16 @@ pub fn is_cd(folder: &Path) -> bool {
     system::is_cd(folder)
 }
 
+/// Whether a folder can be a [CD](is_cd), without asking the drive. On Windows, that is so for every
+/// drive for discs.
+#[must_use]
+pub fn may_be_cd(folder: &Path) -> bool {
+    #[cfg(windows)]
+    return is_disc_drive(folder);
+    #[cfg(not(windows))]
+    is_cd(folder)
+}
+
 /// Whether a file is a song of a [CD](is_cd). Its path says so, and no drive is asked.
 #[must_use]
 pub fn is_on_cd(file: &Path) -> bool {
