@@ -22,6 +22,7 @@ use windows::Win32::{
 use super::{
     FRAMES, Frame, SECTORS_IN_A_SECOND, Table,
     marks::{Given, READING, has_marks, split},
+    requests::Requests,
     text::Texts,
 };
 
@@ -29,6 +30,8 @@ use super::{
 const BEFORE_START: u32 = 150;
 /// Windows counts places on a CD as if each sector had so many bytes, also those with sound.
 const COUNTED: i64 = 2048;
+/// How many bytes a sector has with its marks.
+pub(super) const MARKED: usize = CD_RAW_SECTOR_WITH_C2_SIZE as usize;
 /// The question for the texts of a CD, and how long the answer can be. That is up to 256 packs in each
 /// of 8 languages, and what comes before them.
 const CD_TEXT: u8 = 5;
@@ -48,6 +51,7 @@ struct Configuration {
 pub struct Drive {
     device: File,
     pub(super) given: Given,
+    pub(super) requests: Requests,
 }
 
 impl Drive {
@@ -68,6 +72,7 @@ impl Drive {
         Ok(Self {
             device: File::open(format!(r"\\.\{letter}:"))?,
             given: Given::default(),
+            requests: Requests::default(),
         })
     }
 
@@ -163,7 +168,7 @@ impl Drive {
         marks: &mut [bool],
     ) -> io::Result<()> {
         let sectors = sound.len() / FRAMES as usize;
-        let mut answer = vec![0; sectors * CD_RAW_SECTOR_WITH_C2_SIZE as usize];
+        let mut answer = vec![0; sectors * MARKED];
         self.read_as(RawWithC2, start, &mut answer)?;
         split(&answer, sound, marks);
         Ok(())
@@ -172,7 +177,7 @@ impl Drive {
     /// Fill `answer` with sectors from `start` on that have what `mode` says.
     fn read_as(&self, mode: TRACK_MODE_TYPE, start: u32, answer: &mut [u8]) -> io::Result<()> {
         let size = if mode == RawWithC2 {
-            CD_RAW_SECTOR_WITH_C2_SIZE as usize
+            MARKED
         } else {
             size_of::<[Frame; FRAMES as usize]>()
         };
