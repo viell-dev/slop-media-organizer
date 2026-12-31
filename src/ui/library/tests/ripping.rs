@@ -373,7 +373,9 @@ fn with_a_look_up(library: &Rc<Library>, music: &Path) {
 fn with_a_hidden_song(library: &Rc<Library>) {
     let window = open(library, &[1]);
     wait_for(|| is_offered(&window, "Rip 1 Song"));
-    assert!(!check(&window, TREBLE).is_visible());
+    let mut checks = widgets::<gtk::CheckButton>(&window).into_iter();
+    let treble = checks.find(|check| check.label().as_deref() == Some(TREBLE));
+    assert!(!treble.unwrap().is_visible(), "the first song has no mark");
     let worker = lookup::serve(None, true);
     press(&window, "Look _Up Tags");
     let found = lookup::find("Look Up Tags for 3 Songs");

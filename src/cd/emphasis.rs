@@ -105,7 +105,7 @@ mod tests {
             treble.turn_down(piece);
         }
         treble.turn_down(&mut []);
-        assert!(pieces == whole);
+        assert_eq!(pieces, whole);
     }
 
     #[test]
