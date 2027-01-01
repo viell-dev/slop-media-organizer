@@ -25,6 +25,7 @@ use super::{
     parent,
 };
 use crate::{
+    delete::remove_folder,
     issues::access_reason,
     library::{Renamed, RenamedFiles},
     mounts::Mounts,
@@ -1231,7 +1232,7 @@ fn finish(mut journal: Journal) -> Done {
     let removed = |folder: &&PathBuf| {
         point("delete");
         // It can be gone already if this goes on after a crash.
-        fs::remove_dir(folder).is_ok() || matches!(look(folder), Ok(None))
+        remove_folder(folder).is_ok() || matches!(look(folder), Ok(None))
     };
     // A disc that stays keeps its folders without files.
     let emptied = record.emptied.iter().filter(|folder| !is_kept(folder));

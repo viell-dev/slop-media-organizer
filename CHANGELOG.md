@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, a folder that has an icon of its own is deleted like any other. With **Delete
+  Permanently**, all files in it went, but the empty folder stayed. **Rename Files** left it behind
+  after everything in it had moved elsewhere
+  ([#720](https://github.com/viell-dev/slop-media-organizer/issues/720)).
+
 ## [0.1.0-beta.4] - 2027-01-01
 
 The fourth beta. Songs and videos open with the app from Explorer and from the file manager of a

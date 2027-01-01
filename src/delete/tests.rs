@@ -3,6 +3,8 @@ use std::slice;
 use std::{env, process::Command};
 
 use super::*;
+#[cfg(windows)]
+use crate::testing::set_read_only;
 use crate::testing::{Locked, symlink};
 
 fn write(path: &Path, size: usize) {
@@ -100,6 +102,45 @@ fn a_folder_goes_with_everything_that_was_found_in_it() {
     let deleted = delete(find(folder, &Guard::default()).unwrap());
     assert!(deleted.left.is_empty() && deleted.gone.have(&album.join("CD 2/new.flac")));
     assert_eq!(left(dir.path()), ["Other/", "Other/3.flac"]);
+}
+
+/// Explorer does this to a folder that gets an icon of its own, and Windows deletes none like that.
+#[cfg(windows)]
+#[test]
+fn a_read_only_folder_goes_unless_something_is_in_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let share = crate::testing::shared(dir.path());
+    for dir in [Some(dir.path().to_owned()), share].into_iter().flatten() {
+        let [album, other] = ["Album", "Other"].map(|name| dir.join(name));
+        let [first, second, link] = ["CD 1", "CD 2", "Link"].map(|name| album.join(name));
+        write(&album.join("desktop.ini"), 1);
+        write(&first.join("1.flac"), 1);
+        write(&second.join("2.flac"), 1);
+        write(&other.join("3.flac"), 1);
+        symlink(&other, &link).unwrap();
+        for folder in [&album, &first, &second, &link] {
+            set_read_only(folder).unwrap();
+        }
+        let folder = What::Folder(album.clone());
+        let deletion = find(folder.clone(), &Guard::default()).unwrap();
+        // Something else comes into one of them.
+        write(&second.join("new.flac"), 1);
+        let deleted = delete(deletion);
+        assert_eq!(reasons(&deleted), [(second.as_path(), "not empty")]);
+        let kept = ["Album/", "Album/CD 2/", "Album/CD 2/new.flac"];
+        assert_eq!(
+            left(&dir),
+            [&kept[..], &["Other/", "Other/3.flac"]].concat()
+        );
+        for folder in [&album, &second] {
+            let permissions = fs::metadata(folder).unwrap().permissions();
+            assert!(permissions.readonly(), "it is as it was");
+        }
+
+        let deleted = delete(find(folder, &Guard::default()).unwrap());
+        assert!(deleted.left.is_empty() && deleted.gone.have(&album));
+        assert_eq!(left(&dir), ["Other/", "Other/3.flac"]);
+    }
 }
 
 #[test]

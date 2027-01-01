@@ -159,6 +159,13 @@ pub(crate) fn dsf_with_large_tag(seconds: u32) -> Vec<u8> {
     [file, sound, tag].concat()
 }
 
+/// Have a file or folder be read-only. Of a link on Windows, that is the link itself.
+pub(crate) fn set_read_only(path: &Path) -> io::Result<()> {
+    let mut permissions = fs::symlink_metadata(path)?.permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(path, permissions)
+}
+
 /// A file or folder that nobody may read, or change, while this exists, except for root.
 pub(crate) struct Locked<'a> {
     path: &'a Path,

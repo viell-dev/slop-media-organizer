@@ -194,21 +194,46 @@ fn reason(error: WIN32_ERROR) -> io::Error {
 }
 
 /// Delete an empty folder, but not a link that has taken its place.
-pub(super) fn remove_folder(path: &Path) -> io::Result<()> {
+pub(crate) fn remove_folder(path: &Path) -> io::Result<()> {
     // Windows would delete the link.
     if fs::symlink_metadata(path)?.is_symlink() {
         return Err(io::ErrorKind::NotADirectory.into());
     }
-    fs::remove_dir(path)
+    remove(path)
 }
 
 /// Delete a symbolic link or a junction, but not what it leads to.
 pub(super) fn remove_link(path: &Path) -> io::Result<()> {
     if fs::symlink_metadata(path)?.file_type().is_symlink_dir() {
-        fs::remove_dir(path)
+        remove(path)
     } else {
         fs::remove_file(path)
     }
+}
+
+/// Delete an empty folder, or a link to a folder.
+///
+/// Windows refuses that if it is read-only. For a folder, that protects nothing: Explorer makes each one
+/// with an icon of its own read-only, and deletes it like any other. One that stays gets that back.
+fn remove(path: &Path) -> io::Result<()> {
+    let refused = match fs::remove_dir(path) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => error,
+        result => return result,
+    };
+    let known = fs::symlink_metadata(path)?.permissions();
+    if !known.readonly() {
+        return Err(refused);
+    }
+    let mut changed = known.clone();
+    #[expect(
+        clippy::permissions_set_readonly_false,
+        reason = "it is only so on Linux"
+    )]
+    changed.set_readonly(false);
+    fs::set_permissions(path, changed).map_err(|_| refused)?;
+    fs::remove_dir(path).inspect_err(|_| {
+        let _ = fs::set_permissions(path, known);
+    })
 }
 
 #[cfg(test)]
@@ -218,7 +243,7 @@ mod tests {
     use windows::Win32::{System::Com::CoTaskMemFree, UI::Shell::SIGDN_FILESYSPATH};
 
     use super::*;
-    use crate::testing::shared;
+    use crate::testing::{set_read_only, shared};
 
     /// Move something to the Recycle Bin and return where it is in there. The Recycle Bin belongs to
     /// the user, so the test takes it out again.
@@ -262,6 +287,8 @@ mod tests {
             .args([album.join("Junction"), kept.clone()])
             .output();
         assert!(junction.unwrap().status.success());
+        // As one with an icon of its own is.
+        set_read_only(&album).unwrap();
 
         assert!(has_trash(&file) && has_trash(&album));
         let place = recycled(&file);

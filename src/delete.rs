@@ -17,6 +17,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+pub(crate) use system::remove_folder;
+
 use crate::{
     disc,
     folder::is_media,
@@ -375,7 +377,7 @@ impl Item {
             (Way::Trash, _) => system::trash(&part.path),
             (Way::Forever, Kind::File) => fs::remove_file(&part.path),
             (Way::Forever, Kind::Link) => system::remove_link(&part.path),
-            (Way::Forever, Kind::Folder) => system::remove_folder(&part.path),
+            (Way::Forever, Kind::Folder) => remove_folder(&part.path),
         };
         deleted.map_err(|error| match error.kind() {
             ErrorKind::DirectoryNotEmpty if way == Way::Forever => Reason::NotEmpty,
