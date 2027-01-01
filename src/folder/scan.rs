@@ -47,11 +47,11 @@ impl Scan {
 /// folder and then by their name.
 ///
 /// Files are recognized by their extension, in any case. `.ts` is also one for source code, and `.iso`
-/// for anything that a disc can have, so what such a file has decides. `AppleDouble` files, trash
-/// folders and the folder that Windows keeps for itself on each drive are skipped. Symbolic links to
-/// files are listed, but links to folders are not followed, which keeps the scan finite. A music CD is
-/// only listed by itself, as its songs are other ones with the next CD. Unreadable subfolders and
-/// entries are reported in [`Scan::errors`] while the scan continues.
+/// for anything that a disc can have, so what such a file has decides. `AppleDouble` files and the
+/// folders that a system or a network drive keeps for itself, such as for deleted files, are skipped.
+/// Symbolic links to files are listed, but links to folders are not followed, which keeps the scan
+/// finite. A music CD is only listed by itself, as its songs are other ones with the next CD.
+/// Unreadable subfolders and entries are reported in [`Scan::errors`] while the scan continues.
 ///
 /// Of a disc, only the [index](disc::folder) is listed. That belongs to the folder that the disc goes
 /// by, so it is also found there without subfolders.
@@ -164,6 +164,7 @@ pub(crate) fn walk(
         let entries = match list(&root.join(&folder), drive) {
             Ok(entries) => entries,
             Err(error) if folder.as_os_str().is_empty() => return Err(error),
+            Err(error) if is_for_recovered(&folder, &error) => continue,
             Err(error) => {
                 errors.push((folder, error));
                 continue;
@@ -195,7 +196,7 @@ pub(crate) fn walk(
                 Ok(Kind::Disc(_)) | Err(_) => true,
                 Ok(Kind::Folder(_)) => {
                     let passed = skip.contains(&path.as_path()) || is_cd(&root.join(&path));
-                    subfolders && !is_trash(&name) && !passed
+                    subfolders && !is_passed(&name) && !passed
                 }
                 Ok(Kind::File) => is_media_name(&name),
                 Ok(Kind::Other) => false,
@@ -279,13 +280,39 @@ pub fn is_media(path: &Path) -> bool {
         && (!is_unclear(path) || is_video(path).unwrap_or(true))
 }
 
-/// Whether a folder has this name because a system keeps deleted files or its own data there.
+/// Whether a folder has this name because a system or a network drive keeps deleted files, older
+/// versions of files or its own data there.
 pub(crate) fn is_trash(name: &OsStr) -> bool {
     let bytes = name.as_encoded_bytes();
     let windows = ["$RECYCLE.BIN", "System Volume Information"];
+    let shares = [
+        // Synology
+        "#recycle",
+        "#snapshot",
+        // QNAP
+        "@Recycle",
+        "@Recently-Snapshot",
+        // Samba, unless its settings have another name
+        ".recycle",
+    ];
     bytes == b".Trash"
         || bytes.starts_with(b".Trash-")
         || windows.iter().any(|known| name.eq_ignore_ascii_case(known))
+        || shares.iter().any(|known| name == *known)
+}
+
+/// Whether a scan passes a folder with this name by.
+///
+/// In `@eaDir`, a Synology drive keeps thumbnails of the files beside it, and smaller copies of videos.
+/// That is no trash: it goes along when the files are moved.
+fn is_passed(name: &OsStr) -> bool {
+    is_trash(name) || name == "@eaDir"
+}
+
+/// Whether this is the folder at the top of a Linux drive for what a repair of the drive finds, which
+/// only the administrator can read. An album can have the same name.
+fn is_for_recovered(folder: &Path, error: &io::Error) -> bool {
+    folder.ends_with("lost+found") && error.kind() == io::ErrorKind::PermissionDenied
 }
 
 fn has_extension(name: &OsStr, extension: &str) -> bool {

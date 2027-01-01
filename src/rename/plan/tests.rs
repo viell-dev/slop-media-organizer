@@ -265,6 +265,31 @@ fn whole_albums_take_their_other_files_along() {
     assert!(scene.at("Music/New/paper lanterns/cover.jpg").exists());
 }
 
+/// A Synology drive has thumbnails and the like in `@eaDir`, beside the files that they are of. What
+/// a drive keeps of deleted files has nothing to do with the songs.
+#[test]
+fn what_a_network_drive_keeps_about_files_goes_along_but_deleted_files_stay() {
+    let scene = Scene::new()
+        .song("Music/New/1.flac", SEASON, ["", "1", "Rain"])
+        .file("Music/New/@eaDir/1.flac/SYNOAUDIO_01APIC_03.jpg", "")
+        .file("Music/New/Scans/1.png", "")
+        .file("Music/New/Scans/@eaDir/1.png/SYNOPHOTO_THUMB_M.jpg", "")
+        .file("Music/New/#recycle/Old/cover.jpg", "");
+    let plan = scene.plan(&albums());
+    assert_eq!((plan.errors(), plan.warnings()), (0, 0));
+    run(plan);
+    let season = "Music/The Quiet Hours/Low Season (2021)";
+    let expected = [
+        "Downloads/".to_owned(),
+        "Music/New/#recycle/Old/cover.jpg".to_owned(),
+        format!("{season}/01. The Quiet Hours - Rain.flac"),
+        format!("{season}/@eaDir/1.flac/SYNOAUDIO_01APIC_03.jpg"),
+        format!("{season}/Scans/1.png"),
+        format!("{season}/Scans/@eaDir/1.png/SYNOPHOTO_THUMB_M.jpg"),
+    ];
+    assert_eq!(scene.all(), expected);
+}
+
 /// New albums leave the folder for them with everything that belongs to them. The folder itself
 /// stays.
 #[test]

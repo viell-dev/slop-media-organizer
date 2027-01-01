@@ -98,6 +98,9 @@ fn scanning_includes_dot_names_except_appledouble_files_and_trash_folders() {
         "._Album/Track 2.mp3",
         ".Trash-song.mp3",
         "$RECYCLE.BIN.mp3",
+        "#recycle.mp3",
+        "Recycle/song.mp3",
+        "lost+found/song.mp3",
     ];
     for path in audio.into_iter().chain([
         "._song.flac",
@@ -105,6 +108,12 @@ fn scanning_includes_dot_names_except_appledouble_files_and_trash_folders() {
         ".Trash-1000/Track 2.mp3",
         "$Recycle.Bin/S-1-5-21/$RABC123.mp3",
         "System Volume Information/song.mp3",
+        "#recycle/Album/Track 3.mp3",
+        "#snapshot/GMT+01-2027.01.01-00.00.01/Album/Track 4.mp3",
+        "Videos/@eaDir/clip.mp4/SYNOPHOTO_FILM_M.mp4",
+        "@Recycle/Album/Track 5.mp3",
+        "@Recently-Snapshot/GMT+01_2027-01-01_0000/Album/Track 6.mp3",
+        "share/.recycle/Album/Track 7.mp3",
     ]) {
         touch(root, path);
     }
@@ -170,6 +179,25 @@ fn scanning_reports_unreadable_subfolders_and_continues() {
     assert_eq!(found.errors[0].0, PathBuf::from("Locked"));
 
     assert!(scan(&root.join("Missing"), true).is_err());
+}
+
+/// Linux has such a folder at the top of each drive, and only lets the administrator look into it.
+#[test]
+fn scanning_says_nothing_about_a_folder_for_recovered_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    touch(root, "lost+found/hidden.mp3");
+    touch(root, "Open/visible.mp3");
+    let locked = root.join("lost+found");
+    let locked = Locked::new(&locked);
+    if !locked.holds() {
+        return;
+    }
+    let found = scan(root, true).unwrap();
+    assert_eq!(found.files, paths(&["Open/visible.mp3"]));
+    assert!(found.errors.is_empty(), "{:?}", found.errors);
+    // Chosen itself, it says so.
+    assert!(scan(&root.join("lost+found"), true).is_err());
 }
 
 /// GTK cannot use such names on Windows.
