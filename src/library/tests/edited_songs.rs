@@ -953,6 +953,8 @@ fn a_song_can_stay_empty() {
     let [first, second] = &previews[..] else {
         panic!("{previews:?}");
     };
+    let files = open.records().preview_count(open.grid.changes());
+    assert_eq!(files, 1, "both are in one file");
     assert_eq!(first.preview.hidden[0].before, ["Harbor Sessions"]);
     assert_eq!(first.preview.hidden[0].after, [""; 0]);
     assert_eq!(second.preview.library[0].values, [""; 0]);

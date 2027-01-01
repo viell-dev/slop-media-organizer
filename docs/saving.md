@@ -85,7 +85,9 @@ then. Choose **Save** again to finish that.
 ## When a file is not saved
 
 If a file cannot be written, the editor stays open with your edits. The other files are saved.
-**Tag editor issues** has the reason for each file that failed. The common ones:
+**Save** then tries those that failed again, also the ones that you have not edited. To leave them
+as they are, choose **Cancel**. **Tag editor issues** has the reason for each file that failed. The
+common ones:
 
 - **The file is read-only**, or it is on a drive that cannot be written.
 - **Another program has changed the file** since the editor read it. The editor reads it again, and

@@ -48,9 +48,9 @@ pub struct Records {
     progress: Progress,
     /// Why the last save of a file failed, until the file is edited again.
     unsaved: HashMap<RecordId, String>,
-    /// The files of which a save has changed the sheet beside them, or what the library has for the
-    /// songs in it, but not the tags. The next one does the rest.
-    halfway: HashSet<usize>,
+    /// The files that the next save tries again without an edit. Those that could not be saved are among
+    /// them until their edits are discarded, and those of which only the songs were saved.
+    due: HashSet<usize>,
     /// What a failed save found, including for edits that Undo can bring back.
     blocked: HashMap<usize, Blocked>,
     /// Why the last bulk edit skipped a file, until the file is edited.
@@ -279,7 +279,7 @@ impl Records {
             branches: Vec::new(),
             playing: None,
             unsaved: HashMap::new(),
-            halfway: HashSet::new(),
+            due: HashSet::new(),
             blocked: HashMap::new(),
             skipped: HashMap::new(),
             tempos: HashMap::new(),
@@ -448,7 +448,9 @@ impl Records {
         let file = self.rows[record.0 as usize].file;
         if result.is_ok() {
             self.blocked.remove(&file);
-            self.halfway.remove(&file);
+            self.due.remove(&file);
+        } else if !self.is_song(self.entries[file].row) {
+            self.due.insert(file);
         }
         if let Some(data) = tags {
             self.replace_tags(file, data, result.is_err());
@@ -465,12 +467,11 @@ impl Records {
     }
 
     /// Take the result of saving the songs in the file of a valid record: what the library keeps for
-    /// them, or why their edits could not be saved. `sheet` is the one beside the file by then, and
-    /// `changed` whether the save changed that or what the library keeps.
+    /// them, or why their edits could not be saved. `sheet` is the one beside the file by then.
     pub fn saved_songs(
         &mut self,
         record: RecordId,
-        (sheet, changed): (Option<Beside>, bool),
+        sheet: Option<Beside>,
         result: Result<Vec<KeptSong>, String>,
     ) {
         let file = self.rows[record.0 as usize].file;
@@ -492,7 +493,7 @@ impl Records {
                 // The first song can stand for the file, of which the tags are still to do.
                 if let Some(reason) = known {
                     self.unsaved.insert(row, reason);
-                    self.halfway.extend(changed.then_some(file));
+                    self.due.insert(file);
                 }
             }
             // One reason is enough if they are saved together with the file.
@@ -504,10 +505,24 @@ impl Records {
 
     /// Say why a file or its songs were not saved, which the first record of them stands for.
     fn settle(&mut self, record: RecordId, result: Result<(), String>) {
-        self.edited(record);
+        self.outdate(record);
         if let Err(error) = result {
             self.unsaved.insert(record, error);
         }
+    }
+
+    /// Forget what was found about a file before its values or edits changed.
+    fn outdate(&mut self, record: RecordId) {
+        self.skipped.remove(&record);
+        self.unsaved.remove(&record);
+        if self.is_song(record) {
+            // The songs of a file are saved together.
+            for song in self.songs_beside(record) {
+                self.unsaved.remove(&song);
+            }
+        }
+        let file = self.rows[record.0 as usize].file;
+        self.outlook.get_mut().stale.insert(file);
     }
 
     /// The edits that `changes` make to the tags of each file and song.
@@ -763,8 +778,8 @@ impl Records {
     }
 
     /// The files without an edit that a save writes all the same, as the choices for metadata and
-    /// fields change something in them. This is as of the last [`review`](Self::review). A file
-    /// that could not be saved is not among them until it is edited, unless it was saved in part.
+    /// fields change something in them. This is as of the last [`review`](Self::review). One that
+    /// could not be saved stays among them.
     #[must_use]
     pub fn others(&self) -> Vec<RecordId> {
         self.outlook.borrow().others.iter().copied().collect()
@@ -776,17 +791,20 @@ impl Records {
         self.outlook.borrow().others.len()
     }
 
-    /// How many files the info button lists, given the changes that no column shows.
+    /// How many files the info button lists, each once with the songs in it, given the changes that no
+    /// column shows.
     #[must_use]
     pub fn preview_count<'a>(&self, unseen: impl Iterator<Item = (CellId, &'a str)>) -> usize {
         let outlook = &*self.outlook.borrow();
-        let previews = &outlook.previews;
         // The pictures are among those of the last review, also with the column.
         let others = unseen.filter(|(_, text)| grid::numbered(text).is_none());
         let others = others.map(|(cell, _)| cell.record);
         let others = others.filter(|record| !self.is_refused(outlook, *record));
-        let others: HashSet<_> = others.filter(|file| !previews.contains_key(file)).collect();
-        previews.len() + others.len()
+        let records = outlook.previews.keys().copied().chain(others);
+        records
+            .map(|record| self.place(record))
+            .collect::<HashSet<_>>()
+            .len()
     }
 
     /// The files the info button lists, as of the last [`review`](Self::review), given the changes
@@ -1059,16 +1077,11 @@ impl Source for Records {
     }
 
     fn edited(&mut self, record: RecordId) {
-        self.skipped.remove(&record);
-        self.unsaved.remove(&record);
-        if self.is_song(record) {
-            // The songs of a file are saved together.
-            for song in self.songs_beside(record) {
-                self.unsaved.remove(&song);
-            }
+        self.outdate(record);
+        if self.is_unavailable(record) {
+            // A save goes on without the file if this has discarded its edits.
+            self.due.remove(&self.place(record));
         }
-        let file = self.rows[record.0 as usize].file;
-        self.outlook.get_mut().stale.insert(file);
     }
 
     fn settled(&mut self, record: RecordId) {

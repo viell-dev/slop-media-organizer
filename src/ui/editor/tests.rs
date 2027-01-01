@@ -456,7 +456,8 @@ fn set_version(path: &Path, version: u8) {
 }
 
 /// A save also writes files without an edit in which the settings change something, and no
-/// others. The window says so before that. One that fails is left alone by the next save.
+/// others. The window says so before that. The next save tries one again that failed, and Cancel leaves
+/// that as it is.
 fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     let [ogg, opus, converted] =
         ["ogg", "opus", "wav"].map(|ext| root.join(format!("Album/tone.{ext}")));
@@ -490,8 +491,8 @@ fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
 
     action("batch.save");
     wait_for(|| view.frame.status.text() == "Saved 3 of 4 · 1 failed");
-    wait_for(|| !view.frame.changes.is_visible());
-    assert_eq!(view.frame.info.count(), 0);
+    changes("A save changes 1 file without an edit");
+    assert_eq!(view.frame.info.count(), 1);
     assert!(titles().eq(["Failed to save: linked.mp3"]));
     let after = files();
     let written = before.iter().zip(&after).filter(|(old, new)| old != new);
@@ -503,6 +504,11 @@ fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     assert_eq!(tags.fields[&Field::Title], ["Wave"]);
 
     action("batch.save");
+    wait_for(|| view.frame.status.text() == "Saved 0 of 1 · 1 failed");
+    assert!(window.is_visible());
+    button(window.upcast_ref(), "Cancel")
+        .unwrap()
+        .emit_clicked();
     wait_for(|| !window.is_visible());
     assert_eq!(files(), after);
 }
