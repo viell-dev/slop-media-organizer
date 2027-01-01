@@ -50,7 +50,7 @@ impl Effects {
     ) -> Self {
         let goes = |usage| matches!(usage, Use::Take | Use::Remove);
         let mut known = subtracks::all_keys(file.1.in_file());
-        if !known.any(|list| goes(list.usage) || matches!(list.source, Source::Helium(_))) {
+        if !known.any(|list| goes(list.usage) || list.source.is_secondary()) {
             return Self::default();
         }
         let Ok(plan) = plan_list(file, lists, (&Fields::new(), None), kept) else {
@@ -177,7 +177,7 @@ pub(super) fn report(plan: &mut Plan, data: &Metadata, gone: &[Gone]) {
         plan.lost.extend(iter::once(Found {
             tag,
             field: Some(Field::Subtracks),
-            name: data.custom.display_name(Field::Subtracks).to_owned(),
+            name: source.heading(),
             values: lost.clone(),
         }));
     }

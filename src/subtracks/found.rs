@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::{Beside, ChapterKind, Sheet, Songs, chapters, read_helium};
-use crate::tags::{Format, InFile, Location, Metadata, Use};
+use crate::tags::{Field, Format, InFile, Location, Metadata, Use};
 
 /// The keys of a CUE sheet within the tags. Players look for the first one that a file has.
 const SHEETS: [(Location, &str); 5] = [
@@ -33,7 +33,7 @@ pub enum Source {
     Sheet(Key),
     /// In the chapters of an audio file.
     Chapters(ChapterKind),
-    /// In the field of Helium Music Manager.
+    /// In an XML list in the format of `H2_SUBTRACKS`.
     Helium(Key),
 }
 
@@ -140,11 +140,22 @@ pub(super) fn all<'a>(
     let sheets = stored(file, &SHEETS, Source::Sheet).filter(read);
     let helium = stored(file, &HELIUM, Source::Helium).filter(read);
     let all = beside.chain(sheets).filter_map(songs).chain(chapters);
-    let all = all.chain(helium.filter_map(songs));
+    let all = all
+        .chain(helium.filter_map(songs))
+        .chain(added(file).filter(read).filter_map(songs));
     all.map(move |(source, usage, songs)| Found::new(source, usage, songs, length))
 }
 
 impl Source {
+    /// A list that can follow edits but is never the destination for a new list.
+    pub(crate) fn is_secondary(&self) -> bool {
+        match self {
+            Self::Helium(_) => true,
+            Self::Sheet(key) => !is_source(key.location, &key.name),
+            Self::Beside | Self::Chapters(_) => false,
+        }
+    }
+
     /// The songs that a text there lists.
     pub(super) fn songs(&self, text: &str) -> Option<Songs> {
         match self {
@@ -159,7 +170,9 @@ impl Source {
 /// Every tag that is there to list the songs of a recording, also one that does not count.
 pub(crate) fn all_keys(file: InFile<'_>) -> impl Iterator<Item = Stored<'_>> {
     let sheets = stored(file, &SHEETS, Source::Sheet);
-    sheets.chain(stored(file, &HELIUM, Source::Helium))
+    sheets
+        .chain(stored(file, &HELIUM, Source::Helium))
+        .chain(added(file))
 }
 
 /// Whether a file has such a tag.
@@ -209,19 +222,47 @@ fn stored<'a>(
 ) -> impl Iterator<Item = Stored<'a>> {
     keys.iter().filter_map(move |&(location, wanted)| {
         let (_, items) = file.tags.get(location)?;
-        let mut items = items.iter();
-        let (name, values) = items.find(|(key, _)| key.eq_ignore_ascii_case(wanted))?;
-        let text = *values.first()?;
-        let others = values.iter().skip(1).copied();
-        let others = others.filter(|other| *other != text).collect();
-        let usage = file.list_use(location, name);
-        let name = name.into();
-        Some(Stored {
-            source: source(Key { location, name }),
-            usage,
-            text,
-            others,
-        })
+        let (name, values) = items
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(wanted))?;
+        entry(file, location, name, &values, source)
+    })
+}
+
+/// Fields on the user's list come last, in their order there. Only the text tells which reader
+/// to use. Keep unreadable texts too, for the warnings and for **Remove**.
+fn added(file: InFile<'_>) -> impl Iterator<Item = Stored<'_>> {
+    let keys = file.custom.keys(Field::Subtracks);
+    let keys = keys.filter(|key| !key.default && !is_source(key.location, &key.name));
+    keys.filter_map(move |key| {
+        let (_, items) = file.tags.get(key.location)?;
+        let (name, values) = items.iter().find(|(name, _)| key.is(key.location, name))?;
+        let source = if read_helium(values.first()?).is_some() {
+            Source::Helium
+        } else {
+            Source::Sheet
+        };
+        entry(file, key.location, name, &values, source)
+    })
+}
+
+fn entry<'a>(
+    file: InFile<'a>,
+    location: Location,
+    name: &str,
+    values: &[&'a str],
+    source: fn(Key) -> Source,
+) -> Option<Stored<'a>> {
+    let text = *values.first()?;
+    let others = values.iter().skip(1).copied();
+    let others = others.filter(|other| *other != text).collect();
+    let usage = file.list_use(location, name);
+    let name = name.into();
+    Some(Stored {
+        source: source(Key { location, name }),
+        usage,
+        text,
+        others,
     })
 }
 
@@ -296,6 +337,47 @@ mod tests {
         assert_eq!(all[0].songs.shared[&Field::AlbumArtist], ["Ada Fern"]);
         assert_eq!(find(&tags, None, HOUR)[0], all[1]);
         assert_eq!(find(&Tags::default(), None, HOUR), []);
+    }
+
+    #[test]
+    fn added_lists_come_after_the_built_in_ones_in_the_order_of_the_tag() {
+        use crate::tags::{Custom, NativeKey};
+        let cue = sheet(&["A", "B"]);
+        let xml = "<Track><SongLength>9</SongLength></Track>".repeat(2);
+        let comments = Items::from_iter([
+            ("MY_CUE", cue.as_str()),
+            ("MY_XML", xml.as_str()),
+            ("H2_SUBTRACKS", xml.as_str()),
+        ]);
+        let tags = Tags::from_iter([(TagKind::Vorbis, comments)]);
+        let mut custom = Custom::default();
+        for name in ["MY_XML", "MY_CUE"] {
+            let key = NativeKey::new(Location::Vorbis, name);
+            custom.add_key(Field::Subtracks, &key).unwrap();
+        }
+        let lists = |custom: &Custom| {
+            let file = InFile {
+                custom,
+                ..InFile::plain(&tags)
+            };
+            super::find(file, None, HOUR)
+                .map(|list| list.source.name())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            lists(&custom),
+            ["list in H2_SUBTRACKS", "list in MY_XML", "list in MY_CUE"]
+        );
+        let mut reordered = custom.clone();
+        let mut keys: Vec<_> = custom.keys(Field::Subtracks).cloned().collect();
+        let end = keys.len() - 1;
+        keys.swap(end - 1, end);
+        reordered.choose(Field::Subtracks, Some(keys));
+        assert!(!custom.lists_alike(&reordered));
+        assert_eq!(
+            lists(&reordered),
+            ["list in H2_SUBTRACKS", "list in MY_CUE", "list in MY_XML"]
+        );
     }
 
     #[test]

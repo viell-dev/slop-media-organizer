@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- In **Tag Mapping**, add a field to **Subtracks** to read CUE sheets or XML lists stored under
+  another name. It starts with **Read only**. You can also update, move, ignore or remove its lists
+  ([#740](https://github.com/viell-dev/slop-media-organizer/issues/740)).
+
 ### Changed
 
 - **Edit Subtracks**, **Library issues** and **Info** name the field that holds each list of

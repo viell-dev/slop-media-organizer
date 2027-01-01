@@ -406,7 +406,7 @@ fn change(change: &SaveChange) -> String {
     }
 }
 
-/// The lists of subtracks that a save changes besides the one that counts. A file can have three.
+/// The lists of subtracks that a save changes besides the one that counts.
 fn subtracks(lists: &[String]) -> String {
     match lists {
         [first, second, third] => tr!(

@@ -198,7 +198,11 @@ impl<'a> InFile<'a> {
                     }
                 } else if field == Field::Subtracks {
                     let list = subtracks::all_keys(self).find(|list| {
-                        let same = |name: &str| name.eq_ignore_ascii_case(&key.name);
+                        let same = |name: &str| {
+                            key.is(key.location, name)
+                                || key.usual(field).is_some()
+                                    && name.eq_ignore_ascii_case(&key.name)
+                        };
                         let list = list.source.key();
                         list.is_some_and(|list| list.location == key.location && same(&list.name))
                     });

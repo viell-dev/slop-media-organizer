@@ -3,7 +3,7 @@
 use std::{borrow::Cow, iter};
 
 use super::{
-    super::kinds::{HELIUM, KINDS, chosen, put, stored},
+    super::kinds::{HELIUM, KINDS, added, chosen, put, stored},
     *,
 };
 
@@ -231,7 +231,10 @@ fn a_list_that_goes_leaves_its_values_or_says_what_is_lost() {
     let expected = "0: The settings remove these values from the Vorbis comment tag, and nothing \
                     else has them";
     assert_eq!(open.issues(), [expected]);
-    assert_eq!(details(&open), ["Subtracks: 1. Title: Tide; 1. Rating: 4"]);
+    assert_eq!(
+        details(&open),
+        ["List in H2_SUBTRACKS: 1. Title: Tide; 1. Rating: 4"]
+    );
     assert_eq!(open.save(), [true]);
     let path = open.files[0].clone();
     assert_eq!(stored(&path, Location::Vorbis, "H2_SUBTRACKS"), None);
@@ -333,7 +336,8 @@ fn several_lists_that_go_say_what_each_of_them_loses() {
         }
         open.records().review(open.grid.changes());
         let told = details(&open).concat();
-        let told = told.trim_start_matches("Subtracks: ");
+        let told = told.trim_start_matches("List in H2_SUBTRACKS: ");
+        let told = told.trim_start_matches("List in CUESHEET: ");
         assert_eq!(told, expected, "{beside}");
         assert_eq!(open.save(), [true]);
         let path = open.files[0].clone();
@@ -349,7 +353,7 @@ fn several_lists_that_go_say_what_each_of_them_loses() {
         (HELIUM.to_owned(), ""),
         (
             HELIUM.replacen("<Rating>0<", "<Rating>4<", 1),
-            "Subtracks: 1. Rating: 4",
+            "List in H2_SUBTRACKS: 1. Rating: 4",
         ),
     ] {
         let dir = KINDS[0].folder(&[("CUESHEET", SHEET), ("H2_SUBTRACKS", &helium)]);
@@ -376,9 +380,15 @@ fn a_save_that_nobody_sees_before_leaves_the_lists() {
         in_tags("H2_SUBTRACKS", Use::Take),
         in_tags("H2_SUBTRACKS", Use::Remove),
         in_tags("CUESHEET", Use::Take),
+        (Location::Vorbis, "MY_CUE", added("MY_CUE", Use::Take)),
+        (
+            Location::Vorbis,
+            "TRACK_LIST",
+            added("TRACK_LIST", Use::Remove),
+        ),
         (Location::Id3, "TXXX:#Helium2 MixTag", in_id3),
     ] {
-        let is_sheet = key == "CUESHEET";
+        let is_sheet = matches!(key, "CUESHEET" | "MY_CUE");
         let text = if is_sheet { SHEET } else { &helium };
         let dir = KINDS[0].folder(&[]);
         let path = dir.path().join("a.flac");
@@ -693,7 +703,7 @@ fn a_move_that_ends_halfway_leaves_both_lists() {
     assert_eq!(titles(&open), ["Tide", "Slow Signal"]);
     open.records().review(iter::empty());
     assert_eq!(open.records().other_count(), 1);
-    assert_eq!(details(&open), ["Subtracks: 1. Title: Tidewater"]);
+    assert_eq!(details(&open), ["List in CUESHEET: 1. Title: Tidewater"]);
     assert_eq!(open.save(), [true]);
     assert_eq!(stored(&path, Location::Vorbis, "CUESHEET"), None);
     assert!(open.sheet().ends_with(&moved));
@@ -802,6 +812,72 @@ fn lists_of_subtracks_are_no_unmapped_fields() {
         for (key, text) in fields {
             let now = stored(path, kind.location, key);
             assert_eq!(now.as_deref(), Some(text), "{} {key}", kind.file);
+        }
+    }
+}
+
+#[test]
+fn added_subtrack_fields_follow_the_format_of_each_file() {
+    for usage in [Use::Read, Use::Update, Use::Take, Use::Ignore, Use::Remove] {
+        let custom = added("TRACK_LIST", usage);
+        for text in [SHEET, HELIUM, "An unknown format"] {
+            let about = format!("{usage:?} {text}");
+            let key = "TRACK_LIST";
+            let mut open = Open::from_library(KINDS[0].folder(&[(key, text)]), &["a.flac"]);
+            open.set_custom(custom.clone());
+            let known = text != "An unknown format";
+            let reads = usage.reads() && known;
+            assert_eq!(titles(&open).len(), if reads { 2 } else { 0 }, "{about}");
+            let path = open.files[0].clone();
+            let data = read(&path, &custom).unwrap();
+            let issue = crate::subtracks::check(data.in_file(), None, data.properties.duration());
+            assert_eq!(issue.is_some(), usage.reads() && !known, "{about}");
+            if let Some(issue) = issue {
+                assert!(issue.reason.contains(key), "{issue:?}");
+            }
+            open.edit(0, Album, "Pier");
+            if reads {
+                open.edit(1, Title, "Tide");
+            }
+            open.records().review(open.grid.changes());
+            let moved = moves(&open);
+            assert_eq!(
+                moved.len(),
+                usize::from(known && usage == Use::Take),
+                "{about}"
+            );
+            assert!(moved.iter().all(|change| change.contains(key)));
+            let warned = usage == Use::Remove || usage == Use::Take && !known;
+            assert_eq!(
+                !open.issues().is_empty(),
+                warned,
+                "{about}: {:?}",
+                open.issues()
+            );
+            if warned {
+                assert!(details(&open).concat().contains(key), "{about}");
+            }
+            assert_eq!(open.save(), [true], "{about}: {:?}", open.issues());
+            let edited = text.replace("Tidewater", "Tide");
+            let expected = match usage {
+                Use::Update if known => Some(&*edited),
+                Use::Take if known => None,
+                Use::Remove => None,
+                _ => Some(text),
+            };
+            assert_eq!(
+                stored(&path, Location::Vorbis, key).as_deref(),
+                expected,
+                "{about}"
+            );
+            assert_eq!(
+                path.with_extension("cue").exists(),
+                usage == Use::Take && text == SHEET
+            );
+            let open = again(open, &["a.flac"], custom.clone());
+            if reads {
+                assert_eq!(titles(&open), ["Tide", "Slow Signal"], "{about}");
+            }
         }
     }
 }

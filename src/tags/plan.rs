@@ -684,8 +684,8 @@ impl Stays {
                 self.locations.insert(key.location);
             }
             if is_taken {
-                let name = file.custom.display_name(Field::Subtracks);
-                let list = found(kind, Some(Field::Subtracks), name, &lines);
+                let name = stored.source.heading();
+                let list = found(kind, Some(Field::Subtracks), &name, &lines);
                 self.lists.push(list);
             }
         }

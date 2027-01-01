@@ -92,9 +92,10 @@ value does not count from the moment you apply the setting.
 ### Lists of subtracks from another program
 
 The tag **Subtracks** has the fields in which programs store where the songs of a long recording
-start. Its subtracks have rows of their own, so it is not a column, and the order of its fields does
-not matter. [Choose what happens to lists in the tags](./subtracks.md#choose-what-happens-to-lists-in-the-tags)
-says what each choice does with them, and how to convert them.
+start. Its subtracks have rows of their own. If another field holds a CUE sheet or an XML list
+like the one in `H2_SUBTRACKS`, add it here. It starts with **Read only**. The app checks the
+fields you add in their order in the tag, after the [built-in lists](./subtracks.md#where-subtracks-come-from).
+See [what each choice does and how to convert a list](./subtracks.md#choose-what-happens-to-lists-in-the-tags).
 
 ### No pictures in the files
 

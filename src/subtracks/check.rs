@@ -2,7 +2,10 @@
 
 use std::{iter, time::Duration};
 
-use super::{Beside, Found, Song, Source, find, found::all};
+use super::{
+    Beside, Found, Song, Source, find,
+    found::{all, all_keys},
+};
 use crate::{
     folder::clock,
     tags::{self, Field, InFile, SEPARATOR},
@@ -25,6 +28,25 @@ pub fn check(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> Opt
     if let Some(problem) = beside.and_then(|beside| beside.problem.as_deref()) {
         return Some(Mismatch {
             reason: tags::display_reason(problem).into_owned(),
+            detail: None,
+        });
+    }
+    let unreadable = all_keys(file).filter(|stored| stored.usage.reads());
+    let fields = unreadable.filter_map(|stored| {
+        let key = stored.source.key()?;
+        stored
+            .source
+            .songs(stored.text)
+            .is_none()
+            .then(|| key.name.to_string())
+    });
+    let fields: Vec<_> = fields.collect();
+    if !fields.is_empty() {
+        return Some(Mismatch {
+            reason: tr!(
+                "The app could not read the subtracks in {fields}",
+                fields = fields.join(", ")
+            ),
             detail: None,
         });
     }
@@ -116,7 +138,7 @@ impl Source {
     }
 
     /// The same list at the start of a line comparing two subtracks.
-    fn heading(&self) -> String {
+    pub(crate) fn heading(&self) -> String {
         match self {
             Self::Beside => tr_in!(
                 "subtrack list heading",

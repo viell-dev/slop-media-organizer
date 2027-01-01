@@ -352,7 +352,7 @@ fn fields(
     let is_list = owners
         .peek()
         .is_none_or(|(field, _)| *field == Field::Subtracks);
-    if is_list && subtracks::is_source(kind.location(), key) {
+    if is_list && (owners.peek().is_some() || subtracks::is_source(kind.location(), key)) {
         if !after.is_empty() {
             return;
         }

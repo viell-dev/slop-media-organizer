@@ -2725,6 +2725,11 @@ msgstr "Appen kan inte skriva en ny kapitellista i den här MP4-filens struktur"
 msgid "The chapter borders do not fit in this file"
 msgstr "Kapitelgränserna får inte plats i den här filen"
 
+#: src/subtracks/check.rs
+#, rust-format
+msgid "The app could not read the subtracks in {fields}"
+msgstr "Appen kunde inte läsa delspåren i {fields}"
+
 #. Translators: {source} is a CUE sheet or a list of chapters or songs.
 #: src/subtracks/check.rs
 #, rust-format
@@ -3135,10 +3140,6 @@ msgstr "Appen kan inte skriva Lyrics3-taggar."
 #: src/tags/custom.rs
 msgid "This field can only be read and written, ignored or removed."
 msgstr "Det här fältet kan bara läsas och skrivas, ignoreras eller tas bort."
-
-#: src/tags/custom.rs
-msgid "The app does not look for subtracks in this field."
-msgstr "Appen letar inte efter delspår i det här fältet."
 
 #: src/tags/custom.rs
 msgid "The app cannot write a shared release number."
@@ -7814,6 +7815,10 @@ msgid "Other fields of the sample file"
 msgstr "Andra fält i exempelfilen"
 
 #: src/ui/custom_tags/dialog.rs
+msgid "Fields"
+msgstr "Fält"
+
+#: src/ui/custom_tags/dialog.rs
 msgid "Fields, in the order they are tried"
 msgstr "Fält, i den ordning de provas"
 
@@ -8031,6 +8036,14 @@ msgstr "{usage}: appen gör ingenting med fältet."
 msgid "{usage}: a save stores the pictures there that you add, replace or describe, and removes those that you remove. It leaves all others as they are."
 msgstr "{usage}: när du sparar skrivs bilder som du har lagt till, ersatt eller beskrivit till fältet. Bilder som du har tagit bort försvinner. Övriga bilder ändras inte."
 
+#: src/ui/custom_tags/dialog.rs
+msgid "The app reads CUE sheets and XML lists like those in H2_SUBTRACKS. Only Remove takes out a field it cannot read."
+msgstr "Appen läser CUE-listor och XML-listor av samma slag som i H2_SUBTRACKS. Fält som inte går att läsa blir kvar om du inte väljer Ta bort."
+
+#: src/ui/custom_tags/dialog.rs
+msgid "Ask for another format on GitHub with an example file"
+msgstr "Be om stöd för ett annat format på GitHub och bifoga en exempelfil"
+
 #. Translators: {usage} is Read and remove. "It" means a field in files that lists subtracks.
 #: src/ui/custom_tags/dialog.rs
 #, rust-format
@@ -8042,8 +8055,8 @@ msgid "The tag has the pictures of all these fields."
 msgstr "Taggen har bilderna från alla de här fälten."
 
 #: src/ui/custom_tags/dialog.rs
-msgid "The app uses the first list it finds: the CUE file beside the recording, CUESHEET, chapters, then H2_SUBTRACKS."
-msgstr "Appen använder den första listan den hittar. Den söker först i CUE-filen bredvid inspelningen, sedan i CUESHEET, kapitel och H2_SUBTRACKS."
+msgid "The app uses the first list it finds. It checks the CUE file beside the recording, CUESHEET, chapters and H2_SUBTRACKS, then the fields you add, in order."
+msgstr "Appen använder den första listan den hittar. Den söker först i CUE-filen bredvid inspelningen, sedan i CUESHEET, kapitel och H2_SUBTRACKS och sist i de fält du har lagt till, i tur och ordning."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Each list uses the first field with a value."

@@ -460,6 +460,7 @@ fn choose_fields(library: &Library) {
     assert_eq!(tags.rows(), collapsed_tags());
     assert_eq!(tags.changed(), [""; 0]);
     pictures(&tags);
+    subtrack_fields(&tags);
     let dialog = tags.edit("ISRC", "Edit Tag");
     assert!(dialog.name.is_none(), "a standard tag keeps its name");
     let reset = dialog.button("Reset _All");
@@ -1189,4 +1190,24 @@ fn owner_fields(app: &gtk::Application) {
     tags.dialog.finish();
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// An added field has all the choices for subtracks and says which formats the app can read.
+fn subtrack_fields(tags: &Tags) {
+    let dialog = tags.edit("Subtracks", "Edit Tag");
+    dialog.choose_format(Some(Format::Flac));
+    let formats = || {
+        let labels = widgets::<gtk::Label>(&dialog.window).into_iter();
+        labels.filter(WidgetExt::is_visible).any(|label| {
+            label.text().contains("XML lists") && label.label().contains("/issues/new")
+        })
+    };
+    assert!(!formats());
+    dialog.add(Location::Vorbis, "TRACK_LIST");
+    assert!(formats());
+    let index = usize::try_from(dialog.selected().unwrap()).unwrap();
+    assert_eq!(dialog.uses()[index], Use::Read);
+    let options = super::tag_dialog::options(&dialog.choices()[index]);
+    assert_eq!(options, Use::ALL.map(Use::title)[1..]);
+    dialog.escape();
 }
