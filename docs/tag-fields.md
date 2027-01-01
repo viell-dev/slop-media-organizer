@@ -354,7 +354,8 @@ The words of the song.
 #### Subtracks
 
 [Where the songs of a recording start](./subtracks.md), with their titles and artists. It has no
-column. A CUE sheet is in `CUESHEET`, and the list of Helium Music Manager in the others.
+column. A CUE sheet is in `CUESHEET`. Helium Music Manager stores its XML list in the second
+field of each pair.
 
 - ID3: also `TXXX:CUESHEET`, `TXXX:#Helium2 MixTag`
 - Vorbis comment: also `CUESHEET`, `H2_SUBTRACKS`

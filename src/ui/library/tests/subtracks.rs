@@ -204,12 +204,12 @@ fn moves_and_removes(library: &Rc<Library>, music: &Path) {
         editor
             .note
             .text()
-            .ends_with("The subtracks in the tags are removed.")
+            .ends_with("The list in CUESHEET is removed.")
     );
     editor.places[1].set_active(false);
     assert_eq!(
         editor.note.text(),
-        "Choose where to save the subtracks. The subtracks in the tags are removed."
+        "Choose where to save the subtracks. The list in CUESHEET is removed."
     );
     assert!(!editor.save.is_enabled());
     editor.places[1].set_active(true);
@@ -472,17 +472,16 @@ fn follows_tag_mapping(library: &Rc<Library>, recording: &Path) {
     counts(4);
 
     let [no_room, removed] = [
-        "The list of Helium Music Manager in its tags has no room for these subtracks, and stays as \
-         it is.",
-        "The list of Helium Music Manager in its tags is removed.",
+        "The list in H2_SUBTRACKS has no room for these subtracks and stays as it is.",
+        "The list in H2_SUBTRACKS is removed.",
     ];
     let editor = open(library, name);
-    assert!(!editor.note.text().contains("Helium"));
+    assert!(!editor.note.text().contains("H2_SUBTRACKS"));
     type_in(&editor, 0, START, "0:05");
     wait_for(|| editor.note.text().ends_with(no_room));
     editor.run("undo");
     type_in(&editor, 1, START, "0:45");
-    wait_for(|| editor.offers("undo") && !editor.note.text().contains("Helium"));
+    wait_for(|| editor.offers("undo") && !editor.note.text().contains("H2_SUBTRACKS"));
     save(library, &editor);
     assert_eq!(lengths().as_deref(), Some("45 15"));
     assert_eq!(in_tags(recording), [0.0, 45.0]);
@@ -490,7 +489,7 @@ fn follows_tag_mapping(library: &Rc<Library>, recording: &Path) {
     choose(Use::Take);
     let editor = open(library, name);
     assert!(
-        !editor.note.text().contains("Helium"),
+        !editor.note.text().contains("H2_SUBTRACKS"),
         "nothing is to be saved"
     );
     type_in(&editor, 1, TITLE, "Encore");
@@ -546,7 +545,7 @@ fn names_what_is_lost(library: &Rc<Library>, recording: &Path, removed: &str) {
         editor.canvas.with_grid(select);
         wait_for(|| editor.offers("join"));
         editor.run("join");
-        let joined = "The file is one song again. The subtracks in the tags are removed.";
+        let joined = "The file is one song again. The list in CUESHEET is removed.";
         wait_for(|| editor.note.text() == format!("{joined} {removed} {lost}"));
         editor.run("undo");
         wait_for(|| !editor.note.text().contains("lost"));

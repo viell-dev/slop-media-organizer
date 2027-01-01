@@ -116,10 +116,10 @@ pub struct SongPlan {
     pub in_tags: bool,
     /// The other lists of the same songs in the tags of the file, which change with the one that
     /// counts. They are part of the plan for those.
-    pub also: Vec<&'static str>,
+    pub also: Vec<String>,
     /// The lists that go from the tags of the file, each with the one that has the songs then. They
     /// are part of the plan for those too.
-    pub moved: Vec<[&'static str; 2]>,
+    pub moved: Vec<[String; 2]>,
     /// What the library has for them, which it cannot have for a file that it does not know.
     pub kept: KeptSongs,
 }
@@ -266,7 +266,7 @@ impl Entry {
                 kept,
             );
             let planned = planned.ok()?;
-            let moved = planned.taken.iter();
+            let moved = planned.taken.into_iter();
             let songs = SongPlan {
                 moved: moved.map(|taken| [taken.from, to.name()]).collect(),
                 sheet: planned.arranged.sheet,
@@ -375,7 +375,7 @@ impl Entry {
         let beside = planned.as_ref().or(beside);
         let after = subtracks::list(written, beside, length);
         let to = subtracks::find(written, beside, length).next();
-        let to = to.map_or("", |found| found.source.name());
+        let to = to.map_or_else(String::new, |found| found.source.name());
         if !taken.is_empty() && after.len() != list.songs.len() {
             return Err(Error::invalid(Field::Subtracks, NOT_WRITTEN));
         }
@@ -401,7 +401,10 @@ impl Entry {
                 sheet,
                 in_tags,
                 also: others.iter().map(|list| list.source.name()).collect(),
-                moved: taken.iter().map(|taken| [taken.from, to]).collect(),
+                moved: taken
+                    .iter()
+                    .map(|taken| [taken.from.clone(), to.clone()])
+                    .collect(),
                 kept,
             },
         ))

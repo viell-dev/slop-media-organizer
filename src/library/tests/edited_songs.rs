@@ -646,7 +646,7 @@ fn item(path: &Path, wanted: &str) -> String {
 }
 
 /// The other lists that **Info** says to change.
-fn other_lists(open: &Open) -> Vec<&'static str> {
+fn other_lists(open: &Open) -> Vec<String> {
     let previews = open.records().previews(std::iter::empty());
     let changes = previews.into_iter().flat_map(|file| file.preview.other);
     let lists = changes.filter_map(|change| match change {
@@ -696,7 +696,10 @@ fn all_lists_of_the_same_songs_get_an_edit() {
         open.edit(2, Artist, "Nobody");
         assert_eq!(open.grid.undo(), 1);
         open.records().review(open.grid.changes());
-        let lists = ["CUE sheet in its tags", "list of chapters in its tags"];
+        let lists = [
+            format!("list in {key}"),
+            "list of chapters in its tags".to_owned(),
+        ];
         assert_eq!(other_lists(&open), lists[..=usize::from(has_chapters)]);
         assert_eq!(open.save(), [true], "{name}");
         assert_eq!(open.sheet(), edited(&beside));

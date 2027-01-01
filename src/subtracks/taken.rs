@@ -21,7 +21,7 @@ use crate::{
 pub(crate) struct Taken {
     pub key: Key,
     /// What it is to someone who looks at the file.
-    pub from: &'static str,
+    pub from: String,
 }
 
 /// A list that is not in the tags any more after a save, for whatever reason.

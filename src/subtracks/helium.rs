@@ -204,16 +204,14 @@ pub(crate) fn misfit(field: Field, value: &str) -> Option<&'static str> {
     let known = TAGS.iter().find(|(_, known, _)| *known == field);
     let Some((_, _, is_number)) = known else {
         return Some(tr_mark!(
-            "The list of Helium has no place for this tag of a subtrack"
+            "This list has no place for this tag of a subtrack"
         ));
     };
     let is_whole = !value.is_empty() && value.bytes().all(|digit| digit.is_ascii_digit());
     if field == Field::RecordingDate && !(is_whole && value.len() <= 4) {
-        Some(tr_mark!("The list of Helium has only the year"))
+        Some(tr_mark!("This list has only the year"))
     } else if *is_number && (!is_whole || value == "0") {
-        Some(tr_mark!(
-            "The list of Helium has only whole numbers, and none for 0"
-        ))
+        Some(tr_mark!("This list has only whole numbers, and none for 0"))
     } else {
         None
     }

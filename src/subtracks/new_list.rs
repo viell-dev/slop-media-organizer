@@ -151,8 +151,8 @@ pub(crate) struct Arranged {
     pub tags: Vec<(Key, Option<String>)>,
     pub chapters: Option<chapters::Change>,
     pub sheet: Option<SheetChange>,
-    /// Whether a list of Helium stays as it is, as it has no room for the songs.
-    pub no_room: bool,
+    /// Fields that stay as they are because they have no room for these songs.
+    pub no_room: Vec<Box<str>>,
 }
 
 /// What a list in the tags of a file is.
@@ -298,7 +298,7 @@ pub(crate) fn arrange(
     let text = text.transpose()?;
 
     let mut tags = Vec::new();
-    let mut no_room = false;
+    let mut no_room = Vec::new();
     let within = places.tags.then(|| InTags::of(data));
     let is_behind = places.beside || matches!(within, Some(Ok(InTags::Sheet(_))));
     let values = [if is_behind { &own } else { &all }, &all];
@@ -324,7 +324,9 @@ pub(crate) fn arrange(
             if usage.writes() {
                 let lists = (counting.as_ref(), &found);
                 let text = with_songs(stored.text, lists, (&before, songs), [&own, &all], length);
-                no_room |= text.is_none();
+                if text.is_none() {
+                    no_room.push(key.name.clone());
+                }
                 let text = text.filter(|text| text != stored.text);
                 tags.extend(text.map(|text| (key.clone(), Some(text))));
             }

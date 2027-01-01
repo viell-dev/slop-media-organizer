@@ -739,8 +739,8 @@ impl Records {
         }
         if let Some(songs) = songs.filter(songs::SongPlan::changes_others) {
             let known = outlook.previews.entry(record).or_default();
-            let moved = songs.moved.iter();
-            let moved = moved.map(|&[from, to]| SaveChange::MoveSubtracks { from, to });
+            let moved = songs.moved.into_iter();
+            let moved = moved.map(|[from, to]| SaveChange::MoveSubtracks { from, to });
             known.other.extend(moved);
             if !songs.also.is_empty() {
                 known.other.push(SaveChange::Subtracks(songs.also));

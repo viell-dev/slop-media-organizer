@@ -95,50 +95,44 @@ pub fn differ(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> bo
 
 impl Source {
     /// What it is to someone who looks at the file.
-    pub(crate) fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> String {
         match self {
             Self::Beside => tr!(
                 // Translators: In “The {source} has {count} subtracks”. “It” is the audio file.
                 "CUE sheet beside it"
-            ),
-            Self::Sheet(_) => tr!(
-                // Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
-                "CUE sheet in its tags"
-            ),
+            )
+            .to_owned(),
             Self::Chapters(_) => tr!(
                 // Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
                 "list of chapters in its tags"
-            ),
-            Self::Helium(_) => tr!(
-                // Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
-                "list of Helium Music Manager in its tags"
+            )
+            .to_owned(),
+            Self::Sheet(key) | Self::Helium(key) => tr!(
+                // Translators: In “The {source} has {count} subtracks”. {field} can be CUESHEET.
+                "list in {field}",
+                field = key.name
             ),
         }
     }
 
     /// The same list at the start of a line comparing two subtracks.
-    fn heading(&self) -> &'static str {
+    fn heading(&self) -> String {
         match self {
             Self::Beside => tr_in!(
                 "subtrack list heading",
                 // Translators: A subtrack list heading. The pronoun refers to the audio file.
                 "CUE sheet beside it"
-            ),
-            Self::Sheet(_) => tr_in!(
-                "subtrack list heading",
-                // Translators: A subtrack list heading. The pronoun refers to the audio file.
-                "CUE sheet in its tags"
-            ),
+            )
+            .to_owned(),
             Self::Chapters(_) => tr_in!(
                 "subtrack list heading",
                 // Translators: A subtrack list heading. The pronoun refers to the audio file.
                 "List of chapters in its tags"
-            ),
-            Self::Helium(_) => tr_in!(
-                "subtrack list heading",
-                // Translators: A subtrack list heading. The pronoun refers to the audio file.
-                "List of Helium Music Manager in its tags"
-            ),
+            )
+            .to_owned(),
+            Self::Sheet(key) | Self::Helium(key) => {
+                tr_in!("subtrack list heading", "List in {field}", field = key.name)
+            }
         }
     }
 }
@@ -249,20 +243,17 @@ mod tests {
         let sheet = (TagKind::Vorbis, "CUESHEET", &*title);
         let [reason, detail] = checked(Some(SHEET), &[sheet], 10);
         let expected = "The app goes by the CUE sheet beside it. \
-                        The CUE sheet in its tags lists other subtracks";
+                        The list in CUESHEET lists other subtracks";
         assert_eq!(reason, expected);
         let expected = "Subtrack 2\nCUE sheet beside it: 4:10 Tom Reed – Slow Signal\n\
-                        CUE sheet in its tags: 4:10 Tom Reed – Slower Signal";
+                        List in CUESHEET: 4:10 Tom Reed – Slower Signal";
         assert_eq!(detail, expected);
 
         let fewer = &SHEET[..SHEET.find("TRACK 03").unwrap()];
         let fewer = fewer.replace("04:10:37", "04:20:00");
         let helium = (TagKind::Vorbis, "H2_SUBTRACKS", HELIUM);
         let [reason, detail] = checked(Some(&fewer), &[helium], 10);
-        assert!(
-            reason.contains(". The list of Helium Music Manager"),
-            "{reason}"
-        );
+        assert!(reason.contains(". The list in H2_SUBTRACKS"), "{reason}");
         assert!(detail.ends_with("\n1 more is different"), "{detail}");
         let [_, detail] = checked(Some(&fewer.replace("04:20:00", "04:10:00")), &[helium], 10);
         assert!(

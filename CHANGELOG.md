@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Edit Subtracks**, **Library issues** and **Info** name the field that holds each list of
+  subtracks, such as `CUESHEET` or `H2_SUBTRACKS`
+  ([#740](https://github.com/viell-dev/slop-media-organizer/issues/740)).
+
 ### Fixed
 
 - On Windows, **Delete Permanently** also deletes read-only files on a network drive. They stayed with
