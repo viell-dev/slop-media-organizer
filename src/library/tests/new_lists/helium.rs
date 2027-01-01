@@ -94,11 +94,13 @@ fn the_field_follows_a_change_of_the_starts() {
     }
 }
 
-/// It has whole seconds, and the first song at the start.
+/// It has whole seconds, the first song at the start and the last one before the end.
 #[test]
 fn a_list_without_room_for_the_subtracks_stays() {
     for songs in [
         vec![place(2_000, Some(1)), place(60_000, Some(2))],
+        vec![place(300, Some(1)), place(45_000, Some(2))],
+        vec![place(0, Some(1)), place(119_800, Some(2))],
         vec![
             place(0, Some(1)),
             place(60_000, Some(2)),
@@ -164,6 +166,52 @@ fn a_new_list_does_with_the_field_what_the_settings_say() {
             assert_eq!(now.is_some(), usage == Use::Ignore);
         }
     }
+}
+
+/// The last second before the end is room enough, and the list is right for the file.
+#[test]
+fn the_last_song_can_start_just_before_the_end() {
+    let mut recording = with_helium(&KINDS[0], HELIUM);
+    let songs = vec![place(0, Some(1)), place(119_400, Some(2))];
+    let effects = recording.effects(&songs, &SongEdits::new(), TAGS);
+    assert_eq!(effects, Effects::default());
+    assert_eq!(
+        recording.save_songs(songs, SongEdits::new(), TAGS),
+        Ok(None)
+    );
+    let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS").unwrap();
+    assert!(
+        now.contains(">119</SongLength>") && now.contains(">1</SongLength>"),
+        "{now}"
+    );
+    let data = read(recording.path(), &recording.custom).unwrap();
+    let length = data.properties.duration();
+    assert_eq!(subtracks::check(data.in_file(), None, length), None);
+}
+
+/// A list that has the same subtracks gets new values where it is, also if it could not have been
+/// made for them.
+#[test]
+fn a_list_with_the_same_subtracks_gets_their_values() {
+    let sheet = SHEET.replace("INDEX 01 00:00:00", "INDEX 01 00:00:23");
+    assert_ne!(sheet, SHEET);
+    let dir = KINDS[0].folder(&[("CUESHEET", &sheet), ("H2_SUBTRACKS", HELIUM)]);
+    let path = dir.path().join("a.flac");
+    let mut recording = Recording::open(dir, path).in_library();
+    let first = Placed {
+        start: Position::frames(23),
+        was: Some(1),
+    };
+    let songs = vec![first, place(60_000, Some(2))];
+    let effects = recording.effects(&songs, &titled(2, "Encore"), TAGS);
+    assert_eq!(effects, Effects::default());
+    assert_eq!(
+        recording.save_songs(songs, titled(2, "Encore"), TAGS),
+        Ok(None)
+    );
+    let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
+    let expected = HELIUM.replace("Slow&#32;Signal", "Encore");
+    assert_eq!(now.as_deref(), Some(&*expected));
 }
 
 /// The line in **Edit Subtracks** has what nothing else has before the save, also if the only change is

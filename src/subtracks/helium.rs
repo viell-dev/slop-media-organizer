@@ -89,11 +89,15 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
 const LENGTH: &str = "SongLength";
 const TRACK: &str = "Track";
 
-/// Whether the field can have songs that start there: the first one at the start, and each in
-/// another second.
-pub(crate) fn has_room(starts: impl Iterator<Item = Position>) -> bool {
-    let starts: Vec<_> = starts.map(seconds).collect();
-    starts.first() == Some(&0) && starts.is_sorted_by(|one, next| one < next)
+/// Whether the field can have songs that start there in a recording of this `length`: the first one
+/// at the start itself, each in a later second than the one before, and the last one before the end.
+fn has_room(songs: &[Placed], length: Duration) -> bool {
+    let starts: Vec<_> = songs.iter().map(|song| seconds(song.start)).collect();
+    let is_first = songs
+        .first()
+        .is_some_and(|song| song.start == Position::START);
+    let is_within = |last: &u64| Duration::from_secs(*last) < length;
+    is_first && starts.is_sorted_by(|one, next| one < next) && starts.last().is_some_and(is_within)
 }
 
 /// The nearest whole second.
@@ -107,10 +111,10 @@ fn seconds(place: Position) -> u64 {
 ///
 /// `text` is one that can be read.
 pub(crate) fn arrange(text: &str, songs: &[Placed], length: Duration) -> Option<String> {
-    let starts = || songs.iter().map(|song| song.start);
-    if !has_room(starts()) {
+    if !has_room(songs, length) {
         return None;
     }
+    let starts = || songs.iter().map(|song| song.start);
     let (open, close) = (TRACK.len() + 2, TRACK.len() + 3);
     let tracks = places(text, TRACK).map(|track| track.start - open..track.end + close);
     let tracks: Vec<_> = tracks.collect();
