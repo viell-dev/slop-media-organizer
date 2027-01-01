@@ -4,16 +4,16 @@ use std::{ffi::OsStr, time::Duration};
 
 use super::{
     Beside, ChapterKind, Found, KeptSong, Key, Listed, Placed, Position, Sheet, SongEdits, Songs,
-    Source, chapters, find,
+    Source, Stored, chapters, find,
     found::{all_keys, new_key},
-    list, of_songs,
+    helium, list, of_songs,
     plan::carries,
     same_songs, sheet,
 };
 use crate::{
     delete::Away,
-    tags::{Field, Fields, Kept, Location, Metadata},
-    tr_mark, translation,
+    tags::{Field, Fields, Kept, Metadata, Use},
+    tr, tr_mark, translation,
 };
 
 const FOR_OTHERS: &str = tr_mark!(
@@ -33,8 +33,6 @@ pub struct Places {
     pub tags: bool,
     /// In a CUE sheet beside it.
     pub beside: bool,
-    /// In the field of Helium Music Manager, which stays as it is.
-    pub helium: bool,
 }
 
 /// The songs of a recording, with every list that a save can replace or take away. It tells whether
@@ -45,9 +43,15 @@ pub struct Known {
     pub songs: Vec<Listed>,
     /// Where it has a list.
     pub places: Places,
+    /// Whether its tags have one, also in the field of Helium.
+    pub in_tags: bool,
+    /// Whether the settings take a CUE sheet out of its tags.
+    pub sheet_goes: bool,
+    /// What a save does with the list of Helium, if it has one.
+    helium: Option<Use>,
     /// The text of the sheet beside it, if there is one that can be used.
     beside: Option<Box<str>>,
-    tags: Vec<(Source, String)>,
+    tags: Vec<(Source, Use, String)>,
     chapters: Vec<(ChapterKind, Songs)>,
 }
 
@@ -55,13 +59,40 @@ impl Known {
     /// What a recording with these tags and this sheet beside it has.
     #[must_use]
     pub fn new(data: &Metadata, beside: Option<&Beside>) -> Self {
-        let tags = all_keys(&data.tags).map(|(source, text)| (source, text.to_owned()));
+        let file = data.in_file();
+        let length = data.properties.duration();
+        let tags = all_keys(file).map(|stored| (stored.source, stored.usage, stored.text.into()));
+        let mut lists = find(file, beside, length);
+        let in_keys = all_keys(file).filter_map(|stored| {
+            let (source, usage) = (stored.source, stored.usage);
+            let songs = source.songs(stored.text)?;
+            let found = Found::new(source, usage, songs, length);
+            // The songs of another one cannot move.
+            (usage != Use::Take || found.is_usable()).then_some(found)
+        });
+        let (helium, sheets): (Vec<_>, Vec<_>) =
+            in_keys.partition(|found| matches!(found.source, Source::Helium(_)));
         Self {
-            songs: list(&data.tags, beside, data.properties.duration()),
+            in_tags: lists.any(|found| found.source != Source::Beside),
+            sheet_goes: sheets.iter().any(|found| found.usage == Use::Take),
+            helium: helium.first().map(|found| found.usage),
+            songs: list(file, beside, length),
             places: Places::of(data, beside),
             beside: beside.and_then(|beside| beside.text.clone()),
             tags: tags.collect(),
             chapters: chapters::lists(&data.tags).collect(),
+        }
+    }
+
+    /// What becomes of the list of Helium once the songs start there, unless it gets them as well.
+    #[must_use]
+    pub fn helium_note(&self, starts: impl Iterator<Item = Position>) -> Option<&'static str> {
+        match self.helium? {
+            Use::Take => Some(tr!("The list of Helium is removed.")),
+            Use::Update if !helium::has_room(starts) => Some(tr!(
+                "The list of Helium has no room for these subtracks, and stays as it is."
+            )),
+            _ => None,
         }
     }
 }
@@ -83,7 +114,7 @@ impl NewList {
     /// The list in the tags of a recording as a new one, for the tags of another file with the same
     /// sound, and what it says about all songs together. `None` if they have none.
     pub(crate) fn of_tags(data: &Metadata) -> Option<(Self, Fields)> {
-        let found = find(&data.tags, None, data.properties.duration()).next()?;
+        let found = find(data.in_file(), None, data.properties.duration()).next()?;
         let shared = found.songs.shared.clone();
         let songs = (1..).zip(&found.songs.songs);
         let songs = songs.map(|(number, song)| Placed {
@@ -150,47 +181,28 @@ impl Places {
     /// Where a recording has a list now.
     #[must_use]
     pub fn of(data: &Metadata, beside: Option<&Beside>) -> Self {
-        let lists = |wanted: fn(&Source) -> bool| {
-            all_keys(&data.tags).any(|(source, text)| wanted(&source) && source.reads(text))
-        };
+        let mut sheets = sheets(data).filter(|(_, stored)| stored.stays());
         Self {
-            tags: lists(|source| matches!(source, Source::Sheet(_)))
+            tags: sheets.any(|(_, stored)| Sheet::new(stored.text).is_ok())
                 || chapters::lists(&data.tags).next().is_some(),
             beside: beside.is_some_and(|beside| beside.text.is_some()),
-            helium: lists(|source| matches!(source, Source::Helium(_))),
         }
     }
 
-    /// Whether a save can change what it has in its tags, beside it and from Helium, or why not.
-    pub fn possible(data: &Metadata, beside: Option<&Beside>) -> [Result<(), &'static str>; 3] {
+    /// Whether a save can change what it has in its tags and beside it, or why not.
+    pub fn possible(data: &Metadata, beside: Option<&Beside>) -> [Result<(), &'static str>; 2] {
         let is_used = beside.is_some_and(|beside| beside.text.is_none());
         let beside = if is_used { Err(FOR_OTHERS) } else { Ok(()) };
-        let mut lists = all_keys(&data.tags).filter_map(|(source, _)| match source {
-            Source::Helium(key) => Some(key.location),
-            _ => None,
-        });
-        let helium = lists.all(|location| is_writable(data, location));
-        let helium = helium.then_some(()).ok_or(chapters::DISABLED);
-        [InTags::of(data).map(drop), beside, helium].map(|place| place.map_err(translation::find))
+        [InTags::of(data).map(drop), beside].map(|place| place.map_err(translation::find))
     }
 }
 
-impl Source {
-    /// Whether a text there lists songs.
-    fn reads(&self, text: &str) -> bool {
-        match self {
-            Self::Beside | Self::Sheet(_) => Sheet::new(text).is_ok(),
-            Self::Helium(_) => super::read_helium(text).is_some(),
-            // They are not a text.
-            Self::Chapters(_) => false,
-        }
-    }
-}
-
-/// Whether the settings let a save write a tag into a file, and the app can.
-pub(crate) fn is_writable(data: &Metadata, location: Location) -> bool {
-    let usage = data.custom.rules().of(data.format, location);
-    usage.writes() && data.format.writes(location)
+/// The CUE sheets in the tags of a file, by their keys.
+fn sheets(data: &Metadata) -> impl Iterator<Item = (Key, Stored<'_>)> {
+    all_keys(data.in_file()).filter_map(|stored| match &stored.source {
+        Source::Sheet(key) => Some((key.clone(), stored)),
+        _ => None,
+    })
 }
 
 impl InTags {
@@ -201,22 +213,53 @@ impl InTags {
     ///
     /// Returns the reason if it cannot have one, or the app cannot change the one that it has.
     pub fn of(data: &Metadata) -> Result<Self, &'static str> {
-        let sheets = || {
-            all_keys(&data.tags).filter_map(|(source, text)| match source {
-                Source::Sheet(key) => Some((key, Sheet::new(text).is_ok(), text)),
-                _ => None,
-            })
-        };
-        let sheet = sheets().find_map(|(key, reads, _)| reads.then_some(key));
-        if sheet.is_none() && sheets().any(|(_, _, text)| !text.trim().is_empty()) {
+        // One that goes, or that does not count, is not the place for another list.
+        let sheets = || sheets(data).filter(|(_, stored)| stored.stays());
+        let usable = |(_, stored): &(Key, Stored<'_>)| Sheet::new(stored.text).is_ok();
+        let sheet = sheets()
+            .find(usable)
+            .map(|(key, stored)| (key, stored.usage));
+        if sheet.is_none() && sheets().any(|(_, stored)| !stored.text.trim().is_empty()) {
             return Err(NOT_USABLE);
         }
-        let new = || new_key(data.format).filter(|_| chapters::lists(&data.tags).next().is_none());
-        if let Some(key) = sheet.or_else(new) {
-            let writes = is_writable(data, key.location);
+        let file = data.in_file();
+        let new = || {
+            let has_chapters = chapters::lists(&data.tags).next().is_some();
+            let key = new_key(data.format).filter(|_| !has_chapters)?;
+            let usage = file.list_use(key.location, &key.name);
+            Some((key, usage))
+        };
+        if let Some((key, usage)) = sheet.or_else(new) {
+            let writes = usage.writes();
             return writes.then_some(Self::Sheet(key)).ok_or(chapters::DISABLED);
         }
         chapters::possible(data).map(Self::Chapters)
+    }
+}
+
+/// Where the songs go whose list, `found`, a save is to take out of the tags of a file, if that has a
+/// place for them. The text of a CUE sheet goes into one beside the file as it is, and the list of
+/// Helium to where a new one would be.
+pub(crate) fn destination(
+    data: &Metadata,
+    found: &Found,
+    beside: Option<&Beside>,
+    prefers_beside: bool,
+) -> Option<Source> {
+    if found.usage != Use::Take {
+        return None;
+    }
+    let is_helium = matches!(found.source, Source::Helium(_));
+    let tags = InTags::of(data).ok().filter(|_| is_helium);
+    let tags = tags.map(|tags| match tags {
+        InTags::Sheet(key) => Source::Sheet(key),
+        InTags::Chapters(kind) => Source::Chapters(kind),
+    });
+    let beside = beside.is_none().then_some(Source::Beside);
+    if prefers_beside {
+        beside.or(tags)
+    } else {
+        tags.or(beside)
     }
 }
 
@@ -236,8 +279,8 @@ pub(crate) fn arrange(
     // stays there.
     let NewList { songs, edits, .. } = new;
     let length = data.properties.duration();
-    let source = find(&data.tags, beside, length).next();
-    let source = source.map(|found| found.source);
+    let counting = find(data.in_file(), beside, length).next();
+    let source = counting.as_ref().map(|found| &found.source);
     let divides = songs.len() > 1;
     let places = if divides {
         new.places
@@ -248,12 +291,11 @@ pub(crate) fn arrange(
         return Err(NOWHERE);
     }
 
-    let before = list(&data.tags, beside, length);
+    let before = list(data.in_file(), beside, length);
     let (kept, _) = of_songs(kept, &before);
     let own = carry_on(edits, songs, (&before, &kept), |song| song.own.clone());
     let all = carry_on(&own, songs, (&before, &kept), |song| song.listed(file));
     let known = source
-        .as_ref()
         .filter(|source| !matches!(source, Source::Helium(_)))
         .and_then(|source| source.text(&data.tags, beside));
     let name = name.to_string_lossy();
@@ -279,16 +321,28 @@ pub(crate) fn arrange(
         Some(Ok(InTags::Sheet(key))) => Some(key),
         _ => None,
     };
-    for (source, stored) in all_keys(&data.tags) {
-        let goes = match &source {
-            Source::Sheet(key) => target.as_ref() != Some(key),
-            _ => !places.helium,
-        };
-        let Some(key) = source.key().filter(|_| goes && source.reads(stored)) else {
+    for stored in all_keys(data.in_file()) {
+        let (source, usage) = (stored.source, stored.usage);
+        let Some(key) = source.key().filter(|key| target.as_ref() != Some(key)) else {
             continue;
         };
-        // One that cannot change stays too, behind the list beside it.
-        if is_writable(data, key.location) || !places.beside {
+        let Some(found) = source.songs(stored.text).filter(|_| usage.reads()) else {
+            continue;
+        };
+        let found = Found::new(source.clone(), usage, found, length);
+        let is_helium = matches!(source, Source::Helium(_));
+        if is_helium && divides && usage != Use::Take {
+            // It comes last, so what cannot change can stay.
+            if usage.writes() {
+                let lists = (counting.as_ref(), &found);
+                let text = with_songs(stored.text, lists, (&before, songs), [&own, &all], length);
+                let text = text.filter(|text| text != stored.text);
+                tags.extend(text.map(|text| (key.clone(), Some(text))));
+            }
+        } else if usage == Use::Take && divides && !found.is_usable() {
+            // Its songs cannot move.
+        } else if usage != Use::Read || !places.beside {
+            // One that cannot change stays too, behind the list beside it.
             tags.push((key.clone(), None));
         }
     }
@@ -325,6 +379,46 @@ pub(crate) fn arrange(
     })
 }
 
+/// The list of Helium with these `text` and songs once the recording has other `songs` than `before`.
+/// Those that it has already get the first values, and new ones all. `None` if it has no room for them.
+fn with_songs(
+    text: &str,
+    (counting, found): (Option<&Found>, &Found),
+    (before, songs): (&[Listed], &[Placed]),
+    [own, all]: [&SongEdits; 2],
+    length: Duration,
+) -> Option<String> {
+    let agrees = counting.is_some_and(|counting| counting.agrees(found));
+    let same = same_as(before, counting, found);
+    let is_as_before = |(place, song): (usize, &Placed)| {
+        let was = song.place_before();
+        was == Some(place) && song.start.time() == before[place].part.start
+    };
+    let stays = agrees
+        && found.beyond == 0
+        && songs.len() == before.len()
+        && songs.iter().enumerate().all(is_as_before);
+    let there = songs.iter().map(|song| {
+        let was = song.place_before().and_then(|was| *same.get(was)?);
+        let was = was.and_then(|was| u32::try_from(was + 1).ok());
+        Placed {
+            was,
+            start: song.start,
+        }
+    });
+    let there: Vec<_> = there.collect();
+    let values = (1..).zip(&there).filter_map(|(number, song)| {
+        let values = if song.was.is_some() { own } else { all };
+        Some((number, values.get(&number)?.clone()))
+    });
+    let text = if stays {
+        text.to_owned()
+    } else {
+        helium::arrange(text, &there, length)?
+    };
+    Some(helium::edit(&text, &values.collect()))
+}
+
 /// What another sheet that is `stored` in the tags gets once the one that the user sees has this
 /// `text`, and whether it is the first list from now on. There is nothing to keep of one without any
 /// of the songs.
@@ -338,7 +432,7 @@ fn agreeing(
     let Ok(own) = Sheet::new(stored) else {
         return Ok(None);
     };
-    let own = Found::new(Source::Beside, own.songs, length).list();
+    let own = Found::new(Source::Beside, Use::Update, own.songs, length).list();
     let same = same_in(before, &own);
     let songs = songs.iter().map(|song| {
         let own = song
@@ -357,6 +451,19 @@ fn agreeing(
     let edited = sheet::edit(&arranged, edits);
     let songs = songs.len();
     Ok(Some(sheet::complete(&edited, text, songs, is_first)))
+}
+
+/// Which song in the list `found` each one in the `counting` list is, if any.
+pub(super) fn same_as(
+    before: &[Listed],
+    counting: Option<&Found>,
+    found: &Found,
+) -> Vec<Option<usize>> {
+    // The lengths of many songs add up to less than a start, as Helium cuts each to whole seconds.
+    if counting.is_some_and(|counting| counting.agrees(found)) {
+        return (0..before.len()).map(Some).collect();
+    }
+    same_in(before, &found.clone().list())
 }
 
 /// Which song in another list of the same recording each of these is, if any.
@@ -425,6 +532,7 @@ fn keep_chapters(
     let known: Vec<_> = songs_now.songs.iter().map(|song| song.start).collect();
     let now = Found {
         source: Source::Chapters(kind),
+        usage: Use::Update,
         songs: songs_now,
         beyond: 0,
     };

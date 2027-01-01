@@ -25,7 +25,7 @@ use media_organizer::{
     folder::{self, Album, Loaded, Loading, Opened, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
     library::FileId,
-    subtracks::Beside,
+    subtracks::{self, Beside},
     tags::{self, Custom, Kept, Metadata, Version},
     tr, tr_count,
 };
@@ -131,6 +131,8 @@ pub(super) struct Editor {
     cancel: gtk::Button,
     save: gio::SimpleAction,
     custom_tags: Rc<CustomTags>,
+    /// Where a list of subtracks goes that a save takes out of the tags.
+    subtracks_beside: bool,
     state: RefCell<State>,
 }
 
@@ -309,6 +311,7 @@ impl Editor {
             cancel: gtk::Button::with_label(tr!("Cancel")),
             save: gio::SimpleAction::new("save", None),
             custom_tags: Rc::clone(custom_tags),
+            subtracks_beside: settings.subtracks_beside,
             state: RefCell::default(),
         });
         editor.changes.set_tooltip_text(Some(tr!(
@@ -458,6 +461,7 @@ impl Editor {
         let custom = self.custom_tags.current();
         let expanded: Vec<_> = files.iter().map(|file| file.opened.expanded).collect();
         let (records, indexed) = records(files, custom.clone());
+        let records = records.with_subtracks_beside(self.subtracks_beside);
         let rows = records.files();
         let progress = records.progress();
         let reading = (!progress.done()).then(|| load(&records, custom));
@@ -616,8 +620,14 @@ pub(super) fn load(records: &Records, custom: Custom) -> (Loading, Receiver<Load
         .filter(|(row, _)| !records.songs_beside(**row).is_empty());
     let with_songs: HashSet<_> = with_songs.map(|(_, file)| file.clone()).collect();
     let read = move |path: &Path| {
-        let sheet = with_songs.contains(path).then(|| Beside::read(path));
-        Ok((tags::read(path, &custom)?, sheet.transpose()?.flatten()))
+        if with_songs.contains(path) {
+            let sheet = Beside::read(path)?;
+            return Ok((tags::read(path, &custom)?, sheet));
+        }
+        let data = tags::read(path, &custom)?;
+        // A save can move a list in the tags, unless there is a sheet beside the file already.
+        let sheet = subtracks::in_tags(&data).then(|| Beside::known(path));
+        Ok((data, sheet.flatten()))
     };
     let (sender, receiver) = mpsc::channel();
     let loading = folder::load(files, LOADER_THREADS, read, move |mut loaded| {

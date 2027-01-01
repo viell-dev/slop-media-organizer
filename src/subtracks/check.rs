@@ -2,10 +2,10 @@
 
 use std::{iter, time::Duration};
 
-use super::{Beside, Found, Song, Source, found::all};
+use super::{Beside, Found, Song, Source, find, found::all};
 use crate::{
-    folder::duration,
-    tags::{self, Field, SEPARATOR, Tags},
+    folder::clock,
+    tags::{self, Field, InFile, SEPARATOR},
     tr, tr_count, tr_in,
 };
 
@@ -21,14 +21,14 @@ pub struct Mismatch {
 /// Look for a sheet that could not be read, for songs that start after the end of the recording, and
 /// for lists of other songs than the one to go by.
 #[must_use]
-pub fn check(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Option<Mismatch> {
+pub fn check(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> Option<Mismatch> {
     if let Some(problem) = beside.and_then(|beside| beside.problem.as_deref()) {
         return Some(Mismatch {
             reason: tags::display_reason(problem).into_owned(),
             detail: None,
         });
     }
-    let all: Vec<_> = all(tags, beside, length).collect();
+    let all: Vec<_> = all(file, beside, length).collect();
     let beyond = all.iter().find(|found| found.beyond > 0);
     if let Some(Found { source, beyond, .. }) = beyond {
         return Some(Mismatch {
@@ -84,12 +84,13 @@ pub fn check(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Option<M
     })
 }
 
-/// Whether a recording has lists of other songs than the one to go by.
+/// Whether a recording has lists of other songs than the one to go by, in which a save can change
+/// that.
 #[must_use]
-pub fn differ(tags: &Tags, beside: Option<&Beside>, length: Duration) -> bool {
-    let mut usable = all(tags, beside, length).filter(Found::is_usable);
+pub fn differ(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> bool {
+    let mut usable = find(file, beside, length);
     let used = usable.next();
-    used.is_some_and(|used| usable.any(|other| !used.agrees(&other)))
+    used.is_some_and(|used| usable.any(|other| other.usage.writes() && !used.agrees(&other)))
 }
 
 impl Source {
@@ -184,11 +185,11 @@ impl Found {
         values.map_or_else(String::new, |values| values.join(SEPARATOR))
     }
 
-    fn describe(&self, song: &Song) -> String {
+    pub(super) fn describe(&self, song: &Song) -> String {
         let names = [Field::Artist, Field::Title].map(|field| self.value(song, field));
         let names = names.iter().filter(|name| !name.is_empty());
         let names: Vec<_> = names.map(String::as_str).collect();
-        let start = duration(song.start.time());
+        let start = clock(song.start.time().as_secs());
         format!("{start} {}", names.join(" – "))
             .trim_end()
             .to_owned()
@@ -215,9 +216,10 @@ mod tests {
         let tags = tags.map(|(kind, key, text)| (*kind, Items::from_iter([(*key, *text)])));
         let length = Duration::from_mins(minutes);
         let tags = tags.collect();
-        let found = check(&tags, beside.as_ref(), length);
+        let file = InFile::plain(&tags);
+        let found = check(file, beside.as_ref(), length);
         let has_two = found.as_ref().is_some_and(|found| found.detail.is_some());
-        assert_eq!(differ(&tags, beside.as_ref(), length), has_two);
+        assert_eq!(differ(file, beside.as_ref(), length), has_two);
         found.map_or_else(Default::default, |found| {
             [found.reason, found.detail.unwrap_or_default()]
         })
@@ -255,7 +257,7 @@ mod tests {
 
         let fewer = &SHEET[..SHEET.find("TRACK 03").unwrap()];
         let fewer = fewer.replace("04:10:37", "04:20:00");
-        let helium = (TagKind::Id3v24, "TXXX:#Helium2 MixTag", HELIUM);
+        let helium = (TagKind::Vorbis, "H2_SUBTRACKS", HELIUM);
         let [reason, detail] = checked(Some(&fewer), &[helium], 10);
         assert!(
             reason.contains(". The list of Helium Music Manager"),

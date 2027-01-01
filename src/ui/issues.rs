@@ -371,6 +371,13 @@ fn change(change: &SaveChange) -> String {
             new = new.name()
         ),
         SaveChange::Subtracks(lists) => subtracks(lists),
+        SaveChange::MoveSubtracks { from, to } => tr!(
+            // Translators: {from} and {to} are lists, such as “CUE sheet in its tags” and “CUE
+            // sheet beside it”.
+            "Subtracks: move from the {from} to the {to}",
+            from,
+            to
+        ),
         SaveChange::Field {
             kind,
             tag,

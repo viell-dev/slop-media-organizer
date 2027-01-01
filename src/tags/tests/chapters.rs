@@ -11,12 +11,12 @@ use crate::{
 use std::path::Path;
 
 fn list(data: &Metadata) -> Vec<subtracks::Listed> {
-    subtracks::list(&data.tags, None, data.properties.duration())
+    subtracks::list(data.in_file(), None, data.properties.duration())
 }
 
 fn save(path: &Path, custom: &Custom, songs: &SongEdits, file: &Fields) -> Result<Metadata> {
     let data = tags::read(path, custom)?;
-    let new = Rewritten::new(&data.tags, None, data.properties.duration(), songs).unwrap();
+    let new = Rewritten::new(data.in_file(), None, data.properties.duration(), songs).unwrap();
     let others = tags::Others {
         chapters: new.chapters.as_ref(),
         ..tags::Others::default()
@@ -206,7 +206,7 @@ fn title_only_lists_do_not_conflict_with_an_artist_and_keep_their_other_comments
     seed_comments(&path, &comments)?;
     let data = read(&path)?;
     let length = data.properties.duration();
-    let source = subtracks::find(&data.tags, None, length)
+    let source = subtracks::find(data.in_file(), None, length)
         .next()
         .unwrap()
         .source;
@@ -217,8 +217,11 @@ fn title_only_lists_do_not_conflict_with_an_artist_and_keep_their_other_comments
         TRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
         TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:00:02\n",
     );
-    assert_eq!(subtracks::check(&data.tags, Some(&beside), length), None);
-    let source = subtracks::find(&data.tags, Some(&beside), length)
+    assert_eq!(
+        subtracks::check(data.in_file(), Some(&beside), length),
+        None
+    );
+    let source = subtracks::find(data.in_file(), Some(&beside), length)
         .next()
         .unwrap()
         .source;

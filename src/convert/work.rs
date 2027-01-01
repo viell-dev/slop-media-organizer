@@ -321,7 +321,7 @@ fn song_in(
     }
     let beside = Beside::read(path).ok().flatten();
     let length = data.properties.duration();
-    let songs = subtracks::list(&data.tags, beside.as_ref(), length);
+    let songs = subtracks::list(data.in_file(), beside.as_ref(), length);
     let (kept, _) = subtracks::of_songs(kept.songs(), &songs);
     let mut songs = songs.into_iter().zip(kept);
     let song = songs.find(|(song, _)| (song.number, song.part) == (chosen.number, chosen.part));

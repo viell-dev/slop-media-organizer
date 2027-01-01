@@ -27,7 +27,7 @@ use media_organizer::{
         self as index, Content, Edited, Entry, FileId, Files, LibraryId, ListState, LiveEvent,
         Presence, Root, RootId, Song, Songs, Texts,
     },
-    tags::{Kept, is_on_cd, may_be_cd},
+    tags::{Custom, Kept, is_on_cd, may_be_cd},
     tr, tr_count,
 };
 
@@ -116,15 +116,28 @@ impl Drop for Run {
 }
 
 impl Live {
+    /// Find the songs within the files with other definitions.
+    pub(super) fn find_songs(&mut self, custom: &Custom) {
+        self.songs = Songs::new(custom.clone());
+        for entry in &self.entries {
+            self.songs.learn(entry);
+        }
+    }
+
     /// A folder about to be listed, with the files to select once they are found.
-    fn new(serial: u64, folder: PathBuf, subfolders: bool, keep: Selected) -> Self {
+    fn new(
+        serial: u64,
+        (folder, subfolders): (PathBuf, bool),
+        keep: Selected,
+        custom: Custom,
+    ) -> Self {
         Self {
             serial,
             folder,
             subfolders,
             stage: Stage::Looking,
             entries: Vec::new(),
-            songs: Songs::default(),
+            songs: Songs::new(custom),
             read: 0,
             unlisted: Vec::new(),
             keep,
@@ -376,7 +389,8 @@ impl Library {
         let live = folder.map(|folder| {
             let top = self.paths.places.file_system.clone();
             let work = folder.clone();
-            let mut live = Live::new(serial, folder, subfolders, keep);
+            let custom = self.custom_tags.current();
+            let mut live = Live::new(serial, (folder, subfolders), keep, custom);
             live.runs.push(Run::start(LISTING, move |stop, emit| {
                 let top = top.as_deref();
                 index::list_folder(&work, subfolders, top, limit, LOADER_THREADS, stop, emit);
@@ -618,7 +632,12 @@ mod tests {
 
     #[test]
     fn a_late_read_does_not_replace_a_newer_one() {
-        let mut live = Live::new(1, "/music".into(), false, Selected::default());
+        let mut live = Live::new(
+            1,
+            ("/music".into(), false),
+            Selected::default(),
+            Custom::default(),
+        );
         live.found(vec!["a.mp3".into(), "b.mp3".into()], Vec::new());
         let first = live.read_again([0].into_iter());
         let second = live.read_again([0].into_iter());

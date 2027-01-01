@@ -23,7 +23,7 @@ fn divided(files: &[Song]) -> Vec<Song> {
         };
         let info = Arc::make_mut(info);
         info.sheet = Beside::read(&file.path).unwrap().map(Box::new);
-        let songs = entry.songs().into_iter();
+        let songs = entry.songs(&Custom::default()).into_iter();
         let songs = songs.map(|entry| Song {
             entry,
             ..file.clone()
@@ -175,7 +175,7 @@ fn a_song_has_its_own_tags_and_those_of_its_recording() {
     let start = Beside::read(&old).unwrap();
     assert!(start.is_none(), "the list is in the tags");
     let data = read(&old);
-    let songs = subtracks::list(&data.tags, None, data.properties.duration());
+    let songs = subtracks::list(data.in_file(), None, data.properties.duration());
     kept.set_songs(vec![KeptSong {
         part: songs[2].part,
         title: String::new(),
@@ -209,7 +209,7 @@ fn a_song_has_its_own_tags_and_those_of_its_recording() {
         assert_eq!(pictures(&done.to).len(), 2);
         // A list of subtracks belongs to the recording only.
         let length = new.properties.duration();
-        assert_eq!(subtracks::list(&new.tags, None, length).len(), 0);
+        assert_eq!(subtracks::list(new.in_file(), None, length).len(), 0);
         let texts = new.tags.iter().flat_map(|(_, texts)| texts.keys());
         let texts: BTreeSet<_> = texts.filter(|key| key.starts_with("TXXX:")).collect();
         assert!(texts.contains("TXXX:SHELF"), "{texts:?}");

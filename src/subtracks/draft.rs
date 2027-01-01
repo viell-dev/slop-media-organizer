@@ -435,6 +435,7 @@ mod tests {
     use super::*;
     use crate::{
         subtracks::{Beside, Sheet, find, list},
+        tags::InFile,
         tags::{KeptValue, Tags},
     };
 
@@ -447,10 +448,11 @@ mod tests {
         let length = Duration::from_mins(12);
         let beside = Beside::planned(sheet);
         let tags = Tags::default();
-        let found = find(&tags, Some(&beside), length).next();
+        let file = InFile::plain(&tags);
+        let found = find(file, Some(&beside), length).next();
         let songs = found.map_or_else(Vec::new, |found| found.songs.songs);
         let starts: Vec<_> = songs.iter().map(|song| song.start).collect();
-        Draft::new(list(&tags, Some(&beside), length), &starts, length, &[])
+        Draft::new(list(file, Some(&beside), length), &starts, length, &[])
     }
 
     fn shown(draft: &Draft) -> Vec<String> {

@@ -162,7 +162,7 @@ fn selected_subtracks_use_their_own_lengths_and_exclude_the_recording() {
     fs::write(path.with_extension("cue"), cue).unwrap();
     let beside = Beside::read(&path).unwrap().unwrap();
     let data = metadata(Fields::default());
-    let songs = subtracks::list(&data.tags, Some(&beside), data.properties.duration());
+    let songs = subtracks::list(data.in_file(), Some(&beside), data.properties.duration());
     let opened = Opened {
         file: true,
         songs,

@@ -13,6 +13,7 @@ mod gain;
 mod load;
 pub mod lookup;
 pub mod names;
+mod new_list;
 pub mod pictures;
 mod records;
 pub mod release;
@@ -36,6 +37,7 @@ pub use self::{
 pub(crate) use self::{
     columns::column_title,
     load::load_fed,
+    new_list::{ListPlan, plan_list},
     records::{duration, megabytes, printable, resolution, root_name},
     scan::{Errors, Media, file_key, is_trash, path_key, walk},
 };

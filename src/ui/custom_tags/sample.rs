@@ -135,6 +135,24 @@ mod tests {
     }
 
     #[test]
+    fn a_list_of_subtracks_is_shown_as_its_subtracks() {
+        let sheet = "FILE \"a.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"Tide\"\nINDEX 01 00:00:00\n\
+            TRACK 02 AUDIO\nTITLE \"Pier\"\nPERFORMER \"Ada Fern\"\nINDEX 01 01:30:00\n";
+        let sample = sample(&[("CUESHEET", sheet), ("H2_SUBTRACKS", "nothing")]);
+        let custom = Custom::default();
+        let row = |key: &str, value: &str| (key.to_owned(), value.to_owned(), false);
+        assert_eq!(
+            found(&sample, Field::Subtracks, &custom),
+            [
+                row("CUESHEET", "0:00 Tide; 1:30 Ada Fern – Pier"),
+                row("H2_SUBTRACKS", "nothing"),
+            ]
+        );
+        assert!(!sample.replaces(Field::Subtracks, &custom));
+        assert_eq!(sample.others(Field::Subtracks, &custom), []);
+    }
+
+    #[test]
     fn the_first_field_with_a_value_is_shown() {
         let sample = sample(&[("ISRCNO", "CN-041"), ("ISRC CODE", "41")]);
         let mut custom = Custom::default();

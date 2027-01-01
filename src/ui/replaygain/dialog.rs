@@ -95,7 +95,7 @@ struct Run {
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
     calculation: Calculation,
-    files: Vec<File>,
+    (files, subtracks_beside): (Vec<File>, bool),
     custom_tags: &Rc<CustomTags>,
     show: impl Fn(Vec<RecordId>) + 'static,
     closed: impl FnOnce(Versions) + 'static,
@@ -125,6 +125,7 @@ pub(in crate::ui) fn open(
     commit.set_sensitive(false);
     let cancel = dialog::button_row(&window, &content, &commit);
     let (records, indexed) = editor::records(files, custom_tags.current());
+    let records = records.with_subtracks_beside(subtracks_beside);
     let run = Rc::new(Run {
         window: window.downgrade(),
         calculation,

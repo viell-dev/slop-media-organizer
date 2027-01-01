@@ -1,33 +1,23 @@
 //! Saving another list of the songs in a recording, which can move between its tags and the sheet
 //! beside it.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::atomic::AtomicBool,
-};
+use std::{path::PathBuf, sync::atomic::AtomicBool};
 
 use super::{
     Edited, Entry, Failure, Job, SHEET_CHANGED, Saver, SongJob, as_saved, current, sheet_error,
     text_of,
 };
 use crate::{
-    folder::SongPlan,
+    folder::{ListPlan, SongPlan, plan_list},
     grid::RecordId,
-    subtracks::{
-        self, Arranged, Beside, KeptSong, KeptSongs, Known, Listed, NewList, SheetChange,
-        kept_in_new,
-    },
-    tags::{self, Custom, Error, Fields, Kept, KeptChanges, Metadata, Plan, save::Change},
+    subtracks::{Beside, KeptSongs, Known, NewList, SheetChange},
+    tags::{Custom, Error, Fields, KeptChanges, Metadata, Plan, save::Change},
     tr, tr_mark, translation,
 };
 
 const OUTDATED: &str = tr_mark!(
     "Another program has changed the subtracks of this file. Open this window \
      again to see them"
-);
-const NOT_TAKEN: &str = tr_mark!(
-    "The settings do not let a save write or remove the subtracks in the tags of \
-     this file"
 );
 
 /// What a save of a [`NewList`] left.
@@ -85,11 +75,17 @@ pub fn save_new_list(
     }
     let indexed = entry.is_indexed();
     let kept = indexed.then_some(&entry.kept);
-    let planned = plan(&path, &data, sheet.as_ref(), (&known.songs, new), kept)?;
-    let Planned {
+    let planned = plan_list(
+        (path.file_name().unwrap_or_default(), &data, sheet.as_ref()),
+        (&known.songs, new),
+        (&Fields::new(), None),
+        kept,
+    )?;
+    let ListPlan {
         arranged,
         tags,
         kept,
+        ..
     } = planned;
 
     let mut saving = Saving {
@@ -172,86 +168,6 @@ pub fn save_new_list(
     Ok(SavedList { entry, file, left })
 }
 
-/// What a save is to do.
-struct Planned {
-    arranged: Arranged,
-    /// What becomes of the file, if its tags have or get a list.
-    tags: Option<Plan>,
-    kept: KeptSongs,
-}
-
-/// Plan the save, or say why there cannot be one. `kept` is what the library has for the file.
-fn plan(
-    path: &Path,
-    data: &Metadata,
-    beside: Option<&Beside>,
-    (before, new): (&[Listed], &NewList),
-    kept: Option<&Kept>,
-) -> Result<Planned, String> {
-    let name = path.file_name().unwrap_or_default();
-    let known = kept.map_or(&[][..], Kept::songs);
-    let mut file = data.fields.clone();
-    for (field, _) in kept.into_iter().flat_map(Kept::iter) {
-        let own = file.entry(field).or_default();
-        if let Some(values) = kept.and_then(|kept| kept.values(field, own)) {
-            *own = values.to_vec();
-        }
-    }
-    let arranged =
-        subtracks::arrange(data, (name, &file), beside, new, known).map_err(translation::find)?;
-    let lists = arranged.tags.iter();
-    let lists: Vec<_> = lists.map(|(key, text)| (key, text.as_deref())).collect();
-    let others = tags::Others {
-        songs: &lists,
-        chapters: arranged.chapters.as_ref(),
-        pictures: None,
-        items: &[],
-    };
-    let tags = (!lists.is_empty() || others.chapters.is_some())
-        .then(|| tags::plan_with(data, &Fields::new(), kept, &others))
-        .transpose()
-        .map_err(|error| error.describe(&data.custom))?;
-
-    let written = tags.as_ref().and_then(Plan::tags).unwrap_or(&data.tags);
-    let sheet = arranged.sheet.as_ref();
-    let sheet = sheet.map_or_else(|| text_of(beside), SheetChange::text);
-    let sheet = sheet.map(Beside::planned);
-    let after = subtracks::list(written, sheet.as_ref(), data.properties.duration());
-    let wanted = if new.songs.len() > 1 {
-        new.songs.len()
-    } else {
-        0
-    };
-    let done = lists.iter().all(|(key, text)| {
-        let stored = subtracks::Source::Sheet((*key).clone());
-        stored.text(written, None) == *text
-    });
-    if after.len() != wanted || !done {
-        return Err(translation::find(NOT_TAKEN).to_owned());
-    }
-    let songs = kept_in_new([before, &after], &new.songs, known, (&new.edits, &file));
-    if kept.is_none() {
-        let source = subtracks::find(written, sheet.as_ref(), data.properties.duration()).next();
-        let reason = source.and_then(|found| lost(&songs.after, &found.source, data));
-        reason.map_or(Ok(()), Err)?;
-    }
-    Ok(Planned {
-        arranged,
-        tags,
-        kept: songs,
-    })
-}
-
-/// Say that a file outside the library cannot have a value, if there is one that only a library could
-/// keep, as the list has no room for it.
-fn lost(songs: &[KeptSong], list: &subtracks::Source, data: &Metadata) -> Option<String> {
-    let song = songs.first()?;
-    let (field, value) = song.kept.iter().next()?;
-    let value = value.values.join(tags::SEPARATOR);
-    let reason = list.misfit(field, &value).unwrap_or(NOT_TAKEN);
-    Some(Error::invalid(field, reason).describe(&data.custom))
-}
-
 impl Step {
     /// Say what is left if this fails after the other one.
     fn left(self, new: &NewList, reason: &str) -> String {
@@ -320,6 +236,7 @@ impl Saving<'_> {
                     sheet: None,
                     in_tags: true,
                     also: Vec::new(),
+                    moved: Vec::new(),
                     kept: songs,
                 }),
                 sheet: None,
@@ -344,29 +261,10 @@ impl Saving<'_> {
         songs: &KeptSongs,
     ) -> Result<(), Failure> {
         let known = text_of(self.sheet.as_ref()).unwrap_or_default();
-        let nothing = KeptChanges::new();
-        let kept = (&nothing, Some(songs));
-        let library = self.library.as_ref();
-        let result = match change {
-            SheetChange::Rewrite(text) => {
-                let ready = Beside::rewrite(&self.path, known, text);
-                ready.map_err(Failure::Tags).and_then(|ready| {
-                    let replace = || ready.replace().map(drop);
-                    self.saver.keep_and(library, kept, Some(replace))
-                })
-            }
-            SheetChange::Create(text) => {
-                let ready = Beside::create(&self.path, text).map_err(Error::from);
-                ready.map_err(Failure::Tags).and_then(|ready| {
-                    let place = || Ok(ready.place()?);
-                    self.saver.keep_and(library, kept, Some(place))
-                })
-            }
-            SheetChange::PutAway => {
-                let put = || Beside::put_away(&self.path, known, new.away);
-                self.saver.keep_and(library, kept, Some(put))
-            }
-        };
+        let songs = (&self.library, songs);
+        let result = self
+            .saver
+            .change_sheet(&self.path, (change, known), new.away, songs);
         result.map_err(|failure| match failure {
             Failure::Tags(error) if error.is_outdated() => {
                 Failure::Other(translation::find(SHEET_CHANGED).to_owned())

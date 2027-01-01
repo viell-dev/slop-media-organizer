@@ -110,12 +110,21 @@ impl Library {
             let rules = old.rules() != custom.rules();
             // Rows of the navigation tree have the values of standard tags only.
             let standard = |field: &Field| !matches!(field, Field::Custom(_));
+            let relisted = !old.lists_alike(custom);
+            if relisted {
+                library.find_songs(custom);
+            }
             if Navigation::levels_changed(&old, custom) {
                 library.relearn_order();
                 if library.navigation.set_tags(custom) {
                     library.show_scope();
                     return true;
                 }
+            }
+            if relisted {
+                library.follow_definitions();
+                library.show_again();
+                return true;
             }
             let browsed = rules || rekeyed.iter().any(standard);
             if browsed && library.follow_definitions() {

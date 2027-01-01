@@ -121,7 +121,8 @@ impl PlayerBar {
     /// Whether there is a song that can have a value for one of the tags that are shown here.
     pub(super) fn can_mark(&self, field: Field) -> bool {
         let song = self.marked();
-        song.is_some_and(|song| song.entry.has_place(field))
+        let custom = self.playlist.custom();
+        song.is_some_and(|song| song.entry.has_place(field, &custom))
     }
 
     /// What the current song has for a tag, or is about to have.
@@ -198,7 +199,8 @@ impl Library {
                 Ok((file, saved)) => {
                     files.push(file);
                     self.player.follow(&saved);
-                    let entry = song.entry.in_file(&saved.entry);
+                    let custom = self.custom_tags.current();
+                    let entry = song.entry.in_file(&saved.entry, &custom);
                     self.player.marks.done(&fields, Song { entry, ..song });
                 }
                 Err(reason) => {
@@ -217,8 +219,10 @@ impl Library {
         let entry = song.entry.as_ref().clone();
         let custom = self.custom_tags.current();
         let database = self.custom_tags.database().to_owned();
-        let saving =
-            gio::spawn_blocking(move || save_in_file(database, &entry, file, &fields, &custom));
+        let beside = self.settings.borrow().subtracks_beside;
+        let saving = gio::spawn_blocking(move || {
+            save_in_file(database, &entry, file, &fields, (&custom, beside))
+        });
         let (entry, file) = saving.await.expect("saving a file does not panic")?;
         self.player.marks.saved(&file);
         let song = Song {

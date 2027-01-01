@@ -16,6 +16,8 @@ use crate::{
     },
 };
 
+mod helium;
+
 const SHEET: &str = "REM COMMENT \"ExactAudioCopy v1.6\"\r\nPERFORMER \"Nora Vale\"\r\n\
     FILE \"Harbor Sessions.wav\" WAVE\r\n  \
     TRACK 01 AUDIO\r\n    TITLE \"Tidewater\"\r\n    FLAGS DCP\r\n    INDEX 01 00:00:00\r\n  \
@@ -23,17 +25,14 @@ const SHEET: &str = "REM COMMENT \"ExactAudioCopy v1.6\"\r\nPERFORMER \"Nora Val
 const TAGS: Places = Places {
     tags: true,
     beside: false,
-    helium: false,
 };
 const BESIDE: Places = Places {
     tags: false,
     beside: true,
-    helium: false,
 };
 const BOTH: Places = Places {
     tags: true,
     beside: true,
-    helium: false,
 };
 
 /// A recording of two minutes, with what the index knows of it if it is in a library.
@@ -398,14 +397,10 @@ fn the_list_of_helium_becomes_a_sheet() {
     rules.choose(tags::Format::Flac, Location::Vorbis, Use::Read);
     custom.set_rules(rules);
     let data = read(recording.path(), &custom).unwrap();
-    let [_, beside, list] = Places::possible(&data, None);
-    assert!(beside.is_ok() && list.unwrap_err().contains("settings"));
+    let [_, beside] = Places::possible(&data, None);
+    assert!(beside.is_ok());
     let mut recording = recording.in_library();
-    let keeping = Places {
-        helium: true,
-        ..TAGS
-    };
-    assert_eq!(recording.save(&draft, keeping), Ok(None));
+    assert_eq!(recording.save(&draft, TAGS), Ok(None));
     assert_eq!(recording.listed(), ["0 Tidewater", "60 Slow Signal"]);
     let [first, second] = &recording.songs()[..] else {
         panic!("there are two");
@@ -420,7 +415,7 @@ fn the_list_of_helium_becomes_a_sheet() {
         let data = read(recording.path(), &recording.custom).unwrap();
         Places::of(&data, Beside::read(recording.path()).unwrap().as_ref())
     };
-    assert_eq!(places(&recording), keeping);
+    assert_eq!(places(&recording), TAGS);
     let draft = recording.draft();
     assert_eq!(recording.save(&draft, BESIDE), Ok(None));
     assert_eq!(places(&recording), BESIDE);
@@ -504,8 +499,8 @@ fn settings_can_keep_a_save_from_the_tags() {
     recording.custom.set_rules(rules);
     let data = read(recording.path(), &recording.custom).unwrap();
     let beside = Beside::read(recording.path()).unwrap();
-    let [in_tags, in_sheet, helium] = Places::possible(&data, beside.as_ref());
-    assert!(in_tags.is_err() && in_sheet.is_ok() && helium.is_ok());
+    let [in_tags, in_sheet] = Places::possible(&data, beside.as_ref());
+    assert!(in_tags.is_err() && in_sheet.is_ok());
     let draft = recording.draft();
     assert!(recording.save(&draft, TAGS).is_err());
     assert_eq!(recording.sheet().as_deref(), Some(SHEET));
@@ -783,7 +778,7 @@ fn a_chapter_track_stays_behind_the_sheet() {
     let known = chapters(&recording);
     let data = read(recording.path(), &recording.custom).unwrap();
     assert_eq!(Places::of(&data, None), TAGS);
-    let [in_tags, beside, _] = Places::possible(&data, None);
+    let [in_tags, beside] = Places::possible(&data, None);
     assert!(in_tags.unwrap_err().contains("QuickTime") && beside.is_ok());
     let mut draft = recording.draft();
     draft.edit(&[], &[(1, Title, "Encore".into())]).unwrap();

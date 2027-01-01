@@ -743,7 +743,13 @@ fn the_new_mappings_accept_each_use() {
                 }
             };
             // Those have fields of the app besides those of other programs.
-            if ![Field::ReleaseType, Field::Favorite, Field::Rating].contains(&field) {
+            let mixed = [
+                Field::ReleaseType,
+                Field::Favorite,
+                Field::Rating,
+                Field::Subtracks,
+            ];
+            if !mixed.contains(&field) {
                 assert!(before.keys(field).all(expected_use), "{field:?}");
             }
             assert!(!field.shown_by_default());

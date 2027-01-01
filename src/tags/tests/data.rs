@@ -1006,10 +1006,10 @@ fn lists_of_songs_stay_when_unmapped_tags_go() -> Result<()> {
         assert_eq!(vorbis(&after).get(key), [text]);
     }
 
-    // A tag of the user that takes the field out of the files still does so.
+    // A tag that was given the field before there was another one for it still takes it out.
     let sheet = NativeKey::new(Location::Vorbis, "CUESHEET").with(Use::Remove);
     custom.choose(Field::Comment, Some(vec![sheet]));
-    let custom = custom.checked(&Custom::default()).unwrap();
+    let custom = custom.checked(&custom).unwrap();
     save(&path, &custom)?;
     assert!(!vorbis(&read(&path)?).contains("CUESHEET"));
     Ok(())

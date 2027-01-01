@@ -30,6 +30,7 @@ mod definitions;
 mod deleted;
 mod edited_songs;
 mod kept;
+mod kinds;
 mod list;
 mod live;
 mod moves;
@@ -1247,7 +1248,7 @@ fn an_upgrade_reads_files_with_chapters_once() {
     let root = store.add_root(MY_LIBRARY, &music).unwrap();
     assert_listing(&run_refresh(&mut store), root.id, 3);
     let expected = store.entries().unwrap();
-    assert_eq!(expected[0].songs().len(), 2);
+    assert_eq!(expected[0].songs(&Custom::default()).len(), 2);
     drop(store);
 
     // Version 16 had nothing of those in an M4A file, and only a note of those in an ID3 tag.
@@ -1259,7 +1260,10 @@ fn an_upgrade_reads_files_with_chapters_once() {
     go_back(&conn, 16);
     drop(conn);
     let mut store = Store::open(&db).unwrap();
-    assert_eq!(store.entries().unwrap()[0].songs().len(), 0);
+    assert_eq!(
+        store.entries().unwrap()[0].songs(&Custom::default()).len(),
+        0
+    );
     assert_listing(&run_refresh(&mut store), root.id, 2);
     assert_eq!(store.entries().unwrap(), expected);
     assert_listing(&run_refresh(&mut store), root.id, 0);

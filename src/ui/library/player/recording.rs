@@ -3,7 +3,7 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gtk::glib;
-use media_organizer::{library::Song, player::Part};
+use media_organizer::{library::Song, player::Part, tags::Custom};
 
 use super::{Played, PlayerBar, State};
 
@@ -13,8 +13,8 @@ pub(super) struct Recording {
 }
 
 impl Recording {
-    pub(super) fn of(file: &Song) -> Self {
-        let songs = file.entry.songs().into_iter().filter_map(|entry| {
+    pub(super) fn of(file: &Song, custom: &Custom) -> Self {
+        let songs = file.entry.songs(custom).into_iter().filter_map(|entry| {
             let part = entry.within.as_ref()?.song.part;
             let song = Song {
                 folder: Rc::clone(&file.folder),

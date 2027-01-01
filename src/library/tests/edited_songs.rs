@@ -13,7 +13,7 @@ use crate::{
     },
     grid::{CellId, Grid, RecordId, Select},
     library::{Job, Outcome, Saver, Songs, save_in_file},
-    subtracks::{self, Beside, Rewritten, SongEdits},
+    subtracks::{self, Beside, Places, Rewritten, SongEdits},
     tags::{
         CustomId, CustomTag,
         Field::{Album, Artist, Composer, Genre, Mood, Producer, Rating, Title},
@@ -23,7 +23,9 @@ use crate::{
     },
 };
 
-const SHEET: &str = "PERFORMER \"Nora Vale\"\r\nFILE \"Harbor Sessions.wav\" WAVE\r\n  \
+mod choices;
+
+pub(super) const SHEET: &str = "PERFORMER \"Nora Vale\"\r\nFILE \"Harbor Sessions.wav\" WAVE\r\n  \
     TRACK 01 AUDIO\r\n    TITLE \"Tidewater\"\r\n    INDEX 01 00:00:00\r\n  \
     TRACK 02 AUDIO\r\n    TITLE \"Slow Signal\"\r\n    REM GENRE Ambient\r\n    \
     INDEX 00 00:58:00\r\n    INDEX 01 01:00:00\r\n";
@@ -48,6 +50,9 @@ struct Open {
     files: Vec<PathBuf>,
     /// What they are in the library, if they are in one.
     indexed: Vec<Option<FileId>>,
+    custom: Custom,
+    /// Whether a new list goes into a sheet beside its file.
+    beside: bool,
     grid: Grid,
 }
 
@@ -80,21 +85,34 @@ impl Open {
             dir,
             indexed: vec![None; files.len()],
             files,
+            custom: Custom::default(),
+            beside: false,
             grid: Grid::new(Box::new(none)),
         };
         open.fill(vec![None; open.files.len()], rows);
         open
     }
 
+    /// Open the files again with these choices.
+    fn set_custom(&mut self, custom: Custom) {
+        self.custom = custom;
+        let store = Store::open(&self.dir.path().join("index")).unwrap();
+        let kept = self.indexed.iter().map(|file| {
+            let known = store.kept(&[(*file)?]).unwrap();
+            Some(known[0].1.clone())
+        });
+        self.fill(kept.collect(), |rows| rows);
+    }
+
     fn fill(&mut self, kept: Vec<Option<Kept>>, rows: impl Fn(Opened) -> Opened) {
-        let custom = Custom::default();
+        let custom = self.custom.clone();
         let known: Vec<_> = self
             .files
             .iter()
             .map(|path| {
                 let (data, sheet) = (read(path, &custom).unwrap(), Beside::read(path).unwrap());
                 let length = data.properties.duration();
-                let songs = subtracks::list(&data.tags, sheet.as_ref(), length);
+                let songs = subtracks::list(data.in_file(), sheet.as_ref(), length);
                 (
                     data,
                     sheet,
@@ -108,6 +126,7 @@ impl Open {
             .collect();
         let opened = known.iter().map(|(.., opened)| opened.clone()).collect();
         let records = Records::new(PathBuf::new(), self.files.clone(), custom);
+        let records = records.with_subtracks_beside(self.beside);
         let mut records = records.with_library(kept).with_songs(opened);
         for (row, (data, sheet, _)) in records.files().into_iter().zip(known) {
             records.set_sheet(row, sheet);
@@ -138,10 +157,11 @@ impl Open {
 
     /// Save everything, and return whether that worked for each file with edits.
     fn save(&mut self) -> Vec<bool> {
+        let custom = self.custom.clone();
         self.save_with(|writer, jobs| {
             let mut outcomes = Vec::new();
             let stop = AtomicBool::new(false);
-            writer.write(jobs, &Custom::default(), &stop, |outcome| {
+            writer.write(jobs, &custom, &stop, |outcome| {
                 outcomes.push(outcome);
                 true
             });
@@ -192,7 +212,7 @@ fn the_songs_of_a_sheet_that_cannot_be_read_stay() {
     let mut refresh = || {
         run_refresh(&mut store);
         let entry = store.entries().unwrap().remove(0);
-        let songs = entry.songs().into_iter();
+        let songs = entry.songs(&Custom::default()).into_iter();
         let songs = songs.map(|song| {
             let values = [Title, Rating, Mood]
                 .map(|field| song.values(field, &Custom::default()).join("; "));
@@ -228,13 +248,22 @@ fn the_songs_of_a_sheet_that_cannot_be_read_stay() {
                 versions: vec![Version::at(&open.files[0]).unwrap()],
             };
             let edits = Fields::from([(Rating, vec!["2".to_owned()])]);
-            save_in_file(index.clone(), entry, edited, &edits, &Custom::default())
+            save_in_file(
+                index.clone(),
+                entry,
+                edited,
+                &edits,
+                (&Custom::default(), false),
+            )
         };
-        assert_eq!(rate(&file.songs()[0]).unwrap_err(), reason);
+        assert_eq!(
+            rate(&file.songs(&Custom::default())[0]).unwrap_err(),
+            reason
+        );
         // The rest of the file is not about it.
         let (rated, _) = rate(&file).unwrap();
         assert_eq!(rated.values(Rating, &Custom::default()), ["2"]);
-        assert_eq!(rated.songs().len(), 2);
+        assert_eq!(rated.songs(&Custom::default()).len(), 2);
     }
     drop(lock);
     let now = ["Tidewater|4|", "Signal||Calm"].map(str::to_owned);
@@ -720,7 +749,12 @@ fn a_list_that_is_not_to_change_stays_behind_the_sheet() {
         custom.set_rules(rules);
         let data = read(&open.files[0], &custom).unwrap();
         let sheet = Beside::read(&open.files[0]).unwrap();
-        let others = Rewritten::others(&data, sheet.as_ref(), &edits);
+        let others = Rewritten::others(
+            data.in_file(),
+            sheet.as_ref(),
+            data.properties.duration(),
+            &edits,
+        );
         assert_eq!(others.len(), changes, "{usage:?}");
     }
 }
@@ -936,7 +970,7 @@ fn a_song_can_stay_empty() {
     assert_eq!(shown(&open), expected);
     assert!(remark(&open).starts_with("Only in the library: A list"));
     let store = Store::open(&open.dir.path().join("index")).unwrap();
-    let songs = store.entries().unwrap().remove(0).songs();
+    let songs = store.entries().unwrap().remove(0).songs(&Custom::default());
     let genres = songs
         .iter()
         .map(|song| song.values(Genre, &Custom::default()).join(""));
@@ -1128,7 +1162,7 @@ fn a_song_is_rated_without_an_editor() {
     run_refresh(&mut store);
     let custom = Custom::default();
     let mut file = store.entries().unwrap().remove(0);
-    let songs = file.songs();
+    let songs = file.songs(&Custom::default());
     let path = dir.path().join("a.flac");
     let audio = fs::read(&path).unwrap();
     // Each was known before the others got theirs.
@@ -1139,9 +1173,9 @@ fn a_song_is_rated_without_an_editor() {
             versions: vec![Version::at(&path).unwrap()],
         };
         let edits = Fields::from([(Rating, vec![rating.to_owned()])]);
-        (file, _) = save_in_file(index.clone(), song, edited, &edits, &custom).unwrap();
+        (file, _) = save_in_file(index.clone(), song, edited, &edits, (&custom, false)).unwrap();
     }
-    let ratings = file.songs();
+    let ratings = file.songs(&Custom::default());
     let ratings = ratings
         .iter()
         .map(|song| song.values(Rating, &custom).join(""));
@@ -1152,14 +1186,14 @@ fn a_song_is_rated_without_an_editor() {
     // A list of a folder outside the library has no place for it.
     let mut outside = songs[0].clone();
     outside.root = RootId(-1);
-    assert!(!outside.has_place(Rating) && outside.has_place(Title));
+    assert!(!outside.has_place(Rating, &custom) && outside.has_place(Title, &custom));
     let edited = Edited {
         file: file.id,
         path: path.clone(),
         versions: vec![Version::at(&path).unwrap()],
     };
     let edits = Fields::from([(Rating, vec!["1".to_owned()])]);
-    let refused = save_in_file(index, &outside, edited, &edits, &custom);
+    let refused = save_in_file(index, &outside, edited, &edits, (&custom, false));
     assert!(refused.unwrap_err().contains("no place"));
 }
 
@@ -1179,12 +1213,12 @@ fn the_index_keeps_chapter_titles_and_the_artists_they_have_no_place_for() {
     assert_eq!(open.issues(), [""; 0]);
     let open = Open::from_library(open.dir, &["book.m4b"]);
     let store = Store::open(&open.dir.path().join("index")).unwrap();
-    let songs = store.entries().unwrap().remove(0).songs();
+    let songs = store.entries().unwrap().remove(0).songs(&Custom::default());
     let custom = Custom::default();
     assert_eq!(songs[0].values(Title, &custom).join(""), "Beginning");
     assert_eq!(songs[1].values(Artist, &custom).join(""), "Kim");
     let file = read(&path, &custom).unwrap();
-    let listed = subtracks::list(&file.tags, None, file.properties.duration());
+    let listed = subtracks::list(file.in_file(), None, file.properties.duration());
     assert_eq!(listed[0].own(Title), ["Beginning"]);
     assert_eq!(listed[1].own(Artist), [""; 0]);
 }

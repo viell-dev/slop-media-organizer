@@ -1,0 +1,439 @@
+//! What **Tag Mapping** says about the lists of subtracks in the tags, in saves of the grid.
+
+use std::{borrow::Cow, iter};
+
+use super::{
+    super::kinds::{HELIUM, KINDS, chosen, put, stored},
+    *,
+};
+
+/// The values that the issues name, as text.
+fn details(open: &Open) -> Vec<String> {
+    let issues = open.records().issues();
+    let details = issues.iter().filter_map(|(issue, _)| issue.detail());
+    details.map(Cow::into_owned).collect()
+}
+
+/// The titles of the subtracks that have a row.
+fn titles(open: &Open) -> Vec<String> {
+    let rows = open.records().records();
+    (1..rows).map(|row| open.value(row, Title)).collect()
+}
+
+/// The lists that a save moves.
+fn moves(open: &Open) -> Vec<String> {
+    let previews = open.records().previews(iter::empty());
+    let changes = previews.into_iter().flat_map(|file| file.preview.other);
+    let moves = changes.filter_map(|change| match change {
+        SaveChange::MoveSubtracks { from, to } => Some(format!("{from} > {to}")),
+        _ => None,
+    });
+    moves.collect()
+}
+
+/// The files as the library has them after a look at the folder.
+fn again(open: Open, files: &[&str], custom: Custom) -> Open {
+    let mut open = Open::from_library(open.dir, files);
+    open.set_custom(custom);
+    open
+}
+
+#[test]
+fn each_choice_holds_in_each_kind_of_metadata() {
+    for kind in KINDS {
+        for (key, text) in kind.fields() {
+            for usage in [Use::Update, Use::Read, Use::Take, Use::Remove, Use::Ignore] {
+                let about = format!("{} {key} {usage:?}", kind.file);
+                let mut open = Open::from_library(kind.folder(&[(key, text)]), &[kind.file]);
+                let custom = chosen(&[(key, usage)]);
+                open.set_custom(custom.clone());
+                let expected = if usage.reads() {
+                    &["Tidewater", "Slow Signal"][..]
+                } else {
+                    &[]
+                };
+                assert_eq!(titles(&open), expected, "{about}");
+
+                open.edit(0, Album, "Pier");
+                if usage.reads() {
+                    open.edit(1, Title, "Tide");
+                }
+                open.records().review(open.grid.changes());
+                let told = open.issues();
+                let (moved, is_sheet) = (moves(&open), text == SHEET);
+                let data = read(&open.files[0], &Custom::default()).unwrap();
+                let has_place = Places::possible(&data, None)[0].is_ok();
+                if usage == Use::Remove {
+                    let [told] = &told[..] else {
+                        panic!("{about}: {told:?}");
+                    };
+                    assert!(told.contains("nothing else has them"), "{told}");
+                } else {
+                    assert_eq!(told, [""; 0], "{about}");
+                }
+                assert_eq!(moved.len(), usize::from(usage == Use::Take), "{about}");
+
+                assert_eq!(open.save(), [true], "{about}: {:?}", open.issues());
+                let path = open.files[0].clone();
+                let data = read(&path, &Custom::default()).unwrap();
+                assert_eq!(data.fields[&Album], ["Pier"], "{about}");
+                let edited = text.replace("Tidewater", "Tide");
+                let expected = match usage {
+                    Use::Update => Some(&*edited),
+                    Use::Read | Use::Ignore => Some(text),
+                    _ => None,
+                };
+                let now = stored(&path, kind.location, key);
+                assert_eq!(now.as_deref(), expected, "{about}");
+                let sheet = fs::read_to_string(path.with_extension("cue")).ok();
+                let goes_beside = usage == Use::Take && (is_sheet || !has_place);
+                assert_eq!(sheet.is_some(), goes_beside, "{about}");
+                if let Some(sheet) = sheet.filter(|_| is_sheet) {
+                    let form = if kind.format == Format::Mp3 {
+                        "MP3"
+                    } else {
+                        "WAVE"
+                    };
+                    let file = format!("\"{}\" {form}", kind.file);
+                    let expected = edited.replace("\"Harbor Sessions.wav\" WAVE", &file);
+                    let sheet = sheet.trim_start_matches('\u{feff}');
+                    assert_eq!(sheet, expected, "{about}");
+                }
+
+                // The library finds the same ones again, with everything that they had.
+                let open = again(open, &[kind.file], custom);
+                let expected = if usage.reads() {
+                    &["Tide", "Slow Signal"][..]
+                } else {
+                    &[]
+                };
+                assert_eq!(titles(&open), expected, "{about}");
+                if usage.reads() {
+                    let expected = if is_sheet { "Ambient" } else { "" };
+                    assert_eq!(open.value(2, Genre), expected, "{about}");
+                    assert_eq!(open.value(1, Artist), "Nora Vale", "{about}");
+                }
+                assert_eq!(moves(&open), [""; 0], "{about}");
+            }
+        }
+    }
+}
+
+/// Nothing but the edit changes in files that have no list of Helium, and none gets one.
+#[test]
+fn files_without_a_list_of_helium_are_saved_as_before() {
+    for kind in KINDS {
+        let Some(key) = kind.sheet else {
+            continue;
+        };
+        let mut open = Open::from_library(kind.folder(&[(key, SHEET)]), &[kind.file]);
+        let path = open.files[0].clone();
+        let items = || -> Vec<_> {
+            let data = read(&path, &Custom::default()).unwrap();
+            let items = data.tags.iter().flat_map(|(kind, items)| {
+                let items = items.iter().filter(|(_, values)| !values.is_empty());
+                let items = items.map(|(key, values)| format!("{kind:?} {key} {values:?}"));
+                items.collect::<Vec<_>>()
+            });
+            items.collect()
+        };
+        let before = items();
+        open.records().review(iter::empty());
+        assert_eq!(open.records().others(), [], "{}", kind.file);
+        open.edit(1, Title, "Tide");
+        open.edit(2, Mood, "Calm");
+        open.edit(2, Artist, "Tom Reed");
+        assert_eq!(open.save(), [true]);
+        let expected = SHEET.replace("Tidewater", "Tide").replace(
+            "    REM GENRE",
+            "    PERFORMER \"Tom Reed\"\r\n    REM GENRE",
+        );
+        assert_eq!(stored(&path, kind.location, key), Some(expected));
+        let others = |items: Vec<String>| -> Vec<_> {
+            let items = items.into_iter();
+            items.filter(|item| !item.contains("CUESHEET")).collect()
+        };
+        assert_eq!(others(items()), others(before), "{}", kind.file);
+        assert!(!path.with_extension("cue").exists());
+    }
+}
+
+/// An unchanged file is part of a save if its list is to go, as with any other field.
+#[test]
+fn a_save_converts_the_lists_of_several_files() {
+    for (beside, goes_to) in [
+        (false, "CUE sheet in its tags"),
+        (true, "CUE sheet beside it"),
+    ] {
+        let dir = KINDS[0].folder(&[("H2_SUBTRACKS", HELIUM)]);
+        let path = |name: &str| dir.path().join(name);
+        fs::copy(path("a.flac"), path("b.flac")).unwrap();
+        put(&path("b.flac"), Location::Vorbis, "CUESHEET", SHEET);
+        recording(&path("c.flac"), &[(Album, "Harbor")]);
+        fs::copy(path("a.flac"), path("d.flac")).unwrap();
+        // This one is for several files, and not in the way of a list in the tags.
+        let several = "FILE \"1.wav\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n\
+            FILE \"2.wav\" WAVE\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n";
+        fs::write(path("d.cue"), several).unwrap();
+        let untouched = fs::read(path("c.flac")).unwrap();
+        let files = ["a.flac", "b.flac", "c.flac", "d.flac"];
+        let mut open = Open::from_library(dir, &files);
+        let custom = chosen(&[("H2_SUBTRACKS", Use::Take)]);
+        open.beside = beside;
+        open.set_custom(custom.clone());
+        open.records().review(iter::empty());
+        assert_eq!(open.records().other_count(), 3);
+        let moves = moves(&open);
+        assert_eq!(moves.len(), 3);
+        assert!(moves[0].ends_with(goes_to), "{moves:?}");
+        assert_eq!(open.issues(), [""; 0]);
+        assert_eq!(open.save(), [true; 3]);
+
+        let field = |name: &str, key| stored(&open.dir.path().join(name), Location::Vorbis, key);
+        for name in files {
+            assert_eq!(field(name, "H2_SUBTRACKS"), None, "{name}");
+        }
+        assert_eq!(field("a.flac", "CUESHEET").is_some(), !beside);
+        assert_eq!(open.files[0].with_extension("cue").exists(), beside);
+        assert_eq!(field("b.flac", "CUESHEET").as_deref(), Some(SHEET));
+        assert!(!open.files[1].with_extension("cue").exists());
+        assert_eq!(fs::read(&open.files[2]).unwrap(), untouched);
+        assert!(field("d.flac", "CUESHEET").is_some());
+        let now = fs::read_to_string(open.files[3].with_extension("cue")).unwrap();
+        assert_eq!(now, several);
+
+        let open = again(open, &files, custom);
+        for file in open.records().files() {
+            let songs = open.records().songs_beside(file).len();
+            let name = open.records().path(file);
+            let expected = if name.ends_with("c.flac") { 0 } else { 2 };
+            assert_eq!(songs, expected, "{}", name.display());
+        }
+        open.records().review(iter::empty());
+        assert_eq!(open.records().others(), []);
+    }
+}
+
+/// What only the list that goes has is for the others, or **Info** names it first.
+#[test]
+fn a_list_that_goes_leaves_its_values_or_says_what_is_lost() {
+    let helium = HELIUM
+        .replace("<Artist></Artist>", "<Artist></Artist>\n<BPM>90</BPM>")
+        .replace(
+            "<Title>Tidewater</Title>",
+            "<Title>Tide</Title>\n<Genre>Folk</Genre>",
+        )
+        .replacen("<Rating>0<", "<Rating>4<", 1);
+    let files = ["a.flac"];
+    let custom = chosen(&[("H2_SUBTRACKS", Use::Take)]);
+    let fields = [("CUESHEET", SHEET), ("H2_SUBTRACKS", &*helium)];
+    let mut open = Open::from_library(KINDS[0].folder(&fields), &files);
+    open.set_custom(custom.clone());
+    assert_eq!(titles(&open), ["Tidewater", "Slow Signal"]);
+    open.records().review(iter::empty());
+    let expected = "0: The settings remove these values from the Vorbis comment tag, and nothing \
+                    else has them";
+    assert_eq!(open.issues(), [expected]);
+    assert_eq!(details(&open), ["Subtracks: 1. Title: Tide; 1. Rating: 4"]);
+    assert_eq!(open.save(), [true]);
+    let path = open.files[0].clone();
+    assert_eq!(stored(&path, Location::Vorbis, "H2_SUBTRACKS"), None);
+    let sheet = stored(&path, Location::Vorbis, "CUESHEET").unwrap();
+    assert!(sheet.contains("REM GENRE Folk"), "{sheet}");
+    let open = again(open, &files, custom.clone());
+    let values = [1, 2].map(|row| [Title, Genre, Field::Bpm].map(|field| open.value(row, field)));
+    let expected = [["Tidewater", "Folk", ""], ["Slow Signal", "Ambient", "90"]];
+    assert_eq!(values, expected);
+
+    // Outside the library, nothing can have the last one. So the list stays, and that is said.
+    let mut open = Open::new(KINDS[0].folder(&fields), &files, |rows| rows);
+    let before = fs::read(&open.files[0]).unwrap();
+    open.set_custom(custom);
+    open.records().review(iter::empty());
+    assert_eq!(open.records().others(), []);
+    let expected =
+        "0: These values stay in Vorbis comment because nothing else has a place for them";
+    assert_eq!(open.issues(), [expected]);
+    assert_eq!(moves(&open), [""; 0]);
+    open.edit(0, Album, "Pier");
+    assert_eq!(open.save(), [true]);
+    let path = open.files[0].clone();
+    assert_ne!(fs::read(&path).unwrap(), before);
+    assert_eq!(
+        stored(&path, Location::Vorbis, "H2_SUBTRACKS"),
+        Some(helium)
+    );
+}
+
+/// A field can have several texts, of which only the first one counts.
+#[test]
+fn all_lists_in_a_field_go_with_it() {
+    let other = SHEET
+        .replace("Tidewater", "Harbor")
+        .replace("Slow Signal", "Pier");
+    for (usage, expected) in [
+        (
+            Use::Take,
+            &["0:00 Nora Vale – Harbor", "1:00 Nora Vale – Pier"][..],
+        ),
+        (
+            Use::Remove,
+            &["0:00 Nora Vale – Tidewater", "0:00 Nora Vale – Harbor"],
+        ),
+    ] {
+        let mut open = Open::from_library(with_sheets_in_tags(&[SHEET, &other]), &["a.flac"]);
+        open.set_custom(chosen(&[("CUESHEET", usage)]));
+        open.records().review(iter::empty());
+        let told = details(&open);
+        let [told] = &told[..] else {
+            panic!("{usage:?}: {told:?}");
+        };
+        for song in expected {
+            assert!(told.contains(song), "{usage:?}: {told}");
+        }
+        let has_first = told.contains("Tidewater");
+        assert_eq!(has_first, usage == Use::Remove);
+        assert_eq!(open.save(), [true]);
+        assert_eq!(sheets_in_tags(&open.files[0]), [""; 0]);
+    }
+}
+
+/// The sheet comes first and the tags after it, so that one of them has the list at any time.
+#[test]
+fn a_move_that_ends_halfway_leaves_both_lists() {
+    let files = ["a.flac"];
+    let custom = chosen(&[("CUESHEET", Use::Take)]);
+    let mut open = Open::from_library(KINDS[0].folder(&[("CUESHEET", SHEET)]), &files);
+    open.set_custom(custom.clone());
+    let path = open.files[0].clone();
+    let before = fs::read(&path).unwrap();
+    open.edit(1, Title, "Tide");
+    let stopped = open.save_with(|writer, jobs| {
+        let stop = AtomicBool::new(true);
+        let outcome = writer.write_job(&jobs[0], &custom, &stop);
+        outcome.into_iter().collect()
+    });
+    assert_eq!(stopped, [false]);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let moved = SHEET
+        .replace("Harbor Sessions.wav", "a.flac")
+        .replace("Tidewater", "Tide");
+    assert!(open.sheet().ends_with(&moved), "{}", open.sheet());
+
+    // The library has the one that comes first, and the next save takes out the other one.
+    let mut open = again(open, &files, custom.clone());
+    assert_eq!(titles(&open), ["Tide", "Slow Signal"]);
+    open.records().review(iter::empty());
+    assert_eq!(open.records().other_count(), 1);
+    assert_eq!(details(&open), ["Subtracks: 1. Title: Tidewater"]);
+    assert_eq!(open.save(), [true]);
+    assert_eq!(stored(&path, Location::Vorbis, "CUESHEET"), None);
+    assert!(open.sheet().ends_with(&moved));
+
+    // Nothing is written if the other program was faster, be it with the file or with a sheet.
+    for is_sheet in [false, true] {
+        let mut open = Open::from_library(KINDS[0].folder(&[("CUESHEET", SHEET)]), &files);
+        open.set_custom(custom.clone());
+        open.records().review(iter::empty());
+        let path = open.files[0].clone();
+        let sheet = path.with_extension("cue");
+        if is_sheet {
+            fs::write(&sheet, "REM mine").unwrap();
+        } else {
+            let album = Fields::from([(Album, vec!["Pier".to_owned()])]);
+            crate::tags::write(&path, &album, &Custom::default()).unwrap();
+        }
+        let before = fs::read(&path).unwrap();
+        assert_eq!(open.save(), [false]);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        let now = fs::read_to_string(&sheet).ok();
+        assert_eq!(now.as_deref(), is_sheet.then_some("REM mine"));
+    }
+}
+
+/// A tag of the user has its field for itself, also if that lists subtracks.
+#[test]
+fn a_tag_of_the_user_keeps_its_field() {
+    let files = ["a.flac"];
+    let id = CustomId(7);
+    let tag = Field::Custom(id);
+    for usage in Use::ALL {
+        let mut open = Open::from_library(KINDS[0].folder(&[("CUESHEET", SHEET)]), &files);
+        let mut custom = Custom::default();
+        custom.insert(CustomTag::named(id, "Sheet"));
+        let key = NativeKey::new(Location::Vorbis, "CUESHEET").with(usage);
+        custom.choose(tag, Some(vec![key]));
+        // An older version of the app had no other tag for it.
+        let custom = custom.checked(&custom).unwrap();
+        assert!(
+            !custom
+                .keys(Field::Subtracks)
+                .any(|key| key.name == "CUESHEET" && key.location == Location::Vorbis)
+        );
+        open.set_custom(custom.clone());
+        let path = open.files[0].clone();
+        let expected = if usage.reads() { SHEET } else { "" };
+        assert_eq!(open.value(0, tag), expected, "{usage:?}");
+        assert_eq!(
+            titles(&open).len(),
+            if usage.reads() { 2 } else { 0 },
+            "{usage:?}"
+        );
+
+        // What it has is a text, which goes nowhere else than with any other field.
+        open.edit(0, Album, "Pier");
+        open.records().review(open.grid.changes());
+        assert_eq!(moves(&open), [""; 0]);
+        let told = open.issues();
+        assert_eq!(
+            told.len(),
+            usize::from(usage.removes()),
+            "{usage:?}: {told:?}"
+        );
+        assert_eq!(open.save(), [true]);
+        let now = stored(&path, Location::Vorbis, "CUESHEET");
+        let stays = !usage.removes();
+        assert_eq!(now.as_deref(), stays.then_some(SHEET), "{usage:?}");
+        assert!(!path.with_extension("cue").exists());
+        if usage == Use::Write {
+            open.edit(0, tag, "Mine");
+            assert_eq!(open.save(), [true]);
+            let now = stored(&path, Location::Vorbis, "CUESHEET");
+            assert_eq!(now.as_deref(), Some("Mine"));
+        }
+    }
+}
+
+#[test]
+fn lists_of_subtracks_are_no_unmapped_fields() {
+    for kind in KINDS {
+        let fields: Vec<_> = kind.fields().collect();
+        let other = match kind.location {
+            Location::Id3 => "TXXX:SHELF",
+            Location::Mp4 => "----:com.apple.iTunes:SHELF",
+            Location::Riff => "SHLF",
+            _ => "SHELF",
+        };
+        let all = [(other, "B4")].into_iter().chain(fields.clone());
+        let dir = kind.folder(&all.collect::<Vec<_>>());
+        let mut open = Open::from_library(dir, &[kind.file]);
+        let mut custom = Custom::default();
+        let mut rules = custom.rules().clone();
+        rules.remove_unmapped = true;
+        custom.set_rules(rules);
+        open.set_custom(custom);
+        open.records().review(iter::empty());
+        let details = details(&open);
+        assert!(
+            !details.iter().any(|detail| detail.contains("Tidewater")),
+            "{details:?}"
+        );
+        assert_eq!(open.save(), [true], "{}", kind.file);
+        let path = &open.files[0];
+        assert_eq!(stored(path, kind.location, other), None, "{}", kind.file);
+        for (key, text) in fields {
+            let now = stored(path, kind.location, key);
+            assert_eq!(now.as_deref(), Some(text), "{} {key}", kind.file);
+        }
+    }
+}

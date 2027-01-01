@@ -507,7 +507,7 @@ fn file_problems_translate_known_reasons_and_preserve_arbitrary_details() {
 
 #[test]
 fn subtrack_problems_name_the_lists_and_keep_the_song_titles() {
-    use media_organizer::tags::{Items, Tags};
+    use media_organizer::tags::{InFile, Items, Tags};
     start();
     let sheet = "FILE \"a.wav\" WAVE\n\
                  TRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
@@ -521,8 +521,13 @@ fn subtrack_problems_name_the_lists_and_keep_the_song_titles() {
         .replace("Three", "Third");
     let items = Items::from_iter([("CUESHEET", other.as_str())]);
     let tags = Tags::from_iter([(TagKind::Vorbis, items)]);
+    let file = InFile {
+        format: Format::Flac,
+        tags: &tags,
+        custom: &Custom::default(),
+    };
     let check =
-        |seconds| subtracks::check(&tags, Some(&beside), Duration::from_secs(seconds)).unwrap();
+        |seconds| subtracks::check(file, Some(&beside), Duration::from_secs(seconds)).unwrap();
     let mismatch = check(180);
     translated(&mismatch.reason);
     assert!(

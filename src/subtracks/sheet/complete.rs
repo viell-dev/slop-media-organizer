@@ -103,6 +103,21 @@ fn known(line: &str) -> Option<(usize, &str)> {
     value(command, rest)
 }
 
+/// The lines that are no value of a tag here, for a song or for all of them.
+pub(crate) fn unknown(text: &str) -> Vec<String> {
+    let mut of_song = false;
+    let lines = split_mark(text).1.lines();
+    let unknown = lines.filter(|line| {
+        of_song |= is_track(line);
+        let field = known(line).and_then(|(known, _)| {
+            let (_, song, all) = VALUES[known];
+            if of_song { song } else { all }
+        });
+        name(line).is_some() && field.is_none()
+    });
+    unknown.map(|line| line.trim().to_owned()).collect()
+}
+
 fn has(lines: &[String], wanted: &str) -> bool {
     lines
         .iter()
@@ -132,6 +147,11 @@ mod tests {
         TITLE \"Harbor\"\r\nFILE \"b.wav\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"First\"\r\n\
         \x20   FLAGS DCP\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Two\"\r\n\
         \x20   FLAGS PRE\r\n    INDEX 00 00:58:00\r\n    INDEX 01 01:00:00\r\n    INDEX 02 01:30:00\r\n";
+
+    #[test]
+    fn lines_that_the_app_does_not_know_are_listed() {
+        assert_eq!(unknown(OWN), ["REM COMMENT \"EAC\"", "FLAGS PRE"]);
+    }
 
     #[test]
     fn a_sheet_gets_what_only_the_other_one_has() {

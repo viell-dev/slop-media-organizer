@@ -389,12 +389,13 @@ impl PlaylistPanel {
         let (files, parts): (Vec<_>, Vec<_>) = lines.into_iter().unzip();
         let songs = find(&files, when.ok()).into_iter().zip(parts);
         let mut same = true;
+        let custom = self.custom();
         let songs = songs.map(|(file, within)| {
             let Some(within) = within else {
                 return file;
             };
             let stored = within.position();
-            let song = part_of(&file, within);
+            let song = part_of(&file, within, &custom);
             same &= song.entry.within.as_deref().map(Within::position) == Some(stored);
             song
         });
@@ -484,7 +485,8 @@ impl PlaylistPanel {
     /// Show the new states of the files that were at these paths, if the playlist has any.
     pub(super) fn follow(&self, files: &[(PathBuf, Song)]) {
         if self.read(|playlist| files.iter().any(|(path, _)| playlist.contains(path))) {
-            self.change(|playlist| playlist.update(files));
+            let custom = self.custom();
+            self.change(|playlist| playlist.update(files, &custom));
         }
     }
 
@@ -566,7 +568,7 @@ fn length(seconds: u64) -> String {
 }
 
 /// A song within a file, as far as anything is known of it.
-fn part_of(file: &Song, within: Within) -> Song {
+fn part_of(file: &Song, within: Within, custom: &Custom) -> Song {
     let song = Song {
         folder: Rc::clone(&file.folder),
         entry: Rc::new(Entry {
@@ -574,7 +576,7 @@ fn part_of(file: &Song, within: Within) -> Song {
             ..Entry::clone(&file.entry)
         }),
     };
-    song.in_file(file)
+    song.in_file(file, custom)
 }
 
 /// A file in the stored playlist, or a song within it.

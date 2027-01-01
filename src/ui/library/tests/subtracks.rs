@@ -12,7 +12,7 @@ use gtk::{gdk, glib, prelude::*};
 use media_organizer::{
     grid::{CellId, FieldId, Grid, Position, RecordId, Select},
     subtracks,
-    tags::{self, Custom, Field, Fields},
+    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location, Use},
 };
 
 use super::{
@@ -87,7 +87,7 @@ fn songs(library: &Library, name: &str) -> Vec<String> {
     let state = library.state.borrow();
     let mut files = state.entries.iter();
     let file = files.find(|entry| entry.path.file_name().unwrap() == name);
-    let songs = file.unwrap().songs().into_iter();
+    let songs = file.unwrap().songs(&Custom::default()).into_iter();
     let custom = Custom::default();
     songs
         .map(|song| song.values(Field::Title, &custom).join("/"))
@@ -97,7 +97,7 @@ fn songs(library: &Library, name: &str) -> Vec<String> {
 /// When the songs start that are listed in the tags of a file.
 fn in_tags(path: &Path) -> Vec<f64> {
     let data = tags::read(path, &Custom::default()).unwrap();
-    let songs = subtracks::list(&data.tags, None, data.properties.duration());
+    let songs = subtracks::list(data.in_file(), None, data.properties.duration());
     let starts = songs.iter().map(|song| song.part.start.as_secs_f64());
     starts.collect()
 }
@@ -108,8 +108,8 @@ fn marks_what_is_heard(library: &Rc<Library>, music: &Path) {
     let editor = open(library, "a.flac");
     assert_eq!(editor.strip.songs(), ["0 "]);
     assert_eq!(editor.note.text(), "Split the file to give it subtracks.");
-    let checked = || [0, 1, 2].map(|place| editor.places[place].is_active());
-    assert_eq!(checked(), [true, false, false]);
+    let checked = || [0, 1].map(|place| editor.places[place].is_active());
+    assert_eq!(checked(), [true, false]);
     assert!(!editor.save.is_enabled() && !editor.offers("split") && !editor.offers("join"));
     // One song has no place for a title of its own.
     type_in(&editor, 0, TITLE, "Tidewater");
@@ -399,7 +399,7 @@ fn saves_the_tags_later(library: &Rc<Library>, recording: &Path) {
     };
     let titles = || {
         let data = tags::read(recording, &Custom::default()).unwrap();
-        let songs = subtracks::list(&data.tags, None, data.properties.duration());
+        let songs = subtracks::list(data.in_file(), None, data.properties.duration());
         let titles = songs.iter().map(|song| song.own(Field::Title).concat());
         titles.collect::<Vec<_>>()
     };
@@ -437,6 +437,69 @@ fn saves_the_tags_later(library: &Rc<Library>, recording: &Path) {
     }
 }
 
+/// What **Tag Mapping** says about the list of Helium holds at once, without a look at the files.
+fn follows_tag_mapping(library: &Rc<Library>, recording: &Path) {
+    let name = recording.file_name().unwrap().to_str().unwrap();
+    let choose = |usage| {
+        let mut custom = library.custom_tags.current();
+        let keys = custom.keys(Field::Subtracks).cloned();
+        let keys = keys.map(|key| match key.name.as_str() {
+            "H2_SUBTRACKS" => key.with(usage),
+            _ => key,
+        });
+        custom.choose(Field::Subtracks, Some(keys.collect()));
+        library.custom_tags.replace(&custom).unwrap();
+        wait_for(|| library.state.borrow().is_idle());
+    };
+    let lengths = || {
+        let data = tags::read(recording, &Custom::default()).unwrap();
+        let (_, items) = data.tags.get(Location::Vorbis).unwrap();
+        let mut items = items.iter();
+        let (_, texts) = items.find(|(key, _)| *key == "H2_SUBTRACKS")?;
+        let lengths = texts[0].split("<SongLength>").skip(1);
+        let lengths = lengths.map(|text| text.split_once('<').unwrap().0.to_owned());
+        Some(lengths.collect::<Vec<_>>().join(" "))
+    };
+    let counts = |subtracks: u32| {
+        // Files can still be selected.
+        let text = format!("3 files, {subtracks} subtracks");
+        wait_for(|| library.summary.text().ends_with(&text));
+    };
+    counts(4);
+    choose(Use::Ignore);
+    counts(2);
+    choose(Use::Update);
+    counts(4);
+
+    let [no_room, removed] = [
+        "The list of Helium has no room for these subtracks, and stays as it is.",
+        "The list of Helium is removed.",
+    ];
+    let editor = open(library, name);
+    assert!(!editor.note.text().contains("Helium"));
+    type_in(&editor, 0, START, "0:05");
+    wait_for(|| editor.note.text().ends_with(no_room));
+    editor.run("undo");
+    type_in(&editor, 1, START, "0:45");
+    wait_for(|| editor.offers("undo") && !editor.note.text().contains("Helium"));
+    save(library, &editor);
+    assert_eq!(lengths().as_deref(), Some("45 15"));
+    assert_eq!(in_tags(recording), [0.0, 45.0]);
+
+    choose(Use::Take);
+    let editor = open(library, name);
+    assert!(
+        !editor.note.text().contains("Helium"),
+        "nothing is to be saved"
+    );
+    type_in(&editor, 1, TITLE, "Encore");
+    wait_for(|| editor.note.text().ends_with(removed));
+    save(library, &editor);
+    assert_eq!(lengths(), None);
+    choose(Use::Update);
+    counts(4);
+}
+
 /// Type into a cell without leaving it.
 fn write_in(editor: &SubtrackEditor, row: u32, field: FieldId, text: &str) {
     let cell = Position {
@@ -467,9 +530,18 @@ pub(super) fn round_trip(app: &gtk::Application) {
     fs::copy(&recording, music.join(&long)).unwrap();
     let sheet = gap.replace("20:00", "00:00");
     fs::write(music.join(&long).with_extension("cue"), sheet).unwrap();
+    let mix = music.join("mix.flac");
+    fs::copy(&recording, &mix).unwrap();
+    let mut custom = Custom::default();
+    let list = Field::Custom(CustomId(1));
+    custom.insert(CustomTag::named(CustomId(1), "H2_SUBTRACKS"));
+    let helium = "<Tracks><Track><Title>One</Title><SongLength>30</SongLength></Track>\
+        <Track><Title>Two</Title><SongLength>30</SongLength></Track></Tracks>";
+    let helium = Fields::from([(list, vec![helium.to_owned()])]);
+    tags::write(&mix, &helium, &custom).unwrap();
     let (window, library) = build(app, &paths(dir.path()), Some(music.clone()));
     window.present();
-    wait_for(|| library.summary.text() == "Music · 2 files, 2 subtracks");
+    wait_for(|| library.summary.text() == "Music · 3 files, 4 subtracks");
     wait_for(|| library.state.borrow().is_idle());
 
     marks_what_is_heard(&library, &music);
@@ -478,5 +550,6 @@ pub(super) fn round_trip(app: &gtk::Application) {
     closes_with_escape(&library, &long);
     saves_the_other_half(&library, &long);
     saves_the_tags_later(&library, &music.join(&long));
+    follows_tag_mapping(&library, &mix);
     window.close();
 }

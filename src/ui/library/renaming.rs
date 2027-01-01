@@ -79,7 +79,7 @@ impl State {
                 in_library: root.is_some(),
                 entry: known(path).map_or_else(
                     || Entry::clone(entry),
-                    |file| Rc::unwrap_or_clone(entry.in_file(file)),
+                    |file| Rc::unwrap_or_clone(entry.in_file(file, self.songs.custom())),
                 ),
             }
         });

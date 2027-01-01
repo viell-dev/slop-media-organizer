@@ -16,6 +16,9 @@ The app shows subtracks when something says where the songs start:
 - **The list that the program Helium Music Manager stores** in the tags of a file. It has whole
   seconds only, so a song can start a little early or late.
 
+If a file has several of these, the first one in this order counts. **Library issues** tells you if
+they do not fit each other.
+
 For a recording with none of these, you can
 [mark the songs yourself](#mark-the-songs-of-a-recording).
 
@@ -93,15 +96,44 @@ To correct what is there:
   Speex and M4A files get chapters, which other players show. Other formats have no place for a
   list, and get a CUE file.
 - **CUE file beside it** writes a `.cue` file with the name of the audio file.
-- **Keep the list of Helium as it is** is only there for a file that has one. Uncheck it to remove
-  that list. The app does not write such lists, so it keeps the old starts after a change.
 
 The line below says what else the save does. A list goes where you take its check mark away: one
 in the tags is removed, and a `.cue` file is moved to the trash. A CUE sheet stores starts in
-steps of 1/75 of a second, and chapters in steps of 1/1000.
+steps of 1/75 of a second, and chapters in steps of 1/1000. A list of Helium that the file has
+[changes too](#choose-what-happens-to-lists-in-the-tags).
 
 **Remove Subtracks** in the menu of a file takes its lists away. A window says what happens to
 them before you agree.
+
+## Choose what happens to lists in the tags
+
+A CUE sheet in the tags and the list of Helium are fields of the tag **Subtracks**. So you decide
+about them where you do it for every other field: in **Settings** under
+[**Tag Mapping**](./tag-mapping.md#the-fields-of-a-tag). Select **Subtracks** there, choose **Edit
+Tag**, and set each field to one of these:
+
+- **Read and update** is how each of them starts. The app shows the subtracks, and a save stores
+  what you change there if the file has the field. The list of Helium gets the nearest whole second
+  of each start. It has no room for a recording whose first subtrack does not start at 0, or with
+  two starts in the same second. Then it stays as it was, and the line in **Edit Subtracks** says
+  so.
+- **Read only** shows the subtracks too, and a save leaves the field as it is.
+- **Read and remove** moves the subtracks. The next save of the file takes the field out. The songs
+  of a list of Helium then go where a new list goes in such a file, which you choose in the settings
+  under [**Subtracks**](./settings.md#subtracks). A CUE sheet becomes the `.cue` file beside the
+  file, with all of its text.
+- **Remove** takes the field out with everything in it. Its subtracks do not count from the moment
+  you apply the setting.
+- **Ignore** leaves the field in the file, and its subtracks do not count.
+
+The fields do not have **Read and write**, as you choose the places of a new list under **Save
+in**. Chapters and the `.cue` file beside a file are not among the fields. They always count.
+
+To convert all lists of Helium in your library, set its fields to **Read and remove**, choose
+**Apply**, and [save the files](./saving.md) in the tag editor. They do not need an edit. Before
+that, **Info** with **Show other changes** has each list that moves and where it goes, and the
+warning button has what a list says that no other place has room for. If the subtracks of a file
+have nowhere to go, its field stays, and the warning button says that too.
 
 ## Make a file of each song
 

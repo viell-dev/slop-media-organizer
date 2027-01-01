@@ -4,10 +4,10 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use super::{
-    Beside, KeptSong, Key, Listed, Placed, Source, chapters, find, helium, is_writable, of_songs,
-    same_songs, sheet,
+    Beside, KeptSong, Key, Listed, Placed, Source, chapters, find, helium, of_songs, same_songs,
+    sheet,
 };
-use crate::tags::{Field, Fields, Kept, KeptChanges, KeptValue, Metadata, SEPARATOR, Tags};
+use crate::tags::{Field, Fields, InFile, Kept, KeptChanges, KeptValue, SEPARATOR, Tags};
 
 /// The values that songs are to have, by their number. A song without values for a field follows its
 /// file there again, unless it is to [have none](is_none).
@@ -35,31 +35,35 @@ pub struct Rewritten {
 
 impl Rewritten {
     /// Give songs other values. Returns nothing if the recording has no songs. What the sheet or
-    /// tag has no place for is not in the text.
+    /// tag has no place for is not in the text. One that a save leaves alone stays as it is.
     #[must_use]
     pub fn new(
-        tags: &Tags,
+        file: InFile<'_>,
         beside: Option<&Beside>,
         length: Duration,
         edits: &SongEdits,
     ) -> Option<Self> {
-        let source = find(tags, beside, length).next()?.source;
-        Self::of(source, tags, beside, edits)
+        let found = find(file, beside, length).next()?;
+        let none = SongEdits::new();
+        let edits = if found.usage.writes() { edits } else { &none };
+        Self::of(found.source, file.tags, beside, edits)
     }
 
     /// Give the songs these values in the other lists that a recording has in its tags as well, so
     /// that every program finds the same. Lists of other songs stay as they are, and so do those in
     /// tags that the settings keep a save from.
-    pub(crate) fn others(data: &Metadata, beside: Option<&Beside>, edits: &SongEdits) -> Vec<Self> {
-        let mut lists = find(&data.tags, beside, data.properties.duration());
+    pub(crate) fn others(
+        file: InFile<'_>,
+        beside: Option<&Beside>,
+        length: Duration,
+        edits: &SongEdits,
+    ) -> Vec<Self> {
+        let mut lists = find(file, beside, length);
         let Some(first) = lists.next() else {
             return Vec::new();
         };
-        let others = lists.filter(|other| {
-            let location = other.source.location();
-            location.is_some_and(|location| is_writable(data, location)) && first.agrees(other)
-        });
-        let others = others.filter_map(|other| Self::of(other.source, &data.tags, beside, edits));
+        let others = lists.filter(|other| other.usage.writes() && first.agrees(other));
+        let others = others.filter_map(|other| Self::of(other.source, file.tags, beside, edits));
         others.filter(Self::changes).collect()
     }
 
@@ -84,6 +88,11 @@ impl Rewritten {
             after,
             chapters: None,
         })
+    }
+
+    /// The text of a sheet with these values for the sheet beside a recording with this `name`.
+    pub(crate) fn as_sheet(&self, edits: &SongEdits, name: &str) -> String {
+        sheet::name_file(&sheet::edit(&self.before, edits), name)
     }
 
     /// Whether there is anything to write.
@@ -162,7 +171,7 @@ impl KeptSongs {
 }
 
 /// Whether two lists of values are the same text. A sheet has a line for all values of a field.
-fn same_text(one: &[String], other: &[String]) -> bool {
+pub(super) fn same_text(one: &[String], other: &[String]) -> bool {
     one == other || one.join(SEPARATOR) == other.join(SEPARATOR)
 }
 
@@ -369,9 +378,10 @@ mod tests {
     fn save(sheet: &str, kept: &[KeptSong], edits: &SongEdits) -> (String, Vec<KeptSong>) {
         let tags = Tags::default();
         let before = beside(sheet);
-        let rewritten = Rewritten::new(&tags, Some(&before), HOUR, edits).unwrap();
+        let rewritten = Rewritten::new(InFile::plain(&tags), Some(&before), HOUR, edits).unwrap();
         let after = beside(&rewritten.after);
-        let [before, now] = [&before, &after].map(|sheet| list(&tags, Some(sheet), HOUR));
+        let [before, now] =
+            [&before, &after].map(|sheet| list(InFile::plain(&tags), Some(sheet), HOUR));
         let kept = kept_after(&before, &now, kept, edits);
         (rewritten.after, kept.after)
     }
@@ -430,7 +440,7 @@ mod tests {
     #[test]
     fn values_for_songs_that_are_gone_and_empty_ones_stay() {
         let song = |title: &str, field, value: KeptValue| KeptSong {
-            part: list(&Tags::default(), Some(&beside(SHEET)), HOUR)[1].part,
+            part: list(InFile::plain(&Tags::default()), Some(&beside(SHEET)), HOUR)[1].part,
             title: title.to_owned(),
             kept: [(field, value)].into_iter().collect(),
         };

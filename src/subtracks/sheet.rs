@@ -21,7 +21,7 @@ use crate::{
 
 pub(crate) use arrange::name_file;
 pub(super) use arrange::{arrange, create, heading};
-pub(crate) use complete::complete;
+pub(crate) use complete::{complete, unknown};
 pub(crate) use edit::{edit, has_place, leave_out, misfit};
 
 /// The largest sheet that is read. Real ones have a few kilobytes.

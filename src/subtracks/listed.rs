@@ -5,7 +5,7 @@ use std::{borrow::Cow, collections::BTreeSet, sync::Arc, time::Duration};
 use super::{Beside, Found, Song, Source, find, put};
 use crate::{
     player::Part,
-    tags::{Field, Fields, Kept, Tags},
+    tags::{Field, Fields, InFile, Kept},
 };
 
 /// One of the songs in a recording, as that or the sheet beside it lists it.
@@ -35,8 +35,8 @@ pub struct KeptSong {
 
 /// List the songs of a recording with these tags, this sheet beside it and this length.
 #[must_use]
-pub fn list(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Vec<Listed> {
-    let found = find(tags, beside, length).next();
+pub fn list(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> Vec<Listed> {
+    let found = find(file, beside, length).next();
     found.map_or_else(Vec::new, Found::list)
 }
 

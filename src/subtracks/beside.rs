@@ -108,6 +108,12 @@ impl Beside {
         }
     }
 
+    /// The sheet beside a recording, also if it could not be read.
+    #[must_use]
+    pub fn known(recording: &Path) -> Option<Self> {
+        Self::read(recording).unwrap_or_else(|error| Some(Self::unread(&error)))
+    }
+
     /// One that could not be read, which the next refresh tries again.
     pub(crate) fn unread(error: &tags::Error) -> Self {
         Self {

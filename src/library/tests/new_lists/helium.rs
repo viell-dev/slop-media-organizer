@@ -1,0 +1,184 @@
+//! What becomes of the field of Helium when a recording gets another list of subtracks.
+
+use super::{
+    super::kinds::{HELIUM, KINDS, Kind, chosen, stored},
+    *,
+};
+
+/// The recording of a kind of metadata, with this text in the field.
+fn with_helium(kind: &Kind, text: &str) -> Recording {
+    let dir = kind.folder(&[(kind.helium, text)]);
+    let path = dir.path().join(kind.file);
+    Recording::open(dir, path).in_library()
+}
+
+fn place(start: u64, was: Option<u32>) -> Placed {
+    Placed {
+        start: Position::millis(start),
+        was,
+    }
+}
+
+/// Everything that the field says about a song with these in place of what it says itself.
+fn track(title: &str, artist: &str, rest: &str, length: u32) -> String {
+    format!(
+        "<Track>\n<Title>{title}</Title>\n<Artist>{artist}</Artist>\n{rest}\n\
+         <SongLength>{length}</SongLength>\n</Track>"
+    )
+}
+
+#[test]
+fn the_field_follows_a_change_of_the_starts() {
+    let own = "<Rating>4</Rating>\n<Mark>A&amp;B</Mark>";
+    let text = HELIUM.replacen("<Rating>0</Rating>", own, 1);
+    for kind in &KINDS {
+        let mut recording = with_helium(kind, &text);
+        assert_eq!(recording.songs().len(), 2, "{}", kind.file);
+        // The first one ends earlier, a new one comes after it, and the last one starts a bit later.
+        let songs = vec![
+            place(0, Some(1)),
+            place(30_400, None),
+            place(75_600, Some(2)),
+        ];
+        let mut edits = titled(2, "Low Tide");
+        edits.extend(titled(3, "Signal"));
+        let known = recording.known();
+        let starts = songs.iter().map(|song| song.start);
+        assert_eq!(known.helium_note(starts), None);
+        let data = read(recording.path(), &recording.custom).unwrap();
+        let places = match Places::possible(&data, None) {
+            [Ok(()), _] => TAGS,
+            _ => BESIDE,
+        };
+        let saved = recording.save_songs(songs, edits, places);
+        assert_eq!(saved, Ok(None), "{}", kind.file);
+        let now = stored(recording.path(), kind.location, kind.helium).unwrap();
+        let empty = "<Rating>0</Rating>\n<Mark></Mark>";
+        let end = if kind.format == tags::Format::Wav {
+            47
+        } else {
+            44
+        };
+        let tracks = [
+            track("Tidewater", "Nora&#32;Vale", own, 30),
+            track("Low&#32;Tide", "", empty, 46),
+            track("Signal", "", "<Rating>0</Rating>", end),
+        ];
+        let expected = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Tracks>\n{}\n</Tracks>",
+            tracks.join("\n")
+        );
+        assert_eq!(now, expected, "{}", kind.file);
+
+        // Both lists are of the same songs, and the exact one comes first.
+        let data = read(recording.path(), &recording.custom).unwrap();
+        let (length, sheet) = (data.properties.duration(), Beside::read(recording.path()));
+        let sheet = sheet.unwrap();
+        assert_eq!(sheet.is_some(), places.beside);
+        let found = subtracks::check(data.in_file(), sheet.as_ref(), length);
+        assert_eq!(found, None, "{}", kind.file);
+        let songs = recording.songs();
+        let starts = songs.iter().map(|song| song.part.start.as_millis() / 100);
+        assert_eq!(starts.collect::<Vec<_>>(), [0, 304, 756], "{}", kind.file);
+
+        // Another title changes nothing but that, and one song takes the field out.
+        let mut draft = recording.draft();
+        draft.edit(&[], &[(1, Title, "Ebb".into())]).unwrap();
+        assert_eq!(recording.save(&draft, places), Ok(None));
+        let now = stored(recording.path(), kind.location, kind.helium);
+        let expected = expected.replace("Low&#32;Tide", "Ebb");
+        assert_eq!(now.as_deref(), Some(&*expected), "{}", kind.file);
+        let saved = recording.save_songs(Vec::new(), SongEdits::new(), places);
+        assert_eq!(saved, Ok(None), "{}", kind.file);
+        assert_eq!(stored(recording.path(), kind.location, kind.helium), None);
+        assert_eq!(recording.songs(), []);
+    }
+}
+
+/// It has whole seconds, and the first song at the start.
+#[test]
+fn a_list_without_room_for_the_subtracks_stays() {
+    for songs in [
+        vec![place(2_000, Some(1)), place(60_000, Some(2))],
+        vec![
+            place(0, Some(1)),
+            place(60_000, Some(2)),
+            place(60_300, None),
+        ],
+    ] {
+        for places in [TAGS, BESIDE, BOTH] {
+            let mut recording = with_helium(&KINDS[0], HELIUM);
+            let known = recording.known();
+            let note = known.helium_note(songs.iter().map(|song| song.start));
+            assert!(note.unwrap().contains("no room"), "{note:?}");
+            let saved = recording.save_songs(songs.clone(), titled(1, "Tide"), places);
+            assert_eq!(saved, Ok(None));
+            let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
+            assert_eq!(now.as_deref(), Some(HELIUM));
+            assert_eq!(recording.songs().len(), songs.len());
+            assert_eq!(recording.songs()[0].own(Title), ["Tide"]);
+            assert_eq!(recording.in_tags().is_some(), places.tags);
+            assert_eq!(recording.sheet().is_some(), places.beside);
+        }
+    }
+}
+
+#[test]
+fn a_new_list_does_with_the_field_what_the_settings_say() {
+    for (usage, stays, note) in [
+        (Use::Read, true, None),
+        (Use::Take, false, Some("The list of Helium is removed.")),
+        (Use::Remove, false, None),
+        (Use::Ignore, true, None),
+    ] {
+        let mut recording = with_helium(&KINDS[0], HELIUM);
+        recording.custom = chosen(&[("H2_SUBTRACKS", usage)]);
+        let counts = usage.reads();
+        assert_eq!(recording.songs().len(), if counts { 2 } else { 0 });
+        let was = |number| counts.then_some(number);
+        let songs = vec![place(0, was(1)), place(45_000, was(2))];
+        let starts = songs.iter().map(|song| song.start);
+        assert_eq!(recording.known().helium_note(starts), note, "{usage:?}");
+        let saved = recording.save_songs(songs, titled(2, "Encore"), TAGS);
+        assert_eq!(saved, Ok(None), "{usage:?}");
+        let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
+        assert_eq!(now.as_deref(), stays.then_some(HELIUM), "{usage:?}");
+        let first = if counts { "0 Tidewater" } else { "0 " };
+        assert_eq!(recording.listed(), [first, "45 Encore"], "{usage:?}");
+
+        // The file is one song again unless a list is to stay that counts.
+        let saved = recording.save_songs(Vec::new(), SongEdits::new(), TAGS);
+        if usage == Use::Read {
+            let refused = saved.unwrap_err();
+            assert!(refused.contains("do not let a save"), "{refused}");
+            assert_eq!(recording.songs().len(), 2);
+        } else {
+            assert_eq!(saved, Ok(None), "{usage:?}");
+            assert_eq!(recording.songs(), []);
+            let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
+            assert_eq!(now.is_some(), usage == Use::Ignore);
+        }
+    }
+}
+
+/// What the library cannot save leaves the file with the list that it had.
+#[test]
+fn a_new_list_that_is_stopped_leaves_the_field() {
+    for places in [TAGS, BOTH] {
+        let mut recording = with_helium(&KINDS[0], HELIUM);
+        recording.stops = AtomicBool::new(true);
+        let songs = vec![place(0, Some(1)), place(45_000, Some(2))];
+        let saved = recording.save_songs(songs, SongEdits::new(), places);
+        let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
+        assert_eq!(now.as_deref(), Some(HELIUM));
+        assert_eq!(recording.in_tags(), None);
+        // The sheet is there first. What is left is for the next save.
+        let expected = if places.beside {
+            "0 Tidewater, 45 Slow Signal"
+        } else {
+            "0 Tidewater, 60 Slow Signal"
+        };
+        assert_eq!(recording.listed().join(", "), expected);
+        assert_eq!(saved.is_ok(), places.beside, "{saved:?}");
+    }
+}

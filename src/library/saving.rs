@@ -19,9 +19,10 @@ use std::{
 
 use super::{Content, Edited, Entry, FileId, Info, Presence, Stamp, Store, store::SongChanges};
 use crate::{
+    delete::Away,
     folder::{FileEdits, Opened, Records, SongPlan, Unavailable},
     grid::{Grid, RecordId},
-    subtracks::{Beside, KeptSong, KeptSongs},
+    subtracks::{Beside, KeptSong, KeptSongs, SheetChange},
     tags::{
         self, Custom, Fields, KeptChanges, Metadata,
         save::{Change, Ready},
@@ -233,7 +234,7 @@ impl Job {
             .songs
             .as_ref()
             .and_then(|songs| songs.plan.as_ref().ok());
-        plan.is_some_and(|plan| !plan.in_tags && !plan.also.is_empty())
+        plan.is_some_and(|plan| !plan.in_tags && plan.changes_others())
     }
 
     /// Refuse to save edits of songs if what lists them, or the whole file, is not what it was when
@@ -601,7 +602,7 @@ impl Saver {
             if let Ok(now) = Beside::read(&job.path) {
                 sheet = now;
             } else if let (Ok(()), Some(new)) = (&result, &plan.sheet) {
-                sheet = Some(Beside::planned(&new.after));
+                sheet = new.text().map(Beside::planned);
             }
             match result {
                 Ok(()) => Ok(plan.kept.after.clone()),
@@ -621,19 +622,46 @@ impl Saver {
         plan: &SongPlan,
         known: Option<&Beside>,
     ) -> Result<(), Failure> {
-        let ready = if let Some(new) = &plan.sheet {
-            Some(Beside::rewrite(&job.path, &new.before, &new.after)?)
-        } else {
-            // What only the library has is for the songs that are in the sheet now.
-            let now = Beside::read(&job.path).map_err(|error| Failure::Other(error.reason()))?;
-            if text_of(known) != text_of(now.as_ref()) {
-                return Err(tags::Error::TagsChanged.into());
-            }
-            None
-        };
-        let replace = ready.map(|ready| || ready.replace().map(drop));
+        if let Some(new) = &plan.sheet {
+            let songs = (new, text_of(known).unwrap_or_default());
+            return self.change_sheet(&job.path, songs, Away::Trash, (&job.library, &plan.kept));
+        }
+        // What only the library has is for the songs that are in the sheet now.
+        let now = Beside::read(&job.path).map_err(|error| Failure::Other(error.reason()))?;
+        if text_of(known) != text_of(now.as_ref()) {
+            return Err(tags::Error::TagsChanged.into());
+        }
         let nothing = KeptChanges::new();
-        self.keep_and(job.library.as_ref(), (&nothing, Some(&plan.kept)), replace)
+        let replace = None::<fn() -> Result<(), tags::Error>>;
+        let library = job.library.as_ref();
+        self.keep_and(library, (&nothing, Some(&plan.kept)), replace)
+    }
+
+    /// Change the sheet beside a recording, if it still has the text that is `known`, together with
+    /// what the library has for the songs in it. One that is not to be there any more is put `away`.
+    fn change_sheet(
+        &self,
+        path: &Path,
+        (change, known): (&SheetChange, &str),
+        away: Away,
+        (library, songs): (&Option<Edited>, &KeptSongs),
+    ) -> Result<(), Failure> {
+        let nothing = KeptChanges::new();
+        let (library, kept) = (library.as_ref(), (&nothing, Some(songs)));
+        match change {
+            SheetChange::Rewrite(text) => {
+                let ready = Beside::rewrite(path, known, text)?;
+                self.keep_and(library, kept, Some(|| ready.replace().map(drop)))
+            }
+            SheetChange::Create(text) => {
+                let ready = Beside::create(path, text).map_err(tags::Error::from)?;
+                self.keep_and(library, kept, Some(|| Ok(ready.place()?)))
+            }
+            SheetChange::PutAway => {
+                let put = || Beside::put_away(path, known, away);
+                self.keep_and(library, kept, Some(put))
+            }
+        }
     }
 
     /// `tags` gets the new tags of the file once it is written.
@@ -757,7 +785,8 @@ fn save_together(
 
 /// Save values in a file without an editor, by the same rules, or in the list of songs if `entry` is
 /// one within a file. `edited` says where the file is and which versions it has had so far. Returns
-/// both as they are afterwards, with the entry of the whole file.
+/// both as they are afterwards, with the entry of the whole file. A list of its songs that is to go
+/// from the tags rather goes `beside` the file, if that is set.
 ///
 /// # Errors
 ///
@@ -771,7 +800,7 @@ pub fn save_in_file(
     entry: &Entry,
     edited: Edited,
     edits: &Fields,
-    custom: &Custom,
+    (custom, beside): (&Custom, bool),
 ) -> Result<(Entry, Edited), String> {
     let record = RecordId(0);
     let song = entry.within.as_ref().map(|within| within.song.clone());
@@ -795,6 +824,7 @@ pub fn save_in_file(
     let mut records = Records::new(PathBuf::new(), vec![path.clone()], custom.clone())
         .with_library(vec![indexed.then(|| entry.kept.clone())])
         .with_versions(vec![versions])
+        .with_subtracks_beside(beside)
         .with_songs(vec![opened]);
     records.set_sheet(record, sheet.map(|sheet| *sheet));
     records.set(record, Ok(read));
@@ -947,7 +977,7 @@ mod tests {
                 entry,
                 file.clone(),
                 &edits.collect(),
-                &custom,
+                (&custom, false),
             )
         };
         let song = listed(&path, &custom);
@@ -973,7 +1003,13 @@ mod tests {
         let custom = Custom::default();
         let edits = Fields::from([(Rating, vec!["4".to_owned()])]);
         let save = |(entry, file): &(Entry, Edited)| {
-            save_in_file(PathBuf::new(), entry, file.clone(), &edits, &custom)
+            save_in_file(
+                PathBuf::new(),
+                entry,
+                file.clone(),
+                &edits,
+                (&custom, false),
+            )
         };
         let unlisted = listed(&path, &custom);
         let mut indexed = unlisted.clone();
@@ -1043,7 +1079,13 @@ mod tests {
         let mut save = |field, value: &[&str]| {
             let values = value.iter().map(|&value| value.to_owned()).collect();
             let edits = Fields::from([(field, values)]);
-            let saved = save_in_file(database.clone(), &song.0, song.1.clone(), &edits, &custom);
+            let saved = save_in_file(
+                database.clone(),
+                &song.0,
+                song.1.clone(),
+                &edits,
+                (&custom, false),
+            );
             song = saved.unwrap();
             assert_eq!(
                 store.kept(&[song.0.id]).unwrap(),

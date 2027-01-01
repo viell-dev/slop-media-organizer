@@ -17,7 +17,7 @@ use super::{
     rating::Scale,
     text,
 };
-use crate::{order, tr};
+use crate::{order, subtracks, tr};
 
 mod defaults;
 
@@ -399,6 +399,9 @@ impl NativeKey {
         let allowed = |usage| Custom::normalized(field, &self.clone().with(usage)).is_ok();
         if field == Field::Pictures && self.holds_picture() {
             &[Use::Write, Use::Remove, Use::Ignore]
+        } else if field == Field::Subtracks {
+            // Where a new list goes is no matter of the field.
+            &Use::ALL[1..]
         } else if self.accepts_text() && allowed(Use::Write) {
             &Use::ALL
         } else if allowed(Use::Read) {
@@ -984,6 +987,30 @@ impl Custom {
         })
     }
 
+    /// What the app does with a key that can have a list of subtracks, as the tag that has it says.
+    /// It never moves one for another tag, which has only the text.
+    pub(super) fn list_use(&self, location: Location, name: &str) -> Option<Use> {
+        let slots = self.0.slots.iter();
+        let slots = slots.flat_map(|(field, slots)| slots.iter().map(move |slot| (*field, slot)));
+        let (field, slot) = slots
+            .filter(|(_, slot)| slot.key.is(location, name))
+            .min_by_key(|(field, _)| *field != Field::Subtracks)?;
+        Some(match slot.key.usage {
+            Use::Take if field != Field::Subtracks => Use::Read,
+            usage => usage,
+        })
+    }
+
+    /// Whether the same lists of subtracks count with other definitions.
+    #[must_use]
+    pub fn lists_alike(&self, other: &Self) -> bool {
+        let same = |location| {
+            let mut names = subtracks::keys(location);
+            names.all(|name| self.list_use(location, name) == other.list_use(location, name))
+        };
+        self.rules() == other.rules() && Location::ALL.into_iter().all(same)
+    }
+
     /// Add new forms to a version 5 list without restoring ordinary keys the user left out.
     pub(crate) fn add_converted_keys(&mut self, field: Field) {
         let Some(chosen) = self.chosen(field) else {
@@ -1344,6 +1371,10 @@ impl Custom {
             } else {
                 Err(tr!("This field can only be read and written, ignored or removed.").to_owned())
             };
+        }
+        let is_own = |own: &NativeKey| (own.location, &own.name) == (location, &checked.name);
+        if field == Field::Subtracks && !built_in(field).iter().any(is_own) {
+            return Err(tr!("The app does not look for subtracks in this field.").to_owned());
         }
         if checked.usage.writes()
             && RELEASE.contains(&field)

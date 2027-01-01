@@ -5,8 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Tag Mapping** has the tag **Subtracks**, with the fields in which files list the songs of a
+  recording: a CUE sheet in the tags, and the list of Helium Music Manager. They start with **Read
+  and update**. **Read and remove** moves the subtracks to where a new list goes, so that you can
+  convert a whole collection with ordinary saves. **Remove** takes such a list out, and with
+  **Ignore** it does not count
+  ([#725](https://github.com/viell-dev/slop-media-organizer/issues/725)).
+
 ### Changed
 
+- The list of Helium Music Manager now follows when you change where subtracks start, rounded to
+  whole seconds. **Edit Subtracks** no longer asks whether to keep it, and the line at the bottom
+  says what becomes of it ([#725](https://github.com/viell-dev/slop-media-organizer/issues/725)).
 - Several Swedish texts are clearer after a first part of them was read
   ([#653](https://github.com/viell-dev/slop-media-organizer/issues/653)). A question about unsaved
   changes now asks whether to close the window without saving them, the keys are called Enter and

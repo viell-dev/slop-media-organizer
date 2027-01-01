@@ -223,14 +223,17 @@ fn songs_after(
     let known = kept.songs();
     let length = data.properties.duration();
     let beside = Beside::read(path).ok().flatten();
-    let source = subtracks::find(&data.tags, beside.as_ref(), length).next();
+    let source = subtracks::find(data.in_file(), beside.as_ref(), length).next();
     // The new file gets the same sheet beside it, if that is the list that counts.
     let is_beside = source.is_some_and(|found| found.source == Source::Beside);
     let Some(list) = list.filter(|_| !is_beside) else {
         return known.to_vec();
     };
-    let before = subtracks::list(&data.tags, None, length);
-    let written = plan.tags().unwrap_or(&new.tags);
+    let before = subtracks::list(data.in_file(), None, length);
+    let written = InFile {
+        tags: plan.tags().unwrap_or(&new.tags),
+        ..new.in_file()
+    };
     let after = subtracks::list(written, None, new.properties.duration());
     let edits = SongEdits::new();
     kept_in_new([&before, &after], &list.songs, known, (&edits, values)).after
