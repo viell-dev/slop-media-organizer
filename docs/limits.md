@@ -46,8 +46,8 @@ has more. [Supported formats](./formats.md) has the limits of single file format
 If a save, a conversion or a rip is interrupted, it can leave an unfinished copy named
 `~media-organizer-….tmp` with a `.lock` file beside it. On Windows, this also happens if a scanner
 for viruses or another program has the copy open for longer than a minute. Refresh the folder in the
-library on the same computer, and they go. If one stays, delete it by hand while the app is closed
-on every computer that uses the folder.
+library on the same computer, and they go. An empty copy goes when it is a day old. If one stays,
+delete it by hand while the app is closed on every computer that uses the folder.
 
 ## Windows
 

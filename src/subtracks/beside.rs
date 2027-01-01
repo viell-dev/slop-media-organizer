@@ -7,13 +7,12 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use tempfile::{Builder, TempPath};
-
 use super::{LARGEST, Sheet};
 use crate::{
     delete::Away,
     encoding::{Encoding, decode},
     paths,
+    pending::{self, Pending},
     tags::{
         self,
         save::{Substitute, place},
@@ -152,14 +151,13 @@ impl Beside {
     pub(crate) fn create(recording: &Path, text: &str) -> io::Result<NewSheet> {
         let path = recording.with_extension(EXTENSIONS[0]);
         let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-        // Unlike other temporary files, this gets the access rights of any new file.
-        let mut copy = Builder::new().make_in(folder, |path| File::create_new(path))?;
+        // Unlike the copies of files, this gets the access rights of any new file.
+        let (mut file, copy) = pending::create(folder, |path| File::create_new(path))?;
         let encoding = Encoding::Utf8;
         let marked = !text.is_ascii() && !text.starts_with('\u{feff}');
         let mark = if marked { "\u{feff}" } else { "" };
-        copy.write_all(&encoding.encode(&format!("{mark}{text}")))?;
-        copy.as_file().sync_all()?;
-        let copy = copy.into_temp_path();
+        file.write_all(&encoding.encode(&format!("{mark}{text}")))?;
+        file.sync_all()?;
         Ok(NewSheet { copy, path })
     }
 
@@ -185,7 +183,7 @@ impl Beside {
 /// A sheet that is written, but has another name so far.
 #[derive(Debug)]
 pub(crate) struct NewSheet {
-    copy: TempPath,
+    copy: Pending,
     path: PathBuf,
 }
 
@@ -195,9 +193,9 @@ impl NewSheet {
     /// # Errors
     ///
     /// Fails if there is something else now, and on I/O errors.
-    pub(crate) fn place(mut self) -> io::Result<()> {
-        place(&self.copy, &self.path)?;
-        self.copy.disable_cleanup(true);
+    pub(crate) fn place(self) -> io::Result<()> {
+        place(&self.copy.path, &self.path)?;
+        self.copy.placed();
         Ok(())
     }
 }
@@ -329,8 +327,10 @@ mod tests {
             files.map(|file| file.unwrap().file_name()).collect()
         };
 
+        // A refresh knows such a copy if the app ends before it has its name.
         let ready = Beside::create(&recording, SHEET).unwrap();
-        assert!(matches!(&names()[..], [name] if name != "a.cue"));
+        assert_eq!(names().len(), 2);
+        assert!(names().iter().all(|name| pending::is_ours(name)));
         ready.place().unwrap();
         assert_eq!(names(), ["a.cue"]);
         let marked = format!("\u{feff}{SHEET}");

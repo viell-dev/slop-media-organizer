@@ -15,6 +15,10 @@ uses [Semantic Versioning](https://semver.org/).
   ([#735](https://github.com/viell-dev/slop-media-organizer/issues/735)).
 - The tooltip of **Info** in the tag editor counts a file with subtracks once
   ([#735](https://github.com/viell-dev/slop-media-organizer/issues/735)).
+- If the app ends while it writes a new `.cue` file, the next refresh of the folder removes the
+  unfinished one. Until now, a file with a name such as `.tmpx5RrBq` stayed beside the music. Delete
+  one that an earlier version has left by hand. A refresh also removes an empty copy of an unfinished
+  save once it is a day old ([#736](https://github.com/viell-dev/slop-media-organizer/issues/736)).
 
 ## [0.1.0-beta.5] - 2027-01-01
 

@@ -25,6 +25,9 @@ const DIGITS: usize = 16;
 const PAUSE: Duration = Duration::from_secs(1);
 const LONGEST: Duration = Duration::from_secs(60);
 
+/// How old an empty copy is once no app can still be about to fill it, also if a clock is wrong.
+const LEFT: Duration = Duration::from_hours(24);
+
 /// The locks of copies that another program keeps, and since when.
 static KEPT: Mutex<Vec<(PathBuf, Instant)>> = Mutex::new(Vec::new());
 
@@ -174,13 +177,16 @@ pub(crate) fn is_ours(name: &OsStr) -> bool {
         && random.bytes().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// Only a matching pair of regular files, still with the recorded identity, can go.
-/// A busy lock or an inaccessible file is a reason to leave both for a later refresh.
+/// Only a matching pair of regular files, still with the recorded identity, can go, or what is empty
+/// and old. A busy lock or an inaccessible file is a reason to leave both for a later refresh.
 pub(crate) fn clean(path: &Path) -> io::Result<()> {
-    if path.extension().is_none_or(|ext| ext != LOCK)
-        || !path.file_name().is_some_and(is_ours)
-        || !path.symlink_metadata()?.is_file()
-    {
+    if !path.file_name().is_some_and(is_ours) || !path.symlink_metadata()?.is_file() {
+        return Ok(());
+    }
+    if is_left(path)? {
+        return fs::remove_file(path);
+    }
+    if path.extension().is_none_or(|ext| ext != LOCK) {
         return Ok(());
     }
     let mut lock = File::options().read(true).write(true).open(path)?;
@@ -215,8 +221,26 @@ pub(crate) fn clean(path: &Path) -> io::Result<()> {
     fs::remove_file(path)
 }
 
+/// Whether the app ended before the lock of a copy was done. Nothing says then whose they are, but
+/// neither has any content.
+fn is_left(path: &Path) -> io::Result<bool> {
+    for extension in [LOCK, COPY] {
+        let file = match path.with_extension(extension).symlink_metadata() {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            file => file?,
+        };
+        let is_old = file.modified()?.elapsed().is_ok_and(|age| age > LEFT);
+        if !file.is_file() || file.len() > 0 || !is_old {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::time::SystemTime;
+
     use super::*;
 
     #[test]
@@ -305,6 +329,37 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert!(dir.path().join("song").exists());
+        Ok(())
+    }
+
+    /// The app can end before the lock is there, or before it is complete.
+    #[test]
+    fn what_is_empty_goes_after_a_day() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let lock = dir.path().join("~media-organizer-abcdefghijklmnop.lock");
+        let copy = lock.with_extension(COPY);
+        let write = |path: &Path, content: &str, hours: u64| {
+            fs::write(path, content)?;
+            let time = SystemTime::now() - Duration::from_hours(hours);
+            File::options().write(true).open(path)?.set_modified(time)
+        };
+        // As a refresh does with what it finds.
+        let refresh = || fs::read_dir(dir.path())?.try_for_each(|file| clean(&file?.path()));
+        write(&copy, "", 23)?;
+        refresh()?;
+        assert!(copy.exists());
+        write(&copy, "", 25)?;
+        // Another app has just made its lock.
+        write(&lock, "", 0)?;
+        refresh()?;
+        assert!(copy.exists() && lock.exists());
+        write(&lock, "", 25)?;
+        write(&copy, "keep", 25)?;
+        refresh()?;
+        assert!(copy.exists() && lock.exists());
+        write(&copy, "", 25)?;
+        refresh()?;
+        assert_eq!(fs::read_dir(dir.path())?.count(), 0);
         Ok(())
     }
 
