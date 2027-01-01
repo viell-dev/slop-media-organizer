@@ -1,7 +1,7 @@
 //! The Subtrack Editor and **Remove Subtracks**.
 
 use std::{
-    fs::{self, Permissions},
+    fs,
     path::Path,
     pin::pin,
     rc::Rc,
@@ -389,14 +389,9 @@ fn saves_the_other_half(library: &Rc<Library>, long: &str) {
     wait_for(|| songs(library, long) == ["One", "The \"Encore\""]);
 }
 
-/// Go on after a save that has reached the sheet, but not the tags.
-fn saves_the_tags_later(library: &Rc<Library>, recording: &Path) {
-    let free = fs::metadata(recording).unwrap().permissions();
-    let mut locked = free.clone();
-    locked.set_readonly(true);
-    let lock = |permissions: &Permissions| {
-        fs::set_permissions(recording, permissions.clone()).unwrap();
-    };
+/// A save changes both lists or none of them, and makes them the same if they differ.
+fn keeps_both_lists_the_same(library: &Rc<Library>, recording: &Path) {
+    let sheet = recording.with_extension("cue");
     let titles = || {
         let data = tags::read(recording, &Custom::default()).unwrap();
         let songs = subtracks::list(data.in_file(), None, data.properties.duration());
@@ -405,36 +400,48 @@ fn saves_the_tags_later(library: &Rc<Library>, recording: &Path) {
     };
     let name = recording.file_name().unwrap().to_str().unwrap();
     let differ = "The lists of subtracks differ. Save makes them the same.";
-    for (title, opens_again) in [("First", false), ("Second", true)] {
-        let before = titles();
-        lock(&locked);
-        // Root can write to it all the same.
-        if fs::File::options().write(true).open(recording).is_ok() {
-            return;
-        }
-        let mut editor = open(library, name);
-        assert!(!editor.note.text().contains(differ));
-        let window = editor.window.upgrade().unwrap();
-        type_in(&editor, 0, TITLE, title);
-        editor.save.activate(None);
-        respond("Close");
-        wait_for(|| editor.note.text().contains(differ));
-        assert!(window.is_visible());
-        assert_eq!(session::held(), [""; 0]);
-        assert_eq!(column(&editor, TITLE), [title, "The \"Encore\""]);
-        assert_eq!(titles(), before);
-        lock(&free);
-        if opens_again {
-            window.close();
-            wait_for(|| !window.is_visible() && enabled(library, "edit-tags"));
-            editor = open(library, name);
-            assert!(editor.note.text().contains(differ));
-        }
-        // There is no change, and still something to save.
-        save(library, &editor);
-        // A sheet cannot have the quotation marks that the library keeps.
-        assert_eq!(titles(), [title, "The 'Encore'"]);
+
+    let (before, text) = (titles(), fs::read_to_string(&sheet).unwrap());
+    let free = fs::metadata(recording).unwrap().permissions();
+    let mut locked = free.clone();
+    locked.set_readonly(true);
+    fs::set_permissions(recording, locked).unwrap();
+    // Root can write to it all the same.
+    if fs::File::options().write(true).open(recording).is_ok() {
+        return;
     }
+    let editor = open(library, name);
+    let window = editor.window.upgrade().unwrap();
+    type_in(&editor, 0, TITLE, "First");
+    editor.save.activate(None);
+    respond("Close");
+    wait_for(|| editor.save.is_enabled() && !editor.is_saving());
+    assert!(window.is_visible());
+    assert!(!editor.note.text().contains(differ));
+    assert_eq!(
+        session::held(),
+        ["The subtracks have changes that are not saved"]
+    );
+    assert_eq!(column(&editor, TITLE), ["First", "The \"Encore\""]);
+    assert_eq!(
+        (titles(), fs::read_to_string(&sheet).unwrap()),
+        (before, text)
+    );
+    fs::set_permissions(recording, free).unwrap();
+    save(library, &editor);
+    assert_eq!(session::held(), [""; 0]);
+    // A sheet cannot have the quotation marks that the library keeps.
+    assert_eq!(titles(), ["First", "The 'Encore'"]);
+
+    // As if the app had ended between the two.
+    let text = fs::read_to_string(&sheet).unwrap();
+    assert!(text.contains("\"First\""), "{text}");
+    fs::write(&sheet, text.replace("\"First\"", "\"Second\"")).unwrap();
+    let editor = open(library, name);
+    assert!(editor.note.text().contains(differ));
+    // There is no change, and still something to save.
+    save(library, &editor);
+    assert_eq!(titles(), ["Second", "The 'Encore'"]);
 }
 
 /// What **Tag Mapping** says about the list of Helium holds at once, without a look at the files.
@@ -604,7 +611,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     takes_a_sheet(&library, &music);
     closes_with_escape(&library, &long);
     saves_the_other_half(&library, &long);
-    saves_the_tags_later(&library, &music.join(&long));
+    keeps_both_lists_the_same(&library, &music.join(&long));
     follows_tag_mapping(&library, &mix);
     window.close();
 }

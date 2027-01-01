@@ -11,8 +11,8 @@ use crate::{
     },
     grid::{Branch, NO_VALUE, RecordId},
     subtracks::{
-        self, Around, Beside, Found, Gone, KeptSong, KeptSongs, Listed, NewList, Placed, Places,
-        Rewritten, SheetChange, SongEdits, Source, Taken, is_none, kept_after, same_songs,
+        self, Around, Beside, Found, Gone, KeptSong, KeptSongs, Late, Listed, NewList, Placed,
+        Places, Rewritten, SheetChange, SongEdits, Source, Taken, is_none, kept_after, same_songs,
     },
     tags::{
         self, Custom, Error, Field, Fields, InFile, Kept, LibraryValue, Metadata, Plan, Split, Use,
@@ -117,6 +117,8 @@ pub struct SongPlan {
     /// The other lists of the same songs in the tags of the file, which change with the one that
     /// counts. They are part of the plan for those.
     pub also: Vec<String>,
+    /// What these lists lack if the save gets no further than the sheet and the library.
+    pub(crate) late: Late,
     /// The lists that go from the tags of the file, each with the one that has the songs then. They
     /// are part of the plan for those too.
     pub moved: Vec<[String; 2]>,
@@ -171,12 +173,28 @@ impl Entry {
         })
     }
 
-    /// Plan what a save of these edits does. The file itself is left alone without any for it if
-    /// `leave` is set.
-    fn plan_with_songs(&self, edits: &FileEdits, leave: bool, prefers_beside: bool) -> Planned {
+    /// The same with the values that the list that counts and the library have by now.
+    fn still_late(&self, late: &Late) -> Late {
+        let songs = (0..).map_while(|place| self.song(place));
+        let edits = songs.filter_map(|song| {
+            let fields = late.edits.get(&song.listed.number)?.keys();
+            let values = fields.map(|field| (*field, song.own(*field).to_vec()));
+            Some((song.listed.number, values.collect()))
+        });
+        late.with(edits.collect())
+    }
+
+    /// Plan what a save of these edits does, and of what is `late` in other lists than the one that
+    /// counts. The file itself is left alone without any for it if `leave` is set.
+    fn plan_with_songs(
+        &self,
+        (edits, late): (&FileEdits, &Late),
+        leave: bool,
+        prefers_beside: bool,
+    ) -> Planned {
         let data = self.metadata().expect("a loaded file");
         if !(leave && edits.is_empty())
-            && let Some((file, songs)) = self.plan_move(data, edits, prefers_beside)
+            && let Some((file, songs)) = self.plan_move(data, (edits, late), prefers_beside)
         {
             return Planned {
                 file: file.map(Ok),
@@ -198,13 +216,13 @@ impl Entry {
             };
             (!leave || edits.of_file()).then(|| plan().map_err(describe))
         };
-        if edits.songs.is_empty() {
+        if edits.songs.is_empty() && late.is_empty() {
             return Planned {
                 file: alone(),
                 songs: None,
             };
         }
-        match self.plan_songs(data, edits, &edits.songs, &[]) {
+        match self.plan_songs(data, edits, (&edits.songs, late), &[]) {
             Ok((file, songs)) => Planned {
                 file: file.map(Ok).or_else(alone),
                 songs: Some(Ok(songs)),
@@ -233,7 +251,7 @@ impl Entry {
     fn plan_move(
         &self,
         data: &Metadata,
-        edits: &FileEdits,
+        (edits, late): (&FileEdits, &Late),
         prefers_beside: bool,
     ) -> Option<(Option<Plan>, SongPlan)> {
         let mut lists = subtracks::all_keys(data.in_file());
@@ -269,11 +287,14 @@ impl Entry {
             let moved = planned.taken.into_iter();
             let also = planned.arranged.tags.iter();
             let also = also.filter(|(key, text)| text.is_some() && Some(key) != to.key());
+            let also: Vec<_> = also.map(|(key, _)| key).collect();
+            let late = Late::all(data.in_file(), length, (&before, &edits.songs), &also);
             let songs = SongPlan {
                 moved: moved.map(|taken| [taken.from, to.name()]).collect(),
                 sheet: planned.arranged.sheet,
                 in_tags,
-                also: also.map(|(key, _)| key.list_name()).collect(),
+                also: also.into_iter().map(subtracks::Key::list_name).collect(),
+                late,
                 kept: planned.kept,
             };
             return Some((planned.tags, songs));
@@ -286,7 +307,7 @@ impl Entry {
             kept.map_or(&[][..], Kept::songs),
         );
         (!taken.is_empty()).then_some(())?;
-        self.plan_songs(data, edits, &all, &taken).ok()
+        self.plan_songs(data, edits, (&all, late), &taken).ok()
     }
 
     /// The lists that leave the tags with a plan for them and for the `sheet` beside the file. All songs
@@ -316,12 +337,13 @@ impl Entry {
     }
 
     /// What becomes of the songs, and of the file if they are listed in there. `songs` has the edits
-    /// of those, with what they get from the lists that are `taken` out.
+    /// of those, with what they get from the lists that are `taken` out. What is `late` is for other
+    /// lists than the one that counts.
     fn plan_songs(
         &self,
         data: &Metadata,
         edits: &FileEdits,
-        songs: &SongEdits,
+        (songs, late): (&SongEdits, &Late),
         taken: &[Taken],
     ) -> Result<(Option<Plan>, SongPlan), Error> {
         for edits in songs.values() {
@@ -337,7 +359,7 @@ impl Entry {
         let list = self.songs.as_deref().ok_or_else(gone)?;
         let file = data.in_file();
         let new = Rewritten::new(file, beside, length, songs).ok_or_else(gone)?;
-        let others = Rewritten::others(file, beside, length, songs);
+        let (others, late) = Rewritten::others(file, beside, length, songs, late);
         // A CUE sheet that goes from the tags becomes one beside the file, with all of its text.
         let goes = |key: &subtracks::Key| taken.iter().any(|taken| taken.key == *key);
         let moves = new.source.key().is_some_and(goes);
@@ -403,6 +425,7 @@ impl Entry {
                 sheet,
                 in_tags,
                 also: others.iter().map(|list| list.source.name()).collect(),
+                late,
                 moved: taken
                     .iter()
                     .map(|taken| [taken.from.clone(), to.clone()])
@@ -788,10 +811,11 @@ impl Records {
     /// Panics if the file is not loaded.
     #[must_use]
     pub fn plan_all(&self, record: RecordId, edits: &FileEdits) -> Planned {
-        let is_due = edits.is_empty() && self.due.contains(&self.place(record));
+        let (entry, due) = (self.entry(record), self.due.get(&self.place(record)));
+        let is_due = edits.is_empty() && due.is_some();
         let leave = !is_due && (self.is_song(record) || self.is_unavailable(record));
-        self.entry(record)
-            .plan_with_songs(edits, leave, self.subtracks_beside)
+        let late = due.map_or_else(Late::default, |late| entry.still_late(late));
+        entry.plan_with_songs((edits, &late), leave, self.subtracks_beside)
     }
 
     /// The values that only the library has for each song with a row, once these edits are saved.

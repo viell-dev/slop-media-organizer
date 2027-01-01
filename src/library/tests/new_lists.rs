@@ -16,6 +16,7 @@ use crate::{
         Field::{Album, Artist, Rating, Title},
         Items, KeptValue, Location, TagKind, Use, read,
     },
+    testing::lose_copies,
 };
 
 mod helium;
@@ -47,6 +48,8 @@ struct Recording {
     again: Option<Known>,
     /// Whether the user stops a save as soon as they can.
     stops: AtomicBool,
+    /// What happens once the copy of the file is ready.
+    once_ready: Option<fn(&Path)>,
 }
 
 impl Recording {
@@ -93,6 +96,7 @@ impl Recording {
             custom,
             again: None,
             stops: AtomicBool::new(false),
+            once_ready: None,
         }
     }
 
@@ -180,7 +184,8 @@ impl Recording {
         known: &Known,
     ) -> std::result::Result<Option<String>, String> {
         let (entry, file) = (self.entry.clone(), self.file.clone());
-        let (writer, lists) = (Saver::new(self.index()), (known, new));
+        let (mut writer, lists) = (Saver::new(self.index()), (known, new));
+        writer.once_ready = self.once_ready;
         let saved = save_new_list(writer, &entry, file, lists, &self.custom, &self.stops)?;
         let SavedList { entry, file, left } = saved;
         // What it returns is what a refresh would find.
@@ -575,7 +580,7 @@ fn a_list_that_is_only_half_saved_counts_for_the_library() {
     // The song before it goes on through the one with a rating, and the other one is called the same.
     let mut draft = recording.draft();
     draft.join(1).unwrap();
-    recording.stops = AtomicBool::new(true);
+    recording.once_ready = Some(lose_copies);
     let left = recording.save(&draft, BOTH).unwrap();
     assert!(left.unwrap().contains("tags could not be changed"));
     assert_eq!(recording.listed(), ["0 One", "60 Intro"]);
@@ -1099,16 +1104,19 @@ fn a_save_can_be_stopped_while_the_file_is_copied() {
     recording.stops = AtomicBool::new(true);
     let before = fs::read(recording.path()).unwrap();
     let songs = two(61_000, Some(2));
-    let refused = recording.save_songs(songs.clone(), SongEdits::new(), TAGS);
-    assert_eq!(refused.unwrap_err(), "The save was stopped");
-    assert_eq!(recording.sheet().as_deref(), Some(SHEET));
-    // The sheet that counts comes first, and is written at once.
+    for places in [TAGS, BOTH] {
+        let refused = recording.save_songs(songs.clone(), SongEdits::new(), places);
+        assert_eq!(refused.unwrap_err(), "The save was stopped");
+        assert_eq!(recording.sheet().as_deref(), Some(SHEET));
+    }
+    // The sheet that counts is there before the copy takes the place of the file.
+    recording.stops = AtomicBool::new(false);
+    recording.once_ready = Some(lose_copies);
     let left = recording.save_songs(songs, SongEdits::new(), BOTH);
     let left = left.unwrap().unwrap();
-    assert!(
-        left.ends_with("could not be changed: The save was stopped"),
-        "{left}"
-    );
+    let expected =
+        "The CUE sheet beside the file has the new subtracks, but its tags could not be changed";
+    assert!(left.starts_with(expected), "{left}");
     assert_eq!(recording.listed(), ["0 Tidewater", "61 Slow Signal"]);
     assert_eq!(fs::read(recording.path()).unwrap(), before);
 }

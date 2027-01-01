@@ -22,7 +22,7 @@ use crate::{
     delete::Away,
     folder::{FileEdits, Opened, Records, SongPlan, Unavailable},
     grid::{Grid, RecordId},
-    subtracks::{Beside, KeptSong, KeptSongs, SheetChange},
+    subtracks::{Beside, KeptSong, KeptSongs, Late, SheetChange},
     tags::{
         self, Custom, Fields, KeptChanges, Metadata,
         save::{Change, Ready},
@@ -54,6 +54,8 @@ pub struct Outcome {
 pub struct SavedSongs {
     /// The sheet that is beside the file now.
     pub sheet: Option<Beside>,
+    /// What other lists in the tags of the file lack if that was not saved.
+    pub late: Late,
     /// What the library keeps for them now, or why the edits were not saved.
     pub result: Result<Vec<KeptSong>, String>,
 }
@@ -85,7 +87,7 @@ impl Outcome {
         };
         let songs_saved = songs.result.is_ok();
         let songs = grid.update_source(|records: &mut Records| {
-            records.saved_songs(record, songs.sheet, songs.result);
+            records.saved_songs(record, (songs.sheet, songs.late), songs.result);
             records.songs_beside(record)
         });
         for song in songs.into_iter().flatten().filter(|_| songs_saved) {
@@ -288,6 +290,39 @@ impl Job {
         None
     }
 
+    /// Say why the file was not saved, with its tags if another program has changed them, and with what
+    /// is wrong if it cannot be read as the same recording any more.
+    fn explain(
+        &self,
+        failure: Failure,
+        custom: &Custom,
+    ) -> (String, Option<Metadata>, Option<Unavailable>) {
+        let error = match failure {
+            Failure::Tags(error) => error,
+            Failure::Other(reason) => return (reason, None, None),
+        };
+        let again = || self.read.reread_for_edits(&self.path, custom);
+        if error.is_outdated() {
+            return match again() {
+                Ok(now) if matches!(error, tags::Error::PicturesChanged) => {
+                    (error.describe(custom), Some(now), None)
+                }
+                Ok(now) => (translation::find(CHANGED).to_owned(), Some(now), None),
+                Err(why @ Unavailable::Replaced) => {
+                    (tags::Error::Replaced.describe(custom), None, Some(why))
+                }
+                Err(why) => (error.describe(custom), None, Some(why)),
+            };
+        }
+        // Refusing a write to a file that can still be read is a different problem.
+        let is_access = matches!(
+            error,
+            tags::Error::Io(_) | tags::Error::NotWritable | tags::Error::Unreadable(_)
+        );
+        let why = is_access.then(again).and_then(Result::err);
+        (error.describe(custom), None, why)
+    }
+
     /// Say that nothing of it was saved, and why.
     fn refused(&self, reason: &str) -> Outcome {
         Outcome {
@@ -297,6 +332,7 @@ impl Job {
             unavailable: None,
             songs: self.songs.as_ref().map(|songs| SavedSongs {
                 sheet: songs.sheet.clone(),
+                late: Late::default(),
                 result: Err(reason.to_owned()),
             }),
         }
@@ -413,6 +449,9 @@ pub struct Saver {
     database: PathBuf,
     store: Mutex<Option<Store>>,
     copied: Arc<AtomicU64>,
+    /// What a test does to a file of which the copy is ready, before it takes the place of the file.
+    #[cfg(test)]
+    pub(super) once_ready: Option<fn(&Path)>,
 }
 
 impl Saver {
@@ -423,6 +462,8 @@ impl Saver {
             database,
             store: Mutex::new(None),
             copied: Arc::default(),
+            #[cfg(test)]
+            once_ready: None,
         }
     }
 
@@ -508,8 +549,9 @@ impl Saver {
     /// that the edits can be tried again as they were.
     ///
     /// What is in a sheet beside the file goes first, as the file is still the one that the library
-    /// knows by then. Returns nothing if `stop` was set before the copy was done, unless the sheet has
-    /// its edits by then.
+    /// knows by then. If that changes a list in the tags as well, the copy of the file is ready before, as
+    /// making it is what can go wrong. Returns nothing if `stop` was set before the copy was done, unless
+    /// the sheet has its edits by then.
     pub(super) fn write_job(
         &self,
         job: &Job,
@@ -519,6 +561,18 @@ impl Saver {
         if let Some(refused) = job.outdated(custom) {
             return Some(refused);
         }
+        let ready = match job.has_both().then(|| self.prepare(job, stop)) {
+            Some(Err(Failure::Tags(tags::Error::Stopped))) => return None,
+            Some(Err(failure)) => {
+                let (reason, tags, unavailable) = job.explain(failure, custom);
+                return Some(Outcome {
+                    tags,
+                    unavailable,
+                    ..job.refused(&reason)
+                });
+            }
+            ready => ready.and_then(Result::ok),
+        };
         let beside = job.songs.as_ref().filter(|_| job.songs_in_tags().is_none());
         let songs = beside.map(|songs| self.write_sheet(job, songs, custom));
         if job.has_both()
@@ -534,7 +588,8 @@ impl Saver {
             });
         }
         let mut tags = None;
-        let result = self.save(job, stop, &mut tags);
+        let ready = ready.map_or_else(|| self.prepare(job, stop), Ok);
+        let result = ready.and_then(|ready| self.save(job, ready, &mut tags));
         let is_kept = |songs: &SavedSongs| songs.result.is_err() || job.changes_songs();
         if let Err(Failure::Tags(tags::Error::Stopped)) = result
             && !songs.as_ref().is_some_and(is_kept)
@@ -542,52 +597,23 @@ impl Saver {
             return None;
         }
         let mut unavailable = None;
-        let result = result.map_err(|failure| match failure {
-            Failure::Tags(error) if error.is_outdated() => {
-                match job.read.reread_for_edits(&job.path, custom) {
-                    Ok(now) => {
-                        tags = Some(now);
-                        match error {
-                            tags::Error::PicturesChanged => error.describe(custom),
-                            _ => translation::find(CHANGED).to_owned(),
-                        }
-                    }
-                    Err(why) => {
-                        unavailable = Some(why);
-                        if why == Unavailable::Replaced {
-                            tags::Error::Replaced.describe(custom)
-                        } else {
-                            error.describe(custom)
-                        }
-                    }
-                }
+        let result = result.map_err(|failure| {
+            let (reason, now, why) = job.explain(failure, custom);
+            tags = now.or_else(|| tags.take());
+            unavailable = why;
+            if !job.has_both() {
+                return reason;
             }
-            Failure::Tags(error) => {
-                // Refusing a write to a file that can still be read is a different problem.
-                if matches!(
-                    error,
-                    tags::Error::Io(_) | tags::Error::NotWritable | tags::Error::Unreadable(_)
-                ) {
-                    unavailable = job.read.reread_for_edits(&job.path, custom).err();
-                }
-                error.describe(custom)
-            }
-            Failure::Other(error) => error,
-        });
-        let result = result.map_err(|reason| {
-            if job.has_both() {
-                tr!(
-                    "The subtracks are saved, but the tags of the file could not be changed: {reason}",
-                    reason
-                )
-            } else {
+            tr!(
+                "The subtracks are saved, but the tags of the file could not be changed: {reason}",
                 reason
-            }
+            )
         });
         let songs = songs.or_else(|| {
             let kept = &job.songs_in_tags()?.kept;
             Some(SavedSongs {
                 sheet: job.songs.as_ref()?.sheet.clone(),
+                late: Late::default(),
                 result: result.clone().map(|_| kept.after.clone()),
             })
         });
@@ -620,7 +646,12 @@ impl Saver {
                 Err(Failure::Other(error)) => Err(error),
             }
         });
-        SavedSongs { sheet, result }
+        let late = songs.plan.as_ref().map(|plan| plan.late.clone());
+        SavedSongs {
+            sheet,
+            late: late.unwrap_or_default(),
+            result,
+        }
     }
 
     fn save_sheet(
@@ -671,13 +702,8 @@ impl Saver {
         }
     }
 
-    /// `tags` gets the new tags of the file once it is written.
-    fn save(
-        &self,
-        job: &Job,
-        stop: &AtomicBool,
-        tags: &mut Option<Metadata>,
-    ) -> Result<KeptChanges, Failure> {
+    /// Make the copy of the file that has its new tags, if they change.
+    fn prepare(&self, job: &Job, stop: &AtomicBool) -> Result<Option<Ready>, Failure> {
         let prepare = |change: &Change| {
             let copying = |copied| {
                 let percent = percent(copied, change.size());
@@ -692,7 +718,20 @@ impl Saver {
         let change = change
             .map_err(|error| Failure::Other(error.clone()))?
             .as_ref();
-        let ready = change.map(prepare).transpose()?;
+        change.map(prepare).transpose()
+    }
+
+    /// Put the copy in the place of the file. `tags` gets the new ones once it is there.
+    fn save(
+        &self,
+        job: &Job,
+        ready: Option<Ready>,
+        tags: &mut Option<Metadata>,
+    ) -> Result<KeptChanges, Failure> {
+        #[cfg(test)]
+        if let Some(once_ready) = self.once_ready {
+            once_ready(&job.path);
+        }
         let replace = ready.map(|ready: Ready| {
             || {
                 *tags = Some(ready.save()?);
@@ -854,7 +893,7 @@ pub fn save_in_file(
     entry.kept.apply(changes);
     if let Some(songs) = songs {
         entry.kept.set_songs(songs.result.clone()?);
-        records.saved_songs(record, songs.sheet, songs.result);
+        records.saved_songs(record, (songs.sheet, songs.late), songs.result);
     }
     let data = records.metadata(record).expect("the file was read");
     let entry = as_saved(entry, data, records.sheet(record).cloned(), &path);

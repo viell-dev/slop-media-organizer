@@ -277,14 +277,8 @@ fn a_new_list_that_is_stopped_leaves_the_field() {
         let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
         assert_eq!(now.as_deref(), Some(HELIUM));
         assert_eq!(recording.in_tags(), None);
-        // The sheet is there first. What is left is for the next save.
-        let expected = if places.beside {
-            "0 Tidewater, 45 Slow Signal"
-        } else {
-            "0 Tidewater, 60 Slow Signal"
-        };
-        assert_eq!(recording.listed().join(", "), expected);
-        assert_eq!(saved.is_ok(), places.beside, "{saved:?}");
+        assert_eq!(recording.listed(), ["0 Tidewater", "60 Slow Signal"]);
+        assert_eq!(saved.unwrap_err(), "The save was stopped");
     }
 }
 
