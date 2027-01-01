@@ -10,8 +10,11 @@ and the words that come up again and again, so that one thing has the same name 
 - Only the first word of a title, a button or a menu item has a capital, also where English has one
   in each word. In a sentence, a label that it names keeps its capital.
 - Quotes are ”…” on both sides. The ellipsis (…), the dots (·) and the units stay.
-- Keys have the names that GTK gives them: Ctrl, Alt, Skift, Blanksteg, Retur, Upp, Ned, Vänster,
-  Höger, Delete, Escape, Page Up, Page Down.
+- Keys have the names that GTK gives them: Ctrl, Alt, Skift, Blanksteg, Upp, Ned, Vänster, Höger,
+  Delete, Escape, Page Up, Page Down. Only Enter is not “Retur”. The packages that bring GTK along
+  rename it in GTK's own texts too, see
+  [`gtk_translations.py`](../packaging/gtk_translations.py).
+- A question is in the imperative, as its button: “Ersätt spellistan?”.
 - Compounds are one word, or have a hyphen after an abbreviation or a name: “spårnummer”, “CUE-fil”,
   “ID3v2-tagg”, “FLAC-filer”, “ReplayGain-värden”.
 - The underscore stands before a letter that no other control of the same window has. A letter
@@ -48,11 +51,11 @@ The first table was agreed with the maintainer.
 | English                 | Swedish                | Remark                                                                                                                                       |
 | ----------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | file, folder, subfolder | fil, mapp, undermapp   |                                                                                                                                              |
-| drive, disc, CD         | enhet, skiva, cd-skiva | “Enhet” is a drive, so **This device** is “Den här datorn”.                                                                                  |
+| drive, disc, CD         | enhet, skiva, cd-skiva | **This device** is “Den här enheten”, which fits any device. Where drives are in the same text, they are “lagringsenheter”.                  |
 | delete                  | radera                 | Only for files and folders on a drive, so that nobody takes it for “ta bort från biblioteket”.                                               |
 | remove                  | ta bort                | Also for “delete” where only something of the app goes, such as a template or a preset.                                                      |
 | trash, Recycle Bin      | papperskorgen          |                                                                                                                                              |
-| Refresh                 | Uppdatera              | For the library. A new version of the app is “Ny version”, as both buttons are in one window. The button that installs it is **Installera**. |
+| Refresh                 | Uppdatera              | For the library, and for the app. The tooltips of the two buttons tell them apart. The button that installs a new version is **Installera**. |
 | missing, unavailable    | saknas, otillgänglig   | Missing files are gone from their folder. Unavailable ones also include those whose drive is not there.                                      |
 | only in the library     | bara i biblioteket     |                                                                                                                                              |
 | song                    | låt                    | Files and subtracks together, and what is on a CD.                                                                                           |
@@ -73,7 +76,8 @@ The first table was agreed with the maintainer.
 | column, row, cell       | kolumn, rad, cell                  |                                                                                                                |
 | edit (what was changed) | ändring                            |                                                                                                                |
 | pending, unsaved        | osparad                            |                                                                                                                |
-| Apply, Discard          | Verkställ, Förkasta                |                                                                                                                |
+| Apply                   | Verkställ                          |                                                                                                                |
+| discard (changes)       | stänga utan att spara, ta bort     | Never “förkasta”, which is too formal. Say what happens to the changes.                                        |
 | split (verb, noun)      | dela upp, uppdelning               |                                                                                                                |
 | joiner                  | bindeord                           | “feat.” or “&” between two artists.                                                                            |
 | sort order, Artist sort | sorteringsnamn, Artist (sortering) | The tags that a list is sorted by.                                                                             |
@@ -97,7 +101,7 @@ The first table was agreed with the maintainer.
 | loudness, level, volume  | ljudstyrka, nivå, volym         |                                                                       |
 | gain, peak               | förstärkning, toppvärde         |                                                                       |
 | encoder                  | kodare                          |                                                                       |
-| equalizer, preamp        | equalizer, förförstärkning      |                                                                       |
+| equalizer, preamp        | equalizer, förstärkning         | The equalizer preset Flat is “Neutral”.                               |
 | crossfade                | övertoning                      |                                                                       |
 | shuffle, repeat          | blanda, upprepa                 |                                                                       |
 | Play … Next              | Spela upp … som nästa           | “Härnäst” is too formal.                                              |

@@ -1,4 +1,6 @@
+import gettext
 import shutil
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,6 +61,37 @@ class TranslationTest(unittest.TestCase):
                 for key in keys:
                     for name in ["gtk40.mo", "glib20.mo"]:
                         self.assertEqual((locale / key / "LC_MESSAGES" / name).read_bytes(), name.encode())
+
+    def test_gtk_has_the_key_names_of_the_app(self):
+        texts = [
+            ("", "Content-Type: text/plain; charset=UTF-8\n"),
+            ("Return", "Tillbaka"),
+            ("keyboard label\4Return", "Retur"),
+            ("keyboard label\4Space", "Blanksteg"),
+        ]
+        file = self.po / "gtk40.mo"
+        file.write_bytes(catalog(texts))
+        translations.rename_keys(file, translations.KEYS["sv"])
+        with file.open("rb") as opened:
+            renamed = gettext.GNUTranslations(opened)
+        self.assertEqual(renamed.pgettext("keyboard label", "Return"), "Enter")
+        self.assertEqual(renamed.pgettext("keyboard label", "Space"), "Blanksteg")
+        self.assertEqual(renamed.gettext("Return"), "Tillbaka")
+
+
+def catalog(texts):
+    """Return a compiled catalog, as msgfmt writes it."""
+    columns = [[text.encode() for text in column] for column in zip(*texts)]
+    header = 28
+    data = header + 16 * len(texts)
+    table, strings = b"", b""
+    for column in columns:
+        for text in column:
+            table += struct.pack("<2I", len(text), data + len(strings))
+            strings += text + b"\0"
+    originals, translated = header, header + 8 * len(texts)
+    start = struct.pack("<7I", 0x950412DE, 0, len(texts), originals, translated, 0, data)
+    return start + table + strings
 
 
 def package(root, name, licenses, files):

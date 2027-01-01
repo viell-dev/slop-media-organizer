@@ -194,7 +194,7 @@ impl NowPlaying {
         let close = close_button(tr!("Close Now Playing"), &widget);
         widget.append(&heading(&gtk::Label::new(Some(name)), &[&close]));
         let nothing = gtk::Label::builder()
-            .label(tr!("Nothing was played yet."))
+            .label(tr!("Nothing has played yet."))
             .css_classes(["dim-label"])
             .wrap(true)
             .build();

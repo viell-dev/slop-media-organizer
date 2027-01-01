@@ -5585,11 +5585,11 @@ msgstr "Cellen ändrades inte, eftersom texten är för lång för att redigeras
 
 #: src/ui/canvas/imp/input.rs
 msgid "This cell is split. Press Enter to change its names, or Delete to clear it"
-msgstr "Den här cellen är uppdelad. Tryck på Retur för att ändra namnen, eller Delete för att tömma den"
+msgstr "Den här cellen är uppdelad. Tryck på Enter för att ändra namnen, eller Delete för att tömma den"
 
 #: src/ui/canvas/imp/input.rs
 msgid "Press Enter to edit the lyrics, or Delete to clear them"
-msgstr "Tryck på Retur för att redigera låttexten, eller Delete för att ta bort den"
+msgstr "Tryck på Enter för att redigera låttexten, eller Delete för att ta bort den"
 
 #: src/ui/canvas/imp/input.rs
 msgid "This text is too long to edit in its cell. Find and Replace can change parts of it, and typing replaces it"
@@ -5615,7 +5615,7 @@ msgstr "Kan inte spara det här värdet. {reason}"
 
 #: src/ui/canvas/imp/picture.rs
 msgid "Press Enter to edit the pictures"
-msgstr "Tryck på Retur för att redigera bilderna"
+msgstr "Tryck på Enter för att redigera bilderna"
 
 #. Translators: The arrow key.
 #: src/ui/canvas/imp/tree.rs
@@ -6348,7 +6348,7 @@ msgstr "_OK"
 
 #: src/ui/cells/lyrics.rs
 msgid "Ctrl+Enter"
-msgstr "Ctrl+Retur"
+msgstr "Ctrl+Enter"
 
 #: src/ui/cells/lyrics.rs src/ui/cells/split/dialog.rs
 #: src/ui/custom_tags/dialog.rs src/ui/library/subtracks.rs
@@ -6358,11 +6358,11 @@ msgstr "_Avbryt"
 
 #: src/ui/cells/lyrics.rs
 msgid "Discard the changes to the lyrics?"
-msgstr "Förkasta ändringarna i låttexten?"
+msgstr "Stäng utan att spara ändringarna i låttexten?"
 
 #: src/ui/cells/lyrics.rs src/ui/library/subtracks.rs
 msgid "Discard Changes"
-msgstr "Förkasta ändringar"
+msgstr "Stäng utan att spara"
 
 #: src/ui/cells/lyrics/text.rs
 msgid "Open _File"
@@ -6688,7 +6688,7 @@ msgstr "I filen"
 
 #: src/ui/cells/recovery.rs
 msgid "Discard edits for this file"
-msgstr "Förkasta ändringarna för den här filen"
+msgstr "Ta bort ändringarna för den här filen"
 
 #: src/ui/cells/recovery.rs
 msgid "Reading…"
@@ -7678,7 +7678,7 @@ msgstr "{old} → cirka {new}"
 #: src/ui/custom_tags.rs
 #, rust-format
 msgid "{name} has unsaved edits, which were made for its current fields. Save or discard them in the tag editor before changing the fields."
-msgstr "{name} har osparade ändringar, som gjordes för de fält som taggen har nu. Spara eller förkasta dem i taggredigeraren innan du ändrar fälten."
+msgstr "{name} har osparade ändringar, som gjordes för de fält som taggen har nu. Spara eller ångra dem i taggredigeraren innan du ändrar fälten."
 
 #. Translators: The value of a custom tag that is about to be removed.
 #: src/ui/custom_tags.rs
@@ -7770,7 +7770,7 @@ msgstr "_Lägg till"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Add this field after the others of its kind of metadata (Enter)"
-msgstr "Lägg till fältet efter de andra i samma slags metadata (Retur)"
+msgstr "Lägg till fältet efter de andra i samma slags metadata (Enter)"
 
 #: src/ui/custom_tags/dialog.rs
 msgid "All file formats"
@@ -8096,7 +8096,7 @@ msgstr "Taggredigeraren har ändringar som inte är sparade"
 
 #: src/ui/editor.rs
 msgid "Discard unsaved edits?"
-msgstr "Förkasta osparade ändringar?"
+msgstr "Stäng utan att spara ändringarna?"
 
 #: src/ui/editor.rs
 #, rust-format
@@ -8107,7 +8107,7 @@ msgstr[1] "{edits} redigerade celler har inte sparats."
 
 #: src/ui/editor.rs
 msgid "Discard Edits"
-msgstr "Förkasta ändringar"
+msgstr "Stäng utan att spara"
 
 #: src/ui/editor.rs src/ui/library/progress.rs
 #, rust-format
@@ -8543,7 +8543,7 @@ msgstr "Spellistan är full"
 
 #: src/ui/library.rs
 msgid "Choose a folder under This device to list its files"
-msgstr "Välj en mapp under Den här datorn för att lista dess filer"
+msgstr "Välj en mapp under Den här enheten för att lista dess filer"
 
 #. Translators: {gone} is the previous folder. {text} describes the current one.
 #: src/ui/library.rs
@@ -8943,7 +8943,7 @@ msgstr "Pausa"
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
 msgid "Flat"
-msgstr "Rak"
+msgstr "Neutral"
 
 #: src/ui/library/equalizer.rs
 msgctxt "equalizer preset"
@@ -9006,7 +9006,7 @@ msgstr "_Aktiverad"
 
 #: src/ui/library/equalizer.rs
 msgid "_Reset to Flat"
-msgstr "Återställ till _Rak"
+msgstr "Återställ till _Neutral"
 
 #: src/ui/library/equalizer.rs
 msgid "dB"
@@ -9018,7 +9018,7 @@ msgstr "Hz"
 
 #: src/ui/library/equalizer.rs
 msgid "Preamp"
-msgstr "Förförstärkning"
+msgstr "Förstärkning"
 
 #: src/ui/library/equalizer.rs
 #, rust-format
@@ -9304,7 +9304,7 @@ msgstr "Alla filer i {name}"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "Folders on this computer and its drives, outside the library"
-msgstr "Mappar på den här datorn och dess enheter, utanför biblioteket"
+msgstr "Mappar på den här enheten och på anslutna lagringsenheter, utanför biblioteket"
 
 #: src/ui/library/navigation/indexed.rs
 msgid "Files that are missing or whose folder cannot be read now"
@@ -9312,7 +9312,7 @@ msgstr "Filer som saknas eller vars mapp inte kan läsas nu"
 
 #: src/ui/library/navigation/layout.rs
 msgid "This device"
-msgstr "Den här datorn"
+msgstr "Den här enheten"
 
 #: src/ui/library/navigation/layout.rs
 msgid "Unavailable files"
@@ -9401,7 +9401,7 @@ msgid "Close Now Playing"
 msgstr "Stäng Nu spelas"
 
 #: src/ui/library/now_playing.rs
-msgid "Nothing was played yet."
+msgid "Nothing has played yet."
 msgstr "Inget har spelats ännu."
 
 #: src/ui/library/now_playing.rs
@@ -9421,12 +9421,12 @@ msgstr "Från {file}"
 
 #: src/ui/library/opening.rs
 msgid "Replace the playlist?"
-msgstr "Ersätta spellistan?"
+msgstr "Ersätt spellistan?"
 
 #. Translators: “Keep” is the button.
 #: src/ui/library/opening.rs
 msgid "“Keep” plays the opened files now and leaves the others after them."
-msgstr "”Behåll” spelar de öppnade filerna nu och lämnar de andra efter dem."
+msgstr "”Behåll” spelar upp de öppnade filerna nu och låter de andra ligga kvar efter dem."
 
 #: src/ui/library/opening.rs
 msgid "Replace"
@@ -9581,7 +9581,7 @@ msgstr "Radera filer från disken"
 
 #: src/ui/library/playlist.rs
 msgid "The playlist is empty. Select files and press Ctrl+Enter to add them."
-msgstr "Spellistan är tom. Markera filer och tryck på Ctrl+Retur för att lägga till dem."
+msgstr "Spellistan är tom. Markera filer och tryck på Ctrl+Enter för att lägga till dem."
 
 #. Translators: {songs} is “12 files” or “2 files, 3 subtracks”, and {length} is
 #. the time that all of them take, as in “1:02:45”.
@@ -9857,8 +9857,8 @@ msgid "CUE _file beside it"
 msgstr "CUE-_fil bredvid"
 
 #: src/ui/library/subtracks.rs
-msgid "List of _Helium, as it is"
-msgstr "Listan från _Helium, som den är"
+msgid "Keep the list of _Helium as it is"
+msgstr "Behåll listan från _Helium som den är"
 
 #: src/ui/library/subtracks.rs src/ui/settings/subtracks.rs
 msgid "Subtracks"
@@ -9894,7 +9894,7 @@ msgstr "Öppna CUE-fil"
 
 #: src/ui/library/subtracks.rs
 msgid "Take the subtracks from a CUE sheet, which stays as it is"
-msgstr "Hämta delspåren från en CUE-fil, som inte ändras"
+msgstr "Hämta delspåren från en CUE-fil, som behålls oförändrad"
 
 #: src/ui/library/subtracks.rs
 msgid "Split Evenly"
@@ -9911,7 +9911,7 @@ msgstr "Spara i"
 
 #: src/ui/library/subtracks.rs
 msgid "Discard the changes to the subtracks?"
-msgstr "Förkasta ändringarna i delspåren?"
+msgstr "Stäng utan att spara ändringarna i delspåren?"
 
 #: src/ui/library/subtracks.rs
 msgid "It is not known how long this file is, so it cannot be divided."
@@ -10104,7 +10104,7 @@ msgstr "Slut"
 #: src/ui/library/updates.rs
 #, rust-format
 msgid "Version {version} is available. Choose Update in the title bar to see what is new."
-msgstr "Version {version} är tillgänglig. Välj Ny version i namnlisten för att se vad som är nytt."
+msgstr "Version {version} är tillgänglig. Välj Uppdatera i namnlisten för att se vad som är nytt."
 
 #. Translators: This is about the version that the user has.
 #: src/ui/library/updates.rs
@@ -10118,7 +10118,7 @@ msgstr "Version {version} är tillgänglig"
 
 #: src/ui/library/updates.rs
 msgid "Update"
-msgstr "Ny version"
+msgstr "Uppdatera"
 
 #: src/ui/library/updates.rs
 #, rust-format
@@ -10156,7 +10156,7 @@ msgstr "Söker efter en nyare…"
 #: src/ui/library/updates.rs
 msgctxt "window title"
 msgid "Update"
-msgstr "Ny version"
+msgstr "Uppdatera"
 
 #: src/ui/library/updates.rs
 #, rust-format
@@ -10813,7 +10813,7 @@ msgstr "Mallen har en okänd åtgärd."
 
 #: src/ui/rename/templates/share.rs
 msgid "The destination folder is not a path on this computer."
-msgstr "Målmappen är inte en sökväg på den här datorn."
+msgstr "Målmappen är inte en giltig sökväg på det här systemet."
 
 #: src/ui/rename/templates/share.rs
 msgid "A template that only renames files cannot make folders."
@@ -11609,7 +11609,7 @@ msgstr "_Redigera tagg"
 
 #: src/ui/settings/mapping.rs
 msgid "Choose the fields that files store the selected tag in, or rename a custom tag (Enter)"
-msgstr "Välj vilka fält som ska lagra den markerade taggen eller byt namn på en egen tagg (Retur)"
+msgstr "Välj vilka fält som ska lagra den markerade taggen eller byt namn på en egen tagg (Enter)"
 
 #: src/ui/settings/mapping.rs
 msgid "Add C_ustom Tag"
@@ -11857,7 +11857,7 @@ msgstr "Om du väljer en enhet söks då hela enheten igenom, och det kan ta en 
 #. Translators: This device is a group in the Navigation panel, with the drives.
 #: src/ui/settings/navigation.rs
 msgid "Include subfolders under This _device"
-msgstr "Ta med undermappar under _Den här datorn"
+msgstr "Ta med undermappar under _Den här enheten"
 
 #. Translators: This follows the name of the group for unavailable files, which is only
 #. there while there are any.
@@ -12002,7 +12002,7 @@ msgstr "Sök eller lägg till ett namn"
 
 #: src/ui/settings/splitting/names.rs
 msgid "Never split the name in the field (Enter)"
-msgstr "Dela aldrig upp namnet i fältet (Retur)"
+msgstr "Dela aldrig upp namnet i fältet (Enter)"
 
 #: src/ui/settings/splitting/names.rs
 msgid "Split the selected names like any other text"
