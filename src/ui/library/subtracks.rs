@@ -198,7 +198,7 @@ impl SubtrackEditor {
             places: [
                 check(tr!("_Tags of the audio file")),
                 check(tr!("CUE _file beside it")),
-                check(tr!("List of _Helium, as it is")),
+                check(tr!("Keep the list of _Helium as it is")),
             ],
             note: label(&["dim-label"]),
             actions: gio::SimpleActionGroup::new(),

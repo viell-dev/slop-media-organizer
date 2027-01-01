@@ -9397,7 +9397,7 @@ msgid "Close Now Playing"
 msgstr ""
 
 #: src/ui/library/now_playing.rs
-msgid "Nothing was played yet."
+msgid "Nothing has played yet."
 msgstr ""
 
 #: src/ui/library/now_playing.rs
@@ -9850,7 +9850,7 @@ msgid "CUE _file beside it"
 msgstr ""
 
 #: src/ui/library/subtracks.rs
-msgid "List of _Helium, as it is"
+msgid "Keep the list of _Helium as it is"
 msgstr ""
 
 #: src/ui/library/subtracks.rs src/ui/settings/subtracks.rs

@@ -93,8 +93,8 @@ To correct what is there:
   Speex and M4A files get chapters, which other players show. Other formats have no place for a
   list, and get a CUE file.
 - **CUE file beside it** writes a `.cue` file with the name of the audio file.
-- **List of Helium, as it is** is only there for a file that has one. Uncheck it to remove that
-  list. The app does not write such lists, so it keeps the old starts after a change.
+- **Keep the list of Helium as it is** is only there for a file that has one. Uncheck it to remove
+  that list. The app does not write such lists, so it keeps the old starts after a change.
 
 The line below says what else the save does. A list goes where you take its check mark away: one
 in the tags is removed, and a `.cue` file is moved to the trash. A CUE sheet stores starts in

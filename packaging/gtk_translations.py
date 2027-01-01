@@ -2,12 +2,15 @@
 
 import os
 import shutil
+import struct
 import sys
 from pathlib import Path
 
 import release_version
 
 PO = release_version.ROOT / "po"
+# Keys for which the app's texts have another name than GTK, which shows them in the menus.
+KEYS = {"sv": {"Return": "Enter", "KP_Enter": "Enter (knappsats)"}}
 
 
 def lines(file):
@@ -34,12 +37,28 @@ def signed_off(po=PO):
     return languages(po, os.environ.get("ALLOW_UNCHECKED_LANGUAGES") == "1")
 
 
+def rename_keys(file, names):
+    """Give keys other names in a compiled catalog of GTK. The new names go to its end."""
+    catalog = bytearray(file.read_bytes())
+    count, originals, translations = struct.unpack_from("<3I", catalog, 8)
+    for index in range(count):
+        length, start = struct.unpack_from("<2I", catalog, originals + 8 * index)
+        context, _, key = catalog[start : start + length].decode().partition("\x04")
+        if context == "keyboard label" and key in names:
+            name = names[key].encode()
+            struct.pack_into("<2I", catalog, translations + 8 * index, len(name), len(catalog))
+            catalog += name + b"\0"
+    file.write_bytes(catalog)
+
+
 def install(package, gtk, glib, version, po=PO):
     for key in offered(version, po):
         folder = Path("share/locale") / key / "LC_MESSAGES"
         (package / folder).mkdir(parents=True, exist_ok=True)
         for prefix, name in [(gtk, "gtk40.mo"), (glib, "glib20.mo")]:
             shutil.copyfile(prefix / folder / name, package / folder / name)
+        if key in KEYS:
+            rename_keys(package / folder / "gtk40.mo", KEYS[key])
 
 
 if __name__ == "__main__":
