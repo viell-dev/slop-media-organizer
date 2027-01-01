@@ -205,7 +205,7 @@ impl Around<'_> {
             let now = songs.position(|song| song.place_before() == Some(was));
             // The user has taken a song out that is not there any more.
             if let Some(now) = if is_new { Some(was) } else { now } {
-                lost.extend(self.lost_of_song((&found, place), lists, (base[was].part.start, now)));
+                lost.extend(self.lost_of_song((&found, place), lists, (&base[was], now)));
             }
         }
         let beyond = (1..).zip(&all.songs).skip(found.songs.songs.len());
@@ -216,19 +216,32 @@ impl Around<'_> {
         lost
     }
 
-    /// The same for the song at a place in the list, which has started at `was` in the one that counts
-    /// and is the one at the place `now` after the save.
+    /// The same for the song at a place in the list, which `was` this one in the list that counts and is
+    /// the one at the place `now` after the save.
     fn lost_of_song(
         &self,
         (found, place): (&Found, usize),
         lists: &Lists,
-        (was, now): (Duration, usize),
+        (was, now): (&Listed, usize),
     ) -> Vec<String> {
-        let (Some(listed), Some(counting)) = (lists.after.get(now), &lists.now) else {
-            return Vec::new();
-        };
         let custom = self.before.0.custom;
-        let (song, number) = (&found.songs.songs[place], listed.number);
+        let song = &found.songs.songs[place];
+        let missing = |number, known: &Fields, typed: Option<&Fields>| {
+            let values = song.values.iter().filter(|(field, _)| !is_count(**field));
+            let values = values.filter(|(field, values)| {
+                let has = |known: &Vec<String>| says(known, **field, values);
+                !typed.is_some_and(|typed| typed.contains_key(field))
+                    && !known.get(field).is_some_and(has)
+            });
+            let lines = values.map(|(field, values)| line(Some(number), *field, values, custom));
+            lines.collect::<Vec<_>>()
+        };
+        let (Some(listed), Some(counting)) = (lists.after.get(now), &lists.now) else {
+            // The file is one song again. What was seen of this one goes as the user wants it.
+            let seen = was.values(&Kept::default(), self.shown);
+            return missing(was.number, &seen, None);
+        };
+        let number = listed.number;
         // What the user has typed is in the place of what was seen before, which a list that did not
         // count is not.
         let is_seen = !lists.before.is_empty();
@@ -236,7 +249,7 @@ impl Around<'_> {
         let mut lost = Vec::new();
         let start = counting.songs.songs[now].start;
         let placed = self.songs.get(now).filter(|_| is_seen);
-        let moves = placed.is_some_and(|song| song.start.time() != was);
+        let moves = placed.is_some_and(|song| song.start.time() != was.part.start);
         if !moves && !found.source.fits(place, song.start, start) {
             let name = tr_in!("place in a file", "Start");
             lost.push(format!(
@@ -245,14 +258,7 @@ impl Around<'_> {
             ));
         }
         let known = listed.values(&lists.kept[now], self.shown);
-        let values = song.values.iter().filter(|(field, _)| !is_count(**field));
-        for (&field, values) in values {
-            let is_typed = typed.is_some_and(|typed| typed.contains_key(&field));
-            let has = |known: &Vec<String>| says(known, field, values);
-            if !is_typed && !known.get(&field).is_some_and(has) {
-                lost.push(line(Some(number), field, values, custom));
-            }
-        }
+        lost.extend(missing(number, &known, typed));
         lost
     }
 }

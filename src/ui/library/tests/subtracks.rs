@@ -498,8 +498,16 @@ fn follows_tag_mapping(library: &Rc<Library>, recording: &Path) {
     save(library, &editor);
     assert_eq!(lengths(), None);
 
-    // It names what nothing else has, or says how much that is, whatever has changed.
     choose(Use::Remove);
+    names_what_is_lost(library, recording, removed);
+    choose(Use::Update);
+    counts(4);
+}
+
+/// The line at the bottom names what nothing else has, or says how much that is, whatever has
+/// changed. A list of Helium is set to **Remove**, and `removed` says that it goes.
+fn names_what_is_lost(library: &Rc<Library>, recording: &Path, removed: &str) {
+    let name = recording.file_name().unwrap().to_str().unwrap();
     for (song, lost) in [
         (
             "<Rating>4</Rating>",
@@ -529,12 +537,23 @@ fn follows_tag_mapping(library: &Rc<Library>, recording: &Path) {
         wait_for(|| editor.note.text().ends_with(&format!("{removed} {lost}")));
         editor.run("undo");
         wait_for(|| !editor.note.text().contains("lost"));
+        // The same goes for a file that is one song again.
+        let second = Position {
+            row: 1,
+            column: TITLE.0,
+        };
+        let select = |grid: &mut Grid| grid.select(second, Select::Replace);
+        editor.canvas.with_grid(select);
+        wait_for(|| editor.offers("join"));
+        editor.run("join");
+        let joined = "The file is one song again. The subtracks in the tags are removed.";
+        wait_for(|| editor.note.text() == format!("{joined} {removed} {lost}"));
+        editor.run("undo");
+        wait_for(|| !editor.note.text().contains("lost"));
         let window = editor.window.upgrade().unwrap();
         window.close();
         wait_for(|| !window.is_visible() && enabled(library, "edit-tags"));
     }
-    choose(Use::Update);
-    counts(4);
 }
 
 /// Type into a cell without leaving it.

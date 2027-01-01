@@ -744,7 +744,9 @@ impl SubtrackEditor {
 
     /// What a save does to lists in the tags that the user does not choose here.
     fn effects(&self, read: &Read, wanted: Places) -> Effects {
-        if read.draft.count() < 2 || !read.saves(wanted) {
+        // A file that had no subtracks is not saved as one song.
+        let is_one = read.draft.count() < 2;
+        if !read.saves(wanted) || is_one && read.known.songs.is_empty() {
             return Effects::default();
         }
         let path = self.file.path();

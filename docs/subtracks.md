@@ -99,9 +99,9 @@ To correct what is there:
 
 The line below says what else the save does, and what is lost with a list that goes because of
 [your choices](#choose-what-happens-to-lists-in-the-tags). A list goes where you take its check
-mark away: one in the tags is removed, and a `.cue` file is moved to the trash. A CUE sheet stores starts in
-steps of 1/75 of a second, and chapters in steps of 1/1000. A list of Helium that the file has
-[changes too](#choose-what-happens-to-lists-in-the-tags).
+mark away: one in the tags is removed, and a `.cue` file is moved to the trash. A CUE sheet stores
+starts in steps of 1/75 of a second, and chapters in steps of 1/1000. A list of Helium that the file
+has [changes too](#choose-what-happens-to-lists-in-the-tags).
 
 **Remove Subtracks** in the menu of a file takes its lists away. A window says what happens to
 them before you agree.
