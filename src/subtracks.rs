@@ -32,7 +32,7 @@ pub use listed::{Identity, KeptSong, Listed, list, same_songs};
 pub(crate) use new_list::{Arranged, SheetChange, arrange, destination};
 pub use new_list::{InTags, Known, NewList, Places};
 pub(crate) use plan::kept_in_new;
-pub use plan::{KeptSongs, Rewritten, SongEdits, is_none, kept_after};
+pub use plan::{KeptSongs, Late, Rewritten, SongEdits, is_none, kept_after};
 pub(crate) use sheet::{LARGEST, file_name, is_sheet, leave_out, name_file};
 pub use sheet::{Sheet, Unusable};
 pub(crate) use taken::{Around, Gone, Taken, lines, take};

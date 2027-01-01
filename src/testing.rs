@@ -159,6 +159,17 @@ pub(crate) fn dsf_with_large_tag(seconds: u32) -> Vec<u8> {
     [file, sound, tag].concat()
 }
 
+/// Take the unfinished copies beside a file away, so that they cannot get its name.
+pub(crate) fn lose_copies(path: &Path) {
+    for file in fs::read_dir(path.parent().unwrap()).unwrap() {
+        let file = file.unwrap().path();
+        let name = file.file_name().unwrap().to_string_lossy();
+        if name.starts_with("~media-organizer-") && name.ends_with(".tmp") {
+            fs::remove_file(&file).unwrap();
+        }
+    }
+}
+
 /// Have a file or folder be read-only. Of a link on Windows, that is the link itself.
 pub(crate) fn set_read_only(path: &Path) -> io::Result<()> {
     let mut permissions = fs::symlink_metadata(path)?.permissions();

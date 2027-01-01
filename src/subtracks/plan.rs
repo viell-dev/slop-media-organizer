@@ -4,8 +4,8 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use super::{
-    Beside, KeptSong, Key, Listed, Placed, Source, chapters, find, helium, of_songs, same_songs,
-    sheet,
+    Beside, Found, KeptSong, Key, Listed, Placed, Songs, Source, chapters, find, helium, of_songs,
+    same_songs, sheet,
 };
 use crate::tags::{Field, Fields, InFile, Kept, KeptChanges, KeptValue, SEPARATOR, Tags};
 
@@ -18,6 +18,61 @@ pub type SongEdits = BTreeMap<u32, Fields>;
 #[must_use]
 pub fn is_none(values: &[String]) -> bool {
     matches!(values, [value] if value.is_empty())
+}
+
+/// Add edits to others, which they replace where both are for the same field of a song.
+fn add_edits(all: &mut SongEdits, edits: &SongEdits) {
+    for (song, edits) in edits {
+        all.entry(*song).or_default().extend(edits.clone());
+    }
+}
+
+/// What lists in the tags of a file still lack if only the list that counts could be saved.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Late {
+    /// The values that the songs are to have in them.
+    pub(crate) edits: SongEdits,
+    /// The lists as they are without these values.
+    lists: Vec<(Source, Songs)>,
+}
+
+impl Late {
+    /// Whether no list lacks anything.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.lists.is_empty()
+    }
+
+    /// What the other lists with these `keys` lack, until they have all that is listed for each song
+    /// `before` the save, and these edits.
+    pub(crate) fn all(
+        file: InFile<'_>,
+        length: Duration,
+        (before, edits): (&[Listed], &SongEdits),
+        keys: &[&Key],
+    ) -> Self {
+        let lists = find(file, None, length).skip(1);
+        let lists = lists.filter(|found| found.source.key().is_some_and(|key| keys.contains(&key)));
+        let songs = before.iter().map(|song| (song.number, song.own.clone()));
+        let mut all = Self {
+            edits: songs.collect(),
+            lists: lists.map(|found| (found.source, found.songs)).collect(),
+        };
+        add_edits(&mut all.edits, edits);
+        all
+    }
+
+    /// The same lists with other edits that they lack.
+    pub(crate) fn with(&self, edits: SongEdits) -> Self {
+        let lists = self.lists.clone();
+        Self { edits, lists }
+    }
+
+    /// Whether this is one of the lists, and nobody has changed it since.
+    fn has(&self, found: &Found) -> bool {
+        let mut lists = self.lists.iter();
+        lists.any(|(source, songs)| *source == found.source && *songs == found.songs)
+    }
 }
 
 /// Where the songs of a recording are listed, and the text that this has with other values.
@@ -51,20 +106,37 @@ impl Rewritten {
 
     /// Give the songs these values in the other lists that a recording has in its tags as well, so
     /// that every program finds the same. Lists of other songs stay as they are, and so do those in
-    /// tags that the settings keep a save from.
+    /// tags that the settings keep a save from. Those that are `late` get what they lack too. Also
+    /// returns what they all lack if the save gets no further than the list that counts.
     pub(crate) fn others(
         file: InFile<'_>,
         beside: Option<&Beside>,
         length: Duration,
         edits: &SongEdits,
-    ) -> Vec<Self> {
+        late: &Late,
+    ) -> (Vec<Self>, Late) {
         let mut lists = find(file, beside, length);
         let Some(first) = lists.next() else {
-            return Vec::new();
+            return Default::default();
         };
-        let others = lists.filter(|other| other.usage.writes() && first.agrees(other));
-        let others = others.filter_map(|other| Self::of(other.source, file.tags, beside, edits));
-        others.filter(Self::changes).collect()
+        let (mut others, mut lacking) = (Vec::new(), late.clone());
+        add_edits(&mut lacking.edits, edits);
+        lacking.lists.clear();
+        for found in lists.filter(|other| other.usage.writes()) {
+            let edits = if late.has(&found) {
+                &lacking.edits
+            } else if first.agrees(&found) {
+                edits
+            } else {
+                continue;
+            };
+            let new = Self::of(found.source.clone(), file.tags, beside, edits);
+            if let Some(new) = new.filter(Self::changes) {
+                others.push(new);
+                lacking.lists.push((found.source, found.songs));
+            }
+        }
+        (others, lacking)
     }
 
     fn of(source: Source, tags: &Tags, beside: Option<&Beside>, edits: &SongEdits) -> Option<Self> {

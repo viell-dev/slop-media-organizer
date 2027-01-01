@@ -519,13 +519,10 @@ fn a_move_that_ends_halfway_goes_on_with_the_next_save() {
         let path = open.files[0].clone();
         let title = if song.is_some() { "Tide" } else { "Tidewater" };
         let before = fs::read(&path).unwrap();
-        // The second stop is after the sheet was written, so it has nothing to tell.
-        for expected in [&[false][..], &[]] {
-            let stopped = open.save_with(|writer, jobs| {
-                let outcome = writer.write_job(&jobs[0], &custom, &AtomicBool::new(true));
-                outcome.into_iter().collect()
-            });
-            assert_eq!(stopped, expected, "{about}");
+        assert_eq!(open.save_stopped(), [true; 0], "{about}");
+        assert!(!path.with_extension("cue").exists(), "{about}");
+        for _ in 0..2 {
+            assert_eq!(open.save_halfway(), [false], "{about}");
             assert_eq!(fs::read(&path).unwrap(), before, "{about}");
             let sheet = open.sheet();
             assert!(sheet.contains(&format!("TITLE \"{title}\"")), "{about}");
@@ -542,7 +539,7 @@ fn a_move_that_ends_halfway_goes_on_with_the_next_save() {
         assert_eq!(open.save(), [true; 0], "{about}");
     }
 
-    // Another reason than a stop is the same, also with nothing in the sheet to write.
+    // Most of what can go wrong does so before the sheet is written.
     for is_there in [false, true] {
         let mut open = start();
         let path = open.files[0].clone();
@@ -559,6 +556,7 @@ fn a_move_that_ends_halfway_goes_on_with_the_next_save() {
         for _ in 0..3 {
             assert_eq!(open.save(), [false], "{is_there}");
             assert_eq!(open.issues().len(), 1, "{is_there}");
+            assert_eq!(path.with_extension("cue").exists(), is_there);
         }
         fs::set_permissions(&path, writable).unwrap();
         assert_eq!(open.save(), [true], "{is_there}");
@@ -614,8 +612,8 @@ fn an_unavailable_file_is_still_to_be_saved_unless_its_edits_are_discarded() {
     }
 }
 
-/// The sheet has no place for a tempo, so only the library changes before the tags do. Without that
-/// either, a stop leaves everything as it was.
+/// The sheet has no place for a tempo, so only the library changes before the tags do, or nothing if the
+/// list has none.
 #[test]
 fn a_move_into_the_library_goes_on_with_the_next_save_too() {
     let end = "</SongLength>\n</Track>\n</Tracks>";
@@ -629,51 +627,134 @@ fn a_move_into_the_library_goes_on_with_the_next_save_too() {
         open.set_custom(custom.clone());
         open
     };
-    let stop = |open: &mut Open| {
-        open.save_with(|writer, jobs| {
-            let outcome = writer.write_job(&jobs[0], &custom, &AtomicBool::new(true));
-            outcome.into_iter().collect()
-        })
-    };
-    for is_stopped in [true, false] {
-        let mut open = start(&tempo);
+    for (helium, bpm) in [(&*tempo, "90"), (HELIUM, "")] {
+        let mut open = start(helium);
         let path = open.files[0].clone();
-        let writable = fs::metadata(&path).unwrap().permissions();
-        let saved = if is_stopped {
-            stop(&mut open)
-        } else {
-            crate::testing::set_read_only(&path).unwrap();
-            // Root can write to it anyway.
-            if fs::File::options().write(true).open(&path).is_ok() {
-                continue;
-            }
-            open.save()
-        };
-        fs::set_permissions(&path, writable).unwrap();
-        assert_eq!(saved, [false], "{is_stopped}");
+        assert_eq!(open.save_stopped(), [true; 0]);
+        assert_eq!(open.issues(), [""; 0]);
+        assert_eq!(open.save_halfway(), [false]);
         let issues = open.issues().concat();
         assert!(issues.contains("The subtracks are saved"), "{issues}");
         assert_eq!(open.sheet(), SHEET);
         let list = || stored(&path, Location::Vorbis, "H2_SUBTRACKS");
-        assert_eq!(list().as_deref(), Some(&*tempo));
-        assert_eq!(open.value(2, Field::Bpm), "90");
-        assert_eq!(open.records().other_count(), 1, "{is_stopped}");
+        assert_eq!(list().as_deref(), Some(helium));
+        assert_eq!(open.value(2, Field::Bpm), bpm);
+        assert_eq!(open.records().other_count(), 1);
 
-        assert_eq!(open.save(), [true], "{is_stopped}");
+        assert_eq!(open.save(), [true]);
         assert_eq!(list(), None);
         assert_eq!(
             (open.value(2, Field::Bpm), open.sheet()),
-            ("90".into(), SHEET.to_owned())
+            (bpm.into(), SHEET.to_owned())
         );
         assert_eq!(open.issues(), [""; 0]);
         assert_eq!(open.save(), [true; 0]);
     }
+}
 
-    let mut open = start(HELIUM);
-    assert_eq!(stop(&mut open), [true; 0]);
-    assert_eq!(open.issues(), [""; 0]);
-    assert_eq!(open.records().other_count(), 1);
-    assert_eq!(open.save(), [true]);
+/// The next save only gives the edit to the lists that were to have it, as they were by then.
+#[test]
+fn a_list_of_other_songs_stays_after_a_save_that_ends_halfway() {
+    let other = HELIUM.replace("Tidewater", "Unrelated");
+    for changes in [false, true] {
+        let dir = KINDS[0].folder(&[("CUESHEET", SHEET), ("H2_SUBTRACKS", &other)]);
+        let path = dir.path().join("a.flac");
+        fs::write(path.with_extension("cue"), SHEET).unwrap();
+        let mut open = Open::from_library(dir, &["a.flac"]);
+        open.set_custom(chosen(&[
+            ("CUESHEET", Use::Update),
+            ("H2_SUBTRACKS", Use::Update),
+        ]));
+        open.edit(1, Title, "Tide");
+        assert_eq!(open.save_halfway(), [false]);
+        let edited = SHEET.replace("Tidewater", "Tide");
+        let in_tags = |key| stored(&path, Location::Vorbis, key).unwrap();
+        assert_eq!(
+            (open.sheet(), in_tags("CUESHEET")),
+            (edited.clone(), SHEET.to_owned())
+        );
+        if changes {
+            let theirs = SHEET.replace("Tidewater", "Theirs");
+            put_sheets(&path, &[&theirs]);
+            assert_eq!(open.save(), [false]);
+            assert_eq!(open.save(), [true; 0]);
+            assert_eq!(in_tags("CUESHEET"), theirs);
+        } else {
+            assert_eq!(open.save(), [true]);
+            assert_eq!(in_tags("CUESHEET"), edited);
+        }
+        assert_eq!(open.sheet(), edited);
+        assert_eq!(in_tags("H2_SUBTRACKS"), other);
+        assert_eq!(open.save(), [true; 0]);
+    }
+}
+
+/// What comes from the list that moves is new for the other ones too.
+#[test]
+fn every_list_gets_what_a_move_brings_after_a_save_that_ends_halfway() {
+    let other = HELIUM.replacen("</Title>", "</Title>\n<Genre>Folk</Genre>", 1);
+    for failures in 0..3 {
+        let dir = KINDS[0].folder(&[("CUESHEET", SHEET), ("H2_SUBTRACKS", &other)]);
+        let path = dir.path().join("a.flac");
+        fs::write(path.with_extension("cue"), SHEET).unwrap();
+        let mut open = Open::from_library(dir, &["a.flac"]);
+        open.set_custom(chosen(&[
+            ("CUESHEET", Use::Update),
+            ("H2_SUBTRACKS", Use::Take),
+        ]));
+        let in_tags = |key| stored(&path, Location::Vorbis, key);
+        for _ in 0..failures {
+            assert_eq!(open.save_halfway(), [false]);
+            assert!(open.sheet().contains("GENRE Folk"));
+            assert_eq!(in_tags("CUESHEET").as_deref(), Some(SHEET));
+            assert_eq!(in_tags("H2_SUBTRACKS").as_deref(), Some(&*other));
+        }
+        assert_eq!(open.save(), [true], "{failures}");
+        assert!(open.sheet().contains("GENRE Folk"));
+        assert_eq!(in_tags("CUESHEET"), Some(open.sheet()), "{failures}");
+        assert_eq!(in_tags("H2_SUBTRACKS"), None);
+    }
+}
+
+/// Also the fields that the user added have the same after the next save as if none had failed.
+#[test]
+fn added_lists_get_what_a_save_that_ends_halfway_leaves() {
+    for moved in [None, Some("MY_XML")] {
+        let mut custom = added("MY_CUE", Use::Update);
+        let mut fields = vec![("MY_CUE", SHEET)];
+        if let Some(key) = moved {
+            fields.push((key, HELIUM));
+            let xml = NativeKey::new(Location::Vorbis, key).with(Use::Take);
+            let keys = iter::once(&xml).chain(custom.keys(Field::Subtracks));
+            let keys = keys.cloned().collect();
+            custom.choose(Field::Subtracks, Some(keys));
+        }
+        let saved = [0, 1, 2].map(|failures| {
+            let dir = KINDS[0].folder(&fields);
+            let path = dir.path().join("a.flac");
+            if moved.is_none() {
+                fs::write(path.with_extension("cue"), SHEET).unwrap();
+            }
+            let mut open = Open::from_library(dir, &["a.flac"]);
+            open.beside = true;
+            open.set_custom(custom.clone());
+            let in_tags = |key| stored(&path, Location::Vorbis, key);
+            open.edit(1, Title, "Tide");
+            for _ in 0..failures {
+                assert_eq!(open.save_halfway(), [false], "{moved:?}");
+                assert!(open.sheet().contains("Tide\""), "{moved:?}");
+                assert_eq!(in_tags("MY_CUE").as_deref(), Some(SHEET), "{moved:?}");
+            }
+            assert_eq!(open.save(), [true], "{moved:?}");
+            assert_eq!(moved.and_then(in_tags), None);
+            assert_eq!(open.issues(), [""; 0], "{moved:?}");
+            assert_eq!(open.save(), [true; 0], "{moved:?}");
+            [open.sheet(), in_tags("MY_CUE").unwrap()]
+        });
+        assert!(saved[0][1].contains("Tide\""), "{}", saved[0][1]);
+        assert_eq!(saved[1], saved[0], "{moved:?}");
+        assert_eq!(saved[2], saved[0], "{moved:?}");
+    }
 }
 
 /// The sheet comes first and the tags after it, so that one of them has the list at any time.
@@ -686,12 +767,7 @@ fn a_move_that_ends_halfway_leaves_both_lists() {
     let path = open.files[0].clone();
     let before = fs::read(&path).unwrap();
     open.edit(1, Title, "Tide");
-    let stopped = open.save_with(|writer, jobs| {
-        let stop = AtomicBool::new(true);
-        let outcome = writer.write_job(&jobs[0], &custom, &stop);
-        outcome.into_iter().collect()
-    });
-    assert_eq!(stopped, [false]);
+    assert_eq!(open.save_halfway(), [false]);
     assert_eq!(fs::read(&path).unwrap(), before);
     let moved = SHEET
         .replace("Harbor Sessions.wav", "a.flac")

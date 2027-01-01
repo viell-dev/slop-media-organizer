@@ -31,6 +31,11 @@ uses [Semantic Versioning](https://semver.org/).
   unfinished one. Until now, a file with a name such as `.tmpx5RrBq` stayed beside the music. Delete
   one that an earlier version has left by hand. A refresh also removes an empty copy of an unfinished
   save once it is a day old ([#736](https://github.com/viell-dev/slop-media-organizer/issues/736)).
+- If a save changes the subtracks in a `.cue` file and in the tags of the audio file, it makes the
+  copy of the audio file before it writes the `.cue` file. So if you stop it, or there is no room,
+  neither of them changes. If the last step still fails, the next **Save** writes the edit to the tags
+  as well. It was left out of them before
+  ([#741](https://github.com/viell-dev/slop-media-organizer/issues/741)).
 
 ## [0.1.0-beta.5] - 2027-01-01
 

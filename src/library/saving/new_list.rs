@@ -10,8 +10,11 @@ use super::{
 use crate::{
     folder::{ListPlan, SongPlan, plan_list},
     grid::RecordId,
-    subtracks::{Beside, KeptSongs, Known, NewList, SheetChange},
-    tags::{Custom, Error, Fields, KeptChanges, Metadata, Plan, save::Change},
+    subtracks::{Beside, KeptSongs, Known, Late, NewList, SheetChange},
+    tags::{
+        Custom, Error, Fields, KeptChanges, Metadata, Plan,
+        save::{Change, Ready},
+    },
     tr, tr_mark, translation,
 };
 
@@ -77,18 +80,17 @@ pub fn save_new_list(
     }
     let indexed = entry.is_indexed();
     let kept = indexed.then_some(&entry.kept);
-    let planned = plan_list(
-        (path.file_name().unwrap_or_default(), &data, sheet.as_ref()),
-        (&known.songs, new),
-        (&Fields::new(), None),
-        kept,
-    )?;
     let ListPlan {
         arranged,
         tags,
         kept,
         ..
-    } = planned;
+    } = plan_list(
+        (path.file_name().unwrap_or_default(), &data, sheet.as_ref()),
+        (&known.songs, new),
+        (&Fields::new(), None),
+        kept,
+    )?;
 
     let mut saving = Saving {
         saver,
@@ -108,6 +110,9 @@ pub fn save_new_list(
         let first = arranged.sheet == Some(SheetChange::PutAway);
         steps.insert(if first { 0 } else { steps.len() }, Step::Tags);
     }
+    // Most of what can go wrong does so here, before anything has changed.
+    let copy = tags.map(|plan| saving.prepare(plan)).transpose();
+    let mut copy = copy.map_err(|failure| failure.describe(custom))?;
     let mut left = None;
     let mut songs = kept.before.clone();
     if steps.is_empty() {
@@ -120,7 +125,6 @@ pub fn save_new_list(
         result.map_err(|failure| failure.describe(custom))?;
         songs.clone_from(&kept.after);
     }
-    let mut tags = tags;
     for (number, step) in steps.iter().enumerate() {
         // As long as the old sheet is beside the file, that one counts.
         let counts = *step == Step::Sheet || number + 1 == steps.len();
@@ -131,7 +135,7 @@ pub fn save_new_list(
             after: to.clone(),
         };
         let result = match step {
-            Step::Tags => saving.write_tags(tags.take().expect("there is one plan"), around),
+            Step::Tags => saving.write_tags(copy.take().expect("there is one copy"), around),
             Step::Sheet => {
                 let change = arranged.sheet.as_ref().expect("the sheet changes");
                 saving.write_sheet(change, new, &around)
@@ -227,7 +231,8 @@ struct Saving<'a> {
 }
 
 impl Saving<'_> {
-    fn write_tags(&mut self, mut plan: Plan, songs: KeptSongs) -> Result<(), Failure> {
+    /// Make the copy of the file that has its new tags.
+    fn prepare(&self, mut plan: Plan) -> Result<(Job, Option<Ready>), Failure> {
         let kept = std::mem::take(&mut plan.library);
         let change = plan.writes().then(|| Change::new(&self.data, plan));
         let job = Job {
@@ -238,19 +243,30 @@ impl Saving<'_> {
             change: Ok(change),
             library: self.library.clone(),
             kept,
-            songs: Some(SongJob {
-                plan: Ok(SongPlan {
-                    sheet: None,
-                    in_tags: true,
-                    also: Vec::new(),
-                    moved: Vec::new(),
-                    kept: songs,
-                }),
-                sheet: None,
-            }),
+            songs: None,
         };
+        let ready = self.saver.prepare(&job, self.stop)?;
+        Ok((job, ready))
+    }
+
+    fn write_tags(
+        &mut self,
+        (mut job, ready): (Job, Option<Ready>),
+        songs: KeptSongs,
+    ) -> Result<(), Failure> {
+        job.songs = Some(SongJob {
+            plan: Ok(SongPlan {
+                sheet: None,
+                in_tags: true,
+                also: Vec::new(),
+                late: Late::default(),
+                moved: Vec::new(),
+                kept: songs,
+            }),
+            sheet: None,
+        });
         let mut tags = None;
-        self.changes = self.saver.save(&job, self.stop, &mut tags)?;
+        self.changes = self.saver.save(&job, ready, &mut tags)?;
         if let Some(data) = tags {
             // The library is to know the file again.
             if let Some(library) = &mut self.library {

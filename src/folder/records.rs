@@ -20,7 +20,7 @@ use super::{Album, Column, Columns, names::Skip};
 use crate::{
     grid::{self, Branch, CellId, FieldId, Mark, NO_VALUE, Part, RecordId, Source, Symbols},
     issues::Issue,
-    subtracks::{Beside, KeptSong, is_none},
+    subtracks::{Beside, KeptSong, Late, is_none},
     tags::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
         Preview, SaveChange, Split, Stuck, TagKind, Tags, ValueChange, Version, pictures,
@@ -49,8 +49,9 @@ pub struct Records {
     /// Why the last save of a file failed, until the file is edited again.
     unsaved: HashMap<RecordId, String>,
     /// The files that the next save tries again without an edit. Those that could not be saved are among
-    /// them until their edits are discarded, and those of which only the songs were saved.
-    due: HashSet<usize>,
+    /// them until their edits are discarded, and those of which only the songs were saved, with what the
+    /// other lists of them in the tags still lack.
+    due: HashMap<usize, Late>,
     /// What a failed save found, including for edits that Undo can bring back.
     blocked: HashMap<usize, Blocked>,
     /// Why the last bulk edit skipped a file, until the file is edited.
@@ -279,7 +280,7 @@ impl Records {
             branches: Vec::new(),
             playing: None,
             unsaved: HashMap::new(),
-            due: HashSet::new(),
+            due: HashMap::new(),
             blocked: HashMap::new(),
             skipped: HashMap::new(),
             tempos: HashMap::new(),
@@ -450,7 +451,7 @@ impl Records {
             self.blocked.remove(&file);
             self.due.remove(&file);
         } else if !self.is_song(self.entries[file].row) {
-            self.due.insert(file);
+            self.due.entry(file).or_default();
         }
         if let Some(data) = tags {
             self.replace_tags(file, data, result.is_err());
@@ -467,11 +468,12 @@ impl Records {
     }
 
     /// Take the result of saving the songs in the file of a valid record: what the library keeps for
-    /// them, or why their edits could not be saved. `sheet` is the one beside the file by then.
+    /// them, or why their edits could not be saved. `sheet` is the one beside the file by then, and
+    /// `late` is what other lists in the tags of the file lack if that could not be saved.
     pub fn saved_songs(
         &mut self,
         record: RecordId,
-        sheet: Option<Beside>,
+        (sheet, late): (Option<Beside>, Late),
         result: Result<Vec<KeptSong>, String>,
     ) {
         let file = self.rows[record.0 as usize].file;
@@ -493,7 +495,7 @@ impl Records {
                 // The first song can stand for the file, of which the tags are still to do.
                 if let Some(reason) = known {
                     self.unsaved.insert(row, reason);
-                    self.due.insert(file);
+                    self.due.insert(file, late);
                 }
             }
             // One reason is enough if they are saved together with the file.
@@ -1079,8 +1081,11 @@ impl Source for Records {
     fn edited(&mut self, record: RecordId) {
         self.outdate(record);
         if self.is_unavailable(record) {
-            // A save goes on without the file if this has discarded its edits.
-            self.due.remove(&self.place(record));
+            // A save goes on without the file if this has discarded its edits, unless its tags still
+            // lack some that are saved elsewhere.
+            let file = self.place(record);
+            self.due
+                .retain(|due, late| *due != file || !late.is_empty());
         }
     }
 

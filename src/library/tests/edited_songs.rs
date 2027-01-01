@@ -13,7 +13,7 @@ use crate::{
     },
     grid::{CellId, Grid, RecordId, Select},
     library::{Job, Outcome, Saver, Songs, save_in_file},
-    subtracks::{self, Beside, Places, Rewritten, SongEdits},
+    subtracks::{self, Beside, Late, Places, Rewritten, SongEdits},
     tags::{
         CustomId, CustomTag,
         Field::{Album, Artist, Composer, Genre, Mood, Producer, Rating, Title},
@@ -21,6 +21,7 @@ use crate::{
         pictures::Picture,
         read,
     },
+    testing::lose_copies,
 };
 
 mod choices;
@@ -53,6 +54,8 @@ struct Open {
     custom: Custom,
     /// Whether a new list goes into a sheet beside its file.
     beside: bool,
+    /// What happens once the copy of a file is ready.
+    once_ready: Option<fn(&Path)>,
     grid: Grid,
 }
 
@@ -87,6 +90,7 @@ impl Open {
             files,
             custom: Custom::default(),
             beside: false,
+            once_ready: None,
             grid: Grid::new(Box::new(none)),
         };
         open.fill(vec![None; open.files.len()], rows);
@@ -169,10 +173,29 @@ impl Open {
         })
     }
 
+    /// Save and choose **Stop** at once.
+    fn save_stopped(&mut self) -> Vec<bool> {
+        let custom = self.custom.clone();
+        self.save_with(|writer, jobs| {
+            let outcome = writer.write_job(&jobs[0], &custom, &AtomicBool::new(true));
+            outcome.into_iter().collect()
+        })
+    }
+
+    /// Save, and have the last step fail in which a copy takes the place of its file.
+    fn save_halfway(&mut self) -> Vec<bool> {
+        self.once_ready = Some(lose_copies);
+        let saved = self.save();
+        self.once_ready = None;
+        saved
+    }
+
     fn save_with(&mut self, write: impl Fn(&Saver, &[Job]) -> Vec<Outcome>) -> Vec<bool> {
         self.records().review(self.grid.changes());
         let jobs = Job::pending(&self.grid, &self.indexed);
-        let mut outcomes = write(&Saver::new(self.dir.path().join("index")), &jobs);
+        let mut writer = Saver::new(self.dir.path().join("index"));
+        writer.once_ready = self.once_ready;
+        let mut outcomes = write(&writer, &jobs);
         outcomes.sort_by_key(|outcome| outcome.record);
         let outcomes = outcomes.into_iter();
         let saved = outcomes.map(|outcome: Outcome| outcome.settle(&mut self.grid));
@@ -746,11 +769,12 @@ fn a_list_that_is_not_to_change_stays_behind_the_sheet() {
         custom.set_rules(rules);
         let data = read(&open.files[0], &custom).unwrap();
         let sheet = Beside::read(&open.files[0]).unwrap();
-        let others = Rewritten::others(
+        let (others, _) = Rewritten::others(
             data.in_file(),
             sheet.as_ref(),
             data.properties.duration(),
             &edits,
+            &Late::default(),
         );
         assert_eq!(others.len(), changes, "{usage:?}");
     }
@@ -788,17 +812,65 @@ fn both_lists_change_or_the_reason_names_the_other_one() {
     fs::remove_dir(&index).unwrap();
     fs::rename(&library, &index).unwrap();
 
-    let saved = open.save_with(|writer, jobs| {
-        let stop = AtomicBool::new(true);
-        let outcome = writer.write_job(&jobs[0], &Custom::default(), &stop);
-        outcome.into_iter().collect()
-    });
-    assert_eq!(saved, [false]);
-    let reason = "0: The subtracks are saved, but the tags of the file could not be changed: The \
-                  save was stopped";
-    assert_eq!(open.issues(), [reason]);
-    assert_eq!(open.sheet(), edited.replace("Tide", "Low Tide"));
+    assert_eq!(open.save_stopped(), [true; 0]);
+    assert_eq!(open.issues().len(), 1, "that of the save before");
+    assert_eq!(open.grid.changes().count(), 2);
+    assert_eq!(open.sheet(), edited);
     assert_eq!(sheets_in_tags(&open.files[0]), [edited]);
+}
+
+/// The sheet is written by then, and only the file is left to replace.
+#[test]
+fn a_list_in_the_tags_gets_an_edit_that_only_the_sheet_has() {
+    let dir = with_sheet(&[]);
+    put_sheets(&dir.path().join("a.flac"), &[SHEET]);
+    let mut open = Open::from_library(dir, &["a.flac"]);
+    let path = open.files[0].clone();
+    let with = |titles: [&str; 2]| {
+        let sheet = SHEET.replace("Tidewater", titles[0]);
+        sheet.replace("Slow Signal", titles[1])
+    };
+    let in_tags = || sheets_in_tags(&path);
+    let reason = "0: The subtracks are saved, but the tags of the file could not be changed: ";
+    open.edit(1, Title, "Tide");
+    open.edit(1, Mood, "Calm");
+    for _ in 0..2 {
+        assert_eq!(open.save_halfway(), [false]);
+        assert!(open.issues().concat().starts_with(reason));
+        assert_eq!(open.grid.changes().count(), 0);
+        assert_eq!(open.records().other_count(), 1);
+        assert_eq!(open.sheet(), with(["Tide", "Slow Signal"]));
+        assert_eq!(in_tags(), [SHEET]);
+    }
+    assert_eq!(other_lists(&open), ["list in CUESHEET"]);
+    assert_eq!(open.save_stopped(), [true; 0]);
+    assert_eq!(open.save(), [true]);
+    assert_eq!(in_tags(), [open.sheet()]);
+    assert_eq!(open.value(1, Mood), "Calm");
+    assert_eq!(open.issues(), [""; 0]);
+    assert_eq!(open.save(), [true; 0]);
+
+    // The user edits another song before the next save.
+    open.edit(1, Title, "Low Tide");
+    assert_eq!(open.save_halfway(), [false]);
+    open.edit(2, Title, "Slow");
+    assert_eq!(open.save_halfway(), [false]);
+    assert_eq!(in_tags(), [with(["Tide", "Slow Signal"])]);
+    assert_eq!(open.save(), [true]);
+    assert_eq!(open.sheet(), with(["Low Tide", "Slow"]));
+    assert_eq!(in_tags(), [open.sheet()]);
+
+    // Another program changes the same title in the sheet.
+    open.edit(1, Title, "Neap Tide");
+    assert_eq!(open.save_halfway(), [false]);
+    let changed = with(["Ebb Tide", "Slow"]);
+    fs::write(path.with_extension("cue"), &changed).unwrap();
+    assert_eq!(open.save(), [false]);
+    assert_eq!(in_tags(), [with(["Low Tide", "Slow"])]);
+    assert_eq!(open.save(), [true]);
+    assert_eq!((open.sheet(), in_tags()), (changed.clone(), vec![changed]));
+    assert_eq!(open.value(1, Title), "Ebb Tide");
+    assert_eq!(open.save(), [true; 0]);
 }
 
 /// Outside the library there is nowhere else to keep them.
