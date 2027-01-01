@@ -145,6 +145,9 @@ struct Published {
     kept: Option<Kept>,
 }
 
+/// How much of the height of its place a wide cover can take.
+const SHARE: f64 = 0.48;
+
 /// The names of the picture that a folder has for its songs, the preferred one first. Programs write
 /// them with or without capital letters.
 const COVERS: [&str; 6] = [
@@ -209,9 +212,10 @@ mod imp {
     pub struct Cover {
         pub(super) picture: RefCell<Option<gdk::Texture>>,
         /// The width and height of a slot that stays the same. Without one, the cover is as wide
-        /// as it can be, as high as the picture is then but no higher than wide, and not there
-        /// without a picture.
+        /// as it can be, as high as the picture is then but no higher than wide or than `most`,
+        /// and not there without a picture.
         pub(super) slot: Cell<Option<i32>>,
+        pub(super) most: Cell<Option<i32>>,
     }
 
     #[glib::object_subclass]
@@ -245,7 +249,9 @@ mod imp {
                         let width = for_size.max(0);
                         let height = i64::from(width) * i64::from(picture.height());
                         let height = height / i64::from(picture.width().max(1));
-                        i32::try_from(height).map_or(width, |height| height.min(width))
+                        let height =
+                            i32::try_from(height).map_or(width, |height| height.min(width));
+                        self.most.get().map_or(height, |most| height.min(most))
                     }
                     _ => 0,
                 }
@@ -308,6 +314,29 @@ impl Cover {
         let cover: Self = glib::Object::new();
         cover.set(None);
         cover
+    }
+
+    /// Keep a wide cover from filling what `scrolled` shows, so that what is below it stays in view.
+    pub(super) fn leave_room_in(&self, scrolled: &gtk::ScrolledWindow) {
+        scrolled
+            .vadjustment()
+            .connect_page_size_notify(glib::clone!(
+                #[weak(rename_to = cover)]
+                self,
+                move |shown| {
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        reason = "sizes in pixels are small"
+                    )]
+                    let most = (shown.page_size() * SHARE) as i32;
+                    cover.imp().most.set(Some(most));
+                    // GTK forgets a request from within the layout that this is a part of.
+                    cover.add_tick_callback(|cover, _| {
+                        cover.queue_resize();
+                        glib::ControlFlow::Break
+                    });
+                }
+            ));
     }
 
     /// What assistive technologies call the picture.

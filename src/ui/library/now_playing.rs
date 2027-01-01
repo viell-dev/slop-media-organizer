@@ -220,6 +220,7 @@ impl NowPlaying {
             .vexpand(true)
             .child(&content)
             .build();
+        cover.leave_room_in(&scrolled);
         widget.append(&scrolled);
         Self {
             widget,

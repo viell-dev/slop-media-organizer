@@ -23,6 +23,9 @@ uses [Semantic Versioning](https://semver.org/).
   `@Recycle` and `@Recently-Snapshot` of QNAP, and `.recycle` of Samba. The folder `lost+found` at the
   top of a Linux drive is not a library issue any more
   ([#723](https://github.com/viell-dev/slop-media-organizer/issues/723)).
+- The cover in **Now Playing** takes less than half of the height of the panel. In a wide panel, it
+  filled all of it, and hid the artist, the title and the lyrics
+  ([#728](https://github.com/viell-dev/slop-media-organizer/issues/728)).
 
 ## [0.1.0-beta.4] - 2027-01-01
 
