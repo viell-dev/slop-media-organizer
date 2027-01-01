@@ -1,6 +1,6 @@
 //! Lyrics that move with the song in **Now Playing**.
 
-use std::{fmt::Write, fs, path::Path};
+use std::{cell::Cell, fmt::Write, fs, path::Path};
 
 use gtk::prelude::*;
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
@@ -36,7 +36,15 @@ fn closed_panel(library: &Library, adjustment: &gtk::Adjustment) {
         wait_for(|| heard(&line(from)));
         adjustment.set_value(0.0);
         if follows {
+            let clock = panel.frame_clock().unwrap();
+            let frame = Cell::new(clock.frame_counter());
+            panel.queue_draw();
             wait_for(|| {
+                // Without a new frame, nothing is where it was scrolled to.
+                let now = clock.frame_counter();
+                if frame.replace(now) == now {
+                    return false;
+                }
                 let sees = words.sees(&line(from));
                 adjustment.set_value(adjustment.value() + if sees { 0.0 } else { 20.0 });
                 sees
