@@ -497,6 +497,42 @@ fn follows_tag_mapping(library: &Rc<Library>, recording: &Path) {
     wait_for(|| editor.note.text().ends_with(removed));
     save(library, &editor);
     assert_eq!(lengths(), None);
+
+    // It names what nothing else has, or says how much that is, whatever has changed.
+    choose(Use::Remove);
+    for (song, lost) in [
+        (
+            "<Rating>4</Rating>",
+            "This is lost, as nothing else has it: 1. Rating: 4.",
+        ),
+        (
+            "<Rating>4</Rating><Comment>Recorded from the back of the room, with the doors open and the \
+             rain on the roof</Comment>",
+            "2 values are lost, as nothing else has them.",
+        ),
+    ] {
+        let mut custom = Custom::default();
+        let list = Field::Custom(CustomId(1));
+        custom.insert(CustomTag::named(CustomId(1), "H2_SUBTRACKS"));
+        let helium = format!(
+            "<Tracks><Track><Title>One</Title>{song}<SongLength>45</SongLength></Track>\
+             <Track><Title>Encore</Title><SongLength>15</SongLength></Track></Tracks>"
+        );
+        let helium = Fields::from([(list, vec![helium])]);
+        tags::write(recording, &helium, &custom).unwrap();
+        let editor = open(library, name);
+        assert!(
+            !editor.note.text().contains("lost"),
+            "nothing is to be saved"
+        );
+        type_in(&editor, 1, TITLE, "Last");
+        wait_for(|| editor.note.text().ends_with(&format!("{removed} {lost}")));
+        editor.run("undo");
+        wait_for(|| !editor.note.text().contains("lost"));
+        let window = editor.window.upgrade().unwrap();
+        window.close();
+        wait_for(|| !window.is_visible() && enabled(library, "edit-tags"));
+    }
     choose(Use::Update);
     counts(4);
 }

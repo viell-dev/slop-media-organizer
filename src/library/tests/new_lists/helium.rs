@@ -42,14 +42,13 @@ fn the_field_follows_a_change_of_the_starts() {
         ];
         let mut edits = titled(2, "Low Tide");
         edits.extend(titled(3, "Signal"));
-        let known = recording.known();
-        let starts = songs.iter().map(|song| song.start);
-        assert_eq!(known.helium_note(starts), None);
         let data = read(recording.path(), &recording.custom).unwrap();
         let places = match Places::possible(&data, None) {
             [Ok(()), _] => TAGS,
             _ => BESIDE,
         };
+        let effects = recording.effects(&songs, &edits, places);
+        assert_eq!(effects, Effects::default(), "{}", kind.file);
         let saved = recording.save_songs(songs, edits, places);
         assert_eq!(saved, Ok(None), "{}", kind.file);
         let now = stored(recording.path(), kind.location, kind.helium).unwrap();
@@ -108,9 +107,8 @@ fn a_list_without_room_for_the_subtracks_stays() {
     ] {
         for places in [TAGS, BESIDE, BOTH] {
             let mut recording = with_helium(&KINDS[0], HELIUM);
-            let known = recording.known();
-            let note = known.helium_note(songs.iter().map(|song| song.start));
-            assert!(note.unwrap().contains("no room"), "{note:?}");
+            let effects = recording.effects(&songs, &titled(1, "Tide"), places);
+            assert!(effects.no_room && effects.removed.is_empty(), "{effects:?}");
             let saved = recording.save_songs(songs.clone(), titled(1, "Tide"), places);
             assert_eq!(saved, Ok(None));
             let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
@@ -125,15 +123,11 @@ fn a_list_without_room_for_the_subtracks_stays() {
 
 #[test]
 fn a_new_list_does_with_the_field_what_the_settings_say() {
-    for (usage, stays, note) in [
-        (Use::Read, true, None),
-        (
-            Use::Take,
-            false,
-            Some("The list of Helium Music Manager in its tags is removed."),
-        ),
-        (Use::Remove, false, None),
-        (Use::Ignore, true, None),
+    for (usage, stays) in [
+        (Use::Read, true),
+        (Use::Take, false),
+        (Use::Remove, false),
+        (Use::Ignore, true),
     ] {
         let mut recording = with_helium(&KINDS[0], HELIUM);
         recording.custom = chosen(&[("H2_SUBTRACKS", usage)]);
@@ -141,8 +135,15 @@ fn a_new_list_does_with_the_field_what_the_settings_say() {
         assert_eq!(recording.songs().len(), if counts { 2 } else { 0 });
         let was = |number| counts.then_some(number);
         let songs = vec![place(0, was(1)), place(45_000, was(2))];
-        let starts = songs.iter().map(|song| song.start);
-        assert_eq!(recording.known().helium_note(starts), note, "{usage:?}");
+        let effects = recording.effects(&songs, &titled(2, "Encore"), TAGS);
+        assert_eq!(effects.removed.len(), usize::from(!stays), "{usage:?}");
+        // Nobody has seen what one says that did not count.
+        let lost: &[&str] = match usage {
+            Use::Remove => &["0:00 Nora Vale – Tidewater", "1:00 Slow Signal"],
+            _ => &[],
+        };
+        assert_eq!(effects.lost, lost, "{usage:?}");
+        assert!(!effects.no_room);
         let saved = recording.save_songs(songs, titled(2, "Encore"), TAGS);
         assert_eq!(saved, Ok(None), "{usage:?}");
         let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
@@ -163,6 +164,45 @@ fn a_new_list_does_with_the_field_what_the_settings_say() {
             assert_eq!(now.is_some(), usage == Use::Ignore);
         }
     }
+}
+
+/// The line in **Edit Subtracks** has what nothing else has before the save, also if the only change is
+/// to another song.
+#[test]
+fn what_goes_with_the_field_is_known_before_the_save() {
+    let helium = HELIUM.replacen("<Rating>0<", "<Rating>4<", 1);
+    for usage in [Use::Take, Use::Remove] {
+        let dir = KINDS[0].folder(&[("CUESHEET", SHEET), ("H2_SUBTRACKS", &helium)]);
+        let path = dir.path().join("a.flac");
+        let mut recording = Recording::open(dir, path).in_library();
+        recording.custom = chosen(&[("H2_SUBTRACKS", usage)]);
+        let songs = vec![place(0, Some(1)), place(60_000, Some(2))];
+        for places in [TAGS, BOTH] {
+            let effects = recording.effects(&songs, &titled(2, "Encore"), places);
+            assert_eq!(effects.lost, ["1. Rating: 4"], "{usage:?}");
+            assert!(matches!(effects.removed[..], [Source::Helium(_)]));
+        }
+        let saved = recording.save_songs(songs, titled(2, "Encore"), TAGS);
+        assert_eq!(saved, Ok(None));
+        let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
+        assert_eq!(now, None);
+    }
+
+    // Without a change in the tags, a list that is only to be removed stays for the next save.
+    let dir = KINDS[0].folder(&[("H2_SUBTRACKS", &helium)]);
+    let path = dir.path().join("a.flac");
+    fs::write(path.with_extension("cue"), SHEET).unwrap();
+    let mut recording = Recording::open(dir, path).in_library();
+    recording.custom = chosen(&[("H2_SUBTRACKS", Use::Remove)]);
+    let songs = vec![place(0, Some(1)), place(60_000, Some(2))];
+    let effects = recording.effects(&songs, &titled(2, "Encore"), BESIDE);
+    assert_eq!(effects, Effects::default());
+    assert_eq!(
+        recording.save_songs(songs, titled(2, "Encore"), BESIDE),
+        Ok(None)
+    );
+    let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
+    assert_eq!(now.as_deref(), Some(&*helium));
 }
 
 /// What the library cannot save leaves the file with the list that it had.

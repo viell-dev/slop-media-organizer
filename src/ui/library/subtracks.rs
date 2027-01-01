@@ -18,15 +18,15 @@ use std::{
 use gtk::{gdk, gio, glib, prelude::*};
 use media_organizer::{
     delete::Away,
-    folder::Opened,
+    folder::{Effects, Opened, printable_string},
     grid::{self, CellId, Grid, RecordId, Select, Source as _},
     library::{Edited, Entry, Files, Left, Saver, Song, save_new_list},
     subtracks::{
         self, Beside, ChapterKind, Draft, Found, InTags, Known, MOST, NewList, Places, Position,
-        Sheet, place_text, read_place,
+        Sheet, Source, place_text, read_place,
     },
-    tags::{self, Custom, Field, Kept, Metadata, Version, is_on_cd},
-    tr, tr_in,
+    tags::{self, Custom, Field, Kept, Metadata, SEPARATOR, Version, is_on_cd},
+    tr, tr_count, tr_in,
 };
 
 use self::{
@@ -50,6 +50,9 @@ use crate::ui::{
 
 /// How often the place that is heard is looked up.
 const TICK: Duration = Duration::from_millis(50);
+/// How many characters of values that are lost the line at the bottom has room for. It only counts
+/// more.
+const NAMED: usize = 80;
 
 /// The window for one recording.
 pub(super) struct SubtrackEditor {
@@ -98,6 +101,9 @@ struct State {
 /// What is known of the file, and what the user has made of its songs.
 struct Read {
     draft: Draft,
+    /// The file, the sheet beside it and what the library has for it, which tell what a save does.
+    file: (Metadata, Option<Beside>),
+    kept: Kept,
     /// Every list that it has.
     known: Known,
     /// Whether these are not the same, so that a save has something to do without a change.
@@ -565,6 +571,8 @@ impl SubtrackEditor {
         let is_first = state.read.is_none();
         state.read = Some(Read {
             draft: Draft::new(known.songs.clone(), &starts, length, kept.songs()),
+            file: (data.clone(), sheet.cloned()),
+            kept: kept.clone(),
             known,
             differ: subtracks::differ(data.in_file(), sheet, length),
             offered,
@@ -709,7 +717,8 @@ impl SubtrackEditor {
         for (check, possible) in self.places.iter().zip(read.possible) {
             check.set_sensitive(divides && possible.is_ok());
         }
-        self.note.set_text(&note(read, wanted));
+        let effects = self.effects(read, wanted);
+        self.note.set_text(&note(read, wanted, &effects));
         let [undo, redo] = read.draft.steps();
         for (name, enabled) in [
             ("play", selected.is_some()),
@@ -731,6 +740,19 @@ impl SubtrackEditor {
             let reason = tr!("The subtracks have changes that are not saved");
             *unsaved = Some(Hold::new(self.window.upgrade().as_ref(), reason));
         }
+    }
+
+    /// What a save does to lists in the tags that the user does not choose here.
+    fn effects(&self, read: &Read, wanted: Places) -> Effects {
+        if read.draft.count() < 2 || !read.saves(wanted) {
+            return Effects::default();
+        }
+        let path = self.file.path();
+        let (data, sheet) = &read.file;
+        let name = path.file_name().unwrap_or_default();
+        let kept = self.file.entry.is_indexed().then_some(&read.kept);
+        let lists = (&*read.known.songs, &read.list(wanted));
+        Effects::of((name, data, sheet.as_ref()), lists, kept)
     }
 
     pub(super) fn is_saving(&self) -> bool {
@@ -1033,19 +1055,14 @@ impl SubtrackEditor {
             let Some(read) = state.read.as_ref().filter(|_| state.saving.is_none()) else {
                 return;
             };
-            if !read.draft.is_changed() && self.wanted() == read.known.places && !read.differ {
+            if !read.saves(self.wanted()) {
                 drop(state);
                 if let Some(window) = self.window.upgrade() {
                     window.close();
                 }
                 return;
             }
-            let new = NewList {
-                songs: read.draft.placed(),
-                edits: read.draft.edits(),
-                places: self.wanted(),
-                away: read.away,
-            };
+            let new = read.list(self.wanted());
             let edited = Edited {
                 file: self.file.entry.id,
                 path,
@@ -1107,12 +1124,18 @@ impl SubtrackEditor {
     }
 
     /// Stay open after a save that is only half done, so that the user can do the rest.
-    async fn go_on(self: Rc<Self>, Left { reason, known }: Left, kept: Kept) {
+    async fn go_on(self: Rc<Self>, left: Left, kept: Kept) {
+        let Left {
+            reason,
+            known,
+            file,
+        } = left;
         let is_old = known.is_some();
         if let Some(known) = known {
             // What was typed is still here, and only here.
             let mut state = self.state.borrow_mut();
-            state.read.as_mut().expect("it was saved").known = known;
+            let read = state.read.as_mut().expect("it was saved");
+            (read.known, read.file, read.kept) = (known, file, kept.clone());
         }
         self.update();
         self.tell(tr!("Not everything was saved"), &reason).await;
@@ -1141,6 +1164,23 @@ impl SubtrackEditor {
             .build();
         // There is only one answer.
         let _ = alert.choose_future(self.window.upgrade().as_ref()).await;
+    }
+}
+
+impl Read {
+    /// Whether there is anything to save.
+    fn saves(&self, wanted: Places) -> bool {
+        self.draft.is_changed() || self.differ || wanted != self.known.places
+    }
+
+    /// The list that is to be saved.
+    fn list(&self, wanted: Places) -> NewList {
+        NewList {
+            songs: self.draft.placed(),
+            edits: self.draft.edits(),
+            places: wanted,
+            away: self.away,
+        }
     }
 }
 
@@ -1227,7 +1267,7 @@ fn sheet_goes(sheet: &str, away: Away) -> String {
 }
 
 /// What a save does besides storing the list where it is wanted.
-fn note(read: &Read, wanted: Places) -> String {
+fn note(read: &Read, wanted: Places, effects: &Effects) -> String {
     let divides = read.draft.count() > 1;
     let mut notes = Vec::new();
     let had = !read.known.songs.is_empty();
@@ -1254,12 +1294,66 @@ fn note(read: &Read, wanted: Places) -> String {
     if read.known.places.beside && had && !keeps(wanted.beside) {
         notes.push(sheet_goes(&read.sheet, read.away));
     }
-    if (read.known.places.tags || read.known.sheet_goes) && had && !keeps(wanted.tags) {
+    let leaves_tags = read.known.places.tags || read.known.sheet_goes;
+    let leaves_tags = leaves_tags && had && !keeps(wanted.tags);
+    if leaves_tags {
         notes.push(tr!("The subtracks in the tags are removed.").to_owned());
     }
-    if divides && (read.draft.is_changed() || read.differ || wanted != read.known.places) {
-        let starts = (0..read.draft.count()).map(|song| read.draft.start(song));
-        notes.extend(read.known.helium_note(starts).map(str::to_owned));
-    }
+    notes.extend(others(effects, leaves_tags));
     notes.join(" ")
+}
+
+/// What happens to the other lists in the tags. That of a CUE sheet can be `said` already.
+fn others(effects: &Effects, said: bool) -> Vec<String> {
+    let Effects {
+        removed,
+        lost,
+        no_room,
+    } = effects;
+    let mut notes = Vec::new();
+    let mut add = |note: String| {
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    };
+    for list in removed {
+        if matches!(list, Source::Helium(_)) {
+            add(tr!(
+                // Translators: “Its” refers to the audio file.
+                "The list of Helium Music Manager in its tags is removed."
+            )
+            .to_owned());
+        } else if !said {
+            add(tr!(
+                // Translators: “Its” refers to the audio file.
+                "The CUE sheet in its tags is removed."
+            )
+            .to_owned());
+        }
+    }
+    let values = printable_string(&lost.join(SEPARATOR));
+    if values.chars().count() > NAMED || values.contains('\n') {
+        add(tr_count!(
+            // Translators: After “The CUE sheet in its tags is removed.”
+            "{count} value is lost, as nothing else has it.",
+            "{count} values are lost, as nothing else has them.",
+            count = lost.len()
+        ));
+    } else if !lost.is_empty() {
+        add(tr!(
+            // Translators: After “The CUE sheet in its tags is removed.” {values} are tags of
+            // subtracks with their values, such as “2. Rating: 4”.
+            "This is lost, as nothing else has it: {values}.",
+            values
+        ));
+    }
+    if *no_room {
+        add(tr!(
+            // Translators: “Its” refers to the audio file.
+            "The list of Helium Music Manager in its tags has no room for these subtracks, and \
+             stays as it is."
+        )
+        .to_owned());
+    }
+    notes
 }

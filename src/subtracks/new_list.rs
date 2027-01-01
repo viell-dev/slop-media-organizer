@@ -13,7 +13,7 @@ use super::{
 use crate::{
     delete::Away,
     tags::{Field, Fields, Kept, Metadata, Use},
-    tr, tr_mark, translation,
+    tr_mark, translation,
 };
 
 const FOR_OTHERS: &str = tr_mark!(
@@ -47,8 +47,6 @@ pub struct Known {
     pub in_tags: bool,
     /// Whether the settings take a CUE sheet out of its tags.
     pub sheet_goes: bool,
-    /// What a save does with the list of Helium, if it has one.
-    helium: Option<Use>,
     /// The text of the sheet beside it, if there is one that can be used.
     beside: Option<Box<str>>,
     tags: Vec<(Source, Use, String)>,
@@ -63,41 +61,23 @@ impl Known {
         let length = data.properties.duration();
         let tags = all_keys(file).map(|stored| (stored.source, stored.usage, stored.text.into()));
         let mut lists = find(file, beside, length);
-        let in_keys = all_keys(file).filter_map(|stored| {
-            let (source, usage) = (stored.source, stored.usage);
-            let songs = source.songs(stored.text)?;
-            let found = Found::new(source, usage, songs, length);
-            // The songs of another one cannot move.
-            (usage != Use::Take || found.is_usable()).then_some(found)
-        });
-        let (helium, sheets): (Vec<_>, Vec<_>) =
-            in_keys.partition(|found| matches!(found.source, Source::Helium(_)));
+        // The songs of another one cannot move.
+        let moves = |stored: &Stored<'_>| {
+            let songs = stored
+                .source
+                .songs(stored.text)
+                .filter(|_| stored.usage == Use::Take);
+            let source = || stored.source.clone();
+            songs.is_some_and(|songs| Found::new(source(), Use::Take, songs, length).is_usable())
+        };
         Self {
             in_tags: lists.any(|found| found.source != Source::Beside),
-            sheet_goes: sheets.iter().any(|found| found.usage == Use::Take),
-            helium: helium.first().map(|found| found.usage),
+            sheet_goes: sheets(data).any(|(_, stored)| moves(&stored)),
             songs: list(file, beside, length),
             places: Places::of(data, beside),
             beside: beside.and_then(|beside| beside.text.clone()),
             tags: tags.collect(),
             chapters: chapters::lists(&data.tags).collect(),
-        }
-    }
-
-    /// What becomes of the list of Helium once the songs start there, unless it gets them as well.
-    #[must_use]
-    pub fn helium_note(&self, starts: impl Iterator<Item = Position>) -> Option<&'static str> {
-        match self.helium? {
-            Use::Take => Some(tr!(
-                // Translators: “Its” refers to the audio file.
-                "The list of Helium Music Manager in its tags is removed."
-            )),
-            Use::Update if !helium::has_room(starts) => Some(tr!(
-                // Translators: “Its” refers to the audio file.
-                "The list of Helium Music Manager in its tags has no room for these subtracks, and \
-                 stays as it is."
-            )),
-            _ => None,
         }
     }
 }
@@ -171,6 +151,8 @@ pub(crate) struct Arranged {
     pub tags: Vec<(Key, Option<String>)>,
     pub chapters: Option<chapters::Change>,
     pub sheet: Option<SheetChange>,
+    /// Whether a list of Helium stays as it is, as it has no room for the songs.
+    pub no_room: bool,
 }
 
 /// What a list in the tags of a file is.
@@ -316,6 +298,7 @@ pub(crate) fn arrange(
     let text = text.transpose()?;
 
     let mut tags = Vec::new();
+    let mut no_room = false;
     let within = places.tags.then(|| InTags::of(data));
     let is_behind = places.beside || matches!(within, Some(Ok(InTags::Sheet(_))));
     let values = [if is_behind { &own } else { &all }, &all];
@@ -341,6 +324,7 @@ pub(crate) fn arrange(
             if usage.writes() {
                 let lists = (counting.as_ref(), &found);
                 let text = with_songs(stored.text, lists, (&before, songs), [&own, &all], length);
+                no_room |= text.is_none();
                 let text = text.filter(|text| text != stored.text);
                 tags.extend(text.map(|text| (key.clone(), Some(text))));
             }
@@ -381,6 +365,7 @@ pub(crate) fn arrange(
         tags,
         chapters: chapters?,
         sheet,
+        no_room,
     })
 }
 

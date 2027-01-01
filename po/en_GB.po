@@ -2852,16 +2852,6 @@ msgstr ""
 msgid "Choose where to save the subtracks"
 msgstr ""
 
-#. Translators: “Its” refers to the audio file.
-#: src/subtracks/new_list.rs
-msgid "The list of Helium Music Manager in its tags is removed."
-msgstr ""
-
-#. Translators: “Its” refers to the audio file.
-#: src/subtracks/new_list.rs
-msgid "The list of Helium Music Manager in its tags has no room for these subtracks, and stays as it is."
-msgstr ""
-
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/sheet.rs
 msgid "It is for several audio files."
@@ -2891,6 +2881,11 @@ msgstr ""
 
 #: src/subtracks/sheet/edit.rs
 msgid "The CUE sheet has it in one line, without quotation marks in it"
+msgstr ""
+
+#: src/subtracks/taken.rs src/ui/library/subtracks/table.rs
+msgctxt "place in a file"
+msgid "Start"
 msgstr ""
 
 #: src/tags.rs
@@ -10048,6 +10043,36 @@ msgstr ""
 msgid "The subtracks in the tags are removed."
 msgstr ""
 
+#. Translators: “Its” refers to the audio file.
+#: src/ui/library/subtracks.rs
+msgid "The list of Helium Music Manager in its tags is removed."
+msgstr ""
+
+#. Translators: “Its” refers to the audio file.
+#: src/ui/library/subtracks.rs
+msgid "The CUE sheet in its tags is removed."
+msgstr ""
+
+#. Translators: After “The CUE sheet in its tags is removed.”
+#: src/ui/library/subtracks.rs
+#, rust-format
+msgid "{count} value is lost, as nothing else has it."
+msgid_plural "{count} values are lost, as nothing else has them."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: After “The CUE sheet in its tags is removed.” {values} are tags of
+#. subtracks with their values, such as “2. Rating: 4”.
+#: src/ui/library/subtracks.rs
+#, rust-format
+msgid "This is lost, as nothing else has it: {values}."
+msgstr ""
+
+#. Translators: “Its” refers to the audio file.
+#: src/ui/library/subtracks.rs
+msgid "The list of Helium Music Manager in its tags has no room for these subtracks, and stays as it is."
+msgstr ""
+
 #: src/ui/library/subtracks/removal.rs
 msgid "There are no subtracks to remove."
 msgstr ""
@@ -10124,11 +10149,6 @@ msgstr ""
 
 #: src/ui/library/subtracks/table.rs
 msgid "Type a time such as 5:12.480"
-msgstr ""
-
-#: src/ui/library/subtracks/table.rs
-msgctxt "place in a file"
-msgid "Start"
 msgstr ""
 
 #: src/ui/library/subtracks/table.rs

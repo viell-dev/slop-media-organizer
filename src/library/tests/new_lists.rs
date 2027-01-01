@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::{
     delete::Away,
+    folder::Effects,
     library::{SavedList, Saver, save_new_list},
     subtracks::{
         self, Beside, Draft, KeptSong, Known, Listed, NewList, Placed, Places, Position, SongEdits,
+        Source,
     },
     tags::{
         CustomId, CustomTag,
@@ -153,6 +155,22 @@ impl Recording {
             away: Away::Rename,
         };
         self.save_as(&new, &self.known())
+    }
+
+    /// What a save of these songs does to the other lists in the tags.
+    fn effects(&self, songs: &[Placed], edits: &SongEdits, places: Places) -> Effects {
+        let new = NewList {
+            songs: songs.to_vec(),
+            edits: edits.clone(),
+            places,
+            away: Away::Rename,
+        };
+        let data = read(self.path(), &self.custom).unwrap();
+        let sheet = Beside::read(self.path()).unwrap();
+        let name = self.path().file_name().unwrap();
+        let kept = self.entry.is_indexed().then_some(&self.entry.kept);
+        let lists = (&*self.songs(), &new);
+        Effects::of((name, &data, sheet.as_ref()), lists, kept)
     }
 
     /// Save a list for what was known of the recording.

@@ -28,6 +28,8 @@ pub(crate) struct Taken {
 #[derive(Debug)]
 pub(crate) struct Gone {
     pub source: Source,
+    /// What the settings say about it.
+    pub usage: Use,
     /// What nothing else has, each as a line for the user.
     pub lost: Vec<String>,
 }
@@ -141,6 +143,7 @@ impl Around<'_> {
         };
         let gone = gone.into_iter().map(|stored| Gone {
             lost: self.lost(&stored, &lists),
+            usage: stored.usage,
             source: stored.source,
         });
         gone.collect()
