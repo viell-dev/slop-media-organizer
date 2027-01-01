@@ -2847,13 +2847,15 @@ msgstr "Taggarna har en CUE-lista som inte delar upp den här filen, till exempe
 msgid "Choose where to save the subtracks"
 msgstr "Välj var delspåren ska sparas"
 
+#. Translators: “Its” refers to the audio file.
 #: src/subtracks/new_list.rs
-msgid "The list of Helium is removed."
-msgstr "Heliums lista tas bort."
+msgid "The list of Helium Music Manager in its tags is removed."
+msgstr "Helium Music Managers lista i filens taggar tas bort."
 
+#. Translators: “Its” refers to the audio file.
 #: src/subtracks/new_list.rs
-msgid "The list of Helium has no room for these subtracks, and stays as it is."
-msgstr "Heliums lista har ingen plats för de här delspåren och ändras inte."
+msgid "The list of Helium Music Manager in its tags has no room for these subtracks, and stays as it is."
+msgstr "Helium Music Managers lista i filens taggar har ingen plats för de här delspåren och ändras inte."
 
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/sheet.rs
@@ -8055,8 +8057,8 @@ msgid "The tag has the pictures of all these fields."
 msgstr "Taggen har bilderna från alla de här fälten."
 
 #: src/ui/custom_tags/dialog.rs
-msgid "The subtracks come from the first of these that a file has: the CUE file beside it, a CUE sheet in its tags, its chapters, the list of Helium."
-msgstr "Delspåren hämtas från det första av följande som filen har: CUE-filen bredvid den, en CUE-lista i taggarna, kapitel, Heliums lista."
+msgid "The subtracks come from the first of these that a file has: the CUE file beside it, a CUE sheet in its tags, its chapters, the list of Helium Music Manager."
+msgstr "Delspåren hämtas från det första av följande som filen har: CUE-filen bredvid den, en CUE-lista i taggarna, kapitel, Helium Music Managers lista."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Each list uses the first field with a value."

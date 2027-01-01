@@ -127,7 +127,11 @@ fn a_list_without_room_for_the_subtracks_stays() {
 fn a_new_list_does_with_the_field_what_the_settings_say() {
     for (usage, stays, note) in [
         (Use::Read, true, None),
-        (Use::Take, false, Some("The list of Helium is removed.")),
+        (
+            Use::Take,
+            false,
+            Some("The list of Helium Music Manager in its tags is removed."),
+        ),
         (Use::Remove, false, None),
         (Use::Ignore, true, None),
     ] {

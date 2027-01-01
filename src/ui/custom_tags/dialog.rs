@@ -1618,7 +1618,7 @@ fn rule(
     } else if field == Field::Subtracks {
         tr!(
             "The subtracks come from the first of these that a file has: the CUE file beside it, a \
-             CUE sheet in its tags, its chapters, the list of Helium."
+             CUE sheet in its tags, its chapters, the list of Helium Music Manager."
         )
     } else if field.split().is_some() {
         tr!("Each list uses the first field with a value.")
