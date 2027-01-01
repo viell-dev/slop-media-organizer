@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::{Beside, ChapterKind, Sheet, Songs, chapters, read_helium};
+use super::{Beside, ChapterKind, Sheet, Songs, chapters, helium, read_helium};
 use crate::tags::{Field, Format, InFile, Location, Metadata, Use};
 
 /// The keys of a CUE sheet within the tags. Players look for the first one that a file has.
@@ -237,7 +237,7 @@ fn added(file: InFile<'_>) -> impl Iterator<Item = Stored<'_>> {
     keys.filter_map(move |key| {
         let (_, items) = file.tags.get(key.location)?;
         let (name, values) = items.iter().find(|(name, _)| key.is(key.location, name))?;
-        let source = if read_helium(values.first()?).is_some() {
+        let source = if helium::parse(values.first()?).is_some() {
             Source::Helium
         } else {
             Source::Sheet

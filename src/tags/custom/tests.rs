@@ -1348,3 +1348,27 @@ fn added_subtrack_fields_start_read_only_and_keep_their_owner() {
     assert!(taken.add_key(field, &key).unwrap_err().contains("Songs"));
     assert!(taken.lists_alike(&before));
 }
+
+#[test]
+fn chapter_fields_cannot_also_hold_lists_of_subtracks() {
+    let mut custom = Custom::default();
+    for name in ["CHAPTER001", "chapter002name"] {
+        let key = NativeKey::new(Location::Vorbis, name);
+        assert!(custom.add_key(Field::Subtracks, &key).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn added_lists_only_offer_uses_the_field_accepts() {
+    let field = Field::Subtracks;
+    let mut custom = Custom::default();
+    let key = NativeKey::new(Location::Lyrics3, "INF");
+    let place = custom.add_key(field, &key).unwrap();
+    let added = custom.keys(field).nth(place).unwrap();
+    assert_eq!(added.uses(field), Use::BULK);
+    for key in custom.keys(field) {
+        for &usage in key.uses(field) {
+            Custom::normalized(field, &key.clone().with(usage)).unwrap();
+        }
+    }
+}

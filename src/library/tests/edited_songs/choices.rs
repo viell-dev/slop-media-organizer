@@ -817,6 +817,114 @@ fn lists_of_subtracks_are_no_unmapped_fields() {
 }
 
 #[test]
+fn info_names_the_other_lists_updated_when_an_xml_list_moves() {
+    let field = Field::Subtracks;
+    let mut custom = added("MY_XML", Use::Take);
+    let mut keys: Vec<_> = custom.keys(field).cloned().collect();
+    keys.push(NativeKey::new(Location::Vorbis, "MY_CUE").with(Use::Update));
+    custom.choose(field, Some(keys));
+    let dir = KINDS[0].folder(&[("MY_XML", HELIUM), ("MY_CUE", SHEET)]);
+    let mut open = Open::from_library(dir, &["a.flac"]);
+    open.set_custom(custom.checked(&Custom::default()).unwrap());
+    open.edit(1, Title, "Tide");
+    open.records().review(open.grid.changes());
+    assert_eq!(moves(&open), ["list in MY_XML > list in CUESHEET"]);
+    let also = other_lists(&open);
+    assert_eq!(open.save(), [true]);
+    let path = &open.files[0];
+    assert_eq!(stored(path, Location::Vorbis, "MY_XML"), None);
+    for key in ["MY_CUE", "CUESHEET"] {
+        assert!(item(path, key).contains("TITLE \"Tide\""), "{key}");
+    }
+    assert_eq!(also, ["list in MY_CUE"]);
+}
+
+const ALBUM: &str = "FILE \"a.flac\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n\
+    FILE \"b.flac\" WAVE\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n";
+
+#[test]
+fn an_album_sheet_in_each_song_gives_no_library_issues() {
+    let dir = KINDS[0].folder(&[("CUESHEET", ALBUM)]);
+    fs::copy(dir.path().join("a.flac"), dir.path().join("b.flac")).unwrap();
+    let mut store = Store::open_in_memory().unwrap();
+    store.add_root(MY_LIBRARY, dir.path()).unwrap();
+    run_refresh(&mut store);
+    let files = store.entries().unwrap();
+    assert_eq!(files.len(), 2);
+    let mut songs = Songs::default();
+    for file in files {
+        let info = file.content.info().unwrap();
+        let (_, items) = info.tags.get(Location::Vorbis).unwrap();
+        assert_eq!(items.get("CUESHEET"), [ALBUM]);
+        songs.learn(&file);
+        assert_eq!(songs.mismatch(file.id), None, "{:?}", file.path);
+        assert_eq!(file.songs(&Custom::default()), [] as [Entry; 0]);
+    }
+
+    // Read and remove still has to say that this sheet stays.
+    let mut open = Open::from_library(dir, &["a.flac"]);
+    open.set_custom(chosen(&[("CUESHEET", Use::Take)]));
+    open.edit(0, Album, "Pier");
+    open.records().review(open.grid.changes());
+    assert_eq!(moves(&open), [""; 0]);
+    assert!(details(&open).concat().contains("CUESHEET"));
+    assert_eq!(open.save(), [true]);
+    let kept = stored(&open.files[0], Location::Vorbis, "CUESHEET");
+    assert_eq!(kept.as_deref(), Some(ALBUM));
+}
+
+#[test]
+fn only_damaged_or_unknown_lists_give_library_issues() {
+    use crate::tags::{InFile, Items};
+
+    let one = "TRACK 01 AUDIO\nINDEX 01 00:00:00\n";
+    let xml = "<Tracks><Track><Title>Pier</Title><SongLength>60</SongLength></Track></Tracks>";
+    for (field, text, warns) in [
+        ("CUESHEET", ALBUM, false),
+        ("CUESHEET", one, false),
+        ("H2_SUBTRACKS", xml, false),
+        ("CUESHEET", "   ", false),
+        ("H2_SUBTRACKS", "", false),
+        ("CUESHEET", "A different format", true),
+        ("H2_SUBTRACKS", "A different format", true),
+        ("CUESHEET", "TRACK 01 AUDIO\n", true),
+        (
+            "CUESHEET",
+            "TRACK 01 AUDIO\nTRACK 02 AUDIO\nINDEX 01 00:00:00",
+            true,
+        ),
+        (
+            "H2_SUBTRACKS",
+            "<Track><SongLength>bad</SongLength></Track>",
+            true,
+        ),
+    ] {
+        for (key, custom) in [
+            (field, Custom::default()),
+            ("TRACK_LIST", added("TRACK_LIST", Use::Read)),
+        ] {
+            let about = format!("{key}: {text:?}");
+            let items = Items::from_iter([(key, text)]);
+            let tags = Tags::from_iter([(TagKind::Vorbis, items)]);
+            let file = InFile {
+                custom: &custom,
+                ..InFile::plain(&tags)
+            };
+            let length = std::time::Duration::from_mins(2);
+            assert!(
+                subtracks::find(file, None, length).next().is_none(),
+                "{about}"
+            );
+            let issue = subtracks::check(file, None, length);
+            assert_eq!(issue.is_some(), warns, "{about}: {issue:?}");
+            if let Some(issue) = issue {
+                assert!(issue.reason.contains(key), "{about}: {issue:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn added_subtrack_fields_follow_the_format_of_each_file() {
     for usage in [Use::Read, Use::Update, Use::Take, Use::Ignore, Use::Remove] {
         let custom = added("TRACK_LIST", usage);
