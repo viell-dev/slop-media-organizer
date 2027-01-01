@@ -267,11 +267,13 @@ impl Entry {
             );
             let planned = planned.ok()?;
             let moved = planned.taken.into_iter();
+            let also = planned.arranged.tags.iter();
+            let also = also.filter(|(key, text)| text.is_some() && Some(key) != to.key());
             let songs = SongPlan {
                 moved: moved.map(|taken| [taken.from, to.name()]).collect(),
                 sheet: planned.arranged.sheet,
                 in_tags,
-                also: Vec::new(),
+                also: also.map(|(key, _)| key.list_name()).collect(),
                 kept: planned.kept,
             };
             return Some((planned.tags, songs));

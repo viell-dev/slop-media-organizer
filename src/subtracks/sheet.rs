@@ -157,16 +157,24 @@ impl Sheet {
     /// # Errors
     /// Returns why it does not divide a recording into songs.
     pub fn new(text: &str) -> Result<Self, Unusable> {
+        let sheet = Self::parse(text)?;
+        if sheet.songs.songs.len() < 2 {
+            return Err(Unusable::TooFew);
+        }
+        Ok(sheet)
+    }
+
+    /// A sheet with just one song can be read too, even though it lists no subtracks.
+    pub(super) fn parse(text: &str) -> Result<Self, Unusable> {
         let mut file = None;
+        let mut several = false;
         let mut shared = Fields::new();
         // The songs, with where they start as far as that is known. There is no sound of data tracks.
         let mut songs: Vec<(Option<Position>, Fields)> = Vec::new();
         let mut is_audio = true;
         for line in split_mark(text).1.lines() {
             if let Some((start, end)) = file_name(line) {
-                if file.replace(line[start..end].to_owned()).is_some() {
-                    return Err(Unusable::SeveralFiles);
-                }
+                several |= file.replace(line[start..end].to_owned()).is_some();
                 continue;
             }
             let (command, rest) = first_word(line);
@@ -196,7 +204,7 @@ impl Sheet {
                 };
             }
         }
-        if songs.len() < 2 {
+        if songs.is_empty() {
             return Err(Unusable::TooFew);
         }
         let songs = songs.into_iter().map(|(start, values)| {
@@ -204,6 +212,9 @@ impl Sheet {
             Ok(Song { start, values })
         });
         let songs: Vec<_> = songs.collect::<Result<_, _>>()?;
+        if several {
+            return Err(Unusable::SeveralFiles);
+        }
         if !songs.is_sorted_by(|one, next| one.start < next.start) {
             return Err(Unusable::Start);
         }

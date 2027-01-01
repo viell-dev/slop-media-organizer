@@ -2768,6 +2768,12 @@ msgstr[1] ""
 msgid "The app goes by the {first}. The {second} lists other subtracks"
 msgstr ""
 
+#. Translators: In “The {source} has {count} subtracks”. {field} can be CUESHEET.
+#: src/subtracks/check.rs
+#, rust-format
+msgid "list in {field}"
+msgstr ""
+
 #. Translators: In “The {source} has {count} subtracks”. “It” is the audio file.
 #: src/subtracks/check.rs
 msgid "CUE sheet beside it"
@@ -2776,12 +2782,6 @@ msgstr ""
 #. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
 #: src/subtracks/check.rs
 msgid "list of chapters in its tags"
-msgstr ""
-
-#. Translators: In “The {source} has {count} subtracks”. {field} can be CUESHEET.
-#: src/subtracks/check.rs
-#, rust-format
-msgid "list in {field}"
 msgstr ""
 
 #. Translators: A subtrack list heading. The pronoun refers to the audio file.
@@ -3140,6 +3140,11 @@ msgstr ""
 
 #: src/tags/custom.rs
 msgid "The app cannot write Lyrics3 tags."
+msgstr ""
+
+#: src/tags/custom.rs
+#, rust-format
+msgid "The app already reads {name} as part of the chapters."
 msgstr ""
 
 #: src/tags/custom.rs

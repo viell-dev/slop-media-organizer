@@ -22,6 +22,11 @@ const TAGS: [(&str, Field, bool); 8] = [
 /// Read the songs, or nothing if the text has no two of them with a length.
 #[must_use]
 pub fn read(text: &str) -> Option<Songs> {
+    parse(text).filter(|list| list.songs.len() > 1)
+}
+
+/// A list with just one song can be read too, even though it lists no subtracks.
+pub(super) fn parse(text: &str) -> Option<Songs> {
     let mut songs = Vec::new();
     let mut start = 0_u64;
     for (number, track) in (1..).zip(elements(text, TRACK)) {
@@ -43,7 +48,7 @@ pub fn read(text: &str) -> Option<Songs> {
         start = start.checked_add(length)?;
     }
     let shared = Fields::new();
-    (songs.len() > 1).then_some(Songs { shared, songs })
+    (!songs.is_empty()).then_some(Songs { shared, songs })
 }
 
 /// Give songs these values, by their number. There is no place for every field. What cannot be

@@ -399,7 +399,7 @@ impl NativeKey {
         let allowed = |usage| Custom::normalized(field, &self.clone().with(usage)).is_ok();
         if field == Field::Pictures && self.holds_picture() {
             &[Use::Write, Use::Remove, Use::Ignore]
-        } else if field == Field::Subtracks {
+        } else if field == Field::Subtracks && allowed(Use::Update) {
             // Where a new list goes is no matter of the field.
             &Use::ALL[1..]
         } else if self.accepts_text() && allowed(Use::Write) {
@@ -1379,6 +1379,12 @@ impl Custom {
             Some(own) => own.name.clone(),
             None => location.normalize(typed, key.usage)?,
         };
+        if field == Field::Subtracks && subtracks::is_chapter(location, &name) {
+            return Err(tr!(
+                "The app already reads {name} as part of the chapters.",
+                name
+            ));
+        }
         let checked = NativeKey {
             name,
             ..key.clone()

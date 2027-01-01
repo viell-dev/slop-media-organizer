@@ -2763,6 +2763,12 @@ msgstr[1] "{more} till skiljer sig"
 msgid "The app goes by the {first}. The {second} lists other subtracks"
 msgstr "Appen går efter {first}. I {second} finns andra delspår"
 
+#. Translators: In “The {source} has {count} subtracks”. {field} can be CUESHEET.
+#: src/subtracks/check.rs
+#, rust-format
+msgid "list in {field}"
+msgstr "listan i {field}"
+
 #. Translators: In “The {source} has {count} subtracks”. “It” is the audio file.
 #: src/subtracks/check.rs
 msgid "CUE sheet beside it"
@@ -2772,12 +2778,6 @@ msgstr "CUE-filen bredvid"
 #: src/subtracks/check.rs
 msgid "list of chapters in its tags"
 msgstr "kapitellistan i filens taggar"
-
-#. Translators: In “The {source} has {count} subtracks”. {field} can be CUESHEET.
-#: src/subtracks/check.rs
-#, rust-format
-msgid "list in {field}"
-msgstr "listan i {field}"
 
 #. Translators: A subtrack list heading. The pronoun refers to the audio file.
 #: src/subtracks/check.rs
@@ -3136,6 +3136,11 @@ msgstr "Ange ett fält."
 #: src/tags/custom.rs
 msgid "The app cannot write Lyrics3 tags."
 msgstr "Appen kan inte skriva Lyrics3-taggar."
+
+#: src/tags/custom.rs
+#, rust-format
+msgid "The app already reads {name} as part of the chapters."
+msgstr "Appen läser redan {name} som en del av kapitellistan."
 
 #: src/tags/custom.rs
 msgid "This field can only be read and written, ignored or removed."

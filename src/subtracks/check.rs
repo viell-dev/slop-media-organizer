@@ -3,8 +3,9 @@
 use std::{iter, time::Duration};
 
 use super::{
-    Beside, Found, Song, Source, find,
+    Beside, Found, Key, Sheet, Song, Source, Unusable, find,
     found::{all, all_keys},
+    helium,
 };
 use crate::{
     folder::clock,
@@ -31,14 +32,22 @@ pub fn check(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> Opt
             detail: None,
         });
     }
-    let unreadable = all_keys(file).filter(|stored| stored.usage.reads());
-    let fields = unreadable.filter_map(|stored| {
+    let lists = all_keys(file).filter(|stored| stored.usage.reads());
+    let fields = lists.filter_map(|stored| {
         let key = stored.source.key()?;
-        stored
-            .source
-            .songs(stored.text)
-            .is_none()
-            .then(|| key.name.to_string())
+        if stored.text.trim().is_empty() {
+            return None;
+        }
+        // A sheet for a whole album or a list of one song can be right for every file.
+        let broken = match stored.source {
+            Source::Sheet(_) => matches!(
+                Sheet::parse(stored.text),
+                Err(Unusable::TooFew | Unusable::Start)
+            ),
+            Source::Helium(_) => helium::parse(stored.text).is_none(),
+            Source::Beside | Source::Chapters(_) => false,
+        };
+        broken.then(|| key.name.to_string())
     });
     let fields: Vec<_> = fields.collect();
     if !fields.is_empty() {
@@ -115,6 +124,17 @@ pub fn differ(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> bo
     used.is_some_and(|used| usable.any(|other| other.usage.writes() && !used.agrees(&other)))
 }
 
+impl Key {
+    /// The list in this field, as named in the preview of a save.
+    pub(crate) fn list_name(&self) -> String {
+        tr!(
+            // Translators: In “The {source} has {count} subtracks”. {field} can be CUESHEET.
+            "list in {field}",
+            field = self.name
+        )
+    }
+}
+
 impl Source {
     /// What it is to someone who looks at the file.
     pub(crate) fn name(&self) -> String {
@@ -129,11 +149,7 @@ impl Source {
                 "list of chapters in its tags"
             )
             .to_owned(),
-            Self::Sheet(key) | Self::Helium(key) => tr!(
-                // Translators: In “The {source} has {count} subtracks”. {field} can be CUESHEET.
-                "list in {field}",
-                field = key.name
-            ),
+            Self::Sheet(key) | Self::Helium(key) => key.list_name(),
         }
     }
 

@@ -19,7 +19,8 @@ The app shows subtracks when something says where the songs start:
   the order you put them in.
 
 If a file has several of these, the first one in this order counts. **Library issues** tells you if
-they do not fit each other or the app cannot read a field.
+they do not fit each other or the app cannot read a field. An empty field, a list of one song and a
+CUE sheet for several files give no subtracks and no issue.
 
 For a recording with none of these, you can
 [mark the songs yourself](#mark-the-songs-of-a-recording).
@@ -132,7 +133,8 @@ Tag**, and set each field to one of these:
 
 For a field you add, the app looks at the text in each file. It can read a CUE sheet or an XML list
 in the format of `H2_SUBTRACKS`. Anything else stays as it is unless you choose **Remove**. With
-**Read and remove**, the warning button tells you which field stays. To [ask for another
+**Read and remove**, the warning button tells you which field stays, even for a list of one song or
+a CUE sheet for several files. To [ask for another
 format](https://github.com/viell-dev/slop-media-organizer/issues/new), include an example file you
 can share publicly.
 
