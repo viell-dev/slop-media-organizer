@@ -146,3 +146,15 @@ pub(super) fn chosen(choices: &[(&str, Use)]) -> Custom {
     custom.choose(Field::Subtracks, Some(keys));
     custom
 }
+
+/// A field that can have either kind of list.
+pub(super) fn added(name: &str, usage: Use) -> Custom {
+    let field = Field::Subtracks;
+    let mut custom = Custom::default();
+    let key = NativeKey::new(Location::Vorbis, name);
+    let position = custom.add_key(field, &key).unwrap();
+    let mut keys: Vec<_> = custom.keys(field).cloned().collect();
+    keys[position] = key.with(usage);
+    custom.choose(field, Some(keys));
+    custom.checked(&Custom::default()).unwrap()
+}

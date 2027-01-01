@@ -1330,3 +1330,21 @@ fn only_standard_tags_have_defaults() {
         assert!(!key.default);
     }
 }
+
+#[test]
+fn added_subtrack_fields_start_read_only_and_keep_their_owner() {
+    let field = Field::Subtracks;
+    let before = Custom::default();
+    let mut custom = before.clone();
+    let key = NativeKey::new(Location::Vorbis, "TRACK_LIST");
+    let place = custom.add_key(field, &key).unwrap();
+    let custom = custom.checked(&before).unwrap();
+    assert!(!custom.lists_alike(&before));
+    let added = custom.keys(field).nth(place).unwrap();
+    assert_eq!(added.usage, Use::Read);
+    assert_eq!(added.uses(field), &Use::ALL[1..]);
+    let mut taken = with(&before, tag(1, "Songs")).unwrap();
+    taken.add_key(Field::Custom(CustomId(1)), &key).unwrap();
+    assert!(taken.add_key(field, &key).unwrap_err().contains("Songs"));
+    assert!(taken.lists_alike(&before));
+}

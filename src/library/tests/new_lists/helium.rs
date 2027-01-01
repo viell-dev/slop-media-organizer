@@ -287,3 +287,53 @@ fn a_new_list_that_is_stopped_leaves_the_field() {
         assert_eq!(saved.is_ok(), places.beside, "{saved:?}");
     }
 }
+
+#[test]
+fn added_subtrack_fields_can_be_copied_and_follow_new_starts() {
+    for text in [super::super::edited_songs::SHEET, HELIUM] {
+        for usage in [Use::Read, Use::Update] {
+            let key = "TRACK_LIST";
+            let dir = KINDS[0].folder(&[(key, text)]);
+            let path = dir.path().join("a.flac");
+            let mut recording = Recording::open(dir, path).in_library();
+            recording.custom = super::super::kinds::added(key, usage);
+            assert_eq!(recording.songs().len(), 2);
+            let songs = vec![place(0, Some(1)), place(30_000, Some(2))];
+            assert_eq!(
+                recording.save_songs(songs, titled(1, "Tide"), BESIDE),
+                Ok(None)
+            );
+            assert!(recording.sheet().unwrap().contains("Tide"));
+            let now = stored(recording.path(), Location::Vorbis, key).unwrap();
+            if usage == Use::Read {
+                assert_eq!(now, text);
+            } else {
+                assert!(!now.contains("Tidewater"), "{now}");
+                let start = if text == HELIUM {
+                    "<SongLength>30</SongLength>"
+                } else {
+                    "00:30:00"
+                };
+                assert!(now.contains(start), "{now}");
+            }
+        }
+    }
+}
+
+/// A data track can stand in the way of a new start in only one of the lists.
+#[test]
+fn an_added_cue_sheet_that_cannot_follow_a_move_is_named() {
+    let key = "TRACK_LIST";
+    let cue = super::super::edited_songs::SHEET;
+    let data = format!("{cue}  TRACK 03 MODE1/2352\r\n    INDEX 01 01:15:00\r\n");
+    let dir = KINDS[0].folder(&[("CUESHEET", cue), (key, &data)]);
+    let path = dir.path().join("a.flac");
+    let mut recording = Recording::open(dir, path).in_library();
+    recording.custom = super::super::kinds::added(key, Use::Update);
+    let songs = vec![place(0, Some(1)), place(90_000, Some(2))];
+    let edits = SongEdits::new();
+    let effects = recording.effects(&songs, &edits, TAGS);
+    assert_eq!(effects.no_room, [Box::<str>::from(key)]);
+    assert_eq!(recording.save_songs(songs, edits, TAGS), Ok(None));
+    assert_eq!(stored(recording.path(), Location::Vorbis, key), Some(data));
+}

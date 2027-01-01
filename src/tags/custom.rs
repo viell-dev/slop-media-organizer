@@ -418,7 +418,7 @@ impl NativeKey {
     }
 
     /// Whether this is the key of an item.
-    pub(super) fn is(&self, location: Location, name: &str) -> bool {
+    pub(crate) fn is(&self, location: Location, name: &str) -> bool {
         self.location == location && same_key(location, &self.name, name)
     }
 }
@@ -1025,7 +1025,9 @@ impl Custom {
             let mut names = subtracks::keys(location);
             names.all(|name| self.list_use(location, name) == other.list_use(location, name))
         };
-        self.rules() == other.rules() && Location::ALL.into_iter().all(same)
+        self.rules() == other.rules()
+            && self.keys(Field::Subtracks).eq(other.keys(Field::Subtracks))
+            && Location::ALL.into_iter().all(same)
     }
 
     /// Add new forms to a version 5 list without restoring ordinary keys the user left out.
@@ -1389,10 +1391,6 @@ impl Custom {
                 Err(tr!("This field can only be read and written, ignored or removed.").to_owned())
             };
         }
-        let is_own = |own: &NativeKey| (own.location, &own.name) == (location, &checked.name);
-        if field == Field::Subtracks && !built_in(field).iter().any(is_own) {
-            return Err(tr!("The app does not look for subtracks in this field.").to_owned());
-        }
         if checked.usage.writes()
             && RELEASE.contains(&field)
             && release_key(location, &checked.name)
@@ -1423,6 +1421,9 @@ impl Custom {
     /// # Errors
     /// Returns why the key cannot be used, as a sentence.
     pub fn check_new_key(&self, field: Field, key: &NativeKey) -> Result<NativeKey, String> {
+        if field == Field::Subtracks {
+            return self.check_key(field, &key.clone().with(Use::Read));
+        }
         let reason = match self.check_key(field, key) {
             Ok(key) => return Ok(key),
             Err(reason) => reason,

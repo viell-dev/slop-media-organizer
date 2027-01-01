@@ -15,9 +15,11 @@ The app shows subtracks when something says where the songs start:
 - **Chapters** in the file, as audiobooks and podcasts have them.
 - **An XML list** in `H2_SUBTRACKS` or [its equivalent](./tag-fields.md#subtracks). It has only
   whole seconds, so a song can start a little early or late.
+- **Lists in fields you add** under [**Tag Mapping**](./tag-mapping.md#the-fields-of-a-tag), in
+  the order you put them in.
 
 If a file has several of these, the first one in this order counts. **Library issues** tells you if
-they do not fit each other.
+they do not fit each other or the app cannot read a field.
 
 For a recording with none of these, you can
 [mark the songs yourself](#mark-the-songs-of-a-recording).
@@ -113,12 +115,13 @@ about them where you do it for every other field: in **Settings** under
 [**Tag Mapping**](./tag-mapping.md#the-fields-of-a-tag). Select **Subtracks** there, choose **Edit
 Tag**, and set each field to one of these:
 
-- **Read and update** is how each of them starts. The app shows the subtracks, and a save stores
-  what you change there if the file has the field. The XML list gets the nearest whole second
+- **Read and update** is how the built-in fields start. The app shows the subtracks, and a save
+  stores what you change there if the file has the field. The XML list gets the nearest whole second
   of each start. It has no room for a recording whose first subtrack does not start at 0, with two
   starts in the same second, or with a last one that would start at the end. Then it stays as it
   was, and the line in **Edit Subtracks** says so.
-- **Read only** shows the subtracks too, and a save leaves the field as it is.
+- **Read only** is how a field you add starts. It shows the subtracks too, and a save leaves the
+  field as it is. To copy the list elsewhere, open **Edit Subtracks** and choose where to save it.
 - **Read and remove** moves the subtracks. The next save of the file takes the field out. The songs
   of an XML list then go where a new list goes in such a file, which you choose in the settings
   under [**Subtracks**](./settings.md#subtracks). A CUE sheet becomes the `.cue` file beside the
@@ -126,6 +129,12 @@ Tag**, and set each field to one of these:
 - **Remove** takes the field out with everything in it. Its subtracks do not count from the moment
   you apply the setting.
 - **Ignore** leaves the field in the file, and its subtracks do not count.
+
+For a field you add, the app looks at the text in each file. It can read a CUE sheet or an XML list
+in the format of `H2_SUBTRACKS`. Anything else stays as it is unless you choose **Remove**. With
+**Read and remove**, the warning button tells you which field stays. To [ask for another
+format](https://github.com/viell-dev/slop-media-organizer/issues/new), include an example file you
+can share publicly.
 
 Only a save in the tag editor or in **Edit Subtracks** moves or removes a list. The heart and the
 stars of the player and **Calculate ReplayGain** leave it in the file.

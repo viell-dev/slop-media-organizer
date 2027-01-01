@@ -184,10 +184,11 @@ impl Places {
     }
 }
 
-/// The CUE sheets in the tags of a file, by their keys.
+/// Only the built-in CUE fields can be destinations for a new list. Added fields follow the
+/// list that counts, like an XML list.
 fn sheets(data: &Metadata) -> impl Iterator<Item = (Key, Stored<'_>)> {
     all_keys(data.in_file()).filter_map(|stored| match &stored.source {
-        Source::Sheet(key) => Some((key.clone(), stored)),
+        Source::Sheet(key) if !stored.source.is_secondary() => Some((key.clone(), stored)),
         _ => None,
     })
 }
@@ -318,8 +319,7 @@ pub(crate) fn arrange(
             continue;
         };
         let found = Found::new(source.clone(), usage, found, length);
-        let is_helium = matches!(source, Source::Helium(_));
-        if is_helium && divides && usage != Use::Take {
+        if source.is_secondary() && divides && usage != Use::Take {
             // It comes last, so what cannot change can stay.
             if usage.writes() {
                 let lists = (counting.as_ref(), &found);
@@ -371,7 +371,7 @@ pub(crate) fn arrange(
     })
 }
 
-/// The list of Helium with these `text` and songs once the recording has other `songs` than `before`.
+/// Another list in the tags once the recording has other `songs` than `before`.
 /// Those that it has already get the first values, and new ones all. `None` if it has no room for them.
 fn with_songs(
     text: &str,
@@ -403,12 +403,16 @@ fn with_songs(
         let values = if song.was.is_some() { own } else { all };
         Some((number, values.get(&number)?.clone()))
     });
+    let is_sheet = matches!(found.source, Source::Sheet(_));
     let text = if stays {
         text.to_owned()
+    } else if is_sheet {
+        sheet::arrange(text, &there, found.songs.songs.len()).ok()?
     } else {
         helium::arrange(text, &there, length)?
     };
-    Some(helium::edit(&text, &values.collect()))
+    let edit = if is_sheet { sheet::edit } else { helium::edit };
+    Some(edit(&text, &values.collect()))
 }
 
 /// What another sheet that is `stored` in the tags gets once the one that the user sees has this

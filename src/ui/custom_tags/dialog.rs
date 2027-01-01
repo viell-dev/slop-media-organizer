@@ -173,6 +173,8 @@ struct Widgets {
     message: gtk::Label,
     /// How the fields are read and written.
     rule: gtk::Label,
+    /// Formats that can be read from other fields of Subtracks.
+    formats_note: gtk::Label,
     /// The name of the sample.
     sample: gtk::Label,
     /// Which one it is of the files with a field that was looked for.
@@ -295,6 +297,7 @@ impl Widgets {
             add,
             message,
             rule,
+            formats_note: text(),
             sample: gtk::Label::builder()
                 .xalign(0.0)
                 .ellipsize(pango::EllipsizeMode::Middle)
@@ -384,6 +387,7 @@ impl Form {
         content.append(&add);
         content.append(&widgets.message);
         content.append(&widgets.rule);
+        content.append(&widgets.formats_note);
 
         let title = heading(tr!("Other fields of the sample file"));
         content.append(&title);
@@ -406,7 +410,9 @@ impl Form {
     }
 
     fn add_panel(&self, content: &gtk::Box, panel: &Panel) {
-        let title = if self.panels.len() == 1 {
+        let title = if self.field == Field::Subtracks {
+            heading(tr!("Fields"))
+        } else if self.panels.len() == 1 {
             heading(tr!("Fields, in the order they are tried"))
         } else {
             heading(panel.title)
@@ -1116,6 +1122,12 @@ impl Form {
         }
         let rule = rule(self.field, self.format.get(), &listed, &custom, replaces);
         widgets.rule.set_text(&rule);
+        let added = self.field == Field::Subtracks
+            && listed.iter().any(|key| key.usual(self.field).is_none());
+        widgets.formats_note.set_visible(added);
+        if added {
+            widgets.formats_note.set_markup(&subtrack_formats());
+        }
         let name = sample.as_ref().map_or_else(
             || tr!("No such file in the library").to_owned(),
             |sample| printable(&sample.name()),
@@ -1593,6 +1605,19 @@ fn writes_pictures() -> String {
     )
 }
 
+/// Only the text that the app supplies is in the link.
+fn subtrack_formats() -> String {
+    let formats = tr!(
+        "The app reads CUE sheets and XML lists like those in H2_SUBTRACKS. Only Remove takes \
+         out a field it cannot read."
+    );
+    let link = tr!("Ask for another format on GitHub with an example file");
+    let url = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues/new");
+    let formats = glib::markup_escape_text(formats);
+    let link = glib::markup_escape_text(link);
+    format!("{formats}\n<a href=\"{url}\">{link}</a>")
+}
+
 /// What **Read and remove** means for a list of subtracks.
 fn moves_subtracks() -> String {
     tr!(
@@ -1617,8 +1642,8 @@ fn rule(
         tr!("The tag has the pictures of all these fields.")
     } else if field == Field::Subtracks {
         tr!(
-            "The app uses the first list it finds: the CUE file beside the recording, CUESHEET, \
-             chapters, then H2_SUBTRACKS."
+            "The app uses the first list it finds. It checks the CUE file beside the recording, \
+             CUESHEET, chapters and H2_SUBTRACKS, then the fields you add, in order."
         )
     } else if field.split().is_some() {
         tr!("Each list uses the first field with a value.")
