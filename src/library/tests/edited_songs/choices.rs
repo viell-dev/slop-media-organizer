@@ -523,7 +523,7 @@ fn a_move_that_ends_halfway_goes_on_with_the_next_save() {
             let sheet = open.sheet();
             assert!(sheet.contains(&format!("TITLE \"{title}\"")), "{about}");
             let issues = open.issues().concat();
-            let expected = "has the new values, but its tags could not be changed";
+            let expected = "subtracks are saved, but the tags of the file could not be changed";
             assert!(issues.contains(expected), "{about}: {issues}");
             assert_eq!(open.grid.changes().count(), 0, "{about}");
             assert_eq!(open.records().other_count(), 1, "{about}");
@@ -553,6 +553,68 @@ fn a_move_that_ends_halfway_goes_on_with_the_next_save() {
         let again = if is_there { &[][..] } else { &[false] };
         assert_eq!([open.save(), open.save()], [again, again], "{is_there}");
     }
+}
+
+/// The sheet has no place for a tempo, so only the library changes before the tags do. Without that
+/// either, a stop leaves everything as it was.
+#[test]
+fn a_move_into_the_library_goes_on_with_the_next_save_too() {
+    let end = "</SongLength>\n</Track>\n</Tracks>";
+    let tempo = HELIUM.replace(end, &format!("</SongLength>\n<BPM>90</BPM>{}", &end[13..]));
+    assert!(tempo.contains("<BPM>"));
+    let custom = chosen(&[("H2_SUBTRACKS", Use::Take)]);
+    let start = |helium: &str| {
+        let dir = KINDS[0].folder(&[("H2_SUBTRACKS", helium)]);
+        fs::write(dir.path().join("a.cue"), SHEET).unwrap();
+        let mut open = Open::from_library(dir, &["a.flac"]);
+        open.set_custom(custom.clone());
+        open
+    };
+    let stop = |open: &mut Open| {
+        open.save_with(|writer, jobs| {
+            let outcome = writer.write_job(&jobs[0], &custom, &AtomicBool::new(true));
+            outcome.into_iter().collect()
+        })
+    };
+    for is_stopped in [true, false] {
+        let mut open = start(&tempo);
+        let path = open.files[0].clone();
+        let writable = fs::metadata(&path).unwrap().permissions();
+        let saved = if is_stopped {
+            stop(&mut open)
+        } else {
+            crate::testing::set_read_only(&path).unwrap();
+            // Root can write to it anyway.
+            if fs::File::options().write(true).open(&path).is_ok() {
+                continue;
+            }
+            open.save()
+        };
+        fs::set_permissions(&path, writable).unwrap();
+        assert_eq!(saved, [false], "{is_stopped}");
+        let issues = open.issues().concat();
+        assert!(issues.contains("The subtracks are saved"), "{issues}");
+        assert_eq!(open.sheet(), SHEET);
+        let list = || stored(&path, Location::Vorbis, "H2_SUBTRACKS");
+        assert_eq!(list().as_deref(), Some(&*tempo));
+        assert_eq!(open.value(2, Field::Bpm), "90");
+        assert_eq!(open.records().other_count(), 1, "{is_stopped}");
+
+        assert_eq!(open.save(), [true], "{is_stopped}");
+        assert_eq!(list(), None);
+        assert_eq!(
+            (open.value(2, Field::Bpm), open.sheet()),
+            ("90".into(), SHEET.to_owned())
+        );
+        assert_eq!(open.issues(), [""; 0]);
+        assert_eq!(open.save(), [true; 0]);
+    }
+
+    let mut open = start(HELIUM);
+    assert_eq!(stop(&mut open), [true; 0]);
+    assert_eq!(open.issues(), [""; 0]);
+    assert_eq!(open.records().other_count(), 1);
+    assert_eq!(open.save(), [true]);
 }
 
 /// The sheet comes first and the tags after it, so that one of them has the list at any time.

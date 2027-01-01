@@ -2017,8 +2017,8 @@ msgstr "Flera redigerade rader gäller den här filen. Redigera bara en"
 
 #: src/library/saving.rs
 #, rust-format
-msgid "The CUE sheet beside the file has the new values, but its tags could not be changed: {reason}"
-msgstr "CUE-filen bredvid filen har de nya värdena, men filens taggar kunde inte ändras: {reason}"
+msgid "The subtracks are saved, but the tags of the file could not be changed: {reason}"
+msgstr "Delspåren har sparats, men filens taggar kunde inte ändras: {reason}"
 
 #: src/library/saving.rs
 msgid "Metadata writer panicked"

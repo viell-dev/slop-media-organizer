@@ -2013,7 +2013,7 @@ msgstr ""
 
 #: src/library/saving.rs
 #, rust-format
-msgid "The CUE sheet beside the file has the new values, but its tags could not be changed: {reason}"
+msgid "The subtracks are saved, but the tags of the file could not be changed: {reason}"
 msgstr ""
 
 #: src/library/saving.rs

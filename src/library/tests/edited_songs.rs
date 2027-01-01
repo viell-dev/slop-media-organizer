@@ -791,8 +791,8 @@ fn both_lists_change_or_the_reason_names_the_other_one() {
         outcome.into_iter().collect()
     });
     assert_eq!(saved, [false]);
-    let reason = "0: The CUE sheet beside the file has the new values, but its tags could not be \
-                  changed: The save was stopped";
+    let reason = "0: The subtracks are saved, but the tags of the file could not be changed: The \
+                  save was stopped";
     assert_eq!(open.issues(), [reason]);
     assert_eq!(open.sheet(), edited.replace("Tide", "Low Tide"));
     assert_eq!(sheets_in_tags(&open.files[0]), [edited]);
