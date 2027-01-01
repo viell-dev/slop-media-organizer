@@ -472,8 +472,9 @@ fn follows_tag_mapping(library: &Rc<Library>, recording: &Path) {
     counts(4);
 
     let [no_room, removed] = [
-        "The list of Helium has no room for these subtracks, and stays as it is.",
-        "The list of Helium is removed.",
+        "The list of Helium Music Manager in its tags has no room for these subtracks, and stays as \
+         it is.",
+        "The list of Helium Music Manager in its tags is removed.",
     ];
     let editor = open(library, name);
     assert!(!editor.note.text().contains("Helium"));

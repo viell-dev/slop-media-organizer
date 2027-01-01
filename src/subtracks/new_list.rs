@@ -88,9 +88,14 @@ impl Known {
     #[must_use]
     pub fn helium_note(&self, starts: impl Iterator<Item = Position>) -> Option<&'static str> {
         match self.helium? {
-            Use::Take => Some(tr!("The list of Helium is removed.")),
+            Use::Take => Some(tr!(
+                // Translators: “Its” refers to the audio file.
+                "The list of Helium Music Manager in its tags is removed."
+            )),
             Use::Update if !helium::has_room(starts) => Some(tr!(
-                "The list of Helium has no room for these subtracks, and stays as it is."
+                // Translators: “Its” refers to the audio file.
+                "The list of Helium Music Manager in its tags has no room for these subtracks, and \
+                 stays as it is."
             )),
             _ => None,
         }

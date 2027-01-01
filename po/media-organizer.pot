@@ -2843,12 +2843,14 @@ msgstr ""
 msgid "Choose where to save the subtracks"
 msgstr ""
 
+#. Translators: “Its” refers to the audio file.
 #: src/subtracks/new_list.rs
-msgid "The list of Helium is removed."
+msgid "The list of Helium Music Manager in its tags is removed."
 msgstr ""
 
+#. Translators: “Its” refers to the audio file.
 #: src/subtracks/new_list.rs
-msgid "The list of Helium has no room for these subtracks, and stays as it is."
+msgid "The list of Helium Music Manager in its tags has no room for these subtracks, and stays as it is."
 msgstr ""
 
 #. Translators: “It” is the CUE sheet being imported.
@@ -8051,7 +8053,7 @@ msgid "The tag has the pictures of all these fields."
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
-msgid "The subtracks come from the first of these that a file has: the CUE file beside it, a CUE sheet in its tags, its chapters, the list of Helium."
+msgid "The subtracks come from the first of these that a file has: the CUE file beside it, a CUE sheet in its tags, its chapters, the list of Helium Music Manager."
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
