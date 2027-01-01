@@ -1,6 +1,6 @@
 [package]
 name = "media-organizer"
-version = "0.1.0-beta.4"
+version = "0.1.0-beta.5"
 edition = "2024"
 rust-version = "1.100.1"
 description = "Organize, tag and play your music and the video around it, on Linux and Windows"
