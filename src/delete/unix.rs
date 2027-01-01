@@ -38,7 +38,7 @@ fn reason(error: glib::Error) -> io::Error {
 }
 
 /// Delete an empty folder, but not a link that has taken its place.
-pub(super) fn remove_folder(path: &Path) -> io::Result<()> {
+pub(crate) fn remove_folder(path: &Path) -> io::Result<()> {
     fs::remove_dir(path)
 }
 

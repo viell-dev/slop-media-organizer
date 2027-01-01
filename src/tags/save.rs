@@ -322,7 +322,7 @@ mod tests {
             Fields, Location, NativeKey, Use, Version, plan,
             tests::{assert_extra, fixture, payload, seed},
         },
-        testing::symlink,
+        testing::{set_read_only, symlink},
     };
 
     pub(super) type Failure = Box<dyn std::error::Error>;
@@ -351,12 +351,6 @@ mod tests {
 
     pub(super) fn title(data: &Metadata) -> Change {
         change(data, &Fields::from([(Title, vec!["Changed".into()])]))
-    }
-
-    fn set_read_only(path: &Path) -> io::Result<()> {
-        let mut permissions = fs::metadata(path)?.permissions();
-        permissions.set_readonly(true);
-        fs::set_permissions(path, permissions)
     }
 
     #[test]

@@ -1405,6 +1405,22 @@ fn a_file_that_is_in_use_is_named_by_its_old_path() {
     });
 }
 
+/// Explorer does this to a folder that gets an icon of its own, and Windows deletes none like that.
+#[cfg(windows)]
+#[test]
+fn a_read_only_folder_is_removed_once_it_is_empty() {
+    let place = Place::new();
+    for folder in ["Old", "Old/Scans"] {
+        testing::set_read_only(&place.here(folder)).unwrap();
+    }
+    control(|control| {
+        let renames = place.renames();
+        let work = place.work(&place.here("New"));
+        renames.close(renames.run(&work, control).unwrap()).unwrap();
+        assert_eq!(tree(place.here.path()), files(&RENAMED));
+    });
+}
+
 /// Windows does not rename a folder while a program has a file in it open.
 #[cfg(windows)]
 #[test]
