@@ -39,6 +39,12 @@ impl Records {
         self.blocked.get(&self.place(record))
     }
 
+    /// Whether the last save or Try Again could not read the file as the recording that was opened.
+    pub(super) fn is_unavailable(&self, record: RecordId) -> bool {
+        let block = self.blocked(record);
+        block.is_some_and(|block| block.unavailable.is_some())
+    }
+
     pub(crate) fn unavailable(&mut self, record: RecordId, why: Unavailable) {
         let file = self.place(record);
         self.blocked.entry(file).or_default().unavailable = Some(why);

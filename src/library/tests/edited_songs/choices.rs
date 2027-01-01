@@ -535,8 +535,7 @@ fn a_move_that_ends_halfway_goes_on_with_the_next_save() {
         assert_eq!(open.save(), [true; 0], "{about}");
     }
 
-    // Another reason than a stop is the same. With nothing in the sheet to write, the file is as
-    // every other one that could not be saved.
+    // Another reason than a stop is the same, also with nothing in the sheet to write.
     for is_there in [false, true] {
         let mut open = start();
         let path = open.files[0].clone();
@@ -544,14 +543,67 @@ fn a_move_that_ends_halfway_goes_on_with_the_next_save() {
             fs::write(path.with_extension("cue"), SHEET).unwrap();
             open.fill(vec![Some(Kept::default())], |rows| rows);
         }
+        let writable = fs::metadata(&path).unwrap().permissions();
         crate::testing::set_read_only(&path).unwrap();
         // Root can write to it anyway.
         if fs::File::options().write(true).open(&path).is_ok() {
             continue;
         }
-        assert_eq!(open.save(), [false]);
-        let again = if is_there { &[][..] } else { &[false] };
-        assert_eq!([open.save(), open.save()], [again, again], "{is_there}");
+        for _ in 0..3 {
+            assert_eq!(open.save(), [false], "{is_there}");
+            assert_eq!(open.issues().len(), 1, "{is_there}");
+        }
+        fs::set_permissions(&path, writable).unwrap();
+        assert_eq!(open.save(), [true], "{is_there}");
+        assert_eq!(open.save(), [true; 0], "{is_there}");
+    }
+}
+
+/// With only songs open, the rest of their file is none of what the user has asked for.
+#[test]
+fn a_file_is_left_alone_without_the_edit_of_its_song_that_failed() {
+    let mut open = Open::from_library(KINDS[0].folder(&[("CUESHEET", SHEET)]), &["a.flac"]);
+    open.set_custom(chosen(&[("CUESHEET", Use::Take)]));
+    open.fill(vec![Some(Kept::default())], |rows| Opened {
+        file: false,
+        ..rows
+    });
+    open.edit(0, Title, "Tide");
+    // The new sheet cannot have its name.
+    let sheet = open.files[0].with_extension("cue");
+    fs::create_dir(&sheet).unwrap();
+    assert_eq!([open.save(), open.save()], [[false]; 2]);
+    fs::remove_dir(sheet).unwrap();
+    assert_eq!(open.grid.undo(), 1);
+    assert_eq!(open.save(), [true; 0]);
+    assert_eq!(open.issues(), [""; 0]);
+}
+
+/// The drive can be away during a save. The user can go on without a file that has edits, which then
+/// stays as it is.
+#[test]
+fn an_unavailable_file_is_still_to_be_saved_unless_its_edits_are_discarded() {
+    for is_edited in [false, true] {
+        let mut open = Open::from_library(KINDS[0].folder(&[("CUESHEET", SHEET)]), &["a.flac"]);
+        open.set_custom(chosen(&[("CUESHEET", Use::Take)]));
+        if is_edited {
+            open.edit(1, Title, "Tide");
+        }
+        let path = open.files[0].clone();
+        let away = path.with_extension("away");
+        fs::rename(&path, &away).unwrap();
+        assert_eq!([open.save(), open.save()], [[false]; 2], "{is_edited}");
+        if is_edited {
+            let cells: Vec<_> = open.grid.changes().map(|(cell, _)| cell).collect();
+            open.grid.discard_edits(cells);
+            assert_eq!(open.save(), [true; 0]);
+            continue;
+        }
+        fs::rename(&away, &path).unwrap();
+        assert_eq!(open.save(), [true]);
+        assert_eq!(stored(&path, Location::Vorbis, "CUESHEET"), None);
+        assert_eq!(open.issues(), [""; 0]);
+        assert_eq!(open.save(), [true; 0]);
     }
 }
 

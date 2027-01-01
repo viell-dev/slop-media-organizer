@@ -54,8 +54,6 @@ pub struct Outcome {
 pub struct SavedSongs {
     /// The sheet that is beside the file now.
     pub sheet: Option<Beside>,
-    /// Whether the save changed the sheet, or what the library keeps for them.
-    pub changed: bool,
     /// What the library keeps for them now, or why the edits were not saved.
     pub result: Result<Vec<KeptSong>, String>,
 }
@@ -87,7 +85,7 @@ impl Outcome {
         };
         let songs_saved = songs.result.is_ok();
         let songs = grid.update_source(|records: &mut Records| {
-            records.saved_songs(record, (songs.sheet, songs.changed), songs.result);
+            records.saved_songs(record, songs.sheet, songs.result);
             records.songs_beside(record)
         });
         for song in songs.into_iter().flatten().filter(|_| songs_saved) {
@@ -299,7 +297,6 @@ impl Job {
             unavailable: None,
             songs: self.songs.as_ref().map(|songs| SavedSongs {
                 sheet: songs.sheet.clone(),
-                changed: false,
                 result: Err(reason.to_owned()),
             }),
         }
@@ -538,7 +535,7 @@ impl Saver {
         }
         let mut tags = None;
         let result = self.save(job, stop, &mut tags);
-        let is_kept = |songs: &SavedSongs| songs.result.is_err() || songs.changed;
+        let is_kept = |songs: &SavedSongs| songs.result.is_err() || job.changes_songs();
         if let Err(Failure::Tags(tags::Error::Stopped)) = result
             && !songs.as_ref().is_some_and(is_kept)
         {
@@ -591,7 +588,6 @@ impl Saver {
             let kept = &job.songs_in_tags()?.kept;
             Some(SavedSongs {
                 sheet: job.songs.as_ref()?.sheet.clone(),
-                changed: result.is_ok() && job.changes_songs(),
                 result: result.clone().map(|_| kept.after.clone()),
             })
         });
@@ -624,11 +620,7 @@ impl Saver {
                 Err(Failure::Other(error)) => Err(error),
             }
         });
-        SavedSongs {
-            sheet,
-            changed: result.is_ok() && job.changes_songs(),
-            result,
-        }
+        SavedSongs { sheet, result }
     }
 
     fn save_sheet(
@@ -862,7 +854,7 @@ pub fn save_in_file(
     entry.kept.apply(changes);
     if let Some(songs) = songs {
         entry.kept.set_songs(songs.result.clone()?);
-        records.saved_songs(record, (songs.sheet, songs.changed), songs.result);
+        records.saved_songs(record, songs.sheet, songs.result);
     }
     let data = records.metadata(record).expect("the file was read");
     let entry = as_saved(entry, data, records.sheet(record).cloned(), &path);

@@ -1189,8 +1189,8 @@ fn the_number_beside_a_total_decides_about_it() {
     assert_eq!(invalid(&grid), [true, false]);
 }
 
-/// Such a file has something that the choices for metadata change. One that could not be saved has
-/// to be edited before the next save includes it.
+/// Such a file has something that the choices for metadata change. The next save includes one that could
+/// not be saved, also without an edit.
 #[test]
 fn a_save_includes_files_without_an_edit() {
     let names = ["a.mp3", "b.mp3", "c.mp3", "d.mp3"];
@@ -1232,7 +1232,7 @@ fn a_save_includes_files_without_an_edit() {
         records.saved(RecordId(2), None, Err("disk full".to_owned()));
         records.set(RecordId(3), Ok(tagged(TagKind::Id3v22, Fields::new())));
     });
-    assert_eq!(review(&grid), (1, vec![3]));
+    assert_eq!(review(&grid), (1, vec![2, 3]));
     let failed = "Failed to save: c.mp3: disk full";
     assert_eq!(reasons(&grid)[0], failed);
     let title = CellId {

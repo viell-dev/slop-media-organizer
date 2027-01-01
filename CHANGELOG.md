@@ -10,6 +10,11 @@ uses [Semantic Versioning](https://semver.org/).
 - On Windows, **Delete Permanently** also deletes read-only files on a network drive. They stayed with
   "Access is denied", while those on other drives went
   ([#734](https://github.com/viell-dev/slop-media-organizer/issues/734)).
+- If a save fails for a file that you have not edited, the next **Save** in the tag editor tries it
+  again. It left the file out and closed the editor, as if all files were written
+  ([#735](https://github.com/viell-dev/slop-media-organizer/issues/735)).
+- The tooltip of **Info** in the tag editor counts a file with subtracks once
+  ([#735](https://github.com/viell-dev/slop-media-organizer/issues/735)).
 
 ## [0.1.0-beta.5] - 2027-01-01
 
