@@ -143,6 +143,41 @@ fn a_read_only_folder_goes_unless_something_is_in_it() {
     }
 }
 
+/// Windows does so on its own drives, and refuses it on a network drive.
+#[cfg(windows)]
+#[test]
+fn a_read_only_file_goes_unless_something_else_keeps_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let share = crate::testing::shared(dir.path());
+    for dir in [Some(dir.path().to_owned()), share].into_iter().flatten() {
+        let [album, other] = ["Album", "Other.flac"].map(|name| dir.join(name));
+        let [first, second, link] =
+            ["1.flac", "CD 2/2.flac", "3.flac"].map(|name| album.join(name));
+        for file in [&other, &first, &second] {
+            write(file, 1);
+        }
+        symlink(&other, &link).unwrap();
+        for file in [&first, &second, &link] {
+            set_read_only(file).unwrap();
+        }
+        let find = || find(What::Folder(album.clone()), &Guard::default()).unwrap();
+        let locked = Locked::kept(second.parent().unwrap());
+        let deleted = delete(find());
+        drop(locked);
+        assert_eq!(reasons(&deleted), [(second.as_path(), "refused")]);
+        let kept = ["Album/", "Album/CD 2/", "Album/CD 2/2.flac", "Other.flac"];
+        assert_eq!(left(&dir), kept);
+        let is_read_only = |file| fs::metadata(file).unwrap().permissions().readonly();
+        assert!(is_read_only(&second), "it is as it was");
+
+        let deleted = delete(find());
+        assert!(deleted.left.is_empty() && deleted.gone.have(&album));
+        assert_eq!(left(&dir), ["Other.flac"]);
+        assert!(!is_read_only(&other), "only the link was");
+        fs::remove_file(other).unwrap();
+    }
+}
+
 #[test]
 fn of_a_link_only_the_link_goes() {
     let dir = tempfile::tempdir().unwrap();

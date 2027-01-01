@@ -375,7 +375,7 @@ impl Item {
         }
         let deleted = match (way, part.kind) {
             (Way::Trash, _) => system::trash(&part.path),
-            (Way::Forever, Kind::File) => fs::remove_file(&part.path),
+            (Way::Forever, Kind::File) => system::remove_file(&part.path),
             (Way::Forever, Kind::Link) => system::remove_link(&part.path),
             (Way::Forever, Kind::Folder) => remove_folder(&part.path),
         };
