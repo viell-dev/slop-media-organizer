@@ -9,8 +9,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Several Swedish texts are clearer after a first part of them was read
   ([#653](https://github.com/viell-dev/slop-media-organizer/issues/653)). A question about unsaved
-  changes now asks whether to close the window without saving them, the Enter key is called Enter
-  everywhere, and the button for a new version is **Uppdatera**.
+  changes now asks whether to close the window without saving them, the keys are called Enter and
+  Mellanslag everywhere, and the button for a new version is **Uppdatera**.
 
 ### Fixed
 

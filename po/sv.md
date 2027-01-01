@@ -10,9 +10,9 @@ and the words that come up again and again, so that one thing has the same name 
 - Only the first word of a title, a button or a menu item has a capital, also where English has one
   in each word. In a sentence, a label that it names keeps its capital.
 - Quotes are ”…” on both sides. The ellipsis (…), the dots (·) and the units stay.
-- Keys have the names that GTK gives them: Ctrl, Alt, Skift, Blanksteg, Upp, Ned, Vänster, Höger,
-  Delete, Escape, Page Up, Page Down. Only Enter is not “Retur”. The packages that bring GTK along
-  rename it in GTK's own texts too, see
+- Keys have the names that GTK gives them: Ctrl, Alt, Skift, Upp, Ned, Vänster, Höger, Delete,
+  Escape, Page Up, Page Down. Only Enter is not “Retur”, and Space is “Mellanslag”, as “Blanksteg”
+  is the character. The packages that bring GTK along rename both in GTK's own texts too, see
   [`gtk_translations.py`](../packaging/gtk_translations.py).
 - A question is in the imperative, as its button: “Ersätt spellistan?”.
 - “Markerad” with a number agrees with what is selected, not with the whole: “1 av 5 filer markerad”,
@@ -88,7 +88,7 @@ The first table was agreed with the maintainer.
 | computed column         | beräknad kolumn                    |                                                                                                                |
 | pattern, placeholder    | mönster, platshållare              |                                                                                                                |
 | cleanup rule            | rensningsregel                     |                                                                                                                |
-| Uppercase, Lowercase    | Versaler, Gemener                  | Title case is “Stor bokstav i varje ord”, sentence case “Stor bokstav först”.                                  |
+| Uppercase, Lowercase    | Versaler, Gemener                  | Title case is “Inledande versaler”, sentence case “Meningsform”.                                               |
 | preset, default         | förinställning, standard           |                                                                                                                |
 | Preview                 | Förhandsvisning                    |                                                                                                                |
 | Save Information        | Information om sparandet           |                                                                                                                |

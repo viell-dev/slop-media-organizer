@@ -5145,7 +5145,7 @@ msgstr "Fillista"
 
 #: src/ui/canvas/imp.rs
 msgid "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move without selecting and Ctrl+Space to select or deselect a row."
-msgstr "Använd piltangenterna för att gå mellan rader, Skift för att utöka markeringen, Ctrl för att gå utan att markera och Ctrl+Blanksteg för att markera eller avmarkera en rad."
+msgstr "Använd piltangenterna för att gå mellan rader, Skift för att utöka markeringen, Ctrl för att gå utan att markera och Ctrl+Mellanslag för att markera eller avmarkera en rad."
 
 #: src/ui/canvas/imp.rs
 msgid "Use arrow keys to move and Shift with arrows to extend the selection. Type or press F2 to edit, F4 to split names or choose a release type, status or medium, and Alt+Up and Alt+Down to move rows."
@@ -5274,7 +5274,7 @@ msgstr "rad {row}, kolumn {column} till rad {last_row}, kolumn {last_column}"
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
 msgid "{cell}. Selected {cells}."
-msgstr "{cell}. Markerat: {cells}."
+msgstr "{cell}. Markerade {cells}."
 
 #: src/ui/canvas/imp/accessibility.rs
 #, rust-format
@@ -5378,11 +5378,11 @@ msgstr "Gemener"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/rename/part.rs src/ui/wizard/commands.rs
 msgid "Title Case"
-msgstr "Stor bokstav i varje ord"
+msgstr "Inledande versaler"
 
 #: src/ui/canvas/imp/bulk.rs src/ui/wizard/commands.rs
 msgid "Sentence Case"
-msgstr "Stor bokstav först"
+msgstr "Meningsform"
 
 #: src/ui/canvas/imp/bulk.rs
 msgid "Move Rows Up"
@@ -6668,11 +6668,6 @@ msgstr "Du kan ångra dina val i redigeraren. Inget skrivs till filerna förrän
 msgid "Try Again"
 msgstr "Försök igen"
 
-#. Translators: The edit removes the value.
-#: src/ui/cells/recovery.rs
-msgid "(clear)"
-msgstr "(töm)"
-
 #: src/ui/cells/recovery.rs
 msgid "Use the editor for splits, pictures, subtracks and values kept only in the library."
 msgstr "Använd redigeraren för uppdelningar, bilder, delspår och värden som bara finns i biblioteket."
@@ -6995,7 +6990,7 @@ msgstr "Börja om"
 
 #: src/ui/cells/tempo/tap.rs
 msgid "Press Space or click Tap on each beat."
-msgstr "Tryck på Blanksteg eller klicka på Knacka vid varje taktslag."
+msgstr "Tryck på Mellanslag eller klicka på Knacka vid varje taktslag."
 
 #: src/ui/cells/tempo/tap.rs
 msgid "Tap at least twice"
@@ -10557,7 +10552,7 @@ msgstr "Som i taggen"
 
 #: src/ui/rename/part.rs
 msgid "Sentence case"
-msgstr "Stor bokstav först"
+msgstr "Meningsform"
 
 #: src/ui/rename/part.rs
 msgid "UPPERCASE"
@@ -11598,7 +11593,7 @@ msgstr "Ersätt {text} med {with}, {systems}"
 #. Translators: Space, Shift and Ctrl are keys. Set All Fields is a menu.
 #: src/ui/settings/mapping.rs
 msgid "Space hides or shows a tag without changing how it is saved. Select several rows with Shift or Ctrl. Set All Fields applies to every tag in a selected group."
-msgstr "Blanksteg döljer eller visar en tagg utan att ändra hur den sparas. Markera flera rader med Skift eller Ctrl. Ställ in alla fält gäller varje tagg i en markerad grupp."
+msgstr "Mellanslag döljer eller visar en tagg utan att ändra hur den sparas. Markera flera rader med Skift eller Ctrl. Ställ in alla fält gäller varje tagg i en markerad grupp."
 
 #. Translators: Reset Page is a button. Default is what the column Fields says then.
 #: src/ui/settings/mapping.rs
