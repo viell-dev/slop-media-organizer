@@ -219,7 +219,17 @@ fn a_list_with_the_same_subtracks_gets_their_values() {
 #[test]
 fn what_goes_with_the_field_is_known_before_the_save() {
     let helium = HELIUM.replacen("<Rating>0<", "<Rating>4<", 1);
+    let genre = helium.replacen("<Rating>", "<Genre>Jazz</Genre>\n<Rating>", 2);
     for usage in [Use::Take, Use::Remove] {
+        // The second song goes as it is joined with the first one, and the list goes with them.
+        let dir = KINDS[0].folder(&[("CUESHEET", SHEET), ("H2_SUBTRACKS", &genre)]);
+        let path = dir.path().join("a.flac");
+        let mut recording = Recording::open(dir, path).in_library();
+        recording.custom = chosen(&[("H2_SUBTRACKS", usage)]);
+        let effects = recording.effects(&[place(0, Some(1))], &SongEdits::new(), TAGS);
+        assert_eq!(effects.lost, ["1. Genre: Jazz", "1. Rating: 4"]);
+        assert!(matches!(effects.removed[..], [Source::Helium(_)]));
+
         let dir = KINDS[0].folder(&[("CUESHEET", SHEET), ("H2_SUBTRACKS", &helium)]);
         let path = dir.path().join("a.flac");
         let mut recording = Recording::open(dir, path).in_library();
