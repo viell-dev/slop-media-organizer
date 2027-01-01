@@ -75,10 +75,10 @@ For each file, the app writes a copy with the new tags beside it, reads that cop
 then puts it in the place of the file. So a file is either saved in full or left as it was. The
 copy needs as much free room as the file has, which matters for long videos.
 
-There is one exception. A save that changes both a `.cue` file and the tags of the audio file
-beside it has two such steps, and the `.cue` file comes first. If the save stops or fails between
-them, the `.cue` file is done and the audio file is as it was, which **Tag editor issues** says.
-Subtracks that were to
+There is one exception. A save that changes both the subtracks in a `.cue` file and the tags of the
+audio file beside it has two such steps, and the `.cue` file comes first, with what only the library
+can store for the subtracks. If the save stops or fails between them, the subtracks are saved and
+the audio file is as it was, which **Tag editor issues** says. Subtracks that were to
 [move out of the tags](./subtracks.md#choose-what-happens-to-lists-in-the-tags) are in both places
 then. Choose **Save** again to finish that.
 

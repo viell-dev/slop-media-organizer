@@ -48,8 +48,8 @@ pub struct Records {
     progress: Progress,
     /// Why the last save of a file failed, until the file is edited again.
     unsaved: HashMap<RecordId, String>,
-    /// The files of which a save has written the sheet beside them, but not the tags. The next one
-    /// does the rest.
+    /// The files of which a save has changed the sheet beside them, or what the library has for the
+    /// songs in it, but not the tags. The next one does the rest.
     halfway: HashSet<usize>,
     /// What a failed save found, including for edits that Undo can bring back.
     blocked: HashMap<usize, Blocked>,
@@ -465,17 +465,16 @@ impl Records {
     }
 
     /// Take the result of saving the songs in the file of a valid record: what the library keeps for
-    /// them, or why their edits could not be saved. `sheet` is the one beside the file by then.
+    /// them, or why their edits could not be saved. `sheet` is the one beside the file by then, and
+    /// `changed` whether the save changed that or what the library keeps.
     pub fn saved_songs(
         &mut self,
         record: RecordId,
-        sheet: Option<Beside>,
+        (sheet, changed): (Option<Beside>, bool),
         result: Result<Vec<KeptSong>, String>,
     ) {
         let file = self.rows[record.0 as usize].file;
         let entry = &mut self.entries[file];
-        let text = |sheet: &Option<Beside>| sheet.as_ref().and_then(|sheet| sheet.text.clone());
-        let is_written = text(&entry.sheet) != text(&sheet);
         entry.sheet = sheet;
         let result = result.map(|songs| {
             if let Some(kept) = &mut entry.kept {
@@ -493,7 +492,7 @@ impl Records {
                 // The first song can stand for the file, of which the tags are still to do.
                 if let Some(reason) = known {
                     self.unsaved.insert(row, reason);
-                    self.halfway.extend(is_written.then_some(file));
+                    self.halfway.extend(changed.then_some(file));
                 }
             }
             // One reason is enough if they are saved together with the file.
