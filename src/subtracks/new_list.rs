@@ -43,7 +43,7 @@ pub struct Known {
     pub songs: Vec<Listed>,
     /// Where it has a list.
     pub places: Places,
-    /// Whether its tags have one, also in the field of Helium.
+    /// Whether its tags have a list, including one in a field the user added.
     pub in_tags: bool,
     /// Whether the settings take a CUE sheet out of its tags.
     pub sheet_goes: bool,
@@ -226,8 +226,8 @@ impl InTags {
 }
 
 /// Where the songs go whose list, `found`, a save is to take out of the tags of a file, if that has a
-/// place for them. The text of a CUE sheet goes into one beside the file as it is, and the list of
-/// Helium to where a new one would be.
+/// place for them. The text of a CUE sheet goes into one beside the file as it is, and an XML list
+/// goes where a new list would go.
 pub(crate) fn destination(
     data: &Metadata,
     found: &Found,

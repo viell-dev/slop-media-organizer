@@ -160,6 +160,9 @@ fn a_song_has_its_own_tags_and_those_of_its_recording() {
         &[&sheet],
     );
     put(&old, NativeKey::new(Location::Vorbis, "SHELF"), &["B 3"]);
+    let extra = NativeKey::new(Location::Vorbis, "MY_CUE");
+    put(&old, extra.clone(), &[&sheet]);
+    scene.custom.add_key(Field::Subtracks, &extra).unwrap();
     // Some values are only in the library.
     let one = |field, value: &str| {
         let value = KeptValue {
@@ -214,6 +217,7 @@ fn a_song_has_its_own_tags_and_those_of_its_recording() {
         let texts: BTreeSet<_> = texts.filter(|key| key.starts_with("TXXX:")).collect();
         assert!(texts.contains("TXXX:SHELF"), "{texts:?}");
         assert!(!texts.contains("TXXX:CUESHEET"), "{texts:?}");
+        assert!(!texts.contains("TXXX:MY_CUE"), "{texts:?}");
     }
     assert!(!old.with_extension("cue").exists());
 }

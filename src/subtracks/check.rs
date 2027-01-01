@@ -32,6 +32,7 @@ pub fn check(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> Opt
             detail: None,
         });
     }
+    let problem = check_lists(file, beside, length);
     let lists = all_keys(file).filter(|stored| stored.usage.reads());
     let fields = lists.filter_map(|stored| {
         let key = stored.source.key()?;
@@ -50,15 +51,25 @@ pub fn check(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> Opt
         broken.then(|| key.name.to_string())
     });
     let fields: Vec<_> = fields.collect();
-    if !fields.is_empty() {
-        return Some(Mismatch {
-            reason: tr!(
-                "The app could not read the subtracks in {fields}",
-                fields = fields.join(", ")
-            ),
-            detail: None,
-        });
+    if fields.is_empty() {
+        return problem;
     }
+    let unreadable = tr!(
+        "The app could not read the subtracks in {fields}",
+        fields = fields.join(", ")
+    );
+    if let Some(mut problem) = problem {
+        problem.reason = format!("{}. {unreadable}", problem.reason);
+        return Some(problem);
+    }
+    Some(Mismatch {
+        reason: unreadable,
+        detail: None,
+    })
+}
+
+/// What does not fit among the lists the app can read.
+fn check_lists(file: InFile<'_>, beside: Option<&Beside>, length: Duration) -> Option<Mismatch> {
     let all: Vec<_> = all(file, beside, length).collect();
     let beyond = all.iter().find(|found| found.beyond > 0);
     if let Some(Found { source, beyond, .. }) = beyond {

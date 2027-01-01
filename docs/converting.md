@@ -39,6 +39,11 @@ The new files get all tags and pictures of the old ones, stored where
 Tags about the old file itself, such as the program that made it, do not come along. Files beside
 the songs, such as lyrics in a `.lrc` file, are not copied.
 
+When you convert a whole recording, its [subtracks](./subtracks.md) go where the new format stores
+them. Other fields you added to **Subtracks** come along as text, even if the app cannot read the
+list, unless you chose **Remove**. If the new file has no place for them, the window names them. A
+song you save on its own gets no list of the songs in the recording.
+
 A file is left out if there is one with its new name already, and the table says so before you
 start.
 

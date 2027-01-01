@@ -114,11 +114,11 @@ or values. Nothing is split before you ask for it there.
 
 ### Subtracks
 
-**Where new subtracks are saved** is **In the tags of the audio file** at first. The other choice
-is **In a CUE file beside it**. It counts for a file that has no
+**Where new subtracks are saved** is **In the tags of the audio file** at first. The other choice is
+**In a CUE file beside it**. It counts for a file that has no
 [subtracks](./subtracks.md#mark-the-songs-of-a-recording) yet, and the window for them can still
-change it for one file. It also counts where a save [moves a list of
-Helium](./subtracks.md#choose-what-happens-to-lists-in-the-tags).
+change it for one file. It also counts where a save [moves an XML
+list](./subtracks.md#choose-what-happens-to-lists-in-the-tags).
 
 ## Playback
 

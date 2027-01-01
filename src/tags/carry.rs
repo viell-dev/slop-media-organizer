@@ -108,7 +108,7 @@ pub(crate) fn carry(
     }
     let mut items = Vec::new();
     if parts.tags {
-        items = other_texts(data, file, &values, notes);
+        items = other_texts(original, file, &values, notes);
     }
     let mut edit = None;
     if parts.pictures {
@@ -279,56 +279,86 @@ fn is_technical(name: &str) -> bool {
     TECHNICAL.contains(&&*name) || TECHNICAL_STARTS.iter().any(|start| name.starts_with(start))
 }
 
-/// The texts of a file that belong to no tag, under the keys that they get in the new one. It gets
-/// these `values` for its tags.
+/// Keep the key of a text in the same kind of metadata. Otherwise give it a key for its name.
+fn other_key(from: Location, key: &str, to: Location) -> Option<NativeKey> {
+    if from == to {
+        return (to != Location::Id3 || key.contains(':')).then(|| NativeKey::new(to, key));
+    }
+    NativeKey::named(to, own_name(from, key)?)
+}
+
+/// Whether something else has this key in the new file or the settings rule it out.
+fn taken(file: InFile<'_>, key: &NativeKey, values: &Fields, added: bool) -> bool {
+    let kind = file.kind_after(key.location, None);
+    let mut owners = file.custom.owners(kind, &key.name).peekable();
+    if added {
+        // Never put the text of an added field in place of a list or another tag.
+        return subtracks::is_source(key.location, &key.name)
+            || file.custom.rules().remove_unmapped && owners.peek().is_none()
+            || owners
+                .any(|(field, slot)| field != Field::Subtracks || slot.key.usage == Use::Remove);
+    }
+    owners.any(|(field, slot)| {
+        matches!(slot.key.usage, Use::Remove | Use::Take) || values.contains_key(&field)
+    })
+}
+
+/// Texts that belong to no tag and added fields that do not supply the list being converted.
+/// The new file gets these `values` for its tags.
 fn other_texts(
-    data: &Metadata,
+    original: Original<'_>,
     file: InFile<'_>,
     values: &Fields,
     notes: &mut Vec<String>,
 ) -> Vec<(NativeKey, Vec<String>)> {
     let custom: &Custom = file.custom;
-    let Some(to) = main_metadata(file).filter(|_| !custom.rules().remove_unmapped) else {
-        return Vec::new();
-    };
+    let data = original.data;
+    let mut lists = subtracks::find(data.in_file(), None, data.properties.duration()).peekable();
+    let target = main_metadata(file);
     let mut items: Vec<(NativeKey, Vec<String>)> = Vec::new();
     let mut lost: Vec<Cow<'_, str>> = Vec::new();
     for (kind, stored) in data.tags.iter() {
         let from = kind.location();
         for key in stored.keys() {
-            let is_list = subtracks::is_source(from, key) || subtracks::is_chapter(from, key);
-            let texts = stored.values(key);
-            let texts: Vec<_> = texts.into_iter().filter(|text| !text.is_empty()).collect();
-            let has_owner = custom.owners(kind, key).next().is_some();
-            if is_list
-                || has_owner
-                || texts.is_empty()
+            if subtracks::is_source(from, key) {
+                continue;
+            }
+            let mut owners = custom.owners(kind, key);
+            let added = match owners.next() {
+                Some((Field::Subtracks, _)) if owners.next().is_none() => true,
+                Some(_) => continue,
+                None => false,
+            };
+            if added {
+                // A song extracted from a recording never gets the list of the whole recording.
+                let first = lists.peek().and_then(|list| list.source.key());
+                if original.song.is_some()
+                    || data.in_file().list_use(from, key) == Use::Remove
+                    || first.is_some_and(|first| first.location == from && &*first.name == key)
+                {
+                    continue;
+                }
+            } else if custom.rules().remove_unmapped
                 || own_name(from, key).is_some_and(is_technical)
             {
                 continue;
             }
-            // The same kind of metadata has all of its keys, such as a comment with a description.
-            let new = if from == to {
-                Some(NativeKey::new(to, key))
-                    .filter(|key| to != Location::Id3 || key.name.contains(':'))
-            } else {
-                own_name(from, key).and_then(|name| NativeKey::named(to, name))
-            };
-            let Some(new) = new else {
+            let texts = stored.values(key);
+            let texts: Vec<_> = texts.into_iter().filter(|text| !text.is_empty()).collect();
+            if texts.is_empty() {
+                continue;
+            }
+            let Some(new) = target.and_then(|to| other_key(from, key, to)) else {
                 // What is left are the fields of a format, not those of a user.
-                if own_name(from, key).is_some() {
+                if added || target.is_some() && own_name(from, key).is_some() {
                     lost.push(key.into());
                 }
                 continue;
             };
-            // It can be the key of a tag in this kind of metadata, and the settings can take it out.
-            let mut owners = custom.owners(file.kind_after(to, None), &new.name);
-            let is_taken = owners.any(|(field, slot)| {
-                let goes = matches!(slot.key.usage, Use::Remove | Use::Take);
-                goes || values.contains_key(&field)
-            }) || items.iter().any(|(known, _)| known.same(&new));
-            drop(owners);
-            if is_taken {
+            if taken(file, &new, values, added) || items.iter().any(|(known, _)| known.same(&new)) {
+                if added {
+                    lost.push(key.into());
+                }
                 continue;
             }
             items.push((new, texts.into_iter().map(str::to_owned).collect()));
