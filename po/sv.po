@@ -2847,16 +2847,6 @@ msgstr "Taggarna har en CUE-lista som inte delar upp den här filen, till exempe
 msgid "Choose where to save the subtracks"
 msgstr "Välj var delspåren ska sparas"
 
-#. Translators: “Its” refers to the audio file.
-#: src/subtracks/new_list.rs
-msgid "The list of Helium Music Manager in its tags is removed."
-msgstr "Helium Music Managers lista i filens taggar tas bort."
-
-#. Translators: “Its” refers to the audio file.
-#: src/subtracks/new_list.rs
-msgid "The list of Helium Music Manager in its tags has no room for these subtracks, and stays as it is."
-msgstr "Helium Music Managers lista i filens taggar har ingen plats för de här delspåren och ändras inte."
-
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/sheet.rs
 msgid "It is for several audio files."
@@ -2887,6 +2877,11 @@ msgstr "I CUE-listan går det inte att ange den här taggen för ett delspår"
 #: src/subtracks/sheet/edit.rs
 msgid "The CUE sheet has it in one line, without quotation marks in it"
 msgstr "I CUE-listan måste det stå på en rad, utan citattecken"
+
+#: src/subtracks/taken.rs src/ui/library/subtracks/table.rs
+msgctxt "place in a file"
+msgid "Start"
+msgstr "Start"
 
 #: src/tags.rs
 msgid "Musepack from before version 7 is not supported"
@@ -10046,6 +10041,36 @@ msgstr "Listorna över delspår skiljer sig åt. När du sparar får de samma in
 msgid "The subtracks in the tags are removed."
 msgstr "Delspåren i taggarna tas bort."
 
+#. Translators: “Its” refers to the audio file.
+#: src/ui/library/subtracks.rs
+msgid "The list of Helium Music Manager in its tags is removed."
+msgstr "Helium Music Managers lista i filens taggar tas bort."
+
+#. Translators: “Its” refers to the audio file.
+#: src/ui/library/subtracks.rs
+msgid "The CUE sheet in its tags is removed."
+msgstr "CUE-listan i filens taggar tas bort."
+
+#. Translators: After “The CUE sheet in its tags is removed.”
+#: src/ui/library/subtracks.rs
+#, rust-format
+msgid "{count} value is lost, as nothing else has it."
+msgid_plural "{count} values are lost, as nothing else has them."
+msgstr[0] "{count} värde går förlorat, eftersom det inte finns någon annanstans."
+msgstr[1] "{count} värden går förlorade, eftersom de inte finns någon annanstans."
+
+#. Translators: After “The CUE sheet in its tags is removed.” {values} are tags of
+#. subtracks with their values, such as “2. Rating: 4”.
+#: src/ui/library/subtracks.rs
+#, rust-format
+msgid "This is lost, as nothing else has it: {values}."
+msgstr "Det här går förlorat, eftersom det inte finns någon annanstans: {values}."
+
+#. Translators: “Its” refers to the audio file.
+#: src/ui/library/subtracks.rs
+msgid "The list of Helium Music Manager in its tags has no room for these subtracks, and stays as it is."
+msgstr "Helium Music Managers lista i filens taggar har ingen plats för de här delspåren och ändras inte."
+
 #: src/ui/library/subtracks/removal.rs
 msgid "There are no subtracks to remove."
 msgstr "Det finns inga delspår att ta bort."
@@ -10123,11 +10148,6 @@ msgstr "Ljudet ändras inte."
 #: src/ui/library/subtracks/table.rs
 msgid "Type a time such as 5:12.480"
 msgstr "Skriv en tid, till exempel 5:12.480"
-
-#: src/ui/library/subtracks/table.rs
-msgctxt "place in a file"
-msgid "Start"
-msgstr "Start"
 
 #: src/ui/library/subtracks/table.rs
 msgctxt "place in a file"

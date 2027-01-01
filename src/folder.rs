@@ -27,6 +27,7 @@ pub use self::{
     computed::{Computed, ComputedId},
     gain::{Calculated, Calculation, Measured},
     load::{Loaded, Loading, load},
+    new_list::Effects,
     records::{
         Blocked, Changed, FileEdits, Opened, Planned, Progress, Records, SEPARATOR, SongPlan,
         Unavailable, clock, printable_string,

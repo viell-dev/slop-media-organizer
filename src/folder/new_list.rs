@@ -7,7 +7,7 @@ use crate::{
         self, Around, Arranged, Beside, Gone, KeptSong, KeptSongs, Listed, NewList, SheetChange,
         Source, Taken, kept_in_new,
     },
-    tags::{self, Error, Field, Fields, Found, Kept, Metadata, Plan, pictures},
+    tags::{self, Error, Field, Fields, Found, Kept, Metadata, Plan, Use, pictures},
     tr_mark, translation,
 };
 
@@ -24,6 +24,46 @@ pub(crate) struct ListPlan {
     pub kept: KeptSongs,
     /// The lists that move, as the settings say so.
     pub taken: Vec<Taken>,
+    /// Those in the tags that go, which these are among.
+    pub gone: Vec<Gone>,
+}
+
+/// What a save of a [`NewList`] does to the other lists in the tags of its file.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Effects {
+    /// Those that go, as the settings say so.
+    pub removed: Vec<Source>,
+    /// What nothing else has of these, each as a line for the user.
+    pub lost: Vec<String>,
+    /// Whether the list of Helium stays as it is, as it has no room for the songs.
+    pub no_room: bool,
+}
+
+impl Effects {
+    /// Find that out as a save does, with the arguments of `plan_list`. There are none if the save
+    /// would be refused.
+    #[must_use]
+    pub fn of(
+        file: (&OsStr, &Metadata, Option<&Beside>),
+        lists: (&[Listed], &NewList),
+        kept: Option<&Kept>,
+    ) -> Self {
+        let goes = |usage| matches!(usage, Use::Take | Use::Remove);
+        let mut known = subtracks::all_keys(file.1.in_file());
+        if !known.any(|list| goes(list.usage) || matches!(list.source, Source::Helium(_))) {
+            return Self::default();
+        }
+        let Ok(plan) = plan_list(file, lists, (&Fields::new(), None), kept) else {
+            return Self::default();
+        };
+        let gone = plan.gone.into_iter().filter(|gone| goes(gone.usage));
+        let (removed, lost): (_, Vec<_>) = gone.map(|gone| (gone.source, gone.lost)).unzip();
+        Self {
+            removed,
+            lost: lost.concat(),
+            no_room: plan.arranged.no_room,
+        }
+    }
 }
 
 /// Plan to give a recording called `name` this list of songs in place of those that it had `before`,
@@ -111,6 +151,7 @@ pub(crate) fn plan_list(
         tags,
         kept: songs,
         taken,
+        gone,
     })
 }
 

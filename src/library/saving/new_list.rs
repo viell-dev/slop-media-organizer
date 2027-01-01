@@ -39,6 +39,8 @@ pub struct Left {
     /// What the file has now if the list from before still counts, so that the save can be tried
     /// again.
     pub known: Option<Known>,
+    /// The file and the sheet beside it as they are now.
+    pub file: (Metadata, Option<Beside>),
 }
 
 /// One of the places that a save changes.
@@ -157,7 +159,12 @@ pub fn save_new_list(
         let now = Known::new(&data, sheet.as_ref());
         let counts = now.songs == known.songs;
         let known = counts.then_some(now);
-        Left { reason, known }
+        let file = (data.clone(), sheet.clone());
+        Left {
+            reason,
+            known,
+            file,
+        }
     });
     let entry = as_saved(entry, &data, sheet, &path);
     let file = library.unwrap_or_else(|| Edited {
