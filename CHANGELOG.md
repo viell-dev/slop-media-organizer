@@ -11,6 +11,11 @@ uses [Semantic Versioning](https://semver.org/).
   Permanently**, all files in it went, but the empty folder stayed. **Rename Files** left it behind
   after everything in it had moved elsewhere
   ([#720](https://github.com/viell-dev/slop-media-organizer/issues/720)).
+- Songs that were deleted on a network drive are no longer in the library, and songs are not listed
+  once more for each snapshot. A refresh leaves out `#recycle`, `#snapshot` and `@eaDir` of Synology,
+  `@Recycle` and `@Recently-Snapshot` of QNAP, and `.recycle` of Samba. The folder `lost+found` at the
+  top of a Linux drive is not a library issue any more
+  ([#723](https://github.com/viell-dev/slop-media-organizer/issues/723)).
 
 ## [0.1.0-beta.4] - 2027-01-01
 

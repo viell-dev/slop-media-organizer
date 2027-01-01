@@ -521,6 +521,23 @@ fn a_file_that_was_missing_is_found_at_its_new_place() {
     assert_eq!(music.files(), found([(2, "A/2.flac"), (3, "B/one.flac")]));
 }
 
+/// A network drive moves a deleted file into a folder for these, where it is still the same file.
+#[test]
+fn a_file_that_was_deleted_on_a_network_drive_is_missing() {
+    let mut music = Moving::new(&["A/Album/1.flac", "A/Album/2.flac"]);
+    music.rename("A/Album/1.flac", "A/#recycle/Album/1.flac");
+    music.copy(
+        "A/Album/2.flac",
+        "A/#snapshot/GMT+01-2027.01.01/Album/2.flac",
+    );
+    assert_eq!(music.refresh(false), 0);
+    let mut after = found([(1, "A/Album/1.flac"), (2, "A/Album/2.flac")]);
+    after[0].2 = false;
+    assert_eq!(music.files(), after);
+    assert_eq!(music.refresh(true), 0);
+    assert_eq!(music.files(), found([(2, "A/Album/2.flac")]));
+}
+
 #[test]
 fn a_move_to_another_drive_is_recognized_by_name_size_and_time() {
     let mut music = Moving::new(&["A/1.flac", "A/2.flac", "A/3.flac"]);

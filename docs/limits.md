@@ -11,7 +11,9 @@ has more. [Supported formats](./formats.md) has the limits of single file format
   **Force refresh** for those, which reads every file again.
 - **These are left out of a scan:** files whose names start with `._`, as macOS makes them,
   folders of deleted files such as `.Trash` and `$RECYCLE.BIN`, the folder
-  `System Volume Information` of Windows, and links to folders. Links to files are followed.
+  `System Volume Information` of Windows, and links to folders. Links to files are followed. On a
+  network drive, the folders `#recycle`, `#snapshot` and `@eaDir` of Synology, `@Recycle` and
+  `@Recently-Snapshot` of QNAP, and `.recycle` of Samba are left out as well.
 - **The library belongs to one computer.** There is no command that takes it to another one.
   [Folders and files of the app](./app-files.md#back-up-move-start-anew) says what a copy of it
   is good for.
