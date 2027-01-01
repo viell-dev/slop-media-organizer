@@ -9743,15 +9743,15 @@ msgstr[1] "{files} av {all} filer hittades"
 #, rust-format
 msgid "{selected} of {files} file selected"
 msgid_plural "{selected} of {files} files selected"
-msgstr[0] "Markerat: {selected} av {files} fil"
-msgstr[1] "Markerat: {selected} av {files} filer"
+msgstr[0] "{files} fil · Markerat: {selected}"
+msgstr[1] "{files} filer · Markerat: {selected}"
 
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} of {files} found file selected"
 msgid_plural "{selected} of {files} found files selected"
-msgstr[0] "Markerat: {selected} av {files} hittad fil"
-msgstr[1] "Markerat: {selected} av {files} hittade filer"
+msgstr[0] "Hittade: {files} fil · Markerat: {selected}"
+msgstr[1] "Hittade: {files} filer · Markerat: {selected}"
 
 #. Translators: {name} is the list or folder. {what} gives its counts and selection.
 #: src/ui/library/rows.rs

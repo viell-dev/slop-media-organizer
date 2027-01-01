@@ -15,6 +15,8 @@ and the words that come up again and again, so that one thing has the same name 
   rename it in GTK's own texts too, see
   [`gtk_translations.py`](../packaging/gtk_translations.py).
 - A question is in the imperative, as its button: “Ersätt spellistan?”.
+- “Markerat” with a number comes last and by itself, as in “5 filer · Markerat: 2”. In a sentence, its
+  form would depend on what is selected and on how many.
 - Compounds are one word, or have a hyphen after an abbreviation or a name: “spårnummer”, “CUE-fil”,
   “ID3v2-tagg”, “FLAC-filer”, “ReplayGain-värden”.
 - The underscore stands before a letter that no other control of the same window has. A letter
