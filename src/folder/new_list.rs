@@ -35,8 +35,8 @@ pub struct Effects {
     pub removed: Vec<Source>,
     /// What nothing else has of these, each as a line for the user.
     pub lost: Vec<String>,
-    /// Whether the list of Helium stays as it is, as it has no room for the songs.
-    pub no_room: bool,
+    /// Fields that stay as they are because they have no room for these songs.
+    pub no_room: Vec<Box<str>>,
 }
 
 impl Effects {

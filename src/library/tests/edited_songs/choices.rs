@@ -161,10 +161,7 @@ fn files_without_a_list_of_helium_are_saved_as_before() {
 /// An unchanged file is part of a save if its list is to go, as with any other field.
 #[test]
 fn a_save_converts_the_lists_of_several_files() {
-    for (beside, goes_to) in [
-        (false, "CUE sheet in its tags"),
-        (true, "CUE sheet beside it"),
-    ] {
+    for (beside, goes_to) in [(false, "list in CUESHEET"), (true, "CUE sheet beside it")] {
         let dir = KINDS[0].folder(&[("H2_SUBTRACKS", HELIUM)]);
         let path = |name: &str| dir.path().join(name);
         fs::copy(path("a.flac"), path("b.flac")).unwrap();

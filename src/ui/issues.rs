@@ -372,7 +372,7 @@ fn change(change: &SaveChange) -> String {
         ),
         SaveChange::Subtracks(lists) => subtracks(lists),
         SaveChange::MoveSubtracks { from, to } => tr!(
-            // Translators: {from} and {to} are lists, such as “CUE sheet in its tags” and “CUE
+            // Translators: {from} and {to} are lists, such as “list in CUESHEET” and “CUE
             // sheet beside it”.
             "Subtracks: move from the {from} to the {to}",
             from,
@@ -407,23 +407,23 @@ fn change(change: &SaveChange) -> String {
 }
 
 /// The lists of subtracks that a save changes besides the one that counts. A file can have three.
-fn subtracks(lists: &[&'static str]) -> String {
+fn subtracks(lists: &[String]) -> String {
     match lists {
         [first, second, third] => tr!(
-            // Translators: These are lists in the file, such as “CUE sheet in its tags”.
+            // Translators: These are lists in the file, such as “list in CUESHEET”.
             "Subtracks: also change in the {first} and the {second} and the {third}",
             first,
             second,
             third
         ),
         [first, second] => tr!(
-            // Translators: These are lists in the file, such as “CUE sheet in its tags”.
+            // Translators: These are lists in the file, such as “list in CUESHEET”.
             "Subtracks: also change in the {first} and the {second}",
             first,
             second
         ),
         _ => tr!(
-            // Translators: {list} is a list in the file, such as “CUE sheet in its tags”.
+            // Translators: {list} is a list in the file, such as “list in CUESHEET”.
             "Subtracks: also change in the {list}",
             list = lists.join(", ")
         ),
@@ -900,10 +900,13 @@ fn legacy_metadata_names_the_change() {
         "Convert APEv1 to APEv2"
     );
     assert_eq!(change(&SaveChange::Mp4Genre), "Genre (MP4 · gnre → ©gen)");
-    let lists = vec!["CUE sheet in its tags", "list of chapters in its tags"];
+    let lists = vec![
+        "list in CUESHEET".to_owned(),
+        "list of chapters in its tags".to_owned(),
+    ];
     assert_eq!(
         change(&SaveChange::Subtracks(lists)),
-        "Subtracks: also change in the CUE sheet in its tags and the list of chapters in its tags"
+        "Subtracks: also change in the list in CUESHEET and the list of chapters in its tags"
     );
 }
 

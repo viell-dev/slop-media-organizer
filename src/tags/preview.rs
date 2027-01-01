@@ -70,13 +70,13 @@ pub enum SaveChange {
     /// Replace the numbered MP4 genre with its name.
     Mp4Genre,
     /// Change the same subtracks in these other lists, too.
-    Subtracks(Vec<&'static str>),
+    Subtracks(Vec<String>),
     /// Take out a list of subtracks, as another one has them by then.
     MoveSubtracks {
         /// The list that goes.
-        from: &'static str,
+        from: String,
         /// The one that has them.
-        to: &'static str,
+        to: String,
     },
     /// Replace the values of one field.
     Field {

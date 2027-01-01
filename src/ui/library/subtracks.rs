@@ -1299,63 +1299,61 @@ fn note(read: &Read, wanted: Places, effects: &Effects) -> String {
     let leaves_tags = read.known.places.tags || read.known.sheet_goes;
     let leaves_tags = leaves_tags && had && !keeps(wanted.tags);
     if leaves_tags {
-        notes.push(tr!("The subtracks in the tags are removed.").to_owned());
+        if let Some(InTags::Sheet(key)) = &read.in_tags {
+            notes.push(removed_list(&key.name));
+        } else if !effects
+            .removed
+            .iter()
+            .any(|source| matches!(source, Source::Sheet(_)))
+        {
+            notes.push(tr!("The subtracks in the tags are removed.").to_owned());
+        }
     }
-    notes.extend(others(effects, leaves_tags));
+    others(&mut notes, effects);
     notes.join(" ")
 }
 
-/// What happens to the other lists in the tags. That of a CUE sheet can be `said` already.
-fn others(effects: &Effects, said: bool) -> Vec<String> {
+fn removed_list(field: &str) -> String {
+    tr!("The list in {field} is removed.", field)
+}
+
+/// What happens to the other lists in the tags.
+fn others(notes: &mut Vec<String>, effects: &Effects) {
     let Effects {
         removed,
         lost,
         no_room,
     } = effects;
-    let mut notes = Vec::new();
     let mut add = |note: String| {
         if !notes.contains(&note) {
             notes.push(note);
         }
     };
     for list in removed {
-        if matches!(list, Source::Helium(_)) {
-            add(tr!(
-                // Translators: “Its” refers to the audio file.
-                "The list of Helium Music Manager in its tags is removed."
-            )
-            .to_owned());
-        } else if !said {
-            add(tr!(
-                // Translators: “Its” refers to the audio file.
-                "The CUE sheet in its tags is removed."
-            )
-            .to_owned());
+        if let Source::Sheet(key) | Source::Helium(key) = list {
+            add(removed_list(&key.name));
         }
     }
     let values = printable_string(&lost.join(SEPARATOR));
     if values.chars().count() > NAMED || values.contains('\n') {
         add(tr_count!(
-            // Translators: After “The CUE sheet in its tags is removed.”
+            // Translators: After “The list in CUESHEET is removed.”
             "{count} value is lost, as nothing else has it.",
             "{count} values are lost, as nothing else has them.",
             count = lost.len()
         ));
     } else if !lost.is_empty() {
         add(tr!(
-            // Translators: After “The CUE sheet in its tags is removed.” {values} are tags of
+            // Translators: After “The list in CUESHEET is removed.” {values} are tags of
             // subtracks with their values, such as “2. Rating: 4”.
             "This is lost, as nothing else has it: {values}.",
             values
         ));
     }
-    if *no_room {
+    for field in no_room {
         add(tr!(
-            // Translators: “Its” refers to the audio file.
-            "The list of Helium Music Manager in its tags has no room for these subtracks, and \
-             stays as it is."
-        )
-        .to_owned());
+            "The list in {field} has no room for these subtracks and stays as it is.",
+            field
+        ));
     }
-    notes
 }

@@ -110,7 +110,10 @@ fn a_list_without_room_for_the_subtracks_stays() {
         for places in [TAGS, BESIDE, BOTH] {
             let mut recording = with_helium(&KINDS[0], HELIUM);
             let effects = recording.effects(&songs, &titled(1, "Tide"), places);
-            assert!(effects.no_room && effects.removed.is_empty(), "{effects:?}");
+            assert!(
+                effects.no_room.len() == 1 && effects.removed.is_empty(),
+                "{effects:?}"
+            );
             let saved = recording.save_songs(songs.clone(), titled(1, "Tide"), places);
             assert_eq!(saved, Ok(None));
             let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");
@@ -145,7 +148,7 @@ fn a_new_list_does_with_the_field_what_the_settings_say() {
             _ => &[],
         };
         assert_eq!(effects.lost, lost, "{usage:?}");
-        assert!(!effects.no_room);
+        assert_eq!(effects.no_room, [] as [Box<str>; 0]);
         let saved = recording.save_songs(songs, titled(2, "Encore"), TAGS);
         assert_eq!(saved, Ok(None), "{usage:?}");
         let now = stored(recording.path(), Location::Vorbis, "H2_SUBTRACKS");

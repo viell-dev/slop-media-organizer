@@ -535,12 +535,11 @@ fn subtrack_problems_name_the_lists_and_keep_the_song_titles() {
             .reason
             .contains(translation::find("CUE sheet beside it"))
     );
-    assert!(
-        mismatch
-            .reason
-            .contains(translation::find("CUE sheet in its tags"))
-    );
+    let list = translation::find("list in {field}").replace("{field}", "CUESHEET");
+    translated(&list);
+    assert!(mismatch.reason.contains(&list));
     let detail = mismatch.detail.unwrap();
+    assert!(detail.contains("CUESHEET"));
     assert!(detail.contains("Song {source}") && detail.contains("Other {song}"));
     assert_eq!(detail.lines().count(), 4);
     for line in detail.lines() {

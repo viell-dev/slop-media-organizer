@@ -2761,17 +2761,13 @@ msgstr ""
 
 #. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
 #: src/subtracks/check.rs
-msgid "CUE sheet in its tags"
-msgstr ""
-
-#. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
-#: src/subtracks/check.rs
 msgid "list of chapters in its tags"
 msgstr ""
 
-#. Translators: In “The {source} has {count} subtracks”. “Its” refers to the audio file.
+#. Translators: In “The {source} has {count} subtracks”. {field} can be CUESHEET.
 #: src/subtracks/check.rs
-msgid "list of Helium Music Manager in its tags"
+#, rust-format
+msgid "list in {field}"
 msgstr ""
 
 #. Translators: A subtrack list heading. The pronoun refers to the audio file.
@@ -2783,19 +2779,13 @@ msgstr ""
 #. Translators: A subtrack list heading. The pronoun refers to the audio file.
 #: src/subtracks/check.rs
 msgctxt "subtrack list heading"
-msgid "CUE sheet in its tags"
-msgstr ""
-
-#. Translators: A subtrack list heading. The pronoun refers to the audio file.
-#: src/subtracks/check.rs
-msgctxt "subtrack list heading"
 msgid "List of chapters in its tags"
 msgstr ""
 
-#. Translators: A subtrack list heading. The pronoun refers to the audio file.
 #: src/subtracks/check.rs
+#, rust-format
 msgctxt "subtrack list heading"
-msgid "List of Helium Music Manager in its tags"
+msgid "List in {field}"
 msgstr ""
 
 #: src/subtracks/draft.rs
@@ -2820,15 +2810,15 @@ msgid "It has no two subtracks before the end of this file"
 msgstr ""
 
 #: src/subtracks/helium.rs
-msgid "The list of Helium has no place for this tag of a subtrack"
+msgid "This list has no place for this tag of a subtrack"
 msgstr ""
 
 #: src/subtracks/helium.rs
-msgid "The list of Helium has only the year"
+msgid "This list has only the year"
 msgstr ""
 
 #: src/subtracks/helium.rs
-msgid "The list of Helium has only whole numbers, and none for 0"
+msgid "This list has only whole numbers, and none for 0"
 msgstr ""
 
 #: src/subtracks/new_list.rs
@@ -8048,7 +8038,7 @@ msgid "The tag has the pictures of all these fields."
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
-msgid "The subtracks come from the first of these that a file has: the CUE file beside it, a CUE sheet in its tags, its chapters, the list of Helium Music Manager."
+msgid "The app uses the first list it finds: the CUE file beside the recording, CUESHEET, chapters, then H2_SUBTRACKS."
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
@@ -8475,26 +8465,26 @@ msgstr ""
 msgid "Convert {old} to {new}"
 msgstr ""
 
-#. Translators: {from} and {to} are lists, such as “CUE sheet in its tags” and “CUE
+#. Translators: {from} and {to} are lists, such as “list in CUESHEET” and “CUE
 #. sheet beside it”.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Subtracks: move from the {from} to the {to}"
 msgstr ""
 
-#. Translators: These are lists in the file, such as “CUE sheet in its tags”.
+#. Translators: These are lists in the file, such as “list in CUESHEET”.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Subtracks: also change in the {first} and the {second} and the {third}"
 msgstr ""
 
-#. Translators: These are lists in the file, such as “CUE sheet in its tags”.
+#. Translators: These are lists in the file, such as “list in CUESHEET”.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Subtracks: also change in the {first} and the {second}"
 msgstr ""
 
-#. Translators: {list} is a list in the file, such as “CUE sheet in its tags”.
+#. Translators: {list} is a list in the file, such as “list in CUESHEET”.
 #: src/ui/issues.rs
 #, rust-format
 msgid "Subtracks: also change in the {list}"
@@ -10034,17 +10024,12 @@ msgstr ""
 msgid "The subtracks in the tags are removed."
 msgstr ""
 
-#. Translators: “Its” refers to the audio file.
 #: src/ui/library/subtracks.rs
-msgid "The list of Helium Music Manager in its tags is removed."
+#, rust-format
+msgid "The list in {field} is removed."
 msgstr ""
 
-#. Translators: “Its” refers to the audio file.
-#: src/ui/library/subtracks.rs
-msgid "The CUE sheet in its tags is removed."
-msgstr ""
-
-#. Translators: After “The CUE sheet in its tags is removed.”
+#. Translators: After “The list in CUESHEET is removed.”
 #: src/ui/library/subtracks.rs
 #, rust-format
 msgid "{count} value is lost, as nothing else has it."
@@ -10052,16 +10037,16 @@ msgid_plural "{count} values are lost, as nothing else has them."
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: After “The CUE sheet in its tags is removed.” {values} are tags of
+#. Translators: After “The list in CUESHEET is removed.” {values} are tags of
 #. subtracks with their values, such as “2. Rating: 4”.
 #: src/ui/library/subtracks.rs
 #, rust-format
 msgid "This is lost, as nothing else has it: {values}."
 msgstr ""
 
-#. Translators: “Its” refers to the audio file.
 #: src/ui/library/subtracks.rs
-msgid "The list of Helium Music Manager in its tags has no room for these subtracks, and stays as it is."
+#, rust-format
+msgid "The list in {field} has no room for these subtracks and stays as it is."
 msgstr ""
 
 #: src/ui/library/subtracks/removal.rs
